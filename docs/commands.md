@@ -383,13 +383,13 @@ Result: object {document}
 
 Layer: session · Stability: unstable
 
-Reads an open document's file again and replaces the document with the result, one revision higher; without `path`, the current one. The kind and the tab width are detected again. Every location in it, the current one, the history entries and the marks, is found again in the new text: by its offset when the text around it is unchanged, else by the text of its line when that occurs once, else by its heading, else by its line number (the last line when the file got shorter). Returns the document's info with `stage` (`exact`, `text`, `heading` or `line`: how the current location was found again, absent when the document is not the current one) and publishes `doc.reloaded` with the path, the new revision and the stage. A file that cannot be read leaves the document as it was and reports the error of `doc.open`. `-`, and a directory, results or help document, have no file: 1003 `doc.not_a_file`. `-` is standard input: while a stream of it is open (`doc.open` of `-` in a session that reads it as it arrives) this takes what has arrived since, and does nothing, publishes nothing, when nothing has; with no stream open it is 1003 `doc.not_a_file`. The file watcher posts this command when an open file changes, and the reader of standard input when more of it has arrived.
+Reads an open document's file again and replaces the document with the result, one revision higher; without `path`, the current one. The kind and the tab width are detected again. Every location in it, the current one, the history entries and the marks, is found again in the new text: by its offset when the text around it is unchanged, else by the text of its line when that occurs once, else by its heading, else by its line number (the last line when the file got shorter). Returns the document's info with `stage` (`exact`, `text`, `heading` or `line`: how the current location was found again, absent when the document is not the current one) and `line` (the first line of the new text that differs from the revision before, the shorter text's end when one is a prefix of the other; absent when no line differs and for standard input), and publishes `doc.reloaded` with the path, the new revision, the stage and the line. A file that cannot be read leaves the document as it was and reports the error of `doc.open`. `-`, and a directory, results or help document, have no file: 1003 `doc.not_a_file`. `-` is standard input: while a stream of it is open (`doc.open` of `-` in a session that reads it as it arrives) this takes what has arrived since, and does nothing, publishes nothing, when nothing has; with no stream open it is 1003 `doc.not_a_file`. The file watcher posts this command when an open file changes, and the reader of standard input when more of it has arrived.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `path` | no | string | - | An open document. Omitted: the current document. |
 
-Result: object {blocks, kind, path, revision, stage}
+Result: object {blocks, kind, line, path, revision, stage}
 
 ### `doc.text`
 
@@ -1382,7 +1382,7 @@ Result: object {sessions}
 
 Layer: session · Stability: unstable
 
-Goes to the definition of a name: `name`, or the identifier at a position (`line` and `col` in the file `path`, default the current document), or with no parameters the identifier at the session cursor, which a client reports with `nav.update`. An identifier is the longest run of letters, digits and `_` around the position; none there is 1002 `sym.no_identifier`. The `candidates` are the definitions `sym.search` finds for the name in the project of the position's file, else of the current document, ranked: those in that file, then those in its directory, then the rest, each by path, then position. One candidate is jumped to as `nav.goto` jumps, and `followed` is true. Several become the current document, a jump: a `results` document `results:sym.definition:<name>` with one line per candidate, its path, line and text, each a link `nav.follow` opens; `followed` is false. With no document open, as under `codeless run`, nothing is opened and the result is the answer. `complete` is false while the project is not indexed: the first call in a served session with no index of it starts `sym.index`, unless that is running, and answers from the open documents; `sym.finished` is the signal to ask again. Under `codeless run` the cache of an earlier `sym.index` answers and nothing is started. The files of the first 200 candidates are read, for their lines and to check what the index says: a candidate outside the project, with symbolic links followed, or in a file that cannot be read, or at a position the file does not have, is left out. Beyond 200 the candidates are not returned, and the last line of the `results` document counts them. Control and bidi characters in the name are replaced wherever it is returned. No definition is 1001 `sym.not_found`, with `complete` in its data. `source` names the sources of the candidates, as for `sym.search`.
+Goes to the definition of a name: `name`, or the identifier at a position (`line` and `col` in the file `path`, default the current document), or with no parameters the identifier at the session cursor, which a client reports with `nav.update`. An identifier is the longest run of letters, digits and `_` around the position; none there is 1002 `sym.no_identifier`. The `candidates` are the definitions `sym.search` finds for the name in the project of the position's file, else of the current document, ranked: those in that file, then those in its directory, then the rest, each by path, then position. One candidate is jumped to as `nav.goto` jumps, and `followed` is true. Several become the current document, a jump: a `results` document `results:sym.definition:<name>` with one line per candidate, its path, line and text, each a link `nav.follow` opens; `followed` is false. With no document open, as under `codeless run`, nothing is opened and the result is the answer. `complete` is false while the project is not indexed: the first call in a served session with no index of it starts `sym.index`, unless that is running, and answers from the open documents; `sym.finished` is the signal to ask again. Under `codeless run` the cache of an earlier `sym.index` answers and nothing is started. The files of the first 200 candidates are read, for their lines and to check what the index says: a candidate outside the project, with symbolic links followed, or in a file that cannot be read, or at a position the file does not have, is left out. Beyond 200 the candidates are not returned, and the last line of the `results` document counts them. Control and bidi characters in the name are replaced wherever it is returned. No definition is 1001 `sym.not_found`, with `complete` in its data. `source` names the sources of the candidates, as for `sym.search`. A provider whose answer comes later, because it runs a program, is asked in a job in a served session: the result is what the others have, `complete` false, with the job's `job` and `state`, and no definition yet is 1001 with `job` in its data. When the job ends, its result is the answer with the provider's, which `sym.upgraded` carries too, and the same query asked next takes it without starting the program again; the same query while the job runs gets its handle, another one cancels it. A provider that fails leaves the answer as it was, the reason in the job's result as `failed`. Under `codeless run` the provider answers in the calling thread.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -1391,7 +1391,7 @@ Goes to the definition of a name: `name`, or the identifier at a position (`line
 | `name` | no | string | - | The name. Omitted: the identifier at the position. |
 | `path` | no | string | - | The file of the position. Omitted: the current document. |
 
-Result: object {candidates, complete, followed, name, source}
+Result: object {candidates, complete, followed, job, name, source, state}
 
 ### `sym.index`
 
@@ -1552,6 +1552,18 @@ Expands the heading `slug` in the table of contents, default the heading selecte
 Result: object
 
 ## user
+
+### `user.changes`
+
+Layer: session · Stability: unstable
+
+The change feed. `state=start` starts watching the project root of the current document, else of the working directory, and returns once the root is watched; `state=stop` stops it and keeps the entries. Every call returns `watching`, `scanning` (true until the tree has been walked once), `unwatched` (why part of the tree is not watched, when the watcher says so) and `entries`, the changes most recent first: `path`, `kind` (`created`, `modified` or `removed`) and `line`, at most the option `changes.limit`, the oldest dropping off. With no `state` it also opens `results:user.changes` as the current document, one line per entry linking to `path:line`, refreshed in place when it is already current. While watching, each change is published as `user.changed` (`path`, `kind`, `line`: 1 for a file that is not open, the line its reload found for an open document, published after that `doc.reloaded`; none for `removed`). Files the project's ignore rules match make no change. 1004 `changes.unwatchable` when the root cannot be watched. A declaration `[commands.changes]` replaces this command.
+
+| Parameter | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `state` | no | one of `start`, `stop` | - | `start` or `stop` the feed; omitted: list the entries and open them as `results:user.changes`. |
+
+Result: object {entries, scanning, unwatched, watching}
 
 ### `user.open_editor`
 

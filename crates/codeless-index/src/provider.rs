@@ -74,6 +74,16 @@ pub trait Provider: Send + Sync {
     fn name(&self) -> &'static str;
     fn tier(&self) -> Tier;
     fn answer(&self, query: &Query) -> Answer;
+    /// The answer [`answer`](Provider::answer) said comes later: runs
+    /// the provider's program, with its own time limit, in the calling
+    /// thread, which is a job's worker in a session with a main loop.
+    /// An error is why there is no answer: the program is missing, ran
+    /// too long, failed, or printed what the provider cannot read. A
+    /// provider that never answers [`Answer::Later`] finds nothing.
+    fn later(&self, query: &Query) -> Result<Vec<Hint>, String> {
+        let _ = query;
+        Ok(Vec::new())
+    }
 }
 
 /// One source's candidates, at its tier.

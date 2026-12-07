@@ -26,8 +26,9 @@ use serde_json::{Value, json};
 use crate::EventLoop;
 use crate::view::ViewState;
 
-/// What a key asked while the project was not indexed, noted to be
-/// asked again when the `sym.index` job it waits for is done.
+/// What a key asked while the answer was not complete, noted to be
+/// asked again when a job it waits for is done: the `sym.index` job,
+/// and the job of a provider whose answer comes later.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Asked {
     /// `sym.definition` or `sym.references`.
@@ -38,17 +39,26 @@ pub(crate) struct Asked {
     pub(crate) document: String,
     /// The session's location right after the answer: path and line.
     pub(crate) at: (String, usize),
-    /// The `sym.index` job the answer waits for.
-    pub(crate) job: String,
+    /// The jobs the answer waits for, each until it ends.
+    pub(crate) jobs: Vec<String>,
     /// Whether the answer found anything: a `sym.not_found` did not.
     pub(crate) found: bool,
+    /// Whether the answer's one candidate was jumped to.
+    pub(crate) followed: bool,
 }
 
 /// What the end of the recorded job asks of the client.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Due {
-    /// The job is done: ask again, if the session is still at `at`.
+    /// The index job is done: ask again, if the session is still at
+    /// `at`.
     Reask(Asked),
+    /// A later job is done: ask again, as for the index, and say
+    /// whose answer came.
+    Upgrade(Asked),
+    /// A later job is done for an answer that was jumped to: say what
+    /// came, and jump nowhere.
+    Tell(String),
     /// The job failed: show its message.
     Failed(String),
 }
@@ -93,22 +103,41 @@ impl Indexing {
         self.due.take()
     }
 
-    /// The noted job ended: done asks again, cancelled and failed end
-    /// the wait.
+    /// A job the noted answer waits for ended: done asks again,
+    /// cancelled and failed end the wait for it. A later job that
+    /// ended with its provider failed asks nothing: the answer stands.
     fn ended(&mut self, job: &str, event: &Published) {
-        if self.asked.as_ref().is_none_or(|asked| asked.job != job) {
+        let Some(asked) = self
+            .asked
+            .as_mut()
+            .filter(|asked| asked.jobs.iter().any(|awaited| awaited == job))
+        else {
             return;
-        }
-        let asked = self.asked.take().expect("checked above");
-        match event.data["state"].as_str() {
-            Some("done") => self.due = Some(Due::Reask(asked)),
+        };
+        let waited = asked.clone();
+        asked.jobs.retain(|awaited| awaited != job);
+        let later = event.data["command"] != "sym.index";
+        let result = &event.data["result"];
+        let due = match event.data["state"].as_str() {
+            Some("done") if later && result.get("failed").is_some() => None,
+            Some("done") if later && asked.followed => {
+                Some(Due::Tell(upgraded(&asked.command, result, 0)))
+            }
+            Some("done") if later => Some(Due::Upgrade(waited)),
+            Some("done") => Some(Due::Reask(waited)),
             Some("error") => {
                 let message = event.data["error"]["message"]
                     .as_str()
                     .unwrap_or("the index could not be built");
-                self.due = Some(Due::Failed(message.to_owned()));
+                Some(Due::Failed(message.to_owned()))
             }
-            _ => {}
+            _ => None,
+        };
+        if asked.jobs.is_empty() {
+            self.asked = None;
+        }
+        if due.is_some() {
+            self.due = due;
         }
     }
 
@@ -162,14 +191,15 @@ pub(crate) fn refresh(session: &mut Session) {
 /// The answers a key's commands gave: the key is the reader acting, so
 /// what was noted goes; and an answer of `sym.definition` or
 /// `sym.references` that is not complete, `sym.not_found` included, is
-/// noted, with the index job it waits for. `document` is the id of the document the view showed
+/// noted, with the jobs it waits for: the index job, and the later job
+/// the answer names. `document` is the id of the document the view showed
 /// when the key was pressed.
 pub(crate) fn keys_ran(session: &mut Session, ran: &[Ran], document: Option<String>) {
     view_of(session).indexing.forget();
     let Some((command, result)) = ran.last() else {
         return;
     };
-    let Some((command, name, found)) = noted_answer(command, result) else {
+    let Some(noted) = noted_answer(command, result) else {
         return;
     };
     let Some(document) = document else {
@@ -181,42 +211,75 @@ pub(crate) fn keys_ran(session: &mut Session, ran: &[Ran], document: Option<Stri
     let Ok(jobs) = session.dispatch("job.list", json!({})) else {
         return;
     };
-    let Some(job) = awaited_job(&jobs) else {
+    let jobs: Vec<String> = awaited_job(&jobs)
+        .into_iter()
+        .chain(noted.job)
+        .map(str::to_owned)
+        .collect();
+    if jobs.is_empty() {
         return;
-    };
+    }
     let asked = Asked {
-        command: command.to_owned(),
-        name: name.to_owned(),
+        command: noted.command.to_owned(),
+        name: noted.name.to_owned(),
         document,
         at,
-        job: job.to_owned(),
-        found,
+        jobs,
+        found: noted.found,
+        followed: noted.followed,
     };
     view_of(session).indexing.note(asked);
 }
 
-/// The command word, the name and whether anything was found, of an
-/// answer worth noting: one of `sym.definition` or `sym.references`
-/// that is not complete, a result or a `sym.not_found` error.
-fn noted_answer<'a>(
+/// What [`noted_answer`] takes from an answer.
+#[derive(Debug, PartialEq, Eq)]
+struct Noted<'a> {
+    /// The command word.
     command: &'a str,
-    result: &'a Result<Value, Error>,
-) -> Option<(&'a str, &'a str, bool)> {
+    name: &'a str,
+    /// Whether anything was found.
+    found: bool,
+    /// Whether the one candidate was jumped to.
+    followed: bool,
+    /// The later job the answer names.
+    job: Option<&'a str>,
+}
+
+/// What to note of an answer worth noting: one of `sym.definition` or
+/// `sym.references` that is not complete, a result or a
+/// `sym.not_found` error.
+fn noted_answer<'a>(command: &'a str, result: &'a Result<Value, Error>) -> Option<Noted<'a>> {
     let word = command.split_whitespace().next()?;
     if !matches!(word, "sym.definition" | "sym.references") {
         return None;
     }
-    let (complete, name, found) = match result {
-        Ok(result) => (&result["complete"], &result["name"], true),
-        Err(error) if error.kind() == "sym.not_found" => {
-            (error.data("complete")?, error.data("name")?, false)
-        }
+    let (complete, name, found, followed, job) = match result {
+        Ok(result) => (
+            &result["complete"],
+            &result["name"],
+            true,
+            result["followed"] == true,
+            result.get("job"),
+        ),
+        Err(error) if error.kind() == "sym.not_found" => (
+            error.data("complete")?,
+            error.data("name")?,
+            false,
+            false,
+            error.data("job"),
+        ),
         Err(_) => return None,
     };
     if complete != false {
         return None;
     }
-    Some((word, name.as_str()?, found))
+    Some(Noted {
+        command: word,
+        name: name.as_str()?,
+        found,
+        followed,
+        job: job.and_then(Value::as_str),
+    })
 }
 
 /// The job a noted answer waits for, from the result of `job.list`.
@@ -235,21 +298,24 @@ fn place(session: &Session) -> Option<(String, usize)> {
     Some((location.path.clone(), location.pos.line))
 }
 
-/// Asks again what the reader asked while the project was not
-/// indexed, when its job has ended: see the story. Called first in a
-/// dispatch, so that the frame shows the answer. A failed job shows
-/// its message; a session moved elsewhere meanwhile asks nothing.
+/// Asks again what the reader asked while the answer was not
+/// complete, when a job it waits for has ended: see the stories.
+/// Called first in a dispatch, so that the frame shows the answer. A
+/// failed job shows its message; a session moved elsewhere meanwhile
+/// asks nothing. A wait for another job goes on from where the answer
+/// asked again put the reader.
 pub(crate) fn reask(session: &mut Session) {
     refresh(session);
     let Some(due) = view_of(session).indexing.due() else {
         return;
     };
-    let asked = match due {
-        Due::Failed(message) => {
+    let (asked, upgrade) = match due {
+        Due::Failed(message) | Due::Tell(message) => {
             view_of(session).set_message(Some(message));
             return;
         }
-        Due::Reask(asked) => asked,
+        Due::Reask(asked) => (asked, false),
+        Due::Upgrade(asked) => (asked, true),
     };
     if place(session).as_ref() != Some(&asked.at) {
         return;
@@ -261,7 +327,16 @@ pub(crate) fn reask(session: &mut Session) {
             let links = session
                 .current_document()
                 .map_or(0, |document| document.links().count());
-            told(&asked, &result, links)
+            if let (Some(at), Some(noted)) = (place(session), &mut view_of(session).indexing.asked)
+            {
+                noted.at = at;
+                noted.followed = result["followed"] == true;
+            }
+            if upgrade {
+                Some(upgraded(&asked.command, &result, links))
+            } else {
+                told(&asked, &result, links)
+            }
         }
     };
     if let Some(message) = message {
@@ -294,6 +369,21 @@ fn say(asked: &Asked, result: &Value, links: usize) -> String {
         1 => "indexed: 1 definition".to_owned(),
         n => format!("indexed: {n} definitions"),
     }
+}
+
+/// What the status line says of the answer a later job brought: its
+/// source and what it counts. `links` is the count of the links of the
+/// `sym.references` document the answer rebuilt.
+fn upgraded(command: &str, result: &Value, links: usize) -> String {
+    let source = result["source"].as_str().unwrap_or("none");
+    let (count, one, many) = if command == "sym.references" {
+        (links, "reference", "references")
+    } else {
+        let candidates = result["candidates"].as_array().map_or(0, Vec::len);
+        (candidates, "definition", "definitions")
+    };
+    let noun = if count == 1 { one } else { many };
+    format!("{source}: {count} {noun}")
 }
 
 /// Has every `sym.progressed` the session publishes wake `event_loop`,
@@ -329,8 +419,9 @@ mod tests {
             name: "helper".into(),
             document: "/p/main.rs".into(),
             at: ("/p/main.rs".into(), 1),
-            job: job.into(),
+            jobs: vec![job.into()],
             found: true,
+            followed: false,
         }
     }
 
@@ -415,17 +506,50 @@ mod tests {
         assert_eq!(indexing.due(), None);
     }
 
+    fn noted(command: &'static str, found: bool) -> Noted<'static> {
+        Noted {
+            command,
+            name: "helper",
+            found,
+            followed: false,
+            job: None,
+        }
+    }
+
+    #[test]
+    fn an_answer_that_names_a_later_job_is_noted_with_it() {
+        let later = Ok(json!({"name": "helper", "complete": false, "followed": true, "job": "j7"}));
+        assert_eq!(
+            noted_answer("sym.definition", &later),
+            Some(Noted {
+                followed: true,
+                job: Some("j7"),
+                ..noted("sym.definition", true)
+            })
+        );
+        let not_yet = Err(
+            Error::not_found("sym.not_found", "no definition of `helper` yet")
+                .with_data("name", json!("helper"))
+                .with_data("complete", json!(false))
+                .with_data("job", json!("j8")),
+        );
+        assert_eq!(
+            noted_answer("sym.definition", &not_yet).and_then(|noted| noted.job),
+            Some("j8")
+        );
+    }
+
     #[test]
     fn only_an_incomplete_definition_or_references_answer_is_noted() {
         let incomplete = Ok(json!({"name": "helper", "complete": false}));
         let complete = Ok(json!({"name": "helper", "complete": true}));
         assert_eq!(
             noted_answer("sym.definition", &incomplete),
-            Some(("sym.definition", "helper", true))
+            Some(noted("sym.definition", true))
         );
         assert_eq!(
             noted_answer("sym.references helper", &incomplete),
-            Some(("sym.references", "helper", true))
+            Some(noted("sym.references", true))
         );
         assert_eq!(noted_answer("sym.definition", &complete), None);
         assert_eq!(noted_answer("sym.references", &complete), None);
@@ -450,7 +574,7 @@ mod tests {
     fn a_name_not_found_before_the_index_is_noted_as_found_nowhere() {
         assert_eq!(
             noted_answer("sym.definition", &not_found(false)),
-            Some(("sym.definition", "helper", false))
+            Some(noted("sym.definition", false))
         );
         assert_eq!(noted_answer("sym.definition", &not_found(true)), None);
         assert_eq!(noted_answer("sym.search", &not_found(false)), None);

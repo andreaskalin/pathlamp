@@ -170,6 +170,7 @@ fn the_files_have_no_absolute_path_and_no_declared_user_command() {
         for heading in text.lines().filter(|l| l.starts_with("### `user.")) {
             assert!(
                 [
+                    "### `user.changes`",
                     "### `user.open_editor`",
                     "### `user.open_with`",
                     "### `user.send_tmux`",

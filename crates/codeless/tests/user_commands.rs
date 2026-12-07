@@ -119,7 +119,11 @@ impl Scratch {
             .filter(|n| {
                 !matches!(
                     *n,
-                    "user.open_editor" | "user.open_with" | "user.send_tmux" | "user.send_zellij"
+                    "user.changes"
+                        | "user.open_editor"
+                        | "user.open_with"
+                        | "user.send_tmux"
+                        | "user.send_zellij"
                 )
             })
             .map(str::to_owned)

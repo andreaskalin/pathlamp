@@ -137,6 +137,65 @@ The 2026-10-28 section holds except:
 * **Points 3 → 5:** the split of answer and jump, the kept answer
   and the two-job rule are new. **Model:** opus.
 
+## As built (2026-12-06)
+
+* **`codeless-index`, `provider.rs`:** `Provider::later(query) ->
+  Result<Vec<Hint>, String>`, a provided method (default: finds
+  nothing): the run that `Answer::Later` announces, blocking, with the
+  provider's own time limit; an error is the reason for `failed`.
+* **Core, `commands/providers/mod.rs`:** `Providers::ask(query, now)`
+  gives each provider's `Said` (`Found` or `Later`); with `now` (no
+  main loop) a `Later` provider runs in the calling thread and a
+  failure finds nothing. The slot keeps the finished answer of the
+  last later job per root (`keep`, `take`: once, any other query for
+  the root drops it) and the running later job with its root and
+  query. `run_later` is the worker's run; reasons are
+  `<provider>: <reason>`, joined with `; `.
+* **Core, `commands/sym.rs`:** `symbols_named` takes the registry
+  (so a job follow-up can call it) and `Later::Take` (a command) or
+  `Later::Ran(hints)` (the follow-up). `definition_of` is split into
+  `definitions` (compute) and `follow` (the jump). `start_later`
+  spawns a `sym.definition` job, so `sym.finished` is published; the
+  follow-up (`Jobs::after`) keeps the answer, recomputes, publishes
+  `sym.upgraded` (`command`, `query: {name}`, `result`) and returns
+  the result; when every provider failed, nothing is kept or
+  published and the result is the answer as it stands with `failed`.
+  The result carries `job` and `state` while the job runs, `complete`
+  false. **Added beyond the criteria:** the same query while its later
+  job runs gets that job's handle and starts nothing (otherwise the
+  viewer's re-ask after `sym.index` would restart the program);
+  another query cancels it. Question 13 as (a): 1001 `sym.not_found`
+  with `job` beside `complete` in its data. Only `sym.definition`
+  starts a later job; `sym.references` and `sym.search` take or drop
+  the kept answer but start nothing.
+* **Tui, `indexing.rs`:** `Asked` waits for a list of jobs (the index
+  job from `job.list`, and the job the answer names) and records
+  `followed`. A later job done gives `Due::Upgrade` (ask again; the
+  message is `<source>: N definitions` / `N references`), or
+  `Due::Tell` when the answer's one candidate was jumped to (no
+  re-ask, no jump), or nothing when its result has `failed`. After a
+  re-ask the noted answer's place moves with the reader, so the other
+  job's end asks again.
+* **Tests:** `crates/codeless-core/tests/sym_later.rs` (criteria 1 to
+  4, the kept answer, cancel, same-query attach),
+  `crates/codeless-tui/tests/reask_later.rs` (criterion 5);
+  `codeless-tui` gained dev-dependencies on `codeless-index` and
+  `codeless-model` for the double.
+* **Not done: criterion 6** (`codeless ctl ... --wait` against a served
+  session with the double). `crates/codeless/tests/ctl.rs` runs the
+  real binary, which has no way to take a test double; a served
+  session gets a later provider only with codegraph-provider (a stub
+  `codegraph` on `PATH`). `--wait` itself needs nothing new
+  (`handle_job` sees `job` and `state`). Proposed: move the criterion
+  to codegraph-provider, whose own criterion already covers it.
+* **Left open:** the tui's `not indexed yet: there may be more
+  definitions` (`front_end.rs`, `FOLLOWED_UNINDEXED`) is also shown
+  for a followed answer that waits only for a later job; the words
+  are then wrong about the index. `docs/command-signatures.md`'s
+  `sym.definition` row does not yet name `job`, `state` and
+  `complete`, nor `job` in 1001's data: a contract text for the
+  orchestrator.
+
 ## Acceptance criteria
 
 - [ ] A test double provider at tier 2 that answers `Later` and
@@ -164,8 +223,11 @@ The 2026-10-28 section holds except:
       replaced list and a status message naming the double and the
       count; a single tier 1 candidate that was jumped to is not
       jumped from again.
-- [ ] `codeless ctl sym.definition name=<n> --wait` against a served
-      session with the double prints the upgraded result.
+- [ ] ~~`codeless ctl sym.definition name=<n> --wait` against a served
+      session with the double prints the upgraded result.~~ Moved
+      2026-12-06 to codegraph-provider: the binary cannot load a test
+      double; the first real later provider (a stub `codegraph` on
+      `PATH`) is that story's, and `--wait` needs no change.
 
 ## Execution notes
 

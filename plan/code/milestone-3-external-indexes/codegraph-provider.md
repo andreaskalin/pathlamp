@@ -215,6 +215,9 @@ codegraph, which is 1.6.2 (`codegraph --version`; 0.7.4 on
       and drops `file` and
       `import`; a kind not in the table is dropped, not passed
       through.
+- [ ] `codeless ctl sym.definition name=<n> --wait` against a served
+      session with the stub `codegraph` prints the upgraded result
+      (moved here from later-answers on 2026-12-06).
 
 ## Execution notes
 

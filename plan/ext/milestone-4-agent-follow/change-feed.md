@@ -227,6 +227,40 @@ Supersedes the 2026-10-28 section where the two differ.
 * **Model:** opus for the tests, sonnet for the implementation
   (sonnet for both before).
 
+## As built
+
+* **The wake and the queue.** `TreeWatcherFactory` hands the feed's sink
+  to the tree watcher (the system's `codeless_fs::TreeWatcher`, or a
+  test's fake). The sink runs on the watcher's thread: it checks an
+  `active` flag (cleared by `state=stop`, so a window in hand after a
+  stop does nothing), pushes the changes with their arrival time onto
+  a `Mutex<Vec>` queue, and calls `Jobs::waker()`, a handle that calls
+  the job waker as it is set now or later. Nothing else runs there.
+* **The drain.** `commands::changes::drain`, called from
+  `Session::settle` after `follow_up` and before `publish_entered`;
+  `settle` syncs the file watch also when it returned true. It moves
+  the queue into the slot's held list and decides each change in
+  order: `removed` is published with no line; a file not open, line 1;
+  an open document with a reload noted (`Changes::note_reload`, called
+  by `doc.reload`'s `replace`, and by its handler when the read
+  fails, only while the feed runs) gets that line (1 when none);
+  an open document that the file watcher watches
+  (`Watch::is_watched`) waits; one it does not watch, or one held for
+  a second, is reloaded by the drain (`doc.reload` through the
+  registry) and published with the line that gives. A waiting path
+  keeps its later changes behind it. A held change arms one thread
+  that sleeps a second and wakes the loop, since nothing else would.
+* **Where it differs from the text above.** A noted reload counts for a
+  change that arrived at most a second after it (not "not yet used"
+  at any age), so a manual `doc.reload` long ago gives a later change
+  no stale line. The list is a ring of changes (the same path may
+  appear more than once), not one entry per file. `removed` entries
+  have no `line` and no link target. `doc.reload`'s existing test
+  `reload_of_a_changed_file_returns_its_info_with_the_revision_one_higher`
+  in `tests/reload.rs` compares the whole result with `doc.info`
+  minus `stage`; with `line` in the result it also has to remove
+  `line` too; the implementer did not edit it (split roles), so the orchestrator must.
+
 ## Acceptance criteria
 
 Corrected 2026-11-15.
@@ -238,7 +272,7 @@ Corrected 2026-11-15.
       as the current document, one line per entry linking to
       `path:line`; a second `user.changes` refreshes it in place
       without a history entry.
-- [ ] A file write inside the project root produces one `user.changed`
+- [x] A file write inside the project root produces one `user.changed`
       event (a second connection subscribed to it) carrying the file's
       `path`, `kind` `modified` and `line` 1 for a file not open; a
       file deleted, `kind` `removed` and no `line`.
