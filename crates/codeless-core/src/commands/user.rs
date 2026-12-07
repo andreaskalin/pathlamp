@@ -607,17 +607,51 @@ fn await_program(
     limit: Option<(Instant, &str)>,
     command: &str,
 ) -> Result<Finished, Error> {
+    let waited = wait_for(&mut running, limit.map(|(deadline, _)| deadline), || {
+        worker.is_cancelled()
+    })
+    .map_err(wait_failed)?;
+    match (waited, limit) {
+        (Waited::Ended, _) => running.wait().map_err(wait_failed),
+        (Waited::Overdue, Some((_, written))) => Err(timed_out(command, written.to_owned())),
+        _ => Err(Error::cancelled(
+            "job.cancelled",
+            format!("`{command}` was cancelled"),
+        )),
+    }
+}
+
+/// How [`wait_for`] ended.
+pub(super) enum Waited {
+    /// The program ended by itself; [`Running::wait`] has its result.
+    Ended,
+    /// `cancelled` said so; the program and its group are ended.
+    Cancelled,
+    /// The deadline came; the program and its group are ended.
+    Overdue,
+}
+
+/// Waits for `running` a slice at a time, looking at `cancelled` and at
+/// the clock between slices. A program cancelled or over `deadline` is
+/// ended with everything it started (its process group, so the program
+/// must have one of its own), after [`KILL_GRACE`].
+pub(super) fn wait_for(
+    running: &mut Running,
+    deadline: Option<Instant>,
+    cancelled: impl Fn() -> bool,
+) -> io::Result<Waited> {
     loop {
-        let overdue = limit.is_some_and(|(deadline, _)| Instant::now() >= deadline);
-        if worker.is_cancelled() || overdue {
-            running.kill_group(KILL_GRACE).map_err(wait_failed)?;
-            return Err(match limit {
-                Some((_, written)) if overdue => timed_out(command, written.to_owned()),
-                _ => Error::cancelled("job.cancelled", format!("`{command}` was cancelled")),
+        let overdue = deadline.is_some_and(|deadline| Instant::now() >= deadline);
+        if cancelled() || overdue {
+            running.kill_group(KILL_GRACE)?;
+            return Ok(if overdue {
+                Waited::Overdue
+            } else {
+                Waited::Cancelled
             });
         }
-        if running.wait_timeout(SLICE).map_err(wait_failed)? {
-            return running.wait().map_err(wait_failed);
+        if running.wait_timeout(SLICE)? {
+            return Ok(Waited::Ended);
         }
     }
 }

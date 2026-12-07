@@ -237,6 +237,9 @@ holds what changed since and what was wrong.
   split (`git.show` as a diff shares the parser and the builder, and
   a story of its own would edit the same files after this one).
 * **Model:** opus (tests and implementation).
+* Question 9 answered 2026-12-07: yes, `git.diff` with no `path`, on a
+  diff document, diffs its file again and replaces it. The story is
+  no longer waiting for the answer.
 
 ## Acceptance criteria
 

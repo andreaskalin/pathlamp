@@ -163,6 +163,9 @@ The 2026-10-28 section and the decisions of 2026-10-31 (P82) and
   them.
 * **Points 3**, unchanged (the header record and the target escape are
   small). **Model:** sonnet (implementation), opus (tests).
+* Question 8 answered 2026-12-07: yes, a deleted file's line links
+  nowhere and `git.diff path=<that path>` shows the deletion. The
+  criterion stands; the story is no longer waiting for the answer.
 
 ## Acceptance criteria
 

@@ -182,7 +182,7 @@ codegraph, which is 1.6.2 (`codegraph --version`; 0.7.4 on
 
 ## Acceptance criteria
 
-- [ ] A fixture project with a `.codegraph/` directory and a stub
+- [x] A fixture project with a `.codegraph/` directory and a stub
       `codegraph` script on `$PATH` that prints fixed `query --json`
       output answers `sym.definition name=<fixture name>` with that
       output's nodes located in their files, `source: "codegraph"`,
@@ -191,31 +191,31 @@ codegraph, which is 1.6.2 (`codegraph --version`; 0.7.4 on
       no `CODELESS_SOCKET` in its environment (and what question 14
       decides); a `name` that is not an identifier never reaches the
       stub.
-- [ ] A project with `.codegraph/` present but no `codegraph` on
+- [x] A project with `.codegraph/` present but no `codegraph` on
       `$PATH` answers from tier 1 with no error and no child process;
       a project with no `.codegraph/` directory the same, whatever is
       on `$PATH`.
-- [ ] In a served session the stub's answer comes as a job
+- [x] In a served session the stub's answer comes as a job
       (later-answers): the result carries `job` and `state`,
       `job.wait` gives the located candidates, `sym.upgraded` is
       published; under `codeless run` the answer is complete at once.
-- [ ] A timing test runs the stub twenty times and prints the mean
+- [x] A timing test runs the stub twenty times and prints the mean
       and the spread of one invocation; "As built" records it and the
       real binary's figure on this repository (0.07 s on 2026-10-28
       with 0.7.4; 0.15 to 0.25 s on 2026-11-15 with 1.6.2).
-- [ ] Output that is not JSON, JSON of another shape, a non-zero exit,
+- [x] Output that is not JSON, JSON of another shape, a non-zero exit,
       and a stub that sleeps past the timeout each leave the tier 1
       answer in place without a panic or an error to the reader, the
       reason readable in `job.status`; the timed-out child is killed
       (no process of the stub remains).
-- [ ] The kind table maps every kind seen on this repository's index
+- [x] The kind table maps every kind seen on this repository's index
       (`class`, `constant`, `enum`, `enum_member`, `field`,
       `function`, `interface`, `method`, `namespace`, `property`,
       `struct`, `trait`, `type_alias`, `variable`) to the vocabulary
       and drops `file` and
       `import`; a kind not in the table is dropped, not passed
       through.
-- [ ] `codeless ctl sym.definition name=<n> --wait` against a served
+- [x] `codeless ctl sym.definition name=<n> --wait` against a served
       session with the stub `codegraph` prints the upgraded result
       (moved here from later-answers on 2026-12-06).
 
@@ -229,3 +229,20 @@ codegraph, which is 1.6.2 (`codegraph --version`; 0.7.4 on
 * **Depends on:** provider-interface, later-answers; ext/milestone-1
   user-commands for `spawn::run` (question 12).
 * **Model:** sonnet.
+
+## As built (2026-12-07)
+
+* Answers `Definitions` of an identifier only (`Later`); `References`
+  and `Search` are `None`, since `codegraph query` gives definitions.
+* The child runs with the context variables removed and
+  `DO_NOT_TRACK=1`, output capped at 1 MiB, 5 s, then its group is
+  killed. `job.cancel` does not kill it (the provider interface has no
+  cancel flag); it ends at the timeout at the latest.
+* `commands/user.rs`: the wait loop is `wait_for(running, deadline,
+  cancelled)`, shared by `await_program` and the provider.
+* The `ctl --wait` case (criterion 7) and the binary-level case of
+  criterion 2 were written after the implementation: no red commit.
+* Tests use a stub `codegraph` only; the real one was not run, so the
+  timing figure of 2026-11-15 (0.15 to 0.25 s, 1.6.2) stands.
+* Verified by the orchestrator: ci, clippy (both feature sets), deny,
+  red 2 of 2, stress 10 of 10.

@@ -18,6 +18,7 @@ use codeless_index::{Answer, Hint, Provider, Query};
 use codeless_model::{Location, Symbol};
 use codeless_text::{PosSpec, TextStore};
 
+mod codegraph;
 mod tags;
 
 use super::open::Open;
@@ -64,8 +65,9 @@ impl Providers {
     }
 
     /// Every provider with what it says to `query` in the project at
-    /// the canonical `root`: the added ones, and `tags` when the root
-    /// has such a file. With `now`, as in a session with no main loop
+    /// the canonical `root`: the added ones, `tags` when the root has
+    /// such a file, and `codegraph` when it has an index of its own and the
+    /// program is on `PATH`. With `now`, as in a session with no main loop
     /// to hold up, one that answers later runs here, and one that
     /// fails finds nothing.
     pub(super) fn ask(
@@ -75,9 +77,11 @@ impl Providers {
         now: bool,
     ) -> Vec<(Arc<dyn Provider>, Said)> {
         let tags = self.tags.of(root);
+        let codegraph = codegraph::of(root);
         self.added
             .iter()
             .chain(&tags)
+            .chain(&codegraph)
             .map(|provider| {
                 let said = match provider.answer(query) {
                     Answer::Found(hints) => Said::Found(hints),

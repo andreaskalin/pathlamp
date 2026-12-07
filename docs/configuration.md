@@ -1291,6 +1291,51 @@ ctags -R .                                        # Universal Ctags
 codeless run sym.definition name=dispatch
 ```
 
+## codegraph
+
+A project that has a `.codegraph/` directory in its root, which the
+[codegraph](https://github.com/colbymchenry/codegraph) program made,
+and `codegraph` on `PATH`, gets its definitions from codegraph as well:
+`sym.definition` asks it, and `source` says `codegraph` when it has the
+name. Where it has none, or is not there, or fails, the files' own
+answer stays. With no setting and nothing to install for codeless:
+neither the directory nor the program means no `codegraph` and no
+process started.
+
+* What is run is `codegraph query NAME --json --path ROOT --limit 200`,
+  with `ROOT` the project's root, and nothing else. `NAME` reaches it
+  only when it is an identifier (letters, digits and `_`); any other
+  name is answered by the files alone. The program is found in the
+  absolute directories of `PATH` only, never in the project, and has no
+  shell, no input and none of the `CODELESS_*` variables of a user
+  command.
+* codegraph sends anonymous usage data unless it is switched off, so
+  codeless gives it `DO_NOT_TRACK=1`: reading a file here never causes
+  a network call you did not ask for.
+* The run takes longer than a frame, so in a viewer the files answer
+  first and the codegraph answer follows as a job: `sym.upgraded` is
+  published and the list is asked again. Under `codeless run` the
+  answer is complete at once. `codeless ctl sym.definition name=... --wait`
+  prints the upgraded one. A run that takes more than 5 seconds is
+  ended with everything it started; one that exits with an error, or
+  prints what is not a list of nodes, gives no answer, and the reason
+  is in `failed` and in `job.status`.
+* codegraph's `query` is a fuzzy search: only the nodes whose name is
+  the name asked for are definitions. Each is located in its file as
+  every external index's answer is: the name must be on the line
+  codegraph says, in a file inside the project.
+* codeless never writes in `.codegraph/` and starts no scan or update:
+  the index is as fresh as your own use of codegraph keeps it. codegraph
+  itself keeps a write-ahead log there and, under an agent, a daemon
+  (`daemon.pid`, `daemon.sock`, `daemon.log`).
+* On Windows npm installs the program as `codegraph.cmd`, which is not
+  found: there is no `codegraph` provider, and the files answer.
+* `sym.references` and `sym.search` do not use it yet.
+
+```bash
+codeless run sym.definition name=dispatch
+```
+
 ## User commands
 
 A program of your own becomes a command: declare it under
@@ -1932,7 +1977,7 @@ your profile):
 ```toml
 [keys.document]
 "g s" = "user.send"
-"g f" = "user.send target=tmux template=fix"
+"g x" = "user.send target=tmux template=fix"
 ```
 
 A declaration `[commands.send]` replaces the command
