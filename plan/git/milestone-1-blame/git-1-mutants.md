@@ -52,7 +52,7 @@ so that blame's parsing, dates and the git runner's limits are pinned.
 
 ## Acceptance criteria
 
-- [ ] A test for each survivor, or a reason in "As built" that it is
+- [x] A test for each survivor, or a reason in "As built" that it is
       equivalent or not worth its run time; `cargo mutants` scoped to
       the survivors' functions misses none of the others.
 
