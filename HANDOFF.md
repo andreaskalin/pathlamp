@@ -18,9 +18,10 @@ Updated 2026-12-07, evening (21:30).
   00aeb723; later merges are not pushed.
 * **call-hierarchy** (code 3) merged at 21:50 (ci, red 4 of 4, stress
   10 of 10).
-* **status-refresh** (git 2) in `../codeless-wt/status-refresh`: an
-  agent started at 21:30 with a hard stop at 22:00; read the branch
-  (`git log main..status-refresh`) and the story to continue.
+* **status-refresh** (git 2) in `../codeless-wt/status-refresh`:
+  implemented (red 1 of 1 and ci in the agent's run, 21:49); the
+  orchestrator's verification (merge `main`, ci, both clippy, red)
+  and the merge are left for the next session.
 * **agent-recipe** (ext 3) in `../codeless-wt/agent-recipe`: verified
   (ci, red 1 of 1); waits only for Andreas's check (below). Its
   `target/` was deleted; merge `main` in and rerun ci before merging.
@@ -30,7 +31,7 @@ Updated 2026-12-07, evening (21:30).
 1. **staleness** (code 3's last story; it builds on call-hierarchy's
    `Provider::later_counted`).
 2. git 2 in its order (notes, "Re-checked 2026-12-07"):
-   finish **status-refresh**, then diff-document (contract edits first:
+   verify and merge **status-refresh**, then diff-document (contract edits first:
    `git.diff`, `git.show`, `DocumentKind::Diff`), then diff-look
    beside hunk-navigation, then gutter-marks.
 3. Milestone ends when every story is merged: ext 3 (after
