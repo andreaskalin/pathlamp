@@ -1932,7 +1932,7 @@ your profile):
 ```toml
 [keys.document]
 "g s" = "user.send"
-"g f" = "user.send target=tmux template=fix"
+"g x" = "user.send target=tmux template=fix"
 ```
 
 A declaration `[commands.send]` replaces the command
