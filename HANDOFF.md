@@ -13,24 +13,24 @@ Updated 2026-12-07, evening (21:30).
 
 ## Now
 
-* Merged on 2026-12-07 (journal): fourteen stories. `verify-main` and
+* Merged on 2026-12-07 (journal): fifteen stories. `verify-main` and
   `stress-main` are worktrees for checks. `main` was pushed at
   00aeb723; later merges are not pushed.
-* **call-hierarchy** (code 3) in `../codeless-wt/call-hierarchy`:
-  ci and red 4 of 4 passed; stress was running at 21:30. If the
-  journal does not say it merged: read the end of the stress log in
-  the session's scratchpad or rerun `cargo xtask stress` there
-  (daytime), then tick and merge.
+* **call-hierarchy** (code 3) merged at 21:50 (ci, red 4 of 4, stress
+  10 of 10).
+* **status-refresh** (git 2) in `../codeless-wt/status-refresh`: an
+  agent started at 21:30 with a hard stop at 22:00; read the branch
+  (`git log main..status-refresh`) and the story to continue.
 * **agent-recipe** (ext 3) in `../codeless-wt/agent-recipe`: verified
   (ci, red 1 of 1); waits only for Andreas's check (below). Its
   `target/` was deleted; merge `main` in and rerun ci before merging.
 
 ## Next (no answer from Andreas needed)
 
-1. call-hierarchy, then **staleness** (code 3's last story; it builds
-   on call-hierarchy's `Provider::later_counted`).
+1. **staleness** (code 3's last story; it builds on call-hierarchy's
+   `Provider::later_counted`).
 2. git 2 in its order (notes, "Re-checked 2026-12-07"):
-   **status-refresh**, then diff-document (contract edits first:
+   finish **status-refresh**, then diff-document (contract edits first:
    `git.diff`, `git.show`, `DocumentKind::Diff`), then diff-look
    beside hunk-navigation, then gutter-marks.
 3. Milestone ends when every story is merged: ext 3 (after
