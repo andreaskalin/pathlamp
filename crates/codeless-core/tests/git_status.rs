@@ -620,3 +620,22 @@ fn the_entry_follows_the_latest_document_a_list_for_b_stays_b_s() {
     listed(&mut session);
     assert_eq!(lines(&mut session), [" M b-file.txt"]);
 }
+
+#[test]
+fn a_branch_ahead_of_its_upstream_lists_its_changes_as_any_other() {
+    let mut upstream = Repo::new("ahead-up");
+    upstream.write("f.txt", b"one\n");
+    upstream.commit("First");
+    let clone = Repo::new("ahead-clone");
+    clone.git(&["remote", "add", "origin", &upstream.root().display().to_string()]);
+    clone.git(&["pull", "-q", "origin", "main"]);
+    clone.git(&["branch", "--set-upstream-to=origin/main", "main"]);
+    let mut clone = clone;
+    clone.write("g.txt", b"two\n");
+    clone.git(&["add", "g.txt"]);
+    clone.commit("One more");
+    clone.write("f.txt", b"one\nchanged\n");
+    let mut session = session_at(&clone, "f.txt");
+    listed(&mut session);
+    assert_eq!(lines(&mut session), [" M f.txt"]);
+}
