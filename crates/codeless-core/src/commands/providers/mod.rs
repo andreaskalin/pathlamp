@@ -18,6 +18,7 @@ use codeless_index::{Answer, Hint, Provider, Query};
 use codeless_model::{Location, Symbol};
 use codeless_text::{PosSpec, TextStore};
 
+mod codegraph;
 mod tags;
 
 use super::open::Open;
@@ -30,6 +31,8 @@ pub(crate) struct Providers {
     added: Vec<Arc<dyn Provider>>,
     /// The `tags` files of the projects asked about.
     tags: tags::Tags,
+    /// The `codegraph` program of the projects asked about.
+    codegraph: codegraph::Codegraph,
     /// The finished answer of the last later job of each root, until a
     /// query for the root takes it or drops it.
     kept: HashMap<PathBuf, (Query, Hints)>,
@@ -75,9 +78,11 @@ impl Providers {
         now: bool,
     ) -> Vec<(Arc<dyn Provider>, Said)> {
         let tags = self.tags.of(root);
+        let codegraph = self.codegraph.of(root);
         self.added
             .iter()
             .chain(&tags)
+            .chain(&codegraph)
             .map(|provider| {
                 let said = match provider.answer(query) {
                     Answer::Found(hints) => Said::Found(hints),
