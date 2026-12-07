@@ -41,7 +41,6 @@ impl Drop for Scratch {
     }
 }
 
-
 const SORTED: &str = "!_TAG_FILE_SORTED\t1\t/0=unsorted, 1=sorted, 2=foldcase/\n";
 
 #[test]

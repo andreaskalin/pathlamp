@@ -649,9 +649,15 @@ mod tests {
     fn a_pattern_over_the_limit_is_not_matched() {
         let long = "a".repeat(LONGEST_PATTERN + 1);
         let mut budget = 1 << 20;
-        assert_eq!(Pattern::new(&long).matches(long.as_bytes(), &mut budget), None);
+        assert_eq!(
+            Pattern::new(&long).matches(long.as_bytes(), &mut budget),
+            None
+        );
         let fits = "a".repeat(LONGEST_PATTERN);
-        assert_eq!(Pattern::new(&fits).matches(fits.as_bytes(), &mut budget), Some(true));
+        assert_eq!(
+            Pattern::new(&fits).matches(fits.as_bytes(), &mut budget),
+            Some(true)
+        );
     }
 
     #[test]
