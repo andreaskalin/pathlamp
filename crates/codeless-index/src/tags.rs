@@ -32,6 +32,10 @@ const MOST_OF_A_NAME: usize = 200;
 const MOST_LOOKED_AT: usize = 1000;
 /// The largest source file that is read to match a pattern.
 const LARGEST_SOURCE: u64 = 2 << 20;
+/// The bytes of source lines one query may compare against patterns.
+const SCAN_BUDGET: usize = 8 << 20;
+/// The longest pattern that is matched; a longer one is not resolved.
+const LONGEST_PATTERN: usize = 512;
 /// The most header lines read.
 const MOST_HEADERS: usize = 200;
 const HEADER: &[u8] = b"!_TAG_";
@@ -180,7 +184,11 @@ impl Pattern {
         }
     }
 
-    fn matches(&self, line: &[u8]) -> bool {
+    fn matches(&self, line: &[u8], _budget: &mut usize) -> Option<bool> {
+        Some(self.plain(line))
+    }
+
+    fn plain(&self, line: &[u8]) -> bool {
         match (self.from_start, self.to_end) {
             (true, true) => line == self.text,
             (true, false) => line.starts_with(&self.text),
@@ -477,6 +485,7 @@ impl TagsFile {
         .ok();
         let mut sources: HashMap<String, Option<Vec<u8>>> = HashMap::new();
         let mut hints = Vec::new();
+        let mut budget = SCAN_BUDGET;
         for entry in entries {
             if hints.len() >= limit {
                 break;
@@ -489,9 +498,17 @@ impl TagsFile {
                         .entry(entry.file.clone())
                         .or_insert_with(|| read_under(root, dir, &entry.file))
                         .as_deref()?;
-                    text.split(|&b| b == b'\n')
-                        .position(|line| pattern.matches(line.strip_suffix(b"\r").unwrap_or(line)))
-                        .map(|at| at + 1)
+                    let mut at = 0;
+                    for line in text.split(|&b| b == b'\n') {
+                        at += 1;
+                        let line = line.strip_suffix(b"\r").unwrap_or(line);
+                        match pattern.matches(line, &mut budget) {
+                            Some(true) => return Some(at),
+                            Some(false) => {}
+                            None => return None,
+                        }
+                    }
+                    None
                 }),
             };
             if let Some(line) = line {
@@ -521,4 +538,90 @@ fn read_under(root: &Path, dir: &Path, file: &str) -> Option<Vec<u8>> {
         return None;
     }
     std::fs::read(path).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    /// The answer without any bound, from the standard library.
+    fn plain(raw: &str, line: &str) -> bool {
+        let from_start = raw.starts_with('^');
+        let body = raw.strip_prefix('^').unwrap_or(raw);
+        let to_end = body.ends_with('$');
+        let body = body.strip_suffix('$').unwrap_or(body);
+        match (from_start, to_end) {
+            (true, true) => line == body,
+            (true, false) => line.starts_with(body),
+            (false, true) => line.ends_with(body),
+            (false, false) => line.contains(body),
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn a_bounded_match_agrees_with_the_plain_one_and_keeps_its_budget(
+            body in "[ab]{0,12}",
+            start in any::<bool>(),
+            end in any::<bool>(),
+            line in "[ab]{0,40}",
+            budget in 0usize..120,
+        ) {
+            let raw = format!(
+                "{}{body}{}",
+                if start { "^" } else { "" },
+                if end { "$" } else { "" }
+            );
+            let pattern = Pattern::new(&raw);
+            let mut left = budget;
+            let answer = pattern.matches(line.as_bytes(), &mut left);
+            prop_assert!(left <= budget);
+            if let Some(found) = answer {
+                prop_assert_eq!(found, plain(&raw, &line));
+            }
+            if budget > line.len() {
+                prop_assert!(answer.is_some(), "a budget that covers the line finishes");
+                prop_assert_eq!(left, budget - line.len() - 1);
+            } else {
+                prop_assert_eq!(answer, None);
+                prop_assert_eq!(left, 0);
+            }
+        }
+
+        #[test]
+        fn matches_over_many_lines_never_scan_more_than_the_budget(
+            lines in proptest::collection::vec("[ab]{0,30}", 0..30),
+            budget in 0usize..200,
+        ) {
+            let pattern = Pattern::new("aab");
+            let mut left = budget;
+            let mut scanned = 0usize;
+            for line in &lines {
+                let before = left;
+                if pattern.matches(line.as_bytes(), &mut left).is_none() {
+                    break;
+                }
+                scanned += before - left;
+            }
+            prop_assert!(scanned <= budget);
+        }
+    }
+
+    #[test]
+    fn a_pattern_over_the_limit_is_not_matched() {
+        let long = "a".repeat(LONGEST_PATTERN + 1);
+        let mut budget = 1 << 20;
+        assert_eq!(Pattern::new(&long).matches(long.as_bytes(), &mut budget), None);
+        let fits = "a".repeat(LONGEST_PATTERN);
+        assert_eq!(Pattern::new(&fits).matches(fits.as_bytes(), &mut budget), Some(true));
+    }
+
+    #[test]
+    fn a_line_longer_than_the_budget_is_not_matched_and_uses_it_up() {
+        let mut budget = 10;
+        let line = [b'a'; 64];
+        assert_eq!(Pattern::new("ab").matches(&line, &mut budget), None);
+        assert_eq!(budget, 0);
+    }
 }
