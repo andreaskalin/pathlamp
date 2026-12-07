@@ -276,7 +276,7 @@ The namespaces `sym`, `lsp` and `git` arrive in phases 5 and 6.
 | `lsp.hover` | `path?`, `line`, `col` | a small markdown document | code 4, lsp-hover |
 | `git.blame` | `path?` | a job; its result the info of the `blame` document, as `doc.open` gives it | git 1, blame-view |
 | `git.show` | `id` | a job; its result the info of the `text` document (`git:show:<id>`) and `parents` | git 1, commit-show |
-| `git.status` | — | a `results` document of changed files | git 2, changed-files |
+| `git.status` | — | a job; its result the info of the `results` document `results:git.status` (one line per changed file, linking to it; a deleted file's line links nowhere) and `entries[]` (`path`, `status`: `added`, `modified`, `deleted`, `renamed`, `untracked` or `conflicted`, `old_path?` for a rename, `staged`, `unstaged`), and `truncated` when git's output was cut | git 2, changed-files |
 | `git.diff` | `path?` | a `diff` document | git 2, diff-document |
 
 `doc.outline` on a document of kind `source` gives what `sym.outline`
