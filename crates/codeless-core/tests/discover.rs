@@ -136,6 +136,7 @@ fn methods_are_every_command_sorted_by_name() {
             "text.fuzzy",
             "text.search",
             "user.changes",
+            "user.follow",
             "user.open_editor",
             "user.open_with"
         ]

@@ -171,6 +171,7 @@ fn the_files_have_no_absolute_path_and_no_declared_user_command() {
             assert!(
                 [
                     "### `user.changes`",
+                    "### `user.follow`",
                     "### `user.open_editor`",
                     "### `user.open_with`",
                 ]

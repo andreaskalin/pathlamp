@@ -116,7 +116,12 @@ impl Scratch {
             .filter_map(|m| m["name"].as_str())
             .filter(|n| n.starts_with("user."))
             // Shipped by codeless, not declared by these tests.
-            .filter(|n| !matches!(*n, "user.changes" | "user.open_editor" | "user.open_with"))
+            .filter(|n| {
+                !matches!(
+                    *n,
+                    "user.changes" | "user.follow" | "user.open_editor" | "user.open_with"
+                )
+            })
             .map(str::to_owned)
             .collect()
     }
