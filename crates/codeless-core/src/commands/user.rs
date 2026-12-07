@@ -78,6 +78,7 @@ const SHIPPED: &[(&str, Register)] = &[
     ("user.follow", super::follow::register),
     ("user.open_editor", editor::register),
     ("user.open_with", open_with::register),
+    ("user.send", send::register_send),
     ("user.send_tmux", send::register_tmux),
     ("user.send_zellij", send::register_zellij),
 ];
@@ -212,6 +213,13 @@ fn install(registry: &mut Registry, declarations: Vec<Declaration>) {
         }
     }
     refresh_discovery(registry);
+}
+
+/// Whether a declaration `[commands.<name>]` is what `user.<name>` is.
+pub(super) fn is_declared(registry: &Registry, name: &str) -> bool {
+    registry
+        .state::<UserCommands>()
+        .is_some_and(|slot| slot.declarations.contains_key(name))
 }
 
 fn slot(registry: &mut Registry) -> &mut UserCommands {

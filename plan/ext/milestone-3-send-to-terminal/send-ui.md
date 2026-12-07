@@ -148,39 +148,39 @@ Where this section and the one of 2026-10-28 differ, this one holds.
 
 ## Acceptance criteria
 
-- [ ] Under `serve --headless` with a selection set (`sel.set`),
+- [x] Under `serve --headless` with a selection set (`sel.set`),
       `codeless ctl user.send target=zellij template=refactor`
       against a stub `zellij` ends with the stub receiving as the
       body exactly what prompt-templates renders for `sel.get`'s
       text and the document's values; the result carries the job
       handle, `target`, `template`, `lines` and `bytes`.
-- [ ] With `[send.tmux]` and `[send.zellij]` both configured,
+- [x] With `[send.tmux]` and `[send.zellij]` both configured,
       `target=tmux` invokes the stub `tmux` and not `zellij`.
-- [ ] Without a selection the command is 1002 `sel.none` and no stub
+- [x] Without a selection the command is 1002 `sel.none` and no stub
       is called; without a client, 1006.
-- [ ] With one target configured, `user.send template=explain` uses
+- [x] With one target configured, `user.send template=explain` uses
       it without `target`; with two configured and none used yet,
       `user.send` is 1004 `send.no_target` naming both in
       `data.targets`. `target=nowhere` is 1001 `send.unknown_target`
       and `template=nothing` is 1001 `send.unknown_template`, each
       listing the names there are, and no stub is called.
-- [ ] After a `target=tmux template=fix` send, `user.send` with no
+- [x] After a `target=tmux template=fix` send, `user.send` with no
       parameters reuses both in the same session; a template with an
       unknown placeholder renders, and the result lists it in
       `warnings`.
-- [ ] `user.send dry=true target=zellij` returns `text`, equal to
+- [x] `user.send dry=true target=zellij` returns `text`, equal to
       what the stub receives for the same send without `dry`, calls
       no stub, returns no job and does not change what the next
       `user.send` without parameters uses.
-- [ ] The text is made safe by the adapter and only there: with a
+- [x] The text is made safe by the adapter and only there: with a
       template whose text holds an ESC (`"\u001b"` in the user
       file), the stub receives `^[` in its place, and `dry=true`
       returns the same.
-- [ ] `rpc.discover`'s schema for `user.send` enumerates the
+- [x] `rpc.discover`'s schema for `user.send` enumerates the
       configured targets and the template names, so `prompt.complete`
       on `user.send template=` offers them; after `config.reload`
       with a new template the enumeration has it.
-- [ ] A declaration `[commands.send]` replaces the shipped command.
+- [x] A declaration `[commands.send]` replaces the shipped command.
 
 ## Execution notes
 
@@ -195,3 +195,21 @@ Where this section and the one of 2026-10-28 differ, this one holds.
 of templates was held back until a command uses them; this story
 writes it, from the text at the end of `prompt-templates.md`.
 
+## As built (2026-12-07)
+
+* `codeless-ext`'s `Tool::ALL` and `Tool::named` are public, so core
+  names the tools from that list; send-adapters-kitty-wezterm extends
+  `ALL`.
+* `Registry::set_params_schema` (`codeless-command`) replaces a
+  command's parameter schema; `commands/user.rs`'s `is_declared` keeps
+  it from overwriting a declared `user.send`'s.
+* Target and template are resolved before `sel.get`, so 1001 and 1004
+  come before a selection error. `dry` runs the empty and too-long
+  checks too. `lines` and `bytes` count the made-safe body.
+* 1006 (no client) and `sel.no_document` are tested in core with a
+  stand-in `sel.get`: `serve --headless` always has a size.
+* `docs/configuration.md` gained "Instruction templates" (held back by
+  prompt-templates) and "Choosing the target and the template".
+* Verified by the orchestrator: ci, clippy (both feature sets), deny,
+  red 2 of 2; after merging tags-provider's `main`, core and xtask
+  tests and the docs check again.

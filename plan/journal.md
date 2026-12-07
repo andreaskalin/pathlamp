@@ -12,6 +12,32 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-07 (Monday).** Andreas asked to resume, to run parallel
+work niced (he works on the machine), and to keep the orchestrator to
+orchestrating with subagents doing the work. Merged, each verified by
+the orchestrator (red, full ci; stress where threads were touched):
+ext 3 **send-adapters** (split roles; red 4 of 4, mux-smoke 4 of 4 on
+tmux 3.8 and zellij 0.45.1, stress 10 of 10; one red test edited with
+Andreas's leave: it compared `job.list` to empty after two sends,
+but finished jobs stay listed (P19); `docs/releasing.md`'s publish
+order gained `codeless-ext` after `codeless-text`); ext 4
+**follow-mode** (the mouse criterion added, question 8 yes, 5 pts;
+the feed's drain now returns what it published; red 1 of 1, stress
+10 of 10; the contract row `user.follow` by the orchestrator); git 1
+**git-1-mutants** and tui 12 **tui-12-mutants**, from the
+milestone-end mutants runs of the morning (git 1: 16 survivors, all
+killed; tui 12: 10 survivors, 6 killed, 4 argued equivalent, one more
+found and killed); **serde-json-advisories** (serde_json 1.0.157 for
+RUSTSEC-2026-0649 and -0650, published that day; `cargo deny` failed
+on `main` until then). cargo-mutants' copy of the tree has no `.git`,
+so codeless-core runs skip `fs_root.rs`'s working-directory test. The
+first git-1-mutants agent was stopped by the harness (no safety
+verdict) and finished by a second; it had killed the other mutants
+agent's waiting script in a shared scratch folder, so agents now keep
+their scripts in folders of their own and take
+`/tmp/claude-1000/codeless-mutants.lock` for each mutants run (the
+wait for stress is `pgrep -f '[t]arget/debug/xtask stress'`).
+
 **2026-12-06 (Sunday).** Andreas asked to start on release 2's bug
 stories, then to run as much in parallel as the disk allowed, until
 the machine shuts down between 20 and 21. Twenty-two stories merged, each

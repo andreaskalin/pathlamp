@@ -1599,6 +1599,20 @@ Opens the file `path` (default the current document's file) in the program that 
 
 Result: object {job, state}
 
+### `user.send`
+
+Layer: session · Stability: unstable
+
+Sends the selection, put in a template, to a terminal: renders the template with the selection (`sel.get`) and the document's values (`{path}`, `{line}`, `{language}`), and sends it through `user.send_<target>`, whose text is made safe there and only there. `target` and `template` default to the last used in this session; with one target configured it is the default target, and the template `refactor` the default one. Returns the job's handle, `target`, `template`, `lines`, `bytes` and `warnings` (placeholders that are not known, left as they are). With `dry=true` it returns the same and the `text` a send would deliver, and starts and remembers nothing. Error 1001 `send.unknown_target` or `send.unknown_template` (data: the names there are); 1002 `sel.none` or `sel.no_document`; 1004 `send.no_target` (none configured, or several and none used yet; data: `targets`); 1006 without a client; and the send command's own.
+
+| Parameter | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `dry` | no | boolean | - | Returns the text a send would deliver, and sends and remembers nothing. |
+| `target` | no | one of | - | The tool to send through: a configured `[send.<tool>]`. Default: the last used in this session, else the only one configured. |
+| `template` | no | one of `explain`, `fix`, `refactor` | - | The template to render: a name of `[send.templates.<name>]` or a shipped one (`refactor`, `explain`, `fix`). Default: the last used in this session, else `refactor`. |
+
+Result: object {bytes, job, lines, state, target, template, text, warnings}
+
 ### `user.send_tmux`
 
 Layer: session · Stability: unstable

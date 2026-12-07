@@ -467,7 +467,7 @@ fn symbols_named(
         (Matching::Exact, SymbolRole::Reference) => Query::References(name.to_owned()),
     };
     let providers = slot::<Providers>(registry);
-    let asked = providers.ask(&query, !has_loop);
+    let asked = providers.ask(root, &query, !has_loop);
     let kept = match later {
         Later::Take => providers.take(root, &query),
         Later::Ran(hints) => Some(hints.clone()),

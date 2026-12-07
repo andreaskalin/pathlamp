@@ -10,6 +10,8 @@
 //!   file per root, safe to delete at any time.
 //! * A [`Provider`] is a source of symbols beside the files, such as an
 //!   external index, ranked by [`Tier`]; [`merge`] joins the answers.
+//!   A [`TagsFile`] reads a ctags `tags` file, which a provider answers
+//!   from.
 //!
 //! The crate reads no environment: the cache directory is an argument.
 //! Walking the tree and reading its files is the caller's.
@@ -20,6 +22,7 @@ mod provider;
 mod rank;
 mod source;
 mod sources;
+mod tags;
 #[cfg(feature = "tree-sitter")]
 mod tree_sitter;
 
@@ -30,6 +33,7 @@ pub use provider::{
 pub use rank::rank;
 pub use source::{Found, ScopeSource, SymbolSource, SymbolSpan, located};
 pub use sources::{QueryInfo, QueryIssue, READS_QUERIES, SourceName, Sources, UserQuery};
+pub use tags::TagsFile;
 #[cfg(feature = "tree-sitter")]
 pub use tree_sitter::TreeSitterSource;
 
