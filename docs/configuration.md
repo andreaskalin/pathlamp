@@ -2186,13 +2186,13 @@ file the repository does not have, git fails and the error is 1000
 `git.failed` with git's message.
 
 **What git runs.** codeless runs git only when you ask for it
-(`git.blame`, `git.show`), never when it opens a file; that is the trust
+(`git.blame`, `git.show`, `git.status`), never when it opens a file; that is the trust
 of typing `git blame` yourself. The calls switch off what an option
 can: no pager, no `textconv` driver, no external diff, no signature
 program, and `core.fsmonitor=false`. A repository's own `filter`
 driver is not switched off, and git runs it when it blames a file with
-uncommitted changes. Do not blame files in a repository you do not
-trust.
+uncommitted changes, and `git.status` runs it for files whose stat
+changed. Do not blame or list files in a repository you do not trust.
 
 ## Inspecting
 

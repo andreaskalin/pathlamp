@@ -88,7 +88,7 @@ fn build(root: &Path, stdout: &[u8]) -> Built {
         };
         let text = format!("{}{} {shown}", changed.index, changed.worktree);
         let target = (changed.change() != Change::Deleted)
-            .then(|| format!("{}:1", path.replace('%', "%25")));
+            .then(|| format!("{}:1:1", path.replace('%', "%25")));
         lines.push(Entry {
             // The caret form for a control character, before the
             // line is made one row.
