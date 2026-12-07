@@ -264,7 +264,7 @@ the whole came to 9 points.
 
 ## Acceptance criteria
 
-- [ ] Property test: for any string, `Body::new` gives a text with
+- [x] Property test: for any string, `Body::new` gives a text with
       no control character but tab and line feed (no other C0, no
       DEL, no C1), none of the nine bidi embedding, override and
       isolate characters and no character of U+E0000 to U+E007F; so
@@ -273,22 +273,22 @@ the whole came to 9 points.
       letters, digits, spaces, tabs and line feeds is unchanged.
       `"a\u{1b}[201~\r\nb\rc"` becomes `a^[[201~`, a line feed,
       `b^Mc`.
-- [ ] Property test: for any body and any target that the table
+- [x] Property test: for any body and any target that the table
       accepts, the calls of each tool carry the body exactly once
       and whole (one argument directly after `--`, or one call's
       input), the target as exactly one argument directly after its
       flag, and otherwise only the tool's fixed words.
-- [ ] With `[send.zellij] pane_id = "terminal_3"`, `codeless ctl
+- [x] With `[send.zellij] pane_id = "terminal_3"`, `codeless ctl
       user.send_zellij text="-hi there"` against a stub `zellij`
       makes one call, `action paste --pane-id terminal_3 -- -hi
       there` (the body one argument), with nothing on its input,
       and nothing more.
-- [ ] With `[send.tmux] pane = "%3"`, the stub `tmux` sees
+- [x] With `[send.tmux] pane = "%3"`, the stub `tmux` sees
       `load-buffer -b NAME -` with the body on its input, then
       `paste-buffer -p -d -b NAME -t %3`, `NAME` starting with
       `codeless-` and differing between two sends; when the stub
       fails the paste, it also sees `delete-buffer -b NAME`.
-- [ ] Ignored tests (`cargo xtask mux-smoke`), each against a
+- [x] Ignored tests (`cargo xtask mux-smoke`), each against a
       private server and a pane that turns bracketed paste on and
       runs `cat -v`: after `user.send_tmux`, and after
       `user.send_zellij`, the pane shows the body's lines between
@@ -296,28 +296,28 @@ the whole came to 9 points.
       mode on shows what the tool does there, and the documentation
       says what was seen. This confirms the tmux flags the research
       marked unverified.
-- [ ] With `submit = false` (the default) no call follows the body;
+- [x] With `submit = false` (the default) no call follows the body;
       with `submit = true` one does: `zellij action write --pane-id
       ID 13`, `tmux send-keys -t PANE Enter`.
-- [ ] A tool with no `[send.<tool>]` table, or one without its
+- [x] A tool with no `[send.<tool>]` table, or one without its
       target, is 1004 `send.no_target` and starts nothing. An empty
       `text` is 1002 `send.empty`. A body over 65536 bytes is 1003
       `send.too_long`, its `data` the size and the limit. A tool
       that is not on `PATH` is 1004 `user.program_missing`. Nothing
       is started in any of these.
-- [ ] A first call that exits 1 ends the send: the job's result has
+- [x] A first call that exits 1 ends the send: the job's result has
       `exit` 1 and the stub's `stderr`, and the later calls did not
       run. A stub that sleeps is killed after the send's timeout
       and the job fails with 1005 `user.timeout`; `job.cancel` ends
       it too.
-- [ ] A target changed in the user file takes effect after
+- [x] A target changed in the user file takes effect after
       `config.reload`. `submit = "later"`, a key the tool's table
       does not have, a `pane` or `pane_id` that starts with `-` and
       a zellij `pane_id` that is not `terminal_N`, `plugin_N` or `N`
       are each a configuration issue with the file and the line, and
       the last two leave the tool without a target.
       `[send.templates.*]` is skipped without an issue.
-- [ ] A declaration `[commands.send_zellij]` replaces the shipped
+- [x] A declaration `[commands.send_zellij]` replaces the shipped
       command, and removing it and reloading brings the shipped one
       back.
 
@@ -331,3 +331,25 @@ the whole came to 9 points.
   milestone questions 4, 6 and 7; the orchestrator's contract rows
   (notes, "Re-checked 2026-11-15").
 * **Model:** opus for the tests, sonnet for the implementation.
+
+## As built (2026-12-07)
+
+* Split roles: red step by the first agent (4 red commits); the
+  implementer (sonnet) did not edit them. One test edit with
+  Andreas's leave (2026-12-07): the reload test compared `job.list` to
+  empty after two sends, but finished jobs stay listed (P19); it now
+  compares the list before and after the refusal.
+* `docs/releasing.md`: `codeless-ext` moved after `codeless-text` in
+  the publish order (the new dependency).
+* A cleanup call (tmux `delete-buffer`) runs only after a failed call
+  that was not the first, as the tests require.
+* `[send.kitty]` and `[send.wezterm]` are skipped without an issue for
+  send-adapters-kitty-wezterm; another tool name is an issue. An empty
+  pane or one with a control character is an issue too.
+* Seen on real tools (`cargo xtask mux-smoke --any-version`, tmux 3.8,
+  zellij 0.45.1): a pane that never turned bracketed paste on got no
+  markers; tmux turned each line feed into a carriage return, zellij
+  kept it. Written into `docs/configuration.md` and
+  `docs/research/external-scripting.md`.
+* Verified by the orchestrator: ci, clippy (both feature sets), deny,
+  red 4 of 4, mux-smoke 4 of 4, stress 10 of 10.

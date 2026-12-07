@@ -7,7 +7,7 @@ use std::sync::Arc;
 use codeless_model::{Document, DocumentKind};
 
 use super::open::Open;
-use super::{hooks, keys, open_with, user};
+use super::{hooks, keys, open_with, send, user};
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::highlight::Highlights;
 use crate::index::Indexing;
@@ -300,7 +300,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              the key tables are read, so a key may name a command added; \
              `rpc.discover` lists the new set. The `[hooks.\"<event>\"]` \
              tables of every file replace the whole set of hooks, and the \
-             `[open_with.<ext>]` tables the whole set of open-with rules. The symbol rules (`rules/<language>.toml`) and, in a \
+             `[open_with.<ext>]` tables the whole set of open-with rules, and the `[send.<tool>]` tables the targets of `user.send_zellij` and `user.send_tmux`. The symbol rules (`rules/<language>.toml`) and, in a \
              build with the `tree-sitter` feature, the tags queries \
              (`queries/<language>/tags.scm`) are read again; a query the \
              build refuses is a failure too and the bundled one stays; \
@@ -316,6 +316,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             user::reload(ctx);
             hooks::reload(ctx);
             open_with::reload(ctx);
+            send::reload(ctx);
             keys::reload_user_file(ctx);
             renew_rules(ctx);
             Ok::<ReloadResult, Error>(ReloadResult {

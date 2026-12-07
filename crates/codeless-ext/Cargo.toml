@@ -12,6 +12,7 @@ exclude = ["/tests", "/proptest-regressions"]
 
 [dependencies]
 codeless-command.workspace = true
+codeless-text.workspace = true
 serde_json.workspace = true
 toml.workspace = true
 

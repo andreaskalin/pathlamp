@@ -103,7 +103,16 @@ fn user_methods(session: &mut Session) -> Vec<String> {
         .filter_map(|m| m["name"].as_str())
         .filter(|n| n.starts_with("user."))
         // Shipped by codeless, not declared by these tests.
-        .filter(|n| !matches!(*n, "user.changes" | "user.open_editor" | "user.open_with"))
+        .filter(|n| {
+            !matches!(
+                *n,
+                "user.changes"
+                    | "user.open_editor"
+                    | "user.open_with"
+                    | "user.send_tmux"
+                    | "user.send_zellij"
+            )
+        })
         .map(str::to_owned)
         .collect()
 }

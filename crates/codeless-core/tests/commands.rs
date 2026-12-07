@@ -120,7 +120,9 @@ fn every_command_is_registered_once_in_the_session() {
             "text.search",
             "user.changes",
             "user.open_editor",
-            "user.open_with"
+            "user.open_with",
+            "user.send_tmux",
+            "user.send_zellij"
         ]
     );
 }
