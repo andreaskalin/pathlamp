@@ -112,7 +112,7 @@ backlog items):
 * [x] [The reload-watch debounce test does not race the clock](milestone-2-packaging/reload-watch-rapid-flaky.md) — 2 pts (found 2026-12-05)
 * [ ] [The status line says why more definitions may come](milestone-2-packaging/followed-unindexed-message.md) — 2 pts (1 before 2026-12-07; found 2026-12-06 by later-answers)
 * [x] [A tags pattern is matched in bounded time](milestone-2-packaging/tags-pattern-bounded.md) — 2 pts (found 2026-12-07 by the review of tags-provider)
-* [ ] [The late-reply test does not depend on the checkout's path](milestone-2-packaging/query-test-path-independent.md) — 1 pt (found 2026-12-07 by send-adapters-kitty-wezterm)
+* [x] [The late-reply test does not depend on the checkout's path](milestone-2-packaging/query-test-path-independent.md) — 1 pt (found 2026-12-07 by send-adapters-kitty-wezterm)
 * [x] [Long lines of a source file wrap](milestone-2-packaging/wrap-long-lines.md) — 5 pts (found 2026-11-04 by Andreas)
 
 Packaging (the rename first, before anything is published; ⚠️ the
