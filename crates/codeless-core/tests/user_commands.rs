@@ -107,6 +107,7 @@ fn user_methods(session: &mut Session) -> Vec<String> {
             !matches!(
                 *n,
                 "user.changes"
+                    | "user.follow"
                     | "user.open_editor"
                     | "user.open_with"
                     | "user.send_tmux"

@@ -104,6 +104,14 @@ struct Recorded {
     line: Option<usize>,
 }
 
+/// A change as it was published, for what acts on the feed's events
+/// the turn they come (follow mode).
+pub(super) struct Published {
+    pub(super) path: String,
+    pub(super) kind: ChangeKind,
+    pub(super) line: Option<usize>,
+}
+
 /// A feed that is watching.
 struct Running {
     watcher: Box<dyn TreeWatch>,
@@ -421,20 +429,20 @@ enum Verdict {
 
 /// The drain: publishes `user.changed` for the changes the watcher's
 /// thread queued, once their line is known. Run by every turn of the
-/// main loop; true when it published, for the turn then has opened
-/// documents to watch.
-pub(crate) fn drain(registry: &mut Registry) -> bool {
+/// main loop; returns what it published, in order (when it published
+/// anything the turn has opened documents to watch).
+pub(super) fn drain(registry: &mut Registry) -> Vec<Published> {
     let Some(changes) = registry.state_mut::<Changes>() else {
-        return false;
+        return Vec::new();
     };
     changes.collect();
     if changes.held.is_empty() {
-        return false;
+        return Vec::new();
     }
     let held = std::mem::take(&mut changes.held);
     let limit = limit(registry.state::<ConfigLoad>());
     let mut waiting: Vec<Pending> = Vec::new();
-    let mut published = false;
+    let mut published: Vec<Published> = Vec::new();
     for pending in held {
         let path = pending.change.path.to_string_lossy().into_owned();
         // A path with a change waiting keeps its later changes in order.
@@ -446,8 +454,12 @@ pub(crate) fn drain(registry: &mut Registry) -> bool {
         match verdict {
             Verdict::Wait => waiting.push(pending),
             Verdict::Publish(line) => {
-                publish(registry, path, pending.change.kind, line, limit);
-                published = true;
+                publish(registry, &path, pending.change.kind, line, limit);
+                published.push(Published {
+                    path,
+                    kind: pending.change.kind,
+                    line,
+                });
             }
         }
     }
@@ -494,7 +506,7 @@ fn decide(registry: &mut Registry, pending: &Pending, path: &str) -> Verdict {
 /// Records the change in the list and publishes it.
 fn publish(
     registry: &mut Registry,
-    path: String,
+    path: &str,
     kind: ChangeKind,
     line: Option<usize>,
     limit: usize,
@@ -504,7 +516,11 @@ fn publish(
         data["line"] = json!(line);
     }
     if let Some(changes) = registry.state_mut::<Changes>() {
-        changes.entries.push_front(Recorded { path, kind, line });
+        changes.entries.push_front(Recorded {
+            path: path.to_owned(),
+            kind,
+            line,
+        });
         changes.entries.truncate(limit);
     }
     registry.bus().publish("user.changed", data);

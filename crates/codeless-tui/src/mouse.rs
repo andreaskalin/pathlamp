@@ -508,8 +508,23 @@ pub(crate) fn handle(client: &mut Client, session: &mut Session, gesture: Mouse)
     if run.left {
         run.client.last_click = None;
     }
+    if run.full.is_some() {
+        pause_following(run.session);
+    }
     run.tell();
     run.full
+}
+
+/// A gesture that did something pauses follow mode, as a key does; the
+/// reader has taken over. Not following, or already paused: nothing is
+/// dispatched.
+fn pause_following(session: &mut Session) {
+    let following = session
+        .dispatch("user.follow", json!({}))
+        .is_ok_and(|said| said["following"] == true && said["paused"] == false);
+    if following {
+        let _ = session.dispatch("user.follow", json!({ "state": "pause" }));
+    }
 }
 
 /// The commands of one gesture, as they run.
