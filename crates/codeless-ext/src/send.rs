@@ -245,11 +245,12 @@ pub fn buffer_name() -> String {
 }
 
 impl Tool {
+    /// Every tool a send goes through.
+    pub const ALL: [Tool; 2] = [Tool::Zellij, Tool::Tmux];
+
     /// The tool a table is named for.
-    fn named(name: &str) -> Option<Tool> {
-        [Tool::Zellij, Tool::Tmux]
-            .into_iter()
-            .find(|tool| tool.table() == name)
+    pub fn named(name: &str) -> Option<Tool> {
+        Tool::ALL.into_iter().find(|tool| tool.table() == name)
     }
 
     /// The name of the tool's `[send.<tool>]` table.

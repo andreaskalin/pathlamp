@@ -187,8 +187,16 @@ impl Scratch {
             .unwrap_or_else(|e| panic!("{args:?}: {e}: {}", text(&output.stderr)))
     }
 
+    /// The jobs a send started (opening a document starts others).
     fn jobs(&self) -> Value {
-        self.call(&["job.list"])["jobs"].clone()
+        let jobs: Vec<Value> = self.call(&["job.list"])["jobs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|job| job["command"].as_str().unwrap().starts_with("user.send"))
+            .cloned()
+            .collect();
+        Value::Array(jobs)
     }
 }
 
@@ -250,8 +258,6 @@ impl Drop for Server {
 fn argv(words: &[&str]) -> Vec<String> {
     words.iter().map(|w| (*w).to_owned()).collect()
 }
-
-/// Whether process `pid` is gone; a zombie runs nothing and counts.
 
 /// The file the tests read: `main.rs`, four lines.
 const FILE: &str = "alpha\nbeta\ngamma\ndelta\n";

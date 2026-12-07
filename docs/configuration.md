@@ -1697,7 +1697,7 @@ would read it as an option), a zellij `pane_id` of another shape, a
 `submit` that is not `true` or `false` and a key a table does not have
 are reported with their file and line (`config.sources` shows them), and
 a pane that is not valid leaves the tool with no target. The tables
-`[send.templates.*]` are not read here.
+`[send.templates.*]` are the templates ([below](#instruction-templates)).
 
 What is sent is the text made safe, whoever gave it: no escape
 sequence and no control character but tab and line feed reaches the
@@ -1749,6 +1749,113 @@ A declaration `[commands.send_zellij]` or `[commands.send_tmux]`
 replaces the command altogether ([User commands](#user-commands)); when
 it is removed and the configuration read again, the shipped command is
 back.
+
+### Instruction templates
+
+A template is a named text with the selection, the file and the
+language filled in. Three ship with codeless, so sending works with no
+configuration:
+
+| Name | Text |
+| --- | --- |
+| `refactor` | `Refactor this code:\n\n{selection}\n\n{path}:{line}` |
+| `explain` | `Explain what this code does:\n\n{selection}\n\n{path}:{line}` |
+| `fix` | `Find and fix the bug in this code:\n\n{selection}\n\n{path}:{line}` |
+
+Declare or replace a template by name in any configuration file:
+
+```toml
+[send.templates.refactor]
+text = "Refactor this method:\n\n{selection}\n\n{path}:{line}"
+
+[send.templates.review]
+text = "Review this {language} code:\n\n{selection}"
+```
+
+A name that ships replaces the shipped text; a new name adds a
+template. A later file replaces an earlier one. A table without `text`,
+or with a `text` that is not a string, is reported with its line and
+leaves the shipped or earlier text as it was.
+
+The placeholders are:
+
+| Placeholder | Filled with |
+| --- | --- |
+| `{selection}` | the selected text, exactly as the file has it |
+| `{path}` | the file's path, relative to the project root when the file is under it; empty for a document that is not a file (standard input, the help, a list) |
+| `{line}` | the first line of the selection |
+| `{language}` | the document's language (`rust` for a `.rs` file), empty when it has none |
+
+The template's text is read once, left to right. What is put in is never
+read again: a selection that contains `{path}`, or a file named
+`{selection}`, shows up as those characters. A name in braces that is
+not a placeholder (`{bogus}`) stays in the text as written and is
+reported as a warning; it does not stop the sending. Braces around
+anything else are plain text.
+
+A template cannot make the selection harmless to an agent. The file's
+text is sent as part of an instruction, and an agent may act on what it
+says; read what you send. Filling a template does not clean the text:
+making it safe for a terminal is done once, when it is sent.
+
+### Choosing the target and the template
+
+`user.send` is the command a key is bound to. It reads the selection
+(`sel.get`), renders a template with it and the document's values, and
+sends the result through `user.send_<target>`:
+
+```
+codeless ctl user.send target=tmux template=review
+```
+
+Both parameters are optional. `target` is a tool with a `[send.<tool>]`
+table; left out, it is the one the last send of this session used, else
+the only one configured, and with several configured and none used yet
+the command is 1004 (`send.no_target`) and `data.targets` names them.
+`template` is a shipped or declared template; left out, it is the last
+used in this session, else `refactor`. What was last used is kept for
+the session only and is never written to disk. A `target` or a
+`template` that is not configured is 1001 (`send.unknown_target`,
+`send.unknown_template`), `data` lists the names there are, and nothing
+is sent. Without a selection the command is 1002 (`sel.none`), and
+without a client 1006.
+
+The command's schema lists the configured targets and the template
+names, so the command prompt completes them (`user.send template=` and
+Tab), and `config.reload` refreshes the lists. The result has the job
+handle of the send, `target`, `template`, `lines` and `bytes` of what is
+sent, and `warnings`, the placeholders that are not known.
+
+What is sent is the selection, which is the file's source and not the
+screen: in a rendered markdown document it holds what the rendering
+hides, such as an HTML comment or a link's target. And a coding agent
+that gets a long paste may show a placeholder for it, so "review before
+sending" in the agent's prompt may show nothing. To read exactly what a
+send would deliver, run it with `dry=true`:
+
+```
+codeless ctl user.send dry=true target=tmux template=review
+```
+
+It returns the same fields and the `text`, the body as it would arrive,
+starts no job and remembers nothing; it needs a target as a real send
+does. An escape in a template's text, or in the selection, is made safe
+by `user.send_<target>` as for any text, and `dry=true` shows it made
+safe.
+
+No key is bound to `user.send`; bind one in your own file, in
+`[keys.document]` (the key here is an example, pick one that is free in
+your profile):
+
+```toml
+[keys.document]
+"g s" = "user.send"
+"g f" = "user.send target=tmux template=fix"
+```
+
+A declaration `[commands.send]` replaces the command
+([User commands](#user-commands)); when it is removed and the
+configuration read again, the shipped command is back.
 
 ## Following an agent
 
