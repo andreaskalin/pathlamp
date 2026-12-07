@@ -523,6 +523,32 @@ mod tests {
         assert_untouched_outside(&buffer, 8, &[1]);
     }
 
+    #[test]
+    fn a_body_of_one_row_draws_that_row() {
+        // Two rows: the title and the first entry.
+        let list = [
+            row('>', 0, Fold::Open, "first"),
+            row(' ', 0, Fold::None, "second"),
+        ];
+        let buffer = drawn(12, 2, &list, &look(Glyphs::Unicode, true));
+        assert_eq!(room(&buffer, 1, 12), pad(">▼ first", 11));
+        assert_untouched_outside(&buffer, 12, &[1]);
+    }
+
+    #[test]
+    fn a_wide_character_before_the_ellipsis_is_blanked_at_any_column() {
+        let look = Look {
+            ellipsis: true,
+            ..look(Glyphs::Unicode, true)
+        };
+        // Room 9: the text runs from column 3, `ab` and two wide
+        // characters fill it, a third is cut; the ellipsis goes in the
+        // last column, over the second half of the second wide one.
+        let list = [row(' ', 0, Fold::None, "ab界界界")];
+        let buffer = drawn(10, HEIGHT, &list, &look);
+        assert_eq!(room(&buffer, 1, 10), "   ab界  …");
+    }
+
     /// Whether a terminal would act on `c`: what `sanitise` replaces.
     fn hostile(c: char) -> bool {
         c.is_control()
