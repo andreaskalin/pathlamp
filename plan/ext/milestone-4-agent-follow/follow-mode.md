@@ -168,6 +168,11 @@ Corrected 2026-11-15.
       `pause` without `start` is 1002 `follow.not_following`.
 - [ ] A change to a file that cannot be opened leaves the location
       where it was, and the next change is followed.
+- [ ] A mouse gesture that did something (a click that moved or
+      selected, a wheel tick that scrolled) while following pauses it:
+      the viewer dispatches `user.follow state=pause` for it
+      (`crates/codeless-tui/src/mouse.rs`; milestone question 8,
+      answered yes). Added 2026-12-07; points 4 → 5.
 
 ## Execution notes
 
