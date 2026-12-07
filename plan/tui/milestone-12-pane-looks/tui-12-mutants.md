@@ -38,7 +38,7 @@ so that the middle cut and the pane rows' edges are pinned.
 
 ## Acceptance criteria
 
-- [ ] A test for each survivor, or a reason in "As built" that it is
+- [x] A test for each survivor, or a reason in "As built" that it is
       equivalent; `cargo mutants` scoped to the survivors' functions
       misses none of the others.
 
