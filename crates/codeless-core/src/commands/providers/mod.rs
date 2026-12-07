@@ -31,8 +31,6 @@ pub(crate) struct Providers {
     added: Vec<Arc<dyn Provider>>,
     /// The `tags` files of the projects asked about.
     tags: tags::Tags,
-    /// The `codegraph` program of the projects asked about.
-    codegraph: codegraph::Codegraph,
     /// The finished answer of the last later job of each root, until a
     /// query for the root takes it or drops it.
     kept: HashMap<PathBuf, (Query, Hints)>,
@@ -67,8 +65,9 @@ impl Providers {
     }
 
     /// Every provider with what it says to `query` in the project at
-    /// the canonical `root`: the added ones, and `tags` when the root
-    /// has such a file. With `now`, as in a session with no main loop
+    /// the canonical `root`: the added ones, `tags` when the root has
+    /// such a file, and `codegraph` when it has an index of its own and the
+    /// program is on `PATH`. With `now`, as in a session with no main loop
     /// to hold up, one that answers later runs here, and one that
     /// fails finds nothing.
     pub(super) fn ask(
@@ -78,7 +77,7 @@ impl Providers {
         now: bool,
     ) -> Vec<(Arc<dyn Provider>, Said)> {
         let tags = self.tags.of(root);
-        let codegraph = self.codegraph.of(root);
+        let codegraph = codegraph::of(root);
         self.added
             .iter()
             .chain(&tags)

@@ -42,9 +42,17 @@ fn the_arguments_are_query_name_json_path_root_limit_and_nothing_else() {
     assert_eq!(
         query_args("dispatch", "/work/project"),
         Some(
-            ["query", "dispatch", "--json", "--path", "/work/project", "--limit", "200"]
-                .map(String::from)
-                .to_vec()
+            [
+                "query",
+                "dispatch",
+                "--json",
+                "--path",
+                "/work/project",
+                "--limit",
+                "200"
+            ]
+            .map(String::from)
+            .to_vec()
         )
     );
     assert_eq!(LIMIT, 200);
@@ -52,7 +60,9 @@ fn the_arguments_are_query_name_json_path_root_limit_and_nothing_else() {
 
 #[test]
 fn a_name_that_is_not_an_identifier_has_no_arguments() {
-    for name in ["", "a b", "--json", "a-b", "x;y", "a.b", "a\n", "naïve", "$(x)", "-h"] {
+    for name in [
+        "", "a b", "--json", "a-b", "x;y", "a.b", "a\n", "naïve", "$(x)", "-h",
+    ] {
         assert_eq!(query_args(name, "/p"), None, "{name:?}");
         assert!(!is_identifier(name), "{name:?}");
     }
@@ -106,7 +116,15 @@ fn every_kind_seen_on_the_repository_maps_into_the_vocabulary() {
 
 #[test]
 fn files_imports_and_unknown_kinds_are_dropped() {
-    for kind in ["file", "import", "export", "parameter", "", "Function", "something_new"] {
+    for kind in [
+        "file",
+        "import",
+        "export",
+        "parameter",
+        "",
+        "Function",
+        "something_new",
+    ] {
         assert_eq!(kind_of(kind), None, "{kind:?}");
     }
 }
