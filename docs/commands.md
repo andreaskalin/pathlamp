@@ -1565,6 +1565,18 @@ The change feed. `state=start` starts watching the project root of the current d
 
 Result: object {entries, scanning, unwatched, watching}
 
+### `user.follow`
+
+Layer: session · Stability: unstable
+
+Follow mode. `state=start` starts the change feed as `user.changes state=start` does, if it is not running, and from then on moves the session, as `nav.goto` does, to the place each change the feed publishes puts at: one jump (a history entry) for the changes of one batch, to the last that was not removed; a file that cannot be opened is skipped. `state=pause` keeps following on but stops acting on changes, `state=resume` acts on the next one, and `state=stop` ends following (the feed keeps running; stop it with `user.changes state=stop`). Any key typed (`keys.feed` or the viewer's keys) pauses; so does a mouse gesture that did something, in the viewer. `pause` and `resume` while not following are 1002 `follow.not_following`. Every call returns `following` and `paused`; with no `state` it only reports. 1004 `changes.unwatchable` when the root cannot be watched. A declaration `[commands.follow]` replaces this command.
+
+| Parameter | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `state` | no | one of `start`, `stop`, `pause`, `resume` | - | `start`, `stop`, `pause` or `resume`; omitted: only report. |
+
+Result: object {following, paused}
+
 ### `user.open_editor`
 
 Layer: session · Stability: unstable

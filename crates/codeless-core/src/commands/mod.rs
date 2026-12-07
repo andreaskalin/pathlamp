@@ -13,6 +13,7 @@ mod dir;
 mod doc;
 mod editor;
 mod events;
+mod follow;
 mod fs;
 mod git;
 mod git_blame;
@@ -42,9 +43,17 @@ mod user_context;
 mod user_output;
 mod visited;
 
+pub(crate) use changes::set_factory as set_tree_watcher_factory;
 pub use changes::{ChangeSink, TreeWatch, TreeWatcherFactory};
-pub(crate) use changes::{drain as drain_changes, set_factory as set_tree_watcher_factory};
 pub(crate) use config::apply_rules;
+
+/// The change feed's drain, and follow mode's act on what it published.
+/// True when the feed published.
+pub(crate) fn drain_changes(registry: &mut Registry) -> bool {
+    let published = changes::drain(registry);
+    follow::act(registry, &published);
+    !published.is_empty()
+}
 pub(crate) use doc::publish_entered;
 pub use editor::EditorEnv;
 pub(crate) use fs::fallback_root;

@@ -69,6 +69,7 @@ impl Handoff {
 /// one, for as long as it is declared.
 const SHIPPED: &[(&str, Register)] = &[
     ("user.changes", super::changes::register),
+    ("user.follow", super::follow::register),
     ("user.open_editor", editor::register),
     ("user.open_with", open_with::register),
 ];

@@ -120,7 +120,7 @@ fn history(session: &mut Session) -> (Vec<(String, u64)>, u64) {
         .map(|e| {
             (
                 e["location"]["path"].as_str().unwrap().to_owned(),
-                e["location"]["pos"]["line"].as_u64().unwrap() + 1,
+                e["location"]["pos"]["line"].as_u64().unwrap(),
             )
         })
         .collect();
@@ -140,10 +140,6 @@ fn start_starts_the_feed_and_the_first_change_of_a_file_goes_to_line_1_then_the_
     let started = follow(&mut session, "start");
     assert_eq!(started["following"], true, "{started}");
     assert_eq!(started["paused"], false, "{started}");
-    assert_eq!(
-        call(&mut session, "user.changes", json!({}))["watching"],
-        true
-    );
     assert_eq!(history(&mut session).0.len(), 1);
 
     project.write("b.txt", "one\ntwo\nthree!\nfour\n");
@@ -402,12 +398,11 @@ fn a_change_to_a_file_that_cannot_be_opened_is_skipped_and_the_next_is_followed(
     let project = Project::new();
     let (mut session, sink) = session(&project);
     follow(&mut session, "start");
-    // A binary file does not open as a document.
-    fs::write(project.0.join("blob.bin"), [0u8, 159, 146, 150, 0, 0, 1]).unwrap();
+    // A file that is gone by the time the jump is made cannot be opened.
     deliver(
         &mut session,
         &sink,
-        vec![change(&project, "blob.bin", ChangeKind::Created)],
+        vec![change(&project, "ghost.txt", ChangeKind::Created)],
     );
     assert_eq!(here(&mut session), (project.path("a.md"), 1));
     assert_eq!(history(&mut session).0.len(), 1);

@@ -1849,6 +1849,31 @@ changes.limit = 500
 A declaration `[commands.changes]` replaces the command altogether
 ([User commands](#user-commands)).
 
+### Follow mode
+
+`codeless ctl user.follow state=start` makes the viewer jump to each
+place an agent changes, as it changes. It starts the change feed as
+`user.changes state=start` does (a root that cannot be watched is 1004
+`changes.unwatchable`) and, for every change the feed publishes, moves
+the session to the changed place as `nav.goto` does: the first change
+of a file that is not open lands on line 1, a later one on the line its
+reload found. The jump is an ordinary history entry, so `nav.back`
+returns to where you were before, and then to each earlier jump. When
+one batch of changes holds several files (a branch switch, an agent's
+multi-file edit), there is one jump, to the last that was not removed;
+a removed file is never jumped to, and a file that cannot be opened is
+skipped.
+
+Any key you type pauses following, and so does a mouse click or wheel
+tick that did something: the reader has taken over. Changes that come
+while it is paused are still listed by `user.changes`. `state=resume`
+follows again from the next change, `state=pause` pauses by hand, and
+`state=stop` ends following (the feed keeps running; `user.changes
+state=stop` stops it). `pause` and `resume` while not following are
+1002 `follow.not_following`. Without a `state` the command only reports
+`following` and `paused`. A command sent with `codeless ctl` does not
+pause. A declaration `[commands.follow]` replaces the command.
+
 ## Git
 
 `git.blame` shows who last changed each line of a file. It is a job: it
