@@ -1253,6 +1253,41 @@ line says `indexed: N references`. A name used nowhere is a list with
 the one line `no references to <name>`. Beyond 200 uses the last line
 counts the rest.
 
+## Tags files
+
+A `tags` file in the project root, as `ctags` writes it, sharpens
+`sym.definition` and `sym.search` (`match=prefix`) with no setting and
+no tool of codeless's own: where the file has an entry for the name,
+its entries are the answer, and `source` says `tags`. Where it has
+none, the index answers as before. Nothing is generated: codeless never
+runs `ctags`, so the file is the one your project or your editor
+already keeps.
+
+* The extended format is read, with a line number or an ex pattern
+  (`/^fn main() {$/`) as the address. A pattern that matches no line
+  of its file any more is not a candidate, and every entry is checked
+  against the file it names, which must be inside the project, as the
+  index's answers are. Emacs's `TAGS` format and the JSON output of
+  Universal Ctags are not read.
+* A file whose header says `!_TAG_FILE_SORTED 1` (what Universal and
+  Exuberant Ctags write by default) is searched without reading it
+  whole, so a large file costs nothing. A file with no header, or
+  `0` or `2` (sorted ignoring case), is read from start to end on each
+  question, and only when it is at most 8 MiB: a larger one gives no
+  answer, and the index answers. Have `ctags` write it sorted.
+* The kind comes from the `kind:` field when there is one, else from
+  its letter (`f` function, `m` method, `c` `s` `g` `u` class, `i`
+  interface, `t` type, `d` macro, `v` `l` variable, `e` `C` constant,
+  `n` `p` `M` module); any other is a variable.
+* A tags file has definitions only: `sym.references` never uses it.
+* A file that is rebuilt while codeless runs is read again on the next
+  question.
+
+```bash
+ctags -R .                                        # Universal Ctags
+codeless run sym.definition name=dispatch
+```
+
 ## User commands
 
 A program of your own becomes a command: declare it under
