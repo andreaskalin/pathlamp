@@ -57,19 +57,19 @@ so that the viewer stays responsive on a project I did not write.
 
 ## Acceptance criteria
 
-- [ ] A hostile `tags` file (1000 entries of one name, each with a
+- [x] A hostile `tags` file (1000 entries of one name, each with a
       long unanchored pattern of tens of KiB that almost matches)
       against a source file with a 2 MiB line: one `lookup` finishes
       within a bound loose enough for a debug build on a loaded
       machine (a test that fails today), and gives no hint for those
       entries.
-- [ ] A property test: for any pattern and line, a bounded match that
+- [x] A property test: for any pattern and line, a bounded match that
       is allowed to finish agrees with the plain substring result, and
       any call stays within the byte budget.
-- [ ] Ordinary patterns still resolve: anchored (`/^...$/`), anchored
+- [x] Ordinary patterns still resolve: anchored (`/^...$/`), anchored
       at one end, and a short unanchored one, in a file under the
       budget.
-- [ ] The existing tags tests (`crates/codeless-index`, the provider
+- [x] The existing tags tests (`crates/codeless-index`, the provider
       tests in `codeless-core`) pass unchanged.
 
 ## Execution notes
@@ -94,3 +94,5 @@ so that the viewer stays responsive on a project I did not write.
   The hostile test (1000 entries, 10 KiB patterns, a 2 MiB line) did
   not finish in 20 s before; after, it takes about 5 s in a debug
   build, nearly all of it parsing the 10 MB tags file, not matching.
+
+Verified by the orchestrator (2026-12-07): ci, clippy (both feature sets), deny, red 1 of 1.
