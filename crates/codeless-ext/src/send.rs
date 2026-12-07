@@ -69,6 +69,8 @@ impl Body {
 pub enum Tool {
     Zellij,
     Tmux,
+    Kitty,
+    Wezterm,
 }
 
 /// A tool's configured target.
@@ -149,6 +151,11 @@ impl Targets {
         issues
     }
 
+    /// The socket of `tool`'s table (kitty's `to`).
+    pub fn socket(&self, _tool: Tool) -> Option<&str> {
+        None
+    }
+
     /// The target of `tool`; none when its table is missing or has no
     /// usable target.
     pub fn get(&self, tool: Tool) -> Option<&Target> {
@@ -181,6 +188,18 @@ pub struct Call {
 /// The calls of one send of `body` to `target` through `tool`, in
 /// order. `buffer` names tmux's paste buffer for this send.
 pub fn calls(tool: Tool, target: &Target, body: &Body, buffer: &str) -> Vec<Call> {
+    calls_to(tool, target, body, buffer, None)
+}
+
+/// Like [`calls`], with kitty's socket `to` (`--to`) when there is one.
+pub fn calls_to(
+    tool: Tool,
+    target: &Target,
+    body: &Body,
+    buffer: &str,
+    to: Option<&str>,
+) -> Vec<Call> {
+    let _ = to;
     let pane = target.target.as_str();
     let call = |words: &[&str], input: Input, cleanup: bool| Call {
         argv: words.iter().map(|w| (*w).to_owned()).collect(),
@@ -230,6 +249,7 @@ pub fn calls(tool: Tool, target: &Target, body: &Body, buffer: &str) -> Vec<Call
             ));
             calls
         }
+        Tool::Kitty | Tool::Wezterm => Vec::new(),
     }
 }
 
@@ -246,7 +266,7 @@ pub fn buffer_name() -> String {
 
 impl Tool {
     /// Every tool a send goes through.
-    pub const ALL: [Tool; 2] = [Tool::Zellij, Tool::Tmux];
+    pub const ALL: [Tool; 4] = [Tool::Zellij, Tool::Tmux, Tool::Kitty, Tool::Wezterm];
 
     /// The tool a table is named for.
     pub fn named(name: &str) -> Option<Tool> {
@@ -258,6 +278,8 @@ impl Tool {
         match self {
             Tool::Zellij => "zellij",
             Tool::Tmux => "tmux",
+            Tool::Kitty => "kitty",
+            Tool::Wezterm => "wezterm",
         }
     }
 
@@ -266,6 +288,8 @@ impl Tool {
         match self {
             Tool::Zellij => "pane_id",
             Tool::Tmux => "pane",
+            Tool::Kitty => "match",
+            Tool::Wezterm => "pane_id",
         }
     }
 }
