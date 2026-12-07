@@ -391,8 +391,12 @@ impl Registry {
     /// when there is no such command. For a command whose parameter
     /// values depend on what a configuration names.
     pub fn set_params_schema(&mut self, name: &str, schema: Value) -> bool {
-        let _ = (name, schema);
-        false
+        let Some(command) = self.commands.get_mut(name) else {
+            return false;
+        };
+        command.known_params = declared_params(&schema);
+        command.info.params_schema = schema;
+        true
     }
 
     /// Whether `name` is a valid command name: `namespace.verb`, two
