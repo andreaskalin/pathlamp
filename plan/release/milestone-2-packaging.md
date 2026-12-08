@@ -114,6 +114,7 @@ backlog items):
 * [x] [A tags pattern is matched in bounded time](milestone-2-packaging/tags-pattern-bounded.md) — 2 pts (found 2026-12-07 by the review of tags-provider)
 * [x] [The late-reply test does not depend on the checkout's path](milestone-2-packaging/query-test-path-independent.md) — 1 pt (found 2026-12-07 by send-adapters-kitty-wezterm)
 * [x] [Long lines of a source file wrap](milestone-2-packaging/wrap-long-lines.md) — 5 pts (found 2026-11-04 by Andreas)
+* [ ] [`--raw` keeps the empty lines of a list](milestone-2-packaging/ctl-raw-empty-lines.md) — 1 pt (found 2026-12-08, git 2 demo)
 
 Packaging (the rename first, before anything is published; ⚠️ the
 name waits for Andreas):
