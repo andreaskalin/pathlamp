@@ -485,3 +485,28 @@ are asked again below (questions 6 and 7), not overturned here.
 * Left open, untested: a `count` that runs past the last hunk from the
   middle stops at the last (`stepped`); the cursor above the first hunk
   or between two. No key is bound (the story binds none).
+
+## gutter-marks, verified 2026-12-08
+
+* Split roles: opus wrote the tests (7 red commits, 35 tests), opus
+  implemented without editing them. ci, both clippy runs, red 7 of 7,
+  stress 10 of 10.
+* The gating, reviewed by the orchestrator (P90): a work tree joins
+  `AskedRoots` (in memory only) in the follow-up of a git command that
+  succeeded; `git_marks::sync`, one step of `Session::settle`, compares
+  and starts jobs only, a file under no asked root costs nothing, and a
+  job starts only when the file's own work tree is in the set; git runs
+  on the job's worker only. The black-box test with a fake `git` pins
+  that no git process runs before the reader asks.
+* Pinned by the tests where the story was open: marks per change (a
+  run of removed and added lines with no context between), not per
+  hunk; `marks(hunks, lines)` takes the file's line count, at most one
+  mark per line; `git.marks = false` is read at draw time; while a
+  reload's job runs, no column or the new marks, never the old ones.
+* A deviation kept: the mark of a changed line is drawn in a new class
+  `diff.changed.marker` (yellow in dark, blue in light, reversed), and
+  the column uses the three `*.marker` classes, so a mark is a solid
+  cell as in a diff; the story named `diff.changed`. The code lives in
+  `codeless_git::marks`, not `diff.rs`.
+* zellij-free note: the worker shares `git.diff`'s status-then-diff
+  step (`git_diff::file_change`).
