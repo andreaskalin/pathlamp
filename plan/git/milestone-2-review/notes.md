@@ -508,5 +508,5 @@ are asked again below (questions 6 and 7), not overturned here.
   the column uses the three `*.marker` classes, so a mark is a solid
   cell as in a diff; the story named `diff.changed`. The code lives in
   `codeless_git::marks`, not `diff.rs`.
-* zellij-free note: the worker shares `git.diff`'s status-then-diff
+* The worker shares `git.diff`'s status-then-diff
   step (`git_diff::file_change`).
