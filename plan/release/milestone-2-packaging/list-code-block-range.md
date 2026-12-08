@@ -33,15 +33,15 @@ so that the commands of a numbered how-to are not an empty box.
 
 ## Acceptance criteria
 
-- [ ] For `1. a\n\n        printf x; cat -v\n`, `doc.blocks` gives the
+- [x] For `1. a\n\n        printf x; cat -v\n`, `doc.blocks` gives the
       code block a range from its first code character to the last
       non-blank character of the line, and the list item's range
       reaches it; `view.render` shows ` printf x; cat -v` in the box.
-- [ ] A three-line indented block in a list item, a two-line one, and
+- [x] A three-line indented block in a list item, a two-line one, and
       one indented seven spaces, each cover all their lines.
-- [ ] Selecting the block (`sel.*` over its range) gives its whole
+- [x] Selecting the block (`sel.*` over its range) gives its whole
       code.
-- [ ] Property test (extends the markdown crate's range properties):
+- [x] Property test (extends the markdown crate's range properties):
       for any generated list item with an indented code block of any
       number of lines, the block's range text, with each line's
       indent removed, equals the block's code.
@@ -52,3 +52,19 @@ so that the commands of a numbered how-to are not an empty box.
   repairs section), its tests; a `view.render` case in
   `crates/codeless-core/tests/` or `crates/codeless-tui/tests/`.
 * **Depends on:** nothing.
+
+## As built (2026-12-08)
+
+* `code_reach` in `crates/codeless-markdown/src/blocks.rs` finds where
+  an indented code block ends (the last non-blank character of its last
+  line, from comrak's start line and the line count of its correct
+  `literal`); `range` raises the end of the block, and of every
+  container whose last leaf it is, to that. It only ever extends; the
+  trimming and the clamp into the parent stay. A fifth item in the
+  "Repairs of comrak's positions" section of `lib.rs`.
+* comrak's wrong end shows only when something follows the block (a
+  blank line and another item); at the end of the file the range was
+  already right, so the one-line red test has a following item and the
+  end-of-file case is kept as a regression test.
+* Verified by the orchestrator: ci, clippy (both feature sets), red 1
+  of 1.

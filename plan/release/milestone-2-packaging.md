@@ -115,7 +115,7 @@ backlog items):
 * [x] [The late-reply test does not depend on the checkout's path](milestone-2-packaging/query-test-path-independent.md) — 1 pt (found 2026-12-07 by send-adapters-kitty-wezterm)
 * [x] [Long lines of a source file wrap](milestone-2-packaging/wrap-long-lines.md) — 5 pts (found 2026-11-04 by Andreas)
 * [x] [`--raw` keeps the empty lines of a list](milestone-2-packaging/ctl-raw-empty-lines.md) — 1 pt (found 2026-12-08, git 2 demo)
-* [ ] [Code indented in a list item keeps its text](milestone-2-packaging/list-code-block-range.md) — 2 pts (found 2026-12-08 by Andreas, ext 3 demo)
+* [x] [Code indented in a list item keeps its text](milestone-2-packaging/list-code-block-range.md) — 2 pts (found 2026-12-08 by Andreas, ext 3 demo)
 * [ ] [Keys fed together act as keys pressed one by one](milestone-2-packaging/keys-feed-sequence.md) — 2 pts (found 2026-12-08, reproducing a demo finding)
 * [ ] [An unknown setting suggests the one meant](milestone-2-packaging/option-did-you-mean.md) — 2 pts (Andreas, 2026-12-08)
 

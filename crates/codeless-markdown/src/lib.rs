@@ -86,6 +86,13 @@
 //! * NUL bytes are replaced by a space before parsing: comrak would
 //!   substitute the three-byte U+FFFD and shift every later column of
 //!   the line. The text in the store is untouched.
+//! * comrak ends an indented code block inside a list item at its start
+//!   column. The block ends at the last non-blank character of the last
+//!   line it covers, found from its start line and the number of lines of
+//!   its `literal`; the enclosing items and lists reach it too. Code
+//!   columns beyond the four of indent are code: a line indented eight
+//!   spaces under an item whose content starts at column 3 keeps one
+//!   leading space.
 //!
 //! # Nesting cap
 //!
