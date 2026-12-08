@@ -433,3 +433,46 @@ fn a_pattern_file_that_is_a_directory_or_larger_than_two_mebibytes_gives_no_line
     assert!(tags.lookup("inover").is_empty());
     assert!(tags.lookup("missing").is_empty());
 }
+
+#[test]
+fn an_unanchored_pattern_matches_a_line_exactly_when_it_contains_it_for_every_small_case() {
+    // Every string over {a, b} of length 1 to 7 is the only line of a
+    // file, and every string of length 1 to 5 is a pattern against it.
+    fn strings(length: usize) -> Vec<String> {
+        (0..1_u32 << length)
+            .map(|bits| {
+                (0..length)
+                    .map(|i| if bits >> i & 1 == 0 { 'a' } else { 'b' })
+                    .collect()
+            })
+            .collect()
+    }
+    let lines: Vec<String> = (1..=7).flat_map(strings).collect();
+    let patterns: Vec<String> = (1..=5).flat_map(strings).collect();
+    let scratch = Scratch::new();
+    for (l, line) in lines.iter().enumerate() {
+        scratch.write(&format!("src{l}.rs"), line);
+    }
+    let mut names = Vec::new();
+    for p in 0..patterns.len() {
+        for l in 0..lines.len() {
+            names.push((format!("p{p:03}l{l:03}"), p, l));
+        }
+    }
+    names.sort();
+    let mut tags = SORTED_HEADER.to_owned();
+    for (name, p, l) in &names {
+        tags.push_str(&format!("{name}\tsrc{l}.rs\t/{}/;\"\tf\n", patterns[*p]));
+    }
+    scratch.write("tags", tags);
+    let tags = scratch.open();
+    for (name, p, l) in &names {
+        assert_eq!(
+            !tags.lookup(name).is_empty(),
+            lines[*l].contains(patterns[*p].as_str()),
+            "{} in {}",
+            patterns[*p],
+            lines[*l]
+        );
+    }
+}
