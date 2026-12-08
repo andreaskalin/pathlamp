@@ -1,0 +1,374 @@
+//! The recipe for Claude Code in `docs/configuration.md` ("Sending to
+//! Claude Code"), loaded from between its marker comments and run as a
+//! black box: `codeless ctl` against a real `serve --headless` whose
+//! `PATH` starts with a stub `zellij` that records each call, one
+//! directory per call, in order. No real zellij runs here.
+
+#![cfg(unix)]
+
+mod common;
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
+
+use codeless_platform::ipc::Stream;
+use serde_json::{Value, json};
+
+const TIMEOUT: Duration = Duration::from_secs(20);
+const SESSION: &str = "ar1";
+const FILE: &str = "alpha\nbeta\ngamma\ndelta\n";
+
+fn until<T>(what: &str, mut condition: impl FnMut() -> Option<T>) -> T {
+    let give_up = Instant::now() + TIMEOUT;
+    loop {
+        if let Some(found) = condition() {
+            return found;
+        }
+        assert!(Instant::now() < give_up, "timed out waiting for {what}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// The TOML inside the fenced block between `<!-- recipe:NAME -->` and
+/// `<!-- /recipe:NAME -->` in `docs/configuration.md`.
+fn recipe(name: &str) -> String {
+    let path = Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/configuration.md"
+    ));
+    let doc = fs::read_to_string(path).unwrap();
+    let open = format!("<!-- recipe:{name} -->");
+    let close = format!("<!-- /recipe:{name} -->");
+    let start = doc
+        .find(&open)
+        .unwrap_or_else(|| panic!("no `{open}` in docs/configuration.md"))
+        + open.len();
+    let end = start
+        + doc[start..]
+            .find(&close)
+            .unwrap_or_else(|| panic!("no `{close}` in docs/configuration.md"));
+    let block = &doc[start..end];
+    let fence = block.find("```toml\n").expect("a toml block") + "```toml\n".len();
+    let rest = &block[fence..];
+    rest[..rest.find("```").expect("the block ends")].to_owned()
+}
+
+/// A private directory holding the runtime directory, the configuration,
+/// the stub `zellij`, what it saw, and a working directory.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new() -> Scratch {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "cl-recipe-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        for sub in ["run", "config", "bin", "calls", "work"] {
+            fs::create_dir_all(dir.join(sub)).unwrap();
+        }
+        let scratch = Scratch(fs::canonicalize(dir).unwrap());
+        scratch.stub();
+        scratch
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.0.join(name)
+    }
+
+    fn config_file(&self) -> PathBuf {
+        self.path("config").join("config.toml")
+    }
+
+    /// `bin/zellij`: records its arguments and input in `calls/<n>`.
+    fn stub(&self) {
+        let path = self.path("bin").join("zellij");
+        let calls = self.path("calls");
+        fs::write(
+            &path,
+            format!(
+                "#!/bin/sh\n\
+                 d='{calls}'\n\
+                 n=$(( $(ls \"$d\" | wc -l) ))\n\
+                 mkdir \"$d/$n.tmp\"\n\
+                 for a in zellij \"$@\"; do printf '%s\\0' \"$a\"; done > \"$d/$n.tmp/args\"\n\
+                 cat > \"$d/$n.tmp/input\"\n\
+                 mv \"$d/$n.tmp\" \"$d/$n\"\n\
+                 exit 0\n",
+                calls = calls.display()
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// The argument lists of the calls seen so far, in order.
+    fn seen(&self) -> Vec<Vec<String>> {
+        let mut numbered: Vec<(usize, PathBuf)> = fs::read_dir(self.path("calls"))
+            .unwrap()
+            .filter_map(|entry| {
+                let entry = entry.unwrap();
+                Some((entry.file_name().to_str()?.parse().ok()?, entry.path()))
+            })
+            .collect();
+        numbered.sort();
+        numbered
+            .into_iter()
+            .map(|(_, dir)| {
+                fs::read_to_string(dir.join("args"))
+                    .unwrap()
+                    .split_terminator('\0')
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .collect()
+    }
+
+    fn seen_n(&self, n: usize) -> Vec<Vec<String>> {
+        until(&format!("{n} calls"), || {
+            let seen = self.seen();
+            (seen.len() >= n).then_some(seen)
+        })
+    }
+
+    fn codeless(&self, args: &[&str]) -> Command {
+        let mut command = common::codeless();
+        command
+            .args(args)
+            .env("XDG_RUNTIME_DIR", self.path("run"))
+            .env("HOME", &self.0)
+            .env("XDG_CONFIG_HOME", self.path("config"))
+            .env(
+                "PATH",
+                format!("{}:/usr/bin:/bin", self.path("bin").display()),
+            )
+            .env("CODELESS_CONFIG", self.config_file())
+            .env_remove("CODELESS_SOCKET")
+            .env_remove("CODELESS_SESSION")
+            .env_remove("TMUX")
+            .env_remove("ZELLIJ")
+            .env_remove("ZELLIJ_SESSION_NAME")
+            .current_dir(self.path("work"));
+        command
+    }
+
+    /// `codeless run ARGS` against the configuration: its result, and
+    /// what it said on standard error (the configuration's issues).
+    fn run(&self, args: &[&str]) -> (Value, String) {
+        let output = self
+            .codeless(&["run"])
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(0), "{args:?}: {output:?}");
+        (
+            serde_json::from_slice(&output.stdout).unwrap(),
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        )
+    }
+
+    fn call(&self, args: &[&str]) -> Value {
+        let output = self
+            .codeless(&["ctl", "--session", SESSION])
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(0), "{args:?}: {output:?}");
+        serde_json::from_slice(&output.stdout).unwrap()
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// A running `serve --headless`; killed on drop.
+struct Server(Child);
+
+impl Server {
+    fn start(scratch: &Scratch) -> Server {
+        let child = scratch
+            .codeless(&[
+                "serve",
+                "--headless",
+                "--session",
+                SESSION,
+                "--size",
+                "80x24",
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut server = Server(child);
+        let socket = scratch
+            .path("run")
+            .join("codeless")
+            .join(format!("{SESSION}.sock"));
+        until("the socket to accept connections", || {
+            assert!(server.0.try_wait().unwrap().is_none(), "exited early");
+            Stream::connect(&socket).ok()
+        });
+        server
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// Opens `main.rs` and selects its second and third lines; returns the
+/// selected text and its first line, as `sel.get` has them.
+fn select(scratch: &Scratch) -> (String, u64) {
+    let file = scratch.path("work").join("main.rs");
+    fs::write(&file, FILE).unwrap();
+    scratch.call(&["doc.open", &format!("path={}", file.display())]);
+    scratch.call(&[
+        "sel.set",
+        "--json",
+        &json!({"range": {"start": {"offset": 6}, "end": {"offset": 17}}}).to_string(),
+    ]);
+    let got = scratch.call(&["sel.get"]);
+    (
+        got["text"].as_str().unwrap().to_owned(),
+        got["range"]["start"]["line"].as_u64().unwrap(),
+    )
+}
+
+fn pane_of(call: &[String]) -> &str {
+    let at = call
+        .iter()
+        .position(|a| a == "--pane-id")
+        .expect("--pane-id");
+    &call[at + 1]
+}
+
+// Criterion 1: the recipe loads clean and `user.send` offers zellij.
+
+#[test]
+fn the_recipe_loads_with_no_issue_and_user_send_lists_zellij() {
+    let scratch = Scratch::new();
+    fs::write(scratch.config_file(), recipe("claude-code-config")).unwrap();
+    let (discover, issues) = scratch.run(&["rpc.discover"]);
+    assert_eq!(issues, "", "configuration issues");
+    let methods = discover["methods"].as_array().unwrap();
+    let send = methods.iter().find(|m| m["name"] == "user.send").unwrap();
+    let target = send["params"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["name"] == "target")
+        .unwrap();
+    let listed = target["schema"]["anyOf"][0]["enum"].clone();
+    assert!(
+        listed.as_array().unwrap().contains(&json!("zellij")),
+        "{listed}"
+    );
+}
+
+// Criteria 2 and 3: the body, and the Enter only with `submit = true`.
+
+#[test]
+fn a_send_delivers_the_rendered_refactor_text_as_one_body_and_no_enter() {
+    let scratch = Scratch::new();
+    let config = recipe("claude-code-config");
+    fs::write(scratch.config_file(), &config).unwrap();
+    let _server = Server::start(&scratch);
+    let (selection, line) = select(&scratch);
+    scratch.call(&["user.send", "target=zellij", "template=refactor"]);
+    let body = format!("Refactor this code:\n\n{selection}\n\nmain.rs:{line}");
+    let seen = scratch.seen_n(1);
+    std::thread::sleep(Duration::from_millis(300));
+    let seen_all = scratch.seen();
+    assert_eq!(seen, seen_all, "a call after the body, with submit off");
+    assert_eq!(seen.len(), 1, "{seen:?}");
+    assert_eq!(seen[0][..3], ["zellij", "action", "paste"], "{seen:?}");
+    assert_eq!(seen[0].last().unwrap(), &body);
+    assert_eq!(seen[0][seen[0].len() - 2], "--", "{seen:?}");
+}
+
+#[test]
+fn with_submit_on_the_stub_sees_write_13_after_the_body() {
+    let scratch = Scratch::new();
+    let config = recipe("claude-code-config");
+    assert!(config.contains("submit = false"), "{config}");
+    fs::write(
+        scratch.config_file(),
+        config.replace("submit = false", "submit = true"),
+    )
+    .unwrap();
+    let _server = Server::start(&scratch);
+    select(&scratch);
+    scratch.call(&["user.send", "target=zellij", "template=refactor"]);
+    let seen = scratch.seen_n(2);
+    assert_eq!(seen[0][..3], ["zellij", "action", "paste"], "{seen:?}");
+    assert_eq!(seen[1][..3], ["zellij", "action", "write"], "{seen:?}");
+    assert_eq!(seen[1].last().unwrap(), "13", "{seen:?}");
+}
+
+// Criterion 4: the pane comes from the configuration alone.
+
+/// The pane the stub sees for a send made with `config`.
+fn pane_sent_to(config: &str) -> String {
+    let scratch = Scratch::new();
+    fs::write(scratch.config_file(), config).unwrap();
+    let _server = Server::start(&scratch);
+    select(&scratch);
+    scratch.call(&["user.send", "target=zellij"]);
+    pane_of(&scratch.seen_n(1)[0]).to_owned()
+}
+
+#[test]
+fn changing_pane_id_in_the_configuration_changes_the_pane_the_stub_sees() {
+    let config = recipe("claude-code-config");
+    let line = config
+        .lines()
+        .find(|l| l.trim_start().starts_with("pane_id"))
+        .expect("a pane_id line");
+    let shown = line.split('"').nth(1).expect("a quoted pane");
+    assert_ne!(shown, "terminal_41");
+    assert_eq!(pane_sent_to(&config), shown);
+    let changed = config.replace(line, "pane_id = \"terminal_41\"");
+    assert_eq!(pane_sent_to(&changed), "terminal_41");
+}
+
+// Criterion 5: the key.
+
+#[test]
+fn the_documented_key_binds_the_send_to_an_unmodified_key_in_the_document_context() {
+    let scratch = Scratch::new();
+    fs::write(scratch.config_file(), recipe("claude-code-key")).unwrap();
+    let (effective, issues) = scratch.run(&["keys.effective", "context=document"]);
+    assert_eq!(issues, "", "configuration issues");
+    let bound: Vec<&Value> = effective["bindings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|b| b["command"] == "user.send target=zellij template=refactor")
+        .collect();
+    assert_eq!(bound.len(), 1, "{effective}");
+    assert_eq!(bound[0]["origin"], "user", "{bound:?}");
+    assert_eq!(bound[0]["context"], "document", "{bound:?}");
+    let keys = bound[0]["keys"].as_str().unwrap();
+    for word in keys.split(' ') {
+        assert!(
+            !["C-", "A-", "M-", "S-", "Ctrl", "Alt", "Cmd", "Super"]
+                .iter()
+                .any(|m| word.starts_with(m) && word.len() > m.len() || word.contains('+')),
+            "{keys:?} has a modified key"
+        );
+    }
+}

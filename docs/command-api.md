@@ -48,8 +48,9 @@ them.
 - `user.*` is reserved for commands defined in configuration or
   registered by plugins, and for the commands codeless ships there
   (`user.open_editor`, `user.open_with`, `user.changes`,
-  `user.send_zellij`, `user.send_tmux`), which a declaration of the
-  same name replaces.
+  `user.follow`, `user.send`, `user.send_pane`, `user.send_zellij`,
+  `user.send_tmux`, `user.send_kitty`, `user.send_wezterm`), which a
+  declaration of the same name replaces.
 - Parameters are named, never positional.
 
 ## Wire protocol

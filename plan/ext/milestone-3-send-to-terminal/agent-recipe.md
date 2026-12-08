@@ -131,22 +131,22 @@ Where this section and the one of 2026-10-28 differ, this one holds.
 
 ## Acceptance criteria
 
-- [ ] The recipe's configuration, read from `docs/configuration.md`
+- [x] The recipe's configuration, read from `docs/configuration.md`
       between its markers, loads with no configuration issue, and
       `rpc.discover` then lists `user.send` with `zellij` among its
       `target` values.
-- [ ] `codeless ctl user.send target=zellij template=refactor` against
+- [x] `codeless ctl user.send target=zellij template=refactor` against
       the stub `zellij` delivers the rendered `refactor` text as one
       body, what prompt-templates renders for the selection.
-- [ ] With the recipe's `submit = false`, the stub sees no `write …
+- [x] With the recipe's `submit = false`, the stub sees no `write …
       13` after the body; with `submit = true` set in the recipe, it
       does.
-- [ ] Changing `pane_id` in the configuration alone changes the
+- [x] Changing `pane_id` in the configuration alone changes the
       `--pane-id` the stub observes.
-- [ ] The key binding the documentation shows, loaded from between
+- [x] The key binding the documentation shows, loaded from between
       its markers, binds `user.send target=zellij template=refactor`
       to an unmodified key in the `normal` context.
-- [ ] The documentation says the four things under "what a send is"
+- [x] The documentation says the four things under "what a send is"
       above, names kitty's prerequisites (`allow_remote_control` or
       `remote_control_password`, `listen_on` or `--listen-on`) and
       how a pane is found for each of the four tools; the research
@@ -160,3 +160,18 @@ Where this section and the one of 2026-10-28 differ, this one holds.
 * **Depends on:** send-adapters, prompt-templates, send-ui (merged).
   ⚠️ Andreas's check blocks the merge.
 * **Model:** sonnet.
+
+## As built (2026-12-08)
+
+* Andreas's check (2026-12-08, zellij 0.45.1, Claude Code 2.1.339): the
+  paste arrived in Claude Code as one input with its line breaks and
+  was not submitted with `submit = false`; `zellij action write 13`
+  submitted it; with `submit = true` Claude Code started at once.
+  Claude Code showed the paste once as `[Pasted text #1 +6 lines]`,
+  once in full. Written into the recipe (no more "keep `submit` off")
+  and into the research file's section 2.
+* The recipe still names the pane in `[send.zellij] pane_id`: P92
+  (2026-12-08) takes the pane out of the configuration file, and story
+  send-pane rewrites the recipe and this story's test to it.
+* Verified by the orchestrator: ci, clippy (both feature sets), red 1
+  of 1.
