@@ -55,7 +55,8 @@ with his leave). Contract rows by the orchestrator: `user.follow`,
 `user.send`, `user.send_kitty`, `user.send_wezterm`, `git.status`,
 `waiting_for`. agent-recipe is verified and waits for his check; ext 4
 milestone-end mutants ran (22 survivors). He pushed `main` at
-00aeb723.
+00aeb723. At 21:50 code 3 **call-hierarchy** merged (stress 10 of 10;
+`Provider::later_counted` added); status-refresh started at 21:30.
 
 **2026-12-06 (Sunday).** Andreas asked to start on release 2's bug
 stories, then to run as much in parallel as the disk allowed, until

@@ -479,6 +479,8 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "session.close",
             "session.info",
             "session.list",
+            "sym.callees",
+            "sym.callers",
             "sym.definition",
             "sym.index",
             "sym.outline",

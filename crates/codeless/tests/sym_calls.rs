@@ -1,0 +1,289 @@
+//! `sym.callers` and `sym.callees` as a black box: under `codeless
+//! run`, and through `codeless ctl --wait` against a served session.
+//! The `codegraph` program is a stub of these tests, never the real
+//! one, and `PATH` holds nothing but the stub's directory and the
+//! system's.
+
+mod common;
+
+use std::fs;
+use std::path::PathBuf;
+use std::process::Stdio;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use serde_json::Value;
+
+/// A method called from another method (line 9) and from a module
+/// function (line 13).
+const COUNTER_PY: &str = "\
+class Counter:
+    def __init__(self):
+        self.n = 0
+
+    def bump(self):
+        self.n += 1
+
+    def twice(self):
+        self.bump()
+
+
+def run(counter):
+    counter.bump()
+    helper(counter)
+
+
+def helper(counter):
+    return counter
+";
+
+/// A `PATH` with no `codegraph` in it.
+const SYSTEM: &str = "/usr/bin:/bin";
+
+struct Sandbox(PathBuf);
+
+impl Sandbox {
+    fn new() -> Sandbox {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "cl-calls-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        for sub in ["project/.git", "home", "run"] {
+            fs::create_dir_all(dir.join(sub)).unwrap();
+        }
+        let sandbox = Sandbox(fs::canonicalize(dir).unwrap());
+        sandbox.write("tools/counter.py", COUNTER_PY);
+        sandbox
+    }
+
+    fn root(&self) -> PathBuf {
+        self.0.join("project")
+    }
+
+    fn write(&self, file: &str, content: &str) {
+        let path = self.root().join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+
+    fn codeless(&self, args: &[&str], path: Option<&str>) -> std::process::Command {
+        let mut command = common::codeless();
+        command
+            .args(args)
+            .current_dir(self.root())
+            .env("XDG_CACHE_HOME", self.0.join("xdg-cache"))
+            .env("XDG_CONFIG_HOME", self.0.join("xdg-config"))
+            .env("XDG_RUNTIME_DIR", self.0.join("run"))
+            .env("HOME", self.0.join("home"))
+            .env_remove("CODELESS")
+            .env_remove("CODELESS_ROOT")
+            .env_remove("CODELESS_CONFIG")
+            .env_remove("CODELESS_SOCKET")
+            .stdin(Stdio::null());
+        if let Some(path) = path {
+            command.env("PATH", path);
+        }
+        command
+    }
+
+    /// The result `codeless run ARGS` prints, which must succeed.
+    fn run(&self, args: &[&str], path: Option<&str>) -> Value {
+        let output = self
+            .codeless(&[&["run"], args].concat(), path)
+            .output()
+            .unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice(&output.stdout)
+            .unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&output.stdout)))
+    }
+
+    fn target(&self, line: usize, col: usize) -> String {
+        format!("{}:{line}:{col}", self.path("tools/counter.py"))
+    }
+
+    fn path(&self, file: &str) -> String {
+        self.root().join(file).to_string_lossy().into_owned()
+    }
+}
+
+impl Drop for Sandbox {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+impl Sandbox {
+    /// A stub `codegraph` that records each call in `stub/calls.log`
+    /// and prints `answer`; returns the `PATH` that finds it.
+    #[cfg(unix)]
+    fn stub(&self, answer: &str) -> String {
+        use std::os::unix::fs::PermissionsExt;
+        let stub = self.0.join("stub");
+        fs::create_dir_all(stub.join("bin")).unwrap();
+        let program = stub.join("bin/codegraph");
+        fs::write(
+            &program,
+            format!(
+                "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\ncat <<'EOF'\n{answer}\nEOF\n",
+                stub.join("calls.log").display()
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::create_dir_all(self.root().join(".codegraph")).unwrap();
+        format!("{}:/usr/bin:/bin", stub.join("bin").display())
+    }
+
+    fn stub_calls(&self) -> Vec<String> {
+        fs::read_to_string(self.0.join("stub/calls.log"))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+}
+
+/// What `codegraph callers --json` prints for the two callers of
+/// `bump`, `total` counted by the program.
+fn callers_answer(total: usize, truncated: bool) -> String {
+    format!(
+        "{{\"symbol\": \"bump\", \"targets\": [], \"ambiguous\": false, \"callers\": [\
+         {{\"id\": \"a\", \"name\": \"twice\", \"kind\": \"method\", \
+         \"filePath\": \"tools/counter.py\", \"startLine\": 8, \"relationships\": [\"calls\"]}}, \
+         {{\"id\": \"b\", \"name\": \"run\", \"kind\": \"function\", \
+         \"filePath\": \"tools/counter.py\", \"startLine\": 12, \"relationships\": [\"calls\"]}}], \
+         \"total\": {total}, \"truncated\": {truncated}, \"limit\": 200, \"definitions\": []}}"
+    )
+}
+
+fn targets(result: &Value) -> Vec<Option<String>> {
+    result["document"]["blocks"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{result}"))
+        .iter()
+        .map(|block| {
+            block["spans"][0]["link"]["target"]
+                .as_str()
+                .map(str::to_owned)
+        })
+        .collect()
+}
+
+#[test]
+fn run_sym_callers_lists_the_two_call_sites_from_extents() {
+    let sandbox = Sandbox::new();
+    sandbox.run(&["sym.index", "--wait"], Some(SYSTEM));
+    let result = sandbox.run(&["sym.callers", "name=bump"], Some(SYSTEM));
+    assert_eq!(result["name"], "bump");
+    assert_eq!(result["source"], "tree-sitter", "{result}");
+    assert_eq!(result["document"]["kind"], "results");
+    assert_eq!(
+        targets(&result),
+        [Some(sandbox.target(9, 14)), Some(sandbox.target(13, 13))]
+    );
+}
+
+#[test]
+fn run_sym_callees_lists_the_calls_inside_the_function_not_its_callers() {
+    let sandbox = Sandbox::new();
+    sandbox.run(&["sym.index", "--wait"], Some(SYSTEM));
+    let result = sandbox.run(&["sym.callees", "name=run"], Some(SYSTEM));
+    assert_eq!(result["source"], "tree-sitter", "{result}");
+    assert_eq!(
+        targets(&result),
+        [Some(sandbox.target(13, 13)), Some(sandbox.target(14, 5))]
+    );
+    let none = sandbox.run(&["sym.callers", "name=run"], Some(SYSTEM));
+    assert_eq!(targets(&none), [None]);
+}
+
+#[cfg(unix)]
+#[test]
+fn run_sym_callers_answers_from_codegraph_with_the_stub_on_path() {
+    let sandbox = Sandbox::new();
+    let path = sandbox.stub(&callers_answer(2, false));
+    sandbox.run(&["sym.index", "--wait"], Some(&path));
+    let result = sandbox.run(&["sym.callers", "name=bump"], Some(&path));
+    assert_eq!(result["source"], "codegraph", "{result}");
+    assert_eq!(
+        targets(&result),
+        [Some(sandbox.target(8, 9)), Some(sandbox.target(12, 5))]
+    );
+    assert_eq!(
+        sandbox.stub_calls(),
+        [format!(
+            "callers bump --json --path {} --limit 200",
+            sandbox.root().display()
+        )]
+    );
+}
+
+/// A running `codeless serve --headless`, killed on drop.
+#[cfg(unix)]
+struct Served(std::process::Child);
+
+#[cfg(unix)]
+impl Drop for Served {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn ctl_sym_callers_wait_prints_the_codegraph_result_with_the_count_of_the_rest() {
+    use std::os::unix::net::UnixStream;
+    use std::time::{Duration, Instant};
+
+    let sandbox = Sandbox::new();
+    let path = sandbox.stub(&callers_answer(5, true));
+    let mut serve = sandbox.codeless(
+        &["serve", "--headless", "--session", "t1", "--size", "100x30"],
+        Some(&path),
+    );
+    let child = serve.stdout(Stdio::null()).spawn().unwrap();
+    let mut server = Served(child);
+    let socket = sandbox.0.join("run/codeless/t1.sock");
+    let give_up = Instant::now() + Duration::from_secs(20);
+    while UnixStream::connect(&socket).is_err() {
+        assert!(server.0.try_wait().unwrap().is_none(), "exited early");
+        assert!(Instant::now() < give_up, "timed out waiting for the socket");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let ctl = |args: &[&str]| {
+        let output = sandbox
+            .codeless(&[&["ctl", "--session", "t1"], args].concat(), Some(&path))
+            .output()
+            .unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    ctl(&["sym.index", "--wait"]);
+    let result = ctl(&["sym.callers", "name=bump", "--wait"]);
+    assert_eq!(result["source"], "codegraph", "{result}");
+    assert_eq!(result["complete"], true, "{result}");
+    assert_eq!(
+        targets(&result),
+        [
+            Some(sandbox.target(8, 9)),
+            Some(sandbox.target(12, 5)),
+            None
+        ]
+    );
+    let text = result["document"]["text"]["text"].as_str().unwrap();
+    assert!(text.ends_with("\nnot listed: 3 more"), "{text}");
+    assert_eq!(sandbox.stub_calls().len(), 1, "{:?}", sandbox.stub_calls());
+}

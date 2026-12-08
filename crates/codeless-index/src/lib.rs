@@ -17,6 +17,7 @@
 //! Walking the tree and reading its files is the caller's.
 
 pub mod cache;
+pub mod calls;
 pub mod codegraph;
 mod index;
 mod provider;
