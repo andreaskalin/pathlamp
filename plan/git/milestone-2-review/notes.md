@@ -437,3 +437,22 @@ are asked again below (questions 6 and 7), not overturned here.
   thousands of untracked files makes a large job result; a cap is a
   bug story if it shows in use. A diff document does not follow the
   file; question 9 is the way to refresh it.
+
+## diff-document, verified 2026-12-08
+
+* Split roles: opus wrote the tests (4 red commits), opus implemented.
+  ci, both clippy runs, red 4 of 4, stress 10 of 10.
+* One test of the red step was wrong and was fixed by the orchestrator
+  in a commit of its own: the tui test's virtual screen was 8 rows, so
+  the added line of git's 8-line diff was never on it; now 12 rows,
+  the assertions unchanged.
+* Choices of the implementation, within the story and the contracts:
+  git is given the paths as `:(top,literal)<path>`, so a name with `*`
+  or `:` is not a pattern; a path that does not exist and that git has
+  no change for is 1001 `doc.not_found`; an untracked file's text has
+  git's new-file header with the file name only, `\ No newline at end
+  of file` where git would print it, and a NUL in the first 8000 bytes
+  makes it a `Binary files ... differ` line; a merge commit's combined
+  diff (`diff --cc`) in `git.show` is all `diff.meta` lines;
+  `commands/git.rs` gained `start_calls` and a `Runner` for a job of
+  several git calls, `start_with` built on them.

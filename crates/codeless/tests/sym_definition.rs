@@ -280,6 +280,44 @@ fn run_sym_definition_answers_from_a_tags_file_in_the_root() {
     assert_ne!(references["source"], "tags", "{references}");
 }
 
+#[test]
+fn run_sym_definition_flags_a_tags_candidate_whose_file_is_newer_than_the_tags_file() {
+    use std::time::{Duration, SystemTime};
+    let sandbox = project();
+    sandbox.write("lib/new.txt", "fn sharper() {}\n");
+    sandbox.write("lib/old.txt", "fn blunter() {}\n");
+    sandbox.write(
+        "tags",
+        "!_TAG_FILE_SORTED\t1\t/0=unsorted, 1=sorted, 2=foldcase/\n\
+         blunter\tlib/old.txt\t1;\"\tf\n\
+         sharper\tlib/new.txt\t1;\"\tf\n",
+    );
+    let touch = |file: &str, time: SystemTime| {
+        fs::File::options()
+            .write(true)
+            .open(sandbox.root().join(file))
+            .unwrap()
+            .set_modified(time)
+            .unwrap();
+    };
+    touch(
+        "lib/new.txt",
+        SystemTime::now() + Duration::from_secs(86_400),
+    );
+    touch(
+        "lib/old.txt",
+        SystemTime::UNIX_EPOCH + Duration::from_secs(1_000),
+    );
+    let result = sandbox.run(&["sym.definition", "name=sharper"]);
+    assert_eq!(result["source"], "tags", "{result}");
+    assert_eq!(result["candidates"][0]["stale"], true, "{result}");
+    let result = sandbox.run(&["sym.definition", "name=blunter"]);
+    assert_eq!(result["candidates"][0]["stale"], false, "{result}");
+    sandbox.run(&["sym.index", "--wait"]);
+    let result = sandbox.run(&["sym.definition", "name=dispatch"]);
+    assert!(result["candidates"][0].get("stale").is_none(), "{result}");
+}
+
 /// What `codegraph query --json` prints, as a stub of these tests:
 /// the method `dispatch` on line 3 of `lib/graph.txt`, which tier 1 does
 /// not index.

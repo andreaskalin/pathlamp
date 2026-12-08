@@ -226,6 +226,16 @@ fn located(open: &Open, texts: &mut Texts, hint: Hint) -> Option<Symbol> {
     if !file.starts_with(&texts.root) || flat(&path) != path {
         return None;
     }
+    // Stale: the file changed after the index recorded the entry. An
+    // index with no time, or a file with none, is not said to be stale.
+    let stale = hint
+        .indexed_at
+        .zip(
+            file.metadata()
+                .and_then(|metadata| metadata.modified())
+                .ok(),
+        )
+        .map(|(indexed_at, changed)| changed > indexed_at);
     let text = texts.get(open, &path)?;
     let line = text.line_text(hint.line)?;
     let start = text
@@ -250,6 +260,7 @@ fn located(open: &Open, texts: &mut Texts, hint: Hint) -> Option<Symbol> {
         location: Location::new(path, pos),
         extent: None,
         level: 1,
+        stale,
     })
 }
 

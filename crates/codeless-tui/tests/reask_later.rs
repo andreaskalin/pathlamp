@@ -85,6 +85,7 @@ impl Provider for Double {
                 name: "helper".to_owned(),
                 kind: SymbolKind::Function,
                 role: SymbolRole::Definition,
+                indexed_at: None,
             })
             .collect())
     }

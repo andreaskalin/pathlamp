@@ -646,4 +646,8 @@ pub struct Symbol {
     /// 1 for a definition at the top of its file, the enclosing
     /// definition's level plus one when the source knows nesting.
     pub level: u8,
+    /// For a candidate of an external index: whether its file changed
+    /// after the index recorded it; absent when the index gives no time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stale: Option<bool>,
 }

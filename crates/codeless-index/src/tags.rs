@@ -19,6 +19,7 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use codeless_model::{SymbolKind, SymbolRole};
 
@@ -44,6 +45,8 @@ const HEADER: &[u8] = b"!_TAG_";
 pub struct TagsFile {
     path: PathBuf,
     stamp: Stamp,
+    /// The file's modification time, when it has one.
+    indexed_at: Option<SystemTime>,
     sorted: bool,
     program: Option<String>,
     /// Where the first line after the header starts.
@@ -378,6 +381,7 @@ impl TagsFile {
         Ok(TagsFile {
             path: path.to_owned(),
             stamp: Stamp::of(&metadata),
+            indexed_at: metadata.modified().ok(),
             sorted,
             program,
             data,
@@ -556,6 +560,7 @@ impl TagsFile {
                     name: entry.name,
                     kind: entry.kind,
                     role: SymbolRole::Definition,
+                    indexed_at: self.indexed_at,
                 });
             }
         }

@@ -127,24 +127,24 @@ Re-checked against the code, and against codegraph 1.6.2. The
 
 ## Acceptance criteria
 
-- [ ] A fixture `tags` file older than a fixture source file it
+- [x] A fixture `tags` file older than a fixture source file it
       indexes produces a `sym.definition` result whose candidate from
       that file has `stale: true`, and whose results line ends in
       ` (stale)`.
-- [ ] The same fixture with the source file's modification time set
+- [x] The same fixture with the source file's modification time set
       earlier than the `tags` file produces `stale: false`; a tier 1
       candidate has no `stale` field at all.
-- [ ] A `.codegraph/` fixture with a stub whose `query --json` nodes
+- [x] A `.codegraph/` fixture with a stub whose `query --json` nodes
       carry an `updatedAt` earlier than the source file's modification
       time produces `stale: true` on the `sym.definition` candidates
       drawn from that provider; a `sym.callers` entry, which has no
       `updatedAt`, is stale by the stub's `status --json`
       `lastIndexed`, and has no `stale` field when the stub's
       `status` fails.
-- [ ] A stale tier 2 result still replaces a fresh tier 1 result for
+- [x] A stale tier 2 result still replaces a fresh tier 1 result for
       the same name: the merge ignores `stale` (a regression test on
       provider-interface's rule).
-- [ ] `sym.references` or `sym.definition` candidates from two files
+- [x] `sym.references` or `sym.definition` candidates from two files
       of one index, one modified after the index and one before,
       carry `stale` per candidate, not one flag for the result.
 

@@ -11,6 +11,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::hash::Hash;
+use std::time::SystemTime;
 
 use codeless_model::{SymbolKind, SymbolRole};
 
@@ -55,6 +56,8 @@ pub struct Hint {
     pub name: String,
     pub kind: SymbolKind,
     pub role: SymbolRole,
+    /// When the index recorded this entry, where it says so.
+    pub indexed_at: Option<SystemTime>,
 }
 
 /// A provider's answer to a [`Query`].
