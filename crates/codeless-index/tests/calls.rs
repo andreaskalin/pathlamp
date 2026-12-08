@@ -217,3 +217,36 @@ proptest! {
         prop_assert_eq!(callers_in(&symbols, "target").len(), expected);
     }
 }
+
+#[test]
+fn a_class_or_a_reference_inside_a_function_is_not_the_enclosing_one() {
+    let mut reference_with_extent = reference("ref", SymbolKind::Function, 12);
+    reference_with_extent.extent = Some(Range {
+        start: pos(12),
+        end: pos(18),
+    });
+    let symbols = [
+        function("outer", 0, 100),
+        definition("Inner", SymbolKind::Class, 10, 20),
+        definition("var", SymbolKind::Variable, 11, 19),
+        reference_with_extent,
+    ];
+    assert_eq!(
+        enclosing(&symbols, 15).map(|s| s.name.as_str()),
+        Some("outer")
+    );
+}
+
+#[test]
+fn a_call_at_the_start_of_a_definition_is_inside_it_and_one_at_its_end_is_not() {
+    let symbols = [
+        function("target", 10, 20),
+        call("start", 10),
+        call("last", 19),
+        call("end", 20),
+        call("before", 9),
+    ];
+    let found = callees_in(&symbols, "target");
+    let inside: Vec<&str> = found.iter().map(|c| c.site.name.as_str()).collect();
+    assert_eq!(inside, ["start", "last"]);
+}

@@ -521,3 +521,14 @@ proptest! {
         let _ = parse_status(&text);
     }
 }
+
+#[test]
+fn updated_at_is_milliseconds_after_the_epoch() {
+    let mut item = node("dispatch", "function", "src/main.rs", 73);
+    item["node"]["updatedAt"] = json!(1_700_000_000_123_u64);
+    let hints = parse_query(&json!([item]).to_string()).unwrap();
+    assert_eq!(
+        hints[0].indexed_at,
+        Some(UNIX_EPOCH + Duration::new(1_700_000_000, 123_000_000))
+    );
+}
