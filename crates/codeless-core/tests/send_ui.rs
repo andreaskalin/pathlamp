@@ -1,7 +1,9 @@
-//! `user.send` through the session (ext 3, send-ui): the parameter
-//! schema `rpc.discover` serves lists the configured targets and the
-//! template names, so `prompt.complete` offers them, and `config.reload`
-//! refreshes it; a refusal that needs no program or no selection;
+//! `user.send` through the session (ext 3, send-ui, send-pane): the
+//! parameter schema `rpc.discover` serves lists the four tools, with no
+//! configuration at all, and the template names, so `prompt.complete`
+//! offers them, and `config.reload` refreshes the names; the tool a
+//! send uses comes from the panes set with `user.send_pane`; a refusal
+//! that needs no program or no selection;
 //! a `[commands.send]` declaration replaces the command. Starting the
 //! tools is tested on the binary (`crates/codeless/tests/send_ui.rs`),
 //! where `PATH` can be set and there is a real selection.
@@ -137,27 +139,32 @@ fn completions(session: &mut Session, line: &str) -> Vec<String> {
         .collect()
 }
 
-const TABLES: &str = "[send.zellij]\npane_id = \"1\"\n[send.tmux]\npane = \"%1\"\n";
+const TABLES: &str = "[send.zellij]\nsubmit = false\n[send.tmux]\nsubmit = false\n";
+
+const ALL_TOOLS: [&str; 4] = ["kitty", "tmux", "wezterm", "zellij"];
+
+fn set_pane(session: &mut Session, tool: &str, pane: &str) {
+    session
+        .dispatch("user.send_pane", json!({"tool": tool, "pane": pane}))
+        .unwrap();
+}
 
 #[test]
-fn the_schema_enumerates_the_targets_and_templates_and_completion_offers_them() {
+fn the_schema_enumerates_the_four_tools_and_the_templates_and_completion_offers_them() {
     let config = Config::new("schema");
-    let mut session = config.session(&format!(
-        "{TABLES}[send.templates.review]\ntext = \"Review {{selection}}\"\n"
-    ));
+    let mut session = config.session("[send.templates.review]\ntext = \"Review {selection}\"\n");
     let entry = discovered(&mut session, "user.send");
     let schema = entry["params"].to_string();
-    for name in ["tmux", "zellij", "refactor", "explain", "fix", "review"] {
+    for name in [
+        "kitty", "tmux", "wezterm", "zellij", "refactor", "explain", "fix", "review",
+    ] {
         assert!(schema.contains(&format!("\"{name}\"")), "{name}: {schema}");
     }
     assert_eq!(
         completions(&mut session, "user.send template="),
         ["explain", "fix", "refactor", "review"]
     );
-    assert_eq!(
-        completions(&mut session, "user.send target="),
-        ["tmux", "zellij"]
-    );
+    assert_eq!(completions(&mut session, "user.send target="), ALL_TOOLS);
     assert_eq!(
         completions(&mut session, "user.send template=r"),
         ["refactor", "review"]
@@ -165,10 +172,10 @@ fn the_schema_enumerates_the_targets_and_templates_and_completion_offers_them() 
 }
 
 #[test]
-fn a_reload_with_a_new_template_or_target_refreshes_the_enumeration() {
+fn a_reload_with_a_new_template_refreshes_the_enumeration_and_the_tools_stay() {
     let config = Config::new("reload");
-    let mut session = config.session("[send.zellij]\npane_id = \"1\"\n");
-    assert_eq!(completions(&mut session, "user.send target="), ["zellij"]);
+    let mut session = config.session("");
+    assert_eq!(completions(&mut session, "user.send target="), ALL_TOOLS);
     config.write(&format!(
         "{TABLES}[send.templates.review]\ntext = \"Review\"\n"
     ));
@@ -177,10 +184,7 @@ fn a_reload_with_a_new_template_or_target_refreshes_the_enumeration() {
         completions(&mut session, "user.send template=rev"),
         ["review"]
     );
-    assert_eq!(
-        completions(&mut session, "user.send target="),
-        ["tmux", "zellij"]
-    );
+    assert_eq!(completions(&mut session, "user.send target="), ALL_TOOLS);
     assert!(
         discovered(&mut session, "user.send")["params"]
             .to_string()
@@ -189,28 +193,82 @@ fn a_reload_with_a_new_template_or_target_refreshes_the_enumeration() {
 }
 
 #[test]
-fn a_target_that_is_not_configured_is_refused_before_anything_starts() {
+fn a_target_that_is_no_tool_or_a_template_that_is_none_is_refused_before_anything_starts() {
     let config = Config::new("refused");
-    let mut session = config.session("[send.zellij]\npane_id = \"1\"\n");
+    let mut session = config.session("");
+    set_pane(&mut session, "zellij", "1");
     assert_eq!(
-        error_kind(&mut session, "user.send", json!({"target": "tmux"})),
+        error_kind(&mut session, "user.send", json!({"target": "screen"})),
         (1001, "send.unknown_target".to_owned())
     );
     assert_eq!(
         error_kind(&mut session, "user.send", json!({"template": "nothing"})),
         (1001, "send.unknown_template".to_owned())
     );
+}
+
+#[test]
+fn with_no_pane_set_a_send_is_1004_naming_user_send_pane_and_starts_nothing() {
+    let config = Config::new("nopane");
     let mut session = config.session("");
+    for params in [json!({}), json!({"target": "tmux"}), json!({"dry": true})] {
+        let error = session
+            .dispatch("user.send", params.clone())
+            .expect_err("no pane");
+        assert_eq!(
+            (error.code(), error.kind()),
+            (1004, "send.no_target"),
+            "{params}"
+        );
+        assert!(error.to_string().contains("user.send_pane"), "{error}");
+    }
     assert_eq!(
-        error_kind(&mut session, "user.send", json!({})),
-        (1004, "send.no_target".to_owned())
+        session.dispatch("job.list", json!({})).unwrap()["jobs"],
+        json!([])
+    );
+}
+
+#[test]
+fn with_one_tools_pane_set_it_is_the_tool_and_with_two_and_no_send_yet_it_is_1004_naming_both() {
+    let config = Config::new("which");
+    let mut session = config.session("");
+    set_pane(&mut session, "tmux", "%3");
+    let dry = session.dispatch("user.send", json!({"dry": true})).unwrap();
+    assert_eq!(dry["target"], "tmux", "{dry}");
+
+    set_pane(&mut session, "zellij", "terminal_3");
+    let error = session
+        .dispatch("user.send", json!({"dry": true}))
+        .expect_err("two tools have a pane");
+    assert_eq!((error.code(), error.kind()), (1004, "send.no_target"));
+    assert_eq!(error.data("targets"), Some(&json!(["zellij", "tmux"])));
+}
+
+#[test]
+fn a_pane_given_to_a_send_stands_in_for_a_set_one_and_a_bad_one_is_1001() {
+    let config = Config::new("param");
+    let mut session = config.session("");
+    let dry = session
+        .dispatch(
+            "user.send",
+            json!({"dry": true, "target": "kitty", "pane": "id:7"}),
+        )
+        .unwrap();
+    assert_eq!(dry["target"], "kitty", "{dry}");
+    assert_eq!(
+        error_kind(
+            &mut session,
+            "user.send",
+            json!({"dry": true, "target": "zellij", "pane": "window"})
+        ),
+        (1001, "send.invalid_pane".to_owned())
     );
 }
 
 #[test]
 fn a_declaration_replaces_the_shipped_command_until_it_is_removed() {
     let config = Config::new("declared");
-    let mut session = config.session(&format!("{TABLES}[commands.send]\nrun = \"true\"\n"));
+    let mut session = config.session("[commands.send]\nrun = \"true\"\n");
     assert_eq!(session.config_issues(), []);
     // The declared one takes no parameters.
     let handle = session.dispatch("user.send", json!({})).unwrap();
@@ -223,22 +281,20 @@ fn a_declaration_replaces_the_shipped_command_until_it_is_removed() {
 
     config.write(TABLES);
     session.dispatch("config.reload", json!({})).unwrap();
-    assert_eq!(
-        completions(&mut session, "user.send target="),
-        ["tmux", "zellij"]
-    );
+    assert_eq!(completions(&mut session, "user.send target="), ALL_TOOLS);
 }
 
 #[test]
 fn the_selections_refusals_are_passed_on_as_they_are() {
     let config = Config::new("selection");
-    let tables = "[send.zellij]\npane_id = \"1\"\n";
-    let mut session = config.session_with(tables, no_selection);
+    let mut session = config.session_with("", no_selection);
+    set_pane(&mut session, "zellij", "1");
     assert_eq!(
         error_kind(&mut session, "user.send", json!({})),
         (1002, "sel.none".to_owned())
     );
-    let mut session = config.session_with(tables, no_client);
+    let mut session = config.session_with("", no_client);
+    set_pane(&mut session, "zellij", "1");
     assert_eq!(
         error_kind(&mut session, "user.send", json!({})),
         (1006, "view.no_client".to_owned())

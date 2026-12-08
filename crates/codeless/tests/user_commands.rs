@@ -125,6 +125,7 @@ impl Scratch {
                         | "user.open_with"
                         | "user.send"
                         | "user.send_kitty"
+                        | "user.send_pane"
                         | "user.send_tmux"
                         | "user.send_wezterm"
                         | "user.send_zellij"
