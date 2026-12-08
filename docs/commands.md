@@ -510,11 +510,23 @@ Blames the file `path`, the current document's file when omitted, as a job: it r
 
 Result: object {job, state}
 
+### `git.diff`
+
+Layer: primitive · Stability: unstable
+
+Diffs the file `path` against `HEAD`, staged and unstaged changes together, as a job: it returns the job's handle at once. With no `path` it diffs the current document's file; on a diff document, that document's file again, which refreshes it. The job runs `git status` in the file's directory, then `git diff --no-color --no-ext-diff --no-textconv -M HEAD` for the file (and a renamed file's old path, so that git finds the rename), and opens the `diff` document `git:diff:<absolute path>`, current afterwards and replacing an earlier diff of the same file: one line block per line of git's unified diff, a hunk line's marker and code in spans of their own. An untracked file, or any file in a repository with no commit, is shown from its own text as one hunk of added lines, without the second call; a file deleted from the work tree as one hunk of removed lines; a binary file as git's one `Binary files ... differ` line; an unchanged file as the one line `no changes`. The result is the document's info, with the absolute `old_path` of a renamed file; `truncated` is true when git's output was cut at 64 MiB. No document is published as opened. With no `path` and no document, the error is 1001 `doc.no_current`; standard input, a directory or another generated document is 1003 `doc.not_a_file`; a path that does not exist and that git has no change for is 1001 `doc.not_found`; no git on PATH, or a file in no repository, ends the job with 1004 `git.unavailable` (`reason` `missing` or `not_a_repository`); any other failure of git with 1000 `git.failed`.
+
+| Parameter | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `path` | no | string | - | The file to diff; when omitted, the current document's file, or on a diff document, the file it is the diff of. |
+
+Result: object {job, state}
+
 ### `git.show`
 
 Layer: primitive · Stability: unstable
 
-Shows the commit `id`, or any object git names so, as a job: it returns the job's handle at once. The job runs `git show --format=raw` in the directory of the current document's file (of a document a git command made, the directory that command ran in; with no document, the working directory), and opens its output, message and diff as git prints them, as the `text` document `git:show:<id>`, current afterwards and replacing one of the same id. The result is the document's info and `parents`, the commit's parent ids, empty for a root commit or an object that is no commit; `truncated` is true when git's output was cut at 64 MiB. An `id` starting with `-` is -32602 `git.invalid_id`; an id git does not know ends the job with 1001 `git.unknown_commit`; no git on PATH, or a directory in no repository, with 1004 `git.unavailable` (`reason` `missing` or `not_a_repository`); any other failure of git with 1000 `git.failed`, whose `stderr` is the start of what git said.
+Shows the commit `id`, or any object git names so, as a job: it returns the job's handle at once. The job runs `git show --format=raw` in the directory of the current document's file (of a document a git command made, the directory that command ran in; with no document, the working directory), and opens its output, message and diff as git prints them, as the `diff` document `git:show:<id>`, current afterwards and replacing one of the same id: one line block per line, the commit's header lines classed `diff.meta`, its message `diff.context`, and each file's diff classed as `git.diff`'s. The result is the document's info and `parents`, the commit's parent ids, empty for a root commit or an object that is no commit; `truncated` is true when git's output was cut at 64 MiB. An `id` starting with `-` is -32602 `git.invalid_id`; an id git does not know ends the job with 1001 `git.unknown_commit`; no git on PATH, or a directory in no repository, with 1004 `git.unavailable` (`reason` `missing` or `not_a_repository`); any other failure of git with 1000 `git.failed`, whose `stderr` is the start of what git said.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |

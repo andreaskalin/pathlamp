@@ -2264,14 +2264,41 @@ mass reformatting does not take over the lines it touched. Git's own
 file the repository does not have, git fails and the error is 1000
 `git.failed` with git's message.
 
+`git.diff` shows what changed in a file since the last commit, staged
+and unstaged changes together, as git's unified diff. It is a job too:
+it runs `git status` and then `git diff HEAD` in the file's directory,
+and opens a `diff` document, `git:diff:<absolute path>`. Without `path`
+it diffs the current document's file; on a diff document it diffs that
+file again, which is how you refresh a diff after the agent wrote more.
+A renamed file shows the rename and only the lines that changed, and
+the result names the old path in `old_path`; an untracked file, or any
+file in a repository with no commit yet, shows as one hunk of added
+lines; a deleted file as one hunk of removed lines; a binary file as
+git's `Binary files ... differ` line; an unchanged file as `no changes`.
+The added and context lines keep the file's syntax highlighting;
+removed lines are drawn in their class's colour only. `git.show` opens
+a commit as the same kind of document.
+
+```bash
+codeless run git.diff path=src/main.rs --wait
+```
+
+A diff is drawn in the theme classes `diff.meta` (a header line, and
+the commit header of `git.show`), `diff.hunk` (an `@@` line),
+`diff.added`, `diff.removed` and `diff.context` (a line's code; a
+context line's is unstyled in the built-in themes), and
+`diff.added.marker`, `diff.removed.marker` and `diff.context.marker`
+(the `+`, `-` or space in front of it).
+
 **What git runs.** codeless runs git only when you ask for it
-(`git.blame`, `git.show`, `git.status`), never when it opens a file; that is the trust
-of typing `git blame` yourself. The calls switch off what an option
-can: no pager, no `textconv` driver, no external diff, no signature
+(`git.blame`, `git.diff`, `git.show`, `git.status`), never when it
+opens a file; that is the trust of typing `git blame` yourself. The
+calls switch off what an option can: no pager, no `textconv` driver, no external diff, no signature
 program, and `core.fsmonitor=false`. A repository's own `filter`
-driver is not switched off, and git runs it when it blames a file with
-uncommitted changes, and `git.status` runs it for files whose stat
-changed. Do not blame or list files in a repository you do not trust.
+driver is not switched off, and git runs it when it blames or diffs a
+file with uncommitted changes, and `git.status` and `git.diff` run it
+for files whose stat changed. Do not blame, diff or list files in a
+repository you do not trust.
 
 ## Inspecting
 
