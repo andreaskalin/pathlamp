@@ -71,6 +71,31 @@ impl Default for SendTargets {
     }
 }
 
+/// A pane as a parameter: a string, or a number, which is what
+/// `codeless ctl pane=7` gives for a wezterm pane or a bare zellij id.
+#[derive(Deserialize, JsonSchema)]
+#[serde(untagged)]
+enum Pane {
+    Text(String),
+    Number(i64),
+}
+
+impl Pane {
+    fn into_text(self) -> String {
+        match self {
+            Pane::Text(text) => text,
+            Pane::Number(number) => number.to_string(),
+        }
+    }
+
+    fn to_text(&self) -> String {
+        match self {
+            Pane::Text(text) => text.clone(),
+            Pane::Number(number) => number.to_string(),
+        }
+    }
+}
+
 #[derive(Deserialize, JsonSchema)]
 struct Params {
     /// The text to send, as a bracketed paste. Made safe first: no
@@ -79,7 +104,7 @@ struct Params {
     text: String,
     /// The pane this one send goes to; default the pane `user.send_pane`
     /// set for the tool.
-    pane: Option<String>,
+    pane: Option<Pane>,
 }
 
 /// The slot for the lookup of `KITTY_LISTEN_ON`, by default the
@@ -119,7 +144,13 @@ fn register_tool(
     registry.register_with_context(
         CommandSpec::new(name, Layer::Session, Stability::Unstable, description),
         move |ctx: &mut Context<'_, SendTargets>, params: Params| {
-            send(ctx, tool, name, &params.text, params.pane.as_deref())
+            send(
+                ctx,
+                tool,
+                name,
+                &params.text,
+                params.pane.map(Pane::into_text).as_deref(),
+            )
         },
     )
 }
@@ -229,7 +260,7 @@ struct PaneParams {
     /// The pane its sends go to in this session: zellij `terminal_N`,
     /// `plugin_N` or `N`; tmux what `-t` takes; kitty a `--match`
     /// expression; wezterm a number.
-    pane: Option<String>,
+    pane: Option<Pane>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -288,7 +319,7 @@ fn pane_command(slot: &mut SendTargets, params: PaneParams) -> Result<Value, Err
         return Ok(json!(Panes { panes }));
     };
     let tool = Tool::named(&name).ok_or_else(|| unknown_target(&name))?;
-    if let Some(pane) = params.pane {
+    if let Some(pane) = params.pane.map(Pane::into_text) {
         checked_pane(SEND_PANE, tool, &pane)?;
         slot.panes.retain(|(t, _)| *t != tool);
         slot.panes.push((tool, pane));
@@ -487,7 +518,7 @@ struct SendParams {
     target: Option<String>,
     /// The pane this one send goes to; it changes nothing `user.send_pane`
     /// set. Default: the pane set for the target.
-    pane: Option<String>,
+    pane: Option<Pane>,
     /// The template to render: a name of `[send.templates.<name>]` or a
     /// shipped one (`refactor`, `explain`, `fix`). Default: the last
     /// used in this session, else `refactor`.
@@ -581,11 +612,12 @@ fn with_pane(slot: &SendTargets) -> Vec<&'static str> {
 }
 
 fn send_selection(ctx: &mut Context<'_, SendTargets>, params: SendParams) -> Result<Sent, Error> {
+    let pane = params.pane.as_ref().map(Pane::to_text);
     let (tool, template) = {
         let slot = ctx.state_mut();
         let tool = choose_target(slot, &params)?;
         let name = format!("user.send_{}", tool.table());
-        resolve_pane(slot, tool, &name, params.pane.as_deref())?;
+        resolve_pane(slot, tool, &name, pane.as_deref())?;
         (tool, choose_template(slot, &params)?)
     };
     let selected = ctx.dispatch("sel.get", json!({}))?;
@@ -632,7 +664,7 @@ fn send_selection(ctx: &mut Context<'_, SendTargets>, params: SendParams) -> Res
         return Ok(sent);
     }
     let mut call = json!({"text": rendered.text});
-    if let Some(pane) = &params.pane {
+    if let Some(pane) = &pane {
         call["pane"] = json!(pane);
     }
     let handle = ctx.dispatch(&name, call)?;

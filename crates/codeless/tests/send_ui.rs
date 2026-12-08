@@ -610,12 +610,10 @@ fn a_pane_given_to_user_send_is_for_that_send_only() {
     scratch.clear_seen();
     scratch.call(&["user.send"]);
     assert_eq!(scratch.seen_n(1)[0].argv[4], "terminal_3");
-    assert_refused(
-        &scratch,
-        &["user.send", "pane=-x"],
-        1001,
-        "send.invalid_pane",
-    );
+    let error = scratch.refused(&["user.send", "pane=-x"]);
+    assert_eq!(error["code"], 1001, "{error}");
+    assert_eq!(error["data"]["kind"], "send.invalid_pane", "{error}");
+    assert_eq!(scratch.seen().len(), 1, "{:?}", scratch.seen());
 }
 
 #[test]

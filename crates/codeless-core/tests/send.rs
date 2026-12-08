@@ -538,3 +538,18 @@ fn a_declaration_named_send_kitty_replaces_the_shipped_command_until_it_is_remov
         (1004, "send.no_target".to_owned())
     );
 }
+
+#[test]
+fn a_pane_given_as_a_number_is_the_same_pane_as_its_text() {
+    let config = Config::new("number");
+    let mut session = config.session("");
+    session
+        .dispatch("user.send_pane", json!({"tool": "wezterm", "pane": 7}))
+        .unwrap();
+    assert_eq!(
+        session
+            .dispatch("user.send_pane", json!({"tool": "wezterm"}))
+            .unwrap(),
+        json!({"tool": "wezterm", "pane": "7"})
+    );
+}
