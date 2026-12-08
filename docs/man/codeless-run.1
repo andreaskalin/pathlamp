@@ -94,7 +94,8 @@ Output:
   The result is printed as one line of JSON. With \-\-wait, a result that is
   a job handle ({"job":"j1","state":"running"}) is waited for in the
   process, and the job\*(Aqs result or error is printed instead. With \-\-raw, a string result
-  is printed without quotes and an array of strings one per line; an
+  is printed without quotes and an array of strings one line per item (an
+  empty item is an empty line); an
   object with exactly one field whose value is a string or an array of
   strings is unwrapped the same way (so `doc.text ... \-\-raw` prints the
   text). Any other result is printed as JSON. Raw text is sanitised:

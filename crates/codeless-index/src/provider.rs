@@ -11,6 +11,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::hash::Hash;
+use std::time::SystemTime;
 
 use codeless_model::{SymbolKind, SymbolRole};
 
@@ -55,6 +56,8 @@ pub struct Hint {
     pub name: String,
     pub kind: SymbolKind,
     pub role: SymbolRole,
+    /// When the index recorded this entry, where it says so.
+    pub indexed_at: Option<SystemTime>,
 }
 
 /// A provider's answer to a [`Query`].
@@ -83,6 +86,13 @@ pub trait Provider: Send + Sync {
     fn later(&self, query: &Query) -> Result<Vec<Hint>, String> {
         let _ = query;
         Ok(Vec::new())
+    }
+    /// [`later`](Provider::later), with how many more the provider
+    /// counted than it listed, for a question whose answer it cuts
+    /// short (callers, callees). A provider that never cuts its answer
+    /// leaves this as it is.
+    fn later_counted(&self, query: &Query) -> Result<(Vec<Hint>, usize), String> {
+        self.later(query).map(|hints| (hints, 0))
     }
 }
 

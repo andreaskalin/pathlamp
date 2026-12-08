@@ -351,3 +351,45 @@ milestone:
     on this repository: `dispatch` has 56 definitions and 662
     callers in codegraph's index, so the list is the first 200 and
     a line counting the rest.
+
+## staleness, verified 2026-12-08
+
+* ci, both clippy runs, red 2 of 2, stress 10 of 10.
+* Review: the `codegraph status --json <root>` run goes through the
+  same runner as the query (argv fixed, `PATH` only, 5 s, 1 MiB, the
+  child's environment); it runs only after a non-empty callers or
+  callees list, and a failure leaves the entries without `stale`.
+  `sym.search`'s `Definition` gained `stale` too, so `sym.outline` is
+  unchanged.
+* Known, not a bug: when `tags` and codegraph both have a candidate at
+  the same place, the merge keeps the first source's `stale` (the key
+  is path, offset and name). The two can disagree only when one index
+  is newer than the file and the other older.
+* Existing tests changed by the story: struct literals gained
+  `stale: None` and `indexed_at: None`; two binary tests of
+  `sym.callers` (`crates/codeless/tests/sym_calls.rs`) expect the
+  status call after the callers call.
+
+## Mutants, 2026-12-08
+
+Run on `main` at d7cb883b (in the `verify-main` worktree), `-j 2`,
+`CARGO_PROFILE_DEV_DEBUG=0`, an empty `XDG_CONFIG_HOME`. The
+milestone's code is the lines still in `main` that came from the six
+stories' own commits (41 commits; `git blame` at HEAD).
+codeless-index with `--test-package codeless`; codeless-core with
+`--features tree-sitter` and `fs_root.rs`'s working-directory test
+skipped (the copy has no `.git`). No baseline test failed.
+
+| crate | found | caught | missed | unviable | timeouts |
+|---|---|---|---|---|---|
+| codeless-model | 0 | | | | |
+| codeless-index | 311 | 105 | 123 | 30 | 53 |
+| codeless-tui | 27 | 23 | 3 | 1 | 0 |
+| codeless-core | 211 | 152 | 14 | 45 | 0 |
+
+Most of the index crate's survivors are in staleness's `utc` (the
+`lastIndexed` parser: no test asserts a parsed value) and in the tags
+reader's parsing; the timeouts in loops hang and are detected, the
+others are to be re-run alone. Stories code-3-mutants-index (5) and
+code-3-mutants-core (3) add the tests; the milestone is ticked after
+them and its demo.

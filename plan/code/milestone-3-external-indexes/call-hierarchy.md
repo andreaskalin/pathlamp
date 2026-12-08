@@ -146,26 +146,26 @@ Re-checked against the code after code 5, and against codegraph
 
 ## Acceptance criteria
 
-- [ ] With a `.codegraph/` fixture and a stub whose `callers --json`
+- [x] With a `.codegraph/` fixture and a stub whose `callers --json`
       names two functions, `codeless ctl sym.callers name=dispatch
       --wait` prints a result whose `results` document has those two
       entries, located, `source: "codegraph"`; a stub answer with
       `truncated` and a `total` of five adds the line `not listed: 3
       more`; the stub's "not found" text is no answer.
-- [ ] With no tier 2 index and the feature `tree-sitter`,
+- [x] With no tier 2 index and the feature `tree-sitter`,
       `sym.callers name=bump` on a Python fixture (a method `bump`
       called from a module function and from another method) returns
       the two call sites, each naming its enclosing definition, from
       extents; a `.jl` fixture of the same shape, read by the scope
       tier in every build, returns zero entries and `source` says so.
-- [ ] `sym.callees name=run` on the same fixture returns the call
+- [x] `sym.callees name=run` on the same fixture returns the call
       sites inside `run`'s extent, not the functions that call `run`
       (the two commands are not symmetric on the same data).
-- [ ] When both a tier 1 approximation and a codegraph answer exist
+- [x] When both a tier 1 approximation and a codegraph answer exist
       for the same query, the `results` document is the codegraph one
       (the milestone's merge rule), and a codegraph answer with no
       entries leaves the tier 1 list.
-- [ ] A name with no known callers or callees returns a `results`
+- [x] A name with no known callers or callees returns a `results`
       document with one notice line and no link, as `sym.references`
       does, not an error; a name that is no identifier is 1002
       `sym.no_identifier` only when read from a position, as the
@@ -179,3 +179,22 @@ Re-checked against the code after code 5, and against codegraph
 * **Depends on:** provider-interface, later-answers,
   codegraph-provider; code/milestone-5 for the extents.
 * **Model:** sonnet.
+
+## As built (2026-12-07)
+
+* `crates/codeless-index/src/calls.rs` (pure: callers and callees
+  from extents), `codegraph.rs`'s `Direction`, `calls_args`,
+  `parse_calls`; `commands/sym/calls.rs` holds both commands; the
+  codegraph provider answers `Callers` and `Callees` as later jobs.
+* `Provider::later_counted` (defaulted) in `provider.rs` carries the
+  "not listed: N more" count; `later` is unchanged. staleness builds
+  on it.
+* `start_later` and `upgraded` take the query, so `sym.upgraded` names
+  `sym.callers` or `sym.callees`. Helpers were extracted from
+  `symbols_named`.
+* A call is a reference of kind `function`; its caller is the
+  innermost function or method with an extent.
+* codegraph's output shape is checked against a stub only.
+* Verified by the orchestrator: ci, clippy (both feature sets), deny,
+  red 4 of 4, stress 10 of 10; after merging changed-files' `main`,
+  the docs check and the command and git tests again.

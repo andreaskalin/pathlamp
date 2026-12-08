@@ -146,6 +146,35 @@ fg = "cyan"
 [classes."blame.date"]
 fg = "bright-black"
 
+# A diff document: a header line, an `@@` line, a hunk line's code by its
+# side and its marker. A theme sets a foreground colour only: the marker
+# of an added or removed line is a solid coloured cell, so it shows down
+# the left edge, with or without colour; an added line's code and a
+# context line's are plain, so their tokens show as in a source file; a
+# removed line's code is red.
+[classes."diff.meta"]
+bold = true
+
+[classes."diff.hunk"]
+fg = "cyan"
+
+[classes."diff.removed"]
+fg = "red"
+
+[classes."diff.added.marker"]
+fg = "green"
+reverse = true
+
+[classes."diff.removed.marker"]
+fg = "red"
+reverse = true
+
+# The change marks in the gutter of a file's normal view: `+` and `-` take
+# the diff markers above, `~` (a changed line) this.
+[classes."diff.changed.marker"]
+fg = "yellow"
+reverse = true
+
 [classes."cursor.line"]
 bold = true
 

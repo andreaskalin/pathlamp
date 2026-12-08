@@ -95,6 +95,8 @@ enum Target {
     Block,
     /// The next or previous heading.
     Heading,
+    /// The next or previous hunk of a `diff` document.
+    Hunk,
     /// The next or previous link among the visible ones.
     Link,
     /// The next or previous character drawn, with the column cursor.
@@ -304,7 +306,12 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              a jump with `nav.goto` to its file, line and column, which it \
              returns, the results document never current in between; \
              error 1002 (view.no_result) beyond the last or first match \
-             and when no results of a project search are open. Error 1006 \
+             and when no results of a project search are open. `hunk` \
+             goes to the `@@` line of the next or previous hunk of a diff \
+             document by `direction`, `count` times, and stops at the \
+             last; error 1002 (view.no_hunk) with no hunk that way, in a \
+             document that is not a diff, and in a diff without hunks, \
+             the position kept. Error 1006 \
              (view.no_client) when no client is attached.",
         ),
         |context: &mut Context<'_, ViewState>, p: GotoParams| {
@@ -325,6 +332,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 return crate::results::step(context, steps).map(GotoResult::Jumped);
             }
             let view = context.state_mut();
+            if let Target::Hunk = p.target {
+                return hunk(view, &p).map(GotoResult::Moved);
+            }
             let outlined = outline_target(view, &p);
             let view = view.active_mut();
             match p.target {
@@ -358,6 +368,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     let line = line_of_percent(percent, view.source_lines);
                     go_to_line(view, line, height);
                 }
+                Target::Hunk => unreachable!("answered above"),
                 Target::Link => {
                     let Some(direction) = p.direction else {
                         return Err(Error::invalid_params(
@@ -407,6 +418,39 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     )
 }
 
+/// `view.goto target=hunk`: the cursor to the `@@` line `count` hunks
+/// on, as the outline the client holds lists them. Error 1002
+/// (view.no_hunk) where there is none that way, in a document that is
+/// not a diff, and in a diff without hunks; the position is kept.
+fn hunk(view: &mut ViewState, p: &GotoParams) -> Result<MotionResult, Error> {
+    let Some(direction) = p.direction else {
+        return Err(Error::invalid_params(
+            "view.no_direction",
+            "hunk motion needs `direction=next|prev`",
+        ));
+    };
+    let no_hunk = |message: &str| Error::nothing_to_do("view.no_hunk", message);
+    if !view.active().diff {
+        return Err(no_hunk("the document is not a diff: it has no hunks"));
+    }
+    let line = view.active().cursor_source_line().unwrap_or(1);
+    let count = signed(p.count, direction);
+    if count == 0 {
+        return Ok(result(view.active()));
+    }
+    let Some(to) = view.toc.hunk_step(line, count) else {
+        return Err(no_hunk(if count > 0 {
+            "no hunk after this position"
+        } else {
+            "no hunk before this position"
+        }));
+    };
+    let view = view.active_mut();
+    let target = view.locate(to);
+    view.place(target, target);
+    Ok(result(view))
+}
+
 /// `count` (default 1) as a step: negative for `Prev`.
 fn signed(count: Option<i64>, direction: Direction) -> i64 {
     let count = count.unwrap_or(1);
@@ -422,7 +466,8 @@ fn signed(count: Option<i64>, direction: Direction) -> i64 {
 /// motion or document, which find their targets in the layout.
 fn outline_target(view: &ViewState, p: &GotoParams) -> Option<usize> {
     let direction = p.direction?;
-    if !matches!(p.target, Target::Heading) || !view.active().source {
+    let outlined = view.active().source || view.active().diff;
+    if !matches!(p.target, Target::Heading) || !outlined {
         return None;
     }
     let line = view.active().cursor_source_line()?;

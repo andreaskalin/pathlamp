@@ -39,13 +39,15 @@ pub(crate) struct Providers {
     running: Option<(u64, PathBuf, Query)>,
 }
 
-/// The hints of the providers that answered later, by name.
-pub(super) type Hints = Vec<(&'static str, Vec<Hint>)>;
+/// The hints of the providers that answered later, by name, each with
+/// how many more the provider counted than it listed.
+pub(super) type Hints = Vec<(&'static str, Vec<Hint>, usize)>;
 
 /// What a provider said to a query.
 pub(super) enum Said {
-    /// The hints it has: none when it cannot answer.
-    Found(Vec<Hint>),
+    /// The hints it has, and how many more it counted: none when it
+    /// cannot answer.
+    Found(Vec<Hint>, usize),
     /// Its answer comes later, from [`Provider::later`].
     Later,
 }
@@ -84,9 +86,12 @@ impl Providers {
             .chain(&codegraph)
             .map(|provider| {
                 let said = match provider.answer(query) {
-                    Answer::Found(hints) => Said::Found(hints),
-                    Answer::None => Said::Found(Vec::new()),
-                    Answer::Later if now => Said::Found(provider.later(query).unwrap_or_default()),
+                    Answer::Found(hints) => Said::Found(hints, 0),
+                    Answer::None => Said::Found(Vec::new(), 0),
+                    Answer::Later if now => {
+                        let (hints, unlisted) = provider.later_counted(query).unwrap_or_default();
+                        Said::Found(hints, unlisted)
+                    }
                     Answer::Later => Said::Later,
                 };
                 (Arc::clone(provider), said)
@@ -142,8 +147,8 @@ pub(super) fn run_later(later: &[Arc<dyn Provider>], query: &Query) -> Ran {
     let mut ran = Ran::default();
     let mut failed = Vec::new();
     for provider in later {
-        match provider.later(query) {
-            Ok(hints) => ran.hints.push((provider.name(), hints)),
+        match provider.later_counted(query) {
+            Ok((hints, unlisted)) => ran.hints.push((provider.name(), hints, unlisted)),
             Err(reason) => failed.push(format!("{}: {reason}", provider.name())),
         }
     }
@@ -221,6 +226,16 @@ fn located(open: &Open, texts: &mut Texts, hint: Hint) -> Option<Symbol> {
     if !file.starts_with(&texts.root) || flat(&path) != path {
         return None;
     }
+    // Stale: the file changed after the index recorded the entry. An
+    // index with no time, or a file with none, is not said to be stale.
+    let stale = hint
+        .indexed_at
+        .zip(
+            file.metadata()
+                .and_then(|metadata| metadata.modified())
+                .ok(),
+        )
+        .map(|(indexed_at, changed)| changed > indexed_at);
     let text = texts.get(open, &path)?;
     let line = text.line_text(hint.line)?;
     let start = text
@@ -245,6 +260,7 @@ fn located(open: &Open, texts: &mut Texts, hint: Hint) -> Option<Symbol> {
         location: Location::new(path, pos),
         extent: None,
         level: 1,
+        stale,
     })
 }
 

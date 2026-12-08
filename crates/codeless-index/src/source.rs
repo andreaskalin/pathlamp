@@ -169,6 +169,7 @@ pub fn located(path: &str, text: &TextStore, found: Vec<Found>) -> Vec<Symbol> {
                 location: Location::new(path, pos),
                 extent,
                 level,
+                stale: None,
             })
         })
         .collect()

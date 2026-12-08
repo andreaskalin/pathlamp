@@ -1,5 +1,7 @@
 //! Parsing `git show` output into a commit document.
 
+use codeless_model::Document;
+
 /// The parent ids in the header of `git show --format=raw` output.
 ///
 /// The header is the lines from the `commit` line to the first empty
@@ -15,4 +17,35 @@ pub fn parents(text: &str) -> Vec<String> {
         .filter_map(|line| line.strip_prefix("parent "))
         .map(str::to_owned)
         .collect()
+}
+
+/// The `diff` document `git:show:<id>` of `text`, what `git show
+/// --format=raw` printed for `id`: the file sections and their hunks
+/// classed as [`diff_document`](crate::diff::diff_document) classes
+/// them, and before them, for a commit, its header (the lines from the
+/// `commit` line to the first empty line) classed `diff.meta` and its
+/// message after it `diff.context`, one span a line. The text of an
+/// object that is no commit, before any section, is `diff.context`.
+pub fn show_document(id: &str, text: &str) -> Document {
+    let path = format!("git:show:{id}");
+    crate::diff::document(path.clone(), &path, text, |lines| {
+        let commit = lines.first().is_some_and(|l| l.starts_with("commit "));
+        let header = if commit {
+            lines
+                .iter()
+                .position(|line| line.is_empty())
+                .unwrap_or(lines.len())
+        } else {
+            0
+        };
+        (0..lines.len())
+            .map(|i| {
+                if i < header {
+                    "diff.meta"
+                } else {
+                    "diff.context"
+                }
+            })
+            .collect()
+    })
 }

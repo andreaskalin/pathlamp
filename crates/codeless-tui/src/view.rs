@@ -163,6 +163,7 @@ macro_rules! show_document {
         $view.own_tab_width = document.tab_width.map(usize::from);
         $view.reach = None;
         $view.source = kind == "source" || kind == "text" || kind == "blame";
+        $view.diff = kind == "diff";
         $view.help = kind == "help";
         $view.text = Some(crate::selection::Source::new(document.text.text()));
         let directory = std::path::absolute(&document.path)
@@ -290,13 +291,24 @@ pub(crate) struct DocView {
     /// line blocks: those have line numbers. (`doc.open` makes every file
     /// that is not markdown `text` until `codeless-source` exists.)
     pub(crate) source: bool,
+    /// Whether the document is a `diff`: its outline is its hunks, which
+    /// `view.goto` steps between. (Not `source`: that turns on the
+    /// line-number gutter, which would number the diff's own lines.)
+    pub(crate) diff: bool,
     /// Whether the document is the generated help (kind `help`).
     help: bool,
     /// Whether line numbers are on (`view.line_numbers`).
     pub(crate) numbered: bool,
-    /// The columns of the line-number gutter the layout was made
-    /// without: 0 unless the document is source and numbered.
+    /// The columns of the gutter the layout was made without: the mark
+    /// column's and the line numbers'; 0 unless the document has marks
+    /// or is source and numbered.
     pub(crate) gutter: usize,
+    /// The columns of the mark column, the first of the gutter: 0 unless
+    /// [`DocView::marks`] are for the revision shown.
+    pub(crate) mark_width: usize,
+    /// The change marks to draw ([`crate::marks`]), for the path and
+    /// revision they were computed for.
+    pub(crate) marks: Option<crate::marks::FileMarks>,
     /// The document as the session told it, `id` and `revision`;
     /// `None` for one a client opened itself, or none.
     identity: Option<(String, u64)>,
@@ -524,6 +536,7 @@ impl DocView {
         self.record_layout = None;
         self.record = false;
         self.source = false;
+        self.diff = false;
         self.help = false;
         self.own_tab_width = None;
         self.reach = None;
@@ -534,6 +547,7 @@ impl DocView {
         self.selection = None;
         self.column = None;
         self.path = None;
+        self.marks = None;
         self.uris.clear();
         self.entries.clear();
         self.window_layout = None;
@@ -547,6 +561,15 @@ impl DocView {
         self.hscroll = 0;
         self.cursor = 0;
         self.placed = None;
+    }
+
+    /// The change marks of the document shown, when they are for its
+    /// path and revision.
+    pub(crate) fn shown_marks(&self) -> Option<&crate::marks::FileMarks> {
+        self.marks
+            .as_ref()
+            .filter(|marks| Some(&marks.path) == self.path.as_ref())
+            .filter(|marks| Some(marks.revision) == self.revision())
     }
 
     /// The columns between tab stops the document is laid out with: its
@@ -568,6 +591,7 @@ impl DocView {
         let options = self.layout_options();
         let (top, cursor) = (self.base + self.top, self.base + self.cursor);
         self.gutter = 0;
+        self.mark_width = 0;
         self.base = 0;
         self.measure = crate::window::Measure::default();
         self.aside.get_mut().clear();
@@ -576,11 +600,15 @@ impl DocView {
         self.layout = Layout::default();
         self.source_lines = 0;
         if let (Some(document), Some(width)) = (&self.document, width) {
-            let mut text = usize::from(width);
-            if self.numbered && self.source {
-                self.gutter = crate::gutter::width(self.document_lines);
-                text = text.saturating_sub(self.gutter).max(1);
+            let numbered = self.numbered && self.source;
+            if self.shown_marks().is_some() {
+                self.mark_width = crate::marks::width(numbered);
             }
+            self.gutter = self.mark_width;
+            if numbered {
+                self.gutter += crate::gutter::width(self.document_lines);
+            }
+            let text = usize::from(width).saturating_sub(self.gutter).max(1);
             self.text_width = text;
             self.source_lines = self.document_lines;
             if self.wants_wide() {
@@ -876,6 +904,8 @@ pub struct ViewState {
     pub(crate) reload: crate::reload::Reload,
     /// What finished user commands and hooks said ([`crate::user_output`]).
     pub(crate) user_output: crate::user_output::UserOutput,
+    /// The change marks of the files shown ([`crate::marks`]).
+    pub(crate) change_marks: crate::marks::Marks,
 }
 
 /// How many lines a cursor keeps from the edges of the viewport unless
@@ -924,6 +954,7 @@ impl Default for ViewState {
             implicit: crate::implicit::Implicit::default(),
             reload: crate::reload::Reload::default(),
             user_output: crate::user_output::UserOutput::default(),
+            change_marks: crate::marks::Marks::default(),
         }
     }
 }
@@ -1298,6 +1329,14 @@ impl ViewState {
         self.relayout_in_place();
     }
 
+    /// Lays the area out with the change marks `marks` (none: no mark
+    /// column), and puts the active view back on the source lines it
+    /// showed.
+    pub(crate) fn set_area_marks(&mut self, marks: Option<crate::marks::FileMarks>) {
+        self.area.marks = marks;
+        self.relayout_in_place();
+    }
+
     /// Lays both views out with the line-number gutter on or off
     /// (`view.line_numbers`), when that changes, and puts the active
     /// view back on the source lines it showed.
@@ -1430,6 +1469,9 @@ pub fn follow(session: &mut Session) {
             let is_directory = view.dir_current;
             let identity = Some((document.id.clone(), document.revision));
             let path = Some(document.path.clone());
+            let marks = view
+                .change_marks
+                .of(Some(&document.path), Some(document.revision));
             let shown = view.active_mut();
             // A reload is the same document at another revision.
             let same = shown.id() == Some(document.id.as_str());
@@ -1465,6 +1507,7 @@ pub fn follow(session: &mut Session) {
             shown.restart();
             shown.identity = identity;
             shown.path = path;
+            shown.marks = marks;
             if another {
                 // A question is about a link of the document left.
                 view.question = None;
@@ -1648,6 +1691,8 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
     let lines = layout.lines.iter().enumerate().skip(top);
     let pane = size.width - view.panes.document_width(size.width);
     let gutter = if record.is_none() { area.gutter } else { 0 };
+    let marks = area.shown_marks().filter(|_| record.is_none());
+    let mark_width = if marks.is_some() { area.mark_width } else { 0 };
     let left = pane + u16::try_from(gutter).unwrap_or(0);
     let hint_style = cell_style(&Style {
         bold: true,
@@ -1690,9 +1735,21 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
     };
     let avail = usize::from(size.width - left);
     for (y, (index, line)) in (0..rows).zip(lines) {
-        if gutter > 0 {
-            let previous = index.checked_sub(1).and_then(|i| layout.lines.get(i));
-            let place = (pane, y, gutter);
+        let previous = index.checked_sub(1).and_then(|i| layout.lines.get(i));
+        if let Some(marks) = marks {
+            let place = (pane, y);
+            crate::marks::draw(
+                &mut screen.buffer,
+                &view.theme,
+                place,
+                marks,
+                line,
+                previous,
+            );
+        }
+        if gutter > mark_width {
+            let x = pane + u16::try_from(mark_width).unwrap_or(0);
+            let place = (x, y, gutter - mark_width);
             crate::gutter::draw(&mut screen.buffer, &view.theme, place, line, previous);
         }
         let width = line_width(line);

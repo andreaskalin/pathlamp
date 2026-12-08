@@ -437,3 +437,76 @@ are asked again below (questions 6 and 7), not overturned here.
   thousands of untracked files makes a large job result; a cap is a
   bug story if it shows in use. A diff document does not follow the
   file; question 9 is the way to refresh it.
+
+## diff-document, verified 2026-12-08
+
+* Split roles: opus wrote the tests (4 red commits), opus implemented.
+  ci, both clippy runs, red 4 of 4, stress 10 of 10.
+* One test of the red step was wrong and was fixed by the orchestrator
+  in a commit of its own: the tui test's virtual screen was 8 rows, so
+  the added line of git's 8-line diff was never on it; now 12 rows,
+  the assertions unchanged.
+* Choices of the implementation, within the story and the contracts:
+  git is given the paths as `:(top,literal)<path>`, so a name with `*`
+  or `:` is not a pattern; a path that does not exist and that git has
+  no change for is 1001 `doc.not_found`; an untracked file's text has
+  git's new-file header with the file name only, `\ No newline at end
+  of file` where git would print it, and a NUL in the first 8000 bytes
+  makes it a `Binary files ... differ` line; a merge commit's combined
+  diff (`diff --cc`) in `git.show` is all `diff.meta` lines;
+  `commands/git.rs` gained `start_calls` and a `Runner` for a job of
+  several git calls, `start_with` built on them.
+
+## diff-look, verified 2026-12-08
+
+* ci (after `main` was merged in), both clippy runs, red 2 of 2.
+* Answer (a) of question 7: markers green and red with `reverse`,
+  `diff.removed` red, `diff.added`, `diff.context` and its marker
+  plain (in `PLAIN_CLASSES`), `diff.hunk` cyan, `diff.meta` bold.
+* The removed-line test passed already at the red commit (the old
+  theme had `diff.removed` red); it stays as a guard. The agent fixed
+  two mistakes in its own red tests in the green commit (the marker's
+  column, `main` being a token), no earlier test was changed.
+* A theme file's comment may not contain the word "background":
+  `builtin_files_contain_no_background_key` reads the files as text.
+
+## hunk-navigation, verified 2026-12-08
+
+* Split roles: opus wrote the tests (4 red commits, 18 tests), sonnet
+  implemented without editing them. ci, both clippy runs, red 4 of 4.
+* Pinned by the tests where the story was open: a file heading's text
+  is its repository-relative path, at its `diff --git` line; `git.diff`
+  of one file has its hunks at level 1 and no file heading, `git.show`
+  of several files the files at 1 and the hunks at 2; slugs as
+  `codeless_markdown::outline` gives them (its `Slugger` is now `pub`
+  and shared); `view.goto target=hunk` moves the cursor to the `@@`
+  line and returns it; 1002 `view.no_hunk` at the ends, on a document
+  that is not a diff and on a `no changes` diff, the position kept.
+* Left open, untested: a `count` that runs past the last hunk from the
+  middle stops at the last (`stepped`); the cursor above the first hunk
+  or between two. No key is bound (the story binds none).
+
+## gutter-marks, verified 2026-12-08
+
+* Split roles: opus wrote the tests (7 red commits, 35 tests), opus
+  implemented without editing them. ci, both clippy runs, red 7 of 7,
+  stress 10 of 10.
+* The gating, reviewed by the orchestrator (P90): a work tree joins
+  `AskedRoots` (in memory only) in the follow-up of a git command that
+  succeeded; `git_marks::sync`, one step of `Session::settle`, compares
+  and starts jobs only, a file under no asked root costs nothing, and a
+  job starts only when the file's own work tree is in the set; git runs
+  on the job's worker only. The black-box test with a fake `git` pins
+  that no git process runs before the reader asks.
+* Pinned by the tests where the story was open: marks per change (a
+  run of removed and added lines with no context between), not per
+  hunk; `marks(hunks, lines)` takes the file's line count, at most one
+  mark per line; `git.marks = false` is read at draw time; while a
+  reload's job runs, no column or the new marks, never the old ones.
+* A deviation kept: the mark of a changed line is drawn in a new class
+  `diff.changed.marker` (yellow in dark, blue in light, reversed), and
+  the column uses the three `*.marker` classes, so a mark is a solid
+  cell as in a diff; the story named `diff.changed`. The code lives in
+  `codeless_git::marks`, not `diff.rs`.
+* The worker shares `git.diff`'s status-then-diff
+  step (`git_diff::file_change`).

@@ -1285,6 +1285,10 @@ already keeps.
 * A tags file has definitions only: `sym.references` never uses it.
 * A file that is rebuilt while codeless runs is read again on the next
   question.
+* Each candidate says whether it is `stale`: its source file was
+  modified after the `tags` file was. A stale entry is still listed
+  and still outranks the files' own answer; in a list its line ends in
+  ` (stale)`. codeless never runs `ctags` to refresh it.
 
 ```bash
 ctags -R .                                        # Universal Ctags
@@ -1302,8 +1306,11 @@ answer stays. With no setting and nothing to install for codeless:
 neither the directory nor the program means no `codegraph` and no
 process started.
 
-* What is run is `codegraph query NAME --json --path ROOT --limit 200`,
-  with `ROOT` the project's root, and nothing else. `NAME` reaches it
+* What is run is `codegraph query NAME --json --path ROOT --limit 200`
+  (for `sym.callers` and `sym.callees`, `callers` or `callees` in place
+  of `query`; and after a list of callers or callees,
+  `codegraph status --json ROOT`, for the time of its last scan), with
+  `ROOT` the project's root, and nothing else. `NAME` reaches it
   only when it is an identifier (letters, digits and `_`); any other
   name is answered by the files alone. The program is found in the
   absolute directories of `PATH` only, never in the project, and has no
@@ -1328,13 +1335,53 @@ process started.
   the index is as fresh as your own use of codegraph keeps it. codegraph
   itself keeps a write-ahead log there and, under an agent, a daemon
   (`daemon.pid`, `daemon.sock`, `daemon.log`).
+* Each candidate says whether it is `stale`: its file was modified
+  after codegraph recorded it, by the node's own `updatedAt` for a
+  definition and, for a caller or callee, which has none, by the
+  `lastIndexed` of `status --json`. When there is no time (the `status`
+  run fails, or has none) the candidate has no `stale` field: unknown
+  is not said to be stale. A stale answer is still listed, and in a list
+  its line ends in ` (stale)`. codeless never asks codegraph to scan.
 * On Windows npm installs the program as `codegraph.cmd`, which is not
   found: there is no `codegraph` provider, and the files answer.
-* `sym.references` and `sym.search` do not use it yet.
+* `sym.references` and `sym.search` do not use it yet; `sym.callers`
+  and `sym.callees` do (below).
 
 ```bash
 codeless run sym.definition name=dispatch
 ```
+
+## Callers and callees
+
+`sym.callers` lists what calls a function and `sym.callees` what it
+calls, one level each (no callers of callers). The answer is a list
+like `sym.references`', which a client can open, follow and mark, and
+the name is read as there: `name=`, or the identifier at a position.
+They have no key yet.
+
+```bash
+codeless run sym.callers name=bump
+codeless ctl sym.callees name=run --wait
+```
+
+* From the files alone, with the tree-sitter grammars (the default
+  build), a call of the name whose innermost function or method is `f`
+  is "`f` calls the name": each line is `path:line: in f: <the line>`,
+  one per call site. `sym.callees` is the reverse: the call sites
+  inside the extent of a definition of the name, `path:line: <the
+  line>`. This is as accurate as `sym.references`: by name alone, so a
+  common name lists the calls of every function that shares it. A call
+  outside any function, and a file the scope rules read (they know no
+  extents), give nothing.
+* A project with a `.codegraph/` directory and `codegraph` on `PATH`
+  (see above) answers precisely: one line per calling or called
+  function, its definition, `source` saying `codegraph`. Its answer
+  replaces the files' when it has any; an answer with no entries leaves
+  the files'. A list cut at 200 ends with `not listed: N more`. As for
+  definitions, a viewer shows the files' answer first and the job's
+  upgraded one follows; `ctl ... --wait` prints that.
+* Nothing known gives a list with the one line `no callers of <name>`
+  (or `no callees of <name>`).
 
 ## User commands
 
@@ -2299,14 +2346,70 @@ mass reformatting does not take over the lines it touched. Git's own
 file the repository does not have, git fails and the error is 1000
 `git.failed` with git's message.
 
+`git.diff` shows what changed in a file since the last commit, staged
+and unstaged changes together, as git's unified diff. It is a job too:
+it runs `git status` and then `git diff HEAD` in the file's directory,
+and opens a `diff` document, `git:diff:<absolute path>`. Without `path`
+it diffs the current document's file; on a diff document it diffs that
+file again, which is how you refresh a diff after the agent wrote more.
+A renamed file shows the rename and only the lines that changed, and
+the result names the old path in `old_path`; an untracked file, or any
+file in a repository with no commit yet, shows as one hunk of added
+lines; a deleted file as one hunk of removed lines; a binary file as
+git's `Binary files ... differ` line; an unchanged file as `no changes`.
+The added and context lines keep the file's syntax highlighting;
+removed lines are drawn in their class's colour only. `git.show` opens
+a commit as the same kind of document.
+
+```bash
+codeless run git.diff path=src/main.rs --wait
+```
+
+A diff is drawn in the theme classes `diff.meta` (a header line, and
+the commit header of `git.show`; bold), `diff.hunk` (an `@@` line;
+cyan), `diff.added`, `diff.removed` and `diff.context` (a line's code),
+and `diff.added.marker`, `diff.removed.marker` and
+`diff.context.marker` (the `+`, `-` or space in front of it). No class
+has a background, as nowhere in a theme. The marker of an added or a
+removed line is a solid cell in green or red (`reverse`), so changed
+lines show down the left edge, and still do on a terminal without
+colour, where the `+` or `-` says which. The code of an added line and
+of a context line is plain in the built-in themes, so its syntax
+colours show as in a source file; a removed line's code is red and has
+no syntax colours.
+
+**Change marks.** While you read a file normally, a column before the
+line numbers (or before the text, with a space, when there are none)
+marks what changed since the last commit: `+` an added line, `~` a
+changed one, `-` where lines were removed (on the line after them, or
+the last line when they were at the end). In a markdown document a row
+is marked by the source lines that begin on it, a change beating an
+addition beating a removal. The marks are drawn in `diff.added.marker`,
+`diff.changed.marker` (yellow in `dark`, blue in `light`) and
+`diff.removed.marker`. A file with nothing to mark has no column, and
+neither has a diff, blame or results document. The marks come from a
+`git.marks` job, which is no command: it runs `git status`, then `git
+diff HEAD` for the file, as `git.diff` does, and finishes with
+`git.finished`, its result `{path, revision, marks}` with `marks` as
+runs `{start, end, kind}`. It runs only for files in a repository you
+have asked git about in this session: once `git.status`, `git.diff`,
+`git.blame` or `git.show` has succeeded there, every file of that work
+tree that is open, or opened later, gets its marks, and again after
+each reload. Nothing of this is remembered after the session.
+`git.marks = false` starts no job and draws no column.
+
 **What git runs.** codeless runs git only when you ask for it
-(`git.blame`, `git.show`), never when it opens a file; that is the trust
-of typing `git blame` yourself. The calls switch off what an option
-can: no pager, no `textconv` driver, no external diff, no signature
+(`git.blame`, `git.diff`, `git.show`, `git.status`), never when it
+opens a file; that is the trust of typing `git blame` yourself. Once
+you have asked in a repository, the change marks above run `git status`
+and `git diff` there for each file you open or reload, until the
+session ends; `git.marks = false` keeps git to what you ask for. The
+calls switch off what an option can: no pager, no `textconv` driver, no external diff, no signature
 program, and `core.fsmonitor=false`. A repository's own `filter`
-driver is not switched off, and git runs it when it blames a file with
-uncommitted changes. Do not blame files in a repository you do not
-trust.
+driver is not switched off, and git runs it when it blames or diffs a
+file with uncommitted changes, and `git.status` and `git.diff` run it
+for files whose stat changed. Do not blame, diff or list files in a
+repository you do not trust.
 
 ## Inspecting
 

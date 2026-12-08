@@ -359,7 +359,7 @@ Result: object {blocks, kind, path, revision}
 
 Layer: primitive · Stability: unstable
 
-Returns the headings of a file, or of the current document when `path` is omitted, in order: level, GitHub-style slug, plain text and location. A source file's headings are its definitions, as `sym.outline` gives them: `text` is the name, `slug` the name made unique as heading slugs are, and `kind` says what is defined. A text or table file has no headings. `complete` is false, with no headings, while an open source document's symbols are still being extracted; `sym.upgraded` says when they are. Asking starts that, as `sym.outline` does.
+Returns the headings of a file, or of the current document when `path` is omitted, in order: level, GitHub-style slug, plain text and location. A source file's headings are its definitions, as `sym.outline` gives them: `text` is the name, `slug` the name made unique as heading slugs are, and `kind` says what is defined. A diff document's headings are its `@@` lines (level 1), or, when it has several files, each file's path (level 1) with its `@@` lines under it (level 2). A text or table file has no headings. `complete` is false, with no headings, while an open source document's symbols are still being extracted; `sym.upgraded` says when they are. Asking starts that, as `sym.outline` does.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -510,15 +510,37 @@ Blames the file `path`, the current document's file when omitted, as a job: it r
 
 Result: object {job, state}
 
+### `git.diff`
+
+Layer: primitive · Stability: unstable
+
+Diffs the file `path` against `HEAD`, staged and unstaged changes together, as a job: it returns the job's handle at once. With no `path` it diffs the current document's file; on a diff document, that document's file again, which refreshes it. The job runs `git status` in the file's directory, then `git diff --no-color --no-ext-diff --no-textconv -M HEAD` for the file (and a renamed file's old path, so that git finds the rename), and opens the `diff` document `git:diff:<absolute path>`, current afterwards and replacing an earlier diff of the same file: one line block per line of git's unified diff, a hunk line's marker and code in spans of their own. An untracked file, or any file in a repository with no commit, is shown from its own text as one hunk of added lines, without the second call; a file deleted from the work tree as one hunk of removed lines; a binary file as git's one `Binary files ... differ` line; an unchanged file as the one line `no changes`. The result is the document's info, with the absolute `old_path` of a renamed file; `truncated` is true when git's output was cut at 64 MiB. No document is published as opened. With no `path` and no document, the error is 1001 `doc.no_current`; standard input, a directory or another generated document is 1003 `doc.not_a_file`; a path that does not exist and that git has no change for is 1001 `doc.not_found`; no git on PATH, or a file in no repository, ends the job with 1004 `git.unavailable` (`reason` `missing` or `not_a_repository`); any other failure of git with 1000 `git.failed`.
+
+| Parameter | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `path` | no | string | - | The file to diff; when omitted, the current document's file, or on a diff document, the file it is the diff of. |
+
+Result: object {job, state}
+
 ### `git.show`
 
 Layer: primitive · Stability: unstable
 
-Shows the commit `id`, or any object git names so, as a job: it returns the job's handle at once. The job runs `git show --format=raw` in the directory of the current document's file (of a document a git command made, the directory that command ran in; with no document, the working directory), and opens its output, message and diff as git prints them, as the `text` document `git:show:<id>`, current afterwards and replacing one of the same id. The result is the document's info and `parents`, the commit's parent ids, empty for a root commit or an object that is no commit; `truncated` is true when git's output was cut at 64 MiB. An `id` starting with `-` is -32602 `git.invalid_id`; an id git does not know ends the job with 1001 `git.unknown_commit`; no git on PATH, or a directory in no repository, with 1004 `git.unavailable` (`reason` `missing` or `not_a_repository`); any other failure of git with 1000 `git.failed`, whose `stderr` is the start of what git said.
+Shows the commit `id`, or any object git names so, as a job: it returns the job's handle at once. The job runs `git show --format=raw` in the directory of the current document's file (of a document a git command made, the directory that command ran in; with no document, the working directory), and opens its output, message and diff as git prints them, as the `diff` document `git:show:<id>`, current afterwards and replacing one of the same id: one line block per line, the commit's header lines classed `diff.meta`, its message `diff.context`, and each file's diff classed as `git.diff`'s. The result is the document's info and `parents`, the commit's parent ids, empty for a root commit or an object that is no commit; `truncated` is true when git's output was cut at 64 MiB. An `id` starting with `-` is -32602 `git.invalid_id`; an id git does not know ends the job with 1001 `git.unknown_commit`; no git on PATH, or a directory in no repository, with 1004 `git.unavailable` (`reason` `missing` or `not_a_repository`); any other failure of git with 1000 `git.failed`, whose `stderr` is the start of what git said.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `id` | yes | string | - | What to show: any name git accepts for a commit or another object (a full or short id, `HEAD~1`, `main:notes.txt`). It may not start with `-`. |
+
+Result: object {job, state}
+
+### `git.status`
+
+Layer: primitive · Stability: unstable
+
+Lists the changed files of the work tree as a job: it returns the job's handle at once. The job runs `git status --porcelain=v1 -z --untracked-files=all` in the directory of the current document's file (of a document a git command made, the directory that command ran in; with no document, the working directory), and opens the `results` document `results:git.status`, current afterwards and replacing the last one: a line for each changed file in git's order, its two status columns as git prints them and the path from the repository's root (`R  old -> new` for a rename), linking to the file's absolute path, but for a deleted file, whose line links nowhere; with no change, the one line `no changes`. The result is the document's info and `entries`, each with the absolute `path`, `status` (`added`, `modified`, `deleted`, `renamed`, `untracked` or `conflicted`), `old_path` for a rename, `staged` and `unstaged`; `truncated` is true when git's output was cut at 64 MiB. No git on PATH, or a directory in no repository, ends the job with 1004 `git.unavailable` (`reason` `missing` or `not_a_repository`); any other failure of git with 1000 `git.failed`.
+
+No parameters.
 
 Result: object {job, state}
 
@@ -1378,6 +1400,36 @@ Result: object {sessions}
 
 ## sym
 
+### `sym.callees`
+
+Layer: session · Stability: unstable
+
+Lists what a function calls, one level: `name`, or the identifier at a position, as `sym.callers` takes it. The `document` is a `results` document `results:sym.callees:<name>`. From the files (tier 1) a callee is a call inside the extent of a definition of the name, one line per call site, `path:line: <text>`, in the order of the source, and a definition with no extent, as every one the scope rules read, has none. A provider that knows the call graph answers with one line per called function, its definition. Everything else, the job, `complete`, `waiting_for`, `failed`, `source` and the line `no callees of <name>`, is as for `sym.callers`; the two are not symmetric on the same data.
+
+| Parameter | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `col` | no | integer | - | The position's 1-based column; needs `line`. Default 1. |
+| `line` | no | integer | - | The position's 1-based line. Omitted: the session cursor in the current document, the start of the file `path` names. |
+| `name` | no | string | - | The name. Omitted: the identifier at the position. |
+| `path` | no | string | - | The file of the position. Omitted: the current document. |
+
+Result: object {complete, document, job, name, source, state, waiting_for}
+
+### `sym.callers`
+
+Layer: session · Stability: unstable
+
+Lists what calls a function, one level: `name`, or the identifier at a position (`line` and `col` in the file `path`, default the current document), or with no parameters the identifier at the session cursor, found as `sym.definition` finds it; none there is 1002 `sym.no_identifier`. The `document` is a `results` document `results:sym.callers:<name>`: one line per caller, a link `nav.follow` opens, ranked as `sym.definition` ranks, and it becomes the current document, a jump; with no document open, as under `codeless run`, nothing is opened and the result is the answer. From the files (tier 1) a caller is a call of the name, matched by name alone, inside a function or method whose extent a tree-sitter grammar knows, so a common name lists the calls of unrelated functions that share it: one line per call site, `path:line: in <caller>: <text>`, a call outside any function and a file read by the scope rules, which have no extents, giving none. A provider that knows the call graph (`codegraph`, in a project with a `.codegraph/` directory and the program on `PATH`) answers with one line per calling function, its definition; its answer replaces the files' when it has any, and a cut-off one ends with `not listed: <n> more`. It runs a program, so a served session asks it in a job, as `sym.definition` does: the result is the files' answer with `complete` false and the job's `job` and `state`, and the job's result, which `sym.upgraded` carries too, is the answer with the provider's; `waiting_for` says what is awaited, and a provider that fails leaves the answer as it was, the reason in the job's result as `failed`. Under `codeless run` it answers in the calling thread. No caller is a document with the one line `no callers of <name>` and no link, not an error. `complete` is false while the project is not indexed, as for `sym.references`. `source` names the sources of the lines, as for `sym.search`; `none` for no line.
+
+| Parameter | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `col` | no | integer | - | The position's 1-based column; needs `line`. Default 1. |
+| `line` | no | integer | - | The position's 1-based line. Omitted: the session cursor in the current document, the start of the file `path` names. |
+| `name` | no | string | - | The name. Omitted: the identifier at the position. |
+| `path` | no | string | - | The file of the position. Omitted: the current document. |
+
+Result: object {complete, document, job, name, source, state, waiting_for}
+
 ### `sym.definition`
 
 Layer: session · Stability: unstable
@@ -1714,13 +1766,13 @@ Result: any
 
 Layer: view · Stability: unstable
 
-Moves the view to `target`: `top`, `bottom`, `line` (source line `value`, the last one without), `percent` (`value` 0 to 100; error 1002 without one), or the next or previous `block` or `heading` by `direction` (`count` times; at the last one it does nothing; in a source document the headings are its definitions, as `doc.outline` gives them), or `link`: the focus moves to the next or previous link among the visible ones and stops at the last. A typed `count` is `value` for `line` and `percent`. Stops at the ends of the document. Eight targets move the column cursor over the characters drawn and scroll the view only when the cursor would leave it: `char`, `word` (the start of the next or previous word), `word_end` and `row` (the row drawn below or above, keeping the column) by `direction`, `count` times or as far as there is; `line_start` and `line_end` of the row the cursor is drawn on; `find` (onto the `count`th next or previous occurrence of the character `value` on that row) and `till` (next to it); with nowhere to go they do nothing. Returns the new top layout line (from 0) and its source line. Error 1002 (view.no_column) for those eight while the column cursor is off (`view.column`). `result` goes to the next or previous match of the last project search (`search.tree`) by `direction`, `count` times, from the match last followed or gone to (with none, `next` is the first and `prev` the last): a jump with `nav.goto` to its file, line and column, which it returns, the results document never current in between; error 1002 (view.no_result) beyond the last or first match and when no results of a project search are open. Error 1006 (view.no_client) when no client is attached.
+Moves the view to `target`: `top`, `bottom`, `line` (source line `value`, the last one without), `percent` (`value` 0 to 100; error 1002 without one), or the next or previous `block` or `heading` by `direction` (`count` times; at the last one it does nothing; in a source document the headings are its definitions, as `doc.outline` gives them), or `link`: the focus moves to the next or previous link among the visible ones and stops at the last. A typed `count` is `value` for `line` and `percent`. Stops at the ends of the document. Eight targets move the column cursor over the characters drawn and scroll the view only when the cursor would leave it: `char`, `word` (the start of the next or previous word), `word_end` and `row` (the row drawn below or above, keeping the column) by `direction`, `count` times or as far as there is; `line_start` and `line_end` of the row the cursor is drawn on; `find` (onto the `count`th next or previous occurrence of the character `value` on that row) and `till` (next to it); with nowhere to go they do nothing. Returns the new top layout line (from 0) and its source line. Error 1002 (view.no_column) for those eight while the column cursor is off (`view.column`). `result` goes to the next or previous match of the last project search (`search.tree`) by `direction`, `count` times, from the match last followed or gone to (with none, `next` is the first and `prev` the last): a jump with `nav.goto` to its file, line and column, which it returns, the results document never current in between; error 1002 (view.no_result) beyond the last or first match and when no results of a project search are open. `hunk` goes to the `@@` line of the next or previous hunk of a diff document by `direction`, `count` times, and stops at the last; error 1002 (view.no_hunk) with no hunk that way, in a document that is not a diff, and in a diff without hunks, the position kept. Error 1006 (view.no_client) when no client is attached.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `count` | no | integer | - | For `block`, `heading`, `result`, `char`, `word`, `word_end`, `row`, `find` and `till`, how many to move; a negative count reverses the direction. For `line` and `percent`, it is `value`. Default 1. |
 | `direction` | no | one of `next`, `prev` | - | For `block`, `heading`, `link` and `result`, and for `char`, `word`, `word_end`, `row`, `find` and `till`. |
-| `target` | yes | one of `top`, `bottom`, `line`, `percent`, `block`, `heading`, `link`, `char`, `word`, `word_end`, `row`, `line_start`, `line_end`, `find`, `till`, `result` | - |  |
+| `target` | yes | one of `top`, `bottom`, `line`, `percent`, `block`, `heading`, `hunk`, `link`, `char`, `word`, `word_end`, `row`, `line_start`, `line_end`, `find`, `till`, `result` | - |  |
 | `value` | no | integer or string | - | For `line` (from 1) and `percent`, a number; a typed `count` replaces it. For `find` and `till`, one character. |
 
 Result: object {line, top} or any

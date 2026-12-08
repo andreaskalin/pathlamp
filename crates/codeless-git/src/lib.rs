@@ -8,4 +8,7 @@
 pub mod blame;
 pub mod call;
 pub mod date;
+pub mod diff;
+pub mod marks;
 pub mod show;
+pub mod status;

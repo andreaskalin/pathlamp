@@ -45,6 +45,9 @@ pub enum DocumentKind {
     /// `git blame` of a file (`git.blame`): one `line` block per file
     /// line, with the blame gutter in front of the line's text.
     Blame,
+    /// A unified diff (`git.diff`, `git.show`): one `line` block per
+    /// diff line, classed by what the line is.
+    Diff,
 }
 
 /// A parsed file: its text and a tree of blocks over that text.
@@ -643,4 +646,8 @@ pub struct Symbol {
     /// 1 for a definition at the top of its file, the enclosing
     /// definition's level plus one when the source knows nesting.
     pub level: u8,
+    /// For a candidate of an external index: whether its file changed
+    /// after the index recorded it; absent when the index gives no time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stale: Option<bool>,
 }
