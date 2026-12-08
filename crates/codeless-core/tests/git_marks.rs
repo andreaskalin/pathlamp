@@ -226,3 +226,183 @@ fn git_finished_is_published_with_the_job_and_its_result() {
     assert_eq!(published[0]["result"]["marks"], changed_marks());
 }
 
+// Criterion 3: no uncommitted change gives a job with no marks; a file
+// outside any repository, or in one no git command has run in, or with
+// `git.marks = false`, starts no job; a `git.status` then starts one for
+// each file of that repository already open.
+
+#[test]
+fn a_file_with_no_uncommitted_change_gets_a_job_with_no_marks() {
+    let repo = changed_repo("marks-clean");
+    let mut session = asked(&repo);
+    let keep = repo.path("keep.txt");
+    let result = result_for(&mut session, &keep);
+    assert_eq!(result["path"], keep, "{result}");
+    assert_eq!(result["marks"], json!([]), "{result}");
+}
+
+#[test]
+fn a_file_outside_any_repository_starts_no_job() {
+    let repo = changed_repo("marks-outside");
+    let outside_dir = fresh_dir("marks-outside-plain");
+    let outside = outside_dir.join("plain.txt");
+    std::fs::write(&outside, "plain\n").unwrap();
+    let outside = outside.display().to_string();
+
+    let mut session = asked(&repo);
+    assert_eq!(
+        marked_paths(&mut session),
+        [repo.path("keep.txt")],
+        "the repository asked has its file marked"
+    );
+    open(&mut session, &outside);
+    // A git command from outside fails, and asks for nothing.
+    assert!(git(&mut session, "git.status", json!({})).is_err());
+    call(&mut session, "doc.reload", json!({}));
+    assert_eq!(marked_paths(&mut session), [repo.path("keep.txt")]);
+    let _ = std::fs::remove_dir_all(outside_dir);
+}
+
+#[test]
+fn a_repository_no_git_command_ran_in_gets_no_job_until_git_status_runs_there() {
+    let asked_repo = changed_repo("marks-later");
+    let mut other = Repo::new("marks-later-other");
+    other.write("o.txt", b"o\n");
+    other.commit("Add o");
+    other.write("o.txt", b"O\n");
+    asked_repo.write("doc/notes.md", b"# Notes\n\nSome text.\n");
+
+    let mut session = Session::new();
+    open(&mut session, &other.path("o.txt"));
+    open(&mut session, &asked_repo.path("f.txt"));
+    open(&mut session, &asked_repo.path("doc/notes.md"));
+    call(&mut session, "doc.reload", json!({}));
+    call(&mut session, "doc.info", json!({}));
+    assert_eq!(
+        marks_jobs(&mut session),
+        [],
+        "no git before the reader asks"
+    );
+
+    // From `doc/notes.md`: the work tree's root is asked, so every open
+    // file under it, and nothing of the other repository.
+    status(&mut session);
+    let mut expected = vec![asked_repo.path("doc/notes.md"), asked_repo.path("f.txt")];
+    expected.sort();
+    assert_eq!(marked_paths(&mut session), expected);
+    let f = result_for(&mut session, &asked_repo.path("f.txt"));
+    assert_eq!(f["marks"], changed_marks(), "{f}");
+}
+
+#[test]
+fn git_diff_git_blame_and_git_show_each_ask_for_the_repository_s_marks() {
+    for (method, params) in [
+        ("git.diff", json!({})),
+        ("git.blame", json!({})),
+        ("git.show", json!({"id": "HEAD"})),
+    ] {
+        let repo = changed_repo(&format!("marks-ask-{method}"));
+        let file = repo.path("f.txt");
+        let mut session = Session::new();
+        open(&mut session, &file);
+        assert_eq!(marks_jobs(&mut session), [], "{method}");
+        git(&mut session, method, params).unwrap_or_else(|e| panic!("{method}: {e}"));
+        assert_eq!(
+            marked_paths(&mut session),
+            std::slice::from_ref(&file),
+            "{method}"
+        );
+        let result = result_for(&mut session, &file);
+        assert_eq!(result["marks"], changed_marks(), "{method}: {result}");
+    }
+}
+
+#[test]
+fn a_git_command_that_failed_asks_for_nothing() {
+    let repo = changed_repo("marks-failed");
+    repo.write("untracked.txt", b"new\n");
+    let file = repo.path("f.txt");
+    let mut session = Session::new();
+    open(&mut session, &file);
+    let blamed = git(
+        &mut session,
+        "git.blame",
+        json!({"path": repo.path("untracked.txt")}),
+    );
+    assert!(blamed.is_err(), "{blamed:?}");
+    assert_eq!(marks_jobs(&mut session), [], "a failed git.blame");
+
+    call(&mut session, "doc.open", json!({ "path": file }));
+    status(&mut session);
+    assert_eq!(marked_paths(&mut session), [file]);
+}
+
+/// Opens `f.txt` and `keep.txt` of a changed repository in `session`,
+/// runs `git.status`, then reloads `f.txt` after a change on disk; the
+/// `git.marks` jobs that started.
+fn every_way_to_ask(session: &mut Session, name: &str) -> Vec<(String, String)> {
+    let repo = changed_repo(name);
+    let file = repo.path("f.txt");
+    open(session, &file);
+    open(session, &repo.path("keep.txt"));
+    status(session);
+    call(session, "doc.open", json!({ "path": file }));
+    repo.write("f.txt", b"l1\n");
+    call(session, "doc.reload", json!({ "path": file }));
+    let jobs = marks_jobs(session);
+    finished_marks(session);
+    jobs
+}
+
+#[test]
+fn with_the_option_off_no_job_starts() {
+    let mut on = Session::new();
+    assert!(
+        !every_way_to_ask(&mut on, "marks-option-on").is_empty(),
+        "the option is on by default"
+    );
+
+    let mut off = Session::new();
+    call(
+        &mut off,
+        "config.set",
+        json!({"name": "git.marks", "value": false}),
+    );
+    assert_eq!(every_way_to_ask(&mut off, "marks-option-off"), []);
+}
+
+#[test]
+fn each_revision_is_asked_once() {
+    let repo = changed_repo("marks-once");
+    let mut session = asked(&repo);
+    let file = repo.path("f.txt");
+    open(&mut session, &file);
+    finished_marks(&mut session);
+    let jobs = marks_jobs(&mut session);
+    assert_eq!(jobs.len(), 2, "keep.txt and f.txt: {jobs:?}");
+    for _ in 0..3 {
+        call(&mut session, "doc.info", json!({}));
+        call(&mut session, "doc.open", json!({ "path": file }));
+        open(&mut session, &repo.path("keep.txt"));
+        finished_marks(&mut session);
+    }
+    assert_eq!(marks_jobs(&mut session), jobs);
+}
+
+#[test]
+fn a_diff_or_blame_document_gets_no_job() {
+    let repo = changed_repo("marks-generated");
+    let file = repo.path("f.txt");
+    let mut session = Session::new();
+    open(&mut session, &file);
+    git(&mut session, "git.diff", json!({})).unwrap();
+    call(&mut session, "doc.open", json!({ "path": file }));
+    git(&mut session, "git.blame", json!({})).unwrap();
+    git(&mut session, "git.status", json!({})).unwrap();
+    assert_eq!(
+        marked_paths(&mut session),
+        [file],
+        "only the file, not git:diff:, git:blame: or results:"
+    );
+}
+
