@@ -46,11 +46,11 @@ pinned, not only exercised.
 
 ## Acceptance criteria
 
-- [ ] A test for each missed mutant below, or a reason in "As built"
+- [x] A test for each missed mutant below, or a reason in "As built"
       that it is equivalent or not worth its run time; `cargo mutants`
       scoped to the touched functions finds none missed.
-- [ ] The timeouts that are not loops re-run alone: caught, or a test.
-- [ ] Property test: `utc` against an independent civil-date
+- [x] The timeouts that are not loops re-run alone: caught, or a test.
+- [x] Property test: `utc` against an independent civil-date
       computation for any valid `YYYY-MM-DDTHH:MM:SS[.f]Z` from 1970 to
       9999.
 
@@ -186,3 +186,37 @@ pinned, not only exercised.
 * `crates/codeless-index/src/tags.rs:579:28: replace || with && in read_under`
 * `crates/codeless-index/src/tags.rs:579:46: replace > with == in read_under`
 * `crates/codeless-index/src/tags.rs:579:46: replace > with >= in read_under`
+
+## As built (2026-12-08)
+
+* The milestone-end run had named `--test-package codeless` only, so
+  the crate's own tests never ran against its mutants; most of the 123
+  were caught by tests that existed. This story's runs used
+  `--test-package codeless-index` (`notes.md`, the correction under
+  "Mutants, 2026-12-08").
+* **A real bug, found and fixed** (red commit cc1d465e, fix cd57441a):
+  a sorted `tags` file with a line longer than one block hid the
+  entries before it from a lookup, because the bisection counted the
+  long line as sorting before the target. `Lines::next` now keeps a
+  long line's start up to its first tab, and the bisection compares
+  that.
+* New tests in `crates/codeless-index/tests/`: `status_time.rs` (`utc`:
+  known times, leap days, every refused form; the property
+  `any_valid_time_from_1970_to_9999_is_read_as_walked_days_plus_the_clock`
+  against a reference that walks the calendar month by month),
+  `tags_reading.rs`, `tags_long_lines.rs`, and additions to `calls.rs`,
+  `codegraph.rs`, `provider.rs`. A scoped run of 267 mutants over the
+  touched functions: 228 caught, 17 unviable, 12 timeouts (all
+  infinite loops, so detected), 10 missed, of which one got a test and
+  nine are accepted:
+  * `Lines::next` line 104, the retry on `Interrupted` (three
+    mutants): a test needs `File::read` to return EINTR, which a
+    regular file does not, and `Lines` has no seam for a fake reader.
+  * `first_at_or_after` line 496 (five mutants of the midpoint
+    arithmetic): each still finds the right entry and only makes the
+    bisection a near-linear walk; showing that needs a timing
+    assertion, flaky under load.
+  * `provider.rs:87` (`later -> Ok(vec![])`): the default body is
+    already that.
+* Verified by the orchestrator: ci, clippy (both feature sets), red 1
+  of 1.
