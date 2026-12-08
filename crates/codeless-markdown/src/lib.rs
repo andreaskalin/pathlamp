@@ -99,7 +99,7 @@ mod inlines;
 mod links;
 mod outline;
 pub use inlines::MAX_SPAN_DEPTH;
-pub use outline::{Heading, outline};
+pub use outline::{Heading, Slugger, outline};
 
 use codeless_model::INITIAL_REVISION;
 use codeless_model::{Document, DocumentKind};
