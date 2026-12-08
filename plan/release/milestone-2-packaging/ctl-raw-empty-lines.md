@@ -32,14 +32,14 @@ are, and its line count is the result's.
 
 ## Acceptance criteria
 
-- [ ] `raw_text` of the array `["a", "", "b"]` is `"a\n\nb\n"`; of the
+- [x] `raw_text` of the array `["a", "", "b"]` is `"a\n\nb\n"`; of the
       string `"a"` it is `"a\n"`, of `"a\n"` it is `"a\n"`, of `""` it
       is `""`.
-- [ ] `codeless ctl --raw view.render` on a document with an empty
+- [x] `codeless ctl --raw view.render` on a document with an empty
       line prints as many lines as the `lines` array of plain
       `view.render`, the empty line among them
       (`crates/codeless/tests/ctl.rs`).
-- [ ] Property test: for any array of strings without a newline, the
+- [x] Property test: for any array of strings without a newline, the
       raw text has exactly as many lines as the array has items, and
       its lines are the items, sanitised.
 
@@ -49,3 +49,13 @@ are, and its line count is the result's.
   `--raw` help), `crates/codeless/tests/ctl.rs` (or the test file that
   already covers `--raw`), the regenerated help copies.
 * **Depends on:** nothing.
+
+## As built (2026-12-08)
+
+* `raw_text` prints each array item through `raw_item`: the sanitised
+  item and exactly one newline. A string result keeps `raw_line`.
+* `crates/codeless` gained `proptest` as a dev-dependency (the
+  workspace's; no new crate). `examples/scripts/render.expected` gained
+  the blank rows `--raw` used to drop.
+* Verified by the orchestrator: ci, clippy (both feature sets), red 1
+  of 1.

@@ -224,6 +224,40 @@ fn doc_text_raw_prints_what_codeless_run_prints() {
 }
 
 #[test]
+fn ctl_raw_view_render_keeps_the_empty_lines() {
+    let runtime = RuntimeDir::new();
+    let _server = Server::start(&runtime, "t1");
+    let dir = std::env::temp_dir().join(format!("codeless-ctl-rawempty-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("gap.txt");
+    fs::write(&file, "one\n\ntwo\n").unwrap();
+    let ctl = |args: &[&str]| -> Output {
+        let mut full = vec!["--session", "t1"];
+        full.extend_from_slice(args);
+        let output = runtime.ctl(&full);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        output
+    };
+    ctl(&["doc.open", &format!("path={}", file.display())]);
+    let json: Value = serde_json::from_str(&stdout(&ctl(&["view.render"]))).unwrap();
+    let rows = json["lines"].as_array().unwrap().len();
+    let raw = stdout(&ctl(&["--raw", "view.render"]));
+    let _ = fs::remove_dir_all(&dir);
+    assert!(rows > 3, "the viewport has blank rows too: {rows}");
+    assert_eq!(raw.lines().count(), rows, "{raw:?}");
+    assert!(
+        raw.starts_with("one\n\ntwo\n") || raw.contains("\n\n"),
+        "{raw:?}"
+    );
+}
+
+#[test]
 fn json_parameters_and_command_errors_behave_as_in_run() {
     let runtime = RuntimeDir::new();
     let _server = Server::start(&runtime, "t1");
