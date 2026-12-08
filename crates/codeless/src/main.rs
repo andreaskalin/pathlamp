@@ -258,7 +258,8 @@ Output:
   The result is printed as one line of JSON. With --wait, a result that is
   a job handle ({\"job\":\"j1\",\"state\":\"running\"}) is waited for in the
   process, and the job's result or error is printed instead. With --raw, a string result
-  is printed without quotes and an array of strings one per line; an
+  is printed without quotes and an array of strings one line per item (an
+  empty item is an empty line); an
   object with exactly one field whose value is a string or an array of
   strings is unwrapped the same way (so `doc.text ... --raw` prints the
   text). Any other result is printed as JSON. Raw text is sanitised:
@@ -702,7 +703,7 @@ fn raw_text(result: &Value) -> Option<String> {
         Value::String(text) => Some(raw_line(text)),
         Value::Array(items) => items
             .iter()
-            .map(|item| item.as_str().map(raw_line))
+            .map(|item| item.as_str().map(raw_item))
             .collect(),
         _ => None,
     }
@@ -715,6 +716,14 @@ fn raw_line(text: &str) -> String {
     if !line.is_empty() && !line.ends_with('\n') {
         line.push('\n');
     }
+    line
+}
+
+/// One item of an array: sanitised text and exactly one newline, so an
+/// empty item is an empty line.
+fn raw_item(text: &str) -> String {
+    let mut line = sanitise(text).into_owned();
+    line.push('\n');
     line
 }
 
