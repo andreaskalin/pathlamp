@@ -57,7 +57,9 @@ pub struct TagsFile {
 enum Line {
     /// The line, without its newline, is in the buffer.
     Text,
-    /// The line is longer than a block and was skipped.
+    /// The line is longer than a block and was skipped; the buffer
+    /// holds its start up to the first tab: its name, as far as it is
+    /// known.
     Long,
 }
 
@@ -115,7 +117,7 @@ impl Lines {
             if !long {
                 if out.len() + part.len() > BLOCK {
                     long = true;
-                    out.clear();
+                    out.truncate(out.iter().position(|&b| b == b'\t').unwrap_or(out.len()));
                 } else {
                     out.extend_from_slice(part);
                 }
@@ -478,14 +480,15 @@ impl TagsFile {
         let mut low = self.data;
         let mut high = self.stamp.size;
         let mut line = Vec::new();
-        // The line at `at`, and where it ends; a line too long or at
-        // the end counts as before the target.
+        // The line at `at`, and where it ends; a line at the end
+        // counts as before the target, and a line too long by what is
+        // known of its name.
         let mut before = |lines: &mut Lines, at: u64| -> io::Result<(bool, u64)> {
             lines.seek(at)?;
             let read = lines.next(&mut line)?;
             let is_before = match read {
-                Some(Line::Text) => name_of(&line) < target,
-                _ => true,
+                Some(_) => name_of(&line) < target,
+                None => true,
             };
             Ok((is_before, lines.offset))
         };
