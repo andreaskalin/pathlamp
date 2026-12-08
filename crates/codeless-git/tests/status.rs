@@ -216,7 +216,11 @@ const COLUMNS: &[&str] = &[
 /// The `--branch` headers, and whether each says `HEAD` is unborn.
 const HEADERS: &[(&str, bool)] = &[
     ("## main", false),
+    ("## main...origin/main", false),
     ("## main...origin/main [ahead 1]", false),
+    ("## main...origin/main [behind 2]", false),
+    ("## main...origin/main [ahead 1, behind 2]", false),
+    ("## main...origin/main [different]", false),
     ("## HEAD (no branch)", false),
     ("## No commits yet on main", true),
     ("## No commits yet on feature/x", true),
@@ -305,4 +309,26 @@ fn status_call_lists_the_whole_work_tree_as_nul_separated_porcelain_v1_with_the_
     }
     // No pathspec: the whole work tree, wherever git runs.
     assert!(!args.iter().any(|a| a == "--"), "{args:?}");
+}
+
+#[test]
+fn the_status_call_asks_for_no_ahead_and_behind_counts() {
+    let args = status_call().args;
+    assert!(args.iter().any(|a| a == "--no-ahead-behind"), "{args:?}");
+}
+
+#[test]
+fn a_header_with_different_is_a_branch_with_a_commit_and_the_entries_stay() {
+    let output = b"## main...origin/main [different]\0 M a\0RM new\0old\0?? b\0";
+    assert_eq!(
+        parse_porcelain(output),
+        Status {
+            unborn: false,
+            entries: vec![
+                entry(" M", "a"),
+                renamed("RM", "new", "old"),
+                entry("??", "b")
+            ],
+        }
+    );
 }

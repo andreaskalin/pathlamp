@@ -573,3 +573,74 @@ fn git_status_is_listed_in_discovery_with_no_required_parameter() {
     let required = &entry["x-params-schema"]["required"];
     assert!(required.is_null() || required == &json!([]), "{entry}");
 }
+
+// status-refresh: the list is made again in the repository it is about.
+
+/// Repositories `a` (a file changed) and `b` (clean) and the process's
+/// working directory is neither (the repository of the tests).
+fn two_repositories() -> (Repo, Repo) {
+    let mut a = Repo::new("refresh-a");
+    a.write("a-file.txt", b"one\n");
+    a.write("a-other.txt", b"one\n");
+    a.commit("Add files");
+    a.write("a-file.txt", b"one\ntwo\n");
+    let mut b = Repo::new("refresh-b");
+    b.write("b-file.txt", b"one\n");
+    b.commit("Add file");
+    (a, b)
+}
+
+#[test]
+fn listing_again_from_the_list_asks_the_repository_the_list_is_about() {
+    let (a, _b) = two_repositories();
+    let mut session = session_at(&a, "a-other.txt");
+    listed(&mut session);
+    assert_eq!(lines(&mut session), [" M a-file.txt"]);
+    assert_eq!(current_path(&mut session), ID);
+    listed(&mut session);
+    assert_eq!(lines(&mut session), [" M a-file.txt"]);
+    a.write("a-other.txt", b"one\ntwo\n");
+    listed(&mut session);
+    assert_eq!(lines(&mut session), [" M a-file.txt", " M a-other.txt"]);
+}
+
+#[test]
+fn the_entry_follows_the_latest_document_a_list_for_b_stays_b_s() {
+    let (a, b) = two_repositories();
+    b.write("b-file.txt", b"one\ntwo\n");
+    let mut session = session_at(&a, "a-other.txt");
+    listed(&mut session);
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": b.path("b-file.txt")}),
+    );
+    listed(&mut session);
+    assert_eq!(lines(&mut session), [" M b-file.txt"]);
+    listed(&mut session);
+    assert_eq!(lines(&mut session), [" M b-file.txt"]);
+}
+
+#[test]
+fn a_branch_ahead_of_its_upstream_lists_its_changes_as_any_other() {
+    let mut upstream = Repo::new("ahead-up");
+    upstream.write("f.txt", b"one\n");
+    upstream.commit("First");
+    let clone = Repo::new("ahead-clone");
+    clone.git(&[
+        "remote",
+        "add",
+        "origin",
+        &upstream.root().display().to_string(),
+    ]);
+    clone.git(&["pull", "-q", "origin", "main"]);
+    clone.git(&["branch", "--set-upstream-to=origin/main", "main"]);
+    let mut clone = clone;
+    clone.write("g.txt", b"two\n");
+    clone.git(&["add", "g.txt"]);
+    clone.commit("One more");
+    clone.write("f.txt", b"one\nchanged\n");
+    let mut session = session_at(&clone, "f.txt");
+    listed(&mut session);
+    assert_eq!(lines(&mut session), [" M f.txt"]);
+}

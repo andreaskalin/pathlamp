@@ -69,30 +69,30 @@ asks the wrong repository, or counts commits nobody shows.
 
 ## Acceptance criteria
 
-- [ ] Two fixture repositories `a` and `b` (the helper `Repo` in
+- [x] Two fixture repositories `a` and `b` (the helper `Repo` in
       `crates/codeless-core/tests/git_support/mod.rs`), the process
       working directory in `b`, a file changed in `a` only: `git.status
       path`-less, run with a file of `a` current, lists `a`'s change;
       run again with `results:git.status` current it lists `a`'s
       change again (not `b`'s, and not "no changes"); after `a`'s file
       changes once more the second run shows both changes.
-- [ ] The same from the binary: `codeless run git.status --wait`
+- [x] The same from the binary: `codeless run git.status --wait`
       twice in one session (with `a`'s file open first) gives the
       same list both times
       (`crates/codeless/tests/git_status.rs`).
-- [ ] With `results:git.status` made for `a` and then `git.status`
+- [x] With `results:git.status` made for `a` and then `git.status`
       run from a file of `b`, the list is `b`'s, and run again from
       that list it is `b`'s again (the entry follows the latest
       document).
-- [ ] A `git:blame:` or `git:show:` document still runs the next git
+- [x] A `git:blame:` or `git:show:` document still runs the next git
       command where its own call ran (the existing tests stay green).
-- [ ] The status call carries `--no-ahead-behind`: a test asserts the
+- [x] The status call carries `--no-ahead-behind`: a test asserts the
       `GitCall`'s arguments; and a fixture repository whose branch is
       ahead of its upstream (a local clone with one more commit)
       gives a header with `[different]`, which the parser reads as a
       branch with a commit, `unborn` false, and the entries after it
       intact.
-- [ ] Property test (extends changed-files's): for any generated list
+- [x] Property test (extends changed-files's): for any generated list
       of entries, formatted as `git status --porcelain=v1 -z
       --branch` formats them with any of the header shapes (`## main`,
       `## main...origin/main`, `[ahead 1]`, `[behind 2]`, `[ahead 1,
