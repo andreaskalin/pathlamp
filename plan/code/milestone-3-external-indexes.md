@@ -67,5 +67,7 @@ Adjustment reports, review findings and milestone-end results are in
 * [x] [Using codegraph](milestone-3-external-indexes/codegraph-provider.md) — 4 pts (5 before 2026-11-15)
 * [x] [Callers and callees](milestone-3-external-indexes/call-hierarchy.md) — 5 pts (4 before 2026-11-15)
 * [x] [Stale indexes](milestone-3-external-indexes/staleness.md) — 3 pts
+* [ ] [code 3's surviving mutants: the index crate](milestone-3-external-indexes/code-3-mutants-index.md) — 5 pts (milestone-end mutants, 2026-12-08)
+* [ ] [code 3's surviving mutants: core and the tui](milestone-3-external-indexes/code-3-mutants-core.md) — 3 pts (milestone-end mutants, 2026-12-08)
 
-Total: 26 pts (24 before the re-check of 2026-11-15)
+Total: 34 pts (26 before the mutants stories of 2026-12-08; 24 before the re-check of 2026-11-15)

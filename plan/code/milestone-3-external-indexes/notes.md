@@ -369,3 +369,27 @@ milestone:
   `stale: None` and `indexed_at: None`; two binary tests of
   `sym.callers` (`crates/codeless/tests/sym_calls.rs`) expect the
   status call after the callers call.
+
+## Mutants, 2026-12-08
+
+Run on `main` at d7cb883b (in the `verify-main` worktree), `-j 2`,
+`CARGO_PROFILE_DEV_DEBUG=0`, an empty `XDG_CONFIG_HOME`. The
+milestone's code is the lines still in `main` that came from the six
+stories' own commits (41 commits; `git blame` at HEAD).
+codeless-index with `--test-package codeless`; codeless-core with
+`--features tree-sitter` and `fs_root.rs`'s working-directory test
+skipped (the copy has no `.git`). No baseline test failed.
+
+| crate | found | caught | missed | unviable | timeouts |
+|---|---|---|---|---|---|
+| codeless-model | 0 | | | | |
+| codeless-index | 311 | 105 | 123 | 30 | 53 |
+| codeless-tui | 27 | 23 | 3 | 1 | 0 |
+| codeless-core | 211 | 152 | 14 | 45 | 0 |
+
+Most of the index crate's survivors are in staleness's `utc` (the
+`lastIndexed` parser: no test asserts a parsed value) and in the tags
+reader's parsing; the timeouts in loops hang and are detected, the
+others are to be re-run alone. Stories code-3-mutants-index (5) and
+code-3-mutants-core (3) add the tests; the milestone is ticked after
+them and its demo.
