@@ -16,8 +16,8 @@ Updated 2026-12-08, evening.
 * Merged on 2026-12-08 (journal): git 2 complete (five stories), code
   3 staleness and its two mutants stories, ext 3 agent-recipe and
   send-pane, release 2 ctl-raw-empty-lines and list-code-block-range.
-  `main` was pushed at 00aeb723; nothing later is pushed (ask Andreas
-  before pushing).
+  `main` was pushed at 90f57653 (2026-12-08); only this handoff
+  correction is after it.
 * Nothing runs; only the idle check worktrees `verify-main` and
   `stress-main`. The last merge (code-3-mutants-index, beside
   code-3-mutants-core: other crates) had no ci of its own on `main`.
