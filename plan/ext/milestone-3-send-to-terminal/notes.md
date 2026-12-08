@@ -5,6 +5,105 @@ reports against the code, review findings and milestone-end results,
 moved here on 2026-11-08 so that the milestone file stays an index.
 Each story file carries its own adjustments.
 
+## The pane is chosen per viewer, 2026-12-08
+
+After the send demos Andreas asked why a pane id is in `config.toml`
+at all, when it differs between sessions and layouts. Decided as P92
+in `docs/decisions.md`; four stories follow from it. Each story file
+carries its own background.
+
+* **The reasoning.**
+  * A pane id is a fact about one viewer and one agent pane while
+    both live; the configuration file is shared by every viewer. In
+    Andreas's setup (about four viewers, one zellij session per
+    project, several Claude Code sessions per project folder) the
+    pane changes between viewers always and between sends rarely.
+  * A wrong pane does not fail. zellij numbers panes per session, so
+    the same id is another program elsewhere, and with `submit =
+    true` the text runs there. So no pane chosen is an error, as
+    `codeless ctl` refuses to guess a session.
+  * Finding the pane decides whether sending is used. Read from
+    zellij 0.45.1 on his machine: `zellij action list-panes --json
+    --all` reports each pane's id, title, command and directory, and
+    `zellij --session NAME action list-panes` does it for another
+    session. Claude Code's session name shows only in the pane's
+    title (his tabs are all named by his layout). Two Claude Code
+    panes can share a folder, so the agent cannot be found by command
+    and directory alone: pairing is a pick, bound to the id.
+  * A title can be set by anything printed in a pane, so it is a
+    label only. zellij reports the command a pane was started with,
+    not the foreground program; tmux reports the foreground program.
+  * Rejected: an environment variable (fixed when the viewer starts),
+    "the pane next to me" (his panes are stacked), finding the pane by
+    its title.
+  * The other direction, an agent asking the viewer
+    (`codeless ctl --session NAME sel.get`), needs no pane and works
+    across zellij sessions; a wrong viewer there is harmless, since
+    nothing is pasted. It needs viewers with readable names, hence
+    session-names. Andreas: only when asked, for now.
+* **Andreas's answers (2026-12-08).** The pane leaves the file.
+  `user.send_pane` as the name, tentatively. List the panes, then
+  type the short id, to start with. Every live pane is a row, agents
+  first. The list shows the viewer's own zellij session. A viewer's
+  default name comes from the project folder. tmux is first-class
+  and follows zellij directly.
+* **Order:** send-pane (after agent-recipe has merged: it rewrites
+  that recipe), session-names beside it (no shared files but
+  `docs/configuration.md`, in other sections), then send-panes-zellij,
+  then send-panes-tmux. Split roles: the two send-panes stories.
+  Points: 18 → 34.
+* **Contract rows the orchestrator writes before each dispatch.**
+  * send-pane, `docs/command-signatures.md`: a new row
+    `user.send_pane` (`tool?`, `pane?`; sets or reports the pane of a
+    tool for this session; 1001 `send.invalid_pane`); the rows
+    `user.send_zellij`, `user.send_tmux`, `user.send_kitty` and
+    `user.send_wezterm` gain `pane?` and name the session's pane, not
+    the `[send.<tool>]` table, as the target (`submit`, and kitty's
+    `to`, stay in the table); the row `user.send` gains `pane?`, its
+    `target` default becomes "the last used this session, else the
+    only tool with a pane set", its schema enumerates the four tools,
+    and 1004 `send.no_target` reads "no pane set". In
+    `docs/command-api.md`, the list of shipped `user.*` commands
+    gains `user.send_pane` (and the two adapters and `user.send` it
+    does not name yet).
+  * send-panes-zellij, `docs/command-signatures.md`: a new row
+    `user.send_panes` (`tool?`; a job, then the `results` document
+    `results:user.send_panes` and `panes[]`; 1001
+    `send.no_pane_list`; 1004 `send.panes_unreadable`); the row
+    `user.send_pane` says that for zellij it is a job that checks the
+    pane (1004 `send.pane_gone`, 1001 `send.own_pane`); the rows
+    `user.send_zellij` and `user.send` gain the list call before the
+    paste and the errors 1004 `send.pane_gone` and
+    `send.pane_changed`. `docs/command-api.md`: `user.send_panes` in
+    the shipped list.
+  * send-panes-tmux: the same three rows say tmux as well, and
+    `user.send_tmux` gains the list call and the two errors.
+  * session-names, `docs/command-api.md`, Discovery: "Session name"
+    becomes "`--session NAME`, else a name made from the project
+    folder (`NAME`, `NAME-2`, …), else the process id"; the `session`
+    row of the catalogue gains `rename`. `docs/command-signatures.md`:
+    a new row `session.rename` (`name`; `name`, `socket`; 1001 for a
+    name that is not a plain file name, 1003 `session.name_taken`,
+    1004 without a socket); `session.info` gains `root`;
+    `session.list` gains `root?` and `current?` per session, asked of
+    each with a wait of half a second. P6 and D5 (the socket is open
+    by default, its directory and modes) are not touched.
+* **Open, for Andreas.**
+  * Where a viewer shows its own name (the status line, the terminal
+    title, only `session.info`): he must know it to tell an agent.
+  * session-names came to 5 points with renaming (3 as first sized),
+    and send-panes-tmux to 3 (2).
+* **Ideas for later, not stories.**
+  * A paired viewer keeps the title seen when it was paired ("paired
+    with ✳ PR review") and shows it in its status line and in
+    `session.list`, so the reader sees which agent it sends to after
+    the title has changed.
+  * Enter on a row of the pane list pairs (needs the list picker of
+    `plan/backlog.md`); other zellij sessions (`session=`); a recipe
+    script that prints the reader's file, cursor and selection for an
+    agent; one command for that; a bridge that offers the commands to
+    agents as MCP tools over standard input and output.
+
 ## Re-checked 2026-11-15 (against the code, before the first dispatch)
 
 * **Decided by Andreas on 2026-11-15: every question of this re-check as
