@@ -2309,9 +2309,32 @@ of a context line is plain in the built-in themes, so its syntax
 colours show as in a source file; a removed line's code is red and has
 no syntax colours.
 
+**Change marks.** While you read a file normally, a column before the
+line numbers (or before the text, with a space, when there are none)
+marks what changed since the last commit: `+` an added line, `~` a
+changed one, `-` where lines were removed (on the line after them, or
+the last line when they were at the end). In a markdown document a row
+is marked by the source lines that begin on it, a change beating an
+addition beating a removal. The marks are drawn in `diff.added.marker`,
+`diff.changed.marker` (yellow in `dark`, blue in `light`) and
+`diff.removed.marker`. A file with nothing to mark has no column, and
+neither has a diff, blame or results document. The marks come from a
+`git.marks` job, which is no command: it runs `git status`, then `git
+diff HEAD` for the file, as `git.diff` does, and finishes with
+`git.finished`, its result `{path, revision, marks}` with `marks` as
+runs `{start, end, kind}`. It runs only for files in a repository you
+have asked git about in this session: once `git.status`, `git.diff`,
+`git.blame` or `git.show` has succeeded there, every file of that work
+tree that is open, or opened later, gets its marks, and again after
+each reload. Nothing of this is remembered after the session.
+`git.marks = false` starts no job and draws no column.
+
 **What git runs.** codeless runs git only when you ask for it
 (`git.blame`, `git.diff`, `git.show`, `git.status`), never when it
-opens a file; that is the trust of typing `git blame` yourself. The
+opens a file; that is the trust of typing `git blame` yourself. Once
+you have asked in a repository, the change marks above run `git status`
+and `git diff` there for each file you open or reload, until the
+session ends; `git.marks = false` keeps git to what you ask for. The
 calls switch off what an option can: no pager, no `textconv` driver, no external diff, no signature
 program, and `core.fsmonitor=false`. A repository's own `filter`
 driver is not switched off, and git runs it when it blames or diffs a
