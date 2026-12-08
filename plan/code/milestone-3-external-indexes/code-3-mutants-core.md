@@ -35,7 +35,7 @@ so that the provider merge, the later answers and the re-ask are pinned.
 
 ## Acceptance criteria
 
-- [ ] A test for each missed mutant below, or a reason in "As built"
+- [x] A test for each missed mutant below, or a reason in "As built"
       that it is equivalent; `cargo mutants` scoped to the touched
       functions finds none missed.
 
@@ -65,3 +65,27 @@ so that the provider merge, the later answers and the re-ask are pinned.
 * `crates/codeless-tui/src/indexing.rs:122:29: replace match guard later && result.get("failed").is_some() with false in Indexing::ended`
 * `crates/codeless-tui/src/indexing.rs:264:23: replace match guard error.kind() == "sym.not_found" with true in noted_answer`
 * `crates/codeless-tui/src/indexing.rs:333:53: replace == with != in reask`
+
+## As built (2026-12-08)
+
+* Tests only, no bug found (no red commit; `cargo xtask red
+  --allow-none`). 13 survivors are caught by new tests in
+  `crates/codeless-core/tests/` (`sym_providers.rs`, `sym_stale.rs`,
+  `sym_later.rs`, `sym_codegraph.rs`, `sym_calls.rs`) and
+  `crates/codeless-tui/tests/reask_later.rs`; the scoped re-runs miss
+  only the four below.
+* Equivalent:
+  * `Providers::finished` (`providers/mod.rs:135`, `138`): its only
+    reader is `running()`, whose one call site also requires the job
+    to be running; a cancelled job's follow-up never runs, so
+    `finished` is never called with another number.
+  * `sym.rs:571` (`more > 0` as `>= 0`): it only inserts a 0 into
+    `unlisted`, which is summed.
+  * `providers/codegraph.rs:87` (`Codegraph::later`): nothing calls
+    it; `Codegraph` overrides `later_counted`, the trait's only caller,
+    and is private to the crate.
+  * The tui's `indexing.rs:264` (`noted_answer`'s guard): only
+    `sym.not_found` carries `complete` and `name`; any other error
+    already returns `None` through `error.data("complete")?`.
+* Verified by the orchestrator: ci, clippy (both feature sets), red
+  (none, allowed).
