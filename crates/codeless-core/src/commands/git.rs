@@ -1,13 +1,14 @@
 //! `git.*`: commands on git's output, through `codeless-git`; and the
 //! runner every one of them uses.
 //!
-//! [`start`] runs one [`GitCall`] as a job: git is found on `PATH`
-//! only, as a user command's program is, and run as `git --no-pager -c
-//! core.quotePath=false -c core.fsmonitor=false -C <dir> <args>` with
-//! `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0` and `LC_ALL=C`, stdin
-//! closed, both streams captured up to [`STREAM_LIMIT`], in a process
-//! group of its own that cancelling the job ends. Its stdout is turned
-//! into a document on the worker; a follow-up on the main thread opens
+//! [`start`] runs one [`GitCall`] as a job, [`start_calls`] as many as
+//! a command needs, one after the other on the same worker. Git is
+//! found on `PATH` only, as a user command's program is, and run as
+//! `git --no-pager -c core.quotePath=false -c core.fsmonitor=false -C
+//! <dir> <args>` with `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0`
+//! and `LC_ALL=C`, stdin closed, both streams captured up to
+//! [`STREAM_LIMIT`], in a process group of its own that cancelling the
+//! job ends. Its stdout is turned into a document on the worker; a follow-up on the main thread opens
 //! it with [`Open::jump_derived`] and keeps the directory the call ran
 //! in beside the document's id, so that a git command run from that
 //! document runs there too. How git failed becomes an error of
@@ -23,17 +24,18 @@ use std::time::Duration;
 use codeless_command::{Context, Error, RegisterError, Registry};
 use codeless_git::call::GitCall;
 use codeless_model::{Document, DocumentKind};
-use codeless_platform::spawn::{self, Finished, Input, Output, RunSpec};
+use codeless_platform::spawn::{self, Captured, Finished, Input, Output, RunSpec};
 use codeless_text::sanitise;
 use serde_json::{Map, Value};
 
 use super::doc::DocInfo;
 use super::fs::home_dir;
 use super::git_blame;
+use super::git_diff;
 use super::git_show;
 use super::git_status;
 use super::open::Open;
-use crate::jobs::{Handle, Jobs, number};
+use crate::jobs::{Handle, Jobs, Worker, number};
 use crate::watch::has_file;
 
 /// The most bytes kept of each of git's streams; the rest is read and
@@ -69,6 +71,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(GitDirs::default())?;
     git_show::register(registry)?;
     git_blame::register(registry)?;
+    git_diff::register(registry)?;
     git_status::register(registry)
 }
 
@@ -134,6 +137,49 @@ pub(super) fn start_with<P: Send + 'static>(
     before: impl FnOnce() -> Result<P, Error> + Send + 'static,
     build: impl FnOnce(P, &[u8]) -> Result<Built, Error> + Send + 'static,
 ) -> Result<Handle, Error> {
+    start_calls(context, command, dir, move |git| {
+        let prepared = before()?;
+        let stdout = git.run(&call)?;
+        let mut done = build(prepared, &stdout.bytes)?;
+        if stdout.truncated {
+            done.extra.insert("truncated".to_owned(), Value::Bool(true));
+        }
+        Ok(done)
+    })
+}
+
+/// Runs git calls in one directory on a job's worker, for
+/// [`start_calls`].
+pub(super) struct Runner<'a> {
+    command: &'a str,
+    dir: &'a Path,
+    worker: &'a Worker,
+}
+
+impl Runner<'_> {
+    /// Runs `call` until it ends, or until the job is cancelled; git's
+    /// stdout when it succeeded, else the error that ends the job.
+    pub(super) fn run(&self, call: &GitCall) -> Result<Captured, Error> {
+        let finished = run(call, self.dir, || self.worker.is_cancelled())
+            .map_err(|stopped| stopped.into_error(self.command))?;
+        if finished.code != Some(0) {
+            return Err(failure(&finished, self.dir));
+        }
+        Ok(finished.stdout)
+    }
+}
+
+/// Starts a job of `command` whose `work` runs on the worker and makes
+/// the document from as many git calls in `dir` as it needs, each
+/// through the [`Runner`] it is given, in order. The job's follow-up
+/// opens the document as [`start`] says. An error from `work`, or from
+/// a call it makes, ends the job with that error and opens nothing.
+pub(super) fn start_calls(
+    context: &mut Context<'_, Open>,
+    command: &str,
+    dir: PathBuf,
+    work: impl FnOnce(&Runner<'_>) -> Result<Built, Error> + Send + 'static,
+) -> Result<Handle, Error> {
     let built: Arc<Mutex<Option<Built>>> = Arc::default();
     let left = Arc::clone(&built);
     let name = command.to_owned();
@@ -144,16 +190,12 @@ pub(super) fn start_with<P: Send + 'static>(
     let handle = jobs.spawn(
         command,
         Box::new(move |worker| {
-            let prepared = before()?;
-            let finished = run(&call, &worker_dir, || worker.is_cancelled())
-                .map_err(|stopped| stopped.into_error(&name))?;
-            if finished.code != Some(0) {
-                return Err(failure(&finished, &worker_dir));
-            }
-            let mut done = build(prepared, &finished.stdout.bytes)?;
-            if finished.stdout.truncated {
-                done.extra.insert("truncated".to_owned(), Value::Bool(true));
-            }
+            let git = Runner {
+                command: &name,
+                dir: &worker_dir,
+                worker,
+            };
+            let done = work(&git)?;
             *left.lock().unwrap_or_else(|e| e.into_inner()) = Some(done);
             Ok(Value::Null)
         }),

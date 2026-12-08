@@ -186,7 +186,7 @@ fn reason(error: &io::Error) -> String {
 /// Whether a document of `kind` at `path` is a file on disk that
 /// `doc.reload` can read again: not standard input, a directory, a list
 /// or the help, nor a document a git command made (`git:show:<id>`,
-/// `git:blame:<path>`), whatever its kind.
+/// `git:blame:<path>`, `git:diff:<path>`), whatever its kind.
 pub(crate) fn has_file(path: &str, kind: DocumentKind) -> bool {
     path != "-"
         && !path.starts_with("git:")
@@ -196,5 +196,6 @@ pub(crate) fn has_file(path: &str, kind: DocumentKind) -> bool {
                 | DocumentKind::Results
                 | DocumentKind::Help
                 | DocumentKind::Blame
+                | DocumentKind::Diff
         )
 }
