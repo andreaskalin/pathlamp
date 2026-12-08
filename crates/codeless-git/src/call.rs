@@ -30,13 +30,15 @@ pub fn show_call(id: &str) -> GitCall {
 }
 
 /// The call that lists the changed files of the whole work tree, with
-/// the branch header that says whether `HEAD` exists.
+/// the branch header that says whether `HEAD` exists. Without ahead and
+/// behind counts: they are not shown, and git walks history to make them.
 pub fn status_call() -> GitCall {
     let args = [
         "status",
         "--porcelain=v1",
         "-z",
         "--branch",
+        "--no-ahead-behind",
         "--untracked-files=all",
     ];
     GitCall {
