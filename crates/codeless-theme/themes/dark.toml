@@ -146,6 +146,29 @@ fg = "cyan"
 [classes."blame.date"]
 fg = "bright-black"
 
+# A diff document: a header line, an `@@` line, a hunk line's code by its
+# side (a context line's code is unstyled) and its marker.
+[classes."diff.meta"]
+fg = "yellow"
+
+[classes."diff.hunk"]
+fg = "cyan"
+
+[classes."diff.added"]
+fg = "green"
+
+[classes."diff.removed"]
+fg = "red"
+
+[classes."diff.added.marker"]
+fg = "green"
+
+[classes."diff.removed.marker"]
+fg = "red"
+
+[classes."diff.context.marker"]
+fg = "bright-black"
+
 [classes."cursor.line"]
 bold = true
 
