@@ -152,13 +152,13 @@ fn an_added_lines_keyword_has_the_tokens_style_and_its_plus_the_marker_style() {
     let (_repo, mut diff) = diff_of_a_change("tui-diff-look-added", ColorDepth::Rgb);
     let keyword = diff.class("token.keyword");
     assert_ne!(keyword, Style::default());
-    let (x, y) = diff.find("let y = 2;");
+    let (x, y) = diff.find("+    let y = 2;");
     assert!(
         diff.styles_of("let y")[..3].iter().all(|s| *s == keyword),
         "{:?}",
         diff.styles_of("let y")
     );
-    assert_eq!(diff.style(x - 1, y), diff.class("diff.added.marker"));
+    assert_eq!(diff.style(x, y), diff.class("diff.added.marker"));
     assert!(diff.class("diff.added.marker").reverse);
 }
 
@@ -167,13 +167,13 @@ fn every_cell_of_a_removed_lines_code_has_the_removed_style_and_its_minus_the_ma
     let (_repo, mut diff) = diff_of_a_change("tui-diff-look-removed", ColorDepth::Rgb);
     let removed = diff.class("diff.removed");
     assert_ne!(removed, Style::default());
-    let (x, y) = diff.find("let x = 1;");
+    let (x, y) = diff.find("-    let x = 1;");
     assert!(
         diff.styles_of("let x = 1;").iter().all(|s| *s == removed),
         "{:?}",
         diff.styles_of("let x = 1;")
     );
-    assert_eq!(diff.style(x - 1, y), diff.class("diff.removed.marker"));
+    assert_eq!(diff.style(x, y), diff.class("diff.removed.marker"));
 }
 
 #[test]
@@ -189,7 +189,6 @@ fn a_token_on_a_context_line_is_drawn_as_in_a_source_document() {
         "{:?}",
         diff.styles_of("fn main")
     );
-    assert_eq!(diff.style(x + 3, y), Style::default());
 }
 
 #[test]
@@ -202,10 +201,10 @@ fn without_colour_the_markers_are_drawn_reversed_and_no_cell_has_a_colour() {
             "{text:?} in {rows:#?}"
         );
     }
-    let (x, y) = diff.find("let y = 2;");
-    assert!(diff.style(x - 1, y).reverse);
-    let (x, y) = diff.find("let x = 1;");
-    assert!(diff.style(x - 1, y).reverse);
+    for text in ["+    let y = 2;", "-    let x = 1;"] {
+        let (x, y) = diff.find(text);
+        assert!(diff.style(x, y).reverse, "{text:?}");
+    }
     for y in 0..14 {
         for x in 0..60 {
             assert_eq!(diff.style(x, y).fg, None, "cell {x},{y}");

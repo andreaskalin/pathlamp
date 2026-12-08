@@ -12,8 +12,8 @@
 ///
 /// `diff.meta`, `diff.hunk`, `diff.added`, `diff.removed` and
 /// `diff.context` are the classes of a diff document's lines: a header
-/// line, an `@@` line, and a hunk line's code by its side (the code of a
-/// context line is plain); `diff.added.marker`, `diff.removed.marker`
+/// line, an `@@` line, and a hunk line's code by its side (the code of an
+/// added or a context line is plain, its tokens show); `diff.added.marker`, `diff.removed.marker`
 /// and `diff.context.marker` are a hunk line's marker.
 ///
 /// The last seven are the client's, not layout's: `cursor.line` is an
@@ -99,4 +99,12 @@ pub const ELEMENT_CLASSES: &[&str] = &[
 
 /// Classes that are intentionally unstyled in the built-in themes: they
 /// resolve to the terminal's default foreground.
-pub const PLAIN_CLASSES: &[&str] = &["text", "prefix", "dir", "dir.file", "diff.context"];
+pub const PLAIN_CLASSES: &[&str] = &[
+    "text",
+    "prefix",
+    "dir",
+    "dir.file",
+    "diff.added",
+    "diff.context",
+    "diff.context.marker",
+];

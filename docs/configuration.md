@@ -2284,11 +2284,17 @@ codeless run git.diff path=src/main.rs --wait
 ```
 
 A diff is drawn in the theme classes `diff.meta` (a header line, and
-the commit header of `git.show`), `diff.hunk` (an `@@` line),
-`diff.added`, `diff.removed` and `diff.context` (a line's code; a
-context line's is unstyled in the built-in themes), and
-`diff.added.marker`, `diff.removed.marker` and `diff.context.marker`
-(the `+`, `-` or space in front of it).
+the commit header of `git.show`; bold), `diff.hunk` (an `@@` line;
+cyan), `diff.added`, `diff.removed` and `diff.context` (a line's code),
+and `diff.added.marker`, `diff.removed.marker` and
+`diff.context.marker` (the `+`, `-` or space in front of it). No class
+has a background, as nowhere in a theme. The marker of an added or a
+removed line is a solid cell in green or red (`reverse`), so changed
+lines show down the left edge, and still do on a terminal without
+colour, where the `+` or `-` says which. The code of an added line and
+of a context line is plain in the built-in themes, so its syntax
+colours show as in a source file; a removed line's code is red and has
+no syntax colours.
 
 **What git runs.** codeless runs git only when you ask for it
 (`git.blame`, `git.diff`, `git.show`, `git.status`), never when it
