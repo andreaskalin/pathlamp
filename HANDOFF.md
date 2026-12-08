@@ -9,111 +9,111 @@ append to it. Keep it under 120 lines. What a session did goes to
 file. Progress bars come from `python3 plan/status.py`, never from
 here.
 
-Updated 2026-12-07, evening (21:30).
+Updated 2026-12-08, evening.
 
 ## Now
 
-* Merged on 2026-12-07 (journal): fifteen stories. `verify-main` and
-  `stress-main` are worktrees for checks. `main` was pushed at
-  00aeb723; later merges are not pushed.
-* **call-hierarchy** (code 3) merged at 21:50 (ci, red 4 of 4, stress
-  10 of 10).
-* **status-refresh** (git 2) in `../codeless-wt/status-refresh`:
-  implemented (red 1 of 1 and ci in the agent's run, 21:49); the
-  orchestrator's verification (merge `main`, ci, both clippy, red)
-  and the merge are left for the next session.
-* **agent-recipe** (ext 3) in `../codeless-wt/agent-recipe`: verified
-  (ci, red 1 of 1); waits only for Andreas's check (below). Its
-  `target/` was deleted; merge `main` in and rerun ci before merging.
+* Merged on 2026-12-08 (journal): git 2 complete (five stories), code
+  3 staleness and its two mutants stories, ext 3 agent-recipe and
+  send-pane, release 2 ctl-raw-empty-lines and list-code-block-range.
+  `main` was pushed at 00aeb723; nothing later is pushed (ask Andreas
+  before pushing).
+* Nothing runs; only the idle check worktrees `verify-main` and
+  `stress-main`. The last merge (code-3-mutants-index, beside
+  code-3-mutants-core: other crates) had no ci of its own on `main`.
+* **git 2** has every story merged: its milestone-end mutants run is
+  next (a library crate's run names both `--test-package <crate>` and
+  `--test-package codeless`: code 3's run of 2026-12-08 named only the
+  binary's and its index survivors were mostly false), then Andreas's
+  demo (section 8 of the demo file of 2026-12-08 is gutter-marks).
+* **code 3**: every story merged, survivors handled; waits for Andreas's
+  demo (sections 1 and 2 of the demo file of 2026-12-08), then tick.
 
 ## Next (no answer from Andreas needed)
 
-1. **staleness** (code 3's last story; it builds on call-hierarchy's
-   `Provider::later_counted`).
-2. git 2 in its order (notes, "Re-checked 2026-12-07"):
-   verify and merge **status-refresh**, then diff-document (contract edits first:
-   `git.diff`, `git.show`, `DocumentKind::Diff`), then diff-look
-   beside hunk-navigation, then gutter-marks.
-3. Milestone ends when every story is merged: ext 3 (after
-   agent-recipe), code 3 (after staleness): mutants, demo, tick.
+1. **test-temp-dirs** (release 2, 5 pts): the tests left 554 452
+   directories in `/tmp`, which made the boot wait over 2 minutes;
+   first, before more test runs pile up. The old ones were removed on
+   2026-12-08.
+2. git 2 mutants (a long run: daytime only, one at a time, under the
+   mutants lock).
+3. ext 3 in order: session-names (5, opus; contract rows in ext 3's
+   notes, "The pane is chosen per viewer"), session-title (3, split
+   roles), send-panes-zellij (5, split roles), send-panes-tmux (3,
+   split roles). The orchestrator writes each story's contract rows
+   before its dispatch.
+4. release 2: keys-feed-sequence (2), option-did-you-mean (2, after
+   send-pane: done).
 
 ## Waiting on Andreas
 
-* **Milestone ticks after the demos**: git 1, tui 12 and ext 4 have
-  every story merged and a clean mutants proof.
-  `untracked/demos-2026-12-06.md` (directory pane, `W`, blame, a
-  large paste, the backtick key) and `untracked/demos-2026-12-07.md`
-  (1–2: sending to zellij and tmux, follow mode).
-* **Checks on his setup**, step by step in `demos-2026-12-07.md`:
-  section 3, kitty (send-adapters-kitty-wezterm is merged, his check
-  goes into its As built); section 4, zellij and Claude Code (blocks
-  agent-recipe's merge). The zellij version on his remote host.
-* **SSH key**: GitLab says his key expires soon; make a new one.
-* **Decision to confirm**: a selection with a tag character copies
-  as U+FFFD and is not refused; only link targets and file names are
-  (yank-tag-characters).
-* **Open question**: should entries the ignore rules match look dim in
-  the directory pane, like dotfiles? Not filed.
-* **Windows checks** (a VM): windows-opener and
-  windows-open-executables (release 2).
+* **Demos** (the demo files of 2026-12-06, -07 and -08, kept outside
+  git on this machine): 2026-12-08 (code 3 milestone demo, staleness,
+  git 2 with gutter-marks); 2026-12-07 sections 2 (follow mode) and 3
+  (kitty); 2026-12-06 (directory pane, `W`, blame, a large paste, the
+  backtick key). The milestone ticks of git 1, tui 12, ext 4, code 3
+  and git 2 wait for them. His report on 2026-12-07's (sections 1 and
+  4 done) is beside them. Write demos as he asked: literal ordered
+  steps, what happens and why, fenced code blocks.
+* **Open question**: `--wait` does not wait for the symbol index (a
+  first `sym.callers` after `serve` is `complete:false`,
+  `waiting_for:["index"]`); as documented, or to change?
+* **SSH key** expires soon (GitLab). **To confirm**: a selection with
+  a tag character copies as U+FFFD (yank-tag-characters). **Open**:
+  ignored entries dim in the directory pane? **Windows checks** (a VM).
 * **The project's name**: shortlist pathlamp, linewalk,
   filelantern/textlantern; ghostwalk leaned to on 2026-11-14. Blocks
   the rename, publishing, release builds and packages.
-* **Release builds' 11 questions**; **how macOS and Windows are
-  tested** (term 5); **accounts** (crates.io on the private GitHub
-  account, the AUR, a Homebrew tap); **small choices**: bookmark keys
-  (P87), the finder's several matches.
+* **Release builds' 11 questions**; macOS and Windows testing (term
+  5); accounts (crates.io, AUR, Homebrew); bookmark keys (P87), the
+  finder's several matches.
 
 ## Known, not yet a story
 
 * `crates/codeless/tests/serve.rs`
   `sigterm_ends_the_server_whose_socket_file_was_replaced_and_leaves_the_replacement`
-  failed once in a stress run (2026-12-07, exit 1 for 0, three builds
-  running), then passed 20 of 20 pinned to one CPU. A second failure
-  makes it a release 2 bug story.
-* macOS, unconfirmed: notify's kqueue may miss an in-place write to an
-  open file (ext 4's re-check, from reading notify 8.2.1's source).
+  failed once under load (2026-12-07). A second failure: a bug story.
+* `crates/codeless-tui/tests/git_marks.rs`
+  `after_a_reload_the_old_revision_s_marks_are_never_drawn` failed once
+  under two mutants runs (2026-12-08), passed alone. A second failure:
+  a bug story.
+* macOS, unconfirmed: notify's kqueue may miss an in-place write.
 
 ## How to verify on this machine
 
 * Run cargo and tests as `nice -n 15 taskset -c 0-7,10-31`. CPUs 8
   and 9 are likely faulty. Brief every agent the same.
-* Disk, not a count, limits worktrees: check `df -h /` before each new
-  one and keep at least 60 GB free; a busy worktree's `target/` grows
-  to 60-80 GB (2026-12-06), so budget 80 GB each. Remove a worktree as
-  soon as it is merged; an idle worktree's `target/` is a cache that
-  may be deleted, and `target/debug/incremental` may be deleted where
-  no `rustc` runs. One heavy check at a time per worktree, never two
-  stress or mutants runs at once, never a shared `CARGO_TARGET_DIR`.
-  A timing-sensitive test that fails under load is rerun once before
-  it is treated as a bug, and then gets a release 2 bug story.
-* `cargo xtask ci`, `red` and `stress` run the tests in a hostile home
-  and remove it after; a binary test starts codeless through
-  `crates/codeless/tests/common` (`codeless()`), never a bare `Command`.
-* inotify watches held elsewhere (a codegraph daemon) can time
-  file-watch tests out.
+* Disk limits worktrees: keep 60 GB free (`df -h /` before each);
+  a busy `target/` is 65-75 GB, at most three heavy jobs at once (54
+  GB on 2026-12-08). An idle `target/`, and `target/debug/incremental`
+  where no `rustc` runs, may be deleted. One heavy check per worktree,
+  `cargo xtask red` last and alone; never two stress or mutants runs,
+  never a shared `CARGO_TARGET_DIR`. A test failing under load is
+  rerun once; failing again, it gets a release 2 bug story.
+* A binary test starts codeless through `crates/codeless/tests/common`
+  (`codeless()`), never a bare `Command`.
 * Merge `main` into a story branch, never rebase; a changed command
-  runs `xtask docs`. Shipped commands are listed in several tests:
-  `crates/codeless/tests/run.rs`, `codeless-core/tests/commands.rs`,
-  `discover.rs`, both `user_commands.rs` and `xtask/tests/docs.rs`; a
-  new command adds its name there, and a split-roles brief says who
-  does. Commit with explicit paths, never `git commit -a`.
+  runs `xtask docs`; a new command joins the shipped lists (`run.rs`,
+  `commands.rs`, `discover.rs`, both `user_commands.rs`,
+  `xtask/tests/docs.rs`). Explicit paths, never `git commit -a`; some
+  `proptest-regressions` folders are tracked.
 * An agent whose permission check refuses an edit stops and reports;
-  the orchestrator never makes that edit in its place, it asks
-  Andreas. Edits to existing tests beyond a brief also go to him.
-* Stop an agent before checking its worktree; kill by PID only.
+  the orchestrator asks Andreas, never edits in its place.
+* Stop an agent before checking its worktree (`TaskStop`) and check
+  with `ps` that nothing of its runs; kill by PID only, never `pkill -f`.
 * cargo-mutants: `-j 2`, `CARGO_PROFILE_DEV_DEBUG=0`, one crate a run,
-  `--test-package codeless` where the binary's tests cover a library.
+  `--test-package <crate> --test-package codeless` for a library crate.
   A milestone's code is the lines still at HEAD (`git blame`) that came
-  from its story branches' own commits, given as `--in-diff`.
-  codeless-core skips `fs_root.rs`'s working-directory test (the copy
-  has no `.git`). Each run takes `flock
+  from its story branches' own commits, given as `--in-diff` (the
+  scripts of 2026-12-08's code 3 run are kept beside the demo files).
+  codeless-core: `--features tree-sitter`, skip `fs_root.rs`'s
+  working-directory test. Each run takes `flock
   /tmp/claude-1000/codeless-mutants.lock` and waits while `pgrep -f
-  '[t]arget/debug/xtask stress'` finds one; agents keep scripts in
-  folders of their own. No stress, soak or mutants runs overnight.
+  '[t]arget/debug/xtask stress'` finds one. No stress, soak or mutants
+  runs overnight.
 
 ## Where to find more
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   each milestone's `notes.md`. Decisions: `docs/decisions.md` (next
-  P90). History: `plan/journal.md`. Method: `docs/execution-guide.md`.
+  P93). History: `plan/journal.md`. Method: `docs/execution-guide.md`.

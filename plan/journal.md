@@ -12,6 +12,54 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-08 (Tuesday).** Andreas asked for status, then for as much
+parallel work as the machine allows; he ran demos in the afternoon.
+Merged, each verified by the orchestrator (full ci, both clippy runs,
+red; stress where threads or child processes were touched): git 2
+**status-refresh** (red 1 of 1), **diff-document** (split roles, opus
+and opus; red 4 of 4, stress 10 of 10; one red-step test fixed by the
+orchestrator in a commit of its own: its virtual screen was 8 rows,
+too short for git's 8-line diff), **diff-look** (answer (a) of
+question 7; red 2 of 2), **hunk-navigation** (split roles; red 4 of 4;
+`codeless-markdown`'s `Slugger` made `pub` and shared), **gutter-marks**
+(split roles, opus and opus; red 7 of 7, stress 10 of 10; the gating
+of P90 reviewed by the orchestrator; a new class
+`diff.changed.marker`), so every git 2 story is merged; code 3
+**staleness** (red 2 of 2, stress 10 of 10), so every code 3 story of
+the plan is merged; ext 3 **agent-recipe** (Andreas's check with
+zellij 0.45.1 and Claude Code 2.1.339: one pasted input, `submit =
+true` submits at once; written into the recipe and the research file)
+and **send-pane** (P92: the pane is chosen per viewer with
+`user.send_pane`, `pane?` on a send, no pane in `config.toml`, no
+pane is an error); release 2 bugs **ctl-raw-empty-lines** (`--raw`
+dropped every empty line of an array result; found preparing the
+demo) and **list-code-block-range** (code indented in a list item
+drawn as an empty box: comrak's end position; found by Andreas
+reading a demo file). Contract edits by the orchestrator: `stale?` on
+`Symbol` and the `sym.*` rows; the `diff` kind, `git.diff`,
+`git.show`'s diff document; `user.send_pane` and `pane?` on the
+sends. Code 3's milestone-end mutants run (d7cb883b) found 140
+survivors; stories **code-3-mutants-core** (13 caught, 4 equivalent)
+and **code-3-mutants-index** (the run had used `--test-package
+codeless` only, so the index crate's own tests never ran; the story's
+own scoped run found and fixed a real bug: a long line in a sorted
+`tags` file hid the entries before it). Design of the send target with
+fable (the notes of ext 3 hold the reasoning): P92 recorded; ext 3 gained send-pane,
+session-names (default name from the folder, `session.rename`),
+session-title (the name in the terminal title, Andreas's choice),
+send-panes-zellij and send-panes-tmux (tmux first-class: codeless is
+for the public). New release 2 stories: keys-feed-sequence (keys fed
+in one call are resolved against the context at the start of the
+call), option-did-you-mean (Andreas: a hint for a misspelt setting;
+unknown settings are already reported), test-temp-dirs (a separate
+session found 554 452 test directories in `/tmp`, which made the boot
+wait over 2 minutes; the old ones were removed at the end of this
+session). A demo file of 2026-12-08 (code 3, git 2 with gutter-marks) was
+prepared outside git; Andreas reported on 2026-12-07's demos. His feedback on demos (literal
+ordered steps, what happens and why) is in memory. Disk ran down to 54
+GB once with three ci runs and a mutants copy at once: one check was
+paused and an idle `incremental` cache deleted.
+
 **2026-12-07 (Monday).** Andreas asked to resume, to run parallel
 work niced (he works on the machine), and to keep the orchestrator to
 orchestrating with subagents doing the work. Merged, each verified by

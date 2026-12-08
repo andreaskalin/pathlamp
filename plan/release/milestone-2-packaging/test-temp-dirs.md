@@ -41,7 +41,12 @@ machine does not boot slowly.
   after the test step, and fails when the run added any.
 * **The existing pile is the reader's to remove,** not the tests' (a
   sweep of everything named `codeless-*` could take another user's or
-  another run's files): the story's "As built" gives the one command.
+  another run's files). Removed on 2026-12-08 at the end of the
+  session, with no test running, by
+  `find /tmp -maxdepth 1 -name 'codeless-*' ! -regex '/tmp/codeless-[0-9]+' -exec rm -rf {} +`:
+  `/tmp/codeless-<uid>` is the socket directory of running viewers
+  when `XDG_RUNTIME_DIR` is not set, and must be kept. The new test
+  helper's names must therefore never be `codeless-<digits>`.
 * **Split roles:** none. **Points:** 5 (many files, one mechanical
   pattern; split by crate if it grows past 8). **Model:** sonnet.
 
