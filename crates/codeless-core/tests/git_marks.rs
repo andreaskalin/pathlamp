@@ -406,3 +406,63 @@ fn a_diff_or_blame_document_gets_no_job() {
     );
 }
 
+// Criterion 4: a renamed file with one line edited has one mark; an
+// untracked file, or any file of a repository with no commit, is all
+// added.
+
+/// Ten lines `r1` .. `r10`.
+const TEN: &str = "r1\nr2\nr3\nr4\nr5\nr6\nr7\nr8\nr9\nr10\n";
+
+#[test]
+fn a_renamed_file_with_one_line_edited_has_one_mark() {
+    let mut repo = Repo::new("marks-rename");
+    repo.write("old.txt", TEN.as_bytes());
+    repo.commit("Add old");
+    repo.git(&["mv", "old.txt", "new.txt"]);
+    repo.write("new.txt", TEN.replace("r4\n", "R4\n").as_bytes());
+    let file = repo.path("new.txt");
+    let mut session = Session::new();
+    open(&mut session, &file);
+    status(&mut session);
+    let result = result_for(&mut session, &file);
+    assert_eq!(
+        result["marks"],
+        json!([{"start": 4, "end": 4, "kind": "changed"}]),
+        "{result}"
+    );
+}
+
+#[test]
+fn an_untracked_file_is_all_added() {
+    let mut repo = Repo::new("marks-untracked");
+    repo.write("keep.txt", b"keep\n");
+    repo.commit("Add keep");
+    repo.write("u.txt", b"a\nb\nc\n");
+    let file = repo.path("u.txt");
+    let mut session = Session::new();
+    open(&mut session, &file);
+    status(&mut session);
+    let result = result_for(&mut session, &file);
+    assert_eq!(
+        result["marks"],
+        json!([{"start": 1, "end": 3, "kind": "added"}]),
+        "{result}"
+    );
+}
+
+#[test]
+fn a_file_of_a_repository_with_no_commit_is_all_added() {
+    let repo = Repo::new("marks-unborn");
+    repo.write("a.txt", b"a\nb\n");
+    let file = repo.path("a.txt");
+    let mut session = Session::new();
+    open(&mut session, &file);
+    status(&mut session);
+    let result = result_for(&mut session, &file);
+    assert_eq!(
+        result["marks"],
+        json!([{"start": 1, "end": 2, "kind": "added"}]),
+        "{result}"
+    );
+}
+
