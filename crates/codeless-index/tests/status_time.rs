@@ -87,10 +87,7 @@ fn only_a_year_divisible_by_four_and_not_by_a_hundred_or_by_four_hundred_has_a_l
     ] {
         let text = format!("{year}-02-29T00:00:00Z");
         assert_eq!(parsed(&text).is_ok(), leap, "{text}");
-        assert!(
-            parsed(&format!("{year}-02-28T00:00:00Z")).is_ok(),
-            "{year}"
-        );
+        assert!(parsed(&format!("{year}-02-28T00:00:00Z")).is_ok(), "{year}");
         assert!(
             parsed(&format!("{year}-02-30T00:00:00Z")).is_err(),
             "{year}"
