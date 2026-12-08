@@ -275,9 +275,9 @@ The namespaces `sym`, `lsp` and `git` arrive in phases 5 and 6.
 | `lsp.status` | — | servers running, and their indexing state | code 4, progress-and-upgrade |
 | `lsp.hover` | `path?`, `line`, `col` | a small markdown document | code 4, lsp-hover |
 | `git.blame` | `path?` | a job; its result the info of the `blame` document, as `doc.open` gives it | git 1, blame-view |
-| `git.show` | `id` | a job; its result the info of the `text` document (`git:show:<id>`) and `parents` | git 1, commit-show |
+| `git.show` | `id` | a job; its result the info of the `diff` document (`git:show:<id>`: the commit's header lines `diff.meta`, its message lines `diff.context`, then each file's diff), `parents` and `truncated` | git 1, commit-show; git 2, diff-document |
 | `git.status` | — | a job; its result the info of the `results` document `results:git.status` (one line per changed file, linking to it; a deleted file's line links nowhere) and `entries[]` (`path`, `status`: `added`, `modified`, `deleted`, `renamed`, `untracked` or `conflicted`, `old_path?` for a rename, `staged`, `unstaged`), and `truncated` when git's output was cut | git 2, changed-files |
-| `git.diff` | `path?` | a `diff` document | git 2, diff-document |
+| `git.diff` | `path?` (default the current document's file; on a `diff` document, that document's file again; 1003 `doc.not_a_file` for `-`, a directory or another generated document; a path that no longer exists is asked of git) | a job; its result the info of the `diff` document `git:diff:<absolute path>` (`HEAD` against the work tree, staged changes included), and `old_path` for a renamed file. A binary file is its one `Binary files ... differ` line, an unchanged one the notice line `no changes`, an untracked file or any file while `HEAD` is unborn one hunk of added lines; none of these is an error | git 2, diff-document |
 
 `doc.outline` on a document of kind `source` gives what `sym.outline`
 gives, in the shape of headings, so that the table of contents pane
