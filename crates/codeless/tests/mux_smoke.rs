@@ -545,10 +545,14 @@ impl Headless {
         headless
     }
 
-    /// Replaces the configuration and reloads it.
-    fn reconfigure(scratch: &Scratch, config: &str) {
-        fs::write(scratch.path("config.toml"), config).unwrap();
-        scratch.ctl(&["config.reload"]);
+    /// Sets the pane `tool` sends to in this viewer, replacing the one
+    /// before.
+    fn set_pane(scratch: &Scratch, tool: &str, pane: &str) {
+        scratch.ctl(&[
+            "user.send_pane",
+            &format!("tool={tool}"),
+            &format!("pane={pane}"),
+        ]);
     }
 }
 
@@ -677,7 +681,8 @@ fn user_send_tmux_pastes_the_body_bracketed_into_a_pane_that_asked_for_it() {
             scratch.path("tmux.conf").display()
         ),
     );
-    let _codeless = Headless::start(scratch, &format!("[send.tmux]\npane = \"{first}\"\n"));
+    let _codeless = Headless::start(scratch, "");
+    Headless::set_pane(scratch, "tmux", &first);
 
     let result = scratch.ctl(&["user.send_tmux", &format!("text={SENT}"), "--wait"]);
     assert_exit_0(&result);
@@ -689,7 +694,7 @@ fn user_send_tmux_pastes_the_body_bracketed_into_a_pane_that_asked_for_it() {
         "a buffer was left: {buffers}"
     );
 
-    Headless::reconfigure(scratch, &format!("[send.tmux]\npane = \"{second}\"\n"));
+    Headless::set_pane(scratch, "tmux", &second);
     scratch.ctl(&["user.send_tmux", &format!("text={SENT}"), "--wait"]);
     let out = scratch.received("plain", has_body);
     eprintln!("tmux, a pane without bracketed paste read: {out:?}");
@@ -728,20 +733,15 @@ fn user_send_zellij_pastes_the_body_bracketed_into_a_pane_that_asked_for_it() {
             zellij.name
         ),
     );
-    let _codeless = Headless::start(
-        scratch,
-        &format!("[send.zellij]\npane_id = \"terminal_{first}\"\n"),
-    );
+    let _codeless = Headless::start(scratch, "");
+    Headless::set_pane(scratch, "zellij", &format!("terminal_{first}"));
 
     let result = scratch.ctl(&["user.send_zellij", &format!("text={SENT}"), "--wait"]);
     assert_exit_0(&result);
     let out = scratch.received("paste", |out| out.contains("[201~"));
     assert_bracketed("zellij", &out);
 
-    Headless::reconfigure(
-        scratch,
-        &format!("[send.zellij]\npane_id = \"terminal_{second}\"\n"),
-    );
+    Headless::set_pane(scratch, "zellij", &format!("terminal_{second}"));
     scratch.ctl(&["user.send_zellij", &format!("text={SENT}"), "--wait"]);
     let out = scratch.received("plain", has_body);
     eprintln!("zellij, a pane without bracketed paste read: {out:?}");

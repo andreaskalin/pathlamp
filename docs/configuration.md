@@ -1803,42 +1803,70 @@ read back: the job's result is the program's `exit`, `stdout` and
 `stderr`, and a nonzero exit shows in the status line as
 `user.send_zellij: exit <n>: <what it said>`. No key is bound to them.
 
-Where it goes is named in your own configuration, in a table for each
-tool; there is no default, and a tool with no table, or a table without
-its pane, is 1004 (`send.no_target`) and starts nothing:
+Where it goes is chosen for the viewer that is running, never in a
+file. A pane is a fact about one viewer and one agent pane while both
+live: zellij numbers panes per session, so `terminal_3` is another
+program in another session, and a stale number does not fail, the text
+arrives in whatever has it (and with `submit = true` it runs there). So
+there is no default, and **no pane is an error**: a send to a tool with
+no pane set and no `pane` given is 1004 (`send.no_target`), whose
+message names `user.send_pane`, and starts nothing.
+
+`user.send_pane` sets the pane of one tool for this running viewer:
+
+```
+codeless ctl user.send_pane tool=zellij pane=terminal_3
+```
+
+or `:user.send_pane tool=zellij pane=terminal_3` at the command prompt
+of the viewer. It is kept in memory beside the target and template of
+the last send, never on disk, and is gone when the viewer quits; setting
+it again replaces it, and `config.reload` leaves it as it is. With
+`tool` alone it returns that tool's pane (or null), with no parameter
+`panes`, every tool that has one. Two viewers started from the same
+configuration each have their own. For one send, or for a script, every
+send command takes `pane` instead, which changes nothing that
+`user.send_pane` set:
+
+```
+codeless ctl user.send_zellij text="Explain this function" pane=terminal_5
+```
+
+The value may come from a command: a key, the prompt, `codeless ctl`
+or a hook of your own configuration; nothing a file being read holds
+reaches it. How a pane is named differs by tool. In zellij it is
+`terminal_N`, `plugin_N` or `N`, where N is the number that
+`$ZELLIJ_PANE_ID` holds in that pane (`zellij action list-panes` in any
+shell of the session lists them). In tmux it is what `-t` takes, most
+often the pane id `$TMUX_PANE` holds in that pane (`%3`). In kitty it
+is a `--match` expression, most often `id:N` with the number
+`$KITTY_WINDOW_ID` holds in that window (or `kitten @ ls` shows); in
+wezterm it is a number. A value that starts with `-` (a tool would read
+it as an option), an empty one, one with a control character, a zellij
+id of another shape and a wezterm pane that is no number are 1001
+(`send.invalid_pane`) and nothing is set or sent. The pane goes to the
+tool as one argument after its flag.
+
+What stays in the configuration is what is about you and not about a
+pane, in a table for each tool (a tool needs none; without one,
+`submit` is false):
 
 ```toml
 [send.zellij]
-pane_id = "terminal_3"   # terminal_N, plugin_N or N
-submit  = false          # true: press Enter after the text
-
-[send.tmux]
-pane = "%3"              # a pane id, or any target tmux takes for -t
-submit = false
+submit = false           # true: press Enter after the text
 
 [send.kitty]
-match = "id:7"           # the windows to send to, as kitty's --match
 to = "unix:/tmp/kitty"   # the socket; not needed when KITTY_LISTEN_ON is set
-submit = false
-
-[send.wezterm]
-pane_id = 7              # a number, $WEZTERM_PANE in that pane
 submit = false
 ```
 
-How a pane is named differs by tool. In zellij it is `terminal_N`,
-`plugin_N` or `N`, where N is the number that `$ZELLIJ_PANE_ID` holds
-in that pane. In tmux it is what `-t` takes, most often the pane id
-`$TMUX_PANE` holds in that pane (`%3`). In kitty it is `match`, most
-often `id:N` with the number `$KITTY_WINDOW_ID` holds in that window (or
-`kitten @ ls` shows); in wezterm it is `pane_id`, a number. The target is read from the
-base, profile and user files only, never from a file being read, and a
-later layer's table replaces an earlier one's for the same tool;
-`config.reload` reads them again. A value that starts with `-` (a tool
-would read it as an option), a zellij `pane_id` of another shape, a
-`submit` that is not `true` or `false` and a key a table does not have
-are reported with their file and line (`config.sources` shows them), and
-a pane that is not valid leaves the tool with no target. The tables
+The tables are read from the base, profile and user files only, never
+from a file being read, and a later layer's table replaces an earlier
+one's for the same tool; `config.reload` reads them again. A `submit`
+that is not `true` or `false`, a `to` that starts with `-` and a key a
+table does not have (`pane_id`, `pane` and `match` are not keys any
+more) are reported with their file and line (`config.sources` shows
+them); a kitty table with a bad `to` is not sent through. The tables
 `[send.templates.*]` are the templates ([below](#instruction-templates)).
 
 What is sent is the text made safe, whoever gave it: no escape
@@ -1873,7 +1901,7 @@ exits nonzero ends the send, and the job's result is that call's. The
 whole send has ten seconds; then the tool is ended with everything it
 started (1005, `user.timeout`), and `job.cancel` ends it too.
 
-With `submit = true`, a last call follows the text, once the paste has
+With `submit = true` in the tool's table, a last call follows the text, once the paste has
 gone in: `zellij action write --pane-id ID 13` (a carriage return) or
 `tmux send-keys -t PANE Enter`. It is off by default, so that you read
 what is in the pane before it is run.
@@ -1903,12 +1931,13 @@ the mode on; coding agents' prompts do.
 * With neither `to` nor `KITTY_LISTEN_ON`, the command is 1004
   (`send.kitty_no_socket`) and starts nothing: `kitten` would otherwise
   talk to the terminal codeless draws on. A `to` that starts with `-` is
-  reported, and leaves kitty with no target.
+  reported, and kitty is not sent through.
 * The text is marked as a paste whatever the window's program has asked
   for (`--bracketed-paste enable`), and is sent as is: not read for
   escapes. `--match` sends to every window it matches. `id:N` is one
-  window; a title pattern may match more than one, and then each of them
-  gets the text.
+  window; a title pattern given as the pane may match more than one, and
+  then each of them gets the text. The pane is never a pattern in a
+  file: a pattern there would give every viewer the same windows.
 * With `submit = true` the carriage return is `kitten @ ... send-text
   --match MATCH --stdin`.
 
@@ -1982,21 +2011,26 @@ sends the result through `user.send_<target>`:
 codeless ctl user.send target=tmux template=review
 ```
 
-Both parameters are optional. `target` is a tool with a `[send.<tool>]`
-table; left out, it is the one the last send of this session used, else
-the only one configured, and with several configured and none used yet
-the command is 1004 (`send.no_target`) and `data.targets` names them.
+All its parameters are optional. `target` is one of `zellij`, `tmux`,
+`kitty` and `wezterm`; left out, it is the one the last send of this
+session used, else the only tool with a pane set (`user.send_pane`), and
+with the panes of several set and none used yet the command is 1004
+(`send.no_target`) and `data.targets` names them. `pane` is where this
+one send goes, as for the send commands. With no pane set for the tool
+and none given, the send is 1004 (`send.no_target`) and starts nothing.
 `template` is a shipped or declared template; left out, it is the last
 used in this session, else `refactor`. What was last used is kept for
-the session only and is never written to disk. A `target` or a
-`template` that is not configured is 1001 (`send.unknown_target`,
+the session only and is never written to disk. A `target` that is no
+tool or a `template` that is not one is 1001 (`send.unknown_target`,
 `send.unknown_template`), `data` lists the names there are, and nothing
-is sent. Without a selection the command is 1002 (`sel.none`), and
+is sent; a `pane` that is none for the tool is 1001
+(`send.invalid_pane`). Without a selection the command is 1002 (`sel.none`), and
 without a client 1006.
 
-The command's schema lists the configured targets and the template
-names, so the command prompt completes them (`user.send template=` and
-Tab), and `config.reload` refreshes the lists. The result has the job
+The command's schema lists the four tools, with no configuration at
+all, and the template names, so the command prompt completes them
+(`user.send template=` and Tab), and `config.reload` refreshes the
+template names. The result has the job
 handle of the send, `target`, `template`, `lines` and `bytes` of what is
 sent, and `warnings`, the placeholders that are not known.
 
@@ -2012,8 +2046,8 @@ codeless ctl user.send dry=true target=tmux template=review
 ```
 
 It returns the same fields and the `text`, the body as it would arrive,
-starts no job and remembers nothing; it needs a target as a real send
-does. An escape in a template's text, or in the selection, is made safe
+starts no job and remembers nothing; it needs a target and a pane as a
+real send does. An escape in a template's text, or in the selection, is made safe
 by `user.send_<target>` as for any text, and `dry=true` shows it made
 safe.
 
@@ -2048,18 +2082,30 @@ that acts on text:
 * `submit = true` sends without a look: the text is entered as soon as
   it has arrived. The recipe has it off, so that you read the prompt and
   press Enter yourself.
+* The pane is the one you set. A wrong pane does not fail: the text goes
+  where the number points, and that is why no file holds it and why no
+  pane is an error.
 * The target must be a program that takes a bracketed paste: the agent's
   prompt, or a current bash, zsh or fish. In a program that does not,
   each line of the selection is run as it arrives.
 
 The recipe, for a Claude Code that runs in a zellij pane. It sends the
 `refactor` template (shipped; see [Instruction
-templates](#instruction-templates)) to that pane:
+templates](#instruction-templates)) to that pane. First find the pane,
+by `zellij action list-panes` in any shell of the session, or `echo
+$ZELLIJ_PANE_ID` in the agent's pane, and tell the viewer, in the
+viewer, before you use the key:
+
+```
+:user.send_pane tool=zellij pane=terminal_3
+```
+
+That is once for each viewer; the pane is gone when the viewer quits.
+The configuration holds what does not change between viewers:
 
 <!-- recipe:claude-code-config -->
 ```toml
 [send.zellij]
-pane_id = "terminal_3" # the number in $ZELLIJ_PANE_ID, in the agent's pane
 submit = false # the text arrives in the prompt; you press Enter
 ```
 <!-- /recipe:claude-code-config -->
@@ -2077,24 +2123,26 @@ reachable with unmodified keys, so the same is a good rule for yours:
 
 Select some lines, press `g c`, and the instruction, the lines and their
 `path:line` arrive in Claude Code's prompt as one pasted input with its
-line breaks. Press Enter there to submit it. To submit from codeless,
-set `submit = true`; then a carriage return follows the paste within
-milliseconds, and Claude Code submits the prompt at once (checked with
-zellij 0.45.1 and Claude Code 2.1.339). Claude Code shows a pasted text
-either in full or as a placeholder such as `[Pasted text #1 +6 lines]`;
-both are the whole text, and pressing Enter sends it all.
+line breaks. Press Enter there to submit it. With no pane set the key
+does nothing but report 1004, `send.no_target`: no pane is an error,
+never a guess. To submit from codeless, set `submit = true`; then a
+carriage return follows the paste within milliseconds, and Claude Code
+submits the prompt at once (checked with zellij 0.45.1 and Claude Code
+2.1.339). Claude Code shows a pasted text either in full or as a
+placeholder such as `[Pasted text #1 +6 lines]`; both are the whole
+text, and pressing Enter sends it all.
 
 Finding the pane of the agent, in the pane where it runs:
 
-| Tool | Ask the pane | Goes in |
+| Tool | Ask the pane | Goes in `user.send_pane pane=` |
 |---|---|---|
-| zellij | `echo $ZELLIJ_PANE_ID` | `[send.zellij] pane_id` as `terminal_N`, or N |
-| tmux | `tmux display -p '#{pane_id}'` (or `echo $TMUX_PANE`) | `[send.tmux] pane`, as `%3` |
-| kitty | `echo $KITTY_WINDOW_ID`; `kitten @ ls` lists every window with its id and title | `[send.kitty] match`, as `id:7` |
-| wezterm | `echo $WEZTERM_PANE` | `[send.wezterm] pane_id`, a number |
+| zellij | `echo $ZELLIJ_PANE_ID` (or `zellij action list-panes` anywhere in the session) | `terminal_N`, or N |
+| tmux | `tmux display -p '#{pane_id}'` (or `echo $TMUX_PANE`) | `%3` |
+| kitty | `echo $KITTY_WINDOW_ID`; `kitten @ ls` lists every window with its id and title | `id:7` |
+| wezterm | `echo $WEZTERM_PANE` | a number |
 
-For tmux, replace `zellij` with `tmux` in the recipe and give `pane`.
-kitty needs more before it works: `allow_remote_control yes` (or
+For tmux, replace `zellij` with `tmux` in the recipe and in
+`user.send_pane tool=tmux`. kitty needs more before it works: `allow_remote_control yes` (or
 `remote_control_password`) in `kitty.conf`, and a socket, as `listen_on
 unix:/tmp/kitty` in `kitty.conf` or `--listen-on` when kitty starts,
 named as `to` in `[send.kitty]` when codeless does not run in the kitty

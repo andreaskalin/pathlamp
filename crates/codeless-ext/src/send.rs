@@ -1,14 +1,16 @@
 //! Sending text to another terminal: the `[send.<tool>]` tables, the
-//! body as it may leave codeless ([`Body`]), and the calls of each
-//! tool's own remote-control program ([`calls`]).
+//! body as it may leave codeless ([`Body`]), the check of a pane given
+//! as a string ([`check_pane`]) and the calls of each tool's own
+//! remote-control program ([`calls`]).
 //!
 //! Pure: configuration text comes in, argument vectors and inputs come
 //! out. Starting the programs belongs to `codeless-core`.
 //!
 //! A body is a paste into another program's input, so it is made safe
 //! whoever gave it: it is never split, it is one argument after `--` or
-//! one call's input, and the target comes from the reader's own
-//! configuration only (the project being read has no layer).
+//! one call's input, and the pane is one argument after its flag, chosen
+//! by the reader for the running viewer: no file names a pane, and the
+//! tables hold `submit` (and kitty's `to`) only.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -70,19 +72,33 @@ pub enum Tool {
     Wezterm,
 }
 
-/// A tool's configured target.
+/// Where one send goes: the pane and whether an Enter follows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Target {
-    /// zellij's and wezterm's `pane_id`, tmux's `pane`, kitty's `match`.
+    /// The pane, as [`check_pane`] accepts it for the tool.
     pub target: String,
     /// Whether an Enter follows the body.
     pub submit: bool,
 }
 
-/// The targets of the tools, from every layer's `[send.<tool>]`.
+/// What a `[send.<tool>]` table holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Table {
+    tool: Tool,
+    submit: bool,
+    /// kitty's `to`.
+    socket: Option<String>,
+    /// False when `to` is written and not usable: a send without it
+    /// would go to the socket the environment names, not the one
+    /// written.
+    usable: bool,
+}
+
+/// The `[send.<tool>]` tables of every layer: `submit`, and kitty's
+/// `to`. They name no pane.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Targets {
-    by_tool: Vec<(Tool, Target, Option<String>)>,
+    by_tool: Vec<Table>,
 }
 
 impl Targets {
@@ -137,32 +153,56 @@ impl Targets {
                 );
                 continue;
             };
-            found.push((tool, table(tool, fields, &mut problem)));
+            found.push(table(tool, fields, &mut problem));
         }
-        for (tool, target) in found {
-            self.by_tool.retain(|(t, _, _)| *t != tool);
-            if let Some((target, socket)) = target {
-                self.by_tool.push((tool, target, socket));
-            }
+        for table in found {
+            self.by_tool.retain(|t| t.tool != table.tool);
+            self.by_tool.push(table);
         }
         issues
     }
 
-    /// The socket of `tool`'s table (kitty's `to`).
-    pub fn socket(&self, tool: Tool) -> Option<&str> {
-        self.by_tool
-            .iter()
-            .find(|(t, _, _)| *t == tool)
-            .and_then(|(_, _, socket)| socket.as_deref())
+    fn table(&self, tool: Tool) -> Option<&Table> {
+        self.by_tool.iter().find(|t| t.tool == tool)
     }
 
-    /// The target of `tool`; none when its table is missing or has no
-    /// usable target.
-    pub fn get(&self, tool: Tool) -> Option<&Target> {
-        self.by_tool
-            .iter()
-            .find(|(t, _, _)| *t == tool)
-            .map(|(_, target, _)| target)
+    /// The socket of `tool`'s table (kitty's `to`).
+    pub fn socket(&self, tool: Tool) -> Option<&str> {
+        self.table(tool).and_then(|t| t.socket.as_deref())
+    }
+
+    /// Whether an Enter follows the body of a send through `tool`;
+    /// false when the tool has no table.
+    pub fn submit(&self, tool: Tool) -> bool {
+        self.table(tool).is_some_and(|t| t.submit)
+    }
+
+    /// Whether `tool`'s table can be sent through: true when there is
+    /// none, false when it holds a `to` that is no address.
+    pub fn is_usable(&self, tool: Tool) -> bool {
+        self.table(tool).is_none_or(|t| t.usable)
+    }
+}
+
+/// Why `pane` is no pane of `tool`: it starts with `-` (the tool would
+/// read it as an option), is empty or holds a control character, or, for
+/// zellij, is not `terminal_N`, `plugin_N` or `N`, or, for wezterm, is
+/// not a number.
+pub fn check_pane(tool: Tool, pane: &str) -> Result<(), &'static str> {
+    if pane.starts_with('-') {
+        return Err("must not start with `-`: the tool would read it as an option");
+    }
+    if pane.is_empty() || pane.chars().any(char::is_control) {
+        return Err("must be a pane, not empty and with no control character");
+    }
+    match tool {
+        Tool::Zellij if !is_zellij_pane(pane) => {
+            Err("must be `terminal_N`, `plugin_N` or `N`, with N a number")
+        }
+        Tool::Wezterm if !pane.bytes().all(|b| b.is_ascii_digit()) => {
+            Err("must be a number, 0 or more")
+        }
+        _ => Ok(()),
     }
 }
 
@@ -322,64 +362,26 @@ impl Tool {
             Tool::Wezterm => "wezterm",
         }
     }
-
-    /// The key that names the pane in the tool's table.
-    pub fn pane_key(self) -> &'static str {
-        match self {
-            Tool::Zellij => "pane_id",
-            Tool::Tmux => "pane",
-            Tool::Kitty => "match",
-            Tool::Wezterm => "pane_id",
-        }
-    }
 }
 
-/// The target of `tool` in its `fields`, and kitty's socket; none, with
-/// an issue, when the pane is not one the tool takes.
-fn table(
-    tool: Tool,
-    fields: &DeTable<'_>,
-    problem: &mut impl FnMut(usize, String),
-) -> Option<(Target, Option<String>)> {
-    let pane_key = tool.pane_key();
-    let mut pane = None;
+/// The table of `tool` in its `fields`.
+fn table(tool: Tool, fields: &DeTable<'_>, problem: &mut impl FnMut(usize, String)) -> Table {
     let mut socket = None;
-    let mut bad_socket = false;
+    let mut usable = true;
     let mut submit = false;
     for (key, value) in in_file_order(fields) {
         let at = key.span().start;
         match key.get_ref().as_ref() {
-            name if name == pane_key => match (tool, value.get_ref()) {
-                (Tool::Wezterm, DeValue::Integer(number)) => match number.as_str().parse::<u64>() {
-                    Ok(number) => pane = Some(number.to_string()),
-                    Err(_) => problem(at, format!("`{pane_key}` must be a number, 0 or more")),
-                },
-                (_, DeValue::String(text)) => match pane_error(tool, text) {
-                    Some(why) => problem(at, format!("`{pane_key}` {why}")),
-                    None => pane = Some(text.to_string()),
-                },
-                _ => problem(
-                    at,
-                    format!(
-                        "`{pane_key}` must be {}",
-                        if tool == Tool::Wezterm {
-                            "a number"
-                        } else {
-                            "a string"
-                        }
-                    ),
-                ),
-            },
             "to" if tool == Tool::Kitty => match value.get_ref() {
                 DeValue::String(text) => match address_error(text) {
                     Some(why) => {
-                        bad_socket = true;
+                        usable = false;
                         problem(at, format!("`to` {why}"));
                     }
                     None => socket = Some(text.to_string()),
                 },
                 _ => {
-                    bad_socket = true;
+                    usable = false;
                     problem(at, "`to` must be a string".to_owned());
                 }
             },
@@ -390,16 +392,19 @@ fn table(
             other => problem(
                 at,
                 format!(
-                    "`{other}` is not a key of a send table: write `{pane_key}`{} or `submit`",
-                    if tool == Tool::Kitty { ", `to`" } else { "" }
+                    "`{other}` is not a key of a send table: write `submit`{}; the pane is \
+                     chosen with `user.send_pane`, not in a file",
+                    if tool == Tool::Kitty { " or `to`" } else { "" }
                 ),
             ),
         }
     }
-    // A `to` that is not usable leaves no target: a send without it would
-    // go to the socket the environment names, not the one written.
-    pane.filter(|_| !bad_socket)
-        .map(|target| (Target { target, submit }, socket))
+    Table {
+        tool,
+        submit,
+        socket,
+        usable,
+    }
 }
 
 /// Why `address` is no address kitty is reached at, or none.
@@ -411,25 +416,6 @@ fn address_error(address: &str) -> Option<&'static str> {
         return Some("must be an address, not empty and with no control character");
     }
     None
-}
-
-/// Why `pane` is no pane of `tool`, or none.
-fn pane_error(tool: Tool, pane: &str) -> Option<&'static str> {
-    if pane.starts_with('-') {
-        return Some("must not start with `-`: the tool would read it as an option");
-    }
-    if pane.is_empty() || pane.chars().any(char::is_control) {
-        return Some("must be a pane, not empty and with no control character");
-    }
-    match tool {
-        Tool::Zellij if !is_zellij_pane(pane) => {
-            Some("must be `terminal_N`, `plugin_N` or `N`, with N a number")
-        }
-        Tool::Wezterm if !pane.bytes().all(|b| b.is_ascii_digit()) => {
-            Some("must be a number, 0 or more")
-        }
-        _ => None,
-    }
 }
 
 /// Whether `pane` is `terminal_N`, `plugin_N` or `N`.

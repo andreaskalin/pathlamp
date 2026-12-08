@@ -1,9 +1,12 @@
 //! Sending to a terminal, the pure part: the body as it may leave
 //! codeless (`Body`), the calls of zellij, tmux, kitty and wezterm,
-//! and the `[send.<tool>]` tables (ext 3, send-adapters and
-//! send-adapters-kitty-wezterm).
+//! the `[send.<tool>]` tables, which hold `submit` and kitty's `to` and
+//! no pane, and the check of a pane given as a string (ext 3,
+//! send-adapters, send-adapters-kitty-wezterm and send-pane).
 
-use codeless_ext::send::{Body, Call, Input, MAX_BYTES, Target, Targets, Tool, calls, calls_to};
+use codeless_ext::send::{
+    Body, Call, Input, MAX_BYTES, Target, Targets, Tool, calls, calls_to, check_pane,
+};
 use proptest::prelude::*;
 
 /// The nine bidi embedding, override and isolate characters.
@@ -86,14 +89,13 @@ fn the_limit_is_65536_bytes() {
 
 const BUFFER: &str = "codeless-test-1";
 
-fn target_of(tool: Tool, file: &str) -> Target {
-    let mut targets = Targets::default();
-    let issues = targets.apply(file);
-    assert!(issues.is_empty(), "{file}: {issues:?}");
-    targets
-        .get(tool)
-        .cloned()
-        .unwrap_or_else(|| panic!("{file}: no target for {tool:?}"))
+/// The target of one send: `pane`, which the tool accepts.
+fn target_of(tool: Tool, pane: &str, submit: bool) -> Target {
+    assert_eq!(check_pane(tool, pane), Ok(()), "{pane:?}");
+    Target {
+        target: pane.to_owned(),
+        submit,
+    }
 }
 
 fn zellij_pane() -> impl Strategy<Value = String> {
@@ -185,10 +187,7 @@ proptest! {
         pane in zellij_pane(),
         submit in any::<bool>(),
     ) {
-        let target = target_of(
-            Tool::Zellij,
-            &format!("[send.zellij]\npane_id = \"{pane}\"\nsubmit = {submit}\n"),
-        );
+        let target = target_of(Tool::Zellij, &pane, submit);
         let body = Body::new(&text);
         let calls = calls(Tool::Zellij, &target, &body, BUFFER);
         check_calls(
@@ -206,10 +205,7 @@ proptest! {
         pane in tmux_pane(),
         submit in any::<bool>(),
     ) {
-        let target = target_of(
-            Tool::Tmux,
-            &format!("[send.tmux]\npane = \"{pane}\"\nsubmit = {submit}\n"),
-        );
+        let target = target_of(Tool::Tmux, &pane, submit);
         let body = Body::new(&text);
         let calls = calls(Tool::Tmux, &target, &body, BUFFER);
         check_calls(
@@ -233,11 +229,7 @@ proptest! {
         socket in kitty_socket(),
         submit in any::<bool>(),
     ) {
-        let to = socket.as_ref().map(|to| format!("to = \"{to}\"\n")).unwrap_or_default();
-        let target = target_of(
-            Tool::Kitty,
-            &format!("[send.kitty]\nmatch = \"{pattern}\"\n{to}submit = {submit}\n"),
-        );
+        let target = target_of(Tool::Kitty, &pattern, submit);
         let body = Body::new(&text);
         let calls = calls_to(Tool::Kitty, &target, &body, BUFFER, socket.as_deref());
         let mut flags = vec![("--match", pattern.as_str())];
@@ -259,10 +251,7 @@ proptest! {
         pane in "(0|[1-9][0-9]{0,5})",
         submit in any::<bool>(),
     ) {
-        let target = target_of(
-            Tool::Wezterm,
-            &format!("[send.wezterm]\npane_id = {pane}\nsubmit = {submit}\n"),
-        );
+        let target = target_of(Tool::Wezterm, &pane, submit);
         let body = Body::new(&text);
         let calls = calls(Tool::Wezterm, &target, &body, BUFFER);
         check_calls(
@@ -272,6 +261,46 @@ proptest! {
             &[("--pane-id", &pane)],
             &["cli", "send-text", "--no-paste"],
         )?;
+    }
+}
+
+proptest! {
+    #[test]
+    fn any_pane_the_check_accepts_is_one_argument_directly_after_its_flag(
+        text in any_text().prop_filter("not empty", |t| !t.is_empty()),
+        pane in any_text().prop_filter("not empty", |t| !t.is_empty()),
+        submit in any::<bool>(),
+    ) {
+        for (tool, flag, program_words) in [
+            (Tool::Zellij, "--pane-id", &["action", "paste", "write", "13"][..]),
+            (Tool::Tmux, "-t", &[
+                "load-buffer", "paste-buffer", "delete-buffer", "send-keys", "-b", BUFFER, "-",
+                "-p", "-d", "Enter",
+            ][..]),
+            (Tool::Kitty, "--match", &["@", "send-text", "--bracketed-paste", "enable", "--stdin"][..]),
+            (Tool::Wezterm, "--pane-id", &["cli", "send-text", "--no-paste"][..]),
+        ] {
+            if check_pane(tool, &pane).is_err() {
+                continue;
+            }
+            let target = Target { target: pane.clone(), submit };
+            let body = Body::new(&text);
+            let made = calls(tool, &target, &body, BUFFER);
+            check_calls(tool, &made, &body, &[(flag, &pane)], program_words)?;
+        }
+    }
+
+    #[test]
+    fn a_string_that_starts_with_a_dash_is_empty_or_holds_a_control_character_is_no_pane(
+        rest in any_text(),
+    ) {
+        for tool in Tool::ALL {
+            let dashed = format!("-{rest}");
+            let controlled = format!("1{rest}\u{7}");
+            prop_assert!(check_pane(tool, &dashed).is_err());
+            prop_assert!(check_pane(tool, &controlled).is_err());
+            prop_assert!(check_pane(tool, "").is_err());
+        }
     }
 }
 
@@ -371,7 +400,7 @@ fn tmux_with_submit_sends_enter_to_the_pane_after_the_paste() {
     );
 }
 
-// The tables (criterion 9 at this level).
+// The tables hold `submit` and kitty's `to`, never a pane (send-pane).
 
 fn applied(files: &[&str]) -> (Targets, Vec<Vec<codeless_ext::Issue>>) {
     let mut targets = Targets::default();
@@ -380,46 +409,31 @@ fn applied(files: &[&str]) -> (Targets, Vec<Vec<codeless_ext::Issue>>) {
 }
 
 #[test]
-fn a_table_gives_its_target_and_submit_is_off_by_default() {
-    let (targets, issues) = applied(&[
-        "[send.zellij]\npane_id = \"terminal_3\"\n\n[send.tmux]\npane = \"%3\"\nsubmit = true\n",
-    ]);
+fn a_table_gives_submit_and_it_is_off_by_default_and_with_no_table() {
+    let (targets, issues) =
+        applied(&["[send.zellij]\n\n[send.tmux]\nsubmit = true\n[send.kitty]\nsubmit = false\n"]);
     assert_eq!(issues, [vec![]]);
-    assert_eq!(
-        targets.get(Tool::Zellij),
-        Some(&target("terminal_3", false))
-    );
-    assert_eq!(targets.get(Tool::Tmux), Some(&target("%3", true)));
+    assert!(!targets.submit(Tool::Zellij));
+    assert!(targets.submit(Tool::Tmux));
+    assert!(!targets.submit(Tool::Kitty));
+    assert!(!targets.submit(Tool::Wezterm), "no table, no submit");
 }
 
 #[test]
 fn zellij_accepts_terminal_n_plugin_n_and_n() {
     for pane in ["terminal_3", "plugin_12", "0", "42"] {
-        let (targets, issues) = applied(&[&format!("[send.zellij]\npane_id = \"{pane}\"\n")]);
-        assert_eq!(issues, [vec![]], "{pane}");
-        assert_eq!(
-            targets.get(Tool::Zellij),
-            Some(&target(pane, false)),
-            "{pane}"
-        );
+        assert_eq!(check_pane(Tool::Zellij, pane), Ok(()), "{pane}");
     }
-}
-
-#[test]
-fn no_table_or_no_target_is_no_target() {
-    let (targets, _) = applied(&["[send.tmux]\nsubmit = true\n"]);
-    assert_eq!(targets.get(Tool::Tmux), None);
-    assert_eq!(targets.get(Tool::Zellij), None);
 }
 
 #[test]
 fn a_later_file_replaces_an_earlier_one_per_tool() {
     let (targets, _) = applied(&[
-        "[send.zellij]\npane_id = \"terminal_1\"\n[send.tmux]\npane = \"%1\"\n",
-        "[send.zellij]\npane_id = \"terminal_2\"\nsubmit = true\n",
+        "[send.zellij]\nsubmit = true\n[send.tmux]\nsubmit = true\n",
+        "[send.zellij]\nsubmit = false\n",
     ]);
-    assert_eq!(targets.get(Tool::Zellij), Some(&target("terminal_2", true)));
-    assert_eq!(targets.get(Tool::Tmux), Some(&target("%1", false)));
+    assert!(!targets.submit(Tool::Zellij));
+    assert!(targets.submit(Tool::Tmux));
 }
 
 /// The one issue of `file`, which must be on `line`.
@@ -432,31 +446,51 @@ fn one_issue_on(file: &str, line: usize) -> Targets {
 
 #[test]
 fn a_submit_that_is_not_true_or_false_is_an_issue_on_its_line() {
-    one_issue_on(
-        "[send.zellij]\npane_id = \"terminal_3\"\nsubmit = \"later\"\n",
-        3,
-    );
+    one_issue_on("[send.zellij]\n\nsubmit = \"later\"\n", 3);
 }
 
 #[test]
-fn a_key_the_table_does_not_have_is_an_issue_on_its_line() {
-    one_issue_on("[send.tmux]\npane = \"%3\"\n\ncolour = \"red\"\n", 4);
-    one_issue_on("[send.zellij]\npane = \"terminal_3\"\n", 2);
+fn a_key_the_table_does_not_have_is_an_issue_on_its_line_and_no_key_names_a_pane() {
+    one_issue_on("[send.tmux]\nsubmit = true\n\ncolour = \"red\"\n", 4);
+    for (table, key) in [
+        ("zellij", "pane_id = \"terminal_3\""),
+        ("zellij", "pane = \"terminal_3\""),
+        ("tmux", "pane = \"%3\""),
+        ("kitty", "match = \"id:7\""),
+        ("wezterm", "pane_id = 7"),
+    ] {
+        let targets = one_issue_on(&format!("[send.{table}]\n{key}\n"), 2);
+        assert!(!targets.submit(Tool::named(table).unwrap()), "{table}");
+    }
 }
 
 #[test]
-fn a_target_that_starts_with_a_dash_is_an_issue_and_leaves_no_target() {
-    let targets = one_issue_on("[send.tmux]\npane = \"-t%3\"\n", 2);
-    assert_eq!(targets.get(Tool::Tmux), None);
-    let targets = one_issue_on("[send.zellij]\n\npane_id = \"-3\"\n", 3);
-    assert_eq!(targets.get(Tool::Zellij), None);
+fn a_pane_the_check_refuses_says_why() {
+    for (tool, pane) in [
+        (Tool::Tmux, "-t%3"),
+        (Tool::Zellij, "-3"),
+        (Tool::Tmux, ""),
+        (Tool::Kitty, "id:\u{7}7"),
+        (Tool::Tmux, "%3\n"),
+    ] {
+        let why = check_pane(tool, pane).expect_err(pane);
+        assert!(!why.is_empty(), "{pane:?}");
+    }
+    assert!(check_pane(Tool::Tmux, "-t%3").unwrap_err().contains('-'));
 }
 
 #[test]
-fn a_zellij_pane_id_of_another_shape_is_an_issue_and_leaves_no_target() {
-    for pane in ["pane_3", "terminal_", "terminal_x", "3a", "", "terminal 3"] {
-        let targets = one_issue_on(&format!("[send.zellij]\npane_id = \"{pane}\"\n"), 2);
-        assert_eq!(targets.get(Tool::Zellij), None, "{pane}");
+fn a_zellij_pane_of_another_shape_is_refused() {
+    for pane in [
+        "pane_3",
+        "terminal_",
+        "terminal_x",
+        "3a",
+        "",
+        "terminal 3",
+        "window",
+    ] {
+        assert!(check_pane(Tool::Zellij, pane).is_err(), "{pane}");
     }
 }
 
@@ -466,7 +500,7 @@ fn the_templates_table_is_skipped_without_an_issue() {
         "[send.templates.mine]\ntext = \"do {selection}\"\n[send.templates.other]\nwhatever = 1\n",
     ]);
     assert_eq!(issues, [vec![]]);
-    assert_eq!(targets.get(Tool::Zellij), None);
+    assert!(!targets.submit(Tool::Zellij));
 }
 
 // kitty and wezterm (ext 3, send-adapters-kitty-wezterm).
@@ -576,15 +610,15 @@ fn wezterm_with_submit_sends_a_carriage_return_without_paste_as_a_call_of_its_ow
 }
 
 #[test]
-fn the_kitty_and_wezterm_tables_give_their_targets_and_kitty_its_socket() {
+fn the_kitty_and_wezterm_tables_give_submit_and_kitty_its_socket() {
     let (targets, issues) = applied(&[
-        "[send.kitty]\nmatch = \"id:7\"\nto = \"unix:/tmp/kitty\"\nsubmit = true\n\n\
-         [send.wezterm]\npane_id = 7\n",
+        "[send.kitty]\nto = \"unix:/tmp/kitty\"\nsubmit = true\n\n[send.wezterm]\nsubmit = false\n",
     ]);
     assert_eq!(issues, [vec![]]);
-    assert_eq!(targets.get(Tool::Kitty), Some(&target("id:7", true)));
+    assert!(targets.submit(Tool::Kitty));
     assert_eq!(targets.socket(Tool::Kitty), Some("unix:/tmp/kitty"));
-    assert_eq!(targets.get(Tool::Wezterm), Some(&target("7", false)));
+    assert!(targets.is_usable(Tool::Kitty));
+    assert!(!targets.submit(Tool::Wezterm));
     assert_eq!(targets.socket(Tool::Wezterm), None);
     assert_eq!(Tool::named("kitty"), Some(Tool::Kitty));
     assert_eq!(Tool::named("wezterm"), Some(Tool::Wezterm));
@@ -592,34 +626,38 @@ fn the_kitty_and_wezterm_tables_give_their_targets_and_kitty_its_socket() {
 
 #[test]
 fn a_kitty_table_without_to_has_no_socket_and_a_later_file_replaces_it_whole() {
-    let (targets, _) = applied(&["[send.kitty]\nmatch = \"id:7\"\n"]);
+    let (targets, _) = applied(&["[send.kitty]\nsubmit = true\n"]);
     assert_eq!(targets.socket(Tool::Kitty), None);
     let (targets, _) = applied(&[
-        "[send.kitty]\nmatch = \"id:7\"\nto = \"unix:/tmp/a\"\n",
-        "[send.kitty]\nmatch = \"id:8\"\n",
+        "[send.kitty]\nto = \"unix:/tmp/a\"\n",
+        "[send.kitty]\nsubmit = true\n",
     ]);
-    assert_eq!(targets.get(Tool::Kitty), Some(&target("id:8", false)));
+    assert!(targets.submit(Tool::Kitty));
     assert_eq!(targets.socket(Tool::Kitty), None);
 }
 
 #[test]
-fn a_wezterm_pane_id_that_is_not_a_number_is_an_issue_and_leaves_no_target() {
-    for value in ["\"abc\"", "\"-1\"", "-1", "1.5", "true", "\"\"", "\"7 8\""] {
-        let targets = one_issue_on(&format!("[send.wezterm]\npane_id = {value}\n"), 2);
-        assert_eq!(targets.get(Tool::Wezterm), None, "{value}");
+fn a_wezterm_pane_that_is_not_a_number_is_refused() {
+    for value in ["abc", "-1", "1.5", "true", "", "7 8"] {
+        assert!(check_pane(Tool::Wezterm, value).is_err(), "{value}");
     }
+    assert_eq!(check_pane(Tool::Wezterm, "7"), Ok(()));
 }
 
 #[test]
-fn a_kitty_match_or_to_that_starts_with_a_dash_is_an_issue() {
-    let targets = one_issue_on("[send.kitty]\nmatch = \"-x\"\n", 2);
-    assert_eq!(targets.get(Tool::Kitty), None);
-    let targets = one_issue_on("[send.kitty]\nmatch = \"id:7\"\nto = \"--password\"\n", 3);
-    assert_eq!(targets.get(Tool::Kitty), None);
+fn a_kitty_match_that_starts_with_a_dash_is_refused_and_a_to_that_does_is_an_issue() {
+    assert!(check_pane(Tool::Kitty, "-x").is_err());
+    assert_eq!(check_pane(Tool::Kitty, "cmdline:claude"), Ok(()));
+    let targets = one_issue_on("[send.kitty]\nsubmit = true\nto = \"--password\"\n", 3);
+    assert_eq!(targets.socket(Tool::Kitty), None);
+    assert!(
+        !targets.is_usable(Tool::Kitty),
+        "a bad `to` is not sent around"
+    );
 }
 
 #[test]
-fn a_kitty_key_the_table_does_not_have_is_an_issue_on_its_line() {
-    one_issue_on("[send.kitty]\nmatch = \"id:7\"\npane = \"1\"\n", 3);
-    one_issue_on("[send.wezterm]\npane_id = 1\nto = \"unix:/x\"\n", 3);
+fn a_key_a_kitty_or_wezterm_table_does_not_have_is_an_issue_on_its_line() {
+    one_issue_on("[send.kitty]\nsubmit = true\nwhere = \"1\"\n", 3);
+    one_issue_on("[send.wezterm]\nsubmit = true\nto = \"unix:/x\"\n", 3);
 }
