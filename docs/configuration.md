@@ -1285,6 +1285,10 @@ already keeps.
 * A tags file has definitions only: `sym.references` never uses it.
 * A file that is rebuilt while codeless runs is read again on the next
   question.
+* Each candidate says whether it is `stale`: its source file was
+  modified after the `tags` file was. A stale entry is still listed
+  and still outranks the files' own answer; in a list its line ends in
+  ` (stale)`. codeless never runs `ctags` to refresh it.
 
 ```bash
 ctags -R .                                        # Universal Ctags
@@ -1304,7 +1308,9 @@ process started.
 
 * What is run is `codegraph query NAME --json --path ROOT --limit 200`
   (for `sym.callers` and `sym.callees`, `callers` or `callees` in place
-  of `query`), with `ROOT` the project's root, and nothing else. `NAME` reaches it
+  of `query`; and after a list of callers or callees,
+  `codegraph status --json ROOT`, for the time of its last scan), with
+  `ROOT` the project's root, and nothing else. `NAME` reaches it
   only when it is an identifier (letters, digits and `_`); any other
   name is answered by the files alone. The program is found in the
   absolute directories of `PATH` only, never in the project, and has no
@@ -1329,6 +1335,13 @@ process started.
   the index is as fresh as your own use of codegraph keeps it. codegraph
   itself keeps a write-ahead log there and, under an agent, a daemon
   (`daemon.pid`, `daemon.sock`, `daemon.log`).
+* Each candidate says whether it is `stale`: its file was modified
+  after codegraph recorded it, by the node's own `updatedAt` for a
+  definition and, for a caller or callee, which has none, by the
+  `lastIndexed` of `status --json`. When there is no time (the `status`
+  run fails, or has none) the candidate has no `stale` field: unknown
+  is not said to be stale. A stale answer is still listed, and in a list
+  its line ends in ` (stale)`. codeless never asks codegraph to scan.
 * On Windows npm installs the program as `codegraph.cmd`, which is not
   found: there is no `codegraph` provider, and the files answer.
 * `sym.references` and `sym.search` do not use it yet; `sym.callers`

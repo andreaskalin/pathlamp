@@ -1346,6 +1346,7 @@ mod tests {
                 },
             ),
             extent: None,
+            stale: None,
         }
     }
 

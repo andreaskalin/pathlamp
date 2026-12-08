@@ -66,6 +66,7 @@ fn sample() -> Index {
                         end: pos(40, 3, 2),
                     }),
                     level: 2,
+                    stale: None,
                 },
                 Symbol {
                     name: "größe".to_owned(),
@@ -74,6 +75,7 @@ fn sample() -> Index {
                     location: Location::new("/p/src/main.rs", pos(60, 5, 9)),
                     extent: None,
                     level: 1,
+                    stale: None,
                 },
             ],
         },
@@ -292,6 +294,7 @@ fn sized(name: &str, files: usize) -> Index {
                 location: Location::new(path.as_str(), pos(line * 20, line + 1, 1)),
                 extent: None,
                 level: 1,
+                stale: None,
             })
             .collect();
         let stamp = Stamp { mtime: 1, size: 1 };
