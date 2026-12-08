@@ -872,4 +872,28 @@ mod tests {
                 .no_query
         );
     }
+
+    #[test]
+    fn raw_text_keeps_every_item_of_an_array_as_a_line() {
+        assert_eq!(
+            raw_text(&json!(["a", "", "b"])).as_deref(),
+            Some("a\n\nb\n")
+        );
+        assert_eq!(raw_text(&json!("a")).as_deref(), Some("a\n"));
+        assert_eq!(raw_text(&json!("a\n")).as_deref(), Some("a\n"));
+        assert_eq!(raw_text(&json!("")).as_deref(), Some(""));
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn raw_text_of_an_array_has_one_line_per_item(
+            items in proptest::collection::vec("[^\n]{0,12}", 0..8)
+        ) {
+            let text = raw_text(&json!(items)).unwrap();
+            let lines: Vec<&str> = text.lines().collect();
+            let expected: Vec<String> =
+                items.iter().map(|item| sanitise(item).into_owned()).collect();
+            proptest::prop_assert_eq!(lines, expected);
+        }
+    }
 }

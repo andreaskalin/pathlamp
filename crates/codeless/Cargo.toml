@@ -46,4 +46,5 @@ tree-sitter = ["codeless-core/tree-sitter"]
 [dev-dependencies]
 codeless-ptytest.workspace = true
 insta.workspace = true
+proptest.workspace = true
 vt100.workspace = true
