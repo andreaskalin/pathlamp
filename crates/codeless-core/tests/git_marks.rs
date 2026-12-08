@@ -1,0 +1,228 @@
+//! The `git.marks` job (gutter-marks): the change marks of each open
+//! file, started by the session's per-turn step, over fixture
+//! repositories built with the real `git` (see `git_support`).
+//!
+//! What every test expects (the story's "Adjusted 2026-12-07" and its
+//! corrected criteria):
+//!
+//! * The job is no command: `job.list` names it `git.marks`, and it
+//!   publishes `git.finished`. Its result is `{path, revision, marks}`:
+//!   the file's absolute path, the revision of the document it was
+//!   asked for, and `marks` as runs `{start, end, kind}`, lines from 1,
+//!   `end` included, `kind` `added`, `changed` or `removed`, in line
+//!   order (`codeless_git::marks`).
+//! * It starts at the end of a turn for each open file document
+//!   (source, text or markdown) whose revision has no job yet, but only
+//!   in a work tree where a git command (`git.status`, `git.diff`,
+//!   `git.blame`, `git.show`) has succeeded in this session (P90), and
+//!   only with the option `git.marks` on. Nothing else runs git: a file
+//!   opened in a repository nobody asked about, or outside any, starts
+//!   nothing.
+//! * Each revision is asked once; a reload asks for the new revision
+//!   and cancels a job of the old one that is still running.
+//!
+//! Every test drives the turns itself: a job starts in the `settle` of
+//! a dispatch or a wait, and is collected only by `wait_job` or a
+//! `job.*` command.
+
+#![cfg(unix)]
+
+mod git_support;
+
+use std::sync::mpsc::Receiver;
+use std::time::Duration;
+
+use codeless_command::Event;
+use codeless_core::Session;
+use git_support::{Repo, fresh_dir};
+use serde_json::{Value, json};
+
+const TIMEOUT: Duration = Duration::from_secs(20);
+
+const COMMAND: &str = "git.marks";
+
+/// `f.txt` as committed: nine lines `l1` .. `l9`.
+const COMMITTED: &str = "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\n";
+
+/// `f.txt` in the work tree: `l2` changed to `L2`, `l5` deleted, `new`
+/// added after `l8`. Git diffs it as one hunk with three changes.
+const CHANGED: &str = "l1\nL2\nl3\nl4\nl6\nl7\nl8\nnew\nl9\n";
+
+/// The marks of [`CHANGED`].
+fn changed_marks() -> Value {
+    json!([
+        {"start": 2, "end": 2, "kind": "changed"},
+        {"start": 5, "end": 5, "kind": "removed"},
+        {"start": 8, "end": 8, "kind": "added"},
+    ])
+}
+
+fn call(session: &mut Session, method: &str, params: Value) -> Value {
+    session
+        .dispatch(method, params)
+        .unwrap_or_else(|e| panic!("{method}: {e:?}"))
+}
+
+fn open(session: &mut Session, path: &str) {
+    call(session, "doc.open", json!({ "path": path }));
+}
+
+fn revision(session: &mut Session, path: &str) -> Value {
+    call(session, "doc.info", json!({ "path": path }))["revision"].clone()
+}
+
+/// A git command that takes no `path` (`git.status`) or one, run to
+/// its end; the outcome of its job.
+fn git(session: &mut Session, method: &str, params: Value) -> Result<Value, Value> {
+    let handle = session
+        .dispatch(method, params)
+        .map_err(|e| serde_json::to_value(e).unwrap())?;
+    let job = handle["job"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{handle}"))
+        .to_owned();
+    session
+        .wait_job(&job, Some(TIMEOUT))
+        .map_err(|e| serde_json::to_value(e).unwrap())
+}
+
+/// `git.status` from the current document, which must succeed.
+fn status(session: &mut Session) {
+    git(session, "git.status", json!({})).unwrap_or_else(|e| panic!("git.status: {e}"));
+}
+
+/// The `git.marks` jobs of `job.list`, oldest first: (id, state).
+fn marks_jobs(session: &mut Session) -> Vec<(String, String)> {
+    call(session, "job.list", json!({}))["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|j| j["command"] == COMMAND)
+        .map(|j| {
+            (
+                j["job"].as_str().unwrap().to_owned(),
+                j["state"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// Waits for every `git.marks` job and returns each one's id and
+/// outcome, oldest first: the result, or the error as JSON.
+fn finished_marks(session: &mut Session) -> Vec<(String, Result<Value, Value>)> {
+    marks_jobs(session)
+        .into_iter()
+        .map(|(job, _)| {
+            let outcome = session
+                .wait_job(&job, Some(TIMEOUT))
+                .map_err(|e| serde_json::to_value(e).unwrap());
+            (job, outcome)
+        })
+        .collect()
+}
+
+/// The results of the finished `git.marks` jobs of the file `path`,
+/// oldest first.
+fn results_for(session: &mut Session, path: &str) -> Vec<Value> {
+    finished_marks(session)
+        .into_iter()
+        .filter_map(|(_, outcome)| outcome.ok())
+        .filter(|result| result["path"] == path)
+        .collect()
+}
+
+/// The one result for the file `path`, which must be there.
+fn result_for(session: &mut Session, path: &str) -> Value {
+    let mut results = results_for(session, path);
+    let all = finished_marks(session);
+    assert_eq!(results.len(), 1, "one job for {path}: {all:?}");
+    results.remove(0)
+}
+
+/// The paths the finished `git.marks` jobs were for.
+fn marked_paths(session: &mut Session) -> Vec<String> {
+    let mut paths: Vec<String> = finished_marks(session)
+        .into_iter()
+        .map(|(job, outcome)| {
+            let result = outcome.unwrap_or_else(|e| panic!("{job}: {e}"));
+            result["path"].as_str().unwrap().to_owned()
+        })
+        .collect();
+    paths.sort();
+    paths
+}
+
+/// A repository with `f.txt` ([`COMMITTED`]) and `keep.txt` committed,
+/// and `f.txt` changed to [`CHANGED`] in the work tree.
+fn changed_repo(name: &str) -> Repo {
+    let mut repo = Repo::new(name);
+    repo.write("f.txt", COMMITTED.as_bytes());
+    repo.write("keep.txt", b"keep\n");
+    repo.commit("Add f");
+    repo.write("f.txt", CHANGED.as_bytes());
+    repo
+}
+
+/// A session where `git.status` has run in `repo`, from `keep.txt`.
+fn asked(repo: &Repo) -> Session {
+    let mut session = Session::new();
+    open(&mut session, &repo.path("keep.txt"));
+    status(&mut session);
+    session
+}
+
+// Criterion 2: after a `git.status` in the repository, opening a file
+// with an added, a changed and a removed line starts a `git.marks` job
+// whose result has the three marks as runs, and `git.finished` is
+// published with it.
+
+#[test]
+fn opening_a_changed_file_in_an_asked_repository_starts_a_git_marks_job() {
+    let repo = changed_repo("marks-start");
+    let mut session = asked(&repo);
+    let before = marks_jobs(&mut session).len();
+    open(&mut session, &repo.path("f.txt"));
+    let after = marks_jobs(&mut session);
+    assert_eq!(after.len(), before + 1, "a job for f.txt: {after:?}");
+}
+
+#[test]
+fn the_job_s_result_is_the_path_the_revision_and_the_three_marks_as_runs() {
+    let repo = changed_repo("marks-result");
+    let mut session = asked(&repo);
+    let file = repo.path("f.txt");
+    open(&mut session, &file);
+    let result = result_for(&mut session, &file);
+    assert_eq!(result["path"], file, "{result}");
+    assert_eq!(
+        result["revision"],
+        revision(&mut session, &file),
+        "{result}"
+    );
+    assert_eq!(result["marks"], changed_marks(), "{result}");
+}
+
+#[test]
+fn git_finished_is_published_with_the_job_and_its_result() {
+    let repo = changed_repo("marks-event");
+    let mut session = asked(&repo);
+    let events: Receiver<Event> = session.registry().bus().subscribe("git.finished");
+    let file = repo.path("f.txt");
+    open(&mut session, &file);
+    let finished = finished_marks(&mut session);
+    let (job, outcome) = finished
+        .iter()
+        .find(|(_, outcome)| outcome.as_ref().is_ok_and(|r| r["path"] == file))
+        .unwrap_or_else(|| panic!("a job for f.txt: {finished:?}"));
+    let published: Vec<Value> = events
+        .try_iter()
+        .map(|e| e.data)
+        .filter(|data| data["job"] == job.as_str())
+        .collect();
+    assert_eq!(published.len(), 1, "{published:?}");
+    assert_eq!(published[0]["command"], COMMAND);
+    assert_eq!(published[0]["state"], "done");
+    assert_eq!(&published[0]["result"], outcome.as_ref().unwrap());
+    assert_eq!(published[0]["result"]["marks"], changed_marks());
+}
+
