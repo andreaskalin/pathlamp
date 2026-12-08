@@ -233,7 +233,7 @@ fn a_fraction_is_nanoseconds_cut_at_nine_digits_and_padded() {
 /// Days from 1970-01-01 to the first of `month` of `year`, counted by
 /// walking the calendar one month at a time (no closed formula).
 fn days_by_walking(year: u64, month: u64, day: u64) -> Option<u64> {
-    let leap = |y: u64| (y % 400 == 0) || (y % 4 == 0 && y % 100 != 0);
+    let leap = |y: u64| y.is_multiple_of(400) || (y.is_multiple_of(4) && !y.is_multiple_of(100));
     let length = |y: u64, m: u64| -> u64 {
         match m {
             2 if leap(y) => 29,
