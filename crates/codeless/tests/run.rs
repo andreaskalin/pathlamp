@@ -409,6 +409,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "fs.root",
             "fs.stat",
             "git.blame",
+            "git.diff",
             "git.show",
             "git.status",
             "help.open",
