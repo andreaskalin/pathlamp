@@ -3,6 +3,8 @@
 //! Running the program is the caller's; nothing here does I/O.
 
 use codeless_model::{SymbolKind, SymbolRole};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
 use serde::Deserialize;
 
 use crate::provider::Hint;
@@ -64,6 +66,8 @@ struct Node {
     name: String,
     file_path: String,
     start_line: usize,
+    /// Milliseconds since the epoch when the scan wrote the node.
+    updated_at: Option<serde_json::Value>,
 }
 
 /// The hints of what `codegraph query --json` printed: one definition
@@ -85,7 +89,10 @@ pub fn parse_query(text: &str) -> Result<Vec<Hint>, String> {
                 name: node.name,
                 kind,
                 role: SymbolRole::Definition,
-                indexed_at: None,
+                indexed_at: node
+                    .updated_at
+                    .and_then(|millis| millis.as_u64())
+                    .map(|millis| UNIX_EPOCH + Duration::from_millis(millis)),
             });
         }
     }
@@ -95,15 +102,89 @@ pub fn parse_query(text: &str) -> Result<Vec<Hint>, String> {
 /// The arguments, after the program's name, that ask for the status of
 /// the project at `root`; the path is positional there.
 pub fn status_args(root: &str) -> Vec<String> {
-    let _ = root;
-    unimplemented!("staleness: status_args")
+    ["status", "--json", root].map(str::to_owned).to_vec()
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Status {
+    last_indexed: Option<String>,
 }
 
 /// The time `status --json` printed as `lastIndexed`. An error is why
 /// the text has none.
-pub fn parse_status(text: &str) -> Result<std::time::SystemTime, String> {
-    let _ = text;
-    unimplemented!("staleness: parse_status")
+pub fn parse_status(text: &str) -> Result<SystemTime, String> {
+    let status: Status = serde_json::from_str(text)
+        .map_err(|error| format!("the output is not a status: {error}"))?;
+    let stamp = status
+        .last_indexed
+        .ok_or_else(|| "the status has no `lastIndexed`".to_owned())?;
+    utc(&stamp).ok_or_else(|| format!("`lastIndexed` is not a UTC time: {stamp:?}"))
+}
+
+/// The time of `YYYY-MM-DDTHH:MM:SS[.fraction]Z`, which is how the
+/// program writes a time; any other form, and a date that is not on
+/// the calendar, is `None`. The workspace has no date crate.
+fn utc(text: &str) -> Option<SystemTime> {
+    let (date, rest) = text.split_once('T')?;
+    let clock = rest.strip_suffix('Z')?;
+    let (clock, fraction) = match clock.split_once('.') {
+        Some((clock, fraction)) => (clock, Some(fraction)),
+        None => (clock, None),
+    };
+    let number = |part: &str, width: usize| -> Option<u64> {
+        (part.len() == width && part.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| part.parse().ok())?
+    };
+    let mut date = date.split('-');
+    let (year, month, day) = (
+        number(date.next()?, 4)?,
+        number(date.next()?, 2)?,
+        number(date.next()?, 2)?,
+    );
+    let mut clock = clock.split(':');
+    let (hour, minute, second) = (
+        number(clock.next()?, 2)?,
+        number(clock.next()?, 2)?,
+        number(clock.next()?, 2)?,
+    );
+    if date.next().is_some() || clock.next().is_some() || hour > 23 || minute > 59 || second > 59 {
+        return None;
+    }
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let longest = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return None,
+    };
+    if !(1..=longest).contains(&day) || year < 1970 {
+        return None;
+    }
+    // Days from 1970-01-01: whole years, then the months before this
+    // one, then the days.
+    let year_days = |y: u64| 365 * y + y / 4 - y / 100 + y / 400;
+    let mut days = year_days(year - 1) - year_days(1969) + day - 1;
+    for before in 1..month {
+        days += match before {
+            1 | 3 | 5 | 7 | 8 | 10 => 31,
+            4 | 6 | 9 | 11 => 30,
+            _ if leap => 29,
+            _ => 28,
+        };
+    }
+    let nanos = match fraction {
+        None => 0,
+        Some(digits) if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) => {
+            // The first nine digits, padded on the right.
+            let kept: String = digits.chars().take(9).collect();
+            format!("{kept:0<9}").parse::<u32>().ok()?
+        }
+        Some(_) => return None,
+    };
+    let seconds = days * 86_400 + hour * 3600 + minute * 60 + second;
+    Some(UNIX_EPOCH + Duration::new(seconds, nanos))
 }
 
 /// Which way a call question goes.
