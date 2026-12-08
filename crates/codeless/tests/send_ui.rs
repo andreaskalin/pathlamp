@@ -188,6 +188,16 @@ impl Scratch {
     }
 
     /// The jobs a send started (opening a document starts others).
+    /// `user.send_pane`: the pane `tool` sends go to in this running
+    /// viewer.
+    fn pane(&self, tool: &str, pane: &str) {
+        self.call(&[
+            "user.send_pane",
+            &format!("tool={tool}"),
+            &format!("pane={pane}"),
+        ]);
+    }
+
     fn jobs(&self) -> Value {
         let jobs: Vec<Value> = self.call(&["job.list"])["jobs"]
             .as_array()
@@ -306,16 +316,14 @@ fn assert_refused(scratch: &Scratch, args: &[&str], code: i64, kind: &str) -> Va
     error
 }
 
-const BOTH: &str = "[send.tmux]\npane = \"%3\"\n[send.zellij]\npane_id = \"terminal_3\"\n";
-
 // Criterion 1: the body is what the template renders.
 
 #[test]
 fn the_stub_receives_what_the_template_renders_and_the_result_names_what_was_done() {
     let scratch = Scratch::new();
     scratch.stub("zellij", "");
-    scratch.config("[send.zellij]\npane_id = \"terminal_3\"\n");
     let _server = Server::start(&scratch);
+    scratch.pane("zellij", "terminal_3");
     let (selection, line) = select(&scratch);
     let result = scratch.call(&["user.send", "target=zellij", "template=refactor"]);
     let body = rendered("refactor", &selection, line);
@@ -348,8 +356,9 @@ fn target_tmux_invokes_tmux_and_not_zellij() {
     let scratch = Scratch::new();
     scratch.stub("zellij", "");
     scratch.stub("tmux", "");
-    scratch.config(BOTH);
     let _server = Server::start(&scratch);
+    scratch.pane("tmux", "%3");
+    scratch.pane("zellij", "terminal_3");
     let (selection, line) = select(&scratch);
     scratch.call(&["user.send", "target=tmux", "template=explain"]);
     let seen = scratch.seen_n(2);
@@ -366,8 +375,8 @@ fn target_tmux_invokes_tmux_and_not_zellij() {
 fn without_a_selection_it_is_1002_sel_none_and_no_stub_is_called() {
     let scratch = Scratch::new();
     scratch.stub("zellij", "");
-    scratch.config("[send.zellij]\npane_id = \"1\"\n");
     let _server = Server::start(&scratch);
+    scratch.pane("zellij", "1");
     let file = scratch.path("work").join("main.rs");
     fs::write(&file, FILE).unwrap();
     scratch.call(&["doc.open", &format!("path={}", file.display())]);
@@ -380,8 +389,8 @@ fn without_a_selection_it_is_1002_sel_none_and_no_stub_is_called() {
 fn one_target_is_used_without_naming_it() {
     let scratch = Scratch::new();
     scratch.stub("zellij", "");
-    scratch.config("[send.zellij]\npane_id = \"2\"\n");
     let _server = Server::start(&scratch);
+    scratch.pane("zellij", "2");
     let (selection, line) = select(&scratch);
     let result = scratch.call(&["user.send", "template=explain"]);
     assert_eq!(result["target"], "zellij", "{result}");
@@ -397,8 +406,9 @@ fn two_targets_and_none_used_is_1004_naming_both() {
     let scratch = Scratch::new();
     scratch.stub("zellij", "");
     scratch.stub("tmux", "");
-    scratch.config(BOTH);
     let _server = Server::start(&scratch);
+    scratch.pane("tmux", "%3");
+    scratch.pane("zellij", "terminal_3");
     select(&scratch);
     let error = assert_refused(&scratch, &["user.send"], 1004, "send.no_target");
     assert_eq!(
@@ -413,8 +423,9 @@ fn an_unknown_target_or_template_is_1001_listing_the_names_there_are() {
     let scratch = Scratch::new();
     scratch.stub("zellij", "");
     scratch.stub("tmux", "");
-    scratch.config(BOTH);
     let _server = Server::start(&scratch);
+    scratch.pane("tmux", "%3");
+    scratch.pane("zellij", "terminal_3");
     select(&scratch);
     let error = assert_refused(
         &scratch,
@@ -424,7 +435,7 @@ fn an_unknown_target_or_template_is_1001_listing_the_names_there_are() {
     );
     assert_eq!(
         error["data"]["targets"],
-        json!(["tmux", "zellij"]),
+        json!(["kitty", "tmux", "wezterm", "zellij"]),
         "{error}"
     );
     let error = assert_refused(
@@ -447,8 +458,9 @@ fn a_send_remembers_target_and_template_for_the_next_one() {
     let scratch = Scratch::new();
     scratch.stub("zellij", "");
     scratch.stub("tmux", "");
-    scratch.config(BOTH);
     let _server = Server::start(&scratch);
+    scratch.pane("tmux", "%3");
+    scratch.pane("zellij", "terminal_3");
     let (selection, line) = select(&scratch);
     scratch.call(&["user.send", "target=tmux", "template=fix"]);
     scratch.seen_n(2);
@@ -465,10 +477,9 @@ fn a_send_remembers_target_and_template_for_the_next_one() {
 fn an_unknown_placeholder_renders_as_written_and_is_a_warning() {
     let scratch = Scratch::new();
     scratch.stub("zellij", "");
-    scratch.config(
-        "[send.zellij]\npane_id = \"2\"\n[send.templates.odd]\ntext = \"X {bogus} {language}\"\n",
-    );
+    scratch.config("[send.zellij]\n[send.templates.odd]\ntext = \"X {bogus} {language}\"\n");
     let _server = Server::start(&scratch);
+    scratch.pane("zellij", "2");
     select(&scratch);
     let result = scratch.call(&["user.send", "template=odd"]);
     assert_eq!(result["warnings"], json!(["bogus"]), "{result}");
@@ -483,8 +494,9 @@ fn dry_returns_the_body_a_send_delivers_and_starts_and_remembers_nothing() {
     let scratch = Scratch::new();
     scratch.stub("zellij", "");
     scratch.stub("tmux", "");
-    scratch.config(BOTH);
     let _server = Server::start(&scratch);
+    scratch.pane("tmux", "%3");
+    scratch.pane("zellij", "terminal_3");
     select(&scratch);
     let dry = scratch.call(&["user.send", "dry=true", "target=zellij", "template=explain"]);
     settle();
@@ -509,8 +521,9 @@ fn a_dry_run_does_not_change_what_the_next_send_uses() {
     let scratch = Scratch::new();
     scratch.stub("zellij", "");
     scratch.stub("tmux", "");
-    scratch.config(BOTH);
     let _server = Server::start(&scratch);
+    scratch.pane("tmux", "%3");
+    scratch.pane("zellij", "terminal_3");
     select(&scratch);
     scratch.call(&["user.send", "target=tmux", "template=fix"]);
     scratch.seen_n(2);
@@ -527,10 +540,9 @@ fn a_dry_run_does_not_change_what_the_next_send_uses() {
 fn an_escape_in_a_template_arrives_as_caret_bracket_and_dry_says_the_same() {
     let scratch = Scratch::new();
     scratch.stub("zellij", "");
-    scratch.config(
-        "[send.zellij]\npane_id = \"2\"\n[send.templates.esc]\ntext = \"a\\u001b[201~b\"\n",
-    );
+    scratch.config("[send.zellij]\n[send.templates.esc]\ntext = \"a\\u001b[201~b\"\n");
     let _server = Server::start(&scratch);
+    scratch.pane("zellij", "2");
     select(&scratch);
     let dry = scratch.call(&["user.send", "dry=true", "template=esc"]);
     assert_eq!(dry["text"], "a^[[201~b", "{dry}");
@@ -546,10 +558,10 @@ fn target_kitty_and_target_wezterm_reach_their_own_stubs() {
     let scratch = Scratch::new();
     scratch.stub("kitten", "");
     scratch.stub("wezterm", "");
-    scratch.config(
-        "[send.kitty]\nmatch = \"id:7\"\nto = \"unix:/tmp/kitty\"\n[send.wezterm]\npane_id = 7\n",
-    );
+    scratch.config("[send.kitty]\nto = \"unix:/tmp/kitty\"\n[send.wezterm]\n");
     let _server = Server::start(&scratch);
+    scratch.pane("kitty", "id:7");
+    scratch.pane("wezterm", "7");
     let (selection, line) = select(&scratch);
     let result = scratch.call(&["user.send", "target=kitty", "template=explain"]);
     assert_eq!(result["target"], "kitty", "{result}");
@@ -566,4 +578,64 @@ fn target_kitty_and_target_wezterm_reach_their_own_stubs() {
         "{seen:?}"
     );
     assert_eq!(seen[0].input, rendered("explain", &selection, line));
+}
+
+// ext 3, send-pane: which tool and which pane a `user.send` uses.
+
+#[test]
+fn with_no_pane_set_user_send_target_zellij_is_1004_naming_user_send_pane_and_the_stub_sees_nothing()
+ {
+    let scratch = Scratch::new();
+    scratch.stub("zellij", "");
+    let _server = Server::start(&scratch);
+    select(&scratch);
+    for args in [&["user.send", "target=zellij"][..], &["user.send"][..]] {
+        let error = assert_refused(&scratch, args, 1004, "send.no_target");
+        assert!(
+            error["message"].to_string().contains("user.send_pane"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn a_pane_given_to_user_send_is_for_that_send_only() {
+    let scratch = Scratch::new();
+    scratch.stub("zellij", "");
+    let _server = Server::start(&scratch);
+    scratch.pane("zellij", "terminal_3");
+    select(&scratch);
+    scratch.call(&["user.send", "target=zellij", "pane=terminal_5"]);
+    assert_eq!(scratch.seen_n(1)[0].argv[4], "terminal_5");
+    scratch.clear_seen();
+    scratch.call(&["user.send"]);
+    assert_eq!(scratch.seen_n(1)[0].argv[4], "terminal_3");
+    assert_refused(
+        &scratch,
+        &["user.send", "pane=-x"],
+        1001,
+        "send.invalid_pane",
+    );
+}
+
+#[test]
+fn with_two_tools_panes_set_the_last_send_decides_the_next() {
+    let scratch = Scratch::new();
+    scratch.stub("zellij", "");
+    scratch.stub("tmux", "");
+    let _server = Server::start(&scratch);
+    scratch.pane("tmux", "%3");
+    scratch.pane("zellij", "terminal_3");
+    select(&scratch);
+    let error = assert_refused(&scratch, &["user.send"], 1004, "send.no_target");
+    assert_eq!(
+        error["data"]["targets"],
+        json!(["tmux", "zellij"]),
+        "{error}"
+    );
+    scratch.call(&["user.send", "target=tmux"]);
+    scratch.seen_n(2);
+    scratch.clear_seen();
+    let result = scratch.call(&["user.send"]);
+    assert_eq!(result["target"], "tmux", "{result}");
 }

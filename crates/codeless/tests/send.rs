@@ -199,6 +199,16 @@ impl Scratch {
         self.call(&["user.send_zellij", "--wait"])
     }
 
+    /// `user.send_pane`: the pane `tool` sends go to in this running
+    /// viewer.
+    fn pane(&self, tool: &str, pane: &str) {
+        self.call(&[
+            "user.send_pane",
+            &format!("tool={tool}"),
+            &format!("pane={pane}"),
+        ]);
+    }
+
     fn jobs(&self) -> Value {
         self.call(&["job.list"])["jobs"].clone()
     }
@@ -236,6 +246,10 @@ impl Server {
     }
 
     fn start_with(scratch: &Scratch, path: &str, env: &[(&str, &str)]) -> Server {
+        Server::start_session(scratch, SESSION, path, env)
+    }
+
+    fn start_session(scratch: &Scratch, session: &str, path: &str, env: &[(&str, &str)]) -> Server {
         let config = scratch.path("config").join("config.toml");
         if !config.exists() {
             scratch.config("");
@@ -246,7 +260,7 @@ impl Server {
                     "serve",
                     "--headless",
                     "--session",
-                    SESSION,
+                    session,
                     "--size",
                     "80x24",
                 ],
@@ -262,7 +276,7 @@ impl Server {
         let socket = scratch
             .path("run")
             .join("codeless")
-            .join(format!("{SESSION}.sock"));
+            .join(format!("{session}.sock"));
         until("the socket to accept connections", || {
             assert!(server.0.try_wait().unwrap().is_none(), "exited early");
             Stream::connect(&socket).ok()
@@ -304,8 +318,8 @@ fn gone(pid: i32) -> bool {
 fn zellij_is_one_paste_call_with_the_body_one_argument_after_a_double_dash() {
     let scratch = Scratch::new();
     scratch.stub("zellij", "");
-    scratch.config("[send.zellij]\npane_id = \"terminal_3\"\n");
     let _server = Server::start(&scratch);
+    scratch.pane("zellij", "terminal_3");
     let result = scratch.send("user.send_zellij", "-hi there");
     assert_eq!(result["exit"], 0, "{result}");
     // Give a call that should not come the time to come.
@@ -331,8 +345,8 @@ fn zellij_is_one_paste_call_with_the_body_one_argument_after_a_double_dash() {
 fn what_reaches_zellij_is_the_body_made_safe() {
     let scratch = Scratch::new();
     scratch.stub("zellij", "");
-    scratch.config("[send.zellij]\npane_id = \"7\"\n");
     let _server = Server::start(&scratch);
+    scratch.pane("zellij", "7");
     scratch.send("user.send_zellij", "a\u{1b}[201~\r\nb\rc\u{e0041}");
     let seen = scratch.seen_n(1);
     assert_eq!(
@@ -358,8 +372,8 @@ fn buffer_of(seen: &Seen) -> String {
 fn tmux_loads_a_buffer_from_its_input_and_pastes_it_into_the_pane_and_the_name_is_new_each_send() {
     let scratch = Scratch::new();
     scratch.stub("tmux", "");
-    scratch.config("[send.tmux]\npane = \"%3\"\n");
     let _server = Server::start(&scratch);
+    scratch.pane("tmux", "%3");
     let result = scratch.send("user.send_tmux", "line one\nline two");
     assert_eq!(result["exit"], 0, "{result}");
     std::thread::sleep(Duration::from_millis(300));
@@ -395,8 +409,8 @@ fn when_the_paste_fails_tmux_is_told_to_delete_the_buffer() {
         "tmux",
         "if [ \"$1\" = paste-buffer ]; then echo 'no such pane' >&2; exit 1; fi",
     );
-    scratch.config("[send.tmux]\npane = \"%3\"\n");
     let _server = Server::start(&scratch);
+    scratch.pane("tmux", "%3");
     let result = scratch.send("user.send_tmux", "body");
     assert_eq!(result["exit"], 1, "{result}");
     assert_eq!(result["stderr"], "no such pane\n", "{result}");
@@ -420,10 +434,12 @@ fn with_submit_an_enter_follows_the_body_as_a_call_of_its_own() {
     scratch.stub("zellij", "");
     scratch.stub("tmux", "");
     scratch.config(
-        "[send.zellij]\npane_id = \"terminal_3\"\nsubmit = true\n\
-         [send.tmux]\npane = \"%3\"\nsubmit = true\n",
+        "[send.zellij]\nsubmit = true\n\
+         [send.tmux]\nsubmit = true\n",
     );
     let _server = Server::start(&scratch);
+    scratch.pane("zellij", "terminal_3");
+    scratch.pane("tmux", "%3");
 
     scratch.send("user.send_zellij", "x");
     let seen = scratch.seen_n(2);
@@ -455,8 +471,9 @@ fn with_submit_an_enter_follows_the_body_as_a_call_of_its_own() {
 fn without_submit_no_call_follows_the_body() {
     let scratch = Scratch::new();
     scratch.stub("zellij", "");
-    scratch.config("[send.zellij]\npane_id = \"terminal_3\"\nsubmit = false\n");
+    scratch.config("[send.zellij]\nsubmit = false\n");
     let _server = Server::start(&scratch);
+    scratch.pane("zellij", "terminal_3");
     scratch.send("user.send_zellij", "x");
     std::thread::sleep(Duration::from_millis(300));
     let seen = scratch.seen();
@@ -492,8 +509,9 @@ fn an_empty_text_is_1002_send_empty() {
     let scratch = Scratch::new();
     scratch.stub("zellij", "");
     scratch.stub("tmux", "");
-    scratch.config("[send.zellij]\npane_id = \"1\"\n[send.tmux]\npane = \"%1\"\n");
     let _server = Server::start(&scratch);
+    scratch.pane("zellij", "1");
+    scratch.pane("tmux", "%1");
     for method in ["user.send_zellij", "user.send_tmux"] {
         assert_refused(&scratch, &[method, "text="], 1002, "send.empty");
     }
@@ -504,8 +522,9 @@ fn a_body_over_65536_bytes_is_1003_send_too_long_with_the_size_and_the_limit() {
     let scratch = Scratch::new();
     scratch.stub("zellij", "");
     scratch.stub("tmux", "");
-    scratch.config("[send.zellij]\npane_id = \"1\"\n[send.tmux]\npane = \"%1\"\n");
     let _server = Server::start(&scratch);
+    scratch.pane("zellij", "1");
+    scratch.pane("tmux", "%1");
     let long = "a".repeat(65537);
     for method in ["user.send_zellij", "user.send_tmux"] {
         let error = assert_refused(
@@ -525,9 +544,10 @@ fn a_body_over_65536_bytes_is_1003_send_too_long_with_the_size_and_the_limit() {
 #[test]
 fn a_tool_that_is_not_on_path_is_1004_user_program_missing() {
     let scratch = Scratch::new();
-    scratch.config("[send.zellij]\npane_id = \"1\"\n[send.tmux]\npane = \"%1\"\n");
     // `bin` is on PATH but holds no stub, and /usr/bin and /bin are not.
     let _server = Server::start_on(&scratch, &scratch.path("bin").display().to_string());
+    scratch.pane("zellij", "1");
+    scratch.pane("tmux", "%1");
     for method in ["user.send_zellij", "user.send_tmux"] {
         assert_refused(&scratch, &[method, "text=hi"], 1004, "user.program_missing");
     }
@@ -544,10 +564,12 @@ fn a_first_call_that_exits_1_ends_the_send_with_its_result() {
     );
     scratch.stub("zellij", "echo 'no session' >&2; exit 1");
     scratch.config(
-        "[send.tmux]\npane = \"%3\"\nsubmit = true\n\
-         [send.zellij]\npane_id = \"3\"\nsubmit = true\n",
+        "[send.tmux]\nsubmit = true\n\
+         [send.zellij]\nsubmit = true\n",
     );
     let _server = Server::start(&scratch);
+    scratch.pane("tmux", "%3");
+    scratch.pane("zellij", "3");
 
     let result = scratch.send("user.send_tmux", "body");
     assert_eq!(result["exit"], 1, "{result}");
@@ -576,7 +598,6 @@ fn hanging_zellij(scratch: &Scratch) -> PathBuf {
             pid.display()
         ),
     );
-    scratch.config("[send.zellij]\npane_id = \"3\"\n");
     pid
 }
 
@@ -585,6 +606,7 @@ fn a_hung_tool_is_killed_after_the_send_s_timeout_and_the_job_fails_with_1005_us
     let scratch = Scratch::new();
     let pid = hanging_zellij(&scratch);
     let _server = Server::start(&scratch);
+    scratch.pane("zellij", "3");
     let begun = Instant::now();
     let error = scratch.refused(&["user.send_zellij", "text=hi", "--wait"]);
     let elapsed = begun.elapsed();
@@ -603,6 +625,7 @@ fn job_cancel_ends_a_send_and_its_tool() {
     let scratch = Scratch::new();
     let pid = hanging_zellij(&scratch);
     let _server = Server::start(&scratch);
+    scratch.pane("zellij", "3");
     let handle = scratch.call(&["user.send_zellij", "text=hi"]);
     assert_eq!(handle["state"], "running", "{handle}");
     let job = handle["job"].as_str().unwrap().to_owned();
@@ -616,34 +639,27 @@ fn job_cancel_ends_a_send_and_its_tool() {
     assert!(gone(pid), "the tool's child {pid} is still there");
 }
 
-// Criterion 9 over the socket: a new target after `config.reload`.
+// A pane set stays through `config.reload`, and setting it again replaces it.
 
 #[test]
-fn a_target_changed_in_the_user_file_takes_effect_after_config_reload() {
+fn a_pane_set_stays_after_config_reload_and_setting_it_again_replaces_it() {
     let scratch = Scratch::new();
     scratch.stub("zellij", "");
-    scratch.config("[send.zellij]\npane_id = \"terminal_1\"\n");
     let _server = Server::start(&scratch);
+    scratch.pane("zellij", "terminal_1");
     scratch.send("user.send_zellij", "one");
     assert_eq!(scratch.seen_n(1)[0].argv[4], "terminal_1");
 
     scratch.clear_seen();
-    scratch.config("[send.zellij]\npane_id = \"terminal_2\"\n");
+    scratch.config("[send.zellij]\nsubmit = false\n");
     scratch.call(&["config.reload"]);
     scratch.send("user.send_zellij", "two");
-    assert_eq!(scratch.seen_n(1)[0].argv[4], "terminal_2");
+    assert_eq!(scratch.seen_n(1)[0].argv[4], "terminal_1");
 
     scratch.clear_seen();
-    scratch.config("");
-    scratch.call(&["config.reload"]);
-    // The two sends above stay in job.list (P19), so the refusal
-    // leaves the list as it was rather than empty.
-    let jobs = scratch.jobs();
-    let error = scratch.refused(&["user.send_zellij", "text=three"]);
-    assert_eq!(error["code"], 1004, "{error}");
-    assert_eq!(error["data"]["kind"], "send.no_target", "{error}");
-    assert_eq!(scratch.jobs(), jobs);
-    assert_eq!(scratch.seen(), []);
+    scratch.pane("zellij", "terminal_2");
+    scratch.send("user.send_zellij", "three");
+    assert_eq!(scratch.seen_n(1)[0].argv[4], "terminal_2");
 }
 
 // Criterion 10: a declaration replaces the shipped command.
@@ -654,17 +670,18 @@ fn a_declaration_named_send_zellij_replaces_the_shipped_command_until_it_is_remo
     scratch.stub("zellij", "");
     scratch.stub("mine", "");
     scratch.config(
-        "[send.zellij]\npane_id = \"3\"\n\
+        "[send.zellij]\n\
          [commands.send_zellij]\nrun = \"mine --declared\"\nstdin = \"none\"\n",
     );
     let _server = Server::start(&scratch);
+    scratch.pane("zellij", "3");
     let result = scratch.run_declared();
     assert_eq!(result["exit"], 0, "{result}");
     let seen = scratch.seen_n(1);
     assert_eq!(seen[0].argv, argv(&["mine", "--declared"]), "{seen:?}");
 
     scratch.clear_seen();
-    scratch.config("[send.zellij]\npane_id = \"3\"\n");
+    scratch.config("");
     scratch.call(&["config.reload"]);
     scratch.send("user.send_zellij", "shipped");
     let seen = scratch.seen_n(1);
@@ -678,7 +695,7 @@ fn a_declaration_named_send_zellij_replaces_the_shipped_command_until_it_is_remo
 // ext 3, send-adapters-kitty-wezterm: kitty and wezterm, with stubs
 // named `kitten` and `wezterm`; no real kitty or wezterm runs here.
 
-const KITTY: &str = "[send.kitty]\nmatch = \"id:7\"\nto = \"unix:/tmp/kitty\"\n";
+const KITTY: &str = "[send.kitty]\nto = \"unix:/tmp/kitty\"\n";
 
 #[test]
 fn kitty_with_to_is_one_send_text_with_the_body_on_its_input_and_nothing_else() {
@@ -686,6 +703,7 @@ fn kitty_with_to_is_one_send_text_with_the_body_on_its_input_and_nothing_else() 
     scratch.stub("kitten", "");
     scratch.config(KITTY);
     let _server = Server::start(&scratch);
+    scratch.pane("kitty", "id:7");
     let result = scratch.send("user.send_kitty", "line one\nline two");
     assert_eq!(result["exit"], 0, "{result}");
     std::thread::sleep(Duration::from_millis(300));
@@ -713,8 +731,8 @@ fn kitty_with_to_is_one_send_text_with_the_body_on_its_input_and_nothing_else() 
 fn kitty_without_to_but_with_kitty_listen_on_passes_no_to_and_kitten_reads_the_variable() {
     let scratch = Scratch::new();
     scratch.stub("kitten", "echo \"listen=$KITTY_LISTEN_ON\" >&2");
-    scratch.config("[send.kitty]\nmatch = \"id:7\"\n");
     let _server = Server::start_with_env(&scratch, &[("KITTY_LISTEN_ON", "unix:/tmp/env-kitty")]);
+    scratch.pane("kitty", "id:7");
     let result = scratch.send("user.send_kitty", "hi");
     assert_eq!(result["stderr"], "listen=unix:/tmp/env-kitty\n", "{result}");
     std::thread::sleep(Duration::from_millis(300));
@@ -740,8 +758,8 @@ fn kitty_without_to_but_with_kitty_listen_on_passes_no_to_and_kitten_reads_the_v
 fn kitty_with_neither_to_nor_kitty_listen_on_is_1004_send_kitty_no_socket_and_starts_nothing() {
     let scratch = Scratch::new();
     scratch.stub("kitten", "");
-    scratch.config("[send.kitty]\nmatch = \"id:7\"\n");
     let _server = Server::start(&scratch);
+    scratch.pane("kitty", "id:7");
     let error = assert_refused(
         &scratch,
         &["user.send_kitty", "text=hi"],
@@ -757,8 +775,8 @@ fn kitty_with_neither_to_nor_kitty_listen_on_is_1004_send_kitty_no_socket_and_st
 fn wezterm_is_one_paste_with_the_body_on_its_input() {
     let scratch = Scratch::new();
     scratch.stub("wezterm", "");
-    scratch.config("[send.wezterm]\npane_id = 7\n");
     let _server = Server::start(&scratch);
+    scratch.pane("wezterm", "7");
     let result = scratch.send("user.send_wezterm", "-hi\nthere");
     assert_eq!(result["exit"], 0, "{result}");
     std::thread::sleep(Duration::from_millis(300));
@@ -777,10 +795,12 @@ fn with_submit_a_carriage_return_follows_kitty_and_wezterm_as_a_call_of_its_own(
     scratch.stub("kitten", "");
     scratch.stub("wezterm", "");
     scratch.config(
-        "[send.kitty]\nmatch = \"id:7\"\nto = \"unix:/tmp/kitty\"\nsubmit = true\n\
-         [send.wezterm]\npane_id = 7\nsubmit = true\n",
+        "[send.kitty]\nto = \"unix:/tmp/kitty\"\nsubmit = true\n\
+         [send.wezterm]\nsubmit = true\n",
     );
     let _server = Server::start(&scratch);
+    scratch.pane("kitty", "id:7");
+    scratch.pane("wezterm", "7");
 
     scratch.send("user.send_kitty", "x");
     let seen = scratch.seen_n(2);
@@ -831,9 +851,11 @@ fn without_submit_no_call_follows_kitty_or_wezterm() {
     scratch.stub("kitten", "");
     scratch.stub("wezterm", "");
     scratch.config(&format!(
-        "{KITTY}submit = false\n[send.wezterm]\npane_id = 7\nsubmit = false\n"
+        "{KITTY}submit = false\n[send.wezterm]\nsubmit = false\n"
     ));
     let _server = Server::start(&scratch);
+    scratch.pane("kitty", "id:7");
+    scratch.pane("wezterm", "7");
     scratch.send("user.send_kitty", "x");
     scratch.send("user.send_wezterm", "x");
     std::thread::sleep(Duration::from_millis(300));
@@ -845,8 +867,10 @@ fn what_reaches_kitten_and_wezterm_is_the_body_made_safe() {
     let scratch = Scratch::new();
     scratch.stub("kitten", "");
     scratch.stub("wezterm", "");
-    scratch.config(&format!("{KITTY}[send.wezterm]\npane_id = 7\n"));
+    scratch.config(&format!("{KITTY}[send.wezterm]\n"));
     let _server = Server::start(&scratch);
+    scratch.pane("kitty", "id:7");
+    scratch.pane("wezterm", "7");
     scratch.send("user.send_kitty", "a\u{1b}b");
     scratch.send("user.send_wezterm", "a\u{1b}b");
     let seen = scratch.seen_n(2);
@@ -864,8 +888,10 @@ fn kitty_and_wezterm_without_a_target_or_text_start_nothing() {
     for method in ["user.send_kitty", "user.send_wezterm"] {
         assert_refused(&scratch, &[method, "text=hi"], 1004, "send.no_target");
     }
-    scratch.config(&format!("{KITTY}[send.wezterm]\npane_id = 7\n"));
+    scratch.config(&format!("{KITTY}[send.wezterm]\n"));
     scratch.call(&["config.reload"]);
+    scratch.pane("kitty", "id:7");
+    scratch.pane("wezterm", "7");
     for method in ["user.send_kitty", "user.send_wezterm"] {
         assert_refused(&scratch, &[method, "text="], 1002, "send.empty");
     }
@@ -874,8 +900,10 @@ fn kitty_and_wezterm_without_a_target_or_text_start_nothing() {
 #[test]
 fn kitten_and_wezterm_that_are_not_on_path_are_1004_user_program_missing() {
     let scratch = Scratch::new();
-    scratch.config(&format!("{KITTY}[send.wezterm]\npane_id = 7\n"));
+    scratch.config(&format!("{KITTY}[send.wezterm]\n"));
     let _server = Server::start_on(&scratch, &scratch.path("bin").display().to_string());
+    scratch.pane("kitty", "id:7");
+    scratch.pane("wezterm", "7");
     for method in ["user.send_kitty", "user.send_wezterm"] {
         assert_refused(&scratch, &[method, "text=hi"], 1004, "user.program_missing");
     }
@@ -890,6 +918,7 @@ fn a_declaration_named_send_kitty_replaces_the_shipped_command_until_it_is_remov
         "{KITTY}[commands.send_kitty]\nrun = \"mine --declared\"\nstdin = \"none\"\n"
     ));
     let _server = Server::start(&scratch);
+    scratch.pane("kitty", "id:7");
     let result = scratch.call(&["user.send_kitty", "--wait"]);
     assert_eq!(result["exit"], 0, "{result}");
     let seen = scratch.seen_n(1);
@@ -901,4 +930,179 @@ fn a_declaration_named_send_kitty_replaces_the_shipped_command_until_it_is_remov
     scratch.send("user.send_kitty", "shipped");
     let seen = scratch.seen_n(1);
     assert_eq!(seen[0].argv[..2], argv(&["kitten", "@"]), "{seen:?}");
+}
+
+// ext 3, send-pane: the pane is set for the running viewer with
+// `user.send_pane`, or given to one send as `pane`.
+
+#[test]
+fn user_send_pane_then_each_tool_is_called_with_its_pane() {
+    let scratch = Scratch::new();
+    for stub in ["zellij", "tmux", "kitten", "wezterm"] {
+        scratch.stub(stub, "");
+    }
+    scratch.config("[send.kitty]\nto = \"unix:/tmp/kitty\"\n");
+    let _server = Server::start(&scratch);
+    let set = scratch.call(&["user.send_pane", "tool=zellij", "pane=terminal_3"]);
+    assert_eq!(set, json!({"tool": "zellij", "pane": "terminal_3"}));
+    scratch.pane("tmux", "%3");
+    scratch.pane("kitty", "id:7");
+    scratch.pane("wezterm", "7");
+    scratch.send("user.send_zellij", "hi");
+    assert_eq!(
+        scratch.seen_n(1)[0].argv,
+        argv(&[
+            "zellij",
+            "action",
+            "paste",
+            "--pane-id",
+            "terminal_3",
+            "--",
+            "hi"
+        ])
+    );
+    scratch.clear_seen();
+    scratch.send("user.send_tmux", "hi");
+    assert_eq!(scratch.seen_n(2)[1].argv[6..], argv(&["-t", "%3"])[..]);
+    scratch.clear_seen();
+    scratch.send("user.send_kitty", "hi");
+    assert_eq!(
+        scratch.seen_n(1)[0].argv[5..7],
+        argv(&["--match", "id:7"])[..]
+    );
+    scratch.clear_seen();
+    scratch.send("user.send_wezterm", "hi");
+    assert_eq!(
+        scratch.seen_n(1)[0].argv,
+        argv(&["wezterm", "cli", "send-text", "--pane-id", "7"])
+    );
+}
+
+#[test]
+fn user_send_pane_reports_the_panes_set_and_none_in_a_new_viewer() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    assert_eq!(scratch.call(&["user.send_pane"]), json!({"panes": []}));
+    assert_eq!(
+        scratch.call(&["user.send_pane", "tool=tmux"]),
+        json!({"tool": "tmux", "pane": null})
+    );
+    scratch.pane("tmux", "%3");
+    scratch.pane("zellij", "terminal_3");
+    assert_eq!(
+        scratch.call(&["user.send_pane"]),
+        json!({"panes": [
+            {"tool": "zellij", "pane": "terminal_3"},
+            {"tool": "tmux", "pane": "%3"},
+        ]})
+    );
+    assert_eq!(
+        scratch.call(&["user.send_pane", "tool=tmux"]),
+        json!({"tool": "tmux", "pane": "%3"})
+    );
+}
+
+#[test]
+fn with_no_pane_set_a_send_is_1004_naming_user_send_pane_and_the_stub_sees_nothing() {
+    let scratch = Scratch::new();
+    for stub in ["zellij", "tmux", "kitten", "wezterm"] {
+        scratch.stub(stub, "");
+    }
+    scratch.config("[send.zellij]\nsubmit = true\n");
+    let _server = Server::start(&scratch);
+    for method in [
+        "user.send_zellij",
+        "user.send_tmux",
+        "user.send_kitty",
+        "user.send_wezterm",
+    ] {
+        let error = assert_refused(&scratch, &[method, "text=hi"], 1004, "send.no_target");
+        assert!(
+            error["message"].to_string().contains("user.send_pane"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn a_pane_given_to_one_send_is_used_once_and_the_pane_set_is_used_after_it() {
+    let scratch = Scratch::new();
+    scratch.stub("zellij", "");
+    let _server = Server::start(&scratch);
+    scratch.pane("zellij", "terminal_3");
+    scratch.call(&["user.send_zellij", "text=one", "pane=terminal_5", "--wait"]);
+    assert_eq!(scratch.seen_n(1)[0].argv[4], "terminal_5");
+    scratch.clear_seen();
+    scratch.send("user.send_zellij", "two");
+    assert_eq!(scratch.seen_n(1)[0].argv[4], "terminal_3");
+    assert_eq!(
+        scratch.call(&["user.send_pane", "tool=zellij"])["pane"],
+        "terminal_3"
+    );
+}
+
+#[test]
+fn a_pane_given_to_a_send_works_with_none_set() {
+    let scratch = Scratch::new();
+    scratch.stub("tmux", "");
+    let _server = Server::start(&scratch);
+    scratch.call(&["user.send_tmux", "text=one", "pane=%9", "--wait"]);
+    let seen = scratch.seen_n(2);
+    assert_eq!(seen[1].argv[6..], argv(&["-t", "%9"])[..], "{seen:?}");
+}
+
+#[test]
+fn a_pane_that_is_not_one_is_1001_send_invalid_pane_whether_set_or_given_and_starts_nothing() {
+    let scratch = Scratch::new();
+    scratch.stub("zellij", "");
+    let _server = Server::start(&scratch);
+    scratch.pane("zellij", "terminal_3");
+    for pane in ["-x", "", "window", "terminal_3\u{7}"] {
+        let set = format!("pane={pane}");
+        let error = scratch.refused(&["user.send_pane", "tool=zellij", &set]);
+        assert_eq!(error["code"], 1001, "{pane:?}: {error}");
+        assert_eq!(
+            error["data"]["kind"], "send.invalid_pane",
+            "{pane:?}: {error}"
+        );
+        assert_refused(
+            &scratch,
+            &["user.send_zellij", "text=hi", &set],
+            1001,
+            "send.invalid_pane",
+        );
+    }
+    assert_eq!(
+        scratch.call(&["user.send_pane", "tool=zellij"])["pane"],
+        "terminal_3"
+    );
+}
+
+#[test]
+fn two_viewers_from_one_configuration_send_each_to_its_own_pane() {
+    let scratch = Scratch::new();
+    scratch.stub("zellij", "");
+    let path = format!("{}:/usr/bin:/bin", scratch.path("bin").display());
+    let _first = Server::start_session(&scratch, "s1", &path, &[]);
+    let _second = Server::start_session(&scratch, "s2", &path, &[]);
+    for (session, pane) in [("s1", "terminal_3"), ("s2", "terminal_5")] {
+        let output = scratch
+            .codeless(&["ctl", "--session", session], "/usr/bin:/bin")
+            .args(["user.send_pane", "tool=zellij", &format!("pane={pane}")])
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
+    }
+    for (session, pane) in [("s2", "terminal_5"), ("s1", "terminal_3")] {
+        scratch.clear_seen();
+        let output = scratch
+            .codeless(&["ctl", "--session", session], "/usr/bin:/bin")
+            .args(["user.send_zellij", "text=hi", "--wait"])
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
+        assert_eq!(scratch.seen_n(1)[0].argv[4], pane);
+    }
 }

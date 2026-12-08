@@ -241,7 +241,7 @@ fn with_one_tools_pane_set_it_is_the_tool_and_with_two_and_no_send_yet_it_is_100
         .dispatch("user.send", json!({"dry": true}))
         .expect_err("two tools have a pane");
     assert_eq!((error.code(), error.kind()), (1004, "send.no_target"));
-    assert_eq!(error.data("targets"), Some(&json!(["zellij", "tmux"])));
+    assert_eq!(error.data("targets"), Some(&json!(["tmux", "zellij"])));
 }
 
 #[test]
