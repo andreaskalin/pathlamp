@@ -270,6 +270,29 @@ fn a_name_that_is_not_an_identifier_never_reaches_the_stub() {
 }
 
 #[test]
+fn a_served_session_starts_no_job_for_a_name_that_is_not_an_identifier() {
+    let fixture = Fixture::new("cg-ident-served");
+    let mut session = fixture.session(true);
+    for name in ["a-b", "dispatch.run"] {
+        let error = session
+            .dispatch("sym.definition", json!({"name": name}))
+            .unwrap_err();
+        assert_eq!((error.code(), error.kind()), (1001, "sym.not_found"));
+        assert_eq!(error.data("complete"), Some(&json!(true)), "{name}");
+        assert!(error.data("job").is_none(), "{name}: {error:?}");
+    }
+    let jobs = call(&mut session, "job.list", json!({}))["jobs"].clone();
+    let running = jobs
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|job| job["state"] == "running")
+        .count();
+    assert_eq!(running, 0, "{jobs}");
+    assert!(fixture.calls().is_empty(), "{:?}", fixture.calls());
+}
+
+#[test]
 fn a_project_with_no_codegraph_directory_answers_from_tier_one_and_runs_nothing() {
     let fixture = Fixture::new("cg-absent").without_index();
     let mut session = fixture.session(false);

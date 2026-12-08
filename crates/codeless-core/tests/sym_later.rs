@@ -20,6 +20,7 @@ use sym_support::{Instrumented, Scratch, call, index_root, project};
 /// A tier 2 double that answers `Later` and, when run, gives `outcome`
 /// once the test releases it.
 struct Double {
+    name: &'static str,
     outcome: Result<Vec<Hint>, String>,
     runs: AtomicUsize,
     open: Mutex<bool>,
@@ -28,7 +29,12 @@ struct Double {
 
 impl Double {
     fn new(outcome: Result<Vec<Hint>, String>, open: bool) -> Arc<Double> {
+        Double::called("double", outcome, open)
+    }
+
+    fn called(name: &'static str, outcome: Result<Vec<Hint>, String>, open: bool) -> Arc<Double> {
         Arc::new(Double {
+            name,
             outcome,
             runs: AtomicUsize::new(0),
             open: Mutex::new(open),
@@ -54,7 +60,7 @@ impl Double {
 
 impl Provider for Double {
     fn name(&self) -> &'static str {
-        "double"
+        self.name
     }
 
     fn tier(&self) -> Tier {
@@ -168,6 +174,57 @@ fn a_later_answer_comes_as_the_job_s_result_and_as_sym_upgraded_once() {
     assert_eq!(again["source"], "double", "{again}");
     assert!(again.get("job").is_none(), "{again}");
     assert_eq!(double.runs(), 1, "the kept answer starts nothing");
+}
+
+#[test]
+fn a_double_that_finds_nothing_is_an_answer_too_published_and_kept() {
+    let scratch = Scratch::new("later-nothing");
+    let double = Double::new(Ok(Vec::new()), true);
+    let mut session = session(&scratch, &double, true, true);
+    let root = scratch.root();
+    let upgraded = session.registry().bus().subscribe("sym.upgraded");
+
+    let first = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    let finished = session.wait_job(&job_of(&first), None).unwrap();
+    assert_eq!(paths(&root, &finished), ["src/main.rs", "tools/run.py"]);
+    assert_eq!(finished["source"], tier_one(), "{finished}");
+    assert!(finished.get("failed").is_none(), "{finished}");
+    let events: Vec<_> = upgraded.try_iter().collect();
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!(events[0].data["result"], finished);
+
+    let again = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    assert!(again.get("job").is_none(), "kept: {again}");
+    assert_eq!(double.runs(), 1, "the kept answer starts nothing");
+}
+
+#[test]
+fn one_double_failing_beside_one_that_answers_still_upgrades_and_names_the_failure() {
+    let scratch = Scratch::new("later-partial");
+    let good = Double::called("good", Ok(notes("dispatch")), true);
+    let bad = Double::called("bad", Err("exited with 2".to_owned()), true);
+    let root = project(&scratch);
+    let mut session = scratch.session();
+    session.add_symbol_provider(good.clone());
+    session.add_symbol_provider(bad.clone());
+    session.set_job_waker(|| {});
+    index_root(&mut session, &root);
+    let upgraded = session.registry().bus().subscribe("sym.upgraded");
+
+    let first = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    let finished = session.wait_job(&job_of(&first), None).unwrap();
+    assert_eq!(paths(&root, &finished), ["notes.txt"]);
+    assert_eq!(finished["source"], "good", "{finished}");
+    assert_eq!(finished["failed"], "bad: exited with 2", "{finished}");
+    let events: Vec<_> = upgraded.try_iter().collect();
+    assert_eq!(events.len(), 1, "{events:?}");
+
+    let again = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    // What `good` said is kept; only `bad` is asked again.
+    assert_eq!(paths(&root, &again), ["notes.txt"]);
+    assert_eq!(again["waiting_for"], json!(["bad"]), "{again}");
+    session.wait_job(&job_of(&again), None).unwrap();
+    assert_eq!((good.runs(), bad.runs()), (1, 2));
 }
 
 #[test]

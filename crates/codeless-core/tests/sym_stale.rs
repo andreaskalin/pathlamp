@@ -155,6 +155,24 @@ mod from_tags {
     }
 
     #[test]
+    fn a_file_changed_at_the_very_time_of_the_tags_file_is_not_stale() {
+        let scratch = Scratch::new("stale-tags-equal");
+        let (_, mut session) = session(&scratch, INDEXED, INDEXED);
+        let result = call(&mut session, "sym.definition", json!({"name": "dup"}));
+        assert_eq!(
+            stale_by_file(&result["candidates"]),
+            BTreeMap::from([
+                ("a.txt".to_owned(), Some(false)),
+                ("b.txt".to_owned(), Some(false))
+            ])
+        );
+        assert_eq!(
+            lines(&mut session),
+            ["lib/a.txt:1: fn dup() {}", "lib/b.txt:1: fn dup() {}"]
+        );
+    }
+
+    #[test]
     fn a_tier_one_candidate_has_no_stale_field_at_all() {
         let scratch = Scratch::new("stale-tier-one");
         let (_, mut session) = session(&scratch, AFTER, AFTER);
