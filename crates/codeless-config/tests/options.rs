@@ -257,3 +257,20 @@ fn hooks_rate_limit_is_runs_a_second_defaulting_to_20_and_at_least_1() {
     }
     assert_eq!(options.get("hooks.rate_limit").unwrap(), &json!(2));
 }
+
+#[test]
+fn git_marks_is_a_described_boolean_on_by_default_and_toggles_back() {
+    let mut options = Options::builtin();
+    assert_eq!(options.get("git.marks").unwrap(), &json!(true));
+    assert!(options.set("git.marks", json!("no")).is_err());
+    assert!(!options.toggle("git.marks").unwrap());
+    assert_eq!(options.get("git.marks").unwrap(), &json!(false));
+    assert!(options.toggle("git.marks").unwrap());
+    let info = options
+        .list()
+        .into_iter()
+        .find(|o| o.name == "git.marks")
+        .unwrap();
+    assert!(!info.description.is_empty());
+    assert!(!info.description.contains("Not yet in effect"));
+}

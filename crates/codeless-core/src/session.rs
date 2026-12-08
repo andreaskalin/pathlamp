@@ -264,8 +264,9 @@ impl Session {
     /// The after-steps that end a turn, whatever started it: the
     /// follow-ups of the jobs whose results are in run, the change
     /// feed publishes the changes its watcher queued, the documents
-    /// entered are published, the hooks of the events published run, and
-    /// the results documents grow. Then the watch follows the open
+    /// entered are published, the hooks of the events published run, the
+    /// results documents grow, and the open files get their change marks
+    /// asked for (`git.marks`). Then the watch follows the open
     /// documents: always with `always_sync`, otherwise only when a
     /// follow-up ran or the feed published (job collection that finished
     /// nothing changed no document).
@@ -275,6 +276,7 @@ impl Session {
         commands::publish_entered(&mut self.registry);
         commands::run_hooks(&mut self.registry);
         commands::grow(&mut self.registry);
+        commands::sync_marks(&mut self.registry);
         if always_sync || followed || drained {
             self.sync_watch();
         }

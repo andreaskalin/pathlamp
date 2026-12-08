@@ -16,6 +16,7 @@ use codeless_git::call::{diff_call, status_call};
 use codeless_git::diff::{diff_document, diff_document_added, parse};
 use codeless_git::status::{Change, parse_porcelain};
 use codeless_model::{Document, DocumentKind};
+use codeless_platform::spawn::Captured;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -101,44 +102,79 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     )
 }
 
-/// The diff of the file `path` (absolute) in the work tree at `root`,
-/// from the status of the work tree and, but for a file that is all
-/// new, git's diff.
-fn build(git: &Runner<'_>, path: &str, root: &Path) -> Result<Built, Error> {
+/// What the status of the work tree and, but for a file that is all
+/// new, git's diff say of a file: the step `git.diff` and the
+/// `git.marks` job share.
+pub(super) enum FileChange {
+    /// Untracked, or in a repository with no commit: every line is new,
+    /// and git was not asked for a diff.
+    New,
+    /// Git's diff of the file against `HEAD`, with the absolute old path
+    /// of a renamed file.
+    Diff {
+        stdout: Captured,
+        old_path: Option<PathBuf>,
+    },
+}
+
+/// Runs the status call in the work tree at `root`, then, but for a
+/// file that is all new, the diff of the file `path` (absolute) against
+/// `HEAD`, a renamed file diffed against its old path so that git finds
+/// the rename. A path that does not exist and that git has no change
+/// for is the error a read gives.
+pub(super) fn file_change(git: &Runner<'_>, path: &str, root: &Path) -> Result<FileChange, Error> {
     let status = parse_porcelain(&git.run(&status_call())?.bytes);
     let relative = relative(Path::new(path), root);
     let entry = status
         .entries
         .iter()
         .find(|entry| relative.as_deref() == Some(entry.path.as_str()));
-    let exists = Path::new(path).exists();
+    if status.unborn || entry.is_some_and(|e| e.change() == Change::Untracked) {
+        return Ok(FileChange::New);
+    }
+    if !Path::new(path).exists() && entry.is_none() {
+        // Nothing of the name, and nothing git knows changed: the error
+        // a read gives.
+        read(path)?;
+    }
+    let old = entry.and_then(|e| e.old_path.as_deref());
+    let named = |relative: &str| format!(":(top,literal){relative}");
+    let current = relative.as_deref().map_or_else(|| path.to_owned(), named);
+    let call = diff_call(&current, old.map(named).as_deref());
+    Ok(FileChange::Diff {
+        stdout: git.run(&call)?,
+        old_path: old.map(|old| root.join(old)),
+    })
+}
+
+/// The diff of the file `path` (absolute) in the work tree at `root`,
+/// from [`file_change`].
+fn build(git: &Runner<'_>, path: &str, root: &Path) -> Result<Built, Error> {
     let mut extra = Map::new();
-    let new = status.unborn || entry.is_some_and(|e| e.change() == Change::Untracked);
-    let (document, text) = if new {
-        let text = read(path)?;
-        (diff_document_added(path, text.text()), Some(text))
-    } else {
-        if !exists && entry.is_none() {
-            // Nothing of the name, and nothing git knows changed: the
-            // error a read gives.
-            read(path)?;
+    let (document, text) = match file_change(git, path, root)? {
+        FileChange::New => {
+            let text = read(path)?;
+            (diff_document_added(path, text.text()), Some(text))
         }
-        let old = entry.and_then(|e| e.old_path.as_deref());
-        let named = |relative: &str| format!(":(top,literal){relative}");
-        let current = relative.as_deref().map_or_else(|| path.to_owned(), named);
-        let call = diff_call(&current, old.map(named).as_deref());
-        if let Some(old) = old {
-            let old = root.join(old).display().to_string();
-            extra.insert("old_path".to_owned(), Value::String(old));
+        FileChange::Diff { stdout, old_path } => {
+            if let Some(old) = old_path {
+                extra.insert(
+                    "old_path".to_owned(),
+                    Value::String(old.display().to_string()),
+                );
+            }
+            if stdout.truncated {
+                extra.insert("truncated".to_owned(), Value::Bool(true));
+            }
+            let diff = String::from_utf8_lossy(&stdout.bytes);
+            let document = diff_document(path, &diff, &parse(&diff));
+            let text = if Path::new(path).exists() {
+                read(path).ok()
+            } else {
+                None
+            };
+            (document, text)
         }
-        let stdout = git.run(&call)?;
-        if stdout.truncated {
-            extra.insert("truncated".to_owned(), Value::Bool(true));
-        }
-        let diff = String::from_utf8_lossy(&stdout.bytes);
-        let document = diff_document(path, &diff, &parse(&diff));
-        let text = if exists { read(path).ok() } else { None };
-        (document, text)
     };
     let text = text.as_ref().map_or("", |t| t.text());
     Ok(Built {

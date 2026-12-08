@@ -172,6 +172,15 @@ impl ConfigLoad {
             })
     }
 
+    /// The value of `git.marks`.
+    pub(crate) fn git_marks(&self) -> bool {
+        self.options
+            .get("git.marks")
+            .ok()
+            .and_then(|value| value.as_bool())
+            .unwrap_or(true)
+    }
+
     /// The value of `nav.implicit_links`.
     pub(crate) fn implicit_links(&self) -> bool {
         self.options

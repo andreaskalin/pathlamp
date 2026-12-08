@@ -15,7 +15,10 @@
 /// line, an `@@` line, and a hunk line's code by its side (the code of an
 /// added or a context line is plain, its tokens show);
 /// `diff.added.marker`, `diff.removed.marker` and `diff.context.marker`
-/// are a hunk line's marker.
+/// are a hunk line's marker. The change marks in the gutter of a file's
+/// normal view (`+`, `~`, `-`) are `diff.added.marker`,
+/// `diff.changed.marker` and `diff.removed.marker`: the cell of each is
+/// the client's, outside the layout.
 ///
 /// The last seven are the client's, not layout's: `cursor.line` is an
 /// overlay, not a class of its own: the cursor line's runs keep the style
@@ -89,6 +92,7 @@ pub const ELEMENT_CLASSES: &[&str] = &[
     "diff.added.marker",
     "diff.removed.marker",
     "diff.context.marker",
+    "diff.changed.marker",
     "cursor.line",
     "cursor",
     "selection",

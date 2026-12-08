@@ -18,6 +18,8 @@
 //!   how the place was found.
 //! * `user_output`: tells in the status line what a finished user command
 //!   or hook said.
+//! * `marks`: the change marks in the gutter of a file's view, from the
+//!   core's `git.marks` jobs.
 //! * `link`: link focus, `view.goto target=link` and `view.follow`.
 //! * `hints`: link hints, `hints.show`, `hints.type` and `hints.cancel`.
 //! * `external`: the external URL policy, what following a link to an
@@ -68,6 +70,7 @@ mod implicit;
 mod indexing;
 pub mod input;
 mod link;
+mod marks;
 mod motion;
 pub mod mouse;
 pub mod pane;
