@@ -74,8 +74,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 
 /// The directory a git call made from the session's state runs in: for
 /// a current document a git command opened, whatever its path starts
-/// with, the directory its call ran in; for a file, the file's directory; for a directory, itself; else
-/// the working directory.
+/// with, the directory its call ran in; for a file, the file's
+/// directory; for a directory, itself; else the working directory.
 pub(super) fn directory(context: &mut Context<'_, Open>) -> PathBuf {
     let current = context
         .state_mut()
