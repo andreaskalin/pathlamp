@@ -13,8 +13,9 @@
 /// `diff.meta`, `diff.hunk`, `diff.added`, `diff.removed` and
 /// `diff.context` are the classes of a diff document's lines: a header
 /// line, an `@@` line, and a hunk line's code by its side (the code of an
-/// added or a context line is plain, its tokens show); `diff.added.marker`, `diff.removed.marker`
-/// and `diff.context.marker` are a hunk line's marker.
+/// added or a context line is plain, its tokens show);
+/// `diff.added.marker`, `diff.removed.marker` and `diff.context.marker`
+/// are a hunk line's marker.
 ///
 /// The last seven are the client's, not layout's: `cursor.line` is an
 /// overlay, not a class of its own: the cursor line's runs keep the style
