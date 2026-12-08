@@ -140,29 +140,29 @@ matters in a long diff.
 
 ## Acceptance criteria
 
-- [ ] `doc.outline` of a `diff` document with three hunks lists three
+- [x] `doc.outline` of a `diff` document with three hunks lists three
       level-1 headings whose texts are the `@@` lines and whose
       locations are those lines; the contents pane shows them.
-- [ ] On a fixture `diff` document with three hunks, starting at the
+- [x] On a fixture `diff` document with three hunks, starting at the
       first hunk, `view.goto target=hunk direction=next` twice reports
       the third hunk's `@@` line as the source line; `count=2` does it
       in one call; `target=heading` steps the same way.
-- [ ] From the last hunk, `view.goto target=hunk direction=next`
+- [x] From the last hunk, `view.goto target=hunk direction=next`
       returns error code 1002 `view.no_hunk` and leaves the position at
       the last hunk; from the first hunk, `direction=prev` does the
       same.
-- [ ] `view.goto target=hunk` against a current `text` document (not a
+- [x] `view.goto target=hunk` against a current `text` document (not a
       diff), and against a diff document of one notice line, returns
       error code 1002 `view.no_hunk`.
-- [ ] A hunk whose header's context (after the second `@@`) holds a
+- [x] A hunk whose header's context (after the second `@@`) holds a
       raw ESC byte is listed in the contents pane with `^[`, never the
       byte, in `view.render` (added 2026-12-07).
-- [ ] `doc.outline` of the `diff` document `git.show` makes of a commit
+- [x] `doc.outline` of the `diff` document `git.show` makes of a commit
       that changes two files lists each file as a level-1 heading
       (its path) with its hunks as level-2 headings under it;
       `target=hunk` steps from the last hunk of the first file to the
       first hunk of the second (added 2026-12-07).
-- [ ] `codeless ctl view.goto target=hunk direction=next` against a
+- [x] `codeless ctl view.goto target=hunk direction=next` against a
       running session with a diff open moves the reported cursor
       position to the next hunk's `@@` line, exercised through the
       command line.

@@ -338,7 +338,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              text and location. A source file's headings are its \
              definitions, as `sym.outline` gives them: `text` is the name, \
              `slug` the name made unique as heading slugs are, and `kind` \
-             says what is defined. A text or table file has no headings. \
+             says what is defined. A diff document's headings are its `@@` \
+             lines (level 1), or, when it has several files, each file's \
+             path (level 1) with its `@@` lines under it (level 2). A text \
+             or table file has no headings. \
              `complete` is false, with no headings, while an open source \
              document's symbols are still being extracted; `sym.upgraded` \
              says when they are. Asking starts that, as `sym.outline` does.",
@@ -349,6 +352,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 Asked::Other(Some(document)) if document.kind == DocumentKind::Markdown => {
                     *document
                 }
+                Asked::Other(Some(document)) if document.kind == DocumentKind::Diff => {
+                    return Ok(diff_headings(&document));
+                }
                 Asked::Other(Some(document)) if has_no_outline(document.kind) => {
                     return Ok(no_headings());
                 }
@@ -356,7 +362,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     codeless_markdown::parse(&document.path, document.text)
                 }
                 Asked::Other(None) => {
-                    if has_no_outline(current(context.state_mut())?.kind) {
+                    let current = current(context.state_mut())?;
+                    if current.kind == DocumentKind::Diff {
+                        return Ok(diff_headings(current));
+                    }
+                    if has_no_outline(current.kind) {
                         return Ok(no_headings());
                     }
                     markdown_of(context.state_mut(), None)?
@@ -747,8 +757,95 @@ pub(super) fn load(open: &Open, threshold: usize, path: &str) -> Result<Document
 fn has_no_outline(kind: DocumentKind) -> bool {
     matches!(
         kind,
-        DocumentKind::Text | DocumentKind::Table | DocumentKind::Blame | DocumentKind::Diff
+        DocumentKind::Text | DocumentKind::Table | DocumentKind::Blame
     )
+}
+
+/// A `diff` document's outline: its `@@` lines are headings, level 1
+/// in a diff of one file; in a diff of several, each file's
+/// `diff --git` line is a level-1 heading whose text is the file's
+/// path and its `@@` lines are level 2. Slugs are made as a markdown
+/// document's are, one table for all of them.
+fn diff_headings(document: &Document) -> OutlineResult {
+    let text = document.text.text();
+    let lines: Vec<(&str, &str, Pos)> = document
+        .blocks
+        .iter()
+        .filter_map(|block| {
+            let class = match block.spans.as_slice() {
+                [span] => span.class.as_deref()?,
+                _ => return None,
+            };
+            let line = &text[block.source.start.offset..block.source.end.offset];
+            Some((
+                class,
+                line.trim_end_matches(['\r', '\n']),
+                block.source.start,
+            ))
+        })
+        .collect();
+    let is_file = |(class, line, _): &(&str, &str, Pos)| {
+        *class == "diff.meta" && line.starts_with("diff --git ")
+    };
+    let many = lines.iter().filter(|l| is_file(l)).count() > 1;
+    let mut slugger = codeless_markdown::Slugger::default();
+    let mut headings = Vec::new();
+    let mut push = |level: u8, heading: &str, pos: Pos| {
+        headings.push(OutlineHeading {
+            level,
+            slug: slugger.slug(heading),
+            text: heading.to_owned(),
+            location: HeadingLocation {
+                path: document.path.clone(),
+                pos,
+            },
+            kind: None,
+        });
+    };
+    for (i, entry) in lines.iter().enumerate() {
+        let (class, line, pos) = *entry;
+        if is_file(entry) {
+            if many {
+                let after = lines[i + 1..]
+                    .iter()
+                    .take_while(|l| !is_file(l) && l.0 != "diff.hunk")
+                    .map(|l| l.1);
+                push(1, &diff_file_path(line, after), pos);
+            }
+        } else if class == "diff.hunk" {
+            push(if many { 2 } else { 1 }, line, pos);
+        }
+    }
+    OutlineResult {
+        headings,
+        complete: true,
+    }
+}
+
+/// The repository-relative path a `diff --git` line is about: the new
+/// one for a rename; the line's own `a/X b/X` when nothing else says.
+fn diff_file_path<'a>(line: &'a str, after: impl Iterator<Item = &'a str>) -> String {
+    let mut path = None;
+    for next in after {
+        if let Some(to) = next.strip_prefix("rename to ") {
+            return to.to_owned();
+        }
+        if let Some(new) = next.strip_prefix("+++ b/") {
+            return new.to_owned();
+        }
+        if let Some(old) = next.strip_prefix("--- a/") {
+            path = Some(old.to_owned());
+        }
+    }
+    if let Some(path) = path {
+        return path;
+    }
+    let both = line.strip_prefix("diff --git ").unwrap_or(line);
+    let name_len = both.len().saturating_sub(5) / 2;
+    match both.get(2..2 + name_len) {
+        Some(name) if both.starts_with("a/") && !name.is_empty() => name.to_owned(),
+        _ => both.to_owned(),
+    }
 }
 
 fn no_headings() -> OutlineResult {

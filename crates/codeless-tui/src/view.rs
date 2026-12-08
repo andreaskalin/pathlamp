@@ -163,6 +163,7 @@ macro_rules! show_document {
         $view.own_tab_width = document.tab_width.map(usize::from);
         $view.reach = None;
         $view.source = kind == "source" || kind == "text" || kind == "blame";
+        $view.diff = kind == "diff";
         $view.help = kind == "help";
         $view.text = Some(crate::selection::Source::new(document.text.text()));
         let directory = std::path::absolute(&document.path)
@@ -290,6 +291,10 @@ pub(crate) struct DocView {
     /// line blocks: those have line numbers. (`doc.open` makes every file
     /// that is not markdown `text` until `codeless-source` exists.)
     pub(crate) source: bool,
+    /// Whether the document is a `diff`: its outline is its hunks, which
+    /// `view.goto` steps between. (Not `source`: that turns on the
+    /// line-number gutter, which would number the diff's own lines.)
+    pub(crate) diff: bool,
     /// Whether the document is the generated help (kind `help`).
     help: bool,
     /// Whether line numbers are on (`view.line_numbers`).
@@ -524,6 +529,7 @@ impl DocView {
         self.record_layout = None;
         self.record = false;
         self.source = false;
+        self.diff = false;
         self.help = false;
         self.own_tab_width = None;
         self.reach = None;

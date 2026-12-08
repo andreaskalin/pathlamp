@@ -598,3 +598,40 @@ fn the_json_of_the_result_and_of_doc_text_has_no_esc_byte() {
         "raw ESC in view.render's JSON"
     );
 }
+
+// hunk-navigation, its last criterion: `codeless ctl view.goto
+// target=hunk direction=next` against a running session with a diff
+// open moves the cursor to the next hunk's `@@` line.
+
+#[test]
+fn ctl_view_goto_target_hunk_moves_the_cursor_to_the_next_hunk_s_at_at_line() {
+    let mut sandbox = Sandbox::new("bin-hunk");
+    let long: String = (1..=60).map(|n| format!("line {n}\n")).collect();
+    sandbox.repo.write("long.txt", long.as_bytes());
+    sandbox.repo.commit("Add long");
+    let changed = long
+        .replace("line 5\n", "line five\n")
+        .replace("line 30\n", "line thirty\n")
+        .replace("line 55\n", "line fifty-five\n");
+    sandbox.repo.write("long.txt", changed.as_bytes());
+    let file = sandbox.repo.path("long.txt");
+    let _server = Server::start(&sandbox);
+    result(&sandbox.ctl(&["git.diff", &format!("path={file}"), "--wait"]));
+    assert_eq!(result(&sandbox.ctl(&["doc.info"]))["path"], diff_id(&file));
+    let text = result(&sandbox.ctl(&["doc.text"]))["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let hunks: Vec<u64> = text
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.starts_with("@@ -"))
+        .map(|(index, _)| u64::try_from(index + 1).unwrap())
+        .collect();
+    assert_eq!(hunks.len(), 3, "{text}");
+    result(&sandbox.ctl(&["view.goto", "target=line", &format!("value={}", hunks[0])]));
+    assert_eq!(result(&sandbox.ctl(&["view.cursor"]))["line"], hunks[0]);
+    let moved = result(&sandbox.ctl(&["view.goto", "target=hunk", "direction=next"]));
+    assert_eq!(moved["line"], hunks[1], "{moved}");
+    assert_eq!(result(&sandbox.ctl(&["view.cursor"]))["line"], hunks[1]);
+}

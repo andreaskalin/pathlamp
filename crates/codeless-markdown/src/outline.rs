@@ -80,14 +80,16 @@ fn plain_text(spans: &[Span], out: &mut String) {
     }
 }
 
-/// github-slugger's occurrence table.
+/// github-slugger's occurrence table: hands out each slug once, a
+/// repeat getting the first free `-1`, `-2`, … suffix.
 #[derive(Default)]
-struct Slugger {
+pub struct Slugger {
     occurrences: HashMap<String, usize>,
 }
 
 impl Slugger {
-    fn slug(&mut self, text: &str) -> String {
+    /// The unique slug of a heading with this `text`.
+    pub fn slug(&mut self, text: &str) -> String {
         let base = slugify(text);
         let mut result = base.clone();
         while self.occurrences.contains_key(&result) {

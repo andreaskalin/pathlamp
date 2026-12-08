@@ -194,6 +194,25 @@ impl Toc {
         crate::motion::stepped(&lines, line, count)
     }
 
+    /// The source line, from 1, of each `@@` line of a `diff` document's
+    /// outline: its entries at the deepest level that start with `@@`
+    /// (the file headings of a diff of several files are above them).
+    fn hunk_lines(&self) -> Vec<usize> {
+        let deepest = self.entries.iter().map(|e| e.level).max();
+        self.entries
+            .iter()
+            .filter(|e| Some(e.level) == deepest && e.text.starts_with("@@"))
+            .map(|e| e.line)
+            .collect()
+    }
+
+    /// The source line `count` hunks on from the one at `line` (back if
+    /// negative); `None` where there is no hunk that way at all.
+    pub(crate) fn hunk_step(&self, line: usize, count: i64) -> Option<usize> {
+        let to = crate::motion::stepped(&self.hunk_lines(), line, count);
+        (to != line).then_some(to)
+    }
+
     fn set_collapsed(&mut self, slug: &str, collapse: bool) {
         let Some(path) = self.path.clone() else {
             return;
