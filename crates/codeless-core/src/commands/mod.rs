@@ -17,6 +17,7 @@ mod follow;
 mod fs;
 mod git;
 mod git_blame;
+mod git_diff;
 mod git_show;
 mod git_status;
 mod help;

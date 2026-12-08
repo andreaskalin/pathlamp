@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::io;
+use std::path::Path;
 use std::sync::Arc;
 
 use codeless_command::{
@@ -746,7 +747,7 @@ pub(super) fn load(open: &Open, threshold: usize, path: &str) -> Result<Document
 fn has_no_outline(kind: DocumentKind) -> bool {
     matches!(
         kind,
-        DocumentKind::Text | DocumentKind::Table | DocumentKind::Blame
+        DocumentKind::Text | DocumentKind::Table | DocumentKind::Blame | DocumentKind::Diff
     )
 }
 
@@ -883,7 +884,10 @@ pub(super) fn markdown_of(open: &Open, path: Option<&str>) -> Result<Document, E
             let document = current(open)?;
             if matches!(
                 document.kind,
-                DocumentKind::Directory | DocumentKind::Results | DocumentKind::Blame
+                DocumentKind::Directory
+                    | DocumentKind::Results
+                    | DocumentKind::Blame
+                    | DocumentKind::Diff
             ) {
                 return Ok(document.clone());
             }
@@ -1051,6 +1055,26 @@ pub(super) fn resolve(path: &str) -> Result<String, Error> {
     std::fs::canonicalize(path)
         .map(|p| p.to_string_lossy().into_owned())
         .map_err(|e| io_error(path, &e))
+}
+
+/// The absolute path of a file that may no longer exist: what
+/// [`resolve`] gives for one that exists; for one that does not, its
+/// directory resolved and its name kept. The error is [`resolve`]'s
+/// when the directory cannot be resolved either.
+pub(super) fn resolve_gone(path: &str) -> Result<String, Error> {
+    resolve(path).or_else(|error| {
+        let path = Path::new(path);
+        let Some(name) = path.file_name() else {
+            return Err(error);
+        };
+        let dir = match path.parent() {
+            Some(dir) if !dir.as_os_str().is_empty() => dir,
+            _ => Path::new("."),
+        };
+        std::fs::canonicalize(dir)
+            .map(|dir| dir.join(name).to_string_lossy().into_owned())
+            .map_err(|_| error)
+    })
 }
 
 /// Like [`resolve`], but a path that cannot be resolved stays as given:

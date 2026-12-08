@@ -259,15 +259,16 @@ fn gone(pid: &str) -> bool {
 }
 
 // Criterion 1: `codeless run git.show id=<commit> --wait`, and the text
-// is git's own output whatever the reader's `~/.gitconfig` says.
+// is git's own output whatever the reader's `~/.gitconfig` says. The
+// document is a `diff` document since git 2's diff-document.
 
 #[test]
-fn run_wait_returns_the_info_of_the_text_document_and_its_parents() {
+fn run_wait_returns_the_info_of_the_diff_document_and_its_parents() {
     let sandbox = Sandbox::new("bin-run");
     let id = sandbox.fixture.second.clone();
     let result = result(&sandbox.run(&["git.show", &format!("id={id}"), "--wait"]));
     assert_eq!(result["path"], format!("git:show:{id}"), "{result}");
-    assert_eq!(result["kind"], "text", "{result}");
+    assert_eq!(result["kind"], "diff", "{result}");
     assert_eq!(result["parents"], json!([sandbox.fixture.root]), "{result}");
 }
 

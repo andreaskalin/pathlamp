@@ -377,6 +377,7 @@ fn visited(open: &Open) -> Vec<PathBuf> {
                     | DocumentKind::Help
                     | DocumentKind::Directory
                     | DocumentKind::Blame
+                    | DocumentKind::Diff
             )
         })
     };

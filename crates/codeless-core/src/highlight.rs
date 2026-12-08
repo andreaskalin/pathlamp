@@ -664,6 +664,9 @@ fn units(document: &Document, threshold: usize) -> Vec<Unit> {
     if document.kind == DocumentKind::Blame {
         return blame_unit(document, threshold).into_iter().collect();
     }
+    if document.kind == DocumentKind::Diff {
+        return diff_units(document, threshold);
+    }
     let mut blocks = Vec::new();
     code_blocks(&document.blocks, &mut blocks);
     let store = &document.text;
@@ -734,6 +737,43 @@ fn blame_unit(document: &Document, threshold: usize) -> Option<Unit> {
         guarded: lines.iter().map(|r| r.len() > threshold).collect(),
         lines,
     })
+}
+
+/// A `diff` document's hunks, each one unit in the file's language: the
+/// code span (the last) of each added and context line, which are the
+/// new file's lines in order. A removed line is in no unit: mixed in, a
+/// line that opens a string or a comment would colour the new lines
+/// after it. No unit without a language the highlighter knows. A line
+/// longer than `threshold` bytes is guarded.
+fn diff_units(document: &Document, threshold: usize) -> Vec<Unit> {
+    let Some(language) = document.language.as_deref().and_then(resolve_language) else {
+        return Vec::new();
+    };
+    let mut units: Vec<Unit> = Vec::new();
+    for block in &document.blocks {
+        let class = block.spans.last().and_then(|span| span.class.as_deref());
+        match (class, units.last_mut()) {
+            (Some("diff.hunk"), _) => units.push(Unit {
+                language,
+                lines: Vec::new(),
+                guarded: Vec::new(),
+                doc_lines: Vec::new(),
+            }),
+            // A line of a hunk: its code is its last span. `git show`'s
+            // message lines, classed `diff.context` too, come before
+            // the first hunk.
+            (Some("diff.added" | "diff.context"), Some(unit)) if block.spans.len() == 2 => {
+                let code = &block.spans[1].source;
+                unit.doc_lines.push(code.start.line - 1);
+                unit.guarded
+                    .push(code.end.offset - code.start.offset > threshold);
+                unit.lines.push(code.start.offset..code.end.offset);
+            }
+            _ => {}
+        }
+    }
+    units.retain(|unit| !unit.lines.is_empty());
+    units
 }
 
 fn code_blocks<'a>(blocks: &'a [Block], out: &mut Vec<&'a Block>) {

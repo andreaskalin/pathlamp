@@ -10,6 +10,12 @@
 /// link run in a `dir.*` class takes the class's style only: no link
 /// colour, no underline. `dir` is what the others fall back to.
 ///
+/// `diff.meta`, `diff.hunk`, `diff.added`, `diff.removed` and
+/// `diff.context` are the classes of a diff document's lines: a header
+/// line, an `@@` line, and a hunk line's code by its side (the code of a
+/// context line is plain); `diff.added.marker`, `diff.removed.marker`
+/// and `diff.context.marker` are a hunk line's marker.
+///
 /// The last seven are the client's, not layout's: `cursor.line` is an
 /// overlay, not a class of its own: the cursor line's runs keep the style
 /// of their own class, and the modifiers of `cursor.line` (bold) are
@@ -74,6 +80,14 @@ pub const ELEMENT_CLASSES: &[&str] = &[
     "blame.id",
     "blame.author",
     "blame.date",
+    "diff.meta",
+    "diff.hunk",
+    "diff.added",
+    "diff.removed",
+    "diff.context",
+    "diff.added.marker",
+    "diff.removed.marker",
+    "diff.context.marker",
     "cursor.line",
     "cursor",
     "selection",
@@ -85,4 +99,4 @@ pub const ELEMENT_CLASSES: &[&str] = &[
 
 /// Classes that are intentionally unstyled in the built-in themes: they
 /// resolve to the terminal's default foreground.
-pub const PLAIN_CLASSES: &[&str] = &["text", "prefix", "dir", "dir.file"];
+pub const PLAIN_CLASSES: &[&str] = &["text", "prefix", "dir", "dir.file", "diff.context"];
