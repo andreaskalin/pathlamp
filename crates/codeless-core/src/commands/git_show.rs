@@ -1,11 +1,10 @@
-//! `git.show`: a commit, or any object git can show, as a `text`
+//! `git.show`: a commit, or any object git can show, as a `diff`
 //! document `git:show:<id>`: git's own `--format=raw` output, whose
-//! header gives the parents.
+//! header gives the parents, its lines classed as `git.diff`'s.
 
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use codeless_git::call::show_call;
-use codeless_git::show::parents;
-use codeless_model::Document;
+use codeless_git::show::{parents, show_document};
 use codeless_text::{TextStore, sanitise};
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -33,9 +32,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              --format=raw` in the directory of the current document's file \
              (of a document a git command made, the directory that command \
              ran in; with no document, the working directory), and opens \
-             its output, message and diff as git prints them, as the `text` \
+             its output, message and diff as git prints them, as the `diff` \
              document `git:show:<id>`, current afterwards and replacing one \
-             of the same id. The result is the document's info and \
+             of the same id: one line block per line, the commit's header \
+             lines classed `diff.meta`, its message `diff.context`, and each \
+             file's diff classed as `git.diff`'s. The result is the document's info and \
              `parents`, the commit's parent ids, empty for a root commit or \
              an object that is no commit; `truncated` is true when git's \
              output was cut at 64 MiB. An `id` starting with `-` is -32602 \
@@ -53,7 +54,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 ));
             }
             let dir = git::directory(context);
-            let path = format!("git:show:{}", p.id);
+            let id = p.id.clone();
             git::start(
                 context,
                 "git.show",
@@ -64,7 +65,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     let mut extra = Map::new();
                     extra.insert("parents".to_owned(), parents(text.text()).into());
                     Built {
-                        document: Document::from_text(path, text),
+                        document: show_document(&id, text.text()),
                         extra,
                     }
                 }),
