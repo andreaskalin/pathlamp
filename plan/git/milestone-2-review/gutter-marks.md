@@ -209,33 +209,33 @@ The 2026-10-28 section stands where this does not change it.
 
 ## Acceptance criteria
 
-- [ ] Property test: for any generated hunk list, `marks` gives one
+- [x] Property test: for any generated hunk list, `marks` gives one
       mark per added or changed line of the new file, `changed` for
       the first min(removed, added) lines of a hunk, `added` for the
       rest, and one `removed` mark at the line after a surplus of
       removed lines (the last line at the end of the file); no mark
       names a line beyond the file.
-- [ ] Opening a fixture file with one added line, one changed line and
+- [x] Opening a fixture file with one added line, one changed line and
       one deleted line starts a `git.marks` job (`job.list` names it),
       whose result lists the three marks at the right lines with the
       right kinds; `git.finished` is published with the job.
       Corrected 2026-12-07 (answer a to question 6): after a
       `git.status` in the fixture repository; the marks are runs
       `{start, end, kind}`.
-- [ ] Opening a fixture file with no uncommitted changes gives a job
+- [x] Opening a fixture file with no uncommitted changes gives a job
       whose result has no marks; opening a file outside a repository,
       or with `git.marks = false`, starts no job. Added 2026-12-07:
       opening a file in a repository no git command has run in during
       the session starts no job (answer a to question 6); a
       `git.status` there then starts one for each file of it already
       open.
-- [ ] A renamed file (`git mv`, then one line edited) has one mark,
+- [x] A renamed file (`git mv`, then one line edited) has one mark,
       not every line marked added; an untracked file has every line
       `added` (added 2026-12-07).
-- [ ] After editing the fixture file on disk and `doc.reload`, a new
+- [x] After editing the fixture file on disk and `doc.reload`, a new
       job for the new revision reports the new marks, and the tui
       draws those, never the old revision's.
-- [ ] `view.render` on a fixture file with a known one-line change
+- [x] `view.render` on a fixture file with a known one-line change
       shows `~` in the mark column of that line and a blank elsewhere;
       with `view.line_numbers` on, the mark column is before the
       numbers; a blame or diff document has no mark column.

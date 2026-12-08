@@ -170,6 +170,12 @@ reverse = true
 fg = "red"
 reverse = true
 
+# The change marks in the gutter of a file's normal view: `+` and `-` take
+# the diff markers above, `~` (a changed line) this.
+[classes."diff.changed.marker"]
+fg = "blue"
+reverse = true
+
 [classes."cursor.line"]
 bold = true
 

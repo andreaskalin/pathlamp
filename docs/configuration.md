@@ -2031,6 +2031,76 @@ A declaration `[commands.send]` replaces the command
 ([User commands](#user-commands)); when it is removed and the
 configuration read again, the shipped command is back.
 
+### Sending to Claude Code
+
+This is a recipe for sending the selection, with an instruction, to a
+coding agent such as Claude Code that runs in another pane. It is
+configuration and one key; nothing else is installed.
+
+Read this before you copy it. You send text from a file into a program
+that acts on text:
+
+* What is sent is the file's text, and an agent may follow instructions
+  written in it. A file you did not write can hold such instructions.
+* The selection is the source, not the screen. In a rendered markdown
+  document it holds what the rendering hides, such as an HTML comment or
+  a link's target. `user.send dry=true` shows exactly what would be sent.
+* `submit = true` sends without a look: the text is entered as soon as
+  it has arrived. The recipe has it off, so that you read the prompt and
+  press Enter yourself.
+* The target must be a program that takes a bracketed paste: the agent's
+  prompt, or a current bash, zsh or fish. In a program that does not,
+  each line of the selection is run as it arrives.
+
+The recipe, for a Claude Code that runs in a zellij pane. It sends the
+`refactor` template (shipped; see [Instruction
+templates](#instruction-templates)) to that pane:
+
+<!-- recipe:claude-code-config -->
+```toml
+[send.zellij]
+pane_id = "terminal_3" # the number in $ZELLIJ_PANE_ID, in the agent's pane
+submit = false # the text arrives in the prompt; you press Enter
+```
+<!-- /recipe:claude-code-config -->
+
+and a key for it in your own file. The key is an example; `g c` is free
+in the default profile, and every command bound in a shipped profile is
+reachable with unmodified keys, so the same is a good rule for yours:
+
+<!-- recipe:claude-code-key -->
+```toml
+[keys.document]
+"g c" = "user.send target=zellij template=refactor"
+```
+<!-- /recipe:claude-code-key -->
+
+Select some lines, press `g c`, and the instruction, the lines and their
+`path:line` arrive in Claude Code's prompt as one pasted input with its
+line breaks. Press Enter there to submit it. To submit from codeless,
+set `submit = true`; then a carriage return follows the paste within
+milliseconds, and Claude Code submits the prompt at once (checked with
+zellij 0.45.1 and Claude Code 2.1.339). Claude Code shows a pasted text
+either in full or as a placeholder such as `[Pasted text #1 +6 lines]`;
+both are the whole text, and pressing Enter sends it all.
+
+Finding the pane of the agent, in the pane where it runs:
+
+| Tool | Ask the pane | Goes in |
+|---|---|---|
+| zellij | `echo $ZELLIJ_PANE_ID` | `[send.zellij] pane_id` as `terminal_N`, or N |
+| tmux | `tmux display -p '#{pane_id}'` (or `echo $TMUX_PANE`) | `[send.tmux] pane`, as `%3` |
+| kitty | `echo $KITTY_WINDOW_ID`; `kitten @ ls` lists every window with its id and title | `[send.kitty] match`, as `id:7` |
+| wezterm | `echo $WEZTERM_PANE` | `[send.wezterm] pane_id`, a number |
+
+For tmux, replace `zellij` with `tmux` in the recipe and give `pane`.
+kitty needs more before it works: `allow_remote_control yes` (or
+`remote_control_password`) in `kitty.conf`, and a socket, as `listen_on
+unix:/tmp/kitty` in `kitty.conf` or `--listen-on` when kitty starts,
+named as `to` in `[send.kitty]` when codeless does not run in the kitty
+window it sends to ([above](#sending-to-a-terminal) has the details).
+The wezterm adapter has not been tried on a real wezterm.
+
 ## Following an agent
 
 An agent that edits files while you read can tell codeless where it
@@ -2309,9 +2379,32 @@ of a context line is plain in the built-in themes, so its syntax
 colours show as in a source file; a removed line's code is red and has
 no syntax colours.
 
+**Change marks.** While you read a file normally, a column before the
+line numbers (or before the text, with a space, when there are none)
+marks what changed since the last commit: `+` an added line, `~` a
+changed one, `-` where lines were removed (on the line after them, or
+the last line when they were at the end). In a markdown document a row
+is marked by the source lines that begin on it, a change beating an
+addition beating a removal. The marks are drawn in `diff.added.marker`,
+`diff.changed.marker` (yellow in `dark`, blue in `light`) and
+`diff.removed.marker`. A file with nothing to mark has no column, and
+neither has a diff, blame or results document. The marks come from a
+`git.marks` job, which is no command: it runs `git status`, then `git
+diff HEAD` for the file, as `git.diff` does, and finishes with
+`git.finished`, its result `{path, revision, marks}` with `marks` as
+runs `{start, end, kind}`. It runs only for files in a repository you
+have asked git about in this session: once `git.status`, `git.diff`,
+`git.blame` or `git.show` has succeeded there, every file of that work
+tree that is open, or opened later, gets its marks, and again after
+each reload. Nothing of this is remembered after the session.
+`git.marks = false` starts no job and draws no column.
+
 **What git runs.** codeless runs git only when you ask for it
 (`git.blame`, `git.diff`, `git.show`, `git.status`), never when it
-opens a file; that is the trust of typing `git blame` yourself. The
+opens a file; that is the trust of typing `git blame` yourself. Once
+you have asked in a repository, the change marks above run `git status`
+and `git diff` there for each file you open or reload, until the
+session ends; `git.marks = false` keeps git to what you ask for. The
 calls switch off what an option can: no pager, no `textconv` driver, no external diff, no signature
 program, and `core.fsmonitor=false`. A repository's own `filter`
 driver is not switched off, and git runs it when it blames or diffs a

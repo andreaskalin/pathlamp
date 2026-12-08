@@ -68,8 +68,15 @@ https://discuss.kakoune.com/t/shell-quoting-argument-bug/1697
 - **kitty paste options.** `--bracketed-paste enable|disable|auto` and
   `--from-file` are documented.
 - **Submitting.** Send the body as a bracketed paste, then `\r` as a
-  separate call. How Claude Code treats pasted input is
-  **[unverified]**; the only source was a third-party PR.
+  separate call. **Confirmed 2026-12-08** with zellij 0.45.1 and Claude
+  Code 2.1.339 (`zellij action paste`, then `zellij action write 13`):
+  Claude Code turns bracketed paste on itself and takes the paste as one
+  input, line breaks kept, nothing submitted; it showed the text once as
+  `[Pasted text #1 +6 lines]` and once in full (its own choice); the
+  separate carriage return, by hand or with `submit = true` right after
+  the paste, submits it at once. Sent to a pane whose program has not
+  turned bracketed paste on (a plain shell), the lines arrive as typed
+  input.
 - **tmux details, confirmed** against a real tmux (3.8; 3.7c lists the
   same flags) by the ignored tests of `cargo xtask mux-smoke`:
   `load-buffer -b NAME -` reads the buffer from standard input;
