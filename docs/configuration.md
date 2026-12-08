@@ -2079,9 +2079,10 @@ Select some lines, press `g c`, and the instruction, the lines and their
 `path:line` arrive in Claude Code's prompt as one pasted input with its
 line breaks. Press Enter there to submit it. To submit from codeless,
 set `submit = true`; then a carriage return follows the paste within
-milliseconds. Whether Claude Code reads that Enter as a submit, and what
-it shows for a long paste (the text or a placeholder), is to be checked
-on a real Claude Code; until it is, keep `submit` off.
+milliseconds, and Claude Code submits the prompt at once (checked with
+zellij 0.45.1 and Claude Code 2.1.339). Claude Code shows a pasted text
+either in full or as a placeholder such as `[Pasted text #1 +6 lines]`;
+both are the whole text, and pressing Enter sends it all.
 
 Finding the pane of the agent, in the pane where it runs:
 
