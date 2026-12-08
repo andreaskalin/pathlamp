@@ -81,6 +81,7 @@ pub fn load(cache: &Path, root: &Path, source: &str) -> Option<Index> {
                 location: Location::new(&*path, symbol.pos),
                 extent: symbol.extent,
                 level: symbol.level,
+                stale: None,
             })
             .collect();
         let stamp = Stamp {

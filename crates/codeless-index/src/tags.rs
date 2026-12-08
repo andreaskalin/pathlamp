@@ -556,6 +556,7 @@ impl TagsFile {
                     name: entry.name,
                     kind: entry.kind,
                     role: SymbolRole::Definition,
+                    indexed_at: None,
                 });
             }
         }

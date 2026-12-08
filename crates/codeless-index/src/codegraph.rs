@@ -85,10 +85,25 @@ pub fn parse_query(text: &str) -> Result<Vec<Hint>, String> {
                 name: node.name,
                 kind,
                 role: SymbolRole::Definition,
+                indexed_at: None,
             });
         }
     }
     Ok(hints)
+}
+
+/// The arguments, after the program's name, that ask for the status of
+/// the project at `root`; the path is positional there.
+pub fn status_args(root: &str) -> Vec<String> {
+    let _ = root;
+    unimplemented!("staleness: status_args")
+}
+
+/// The time `status --json` printed as `lastIndexed`. An error is why
+/// the text has none.
+pub fn parse_status(text: &str) -> Result<std::time::SystemTime, String> {
+    let _ = text;
+    unimplemented!("staleness: parse_status")
 }
 
 /// Which way a call question goes.
@@ -177,6 +192,7 @@ pub fn parse_calls(direction: Direction, text: &str) -> Result<Listed, String> {
                 name: peer.name,
                 kind,
                 role: SymbolRole::Definition,
+                indexed_at: None,
             });
         }
     }

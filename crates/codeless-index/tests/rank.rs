@@ -22,6 +22,7 @@ fn at(path: &str, offset: usize) -> Symbol {
         ),
         extent: None,
         level: 1,
+        stale: None,
     }
 }
 

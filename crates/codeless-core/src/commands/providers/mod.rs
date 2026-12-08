@@ -250,6 +250,7 @@ fn located(open: &Open, texts: &mut Texts, hint: Hint) -> Option<Symbol> {
         location: Location::new(path, pos),
         extent: None,
         level: 1,
+        stale: None,
     })
 }
 

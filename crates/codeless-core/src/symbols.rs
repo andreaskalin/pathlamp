@@ -160,6 +160,7 @@ mod tests {
             ),
             extent: None,
             level: 1,
+            stale: None,
         }
     }
 
