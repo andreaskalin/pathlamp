@@ -76,42 +76,42 @@ I once wrote into a file.
 
 ## Acceptance criteria
 
-- [ ] `codeless ctl user.send_pane tool=zellij pane=terminal_3`, then
+- [x] `codeless ctl user.send_pane tool=zellij pane=terminal_3`, then
       `user.send_zellij text=hi` against the stub `zellij`: one call,
       `action paste --pane-id terminal_3 -- hi`. The same for tmux
       (`pane=%3`), kitty (`pane=id:7`) and wezterm (`pane=7`) with
       their calls as they are today.
-- [ ] `user.send_pane` with no parameters returns the pane of each
+- [x] `user.send_pane` with no parameters returns the pane of each
       tool that has one, and an empty list in a new session;
       `user.send_pane tool=tmux` returns that tool's, or null.
-- [ ] With no pane set, `user.send_zellij text=hi` and `user.send
+- [x] With no pane set, `user.send_zellij text=hi` and `user.send
       target=zellij` are 1004 `send.no_target`, the message names
       `user.send_pane`, and the stub saw no call.
-- [ ] `user.send_zellij text=hi pane=terminal_5` sends to
+- [x] `user.send_zellij text=hi pane=terminal_5` sends to
       `terminal_5` while `terminal_3` is set, and a send after it
       without `pane` goes to `terminal_3`. `user.send target=zellij
       pane=terminal_5` does the same.
-- [ ] `user.send_pane tool=zellij pane=-x`, `pane=""`, `pane=window`
+- [x] `user.send_pane tool=zellij pane=-x`, `pane=""`, `pane=window`
       and a pane with a control character are 1001
       `send.invalid_pane`; a pane set before is unchanged. The same
       values as `pane` of a send are 1001 and start nothing.
-- [ ] Property test: for any tool and any pane `user.send_pane`
+- [x] Property test: for any tool and any pane `user.send_pane`
       accepts, the calls of a send carry that pane as exactly one
       argument directly after its flag, and for any string it
       refuses, nothing is stored.
-- [ ] A `[send.zellij]` table never gives the tool a pane, whatever
+- [x] A `[send.zellij]` table never gives the tool a pane, whatever
       keys it has. `[send.zellij] submit = true` alone loads with no
       issue, and a
       send then ends with the submit call. `config.reload` does not
       change a pane that was set.
-- [ ] `user.send` with no `target`: with one tool's pane set it uses
+- [x] `user.send` with no `target`: with one tool's pane set it uses
       that tool; with two set and no send yet it is 1004
       `send.no_target` and `data.targets` names both; after a send it
       uses the last one. `rpc.discover` lists the four tools as the
       values of `target` with no configuration at all.
-- [ ] Two sessions started from the same configuration, each with its
+- [x] Two sessions started from the same configuration, each with its
       own `user.send_pane`, send to their own panes.
-- [ ] The recipe in `docs/configuration.md`, read between its markers,
+- [x] The recipe in `docs/configuration.md`, read between its markers,
       loads with no issue and holds no pane; the documentation shows
       `user.send_pane` before the key, and says that no pane is an
       error.
@@ -141,3 +141,25 @@ I once wrote into a file.
   rewritten here); the orchestrator's contract rows (notes, "The pane
   is chosen per viewer, 2026-12-08").
 * **Model:** sonnet.
+
+## As built (2026-12-08)
+
+* `user.send_pane` keeps a pane per tool in the session's memory;
+  `config.reload` leaves it. `pane?` on `user.send` and the four
+  adapters is for one send. The `[send.<tool>]` tables hold `submit`
+  (and kitty's `to`); a pane key in one is an unknown key like any
+  other. `user.send`'s `target` enumerates the four tools.
+* `pane` is taken as a string or a number: `codeless ctl ...
+  pane=7` sends a JSON number.
+* `user.send dry=true` needs a pane too: with none, 1004 as a real
+  send. `user.send_pane pane=X` without `tool` is -32602
+  (`send.pane_without_tool`); an unknown tool 1001
+  `send.unknown_target`. A kitty table with a bad `to` leaves kitty
+  unusable (1004 `send.no_target`), as before.
+* Rewritten to the new way: the tests of send-adapters, send-ui,
+  send-adapters-kitty-wezterm and agent-recipe that named the pane in
+  the configuration (a `Scratch::pane` helper sets it over `ctl`); the
+  ignored mux-smoke tests compile, not run; `docs/configuration.md`'s
+  sending sections and the recipe.
+* Verified by the orchestrator: ci, clippy (both feature sets), red 3
+  of 3.
