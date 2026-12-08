@@ -132,6 +132,7 @@ impl FrontEnd for Client {
         view::follow(session);
         view::follow_config(session);
         crate::implicit::refresh(session);
+        crate::marks::refresh(session);
         crate::reload::refresh(session);
         crate::reload::unwatched(session);
         crate::user_output::refresh(session);
