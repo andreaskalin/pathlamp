@@ -73,18 +73,21 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 }
 
 /// The directory a git call made from the session's state runs in: for
-/// a current document a git command made, the directory its call ran
-/// in; for a file, the file's directory; for a directory, itself; else
-/// the working directory.
+/// a current document a git command opened, whatever its path starts
+/// with, the directory its call ran in; for a file, the file's
+/// directory; for a directory, itself; else the working directory.
 pub(super) fn directory(context: &mut Context<'_, Open>) -> PathBuf {
     let current = context
         .state_mut()
         .current()
         .map(|document| (document.path.clone(), document.kind));
-    let from_document = match current {
-        Some((path, _)) if path.starts_with("git:") => context
+    let git_dir = current.as_ref().and_then(|(path, _)| {
+        context
             .other_state::<GitDirs>()
-            .and_then(|dirs| dirs.0.get(&path).cloned()),
+            .and_then(|dirs| dirs.0.get(path).cloned())
+    });
+    let from_document = match current {
+        Some(_) if git_dir.is_some() => git_dir,
         Some((path, DocumentKind::Directory)) => Some(PathBuf::from(path)),
         Some((path, kind)) if has_file(&path, kind) => {
             Path::new(&path).parent().map(Path::to_path_buf)

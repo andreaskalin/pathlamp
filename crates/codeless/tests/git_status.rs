@@ -550,3 +550,20 @@ fn enter_on_a_deleted_file_s_line_is_1002_and_the_list_stays() {
         assert_eq!(result(&sandbox.ctl(&["doc.info"]))["path"], ID);
     }
 }
+
+// status-refresh: run again from the list, in the repository it is about.
+
+#[test]
+fn run_git_status_twice_in_one_session_lists_the_same_changes_both_times() {
+    let a = Sandbox::new("bin-refresh-a");
+    a.repo.write("a-modified.txt", b"one\ntwo\n");
+    let b = Sandbox::new("bin-refresh-b");
+    // The session starts in `b`; its socket is `b`'s, so `ctl` is `b`'s.
+    let _server = Server::start(&b);
+    result(&b.ctl(&["doc.open", &format!("path={}", a.repo.path("keep.txt"))]));
+    for _ in 0..2 {
+        let listed = result(&b.ctl(&["git.status", "--wait"]));
+        assert_eq!(listed["path"], ID, "{listed}");
+        assert_eq!(lines(&b), [" M a-modified.txt"]);
+    }
+}
