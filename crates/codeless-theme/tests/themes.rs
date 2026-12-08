@@ -482,3 +482,32 @@ fn a_directory_run_takes_its_class_only_and_no_link_look() {
         );
     }
 }
+
+#[test]
+fn the_diff_classes_have_no_background_and_the_looks_the_story_names_in_both_themes() {
+    let green: Color = "green".parse().unwrap();
+    let red: Color = "red".parse().unwrap();
+    for theme in [dark(), light()] {
+        let name = theme.name();
+        for (class, colour) in [("diff.added.marker", green), ("diff.removed.marker", red)] {
+            let style = theme.resolve(class);
+            assert_eq!(style.fg, Some(colour), "{class} in {name}");
+            assert!(style.reverse, "{class} in {name}");
+            assert!(!style.bold, "{class} in {name}");
+        }
+        let removed = theme.resolve("diff.removed");
+        assert_eq!(removed.fg, Some(red), "diff.removed in {name}");
+        assert!(!removed.reverse && !removed.bold, "diff.removed in {name}");
+        for class in ["diff.added", "diff.context", "diff.context.marker"] {
+            assert_eq!(
+                theme.resolve(class),
+                Default::default(),
+                "{class} in {name}"
+            );
+        }
+        let hunk = theme.resolve("diff.hunk");
+        assert!(hunk.fg.is_some() && !hunk.reverse, "diff.hunk in {name}");
+        let meta = theme.resolve("diff.meta");
+        assert!(meta.bold && !meta.reverse, "diff.meta in {name}");
+    }
+}
