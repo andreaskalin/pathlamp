@@ -457,3 +457,60 @@ fn heading_next_from_the_first_file_s_last_hunk_goes_to_the_second_file() {
     assert_steps_to(&mut view, "heading", "next", None, files[1]);
     assert_steps_to(&mut view, "heading", "next", None, hunks[2]);
 }
+
+// Criterion 5: a hunk header's context (the text after the second `@@`,
+// a line of the file that git chose) with a raw ESC byte is listed in
+// the contents pane with `^[`, never the byte.
+
+/// A repository with `notes.txt` committed: a first line with a raw ESC
+/// byte (git's function context for a hunk below it, since it starts
+/// with a letter), then ten indented lines; the last of them changed in
+/// the work tree, far enough below that no ordinary context setting
+/// reaches the first line.
+fn escape_header_repo(name: &str) -> Repo {
+    let mut repo = Repo::new(name);
+    let indented: String = (1..=10).map(|n| format!("  item {n}\n")).collect();
+    let mut text = b"red \x1b[31mALERT\x1b[0m done\n".to_vec();
+    text.extend_from_slice(indented.as_bytes());
+    repo.write("notes.txt", &text);
+    repo.commit("Add notes");
+    let mut changed = b"red \x1b[31mALERT\x1b[0m done\n".to_vec();
+    changed.extend_from_slice(indented.replace("  item 10\n", "  item ten\n").as_bytes());
+    repo.write("notes.txt", &changed);
+    repo
+}
+
+#[test]
+fn a_hunk_header_s_context_with_an_esc_is_listed_in_the_pane_in_caret_form_never_the_byte() {
+    let repo = escape_header_repo("hunk-esc");
+    let file = repo.path("notes.txt");
+    let mut view = viewing(&file);
+    diff(&mut view, &file);
+    let texts = hunk_texts(&mut view);
+    assert_eq!(texts.len(), 1, "one hunk: {texts:?}");
+    assert!(
+        texts[0].ends_with(" @@ red ^[[31mALERT^[[0m done"),
+        "git puts the line with the ESC in the `@@` line: {texts:?}"
+    );
+    ok(&mut view, "pane.open", json!({"name": "toc"}));
+    let lines = screen(&mut view);
+    for (y, line) in lines.iter().enumerate() {
+        let pane: String = line.chars().take(32).collect();
+        assert!(
+            !pane.contains('\x1b'),
+            "a raw ESC in pane row {y}: {pane:?}"
+        );
+        assert!(!line.contains('\x1b'), "a raw ESC in row {y}: {line:?}");
+    }
+    let rows = pane_rows(&lines);
+    assert_eq!(rows.len(), 1, "the one hunk, one row: {rows:#?}");
+    let name: String = rows[0].chars().skip(3).collect();
+    assert!(
+        name.starts_with("@@ -"),
+        "the row is the `@@` line: {rows:#?}"
+    );
+    assert!(
+        name.contains(" @@ red ^["),
+        "the ESC in caret form: {rows:#?}"
+    );
+}
