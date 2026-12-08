@@ -1660,7 +1660,7 @@ Sends the selection, put in a template, to a terminal: renders the template with
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `dry` | no | boolean | - | Returns the text a send would deliver, and sends and remembers nothing. |
-| `pane` | no | string | - | The pane this one send goes to; it changes nothing `user.send_pane` set. Default: the pane set for the target. |
+| `pane` | no | string or integer | - | The pane this one send goes to; it changes nothing `user.send_pane` set. Default: the pane set for the target. |
 | `target` | no | one of `kitty`, `tmux`, `wezterm`, `zellij` | - | The tool to send through. Default: the last used in this session, else the only tool with a pane set. |
 | `template` | no | one of `explain`, `fix`, `refactor` | - | The template to render: a name of `[send.templates.<name>]` or a shipped one (`refactor`, `explain`, `fix`). Default: the last used in this session, else `refactor`. |
 
@@ -1674,7 +1674,7 @@ Sends `text` to the kitty windows `pane` names (a `--match` expression, `id:N`; 
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `pane` | no | string | - | The pane this one send goes to; default the pane `user.send_pane` set for the tool. |
+| `pane` | no | string or integer | - | The pane this one send goes to; default the pane `user.send_pane` set for the tool. |
 | `text` | yes | string | - | The text to send, as a bracketed paste. Made safe first: no escape sequence and no control character but tab and line feed reaches the pane. |
 
 Result: object {job, state}
@@ -1687,7 +1687,7 @@ Sets the pane the sends of one tool go to in this session (`tool` and `pane`), r
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `pane` | no | string | - | The pane its sends go to in this session: zellij `terminal_N`, `plugin_N` or `N`; tmux what `-t` takes; kitty a `--match` expression; wezterm a number. |
+| `pane` | no | string or integer | - | The pane its sends go to in this session: zellij `terminal_N`, `plugin_N` or `N`; tmux what `-t` takes; kitty a `--match` expression; wezterm a number. |
 | `tool` | no | string | - | The tool: `zellij`, `tmux`, `kitty` or `wezterm`. |
 
 Result: any
@@ -1700,7 +1700,7 @@ Sends `text` to the tmux pane `pane` names (what `tmux -t` takes), else the pane
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `pane` | no | string | - | The pane this one send goes to; default the pane `user.send_pane` set for the tool. |
+| `pane` | no | string or integer | - | The pane this one send goes to; default the pane `user.send_pane` set for the tool. |
 | `text` | yes | string | - | The text to send, as a bracketed paste. Made safe first: no escape sequence and no control character but tab and line feed reaches the pane. |
 
 Result: object {job, state}
@@ -1713,7 +1713,7 @@ Sends `text` to the wezterm pane `pane` names (a number), else the pane `user.se
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `pane` | no | string | - | The pane this one send goes to; default the pane `user.send_pane` set for the tool. |
+| `pane` | no | string or integer | - | The pane this one send goes to; default the pane `user.send_pane` set for the tool. |
 | `text` | yes | string | - | The text to send, as a bracketed paste. Made safe first: no escape sequence and no control character but tab and line feed reaches the pane. |
 
 Result: object {job, state}
@@ -1726,7 +1726,7 @@ Sends `text` to the zellij pane `pane` names (`terminal_N`, `plugin_N` or `N`), 
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `pane` | no | string | - | The pane this one send goes to; default the pane `user.send_pane` set for the tool. |
+| `pane` | no | string or integer | - | The pane this one send goes to; default the pane `user.send_pane` set for the tool. |
 | `text` | yes | string | - | The text to send, as a bracketed paste. Made safe first: no escape sequence and no control character but tab and line feed reaches the pane. |
 
 Result: object {job, state}
