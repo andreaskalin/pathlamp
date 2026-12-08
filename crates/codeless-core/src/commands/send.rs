@@ -1,22 +1,27 @@
 //! `user.send_zellij`, `user.send_tmux`, `user.send_kitty` and
-//! `user.send_wezterm`: a text sent as a bracketed
-//! paste to the pane `[send.<tool>]` names, through the tool's own
-//! remote-control program. The targets are read by `codeless-ext` from
-//! every configuration file, the later layer replacing per tool, and
-//! again on `config.reload`; a layer from the project being read does
-//! not exist, so a target is only ever the reader's own.
+//! `user.send_wezterm`: a text sent as a bracketed paste to a pane,
+//! through the tool's own remote-control program. The pane is chosen
+//! for the running viewer with `user.send_pane`, kept in memory only,
+//! or given to one send as `pane`; no file names it, and no pane is an
+//! error, never a guess. The `[send.<tool>]` tables, read by
+//! `codeless-ext` from every configuration file and again on
+//! `config.reload`, hold `submit` (and kitty's `to`); a layer from the
+//! project being read does not exist, so they are only ever the
+//! reader's own.
 //!
 //! What is sent is a [`Body`], made safe whoever gave the text, and it
 //! is never split: one argument after `--`, or one call's input. The
 //! calls run as a job ([`run_calls`]); a refusal that needs no program
-//! (no target, no text, a text too long) starts nothing.
+//! (no pane, a pane that is none, no text, a text too long) starts
+//! nothing.
 //!
 //! `user.send` chooses: it reads the selection (`sel.get`), renders the
 //! template with it and the document's values, and sends the result
 //! through `user.send_<target>`, whose [`Body`] alone makes it safe. The
-//! target and the template default to the last used in the session. Its
-//! parameter schema enumerates the configured targets and the template
-//! names, so that `prompt.complete` offers them.
+//! target and the template default to the last used in the session, the
+//! target else the only tool with a pane set. Its parameter schema
+//! enumerates the four tools and the template names, so that
+//! `prompt.complete` offers them.
 //!
 //! Shipped in the `user` namespace (`user::SHIPPED`): a declaration
 //! `[commands.send_zellij]` replaces one.
@@ -24,11 +29,13 @@
 use std::path::Path;
 
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
-use codeless_ext::send::{Body, MAX_BYTES, Targets, Tool, buffer_name, calls_to};
+use codeless_ext::send::{
+    Body, MAX_BYTES, Target, Targets, Tool, buffer_name, calls_to, check_pane,
+};
 use codeless_ext::templates::{Fill, Templates, render};
 use schemars::{JsonSchema, schema_for};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::editor::Lookup;
 use super::fs::default_root;
@@ -39,12 +46,15 @@ use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::jobs::Handle;
 use crate::watch::has_file;
 
-/// What the sending commands work on: the targets and the templates in
-/// effect, and the target and template the last send of this session
-/// used (never written to disk).
+/// What the sending commands work on: the tables and the templates in
+/// effect, the pane of each tool (set with `user.send_pane`, never
+/// read from a file, and kept through `config.reload`), and the target
+/// and template the last send of this session used (never written to
+/// disk).
 struct SendTargets {
     targets: Targets,
     templates: Templates,
+    panes: Vec<(Tool, String)>,
     last_target: Option<Tool>,
     last_template: Option<String>,
 }
@@ -54,8 +64,34 @@ impl Default for SendTargets {
         SendTargets {
             targets: Targets::default(),
             templates: Templates::shipped(),
+            panes: Vec::new(),
             last_target: None,
             last_template: None,
+        }
+    }
+}
+
+/// A pane as a parameter: a string, or a number, which is what
+/// `codeless ctl pane=7` gives for a wezterm pane or a bare zellij id.
+#[derive(Deserialize, JsonSchema)]
+#[serde(untagged)]
+enum Pane {
+    Text(String),
+    Number(i64),
+}
+
+impl Pane {
+    fn into_text(self) -> String {
+        match self {
+            Pane::Text(text) => text,
+            Pane::Number(number) => number.to_string(),
+        }
+    }
+
+    fn to_text(&self) -> String {
+        match self {
+            Pane::Text(text) => text.clone(),
+            Pane::Number(number) => number.to_string(),
         }
     }
 }
@@ -66,6 +102,9 @@ struct Params {
     /// escape sequence and no control character but tab and line feed
     /// reaches the pane.
     text: String,
+    /// The pane this one send goes to; default the pane `user.send_pane`
+    /// set for the tool.
+    pane: Option<Pane>,
 }
 
 /// The slot for the lookup of `KITTY_LISTEN_ON`, by default the
@@ -105,7 +144,13 @@ fn register_tool(
     registry.register_with_context(
         CommandSpec::new(name, Layer::Session, Stability::Unstable, description),
         move |ctx: &mut Context<'_, SendTargets>, params: Params| {
-            send(ctx, tool, name, &params.text)
+            send(
+                ctx,
+                tool,
+                name,
+                &params.text,
+                params.pane.map(Pane::into_text).as_deref(),
+            )
         },
     )
 }
@@ -126,16 +171,17 @@ pub(super) fn register_zellij(registry: &mut Registry) -> Result<(), RegisterErr
         registry,
         Tool::Zellij,
         "user.send_zellij",
-        "Sends `text` to the zellij pane `[send.zellij] pane_id` names (`terminal_N`, \
-         `plugin_N` or `N`), as a bracketed paste: `zellij action paste`, the text one argument. \
-         The text is made safe first: no escape sequence and no control character but tab and \
-         line feed reaches the pane. With `submit = true` a carriage return follows as a call of \
-         its own. A pane whose program has not turned bracketed paste on runs each line. Returns \
-         a job handle; the job's result is `exit`, `stdout`, `stderr` and `truncated` of the \
-         call that ended the send, and a nonzero exit is not an error. Error 1002 `send.empty`; \
-         1003 `send.too_long` (data: `bytes`, `limit`); 1004 `send.no_target` without a \
-         `[send.zellij]` table with a usable `pane_id`, 1004 `user.program_missing` when \
-         `zellij` is not on PATH; 1005 `user.timeout` when the send takes over 10 s.",
+        "Sends `text` to the zellij pane `pane` names (`terminal_N`, `plugin_N` or `N`), else \
+         the pane `user.send_pane` set for zellij in this session, as a bracketed paste: \
+         `zellij action paste`, the text one argument. The text is made safe first: no escape \
+         sequence and no control character but tab and line feed reaches the pane. With \
+         `submit = true` in `[send.zellij]` a carriage return follows as a call of its own. A \
+         pane whose program has not turned bracketed paste on runs each line. Returns a job \
+         handle; the job's result is `exit`, `stdout`, `stderr` and `truncated` of the call that \
+         ended the send, and a nonzero exit is not an error. Error 1001 `send.invalid_pane`; \
+         1002 `send.empty`; 1003 `send.too_long` (data: `bytes`, `limit`); 1004 `send.no_target` \
+         when no pane is set and none is given (nothing is started), 1004 `user.program_missing` \
+         when `zellij` is not on PATH; 1005 `user.timeout` when the send takes over 10 s.",
     )
 }
 
@@ -145,18 +191,19 @@ pub(super) fn register_tmux(registry: &mut Registry) -> Result<(), RegisterError
         registry,
         Tool::Tmux,
         "user.send_tmux",
-        "Sends `text` to the tmux pane `[send.tmux] pane` names, as a bracketed paste: \
-         `tmux load-buffer` of a buffer of its own, the text on its input, then \
-         `tmux paste-buffer -p -d`, which deletes the buffer; when the paste fails the buffer is \
-         deleted by a call of its own. The text is made safe first: no escape sequence and no \
-         control character but tab and line feed reaches the pane. With `submit = true` an Enter \
-         follows as a call of its own. A pane whose program has not turned bracketed paste on \
-         runs each line. Returns a job handle; the job's result is `exit`, `stdout`, `stderr` \
-         and `truncated` of the call that ended the send, and a nonzero exit is not an error. \
-         Error 1002 `send.empty`; 1003 `send.too_long` (data: `bytes`, `limit`); 1004 \
-         `send.no_target` without a `[send.tmux]` table with a usable `pane`, 1004 \
-         `user.program_missing` when `tmux` is not on PATH; 1005 `user.timeout` when the send \
-         takes over 10 s.",
+        "Sends `text` to the tmux pane `pane` names (what `tmux -t` takes), else the pane \
+         `user.send_pane` set for tmux in this session, as a bracketed paste: `tmux load-buffer` \
+         of a buffer of its own, the text on its input, then `tmux paste-buffer -p -d`, which \
+         deletes the buffer; when the paste fails the buffer is deleted by a call of its own. \
+         The text is made safe first: no escape sequence and no control character but tab and \
+         line feed reaches the pane. With `submit = true` in `[send.tmux]` an Enter follows as a \
+         call of its own. A pane whose program has not turned bracketed paste on runs each \
+         line. Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and \
+         `truncated` of the call that ended the send, and a nonzero exit is not an error. Error \
+         1001 `send.invalid_pane`; 1002 `send.empty`; 1003 `send.too_long` (data: `bytes`, \
+         `limit`); 1004 `send.no_target` when no pane is set and none is given (nothing is \
+         started), 1004 `user.program_missing` when `tmux` is not on PATH; 1005 `user.timeout` \
+         when the send takes over 10 s.",
     )
 }
 
@@ -166,17 +213,19 @@ pub(super) fn register_kitty(registry: &mut Registry) -> Result<(), RegisterErro
         registry,
         Tool::Kitty,
         "user.send_kitty",
-        "Sends `text` to the kitty windows `[send.kitty] match` names (`id:N`; a pattern may match \
-         more than one window), as a bracketed paste: `kitten @ [--to ADDR] send-text --match \
-         MATCH --bracketed-paste enable --stdin`, the text on its input. kitty is reached over a \
+        "Sends `text` to the kitty windows `pane` names (a `--match` expression, `id:N`; a \
+         pattern may match more than one window), else the pane `user.send_pane` set for kitty \
+         in this session, as a bracketed paste: `kitten @ [--to ADDR] send-text --match MATCH \
+         --bracketed-paste enable --stdin`, the text on its input. kitty is reached over a \
          socket only: ADDR is `[send.kitty] to`, or, when that is not written, `kitten` reads \
          `KITTY_LISTEN_ON` itself and no `--to` is passed. The text is made safe first: no \
          escape sequence and no control character but tab and line feed reaches the window. With \
-         `submit = true` a carriage return follows as a call of its own. Returns a job handle; \
-         the job's result is `exit`, `stdout`, `stderr` and `truncated` of the call that ended \
-         the send, and a nonzero exit is not an error. Error 1002 `send.empty`; 1003 \
-         `send.too_long` (data: `bytes`, `limit`); 1004 `send.no_target` without a `[send.kitty]` \
-         table with a usable `match`, 1004 `send.kitty_no_socket` with neither `to` nor \
+         `submit = true` in `[send.kitty]` a carriage return follows as a call of its own. \
+         Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and `truncated` of \
+         the call that ended the send, and a nonzero exit is not an error. Error 1001 \
+         `send.invalid_pane`; 1002 `send.empty`; 1003 `send.too_long` (data: `bytes`, `limit`); \
+         1004 `send.no_target` when no pane is set and none is given, or `to` is not an address \
+         (nothing is started), 1004 `send.kitty_no_socket` with neither `to` nor \
          `KITTY_LISTEN_ON` (nothing is started), 1004 `user.program_missing` when `kitten` is \
          not on PATH; 1005 `user.timeout` when the send takes over 10 s.",
     )
@@ -188,17 +237,128 @@ pub(super) fn register_wezterm(registry: &mut Registry) -> Result<(), RegisterEr
         registry,
         Tool::Wezterm,
         "user.send_wezterm",
-        "Sends `text` to the wezterm pane `[send.wezterm] pane_id` names (a number), as a paste: \
-         `wezterm cli send-text --pane-id N`, the text on its input. The text is made safe \
-         first: no escape sequence and no control character but tab and line feed reaches the \
-         pane. With `submit = true` a carriage return follows as `wezterm cli send-text \
-         --no-paste --pane-id N`, a call of its own. Returns a job handle; the job's result is \
-         `exit`, `stdout`, `stderr` and `truncated` of the call that ended the send, and a \
-         nonzero exit is not an error. Error 1002 `send.empty`; 1003 `send.too_long` (data: \
-         `bytes`, `limit`); 1004 `send.no_target` without a `[send.wezterm]` table with a usable \
-         `pane_id`, 1004 `user.program_missing` when `wezterm` is not on PATH; 1005 \
-         `user.timeout` when the send takes over 10 s.",
+        "Sends `text` to the wezterm pane `pane` names (a number), else the pane \
+         `user.send_pane` set for wezterm in this session, as a paste: `wezterm cli send-text \
+         --pane-id N`, the text on its input. The text is made safe first: no escape sequence \
+         and no control character but tab and line feed reaches the pane. With `submit = true` \
+         in `[send.wezterm]` a carriage return follows as `wezterm cli send-text --no-paste \
+         --pane-id N`, a call of its own. Returns a job handle; the job's result is `exit`, \
+         `stdout`, `stderr` and `truncated` of the call that ended the send, and a nonzero exit \
+         is not an error. Error 1001 `send.invalid_pane`; 1002 `send.empty`; 1003 \
+         `send.too_long` (data: `bytes`, `limit`); 1004 `send.no_target` when no pane is set and \
+         none is given (nothing is started), 1004 `user.program_missing` when `wezterm` is not \
+         on PATH; 1005 `user.timeout` when the send takes over 10 s.",
     )
+}
+
+const SEND_PANE: &str = "user.send_pane";
+
+#[derive(Deserialize, JsonSchema)]
+struct PaneParams {
+    /// The tool: `zellij`, `tmux`, `kitty` or `wezterm`.
+    tool: Option<String>,
+    /// The pane its sends go to in this session: zellij `terminal_N`,
+    /// `plugin_N` or `N`; tmux what `-t` takes; kitty a `--match`
+    /// expression; wezterm a number.
+    pane: Option<Pane>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct PaneOf {
+    tool: String,
+    /// The pane, or null when the tool has none.
+    pane: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Panes {
+    /// Every tool with a pane set.
+    panes: Vec<PaneOf>,
+}
+
+/// Registers `user.send_pane`.
+pub(super) fn register_pane(registry: &mut Registry) -> Result<(), RegisterError> {
+    ensure_slot(registry)?;
+    registry.register_with_context(
+        CommandSpec::new(
+            SEND_PANE,
+            Layer::Session,
+            Stability::Unstable,
+            "Sets the pane the sends of one tool go to in this session (`tool` and `pane`), \
+             replacing an earlier one; it is kept in memory only, never in a file, and is gone \
+             when the viewer quits. With `tool` alone it returns that tool's pane, or null; \
+             with neither it returns `panes`, every tool with a pane set. The pane is checked as \
+             a send checks it: empty, starting with `-`, with a control character, a zellij id \
+             of another shape or a wezterm pane that is no number is 1001 `send.invalid_pane` \
+             and nothing is set; an unknown `tool` is 1001 `send.unknown_target`. A send to a \
+             tool with no pane set and no `pane` is 1004 `send.no_target`.",
+        ),
+        |ctx: &mut Context<'_, SendTargets>, params: PaneParams| {
+            pane_command(ctx.state_mut(), params)
+        },
+    )
+}
+
+fn pane_command(slot: &mut SendTargets, params: PaneParams) -> Result<Value, Error> {
+    let Some(name) = params.tool else {
+        if params.pane.is_some() {
+            return Err(Error::invalid_params(
+                "send.pane_without_tool",
+                format!("`{SEND_PANE}`: `pane` needs a `tool`"),
+            ));
+        }
+        let panes = Tool::ALL
+            .into_iter()
+            .filter_map(|tool| {
+                slot.pane(tool).map(|pane| PaneOf {
+                    tool: tool.table().to_owned(),
+                    pane: Some(pane.to_owned()),
+                })
+            })
+            .collect();
+        return Ok(json!(Panes { panes }));
+    };
+    let tool = Tool::named(&name).ok_or_else(|| unknown_target(&name))?;
+    if let Some(pane) = params.pane.map(Pane::into_text) {
+        checked_pane(SEND_PANE, tool, &pane)?;
+        slot.panes.retain(|(t, _)| *t != tool);
+        slot.panes.push((tool, pane));
+    }
+    Ok(json!(PaneOf {
+        tool: name,
+        pane: slot.pane(tool).map(str::to_owned),
+    }))
+}
+
+impl SendTargets {
+    /// The pane set for `tool`.
+    fn pane(&self, tool: Tool) -> Option<&str> {
+        self.panes
+            .iter()
+            .find(|(t, _)| *t == tool)
+            .map(|(_, pane)| pane.as_str())
+    }
+}
+
+fn unknown_target(name: &str) -> Error {
+    Error::not_found(
+        "send.unknown_target",
+        format!("`{name}` is not a tool to send to; there are {TOOLS:?}"),
+    )
+    .with_data("targets", json!(TOOLS))
+}
+
+/// The tools a send goes through, by name, sorted.
+const TOOLS: [&str; 4] = ["kitty", "tmux", "wezterm", "zellij"];
+
+/// `pane` as a pane of `tool`, or 1001 `send.invalid_pane`.
+fn checked_pane(name: &str, tool: Tool, pane: &str) -> Result<(), Error> {
+    check_pane(tool, pane).map_err(|why| {
+        Error::not_found(
+            "send.invalid_pane",
+            format!("`{name}`: the {} pane {why}", tool.table()),
+        )
+    })
 }
 
 /// Reads the targets and templates the configuration holds, at
@@ -248,14 +408,15 @@ fn install(registry: &mut Registry, (targets, templates): (Targets, Templates)) 
     refresh_discovery(registry);
 }
 
-/// Why `name` has no target: the first send to a tool with no table.
+/// Why `name` has no pane: no `pane` was given and none is set.
 fn no_target(name: &str, tool: Tool) -> Error {
     Error::unavailable(
         "send.no_target",
         format!(
-            "`{name}`: no target; name one in the user file, as `[send.{}]` with `{}`",
+            "`{name}`: no pane for {}; set one with `{SEND_PANE} tool={} pane=...` or give \
+             `pane` to this send",
             tool.table(),
-            tool.pane_key()
+            tool.table()
         ),
     )
 }
@@ -286,15 +447,24 @@ fn send(
     tool: Tool,
     name: &str,
     text: &str,
+    pane: Option<&str>,
 ) -> Result<Handle, Error> {
-    let target = ctx
-        .state_mut()
-        .targets
-        .get(tool)
-        .cloned()
-        .ok_or_else(|| no_target(name, tool))?;
+    let slot = ctx.state_mut();
+    let target = Target {
+        target: resolve_pane(slot, tool, name, pane)?,
+        submit: slot.targets.submit(tool),
+    };
+    if !slot.targets.is_usable(tool) {
+        return Err(Error::unavailable(
+            "send.no_target",
+            format!(
+                "`{name}`: `to` in `[send.{}]` is not an address",
+                tool.table()
+            ),
+        ));
+    }
+    let socket = slot.targets.socket(tool).map(str::to_owned);
     let body = checked(name, text)?;
-    let socket = ctx.state_mut().targets.socket(tool).map(str::to_owned);
     if tool == Tool::Kitty && socket.is_none() && !listen_on_is_set(ctx.registry_mut()) {
         return Err(Error::unavailable(
             "send.kitty_no_socket",
@@ -312,6 +482,26 @@ fn send(
     )
 }
 
+/// The pane a send to `tool` goes to: `given`, checked, else the one
+/// set; else 1004 `send.no_target`.
+fn resolve_pane(
+    slot: &SendTargets,
+    tool: Tool,
+    name: &str,
+    given: Option<&str>,
+) -> Result<String, Error> {
+    match given {
+        Some(pane) => {
+            checked_pane(name, tool, pane)?;
+            Ok(pane.to_owned())
+        }
+        None => slot
+            .pane(tool)
+            .map(str::to_owned)
+            .ok_or_else(|| no_target(name, tool)),
+    }
+}
+
 /// Whether `KITTY_LISTEN_ON` names a socket, for `kitten` to read.
 fn listen_on_is_set(registry: &Registry) -> bool {
     registry
@@ -323,9 +513,12 @@ const SEND: &str = "user.send";
 
 #[derive(Deserialize, JsonSchema)]
 struct SendParams {
-    /// The tool to send through: a configured `[send.<tool>]`. Default:
-    /// the last used in this session, else the only one configured.
+    /// The tool to send through. Default: the last used in this
+    /// session, else the only tool with a pane set.
     target: Option<String>,
+    /// The pane this one send goes to; it changes nothing `user.send_pane`
+    /// set. Default: the pane set for the target.
+    pane: Option<Pane>,
     /// The template to render: a name of `[send.templates.<name>]` or a
     /// shipped one (`refactor`, `explain`, `fix`). Default: the last
     /// used in this session, else `refactor`.
@@ -369,14 +562,17 @@ pub(super) fn register_send(registry: &mut Registry) -> Result<(), RegisterError
              with the selection (`sel.get`) and the document's values (`{path}`, `{line}`, \
              `{language}`), and sends it through `user.send_<target>`, whose text is made safe \
              there and only there. `target` and `template` default to the last used in this \
-             session; with one target configured it is the default target, and the template \
-             `refactor` the default one. Returns the job's handle, `target`, `template`, \
+             session; with the pane of one tool set (`user.send_pane`) it is the default \
+             target, and the template `refactor` the default one. `pane` is where this one send \
+             goes. Returns the job's handle, `target`, `template`, \
              `lines`, `bytes` and `warnings` (placeholders that are not known, left as they \
              are). With `dry=true` it returns the same and the `text` a send would deliver, and \
-             starts and remembers nothing. Error 1001 `send.unknown_target` or \
-             `send.unknown_template` (data: the names there are); 1002 `sel.none` or \
-             `sel.no_document`; 1004 `send.no_target` (none configured, or several and none \
-             used yet; data: `targets`); 1006 without a client; and the send command's own.",
+             starts and remembers nothing. Error 1001 `send.unknown_target`, \
+             `send.unknown_template` (data: the names there are) or `send.invalid_pane`; 1002 \
+             `sel.none` or `sel.no_document`; 1004 `send.no_target` (no pane set for the target \
+             and none given, or no target and the panes of several tools set and none used yet; \
+             data: `targets`, the tools that have a pane); 1006 without a client; and the send \
+             command's own.",
         ),
         |ctx: &mut Context<'_, SendTargets>, params: SendParams| send_selection(ctx, params),
     )?;
@@ -384,7 +580,7 @@ pub(super) fn register_send(registry: &mut Registry) -> Result<(), RegisterError
     Ok(())
 }
 
-/// Puts the configured targets and the template names into the schema
+/// Puts the four tools and the template names into the schema
 /// `user.send` is described by, so that completion offers them. Not for
 /// a declared `user.send`, which is another command.
 fn enumerate(registry: &mut Registry) {
@@ -394,11 +590,9 @@ fn enumerate(registry: &mut Registry) {
     let Some(slot) = registry.state::<SendTargets>() else {
         return;
     };
-    let mut targets = configured(slot);
-    targets.sort_unstable();
     let templates: Vec<&str> = slot.templates.names();
     let mut schema = schema_for!(SendParams).to_value();
-    for (key, names) in [("target", targets), ("template", templates)] {
+    for (key, names) in [("target", TOOLS.to_vec()), ("template", templates)] {
         if let Some(property) = schema["properties"].get_mut(key) {
             let description = property["description"].clone();
             *property = json!({
@@ -410,22 +604,21 @@ fn enumerate(registry: &mut Registry) {
     registry.set_params_schema(SEND, schema);
 }
 
-/// The names of the tools with a usable `[send.<tool>]`.
-fn configured(slot: &SendTargets) -> Vec<&'static str> {
-    Tool::ALL
-        .into_iter()
-        .filter(|tool| slot.targets.get(*tool).is_some())
-        .map(Tool::table)
-        .collect()
+/// The names of the tools with a pane set, sorted.
+fn with_pane(slot: &SendTargets) -> Vec<&'static str> {
+    let mut names: Vec<&'static str> = slot.panes.iter().map(|(tool, _)| tool.table()).collect();
+    names.sort_unstable();
+    names
 }
 
 fn send_selection(ctx: &mut Context<'_, SendTargets>, params: SendParams) -> Result<Sent, Error> {
+    let pane = params.pane.as_ref().map(Pane::to_text);
     let (tool, template) = {
         let slot = ctx.state_mut();
-        (
-            choose_target(slot, &params)?,
-            choose_template(slot, &params)?,
-        )
+        let tool = choose_target(slot, &params)?;
+        let name = format!("user.send_{}", tool.table());
+        resolve_pane(slot, tool, &name, pane.as_deref())?;
+        (tool, choose_template(slot, &params)?)
     };
     let selected = ctx.dispatch("sel.get", json!({}))?;
     let selection = selected["text"].as_str().unwrap_or_default().to_owned();
@@ -470,7 +663,11 @@ fn send_selection(ctx: &mut Context<'_, SendTargets>, params: SendParams) -> Res
         sent.text = Some(body.as_str().to_owned());
         return Ok(sent);
     }
-    let handle = ctx.dispatch(&name, json!({"text": rendered.text}))?;
+    let mut call = json!({"text": rendered.text});
+    if let Some(pane) = &pane {
+        call["pane"] = json!(pane);
+    }
+    let handle = ctx.dispatch(&name, call)?;
     sent.job = handle["job"].as_str().map(str::to_owned);
     sent.state = handle["state"].as_str().map(str::to_owned);
     let slot = ctx.state_mut();
@@ -480,41 +677,28 @@ fn send_selection(ctx: &mut Context<'_, SendTargets>, params: SendParams) -> Res
 }
 
 /// The tool to send through: the one named, else the last used, else
-/// the only one configured.
+/// the only one with a pane set.
 fn choose_target(slot: &SendTargets, params: &SendParams) -> Result<Tool, Error> {
-    let mut names = configured(slot);
-    names.sort_unstable();
-    let listing = |error: Error| error.with_data("targets", json!(names));
     if let Some(wanted) = &params.target {
-        return Tool::named(wanted)
-            .filter(|tool| slot.targets.get(*tool).is_some())
-            .ok_or_else(|| {
-                listing(Error::not_found(
-                    "send.unknown_target",
-                    format!("`{wanted}` is not a configured target; there are {names:?}"),
-                ))
-            });
+        return Tool::named(wanted).ok_or_else(|| unknown_target(wanted));
     }
-    if let Some(tool) = slot
-        .last_target
-        .filter(|tool| slot.targets.get(*tool).is_some())
-    {
+    if let Some(tool) = slot.last_target {
         return Ok(tool);
     }
-    match Tool::ALL
-        .into_iter()
-        .filter(|tool| slot.targets.get(*tool).is_some())
-        .collect::<Vec<_>>()[..]
-    {
-        [only] => Ok(only),
-        _ => Err(listing(Error::unavailable(
+    match &slot.panes[..] {
+        [(only, _)] => Ok(*only),
+        _ => Err(Error::unavailable(
             "send.no_target",
-            if names.is_empty() {
-                "no target is configured; name one in the user file, as `[send.<tool>]`".to_owned()
+            if slot.panes.is_empty() {
+                format!("no pane is set; set one with `{SEND_PANE} tool=... pane=...`")
             } else {
-                format!("`user.send` needs a `target`: {names:?}")
+                format!(
+                    "`user.send` needs a `target`: panes are set for {:?}",
+                    with_pane(slot)
+                )
             },
-        ))),
+        )
+        .with_data("targets", json!(with_pane(slot)))),
     }
 }
 

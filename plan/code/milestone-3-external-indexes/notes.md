@@ -393,3 +393,12 @@ reader's parsing; the timeouts in loops hang and are detected, the
 others are to be re-run alone. Stories code-3-mutants-index (5) and
 code-3-mutants-core (3) add the tests; the milestone is ticked after
 them and its demo.
+
+**Correction (2026-12-08, found by code-3-mutants-index):** the run of
+codeless-index passed `--test-package codeless` only, so the index
+crate's own tests never ran against its mutants; most of its 123
+"missed" were caught by tests that existed. A library crate's run
+names its own package and the binary's: `--test-package <crate>
+--test-package codeless`. The story's own scoped run used the crate's
+package and found a real bug besides (a long line in a sorted `tags`
+file hid the entries before it).

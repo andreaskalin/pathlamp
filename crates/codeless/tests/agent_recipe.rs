@@ -174,6 +174,12 @@ impl Scratch {
         )
     }
 
+    /// `user.send_pane tool=zellij pane=PANE`, as the reader types it
+    /// before using the key.
+    fn pane(&self, pane: &str) {
+        self.call(&["user.send_pane", "tool=zellij", &format!("pane={pane}")]);
+    }
+
     fn call(&self, args: &[&str]) -> Value {
         let output = self
             .codeless(&["ctl", "--session", SESSION])
@@ -256,12 +262,21 @@ fn pane_of(call: &[String]) -> &str {
     &call[at + 1]
 }
 
-// Criterion 1: the recipe loads clean and `user.send` offers zellij.
+// Criterion 1: the recipe loads clean, holds no pane, and `user.send`
+// offers zellij.
 
 #[test]
-fn the_recipe_loads_with_no_issue_and_user_send_lists_zellij() {
+fn the_recipe_loads_with_no_issue_holds_no_pane_and_user_send_lists_zellij() {
     let scratch = Scratch::new();
-    fs::write(scratch.config_file(), recipe("claude-code-config")).unwrap();
+    let config = recipe("claude-code-config");
+    for line in config.lines() {
+        let key = line.trim_start().split([' ', '=']).next().unwrap_or("");
+        assert!(
+            !["pane", "pane_id", "match"].contains(&key),
+            "the recipe names a pane: {line}"
+        );
+    }
+    fs::write(scratch.config_file(), config).unwrap();
     let (discover, issues) = scratch.run(&["rpc.discover"]);
     assert_eq!(issues, "", "configuration issues");
     let methods = discover["methods"].as_array().unwrap();
@@ -287,6 +302,7 @@ fn a_send_delivers_the_rendered_refactor_text_as_one_body_and_no_enter() {
     let config = recipe("claude-code-config");
     fs::write(scratch.config_file(), &config).unwrap();
     let _server = Server::start(&scratch);
+    scratch.pane("terminal_7");
     let (selection, line) = select(&scratch);
     scratch.call(&["user.send", "target=zellij", "template=refactor"]);
     let body = format!("Refactor this code:\n\n{selection}\n\nmain.rs:{line}");
@@ -311,6 +327,7 @@ fn with_submit_on_the_stub_sees_write_13_after_the_body() {
     )
     .unwrap();
     let _server = Server::start(&scratch);
+    scratch.pane("terminal_7");
     select(&scratch);
     scratch.call(&["user.send", "target=zellij", "template=refactor"]);
     let seen = scratch.seen_n(2);
@@ -319,30 +336,61 @@ fn with_submit_on_the_stub_sees_write_13_after_the_body() {
     assert_eq!(seen[1].last().unwrap(), "13", "{seen:?}");
 }
 
-// Criterion 4: the pane comes from the configuration alone.
+// Criterion 4: the pane comes from `user.send_pane`, never the file, and
+// no pane is an error.
 
-/// The pane the stub sees for a send made with `config`.
-fn pane_sent_to(config: &str) -> String {
+/// The pane the stub sees for a send made after `user.send_pane` gave
+/// `pane`.
+fn pane_sent_to(pane: &str) -> String {
     let scratch = Scratch::new();
-    fs::write(scratch.config_file(), config).unwrap();
+    fs::write(scratch.config_file(), recipe("claude-code-config")).unwrap();
     let _server = Server::start(&scratch);
+    scratch.pane(pane);
     select(&scratch);
     scratch.call(&["user.send", "target=zellij"]);
     pane_of(&scratch.seen_n(1)[0]).to_owned()
 }
 
 #[test]
-fn changing_pane_id_in_the_configuration_changes_the_pane_the_stub_sees() {
-    let config = recipe("claude-code-config");
-    let line = config
-        .lines()
-        .find(|l| l.trim_start().starts_with("pane_id"))
-        .expect("a pane_id line");
-    let shown = line.split('"').nth(1).expect("a quoted pane");
-    assert_ne!(shown, "terminal_41");
-    assert_eq!(pane_sent_to(&config), shown);
-    let changed = config.replace(line, "pane_id = \"terminal_41\"");
-    assert_eq!(pane_sent_to(&changed), "terminal_41");
+fn the_pane_user_send_pane_gives_is_the_pane_the_stub_sees() {
+    assert_eq!(pane_sent_to("terminal_3"), "terminal_3");
+    assert_eq!(pane_sent_to("terminal_41"), "terminal_41");
+}
+
+#[test]
+fn without_user_send_pane_the_recipe_s_send_is_1004_and_the_stub_sees_nothing() {
+    let scratch = Scratch::new();
+    fs::write(scratch.config_file(), recipe("claude-code-config")).unwrap();
+    let _server = Server::start(&scratch);
+    select(&scratch);
+    let output = scratch
+        .codeless(&["ctl", "--session", SESSION])
+        .args(["user.send", "target=zellij", "template=refactor"])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+    assert_eq!(error["code"], 1004, "{error}");
+    assert_eq!(error["data"]["kind"], "send.no_target", "{error}");
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(scratch.seen(), Vec::<Vec<String>>::new());
+}
+
+#[test]
+fn the_documentation_shows_user_send_pane_before_the_key_and_says_no_pane_is_an_error() {
+    let path = Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/configuration.md"
+    ));
+    let doc = fs::read_to_string(path).unwrap();
+    let start = doc.find("### Sending to Claude Code").expect("the section");
+    let section = &doc[start..];
+    let section = &section[..section[3..].find("\n##").map_or(section.len(), |i| i + 3)];
+    let pane = section.find("user.send_pane").expect("user.send_pane");
+    let key = section.find("recipe:claude-code-key").expect("the key");
+    assert!(pane < key, "user.send_pane comes before the key");
+    assert!(section.contains("no pane"), "no pane is an error");
 }
 
 // Criterion 5: the key.

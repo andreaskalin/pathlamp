@@ -80,6 +80,7 @@ const SHIPPED: &[(&str, Register)] = &[
     ("user.open_with", open_with::register),
     ("user.send", send::register_send),
     ("user.send_kitty", send::register_kitty),
+    ("user.send_pane", send::register_pane),
     ("user.send_tmux", send::register_tmux),
     ("user.send_wezterm", send::register_wezterm),
     ("user.send_zellij", send::register_zellij),

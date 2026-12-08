@@ -300,7 +300,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              the key tables are read, so a key may name a command added; \
              `rpc.discover` lists the new set. The `[hooks.\"<event>\"]` \
              tables of every file replace the whole set of hooks, and the \
-             `[open_with.<ext>]` tables the whole set of open-with rules, and the `[send.<tool>]` tables the targets of `user.send_zellij` and `user.send_tmux`. The symbol rules (`rules/<language>.toml`) and, in a \
+             `[open_with.<ext>]` tables the whole set of open-with rules, and the `[send.<tool>]` tables the `submit` and `to` of the send commands (a pane set with `user.send_pane` stays). The symbol rules (`rules/<language>.toml`) and, in a \
              build with the `tree-sitter` feature, the tags queries \
              (`queries/<language>/tags.scm`) are read again; a query the \
              build refuses is a failure too and the bundled one stays; \
