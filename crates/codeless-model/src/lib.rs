@@ -45,6 +45,9 @@ pub enum DocumentKind {
     /// `git blame` of a file (`git.blame`): one `line` block per file
     /// line, with the blame gutter in front of the line's text.
     Blame,
+    /// A unified diff (`git.diff`, `git.show`): one `line` block per
+    /// diff line, classed by what the line is.
+    Diff,
 }
 
 /// A parsed file: its text and a tree of blocks over that text.

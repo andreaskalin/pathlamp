@@ -43,3 +43,9 @@ pub fn status_call() -> GitCall {
         args: args.into_iter().map(str::to_owned).collect(),
     }
 }
+
+/// The call that diffs `HEAD` against the work tree for `path`, and for
+/// a renamed file also `old_path`, so that git finds the rename.
+pub fn diff_call(_path: &str, _old_path: Option<&str>) -> GitCall {
+    GitCall { args: Vec::new() }
+}
