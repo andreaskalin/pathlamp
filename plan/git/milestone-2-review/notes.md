@@ -456,3 +456,16 @@ are asked again below (questions 6 and 7), not overturned here.
   diff (`diff --cc`) in `git.show` is all `diff.meta` lines;
   `commands/git.rs` gained `start_calls` and a `Runner` for a job of
   several git calls, `start_with` built on them.
+
+## diff-look, verified 2026-12-08
+
+* ci (after `main` was merged in), both clippy runs, red 2 of 2.
+* Answer (a) of question 7: markers green and red with `reverse`,
+  `diff.removed` red, `diff.added`, `diff.context` and its marker
+  plain (in `PLAIN_CLASSES`), `diff.hunk` cyan, `diff.meta` bold.
+* The removed-line test passed already at the red commit (the old
+  theme had `diff.removed` red); it stays as a guard. The agent fixed
+  two mistakes in its own red tests in the green commit (the marker's
+  column, `main` being a token), no earlier test was changed.
+* A theme file's comment may not contain the word "background":
+  `builtin_files_contain_no_background_key` reads the files as text.

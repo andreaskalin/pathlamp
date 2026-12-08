@@ -127,7 +127,7 @@ at a glance what changed.
 
 ## Acceptance criteria
 
-- [ ] In both built-in themes `diff.added` and `diff.removed` resolve
+- [x] In both built-in themes `diff.added` and `diff.removed` resolve
       to a style with a background colour, `diff.hunk` and `diff.meta`
       to a foreground colour, and `diff.context` to the plain style.
       Corrected 2026-12-07, with answer (a) to question 7: no class
@@ -136,7 +136,7 @@ at a glance what changed.
       `diff.added`, `diff.context` and `diff.context.marker` to the
       plain style, `diff.hunk` to a foreground colour and `diff.meta`
       to bold.
-- [ ] `view.render` with colour of a diff document whose added line
+- [x] `view.render` with colour of a diff document whose added line
       holds a keyword draws the keyword's cells with the token's
       foreground and the `diff.added` background, and the line's `+`
       cell in the `diff.added` foreground. Corrected 2026-12-07, with
@@ -144,9 +144,9 @@ at a glance what changed.
       of an added line have the token's style, the line's `+` cell
       the `diff.added.marker` style, and every cell of a removed
       line's code the `diff.removed` style.
-- [ ] A token on a context line is drawn exactly as on a source
+- [x] A token on a context line is drawn exactly as on a source
       document's line (no background).
-- [ ] `codeless render --color` of the same document gives the same
+- [x] `codeless render --color` of the same document gives the same
       styles; with `TERM=dumb` the marker column is still there and no
       colour is emitted. Corrected 2026-12-07: `codeless render` opens
       files only; at the virtual client's tier without colour the
