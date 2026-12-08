@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use codeless_index::{Answered, Hint, Merged, Tier, merge, source_names};
+use codeless_index::{Answer, Answered, Hint, Merged, Provider, Query, Tier, merge, source_names};
 use codeless_model::{SymbolKind, SymbolRole};
 use proptest::prelude::*;
 
@@ -178,4 +178,59 @@ proptest! {
         with_empty.insert(at, answered(TIERS[tier], SOURCES[source], Vec::new()));
         prop_assert_eq!(merge(with_empty, key), merge(answers, key));
     }
+}
+
+/// A provider that answers every question later, and says what its
+/// job found, or why it failed.
+struct Slow(Result<Vec<Hint>, String>);
+
+impl Provider for Slow {
+    fn name(&self) -> &'static str {
+        "slow"
+    }
+    fn tier(&self) -> Tier {
+        Tier::External
+    }
+    fn answer(&self, _query: &Query) -> Answer {
+        Answer::Later
+    }
+    fn later(&self, _query: &Query) -> Result<Vec<Hint>, String> {
+        self.0.clone()
+    }
+}
+
+/// A provider that implements nothing beyond `answer`.
+struct Quick;
+
+impl Provider for Quick {
+    fn name(&self) -> &'static str {
+        "quick"
+    }
+    fn tier(&self) -> Tier {
+        Tier::Files
+    }
+    fn answer(&self, _query: &Query) -> Answer {
+        Answer::None
+    }
+}
+
+#[test]
+fn a_provider_that_never_answers_later_finds_nothing_later() {
+    let query = Query::Definitions("f".to_owned());
+    assert_eq!(Quick.later(&query), Ok(Vec::new()));
+    assert_eq!(Quick.later_counted(&query), Ok((Vec::new(), 0)));
+}
+
+#[test]
+fn the_counted_answer_is_what_later_found_with_nothing_left_out() {
+    let query = Query::Callers("f".to_owned());
+    let found = vec![hint("a.rs", 1, "f"), hint("b.rs", 2, "g")];
+    assert_eq!(
+        Slow(Ok(found.clone())).later_counted(&query),
+        Ok((found, 0))
+    );
+    assert_eq!(
+        Slow(Err("the program is missing".to_owned())).later_counted(&query),
+        Err("the program is missing".to_owned())
+    );
 }
