@@ -528,6 +528,7 @@ impl Chunk<'_> {
                         location: Location::new(document.path.as_str(), pos),
                         extent: None,
                         level: 1,
+                        stale: None,
                     })
                 })
             })

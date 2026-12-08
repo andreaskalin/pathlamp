@@ -84,6 +84,7 @@ fn notes(name: &str) -> Vec<Hint> {
         name: name.to_owned(),
         kind: SymbolKind::Function,
         role: SymbolRole::Definition,
+        indexed_at: None,
     }]
 }
 

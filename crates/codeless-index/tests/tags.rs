@@ -433,3 +433,21 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn every_hint_carries_the_tags_files_modification_time() {
+    let scratch = project(SORTED, &sorted_all());
+    let when = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
+    fs::File::options()
+        .write(true)
+        .open(scratch.0.join("tags"))
+        .unwrap()
+        .set_modified(when)
+        .unwrap();
+    let tags = scratch.open();
+    let hints = [tags.lookup("dispatch"), tags.prefix("d", 10)].concat();
+    assert!(!hints.is_empty());
+    for hint in hints {
+        assert_eq!(hint.indexed_at, Some(when), "{}", hint.name);
+    }
+}

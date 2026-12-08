@@ -218,10 +218,13 @@ fn run_sym_callers_answers_from_codegraph_with_the_stub_on_path() {
     );
     assert_eq!(
         sandbox.stub_calls(),
-        [format!(
-            "callers bump --json --path {} --limit 200",
-            sandbox.root().display()
-        )]
+        [
+            format!(
+                "callers bump --json --path {} --limit 200",
+                sandbox.root().display()
+            ),
+            format!("status --json {}", sandbox.root().display())
+        ]
     );
 }
 
@@ -285,5 +288,5 @@ fn ctl_sym_callers_wait_prints_the_codegraph_result_with_the_count_of_the_rest()
     );
     let text = result["document"]["text"]["text"].as_str().unwrap();
     assert!(text.ends_with("\nnot listed: 3 more"), "{text}");
-    assert_eq!(sandbox.stub_calls().len(), 1, "{:?}", sandbox.stub_calls());
+    assert_eq!(sandbox.stub_calls().len(), 2, "{:?}", sandbox.stub_calls());
 }

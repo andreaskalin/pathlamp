@@ -243,7 +243,7 @@ holds what changed since and what was wrong.
 
 ## Acceptance criteria
 
-- [ ] `codeless run git.diff path=<fixture-file> --wait` against a
+- [x] `codeless run git.diff path=<fixture-file> --wait` against a
       fixture with a known single-hunk change returns the info of a
       `diff` document `git:diff:<absolute path>`, current afterwards,
       with exactly one `diff.hunk` block and as many `diff.added` and
@@ -253,17 +253,17 @@ holds what changed since and what was wrong.
       classed `diff.added`, `diff.removed` or `diff.context`); without
       `path` it diffs the current document, and on a diff document
       that document's file again.
-- [ ] The tokens the highlighting job publishes for the diff of a
+- [x] The tokens the highlighting job publishes for the diff of a
       `.rs` fixture put on the added and context lines' code the same
       token classes as those lines have in the file opened as a
       source document, and no token on a removed line, a marker, a
       `@@` line or a header line (corrected 2026-12-07: `codeless
       render` opens files only; removed lines are not tokenised, see
       Adjusted 2026-12-07).
-- [ ] A multi-hunk fixture change produces one `diff.hunk` block per
+- [x] A multi-hunk fixture change produces one `diff.hunk` block per
       hunk, in file order, and the pure parser gives each hunk's old
       and new start and length as the `@@` line says.
-- [ ] `git.diff` on a binary fixture file returns a document with the
+- [x] `git.diff` on a binary fixture file returns a document with the
       one line `Binary files ... differ` and no hunk, not an error; on
       an unchanged file a document with the one notice line `no
       changes`; a staged change is shown (HEAD is the base); an
@@ -274,16 +274,16 @@ holds what changed since and what was wrong.
       whole file as added; a deleted file (the path no longer exists)
       shows one hunk of removed lines; in a repository with no commit,
       a file is shown as one hunk of added lines, not an error.
-- [ ] An added line containing a raw ESC byte:
+- [x] An added line containing a raw ESC byte:
       `codeless_layout::render_plain` of the session's document and
       `view.render` on the virtual client show `^[`, and `doc.text`
       the caret form, never the byte (corrected 2026-12-07:
       `codeless render` opens files only).
-- [ ] `git.show` of a fixture commit now returns a `diff` document
+- [x] `git.show` of a fixture commit now returns a `diff` document
       whose header and message lines are `diff.meta` and
       `diff.context` and whose hunks are classed as above; `parents`
       is unchanged.
-- [ ] Property test: for any generated hunk list, formatted as a
+- [x] Property test: for any generated hunk list, formatted as a
       unified diff, the parser returns the same hunks, and the
       document's `diff.hunk` blocks are as many as the hunks.
 

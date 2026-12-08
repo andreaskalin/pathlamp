@@ -66,6 +66,6 @@ Adjustment reports, review findings and milestone-end results are in
 * [x] [Reading tags files](milestone-3-external-indexes/tags-provider.md) — 4 pts
 * [x] [Using codegraph](milestone-3-external-indexes/codegraph-provider.md) — 4 pts (5 before 2026-11-15)
 * [x] [Callers and callees](milestone-3-external-indexes/call-hierarchy.md) — 5 pts (4 before 2026-11-15)
-* [ ] [Stale indexes](milestone-3-external-indexes/staleness.md) — 3 pts
+* [x] [Stale indexes](milestone-3-external-indexes/staleness.md) — 3 pts
 
 Total: 26 pts (24 before the re-check of 2026-11-15)

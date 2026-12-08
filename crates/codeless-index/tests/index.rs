@@ -24,6 +24,7 @@ fn symbol(path: &str, name: &str, role: SymbolRole, line: usize) -> Symbol {
         ),
         extent: None,
         level: 1,
+        stale: None,
     }
 }
 

@@ -57,6 +57,7 @@ fn hints(path: &str, line: usize, name: &str) -> Vec<Hint> {
             name: name.to_owned(),
             kind: SymbolKind::Function,
             role,
+            indexed_at: None,
         })
         .collect()
 }

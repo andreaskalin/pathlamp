@@ -673,6 +673,7 @@ fn symbol(kind: SymbolKind, role: SymbolRole) -> Symbol {
         location: at("/a/b.rs", 7, 4),
         extent: None,
         level: 1,
+        stale: None,
     }
 }
 

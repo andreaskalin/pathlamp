@@ -27,6 +27,7 @@ fn definition(name: &str, kind: SymbolKind, start: usize, end: usize) -> Symbol 
             end: pos(end),
         }),
         level: 1,
+        stale: None,
     }
 }
 
@@ -42,6 +43,7 @@ fn reference(name: &str, kind: SymbolKind, at: usize) -> Symbol {
         location: Location::new("a.py", pos(at)),
         extent: None,
         level: 1,
+        stale: None,
     }
 }
 
