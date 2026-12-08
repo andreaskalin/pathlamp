@@ -166,6 +166,23 @@ impl Targets {
     }
 }
 
+impl Targets {
+    /// Whether an Enter follows the body of a send through `tool`.
+    pub fn submit(&self, _tool: Tool) -> bool {
+        false
+    }
+
+    /// Whether `tool`'s table can be sent through.
+    pub fn is_usable(&self, _tool: Tool) -> bool {
+        true
+    }
+}
+
+/// Why `pane` is no pane of `tool`.
+pub fn check_pane(_tool: Tool, _pane: &str) -> Result<(), &'static str> {
+    Ok(())
+}
+
 /// What a call is given on its standard input.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Input {
