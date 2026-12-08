@@ -38,7 +38,7 @@ fn viewing(path: &str) -> EventLoop {
     let session = Session::with_extensions(&[codeless_tui::register]);
     let size = Size {
         width: 120,
-        height: 8,
+        height: 12,
     };
     let mut event_loop = EventLoop::new(session, Client::new_virtual(caps()), size);
     event_loop.open(path, Glyphs::Unicode).unwrap();
