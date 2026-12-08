@@ -95,6 +95,10 @@ pub(crate) struct Definition {
     /// The range of the whole definition, when the source knows it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) extent: Option<Range>,
+    /// Of a candidate of an external index: whether its file changed
+    /// after the index recorded it. `sym.outline` has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) stale: Option<bool>,
 }
 
 impl Definition {
@@ -106,6 +110,7 @@ impl Definition {
             level: symbol.level,
             location: symbol.location.clone(),
             extent: symbol.extent,
+            stale: symbol.stale,
         }
     }
 }

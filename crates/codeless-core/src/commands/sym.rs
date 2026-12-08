@@ -1123,8 +1123,13 @@ fn entries(checked: &[Checked], root: &Path, unread: usize, last: Option<String>
             let shown = path.strip_prefix(root).unwrap_or(path).display();
             // `nav.follow` decodes `%XX` in a target.
             let target = at.path.replace('%', "%25");
+            let stale = if candidate.symbol.stale == Some(true) {
+                " (stale)"
+            } else {
+                ""
+            };
             Entry {
-                text: format!("{shown}:{}: {}", at.pos.line, candidate.line),
+                text: format!("{shown}:{}: {}{stale}", at.pos.line, candidate.line),
                 target: Some(format!("{target}:{}:{}", at.pos.line, at.pos.col)),
             }
         })
