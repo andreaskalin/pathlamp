@@ -39,9 +39,10 @@ I once wrote into a file.
   (`send.invalid_pane`), and nothing is set or sent.
 * **The configuration tables keep `submit`** (and kitty's `to`, the
   socket). A tool needs no table at all: without one, `submit` is
-  false. `pane_id`, `pane` and `match` in a `[send.<tool>]` table are
-  a configuration issue with file and line, whose text says that the
-  pane is set with `user.send_pane`; the value is not used.
+  false. `pane_id`, `pane` and `match` are no longer keys of a
+  `[send.<tool>]` table; nothing detects them specially (Andreas,
+  2026-12-08: codeless is not released, so no configuration file has
+  them), and one is reported as any unknown key is.
 * **kitty's `match` leaves the file too.** It could be argued to be a
   rule and not an id (`cmdline:claude`). It goes for three reasons:
   the usual value is `id:N`, which goes stale as any pane id; a
@@ -98,11 +99,9 @@ I once wrote into a file.
       accepts, the calls of a send carry that pane as exactly one
       argument directly after its flag, and for any string it
       refuses, nothing is stored.
-- [ ] `[send.zellij] pane_id = "terminal_3"`, `[send.tmux] pane`,
-      `[send.wezterm] pane_id` and `[send.kitty] match` are each a
-      configuration issue with file and line that names
-      `user.send_pane`, and leave the tool without a pane.
-      `[send.zellij] submit = true` alone loads with no issue, and a
+- [ ] A `[send.zellij]` table never gives the tool a pane, whatever
+      keys it has. `[send.zellij] submit = true` alone loads with no
+      issue, and a
       send then ends with the submit call. `config.reload` does not
       change a pane that was set.
 - [ ] `user.send` with no `target`: with one tool's pane set it uses

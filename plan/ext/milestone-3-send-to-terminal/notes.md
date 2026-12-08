@@ -89,8 +89,12 @@ carries its own background.
     each with a wait of half a second. P6 and D5 (the socket is open
     by default, its directory and modes) are not touched.
 * **Open, for Andreas.**
-  * Where a viewer shows its own name (the status line, the terminal
-    title, only `session.info`): he must know it to tell an agent.
+  * Where a viewer shows its own name: **the terminal title**
+    (Andreas, 2026-12-08: "where it is most natural"; zellij's pane
+    frame and i3's window title show it), with `session.info` always
+    there. Story session-title. No code detects the old pane keys in
+    a configuration file: codeless is not released, there are none
+    (Andreas, 2026-12-08).
   * session-names came to 5 points with renaming (3 as first sized),
     and send-panes-tmux to 3 (2).
 * **Ideas for later, not stories.**
