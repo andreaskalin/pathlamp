@@ -466,3 +466,55 @@ fn a_file_of_a_repository_with_no_commit_is_all_added() {
     );
 }
 
+// Criterion 5: after an edit on disk and `doc.reload`, a new job for the
+// new revision reports the new marks.
+
+/// [`CHANGED`] edited again: back to [`COMMITTED`] but for `l9`.
+const EDITED: &str = "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nL9\n";
+
+#[test]
+fn a_reload_starts_a_job_for_the_new_revision_with_the_new_marks() {
+    let repo = changed_repo("marks-reload");
+    let mut session = asked(&repo);
+    let file = repo.path("f.txt");
+    open(&mut session, &file);
+    let first = result_for(&mut session, &file);
+    assert_eq!(first["marks"], changed_marks(), "{first}");
+
+    repo.write("f.txt", EDITED.as_bytes());
+    let reloaded = call(&mut session, "doc.reload", json!({ "path": file }));
+    assert_ne!(reloaded["revision"], first["revision"]);
+    let results = results_for(&mut session, &file);
+    assert_eq!(results.len(), 2, "{results:?}");
+    assert_eq!(results[0], first);
+    assert_eq!(results[1]["revision"], reloaded["revision"], "{results:?}");
+    assert_eq!(
+        results[1]["marks"],
+        json!([{"start": 9, "end": 9, "kind": "changed"}]),
+        "{results:?}"
+    );
+}
+
+#[test]
+fn a_reload_cancels_the_old_revision_s_job_while_it_runs() {
+    let repo = changed_repo("marks-reload-cancel");
+    let file = repo.path("f.txt");
+    let mut session = Session::new();
+    open(&mut session, &file);
+    // The job for the first revision starts at the end of the wait, and
+    // nothing collects it before the reload.
+    status(&mut session);
+    repo.write("f.txt", EDITED.as_bytes());
+    let reloaded = call(&mut session, "doc.reload", json!({ "path": file }));
+
+    let jobs = marks_jobs(&mut session);
+    assert_eq!(jobs.len(), 2, "{jobs:?}");
+    assert_eq!(jobs[0].1, "cancelled", "{jobs:?}");
+    let results = results_for(&mut session, &file);
+    assert_eq!(results.len(), 1, "{results:?}");
+    assert_eq!(results[0]["revision"], reloaded["revision"]);
+    assert_eq!(
+        results[0]["marks"],
+        json!([{"start": 9, "end": 9, "kind": "changed"}])
+    );
+}
