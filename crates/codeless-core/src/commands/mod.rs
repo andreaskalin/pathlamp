@@ -18,6 +18,7 @@ mod fs;
 mod git;
 mod git_blame;
 mod git_diff;
+mod git_marks;
 mod git_show;
 mod git_status;
 mod help;
@@ -60,6 +61,7 @@ pub(crate) fn drain_changes(registry: &mut Registry) -> bool {
 pub(crate) use doc::publish_entered;
 pub use editor::EditorEnv;
 pub(crate) use fs::fallback_root;
+pub(crate) use git_marks::sync as sync_marks;
 pub(crate) use hooks::{apply as apply_hooks, run as run_hooks};
 pub use keys::{KeyFeed, Ran};
 pub(crate) use keys::{

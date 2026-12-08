@@ -13,8 +13,13 @@
 //! in beside the document's id, so that a git command run from that
 //! document runs there too. How git failed becomes an error of
 //! `docs/command-api.md` in [`failure`].
+//!
+//! The work tree of every call that succeeded joins [`AskedRoots`]: a
+//! repository the reader has asked git about in this session, the only
+//! ones whose files get change marks (`git_marks`, P90). It is kept in
+//! memory only.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -22,6 +27,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use codeless_command::{Context, Error, RegisterError, Registry};
+use codeless_fs::project_root_of;
 use codeless_git::call::GitCall;
 use codeless_model::{Document, DocumentKind};
 use codeless_platform::spawn::{self, Captured, Finished, Input, Output, RunSpec};
@@ -32,6 +38,7 @@ use super::doc::DocInfo;
 use super::fs::home_dir;
 use super::git_blame;
 use super::git_diff;
+use super::git_marks;
 use super::git_show;
 use super::git_status;
 use super::open::Open;
@@ -57,6 +64,26 @@ const KILL_GRACE: Duration = Duration::from_millis(500);
 #[derive(Default)]
 pub(super) struct GitDirs(HashMap<String, PathBuf>);
 
+/// The work-tree roots of the git commands that succeeded in this
+/// session; nothing of it is stored on disk.
+#[derive(Default)]
+pub(super) struct AskedRoots(HashSet<PathBuf>);
+
+impl AskedRoots {
+    pub(super) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub(super) fn contains(&self, root: &Path) -> bool {
+        self.0.contains(root)
+    }
+
+    /// Whether `path` is in or under one of the roots.
+    pub(super) fn covers(&self, path: &Path) -> bool {
+        self.0.iter().any(|root| path.starts_with(root))
+    }
+}
+
 /// What a call's output became: the document, and the fields the
 /// job's result has beside the document's info.
 pub(super) struct Built {
@@ -69,6 +96,8 @@ pub(super) type Build = Box<dyn FnOnce(&[u8]) -> Built + Send>;
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(GitDirs::default())?;
+    registry.insert_state(AskedRoots::default())?;
+    git_marks::register(registry)?;
     git_show::register(registry)?;
     git_blame::register(registry)?;
     git_diff::register(registry)?;
@@ -172,15 +201,16 @@ impl Runner<'_> {
 /// Starts a job of `command` whose `work` runs on the worker and makes
 /// the document from as many git calls in `dir` as it needs, each
 /// through the [`Runner`] it is given, in order. The job's follow-up
-/// opens the document as [`start`] says. An error from `work`, or from
-/// a call it makes, ends the job with that error and opens nothing.
+/// opens the document as [`start`] says, and adds the work tree of `dir`
+/// to [`AskedRoots`]. An error from `work`, or from a call it makes,
+/// ends the job with that error, opens nothing and adds nothing.
 pub(super) fn start_calls(
     context: &mut Context<'_, Open>,
     command: &str,
     dir: PathBuf,
     work: impl FnOnce(&Runner<'_>) -> Result<Built, Error> + Send + 'static,
 ) -> Result<Handle, Error> {
-    let built: Arc<Mutex<Option<Built>>> = Arc::default();
+    let built: Arc<Mutex<Option<(Built, PathBuf)>>> = Arc::default();
     let left = Arc::clone(&built);
     let name = command.to_owned();
     let worker_dir = dir.clone();
@@ -196,7 +226,8 @@ pub(super) fn start_calls(
                 worker,
             };
             let done = work(&git)?;
-            *left.lock().unwrap_or_else(|e| e.into_inner()) = Some(done);
+            let root = project_root_of(&worker_dir, &worker_dir);
+            *left.lock().unwrap_or_else(|e| e.into_inner()) = Some((done, root));
             Ok(Value::Null)
         }),
     );
@@ -205,11 +236,38 @@ pub(super) fn start_calls(
             started,
             Box::new(move |registry, _| {
                 let taken = built.lock().unwrap_or_else(|e| e.into_inner()).take();
-                taken.map_or(Value::Null, |done| open(registry, done, dir))
+                taken.map_or(Value::Null, |(done, root)| {
+                    if let Some(roots) = registry.state_mut::<AskedRoots>() {
+                        roots.0.insert(root);
+                    }
+                    open(registry, done, dir)
+                })
             }),
         );
     }
     Ok(handle)
+}
+
+/// Starts a job of `command` whose `work` runs git calls in `dir` on the
+/// worker, through the [`Runner`] it is given, and whose result is what
+/// `work` returns. It opens no document and has no follow-up.
+pub(super) fn spawn_calls(
+    jobs: &mut Jobs,
+    command: &str,
+    dir: PathBuf,
+    work: impl FnOnce(&Runner<'_>) -> Result<Value, Error> + Send + 'static,
+) -> Handle {
+    let name = command.to_owned();
+    jobs.spawn(
+        command,
+        Box::new(move |worker| {
+            work(&Runner {
+                command: &name,
+                dir: &dir,
+                worker,
+            })
+        }),
+    )
 }
 
 /// Makes `built`'s document the current one, keeps `dir` beside its id,
