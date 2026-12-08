@@ -154,6 +154,81 @@ fn a_hint_with_a_column_is_located_at_the_name_from_there() {
 }
 
 #[test]
+fn a_hint_with_a_column_on_a_later_name_is_located_there_and_one_on_the_first_there() {
+    let scratch = Scratch::new("prov-col-exact");
+    let root = project(&scratch);
+    write(&root, "twice.txt", "dispatch, then dispatch\n");
+    for (col, expected) in [(1, "twice.txt:1:1"), (16, "twice.txt:1:16")] {
+        let mut session = scratch.session();
+        let mut hint = hints("twice.txt", 1, "dispatch");
+        hint.iter_mut().for_each(|hint| hint.col = Some(col));
+        session.add_symbol_provider(double("double", hint));
+        index_root(&mut session, &root);
+        let definition = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+        assert_eq!(
+            places(&root, &definition["candidates"]),
+            [expected],
+            "column {col}"
+        );
+    }
+}
+
+#[test]
+fn a_hint_for_a_link_to_a_file_with_an_escape_in_its_name_is_dropped() {
+    let scratch = Scratch::new("prov-link-raw");
+    let root = scratch.root();
+    write(&root, "notes\u{1b}[2J.txt", "dispatch\n");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("notes\u{1b}[2J.txt", root.join("alias.txt")).unwrap();
+    let (root, mut session) = indexed(
+        &scratch,
+        vec![double(
+            "double",
+            [
+                // A clean path that leads to a file whose own is not.
+                hints("alias.txt", 1, "dispatch"),
+                hints("notes.txt", 1, "dispatch"),
+            ]
+            .concat(),
+        )],
+    );
+    let definition = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    assert_eq!(raw(&definition), [] as [String; 0]);
+    assert_eq!(places(&root, &definition["candidates"]), ["notes.txt:1:1"]);
+}
+
+/// The word tier 1 gives for a project that has Julia, which only the
+/// scope tier reads, beside Rust and Python.
+fn tier_one_with_scopes() -> &'static str {
+    if cfg!(feature = "tree-sitter") {
+        "scopes+tree-sitter"
+    } else {
+        "scopes"
+    }
+}
+
+#[test]
+fn tier_one_names_every_source_that_found_a_candidate() {
+    let scratch = Scratch::new("prov-mixed");
+    let root = project(&scratch);
+    write(
+        &root,
+        "tools/mixed.jl",
+        "function dispatch(c)\n    c\nend\n",
+    );
+    let mut session = scratch.session();
+    index_root(&mut session, &root);
+    let definition = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+    let mut found = places(&root, &definition["candidates"]);
+    found.sort();
+    assert_eq!(
+        found,
+        ["src/main.rs:1:4", "tools/mixed.jl:1:10", "tools/run.py:1:5"]
+    );
+    assert_eq!(definition["source"], tier_one_with_scopes(), "{definition}");
+}
+
+#[test]
 fn an_empty_tier_two_answer_leaves_tier_one_in_place() {
     let scratch = Scratch::new("prov-empty");
     let (root, mut session) = indexed(

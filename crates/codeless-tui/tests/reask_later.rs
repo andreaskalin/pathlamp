@@ -47,6 +47,8 @@ const NOTES: &str = "helper, the first\nhelper, the second\n";
 /// on both lines of `notes.txt` once the test releases it.
 #[derive(Default)]
 struct Double {
+    /// Whether the run fails, once released.
+    fails: bool,
     open: Mutex<bool>,
     opened: Condvar,
 }
@@ -75,6 +77,9 @@ impl Provider for Double {
         let mut open = self.open.lock().unwrap();
         while !*open {
             open = self.opened.wait(open).unwrap();
+        }
+        if self.fails {
+            return Err("exited with 2".to_owned());
         }
         Ok([1, 2]
             .into_iter()
@@ -120,6 +125,11 @@ fn fixture(other: &str) -> Fixture {
 /// As [`fixture`], and the project is indexed before the key only when
 /// `indexed`.
 fn fixture_of(other: &str, indexed: bool) -> Fixture {
+    fixture_with(other, indexed, Double::default())
+}
+
+/// As [`fixture_of`], with `double` as the provider.
+fn fixture_with(other: &str, indexed: bool, double: Double) -> Fixture {
     static RUNS: AtomicUsize = AtomicUsize::new(0);
     let dir = std::env::temp_dir().join(format!(
         "codeless-tui-reask-later-{}-{}",
@@ -132,7 +142,7 @@ fn fixture_of(other: &str, indexed: bool) -> Fixture {
     std::fs::write(dir.join("main.rs"), MAIN_RS).unwrap();
     std::fs::write(dir.join("other.rs"), other).unwrap();
     std::fs::write(dir.join("notes.txt"), NOTES).unwrap();
-    let double = Arc::new(Double::default());
+    let double = Arc::new(double);
     let mut session = Session::with_extensions(&[codeless_tui::register]);
     session.set_cache_dir(None);
     session.add_symbol_provider(double.clone());
@@ -342,4 +352,65 @@ fn a_definition_followed_with_the_index_running_says_it_is_not_indexed_yet() {
     );
     f.double.release();
     f.until_finished(2);
+}
+
+#[test]
+fn the_index_ending_first_keeps_the_jump_so_the_later_answer_is_told_not_listed() {
+    let mut f = fixture_of(OTHER_CALLS, false);
+    f.ask();
+    let jumped = f.current();
+    assert_eq!(f.here(), ("main.rs".to_owned(), 1));
+    // The index ends first, and the answer is asked again, still
+    // followed to the one candidate.
+    f.until_finished(1);
+    ok(&mut f.view, "session.info", json!({}));
+    assert_eq!(f.here(), ("main.rs".to_owned(), 1));
+
+    f.double.release();
+    f.until_finished(1);
+    ok(&mut f.view, "session.info", json!({}));
+    assert_eq!(f.current(), jumped, "the list did not replace the file");
+    assert_eq!(f.here(), ("main.rs".to_owned(), 1));
+    assert!(
+        f.status().contains("double: 2 definitions"),
+        "{}",
+        f.status()
+    );
+}
+
+#[test]
+fn a_later_job_that_failed_asks_nothing_again_and_the_answer_stands() {
+    let mut f = fixture_with(
+        OTHER_DEFINES,
+        true,
+        Double {
+            fails: true,
+            ..Double::default()
+        },
+    );
+    f.ask();
+    assert_eq!(f.current(), LIST);
+    let before = f.lines();
+    let asked = |f: &mut Fixture| {
+        let jobs = ok(&mut f.view, "job.list", json!({}));
+        jobs["jobs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|job| job["command"] == "sym.definition")
+            .count()
+    };
+    assert_eq!(asked(&mut f), 1);
+
+    f.double.release();
+    f.until_finished(1);
+    ok(&mut f.view, "session.info", json!({}));
+    assert_eq!(asked(&mut f), 1, "no job to ask again");
+    assert_eq!(f.current(), LIST);
+    assert_eq!(f.lines(), before);
+    assert!(
+        !f.status().contains("definitions"),
+        "nothing is told: {}",
+        f.status()
+    );
 }

@@ -18,7 +18,7 @@ use std::sync::OnceLock;
 use codeless_core::Session;
 use serde_json::{Value, json};
 
-use sym_support::{Scratch, call, index_root, project, write};
+use sym_support::{Instrumented, Scratch, call, index_root, project, write};
 
 /// The stub `codegraph`: it records its arguments in `calls.log`
 /// beside the project, then runs `body.sh` from the same directory.
@@ -558,4 +558,94 @@ mod from_codegraph {
         assert_eq!(finished["source"], "codegraph", "{finished}");
         assert_eq!(fixture.calls().len(), 2);
     }
+    #[test]
+    fn a_served_callees_job_is_a_callees_job_and_its_upgrade_a_callees_one() {
+        let fixture = Fixture::new("calls-cg-callees-served").indexed_by_codegraph("");
+        fixture.prints(&graph_output(
+            "callees",
+            &[peer("helper", "function", 17)],
+            1,
+            false,
+        ));
+        let mut session = fixture.session(true);
+        let upgraded = session.registry().bus().subscribe("sym.upgraded");
+
+        let first = call(&mut session, "sym.callees", json!({"name": "run"}));
+        let job = first["job"].as_str().unwrap().to_owned();
+        let status = call(&mut session, "job.status", json!({"job": job}));
+        assert_eq!(status["command"], "sym.callees", "{status}");
+
+        let finished = session.wait_job(&job, None).unwrap();
+        assert_eq!(finished["source"], "codegraph", "{finished}");
+        let events: Vec<_> = upgraded.try_iter().collect();
+        assert_eq!(events.len(), 1, "{events:?}");
+        assert_eq!(events[0].data["command"], "sym.callees");
+        assert_eq!(events[0].data["result"], finished);
+        assert_eq!(
+            finished["document"]["id"], "results:sym.callees:run",
+            "{finished}"
+        );
+        assert_eq!(targets(&finished).len(), 1, "{finished}");
+    }
+
+    #[test]
+    fn a_served_callers_job_that_finds_nothing_upgrades_with_the_callers_of_the_files() {
+        let fixture = Fixture::new("calls-cg-callers-none").indexed_by_codegraph("");
+        fixture.prints(&graph_output("callers", &[], 0, false));
+        let mut session = fixture.session(true);
+        let upgraded = session.registry().bus().subscribe("sym.upgraded");
+
+        let first = call(&mut session, "sym.callers", json!({"name": "bump"}));
+        let job = first["job"].as_str().unwrap().to_owned();
+        let status = call(&mut session, "job.status", json!({"job": job}));
+        assert_eq!(status["command"], "sym.callers", "{status}");
+
+        let finished = session.wait_job(&job, None).unwrap();
+        assert_eq!(
+            finished["document"]["id"], "results:sym.callers:bump",
+            "{finished}"
+        );
+        assert_eq!(finished["complete"], true, "{finished}");
+        if cfg!(feature = "tree-sitter") {
+            assert_eq!(finished["source"], "tree-sitter", "{finished}");
+            assert_eq!(targets(&finished).len(), 2, "{finished}");
+        }
+        let events: Vec<_> = upgraded.try_iter().collect();
+        assert_eq!(events.len(), 1, "an empty answer is an answer: {events:?}");
+        assert_eq!(events[0].data["command"], "sym.callers");
+
+        let again = call(&mut session, "sym.callers", json!({"name": "bump"}));
+        assert!(again.get("job").is_none(), "kept: {again}");
+        assert_eq!(fixture.calls().len(), 1);
+    }
+}
+
+/// The fixture project, not indexed, in a served session whose index
+/// job the returned source holds.
+fn unindexed(fixture: &Fixture) -> (Session, std::sync::Arc<Instrumented>) {
+    let mut session = fixture.scratch.session();
+    session.set_job_waker(|| {});
+    let source = Instrumented::held();
+    session.set_symbol_source(source.clone());
+    (session, source)
+}
+
+#[test]
+fn before_the_index_exists_callers_say_so_and_start_the_index_job() {
+    let fixture = Fixture::new("calls-unindexed");
+    let (mut session, source) = unindexed(&fixture);
+    let result = call(&mut session, "sym.callers", json!({"name": "bump"}));
+    assert_eq!(result["complete"], false, "{result}");
+    assert_eq!(result["waiting_for"], json!(["index"]), "{result}");
+    assert_eq!(lines(&mut session), ["no callers of bump yet (indexing)"]);
+    let jobs = call(&mut session, "job.list", json!({}))["jobs"].clone();
+    let commands: Vec<&str> = jobs
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|job| job["state"] == "running")
+        .map(|job| job["command"].as_str().unwrap())
+        .collect();
+    assert_eq!(commands, ["sym.index"], "{jobs}");
+    source.release();
 }
