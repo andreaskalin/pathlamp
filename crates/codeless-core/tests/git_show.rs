@@ -85,8 +85,9 @@ fn open_paths(session: &mut Session) -> Vec<String> {
         .collect()
 }
 
-// Criterion 1: the result is the info of a `text` document
-// `git:show:<id>`, current afterwards, whose text is git's output.
+// Criterion 1: the result is the info of a `diff` document
+// `git:show:<id>` (a `text` document before git 2's diff-document),
+// current afterwards, whose text is git's output.
 
 #[test]
 fn git_show_is_a_job_that_returns_a_running_handle() {
@@ -99,18 +100,18 @@ fn git_show_is_a_job_that_returns_a_running_handle() {
 }
 
 #[test]
-fn the_result_is_the_info_of_a_text_document_named_after_the_id_and_it_is_current() {
+fn the_result_is_the_info_of_a_diff_document_named_after_the_id_and_it_is_current() {
     let fixture = Fixture::new("info");
     let mut session = session_in(&fixture);
     let result = shown(&mut session, &fixture.second);
     let path = format!("git:show:{}", fixture.second);
     assert_eq!(result["path"], path, "{result}");
-    assert_eq!(result["kind"], "text", "{result}");
+    assert_eq!(result["kind"], "diff", "{result}");
     assert!(result["revision"].is_u64(), "{result}");
     assert!(result["blocks"].as_u64().is_some_and(|n| n > 0), "{result}");
     assert_ne!(result.get("truncated"), Some(&json!(true)), "{result}");
     assert_eq!(current_path(&mut session), path);
-    assert_eq!(call(&mut session, "doc.info", json!({}))["kind"], "text");
+    assert_eq!(call(&mut session, "doc.info", json!({}))["kind"], "diff");
 }
 
 #[test]
@@ -553,4 +554,159 @@ fn doc_text_gives_the_caret_form_and_its_json_has_no_esc_byte() {
     assert!(!text.contains('\x1b'), "{text:?}");
     let wire = serde_json::to_vec(&result).unwrap();
     assert!(!wire.contains(&0x1b));
+}
+
+// git 2, diff-document, criterion 6: the document is a `diff` document
+// whose commit header lines are `diff.meta`, whose message lines are
+// `diff.context` (one span each, no marker), and whose diff is classed
+// as `git.diff`'s: a header line one `diff.meta` span, an `@@` line one
+// `diff.hunk` span, a hunk line its marker span and its code span.
+
+/// Each line of the current document: its text and its spans as (text,
+/// class).
+fn classed_lines(session: &Session) -> Vec<(String, Vec<(String, String)>)> {
+    let document = session.current_document().unwrap().into_owned();
+    assert_eq!(document.kind, codeless_model::DocumentKind::Diff);
+    let text = document.text.text();
+    document
+        .blocks
+        .iter()
+        .map(|block| {
+            let line = text[block.source.start.offset..block.source.end.offset].to_owned();
+            let spans = block
+                .spans
+                .iter()
+                .map(|s| (s.text.clone(), s.class.clone().unwrap_or_default()))
+                .collect();
+            (line, spans)
+        })
+        .collect()
+}
+
+fn one(text: &str, class: &str) -> Vec<(String, String)> {
+    vec![(text.to_owned(), class.to_owned())]
+}
+
+fn two(marker: &str, code: &str, class: &str) -> Vec<(String, String)> {
+    vec![
+        (marker.to_owned(), format!("{class}.marker")),
+        (code.to_owned(), class.to_owned()),
+    ]
+}
+
+#[test]
+fn a_commit_s_header_is_meta_its_message_context_and_its_diff_classed() {
+    let fixture = Fixture::new("classes");
+    let mut session = session_in(&fixture);
+    let result = shown(&mut session, &fixture.second);
+    assert_eq!(result["kind"], "diff", "{result}");
+    assert_eq!(result["parents"], json!([fixture.root]), "{result}");
+    let lines = classed_lines(&session);
+    assert_eq!(
+        lines.len(),
+        doc_text(&mut session, &format!("git:show:{}", fixture.second))
+            .lines()
+            .count(),
+        "a block per line"
+    );
+    let spans_of = |wanted: &dyn Fn(&str) -> bool| -> Vec<Vec<(String, String)>> {
+        lines
+            .iter()
+            .filter(|(l, _)| wanted(l))
+            .map(|(_, spans)| spans.clone())
+            .collect()
+    };
+    let commit = format!("commit {}", fixture.second);
+    let parent = format!("parent {}", fixture.root);
+    assert_eq!(spans_of(&|l| l == commit), [one(&commit, "diff.meta")]);
+    assert_eq!(spans_of(&|l| l == parent), [one(&parent, "diff.meta")]);
+    for start in ["tree ", "author ", "committer "] {
+        let found = spans_of(&|l| l.starts_with(start));
+        assert_eq!(found.len(), 1, "{start}: {lines:#?}");
+        assert_eq!(found[0].len(), 1, "{start}: {lines:#?}");
+        assert_eq!(found[0][0].1, "diff.meta", "{start}: {lines:#?}");
+    }
+    let message = "    Change two to three";
+    assert_eq!(spans_of(&|l| l == message), [one(message, "diff.context")]);
+    let file = spans_of(&|l| l.starts_with("diff --git "));
+    assert_eq!(file.len(), 1, "{lines:#?}");
+    assert_eq!(file[0].len(), 1, "{lines:#?}");
+    assert_eq!(file[0][0].1, "diff.meta", "{lines:#?}");
+    let hunks = spans_of(&|l| l.starts_with("@@ "));
+    assert_eq!(hunks.len(), 1, "{lines:#?}");
+    assert_eq!(hunks[0].len(), 1, "{lines:#?}");
+    assert_eq!(hunks[0][0].1, "diff.hunk", "{lines:#?}");
+    assert_eq!(
+        spans_of(&|l| l == " one"),
+        [two(" ", "one", "diff.context")]
+    );
+    assert_eq!(
+        spans_of(&|l| l == "-two"),
+        [two("-", "two", "diff.removed")]
+    );
+    assert_eq!(
+        spans_of(&|l| l == "+three"),
+        [two("+", "three", "diff.added")]
+    );
+    // Before the first `diff --git`, no line has a marker span.
+    let first_file = lines
+        .iter()
+        .position(|(l, _)| l.starts_with("diff --git "))
+        .unwrap();
+    for (line, spans) in &lines[..first_file] {
+        assert!(spans.len() <= 1, "{line:?}: {spans:?}");
+        assert!(
+            spans
+                .iter()
+                .all(|s| s.1 == "diff.meta" || s.1 == "diff.context"),
+            "{line:?}: {spans:?}"
+        );
+    }
+}
+
+#[test]
+fn a_commit_of_several_files_has_each_file_s_header_and_hunks_classed() {
+    let mut repo = git_support::Repo::new("several");
+    repo.write("a.txt", b"one\ntwo\n");
+    repo.write("b.txt", b"alpha\nbeta\n");
+    repo.commit("Add two files");
+    repo.write("a.txt", b"one\n2\n");
+    repo.write("b.txt", b"alpha\nbeta\ngamma\n");
+    let id = repo.commit("Change both");
+    let mut session = Session::new();
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": repo.path("a.txt")}),
+    );
+    let result = shown(&mut session, &id);
+    assert_eq!(result["kind"], "diff", "{result}");
+    let lines = classed_lines(&session);
+    let classes_of = |wanted: &dyn Fn(&str) -> bool| -> Vec<Vec<String>> {
+        lines
+            .iter()
+            .filter(|(l, _)| wanted(l))
+            .map(|(_, spans)| spans.iter().map(|s| s.1.clone()).collect())
+            .collect()
+    };
+    assert_eq!(
+        classes_of(&|l| l.starts_with("diff --git ")),
+        [vec!["diff.meta"], vec!["diff.meta"]]
+    );
+    assert_eq!(
+        classes_of(&|l| l.starts_with("@@ ")),
+        [vec!["diff.hunk"], vec!["diff.hunk"]]
+    );
+    let added: Vec<&str> = lines
+        .iter()
+        .filter(|(_, spans)| spans.len() == 2 && spans[1].1 == "diff.added")
+        .map(|(_, spans)| spans[1].0.as_str())
+        .collect();
+    assert_eq!(added, ["2", "gamma"]);
+    let removed: Vec<&str> = lines
+        .iter()
+        .filter(|(_, spans)| spans.len() == 2 && spans[1].1 == "diff.removed")
+        .map(|(_, spans)| spans[1].0.as_str())
+        .collect();
+    assert_eq!(removed, ["two"]);
 }
