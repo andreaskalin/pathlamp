@@ -110,7 +110,7 @@ Result: object {options}
 
 Layer: session · Stability: unstable
 
-Reads the base, profile and user files and `CODELESS` again; values set with `config.set` are kept. Returns `failures`, one per problem found with `file` (for `CODELESS` or `--set`, that name), `line` and `message`; a file that is broken falls back to the layer below for the options it does not set validly. The `[keys.<context>]` tables of the user file replace the whole `user` keymap layer, and a problem in them is a failure too; a key sequence half typed resolves against the bindings it started with. The `[commands.<name>]` tables of every file replace the whole set of `user.*` commands, before the key tables are read, so a key may name a command added; `rpc.discover` lists the new set. The `[hooks."<event>"]` tables of every file replace the whole set of hooks, and the `[open_with.<ext>]` tables the whole set of open-with rules, and the `[send.<tool>]` tables the targets of `user.send_zellij` and `user.send_tmux`. The symbol rules (`rules/<language>.toml`) and, in a build with the `tree-sitter` feature, the tags queries (`queries/<language>/tags.scm`) are read again; a query the build refuses is a failure too and the bundled one stays; when the files are not those in effect, each open source document's highlighting job is started again, so that its outline has the new rules once `sym.upgraded` is published (until then it is empty), and the index is of other rules, so `sym.search` is not complete until `sym.index` has run. Otherwise session state and open documents are untouched.
+Reads the base, profile and user files and `CODELESS` again; values set with `config.set` are kept. Returns `failures`, one per problem found with `file` (for `CODELESS` or `--set`, that name), `line` and `message`; a file that is broken falls back to the layer below for the options it does not set validly. The `[keys.<context>]` tables of the user file replace the whole `user` keymap layer, and a problem in them is a failure too; a key sequence half typed resolves against the bindings it started with. The `[commands.<name>]` tables of every file replace the whole set of `user.*` commands, before the key tables are read, so a key may name a command added; `rpc.discover` lists the new set. The `[hooks."<event>"]` tables of every file replace the whole set of hooks, and the `[open_with.<ext>]` tables the whole set of open-with rules, and the `[send.<tool>]` tables the `submit` and `to` of the send commands (a pane set with `user.send_pane` stays). The symbol rules (`rules/<language>.toml`) and, in a build with the `tree-sitter` feature, the tags queries (`queries/<language>/tags.scm`) are read again; a query the build refuses is a failure too and the bundled one stays; when the files are not those in effect, each open source document's highlighting job is started again, so that its outline has the new rules once `sym.upgraded` is published (until then it is empty), and the index is of other rules, so `sym.search` is not complete until `sym.index` has run. Otherwise session state and open documents are untouched.
 
 No parameters.
 
@@ -1655,12 +1655,13 @@ Result: object {job, state}
 
 Layer: session · Stability: unstable
 
-Sends the selection, put in a template, to a terminal: renders the template with the selection (`sel.get`) and the document's values (`{path}`, `{line}`, `{language}`), and sends it through `user.send_<target>`, whose text is made safe there and only there. `target` and `template` default to the last used in this session; with one target configured it is the default target, and the template `refactor` the default one. Returns the job's handle, `target`, `template`, `lines`, `bytes` and `warnings` (placeholders that are not known, left as they are). With `dry=true` it returns the same and the `text` a send would deliver, and starts and remembers nothing. Error 1001 `send.unknown_target` or `send.unknown_template` (data: the names there are); 1002 `sel.none` or `sel.no_document`; 1004 `send.no_target` (none configured, or several and none used yet; data: `targets`); 1006 without a client; and the send command's own.
+Sends the selection, put in a template, to a terminal: renders the template with the selection (`sel.get`) and the document's values (`{path}`, `{line}`, `{language}`), and sends it through `user.send_<target>`, whose text is made safe there and only there. `target` and `template` default to the last used in this session; with the pane of one tool set (`user.send_pane`) it is the default target, and the template `refactor` the default one. `pane` is where this one send goes. Returns the job's handle, `target`, `template`, `lines`, `bytes` and `warnings` (placeholders that are not known, left as they are). With `dry=true` it returns the same and the `text` a send would deliver, and starts and remembers nothing. Error 1001 `send.unknown_target`, `send.unknown_template` (data: the names there are) or `send.invalid_pane`; 1002 `sel.none` or `sel.no_document`; 1004 `send.no_target` (no pane set for the target and none given, or no target and the panes of several tools set and none used yet; data: `targets`, the tools that have a pane); 1006 without a client; and the send command's own.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `dry` | no | boolean | - | Returns the text a send would deliver, and sends and remembers nothing. |
-| `target` | no | one of | - | The tool to send through: a configured `[send.<tool>]`. Default: the last used in this session, else the only one configured. |
+| `pane` | no | string | - | The pane this one send goes to; it changes nothing `user.send_pane` set. Default: the pane set for the target. |
+| `target` | no | one of `kitty`, `tmux`, `wezterm`, `zellij` | - | The tool to send through. Default: the last used in this session, else the only tool with a pane set. |
 | `template` | no | one of `explain`, `fix`, `refactor` | - | The template to render: a name of `[send.templates.<name>]` or a shipped one (`refactor`, `explain`, `fix`). Default: the last used in this session, else `refactor`. |
 
 Result: object {bytes, job, lines, state, target, template, text, warnings}
@@ -1669,22 +1670,37 @@ Result: object {bytes, job, lines, state, target, template, text, warnings}
 
 Layer: session · Stability: unstable
 
-Sends `text` to the kitty windows `[send.kitty] match` names (`id:N`; a pattern may match more than one window), as a bracketed paste: `kitten @ [--to ADDR] send-text --match MATCH --bracketed-paste enable --stdin`, the text on its input. kitty is reached over a socket only: ADDR is `[send.kitty] to`, or, when that is not written, `kitten` reads `KITTY_LISTEN_ON` itself and no `--to` is passed. The text is made safe first: no escape sequence and no control character but tab and line feed reaches the window. With `submit = true` a carriage return follows as a call of its own. Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and `truncated` of the call that ended the send, and a nonzero exit is not an error. Error 1002 `send.empty`; 1003 `send.too_long` (data: `bytes`, `limit`); 1004 `send.no_target` without a `[send.kitty]` table with a usable `match`, 1004 `send.kitty_no_socket` with neither `to` nor `KITTY_LISTEN_ON` (nothing is started), 1004 `user.program_missing` when `kitten` is not on PATH; 1005 `user.timeout` when the send takes over 10 s.
+Sends `text` to the kitty windows `pane` names (a `--match` expression, `id:N`; a pattern may match more than one window), else the pane `user.send_pane` set for kitty in this session, as a bracketed paste: `kitten @ [--to ADDR] send-text --match MATCH --bracketed-paste enable --stdin`, the text on its input. kitty is reached over a socket only: ADDR is `[send.kitty] to`, or, when that is not written, `kitten` reads `KITTY_LISTEN_ON` itself and no `--to` is passed. The text is made safe first: no escape sequence and no control character but tab and line feed reaches the window. With `submit = true` in `[send.kitty]` a carriage return follows as a call of its own. Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and `truncated` of the call that ended the send, and a nonzero exit is not an error. Error 1001 `send.invalid_pane`; 1002 `send.empty`; 1003 `send.too_long` (data: `bytes`, `limit`); 1004 `send.no_target` when no pane is set and none is given, or `to` is not an address (nothing is started), 1004 `send.kitty_no_socket` with neither `to` nor `KITTY_LISTEN_ON` (nothing is started), 1004 `user.program_missing` when `kitten` is not on PATH; 1005 `user.timeout` when the send takes over 10 s.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
+| `pane` | no | string | - | The pane this one send goes to; default the pane `user.send_pane` set for the tool. |
 | `text` | yes | string | - | The text to send, as a bracketed paste. Made safe first: no escape sequence and no control character but tab and line feed reaches the pane. |
 
 Result: object {job, state}
+
+### `user.send_pane`
+
+Layer: session · Stability: unstable
+
+Sets the pane the sends of one tool go to in this session (`tool` and `pane`), replacing an earlier one; it is kept in memory only, never in a file, and is gone when the viewer quits. With `tool` alone it returns that tool's pane, or null; with neither it returns `panes`, every tool with a pane set. The pane is checked as a send checks it: empty, starting with `-`, with a control character, a zellij id of another shape or a wezterm pane that is no number is 1001 `send.invalid_pane` and nothing is set; an unknown `tool` is 1001 `send.unknown_target`. A send to a tool with no pane set and no `pane` is 1004 `send.no_target`.
+
+| Parameter | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `pane` | no | string | - | The pane its sends go to in this session: zellij `terminal_N`, `plugin_N` or `N`; tmux what `-t` takes; kitty a `--match` expression; wezterm a number. |
+| `tool` | no | string | - | The tool: `zellij`, `tmux`, `kitty` or `wezterm`. |
+
+Result: any
 
 ### `user.send_tmux`
 
 Layer: session · Stability: unstable
 
-Sends `text` to the tmux pane `[send.tmux] pane` names, as a bracketed paste: `tmux load-buffer` of a buffer of its own, the text on its input, then `tmux paste-buffer -p -d`, which deletes the buffer; when the paste fails the buffer is deleted by a call of its own. The text is made safe first: no escape sequence and no control character but tab and line feed reaches the pane. With `submit = true` an Enter follows as a call of its own. A pane whose program has not turned bracketed paste on runs each line. Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and `truncated` of the call that ended the send, and a nonzero exit is not an error. Error 1002 `send.empty`; 1003 `send.too_long` (data: `bytes`, `limit`); 1004 `send.no_target` without a `[send.tmux]` table with a usable `pane`, 1004 `user.program_missing` when `tmux` is not on PATH; 1005 `user.timeout` when the send takes over 10 s.
+Sends `text` to the tmux pane `pane` names (what `tmux -t` takes), else the pane `user.send_pane` set for tmux in this session, as a bracketed paste: `tmux load-buffer` of a buffer of its own, the text on its input, then `tmux paste-buffer -p -d`, which deletes the buffer; when the paste fails the buffer is deleted by a call of its own. The text is made safe first: no escape sequence and no control character but tab and line feed reaches the pane. With `submit = true` in `[send.tmux]` an Enter follows as a call of its own. A pane whose program has not turned bracketed paste on runs each line. Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and `truncated` of the call that ended the send, and a nonzero exit is not an error. Error 1001 `send.invalid_pane`; 1002 `send.empty`; 1003 `send.too_long` (data: `bytes`, `limit`); 1004 `send.no_target` when no pane is set and none is given (nothing is started), 1004 `user.program_missing` when `tmux` is not on PATH; 1005 `user.timeout` when the send takes over 10 s.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
+| `pane` | no | string | - | The pane this one send goes to; default the pane `user.send_pane` set for the tool. |
 | `text` | yes | string | - | The text to send, as a bracketed paste. Made safe first: no escape sequence and no control character but tab and line feed reaches the pane. |
 
 Result: object {job, state}
@@ -1693,10 +1709,11 @@ Result: object {job, state}
 
 Layer: session · Stability: unstable
 
-Sends `text` to the wezterm pane `[send.wezterm] pane_id` names (a number), as a paste: `wezterm cli send-text --pane-id N`, the text on its input. The text is made safe first: no escape sequence and no control character but tab and line feed reaches the pane. With `submit = true` a carriage return follows as `wezterm cli send-text --no-paste --pane-id N`, a call of its own. Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and `truncated` of the call that ended the send, and a nonzero exit is not an error. Error 1002 `send.empty`; 1003 `send.too_long` (data: `bytes`, `limit`); 1004 `send.no_target` without a `[send.wezterm]` table with a usable `pane_id`, 1004 `user.program_missing` when `wezterm` is not on PATH; 1005 `user.timeout` when the send takes over 10 s.
+Sends `text` to the wezterm pane `pane` names (a number), else the pane `user.send_pane` set for wezterm in this session, as a paste: `wezterm cli send-text --pane-id N`, the text on its input. The text is made safe first: no escape sequence and no control character but tab and line feed reaches the pane. With `submit = true` in `[send.wezterm]` a carriage return follows as `wezterm cli send-text --no-paste --pane-id N`, a call of its own. Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and `truncated` of the call that ended the send, and a nonzero exit is not an error. Error 1001 `send.invalid_pane`; 1002 `send.empty`; 1003 `send.too_long` (data: `bytes`, `limit`); 1004 `send.no_target` when no pane is set and none is given (nothing is started), 1004 `user.program_missing` when `wezterm` is not on PATH; 1005 `user.timeout` when the send takes over 10 s.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
+| `pane` | no | string | - | The pane this one send goes to; default the pane `user.send_pane` set for the tool. |
 | `text` | yes | string | - | The text to send, as a bracketed paste. Made safe first: no escape sequence and no control character but tab and line feed reaches the pane. |
 
 Result: object {job, state}
@@ -1705,10 +1722,11 @@ Result: object {job, state}
 
 Layer: session · Stability: unstable
 
-Sends `text` to the zellij pane `[send.zellij] pane_id` names (`terminal_N`, `plugin_N` or `N`), as a bracketed paste: `zellij action paste`, the text one argument. The text is made safe first: no escape sequence and no control character but tab and line feed reaches the pane. With `submit = true` a carriage return follows as a call of its own. A pane whose program has not turned bracketed paste on runs each line. Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and `truncated` of the call that ended the send, and a nonzero exit is not an error. Error 1002 `send.empty`; 1003 `send.too_long` (data: `bytes`, `limit`); 1004 `send.no_target` without a `[send.zellij]` table with a usable `pane_id`, 1004 `user.program_missing` when `zellij` is not on PATH; 1005 `user.timeout` when the send takes over 10 s.
+Sends `text` to the zellij pane `pane` names (`terminal_N`, `plugin_N` or `N`), else the pane `user.send_pane` set for zellij in this session, as a bracketed paste: `zellij action paste`, the text one argument. The text is made safe first: no escape sequence and no control character but tab and line feed reaches the pane. With `submit = true` in `[send.zellij]` a carriage return follows as a call of its own. A pane whose program has not turned bracketed paste on runs each line. Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and `truncated` of the call that ended the send, and a nonzero exit is not an error. Error 1001 `send.invalid_pane`; 1002 `send.empty`; 1003 `send.too_long` (data: `bytes`, `limit`); 1004 `send.no_target` when no pane is set and none is given (nothing is started), 1004 `user.program_missing` when `zellij` is not on PATH; 1005 `user.timeout` when the send takes over 10 s.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
+| `pane` | no | string | - | The pane this one send goes to; default the pane `user.send_pane` set for the tool. |
 | `text` | yes | string | - | The text to send, as a bracketed paste. Made safe first: no escape sequence and no control character but tab and line feed reaches the pane. |
 
 Result: object {job, state}
