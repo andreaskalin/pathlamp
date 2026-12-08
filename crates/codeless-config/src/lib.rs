@@ -257,6 +257,16 @@ impl Options {
             "Show line numbers in the view (`-N`): a numbered gutter for a source or text file; a markdown file has none. Flip it with `- N` (less) or `#` (vi, emacs), or `config.toggle`.",
         );
         options.register(
+            "git.marks",
+            true,
+            "Mark the changed lines of a file against `HEAD` in a column \
+             before the line numbers: `+` added, `~` changed, `-` lines \
+             removed before this one. Only in a work tree where a git \
+             command (`git.status`, `git.diff`, `git.blame`, `git.show`) \
+             has succeeded in this session: opening a file runs no git. \
+             false starts no marks job and draws no column.",
+        );
+        options.register(
             "view.code_line_numbers",
             false,
             "Number the lines of a fenced or indented code block in a \
