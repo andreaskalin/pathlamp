@@ -268,7 +268,7 @@ source (the scope tier, tree-sitter, an external index, a language
 server) produces the one type, in `codeless-model` (P50):
 
 ```
-Symbol { name, kind, role, location, extent?, level }
+Symbol { name, kind, role, location, extent?, level, stale? }
    kind:  module | class | interface | type | function | method
         | constant | variable | macro | section
    role:  definition | reference
@@ -293,6 +293,12 @@ Symbol { name, kind, role, location, extent?, level }
   enclosing definition's level plus one when the source knows nesting;
   the scope tier gives 1 throughout. It is what the contents pane
   indents by, as it indents headings.
+- `stale` is set only on a candidate from an external index (tier 2):
+  true when the candidate's file was modified after the index recorded
+  it, false when not, and absent when the index gives no time. It is
+  computed per candidate, never once for an index; it flags an answer
+  and never hides or re-ranks it. A results line of a stale candidate
+  ends in ` (stale)`. Tier 1 candidates have no `stale`.
 
 ## Views and clients
 
