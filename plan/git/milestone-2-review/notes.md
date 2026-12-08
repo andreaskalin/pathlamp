@@ -469,3 +469,19 @@ are asked again below (questions 6 and 7), not overturned here.
   column, `main` being a token), no earlier test was changed.
 * A theme file's comment may not contain the word "background":
   `builtin_files_contain_no_background_key` reads the files as text.
+
+## hunk-navigation, verified 2026-12-08
+
+* Split roles: opus wrote the tests (4 red commits, 18 tests), sonnet
+  implemented without editing them. ci, both clippy runs, red 4 of 4.
+* Pinned by the tests where the story was open: a file heading's text
+  is its repository-relative path, at its `diff --git` line; `git.diff`
+  of one file has its hunks at level 1 and no file heading, `git.show`
+  of several files the files at 1 and the hunks at 2; slugs as
+  `codeless_markdown::outline` gives them (its `Slugger` is now `pub`
+  and shared); `view.goto target=hunk` moves the cursor to the `@@`
+  line and returns it; 1002 `view.no_hunk` at the ends, on a document
+  that is not a diff and on a `no changes` diff, the position kept.
+* Left open, untested: a `count` that runs past the last hunk from the
+  middle stops at the last (`stepped`); the cursor above the first hunk
+  or between two. No key is bound (the story binds none).
