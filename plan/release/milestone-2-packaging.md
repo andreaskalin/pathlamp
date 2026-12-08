@@ -117,6 +117,7 @@ backlog items):
 * [x] [`--raw` keeps the empty lines of a list](milestone-2-packaging/ctl-raw-empty-lines.md) — 1 pt (found 2026-12-08, git 2 demo)
 * [ ] [Code indented in a list item keeps its text](milestone-2-packaging/list-code-block-range.md) — 2 pts (found 2026-12-08 by Andreas, ext 3 demo)
 * [ ] [Keys fed together act as keys pressed one by one](milestone-2-packaging/keys-feed-sequence.md) — 2 pts (found 2026-12-08, reproducing a demo finding)
+* [ ] [An unknown setting suggests the one meant](milestone-2-packaging/option-did-you-mean.md) — 2 pts (Andreas, 2026-12-08)
 
 Packaging (the rename first, before anything is published; ⚠️ the
 name waits for Andreas):
