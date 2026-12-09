@@ -203,7 +203,7 @@ fn nothing_is_assumed_without_term() {
 fn multiplexers_are_noted_and_hold_back_what_they_drop() {
     let tmux = report(&[
         ("TERM", "xterm-kitty"),
-        ("TMUX", "/tmp/tmux-1000/default,1,0"),
+        ("TMUX", "/nonexistent/tmux-1000/default,1,0"),
     ]);
     assert_eq!(tmux.caps.multiplexer, Multiplexer::Tmux);
     assert_eq!(tmux.sources.multiplexer, Source::Env);

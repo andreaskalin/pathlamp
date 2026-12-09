@@ -103,7 +103,7 @@ fn path() -> impl Strategy<Value = String> {
         Just("{file}".to_owned()),
         proptest::string::string_regex(r#"[a-zA-Z0-9 :{}"'$;é/._+-]{1,10}"#).unwrap(),
     ];
-    proptest::collection::vec(piece, 1..6).prop_map(|pieces| format!("/tmp/{}", pieces.concat()))
+    proptest::collection::vec(piece, 1..6).prop_map(|pieces| format!("/nonexistent/{}", pieces.concat()))
 }
 
 proptest! {
