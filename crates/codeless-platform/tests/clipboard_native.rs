@@ -150,15 +150,21 @@ mod on_unix {
     /// busy): a test holds its directory, and so the lock, throughout.
     static SERIAL: Mutex<()> = Mutex::new(());
 
-    struct Dir(PathBuf, #[allow(dead_code)] MutexGuard<'static, ()>);
+    struct Dir(
+        PathBuf,
+        #[allow(dead_code)] tempfile::TempDir,
+        #[allow(dead_code)] MutexGuard<'static, ()>,
+    );
 
     impl Dir {
         fn new(name: &str) -> Dir {
             let guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-            let dir = std::env::temp_dir().join(format!("cl-nat-{}-{name}", std::process::id()));
-            let _ = fs::remove_dir_all(&dir);
-            fs::create_dir_all(&dir).unwrap();
-            Dir(dir, guard)
+            let handle = tempfile::Builder::new()
+                .prefix(&format!("cl-nat-{name}-"))
+                .tempdir()
+                .unwrap();
+            let dir = handle.path().to_owned();
+            Dir(dir, handle, guard)
         }
 
         fn file(&self, name: &str, mode: u32, body: &str) -> PathBuf {
@@ -170,12 +176,6 @@ mod on_unix {
 
         fn script(&self, name: &str, body: &str) -> PathBuf {
             self.file(name, 0o755, &format!("#!/bin/sh\n{body}\n"))
-        }
-    }
-
-    impl Drop for Dir {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
         }
     }
 

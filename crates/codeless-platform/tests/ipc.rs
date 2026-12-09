@@ -19,12 +19,14 @@ use std::time::Duration;
 use codeless_platform::ipc::{Listener, Stream, max_path_len};
 
 /// A fresh private directory, short enough for socket paths.
-fn scratch(name: &str) -> PathBuf {
-    let dir = PathBuf::from("/tmp").join(format!("cl-ipc-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir(&dir).unwrap();
+fn scratch(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let handle = tempfile::Builder::new()
+        .prefix(&format!("cl-ipc-{name}-"))
+        .tempdir()
+        .unwrap();
+    let dir = handle.path().to_owned();
     fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
-    dir
+    (handle, dir)
 }
 
 #[test]
@@ -39,7 +41,7 @@ fn the_limit_leaves_room_for_the_terminating_nul() {
 
 #[test]
 fn a_bound_socket_has_mode_0600_and_carries_bytes_both_ways() {
-    let dir = scratch("mode");
+    let (_tmp, dir) = scratch("mode");
     let path = dir.join("s.sock");
     let listener = Listener::bind(&path).unwrap();
     assert_eq!(fs::symlink_metadata(&path).unwrap().mode() & 0o777, 0o600);
@@ -59,12 +61,11 @@ fn a_bound_socket_has_mode_0600_and_carries_bytes_both_ways() {
 
     drop(listener);
     assert!(!path.exists(), "dropping the listener removes the socket");
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn a_path_at_the_limit_binds_and_one_byte_longer_is_refused_naming_it() {
-    let dir = scratch("len");
+    let (_tmp, dir) = scratch("len");
     let prefix = dir.join("x").as_os_str().len() - 1;
     let at_limit = dir.join("s".repeat(max_path_len() - prefix));
     assert_eq!(at_limit.as_os_str().len(), max_path_len());
@@ -78,12 +79,11 @@ fn a_path_at_the_limit_binds_and_one_byte_longer_is_refused_naming_it() {
         "{error}"
     );
     assert!(!too_long.exists());
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn a_live_socket_is_not_replaced() {
-    let dir = scratch("live");
+    let (_tmp, dir) = scratch("live");
     let path = dir.join("s.sock");
     let first = Listener::bind(&path).unwrap();
     let error = Listener::bind(&path).err().unwrap();
@@ -91,12 +91,11 @@ fn a_live_socket_is_not_replaced() {
     let _client = Stream::connect(&path).unwrap();
     first.accept().unwrap();
     drop(first);
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn a_stale_socket_is_replaced() {
-    let dir = scratch("stale");
+    let (_tmp, dir) = scratch("stale");
     let path = dir.join("s.sock");
     // A listener that went away without cleaning up.
     drop(std::os::unix::net::UnixListener::bind(&path).unwrap());
@@ -105,23 +104,21 @@ fn a_stale_socket_is_replaced() {
     let _client = Stream::connect(&path).unwrap();
     listener.accept().unwrap();
     drop(listener);
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn a_file_that_is_not_a_socket_is_left_alone() {
-    let dir = scratch("file");
+    let (_tmp, dir) = scratch("file");
     let path = dir.join("s.sock");
     fs::write(&path, "keep").unwrap();
     let error = Listener::bind(&path).err().unwrap();
     assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
     assert_eq!(fs::read_to_string(&path).unwrap(), "keep");
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn dropping_a_listener_leaves_a_socket_that_replaced_its_file() {
-    let dir = scratch("replaced");
+    let (_tmp, dir) = scratch("replaced");
     let path = dir.join("s.sock");
     let old = Listener::bind(&path).unwrap();
     fs::remove_file(&path).unwrap();
@@ -130,7 +127,6 @@ fn dropping_a_listener_leaves_a_socket_that_replaced_its_file() {
     assert!(path.exists());
     drop(new);
     assert!(!path.exists());
-    fs::remove_dir_all(dir).unwrap();
 }
 
 /// Device and inode of the file at `path`.
@@ -155,7 +151,7 @@ const RETURNS: Duration = Duration::from_secs(20);
 
 #[test]
 fn a_bind_waits_for_the_lock_and_then_finds_the_socket_that_replaced_the_stale_one() {
-    let dir = scratch("lock");
+    let (_tmp, dir) = scratch("lock");
     let path = dir.join("s.sock");
     make_stale(&path);
 
@@ -200,7 +196,6 @@ fn a_bind_waits_for_the_lock_and_then_finds_the_socket_that_replaced_the_stale_o
     );
     assert_eq!(identity(&path), before, "our socket is untouched");
     drop(ours);
-    fs::remove_dir_all(dir).unwrap();
 }
 
 /// Starters per round, and rounds. The race this guards against showed
@@ -210,7 +205,7 @@ const ROUNDS: usize = 200;
 
 #[test]
 fn of_many_starters_from_a_stale_socket_exactly_one_binds_and_the_others_are_told_it_is_in_use() {
-    let dir = scratch("many");
+    let (_tmp, dir) = scratch("many");
     let path = dir.join("s.sock");
     for round in 0..ROUNDS {
         make_stale(&path);
@@ -255,7 +250,6 @@ fn of_many_starters_from_a_stale_socket_exactly_one_binds_and_the_others_are_tol
             "round {round}: the listener removed its socket"
         );
     }
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -265,7 +259,7 @@ fn a_socket_that_cannot_be_probed_for_another_reason_than_refusal_is_left_alone(
         eprintln!("skipped: running as root, where a mode 0000 socket can still be connected to");
         return;
     }
-    let dir = scratch("denied");
+    let (_tmp, dir) = scratch("denied");
     let path = dir.join("s.sock");
     let live = Listener::bind(&path).unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
@@ -283,12 +277,11 @@ fn a_socket_that_cannot_be_probed_for_another_reason_than_refusal_is_left_alone(
     let _client = Stream::connect(&path).unwrap();
     live.accept().unwrap();
     drop(live);
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn the_lock_file_has_mode_0600_and_stays_when_a_listener_is_dropped() {
-    let dir = scratch("lockfile");
+    let (_tmp, dir) = scratch("lockfile");
     let path = dir.join("s.sock");
     let lock = dir.join(".lock");
     drop(Listener::bind(&path).unwrap());
@@ -296,7 +289,6 @@ fn the_lock_file_has_mode_0600_and_stays_when_a_listener_is_dropped() {
     let metadata = fs::symlink_metadata(&lock).expect("the lock file is there");
     assert!(metadata.is_file());
     assert_eq!(metadata.mode() & 0o777, 0o600);
-    fs::remove_dir_all(dir).unwrap();
 }
 
 /// How long a test waits for something that must happen; a harness
@@ -305,7 +297,7 @@ const HARNESS: Duration = Duration::from_secs(5);
 
 #[test]
 fn a_wake_returns_one_blocked_accept_as_interrupted_and_the_listener_still_accepts() {
-    let dir = scratch("wake");
+    let (_tmp, dir) = scratch("wake");
     let path = dir.join("s.sock");
     let listener = Listener::bind(&path).unwrap();
     let waker = listener.waker();
@@ -337,7 +329,6 @@ fn a_wake_returns_one_blocked_accept_as_interrupted_and_the_listener_still_accep
         "one wake returns one accept; the second gets the connection"
     );
     drop(accepting.join().unwrap());
-    fs::remove_dir_all(dir).unwrap();
 }
 
 /// The stream `accept` returns blocks: on macOS and the BSDs an accepted
@@ -347,7 +338,7 @@ fn a_wake_returns_one_blocked_accept_as_interrupted_and_the_listener_still_accep
 /// `WouldBlock`. Passes on Linux before the fix.
 #[test]
 fn the_accepted_stream_blocks_on_read() {
-    let dir = scratch("blocking");
+    let (_tmp, dir) = scratch("blocking");
     let path = dir.join("s.sock");
     let listener = Listener::bind(&path).unwrap();
     let mut client = Stream::connect(&path).unwrap();
@@ -369,5 +360,4 @@ fn the_accepted_stream_blocks_on_read() {
     assert_eq!(results.recv_timeout(HARNESS), Ok(Ok(1)));
     reading.join().unwrap();
     drop(listener);
-    fs::remove_dir_all(dir).unwrap();
 }

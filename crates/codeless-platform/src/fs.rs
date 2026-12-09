@@ -36,12 +36,15 @@ mod tests {
 
     #[test]
     fn a_regular_file_and_a_directory_are_no_devices() {
-        let dir = std::env::temp_dir();
-        assert!(!is_device(&std::fs::metadata(&dir).unwrap()));
-        let file = dir.join(format!("codeless-platform-fs-{}", std::process::id()));
+        let tmp = tempfile::Builder::new()
+            .prefix("codeless-platform-fs-")
+            .tempdir()
+            .unwrap();
+        let dir = tmp.path();
+        assert!(!is_device(&std::fs::metadata(dir).unwrap()));
+        let file = dir.join("file");
         std::fs::write(&file, b"x").unwrap();
         assert!(!is_device(&std::fs::metadata(&file).unwrap()));
-        std::fs::remove_file(file).unwrap();
     }
 
     #[cfg(unix)]

@@ -22,15 +22,21 @@ const PROMPT: Duration = Duration::from_millis(500);
 /// the tests run one at a time.
 static SERIAL: Mutex<()> = Mutex::new(());
 
-struct Dir(PathBuf, #[allow(dead_code)] MutexGuard<'static, ()>);
+struct Dir(
+    PathBuf,
+    #[allow(dead_code)] tempfile::TempDir,
+    #[allow(dead_code)] MutexGuard<'static, ()>,
+);
 
 impl Dir {
     fn new(name: &str) -> Dir {
         let guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let dir = std::env::temp_dir().join(format!("cl-spawn-{}-{name}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        Dir(dir, guard)
+        let handle = tempfile::Builder::new()
+            .prefix(&format!("cl-spawn-{name}-"))
+            .tempdir()
+            .unwrap();
+        let dir = handle.path().to_owned();
+        Dir(dir, handle, guard)
     }
 
     fn script(&self, name: &str, body: &str) -> PathBuf {
@@ -38,12 +44,6 @@ impl Dir {
         fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
         path
-    }
-}
-
-impl Drop for Dir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
