@@ -8,7 +8,24 @@ use std::path::Path;
 
 /// Files that may name the temp directory, relative to the workspace root,
 /// each with its reason.
-pub const EXCEPTIONS: [(&str, &str); 0] = [];
+pub const EXCEPTIONS: [(&str, &str); 3] = [
+    (
+        "crates/codeless/tests/send.rs",
+        "`unix:/tmp/kitty` is a kitty socket address in a configuration value; nothing is made there",
+    ),
+    (
+        "crates/codeless/tests/send_ui.rs",
+        "`unix:/tmp/kitty` is a kitty socket address in a configuration value; nothing is made there",
+    ),
+    (
+        "crates/codeless/tests/startup_budget.rs",
+        "asserts that the PTY harness's home lies in the temp directory; it only reads the path",
+    ),
+];
+
+/// What a line must not contain: the call that asks for the temp
+/// directory, and the directory itself.
+const FORBIDDEN: [&str; 2] = ["temp_dir()", "/tmp"];
 
 /// Checks the test files under `root` against [`EXCEPTIONS`]. `Err` names
 /// every offending file and line.
@@ -17,8 +34,59 @@ pub fn check(root: &Path) -> Result<(), String> {
 }
 
 /// [`check`] with the exception list given.
-pub fn check_with(_root: &Path, _exceptions: &[(&str, &str)]) -> Result<(), String> {
-    Ok(())
+pub fn check_with(root: &Path, exceptions: &[(&str, &str)]) -> Result<(), String> {
+    let mut dirs = vec![root.join("xtask").join("tests")];
+    if let Ok(crates) = std::fs::read_dir(root.join("crates")) {
+        dirs.extend(crates.flatten().map(|c| c.path().join("tests")));
+    }
+    let mut files = Vec::new();
+    for dir in dirs {
+        collect(&dir, &mut files);
+    }
+    files.sort();
+    let mut problems = Vec::new();
+    for file in files {
+        let name = file
+            .strip_prefix(root)
+            .unwrap_or(&file)
+            .to_string_lossy()
+            .replace('\\', "/");
+        if exceptions.iter().any(|(path, _)| *path == name) {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(&file) else {
+            continue;
+        };
+        for (n, line) in text.lines().enumerate() {
+            if let Some(found) = FORBIDDEN.iter().find(|word| line.contains(**word)) {
+                problems.push(format!("{name}:{}: `{found}`", n + 1));
+            }
+        }
+    }
+    if problems.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "temp-grep: a test must make its directory with `tempfile`, which removes it; \
+         a file that must name the temp directory goes on the exception list in \
+         xtask/src/temp_grep.rs:\n  {}",
+        problems.join("\n  ")
+    ))
+}
+
+/// The `.rs` files under `dir`, all levels down.
+fn collect(dir: &Path, files: &mut Vec<std::path::PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect(&path, files);
+        } else if path.extension().is_some_and(|ext| ext == "rs") {
+            files.push(path);
+        }
+    }
 }
 
 #[cfg(test)]
