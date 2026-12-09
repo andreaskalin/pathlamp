@@ -1904,10 +1904,10 @@ Result: object {line, top}
 
 Layer: view · Stability: unstable
 
-Makes the table or code block under the cursor wrap its contents with `enabled` true, or scroll sideways with false (see `view.hscroll`), or flips it without. With the cursor outside a table or code block it does the same for the lines of the whole document: a source or text document wraps its long lines at the width, or chops them and scrolls sideways; it starts as the option `view.wrap` says. The choice is remembered for that block, or that document, only while the same revision of the document is shown; other blocks keep the layout's own choice. Scrolling resets the horizontal offset to 0. Returns the `block` id (not for the document), its `kind` (table, code or document) and whether it wraps now as `enabled`: a table whose columns cannot meet their minimum widths scrolls even when asked to wrap. Error 1006 (view.no_client) when no client is attached.
+Makes the table or code block under the cursor wrap its contents with `enabled` true, or scroll sideways with false (see `view.hscroll`), or flips it without. With the cursor outside a table or code block it does the same for the lines of the whole document: a source or text document wraps its long lines at the width, or chops them and scrolls sideways; it starts as the option `view.wrap` says. The choice is remembered for that block, or that document, only while the same revision of the document is shown; other blocks keep the layout's own choice. Scrolling resets the horizontal offset to 0. Returns the `block` id (not for the document), its `kind` (table, code or document) and whether it wraps now as `enabled`: a table whose columns cannot meet their minimum widths scrolls even when asked to wrap, and then `reason` is `too_wide` and the message line names the width and the keys of `view.record` and sideways scrolling. Error 1006 (view.no_client) when no client is attached.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `enabled` | no | boolean | - | Whether the block wraps; false scrolls it sideways. Omitted: flips what it does now. |
 
-Result: object {block, enabled, kind}
+Result: object {block, enabled, kind, reason}

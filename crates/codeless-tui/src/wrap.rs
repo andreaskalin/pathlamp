@@ -14,10 +14,14 @@
 //! option `view.wrap` says and is kept, too, while the same revision is
 //! shown.
 
-use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_core::command::{
+    CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
+};
+use codeless_core::help::sheet::{Bound, keys_of};
 use codeless_layout::BlockMode;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 use crate::view::ViewState;
 
@@ -38,11 +42,73 @@ struct WrapResult {
     /// Whether the block, or the document, wraps now. A table whose columns cannot meet
     /// their floors scrolls even when asked to wrap.
     enabled: bool,
+    /// Why wrapping was asked for and did not happen: `too_wide`, a table
+    /// whose columns' minimum widths do not fit the width. Absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<&'static str>,
+}
+
+/// The keys the active keymap binds in the `document` context, as the
+/// key sheet finds them.
+fn bound(context: &mut Context<'_, ViewState>) -> Vec<Bound> {
+    let Ok(listed) = context.dispatch("keys.effective", json!({ "context": "document" })) else {
+        return Vec::new();
+    };
+    let text = |value: &serde_json::Value| value.as_str().unwrap_or_default().to_owned();
+    listed["bindings"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|b| Bound {
+            keys: text(&b["keys"]),
+            command: text(&b["command"]),
+            origin: text(&b["origin"]),
+            context: text(&b["context"]),
+            labelled: None,
+            summary: None,
+        })
+        .collect()
+}
+
+/// The first key bound to a `view.hscroll` command whose `count` has the
+/// sign of `direction`.
+fn scroll_key(bound: &[Bound], direction: i64) -> Option<String> {
+    let command = bound.iter().map(|b| b.command.as_str()).find(|command| {
+        let mut words = command.split_whitespace();
+        words.next() == Some("view.hscroll")
+            && words
+                .filter_map(|word| word.strip_prefix("count="))
+                .any(|count| count.parse::<i64>().is_ok_and(|n| n.signum() == direction))
+    })?;
+    keys_of("document", bound, command).into_iter().next()
+}
+
+/// What the message line says of a table that does not wrap at `width`:
+/// the keys come from the keymap, and a command with no key is left out.
+fn too_wide_message(width: u16, bound: &[Bound]) -> String {
+    let mut message = format!("table too wide to wrap at {width} columns");
+    let record = keys_of("document", bound, "view.record").into_iter().next();
+    let scroll = match (scroll_key(bound, -1), scroll_key(bound, 1)) {
+        (Some(left), Some(right)) => Some(format!("{left} and {right} scroll")),
+        (Some(left), None) => Some(format!("{left} scrolls left")),
+        (None, Some(right)) => Some(format!("{right} scrolls right")),
+        (None, None) => None,
+    };
+    let hints: Vec<String> = record
+        .map(|key| format!("{key} shows a row as a record"))
+        .into_iter()
+        .chain(scroll)
+        .collect();
+    if !hints.is_empty() {
+        message.push_str(" \u{2014} ");
+        message.push_str(&hints.join("; "));
+    }
+    message
 }
 
 /// Registers `view.wrap`.
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "view.wrap",
             Layer::View,
@@ -60,10 +126,13 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              0. Returns the `block` id (not for the document), its `kind` \
              (table, code or document) and whether it wraps now as \
              `enabled`: a table whose columns cannot meet their minimum \
-             widths scrolls even when asked to wrap. Error 1006 \
+             widths scrolls even when asked to wrap, and then `reason` is \
+             `too_wide` and the message line names the width and the keys \
+             of `view.record` and sideways scrolling. Error 1006 \
              (view.no_client) when no client is attached.",
         ),
-        |view: &mut ViewState, p: WrapParams| {
+        |context: &mut Context<'_, ViewState>, p: WrapParams| {
+            let view = context.state_mut();
             view.client_size()?;
             let Some((block, table, wrapped)) = view.active().wrap_target() else {
                 let enabled = p.enabled.unwrap_or(!view.active().wraps_lines());
@@ -72,10 +141,11 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     block: None,
                     kind: "document",
                     enabled,
+                    reason: None,
                 });
             };
-            let enabled = p.enabled.unwrap_or(!wrapped);
-            let mode = if enabled {
+            let asked = p.enabled.unwrap_or(!wrapped);
+            let mode = if asked {
                 BlockMode::Wrap
             } else {
                 BlockMode::Scroll
@@ -85,10 +155,19 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 .active()
                 .wrap_target()
                 .is_none_or(|(_, _, wrapped)| wrapped);
+            let too_wide = table && asked && !enabled;
+            if too_wide {
+                let width = view.document_width();
+                let bound = bound(context);
+                context
+                    .state_mut()
+                    .set_message(Some(too_wide_message(width, &bound)));
+            }
             Ok::<_, Error>(WrapResult {
                 block: Some(block),
                 kind: if table { "table" } else { "code" },
                 enabled,
+                reason: too_wide.then_some("too_wide"),
             })
         },
     )
