@@ -23,6 +23,10 @@ use serde_json::{Value, json};
 const TIMEOUT: Duration = Duration::from_secs(20);
 const SIZE: Size = Size { cols: 80, rows: 24 };
 const FOLDER: &str = "my project";
+/// How long `user.hold` holds a session's main loop: two seconds and
+/// more, so that a `codeless ctl session.list` spawned under load still
+/// runs while it is held.
+const HOLD: Duration = Duration::from_secs(4);
 
 fn codeless() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_codeless"))
@@ -91,7 +95,7 @@ impl Rig {
 
     /// Declares the user command `user.env`, which prints the session's
     /// name and socket and whether that socket exists, and `user.hold`,
-    /// which holds the main loop for two seconds once `held` exists.
+    /// which holds the main loop for [`HOLD`] once `held` exists.
     fn declare_commands(&self) {
         let env = self.root.join("env.sh");
         fs::write(
@@ -104,8 +108,9 @@ impl Rig {
         fs::write(
             &hold,
             format!(
-                "#!/bin/sh\ntouch '{}'\nexec sleep 2\n",
-                self.root.join("held").display()
+                "#!/bin/sh\ntouch '{}'\nexec sleep {}\n",
+                self.root.join("held").display(),
+                HOLD.as_secs()
             ),
         )
         .unwrap();
@@ -606,11 +611,15 @@ fn a_session_whose_main_loop_is_held_is_listed_with_name_and_socket_only_and_qui
         .unwrap();
     let marker = rig.root.join("held");
     until("the main loop to be held", || marker.exists().then_some(()));
+    // The listing itself, timed in this process: a spawned `codeless
+    // ctl` would add its start-up, which a loaded machine stretches.
     let started = Instant::now();
-    let listed = rig.ask("free", &["session.list"]);
+    let direct = codeless_rpc::client::session_list_result(&rig.sockets());
     let took = started.elapsed();
+    let listed = rig.ask("free", &["session.list"]);
     let _ = hold.wait();
     assert!(took < Duration::from_millis(1500), "took {took:?}");
+    assert_eq!(direct, listed, "codeless ctl lists as the client does");
     assert_eq!(
         listed["sessions"][0],
         json!({"name": "free", "socket": rig.socket("free").to_string_lossy(),
