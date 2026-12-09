@@ -222,9 +222,16 @@ fn sequence(notation: &str) -> Result<Vec<Key>, Error> {
 }
 
 /// The parameters of `keys.feed` as one call per key, `wait` on the last
-/// only; `None` when they are not valid, or there is one key, and the
-/// command itself is to answer.
+/// only; `None` when they are not valid, have a parameter `keys.feed`
+/// does not, or there is one key, and the command itself is to answer.
 pub(crate) fn split_feed(params: &Value) -> Option<Vec<Value>> {
+    if params
+        .as_object()?
+        .keys()
+        .any(|k| k != "keys" && k != "wait")
+    {
+        return None;
+    }
     let FeedParams { keys, wait } = serde_json::from_value(params.clone()).ok()?;
     let count = sequence(&keys).ok()?.len();
     if count < 2 {

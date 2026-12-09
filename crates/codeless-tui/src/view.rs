@@ -891,6 +891,9 @@ pub struct ViewState {
     /// Whether `view.resize` ran since the front end last looked; it
     /// asks for a full redraw.
     pub(crate) resized: bool,
+    /// A redraw or resize was met between two keys of one `keys.feed`
+    /// call: the call's last turn owes a full present.
+    pub(crate) owes_full: bool,
     /// The help this client asked for last ([`crate::help`]).
     pub(crate) help_asked: Option<crate::help::Asked>,
     /// The token spans of the documents shown lately, for colouring
@@ -948,6 +951,7 @@ impl Default for ViewState {
             results_current: false,
             reported: None,
             resized: false,
+            owes_full: false,
             help_asked: None,
             tokens: crate::tokens::Tokens::default(),
             indexing: crate::indexing::Indexing::default(),

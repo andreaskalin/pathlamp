@@ -126,6 +126,9 @@ impl Session {
         let last = calls.len() - 1;
         let mut dispatched = Vec::new();
         for (at, call) in calls.into_iter().enumerate() {
+            // `split_feed` made each call from validated notation and
+            // the two parameters, which `keys.feed` takes, so it cannot
+            // fail and no earlier key's entries are lost.
             let mut result = self.registry.dispatch("keys.feed", call)?;
             if let Some(Value::Array(ran)) = result.get_mut("dispatched").map(Value::take) {
                 dispatched.extend(ran);

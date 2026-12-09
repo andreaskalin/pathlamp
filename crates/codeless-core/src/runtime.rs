@@ -65,8 +65,10 @@ pub trait FrontEnd {
     /// One key of several fed in one call (`keys.feed keys='v v G $'`)
     /// ran: bring the client's key contexts up to date, so that the next
     /// key is read as if typed after this one. What
-    /// [`dispatched`](Self::dispatched) does for the keys, without the
-    /// rest. The default changes nothing.
+    /// [`dispatched`](Self::dispatched) does for the keys, and what a
+    /// resize or a redraw among them does at once; what they owe the
+    /// client at the end of the call is left to `dispatched`. The
+    /// default changes nothing.
     fn between_keys(_session: &mut Session) {}
 
     /// A mouse gesture arrived. Its cells are the client's: only the

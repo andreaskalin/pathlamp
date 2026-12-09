@@ -132,16 +132,21 @@ impl FrontEnd for Client {
             .state_mut::<Requested>()
             .is_some_and(Requested::take);
         let requested = view_of(session).take_resized() || requested;
-        if requested {
-            let told = view_of(session).size().expect("attached in resize");
+        let owed = std::mem::take(&mut view_of(session).owes_full);
+        let told = view_of(session).size().expect("attached in resize");
+        // What a redraw between keys owes is a full present, and the
+        // terminal's size when it has changed; the view has taken the
+        // size it had already, between the keys.
+        if requested || (owed && self.current_size(told) != told) {
             FrontEnd::resize(self, session, told);
         }
-        requested
+        requested || owed
     }
 
     /// The view catches up, and takes the size it has again when a
     /// redraw or a resize was asked for, as a loop turn would; the
-    /// terminal is not asked for its size until a turn of the loop.
+    /// terminal is asked for its size, and the screen painted anew, at
+    /// the end of the call (`owes_full`).
     fn between_keys(session: &mut Session) {
         catch_up(session, None);
         let requested = session
@@ -150,6 +155,7 @@ impl FrontEnd for Client {
         let view = view_of(session);
         let resized = view.take_resized() || requested;
         if let (true, Some(size)) = (resized, view.size()) {
+            view.owes_full = true;
             view.attach(size);
             if crate::help::fit(session) {
                 catch_up(session, None);
