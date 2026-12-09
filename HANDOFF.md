@@ -38,7 +38,9 @@ Updated 2026-12-09, evening.
 3. release 2, from Andreas's report of 2026-12-09: record-selection (5,
    opus, split roles; after record-row-step; its contract rows
    `view.column`, `sel.start`, `view.record` written first);
-   keys-feed-nested (3, opus); panic-hook-socket (2, opus).
+   keys-feed-nested (3, opus); panic-hook-socket (2, opus);
+   session-name-unicode (2) and socket-lock-file (3, opus; contract
+   rows first), Andreas's answers of 2026-12-09.
 4. ext 3 in order: session-title (3, split roles), send-panes-zellij
    (5, split roles), send-panes-tmux (3, split roles); contract rows
    in ext 3's notes, written before each dispatch.
@@ -60,10 +62,6 @@ xtask red`.
   `waiting_for:["index"]`); as documented, or to change?
 * **SSH key** expires soon (GitLab). **Confirm**: a tag character
   copies as U+FFFD. **Open**: ignored entries dim? **Windows** (a VM).
-* **From 2026-12-09:** Unicode letters in a session's default name
-  (ASCII now: `åäö` gives `codeless`, no look-alikes)? A lock file per
-  socket, so a suspended macOS viewer with a full queue keeps its name
-  (Linux is fixed; it changes the runtime directory's layout)?
 * **The project's name**: shortlist pathlamp, linewalk,
   filelantern/textlantern; ghostwalk leaned to on 2026-11-14. Blocks
   the rename, publishing, release builds and packages.
