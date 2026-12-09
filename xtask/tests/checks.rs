@@ -72,6 +72,7 @@ fn ci_on_clean_workspace_passes_and_names_every_sub_task() {
         "fmt",
         "clippy",
         "test",
+        "temp-grep",
         "deny",
         "no-c",
         "third-party",
