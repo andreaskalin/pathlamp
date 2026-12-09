@@ -400,8 +400,10 @@ Platforms:
   `ask`, `select`, `help` (the document area showing the `help` document;
   falls through to `document`; P43), `cursor` (the column cursor is
   on; P45), `pick` (above `prompt` while a finder with a candidate
-  list is open; falls through to `prompt`; P68). `toc`, `dir`,
-  `results`, `help`, `select` and `cursor` fall through to `document`,
+  list is open; falls through to `prompt`; P68), `record` (the record
+  view is on: a line step moves a table row; release 2,
+  record-row-step). `toc`, `dir`, `results`, `help`, `select`,
+  `cursor` and `record` fall through to `document`,
   so motions work in them; `prompt`, `hints` and `ask` (a yes/no
   question is open; P44) fall through nowhere.
 - **The innermost context wins** (P48): keys typed are looked up in the
