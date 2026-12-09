@@ -46,9 +46,9 @@ fn fixture(name: &str) -> PathBuf {
 }
 
 /// Characters that are in `codeless render`'s text but not in the
-/// modelled screen: the vt100 model drops U+FFFD, and a ratatui buffer
-/// drops zero-width characters that do not join a grapheme.
-const UNSEEN: [char; 4] = ['\u{fffd}', '\u{200b}', '\u{2060}', '\u{feff}'];
+/// modelled screen: a ratatui buffer drops zero-width characters that
+/// do not join a grapheme.
+const UNSEEN: [char; 3] = ['\u{200b}', '\u{2060}', '\u{feff}'];
 
 /// The screen the viewer should show for `file` at [`SIZE`]: the first
 /// rows of `codeless render` at its width, without [`UNSEEN`]
@@ -144,7 +144,7 @@ fn a_file_s_escape_sequences_never_reach_the_terminal() {
         ),
         (
             "fixtures/hostile/c1-controls.bin",
-            &["CSI: before 31m after"],
+            &["CSI: before \u{fffd}31m after"],
         ),
     ] {
         let harness = viewing(&fixture(file));
