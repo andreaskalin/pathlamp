@@ -36,7 +36,7 @@ emacs\t''
 less\t''"
 complete -c codeless -n "__fish_codeless_needs_command" -l mouse -d 'Mouse reporting in the viewer: auto or never (`term.mouse`)' -r -f -a "auto\t''
 never\t''"
-complete -c codeless -n "__fish_codeless_needs_command" -l session -d 'Name this viewer\'s own session (default: the process id). To choose the session a `ctl` command talks to, use `ctl --session NAME`' -r
+complete -c codeless -n "__fish_codeless_needs_command" -l session -d 'Name this viewer\'s own session (default: the project folder\'s name, NAME-2 when it is taken; `session.rename` changes it). To choose the session a `ctl` command talks to, use `ctl --session NAME`' -r
 complete -c codeless -n "__fish_codeless_needs_command" -l generate -d '`list`, or the kind of one manual page or completion script to print; used by `cargo xtask docs`, not part of the interface' -r
 complete -c codeless -n "__fish_codeless_needs_command" -l no-query -d 'Do not query the terminal; rely on the environment and overrides'
 complete -c codeless -n "__fish_codeless_needs_command" -s N -d 'Line numbers (`view.line_numbers`)'
@@ -120,7 +120,7 @@ complete -c codeless -n "__fish_codeless_using_subcommand render" -s R -d 'Accep
 complete -c codeless -n "__fish_codeless_using_subcommand render" -s F -d 'Quit if one screen (`term.quit_if_one_screen`)'
 complete -c codeless -n "__fish_codeless_using_subcommand render" -s X -d 'No alternate screen, the last screen stays (`term.alternate_screen`)'
 complete -c codeless -n "__fish_codeless_using_subcommand render" -s h -l help -d 'Print help'
-complete -c codeless -n "__fish_codeless_using_subcommand serve" -l session -d 'The session\'s name, which names its socket (`<runtime dir>/codeless/NAME.sock`). Default: the process id' -r
+complete -c codeless -n "__fish_codeless_using_subcommand serve" -l session -d 'The session\'s name, which names its socket (`<runtime dir>/codeless/NAME.sock`). Default: the name of the project folder of the working directory, NAME-2 when it is taken' -r
 complete -c codeless -n "__fish_codeless_using_subcommand serve" -l size -d 'The virtual client\'s size in cells, as WIDTHxHEIGHT' -r
 complete -c codeless -n "__fish_codeless_using_subcommand serve" -l query-timeout -d 'How long to wait for the terminal\'s replies to queries, in milliseconds; what has not replied by then keeps the value the environment gave it' -r
 complete -c codeless -n "__fish_codeless_using_subcommand serve" -l color -d 'auto, always, never, or a depth: none, 16, 256, rgb' -r

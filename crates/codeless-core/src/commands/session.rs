@@ -230,8 +230,12 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Layer::Session,
             Stability::Unstable,
             "Lists the running sessions: the sockets in the runtime directory \
-             that accept a connection. Answered by the client (`codeless ctl`), \
-             which enumerates the directory; without a socket, 1004.",
+             that accept a connection, each with `name` and `socket`, and \
+             `root` and `current` as its `session.info` gives them; every \
+             session is asked at once and given half a second, and one that \
+             does not answer in time is listed with `name` and `socket` only. \
+             Answered by the client (`codeless ctl`), which enumerates the \
+             directory; without a socket, 1004.",
         ),
         |_: NoParams| {
             Err::<ListResult, _>(Error::unavailable(
