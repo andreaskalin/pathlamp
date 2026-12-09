@@ -100,13 +100,13 @@ fn sequence() -> impl Strategy<Value = (&'static str, Vec<String>)> {
 
 /// What a reader sees of the view: the selection, the cursor and the
 /// screen.
-fn state(view: &mut EventLoop) -> (Option<String>, Option<(usize, usize)>, Value, Vec<String>) {
-    (
-        selected(view),
-        sel_range(view),
-        dispatch(view, "view.cursor", json!({})).unwrap_or_else(|error| error),
-        screen(view),
-    )
+fn state(view: &mut EventLoop) -> Value {
+    json!({
+        "selected": selected(view),
+        "range": sel_range(view),
+        "cursor": dispatch(view, "view.cursor", json!({})).unwrap_or_else(|error| error),
+        "screen": screen(view),
+    })
 }
 
 proptest! {
