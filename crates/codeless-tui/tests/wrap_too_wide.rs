@@ -150,7 +150,10 @@ fn the_message_names_the_width_and_the_base_profiles_keys() {
     goto(&mut view, WIDE);
     ok(&mut view, "view.wrap", json!({"enabled": true}));
     let row = status(&mut view);
-    assert!(row.contains("table too wide to wrap at 160 columns"), "{row}");
+    assert!(
+        row.contains("table too wide to wrap at 160 columns"),
+        "{row}"
+    );
     assert!(row.contains("x shows a row as a record"), "{row}");
     assert!(row.contains(", and . scroll"), "{row}");
 }
@@ -187,7 +190,10 @@ fn with_view_record_unbound_the_message_names_no_key_for_it() {
     let result = ok(&mut view, "view.wrap", json!({"enabled": true}));
     assert_too_wide(&result);
     let row = status(&mut view);
-    assert!(row.contains("table too wide to wrap at 160 columns"), "{row}");
+    assert!(
+        row.contains("table too wide to wrap at 160 columns"),
+        "{row}"
+    );
     assert!(!row.contains("record"), "{row}");
     assert!(row.contains(", and . scroll"), "{row}");
 }
