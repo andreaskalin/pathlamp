@@ -176,14 +176,11 @@ mod tests {
         finish();
     }
 
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "codeless-xtask-sweep-{}-{name}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    fn scratch(name: &str) -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix(&format!("codeless-xtask-sweep-{name}-"))
+            .tempdir()
+            .unwrap()
     }
 
     fn make(base: &Path, name: &str, age: Duration) -> PathBuf {
@@ -198,20 +195,20 @@ mod tests {
 
     #[test]
     fn a_hostile_home_older_than_a_day_is_swept_and_a_fresh_one_is_not() {
-        let base = scratch("old-fresh");
+        let tmp = scratch("old-fresh");
+        let base = tmp.path();
         let day = Duration::from_secs(24 * 60 * 60);
-        let old = make(&base, "codeless-hostile-home-111-0", day * 2);
+        let old = make(base, "codeless-hostile-home-111-0", day * 2);
         let fresh = make(
             &base,
             "codeless-hostile-home-222-0",
             Duration::from_secs(60),
         );
-        let other = make(&base, "codeless-hostile-homes-333", day * 2);
-        sweep(&base, SystemTime::now());
+        let other = make(base, "codeless-hostile-homes-333", day * 2);
+        sweep(base, SystemTime::now());
         assert!(!old.exists());
         assert!(fresh.exists());
         assert!(other.exists());
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

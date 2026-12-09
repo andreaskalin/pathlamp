@@ -4,19 +4,20 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 const CLEAN: &str = "pub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n";
 const MISFORMATTED: &str = "pub fn add(a:i32,b:i32)->i32{a+b}\n";
 const CLIPPY_WARNING: &str = "pub fn add(a: i32, b: i32) -> i32 {\n    return a + b;\n}\n";
 
-struct Scratch(PathBuf);
+struct Scratch(tempfile::TempDir);
 
 impl Scratch {
     fn new(lib_rs: &str) -> Self {
-        static COUNTER: AtomicUsize = AtomicUsize::new(0);
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!("xtask-scratch-{}-{n}", std::process::id()));
+        let tmp = tempfile::Builder::new()
+            .prefix("xtask-scratch-")
+            .tempdir()
+            .unwrap();
+        let dir = tmp.path().to_path_buf();
         fs::create_dir_all(dir.join("src")).unwrap();
         fs::write(
             dir.join("Cargo.toml"),
@@ -31,17 +32,11 @@ impl Scratch {
             "# Third-party\n\n| Crate | Version | Licence |\n|---|---|---|\n",
         )
         .unwrap();
-        Scratch(dir)
+        Scratch(tmp)
     }
 
     fn xtask(&self, args: &[&str]) -> Output {
-        run_xtask(&self.0, args)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        run_xtask(&self.0.path(), args)
     }
 }
 
@@ -153,11 +148,11 @@ fn stress_fails_and_counts_the_failed_runs() {
 /// Adds a script and its expected output to the scratch workspace, plus a
 /// stand-in for the `codeless` binary so `scripts` skips the build.
 fn add_script(scratch: &Scratch, name: &str, body: &str, expected: &str) -> PathBuf {
-    let dir = scratch.0.join("examples/scripts");
+    let dir = scratch.0.path().join("examples/scripts");
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join(format!("{name}.sh")), body).unwrap();
     fs::write(dir.join(format!("{name}.expected")), expected).unwrap();
-    let bin = scratch.0.join("bin/codeless");
+    let bin = scratch.0.path().join("bin/codeless");
     fs::create_dir_all(bin.parent().unwrap()).unwrap();
     fs::write(&bin, "").unwrap();
     bin
@@ -239,7 +234,7 @@ fn alive(pid: &str) -> bool {
 #[test]
 fn a_hung_script_fails_by_timeout_and_leaves_no_process_behind() {
     let scratch = Scratch::new(CLEAN);
-    let pidfile = scratch.0.join("child.pid");
+    let pidfile = scratch.0.path().join("child.pid");
     let body = format!("sleep 600 &\necho $! > '{}'\nwait\n", pidfile.display());
     let bin = add_script(&scratch, "hang", &body, "");
     let out = scripts(&scratch, &bin, &["--script-timeout", "1"]);

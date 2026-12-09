@@ -694,11 +694,11 @@ mod tests {
 
     #[test]
     fn the_manual_pages_and_completions_are_generated_files_too() {
-        let dir = std::env::temp_dir().join(format!("xtask-docs-test-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        let files = generate(&fake_binary(&dir)).unwrap();
-        let _ = fs::remove_dir_all(&dir);
+        let tmp = tempfile::Builder::new()
+            .prefix("xtask-docs-test-")
+            .tempdir()
+            .unwrap();
+        let files = generate(&fake_binary(tmp.path())).unwrap();
         let get = |path: &str| {
             files
                 .iter()

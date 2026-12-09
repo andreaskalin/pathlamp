@@ -4,9 +4,7 @@
 //! dev-dependency, the shape of the real workspace in small.
 
 use std::fs;
-use std::path::PathBuf;
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 const ROOT: &str = "[workspace]\nmembers = [\"alpha\", \"beta\", \"helper\"]\nresolver = \"3\"\n\n\
     [workspace.package]\nversion = \"0.1.0\"\nedition = \"2024\"\nlicense = \"MIT\"\n\
@@ -25,18 +23,20 @@ const BETA: &str = "[package]\nname = \"beta\"\nversion.workspace = true\neditio
 const HELPER: &str = "[package]\nname = \"helper\"\nversion.workspace = true\nedition.workspace = true\n\
     license.workspace = true\npublish = false\n";
 
-struct Scratch(PathBuf);
+struct Scratch(tempfile::TempDir);
 
 impl Scratch {
     fn new() -> Self {
-        static COUNTER: AtomicUsize = AtomicUsize::new(0);
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!("xtask-publish-{}-{n}", std::process::id()));
+        let tmp = tempfile::Builder::new()
+            .prefix("xtask-publish-")
+            .tempdir()
+            .unwrap();
+        let dir = tmp.path().to_path_buf();
         for name in ["alpha", "beta", "helper"] {
             fs::create_dir_all(dir.join(name).join("src")).unwrap();
             fs::write(dir.join(name).join("src/lib.rs"), "").unwrap();
         }
-        let scratch = Scratch(dir);
+        let scratch = Scratch(tmp);
         scratch.write("Cargo.toml", ROOT);
         scratch.write("alpha/Cargo.toml", ALPHA);
         scratch.write("beta/Cargo.toml", BETA);
@@ -45,12 +45,12 @@ impl Scratch {
     }
 
     fn write(&self, path: &str, text: &str) {
-        fs::write(self.0.join(path), text).unwrap();
+        fs::write(self.0.path().join(path), text).unwrap();
     }
 
     /// Replaces `from` with `to` in a manifest; the text must be there.
     fn edit(&self, path: &str, from: &str, to: &str) {
-        let text = fs::read_to_string(self.0.join(path)).unwrap();
+        let text = fs::read_to_string(self.0.path().join(path)).unwrap();
         assert!(text.contains(from), "{from:?} not in {path}");
         self.write(path, &text.replace(from, to));
     }
@@ -58,15 +58,9 @@ impl Scratch {
     fn check(&self) -> Output {
         Command::new(env!("CARGO_BIN_EXE_xtask"))
             .args(["publish-check", "--metadata-only", "--root"])
-            .arg(&self.0)
+            .arg(&self.0.path())
             .output()
             .unwrap()
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 

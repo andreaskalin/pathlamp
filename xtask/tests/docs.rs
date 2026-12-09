@@ -32,14 +32,17 @@ fn codeless() -> &'static Path {
     })
 }
 
-struct Scratch(PathBuf);
+struct Scratch(tempfile::TempDir);
 
 impl Scratch {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("xtask-docs-{}-{name}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
+        let tmp = tempfile::Builder::new()
+            .prefix(&format!("xtask-docs-{name}-"))
+            .tempdir()
+            .unwrap();
+        let dir = tmp.path().to_path_buf();
         fs::create_dir_all(dir.join("docs")).unwrap();
-        Scratch(dir)
+        Scratch(tmp)
     }
 
     fn xtask(&self, args: &[&str]) -> Output {
@@ -47,7 +50,7 @@ impl Scratch {
             .arg("docs")
             .args(args)
             .arg("--root")
-            .arg(&self.0)
+            .arg(&self.0.path())
             .arg("--bin")
             .arg(codeless())
             .output()
@@ -55,20 +58,17 @@ impl Scratch {
     }
 
     fn read(&self, name: &str) -> String {
-        fs::read_to_string(self.0.join("docs").join(name)).unwrap()
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        fs::read_to_string(self.0.path().join("docs").join(name)).unwrap()
     }
 }
 
 /// Runs the binary the way the generator should: an empty configuration.
 fn run_codeless(args: &[&str]) -> String {
-    let dir = std::env::temp_dir().join(format!("xtask-docs-cfg-{}", std::process::id()));
-    fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("xtask-docs-cfg-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path().to_path_buf();
     let config = dir.join("empty.toml");
     fs::write(&config, "").unwrap();
     let out = Command::new(codeless())
@@ -135,7 +135,7 @@ fn check_passes_on_fresh_files_and_fails_with_a_diff_after_an_edit() {
     let fresh = scratch.xtask(&["--check"]);
     assert!(fresh.status.success(), "{fresh:?}");
 
-    let path = scratch.0.join("docs/commands.md");
+    let path = scratch.0.path().join("docs/commands.md");
     let edited = fs::read_to_string(&path)
         .unwrap()
         .replacen("Layer:", "Lair:", 1);
@@ -163,7 +163,7 @@ fn the_files_have_no_absolute_path_and_no_declared_user_command() {
     assert!(scratch.xtask(&[]).status.success());
     for name in ["commands.md", "keys.md"] {
         let text = scratch.read(name);
-        assert!(!text.contains(scratch.0.to_str().unwrap()), "{name}");
+        assert!(!text.contains(scratch.0.path().to_str().unwrap()), "{name}");
         assert!(!text.contains(workspace().to_str().unwrap()), "{name}");
         assert!(!text.contains("/home/"), "{name}");
         // The shipped `user.*` commands are listed; a reader's own are not.

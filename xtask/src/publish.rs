@@ -266,8 +266,11 @@ mod tests {
 
     #[test]
     fn only_members_at_the_workspace_version_are_picked() {
-        let src = std::env::temp_dir().join(format!("xtask-registry-src-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&src);
+        let tmp = tempfile::Builder::new()
+            .prefix("xtask-registry-src-")
+            .tempdir()
+            .unwrap();
+        let src = tmp.path().to_path_buf();
         for dir in [
             "hash-a/alpha-0.1.0",
             "hash-a/alpha-0.0.9",
@@ -296,7 +299,11 @@ mod tests {
 
     #[test]
     fn a_missing_registry_src_picks_nothing() {
-        let missing = std::env::temp_dir().join("xtask-registry-src-missing-dir");
+        let tmp = tempfile::Builder::new()
+            .prefix("xtask-registry-src-")
+            .tempdir()
+            .unwrap();
+        let missing = tmp.path().join("missing-dir");
         assert!(stale_unpacked_crates(&missing, &["alpha".into()], "0.1.0").is_empty());
     }
 }

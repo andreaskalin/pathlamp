@@ -11,6 +11,7 @@ const IMAGE: &str = "rust:1";
 const QUALIFIED_IMAGE: &str = "docker.io/library/rust:1";
 
 struct Scratch {
+    _tmp: tempfile::TempDir,
     dir: PathBuf,
     engine: Option<String>,
     jobs: Vec<String>,
@@ -20,10 +21,11 @@ impl Scratch {
     /// `jobs` are `(name, script lines)`; names get a per-process prefix so
     /// that parallel test runs do not share volumes.
     fn new(label: &str, jobs: &[(&str, &[&str])]) -> Self {
-        let dir =
-            std::env::temp_dir().join(format!("xtask-container-{}-{label}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
+        let tmp = tempfile::Builder::new()
+            .prefix(&format!("xtask-container-{label}-"))
+            .tempdir()
+            .unwrap();
+        let dir = tmp.path().to_path_buf();
         let mut yaml = format!("default:\n  image: {IMAGE}\n");
         let mut names = Vec::new();
         for (name, script) in jobs {
@@ -45,6 +47,7 @@ impl Scratch {
         };
         git(&["init", "-q"]);
         Scratch {
+            _tmp: tmp,
             dir,
             engine: engine(),
             jobs: names,
@@ -106,7 +109,6 @@ impl Drop for Scratch {
                 }
             }
         }
-        let _ = fs::remove_dir_all(&self.dir);
     }
 }
 
