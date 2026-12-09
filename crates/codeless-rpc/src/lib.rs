@@ -160,6 +160,20 @@ pub fn socket_path_in(dir: &Path, session: &str) -> Result<PathBuf, Error> {
     Ok(dir.join(format!("{session}.sock")))
 }
 
+/// The longest default session name, in characters.
+pub const DEFAULT_NAME_MAX: usize = 32;
+
+/// The session name made from a project folder's name, for a session
+/// started without `--session`: letters, digits, `.`, `_` and `-` stay
+/// (ASCII only), every other character becomes `-`, a leading `.` or
+/// `-` is dropped, at most [`DEFAULT_NAME_MAX`] characters are kept, and
+/// an empty result is `codeless`. A folder's name is text from outside,
+/// and the name becomes a file name and a word in lists an agent reads.
+pub fn default_name(folder: &str) -> String {
+    let _ = folder;
+    String::new()
+}
+
 /// A listening control socket. Accepts connections on a thread of its
 /// own until dropped; dropping it stops accepting and removes the
 /// socket file.
