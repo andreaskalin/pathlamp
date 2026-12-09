@@ -12,6 +12,7 @@ use mouse_select_common::*;
 use proptest::prelude::*;
 use serde_json::{Value, json};
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 const THREE: &str = "one two three\nsecond line\nthird\n";
 
@@ -103,8 +104,7 @@ fn an_unknown_parameter_is_refused_with_one_key_and_with_several() {
 
 /// The single-key bindings of the shipped profiles the property feeds:
 /// those of the contexts a key can leave one in, but not the ones that
-/// end the session, hand the terminal to another program or open a
-/// prompt.
+/// end the session or hand the terminal to another program.
 fn pool(profile: &str) -> Vec<String> {
     let (_dir, path) = file("pool.txt", THREE);
     let mut view = viewer(&path, profile);
@@ -117,18 +117,9 @@ fn pool(profile: &str) -> Vec<String> {
                 binding["command"].as_str().unwrap(),
             );
             let method = command.split(' ').next().unwrap();
-            let hands_over = [
-                "session.close",
-                "term.",
-                "user.",
-                "edit",
-                "open.external",
-                // A prompt lists the project as a background walk finds it:
-                // what the screen shows then depends on the walk's pace.
-                "prompt.open",
-            ]
-            .iter()
-            .any(|bad| method.starts_with(bad));
+            let hands_over = ["session.close", "term.", "user.", "edit", "open.external"]
+                .iter()
+                .any(|bad| method.starts_with(bad));
             if !notation.contains(' ') && !notation.contains('<') && !hands_over {
                 keys.push(notation.to_owned());
             }
@@ -149,9 +140,38 @@ fn sequence() -> impl Strategy<Value = (&'static str, Vec<String>)> {
     })
 }
 
+/// Turns the loop until no job runs, no walk is announced on the screen
+/// and the screen has stopped changing, so that what a finder lists is
+/// what its walk found, not what it had found so far. Fails after
+/// `SETTLE`.
+fn settle(view: &mut EventLoop) {
+    const SETTLE: Duration = Duration::from_secs(30);
+    let start = Instant::now();
+    let mut before = None;
+    loop {
+        let running = ok(view, "job.list", json!({}))["jobs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|job| job["state"] == "running");
+        let shown = screen(view);
+        let walking = shown.iter().any(|row| row.contains("walking: "));
+        if !running && !walking && before.as_ref() == Some(&shown) {
+            return;
+        }
+        assert!(
+            start.elapsed() < SETTLE,
+            "the view did not settle: {shown:?}"
+        );
+        before = Some(shown);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 /// What a reader sees of the view: the selection, the cursor and the
 /// screen.
 fn state(view: &mut EventLoop) -> Value {
+    settle(view);
     json!({
         "selected": selected(view),
         "range": sel_range(view),
