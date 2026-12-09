@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU64;
 use std::path::PathBuf;
 
-use codeless_command::Error;
+use codeless_command::{Error, did_you_mean};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -477,7 +477,21 @@ impl Options {
     fn entry(&self, name: &str) -> Result<&Entry, Error> {
         self.entries
             .get(name)
-            .ok_or_else(|| Error::not_found("config.unknown_option", format!("no option `{name}`")))
+            .ok_or_else(|| self.unknown_option(name))
+    }
+
+    /// The 1001 error of `name`, which is no option: it carries the
+    /// closest option as `data.did_you_mean` when one is close. Only
+    /// the registered names are looked at.
+    fn unknown_option(&self, name: &str) -> Error {
+        match did_you_mean(name, self.entries.keys().map(String::as_str)) {
+            Some(meant) => Error::not_found(
+                "config.unknown_option",
+                format!("no option `{name}`; did you mean `{meant}`?"),
+            )
+            .with_data("did_you_mean", Value::String(meant.to_owned())),
+            None => Error::not_found("config.unknown_option", format!("no option `{name}`")),
+        }
     }
 
     /// The effective value of `name`; 1001 when there is no such option.
