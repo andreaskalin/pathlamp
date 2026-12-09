@@ -187,14 +187,31 @@ fn parse_options(mut args: impl Iterator<Item = String>) -> Option<Options> {
 }
 
 fn ci(options: &Options) -> Result<(), String> {
-    // `ci` only ever checks the generated documents; it never writes them.
-    let checking = Options {
+    let private = tempguard::PrivateTemp::new().map_err(|e| format!("temp directory: {e}"))?;
+    let options = Options {
+        // `ci` only ever checks the generated documents; it never writes them.
         check: true,
+        temp: Some(private.path().to_path_buf()),
         ..options.clone()
     };
-    CI_ORDER
+    let ran = CI_ORDER
         .iter()
-        .try_for_each(|name| run_named(name, if *name == "docs" { &checking } else { options }))
+        .try_for_each(|name| run_named(name, &options));
+    // Checked after the whole run, on a pass and on a failure, so that the
+    // directory is removed either way.
+    match (ran, private.finish()) {
+        (Err(failed), left) => {
+            if let Err(left) = left {
+                eprintln!("{left}");
+            }
+            Err(failed)
+        }
+        (Ok(()), Err(left)) => {
+            eprintln!("{left}");
+            Err("the temp directory check".to_string())
+        }
+        (Ok(()), Ok(())) => Ok(()),
+    }
 }
 
 /// Runs one sub-task, announcing it first. `Err` carries the task name.
@@ -265,6 +282,9 @@ fn cargo_command(options: &Options, args: &[&str], takes_target: bool) -> Comman
     command.current_dir(&options.root);
     if args.first() == Some(&"test") {
         hostile_home::apply(&mut command);
+        if let Some(dir) = &options.temp {
+            tempguard::apply(&mut command, dir);
+        }
     }
     let split = args.iter().position(|a| *a == "--").unwrap_or(args.len());
     command.args(&args[..split]);

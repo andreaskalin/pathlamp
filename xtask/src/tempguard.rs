@@ -12,11 +12,15 @@ pub struct PrivateTemp(tempfile::TempDir);
 
 impl PrivateTemp {
     /// Makes the directory in the temp directory of this process. The name
-    /// is short, of fixed length, and never `codeless-<digits>` (the
-    /// socket directory of a running viewer).
+    /// is `xt-` and eight random characters, so it is short, of fixed
+    /// length, and never `codeless-<digits>` (the socket directory of a
+    /// running viewer).
     pub fn new() -> std::io::Result<Self> {
-        let _ = tempfile::Builder::new();
-        Ok(Self(tempfile::tempdir()?))
+        tempfile::Builder::new()
+            .prefix("xt-")
+            .rand_bytes(8)
+            .tempdir()
+            .map(Self)
     }
 
     pub fn path(&self) -> &Path {
@@ -26,16 +30,39 @@ impl PrivateTemp {
     /// Checks that nothing is left, then removes the directory, on a pass
     /// and on a failure. `Err` names every entry left.
     pub fn finish(self) -> Result<(), String> {
-        Ok(())
+        let left = left_in(self.path());
+        let dir = self.path().display().to_string();
+        drop(self);
+        if left.is_empty() {
+            return Ok(());
+        }
+        let names: Vec<String> = left.iter().map(|p| p.display().to_string()).collect();
+        Err(format!(
+            "the tests left {} entr{} in the temp directory {dir}:\n  {}",
+            names.len(),
+            if names.len() == 1 { "y" } else { "ies" },
+            names.join("\n  ")
+        ))
     }
 }
 
 /// Points the temp directory variables of `command` at `dir`.
-pub fn apply(_command: &mut Command, _dir: &Path) {}
+pub fn apply(command: &mut Command, dir: &Path) {
+    for name in ["TMPDIR", "TMP", "TEMP"] {
+        command.env(name, dir);
+    }
+}
 
-/// The names of the entries in `dir`, sorted.
-pub fn left_in(_dir: &Path) -> Vec<PathBuf> {
-    Vec::new()
+/// The entries in `dir`, sorted.
+pub fn left_in(dir: &Path) -> Vec<PathBuf> {
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .collect();
+    entries.sort();
+    entries
 }
 
 #[cfg(test)]
