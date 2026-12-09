@@ -7,9 +7,8 @@
 mod common;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Output;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use codeless_ptytest::{Harness, Options, Size};
@@ -23,25 +22,22 @@ pub fn codeless() -> &'static Path {
 }
 
 /// A private directory with the documents of the tests, removed on drop.
-pub struct Scratch(pub PathBuf);
+pub struct Scratch(pub tempfile::TempDir);
 
 impl Scratch {
     pub fn new() -> Scratch {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-mouse-nav-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&dir).unwrap();
+        let dir = tempfile::Builder::new()
+            .prefix("codeless-mouse-nav-")
+            .tempdir()
+            .unwrap();
         fs::write(
-            dir.join("start.md"),
+            dir.path().join("start.md"),
             "# Title\n\nGo to [other doc](other.md) now.\n\nplain text here\n",
         )
         .unwrap();
-        fs::write(dir.join("other.md"), "# Other\n\nbody of other\n").unwrap();
+        fs::write(dir.path().join("other.md"), "# Other\n\nbody of other\n").unwrap();
         let long: String = (1..=80).map(|n| format!("line {n}\n")).collect();
-        fs::write(dir.join("long.txt"), long).unwrap();
+        fs::write(dir.path().join("long.txt"), long).unwrap();
         Scratch(dir)
     }
 
@@ -49,7 +45,7 @@ impl Scratch {
         common::command(codeless())
             .args(["ctl", "--session", session])
             .args(args)
-            .env("XDG_RUNTIME_DIR", &self.0)
+            .env("XDG_RUNTIME_DIR", self.0.path())
             .output()
             .unwrap()
     }
@@ -64,9 +60,9 @@ impl Scratch {
     pub fn view(&self, session: &str, name: &str) -> Harness {
         let line = format!(
             "XDG_RUNTIME_DIR='{}' exec '{}' --no-query --session {session} '{}'",
-            self.0.display(),
+            self.0.path().display(),
             codeless().display(),
-            self.0.join(name).display()
+            self.0.path().join(name).display()
         );
         let options = Options {
             no_query: false,
@@ -104,12 +100,6 @@ impl Scratch {
         self.ctl_result(session, &["view.info"])["cursor"]
             .as_u64()
             .unwrap()
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 

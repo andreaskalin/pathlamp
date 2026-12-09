@@ -253,7 +253,7 @@ fn a_multiplexer_that_drops_osc_8_gets_none() {
     let (_dir, file) = fixture("doc.md", DOC);
     let env = [
         ("TERM", "xterm-kitty"),
-        ("TMUX", "/tmp/tmux-1000/default,1,0"),
+        ("TMUX", "/run/tmux-1000/default,1,0"),
     ];
     let out = render(&env, &file, &[]);
     assert!(!has_osc8(&out), "{out:?}");

@@ -220,10 +220,11 @@ fn doc_text_raw_prints_what_codeless_run_prints() {
 fn ctl_raw_view_render_keeps_the_empty_lines() {
     let runtime = RuntimeDir::new();
     let _server = Server::start(&runtime, "t1");
-    let dir = std::env::temp_dir().join(format!("codeless-ctl-rawempty-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("gap.txt");
+    let dir = tempfile::Builder::new()
+        .prefix("codeless-ctl-rawempty-")
+        .tempdir()
+        .unwrap();
+    let file = dir.path().join("gap.txt");
     fs::write(&file, "one\n\ntwo\n").unwrap();
     let ctl = |args: &[&str]| -> Output {
         let mut full = vec!["--session", "t1"];
@@ -241,7 +242,6 @@ fn ctl_raw_view_render_keeps_the_empty_lines() {
     let json: Value = serde_json::from_str(&stdout(&ctl(&["view.render"]))).unwrap();
     let rows = json["lines"].as_array().unwrap().len();
     let raw = stdout(&ctl(&["--raw", "view.render"]));
-    let _ = fs::remove_dir_all(&dir);
     assert!(rows > 3, "the viewport has blank rows too: {rows}");
     assert_eq!(raw.lines().count(), rows, "{raw:?}");
     assert!(
@@ -533,10 +533,11 @@ fn follow_and_back_round_trip_over_ctl() {
         );
         serde_json::from_str(&stdout(&output)).unwrap()
     };
-    let project = std::env::temp_dir().join(format!("codeless-ctl-follow-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&project);
-    fs::create_dir_all(&project).unwrap();
-    let project = fs::canonicalize(&project).unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-ctl-follow-")
+        .tempdir()
+        .unwrap();
+    let project = fs::canonicalize(tmp.path()).unwrap();
     let (a, b) = (project.join("a.md"), project.join("b.md"));
     fs::write(&a, "# A\n\n[to b](b.md)\n").unwrap();
     fs::write(&b, "# B\n").unwrap();
@@ -548,7 +549,6 @@ fn follow_and_back_round_trip_over_ctl() {
     assert_eq!(followed["location"]["path"], b.to_str().unwrap());
     let back = ctl(&["nav.back"]);
     assert_eq!(back["path"], a.to_str().unwrap());
-    fs::remove_dir_all(project).unwrap();
 }
 
 #[test]
@@ -567,10 +567,12 @@ fn follow_opens_a_directory_link_over_ctl() {
         );
         serde_json::from_str(&stdout(&output)).unwrap()
     };
-    let project = std::env::temp_dir().join(format!("codeless-ctl-dirlink-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&project);
-    fs::create_dir_all(project.join("sub")).unwrap();
-    let project = fs::canonicalize(&project).unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-ctl-dirlink-")
+        .tempdir()
+        .unwrap();
+    fs::create_dir_all(tmp.path().join("sub")).unwrap();
+    let project = fs::canonicalize(tmp.path()).unwrap();
     fs::write(project.join("sub/inner.md"), "# Inner\n").unwrap();
     let a = project.join("a.md");
     fs::write(&a, "[folder](sub)\n").unwrap();
@@ -583,7 +585,6 @@ fn follow_opens_a_directory_link_over_ctl() {
     );
     let document = ctl(&["doc.info"]);
     assert_eq!(document["kind"], "directory");
-    fs::remove_dir_all(project).unwrap();
 }
 
 #[test]

@@ -9,7 +9,6 @@ use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
@@ -40,23 +39,25 @@ fn until<T>(what: &str, mut condition: impl FnMut() -> Option<T>) -> T {
 struct RuntimeDir {
     runtime: PathBuf,
     files: PathBuf,
+    _dir: tempfile::TempDir,
 }
 
 impl RuntimeDir {
     fn new() -> RuntimeDir {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let base = fs::canonicalize(std::env::temp_dir())
-            .unwrap()
-            .join(format!(
-                "cl-reload-{}-{}",
-                std::process::id(),
-                NEXT.fetch_add(1, Ordering::Relaxed)
-            ));
+        let dir = tempfile::Builder::new()
+            .prefix("codeless-reload-")
+            .tempdir()
+            .unwrap();
+        let base = fs::canonicalize(dir.path()).unwrap();
         let runtime = base.join("run");
         let files = base.join("files");
         fs::create_dir_all(&runtime).unwrap();
         fs::create_dir_all(&files).unwrap();
-        RuntimeDir { runtime, files }
+        RuntimeDir {
+            runtime,
+            files,
+            _dir: dir,
+        }
     }
 
     fn socket(&self, session: &str) -> PathBuf {
@@ -104,12 +105,6 @@ impl RuntimeDir {
         let path = self.files.join(name);
         fs::write(&path, text).unwrap();
         path.to_str().unwrap().to_owned()
-    }
-}
-
-impl Drop for RuntimeDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(self.runtime.parent().unwrap());
     }
 }
 

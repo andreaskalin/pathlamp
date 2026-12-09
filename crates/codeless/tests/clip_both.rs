@@ -400,7 +400,7 @@ fn auto_in_a_multiplexer_reports_both_ways_whichever_multiplexer() {
     let scratch = Scratch::new();
     for (i, mux) in [
         ("ZELLIJ", "0"),
-        ("TMUX", "/tmp/tmux-1000/default,1,0"),
+        ("TMUX", "/run/tmux-1000/default,1,0"),
         ("STY", "1.pts-0.host"),
     ]
     .into_iter()

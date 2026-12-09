@@ -12,7 +12,6 @@ use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, ExitStatus, Output, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -51,21 +50,19 @@ fn until<T>(what: &str, mut condition: impl FnMut() -> Option<T>) -> T {
 /// A private runtime directory, removed on drop.
 struct RuntimeDir {
     runtime: PathBuf,
+    _dir: tempfile::TempDir,
 }
 
 impl RuntimeDir {
     fn new() -> RuntimeDir {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let base = fs::canonicalize(std::env::temp_dir())
-            .unwrap()
-            .join(format!(
-                "cl-stream-{}-{}",
-                std::process::id(),
-                NEXT.fetch_add(1, Ordering::Relaxed)
-            ));
+        let dir = tempfile::Builder::new()
+            .prefix("codeless-stream-")
+            .tempdir()
+            .unwrap();
+        let base = fs::canonicalize(dir.path()).unwrap();
         let runtime = base.join("run");
         fs::create_dir_all(&runtime).unwrap();
-        RuntimeDir { runtime }
+        RuntimeDir { runtime, _dir: dir }
     }
 
     fn socket(&self) -> PathBuf {
@@ -130,12 +127,6 @@ impl RuntimeDir {
         let output = self.ctl(args);
         assert_eq!(output.status.code(), Some(1), "{args:?}");
         serde_json::from_slice(&output.stderr).unwrap()
-    }
-}
-
-impl Drop for RuntimeDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(self.runtime.parent().unwrap());
     }
 }
 

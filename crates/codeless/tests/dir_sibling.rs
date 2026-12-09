@@ -113,10 +113,11 @@ fn stderr(output: &Output) -> String {
 fn sibling_steps_between_files_over_ctl() {
     let runtime = RuntimeDir::new();
     let _server = Server::start(&runtime, "t1");
-    let base = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!("cl-sibling-ctl-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&base);
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-sibling-ctl-")
+        .tempdir()
+        .unwrap();
+    let base = fs::canonicalize(tmp.path()).unwrap();
     fs::create_dir_all(base.join("sub")).unwrap();
     fs::write(base.join("a.md"), "# a\n").unwrap();
     fs::write(base.join("b.md"), "# b\n").unwrap();
@@ -140,5 +141,4 @@ fn sibling_steps_between_files_over_ctl() {
     assert_eq!(error["code"], 1002);
     let back = ctl(&["nav.back"]);
     assert_eq!(back.status.code(), Some(0), "{}", stderr(&back));
-    let _ = fs::remove_dir_all(&base);
 }
