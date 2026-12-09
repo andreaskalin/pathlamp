@@ -94,6 +94,41 @@ fn an_unknown_option_is_1001_for_get_set_and_toggle() {
     assert_eq!(code_of(&mut session, "config.set", set), code::NOT_FOUND);
 }
 
+fn error_of(session: &mut Session, method: &str, params: Value) -> codeless_command::Error {
+    session.dispatch(method, params).unwrap_err()
+}
+
+#[test]
+fn set_of_a_misspelt_option_is_1001_and_says_which_was_meant() {
+    let mut session = Session::new();
+    let params = json!({"name": "view.line_number", "value": true});
+    let error = error_of(&mut session, "config.set", params);
+    assert_eq!(error.code(), code::NOT_FOUND);
+    assert_eq!(error.kind(), "config.unknown_option");
+    assert_eq!(
+        error.data("did_you_mean"),
+        Some(&json!("view.line_numbers"))
+    );
+    assert_eq!(
+        call(
+            &mut session,
+            "config.get",
+            json!({"name": "view.line_numbers"})
+        ),
+        json!(false)
+    );
+}
+
+#[test]
+fn get_of_a_misspelt_option_says_which_was_meant_and_a_far_name_says_nothing() {
+    let mut session = Session::new();
+    let near = error_of(&mut session, "config.get", json!({"name": "view.wrpa"}));
+    assert_eq!(near.data("did_you_mean"), Some(&json!("view.wrap")));
+    let far = error_of(&mut session, "config.get", json!({"name": "no.such"}));
+    assert_eq!(far.code(), code::NOT_FOUND);
+    assert_eq!(far.data("did_you_mean"), None);
+}
+
 #[test]
 fn toggle_flips_a_boolean_and_a_second_call_flips_it_back() {
     let mut session = Session::new();
