@@ -388,7 +388,8 @@ impl Handle {
     /// and connections stay open. The current name changes nothing. A
     /// name that is not a plain file name is [`Error::InvalidName`], one
     /// whose path is too long [`Error::PathTooLong`], the name of a
-    /// running session [`Error::AlreadyRunning`]. Returns the new path.
+    /// running session, or one whose socket path holds a file that is
+    /// not a socket, [`Error::AlreadyRunning`]. Returns the new path.
     pub fn rename(&self, name: &str) -> Result<PathBuf, Error> {
         let current = self.endpoint.path();
         let dir = current.parent().unwrap_or(Path::new("."));
@@ -400,7 +401,10 @@ impl Handle {
         self.endpoint
             .rename(&path)
             .map_err(|source| match source.kind() {
-                io::ErrorKind::AddrInUse => Error::AlreadyRunning { path: path.clone() },
+                // Someone listens there, or another file holds the name.
+                io::ErrorKind::AddrInUse | io::ErrorKind::AlreadyExists => {
+                    Error::AlreadyRunning { path: path.clone() }
+                }
                 _ => Error::Io {
                     path: path.clone(),
                     source,

@@ -145,7 +145,7 @@ fn renamer(handle: Handle) -> Renamer {
                 RenameError::InvalidName(error.to_string())
             }
             SocketError::AlreadyRunning { .. } => {
-                RenameError::Taken(format!("a session named {name:?} is running"))
+                RenameError::Taken(format!("the session name {name:?} is taken"))
             }
             SocketError::Io { .. } => RenameError::Failed(error.to_string()),
         })
