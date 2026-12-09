@@ -8,13 +8,16 @@ use codeless_core::Session;
 use serde_json::{Value, json};
 
 /// A project with a `.git` directory and `src/main.rs`, canonical.
-fn project(name: &str) -> PathBuf {
-    let base = std::env::temp_dir().join(format!("codeless-fs-root-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&base);
+fn project(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let temp = tempfile::Builder::new()
+        .prefix(&format!("codeless-fs-root-{name}-"))
+        .tempdir()
+        .unwrap();
+    let base = fs::canonicalize(temp.path()).unwrap();
     fs::create_dir_all(base.join(".git")).unwrap();
     fs::create_dir_all(base.join("src")).unwrap();
     fs::write(base.join("src/main.rs"), "fn main() {}\n").unwrap();
-    fs::canonicalize(base).unwrap()
+    (temp, base)
 }
 
 fn root(session: &mut Session, params: Value) -> String {
@@ -26,7 +29,7 @@ fn root(session: &mut Session, params: Value) -> String {
 
 #[test]
 fn the_root_of_a_path_is_the_nearest_ancestor_with_git() {
-    let base = project("path");
+    let (_dir, base) = project("path");
     let file = base.join("src/main.rs");
     let mut session = Session::new();
     assert_eq!(
@@ -41,7 +44,7 @@ fn the_root_of_a_path_is_the_nearest_ancestor_with_git() {
 
 #[test]
 fn without_a_path_the_root_is_that_of_the_current_document() {
-    let base = project("document");
+    let (_dir, base) = project("document");
     let file = base.join("src/main.rs");
     let mut session = Session::new();
     session.dispatch("nav.goto", json!({"path": file})).unwrap();

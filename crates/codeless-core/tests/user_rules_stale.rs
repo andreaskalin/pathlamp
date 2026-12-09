@@ -21,8 +21,11 @@ fn call(session: &mut Session, method: &str, params: Value) -> Value {
     ignore = "a rule file changes the scope tier's symbols, and tree-sitter reads Rust with its grammar"
 )]
 fn a_job_finished_but_not_collected_when_the_rules_are_renewed_leaves_only_the_new_rules_symbols() {
-    let dir = std::env::temp_dir().join(format!("codeless-rules-stale-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
+    let temp = tempfile::Builder::new()
+        .prefix("codeless-rules-stale-")
+        .tempdir()
+        .unwrap();
+    let dir = temp.path().to_owned();
     fs::create_dir_all(dir.join("rules")).unwrap();
     let spec = ConfigSpec {
         file: Some(dir.join("config.toml")),
@@ -72,5 +75,4 @@ fn a_job_finished_but_not_collected_when_the_rules_are_renewed_leaves_only_the_n
     );
     let outline = call(&mut session, "sym.outline", json!({}));
     assert_eq!(outline["symbols"].as_array().unwrap().len(), 6, "{outline}");
-    let _ = fs::remove_dir_all(&dir);
 }

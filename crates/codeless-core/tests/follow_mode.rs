@@ -8,7 +8,6 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use codeless_core::{Change, ChangeKind, ChangeSink, Session, TreeWatch};
@@ -32,19 +31,23 @@ impl TreeWatch for FakeTree {
 
 /// A throwaway project (a `.git` directory makes it the project root),
 /// removed on drop.
-struct Project(PathBuf);
+struct Project {
+    root: PathBuf,
+    _temp: tempfile::TempDir,
+}
 
 impl Project {
     fn new() -> Project {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-follow-mode-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let temp = tempfile::Builder::new()
+            .prefix("codeless-follow-mode-")
+            .tempdir()
+            .unwrap();
+        let dir = temp.path().to_owned();
         fs::create_dir_all(dir.join(".git")).unwrap();
-        let project = Project(fs::canonicalize(dir).unwrap());
+        let project = Project {
+            root: fs::canonicalize(dir).unwrap(),
+            _temp: temp,
+        };
         project.write("a.md", "# A\n\nthird\n\nfifth\n");
         project.write("b.txt", "one\ntwo\nthree\nfour\n");
         project.write("c.txt", "c1\nc2\nc3\n");
@@ -53,17 +56,11 @@ impl Project {
     }
 
     fn write(&self, file: &str, content: &str) {
-        fs::write(self.0.join(file), content).unwrap();
+        fs::write(self.root.join(file), content).unwrap();
     }
 
     fn path(&self, file: &str) -> String {
-        self.0.join(file).to_string_lossy().into_owned()
-    }
-}
-
-impl Drop for Project {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        self.root.join(file).to_string_lossy().into_owned()
     }
 }
 

@@ -1,22 +1,23 @@
 //! Long lines: core reads `source.long_line_threshold` when it parses a
 //! file, wherever a file is parsed.
 
-use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use codeless_core::Session;
 use serde_json::{Value, json};
 
-fn write(name: &str, content: &str) -> String {
-    let dir: PathBuf =
-        std::env::temp_dir().join(format!("codeless-long-lines-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join(name);
+fn write(name: &str, content: &str) -> (tempfile::TempDir, String) {
+    let temp = tempfile::Builder::new()
+        .prefix("codeless-long-lines-")
+        .tempdir()
+        .unwrap();
+    let path = temp.path().join(name);
     std::fs::write(&path, content).unwrap();
-    std::fs::canonicalize(path)
+    let path = std::fs::canonicalize(path)
         .unwrap()
         .to_string_lossy()
-        .into_owned()
+        .into_owned();
+    (temp, path)
 }
 
 fn guarded(document: &Value) -> Vec<bool> {
@@ -39,7 +40,7 @@ fn set_threshold(session: &mut Session, value: u64) {
 
 #[test]
 fn doc_parse_guards_a_line_of_200_000_bytes_quickly() {
-    let path = write(
+    let (_dir, path) = write(
         "bundle.js",
         &format!("{}\nvar b = 2;\n", "var a=1;".repeat(25_000)),
     );
@@ -61,13 +62,13 @@ fn doc_parse_guards_a_line_of_200_000_bytes_quickly() {
 
 #[test]
 fn a_line_just_under_the_default_threshold_is_not_guarded() {
-    let path = write("under.js", &format!("{}\n", "a".repeat(20_000)));
+    let (_dir, path) = write("under.js", &format!("{}\n", "a".repeat(20_000)));
     let mut session = Session::new();
     let result = session
         .dispatch("doc.parse", json!({"path": path}))
         .unwrap();
     assert_eq!(guarded(&result["document"]), [false]);
-    let path = write("over.js", &format!("{}\n", "a".repeat(20_001)));
+    let (_dir, path) = write("over.js", &format!("{}\n", "a".repeat(20_001)));
     let result = session
         .dispatch("doc.parse", json!({"path": path}))
         .unwrap();
@@ -76,7 +77,7 @@ fn a_line_just_under_the_default_threshold_is_not_guarded() {
 
 #[test]
 fn config_set_changes_what_the_next_parse_guards() {
-    let path = write("mid.js", &format!("{}\nshort\n", "a".repeat(1_500)));
+    let (_dir, path) = write("mid.js", &format!("{}\nshort\n", "a".repeat(1_500)));
     let mut session = Session::new();
     let before = session
         .dispatch("doc.parse", json!({"path": path.clone()}))
@@ -96,7 +97,7 @@ fn current_guarded(session: &mut Session) -> Vec<bool> {
 
 #[test]
 fn doc_blocks_and_doc_open_honour_the_option() {
-    let path = write("a.js", &format!("{}\nx\n", "a".repeat(1_500)));
+    let (_dir, path) = write("a.js", &format!("{}\nx\n", "a".repeat(1_500)));
     let mut session = Session::new();
     set_threshold(&mut session, 1000);
     let blocks = session
@@ -109,8 +110,8 @@ fn doc_blocks_and_doc_open_honour_the_option() {
 
 #[test]
 fn navigation_and_marks_parse_with_the_option_too() {
-    let a = write("na.js", &format!("{}\nx\n", "a".repeat(1_500)));
-    let b = write("nb.js", &format!("x\n{}\n", "b".repeat(1_500)));
+    let (_dir, a) = write("na.js", &format!("{}\nx\n", "a".repeat(1_500)));
+    let (_dir, b) = write("nb.js", &format!("x\n{}\n", "b".repeat(1_500)));
     let mut session = Session::new();
     set_threshold(&mut session, 1000);
     session

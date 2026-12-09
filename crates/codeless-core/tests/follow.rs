@@ -12,11 +12,12 @@ use serde_json::{Value, json};
 /// l3 other.md#no-such-heading, l4 #intro, l5 gone.md, l6 src.rs:3:2,
 /// l7 other.md#L2, l8 https://example.org/x, l9 mailto:a@b.c,
 /// l10 other.md:2.
-fn project(name: &str) -> PathBuf {
-    let base = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!("codeless-follow-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&base);
+fn project(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let temp = tempfile::Builder::new()
+        .prefix(&format!("codeless-follow-{name}-"))
+        .tempdir()
+        .unwrap();
+    let base = fs::canonicalize(temp.path()).unwrap();
     fs::create_dir_all(base.join(".git")).unwrap();
     fs::write(
         base.join("main.md"),
@@ -28,7 +29,7 @@ fn project(name: &str) -> PathBuf {
     .unwrap();
     fs::write(base.join("other.md"), "# First\n\ntext\n\n# Second part\n").unwrap();
     fs::write(base.join("src.rs"), "a\nb\nc d\n").unwrap();
-    base
+    (temp, base)
 }
 
 fn call(session: &mut Session, method: &str, params: Value) -> Value {
@@ -37,15 +38,15 @@ fn call(session: &mut Session, method: &str, params: Value) -> Value {
         .unwrap_or_else(|e| panic!("{method}: {e:?}"))
 }
 
-fn opened(name: &str) -> (Session, PathBuf) {
-    let base = project(name);
+fn opened(name: &str) -> (tempfile::TempDir, Session, PathBuf) {
+    let (dir, base) = project(name);
     let mut session = Session::new();
     call(
         &mut session,
         "doc.open",
         json!({"path": base.join("main.md")}),
     );
-    (session, base)
+    (dir, session, base)
 }
 
 fn follow(session: &mut Session, link: &str) -> Value {
@@ -72,7 +73,7 @@ fn p(base: &std::path::Path, name: &str) -> String {
 
 #[test]
 fn an_explicit_link_to_another_file_opens_it_at_the_start() {
-    let (mut s, base) = opened("file");
+    let (_dir, mut s, base) = opened("file");
     let r = follow(&mut s, "l1");
     assert_eq!(r["kind"], "location");
     assert!(r.get("url").is_none());
@@ -82,7 +83,7 @@ fn an_explicit_link_to_another_file_opens_it_at_the_start() {
 
 #[test]
 fn an_anchor_and_a_line_suffix_become_positions() {
-    let (mut s, base) = opened("pos");
+    let (_dir, mut s, base) = opened("pos");
     let r = follow(&mut s, "l2");
     assert_eq!(at(&r["location"]), (p(&base, "other.md"), 5));
     call(&mut s, "nav.back", json!({}));
@@ -96,7 +97,7 @@ fn an_anchor_and_a_line_suffix_become_positions() {
 
 #[test]
 fn a_missing_heading_is_1001_no_anchor() {
-    let (mut s, _) = opened("noanchor");
+    let (_dir, mut s, _) = opened("noanchor");
     assert_eq!(
         error(&mut s, "l3"),
         (code::NOT_FOUND, "nav.no_anchor".into())
@@ -105,7 +106,7 @@ fn a_missing_heading_is_1001_no_anchor() {
 
 #[test]
 fn an_anchor_in_the_same_document_moves_without_a_reload() {
-    let (mut s, base) = opened("same");
+    let (_dir, mut s, base) = opened("same");
     let revision = call(&mut s, "doc.info", json!({}))["revision"].clone();
     let r = follow(&mut s, "l4");
     assert_eq!(at(&r["location"]), (p(&base, "main.md"), 9));
@@ -120,7 +121,7 @@ fn an_anchor_in_the_same_document_moves_without_a_reload() {
 
 #[test]
 fn the_place_left_is_in_the_history_with_the_reported_cursor() {
-    let (mut s, base) = opened("history");
+    let (_dir, mut s, base) = opened("history");
     call(&mut s, "nav.update", json!({"line": 3, "col": 5}));
     follow(&mut s, "l1");
     let back = call(&mut s, "nav.back", json!({}));
@@ -130,13 +131,13 @@ fn the_place_left_is_in_the_history_with_the_reported_cursor() {
 
 #[test]
 fn an_absent_id_is_1001() {
-    let (mut s, _) = opened("absent");
+    let (_dir, mut s, _) = opened("absent");
     assert_eq!(error(&mut s, "l99").0, code::NOT_FOUND);
 }
 
 #[test]
 fn an_id_of_another_document_is_1001() {
-    let (mut s, _) = opened("other");
+    let (_dir, mut s, _) = opened("other");
     follow(&mut s, "l1");
     // other.md has no links.
     assert_eq!(error(&mut s, "l1").0, code::NOT_FOUND);
@@ -144,7 +145,7 @@ fn an_id_of_another_document_is_1001() {
 
 #[test]
 fn a_target_that_does_not_resolve_is_1001() {
-    let (mut s, _) = opened("missing");
+    let (_dir, mut s, _) = opened("missing");
     assert_eq!(error(&mut s, "l5").0, code::NOT_FOUND);
 }
 
@@ -156,7 +157,7 @@ fn nothing_open_is_1001() {
 
 #[test]
 fn an_https_link_returns_the_url_and_sets_no_location() {
-    let (mut s, base) = opened("https");
+    let (_dir, mut s, base) = opened("https");
     let r = follow(&mut s, "l8");
     assert_eq!(r["kind"], "external");
     assert_eq!(r["url"], "https://example.org/x");
@@ -166,7 +167,7 @@ fn an_https_link_returns_the_url_and_sets_no_location() {
 
 #[test]
 fn following_an_external_link_leaves_the_history_alone() {
-    let (mut s, _) = opened("exthistory");
+    let (_dir, mut s, _) = opened("exthistory");
     let before = call(&mut s, "nav.history", json!({}));
     follow(&mut s, "l8");
     follow(&mut s, "l9");
@@ -175,7 +176,7 @@ fn following_an_external_link_leaves_the_history_alone() {
 
 #[test]
 fn a_mailto_link_is_external_and_a_line_suffix_is_not() {
-    let (mut s, base) = opened("mailto");
+    let (_dir, mut s, base) = opened("mailto");
     let r = follow(&mut s, "l9");
     assert_eq!(r["kind"], "external");
     assert_eq!(r["url"], "mailto:a@b.c");
@@ -186,11 +187,12 @@ fn a_mailto_link_is_external_and_a_line_suffix_is_not() {
 
 /// A project whose `main.md` links to a directory, a binary, a PNG, a
 /// JPEG the header parser cannot read, and a PNG with no header at all.
-fn kinds(name: &str) -> (Session, PathBuf) {
-    let base = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!("codeless-kinds-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&base);
+fn kinds(name: &str) -> (tempfile::TempDir, Session, PathBuf) {
+    let temp = tempfile::Builder::new()
+        .prefix(&format!("codeless-kinds-{name}-"))
+        .tempdir()
+        .unwrap();
+    let base = fs::canonicalize(temp.path()).unwrap();
     fs::create_dir_all(base.join(".git")).unwrap();
     fs::create_dir_all(base.join("sub")).unwrap();
     fs::write(base.join("sub/inner.md"), "# Inner\n").unwrap();
@@ -213,12 +215,12 @@ fn kinds(name: &str) -> (Session, PathBuf) {
         "doc.open",
         json!({"path": base.join("main.md")}),
     );
-    (session, base)
+    (temp, session, base)
 }
 
 #[test]
 fn a_link_to_a_directory_opens_it_as_a_directory_document_and_pushes_history() {
-    let (mut s, base) = kinds("dir");
+    let (_dir, mut s, base) = kinds("dir");
     let r = follow(&mut s, "l1");
     assert_eq!(r["kind"], "directory");
     assert_eq!(r["location"]["path"], base.join("sub").to_str().unwrap());
@@ -233,7 +235,7 @@ fn a_link_to_a_directory_opens_it_as_a_directory_document_and_pushes_history() {
 
 #[test]
 fn a_link_to_a_binary_file_is_refused_with_its_classification() {
-    let (mut s, base) = kinds("binary");
+    let (_dir, mut s, base) = kinds("binary");
     let e = s.dispatch("nav.follow", json!({"link": "l2"})).unwrap_err();
     assert_eq!(e.code(), code::NOT_PERMITTED);
     assert_eq!(e.kind(), "fs.binary_file");
@@ -249,7 +251,7 @@ fn a_link_to_a_binary_file_is_refused_with_its_classification() {
 
 #[test]
 fn a_link_to_a_png_reports_its_path_and_size_and_opens_nothing() {
-    let (mut s, base) = kinds("png");
+    let (_dir, mut s, base) = kinds("png");
     let r = follow(&mut s, "l3");
     assert_eq!(
         r,
@@ -261,7 +263,7 @@ fn a_link_to_a_png_reports_its_path_and_size_and_opens_nothing() {
 
 #[test]
 fn an_image_whose_header_cannot_be_parsed_has_a_path_and_no_dimensions() {
-    let (mut s, base) = kinds("jpg");
+    let (_dir, mut s, base) = kinds("jpg");
     for link in ["l4", "l5"] {
         let r = follow(&mut s, link);
         assert_eq!(r["kind"], "image");

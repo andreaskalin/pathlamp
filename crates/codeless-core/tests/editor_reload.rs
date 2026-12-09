@@ -8,7 +8,6 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
@@ -28,21 +27,21 @@ static FOREGROUND: Mutex<()> = Mutex::new(());
 /// the turn for as long as it lives.
 struct Fixture {
     dir: PathBuf,
+    _temp: tempfile::TempDir,
     _turn: MutexGuard<'static, ()>,
 }
 
 impl Fixture {
     fn new(name: &str) -> Fixture {
         let turn = FOREGROUND.lock().unwrap_or_else(|e| e.into_inner());
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "codeless-edrl-{name}-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let temp = tempfile::Builder::new()
+            .prefix(&format!("codeless-edrl-{name}-"))
+            .tempdir()
+            .unwrap();
+        let dir = temp.path().to_owned();
         fs::create_dir_all(&dir).unwrap();
         let fixture = Fixture {
+            _temp: temp,
             dir: fs::canonicalize(dir).unwrap(),
             _turn: turn,
         };
@@ -89,12 +88,6 @@ impl Fixture {
             .dispatch("nav.goto", json!({"path": self.document(), "line": 42}))
             .unwrap();
         session
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
     }
 }
 

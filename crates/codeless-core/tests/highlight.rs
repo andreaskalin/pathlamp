@@ -3,7 +3,6 @@
 //! events, nearest the viewport first. No test sleeps: they wait on the
 //! job, or on the worker's waker.
 
-use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
@@ -21,20 +20,22 @@ fn doc_line(i: usize) -> usize {
     i + 4
 }
 
-fn write(name: &str, content: &str) -> String {
-    let dir: PathBuf =
-        std::env::temp_dir().join(format!("codeless-highlight-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join(name);
+fn write(name: &str, content: &str) -> (tempfile::TempDir, String) {
+    let temp = tempfile::Builder::new()
+        .prefix("codeless-highlight-")
+        .tempdir()
+        .unwrap();
+    let path = temp.path().join(name);
     std::fs::write(&path, content).unwrap();
-    std::fs::canonicalize(path)
+    let path = std::fs::canonicalize(path)
         .unwrap()
         .to_string_lossy()
-        .into_owned()
+        .into_owned();
+    (temp, path)
 }
 
 /// A markdown file with one Rust block of [`LARGE`] lines.
-fn large(name: &str) -> String {
+fn large(name: &str) -> (tempfile::TempDir, String) {
     let mut md = String::from("# Large\n\n```rust\n");
     for i in 0..LARGE {
         md.push_str(&format!("fn f{i}() -> u32 {{ let s = \"{i}\"; {i} }}\n"));
@@ -67,7 +68,7 @@ fn progressed(events: &Receiver<Event>) -> Vec<Value> {
 #[test]
 fn highlighting_returns_a_job_handle_before_the_file_is_highlighted() {
     let mut session = Session::new();
-    let path = large("handle.md");
+    let (_dir, path) = large("handle.md");
     open(&mut session, &path);
     let events = session.registry().bus().subscribe("doc.progressed");
     let handle = session.highlight(None, None).unwrap();
@@ -86,7 +87,7 @@ fn highlighting_returns_a_job_handle_before_the_file_is_highlighted() {
 fn results_are_token_spans_at_document_offsets() {
     let mut session = Session::new();
     let md = "Text\n\n```rust\nfn main() {}\n```\n\n```nosuchlang\nfn x\n```\n";
-    let path = write("small.md", md);
+    let (_dir, path) = write("small.md", md);
     open(&mut session, &path);
     let events = session.registry().bus().subscribe("doc.progressed");
     let handle = session.highlight(Some(&path), None).unwrap();
@@ -111,7 +112,7 @@ fn results_are_token_spans_at_document_offsets() {
 #[test]
 fn a_viewport_near_the_end_is_highlighted_before_the_start() {
     let mut session = Session::new();
-    let path = large("viewport.md");
+    let (_dir, path) = large("viewport.md");
     open(&mut session, &path);
     let events = session.registry().bus().subscribe("doc.progressed");
     let viewport = doc_line(2900)..doc_line(2950);
@@ -140,7 +141,7 @@ fn closing_the_document_cancels_its_highlighting() {
     session.set_job_waker(move || {
         let _ = woken.send(());
     });
-    let path = large("close.md");
+    let (_dir, path) = large("close.md");
     open(&mut session, &path);
     let handle = session.highlight(None, None).unwrap();
     session.dispatch("doc.close", json!({})).unwrap();
@@ -157,7 +158,7 @@ fn closing_the_document_cancels_its_highlighting() {
 #[test]
 fn highlighting_a_document_again_cancels_the_first_job() {
     let mut session = Session::new();
-    let path = large("again.md");
+    let (_dir, path) = large("again.md");
     open(&mut session, &path);
     let first = session.highlight(None, None).unwrap();
     let second = session.highlight(None, Some(1..2)).unwrap();
@@ -180,8 +181,8 @@ fn highlighting_needs_an_open_document() {
 #[test]
 fn highlighting_again_cancels_that_documents_job_not_another() {
     let mut session = Session::new();
-    let other = write("other.md", "```rust\nfn a() {}\n```\n");
-    let path = large("which.md");
+    let (_dir, other) = write("other.md", "```rust\nfn a() {}\n```\n");
+    let (_dir, path) = large("which.md");
     open(&mut session, &other);
     let done = session.highlight(Some(&other), None).unwrap();
     session.wait_job(&done.job, None).unwrap();
@@ -199,7 +200,7 @@ fn cancelling_the_job_stops_its_chunks() {
     session.set_job_waker(move || {
         let _ = woken.send(());
     });
-    let path = large("cancel.md");
+    let (_dir, path) = large("cancel.md");
     open(&mut session, &path);
     let events = session.registry().bus().subscribe("doc.progressed");
     let handle = session.highlight(None, None).unwrap();

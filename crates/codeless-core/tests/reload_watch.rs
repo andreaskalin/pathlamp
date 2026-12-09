@@ -15,16 +15,13 @@ use serde_json::{Value, json};
 const WAIT: Duration = Duration::from_secs(10);
 const SETTLE: Duration = Duration::from_millis(700);
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!(
-            "codeless-reload-watch-{name}-{}",
-            std::process::id()
-        ));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    dir
+fn scratch(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let temp = tempfile::Builder::new()
+        .prefix(&format!("codeless-reload-watch-{name}-"))
+        .tempdir()
+        .unwrap();
+    let dir = fs::canonicalize(temp.path()).unwrap();
+    (temp, dir)
 }
 
 fn call(session: &mut Session, method: &str, params: Value) -> Value {
@@ -35,8 +32,9 @@ fn call(session: &mut Session, method: &str, params: Value) -> Value {
 
 /// A session with a poster that sends on the channel returned, and a
 /// file opened in it.
-fn watched(name: &str) -> (Session, String, Receiver<String>) {
-    let file = scratch(name).join("a.md");
+fn watched(name: &str) -> (tempfile::TempDir, Session, String, Receiver<String>) {
+    let (temp, dir) = scratch(name);
+    let file = dir.join("a.md");
     fs::write(&file, "# A\n\nfirst\n").unwrap();
     let path = file.to_str().unwrap().to_owned();
     let (tx, rx) = mpsc::channel();
@@ -45,7 +43,7 @@ fn watched(name: &str) -> (Session, String, Receiver<String>) {
         let _ = tx.send(changed);
     });
     call(&mut session, "doc.open", json!({"path": path}));
-    (session, path, rx)
+    (temp, session, path, rx)
 }
 
 fn posted(rx: &Receiver<String>, what: &str) -> String {
@@ -67,7 +65,7 @@ fn revision(session: &mut Session, path: &str) -> u64 {
 
 #[test]
 fn a_rewrite_of_an_opened_file_posts_its_path_and_a_posted_reload_bumps_the_revision() {
-    let (mut session, path, rx) = watched("rewrite");
+    let (_dir, mut session, path, rx) = watched("rewrite");
     let before = revision(&mut session, &path);
     quiet(&rx, "opening alone changes nothing");
     fs::write(&path, "# A\n\nsecond\n\nthird\n").unwrap();
@@ -86,7 +84,7 @@ fn a_rewrite_of_an_opened_file_posts_its_path_and_a_posted_reload_bumps_the_revi
 /// window posts again.
 #[test]
 fn three_rapid_writes_post_and_a_later_write_posts_again() {
-    let (_session, path, rx) = watched("rapid");
+    let (_dir, _session, path, rx) = watched("rapid");
     for n in 1..=3 {
         fs::write(&path, format!("# A\n\nwrite {n}\n")).unwrap();
     }
@@ -99,7 +97,7 @@ fn three_rapid_writes_post_and_a_later_write_posts_again() {
 
 #[test]
 fn opening_a_file_twice_watches_it_once() {
-    let (mut session, path, rx) = watched("twice");
+    let (_dir, mut session, path, rx) = watched("twice");
     call(&mut session, "doc.open", json!({"path": path}));
     fs::write(&path, "# A\n\nchanged\n").unwrap();
     assert_eq!(posted(&rx, "the rewrite"), path);
@@ -108,7 +106,7 @@ fn opening_a_file_twice_watches_it_once() {
 
 #[test]
 fn closing_a_document_stops_the_watch() {
-    let (mut session, path, rx) = watched("close");
+    let (_dir, mut session, path, rx) = watched("close");
     call(&mut session, "doc.close", json!({"path": path}));
     fs::write(&path, "# A\n\nafter the close\n").unwrap();
     quiet(&rx, "a closed document's file changed");
@@ -116,7 +114,7 @@ fn closing_a_document_stops_the_watch() {
 
 #[test]
 fn a_file_deleted_and_created_again_posts_after_the_creation() {
-    let (_session, path, rx) = watched("recreate");
+    let (_dir, _session, path, rx) = watched("recreate");
     fs::remove_file(&path).unwrap();
     // Whether the deletion itself posts is not pinned: a reload of it
     // fails and leaves the document as it was.
@@ -127,7 +125,7 @@ fn a_file_deleted_and_created_again_posts_after_the_creation() {
 
 #[test]
 fn an_atomic_rename_save_posts_each_time() {
-    let (_session, path, rx) = watched("rename");
+    let (_dir, _session, path, rx) = watched("rename");
     let dir = PathBuf::from(&path).parent().unwrap().to_owned();
     for n in 0..2 {
         let temp = dir.join(format!(".a.md.{n}.tmp"));
@@ -140,7 +138,7 @@ fn an_atomic_rename_save_posts_each_time() {
 
 #[test]
 fn a_directory_document_is_not_watched() {
-    let dir = scratch("dir");
+    let (_dir, dir) = scratch("dir");
     let (tx, rx) = mpsc::channel();
     let mut session = Session::new();
     session.set_change_poster(move |changed| {

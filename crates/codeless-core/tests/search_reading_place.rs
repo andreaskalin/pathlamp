@@ -4,7 +4,6 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use codeless_core::Session;
@@ -16,43 +15,45 @@ const TIMEOUT: Duration = Duration::from_secs(60);
 /// A project with a `.git`, a tracked file, an `untracked/` folder
 /// ignoring itself (`*`), a `node_modules` ignored by the root, and a
 /// binary file in `untracked/`; each holds the word `needle`.
-struct Project(PathBuf);
+struct Project {
+    root: PathBuf,
+    _temp: tempfile::TempDir,
+}
 
 impl Project {
     fn new() -> Project {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-search-reading-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let temp = tempfile::Builder::new()
+            .prefix("codeless-search-reading-")
+            .tempdir()
+            .unwrap();
+        let dir = temp.path().to_owned();
         fs::create_dir_all(dir.join(".git")).unwrap();
-        let project = Project(fs::canonicalize(&dir).unwrap());
+        let project = Project {
+            root: fs::canonicalize(&dir).unwrap(),
+            _temp: temp,
+        };
         project.write(".gitignore", "node_modules/\n");
         project.write("tracked.md", "needle in tracked\n");
         project.write("untracked/.gitignore", "*\n");
         project.write("untracked/notes.md", "needle in notes\n");
         project.write("untracked/sub/more.md", "needle in more\n");
         project.write("node_modules/pkg/index.js", "needle in module\n");
-        fs::write(project.0.join("untracked/blob.bin"), b"needle\0\0\x01\x02").unwrap();
+        fs::write(
+            project.root.join("untracked/blob.bin"),
+            b"needle\0\0\x01\x02",
+        )
+        .unwrap();
         project
     }
 
     fn write(&self, name: &str, text: &str) {
-        let path = self.0.join(name);
+        let path = self.root.join(name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, text).unwrap();
     }
 
     fn path(&self, name: &str) -> String {
-        self.0.join(name).to_string_lossy().into_owned()
-    }
-}
-
-impl Drop for Project {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        self.root.join(name).to_string_lossy().into_owned()
     }
 }
 

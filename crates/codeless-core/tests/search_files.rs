@@ -6,7 +6,6 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
@@ -18,19 +17,23 @@ use serde_json::{Value, json};
 const TIMEOUT: Duration = Duration::from_secs(20);
 
 /// A throwaway project, removed on drop.
-struct Project(PathBuf);
+struct Project {
+    root: PathBuf,
+    _temp: tempfile::TempDir,
+}
 
 impl Project {
     fn new() -> Project {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-search-files-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let temp = tempfile::Builder::new()
+            .prefix("codeless-search-files-")
+            .tempdir()
+            .unwrap();
+        let dir = temp.path().to_owned();
         fs::create_dir_all(dir.join(".git")).unwrap();
-        let project = Project(fs::canonicalize(dir).unwrap());
+        let project = Project {
+            root: fs::canonicalize(dir).unwrap(),
+            _temp: temp,
+        };
         project.write(".gitignore", "archive-ignored.md\n");
         project.write("archive-ignored.md", "ignored\n");
         project.write(".archive.md", "hidden\n");
@@ -41,14 +44,14 @@ impl Project {
     }
 
     fn write(&self, file: &str, content: &str) {
-        let path = self.0.join(file);
+        let path = self.root.join(file);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, content).unwrap();
     }
 
     /// `count` more files `bulk/f<n>.md`.
     fn fill(&self, count: usize) {
-        let dir = self.0.join("bulk");
+        let dir = self.root.join("bulk");
         fs::create_dir_all(&dir).unwrap();
         for n in 0..count {
             fs::write(dir.join(format!("f{n}.md")), "x\n").unwrap();
@@ -56,17 +59,11 @@ impl Project {
     }
 
     fn path(&self, file: &str) -> String {
-        self.0.join(file).to_string_lossy().into_owned()
+        self.root.join(file).to_string_lossy().into_owned()
     }
 
     fn root(&self) -> String {
-        self.0.to_string_lossy().into_owned()
-    }
-}
-
-impl Drop for Project {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        self.root.to_string_lossy().into_owned()
     }
 }
 

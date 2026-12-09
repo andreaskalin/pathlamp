@@ -10,18 +10,19 @@ use serde_json::{Value, json};
 
 /// `sub/` (with `inner/`, `a.txt`, `b.txt`), `other/`, `big.txt`, the
 /// dotfile `.gitignore` and a file whose name imitates a failed folder.
-fn project(name: &str) -> PathBuf {
-    let base = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!("codeless-dir-roles-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&base);
+fn project(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let temp = tempfile::Builder::new()
+        .prefix(&format!("codeless-dir-roles-{name}-"))
+        .tempdir()
+        .unwrap();
+    let base = fs::canonicalize(temp.path()).unwrap();
     fs::create_dir_all(base.join("sub").join("inner")).unwrap();
     fs::create_dir_all(base.join("other")).unwrap();
     fs::write(base.join("sub").join("a.txt"), "a").unwrap();
     fs::write(base.join("sub").join("b.txt"), "b").unwrap();
     fs::write(base.join("big.txt"), "x").unwrap();
     fs::write(base.join(".gitignore"), "target/\n").unwrap();
-    base
+    (temp, base)
 }
 
 fn call(session: &mut Session, method: &str, params: Value) -> Value {
@@ -30,11 +31,11 @@ fn call(session: &mut Session, method: &str, params: Value) -> Value {
         .unwrap_or_else(|e| panic!("{method}: {e:?}"))
 }
 
-fn opened(name: &str) -> (Session, PathBuf) {
-    let base = project(name);
+fn opened(name: &str) -> (tempfile::TempDir, Session, PathBuf) {
+    let (dir, base) = project(name);
     let mut session = Session::new();
     call(&mut session, "dir.open", json!({"path": base}));
-    (session, base)
+    (dir, session, base)
 }
 
 /// Every block of the current document in line order, nested ones
@@ -73,7 +74,7 @@ fn entry_of(session: &mut Session, line: &str) -> Value {
 
 #[test]
 fn each_entry_has_its_role_and_depth_and_an_open_folder_is_expanded() {
-    let (mut session, base) = opened("roles");
+    let (_dir, mut session, base) = opened("roles");
     fs::write(base.join("sub").join("inner").join("deep.md"), "d").unwrap();
     call(
         &mut session,
@@ -119,7 +120,7 @@ fn each_entry_has_its_role_and_depth_and_an_open_folder_is_expanded() {
 
 #[test]
 fn a_dotfile_is_hidden() {
-    let (mut session, _) = opened("hidden");
+    let (_dir, mut session, _) = opened("hidden");
     call(&mut session, "dir.toggle_hidden", json!({"enabled": true}));
     assert_eq!(
         entry_of(&mut session, ".gitignore"),
@@ -129,7 +130,7 @@ fn a_dotfile_is_hidden() {
 
 #[test]
 fn a_folder_that_cannot_be_listed_has_the_error_message() {
-    let (mut session, base) = opened("error");
+    let (_dir, mut session, base) = opened("error");
     fs::remove_dir_all(base.join("sub")).unwrap();
     call(
         &mut session,
@@ -155,7 +156,7 @@ fn a_folder_that_cannot_be_listed_has_the_error_message() {
 /// error.
 #[test]
 fn a_file_named_like_a_failed_folder_is_a_file() {
-    let base = project("odd");
+    let (_dir, base) = project("odd");
     let odd = "odd\u{2215} [error: x]";
     fs::write(base.join(odd), "o").unwrap();
     let mut session = Session::new();
@@ -182,7 +183,7 @@ fn a_file_named_like_a_failed_folder_is_a_file() {
 
 #[test]
 fn each_link_covers_the_name_only_and_the_text_is_as_before() {
-    let (mut session, base) = opened("links");
+    let (_dir, mut session, base) = opened("links");
     call(
         &mut session,
         "dir.expand",

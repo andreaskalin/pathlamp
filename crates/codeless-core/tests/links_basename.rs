@@ -16,11 +16,12 @@ const WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// A project with `.git`, the `files` (path, text) and `notes.md` with
 /// `notes` as its text; the project's directory, symlinks resolved.
-fn project(test: &str, files: &[(&str, &str)], notes: &str) -> PathBuf {
-    let base = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!("codeless-basename-{test}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&base);
+fn project(test: &str, files: &[(&str, &str)], notes: &str) -> (tempfile::TempDir, PathBuf) {
+    let temp = tempfile::Builder::new()
+        .prefix(&format!("codeless-basename-{test}-"))
+        .tempdir()
+        .unwrap();
+    let base = fs::canonicalize(temp.path()).unwrap();
     fs::create_dir_all(base.join(".git")).unwrap();
     for (path, text) in files {
         let path = base.join(path);
@@ -28,7 +29,7 @@ fn project(test: &str, files: &[(&str, &str)], notes: &str) -> PathBuf {
         fs::write(path, text).unwrap();
     }
     fs::write(base.join("notes.md"), notes).unwrap();
-    base
+    (temp, base)
 }
 
 fn call(session: &mut Session, method: &str, params: Value) -> Value {
@@ -59,7 +60,7 @@ fn file(base: &std::path::Path, relative: &str) -> String {
 
 #[test]
 fn a_bare_name_is_a_link_to_the_one_file_that_ends_with_it() {
-    let base = project(
+    let (_dir, base) = project(
         "one",
         &[("docs/command-api.md", "# API\n")],
         "See command-api.md.\n",
@@ -83,7 +84,7 @@ fn a_bare_name_is_a_link_to_the_one_file_that_ends_with_it() {
 
 #[test]
 fn a_line_after_a_bare_name_is_kept_in_the_target() {
-    let base = project(
+    let (_dir, base) = project(
         "line",
         &[("docs/command-api.md", "one\ntwo\nthree\n")],
         "See command-api.md:2 and command-api.md (3, 1).\n",
@@ -98,7 +99,7 @@ fn a_line_after_a_bare_name_is_kept_in_the_target() {
 
 #[test]
 fn a_directory_part_that_does_not_resolve_is_matched_as_a_suffix() {
-    let base = project(
+    let (_dir, base) = project(
         "suffix",
         &[
             ("crates/core/src/commands/doc.rs", "fn main() {}\n"),
@@ -113,7 +114,7 @@ fn a_directory_part_that_does_not_resolve_is_matched_as_a_suffix() {
 
 #[test]
 fn a_name_that_resolves_as_written_is_not_matched_by_suffix() {
-    let base = project(
+    let (_dir, base) = project(
         "written",
         &[("README.md", "root\n"), ("a/README.md", "a\n")],
         "See README.md.\n",
@@ -130,7 +131,7 @@ fn a_name_that_resolves_as_written_is_not_matched_by_suffix() {
 
 #[test]
 fn a_name_with_no_match_is_no_link() {
-    let base = project("none", &[("docs/a.md", "a\n")], "See b.md and docs/c.md.\n");
+    let (_dir, base) = project("none", &[("docs/a.md", "a\n")], "See b.md and docs/c.md.\n");
     let path = file(&base, "notes.md");
     let result = call(&mut Session::new(), "doc.links", json!({ "path": path }));
     assert!(targets(&result).is_empty());
@@ -138,7 +139,7 @@ fn a_name_with_no_match_is_no_link() {
 
 #[test]
 fn a_file_in_an_ignored_directory_is_not_offered() {
-    let base = project(
+    let (_dir, base) = project(
         "ignored",
         &[
             (".gitignore", "build/\n"),
@@ -153,7 +154,7 @@ fn a_file_in_an_ignored_directory_is_not_offered() {
 
 #[test]
 fn an_ignored_match_does_not_make_a_single_match_several() {
-    let base = project(
+    let (_dir, base) = project(
         "ignored-one",
         &[
             (".gitignore", "build/\n"),
@@ -169,8 +170,8 @@ fn an_ignored_match_does_not_make_a_single_match_several() {
 
 // Several matches.
 
-fn readmes(test: &str, notes: &str) -> (PathBuf, Session) {
-    let base = project(
+fn readmes(test: &str, notes: &str) -> (tempfile::TempDir, PathBuf, Session) {
+    let (dir, base) = project(
         test,
         &[
             ("a/README.md", "a one\na two\na three\n"),
@@ -180,12 +181,12 @@ fn readmes(test: &str, notes: &str) -> (PathBuf, Session) {
     );
     let mut session = Session::new();
     open_notes(&mut session, &base);
-    (base, session)
+    (dir, base, session)
 }
 
 #[test]
 fn a_name_with_several_matches_is_a_link_with_the_name_as_its_target() {
-    let (_, mut session) = readmes("several-link", "See README.md here.\n");
+    let (_dir, _, mut session) = readmes("several-link", "See README.md here.\n");
     let result = call(&mut session, "doc.links", json!({ "check": true }));
     assert_eq!(targets(&result), ["README.md"]);
     let link = &result["links"][0];
@@ -195,7 +196,7 @@ fn a_name_with_several_matches_is_a_link_with_the_name_as_its_target() {
 
 #[test]
 fn following_a_name_with_several_matches_opens_a_results_document_as_a_jump() {
-    let (base, mut session) = readmes("several-follow", "See README.md here.\n");
+    let (_dir, base, mut session) = readmes("several-follow", "See README.md here.\n");
     call(&mut session, "doc.links", json!({}));
     let followed = call(&mut session, "nav.follow", json!({"link": "l1"}));
     assert_eq!(followed["kind"], "location");
@@ -223,7 +224,7 @@ fn following_a_name_with_several_matches_opens_a_results_document_as_a_jump() {
 
 #[test]
 fn the_entries_of_a_name_with_a_line_carry_it() {
-    let (base, mut session) = readmes("several-line", "See README.md:2:3 here.\n");
+    let (_dir, base, mut session) = readmes("several-line", "See README.md:2:3 here.\n");
     let listed = call(&mut session, "doc.links", json!({}));
     assert_eq!(targets(&listed), ["README.md:2:3"]);
     call(&mut session, "nav.follow", json!({"link": "l1"}));
@@ -241,7 +242,7 @@ fn the_entries_of_a_name_with_a_line_carry_it() {
 
 #[test]
 fn a_directory_part_with_several_matches_is_a_list_too() {
-    let base = project(
+    let (_dir, base) = project(
         "several-dir",
         &[("x/src/lib.rs", "x\n"), ("y/src/lib.rs", "y\n")],
         "See src/lib.rs.\n",
@@ -266,7 +267,7 @@ fn assert_no_control(value: &Value) {
 
 #[test]
 fn a_matched_path_with_a_control_character_or_a_percent_is_encoded_in_the_target() {
-    let base = project(
+    let (_dir, base) = project(
         "hostile-one",
         &[("d\u{7}i%r/x.md", "x\n")],
         "See x.md and more.\n",
@@ -282,7 +283,7 @@ fn a_matched_path_with_a_control_character_or_a_percent_is_encoded_in_the_target
 
 #[test]
 fn the_lines_and_targets_of_a_list_of_walked_names_hold_no_control_character() {
-    let base = project(
+    let (_dir, base) = project(
         "hostile-several",
         &[
             ("d\u{1b}[2J/x.md", "one\n"),
@@ -316,7 +317,7 @@ fn the_lines_and_targets_of_a_list_of_walked_names_hold_no_control_character() {
 
 #[test]
 fn the_job_walks_and_a_name_with_several_matches_is_followed_after_it() {
-    let base = project(
+    let (_dir, base) = project(
         "job",
         &[("a/README.md", "a\n"), ("b/README.md", "b\n")],
         "See README.md and command-api.md.\n",

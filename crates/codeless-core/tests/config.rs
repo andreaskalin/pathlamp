@@ -125,12 +125,13 @@ mod files {
     use serde_json::json;
 
     /// A fresh scratch directory for one test.
-    fn scratch(name: &str) -> std::path::PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("codeless-config-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        dir
+    fn scratch(name: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+        let temp = tempfile::Builder::new()
+            .prefix(&format!("codeless-config-{name}-"))
+            .tempdir()
+            .unwrap();
+        let dir = temp.path().to_owned();
+        (temp, dir)
     }
 
     fn session_with(path: &Path) -> Session {
@@ -146,14 +147,14 @@ mod files {
 
     #[test]
     fn a_missing_file_is_not_an_error() {
-        let dir = scratch("missing");
+        let (_dir, dir) = scratch("missing");
         let session = session_with(&dir.join("absent.toml"));
         assert!(session.config_issues().is_empty());
     }
 
     #[test]
     fn a_valid_file_sets_the_option_it_names() {
-        let dir = scratch("valid");
+        let (_dir, dir) = scratch("valid");
         let path = dir.join("c.toml");
         fs::write(&path, "[view]\nwrap = false\n").unwrap();
         let mut session = session_with(&path);
@@ -166,7 +167,7 @@ mod files {
 
     #[test]
     fn invalid_toml_is_recorded_with_file_and_line_and_defaults_stay() {
-        let dir = scratch("invalid");
+        let (_dir, dir) = scratch("invalid");
         let path = dir.join("c.toml");
         fs::write(&path, "view.wrap = false\nbroken = = \n").unwrap();
         let mut session = session_with(&path);
@@ -182,7 +183,7 @@ mod files {
 
     #[test]
     fn a_schema_invalid_value_leaves_its_neighbours_in_effect() {
-        let dir = scratch("schema");
+        let (_dir, dir) = scratch("schema");
         let path = dir.join("c.toml");
         fs::write(&path, "tui.breadcrumbs = 3\nview.wrap = false\n").unwrap();
         let mut session = session_with(&path);
@@ -203,7 +204,7 @@ mod files {
 
     #[test]
     fn an_unreadable_file_is_recorded_and_startup_proceeds() {
-        let dir = scratch("unreadable");
+        let (_dir, dir) = scratch("unreadable");
         let session = session_with(&dir);
         assert_eq!(session.config_issues().len(), 1);
         assert_eq!(session.config_issues()[0].line, None);
@@ -221,11 +222,14 @@ mod profiles {
     use super::call;
 
     /// A configuration directory with `config.toml`; returns it.
-    fn dir(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("codeless-prof-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
+    fn dir(name: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+        let temp = tempfile::Builder::new()
+            .prefix(&format!("codeless-prof-{name}-"))
+            .tempdir()
+            .unwrap();
+        let dir = temp.path().to_owned();
         fs::create_dir_all(dir.join("profiles")).unwrap();
-        dir
+        (temp, dir)
     }
 
     fn write(dir: &Path, file: &str, text: &str) {
@@ -260,7 +264,7 @@ mod profiles {
 
     #[test]
     fn base_and_profile_each_contribute_their_options() {
-        let dir = dir("both");
+        let (_dir, dir) = dir("both");
         write(&dir, "base.toml", "profile = \"p\"\nview.wrap = false\n");
         write(&dir, "profiles/p.toml", "tui.breadcrumbs = false\n");
         let mut s = session(&dir, &[]);
@@ -271,7 +275,7 @@ mod profiles {
 
     #[test]
     fn the_profile_wins_over_the_base_and_the_user_file_over_the_profile() {
-        let dir = dir("order");
+        let (_dir, dir) = dir("order");
         write(&dir, "base.toml", "view.wrap = false\n");
         write(
             &dir,
@@ -292,7 +296,7 @@ mod profiles {
 
     #[test]
     fn several_profiles_apply_in_order_and_the_flag_replaces_the_setting() {
-        let dir = dir("several");
+        let (_dir, dir) = dir("several");
         write(&dir, "config.toml", "profile = \"c\"\n");
         write(&dir, "profiles/a.toml", "view.wrap = false\n");
         write(&dir, "profiles/b.toml", "view.wrap = true\n");
@@ -307,7 +311,7 @@ mod profiles {
 
     #[test]
     fn a_missing_requested_profile_is_an_issue_and_the_rest_applies() {
-        let dir = dir("missing");
+        let (_dir, dir) = dir("missing");
         write(&dir, "base.toml", "view.wrap = false\n");
         let mut s = session(&dir, &["nope"]);
         assert_eq!(s.config_issues().len(), 1);
@@ -317,7 +321,7 @@ mod profiles {
 
     #[test]
     fn a_profile_name_cannot_leave_the_profiles_directory() {
-        let dir = dir("escape");
+        let (_dir, dir) = dir("escape");
         write(&dir, "evil.toml", "view.wrap = false\n");
         let mut s = session(&dir, &["../evil"]);
         assert_eq!(s.config_issues().len(), 1);
@@ -326,7 +330,7 @@ mod profiles {
 
     #[test]
     fn sources_name_the_file_and_line_or_built_in() {
-        let dir = dir("sources");
+        let (_dir, dir) = dir("sources");
         write(&dir, "base.toml", "\nview.wrap = false\n");
         let mut s = session(&dir, &[]);
         let wrap = source(&mut s, "view.wrap");
@@ -356,7 +360,7 @@ mod profiles {
 
     #[test]
     fn reload_picks_up_an_edited_file() {
-        let dir = dir("reload");
+        let (_dir, dir) = dir("reload");
         write(&dir, "base.toml", "view.wrap = false\n");
         let mut s = session(&dir, &[]);
         write(
@@ -372,7 +376,7 @@ mod profiles {
 
     #[test]
     fn a_file_that_turns_invalid_falls_back_a_layer_and_others_stay() {
-        let dir = dir("broken");
+        let (_dir, dir) = dir("broken");
         write(
             &dir,
             "base.toml",
@@ -397,7 +401,7 @@ mod profiles {
 
     #[test]
     fn runtime_values_win_and_survive_a_reload() {
-        let dir = dir("runtime");
+        let (_dir, dir) = dir("runtime");
         write(&dir, "base.toml", "view.wrap = false\n");
         let mut s = session(&dir, &[]);
         call(
@@ -461,8 +465,11 @@ mod environment_and_settings {
 
     #[test]
     fn the_environment_wins_over_a_file_and_loses_to_the_command_line() {
-        let dir = std::env::temp_dir().join(format!("codeless-env-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
+        let temp = tempfile::Builder::new()
+            .prefix("codeless-env-")
+            .tempdir()
+            .unwrap();
+        let dir = temp.path().to_owned();
         fs::create_dir_all(&dir).unwrap();
         let file = dir.join("config.toml");
         fs::write(&file, "view.wrap = true\nview.line_numbers = false\n").unwrap();

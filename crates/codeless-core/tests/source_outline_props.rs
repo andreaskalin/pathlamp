@@ -3,8 +3,6 @@
 //! are those `sym.outline path=` extracts from the same file in one
 //! pass, whatever order the job's chunks were highlighted in.
 
-use std::path::PathBuf;
-
 use codeless_core::Session;
 use codeless_highlight::CHECKPOINT_INTERVAL;
 use proptest::prelude::*;
@@ -65,29 +63,29 @@ const FIXTURES: [(&str, &str); 12] = [
 /// The longest file of a case, in lines: four chunks of the job.
 const MAX_LINES: usize = 3 * CHECKPOINT_INTERVAL + 100;
 
-fn write(name: &str, content: &str) -> String {
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "codeless-source-outline-props-{}",
-        std::process::id()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join(name);
+fn write(name: &str, content: &str) -> (tempfile::TempDir, String) {
+    let temp = tempfile::Builder::new()
+        .prefix("codeless-source-outline-props-")
+        .tempdir()
+        .unwrap();
+    let path = temp.path().join(name);
     std::fs::write(&path, content).unwrap();
-    std::fs::canonicalize(path)
+    let path = std::fs::canonicalize(path)
         .unwrap()
         .to_string_lossy()
-        .into_owned()
+        .into_owned();
+    (temp, path)
 }
 
 /// A fixture written out end to end as often as it takes to reach
 /// `lines` lines, so that the job has several chunks to order: its
 /// path and how many lines it has.
-fn repeated(fixture: usize, lines: usize) -> (String, usize) {
+fn repeated(fixture: usize, lines: usize) -> (tempfile::TempDir, String, usize) {
     let (name, text) = FIXTURES[fixture];
     let times = lines.div_ceil(text.lines().count());
     let content = text.repeat(times);
-    let path = write(&format!("{times}-{name}"), &content);
-    (path, content.lines().count())
+    let (dir, path) = write(&format!("{times}-{name}"), &content);
+    (dir, path, content.lines().count())
 }
 
 /// What `sym.outline` says of the open document at `path` once its
@@ -119,7 +117,7 @@ proptest! {
         lines in 1..=MAX_LINES,
         viewport in prop::option::of((any::<prop::sample::Index>(), 1..200usize)),
     ) {
-        let (path, line_count) = repeated(fixture, lines);
+        let (_dir, path, line_count) = repeated(fixture, lines);
         let viewport = viewport.map(|(first, height)| {
             let first = first.index(line_count) + 1;
             first..first + height

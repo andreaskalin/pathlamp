@@ -12,7 +12,6 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 use codeless_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
 use codeless_core::Session;
@@ -58,19 +57,19 @@ fn stand_in(
 /// A configuration directory, removed when dropped.
 struct Config {
     dir: PathBuf,
+    _temp: tempfile::TempDir,
 }
 
 impl Config {
     fn new(name: &str) -> Config {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "codeless-sendui-{name}-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let temp = tempfile::Builder::new()
+            .prefix(&format!("codeless-sendui-{name}-"))
+            .tempdir()
+            .unwrap();
+        let dir = temp.path().to_owned();
         fs::create_dir_all(&dir).unwrap();
         Config {
+            _temp: temp,
             dir: fs::canonicalize(dir).unwrap(),
         }
     }
@@ -96,12 +95,6 @@ impl Config {
                 ..ConfigSpec::default()
             }),
         )
-    }
-}
-
-impl Drop for Config {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
     }
 }
 
