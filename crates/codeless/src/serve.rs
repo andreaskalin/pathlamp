@@ -2,7 +2,9 @@
 //!
 //! The core's main loop runs over `term_commands::session()` with the
 //! virtual client as its front end, at the size given on the command
-//! line, and the control socket hands it every request line. Two things
+//! line, and the control socket hands it every request line. Without
+//! `--session` the session is named after the project folder of the
+//! working directory, `NAME-2` when that is taken ([`bind`]). Two things
 //! end the loop, and both are the same event: SIGTERM is turned into a
 //! `session.close` command, like one received over the socket. Then the
 //! socket stops accepting, the responses still owed are written, the
@@ -13,9 +15,12 @@ use std::str::FromStr;
 use std::sync::mpsc::Sender;
 use std::thread;
 
+use codeless_command::Bus;
 use codeless_core::runtime::Event as LoopEvent;
+use codeless_core::{RenameError, Renamer, Session};
+use codeless_platform::dirs;
 use codeless_platform::signals::{self, Signal};
-use codeless_rpc::{Server, Sink, socket_path};
+use codeless_rpc::{Error as SocketError, Handle, Server, Sink, default_name, socket_path};
 use codeless_term::{Overrides, detect};
 use codeless_tui::{Client, EventLoop, Size};
 use serde_json::json;
@@ -42,21 +47,21 @@ impl FromStr for SizeArg {
 
 /// Runs the headless server until the session is closed; the exit status.
 pub fn run(session_name: Option<String>, size: Size) -> io::Result<i32> {
-    let name = session_name.unwrap_or_else(|| std::process::id().to_string());
-    let path = match socket_path(&name) {
-        Ok(path) => path,
-        Err(error) => return fail(&error),
-    };
     // Before binding, so that a SIGTERM during start-up is not lost.
     let signals = signals::listen(&[Signal::Term])?;
     let caps = detect(&|_| None, &Overrides::default()).caps;
-    let mut session = term_commands::session();
-    session.set_socket(path.clone(), name.clone());
+    let session = term_commands::session();
     let bus = session.registry().bus().clone();
-    let event_loop = EventLoop::new(session, Client::new_virtual(caps), size);
+    let mut event_loop = EventLoop::new(session, Client::new_virtual(caps), size);
 
     let sink = LoopSink(event_loop.sender());
-    let mut server = match Server::bind_with_events(&path, sink, bus) {
+    let mut server = match bind(
+        session_name.as_deref(),
+        None,
+        sink,
+        bus,
+        event_loop.session_mut(),
+    ) {
         Ok(server) => server,
         Err(error) => return fail(&error),
     };
@@ -84,6 +89,67 @@ pub fn run(session_name: Option<String>, size: Size) -> io::Result<i32> {
         );
     }
     ran.map(|_| 0)
+}
+
+/// Binds the session's socket and tells the session: as `name`, else
+/// as the first free of the default name made from the project folder
+/// (that of `file`, else of the working directory, as `fs.root` finds
+/// it), `NAME-2`, … ([`Server::bind_free`]). The session gets the
+/// socket's name and path, and a renamer for `session.rename`.
+pub fn bind(
+    name: Option<&str>,
+    file: Option<&str>,
+    sink: LoopSink,
+    bus: Bus,
+    session: &mut Session,
+) -> Result<Server, SocketError> {
+    let server = match name {
+        Some(name) => Server::bind_with_events(&socket_path(name)?, sink, bus)?,
+        None => {
+            let dir = dirs::runtime_dir().map_err(|source| SocketError::Io {
+                path: "runtime directory".into(),
+                source,
+            })?;
+            Server::bind_free(&dir, &project_name(session, file), sink, Some(bus))?
+        }
+    };
+    session.set_socket(server.path(), server.name());
+    session.set_renamer(renamer(server.handle()));
+    Ok(server)
+}
+
+/// The default session name: [`default_name`] of the last part of the
+/// project root of `file`, else of the working directory.
+fn project_name(session: &mut Session, file: Option<&str>) -> String {
+    let params = match file {
+        Some(file) => json!({ "path": file }),
+        None => json!({}),
+    };
+    let root = session
+        .dispatch("fs.root", params)
+        .ok()
+        .and_then(|result| result["root"].as_str().map(std::path::PathBuf::from));
+    let folder = root
+        .as_deref()
+        .and_then(std::path::Path::file_name)
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    default_name(&folder)
+}
+
+/// What `session.rename` renames the socket file of `handle` with.
+fn renamer(handle: Handle) -> Renamer {
+    Box::new(move |name| {
+        handle.rename(name).map_err(|error| match error {
+            SocketError::InvalidName { .. } | SocketError::PathTooLong { .. } => {
+                RenameError::InvalidName(error.to_string())
+            }
+            SocketError::AlreadyRunning { .. } => {
+                RenameError::Taken(format!("a session named {name:?} is running"))
+            }
+            SocketError::Io { .. } => RenameError::Failed(error.to_string()),
+        })
+    })
 }
 
 fn fail(error: &dyn std::fmt::Display) -> io::Result<i32> {
