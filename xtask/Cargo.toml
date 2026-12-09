@@ -9,3 +9,4 @@ publish = false
 [dependencies]
 serde_json.workspace = true
 yaml-rust2 = "0.13.0"
+tempfile.workspace = true

@@ -238,7 +238,11 @@ mod tests {
     /// A workspace that cannot be read is no pass.
     #[test]
     fn a_workspace_that_cargo_cannot_read_fails() {
-        let missing = std::env::temp_dir().join(format!("codeless-no-c-{}", std::process::id()));
+        let tmp = tempfile::Builder::new()
+            .prefix("codeless-no-c-")
+            .tempdir()
+            .unwrap();
+        let missing = tmp.path().join("missing");
         assert!(check_default(&missing).is_err());
     }
 

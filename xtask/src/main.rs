@@ -21,12 +21,14 @@ mod no_c;
 mod publish;
 mod red;
 mod scripts;
+mod temp_grep;
+mod tempguard;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::Duration;
 
-const USAGE: &str = "usage: xtask <fmt|clippy|test|deny|no-c|third-party|publish-metadata|scripts|docs|ci> \
+const USAGE: &str = "usage: xtask <fmt|clippy|test|temp-grep|deny|no-c|third-party|publish-metadata|scripts|docs|ci> \
      [--target <triple>] [--features <name,...>] [--no-default-features] [--root <dir>] [--deny-checks <check,...>] \
      [--bin <codeless>] [--script-timeout <secs>] [--check (docs)]\n       \
      xtask stress [--runs <N>] [--packages <name,...>] [--features <name,...>] [--root <dir>]\n       \
@@ -52,10 +54,11 @@ const STRESS_PACKAGES: [&str; 7] = [
 ];
 
 /// Sub-tasks in the order `ci` runs them.
-const CI_ORDER: [&str; 9] = [
+const CI_ORDER: [&str; 10] = [
     "fmt",
     "clippy",
     "test",
+    "temp-grep",
     "deny",
     "no-c",
     "third-party",
@@ -88,6 +91,8 @@ struct Options {
     no_default_features: bool,
     /// `docs` compares instead of writing.
     check: bool,
+    /// The private temp directory of the test step (`ci` only).
+    temp: Option<PathBuf>,
 }
 
 fn main() -> ExitCode {
@@ -120,8 +125,8 @@ fn main() -> ExitCode {
         "bench" => bench(&options),
         "size" => size(&options),
         "mux-smoke" => mux::run(&options).then_some(()).ok_or_else(|| task.clone()),
-        "fmt" | "clippy" | "test" | "deny" | "no-c" | "third-party" | "publish-metadata"
-        | "scripts" | "docs" => run_named(&task, &options),
+        "fmt" | "clippy" | "test" | "temp-grep" | "deny" | "no-c" | "third-party"
+        | "publish-metadata" | "scripts" | "docs" => run_named(&task, &options),
         _ => {
             eprintln!("unknown sub-command `{task}`\n{USAGE}");
             return ExitCode::FAILURE;
@@ -152,6 +157,7 @@ fn parse_options(mut args: impl Iterator<Item = String>) -> Option<Options> {
         features: Vec::new(),
         no_default_features: false,
         check: false,
+        temp: None,
     };
     while let Some(flag) = args.next() {
         match flag.as_str() {
@@ -183,14 +189,31 @@ fn parse_options(mut args: impl Iterator<Item = String>) -> Option<Options> {
 }
 
 fn ci(options: &Options) -> Result<(), String> {
-    // `ci` only ever checks the generated documents; it never writes them.
-    let checking = Options {
+    let private = tempguard::PrivateTemp::new().map_err(|e| format!("temp directory: {e}"))?;
+    let options = Options {
+        // `ci` only ever checks the generated documents; it never writes them.
         check: true,
+        temp: Some(private.path().to_path_buf()),
         ..options.clone()
     };
-    CI_ORDER
+    let ran = CI_ORDER
         .iter()
-        .try_for_each(|name| run_named(name, if *name == "docs" { &checking } else { options }))
+        .try_for_each(|name| run_named(name, &options));
+    // Checked after the whole run, on a pass and on a failure, so that the
+    // directory is removed either way.
+    match (ran, private.finish()) {
+        (Err(failed), left) => {
+            if let Err(left) = left {
+                eprintln!("{left}");
+            }
+            Err(failed)
+        }
+        (Ok(()), Err(left)) => {
+            eprintln!("{left}");
+            Err("the temp directory check".to_string())
+        }
+        (Ok(()), Ok(())) => Ok(()),
+    }
 }
 
 /// Runs one sub-task, announcing it first. `Err` carries the task name.
@@ -210,6 +233,7 @@ fn run_named(name: &str, options: &Options) -> Result<(), String> {
             cargo(options, &["fetch", "--locked"], false)
                 && cargo(options, &["test", "--workspace"], true)
         }
+        "temp-grep" => temp_grep(options),
         "deny" => deny(options),
         "no-c" => no_c(options),
         "third-party" => third_party(options),
@@ -261,6 +285,9 @@ fn cargo_command(options: &Options, args: &[&str], takes_target: bool) -> Comman
     command.current_dir(&options.root);
     if args.first() == Some(&"test") {
         hostile_home::apply(&mut command);
+        if let Some(dir) = &options.temp {
+            tempguard::apply(&mut command, dir);
+        }
     }
     let split = args.iter().position(|a| *a == "--").unwrap_or(args.len());
     command.args(&args[..split]);
@@ -285,6 +312,16 @@ fn deny(options: &Options) -> bool {
 /// features, whatever features this run builds with.
 fn no_c(options: &Options) -> bool {
     match no_c::check_default(&options.root) {
+        Ok(()) => true,
+        Err(problems) => {
+            eprintln!("{problems}");
+            false
+        }
+    }
+}
+
+fn temp_grep(options: &Options) -> bool {
+    match temp_grep::check(&options.root) {
         Ok(()) => true,
         Err(problems) => {
             eprintln!("{problems}");
@@ -722,6 +759,22 @@ mod tests {
         assert!(!options().check);
         let given = parse_options(["--check".to_string()].into_iter()).unwrap();
         assert!(given.check);
+    }
+
+    #[test]
+    fn the_test_command_gets_the_private_temp_directory_where_one_is_set() {
+        let dir = std::env::temp_dir().join("xt-given");
+        let mut options = options();
+        options.temp = Some(dir.clone());
+        let command = cargo_command(&options, &["test", "--workspace"], true);
+        let _ = args(&command);
+        for name in ["TMPDIR", "TMP", "TEMP"] {
+            let value = command.get_envs().find(|(n, _)| *n == name);
+            assert_eq!(value.and_then(|(_, v)| v), Some(dir.as_os_str()), "{name}");
+        }
+        let plain = cargo_command(&options, &["fmt", "--check"], false);
+        let _ = args(&plain);
+        assert!(plain.get_envs().all(|(n, _)| n != "TMPDIR"));
     }
 
     #[test]

@@ -9,19 +9,20 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 const DENY_CHECKS: [&str; 2] = ["--deny-checks", "licenses,bans"];
 
-struct Scratch(PathBuf);
+struct Scratch(tempfile::TempDir);
 
 impl Scratch {
     /// A workspace-less package depending on `dep_name`, a path dependency
     /// outside any workspace that declares `dep_licence`.
     fn with_dependency(dep_name: &str, dep_licence: &str) -> Self {
-        static COUNTER: AtomicUsize = AtomicUsize::new(0);
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!("xtask-licences-{}-{n}", std::process::id()));
+        let tmp = tempfile::Builder::new()
+            .prefix("xtask-licences-")
+            .tempdir()
+            .unwrap();
+        let dir = tmp.path().to_path_buf();
         let dep = dir.join("dep");
         fs::create_dir_all(dir.join("src")).unwrap();
         fs::create_dir_all(dep.join("src")).unwrap();
@@ -51,14 +52,14 @@ impl Scratch {
             .output()
             .unwrap();
         assert!(lock.status.success(), "{lock:?}");
-        Scratch(dir)
+        Scratch(tmp)
     }
 
     fn xtask(&self, args: &[&str]) -> Output {
         Command::new(env!("CARGO_BIN_EXE_xtask"))
             .args(args)
             .arg("--root")
-            .arg(&self.0)
+            .arg(self.0.path())
             .output()
             .unwrap()
     }
@@ -70,13 +71,7 @@ impl Scratch {
             text.push_str(&format!("| {row} |\n"));
         }
         text.push_str("\n## Ported code\n\n| markless | MIT |\n");
-        fs::write(self.0.join("THIRD-PARTY.md"), text).unwrap();
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        fs::write(self.0.path().join("THIRD-PARTY.md"), text).unwrap();
     }
 }
 
@@ -123,7 +118,7 @@ fn deny_rejects_mpl_unless_the_crate_is_a_named_exception() {
         "{text}"
     );
 
-    let path = scratch.0.join("deny.toml");
+    let path = scratch.0.path().join("deny.toml");
     let policy = fs::read_to_string(&path).unwrap();
     let excepted = policy.replace(
         "exceptions = []",
@@ -197,19 +192,19 @@ fn real_workspace_third_party_file_is_complete() {
 /// Gives the scratch workspace the binary crate directory that opts it
 /// in to the acknowledgements check, and a `LICENSE`.
 fn with_binary_crate(scratch: &Scratch) -> PathBuf {
-    fs::create_dir_all(scratch.0.join("crates/codeless")).unwrap();
+    fs::create_dir_all(scratch.0.path().join("crates/codeless")).unwrap();
     fs::write(
-        scratch.0.join("LICENSE"),
+        scratch.0.path().join("LICENSE"),
         "MIT License\n\nCopyright (c) Owner\n",
     )
     .unwrap();
-    scratch.0.join("crates/codeless/acknowledgements.md")
+    scratch.0.path().join("crates/codeless/acknowledgements.md")
 }
 
 fn bless(scratch: &Scratch) -> Output {
     Command::new(env!("CARGO_BIN_EXE_xtask"))
         .args(["third-party", "--root"])
-        .arg(&scratch.0)
+        .arg(scratch.0.path())
         .env("XTASK_BLESS", "1")
         .output()
         .unwrap()

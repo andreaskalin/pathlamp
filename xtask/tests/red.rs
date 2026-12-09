@@ -2,9 +2,7 @@
 //! repositories that hold a tiny scratch crate.
 
 use std::fs;
-use std::path::PathBuf;
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 const BASE: &str = "pub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n";
 const FAILING: &str = "pub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n\n#[test]\nfn adds_one_and_one() {\n    assert_eq!(add(1, 1), 3);\n}\n";
@@ -12,13 +10,15 @@ const PASSING: &str = "pub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n\n#[te
 const FIXED: &str = "pub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n\n#[test]\nfn adds_one_and_one() {\n    assert_eq!(add(1, 1), 2);\n}\n";
 const BROKEN: &str = "pub fn add(a: i32, b: i32) -> i32 {\n";
 
-struct Repo(PathBuf);
+struct Repo(tempfile::TempDir);
 
 impl Repo {
     fn new() -> Self {
-        static COUNTER: AtomicUsize = AtomicUsize::new(0);
-        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!("xtask-red-repo-{}-{n}", std::process::id()));
+        let tmp = tempfile::Builder::new()
+            .prefix("xtask-red-repo-")
+            .tempdir()
+            .unwrap();
+        let dir = tmp.path().to_path_buf();
         fs::create_dir_all(dir.join("src")).unwrap();
         fs::write(
             dir.join("Cargo.toml"),
@@ -26,7 +26,7 @@ impl Repo {
         )
         .unwrap();
         fs::write(dir.join(".gitignore"), "target\nbuild\n").unwrap();
-        let repo = Repo(dir);
+        let repo = Repo(tmp);
         repo.git(&["init", "-q"]);
         repo.commit("base", BASE);
         repo
@@ -34,7 +34,7 @@ impl Repo {
 
     fn git(&self, args: &[&str]) -> String {
         let out = Command::new("git")
-            .current_dir(&self.0)
+            .current_dir(self.0.path())
             .args(["-c", "user.name=T", "-c", "user.email=t@example.com"])
             .args(args)
             .output()
@@ -45,7 +45,7 @@ impl Repo {
 
     /// Commits `lib_rs` as the crate's source; returns the short hash.
     fn commit(&self, subject: &str, lib_rs: &str) -> String {
-        fs::write(self.0.join("src/lib.rs"), lib_rs).unwrap();
+        fs::write(self.0.path().join("src/lib.rs"), lib_rs).unwrap();
         self.git(&["add", "-A"]);
         self.git(&["commit", "-q", "-m", subject]);
         self.git(&["rev-parse", "--short", "HEAD"])
@@ -58,11 +58,11 @@ impl Repo {
             .arg("red")
             .args(args)
             .arg("--root")
-            .arg(&self.0)
-            .current_dir(&self.0)
+            .arg(self.0.path())
+            .current_dir(self.0.path())
             // Scratch crates of every test have the same package id, so each
             // repository builds into its own directory.
-            .env("CARGO_TARGET_DIR", self.0.join("build"))
+            .env("CARGO_TARGET_DIR", self.0.path().join("build"))
             .env("CARGO_INCREMENTAL", "0")
             .output()
             .unwrap()
@@ -74,12 +74,6 @@ impl Repo {
             self.git(&["status", "--porcelain"]),
             self.git(&["worktree", "list"]),
         )
-    }
-}
-
-impl Drop for Repo {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -171,13 +165,13 @@ fn dead_pid() -> u32 {
 fn leave_worktree(repo: &Repo, pid: Option<u32>) {
     repo.git(&["worktree", "add", "--detach", "target/xtask-red", "HEAD"]);
     if let Some(pid) = pid {
-        fs::write(repo.0.join("target/xtask-red.pid"), pid.to_string()).unwrap();
+        fs::write(repo.0.path().join("target/xtask-red.pid"), pid.to_string()).unwrap();
     }
 }
 
 fn leaves_nothing(repo: &Repo, before: &(String, String)) {
-    assert!(!repo.0.join("target/xtask-red").exists());
-    assert!(!repo.0.join("target/xtask-red.pid").exists());
+    assert!(!repo.0.path().join("target/xtask-red").exists());
+    assert!(!repo.0.path().join("target/xtask-red.pid").exists());
     assert_eq!(&repo.snapshot(), before);
 }
 
@@ -211,9 +205,9 @@ fn leftover_of_a_live_run_is_refused_naming_the_process_and_left_alone() {
     repo.commit("red: adding", FAILING);
     leave_worktree(&repo, None);
     let mut live = Command::new("sleep").arg("60").spawn().unwrap();
-    let pid_file = repo.0.join("target/xtask-red.pid");
+    let pid_file = repo.0.path().join("target/xtask-red.pid");
     fs::write(&pid_file, live.id().to_string()).unwrap();
-    fs::write(repo.0.join("target/xtask-red/keep"), "mine").unwrap();
+    fs::write(repo.0.path().join("target/xtask-red/keep"), "mine").unwrap();
     let out = repo.red(&["HEAD~1..HEAD"]);
     let _ = live.kill();
     let _ = live.wait();
@@ -223,7 +217,7 @@ fn leftover_of_a_live_run_is_refused_naming_the_process_and_left_alone() {
         "{}",
         text(&out)
     );
-    let path = repo.0.join("target/xtask-red");
+    let path = repo.0.path().join("target/xtask-red");
     assert_eq!(fs::read_to_string(path.join("keep")).unwrap(), "mine");
     assert_eq!(fs::read_to_string(pid_file).unwrap(), live.id().to_string());
     assert!(repo.git(&["worktree", "list"]).contains("xtask-red"));
@@ -249,7 +243,7 @@ fn a_failing_tests_output_and_regression_files_are_kept_and_named() {
     let hash = repo.commit("red: leaves a case", FAILING_WITH_EVIDENCE);
     let out = repo.red(&["HEAD~1..HEAD"]);
     assert!(out.status.success(), "{}", text(&out));
-    let kept = repo.0.join("target/xtask-red-evidence").join(&hash);
+    let kept = repo.0.path().join("target/xtask-red-evidence").join(&hash);
     assert!(
         text(&out).contains(kept.to_str().unwrap()),
         "{}",
@@ -259,5 +253,5 @@ fn a_failing_tests_output_and_regression_files_are_kept_and_named() {
     assert!(output.contains("minimal failing input: x = 7"), "{output}");
     let case = fs::read_to_string(kept.join("proptest-regressions/lib.txt")).unwrap();
     assert!(case.contains("shrinks to x = 7"), "{case}");
-    assert!(!repo.0.join("target/xtask-red").exists());
+    assert!(!repo.0.path().join("target/xtask-red").exists());
 }

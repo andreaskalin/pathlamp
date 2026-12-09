@@ -671,7 +671,11 @@ mod tests {
 
     #[test]
     fn a_linked_worktree_mounts_its_git_directories_read_only_at_the_same_path() {
-        let base = std::env::temp_dir().join(format!("xtask-linked-{}", std::process::id()));
+        let tmp = tempfile::Builder::new()
+            .prefix("xtask-linked-")
+            .tempdir()
+            .unwrap();
+        let base = tmp.path().to_path_buf();
         let (common, gitdir, tree) = (
             base.join("main/.git"),
             base.join("main/.git/worktrees/w"),
@@ -682,7 +686,6 @@ mod tests {
         std::fs::write(gitdir.join("commondir"), "../..\n").unwrap();
         std::fs::write(tree.join(".git"), format!("gitdir: {}\n", gitdir.display())).unwrap();
         let args = run_args(&job(), &tree);
-        let _ = std::fs::remove_dir_all(&base);
         for dir in [&gitdir, &common] {
             let mount = format!("{0}:{0}:ro", dir.display());
             assert!(args.contains(&mount), "{mount} in {args:?}");

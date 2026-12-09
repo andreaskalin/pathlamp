@@ -324,9 +324,12 @@ mod tests {
 
     /// A scratch tree with `LICENSE`, `THIRD-PARTY.md` and three
     /// packages, two of which ship the same Apache text.
-    fn scratch_tree(tag: &str) -> (std::path::PathBuf, String) {
-        let dir = std::env::temp_dir().join(format!("xtask-ack-{}-{tag}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+    fn scratch_tree(tag: &str) -> (tempfile::TempDir, String) {
+        let tmp = tempfile::Builder::new()
+            .prefix(&format!("xtask-ack-{tag}-"))
+            .tempdir()
+            .unwrap();
+        let dir = tmp.path().to_path_buf();
         let write = |rel: &str, text: &str| {
             let path = dir.join(rel);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -355,13 +358,13 @@ mod tests {
             ]
         })
         .to_string();
-        (dir, metadata)
+        (tmp, metadata)
     }
 
     #[test]
     fn the_generated_file_starts_with_the_licence_then_third_party_then_notices() {
-        let (dir, metadata) = scratch_tree("order");
-        let text = generate_acknowledgements(&dir, &metadata).unwrap();
+        let (tmp, metadata) = scratch_tree("order");
+        let text = generate_acknowledgements(tmp.path(), &metadata).unwrap();
         let licence = text.find("MIT License").unwrap();
         let table = text.find("# Third-party").unwrap();
         let notices = text.find("## Notices").unwrap();
@@ -371,8 +374,8 @@ mod tests {
 
     #[test]
     fn identical_notice_texts_are_shown_once_with_every_crate_that_shares_them() {
-        let (dir, metadata) = scratch_tree("dedupe");
-        let text = generate_acknowledgements(&dir, &metadata).unwrap();
+        let (tmp, metadata) = scratch_tree("dedupe");
+        let text = generate_acknowledgements(tmp.path(), &metadata).unwrap();
         assert_eq!(text.matches("Apache text").count(), 1, "{text}");
         assert!(text.contains("alpha 1.0.0, beta 2.0.0"), "{text}");
         assert!(text.contains("MIT alpha Copyright (c) Alpha"), "{text}");
@@ -380,26 +383,26 @@ mod tests {
 
     #[test]
     fn crlf_is_normalised_and_non_notice_files_are_ignored() {
-        let (dir, metadata) = scratch_tree("crlf");
-        let text = generate_acknowledgements(&dir, &metadata).unwrap();
+        let (tmp, metadata) = scratch_tree("crlf");
+        let text = generate_acknowledgements(tmp.path(), &metadata).unwrap();
         assert!(!text.contains('\r'));
         assert!(!text.contains("not a notice"));
     }
 
     #[test]
     fn a_package_without_a_licence_file_is_listed_under_its_licence_name() {
-        let (dir, metadata) = scratch_tree("none");
-        let text = generate_acknowledgements(&dir, &metadata).unwrap();
+        let (tmp, metadata) = scratch_tree("none");
+        let text = generate_acknowledgements(tmp.path(), &metadata).unwrap();
         assert!(text.contains("gamma 0.3.0: Zlib"), "{text}");
     }
 
     #[test]
     fn the_generated_file_is_deterministic_and_names_no_path() {
-        let (dir, metadata) = scratch_tree("stable");
-        let first = generate_acknowledgements(&dir, &metadata).unwrap();
-        let second = generate_acknowledgements(&dir, &metadata).unwrap();
+        let (tmp, metadata) = scratch_tree("stable");
+        let first = generate_acknowledgements(tmp.path(), &metadata).unwrap();
+        let second = generate_acknowledgements(tmp.path(), &metadata).unwrap();
         assert_eq!(first, second);
-        assert!(!first.contains(dir.to_str().unwrap()));
+        assert!(!first.contains(tmp.path().to_str().unwrap()));
         assert!(!first.contains("ws 0.1.0"));
     }
 }

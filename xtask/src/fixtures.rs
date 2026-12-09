@@ -564,14 +564,16 @@ mod tests {
 
     #[test]
     fn write_generated_writes_the_requested_size() {
-        let dir = std::env::temp_dir().join(format!("xtask-fixtures-{}", std::process::id()));
-        let file = dir.join("nested").join("large.txt");
+        let tmp = tempfile::Builder::new()
+            .prefix("xtask-fixtures-")
+            .tempdir()
+            .unwrap();
+        let file = tmp.path().join("nested").join("large.txt");
         for size in [0, 1, 256, 1000] {
             write_generated(&file, Kind::Text, size).expect("write_generated failed");
             let content = fs::read(&file).expect("read back");
             assert_eq!(content.len(), size);
             assert!(std::str::from_utf8(&content).is_ok());
         }
-        fs::remove_dir_all(&dir).expect("clean up");
     }
 }
