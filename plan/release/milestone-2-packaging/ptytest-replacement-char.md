@@ -40,12 +40,12 @@ no terminal shows.
 
 ## Acceptance criteria
 
-- [ ] A `codeless-ptytest` test feeds `a\u{fffd}b` and then a cursor
+- [x] A `codeless-ptytest` test feeds `a\u{fffd}b` and then a cursor
       move over a partly unchanged row, and sees U+FFFD in its column
       and no stale cell (red before the fix).
-- [ ] `external_policy.rs`'s hostile-URL tests pass with
+- [x] `external_policy.rs`'s hostile-URL tests pass with
       `TMPDIR=$(mktemp -d /tmp/ctd-bin2.XXXX)`, five runs.
-- [ ] The `UNSEEN` workarounds in `viewer.rs` and
+- [x] The `UNSEEN` workarounds in `viewer.rs` and
       `stdin_streaming.rs` are removed, their tests passing.
 
 ## Execution notes
@@ -53,3 +53,26 @@ no terminal shows.
 * **Crates:** codeless-ptytest; codeless (tests only).
 * **Depends on:** temp-dirs-binary and temp-dirs-rest merged (both
   touch these files).
+
+## As built
+
+* 2026-12-09, branch ptytest-replacement-char (sonnet). `vt100` 0.17.0
+  and 0.18.1 still drop U+FFFD, so the fix is in the harness:
+  `crates/codeless-ptytest/src/screen.rs`
+  `give_replacement_a_column` replaces the bytes EF BF BD with the
+  one-column stand-in U+F8FF before the parser sees them, holding a
+  sequence split across reads for the next one; `Screen::of` maps it
+  back, so tests see U+FFFD. `Harness::output()` still returns the raw
+  bytes. A child that itself writes U+F8FF shows as U+FFFD (noted in
+  the code).
+* **Red:** two tests in `crates/codeless-ptytest/tests/harness.rs`, one
+  with the sequence split over three writes; before the fix the row
+  read `ab23xyz789` (U+FFFD lost, a stale `2`) instead of
+  `a\u{fffd}b3xyz789`.
+* `crates/codeless/tests/viewer.rs`'s `UNSEEN` no longer holds U+FFFD;
+  the `c1-controls.bin` screen expects it. The lines in
+  `stdin_streaming.rs` were not a workaround (they check that
+  `codeless render` makes no U+FFFD from a split character) and stay.
+* `external_policy.rs` with an 18-character `TMPDIR`: five runs
+  passed; `cargo xtask ci` with such a `TMPDIR` passed. `cargo xtask
+  red`: 1 of 1 red commits red.

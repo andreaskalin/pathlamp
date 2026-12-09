@@ -453,3 +453,34 @@ fn the_raw_output_keeps_what_the_screen_model_swallows() {
     assert_eq!(harness.output(), output);
     assert!(!harness.screen().contains("[c"));
 }
+
+/// Runs `script` in a shell in the harness, with no flags added.
+fn spawn_sh(script: &str) -> Harness {
+    let options = Options {
+        no_query: false,
+        ..Options::default()
+    };
+    Harness::spawn("/bin/sh", &["-c", script], SIZE, options).unwrap()
+}
+
+#[test]
+fn a_replacement_character_takes_one_column_and_leaves_no_stale_cell() {
+    // Draw a row, then a run containing U+FFFD at the start, then a
+    // cursor-addressed run that skips the unchanged cell between them,
+    // as a client's frame diff does.
+    let harness = spawn_sh(
+        "printf '\\033[2J\\033[1;1H0123456789\\033[1;1Ha\\357\\277\\275b\\033[1;5Hxyz'; cat",
+    );
+    let screen = harness.wait_for(|s| s.contains("xyz"), TIMEOUT).unwrap();
+    assert_eq!(screen.rows()[0], "a\u{fffd}b3xyz789", "{screen}");
+}
+
+#[test]
+fn a_replacement_character_split_across_reads_still_takes_one_column() {
+    let harness = spawn_sh(
+        "printf '\\033[2J\\033[1;1H0123456789\\033[1;1Ha\\357'; sleep 0.3; \
+         printf '\\277'; sleep 0.3; printf '\\275b\\033[1;5Hxyz'; cat",
+    );
+    let screen = harness.wait_for(|s| s.contains("xyz"), TIMEOUT).unwrap();
+    assert_eq!(screen.rows()[0], "a\u{fffd}b3xyz789", "{screen}");
+}

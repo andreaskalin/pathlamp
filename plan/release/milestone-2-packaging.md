@@ -122,7 +122,7 @@ backlog items):
 * [x] [The tui's tests leave nothing in the temp directory](milestone-2-packaging/temp-dirs-tui.md) — 3 pts (split from test-temp-dirs, 2026-12-09)
 * [x] [The binary crate's tests leave nothing in the temp directory](milestone-2-packaging/temp-dirs-binary.md) — 3 pts (split from test-temp-dirs, 2026-12-09)
 * [x] [The smaller crates' tests leave nothing in the temp directory](milestone-2-packaging/temp-dirs-rest.md) — 3 pts (split from test-temp-dirs, 2026-12-09)
-* [ ] [The terminal tests' screen model draws U+FFFD](milestone-2-packaging/ptytest-replacement-char.md) — 2 pts (found 2026-12-09 in temp-dirs-binary; before the guard)
+* [x] [The terminal tests' screen model draws U+FFFD](milestone-2-packaging/ptytest-replacement-char.md) — 2 pts (found 2026-12-09 in temp-dirs-binary; before the guard)
 * [ ] [A check that the tests leave nothing in the temp directory](milestone-2-packaging/temp-dirs-guard.md) — 3 pts (split from test-temp-dirs, 2026-12-09; after the four above)
 
 Packaging (the rename first, before anything is published; ⚠️ the
