@@ -46,21 +46,21 @@ so that I do not press a key that seems to do nothing.
 
 ## Acceptance criteria
 
-- [ ] `view.wrap enabled=true` with the cursor in a table whose
+- [x] `view.wrap enabled=true` with the cursor in a table whose
       columns' minimum widths do not fit the width returns `enabled`
       false and `reason` `too_wide`; `view.wrap` without `enabled`
       there does the same.
-- [ ] In the same place the message line names the width and the keys
+- [x] In the same place the message line names the width and the keys
       of `view.record` and of `view.hscroll` in both directions, as
       the active profile binds them (base profile: `x`, `,` and `.`).
-- [ ] With `x` bound to another key by `keys.bind`, the message names
+- [x] With `x` bound to another key by `keys.bind`, the message names
       that key; with `view.record` unbound, the message is as the
       story's plan decided and names no key that does nothing.
-- [ ] A table that wraps, `view.wrap enabled=false`, a code block and
+- [x] A table that wraps, `view.wrap enabled=false`, a code block and
       the whole document return no `reason` and show no such message.
-- [ ] `keys.feed keys=W` gives the same result and message as the
+- [x] `keys.feed keys=W` gives the same result and message as the
       command.
-- [ ] `docs/commands.md` (generated) describes `reason`.
+- [x] `docs/commands.md` (generated) describes `reason`.
 
 ## Execution notes
 
@@ -72,3 +72,21 @@ so that I do not press a key that seems to do nothing.
   dispatch.
 * **Depends on:** nothing. Independent of
   [record-row-step](record-row-step.md).
+
+## As built
+
+* 2026-12-09, branch wrap-too-wide-says-why (sonnet). `view.wrap`
+  (`crates/codeless-tui/src/wrap.rs`) returns `reason: "too_wide"`
+  when wrapping was asked for (`enabled=true`, or a flip that would
+  turn it on) and the table still scrolls, and sets the message line:
+  "table too wide to wrap at <width> columns — x shows a row as a
+  record; , and . scroll", the width the layout used, the keys read
+  from `keys.effective` in the `document` context (the command is
+  registered with its context for that): a key bound to `view.record`
+  or to `view.hscroll` by the sign of its count; an unbound command's
+  part is left out. No reason and no message for a code block, the
+  document, `enabled=false` or a table that wraps.
+* Tests in `crates/codeless-tui/tests/wrap_too_wide.rs` on a 160-column
+  virtual client. `cargo xtask ci`, clippy without default features,
+  `cargo xtask red` (1 of 1), by the orchestrator. The agent's own
+  second ci run hit a full disk (os error 28), not a code failure.
