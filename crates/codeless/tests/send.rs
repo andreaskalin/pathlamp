@@ -691,7 +691,7 @@ fn a_declaration_named_send_zellij_replaces_the_shipped_command_until_it_is_remo
 // ext 3, send-adapters-kitty-wezterm: kitty and wezterm, with stubs
 // named `kitten` and `wezterm`; no real kitty or wezterm runs here.
 
-const KITTY: &str = "[send.kitty]\nto = \"unix:/tmp/kitty\"\n";
+const KITTY: &str = "[send.kitty]\nto = \"unix:/nonexistent/kitty\"\n";
 
 #[test]
 fn kitty_with_to_is_one_send_text_with_the_body_on_its_input_and_nothing_else() {
@@ -710,7 +710,7 @@ fn kitty_with_to_is_one_send_text_with_the_body_on_its_input_and_nothing_else() 
                 "kitten",
                 "@",
                 "--to",
-                "unix:/tmp/kitty",
+                "unix:/nonexistent/kitty",
                 "send-text",
                 "--match",
                 "id:7",
@@ -727,10 +727,16 @@ fn kitty_with_to_is_one_send_text_with_the_body_on_its_input_and_nothing_else() 
 fn kitty_without_to_but_with_kitty_listen_on_passes_no_to_and_kitten_reads_the_variable() {
     let scratch = Scratch::new();
     scratch.stub("kitten", "echo \"listen=$KITTY_LISTEN_ON\" >&2");
-    let _server = Server::start_with_env(&scratch, &[("KITTY_LISTEN_ON", "unix:/tmp/env-kitty")]);
+    let _server = Server::start_with_env(
+        &scratch,
+        &[("KITTY_LISTEN_ON", "unix:/nonexistent/env-kitty")],
+    );
     scratch.pane("kitty", "id:7");
     let result = scratch.send("user.send_kitty", "hi");
-    assert_eq!(result["stderr"], "listen=unix:/tmp/env-kitty\n", "{result}");
+    assert_eq!(
+        result["stderr"], "listen=unix:/nonexistent/env-kitty\n",
+        "{result}"
+    );
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(
         scratch.seen(),
@@ -791,7 +797,7 @@ fn with_submit_a_carriage_return_follows_kitty_and_wezterm_as_a_call_of_its_own(
     scratch.stub("kitten", "");
     scratch.stub("wezterm", "");
     scratch.config(
-        "[send.kitty]\nto = \"unix:/tmp/kitty\"\nsubmit = true\n\
+        "[send.kitty]\nto = \"unix:/nonexistent/kitty\"\nsubmit = true\n\
          [send.wezterm]\nsubmit = true\n",
     );
     let _server = Server::start(&scratch);
@@ -810,7 +816,7 @@ fn with_submit_a_carriage_return_follows_kitty_and_wezterm_as_a_call_of_its_own(
                 "kitten",
                 "@",
                 "--to",
-                "unix:/tmp/kitty",
+                "unix:/nonexistent/kitty",
                 "send-text",
                 "--match",
                 "id:7",
@@ -937,7 +943,7 @@ fn user_send_pane_then_each_tool_is_called_with_its_pane() {
     for stub in ["zellij", "tmux", "kitten", "wezterm"] {
         scratch.stub(stub, "");
     }
-    scratch.config("[send.kitty]\nto = \"unix:/tmp/kitty\"\n");
+    scratch.config("[send.kitty]\nto = \"unix:/nonexistent/kitty\"\n");
     let _server = Server::start(&scratch);
     let set = scratch.call(&["user.send_pane", "tool=zellij", "pane=terminal_3"]);
     assert_eq!(set, json!({"tool": "zellij", "pane": "terminal_3"}));

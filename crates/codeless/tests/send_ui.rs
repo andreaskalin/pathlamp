@@ -554,7 +554,7 @@ fn target_kitty_and_target_wezterm_reach_their_own_stubs() {
     let scratch = Scratch::new();
     scratch.stub("kitten", "");
     scratch.stub("wezterm", "");
-    scratch.config("[send.kitty]\nto = \"unix:/tmp/kitty\"\n[send.wezterm]\n");
+    scratch.config("[send.kitty]\nto = \"unix:/nonexistent/kitty\"\n[send.wezterm]\n");
     let _server = Server::start(&scratch);
     scratch.pane("kitty", "id:7");
     scratch.pane("wezterm", "7");

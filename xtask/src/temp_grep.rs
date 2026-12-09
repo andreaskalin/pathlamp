@@ -8,20 +8,10 @@ use std::path::Path;
 
 /// Files that may name the temp directory, relative to the workspace root,
 /// each with its reason.
-pub const EXCEPTIONS: [(&str, &str); 3] = [
-    (
-        "crates/codeless/tests/send.rs",
-        "`unix:/tmp/kitty` is a kitty socket address in a configuration value; nothing is made there",
-    ),
-    (
-        "crates/codeless/tests/send_ui.rs",
-        "`unix:/tmp/kitty` is a kitty socket address in a configuration value; nothing is made there",
-    ),
-    (
-        "crates/codeless/tests/startup_budget.rs",
-        "asserts that the PTY harness's home lies in the temp directory; it only reads the path",
-    ),
-];
+pub const EXCEPTIONS: [(&str, &str); 1] = [(
+    "crates/codeless/tests/startup_budget.rs",
+    "asserts that the PTY harness's home lies in the temp directory; it only reads the path",
+)];
 
 /// What a line must not contain: the call that asks for the temp
 /// directory, and the directory itself.
