@@ -510,7 +510,13 @@ fn kitty_is_one_send_text_with_the_body_on_its_input_marked_as_a_paste() {
     let body = Body::new("a\u{1b}b");
     let target = target("id:7", false);
     assert_eq!(
-        calls_to(Tool::Kitty, &target, &body, BUFFER, Some("unix:/nonexistent/kitty")),
+        calls_to(
+            Tool::Kitty,
+            &target,
+            &body,
+            BUFFER,
+            Some("unix:/nonexistent/kitty")
+        ),
         [Call {
             argv: words(&[
                 "kitten",
