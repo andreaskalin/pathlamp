@@ -12,6 +12,28 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-09 (Wednesday).** Andreas asked for status, then said yes
+to starting with test-temp-dirs (release 2). Adjusted against the code,
+it was far over its 5 points (about 300 test files in 15 crates built
+temp paths by hand), so it was split by crate into five stories
+(15 pts), with `tempfile` added to the workspace dependencies first so
+the four conversions could run in parallel. Merged, each verified by
+the orchestrator (full ci with a private `TMPDIR`, red): **temp-dirs-core**,
+**temp-dirs-tui** and **temp-dirs-binary** (verified together, since
+the tui's and binary's tests include core's `tests/git_support` by
+`#[path]`; a review by opus found no early-dropped directory and led
+to a per-process static fixture, unlock guards, short `cl-` prefixes
+for socket directories and dead counters removed), **temp-dirs-rest**,
+and **temp-dirs-guard** (red 2 of 2: `ci` runs its test step in a
+private `/tmp/xt-XXXXXXXX` and fails on anything left; a `temp-grep`
+step). Found on the way and fixed: **ptytest-replacement-char** (new
+bug story, red 1 of 1): the PTY harness's vt100 screen model dropped
+U+FFFD, so with an 18-character `TMPDIR` an external-policy test failed
+every time; no user-facing defect. Also found: tests that ended while
+a background index job still wrote into their directory. A full ci
+run now leaves nothing in its temp directory (554 452 entries piled up
+before). The conventions learned are in release 2's notes.
+
 **2026-12-08 (Tuesday).** Andreas asked for status, then for as much
 parallel work as the machine allows; he ran demos in the afternoon.
 Merged, each verified by the orchestrator (full ci, both clippy runs,

@@ -9,18 +9,17 @@ append to it. Keep it under 120 lines. What a session did goes to
 file. Progress bars come from `python3 plan/status.py`, never from
 here.
 
-Updated 2026-12-08, evening.
+Updated 2026-12-09.
 
 ## Now
 
-* Merged on 2026-12-08 (journal): git 2 complete (five stories), code
-  3 staleness and its two mutants stories, ext 3 agent-recipe and
-  send-pane, release 2 ctl-raw-empty-lines and list-code-block-range.
-  `main` was pushed at 90f57653 (2026-12-08); only this handoff
-  correction is after it.
+* Merged on 2026-12-09 (journal): test-temp-dirs, split into five
+  stories (temp-dirs-core, -tui, -binary, -rest, -guard), and the bug
+  story ptytest-replacement-char found on the way. A full ci run now
+  leaves nothing in its temp directory. `main` is not pushed since
+  90f57653 (2026-12-08).
 * Nothing runs; only the idle check worktrees `verify-main` and
-  `stress-main`. The last merge (code-3-mutants-index, beside
-  code-3-mutants-core: other crates) had no ci of its own on `main`.
+  `stress-main`.
 * **git 2** has every story merged: its milestone-end mutants run is
   next (a library crate's run names both `--test-package <crate>` and
   `--test-package codeless`: code 3's run of 2026-12-08 named only the
@@ -31,18 +30,14 @@ Updated 2026-12-08, evening.
 
 ## Next (no answer from Andreas needed)
 
-1. **test-temp-dirs** (release 2, 5 pts): the tests left 554 452
-   directories in `/tmp`, which made the boot wait over 2 minutes;
-   first, before more test runs pile up. The old ones were removed on
-   2026-12-08.
-2. git 2 mutants (a long run: daytime only, one at a time, under the
+1. git 2 mutants (a long run: daytime only, one at a time, under the
    mutants lock).
-3. ext 3 in order: session-names (5, opus; contract rows in ext 3's
+2. ext 3 in order: session-names (5, opus; contract rows in ext 3's
    notes, "The pane is chosen per viewer"), session-title (3, split
    roles), send-panes-zellij (5, split roles), send-panes-tmux (3,
    split roles). The orchestrator writes each story's contract rows
    before its dispatch.
-4. release 2: keys-feed-sequence (2), option-did-you-mean (2, after
+3. release 2: keys-feed-sequence (2), option-did-you-mean (2, after
    send-pane: done).
 
 ## Waiting on Andreas
@@ -90,6 +85,11 @@ Updated 2026-12-08, evening.
   `cargo xtask red` last and alone; never two stress or mutants runs,
   never a shared `CARGO_TARGET_DIR`. A test failing under load is
   rerun once; failing again, it gets a release 2 bug story.
+* **Temp directories in tests:** a test holds a `tempfile::TempDir`
+  (convention and lessons in release 2's notes, "Temp directories in
+  tests"); `cargo xtask ci` runs its test step in a private
+  `/tmp/xt-XXXXXXXX`, fails on anything left, and its `temp-grep` step
+  rejects `temp_dir()` and `/tmp` in test files.
 * A binary test starts codeless through `crates/codeless/tests/common`
   (`codeless()`), never a bare `Command`.
 * Merge `main` into a story branch, never rebase; a changed command
