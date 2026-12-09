@@ -91,7 +91,8 @@ fn an_unknown_parameter_is_refused_with_one_key_and_with_several() {
 
 /// The single-key bindings of the shipped profiles the property feeds:
 /// those of the contexts a key can leave one in, but not the ones that
-/// end the session or hand the terminal to another program.
+/// end the session, hand the terminal to another program or open a
+/// prompt.
 fn pool(profile: &str) -> Vec<String> {
     let (_dir, path) = file("pool.txt", THREE);
     let mut view = viewer(&path, profile);
@@ -104,9 +105,18 @@ fn pool(profile: &str) -> Vec<String> {
                 binding["command"].as_str().unwrap(),
             );
             let method = command.split(' ').next().unwrap();
-            let hands_over = ["session.close", "term.", "user.", "edit", "open.external"]
-                .iter()
-                .any(|bad| method.starts_with(bad));
+            let hands_over = [
+                "session.close",
+                "term.",
+                "user.",
+                "edit",
+                "open.external",
+                // A prompt lists the project as a background walk finds it:
+                // what the screen shows then depends on the walk's pace.
+                "prompt.open",
+            ]
+            .iter()
+            .any(|bad| method.starts_with(bad));
             if !notation.contains(' ') && !notation.contains('<') && !hands_over {
                 keys.push(notation.to_owned());
             }
