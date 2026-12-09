@@ -49,11 +49,42 @@ pub(crate) struct Stepped {
 /// where there is none it stays at the first line of the nearest row.
 /// `None` when the cursor is not on a table row.
 pub(crate) fn row_step(
-    _lines: &[(&str, Option<usize>)],
-    _cursor: usize,
-    _count: i64,
+    lines: &[(&str, Option<usize>)],
+    cursor: usize,
+    count: i64,
 ) -> Option<Stepped> {
-    None
+    let (block, row) = *lines.get(cursor)?;
+    let row = row?;
+    let first = lines[..cursor]
+        .iter()
+        .rposition(|line| line.0 != block)
+        .map_or(0, |at| at + 1);
+    let end = lines[cursor..]
+        .iter()
+        .position(|line| line.0 != block)
+        .map_or(lines.len(), |at| cursor + at);
+    // The first line of each row of the table, in order.
+    let mut starts: Vec<(usize, usize)> = Vec::new();
+    for (at, line) in lines.iter().enumerate().take(end).skip(first) {
+        if let Some(shown) = line.1
+            && starts.last().is_none_or(|last| last.1 != shown)
+        {
+            starts.push((at, shown));
+        }
+    }
+    let here = starts.iter().position(|start| start.1 == row)?;
+    let wanted = i128::try_from(here).ok()? + i128::from(count);
+    let at = |line: usize| Stepped {
+        line,
+        row: lines[line].1,
+    };
+    Some(match usize::try_from(wanted) {
+        Ok(wanted) if wanted < starts.len() => at(starts[wanted].0),
+        Ok(_) if end < lines.len() => at(end),
+        Ok(_) => at(starts[starts.len() - 1].0),
+        Err(_) if first > 0 => at(first - 1),
+        Err(_) => at(starts[0].0),
+    })
 }
 
 #[cfg(test)]
@@ -111,7 +142,8 @@ mod tests {
     fn a_count_steps_that_many_rows() {
         let lines = page(&[1, 1, 1, 1, 1], true);
         assert_eq!(row_step(&lines, 1, 3), at(5, 3));
-        assert_eq!(row_step(&lines, 6, -3), at(1, 0));
+        assert_eq!(row_step(&lines, 6, -3), at(3, 1));
+        assert_eq!(row_step(&lines, 6, -4), at(1, 0));
     }
 
     #[test]
