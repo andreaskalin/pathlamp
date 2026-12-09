@@ -274,3 +274,110 @@ fn git_marks_is_a_described_boolean_on_by_default_and_toggles_back() {
     assert!(!info.description.is_empty());
     assert!(!info.description.contains("Not yet in effect"));
 }
+
+#[test]
+fn an_unknown_option_close_to_a_known_one_says_which_in_its_error() {
+    let options = Options::builtin();
+    for error in [
+        options.get("view.line_number").unwrap_err(),
+        options.source("view.line_number").unwrap_err(),
+        Options::builtin()
+            .set("view.line_number", json!(true))
+            .unwrap_err(),
+        Options::builtin().toggle("view.line_number").unwrap_err(),
+    ] {
+        assert_eq!(error.code(), code::NOT_FOUND);
+        assert_eq!(error.kind(), "config.unknown_option");
+        assert_eq!(
+            error.message(),
+            "no option `view.line_number`; did you mean `view.line_numbers`?"
+        );
+        assert_eq!(
+            error.data("did_you_mean"),
+            Some(&json!("view.line_numbers"))
+        );
+    }
+}
+
+#[test]
+fn an_unknown_option_with_nothing_close_has_no_did_you_mean() {
+    let error = Options::builtin().get("no.such").unwrap_err();
+    assert_eq!(error.message(), "no option `no.such`");
+    assert_eq!(error.data("did_you_mean"), None);
+}
+
+#[test]
+fn the_same_last_segment_under_another_table_is_suggested() {
+    let error = Options::builtin().get("line_numbers").unwrap_err();
+    assert_eq!(
+        error.data("did_you_mean"),
+        Some(&json!("view.line_numbers"))
+    );
+}
+
+/// The optimal string alignment distance of `a` and `b`.
+fn osa(a: &str, b: &str) -> usize {
+    let a: Vec<char> = a.chars().collect();
+    let b: Vec<char> = b.chars().collect();
+    let mut d = vec![vec![0usize; b.len() + 1]; a.len() + 1];
+    for (i, row) in d.iter_mut().enumerate() {
+        row[0] = i;
+    }
+    for (j, cell) in d[0].iter_mut().enumerate() {
+        *cell = j;
+    }
+    for i in 1..=a.len() {
+        for j in 1..=b.len() {
+            let cost = usize::from(a[i - 1] != b[j - 1]);
+            d[i][j] = (d[i - 1][j] + 1)
+                .min(d[i][j - 1] + 1)
+                .min(d[i - 1][j - 1] + cost);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                d[i][j] = d[i][j].min(d[i - 2][j - 2] + 1);
+            }
+        }
+    }
+    d[a.len()][b.len()]
+}
+
+proptest! {
+    /// For any known option and any single edit of its name that is not
+    /// itself an option, the error names the original, or names nothing
+    /// only because another option is as close.
+    #[test]
+    fn a_single_edit_of_an_option_name_suggests_it_or_is_tied(
+        pick in any::<usize>(),
+        kind in 0u8..4,
+        at in any::<usize>(),
+        with in proptest::char::range('a', 'z'),
+    ) {
+        let options = Options::builtin();
+        let names: Vec<String> = options.list().into_iter().map(|o| o.name).collect();
+        let original = &names[pick % names.len()];
+        let mut chars: Vec<char> = original.chars().collect();
+        let at = at % chars.len();
+        match kind {
+            0 => chars.insert(at, with),
+            1 => {
+                chars.remove(at);
+            }
+            2 => chars[at] = with,
+            _ => {
+                let first = at.min(chars.len() - 2);
+                chars.swap(first, first + 1);
+            }
+        }
+        let edited: String = chars.into_iter().collect();
+        prop_assume!(!names.contains(&edited));
+        let error = options.get(&edited).unwrap_err();
+        match error.data("did_you_mean") {
+            Some(hint) => prop_assert_eq!(hint, &json!(original)),
+            None => {
+                let tied = names
+                    .iter()
+                    .any(|other| other != original && osa(&edited, other) <= osa(&edited, original));
+                prop_assert!(tied, "no hint for {edited:?} of {original:?}");
+            }
+        }
+    }
+}

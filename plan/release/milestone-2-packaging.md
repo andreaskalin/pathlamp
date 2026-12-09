@@ -117,7 +117,7 @@ backlog items):
 * [x] [`--raw` keeps the empty lines of a list](milestone-2-packaging/ctl-raw-empty-lines.md) — 1 pt (found 2026-12-08, git 2 demo)
 * [x] [Code indented in a list item keeps its text](milestone-2-packaging/list-code-block-range.md) — 2 pts (found 2026-12-08 by Andreas, ext 3 demo)
 * [ ] [Keys fed together act as keys pressed one by one](milestone-2-packaging/keys-feed-sequence.md) — 2 pts (found 2026-12-08, reproducing a demo finding)
-* [ ] [An unknown setting suggests the one meant](milestone-2-packaging/option-did-you-mean.md) — 2 pts (Andreas, 2026-12-08)
+* [x] [An unknown setting suggests the one meant](milestone-2-packaging/option-did-you-mean.md) — 2 pts (Andreas, 2026-12-08)
 * [ ] [Keys fed from a binding or the prompt act as keys pressed one by one](milestone-2-packaging/keys-feed-nested.md) — 3 pts (found 2026-12-09 by keys-feed-sequence's review)
 * [ ] [A panic in another thread leaves the viewer's socket in place](milestone-2-packaging/panic-hook-socket.md) — 2 pts (found 2026-12-09 by session-names' review)
 * [ ] [The wrap key says why a table too wide does not wrap](milestone-2-packaging/wrap-too-wide-says-why.md) — 2 pts (found 2026-12-09 by Andreas, a ten-column table; he decided the message)

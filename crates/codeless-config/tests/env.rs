@@ -132,3 +132,16 @@ proptest! {
         prop_assert_eq!(unique.len(), issues.len());
     }
 }
+
+#[test]
+fn an_assignment_to_a_misspelt_option_names_the_one_meant() {
+    let mut options = Options::builtin();
+    let error = options
+        .apply_assignment("view.line_number=true")
+        .unwrap_err();
+    assert_eq!(
+        error,
+        "no option `view.line_number`; did you mean `view.line_numbers`?"
+    );
+    assert_eq!(value(&options, "view.line_numbers"), json!(false));
+}

@@ -331,7 +331,8 @@ fn declaration(
             _ => issue(
                 key.span().start,
                 format!(
-                    "no field `{field}` in `{label}` (the fields are {})",
+                    "no field `{field}` in `{label}`{} (the fields are {})",
+                    meant(field, FIELDS, str::to_owned),
                     FIELDS.join(", ")
                 ),
             ),
@@ -352,6 +353,19 @@ fn declaration(
         usable = false;
     }
     usable.then_some(declaration)
+}
+
+/// `; did you mean `x`?` when `name` is close to one of `known`, with
+/// the name as `show` writes it; nothing otherwise. The suggestion
+/// comes from `known` only.
+pub(crate) fn meant<'a>(
+    name: &str,
+    known: impl IntoIterator<Item = &'a str>,
+    show: impl Fn(&str) -> String,
+) -> String {
+    codeless_command::did_you_mean(name, known)
+        .map(|found| format!("; did you mean `{}`?", show(found)))
+        .unwrap_or_default()
 }
 
 fn choose<T: Copy>(value: Option<&str>, choices: &[(&str, T)]) -> Option<T> {

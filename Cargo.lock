@@ -364,6 +364,7 @@ dependencies = [
 name = "codeless-keymap"
 version = "0.1.0"
 dependencies = [
+ "codeless-command",
  "proptest",
  "schemars",
  "serde",

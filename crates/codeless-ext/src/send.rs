@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use toml::de::{DeTable, DeValue};
 
 use crate::Issue;
-use crate::declare::{in_file_order, line_of};
+use crate::declare::{in_file_order, line_of, meant};
 
 /// The top-level table that holds the targets (`[send.<tool>]`) and the
 /// templates (`[send.templates.<name>]`, which are not read here).
@@ -140,8 +140,11 @@ impl Targets {
                 problem(
                     key.span().start,
                     format!(
-                        "`{SEND_TABLE}.{name}` is not a tool to send to: write `{SEND_TABLE}.zellij`, \
-                         `{SEND_TABLE}.tmux`, `{SEND_TABLE}.kitty` or `{SEND_TABLE}.wezterm`"
+                        "`{SEND_TABLE}.{name}` is not a tool to send to{}: write `{SEND_TABLE}.zellij`, \
+                         `{SEND_TABLE}.tmux`, `{SEND_TABLE}.kitty` or `{SEND_TABLE}.wezterm`",
+                        meant(name, Tool::ALL.map(Tool::table), |m| format!(
+                            "{SEND_TABLE}.{m}"
+                        ))
                     ),
                 );
                 continue;
@@ -389,14 +392,22 @@ fn table(tool: Tool, fields: &DeTable<'_>, problem: &mut impl FnMut(usize, Strin
                 DeValue::Boolean(on) => submit = *on,
                 _ => problem(at, "`submit` must be true or false".to_owned()),
             },
-            other => problem(
-                at,
-                format!(
-                    "`{other}` is not a key of a send table: write `submit`{}; the pane is \
-                     chosen with `user.send_pane`, not in a file",
-                    if tool == Tool::Kitty { " or `to`" } else { "" }
-                ),
-            ),
+            other => {
+                let keys: &[&str] = if tool == Tool::Kitty {
+                    &["submit", "to"]
+                } else {
+                    &["submit"]
+                };
+                problem(
+                    at,
+                    format!(
+                        "`{other}` is not a key of a send table{}: write `submit`{}; the pane is \
+                         chosen with `user.send_pane`, not in a file",
+                        meant(other, keys.iter().copied(), str::to_owned),
+                        if tool == Tool::Kitty { " or `to`" } else { "" }
+                    ),
+                )
+            }
         }
     }
     Table {
