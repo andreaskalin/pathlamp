@@ -133,6 +133,9 @@ struct Output {
 
 struct State {
     parser: vt100::Parser,
+    /// The first bytes of a U+FFFD that a read ended in the middle of,
+    /// held back until the rest arrives.
+    pending: Vec<u8>,
     /// Every byte the child has written.
     bytes: Vec<u8>,
     closed: bool,
@@ -217,6 +220,7 @@ impl Harness {
         let output = Arc::new(Output {
             state: Mutex::new(State {
                 parser: vt100::Parser::new(size.rows, size.cols, 0),
+                pending: Vec::new(),
                 bytes: Vec::new(),
                 closed: false,
             }),
@@ -468,7 +472,10 @@ fn read_until_closed(mut reader: Box<dyn Read + Send>, output: &Output) {
         let mut state = output.lock();
         match read {
             Ok(n) if n > 0 => {
-                state.parser.process(&buffer[..n]);
+                let State {
+                    parser, pending, ..
+                } = &mut *state;
+                parser.process(&screen::give_replacement_a_column(pending, &buffer[..n]));
                 state.bytes.extend_from_slice(&buffer[..n]);
             }
             // End of file, or EIO once the child's side is closed.
