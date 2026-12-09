@@ -98,8 +98,8 @@ fn edit(name: &str, kind: u8, at: usize, with: char) -> String {
         }
         2 => chars[at] = with,
         _ => {
-            let next = (at + 1) % chars.len();
-            chars.swap(at, next);
+            let first = at.min(chars.len() - 2);
+            chars.swap(first, first + 1);
         }
     }
     chars.into_iter().collect()
