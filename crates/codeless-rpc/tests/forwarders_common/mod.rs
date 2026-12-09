@@ -5,9 +5,7 @@
 //! Each of those tests is the only test of its binary: a test running
 //! beside it in the same process would change the thread count.
 
-use std::fs;
 use std::io::{BufRead, BufReader, Write};
-use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -51,36 +49,33 @@ pub struct Served {
     /// shutdown. A bus dropped with the server would close every
     /// subscription and so end the forwarders by itself.
     _bus: Bus,
-    dir: PathBuf,
+    /// Last field: removed after the server is gone.
+    _dir: tempfile::TempDir,
 }
 
 impl Served {
     pub fn bind(name: &str) -> Served {
-        let dir = PathBuf::from("/tmp").join(format!("cl-fw-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir(&dir).unwrap();
+        let dir = tempfile::Builder::new()
+            .prefix(&format!("cl-fw-{name}-"))
+            .tempdir()
+            .unwrap();
         let sink = |line: String, reply: Sender<String>| {
             let request: Value = serde_json::from_str(&line).unwrap();
             let response = json!({"jsonrpc": "2.0", "id": request["id"], "result": {}});
             reply.send(response.to_string()).is_ok()
         };
         let bus = Bus::new();
-        let server = Server::bind_with_events(&dir.join("s.sock"), sink, bus.clone()).unwrap();
+        let server =
+            Server::bind_with_events(&dir.path().join("s.sock"), sink, bus.clone()).unwrap();
         Served {
             server,
             _bus: bus,
-            dir,
+            _dir: dir,
         }
     }
 
     pub fn client(&self) -> Client {
         Client::connect(self)
-    }
-}
-
-impl Drop for Served {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
     }
 }
 

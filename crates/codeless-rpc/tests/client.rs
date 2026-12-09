@@ -15,11 +15,13 @@ use codeless_rpc::{Server, socket_path_in};
 use serde_json::{Value, json};
 
 /// A fresh directory, short enough for socket paths.
-fn dir(name: &str) -> PathBuf {
-    let dir = PathBuf::from("/tmp").join(format!("cl-cli-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir(&dir).unwrap();
-    dir
+fn dir(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let handle = tempfile::Builder::new()
+        .prefix(&format!("cl-cli-{name}-"))
+        .tempdir()
+        .unwrap();
+    let dir = handle.path().to_owned();
+    (handle, dir)
 }
 
 /// Answers a request with its method as the result; no answer to a
@@ -39,7 +41,7 @@ fn serve(dir: &Path, name: &str) -> Server {
 
 #[test]
 fn listing_names_the_running_sessions_sorted_and_skips_stale_sockets() {
-    let dir = dir("list");
+    let (_tmp, dir) = dir("list");
     let _b = serve(&dir, "b");
     let _a = serve(&dir, "a");
     fs::write(dir.join("notes.txt"), "").unwrap();
@@ -52,12 +54,11 @@ fn listing_names_the_running_sessions_sorted_and_skips_stale_sockets() {
     let result = session_list_result(&dir);
     assert_eq!(result["sessions"][0]["name"], "a");
     assert_eq!(result["sessions"].as_array().unwrap().len(), 2);
-    fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
 fn discovery_prefers_socket_then_session_then_env_then_the_only_session() {
-    let dir = dir("order");
+    let (_tmp, dir) = dir("order");
     let only = serve(&dir, "only");
     let all = Selection {
         socket: Some("/s".into()),
@@ -76,12 +77,11 @@ fn discovery_prefers_socket_then_session_then_env_then_the_only_session() {
     };
     assert_eq!(discover(&dir, &env_only).unwrap(), Path::new("/e"));
     assert_eq!(discover(&dir, &Selection::default()).unwrap(), only.path());
-    fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
 fn discovery_fails_with_no_session_and_lists_several() {
-    let dir = dir("fail");
+    let (_tmp, dir) = dir("fail");
     assert!(matches!(
         discover(&dir, &Selection::default()),
         Err(DiscoverError::NoSession)
@@ -96,12 +96,11 @@ fn discovery_fails_with_no_session_and_lists_several() {
         ..Selection::default()
     };
     assert!(matches!(discover(&dir, &bad), Err(DiscoverError::Name(_))));
-    fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
 fn a_call_returns_the_result_matched_by_id() {
-    let dir = dir("call");
+    let (_tmp, dir) = dir("call");
     let server = serve(&dir, "t1");
     let mut client = Client::connect(server.path()).unwrap();
     assert_eq!(
@@ -112,12 +111,11 @@ fn a_call_returns_the_result_matched_by_id() {
         client.call("c.d", json!({})).unwrap().unwrap(),
         json!({"method": "c.d"})
     );
-    fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
 fn a_call_skips_notifications_and_returns_an_error_object() {
-    let dir = dir("err");
+    let (_tmp, dir) = dir("err");
     let path = dir.join("t1.sock");
     let listener = ipc::Listener::bind(&path).unwrap();
     let fake = thread::spawn(move || {
@@ -135,19 +133,17 @@ fn a_call_skips_notifications_and_returns_an_error_object() {
     let error = client.call("x.y", json!({})).unwrap().unwrap_err();
     assert_eq!(error["code"], 1006);
     fake.join().unwrap();
-    fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
 fn connecting_to_a_missing_socket_fails() {
-    let dir = dir("none");
+    let (_tmp, dir) = dir("none");
     assert!(Client::connect(&dir.join("nope.sock")).is_err());
-    fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
 fn a_batch_writes_one_response_per_request_and_none_for_notifications() {
-    let dir = dir("batch");
+    let (_tmp, dir) = dir("batch");
     let server = serve(&dir, "t1");
     let mut client = Client::connect(server.path()).unwrap();
     let input = concat!(
@@ -167,5 +163,4 @@ fn a_batch_writes_one_response_per_request_and_none_for_notifications() {
     assert_eq!(lines.len(), 2);
     assert_eq!(lines[0]["id"], 7);
     assert_eq!(lines[1]["id"], "s");
-    fs::remove_dir_all(&dir).unwrap();
 }

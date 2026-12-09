@@ -5,9 +5,8 @@
 //! gate the test opens, so nothing here sleeps for timing.
 
 use std::collections::HashMap;
-use std::fs;
 use std::io::{BufRead, BufReader, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex};
@@ -89,14 +88,16 @@ impl FrontEnd for Blind {
 
 struct Fixture {
     server: Server,
-    dir: PathBuf,
+    /// Last field: removed after the server is gone.
+    _dir: tempfile::TempDir,
 }
 
 impl Fixture {
     fn new(name: &str, events: bool) -> Fixture {
-        let dir = PathBuf::from("/tmp").join(format!("cl-job-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir(&dir).unwrap();
+        let dir = tempfile::Builder::new()
+            .prefix(&format!("cl-job-{name}-"))
+            .tempdir()
+            .unwrap();
         let session = Session::with_extensions(&[gated]);
         let bus = session.registry().bus().clone();
         let (senders, sender) = mpsc::channel();
@@ -107,24 +108,18 @@ impl Fixture {
         });
         let sender: Sender<Event<()>> = sender.recv().unwrap();
         let sink = move |line, reply| sender.send(Event::Line { line, reply }).is_ok();
-        let path = dir.join("s.sock");
+        let path = dir.path().join("s.sock");
         let server = if events {
             Server::bind_with_events(&path, sink, bus)
         } else {
             Server::bind(&path, sink)
         }
         .unwrap();
-        Fixture { server, dir }
+        Fixture { server, _dir: dir }
     }
 
     fn client(&self) -> Client {
         Client::connect(self.server.path())
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
     }
 }
 
@@ -269,10 +264,16 @@ fn without_events_job_wait_reaches_the_dispatcher_which_never_waits() {
 fn scripted(
     name: &str,
     script: impl Fn(usize, &codeless_command::Bus) -> Value + Send + Sync + 'static,
-) -> (Server, PathBuf, codeless_command::Bus, Arc<AtomicUsize>) {
-    let dir = PathBuf::from("/tmp").join(format!("cl-job-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir(&dir).unwrap();
+) -> (
+    tempfile::TempDir,
+    Server,
+    codeless_command::Bus,
+    Arc<AtomicUsize>,
+) {
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("cl-job-{name}-"))
+        .tempdir()
+        .unwrap();
     let bus = codeless_command::Bus::new();
     let calls = Arc::new(AtomicUsize::new(0));
     let sink_bus = bus.clone();
@@ -285,8 +286,8 @@ fn scripted(
         let response = json!({"jsonrpc": "2.0", "id": request["id"], "result": result});
         reply.send(response.to_string()).is_ok()
     };
-    let server = Server::bind_with_events(&dir.join("s.sock"), sink, bus.clone()).unwrap();
-    (server, dir, bus, calls)
+    let server = Server::bind_with_events(&dir.path().join("s.sock"), sink, bus.clone()).unwrap();
+    (dir, server, bus, calls)
 }
 
 fn status(state: &str) -> Value {
@@ -315,28 +316,26 @@ fn burst_then_running(n: usize, bus: &codeless_command::Bus) -> Value {
 
 #[test]
 fn job_wait_asks_again_when_the_targets_event_was_dropped() {
-    let (server, dir, _bus, calls) = scripted("dropped", burst_then_running);
+    let (_dir, server, _bus, calls) = scripted("dropped", burst_then_running);
     let mut client = Client::connect(server.path());
     let reply = client.call(1, "job.wait", json!({"job": "target", "timeout_ms": 2000}));
     assert_eq!(reply["result"], 42, "{reply}");
     assert!(calls.load(Ordering::SeqCst) >= 2);
     drop(server);
-    let _ = fs::remove_dir_all(dir);
 }
 
 #[test]
 fn job_wait_without_timeout_asks_again_when_the_targets_event_was_dropped() {
-    let (server, dir, _bus, _calls) = scripted("dropped-forever", burst_then_running);
+    let (_dir, server, _bus, _calls) = scripted("dropped-forever", burst_then_running);
     let mut client = Client::connect(server.path());
     let reply = client.call(1, "job.wait", json!({"job": "target"}));
     assert_eq!(reply["result"], 42, "{reply}");
     drop(server);
-    let _ = fs::remove_dir_all(dir);
 }
 
 #[test]
 fn an_event_after_a_gap_makes_the_wait_ask_again() {
-    let (server, dir, bus, _calls) = scripted("gap", burst_then_running);
+    let (_dir, server, bus, _calls) = scripted("gap", burst_then_running);
     let mut client = Client::connect(server.path());
     client.send(1, "job.wait", json!({"job": "target"}));
     // One more unrelated event, after the gap; published until the
@@ -354,12 +353,11 @@ fn an_event_after_a_gap_makes_the_wait_ask_again() {
     };
     assert_eq!(reply["result"], 42, "{reply}");
     drop(server);
-    let _ = fs::remove_dir_all(dir);
 }
 
 #[test]
 fn a_job_finishing_after_several_quiet_slices_is_answered() {
-    let (server, dir, _bus, calls) = scripted("slices", |n, _| {
+    let (_dir, server, _bus, calls) = scripted("slices", |n, _| {
         status(if n < 4 { "running" } else { "done" })
     });
     let mut client = Client::connect(server.path());
@@ -367,5 +365,4 @@ fn a_job_finishing_after_several_quiet_slices_is_answered() {
     assert_eq!(reply["result"], 42, "{reply}");
     assert_eq!(calls.load(Ordering::SeqCst), 5);
     drop(server);
-    let _ = fs::remove_dir_all(dir);
 }
