@@ -2,9 +2,6 @@
 //! a text with SGR sequences to the ANSI parser, whose spans carry the
 //! colours; `doc.text` gives the sequences sanitised, never raw.
 
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
-
 use codeless_core::Session;
 use serde_json::{Value, json};
 
@@ -12,18 +9,18 @@ fn fixture(name: &str) -> String {
     format!("{}/../../fixtures/{name}", env!("CARGO_MANIFEST_DIR"))
 }
 
-/// A file named `name` holding `bytes`, in a directory of its own.
-fn temp_file(name: &str, bytes: &[u8]) -> String {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "codeless-core-ansi-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join(name);
+/// A file named `name` holding `bytes`, in a directory of its own: the
+/// directory (removed when dropped, so keep it while the file is used)
+/// and the file's path.
+fn temp_file(name: &str, bytes: &[u8]) -> (tempfile::TempDir, String) {
+    let dir = tempfile::Builder::new()
+        .prefix("codeless-core-ansi-")
+        .tempdir()
+        .unwrap();
+    let path = dir.path().join(name);
     std::fs::write(&path, bytes).unwrap();
-    path.to_str().unwrap().to_owned()
+    let path = path.to_str().unwrap().to_owned();
+    (dir, path)
 }
 
 fn parse(path: &str) -> Value {
@@ -121,7 +118,7 @@ fn doc_text_of_a_span_range_is_the_visible_text() {
 
 #[test]
 fn a_log_file_with_colour_is_parsed_for_its_colours() {
-    let document = parse(&temp_file("build.log", COLOURED));
+    let document = parse(&temp_file("build.log", COLOURED).1);
     assert_eq!(document["kind"], "text");
     assert_eq!(
         spans(&document, 1),
@@ -136,25 +133,25 @@ fn a_log_file_with_colour_is_parsed_for_its_colours() {
 
 #[test]
 fn a_source_file_with_colour_is_coloured_text_not_source() {
-    let document = parse(&temp_file("main.rs", COLOURED));
+    let document = parse(&temp_file("main.rs", COLOURED).1);
     assert_eq!(document["kind"], "text");
     assert_eq!(spans(&document, 1)[2], span("error", Some("red"), false));
 }
 
 #[test]
 fn a_file_without_colour_is_parsed_as_before() {
-    let document = parse(&temp_file("plain.log", b"no colour here\n"));
+    let document = parse(&temp_file("plain.log", b"no colour here\n").1);
     assert_eq!(document["kind"], "text");
     assert!(document["blocks"][0].get("spans").is_none(), "{document}");
-    let document = parse(&temp_file("plain.rs", b"fn main() {}\n"));
+    let document = parse(&temp_file("plain.rs", b"fn main() {}\n").1);
     assert_eq!(document["kind"], "source");
 }
 
 #[test]
 fn markdown_and_tables_are_decided_before_colour() {
-    let document = parse(&temp_file("notes.md", b"# Title\n\n\x1b[31mred\x1b[0m\n"));
+    let document = parse(&temp_file("notes.md", b"# Title\n\n\x1b[31mred\x1b[0m\n").1);
     assert_eq!(document["kind"], "markdown");
-    let document = parse(&temp_file("data.csv", b"a,b\n\x1b[31m1\x1b[0m,2\n"));
+    let document = parse(&temp_file("data.csv", b"a,b\n\x1b[31m1\x1b[0m,2\n").1);
     assert_eq!(document["kind"], "table");
 }
 
@@ -163,7 +160,7 @@ fn markdown_and_tables_are_decided_before_colour() {
 #[test]
 fn doc_parse_skips_the_sequences_that_are_not_sgr() {
     let bytes: &[u8] = b"\x1b[32mok\x1b[0m \x1b[2K\x1b]0;evil title\x07done\x1b[1G\n";
-    let document = parse(&temp_file("progress.log", bytes));
+    let document = parse(&temp_file("progress.log", bytes).1);
     assert_eq!(document["kind"], "text");
     assert_eq!(
         spans(&document, 1),
@@ -280,7 +277,7 @@ proptest::proptest! {
 
     #[test]
     fn render_never_of_coloured_input_is_its_text_alone((bytes, shown) in rendered::coloured()) {
-        let lines = rendered::plain(&temp_file("case.log", bytes.as_bytes()));
+        let lines = rendered::plain(&temp_file("case.log", bytes.as_bytes()).1);
         rendered::check_inert(&lines);
         proptest::prop_assert_eq!(lines, rendered::plain_text(&shown));
     }
@@ -297,7 +294,7 @@ proptest::proptest! {
     ) {
         let mut input = format!("{}\n", rendered::HEAD).into_bytes();
         input.extend(bytes);
-        let lines = rendered::plain(&temp_file("case.log", &input));
+        let lines = rendered::plain(&temp_file("case.log", &input).1);
         rendered::check_inert(&lines);
         proptest::prop_assert_eq!(&lines[0], "head");
     }

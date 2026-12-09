@@ -13,7 +13,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::RefCell;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Mutex, MutexGuard};
 use std::thread::{self, ThreadId};
@@ -90,17 +90,18 @@ fn serial() -> MutexGuard<'static, ()> {
 
 /// A generated project, removed on drop: `files` files in ten
 /// directories, each a few lines of which `matches` hold the pattern.
-struct Tree(PathBuf);
+struct Tree {
+    root: PathBuf,
+    _temp: tempfile::TempDir,
+}
 
 impl Tree {
     fn new(files: usize, matches: usize) -> Tree {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-search-budget-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let temp = tempfile::Builder::new()
+            .prefix("codeless-search-budget-")
+            .tempdir()
+            .unwrap();
+        let dir = temp.path().to_owned();
         fs::create_dir_all(dir.join(".git")).unwrap();
         for d in 0..10 {
             fs::create_dir_all(dir.join(format!("d{d}"))).unwrap();
@@ -113,17 +114,14 @@ impl Tree {
             text.push_str("// end\n");
             fs::write(dir.join(format!("d{}/f{n:05}.rs", n % 10)), text).unwrap();
         }
-        Tree(fs::canonicalize(dir).unwrap())
+        Tree {
+            root: fs::canonicalize(dir).unwrap(),
+            _temp: temp,
+        }
     }
 
     fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for Tree {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        &self.root
     }
 }
 

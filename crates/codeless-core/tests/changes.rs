@@ -10,7 +10,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 
@@ -96,19 +96,23 @@ enum Files {
 
 /// A throwaway project (a `.git` directory makes it the project root),
 /// removed on drop.
-struct Project(PathBuf);
+struct Project {
+    root: PathBuf,
+    _temp: tempfile::TempDir,
+}
 
 impl Project {
     fn new() -> Project {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-changes-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let temp = tempfile::Builder::new()
+            .prefix("codeless-changes-")
+            .tempdir()
+            .unwrap();
+        let dir = temp.path().to_owned();
         fs::create_dir_all(dir.join(".git")).unwrap();
-        let project = Project(fs::canonicalize(dir).unwrap());
+        let project = Project {
+            root: fs::canonicalize(dir).unwrap(),
+            _temp: temp,
+        };
         project.write("a.md", "# A\n\nold third\n\nfifth\n");
         project.write("b.txt", "b\n");
         project.write("c.txt", "c\n");
@@ -116,19 +120,13 @@ impl Project {
     }
 
     fn write(&self, file: &str, content: &str) {
-        let path = self.0.join(file);
+        let path = self.root.join(file);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, content).unwrap();
     }
 
     fn path(&self, file: &str) -> String {
-        self.0.join(file).to_string_lossy().into_owned()
-    }
-}
-
-impl Drop for Project {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        self.root.join(file).to_string_lossy().into_owned()
     }
 }
 
@@ -276,7 +274,7 @@ fn start_watches_the_project_root_of_the_current_document_and_says_watching() {
     let started = start(&mut session);
     assert_eq!(
         *tree.roots.lock().unwrap(),
-        std::slice::from_ref(&project.0)
+        std::slice::from_ref(&project.root)
     );
     assert_eq!(started["watching"], true, "{started}");
     assert_eq!(started["entries"], json!([]), "{started}");
@@ -725,23 +723,27 @@ fn a_name_with_an_escape_a_newline_and_a_bidi_control_is_one_line_shown_replaced
 // A declaration of the same name.
 
 /// A configuration directory with `config.toml`, removed on drop.
-struct Config(PathBuf);
+struct Config {
+    root: PathBuf,
+    _temp: tempfile::TempDir,
+}
 
 impl Config {
     fn new() -> Config {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-changes-config-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let temp = tempfile::Builder::new()
+            .prefix("codeless-changes-config-")
+            .tempdir()
+            .unwrap();
+        let dir = temp.path().to_owned();
         fs::create_dir_all(&dir).unwrap();
-        Config(dir)
+        Config {
+            root: dir,
+            _temp: temp,
+        }
     }
 
     fn file(&self) -> PathBuf {
-        self.0.join("config.toml")
+        self.root.join("config.toml")
     }
 
     fn session(&self, text: &str) -> Session {
@@ -753,12 +755,6 @@ impl Config {
                 ..ConfigSpec::default()
             }),
         )
-    }
-}
-
-impl Drop for Config {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 

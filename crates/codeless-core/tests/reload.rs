@@ -9,13 +9,13 @@ use codeless_command::code;
 use codeless_core::Session;
 use serde_json::{Value, json};
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!("codeless-reload-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    dir
+fn scratch(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let temp = tempfile::Builder::new()
+        .prefix(&format!("codeless-reload-{name}-"))
+        .tempdir()
+        .unwrap();
+    let dir = fs::canonicalize(temp.path()).unwrap();
+    (temp, dir)
 }
 
 fn call(session: &mut Session, method: &str, params: Value) -> Value {
@@ -26,13 +26,14 @@ fn call(session: &mut Session, method: &str, params: Value) -> Value {
 
 /// A session with `text` written to `name` in a directory of its own and
 /// opened; the path is the one the document is keyed by.
-fn opened(dir: &str, name: &str, text: &str) -> (Session, String) {
-    let file = scratch(dir).join(name);
+fn opened(dir: &str, name: &str, text: &str) -> (tempfile::TempDir, Session, String) {
+    let (temp, dir) = scratch(dir);
+    let file = dir.join(name);
     fs::write(&file, text).unwrap();
     let path = file.to_str().unwrap().to_owned();
     let mut session = Session::new();
     call(&mut session, "doc.open", json!({"path": path}));
-    (session, path)
+    (temp, session, path)
 }
 
 fn revision(session: &mut Session, path: &str) -> u64 {
@@ -47,7 +48,7 @@ fn blocks_text(session: &mut Session, path: &str) -> String {
 
 #[test]
 fn reload_of_a_changed_file_returns_its_info_with_the_revision_one_higher() {
-    let (mut session, path) = opened("changed", "a.md", "# One\n\nfirst\n");
+    let (_dir, mut session, path) = opened("changed", "a.md", "# One\n\nfirst\n");
     let before = call(&mut session, "doc.info", json!({"path": path}));
     assert!(blocks_text(&mut session, &path).contains("first"));
     fs::write(&path, "# One\n\nsecond\n\nthird\n\nfourth\n").unwrap();
@@ -71,7 +72,7 @@ fn reload_of_a_changed_file_returns_its_info_with_the_revision_one_higher() {
 
 #[test]
 fn reload_without_a_path_reloads_the_current_document() {
-    let (mut session, path) = opened("current", "a.md", "# One\n");
+    let (_dir, mut session, path) = opened("current", "a.md", "# One\n");
     let before = revision(&mut session, &path);
     fs::write(&path, "# One\n\nmore\n").unwrap();
     let info = call(&mut session, "doc.reload", json!({}));
@@ -82,7 +83,7 @@ fn reload_without_a_path_reloads_the_current_document() {
 
 #[test]
 fn reload_of_a_document_that_is_not_the_current_one_changes_only_that_document() {
-    let (mut session, first) = opened("other", "a.md", "# A\n");
+    let (_dir, mut session, first) = opened("other", "a.md", "# A\n");
     let second = PathBuf::from(&first).with_file_name("b.md");
     fs::write(&second, "# B\n").unwrap();
     let second = second.to_str().unwrap().to_owned();
@@ -101,8 +102,9 @@ fn reload_of_a_document_that_is_not_the_current_one_changes_only_that_document()
 
 #[test]
 fn reload_of_a_path_that_is_not_open_is_1001_not_open() {
-    let (mut session, _) = opened("notopen", "a.md", "# A\n");
-    let stranger = scratch("notopen-other").join("b.md");
+    let (_dir, mut session, _) = opened("notopen", "a.md", "# A\n");
+    let (_other, other) = scratch("notopen-other");
+    let stranger = other.join("b.md");
     fs::write(&stranger, "# B\n").unwrap();
     let error = session
         .dispatch("doc.reload", json!({"path": stranger}))
@@ -122,7 +124,7 @@ fn reload_without_a_path_and_without_a_document_is_1001() {
 
 #[test]
 fn reload_publishes_doc_reloaded_with_the_path_and_the_new_revision() {
-    let (mut session, path) = opened("event", "a.md", "# A\n");
+    let (_dir, mut session, path) = opened("event", "a.md", "# A\n");
     let before = revision(&mut session, &path);
     let rx = session
         .registry()
@@ -140,7 +142,7 @@ fn reload_publishes_doc_reloaded_with_the_path_and_the_new_revision() {
 
 #[test]
 fn a_failed_reload_publishes_nothing() {
-    let (mut session, path) = opened("noevent", "a.md", "# A\n");
+    let (_dir, mut session, path) = opened("noevent", "a.md", "# A\n");
     let rx = session
         .registry()
         .bus()
@@ -159,7 +161,7 @@ fn a_failed_reload_publishes_nothing() {
 
 #[test]
 fn reload_of_a_deleted_file_is_1001_not_found_and_leaves_the_document_as_it_was() {
-    let (mut session, path) = opened("deleted", "a.md", "# A\n\nkept\n");
+    let (_dir, mut session, path) = opened("deleted", "a.md", "# A\n\nkept\n");
     let before = call(&mut session, "doc.info", json!({"path": path}));
     fs::remove_file(&path).unwrap();
     let error = session
@@ -188,7 +190,7 @@ fn reload_of_a_deleted_file_is_1001_not_found_and_leaves_the_document_as_it_was(
 
 #[test]
 fn the_revision_strictly_increases_across_repeated_reloads() {
-    let (mut session, path) = opened("repeat", "a.md", "# A\n");
+    let (_dir, mut session, path) = opened("repeat", "a.md", "# A\n");
     let mut last = revision(&mut session, &path);
     for n in 0..5 {
         fs::write(&path, format!("# A\n\nround {n}\n")).unwrap();
@@ -206,7 +208,7 @@ fn the_revision_strictly_increases_across_repeated_reloads() {
 
 #[test]
 fn the_kind_is_detected_again_on_reload() {
-    let (mut session, path) = opened("kind", "notes", "plain words, nothing more\n");
+    let (_dir, mut session, path) = opened("kind", "notes", "plain words, nothing more\n");
     let before = call(&mut session, "doc.info", json!({"path": path}));
     fs::write(&path, "# A heading\n\nand text\n\n## Another\n").unwrap();
     let info = call(&mut session, "doc.reload", json!({"path": path}));
@@ -219,7 +221,7 @@ fn the_kind_is_detected_again_on_reload() {
 
 #[test]
 fn the_search_matches_of_the_old_revision_are_gone_after_a_reload() {
-    let (mut session, path) = opened("search", "a.md", "# A\n\nneedle one\n\nneedle two\n");
+    let (_dir, mut session, path) = opened("search", "a.md", "# A\n\nneedle one\n\nneedle two\n");
     call(&mut session, "search.start", json!({"pattern": "needle"}));
     call(&mut session, "search.accept", json!({}));
     let count = |session: &mut Session| {
@@ -245,7 +247,7 @@ fn reload_of_standard_input_is_1003_not_a_file() {
 
 #[test]
 fn reload_of_a_directory_document_is_1003_not_a_file() {
-    let dir = scratch("dir");
+    let (_dir, dir) = scratch("dir");
     let mut session = Session::new();
     let info = call(&mut session, "doc.open", json!({"path": dir}));
     assert_eq!(info["kind"], "directory");
@@ -275,7 +277,7 @@ fn reload_of_a_help_document_is_1003_not_a_file() {
 
 #[test]
 fn reload_of_a_results_document_is_1003_not_a_file() {
-    let (mut session, path) = opened("results", "a.md", "# A\n\nneedle\n");
+    let (_dir, mut session, path) = opened("results", "a.md", "# A\n\nneedle\n");
     let result = call(
         &mut session,
         "search.filter_lines",
@@ -290,7 +292,7 @@ fn reload_of_a_results_document_is_1003_not_a_file() {
 #[test]
 fn the_current_document_keeps_its_line_across_a_reload_and_the_last_line_when_shorter() {
     let long: String = (1..=40).map(|n| format!("line {n}\n\n")).collect();
-    let (mut session, path) = opened("line", "a.md", &long);
+    let (_dir, mut session, path) = opened("line", "a.md", &long);
     call(
         &mut session,
         "nav.update",
@@ -343,7 +345,7 @@ fn text_at(text: &str, location: &Value) -> String {
 
 #[test]
 fn lines_inserted_above_keep_the_location_history_and_marks_on_the_same_text() {
-    let (mut session, a) = opened("anchor", "a.md", &parts());
+    let (_dir, mut session, a) = opened("anchor", "a.md", &parts());
     let b = PathBuf::from(&a).with_file_name("b.md");
     fs::write(&b, "# B\n\nother\n").unwrap();
     let b = b.to_str().unwrap().to_owned();
@@ -413,7 +415,7 @@ fn lines_inserted_above_keep_the_location_history_and_marks_on_the_same_text() {
 #[test]
 fn deleted_text_under_a_surviving_heading_lands_on_the_heading_after_a_reload() {
     let old = parts();
-    let (mut session, a) = opened("heading", "a.md", &old);
+    let (_dir, mut session, a) = opened("heading", "a.md", &old);
     call(&mut session, "nav.update", json!({"line": 13}));
     let new = format!(
         "inserted\n{}",
@@ -429,7 +431,7 @@ fn deleted_text_under_a_surviving_heading_lands_on_the_heading_after_a_reload() 
 #[test]
 fn a_source_document_keeps_its_place_by_snippet_after_a_reload() {
     let old = "fn one() {\n    let a = 1;\n}\n\nfn two() {\n    let b = 2;\n}\n";
-    let (mut session, path) = opened("source", "a.rs", old);
+    let (_dir, mut session, path) = opened("source", "a.rs", old);
     assert_eq!(
         call(&mut session, "doc.info", json!({"path": path}))["kind"],
         "source"
@@ -446,7 +448,7 @@ fn a_source_document_keeps_its_place_by_snippet_after_a_reload() {
 #[test]
 fn a_highlighted_source_document_s_anchor_names_its_definition_after_a_reload() {
     let old = "fn one() {\n    let a = 1;\n}\n\nfn two() {\n    let b = 2;\n}\n";
-    let (mut session, path) = opened("source-definition", "a.rs", old);
+    let (_dir, mut session, path) = opened("source-definition", "a.rs", old);
     let handle = session.highlight(None, None).unwrap();
     session.wait_job(&handle.job, None).unwrap();
     call(&mut session, "nav.update", json!({"line": 6}));
@@ -474,8 +476,8 @@ fn rows(above: usize, needle: bool) -> String {
 
 /// A session on `rows(0, true)` with a search for `needle` started at
 /// line 40, top line 30.
-fn searching(dir: &str) -> (Session, String) {
-    let (mut session, path) = opened(dir, "rows.txt", &rows(0, true));
+fn searching(dir: &str) -> (tempfile::TempDir, Session, String) {
+    let (temp, mut session, path) = opened(dir, "rows.txt", &rows(0, true));
     call(&mut session, "nav.goto", json!({"path": path, "line": 40}));
     call(
         &mut session,
@@ -484,7 +486,7 @@ fn searching(dir: &str) -> (Session, String) {
     );
     let found = call(&mut session, "search.start", json!({"pattern": "needle"}));
     assert_eq!(line_of(&found["location"]), 50);
-    (session, path)
+    (temp, session, path)
 }
 
 fn reload_with(session: &mut Session, path: &str, text: &str) {
@@ -494,7 +496,7 @@ fn reload_with(session: &mut Session, path: &str, text: &str) {
 
 #[test]
 fn search_abort_after_a_reload_returns_to_the_text_of_the_old_start() {
-    let (mut session, path) = searching("live-abort");
+    let (_dir, mut session, path) = searching("live-abort");
     reload_with(&mut session, &path, &rows(20, true));
     let location = call(&mut session, "search.abort", json!({}));
     assert_eq!(line_of(&location), 60, "{location}");
@@ -505,7 +507,7 @@ fn search_abort_after_a_reload_returns_to_the_text_of_the_old_start() {
 
 #[test]
 fn search_accept_after_a_reload_jumps_to_the_match_in_the_new_text() {
-    let (mut session, path) = searching("live-accept");
+    let (_dir, mut session, path) = searching("live-accept");
     reload_with(&mut session, &path, &rows(20, true));
     let location = call(&mut session, "search.accept", json!({}));
     assert_eq!(line_of(&location), 70, "{location}");
@@ -527,7 +529,7 @@ fn search_accept_after_a_reload_jumps_to_the_match_in_the_new_text() {
 
 #[test]
 fn the_matches_after_a_reload_are_in_the_new_text_and_search_next_steps_through_them() {
-    let (mut session, path) = searching("live-matches");
+    let (_dir, mut session, path) = searching("live-matches");
     let new = format!("{}needle again\n", rows(20, true));
     reload_with(&mut session, &path, &new);
     let matches = call(&mut session, "search.matches", json!({}))["matches"].clone();
@@ -547,7 +549,7 @@ fn the_matches_after_a_reload_are_in_the_new_text_and_search_next_steps_through_
 
 #[test]
 fn a_pattern_the_new_text_no_longer_holds_leaves_no_current_match() {
-    let (mut session, path) = searching("live-gone");
+    let (_dir, mut session, path) = searching("live-gone");
     reload_with(&mut session, &path, &rows(20, false));
     let matches = call(&mut session, "search.matches", json!({}))["matches"].clone();
     assert!(matches.as_array().unwrap().is_empty(), "{matches}");
@@ -559,7 +561,7 @@ fn a_pattern_the_new_text_no_longer_holds_leaves_no_current_match() {
 
 #[test]
 fn a_search_in_another_document_is_left_alone_by_a_reload() {
-    let (mut session, path) = searching("live-other");
+    let (_dir, mut session, path) = searching("live-other");
     let other = PathBuf::from(&path).with_file_name("other.txt");
     fs::write(&other, "one\ntwo\n").unwrap();
     let other = other.to_str().unwrap().to_owned();
@@ -598,7 +600,7 @@ mod live_search_props {
             let pattern: String = source.chars().skip(from).take(len).collect();
             prop_assume!(!pattern.trim().is_empty());
             let old: String = lines.iter().map(|l| format!("{l}\n")).collect();
-            let (mut session, path) = opened("live-prop", "p.txt", &old);
+            let (_dir, mut session, path) = opened("live-prop", "p.txt", &old);
             call(&mut session, "nav.goto", json!({"path": path, "line": start_line + 1}));
             call(&mut session, "search.start", json!({"pattern": pattern, "mode": "plain", "case": "sensitive"}));
             let mut new: String = (0..above).map(|n| format!("zzz {n}\n")).collect();
@@ -632,7 +634,7 @@ fn reload_stage(session: &mut Session, path: &str, text: &str) -> (Value, Value)
 
 #[test]
 fn the_stage_is_exact_for_an_unchanged_file() {
-    let (mut session, path) = opened("stage-exact", "a.md", &parts());
+    let (_dir, mut session, path) = opened("stage-exact", "a.md", &parts());
     call(&mut session, "nav.update", json!({"line": 13}));
     let (result, data) = reload_stage(&mut session, &path, &parts());
     assert_eq!(result["stage"], "exact", "{result}");
@@ -641,7 +643,7 @@ fn the_stage_is_exact_for_an_unchanged_file() {
 
 #[test]
 fn the_stage_is_text_for_lines_inserted_above() {
-    let (mut session, path) = opened("stage-text", "a.md", &parts());
+    let (_dir, mut session, path) = opened("stage-text", "a.md", &parts());
     call(&mut session, "nav.update", json!({"line": 13}));
     let new = format!("inserted\n{}", parts());
     let (result, data) = reload_stage(&mut session, &path, &new);
@@ -651,7 +653,7 @@ fn the_stage_is_text_for_lines_inserted_above() {
 
 #[test]
 fn the_stage_is_heading_when_the_line_is_gone_and_the_heading_survives() {
-    let (mut session, path) = opened("stage-heading", "a.md", &parts());
+    let (_dir, mut session, path) = opened("stage-heading", "a.md", &parts());
     call(&mut session, "nav.update", json!({"line": 13}));
     let new = format!(
         "inserted\n{}",
@@ -664,7 +666,7 @@ fn the_stage_is_heading_when_the_line_is_gone_and_the_heading_survives() {
 
 #[test]
 fn the_stage_is_line_when_neither_the_text_nor_the_heading_survives() {
-    let (mut session, path) = opened("stage-line", "a.txt", "one\ntwo\nthree\nfour\nfive\n");
+    let (_dir, mut session, path) = opened("stage-line", "a.txt", "one\ntwo\nthree\nfour\nfive\n");
     call(&mut session, "nav.update", json!({"line": 3}));
     let (result, data) = reload_stage(&mut session, &path, "a\nb\nc\nd\ne\nf\n");
     assert_eq!(result["stage"], "line", "{result}");
@@ -673,7 +675,7 @@ fn the_stage_is_line_when_neither_the_text_nor_the_heading_survives() {
 
 #[test]
 fn a_reload_of_a_document_that_is_not_current_has_no_stage() {
-    let (mut session, first) = opened("stage-other", "a.md", "# A\n");
+    let (_dir, mut session, first) = opened("stage-other", "a.md", "# A\n");
     let second = PathBuf::from(&first).with_file_name("b.md");
     fs::write(&second, "# B\n").unwrap();
     call(

@@ -35,14 +35,20 @@ const WORDS: [&str; 28] = [
 const PATTERNS: [(&str, usize); 3] = [("qz", 0), ("kwy", FILES / 1000), ("cratesrc", FILES)];
 
 /// A throwaway project, removed on drop.
-struct Project(PathBuf);
+struct Project {
+    root: PathBuf,
+    _temp: tempfile::TempDir,
+}
 
 impl Project {
     /// `crates/<word>-<word>/src/<word>/<word>_<word>_<n>.rs`, every
     /// thousandth `.../kiwy_<n>.rs`.
     fn new() -> Project {
-        let dir = std::env::temp_dir().join(format!("cl-files-budget-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
+        let temp = tempfile::Builder::new()
+            .prefix("codeless-files-budget-")
+            .tempdir()
+            .unwrap();
+        let dir = temp.path().to_owned();
         fs::create_dir_all(dir.join(".git")).unwrap();
         let w = |n: usize| WORDS[n % WORDS.len()];
         for n in 0..FILES {
@@ -62,17 +68,14 @@ impl Project {
             };
             fs::write(folder.join(name), "").unwrap();
         }
-        Project(fs::canonicalize(dir).unwrap())
+        Project {
+            root: fs::canonicalize(dir).unwrap(),
+            _temp: temp,
+        }
     }
 
     fn root(&self) -> String {
-        self.0.to_string_lossy().into_owned()
-    }
-}
-
-impl Drop for Project {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        self.root.to_string_lossy().into_owned()
     }
 }
 

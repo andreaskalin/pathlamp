@@ -10,11 +10,12 @@ const DOC: &str =
     "intro\n\n# One\n\ntext\n\n## Two\n\ntext\n\n### Three\n\nmore\n\n## Four\n\nend\n\n# Five\n";
 
 /// `.git/`, `a/b/c/doc.md` and `a/b/c/code.rs`.
-fn project(name: &str) -> PathBuf {
-    let base = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!("codeless-crumbs-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&base);
+fn project(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let temp = tempfile::Builder::new()
+        .prefix(&format!("codeless-crumbs-{name}-"))
+        .tempdir()
+        .unwrap();
+    let base = fs::canonicalize(temp.path()).unwrap();
     fs::create_dir_all(base.join(".git")).unwrap();
     fs::create_dir_all(base.join("a/b/c")).unwrap();
     fs::write(base.join("a/b/c/doc.md"), DOC).unwrap();
@@ -23,7 +24,7 @@ fn project(name: &str) -> PathBuf {
         "# not a heading\nfn main() {}\n",
     )
     .unwrap();
-    base
+    (temp, base)
 }
 
 fn call(session: &mut Session, method: &str, params: Value) -> Value {
@@ -61,20 +62,20 @@ fn at_line(session: &mut Session, line: usize) -> Value {
     call(session, "nav.breadcrumbs", json!({}))
 }
 
-fn opened(name: &str) -> (Session, PathBuf) {
-    let base = project(name);
+fn opened(name: &str) -> (tempfile::TempDir, Session, PathBuf) {
+    let (dir, base) = project(name);
     let mut session = Session::new();
     call(
         &mut session,
         "doc.open",
         json!({"path": base.join("a/b/c/doc.md")}),
     );
-    (session, base)
+    (dir, session, base)
 }
 
 #[test]
 fn a_document_three_directories_down_has_four_segments_and_the_document() {
-    let (mut session, base) = opened("segments");
+    let (_dir, mut session, base) = opened("segments");
     let crumbs = call(&mut session, "nav.breadcrumbs", json!({}));
     let root = base.file_name().unwrap().to_str().unwrap();
     assert_eq!(names(&crumbs), [root, "a", "b", "c", "doc.md"]);
@@ -88,7 +89,7 @@ fn a_document_three_directories_down_has_four_segments_and_the_document() {
 
 #[test]
 fn the_trail_is_the_enclosing_headings_outermost_first() {
-    let (mut session, _) = opened("trail");
+    let (_dir, mut session, _) = opened("trail");
     let crumbs = at_line(&mut session, 8);
     assert_eq!(
         trail(&crumbs),
@@ -101,7 +102,7 @@ fn the_trail_is_the_enclosing_headings_outermost_first() {
 
 #[test]
 fn a_deeper_heading_extends_the_trail_and_a_sibling_replaces_its_predecessor() {
-    let (mut session, _) = opened("nesting");
+    let (_dir, mut session, _) = opened("nesting");
     let deep = at_line(&mut session, 12);
     assert_eq!(
         trail(&deep).iter().map(|t| t.0).collect::<Vec<_>>(),
@@ -127,19 +128,19 @@ fn a_deeper_heading_extends_the_trail_and_a_sibling_replaces_its_predecessor() {
 
 #[test]
 fn the_trail_is_empty_above_the_first_heading() {
-    let (mut session, _) = opened("above");
+    let (_dir, mut session, _) = opened("above");
     assert!(trail(&at_line(&mut session, 1)).is_empty());
 }
 
 #[test]
 fn the_heading_line_itself_is_inside_its_heading() {
-    let (mut session, _) = opened("on-heading");
+    let (_dir, mut session, _) = opened("on-heading");
     assert_eq!(trail(&at_line(&mut session, 3)).len(), 1);
 }
 
 #[test]
 fn a_source_document_has_segments_and_no_trail() {
-    let base = project("source");
+    let (_dir, base) = project("source");
     let mut session = Session::new();
     call(
         &mut session,
@@ -153,7 +154,7 @@ fn a_source_document_has_segments_and_no_trail() {
 
 #[test]
 fn a_directory_document_has_segments_and_an_empty_trail() {
-    let base = project("dir");
+    let (_dir, base) = project("dir");
     let mut session = Session::new();
     call(&mut session, "dir.open", json!({"path": base.join("a/b")}));
     let crumbs = call(&mut session, "nav.breadcrumbs", json!({}));
@@ -164,7 +165,7 @@ fn a_directory_document_has_segments_and_an_empty_trail() {
 
 #[test]
 fn the_project_root_directory_is_one_segment() {
-    let base = project("rootdir");
+    let (_dir, base) = project("rootdir");
     let mut session = Session::new();
     call(&mut session, "dir.open", json!({"path": base}));
     let crumbs = call(&mut session, "nav.breadcrumbs", json!({}));
@@ -180,7 +181,7 @@ fn with_no_document_open_it_is_error_1001() {
 
 #[test]
 fn parameters_are_rejected() {
-    let (mut session, _) = opened("params");
+    let (_dir, mut session, _) = opened("params");
     let e = session
         .dispatch("nav.breadcrumbs", json!({"line": 3}))
         .unwrap_err();

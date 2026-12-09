@@ -7,7 +7,6 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use codeless_core::Session;
@@ -20,17 +19,16 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 /// command `user.env` that prints the context variables it is given.
 struct Scratch {
     dir: PathBuf,
+    _temp: tempfile::TempDir,
 }
 
 impl Scratch {
     fn new(name: &str) -> Scratch {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "codeless-ctx-{name}-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let temp = tempfile::Builder::new()
+            .prefix(&format!("codeless-ctx-{name}-"))
+            .tempdir()
+            .unwrap();
+        let dir = temp.path().to_owned();
         fs::create_dir_all(dir.join("bin")).unwrap();
         fs::create_dir_all(dir.join("project/.git")).unwrap();
         fs::create_dir_all(dir.join("project/src")).unwrap();
@@ -46,7 +44,7 @@ impl Scratch {
             ),
         )
         .unwrap();
-        Scratch { dir }
+        Scratch { dir, _temp: temp }
     }
 
     fn session(&self) -> Session {
@@ -67,12 +65,6 @@ impl Scratch {
 
     fn root(&self) -> String {
         self.dir.join("project").display().to_string()
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
     }
 }
 

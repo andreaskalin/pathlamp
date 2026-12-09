@@ -12,11 +12,12 @@ use codeless_core::Session;
 /// l2 gone.md, l3 #intro, l4 #nowhere, l5 other.md#second,
 /// l6 other.md#missing, l7 src.rs#nothing, l8 an unreachable URL,
 /// l9 mailto:, l10 a footnote reference.
-fn project(name: &str) -> PathBuf {
-    let base = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!("codeless-links-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&base);
+fn project(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let temp = tempfile::Builder::new()
+        .prefix(&format!("codeless-links-{name}-"))
+        .tempdir()
+        .unwrap();
+    let base = fs::canonicalize(temp.path()).unwrap();
     fs::create_dir_all(base.join(".git")).unwrap();
     fs::write(
         base.join("main.md"),
@@ -27,11 +28,11 @@ fn project(name: &str) -> PathBuf {
     .unwrap();
     fs::write(base.join("other.md"), "# First\n\n# Second\n").unwrap();
     fs::write(base.join("src.rs"), "fn main() {}\n").unwrap();
-    base
+    (temp, base)
 }
 
 fn links(name: &str, params: impl FnOnce(&str) -> Value) -> Vec<Value> {
-    let base = project(name);
+    let (_dir, base) = project(name);
     let path = base.join("main.md").to_string_lossy().into_owned();
     let result = Session::new().dispatch("doc.links", params(&path)).unwrap();
     result["links"].as_array().unwrap().clone()
@@ -79,7 +80,7 @@ fn external_urls_and_footnotes_are_never_broken() {
 
 #[test]
 fn links_of_the_current_document_can_be_checked() {
-    let base = project("current");
+    let (_dir, base) = project("current");
     let mut session = Session::new();
     session
         .dispatch("doc.open", json!({"path": base.join("main.md")}))

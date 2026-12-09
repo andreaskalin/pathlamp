@@ -4,7 +4,6 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use codeless_command::code;
@@ -16,26 +15,30 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 
 /// A throwaway directory holding a project and a state directory,
 /// removed on drop.
-struct Sandbox(PathBuf);
+struct Sandbox {
+    root: PathBuf,
+    _temp: tempfile::TempDir,
+}
 
 impl Sandbox {
     fn new() -> Sandbox {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-search-history-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let temp = tempfile::Builder::new()
+            .prefix("codeless-search-history-")
+            .tempdir()
+            .unwrap();
+        let dir = temp.path().to_owned();
         fs::create_dir_all(&dir).unwrap();
-        let sandbox = Sandbox(fs::canonicalize(dir).unwrap());
+        let sandbox = Sandbox {
+            root: fs::canonicalize(dir).unwrap(),
+            _temp: temp,
+        };
         sandbox.project("one");
         sandbox
     }
 
     /// A project called `name`: a `.git`, and two source files.
     fn project(&self, name: &str) {
-        let root = self.0.join(name);
+        let root = self.root.join(name);
         fs::create_dir_all(root.join(".git")).unwrap();
         fs::create_dir_all(root.join("crates")).unwrap();
         fs::write(root.join("crates/a.rs"), "fn main() {}\n").unwrap();
@@ -43,11 +46,11 @@ impl Sandbox {
     }
 
     fn state(&self) -> PathBuf {
-        self.0.join("state")
+        self.root.join("state")
     }
 
     fn path(&self, file: &str) -> String {
-        self.0.join(file).to_string_lossy().into_owned()
+        self.root.join(file).to_string_lossy().into_owned()
     }
 
     /// A session with the sandbox's state directory, reading in
@@ -61,12 +64,6 @@ impl Sandbox {
             json!({"path": self.path(&format!("{project}/top.rs"))}),
         );
         session
-    }
-}
-
-impl Drop for Sandbox {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 

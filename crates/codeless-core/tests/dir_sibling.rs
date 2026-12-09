@@ -8,18 +8,19 @@ use serde_json::{Value, json};
 
 /// `sub/`, `a.md`, `b.md`, `c.png`, `d.bin` (a NUL byte), `e.md` and
 /// the hidden `.h.md`.
-fn project(name: &str) -> PathBuf {
-    let base = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!("codeless-sibling-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&base);
+fn project(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let temp = tempfile::Builder::new()
+        .prefix(&format!("codeless-sibling-{name}-"))
+        .tempdir()
+        .unwrap();
+    let base = fs::canonicalize(temp.path()).unwrap();
     fs::create_dir_all(base.join("sub")).unwrap();
     for md in ["a.md", "b.md", "e.md", ".h.md"] {
         fs::write(base.join(md), "# t\n").unwrap();
     }
     fs::write(base.join("c.png"), b"\x89PNG\r\n\x1a\n").unwrap();
     fs::write(base.join("d.bin"), b"\x00\x01\x02\x03").unwrap();
-    base
+    (temp, base)
 }
 
 fn call(session: &mut Session, method: &str, params: Value) -> Value {
@@ -28,11 +29,11 @@ fn call(session: &mut Session, method: &str, params: Value) -> Value {
         .unwrap_or_else(|e| panic!("{method}: {e:?}"))
 }
 
-fn viewing(name: &str, file: &str) -> (Session, PathBuf) {
-    let base = project(name);
+fn viewing(name: &str, file: &str) -> (tempfile::TempDir, Session, PathBuf) {
+    let (dir, base) = project(name);
     let mut session = Session::new();
     call(&mut session, "doc.open", json!({"path": base.join(file)}));
-    (session, base)
+    (dir, session, base)
 }
 
 fn current(session: &mut Session) -> String {
@@ -48,7 +49,7 @@ fn step(session: &mut Session, direction: &str) -> Value {
 
 #[test]
 fn next_opens_the_following_file_and_returns_the_location() {
-    let (mut session, base) = viewing("next", "a.md");
+    let (_dir, mut session, base) = viewing("next", "a.md");
     let result = step(&mut session, "next");
     assert_eq!(
         result["location"]["path"],
@@ -59,7 +60,7 @@ fn next_opens_the_following_file_and_returns_the_location() {
 
 #[test]
 fn next_opens_no_directory_document() {
-    let (mut session, base) = viewing("nodir", "a.md");
+    let (_dir, mut session, base) = viewing("nodir", "a.md");
     step(&mut session, "next");
     let info = call(&mut session, "doc.info", json!({}));
     assert_ne!(info["kind"], "directory");
@@ -71,7 +72,7 @@ fn next_opens_no_directory_document() {
 
 #[test]
 fn prev_returns_to_the_preceding_file() {
-    let (mut session, base) = viewing("prev", "b.md");
+    let (_dir, mut session, base) = viewing("prev", "b.md");
     let result = step(&mut session, "prev");
     assert_eq!(
         result["location"]["path"],
@@ -81,7 +82,7 @@ fn prev_returns_to_the_preceding_file() {
 
 #[test]
 fn directories_images_and_binary_files_are_stepped_over() {
-    let (mut session, base) = viewing("over", "b.md");
+    let (_dir, mut session, base) = viewing("over", "b.md");
     step(&mut session, "next");
     assert_eq!(current(&mut session), base.join("e.md").to_string_lossy());
     step(&mut session, "prev");
@@ -90,12 +91,12 @@ fn directories_images_and_binary_files_are_stepped_over() {
 
 #[test]
 fn past_the_last_or_before_the_first_file_is_1002_no_sibling() {
-    let (mut session, _) = viewing("end", "e.md");
+    let (_dir, mut session, _) = viewing("end", "e.md");
     let err = session
         .dispatch("dir.sibling", json!({"direction": "next"}))
         .unwrap_err();
     assert_eq!((err.code(), err.kind()), (1002, "dir.no_sibling"));
-    let (mut session, _) = viewing("start", "a.md");
+    let (_dir, mut session, _) = viewing("start", "a.md");
     let err = session
         .dispatch("dir.sibling", json!({"direction": "prev"}))
         .unwrap_err();
@@ -104,7 +105,7 @@ fn past_the_last_or_before_the_first_file_is_1002_no_sibling() {
 
 #[test]
 fn it_pushes_the_file_it_left_and_back_returns_to_it() {
-    let (mut session, base) = viewing("history", "a.md");
+    let (_dir, mut session, base) = viewing("history", "a.md");
     step(&mut session, "next");
     let back = call(&mut session, "nav.back", json!({}));
     assert_eq!(back["path"], json!(base.join("a.md").to_string_lossy()));
@@ -112,7 +113,7 @@ fn it_pushes_the_file_it_left_and_back_returns_to_it() {
 
 #[test]
 fn the_order_of_an_open_directory_listing_decides() {
-    let (mut session, base) = viewing("order", "b.md");
+    let (_dir, mut session, base) = viewing("order", "b.md");
     call(&mut session, "dir.open", json!({"path": base}));
     call(
         &mut session,
@@ -126,7 +127,7 @@ fn the_order_of_an_open_directory_listing_decides() {
 
 #[test]
 fn a_current_dotfile_is_found_and_hidden_off_hides_it_from_other_files() {
-    let (mut session, base) = viewing("dot", ".h.md");
+    let (_dir, mut session, base) = viewing("dot", ".h.md");
     step(&mut session, "next");
     assert_eq!(current(&mut session), base.join("a.md").to_string_lossy());
     let err = session
@@ -137,7 +138,7 @@ fn a_current_dotfile_is_found_and_hidden_off_hides_it_from_other_files() {
 
 #[test]
 fn a_directory_or_results_document_is_1003_not_a_file() {
-    let (mut session, base) = viewing("kinds", "a.md");
+    let (_dir, mut session, base) = viewing("kinds", "a.md");
     call(&mut session, "dir.open", json!({"path": base}));
     let err = session
         .dispatch("dir.sibling", json!({"direction": "next"}))
@@ -168,7 +169,7 @@ fn with_no_document_it_is_1001() {
 
 #[test]
 fn a_current_file_deleted_meanwhile_is_1001_no_entry() {
-    let (mut session, base) = viewing("gone", "a.md");
+    let (_dir, mut session, base) = viewing("gone", "a.md");
     fs::remove_file(base.join("a.md")).unwrap();
     let err = session
         .dispatch("dir.sibling", json!({"direction": "next"}))

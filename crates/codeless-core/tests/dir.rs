@@ -9,11 +9,12 @@ use serde_json::{Value, json};
 
 /// `sub/`, `other/`, `big.txt` (30 bytes), `small.md` (3 bytes),
 /// `mid.rs` (10 bytes) and the hidden `.hidden` and `.git/`.
-fn project(name: &str) -> PathBuf {
-    let base = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!("codeless-dir-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&base);
+fn project(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let temp = tempfile::Builder::new()
+        .prefix(&format!("codeless-dir-{name}-"))
+        .tempdir()
+        .unwrap();
+    let base = fs::canonicalize(temp.path()).unwrap();
     fs::create_dir_all(base.join("sub")).unwrap();
     fs::create_dir_all(base.join("other")).unwrap();
     fs::create_dir_all(base.join(".git")).unwrap();
@@ -21,7 +22,7 @@ fn project(name: &str) -> PathBuf {
     fs::write(base.join("small.md"), "# s\n").unwrap();
     fs::write(base.join("mid.rs"), "y".repeat(10)).unwrap();
     fs::write(base.join(".hidden"), "h").unwrap();
-    base
+    (temp, base)
 }
 
 fn call(session: &mut Session, method: &str, params: Value) -> Value {
@@ -30,11 +31,11 @@ fn call(session: &mut Session, method: &str, params: Value) -> Value {
         .unwrap_or_else(|e| panic!("{method}: {e:?}"))
 }
 
-fn opened(name: &str) -> (Session, PathBuf) {
-    let base = project(name);
+fn opened(name: &str) -> (tempfile::TempDir, Session, PathBuf) {
+    let (dir, base) = project(name);
     let mut session = Session::new();
     call(&mut session, "dir.open", json!({"path": base}));
-    (session, base)
+    (dir, session, base)
 }
 
 /// The names in the current document's text, one per line.
@@ -56,7 +57,7 @@ fn cursor_line(session: &mut Session) -> u64 {
 
 #[test]
 fn open_gives_a_directory_document_with_a_line_block_per_listed_entry() {
-    let base = project("open");
+    let (_dir, base) = project("open");
     let mut session = Session::new();
     let result = call(&mut session, "dir.open", json!({"path": base}));
     let document = &result["document"];
@@ -70,7 +71,7 @@ fn open_gives_a_directory_document_with_a_line_block_per_listed_entry() {
 
 #[test]
 fn blocks_are_in_fs_list_order_with_directories_marked() {
-    let (mut session, base) = opened("order");
+    let (_dir, mut session, base) = opened("order");
     assert_eq!(
         names(&mut session),
         ["other/", "sub/", "big.txt", "mid.rs", "small.md"]
@@ -87,7 +88,7 @@ fn blocks_are_in_fs_list_order_with_directories_marked() {
 
 #[test]
 fn each_block_carries_a_link_to_its_entry() {
-    let (mut session, base) = opened("links");
+    let (_dir, mut session, base) = opened("links");
     let blocks = call(&mut session, "doc.blocks", json!({}));
     let targets: Vec<&str> = blocks["blocks"]
         .as_array()
@@ -112,7 +113,7 @@ fn each_block_carries_a_link_to_its_entry() {
 
 #[test]
 fn open_makes_it_current_at_its_first_entry_and_raises_the_generation() {
-    let base = project("current");
+    let (_dir, base) = project("current");
     let mut session = Session::new();
     call(&mut session, "dir.open", json!({"path": base}));
     let info = call(&mut session, "session.info", json!({}));
@@ -128,7 +129,7 @@ fn open_makes_it_current_at_its_first_entry_and_raises_the_generation() {
 
 #[test]
 fn open_errors() {
-    let base = project("errors");
+    let (_dir, base) = project("errors");
     let mut session = Session::new();
     let missing = session
         .dispatch("dir.open", json!({"path": base.join("nope")}))
@@ -142,7 +143,7 @@ fn open_errors() {
 
 #[test]
 fn following_a_link_to_a_file_opens_it_as_a_document() {
-    let (mut session, base) = opened("follow");
+    let (_dir, mut session, base) = opened("follow");
     // other/, sub/, big.txt, mid.rs, small.md: big.txt is l3.
     let result = call(&mut session, "nav.follow", json!({"link": "l3"}));
     assert_eq!(result["kind"], "location");
@@ -158,7 +159,7 @@ fn following_a_link_to_a_file_opens_it_as_a_document() {
 
 #[test]
 fn sort_by_size_orders_files_ascending_and_reverse_flips_it() {
-    let (mut session, _) = opened("sort");
+    let (_dir, mut session, _) = opened("sort");
     call(&mut session, "dir.sort", json!({"by": "size"}));
     assert_eq!(
         names(&mut session),
@@ -186,7 +187,7 @@ fn sort_by_size_orders_files_ascending_and_reverse_flips_it() {
 
 #[test]
 fn sort_keeps_the_cursor_on_its_entry_and_raises_the_revision() {
-    let (mut session, _) = opened("sort-cursor");
+    let (_dir, mut session, _) = opened("sort-cursor");
     call(&mut session, "nav.update", json!({"line": 3}));
     let before = call(&mut session, "doc.info", json!({}))["revision"]
         .as_u64()
@@ -202,7 +203,7 @@ fn sort_keeps_the_cursor_on_its_entry_and_raises_the_revision() {
 
 #[test]
 fn toggle_hidden_adds_and_removes_dotfiles() {
-    let (mut session, _) = opened("hidden");
+    let (_dir, mut session, _) = opened("hidden");
     call(&mut session, "dir.toggle_hidden", json!({"enabled": true}));
     assert_eq!(
         names(&mut session),
@@ -219,7 +220,7 @@ fn toggle_hidden_adds_and_removes_dotfiles() {
 
 #[test]
 fn toggle_hidden_without_enabled_flips_and_twice_restores() {
-    let (mut session, _) = opened("flip");
+    let (_dir, mut session, _) = opened("flip");
     let original = names(&mut session);
     call(&mut session, "dir.toggle_hidden", json!({}));
     assert_eq!(names(&mut session).len(), original.len() + 2);
@@ -229,7 +230,7 @@ fn toggle_hidden_without_enabled_flips_and_twice_restores() {
 
 #[test]
 fn toggle_hidden_keeps_the_sort_and_the_cursor_on_its_entry() {
-    let (mut session, _) = opened("hidden-cursor");
+    let (_dir, mut session, _) = opened("hidden-cursor");
     call(&mut session, "dir.sort", json!({"by": "size"}));
     call(&mut session, "nav.update", json!({"line": 5}));
     call(&mut session, "dir.toggle_hidden", json!({"enabled": true}));
@@ -240,7 +241,7 @@ fn toggle_hidden_keeps_the_sort_and_the_cursor_on_its_entry() {
 
 #[test]
 fn the_cursor_goes_to_the_nearest_line_when_its_entry_is_gone() {
-    let (mut session, _) = opened("nearest");
+    let (_dir, mut session, _) = opened("nearest");
     call(&mut session, "dir.toggle_hidden", json!({"enabled": true}));
     // Line 4 is `.hidden`: hiding it leaves the line, now `mid.rs`.
     call(&mut session, "nav.update", json!({"line": 4}));
@@ -260,7 +261,7 @@ fn the_cursor_goes_to_the_nearest_line_when_its_entry_is_gone() {
 
 #[test]
 fn sort_and_toggle_hidden_need_an_open_directory() {
-    let base = project("none");
+    let (_dir, base) = project("none");
     let mut session = Session::new();
     for (method, params) in [
         ("dir.sort", json!({"by": "size"})),
@@ -286,7 +287,7 @@ fn sort_and_toggle_hidden_need_an_open_directory() {
 
 #[test]
 fn closing_the_directory_forgets_its_state() {
-    let (mut session, base) = opened("close");
+    let (_dir, mut session, base) = opened("close");
     call(&mut session, "dir.toggle_hidden", json!({"enabled": true}));
     call(&mut session, "doc.close", json!({}));
     call(&mut session, "dir.open", json!({"path": base}));
@@ -311,7 +312,7 @@ fn cursor_on(session: &mut Session, name: &str) {
 
 #[test]
 fn enter_opens_the_directory_under_the_cursor_and_pushes_history() {
-    let (mut session, base) = opened("enter");
+    let (_dir, mut session, base) = opened("enter");
     fs::write(base.join("sub").join("inner.txt"), "i").unwrap();
     cursor_on(&mut session, "sub/");
     let before = call(&mut session, "session.info", json!({}))["generation"]
@@ -340,7 +341,7 @@ fn enter_opens_the_directory_under_the_cursor_and_pushes_history() {
 
 #[test]
 fn enter_needs_a_directory_with_an_entry_under_the_cursor() {
-    let (mut session, base) = opened("enter-bad");
+    let (_dir, mut session, base) = opened("enter-bad");
     let empty = base.join("sub");
     call(&mut session, "dir.open", json!({"path": empty}));
     assert_eq!(
@@ -371,7 +372,7 @@ fn history_len(session: &mut Session) -> usize {
 
 #[test]
 fn up_from_a_markdown_file_opens_its_directory_on_the_file() {
-    let (mut session, base) = opened("up-file");
+    let (_dir, mut session, base) = opened("up-file");
     call(
         &mut session,
         "nav.goto",
@@ -398,7 +399,7 @@ fn up_from_a_markdown_file_opens_its_directory_on_the_file() {
 
 #[test]
 fn up_from_a_file_not_listed_falls_back_to_the_first_entry() {
-    let (mut session, base) = opened("up-hidden");
+    let (_dir, mut session, base) = opened("up-hidden");
     call(
         &mut session,
         "nav.goto",
@@ -410,7 +411,7 @@ fn up_from_a_file_not_listed_falls_back_to_the_first_entry() {
 
 #[test]
 fn enter_on_a_file_entry_opens_the_file_and_back_returns_to_the_entry() {
-    let (mut session, base) = opened("enter-file");
+    let (_dir, mut session, base) = opened("enter-file");
     cursor_on(&mut session, "small.md");
     let before = history_len(&mut session);
     let result = call(&mut session, "dir.enter", json!({}));
@@ -428,7 +429,7 @@ fn enter_on_a_file_entry_opens_the_file_and_back_returns_to_the_entry() {
 
 #[test]
 fn enter_on_a_binary_file_entry_is_refused_and_changes_nothing() {
-    let (mut session, base) = opened("enter-binary");
+    let (_dir, mut session, base) = opened("enter-binary");
     fs::write(base.join("blob.bin"), [0u8, 159, 146, 150, 0, 1, 2]).unwrap();
     call(&mut session, "dir.toggle_hidden", json!({"enabled": false}));
     cursor_on(&mut session, "blob.bin");
@@ -445,7 +446,7 @@ fn enter_on_a_binary_file_entry_is_refused_and_changes_nothing() {
 
 #[test]
 fn enter_on_an_image_entry_is_refused_with_its_size() {
-    let (mut session, base) = opened("enter-image");
+    let (_dir, mut session, base) = opened("enter-image");
     let png = [
         0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, b'I', b'H', b'D', b'R', 0, 0,
         0, 3, 0, 0, 0, 2, 8, 6, 0, 0, 0,
@@ -470,7 +471,7 @@ proptest::proptest! {
         names in proptest::collection::btree_set("[a-z][a-z0-9_]{0,6}\\.(txt|md|rs)", 2..8),
         pick in 0usize..8,
     ) {
-        let base = project("prop");
+        let (_dir, base) = project("prop");
         let names: Vec<String> = names.into_iter().collect();
         for name in &names {
             fs::write(base.join(name), "text\n").unwrap();
@@ -484,7 +485,6 @@ proptest::proptest! {
         call(&mut session, "dir.up", json!({}));
         proptest::prop_assert_eq!(cursor_line(&mut session), line);
         proptest::prop_assert_eq!(names_at(&mut session, line), name);
-        let _ = fs::remove_dir_all(&base);
     }
 }
 
@@ -494,7 +494,7 @@ fn names_at(session: &mut Session, line: u64) -> String {
 
 #[test]
 fn up_lands_on_the_entry_just_left() {
-    let (mut session, base) = opened("up");
+    let (_dir, mut session, base) = opened("up");
     cursor_on(&mut session, "sub/");
     call(&mut session, "dir.enter", json!({}));
     let result = call(&mut session, "dir.up", json!({}));
@@ -506,7 +506,7 @@ fn up_lands_on_the_entry_just_left() {
 
 #[test]
 fn up_from_a_directory_opened_directly_lands_on_the_directory_just_left() {
-    let base = project("up-direct");
+    let (_dir, base) = project("up-direct");
     let mut session = Session::new();
     call(&mut session, "dir.open", json!({"path": base.join("sub")}));
     let result = call(&mut session, "dir.up", json!({}));
@@ -516,7 +516,7 @@ fn up_from_a_directory_opened_directly_lands_on_the_directory_just_left() {
 
 #[test]
 fn up_from_a_directory_not_listed_falls_back_to_memory_then_the_first_entry() {
-    let base = project("up-hidden-dir");
+    let (_dir, base) = project("up-hidden-dir");
     fs::create_dir_all(base.join(".git").join("inner")).unwrap();
     let mut session = Session::new();
     call(&mut session, "dir.open", json!({"path": base.join(".git")}));
@@ -541,7 +541,7 @@ fn up_at_the_filesystem_root_is_error_1002() {
 
 #[test]
 fn memory_is_by_name_so_a_toggled_listing_still_finds_the_entry() {
-    let (mut session, base) = opened("memory-hidden");
+    let (_dir, mut session, base) = opened("memory-hidden");
     fs::write(base.join("sub").join(".hidden.txt"), "h").unwrap();
     call(&mut session, "dir.toggle_hidden", json!({"enabled": true}));
     cursor_on(&mut session, "sub/");
@@ -562,7 +562,7 @@ fn memory_is_by_name_so_a_toggled_listing_still_finds_the_entry() {
 
 #[test]
 fn reentering_a_directory_restores_its_remembered_entry() {
-    let (mut session, base) = opened("reenter");
+    let (_dir, mut session, base) = opened("reenter");
     fs::create_dir_all(base.join("sub").join("deep")).unwrap();
     fs::write(base.join("sub").join("f.txt"), "f").unwrap();
     cursor_on(&mut session, "sub/");
@@ -580,15 +580,15 @@ fn reentering_a_directory_restores_its_remembered_entry() {
 }
 
 /// `project` with `sub/{a.txt,b.txt,inner/}` and `other/z.txt`.
-fn tree_project(name: &str) -> (Session, PathBuf) {
-    let base = project(name);
+fn tree_project(name: &str) -> (tempfile::TempDir, Session, PathBuf) {
+    let (dir, base) = project(name);
     fs::create_dir_all(base.join("sub").join("inner")).unwrap();
     fs::write(base.join("sub").join("a.txt"), "a").unwrap();
     fs::write(base.join("sub").join("b.txt"), "b").unwrap();
     fs::write(base.join("other").join("z.txt"), "z").unwrap();
     let mut session = Session::new();
     call(&mut session, "dir.open", json!({"path": base}));
-    (session, base)
+    (dir, session, base)
 }
 
 fn top_blocks(session: &mut Session) -> Vec<Value> {
@@ -604,7 +604,7 @@ fn children_of(block: &Value) -> usize {
 
 #[test]
 fn expand_nests_one_block_per_child_under_the_entry() {
-    let (mut session, base) = tree_project("tree-expand");
+    let (_dir, mut session, base) = tree_project("tree-expand");
     call(
         &mut session,
         "dir.expand",
@@ -631,14 +631,14 @@ fn expand_nests_one_block_per_child_under_the_entry() {
 
 #[test]
 fn a_relative_path_is_relative_to_the_open_directory() {
-    let (mut session, _) = tree_project("tree-relative");
+    let (_dir, mut session, _) = tree_project("tree-relative");
     call(&mut session, "dir.expand", json!({"path": "sub"}));
     assert_eq!(children_of(&top_blocks(&mut session)[1]), 3);
 }
 
 #[test]
 fn collapse_removes_the_nested_blocks() {
-    let (mut session, base) = tree_project("tree-collapse");
+    let (_dir, mut session, base) = tree_project("tree-collapse");
     let sub = json!({"path": base.join("sub")});
     call(&mut session, "dir.expand", sub.clone());
     call(&mut session, "dir.collapse", sub);
@@ -651,7 +651,7 @@ fn collapse_removes_the_nested_blocks() {
 
 #[test]
 fn expanding_one_directory_leaves_its_sibling_unexpanded() {
-    let (mut session, base) = tree_project("tree-sibling");
+    let (_dir, mut session, base) = tree_project("tree-sibling");
     call(
         &mut session,
         "dir.expand",
@@ -664,7 +664,7 @@ fn expanding_one_directory_leaves_its_sibling_unexpanded() {
 
 #[test]
 fn expand_collapse_and_reexpand_restore_children_without_disturbing_the_other() {
-    let (mut session, base) = tree_project("tree-two");
+    let (_dir, mut session, base) = tree_project("tree-two");
     let sub = json!({"path": base.join("sub")});
     let other = json!({"path": base.join("other")});
     call(&mut session, "dir.expand", sub.clone());
@@ -679,7 +679,7 @@ fn expand_collapse_and_reexpand_restore_children_without_disturbing_the_other() 
 
 #[test]
 fn expanding_a_directory_removed_since_opening_marks_the_entry() {
-    let (mut session, base) = tree_project("tree-gone");
+    let (_dir, mut session, base) = tree_project("tree-gone");
     fs::remove_dir_all(base.join("sub")).unwrap();
     call(
         &mut session,
@@ -694,7 +694,7 @@ fn expanding_a_directory_removed_since_opening_marks_the_entry() {
 
 #[test]
 fn without_a_path_the_entry_under_the_cursor_is_used() {
-    let (mut session, _) = tree_project("tree-cursor");
+    let (_dir, mut session, _) = tree_project("tree-cursor");
     cursor_on(&mut session, "sub/");
     call(&mut session, "dir.expand", json!({}));
     assert_eq!(children_of(&top_blocks(&mut session)[1]), 3);
@@ -710,7 +710,7 @@ fn without_a_path_the_entry_under_the_cursor_is_used() {
 
 #[test]
 fn a_cursor_inside_a_collapsed_entry_moves_to_the_entry() {
-    let (mut session, base) = tree_project("tree-inside");
+    let (_dir, mut session, base) = tree_project("tree-inside");
     call(
         &mut session,
         "dir.expand",
@@ -727,7 +727,7 @@ fn a_cursor_inside_a_collapsed_entry_moves_to_the_entry() {
 
 #[test]
 fn the_cursor_stays_on_its_entry_when_another_expands_above_it() {
-    let (mut session, base) = tree_project("tree-above");
+    let (_dir, mut session, base) = tree_project("tree-above");
     cursor_on(&mut session, "big.txt");
     call(
         &mut session,
@@ -742,7 +742,7 @@ fn the_cursor_stays_on_its_entry_when_another_expands_above_it() {
 
 #[test]
 fn nested_directories_expand_and_expansion_survives_sort_and_hidden() {
-    let (mut session, base) = tree_project("tree-nested");
+    let (_dir, mut session, base) = tree_project("tree-nested");
     fs::write(base.join("sub").join("inner").join("deep.txt"), "d").unwrap();
     call(
         &mut session,
@@ -773,7 +773,7 @@ fn nested_directories_expand_and_expansion_survives_sort_and_hidden() {
 
 #[test]
 fn enter_works_on_an_expanded_directory_below_the_top_level() {
-    let (mut session, base) = tree_project("tree-enter");
+    let (_dir, mut session, base) = tree_project("tree-enter");
     call(
         &mut session,
         "dir.expand",
@@ -789,7 +789,7 @@ fn enter_works_on_an_expanded_directory_below_the_top_level() {
 
 #[test]
 fn expand_and_collapse_need_a_directory_entry() {
-    let (mut session, base) = tree_project("tree-errors");
+    let (_dir, mut session, base) = tree_project("tree-errors");
     for method in ["dir.expand", "dir.collapse"] {
         for params in [
             json!({"path": base.join("big.txt")}),
@@ -822,7 +822,7 @@ mod props {
         fn enter_then_up_restores_the_cursor_at_any_depth(
             picks in proptest::collection::vec((1usize..5, 0usize..5), 1..5),
         ) {
-            let base = project(&format!("prop-{}", rand_tag(&picks)));
+            let (_dir, base) = project(&format!("prop-{}", rand_tag(&picks)));
             let mut session = Session::new();
             call(&mut session, "dir.open", json!({"path": base}));
             let mut path = base.clone();
@@ -859,11 +859,12 @@ mod props {
 
 /// `README` (no extension), `arch.md`, `architecture.md`, `notes.txt`,
 /// `readme.md` and `docs/` holding `march.md` and `x.rs`.
-fn mixed(name: &str) -> (Session, PathBuf) {
-    let base = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!("codeless-find-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&base);
+fn mixed(name: &str) -> (tempfile::TempDir, Session, PathBuf) {
+    let temp = tempfile::Builder::new()
+        .prefix(&format!("codeless-find-{name}-"))
+        .tempdir()
+        .unwrap();
+    let base = fs::canonicalize(temp.path()).unwrap();
     fs::create_dir_all(base.join("docs")).unwrap();
     for f in [
         "README",
@@ -878,7 +879,7 @@ fn mixed(name: &str) -> (Session, PathBuf) {
     fs::write(base.join("docs/x.rs"), "x").unwrap();
     let mut session = Session::new();
     call(&mut session, "dir.open", json!({"path": base}));
-    (session, base)
+    (temp, session, base)
 }
 
 fn at(session: &mut Session, line: u64) {
@@ -887,7 +888,7 @@ fn at(session: &mut Session, line: u64) {
 
 #[test]
 fn filter_leaves_only_matching_entries_in_the_document() {
-    let (mut session, _) = mixed("filter");
+    let (_dir, mut session, _) = mixed("filter");
     call(&mut session, "dir.filter", json!({"text": ".MD"}));
     assert_eq!(
         names(&mut session),
@@ -901,7 +902,7 @@ fn filter_leaves_only_matching_entries_in_the_document() {
 
 #[test]
 fn clearing_the_filter_restores_entries_and_the_cursor_before_filtering() {
-    let (mut session, _) = mixed("clear");
+    let (_dir, mut session, _) = mixed("clear");
     let all = names(&mut session);
     let line = all.iter().position(|n| n == "notes.txt").unwrap() as u64 + 1;
     at(&mut session, line);
@@ -918,7 +919,7 @@ fn clearing_the_filter_restores_entries_and_the_cursor_before_filtering() {
 
 #[test]
 fn the_cursor_stays_on_its_entry_while_it_is_visible() {
-    let (mut session, _) = mixed("keep");
+    let (_dir, mut session, _) = mixed("keep");
     let line = names(&mut session)
         .iter()
         .position(|n| n == "readme.md")
@@ -931,7 +932,7 @@ fn the_cursor_stays_on_its_entry_while_it_is_visible() {
 
 #[test]
 fn filter_needs_a_directory() {
-    let (mut session, base) = mixed("needs");
+    let (_dir, mut session, base) = mixed("needs");
     call(
         &mut session,
         "doc.open",
@@ -949,7 +950,7 @@ fn filter_needs_a_directory() {
 
 #[test]
 fn fuzzy_filter_keeps_the_names_holding_the_letters_in_order_in_listing_order() {
-    let (mut session, _) = mixed("fuzzy");
+    let (_dir, mut session, _) = mixed("fuzzy");
     let all = names(&mut session);
     call(
         &mut session,
@@ -971,7 +972,7 @@ fn fuzzy_filter_keeps_the_names_holding_the_letters_in_order_in_listing_order() 
 
 #[test]
 fn fuzzy_filter_is_smart_case_and_leaves_the_order_to_the_listing() {
-    let (mut session, _) = mixed("fuzzy-case");
+    let (_dir, mut session, _) = mixed("fuzzy-case");
     call(
         &mut session,
         "dir.filter",
@@ -994,7 +995,7 @@ fn fuzzy_filter_is_smart_case_and_leaves_the_order_to_the_listing() {
 
 #[test]
 fn fuzzy_filter_keeps_the_parents_of_a_match_in_an_expanded_directory() {
-    let (mut session, _) = mixed("fuzzy-tree");
+    let (_dir, mut session, _) = mixed("fuzzy-tree");
     call(&mut session, "dir.expand", json!({"path": "docs"}));
     call(
         &mut session,
@@ -1012,14 +1013,14 @@ fn fuzzy_filter_keeps_the_parents_of_a_match_in_an_expanded_directory() {
 
 #[test]
 fn omitting_the_mode_is_substring() {
-    let (mut session, _) = mixed("mode-default");
+    let (_dir, mut session, _) = mixed("mode-default");
     call(&mut session, "dir.filter", json!({"text": "ac"}));
     assert!(names(&mut session).is_empty());
 }
 
 #[test]
 fn clearing_a_fuzzy_filter_restores_the_cursor_across_mode_changes() {
-    let (mut session, _) = mixed("fuzzy-clear");
+    let (_dir, mut session, _) = mixed("fuzzy-clear");
     let all = names(&mut session);
     let line = all.iter().position(|n| n == "notes.txt").unwrap() as u64 + 1;
     at(&mut session, line);
@@ -1041,7 +1042,7 @@ fn clearing_a_fuzzy_filter_restores_the_cursor_across_mode_changes() {
 
 #[test]
 fn find_moves_the_cursor_to_the_next_match_and_leaves_the_list() {
-    let (mut session, _) = mixed("find");
+    let (_dir, mut session, _) = mixed("find");
     let all = names(&mut session);
     let generation = call(&mut session, "session.info", json!({}))["generation"]
         .as_u64()
@@ -1068,7 +1069,7 @@ fn find_moves_the_cursor_to_the_next_match_and_leaves_the_list() {
 
 #[test]
 fn find_wraps_around_in_both_directions() {
-    let (mut session, _) = mixed("wrap");
+    let (_dir, mut session, _) = mixed("wrap");
     let all = names(&mut session);
     let line_of = |n: &str| all.iter().position(|x| x == n).unwrap() as u64 + 1;
     let find = |s: &mut Session, d: &str| {
@@ -1085,7 +1086,7 @@ fn find_wraps_around_in_both_directions() {
 
 #[test]
 fn find_after_filter_only_considers_visible_entries() {
-    let (mut session, _) = mixed("both");
+    let (_dir, mut session, _) = mixed("both");
     let all = names(&mut session);
     call(&mut session, "dir.filter", json!({"text": ".md"}));
     let r = call(
@@ -1105,7 +1106,7 @@ fn find_after_filter_only_considers_visible_entries() {
 
 #[test]
 fn find_needs_text() {
-    let (mut session, _) = mixed("empty");
+    let (_dir, mut session, _) = mixed("empty");
     let e = session
         .dispatch("dir.find", json!({"text": "", "direction": "next"}))
         .unwrap_err();
@@ -1114,7 +1115,7 @@ fn find_needs_text() {
 
 #[test]
 fn filter_over_an_expanded_tree_keeps_parents_of_matches_and_survives_relists() {
-    let (mut session, _) = mixed("tree");
+    let (_dir, mut session, _) = mixed("tree");
     call(&mut session, "dir.expand", json!({"path": "docs"}));
     call(&mut session, "dir.filter", json!({"text": "march"}));
     assert_eq!(names(&mut session), ["docs/", "  march.md"]);
@@ -1134,7 +1135,7 @@ fn filter_over_an_expanded_tree_keeps_parents_of_matches_and_survives_relists() 
 
 #[test]
 fn entering_a_directory_lists_it_unfiltered() {
-    let (mut session, _) = mixed("enter");
+    let (_dir, mut session, _) = mixed("enter");
     call(&mut session, "dir.filter", json!({"text": "doc"}));
     call(&mut session, "dir.enter", json!({}));
     assert_eq!(names(&mut session), ["march.md", "x.rs"]);
@@ -1144,7 +1145,7 @@ fn entering_a_directory_lists_it_unfiltered() {
 
 #[test]
 fn doc_open_on_a_directory_opens_the_directory_document_dir_open_makes() {
-    let base = project("docopen");
+    let (_dir, base) = project("docopen");
     let mut session = Session::new();
     let info = call(&mut session, "doc.open", json!({"path": base}));
     assert_eq!(info["kind"], "directory");
@@ -1156,7 +1157,7 @@ fn doc_open_on_a_directory_opens_the_directory_document_dir_open_makes() {
 
 #[test]
 fn doc_open_on_a_directory_takes_a_trailing_slash() {
-    let base = project("docopen-slash");
+    let (_dir, base) = project("docopen-slash");
     let mut session = Session::new();
     let slash = format!("{}/", base.display());
     let info = call(&mut session, "doc.open", json!({"path": slash}));
@@ -1166,7 +1167,7 @@ fn doc_open_on_a_directory_takes_a_trailing_slash() {
 
 #[test]
 fn doc_open_on_a_missing_directory_is_not_found() {
-    let base = project("docopen-missing");
+    let (_dir, base) = project("docopen-missing");
     let mut session = Session::new();
     let error = session
         .dispatch("doc.open", json!({"path": base.join("nope/")}))

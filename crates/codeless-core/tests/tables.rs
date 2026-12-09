@@ -6,30 +6,23 @@ use std::path::PathBuf;
 use codeless_core::Session;
 use serde_json::{Value, json};
 
-fn temp_file(name: &str, bytes: &[u8]) -> PathBuf {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tables-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
+fn temp_file(name: &str, bytes: &[u8]) -> (tempfile::TempDir, PathBuf) {
+    let temp = tempfile::Builder::new()
+        .prefix("codeless-tables-")
+        .tempdir()
+        .unwrap();
+    let dir = temp.path().to_owned();
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(name);
     std::fs::write(&path, bytes).unwrap();
-    path
-}
-
-fn remove_temp(path: &std::path::Path) {
-    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    (temp, path)
 }
 
 fn parse(name: &str, bytes: &[u8]) -> Value {
-    let path = temp_file(name, bytes);
+    let (_dir, path) = temp_file(name, bytes);
     let result = Session::new()
         .dispatch("doc.parse", json!({"path": path.to_str().unwrap()}))
         .unwrap();
-    remove_temp(&path);
     result["document"].clone()
 }
 
@@ -121,7 +114,7 @@ fn arbitrary_bytes_in_a_csv_file_never_panic() {
 
 #[test]
 fn a_csv_file_opens_as_a_table_document_with_one_block() {
-    let path = temp_file("a.csv", b"a,b\n1,2\n");
+    let (_dir, path) = temp_file("a.csv", b"a,b\n1,2\n");
     let path = path.to_str().unwrap();
     let mut session = Session::new();
     session.dispatch("doc.open", json!({"path": path})).unwrap();
@@ -132,13 +125,12 @@ fn a_csv_file_opens_as_a_table_document_with_one_block() {
     assert_eq!(blocks["blocks"][0]["kind"], "table");
     let text = session.dispatch("doc.text", json!({})).unwrap();
     assert_eq!(text["text"], "a,b\n1,2\n");
-    remove_temp(std::path::Path::new(path));
 }
 
 #[test]
 fn fs_classify_says_table_for_csv_and_tsv_in_any_case() {
     for name in ["a.csv", "a.tsv", "A.CSV", "b.Tsv"] {
-        let path = temp_file(name, b"a,b\n");
+        let (_dir, path) = temp_file(name, b"a,b\n");
         let result = Session::new()
             .dispatch("fs.classify", json!({"path": path.to_str().unwrap()}))
             .unwrap();
@@ -147,6 +139,5 @@ fn fs_classify_says_table_for_csv_and_tsv_in_any_case() {
             json!({"text": true, "document_kind": "table"}),
             "{name}"
         );
-        remove_temp(&path);
     }
 }

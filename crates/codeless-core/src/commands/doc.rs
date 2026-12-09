@@ -1503,21 +1503,24 @@ mod tests {
         registry
     }
 
-    fn links_file(name: &str) -> String {
-        let path =
-            std::env::temp_dir().join(format!("codeless-doc-{name}-{}.md", std::process::id()));
+    /// A file with two links, in a directory of its own: the directory
+    /// (removed when dropped) and the file's path.
+    fn links_file(name: &str) -> (tempfile::TempDir, String) {
+        let temp = tempfile::Builder::new()
+            .prefix(&format!("codeless-doc-{name}-"))
+            .tempdir()
+            .unwrap();
+        let path = temp.path().join("links.md");
         std::fs::write(&path, "[a](a.md) [b](b.md)\n").unwrap();
-        path.to_string_lossy().into_owned()
+        (temp, path.to_string_lossy().into_owned())
     }
 
     #[test]
     fn check_without_a_registered_resolver_is_1004() {
         let mut registry = registry_with_resolver(None);
+        let (_dir, path) = links_file("none");
         let error = registry
-            .dispatch(
-                "doc.links",
-                json!({"path": links_file("none"), "check": true}),
-            )
+            .dispatch("doc.links", json!({"path": path, "check": true}))
             .unwrap_err();
         assert_eq!(error.code(), 1004);
         assert_eq!(error.kind(), "doc.no_link_resolver");
@@ -1533,7 +1536,7 @@ mod tests {
             counter.fetch_add(1, Ordering::SeqCst);
             super::super::open::Resolution { exists: false }
         })));
-        let path = links_file("count");
+        let (_dir, path) = links_file("count");
         for params in [json!({"path": path}), json!({"path": path, "check": false})] {
             let result = registry.dispatch("doc.links", params).unwrap();
             assert!(result["links"][0].get("broken").is_none());
@@ -1554,11 +1557,12 @@ mod tests {
         use std::sync::mpsc;
         use std::sync::{Arc, Mutex};
 
-        let dir = std::env::temp_dir().join(format!("codeless-doc-detect-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let temp = tempfile::Builder::new()
+            .prefix("codeless-doc-detect-")
+            .tempdir()
+            .unwrap();
         let file = |name: &str| {
-            let path = dir.join(name);
+            let path = temp.path().join(name);
             std::fs::write(&path, "See a.md here.\n").unwrap();
             path.to_string_lossy().into_owned()
         };

@@ -5,7 +5,6 @@
 //! an empty outline with `complete: false` until the job is collected,
 //! when `sym.upgraded` carries the outline.
 
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -19,18 +18,20 @@ use codeless_highlight::{
 use serde_json::{Value, json};
 
 /// A file of its own directory per test, so that no two tests share a
-/// path: its absolute path, symlinks resolved.
-fn write(test: &str, name: &str, content: &str) -> String {
-    let dir: PathBuf = std::env::temp_dir()
-        .join(format!("codeless-source-outline-{}", std::process::id()))
-        .join(test);
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join(name);
+/// path: the directory (removed when dropped, so keep it while the
+/// file is used) and the file's absolute path, symlinks resolved.
+fn write(test: &str, name: &str, content: &str) -> (tempfile::TempDir, String) {
+    let temp = tempfile::Builder::new()
+        .prefix(&format!("codeless-source-outline-{test}-"))
+        .tempdir()
+        .unwrap();
+    let path = temp.path().join(name);
     std::fs::write(&path, content).unwrap();
-    std::fs::canonicalize(path)
+    let path = std::fs::canonicalize(path)
         .unwrap()
         .to_string_lossy()
-        .into_owned()
+        .into_owned();
+    (temp, path)
 }
 
 fn fixture(name: &str) -> String {
@@ -279,7 +280,7 @@ fn definitions_of_one_name_get_slugs_made_unique_as_heading_slugs_are() {
                 impl A {\n    fn new() -> Self {\n        A { x: 0 }\n    }\n}\n\n\
                 impl B {\n    fn new() -> Self {\n        B { x: 0 }\n    }\n}\n\n\
                 fn new() {}\n";
-    let path = write("slugs", "twice.rs", text);
+    let (_dir, path) = write("slugs", "twice.rs", text);
     let result = cold("doc.outline", &path);
     let headings = result["headings"].as_array().unwrap();
     assert_eq!(texts(&result["headings"]), ["A", "B", "new", "new", "new"]);
@@ -298,7 +299,7 @@ fn definitions_of_one_name_get_slugs_made_unique_as_heading_slugs_are() {
 #[test]
 fn a_comment_line_of_a_source_file_is_not_a_heading() {
     let text = "#!/bin/sh\n# Usage\n\n## Options\n\ngreet() {\n    echo hi\n}\n";
-    let path = write("comment", "greet.sh", text);
+    let (_dir, path) = write("comment", "greet.sh", text);
     let expected = json!({
         "headings": headings_of(&path, text, &definitions("shell", text)),
         "complete": true,
@@ -311,7 +312,7 @@ fn a_comment_line_of_a_source_file_is_not_a_heading() {
 
 #[test]
 fn a_text_file_has_no_outline_and_no_symbol_source() {
-    let path = write("text", "notes.txt", "fn main() {}\n\nstruct Point;\n");
+    let (_dir, path) = write("text", "notes.txt", "fn main() {}\n\nstruct Point;\n");
     let no_headings = json!({"headings": [], "complete": true});
     let no_symbols = json!({"symbols": [], "source": "none", "complete": true});
     assert_eq!(cold("doc.outline", &path), no_headings);
@@ -343,7 +344,7 @@ fn a_language_without_a_rule_file_has_no_outline_and_no_symbol_source() {
 
 #[test]
 fn a_source_file_with_no_language_has_no_outline_and_no_symbol_source() {
-    let path = write("no-language", "data.frobnicate", "fn main() {}\n");
+    let (_dir, path) = write("no-language", "data.frobnicate", "fn main() {}\n");
     let no_headings = json!({"headings": [], "complete": true});
     let no_symbols = json!({"symbols": [], "source": "none", "complete": true});
     assert_eq!(cold("doc.outline", &path), no_headings);
@@ -371,7 +372,7 @@ fn set_threshold(session: &mut Session, bytes: u64) {
 
 #[test]
 fn a_guarded_line_holding_a_definition_yields_no_symbol_in_a_file_that_is_not_open() {
-    let path = write("guarded-cold", "long.rs", &with_a_long_line());
+    let (_dir, path) = write("guarded-cold", "long.rs", &with_a_long_line());
     let mut session = Session::new();
     let all = call(&mut session, "sym.outline", json!({ "path": path }));
     assert_eq!(names(&all["symbols"]), ["before", "long_one", "after"]);
@@ -385,7 +386,7 @@ fn a_guarded_line_holding_a_definition_yields_no_symbol_in_a_file_that_is_not_op
 
 #[test]
 fn a_guarded_line_holding_a_definition_yields_no_symbol_in_an_open_document() {
-    let path = write("guarded-open", "long.rs", &with_a_long_line());
+    let (_dir, path) = write("guarded-open", "long.rs", &with_a_long_line());
     let mut session = Session::new();
     set_threshold(&mut session, 100);
     open(&mut session, &path);

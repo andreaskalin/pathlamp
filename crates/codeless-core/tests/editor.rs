@@ -12,7 +12,6 @@ use std::fs;
 use std::os::unix::ffi::OsStringExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -35,22 +34,22 @@ type Variables = Arc<Mutex<HashMap<String, OsString>>>;
 /// editors, removed on drop; it holds the turn for as long as it lives.
 struct Config {
     dir: PathBuf,
+    _temp: tempfile::TempDir,
     _turn: MutexGuard<'static, ()>,
 }
 
 impl Config {
     fn new(name: &str) -> Config {
         let turn = FOREGROUND.lock().unwrap_or_else(|e| e.into_inner());
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "codeless-editor-{name}-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let temp = tempfile::Builder::new()
+            .prefix(&format!("codeless-editor-{name}-"))
+            .tempdir()
+            .unwrap();
+        let dir = temp.path().to_owned();
         fs::create_dir_all(dir.join("bin")).unwrap();
         fs::create_dir_all(dir.join("folder")).unwrap();
         let config = Config {
+            _temp: temp,
             dir: fs::canonicalize(dir).unwrap(),
             _turn: turn,
         };
@@ -135,12 +134,6 @@ impl Config {
             )
             .unwrap();
         session
-    }
-}
-
-impl Drop for Config {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
     }
 }
 

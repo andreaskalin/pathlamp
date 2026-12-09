@@ -379,13 +379,14 @@ fn outline_of_a_text_file_has_no_headings() {
 
 #[test]
 fn a_text_file_with_a_line_written_as_a_heading_has_no_heading() {
-    let dir = std::env::temp_dir().join(format!("codeless-outline-txt-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("notes.txt");
+    let temp = tempfile::Builder::new()
+        .prefix("codeless-outline-txt-")
+        .tempdir()
+        .unwrap();
+    let path = temp.path().join("notes.txt");
     std::fs::write(&path, "# Title\n\nwords\n").unwrap();
     let result = dispatch("doc.outline", json!({"path": path.to_str().unwrap()})).unwrap();
     assert_eq!(result["headings"], json!([]));
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -404,22 +405,16 @@ fn outline_of_a_missing_file_is_1001_and_of_a_directory_1003() {
 
 // Parsing on command: kind detection, doc.blocks, empty files.
 
-fn temp_file(name: &str, bytes: &[u8]) -> std::path::PathBuf {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-parse-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
+fn temp_file(name: &str, bytes: &[u8]) -> (tempfile::TempDir, std::path::PathBuf) {
+    let temp = tempfile::Builder::new()
+        .prefix("codeless-parse-")
+        .tempdir()
+        .unwrap();
+    let dir = temp.path().to_owned();
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(name);
     std::fs::write(&path, bytes).unwrap();
-    path
-}
-
-fn remove_temp(path: &std::path::Path) {
-    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    (temp, path)
 }
 
 fn parse_kind(path: &str) -> Value {
@@ -462,17 +457,15 @@ fn md_and_markdown_extensions_are_markdown_in_any_case() {
         "a.mkd",
         "a.mkdn",
     ] {
-        let path = temp_file(name, b"# Title\n\ntext\n");
+        let (_dir, path) = temp_file(name, b"# Title\n\ntext\n");
         assert_eq!(parse_kind(path.to_str().unwrap()), "markdown", "{name}");
-        remove_temp(&path);
     }
 }
 
 #[test]
 fn other_extensions_are_text_even_with_markdown_looking_content() {
-    let path = temp_file("a.txt", b"# Title\n");
+    let (_dir, path) = temp_file("a.txt", b"# Title\n");
     assert_eq!(parse_kind(path.to_str().unwrap()), "text");
-    remove_temp(&path);
 }
 
 #[test]
@@ -486,28 +479,25 @@ fn extensionless_files_are_sniffed() {
         (b"####### seven\n", "text"),
     ];
     for (bytes, expected) in cases {
-        let path = temp_file("NOTES", bytes);
+        let (_dir, path) = temp_file("NOTES", bytes);
         assert_eq!(parse_kind(path.to_str().unwrap()), expected, "{bytes:?}");
-        remove_temp(&path);
     }
 }
 
 #[test]
 fn an_empty_markdown_file_has_zero_blocks_and_no_error() {
-    let path = temp_file("empty.md", b"");
+    let (_dir, path) = temp_file("empty.md", b"");
     let result = dispatch("doc.parse", json!({"path": path.to_str().unwrap()})).unwrap();
     assert_eq!(result["document"]["kind"], "markdown");
     assert_eq!(result["document"]["blocks"], json!([]));
-    remove_temp(&path);
 }
 
 #[test]
 fn an_empty_text_file_has_one_empty_line_block_like_the_store() {
-    let path = temp_file("empty.txt", b"");
+    let (_dir, path) = temp_file("empty.txt", b"");
     let result = dispatch("doc.parse", json!({"path": path.to_str().unwrap()})).unwrap();
     assert_eq!(result["document"]["kind"], "text");
     assert_eq!(result["document"]["blocks"].as_array().unwrap().len(), 1);
-    remove_temp(&path);
 }
 
 proptest::proptest! {
@@ -517,9 +507,8 @@ proptest::proptest! {
     fn parse_of_arbitrary_bytes_as_markdown_never_panics(
         bytes in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..512)
     ) {
-        let path = temp_file("fuzz.md", &bytes);
+        let (_dir, path) = temp_file("fuzz.md", &bytes);
         let result = dispatch("doc.parse", json!({"path": path.to_str().unwrap()}));
-        remove_temp(&path);
         let result = result.unwrap();
         proptest::prop_assert_eq!(&result["document"]["kind"], "markdown");
     }
@@ -551,9 +540,8 @@ fn session_list_without_a_socket_is_1004() {
 }
 
 fn parse_document(name: &str, bytes: &[u8]) -> Value {
-    let path = temp_file(name, bytes);
+    let (_dir, path) = temp_file(name, bytes);
     let result = dispatch("doc.parse", json!({"path": path.to_str().unwrap()}));
-    remove_temp(&path);
     result.unwrap()["document"].clone()
 }
 
@@ -606,7 +594,7 @@ fn parse_keeps_prose_and_extensionless_plain_files_as_text_and_markdown_as_markd
 
 #[test]
 fn a_source_file_opens_and_its_blocks_and_text_are_those_of_a_text_file() {
-    let path = temp_file("a.py", b"a = 1\nb = 2\n");
+    let (_dir, path) = temp_file("a.py", b"a = 1\nb = 2\n");
     let path = path.to_str().unwrap();
     let mut session = Session::new();
     session.dispatch("doc.open", json!({"path": path})).unwrap();
@@ -619,5 +607,4 @@ fn a_source_file_opens_and_its_blocks_and_text_are_those_of_a_text_file() {
     assert_eq!(text["text"], "a = 1\nb = 2\n");
     let links = session.dispatch("doc.links", json!({})).unwrap();
     assert_eq!(links["links"], json!([]));
-    remove_temp(std::path::Path::new(path));
 }

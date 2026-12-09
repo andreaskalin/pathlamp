@@ -311,9 +311,11 @@ mod tests {
 
     #[test]
     fn events_beyond_the_rate_limit_in_a_second_are_dropped_and_the_limit_is_read_each_window() {
-        let dir = std::env::temp_dir().join(format!("codeless-hooks-rate-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let (mut registry, now) = registry(&dir);
+        let temp = tempfile::Builder::new()
+            .prefix("codeless-hooks-rate-")
+            .tempdir()
+            .unwrap();
+        let (mut registry, now) = registry(temp.path());
         assert_eq!(
             registry.state::<ConfigLoad>().unwrap().issues,
             [],
@@ -338,6 +340,5 @@ mod tests {
         assert_eq!(ran(&registry), 22, "the dropped events were not queued");
         publish(&mut registry, 1);
         assert_eq!(ran(&registry), 23);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

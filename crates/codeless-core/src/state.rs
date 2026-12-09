@@ -48,10 +48,11 @@ mod tests {
 
     #[test]
     fn the_directories_and_the_file_are_private_to_the_reader() {
-        let root =
-            std::env::temp_dir().join(format!("codeless-state-private-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        let dir = root.join("state");
+        let root = tempfile::Builder::new()
+            .prefix("codeless-state-private-")
+            .tempdir()
+            .unwrap();
+        let dir = root.path().join("state");
         write(&dir, "bookmarks", "key", &vec!["a"]).unwrap();
         for path in [
             dir.clone(),
@@ -63,6 +64,5 @@ mod tests {
                 "{path:?}"
             );
         }
-        fs::remove_dir_all(root).unwrap();
     }
 }

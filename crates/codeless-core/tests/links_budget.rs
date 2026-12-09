@@ -20,17 +20,18 @@ const AT_MOST: usize = 10_000;
 
 const WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 
-fn project(test: &str, notes: &str) -> String {
-    let base = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!("codeless-budget-{test}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&base);
+fn project(test: &str, notes: &str) -> (tempfile::TempDir, String) {
+    let temp = tempfile::Builder::new()
+        .prefix(&format!("codeless-budget-{test}-"))
+        .tempdir()
+        .unwrap();
+    let base = fs::canonicalize(temp.path()).unwrap();
     fs::create_dir_all(base.join(".git")).unwrap();
     fs::create_dir_all(base.join("docs")).unwrap();
     fs::write(base.join("docs/architecture.md"), "# Architecture\n").unwrap();
     fs::write(base.join("notes.md"), notes).unwrap();
     let path: PathBuf = base.join("notes.md");
-    path.to_string_lossy().into_owned()
+    (temp, path.to_string_lossy().into_owned())
 }
 
 fn call(session: &mut Session, method: &str, params: Value) -> Value {
@@ -94,7 +95,7 @@ fn woken(session: &mut Session) -> Receiver<()> {
 
 #[test]
 fn asked_twice_while_it_runs_and_twice_after_it_is_one_job() {
-    let path = project("once", "See docs/architecture.md here.\n");
+    let (_dir, path) = project("once", "See docs/architecture.md here.\n");
     let mut session = Session::new();
     let woken = woken(&mut session);
     let mut gate = hold(&mut session);
@@ -121,7 +122,7 @@ fn asked_twice_while_it_runs_and_twice_after_it_is_one_job() {
 
 #[test]
 fn closing_and_opening_the_file_again_runs_a_new_job() {
-    let path = project("reopen", "See docs/architecture.md here.\n");
+    let (_dir, path) = project("reopen", "See docs/architecture.md here.\n");
     let mut session = Session::new();
     let woken = woken(&mut session);
     call(&mut session, "doc.open", json!({ "path": path }));
@@ -144,7 +145,7 @@ fn closing_and_opening_the_file_again_runs_a_new_job() {
 
 #[test]
 fn closing_the_document_while_the_job_runs_leaves_it_cancelled() {
-    let path = project("cancel", "See docs/architecture.md here.\n");
+    let (_dir, path) = project("cancel", "See docs/architecture.md here.\n");
     let mut session = Session::new();
     let _woken = woken(&mut session);
     let _gate = hold(&mut session);
@@ -164,7 +165,7 @@ fn many(count: usize) -> String {
 #[test]
 fn no_more_candidates_than_the_bound_are_verified_the_first_in_document_order() {
     let notes = many(AT_MOST + 50);
-    let path = project("bound", &notes);
+    let (_dir, path) = project("bound", &notes);
     let result = call(&mut Session::new(), "doc.links", json!({ "path": path }));
     assert_eq!(result["complete"], true);
     let links = implicit(&result);
@@ -180,7 +181,7 @@ fn no_more_candidates_than_the_bound_are_verified_the_first_in_document_order() 
 
 #[test]
 fn the_bound_holds_in_the_job_too() {
-    let path = project("bound-job", &many(AT_MOST + 50));
+    let (_dir, path) = project("bound-job", &many(AT_MOST + 50));
     let mut session = Session::new();
     let woken = woken(&mut session);
     call(&mut session, "doc.open", json!({ "path": path }));

@@ -1446,21 +1446,23 @@ mod tests {
     /// Two project roots, canonical, each with a `.git` and one file.
     struct Trees {
         dir: PathBuf,
+        _temp: tempfile::TempDir,
     }
 
     impl Trees {
         fn new(name: &str) -> Trees {
-            let dir = std::env::temp_dir().join(format!(
-                "codeless-results-root-{name}-{}",
-                std::process::id()
-            ));
-            let _ = std::fs::remove_dir_all(&dir);
+            let temp = tempfile::Builder::new()
+                .prefix(&format!("codeless-results-root-{name}-"))
+                .tempdir()
+                .unwrap();
+            let dir = temp.path().to_owned();
             for tree in ["one", "two"] {
                 std::fs::create_dir_all(dir.join(tree).join(".git")).unwrap();
                 std::fs::write(dir.join(tree).join("a.rs"), "fn a() {}\n").unwrap();
             }
             Trees {
                 dir: std::fs::canonicalize(dir).unwrap(),
+                _temp: temp,
             }
         }
 
@@ -1470,12 +1472,6 @@ mod tests {
 
         fn target(&self, tree: &str) -> String {
             format!("{}:1", self.dir.join(tree).join("a.rs").display())
-        }
-    }
-
-    impl Drop for Trees {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.dir);
         }
     }
 

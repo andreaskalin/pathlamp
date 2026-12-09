@@ -14,10 +14,11 @@ fn call(session: &mut Session, method: &str, params: Value) -> Value {
 
 #[test]
 fn reloading_another_document_keeps_the_current_line_and_column() {
-    let dir = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!("codeless-reload-other-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
+    let temp = tempfile::Builder::new()
+        .prefix("codeless-reload-other-")
+        .tempdir()
+        .unwrap();
+    let dir = fs::canonicalize(temp.path()).unwrap();
     fs::create_dir_all(&dir).unwrap();
     let (b, a) = (dir.join("b.md"), dir.join("a.md"));
     fs::write(&b, "# B\n").unwrap();

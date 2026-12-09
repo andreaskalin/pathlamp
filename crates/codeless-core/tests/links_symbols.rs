@@ -327,14 +327,17 @@ fn the_names_of_an_open_extracted_source_document_count_without_an_index() {
     assert_eq!(followed["kind"], "location");
     assert_eq!(followed["location"]["path"], scratch.path("src/main.rs"));
     let jobs = call(&mut session, "job.list", json!({}));
-    assert!(
-        jobs["jobs"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|j| j["command"] == "sym.index"),
-        "{jobs}"
-    );
+    let index = jobs["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|j| j["command"] == "sym.index")
+        .unwrap_or_else(|| panic!("{jobs}"));
+    // The job writes its cache into the scratch directory: let it end
+    // before the directory is removed.
+    session
+        .wait_job(index["job"].as_str().unwrap(), None)
+        .unwrap();
 }
 
 #[test]

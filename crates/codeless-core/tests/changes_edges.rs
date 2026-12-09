@@ -11,7 +11,6 @@ use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -36,19 +35,23 @@ impl TreeWatch for FakeTree {
 
 /// A throwaway project (a `.git` directory makes it the project root),
 /// removed on drop.
-struct Project(PathBuf);
+struct Project {
+    root: PathBuf,
+    _temp: tempfile::TempDir,
+}
 
 impl Project {
     fn new() -> Project {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-changes-edges-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let temp = tempfile::Builder::new()
+            .prefix("codeless-changes-edges-")
+            .tempdir()
+            .unwrap();
+        let dir = temp.path().to_owned();
         fs::create_dir_all(dir.join(".git")).unwrap();
-        let project = Project(fs::canonicalize(dir).unwrap());
+        let project = Project {
+            root: fs::canonicalize(dir).unwrap(),
+            _temp: temp,
+        };
         project.write("a.md", "# A\n\nold third\n\nfifth\n");
         project.write("b.txt", "b\n");
         project.write("c.txt", "c\n");
@@ -56,17 +59,11 @@ impl Project {
     }
 
     fn write(&self, file: &str, content: &str) {
-        fs::write(self.0.join(file), content).unwrap();
+        fs::write(self.root.join(file), content).unwrap();
     }
 
     fn path(&self, file: &str) -> String {
-        self.0.join(file).to_string_lossy().into_owned()
-    }
-}
-
-impl Drop for Project {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        self.root.join(file).to_string_lossy().into_owned()
     }
 }
 
@@ -163,7 +160,7 @@ fn the_system_watcher_says_which_directory_it_could_not_watch_and_a_whole_tree_s
     use std::os::unix::fs::PermissionsExt;
 
     let project = Project::new();
-    let locked = project.0.join("locked");
+    let locked = project.root.join("locked");
     fs::create_dir_all(&locked).unwrap();
     let mut session = Session::new();
     call(
