@@ -333,7 +333,6 @@ fn unreadable(path: &str, e: &io::Error) -> Error {
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
-    use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
@@ -343,32 +342,26 @@ mod tests {
     use crate::Session;
 
     /// A fixture file in a private directory, removed on drop.
-    struct Scratch(PathBuf);
+    struct Scratch {
+        file: PathBuf,
+        _temp: tempfile::TempDir,
+    }
 
     impl Scratch {
         fn new(name: &str) -> Scratch {
-            static NEXT: AtomicU32 = AtomicU32::new(0);
-            let dir = std::env::temp_dir().join(format!(
-                "codeless-shell-open-{}-{}",
-                std::process::id(),
-                NEXT.fetch_add(1, Ordering::Relaxed)
-            ));
-            let _ = std::fs::remove_dir_all(&dir);
-            std::fs::create_dir_all(&dir).unwrap();
-            std::fs::write(dir.join(name), "text\n").unwrap();
-            Scratch(dir.join(name))
+            let temp = tempfile::Builder::new()
+                .prefix("codeless-shell-open-")
+                .tempdir()
+                .unwrap();
+            std::fs::write(temp.path().join(name), "text\n").unwrap();
+            Scratch {
+                file: temp.path().join(name),
+                _temp: temp,
+            }
         }
 
         fn file(&self) -> String {
-            self.0.display().to_string()
-        }
-    }
-
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            if let Some(dir) = self.0.parent() {
-                let _ = std::fs::remove_dir_all(dir);
-            }
+            self.file.display().to_string()
         }
     }
 
@@ -408,7 +401,7 @@ mod tests {
             result,
             json!({"exit": 0, "stdout": "", "stderr": "", "truncated": false})
         );
-        assert_eq!(*seen.lock().unwrap(), std::slice::from_ref(&scratch.0));
+        assert_eq!(*seen.lock().unwrap(), std::slice::from_ref(&scratch.file));
     }
 
     #[test]
