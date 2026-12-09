@@ -6,3 +6,4 @@
 # everyone who runs the test benefits from these saved cases.
 cc d67342d13836a4c181c648e8655ccf930f34876dfacef404fb909367210c68ff # shrinks to (profile, keys) = ("vi", ["}", "ctrl-l", "d"])
 cc d81bf133416c05b0621c586cf6c67f2b94b760020b1f96f6b5efe12e14960824 # shrinks to (profile, keys) = ("vi", ["ctrl-l", "}"])
+cc 81dac708219e80a48c3d4200c14c150c31a8298721e8ff5d9f854218869a383f # shrinks to (profile, keys) = ("emacs", ["-", "v", "h", "["])

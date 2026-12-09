@@ -18,6 +18,18 @@ const THREE: &str = "one two three\nsecond line\nthird\n";
 /// The three lines, up to the end of the last (`$`), not its newline.
 const ALL_THREE: &str = "one two three\nsecond line\nthird";
 
+/// `name` holding `THREE`, six directories down in a directory of its
+/// own: five keys cannot climb out of it (`dir.up`), so no listing the
+/// property sees is one other processes change.
+fn deep(name: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+    let (dir, _) = file("unused.txt", "");
+    let down = dir.path().join("a/b/c/d/e/f");
+    std::fs::create_dir_all(&down).unwrap();
+    let path = down.join(name);
+    std::fs::write(&path, THREE).unwrap();
+    (dir, path)
+}
+
 fn viewer(path: &Path, profile: &str) -> EventLoop {
     let mut view = selecting_path(path, 100, 20);
     ok(&mut view, "keys.profile", json!({ "name": profile }));
@@ -156,7 +168,7 @@ proptest! {
         (profile, keys) in sequence(),
     ) {
         let typed = keys.join(" ");
-        let (_dir, path) = file("three.txt", THREE);
+        let (_dir, path) = deep("three.txt");
         let mut single = viewer(&path, profile);
         let mut call = viewer(&path, profile);
 
