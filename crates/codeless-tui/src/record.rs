@@ -66,14 +66,90 @@ pub(crate) enum Landing {
 /// stays at the first line of the nearest row. `None` when the cursor is
 /// not on a table row or `count` is 0.
 pub(crate) fn row_step<'a>(
-    _len: usize,
-    _line: impl Fn(usize) -> (&'a str, Option<usize>),
-    _cursor: usize,
-    _count: i64,
-    _more_after: bool,
-    _more_before: bool,
+    len: usize,
+    line: impl Fn(usize) -> (&'a str, Option<usize>),
+    cursor: usize,
+    count: i64,
+    more_after: bool,
+    more_before: bool,
 ) -> Option<Landing> {
-    None
+    if count == 0 || cursor >= len {
+        return None;
+    }
+    let (block, row) = line(cursor);
+    let mut row = row?;
+    let landing = |at: usize| {
+        Landing::Line(Stepped {
+            line: at,
+            row: line(at).1,
+        })
+    };
+    let mut left = count.unsigned_abs();
+    if count > 0 {
+        // The first line of the latest row reached, if any.
+        let mut reached = None;
+        for at in cursor + 1..len {
+            let (here, shown) = line(at);
+            if here != block {
+                return Some(landing(at));
+            }
+            if let Some(shown) = shown.filter(|shown| *shown != row) {
+                row = shown;
+                reached = Some(at);
+                left -= 1;
+                if left == 0 {
+                    return Some(landing(at));
+                }
+            }
+        }
+        if more_after {
+            return Some(Landing::After);
+        }
+        return Some(landing(
+            reached.unwrap_or_else(|| first_line(len, &line, cursor)),
+        ));
+    }
+    // Walking up, a row is entered at its last line and its first line
+    // is found when the row changes.
+    for at in (0..cursor).rev() {
+        let (here, shown) = line(at);
+        if here != block {
+            return Some(if left > 0 {
+                landing(at)
+            } else {
+                landing(at + 1)
+            });
+        }
+        if let Some(shown) = shown.filter(|shown| *shown != row) {
+            if left == 0 {
+                return Some(landing(at + 1));
+            }
+            row = shown;
+            left -= 1;
+        }
+    }
+    if left > 0 && more_before {
+        return Some(Landing::Before);
+    }
+    Some(landing(0))
+}
+
+/// The first line of the table row the line `at` shows, walking up.
+fn first_line<'a>(
+    len: usize,
+    line: &impl Fn(usize) -> (&'a str, Option<usize>),
+    at: usize,
+) -> usize {
+    let (block, row) = line(at.min(len.saturating_sub(1)));
+    let mut first = at;
+    while first > 0 {
+        let (here, shown) = line(first - 1);
+        if here != block || shown.is_some_and(|shown| Some(shown) != row) {
+            break;
+        }
+        first -= 1;
+    }
+    first
 }
 
 #[cfg(test)]
