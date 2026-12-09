@@ -38,24 +38,24 @@ so that the pile of directories in `/tmp` cannot grow back unnoticed.
 
 ## Acceptance criteria
 
-- [ ] The `ci` test step runs with `TMPDIR`, `TMP` and `TEMP` set to a
+- [x] The `ci` test step runs with `TMPDIR`, `TMP` and `TEMP` set to a
       private directory xtask made for the run; a test proves the
       variables reach the test command.
-- [ ] When an entry is left in that directory after the test step, the
+- [x] When an entry is left in that directory after the test step, the
       run fails and names every entry left; when none is left, it
       passes (tests of the check with a directory holding an entry,
       and an empty one).
-- [ ] The private directory is removed after the check, on a pass and
+- [x] The private directory is removed after the check, on a pass and
       on a failure, and its name does not match `codeless-<digits>`.
-- [ ] A file under `crates/*/tests` or `xtask/tests` that calls
+- [x] A file under `crates/*/tests` or `xtask/tests` that calls
       `std::env::temp_dir()` or names `/tmp` fails the check, which
       names the file and the line; a file on the exception list does
       not (tests with fixture trees).
-- [ ] A `TempDir` made by the convention is removed when the closure
+- [x] A `TempDir` made by the convention is removed when the closure
       holding it panics (a test with `catch_unwind`).
-- [ ] xtask's own tests leave nothing: `cargo test -p xtask` with
+- [x] xtask's own tests leave nothing: `cargo test -p xtask` with
       `TMPDIR` pointed at a new empty directory leaves it empty.
-- [ ] `cargo xtask ci` passes on main with the four conversion stories
+- [x] `cargo xtask ci` passes on main with the four conversion stories
       merged: nothing is left in the private directory.
 
 ## Execution notes
@@ -88,3 +88,30 @@ so that the pile of directories in `/tmp` cannot grow back unnoticed.
     step is checked; say in "As built" what the others write to the
     temp directory, if anything.
 * Run cargo as `nice -n 15 taskset -c 0-7,10-31`.
+
+## As built
+
+* 2026-12-09, branch temp-dirs-guard (sonnet). `xtask/src/tempguard.rs`:
+  `ci` makes a private `tempfile::TempDir` named `xt-` and 8 random
+  characters (`/tmp/xt-XXXXXXXX`: short, fixed in length, never
+  `codeless-<digits>`); `cargo_command` sets `TMPDIR`, `TMP` and
+  `TEMP` to it on the `test` command only. After the whole run, on a
+  pass and on a failure, `PrivateTemp::finish` lists what is left,
+  removes the directory, and fails `ci` naming every entry.
+* xtask's own environment is unchanged, so its hostile home and the
+  runtime directories of `scripts` and `docs` (production code that
+  cleans up) stay outside the private directory. The other steps run
+  with the normal temp directory; what they write there was not
+  measured.
+* `xtask/src/temp_grep.rs`, the new `ci` step `temp-grep` after
+  `test`: no `.rs` file under `crates/*/tests` or `xtask/tests` names
+  `temp_dir()` or `/tmp`, naming file and line. One exception:
+  `crates/codeless/tests/startup_budget.rs`, which asserts that the PTY
+  harness's home lies in the temp directory (a read-only check).
+  `send.rs` and `send_ui.rs`'s string-only kitty addresses became
+  `unix:/nonexistent/...`.
+* The panic test (`catch_unwind`) is in `tempguard.rs`. xtask's own
+  tests use `tempfile`; only `xtask-ack-*` (licences) and
+  `xtask-docs-cfg-*` had leaked.
+* `cargo xtask ci` on the branch with every conversion merged passed
+  with nothing left; `cargo xtask red`: 2 of 2 red commits red.

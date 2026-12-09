@@ -52,16 +52,19 @@ machine does not boot slowly.
 
 ## Acceptance criteria
 
-- [ ] After `cargo xtask ci` on a clean temp directory, no `codeless-*`
+- [x] After `cargo xtask ci` on a clean temp directory, no `codeless-*`
       entry is left in it (the xtask check, which fails the run
       otherwise).
-- [ ] A test that panics after making its directory leaves no
+- [x] A test that panics after making its directory leaves no
       directory behind (a test of the helper).
-- [ ] A property test's cases each remove their directory: running the
+- [x] A property test's cases each remove their directory: running the
       mouse-navigation property test alone leaves none.
-- [ ] No test file builds a path under `std::env::temp_dir()` or
+- [x] No test file builds a path under `std::env::temp_dir()` or
       `/tmp` itself (a grep in the xtask check, with the helper's own
       file excepted).
+
+  (Met 2026-12-09 by the five stories of the split and
+  ptytest-replacement-char, together.)
 
 ## Execution notes
 
