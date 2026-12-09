@@ -84,7 +84,23 @@ impl Session {
             .0 = Some(SocketInfo {
             path: path.to_string_lossy().into_owned(),
             name,
+            renamer: None,
         });
+    }
+
+    /// Gives the session what renames its socket file, for
+    /// `session.rename`; without a socket ([`Session::set_socket`]) it
+    /// is not kept. Not a command.
+    pub fn set_renamer(&mut self, renamer: commands::Renamer) {
+        if let Some(socket) = self
+            .registry
+            .state_mut::<SocketSlot>()
+            .expect("the session slot is inserted at registration")
+            .0
+            .as_mut()
+        {
+            socket.renamer = Some(renamer);
+        }
     }
 
     /// Runs one command; see [`Registry::dispatch`]. Then, as after

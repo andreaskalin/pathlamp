@@ -9,8 +9,11 @@ use std::fmt;
 use std::fs;
 use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, Instant};
 
-use codeless_platform::ipc::Stream;
+use codeless_platform::ipc::{self, Stream};
 use serde_json::{Value, json};
 
 use crate::{Error, socket_path_in};
@@ -24,8 +27,10 @@ pub struct Session {
     pub socket: PathBuf,
 }
 
-/// The running sessions in `dir`: every `NAME.sock` that accepts a
-/// connection, sorted by name. Stale socket files are not listed.
+/// The running sessions in `dir`: every `NAME.sock` someone listens at
+/// ([`ipc::listening`], which never waits, so a session that does not
+/// accept, suspended with a full queue, holds nothing up), sorted by
+/// name. Stale socket files are not listed.
 pub fn list_sessions(dir: &Path) -> Vec<Session> {
     let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();
@@ -36,7 +41,7 @@ pub fn list_sessions(dir: &Path) -> Vec<Session> {
             let file = entry.file_name().into_string().ok()?;
             let name = file.strip_suffix(".sock")?.to_owned();
             let socket = entry.path();
-            Stream::connect(&socket).ok()?;
+            ipc::listening(&socket).ok()?.then_some(())?;
             Some(Session { name, socket })
         })
         .collect();
@@ -44,13 +49,62 @@ pub fn list_sessions(dir: &Path) -> Vec<Session> {
     sessions
 }
 
-/// The result of `session.list` for the sessions in `dir`.
+/// How long `session.list` waits for the sessions' `session.info`.
+pub const INFO_WAIT: Duration = Duration::from_millis(500);
+
+/// The result of `session.list` for the sessions in `dir`: each with
+/// `name` and `socket`, and `root` and `current` as its `session.info`
+/// gives them. Every session is asked at once, on a thread of its own,
+/// and the answers are waited for [`INFO_WAIT`] at most; a session that
+/// has not answered by then, or whose answer has no `root` (an older
+/// version), is listed with `name` and `socket` only. A thread still
+/// waiting is left behind: it ends with its connection, or with the
+/// process.
 pub fn session_list_result(dir: &Path) -> Value {
-    let sessions: Vec<Value> = list_sessions(dir)
+    let sessions = list_sessions(dir);
+    let (sender, answers) = mpsc::channel();
+    for (index, session) in sessions.iter().enumerate() {
+        let sender = sender.clone();
+        let socket = session.socket.clone();
+        thread::spawn(move || {
+            let _ = sender.send((index, ask_info(&socket)));
+        });
+    }
+    drop(sender);
+    let mut infos: Vec<Option<Value>> = vec![None; sessions.len()];
+    let deadline = Instant::now() + INFO_WAIT;
+    while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+        match answers.recv_timeout(left) {
+            Ok((index, info)) => infos[index] = info,
+            Err(_) => break,
+        }
+    }
+    let listed: Vec<Value> = sessions
         .into_iter()
-        .map(|s| json!({"name": s.name, "socket": s.socket.to_string_lossy()}))
+        .zip(infos)
+        .map(|(session, info)| {
+            let mut entry =
+                json!({"name": session.name, "socket": session.socket.to_string_lossy()});
+            if let Some(info) = info
+                && let Some(root) = info.get("root").filter(|root| root.is_string())
+            {
+                entry["root"] = root.clone();
+                entry["current"] = info.get("current").cloned().unwrap_or(Value::Null);
+            }
+            entry
+        })
         .collect();
-    json!({"sessions": sessions})
+    json!({"sessions": listed})
+}
+
+/// The result of `session.info` of the session at `socket`; `None` when
+/// it cannot be asked or answers with an error.
+fn ask_info(socket: &Path) -> Option<Value> {
+    Client::connect(socket)
+        .ok()?
+        .call("session.info", json!({}))
+        .ok()?
+        .ok()
 }
 
 /// What the command line and environment say about which session to

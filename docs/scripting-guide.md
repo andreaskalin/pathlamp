@@ -47,7 +47,8 @@ what the script prints.
   checks its parameters, runs it and returns the result. Keys, the
   prompt, tests and scripts all go through it.
 * **session**: one running codeless, with its open documents and its
-  place in them. A session has a name (`--session NAME`).
+  place in them. A session has a name: `--session NAME`, else one made
+  from the project folder (see [Sessions](#sessions)).
 * **socket**: the file a session listens on, so that other programs
   can talk to it: `<runtime dir>/codeless/NAME.sock`. Only you can
   open it. Nothing listens on the network.
@@ -353,15 +354,55 @@ above) masks them with `sed`. The rows between are the document.
 
 ## Sessions
 
-`session.list` lists the running sessions: the sockets in the runtime
-directory that accept a connection. `codeless ctl` finds its session
-in this order: `--socket`, `--session`, the environment variable
-`CODELESS_SOCKET`, then the only running session. If there are
-several and you named none, it fails with exit status `3` and lists
-them. `session.info` tells you the name, the open documents and the
-current place. Programs that codeless starts (user commands and hooks)
-get `CODELESS_SOCKET` and `CODELESS_SESSION`, so they can call back to
-the session that started them.
+**Names.** A session started with `--session NAME` has that name, and
+if a running session already has it, codeless refuses to start.
+Without `--session`, the name is made from the project folder: the
+last part of the project root of the first file on the command line
+(as `fs.root` finds it), else of the working directory. Letters,
+digits, `.`, `_` and `-` stay, every other character becomes `-`, a
+leading `.` or `-` is dropped and at most 32 characters are kept, so
+the folder `my project` gives `my-project`. When that name is taken by
+a running session, the next viewer is `my-project-2`, then
+`my-project-3`, the first that is free; once the first viewer has
+quit, its name is free again. The process id is the name only when
+no other can be used. The socket is `NAME.sock` in the runtime
+directory.
+
+**Renaming.** `session.rename name=NAME` renames a running session:
+
+```sh
+codeless ctl --session my-project session.rename name=review
+codeless ctl --session review session.info
+```
+
+Connections that are open stay open, and `--session review` finds the
+session at once. The name of another running session is refused
+(error 1003), as is a name that is not a plain file
+name (1001). Programs that codeless starts afterwards get the new
+`CODELESS_SESSION` and `CODELESS_SOCKET`; a program started before
+keeps the old socket path, which no longer exists.
+
+**Finding a session.** `codeless ctl` finds its session in this order:
+`--socket`, `--session`, the environment variable `CODELESS_SOCKET`,
+then the only running session. If there are several and you named
+none, it fails with exit status `3` and lists their names.
+`session.list` lists the running sessions, each with its `name` and
+`socket`, and `root` (the project root it shows) and `current` (the
+path of its current document, or null). Every session is asked at
+once and given half a second to answer; one that is busy is listed
+with its name and socket only. `session.info` tells you the name, the
+project root, the open documents and the current place. Programs that
+codeless starts (user commands and hooks) get `CODELESS_SOCKET` and
+`CODELESS_SESSION`, so they can call back to the session that started
+them.
+
+**Telling an agent which viewer to look at.** A name is not a secret
+and not a permission: any program of yours can talk to any session.
+It only says which one. With several viewers open, tell the agent the
+name of the one you mean, for instance "my viewer is `review`; run
+`codeless ctl --session review sel.get` to see what I have selected".
+An agent that is not told can run `codeless ctl session.list` and
+pick the session by its `root` and `current`.
 
 ## User commands and hooks
 

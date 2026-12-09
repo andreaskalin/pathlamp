@@ -103,7 +103,8 @@ struct Cli {
     /// Open no control socket.
     #[arg(long)]
     no_socket: bool,
-    /// Name this viewer's own session (default: the process id). To
+    /// Name this viewer's own session (default: the project folder's
+    /// name, NAME-2 when it is taken; `session.rename` changes it). To
     /// choose the session a `ctl` command talks to, use `ctl --session NAME`.
     #[arg(long, value_name = "NAME", conflicts_with = "no_socket")]
     session: Option<String>,
@@ -208,7 +209,8 @@ struct ServeArgs {
     #[arg(long, required = true)]
     headless: bool,
     /// The session's name, which names its socket
-    /// (`<runtime dir>/codeless/NAME.sock`). Default: the process id.
+    /// (`<runtime dir>/codeless/NAME.sock`). Default: the name of the
+    /// project folder of the working directory, NAME-2 when it is taken.
     #[arg(long, value_name = "NAME")]
     session: Option<String>,
     /// The virtual client's size in cells, as WIDTHxHEIGHT.

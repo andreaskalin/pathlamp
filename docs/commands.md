@@ -1382,21 +1382,33 @@ Result: object
 
 Layer: session · Stability: unstable
 
-Reports the session: its name, the open documents, the current document and the current location with its generation.
+Reports the session: its name, the open documents, the current document and the current location with its generation, and `root`, the project root of the current document, else of the working directory.
 
 No parameters.
 
-Result: object {current, documents, generation, location, name}
+Result: object {current, documents, generation, location, name, root}
 
 ### `session.list`
 
 Layer: session · Stability: unstable
 
-Lists the running sessions: the sockets in the runtime directory that accept a connection. Answered by the client (`codeless ctl`), which enumerates the directory; without a socket, 1004.
+Lists the running sessions: the sockets in the runtime directory that accept a connection, each with `name` and `socket`, and `root` and `current` as its `session.info` gives them; every session is asked at once and given half a second, and one that does not answer in time is listed with `name` and `socket` only. Answered by the client (`codeless ctl`), which enumerates the directory; without a socket, 1004.
 
 No parameters.
 
 Result: object {sessions}
+
+### `session.rename`
+
+Layer: session · Stability: unstable
+
+Renames the session to `name`: its socket file is renamed, so that `codeless ctl --session NAME` finds it at once, connected clients stay connected, and programs started afterwards get the new `CODELESS_SESSION` and `CODELESS_SOCKET` (a program started before keeps the old path). Returns `name` and `socket`. The session's own name changes nothing. A name that is not a plain file name is 1001 (session.invalid_name), the name of another running session 1003 (session.name_taken), a session without a socket 1004 (session.no_socket).
+
+| Parameter | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `name` | yes | string | - | The new session name: a plain file name. |
+
+Result: object {name, socket}
 
 ## sym
 

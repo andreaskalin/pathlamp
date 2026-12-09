@@ -24,7 +24,7 @@ _codeless() {
 '*--set=[Set the option NAME to VALUE, over the file and \`\$CODELESS\` layers; VALUE is JSON, or a plain string when it is not. Repeat for several]:NAME=VALUE:_default' \
 '--keys=[The key profile\: vi, emacs or less (\`keys.profile\`)]:NAME:(vi emacs less)' \
 '--mouse=[Mouse reporting in the viewer\: auto or never (\`term.mouse\`)]:WHEN:(auto never)' \
-'(--no-socket)--session=[Name this viewer'\''s own session (default\: the process id). To choose the session a \`ctl\` command talks to, use \`ctl --session NAME\`]:NAME:_default' \
+'(--no-socket)--session=[Name this viewer'\''s own session (default\: the project folder'\''s name, NAME-2 when it is taken; \`session.rename\` changes it). To choose the session a \`ctl\` command talks to, use \`ctl --session NAME\`]:NAME:_default' \
 '--generate=[\`list\`, or the kind of one manual page or completion script to print; used by \`cargo xtask docs\`, not part of the interface]:KIND:_default' \
 '--no-query[Do not query the terminal; rely on the environment and overrides]' \
 '-N[Line numbers (\`view.line_numbers\`)]' \
@@ -125,7 +125,7 @@ _arguments "${_arguments_options[@]}" : \
 ;;
 (serve)
 _arguments "${_arguments_options[@]}" : \
-'--session=[The session'\''s name, which names its socket (\`<runtime dir>/codeless/NAME.sock\`). Default\: the process id]:NAME:_default' \
+'--session=[The session'\''s name, which names its socket (\`<runtime dir>/codeless/NAME.sock\`). Default\: the name of the project folder of the working directory, NAME-2 when it is taken]:NAME:_default' \
 '--size=[The virtual client'\''s size in cells, as WIDTHxHEIGHT]:WxH:_default' \
 '--query-timeout=[How long to wait for the terminal'\''s replies to queries, in milliseconds; what has not replied by then keeps the value the environment gave it]:MS:_default' \
 '--color=[auto, always, never, or a depth\: none, 16, 256, rgb]:WHEN:_default' \

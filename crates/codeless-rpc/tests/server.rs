@@ -120,7 +120,7 @@ fn ping(id: u64) -> String {
 fn one_request_line_gets_exactly_one_response_line() {
     let (_tmp, dir) = runtime_dir("one");
     let server = Server::bind(&socket(&dir, "one"), echo).unwrap();
-    let mut client = Client::connect(server.path());
+    let mut client = Client::connect(&server.path());
     client.send(r#"{"jsonrpc":"2.0","id":1,"method":"rpc.ping"}"#);
     assert_eq!(
         client.line(),
@@ -134,7 +134,7 @@ fn one_request_line_gets_exactly_one_response_line() {
 fn blank_lines_and_notifications_get_no_response_line() {
     let (_tmp, dir) = runtime_dir("quiet");
     let server = Server::bind(&socket(&dir, "quiet"), main_loop()).unwrap();
-    let mut client = Client::connect(server.path());
+    let mut client = Client::connect(&server.path());
     client.send("");
     client.send("  \r");
     client.send(r#"{"jsonrpc":"2.0","method":"rpc.ping"}"#);
@@ -147,7 +147,7 @@ fn blank_lines_and_notifications_get_no_response_line() {
 fn a_request_through_the_main_loop_gets_its_result() {
     let (_tmp, dir) = runtime_dir("loop");
     let server = Server::bind(&socket(&dir, "loop"), main_loop()).unwrap();
-    let mut client = Client::connect(server.path());
+    let mut client = Client::connect(&server.path());
     client.send(&ping(1));
     let response = client.json();
     assert_eq!(response["id"], 1);
@@ -158,7 +158,7 @@ fn a_request_through_the_main_loop_gets_its_result() {
 fn a_batch_line_gets_one_batch_response_line_in_order() {
     let (_tmp, dir) = runtime_dir("batch");
     let server = Server::bind(&socket(&dir, "batch"), main_loop()).unwrap();
-    let mut client = Client::connect(server.path());
+    let mut client = Client::connect(&server.path());
     client.send(&format!("[{},{},{}]", ping(3), ping(1), ping(2)));
     let ids: Vec<Value> = client
         .json()
@@ -175,7 +175,7 @@ fn a_batch_line_gets_one_batch_response_line_in_order() {
 fn invalid_json_gets_a_parse_error_and_the_connection_keeps_serving() {
     let (_tmp, dir) = runtime_dir("parse");
     let server = Server::bind(&socket(&dir, "parse"), main_loop()).unwrap();
-    let mut client = Client::connect(server.path());
+    let mut client = Client::connect(&server.path());
     client.send("{not json");
     let error = client.json();
     assert_eq!(error["error"]["code"], -32700, "{error}");
@@ -375,7 +375,7 @@ const LIMIT: usize = codeless_command::MAX_REQUEST_LINE;
 fn a_line_over_the_limit_gets_request_too_large_and_the_next_request_is_answered() {
     let (_tmp, dir) = runtime_dir("big");
     let server = Server::bind(&socket(&dir, "big"), echo).unwrap();
-    let mut client = Client::connect(server.path());
+    let mut client = Client::connect(&server.path());
     client.send(&"x".repeat(LIMIT + 1));
     let error = client.json();
     assert_eq!(error["id"], Value::Null, "{error}");
@@ -393,7 +393,7 @@ fn a_line_of_exactly_the_limit_is_delivered() {
         |line: String, reply: Sender<String>| reply.send(format!("len:{}", line.len())).is_ok(),
     )
     .unwrap();
-    let mut client = Client::connect(server.path());
+    let mut client = Client::connect(&server.path());
     client.send(&"x".repeat(LIMIT));
     assert_eq!(client.line(), format!("len:{LIMIT}\n"));
 }
