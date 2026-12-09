@@ -442,6 +442,7 @@ dependencies = [
  "codeless-command",
  "codeless-core",
  "codeless-platform",
+ "libc",
  "proptest",
  "schemars",
  "serde",
