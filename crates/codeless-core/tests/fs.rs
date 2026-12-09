@@ -107,7 +107,6 @@ fn listing(name: &str) -> (tempfile::TempDir, std::path::PathBuf) {
         .tempdir()
         .unwrap();
     let base = temp.path().to_owned();
-    fs::create_dir_all(&base).unwrap();
     (temp, base)
 }
 
@@ -159,9 +158,17 @@ fn list_hides_dotfiles_and_applies_gitignore_on_request() {
 #[test]
 fn list_marks_a_broken_link_and_still_succeeds() {
     use std::os::unix::fs::PermissionsExt;
+    /// Makes the directory removable again, also when an assert fails.
+    struct Unlock(std::path::PathBuf);
+    impl Drop for Unlock {
+        fn drop(&mut self) {
+            let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o755));
+        }
+    }
     let (_dir, d) = listing("broken");
     std::os::unix::fs::symlink("nowhere", d.join("dangling")).unwrap();
     fs::create_dir(d.join("locked")).unwrap();
+    let _unlock = Unlock(d.join("locked"));
     fs::set_permissions(d.join("locked"), fs::Permissions::from_mode(0o000)).unwrap();
     let r = dispatch("fs.list", json!({"path": s(&d)})).unwrap();
     assert_eq!(names(&r), ["locked", "dangling"]);
@@ -170,7 +177,6 @@ fn list_marks_a_broken_link_and_still_succeeds() {
     assert_eq!(dangling["kind"], "symlink");
     assert_eq!(dangling["error"]["code"], 1001);
     assert!(dangling["error"]["message"].is_string());
-    fs::set_permissions(d.join("locked"), fs::Permissions::from_mode(0o755)).unwrap();
 }
 
 #[test]

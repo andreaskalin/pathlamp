@@ -444,10 +444,18 @@ fn a_directory_that_vanished_is_not_found() {
 #[test]
 fn a_directory_that_cannot_be_read_is_not_permitted() {
     use std::os::unix::fs::PermissionsExt;
+    /// Makes the directory removable again, also when an assert fails.
+    struct Unlock(PathBuf);
+    impl Drop for Unlock {
+        fn drop(&mut self) {
+            let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o755));
+        }
+    }
     let (_dir, base) = project("locked");
     fs::create_dir_all(base.join("locked")).unwrap();
     let mut session = opened(&base);
     let locked = base.join("locked");
+    let _unlock = Unlock(locked.clone());
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
     if fs::read_dir(&locked).is_err() {
         cursor_on(&mut session, "locked");
@@ -456,5 +464,4 @@ fn a_directory_that_cannot_be_read_is_not_permitted() {
         assert_eq!(error.kind(), "dir.unreadable", "{error:?}");
         assert_eq!(error.code(), code::NOT_PERMITTED);
     }
-    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
 }

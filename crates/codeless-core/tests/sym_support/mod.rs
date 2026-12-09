@@ -36,10 +36,26 @@ impl Scratch {
     }
 
     /// A scratch directory for a static fixture, which is never dropped:
-    /// a fixed directory of this test binary under the target
-    /// directory, made new on each run and removed by `cargo clean`.
+    /// a directory of this process under the target directory, which
+    /// `cargo clean` removes. The first call also removes the directories
+    /// of that name that earlier processes left, when they are more than
+    /// a day old.
     pub fn fixed(name: &str) -> Scratch {
-        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("codeless-sym-{name}"));
+        let prefix = format!("codeless-sym-{name}-");
+        let parent = Path::new(env!("CARGO_TARGET_TMPDIR"));
+        let day = Duration::from_secs(24 * 60 * 60);
+        for entry in fs::read_dir(parent).into_iter().flatten().flatten() {
+            let old = entry
+                .metadata()
+                .and_then(|meta| meta.modified())
+                .ok()
+                .and_then(|modified| modified.elapsed().ok())
+                .is_some_and(|age| age > day);
+            if old && entry.file_name().to_string_lossy().starts_with(&prefix) {
+                let _ = fs::remove_dir_all(entry.path());
+            }
+        }
+        let dir = parent.join(format!("{prefix}{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         Scratch::made(&dir, None)

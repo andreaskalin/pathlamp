@@ -383,9 +383,7 @@ fn a_text_file_with_a_line_written_as_a_heading_has_no_heading() {
         .prefix("codeless-outline-txt-")
         .tempdir()
         .unwrap();
-    let dir = temp.path().to_owned();
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("notes.txt");
+    let path = temp.path().join("notes.txt");
     std::fs::write(&path, "# Title\n\nwords\n").unwrap();
     let result = dispatch("doc.outline", json!({"path": path.to_str().unwrap()})).unwrap();
     assert_eq!(result["headings"], json!([]));
