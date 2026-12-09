@@ -16,8 +16,8 @@ Updated 2026-12-09.
 * Merged on 2026-12-09 (journal): test-temp-dirs, split into five
   stories (temp-dirs-core, -tui, -binary, -rest, -guard), and the bug
   story ptytest-replacement-char found on the way. A full ci run now
-  leaves nothing in its temp directory. `main` is not pushed since
-  90f57653 (2026-12-08).
+  leaves nothing in its temp directory. `main` was pushed at dc14356e
+  (2026-12-09); only this handoff correction is after it.
 * Nothing runs; only the idle check worktrees `verify-main` and
   `stress-main`.
 * **git 2** has every story merged: its milestone-end mutants run is
