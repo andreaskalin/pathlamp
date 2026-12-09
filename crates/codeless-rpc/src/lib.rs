@@ -436,8 +436,9 @@ impl Server {
     /// being written finishes first. Does nothing after the first call.
     ///
     /// Returns `false` when the accepting thread did not end within a
-    /// second: it is left behind, with the listener and its socket
-    /// file, which the next start finds stale. `true` otherwise.
+    /// second: it is left behind with the listener, and the socket file
+    /// is removed here instead (when it is still this server's), so that
+    /// no client finds a socket nobody will serve. `true` otherwise.
     pub fn shutdown(&mut self) -> bool {
         self.stop.store(true, Ordering::SeqCst);
         // The accepting thread wakes, sees `stop` and drops the
@@ -449,6 +450,9 @@ impl Server {
             }
             None => true,
         };
+        if !accepted {
+            self.endpoint.remove();
+        }
         let open = std::mem::take(&mut *lock_plain(&self.connections.open));
         for connection in &open {
             let _ = connection.stream.shutdown_read();
