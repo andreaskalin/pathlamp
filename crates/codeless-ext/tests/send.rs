@@ -465,6 +465,48 @@ fn a_key_the_table_does_not_have_is_an_issue_on_its_line_and_no_key_names_a_pane
 }
 
 #[test]
+fn a_misspelt_key_of_a_send_table_says_which_was_meant() {
+    let (_, issues) = applied(&["[send.zellij]\nsubmt = true\n[send.kitty]\ntoo = \"unix:/s\"\n"]);
+    let messages: Vec<(usize, &str)> = issues[0]
+        .iter()
+        .map(|i| (i.line, i.message.as_str()))
+        .collect();
+    assert_eq!(messages.len(), 2, "{messages:?}");
+    assert_eq!(messages[0].0, 2);
+    assert!(
+        messages[0].1.contains("did you mean `submit`?"),
+        "{}",
+        messages[0].1
+    );
+    assert_eq!(messages[1].0, 4);
+    assert!(
+        messages[1].1.contains("did you mean `to`?"),
+        "{}",
+        messages[1].1
+    );
+}
+
+#[test]
+fn a_pane_key_gets_no_hint_since_nothing_is_close() {
+    let (_, issues) = applied(&["[send.zellij]\npane_id = \"terminal_3\"\n"]);
+    assert_eq!(issues[0].len(), 1, "{issues:?}");
+    assert!(!issues[0][0].message.contains("did you mean"));
+    assert!(issues[0][0].message.contains("user.send_pane"));
+}
+
+#[test]
+fn a_misspelt_tool_says_which_was_meant() {
+    let (_, issues) = applied(&["[send.zelij]\nsubmit = true\n"]);
+    assert_eq!(issues[0].len(), 1, "{issues:?}");
+    assert_eq!(issues[0][0].line, 1);
+    assert!(
+        issues[0][0].message.contains("did you mean `send.zellij`?"),
+        "{}",
+        issues[0][0].message
+    );
+}
+
+#[test]
 fn a_pane_the_check_refuses_says_why() {
     for (tool, pane) in [
         (Tool::Tmux, "-t%3"),

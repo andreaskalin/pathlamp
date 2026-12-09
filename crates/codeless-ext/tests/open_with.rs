@@ -63,3 +63,29 @@ fn a_later_layer_replaces_an_earlier_rule_of_the_same_extension() {
         .collect();
     assert_eq!(rules, [("pdf", "new"), ("png", "feh")]);
 }
+
+#[test]
+fn an_unknown_field_of_a_rule_is_an_issue_with_its_line_and_a_hint_when_close() {
+    let parsed = parse("[open_with.pdf]\nrun = \"zathura\"\nmod = \"async\"\nshell = true\n");
+    let found: Vec<(usize, &str)> = parsed
+        .issues
+        .iter()
+        .map(|i| (i.line, i.message.as_str()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (
+                3,
+                "no field `mod` in `open_with.pdf`; did you mean `mode`? \
+                 (the fields are run, mode, stdin, stdout, timeout)"
+            ),
+            (
+                4,
+                "no field `shell` in `open_with.pdf` \
+                 (the fields are run, mode, stdin, stdout, timeout)"
+            ),
+        ]
+    );
+    assert_eq!(parsed.commands.len(), 1);
+}
