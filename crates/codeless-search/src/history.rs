@@ -106,14 +106,13 @@ mod tests {
         entries.iter().map(|e| e.pattern.as_str()).collect()
     }
 
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "codeless-search-history-{name}-{}",
-            std::process::id()
-        ));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        dir
+    fn scratch(name: &str) -> (tempfile::TempDir, PathBuf) {
+        let handle = tempfile::Builder::new()
+            .prefix(&format!("codeless-search-history-{name}-"))
+            .tempdir()
+            .unwrap();
+        let dir = handle.path().to_owned();
+        (handle, dir)
     }
 
     #[test]
@@ -170,7 +169,7 @@ mod tests {
 
     #[test]
     fn a_list_saved_is_loaded_as_it_was() {
-        let dir = scratch("round");
+        let (_tmp, dir) = scratch("round");
         let mut with_options = entry("b", 2);
         with_options.path = Some("crates".into());
         with_options.types = Some(vec!["rust".into()]);
@@ -178,32 +177,30 @@ mod tests {
         save(&dir, "key", &entries).unwrap();
         assert_eq!(load(&dir, "key"), entries);
         assert_eq!(file(&dir, "key"), dir.join("search-history/key.json"));
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn a_project_has_its_own_file() {
-        let dir = scratch("keys");
+        let (_tmp, dir) = scratch("keys");
         save(&dir, "one", &[entry("a", 1)]).unwrap();
         assert!(load(&dir, "two").is_empty());
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn a_missing_or_malformed_file_is_an_empty_list() {
-        let dir = scratch("broken");
+        let (_tmp, dir) = scratch("broken");
         assert!(load(&dir, "key").is_empty());
         fs::create_dir_all(dir.join("search-history")).unwrap();
         for text in ["", "not json", "{\"pattern\": 1}", "[{\"pattern\": 1}]"] {
             fs::write(file(&dir, "key"), text).unwrap();
             assert!(load(&dir, "key").is_empty(), "{text:?}");
         }
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn the_directories_and_the_file_are_private_to_the_reader() {
-        let dir = scratch("private").join("state");
+        let (_tmp, root) = scratch("private");
+        let dir = root.join("state");
         save(&dir, "key", &[entry("a", 1)]).unwrap();
         for path in [dir.clone(), dir.join("search-history"), file(&dir, "key")] {
             assert!(
@@ -211,12 +208,11 @@ mod tests {
                 "{path:?}"
             );
         }
-        fs::remove_dir_all(dir.parent().unwrap()).unwrap();
     }
 
     #[test]
     fn saving_leaves_only_the_file() {
-        let dir = scratch("atomic");
+        let (_tmp, dir) = scratch("atomic");
         save(&dir, "key", &[entry("a", 1)]).unwrap();
         save(&dir, "key", &[entry("b", 2)]).unwrap();
         let names: Vec<_> = fs::read_dir(dir.join("search-history"))
@@ -224,15 +220,13 @@ mod tests {
             .map(|e| e.unwrap().file_name())
             .collect();
         assert_eq!(names, ["key.json"]);
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn saving_under_a_file_is_an_error_not_a_panic() {
-        let dir = scratch("blocked");
+        let (_tmp, dir) = scratch("blocked");
         fs::write(dir.join("search-history"), "").unwrap();
         assert!(save(&dir, "key", &[entry("a", 1)]).is_err());
-        fs::remove_dir_all(dir).unwrap();
     }
 
     proptest! {

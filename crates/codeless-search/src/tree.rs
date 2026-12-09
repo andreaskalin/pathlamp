@@ -241,14 +241,13 @@ mod tests {
     use super::*;
     use crate::{Mode, Query};
 
-    fn dir(name: &str) -> PathBuf {
-        let base = std::env::temp_dir().join(format!(
-            "codeless-search-tree-{name}-{}",
-            std::process::id()
-        ));
-        let _ = fs::remove_dir_all(&base);
-        fs::create_dir_all(&base).unwrap();
-        base
+    fn dir(name: &str) -> (tempfile::TempDir, PathBuf) {
+        let handle = tempfile::Builder::new()
+            .prefix(&format!("codeless-search-tree-{name}-"))
+            .tempdir()
+            .unwrap();
+        let base = handle.path().to_owned();
+        (handle, base)
     }
 
     fn write(root: &Path, file: &str, content: &[u8]) {
@@ -259,15 +258,15 @@ mod tests {
 
     /// Two files that match, one that does not, an ignored one that
     /// would, and a binary one that would.
-    fn tree(name: &str) -> PathBuf {
-        let root = dir(name);
+    fn tree(name: &str) -> (tempfile::TempDir, PathBuf) {
+        let (handle, root) = dir(name);
         write(&root, ".gitignore", b"build/\n");
         write(&root, "a/main.rs", b"// start\nfn main() {}\n");
         write(&root, "a/lib.rs", b"pub fn lib() {}\n");
         write(&root, "b/main.rs", b"fn main() {\n}\nfn main_too() {}\n");
         write(&root, "build/gen.rs", b"fn main() {}\n");
         write(&root, "c/blob.bin", b"fn main\0\0\0");
-        root
+        (handle, root)
     }
 
     fn matcher(pattern: &str) -> Matcher {
@@ -301,7 +300,7 @@ mod tests {
 
     #[test]
     fn a_search_finds_the_matching_lines_of_every_text_file_in_walk_order() {
-        let root = tree("finds");
+        let (_tmp, root) = tree("finds");
         let (found, searched) = searched(&root, "fn main");
         assert_eq!(
             found,
@@ -314,21 +313,19 @@ mod tests {
         // a/lib.rs, a/main.rs, b/main.rs; not the dotfile, the ignored
         // file nor the binary one.
         assert_eq!(searched.files, 3);
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn a_search_with_no_match_reads_every_file_and_finds_nothing() {
-        let root = tree("nothing");
+        let (_tmp, root) = tree("nothing");
         let (found, searched) = searched(&root, "zebra");
         assert!(found.is_empty(), "{found:?}");
         assert_eq!(searched.files, 3);
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn a_search_uses_the_matchers_options() {
-        let root = tree("options");
+        let (_tmp, root) = tree("options");
         let regex = Matcher::new(&Query {
             pattern: r"^pub\s".into(),
             mode: Mode::Regex,
@@ -346,12 +343,11 @@ mod tests {
             |path, _| found.push(path.strip_prefix(&root).unwrap().to_path_buf()),
         );
         assert_eq!(found, [PathBuf::from("a/lib.rs")]);
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn a_search_stops_at_the_next_entry_once_keep_going_says_no() {
-        let root = tree("stops");
+        let (_tmp, root) = tree("stops");
         let stop = Cell::new(false);
         let mut found = 0;
         let searched = search(
@@ -368,12 +364,11 @@ mod tests {
         );
         assert_eq!(found, 1);
         assert!(searched.files < 3, "{searched:?}");
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn a_typed_search_reads_only_the_files_of_the_types() {
-        let root = tree("typed");
+        let (_tmp, root) = tree("typed");
         write(&root, "a/notes.md", b"fn main in prose\n");
         let types = FileTypes::new(&["markdown".to_owned()]).unwrap();
         let mut found = Vec::new();
@@ -388,12 +383,11 @@ mod tests {
         );
         assert_eq!(found, [PathBuf::from("a/notes.md")]);
         assert_eq!(searched.files, 1);
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn a_listed_search_reads_the_listed_files_in_order_and_nothing_else() {
-        let root = tree("listed");
+        let (_tmp, root) = tree("listed");
         let paths = [
             root.join("b/main.rs"),
             root.join("no/such.rs"),
@@ -417,12 +411,11 @@ mod tests {
             ]
         );
         assert_eq!(searched.files, 2);
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn a_listed_search_stops_before_the_next_file_once_keep_going_says_no() {
-        let root = tree("listed-stops");
+        let (_tmp, root) = tree("listed-stops");
         let paths = [root.join("a/main.rs"), root.join("b/main.rs")];
         let asked = Cell::new(0);
         let mut found = 0;
@@ -438,7 +431,6 @@ mod tests {
         );
         assert_eq!(found, 1);
         assert_eq!(searched.files, 1);
-        fs::remove_dir_all(root).unwrap();
     }
     /// What a search with `cap` found, as `path:line`, and what it read.
     fn capped(root: &Path, cap: usize) -> (Vec<String>, Searched) {
@@ -462,7 +454,7 @@ mod tests {
 
     #[test]
     fn a_search_hands_on_no_more_lines_than_its_cap_and_says_it_was_capped() {
-        let root = tree("capped");
+        let (_tmp, root) = tree("capped");
         // Three matching lines: a/main.rs:2, b/main.rs:1 and :3.
         let (found, searched) = capped(&root, 2);
         assert_eq!(found, ["a/main.rs:2", "b/main.rs:1"]);
@@ -470,34 +462,31 @@ mod tests {
         let (found, searched) = capped(&root, 1);
         assert_eq!(found, ["a/main.rs:2"]);
         assert!(searched.capped, "{searched:?}");
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn a_search_whose_matches_fill_the_cap_exactly_is_not_capped() {
-        let root = tree("exactly");
+        let (_tmp, root) = tree("exactly");
         let (found, searched) = capped(&root, 3);
         assert_eq!(found.len(), 3);
         assert!(!searched.capped, "{searched:?}");
         assert_eq!(searched.files, 3);
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn a_capped_search_reads_no_file_after_the_one_beyond_the_cap() {
-        let root = tree("stops-at-cap");
+        let (_tmp, root) = tree("stops-at-cap");
         // a/lib.rs, a/main.rs (the cap's one line), b/main.rs (beyond).
         let (_, searched) = capped(&root, 1);
         assert_eq!(searched.files, 3);
         write(&root, "c/more.rs", b"fn main() {}\n");
         let (_, searched) = capped(&root, 1);
         assert_eq!(searched.files, 3, "c/more.rs is not read");
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn a_listed_search_stops_at_its_cap_too() {
-        let root = tree("listed-capped");
+        let (_tmp, root) = tree("listed-capped");
         let paths = [root.join("b/main.rs"), root.join("a/main.rs")];
         let mut found = 0;
         let searched = search_list(
@@ -512,7 +501,6 @@ mod tests {
         assert_eq!(found, 1);
         assert!(searched.capped, "{searched:?}");
         assert_eq!(searched.files, 1);
-        fs::remove_dir_all(root).unwrap();
     }
 
     /// A reader that makes its lines as they are asked for, `lines` of
@@ -690,7 +678,7 @@ mod tests {
 
     #[test]
     fn a_file_over_the_limit_is_counted_and_never_opened() {
-        let root = dir("large-listed");
+        let (_tmp, root) = dir("large-listed");
         // 4 GiB, sparse: reading it would be seen at once.
         let big = sparse(&root, "big.dat", 4 << 30);
         write(&root, "small.rs", b"fn main\n");
@@ -706,12 +694,11 @@ mod tests {
         assert_eq!(found, ["small.rs"]);
         assert_eq!(searched.skipped_large, 1);
         assert_eq!(searched.files, 1);
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn a_tree_search_skips_the_files_over_the_limit_and_counts_them() {
-        let root = dir("large-walk");
+        let (_tmp, root) = dir("large-walk");
         write(&root, "a.rs", b"fn main\n");
         write(&root, "b.rs", b"fn main\nfn main and more text\n");
         let mut found = Vec::new();
@@ -727,12 +714,11 @@ mod tests {
         assert_eq!(found, [PathBuf::from("a.rs")]);
         assert_eq!(searched.skipped_large, 1);
         assert_eq!(searched.files, 1);
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn a_file_of_exactly_the_limit_is_searched_and_zero_means_no_limit() {
-        let root = dir("limit-edge");
+        let (_tmp, root) = dir("limit-edge");
         write(&root, "a.rs", b"fn main\n");
         for (limit, files, skipped) in [(8, 1, 0), (7, 0, 1), (0, 1, 0)] {
             let searched = search(
@@ -750,12 +736,11 @@ mod tests {
                 "{limit}"
             );
         }
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn a_pattern_that_can_match_a_newline_finds_a_match_across_lines() {
-        let root = dir("across");
+        let (_tmp, root) = dir("across");
         write(&root, "a.txt", b"x\nfoo\nbar\ny\n");
         let regex = Matcher::new(&Query {
             pattern: r"foo\s+bar".into(),
@@ -775,12 +760,11 @@ mod tests {
             |_, lines| found = lines.iter().map(|l| l.line).collect(),
         );
         assert_eq!(found, [2, 3]);
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn a_file_with_a_line_break_pattern_over_the_limit_is_skipped_too() {
-        let root = dir("across-large");
+        let (_tmp, root) = dir("across-large");
         write(&root, "a.txt", b"foo\nbar\n");
         let searched = search(
             &root,
@@ -792,12 +776,11 @@ mod tests {
             |_, _| panic!("read"),
         );
         assert_eq!(searched.skipped_large, 1);
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn a_streamed_search_stops_at_the_cap_inside_a_file() {
-        let root = dir("stream-cap");
+        let (_tmp, root) = dir("stream-cap");
         let text = "fn main\n".repeat(50);
         write(&root, "a.rs", text.as_bytes());
         let mut found = 0;
@@ -812,6 +795,5 @@ mod tests {
         );
         assert_eq!(found, 7);
         assert!(searched.capped);
-        fs::remove_dir_all(root).unwrap();
     }
 }
