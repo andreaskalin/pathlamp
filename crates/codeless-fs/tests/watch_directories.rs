@@ -6,20 +6,22 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use tempfile::TempDir;
+
 use codeless_fs::Watcher;
 
-fn scratch() -> PathBuf {
-    let dir = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!("codeless-fs-watch-dirs-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    dir
+fn scratch() -> (TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-fs-watch-dirs-")
+        .tempdir()
+        .unwrap();
+    let dir = fs::canonicalize(tmp.path()).unwrap();
+    (tmp, dir)
 }
 
 #[test]
 fn a_directory_is_watched_until_its_last_file_is_unwatched() {
-    let dir = scratch();
+    let (_tmp, dir) = scratch();
     let (a, b) = (dir.join("a.md"), dir.join("b.md"));
     fs::write(&a, "a\n").unwrap();
     fs::write(&b, "b\n").unwrap();

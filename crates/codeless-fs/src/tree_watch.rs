@@ -651,10 +651,11 @@ mod tests {
 
     #[test]
     fn a_watch_that_fails_ends_the_walk_and_leaves_the_rest_running() {
-        let root = fs::canonicalize(std::env::temp_dir())
-            .unwrap()
-            .join(format!("codeless-fs-tree-unit-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
+        let tmp = tempfile::Builder::new()
+            .prefix("codeless-fs-tree-unit-")
+            .tempdir()
+            .unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
         for dir in ["a", "b", "c"] {
             fs::create_dir_all(root.join(dir)).unwrap();
         }
@@ -681,7 +682,6 @@ mod tests {
                 kind: ChangeKind::Created
             }]
         );
-        let _ = fs::remove_dir_all(&root);
     }
 
     /// Watches every directory.
@@ -697,19 +697,16 @@ mod tests {
 
     /// A scanned tree in a temporary directory, whose window the test
     /// closes itself: whatever it did before `settle` is one window.
-    fn scanned(name: &str, build: impl FnOnce(&Path)) -> (PathBuf, Tree) {
-        let root = fs::canonicalize(std::env::temp_dir())
-            .unwrap()
-            .join(format!(
-                "codeless-fs-tree-window-{name}-{}",
-                std::process::id()
-            ));
-        let _ = fs::remove_dir_all(&root);
-        fs::create_dir_all(&root).unwrap();
+    fn scanned(name: &str, build: impl FnOnce(&Path)) -> (tempfile::TempDir, PathBuf, Tree) {
+        let tmp = tempfile::Builder::new()
+            .prefix(&format!("codeless-fs-tree-window-{name}-"))
+            .tempdir()
+            .unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
         build(&root);
         let mut tree = Tree::new(&root);
         tree.scan(&root, &mut Quiet, &|| true);
-        (root, tree)
+        (tmp, root, tree)
     }
 
     fn settled(tree: &mut Tree, file: &Path) -> Vec<Change> {
@@ -725,7 +722,7 @@ mod tests {
 
     #[test]
     fn many_writes_in_one_window_are_one_modified() {
-        let (root, mut tree) = scanned("writes", |root| {
+        let (_tmp, root, mut tree) = scanned("writes", |root| {
             fs::write(root.join("busy.md"), "0\n").unwrap();
         });
         let file = root.join("busy.md");
@@ -736,23 +733,21 @@ mod tests {
             tree.settle(&[file.clone(), file.clone()], false, &mut Quiet),
             [change(&file, ChangeKind::Modified)]
         );
-        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
     fn a_file_created_and_removed_in_one_window_is_not_reported() {
-        let (root, mut tree) = scanned("fleeting", |_| {});
+        let (_tmp, root, mut tree) = scanned("fleeting", |_| {});
         let file = root.join("fleeting.md");
         fs::write(&file, "here\n").unwrap();
         fs::remove_file(&file).unwrap();
         assert_eq!(settled(&mut tree, &file), []);
         assert!(!tree.known.contains_key(&file));
-        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
     fn a_file_created_and_written_in_one_window_is_created() {
-        let (root, mut tree) = scanned("created", |_| {});
+        let (_tmp, root, mut tree) = scanned("created", |_| {});
         let file = root.join("new.md");
         fs::write(&file, "one\n").unwrap();
         fs::write(&file, "two\n").unwrap();
@@ -760,12 +755,11 @@ mod tests {
             settled(&mut tree, &file),
             [change(&file, ChangeKind::Created)]
         );
-        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
     fn a_known_file_removed_and_made_again_in_one_window_is_modified() {
-        let (root, mut tree) = scanned("again", |root| {
+        let (_tmp, root, mut tree) = scanned("again", |root| {
             fs::write(root.join("saved.md"), "old\n").unwrap();
         });
         let file = root.join("saved.md");
@@ -775,12 +769,11 @@ mod tests {
             settled(&mut tree, &file),
             [change(&file, ChangeKind::Modified)]
         );
-        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
     fn a_known_file_written_and_removed_in_one_window_is_removed() {
-        let (root, mut tree) = scanned("gone", |root| {
+        let (_tmp, root, mut tree) = scanned("gone", |root| {
             fs::write(root.join("gone.md"), "old\n").unwrap();
         });
         let file = root.join("gone.md");
@@ -790,12 +783,11 @@ mod tests {
             settled(&mut tree, &file),
             [change(&file, ChangeKind::Removed)]
         );
-        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
     fn windows_that_split_report_each_window() {
-        let (root, mut tree) = scanned("split", |_| {});
+        let (_tmp, root, mut tree) = scanned("split", |_| {});
         let file = root.join("split.md");
         fs::write(&file, "one\n").unwrap();
         assert_eq!(
@@ -807,7 +799,6 @@ mod tests {
             settled(&mut tree, &file),
             [change(&file, ChangeKind::Removed)]
         );
-        let _ = fs::remove_dir_all(&root);
     }
 
     /// Watches every directory and keeps which.
@@ -850,7 +841,7 @@ mod tests {
 
     #[test]
     fn a_rescan_reports_each_change_whose_events_were_lost() {
-        let (root, mut tree) = scanned("rescan", |root| {
+        let (_tmp, root, mut tree) = scanned("rescan", |root| {
             fs::create_dir_all(root.join("sub")).unwrap();
             fs::write(root.join("kept.md"), "kept\n").unwrap();
             fs::write(root.join("changed.md"), "old\n").unwrap();
@@ -876,12 +867,11 @@ mod tests {
             ]
         );
         assert_eq!(rescanned(&mut tree, &mut Quiet), [], "nothing twice");
-        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
     fn a_directory_made_during_the_lost_events_is_watched_after_a_rescan() {
-        let (root, mut tree) = scanned("rescan-dir", |_| {});
+        let (_tmp, root, mut tree) = scanned("rescan-dir", |_| {});
         let dir = root.join("fresh");
         fs::create_dir_all(dir.join("deeper")).unwrap();
         fs::write(dir.join("a.md"), "a\n").unwrap();
@@ -902,12 +892,11 @@ mod tests {
             settled(&mut tree, &later),
             [change(&later, ChangeKind::Created)]
         );
-        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
     fn a_rescan_reports_a_file_whose_size_or_time_changed_and_no_other() {
-        let (root, mut tree) = scanned("stamps", |root| {
+        let (_tmp, root, mut tree) = scanned("stamps", |root| {
             for name in ["same.md", "sized.md", "timed.md"] {
                 fs::write(root.join(name), "text\n").unwrap();
             }
@@ -928,21 +917,19 @@ mod tests {
                 change(&root.join("timed.md"), ChangeKind::Modified),
             ]
         );
-        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
     fn a_rescan_ends_when_the_watcher_drops() {
-        let (root, mut tree) = scanned("rescan-stop", |_| {});
+        let (_tmp, root, mut tree) = scanned("rescan-stop", |_| {});
         fs::write(root.join("new.md"), "new\n").unwrap();
         tree.stopping.store(true, Ordering::Relaxed);
         assert_eq!(rescanned(&mut tree, &mut Quiet), []);
-        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
     fn a_rescan_message_is_settled_by_the_watchers_thread() {
-        let (root, _) = scanned("rescan-thread", |root| {
+        let (_tmp, root, _) = scanned("rescan-thread", |root| {
             fs::write(root.join("first.md"), "first\n").unwrap();
         });
         let (tx, rx) = mpsc::channel();
@@ -976,7 +963,6 @@ mod tests {
         );
         tx.send(Message::Stop).unwrap();
         thread.join().unwrap();
-        let _ = fs::remove_dir_all(&root);
     }
 
     /// Watches every directory and keeps which, and which were let go.
@@ -999,7 +985,7 @@ mod tests {
 
     #[test]
     fn a_directory_that_is_gone_is_unwatched_with_those_under_it_and_its_files_are_removed() {
-        let (root, mut tree) = scanned("forget", |root| {
+        let (_tmp, root, mut tree) = scanned("forget", |root| {
             fs::create_dir_all(root.join("sub/deeper")).unwrap();
             fs::create_dir_all(root.join("subway")).unwrap();
             fs::write(root.join("sub/a.md"), "a\n").unwrap();
@@ -1026,12 +1012,11 @@ mod tests {
         assert_eq!(tree.watched(), 2, "the root and subway");
         assert!(tree.known.contains_key(&root.join("subway/c.md")));
         assert!(!tree.known.contains_key(&root.join("sub/a.md")));
-        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
     fn a_directory_gone_during_lost_events_is_unwatched_by_a_rescan() {
-        let (root, mut tree) = scanned("forget-rescan", |root| {
+        let (_tmp, root, mut tree) = scanned("forget-rescan", |root| {
             fs::create_dir_all(root.join("sub")).unwrap();
             fs::write(root.join("sub/a.md"), "a\n").unwrap();
         });
@@ -1043,12 +1028,11 @@ mod tests {
         );
         assert_eq!(watcher.unwatched, [root.join("sub")]);
         assert_eq!(tree.watched(), 1);
-        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
     fn the_walk_lists_a_regular_text_file_and_neither_a_link_nor_a_binary_file() {
-        let (root, tree) = scanned("scan-kinds", |root| {
+        let (_tmp, root, tree) = scanned("scan-kinds", |root| {
             fs::write(root.join("text.md"), "text\n").unwrap();
             fs::write(root.join("binary"), b"\0\x01\x02").unwrap();
             #[cfg(unix)]
@@ -1057,34 +1041,31 @@ mod tests {
         let mut known: Vec<&PathBuf> = tree.known.keys().collect();
         known.sort();
         assert_eq!(known, [&root.join("text.md")]);
-        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
     fn a_known_file_that_became_binary_is_there_but_not_a_change_to_tell() {
-        let (root, mut tree) = scanned("became-binary", |root| {
+        let (_tmp, root, mut tree) = scanned("became-binary", |root| {
             fs::write(root.join("was"), "text\n").unwrap();
         });
         let file = root.join("was");
         fs::write(&file, b"\0\x01\x02").unwrap();
         assert_eq!(settled(&mut tree, &file), []);
         assert!(!tree.known.contains_key(&file));
-        let _ = fs::remove_dir_all(&root);
-        let (root, mut tree) = scanned("became-binary-rescan", |root| {
+        let (_tmp, root, mut tree) = scanned("became-binary-rescan", |root| {
             fs::write(root.join("was"), "text\n").unwrap();
         });
         fs::write(root.join("was"), b"\0\x01\x02").unwrap();
         assert_eq!(rescanned(&mut tree, &mut Quiet), []);
-        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
     fn a_watch_that_is_let_go_reports_no_more_events() {
-        let root = fs::canonicalize(std::env::temp_dir())
-            .unwrap()
-            .join(format!("codeless-fs-tree-unwatch-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        fs::create_dir_all(&root).unwrap();
+        let tmp = tempfile::Builder::new()
+            .prefix("codeless-fs-tree-unwatch-")
+            .tempdir()
+            .unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
         let (tx, rx) = mpsc::channel();
         let mut watcher =
             notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
@@ -1111,6 +1092,5 @@ mod tests {
         while let Ok(paths) = rx.recv_timeout(quiet) {
             assert!(!paths.contains(&second), "an event after the unwatch");
         }
-        let _ = fs::remove_dir_all(&root);
     }
 }

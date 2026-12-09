@@ -3,13 +3,17 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use tempfile::TempDir;
+
 use codeless_fs::{Kind, ListOptions, SortKey, list, stat};
 
-fn dir(name: &str) -> PathBuf {
-    let base = std::env::temp_dir().join(format!("codeless-fs-list-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&base);
-    fs::create_dir_all(&base).unwrap();
-    base
+fn dir(name: &str) -> (TempDir, PathBuf) {
+    let handle = tempfile::Builder::new()
+        .prefix(&format!("codeless-fs-list-{name}-"))
+        .tempdir()
+        .unwrap();
+    let base = handle.path().to_owned();
+    (handle, base)
 }
 
 fn names(dir: &Path, options: ListOptions) -> Vec<String> {
@@ -22,7 +26,7 @@ fn names(dir: &Path, options: ListOptions) -> Vec<String> {
 
 #[test]
 fn directories_first_then_natural_case_insensitive() {
-    let d = dir("order");
+    let (_dir, d) = dir("order");
     for sub in ["zeta", "Alpha"] {
         fs::create_dir(d.join(sub)).unwrap();
     }
@@ -40,12 +44,11 @@ fn directories_first_then_natural_case_insensitive() {
             "file10.txt"
         ]
     );
-    fs::remove_dir_all(d).unwrap();
 }
 
 #[test]
 fn files_have_size_and_mtime_directories_do_not() {
-    let d = dir("meta");
+    let (_dir, d) = dir("meta");
     fs::write(d.join("f"), "abc").unwrap();
     fs::create_dir(d.join("sub")).unwrap();
     let entries = list(&d, ListOptions::default()).unwrap();
@@ -53,12 +56,11 @@ fn files_have_size_and_mtime_directories_do_not() {
     assert_eq!((sub.kind, sub.size, sub.mtime), (Kind::Dir, None, None));
     assert_eq!((f.kind, f.size), (Kind::File, Some(3)));
     assert!(f.mtime.unwrap() > 1_500_000_000);
-    fs::remove_dir_all(d).unwrap();
 }
 
 #[test]
 fn dotfiles_need_hidden() {
-    let d = dir("hidden");
+    let (_dir, d) = dir("hidden");
     fs::write(d.join(".env"), "").unwrap();
     fs::write(d.join("a"), "").unwrap();
     assert_eq!(names(&d, ListOptions::default()), ["a"]);
@@ -67,12 +69,11 @@ fn dotfiles_need_hidden() {
         ..ListOptions::default()
     };
     assert_eq!(names(&d, hidden), [".env", "a"]);
-    fs::remove_dir_all(d).unwrap();
 }
 
 #[test]
 fn gitignore_applies_only_when_asked() {
-    let d = dir("ignore");
+    let (_dir, d) = dir("ignore");
     fs::write(d.join(".gitignore"), "*.log\n").unwrap();
     fs::write(d.join("a.log"), "").unwrap();
     fs::write(d.join("b.txt"), "").unwrap();
@@ -82,12 +83,11 @@ fn gitignore_applies_only_when_asked() {
         ..ListOptions::default()
     };
     assert_eq!(names(&d, ignoring), ["b.txt"]);
-    fs::remove_dir_all(d).unwrap();
 }
 
 #[test]
 fn sorts_by_size_after_directories() {
-    let d = dir("size");
+    let (_dir, d) = dir("size");
     fs::create_dir(d.join("sub")).unwrap();
     fs::write(d.join("big"), "xxxx").unwrap();
     fs::write(d.join("small"), "x").unwrap();
@@ -96,13 +96,12 @@ fn sorts_by_size_after_directories() {
         ..ListOptions::default()
     };
     assert_eq!(names(&d, by_size), ["sub", "small", "big"]);
-    fs::remove_dir_all(d).unwrap();
 }
 
 #[cfg(unix)]
 #[test]
 fn a_broken_symlink_is_an_entry_with_an_error() {
-    let d = dir("broken");
+    let (_dir, d) = dir("broken");
     std::os::unix::fs::symlink("nowhere", d.join("dangling")).unwrap();
     std::os::unix::fs::symlink("f", d.join("ok")).unwrap();
     fs::write(d.join("f"), "x").unwrap();
@@ -116,37 +115,40 @@ fn a_broken_symlink_is_an_entry_with_an_error() {
         (ok.kind, ok.size, ok.error.is_none()),
         (Kind::Symlink, Some(1), true)
     );
-    fs::remove_dir_all(d).unwrap();
 }
 
 #[cfg(unix)]
 #[test]
 fn an_unreadable_subdirectory_is_an_ordinary_entry() {
     use std::os::unix::fs::PermissionsExt;
-    let d = dir("noperm");
+    /// Makes the directory removable again, also when an assertion fails.
+    struct Restore(PathBuf);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o755));
+        }
+    }
+    let (_dir, d) = dir("noperm");
     fs::create_dir(d.join("locked")).unwrap();
+    let _restore = Restore(d.join("locked"));
     fs::set_permissions(d.join("locked"), fs::Permissions::from_mode(0o000)).unwrap();
     let entries = list(&d, ListOptions::default()).unwrap();
     assert_eq!(entries[0].name, "locked");
     assert_eq!(entries[0].kind, Kind::Dir);
     assert!(entries[0].error.is_none());
-    fs::set_permissions(d.join("locked"), fs::Permissions::from_mode(0o755)).unwrap();
-    fs::remove_dir_all(d).unwrap();
 }
 
 #[test]
 fn the_listed_directory_itself_can_fail() {
-    let d = dir("missing");
+    let (_dir, d) = dir("missing");
     let err = list(&d.join("nope"), ListOptions::default()).unwrap_err();
     assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
-    fs::remove_dir_all(d).unwrap();
 }
 
 #[test]
 fn stat_matches_the_listing() {
-    let d = dir("stat");
+    let (_dir, d) = dir("stat");
     fs::write(d.join("f"), "abc").unwrap();
     let listed = list(&d, ListOptions::default()).unwrap();
     assert_eq!(stat(&d.join("f")), listed[0]);
-    fs::remove_dir_all(d).unwrap();
 }

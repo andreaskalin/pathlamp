@@ -5,13 +5,17 @@ use std::path::{Path, PathBuf};
 
 use std::cell::Cell;
 
+use tempfile::TempDir;
+
 use codeless_fs::{FileTypes, WalkOptions, walk, walk_typed_while, walk_while};
 
-fn dir(name: &str) -> PathBuf {
-    let base = std::env::temp_dir().join(format!("codeless-fs-walk-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&base);
-    fs::create_dir_all(&base).unwrap();
-    base
+fn dir(name: &str) -> (TempDir, PathBuf) {
+    let handle = tempfile::Builder::new()
+        .prefix(&format!("codeless-fs-walk-{name}-"))
+        .tempdir()
+        .unwrap();
+    let base = handle.path().to_owned();
+    (handle, base)
 }
 
 fn write(root: &Path, file: &str, content: &[u8]) {
@@ -34,8 +38,8 @@ fn walked(root: &Path, options: WalkOptions) -> Vec<String> {
 }
 
 /// A tree with a file of every sort the walk tells apart.
-fn tree(name: &str) -> PathBuf {
-    let root = dir(name);
+fn tree(name: &str) -> (TempDir, PathBuf) {
+    let (handle, root) = dir(name);
     write(&root, ".gitignore", b"build/\n*.log\n");
     write(&root, ".ignore", b"vendor/\n");
     write(&root, "src/main.rs", b"fn main() {}\n");
@@ -51,12 +55,12 @@ fn tree(name: &str) -> PathBuf {
     write(&root, "logo.png", b"\x89PNG\r\n");
     write(&root, "blob", b"a\0b");
     write(&root, ".git/config", b"[core]\n");
-    root
+    (handle, root)
 }
 
 #[test]
 fn by_default_the_text_files_that_are_neither_ignored_nor_hidden_in_path_order() {
-    let root = tree("default");
+    let (_dir, root) = tree("default");
     assert_eq!(
         walked(&root, WalkOptions::default()),
         [
@@ -71,7 +75,7 @@ fn by_default_the_text_files_that_are_neither_ignored_nor_hidden_in_path_order()
 
 #[test]
 fn without_the_ignore_rules_ignored_files_are_walked_too() {
-    let root = tree("unignored");
+    let (_dir, root) = tree("unignored");
     let options = WalkOptions {
         ignore: false,
         ..WalkOptions::default()
@@ -93,7 +97,7 @@ fn without_the_ignore_rules_ignored_files_are_walked_too() {
 
 #[test]
 fn with_hidden_files_dotfiles_are_walked_and_the_git_directory_never_is() {
-    let root = tree("hidden");
+    let (_dir, root) = tree("hidden");
     let options = WalkOptions {
         hidden: true,
         ..WalkOptions::default()
@@ -116,7 +120,7 @@ fn with_hidden_files_dotfiles_are_walked_and_the_git_directory_never_is() {
 
 #[test]
 fn a_binary_file_is_never_walked_by_extension_or_by_content() {
-    let root = tree("binary");
+    let (_dir, root) = tree("binary");
     let options = WalkOptions {
         ignore: false,
         hidden: true,
@@ -128,15 +132,16 @@ fn a_binary_file_is_never_walked_by_extension_or_by_content() {
 
 #[test]
 fn a_root_that_does_not_exist_walks_nothing() {
-    let root = dir("missing").join("gone");
+    let (_dir, base) = dir("missing");
+    let root = base.join("gone");
     assert_eq!(walked(&root, WalkOptions::default()), [] as [&str; 0]);
 }
 
 #[cfg(unix)]
 #[test]
 fn a_symbolic_link_is_not_followed() {
-    let root = dir("link");
-    let outside = dir("link-outside");
+    let (_dir, root) = dir("link");
+    let (_outside_dir, outside) = dir("link-outside");
     write(&outside, "far.rs", b"fn far() {}\n");
     write(&root, "near.rs", b"fn near() {}\n");
     std::os::unix::fs::symlink(&outside, root.join("out")).unwrap();
@@ -161,7 +166,7 @@ fn a_walk_that_is_never_stopped_lists_the_files_walk_lists() {
             hidden: true,
         },
     ] {
-        let root = tree("while-all");
+        let (_dir, root) = tree("while-all");
         let mut one_by_one: Vec<String> = walk_while(&root, options, || true)
             .map(|path| relative(&root, &path))
             .collect();
@@ -172,7 +177,7 @@ fn a_walk_that_is_never_stopped_lists_the_files_walk_lists() {
 
 #[test]
 fn a_walk_gives_each_directorys_entries_in_name_order() {
-    let root = dir("while-order");
+    let (_dir, root) = dir("while-order");
     for file in ["b.rs", "a/z.rs", "a/y.rs", "a.rs", "c/d/e.rs"] {
         write(&root, file, b"fn f() {}\n");
     }
@@ -184,7 +189,7 @@ fn a_walk_gives_each_directorys_entries_in_name_order() {
 
 #[test]
 fn a_walk_told_to_stop_gives_no_further_file() {
-    let root = dir("while-stop");
+    let (_dir, root) = dir("while-stop");
     for file in ["a.rs", "b.rs", "c/d.rs", "e.rs"] {
         write(&root, file, b"fn f() {}\n");
     }
@@ -201,7 +206,7 @@ fn a_walk_told_to_stop_gives_no_further_file() {
 
 #[test]
 fn a_walk_reads_a_directory_only_when_it_comes_to_it() {
-    let root = dir("while-lazy");
+    let (_dir, root) = dir("while-lazy");
     write(&root, "a/first.rs", b"fn f() {}\n");
     write(&root, "z/last.rs", b"fn f() {}\n");
     let mut files = Vec::new();
@@ -229,7 +234,7 @@ fn typed(root: &Path, options: WalkOptions, types: &[&str]) -> Vec<String> {
 
 #[test]
 fn a_typed_walk_lists_the_files_of_the_selected_types_only() {
-    let root = tree("typed");
+    let (_dir, root) = tree("typed");
     assert_eq!(
         typed(&root, WalkOptions::default(), &["rust", "markdown"]),
         ["README.md", "src/main.rs"]
@@ -242,7 +247,7 @@ fn a_typed_walk_lists_the_files_of_the_selected_types_only() {
 
 #[test]
 fn a_typed_walk_keeps_the_ignore_rules_and_can_switch_them_off() {
-    let root = tree("typed-ignore");
+    let (_dir, root) = tree("typed-ignore");
     let off = WalkOptions {
         ignore: false,
         hidden: true,
@@ -259,7 +264,7 @@ fn a_typed_walk_keeps_the_ignore_rules_and_can_switch_them_off() {
 
 #[test]
 fn a_walk_without_types_is_the_plain_walk() {
-    let root = tree("typed-none");
+    let (_dir, root) = tree("typed-none");
     let plain: Vec<String> = walk_while(&root, WalkOptions::default(), || true)
         .map(|path| relative(&root, &path))
         .collect();

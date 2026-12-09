@@ -131,13 +131,13 @@ proptest! {
 
 // One real watch.
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!("codeless-fs-watch-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    dir
+fn scratch(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix(&format!("codeless-fs-watch-{name}-"))
+        .tempdir()
+        .unwrap();
+    let dir = fs::canonicalize(tmp.path()).unwrap();
+    (tmp, dir)
 }
 
 fn watcher() -> (Watcher, Receiver<Vec<PathBuf>>) {
@@ -166,7 +166,7 @@ fn write(path: &Path, text: &str) {
 
 #[test]
 fn a_write_to_a_watched_file_is_reported_with_its_path() {
-    let dir = scratch("write");
+    let (_tmp, dir) = scratch("write");
     let file = dir.join("a.md");
     write(&file, "one\n");
     let (mut watcher, rx) = watcher();
@@ -183,7 +183,7 @@ fn a_write_to_a_watched_file_is_reported_with_its_path() {
 /// report, and a write after a pause past the window reports again.
 #[test]
 fn three_writes_are_reported_and_a_later_write_is_reported_again() {
-    let dir = scratch("three");
+    let (_tmp, dir) = scratch("three");
     let file = dir.join("a.md");
     write(&file, "0\n");
     let (mut watcher, rx) = watcher();
@@ -200,7 +200,7 @@ fn three_writes_are_reported_and_a_later_write_is_reported_again() {
 
 #[test]
 fn an_atomic_rename_save_is_a_change() {
-    let dir = scratch("rename");
+    let (_tmp, dir) = scratch("rename");
     let file = dir.join("a.md");
     write(&file, "old\n");
     let (mut watcher, rx) = watcher();
@@ -221,7 +221,7 @@ fn an_atomic_rename_save_is_a_change() {
 
 #[test]
 fn creating_a_file_after_removing_it_is_a_change() {
-    let dir = scratch("recreate");
+    let (_tmp, dir) = scratch("recreate");
     let file = dir.join("a.md");
     write(&file, "old\n");
     let (mut watcher, rx) = watcher();
@@ -235,7 +235,7 @@ fn creating_a_file_after_removing_it_is_a_change() {
 
 #[test]
 fn a_file_that_does_not_exist_yet_can_be_watched() {
-    let dir = scratch("later");
+    let (_tmp, dir) = scratch("later");
     let file = dir.join("later.md");
     let (mut watcher, rx) = watcher();
     watcher.watch(&file).unwrap();
@@ -245,7 +245,7 @@ fn a_file_that_does_not_exist_yet_can_be_watched() {
 
 #[test]
 fn other_files_in_the_directory_are_not_reported() {
-    let dir = scratch("others");
+    let (_tmp, dir) = scratch("others");
     let watched = dir.join("a.md");
     let other = dir.join("b.md");
     write(&watched, "a\n");
@@ -261,7 +261,7 @@ fn other_files_in_the_directory_are_not_reported() {
 
 #[test]
 fn two_files_changed_in_one_window_are_one_report_of_both() {
-    let dir = scratch("two");
+    let (_tmp, dir) = scratch("two");
     let a = dir.join("a.md");
     let b = dir.join("b.md");
     write(&a, "a\n");
@@ -279,7 +279,7 @@ fn two_files_changed_in_one_window_are_one_report_of_both() {
 
 #[test]
 fn an_unwatched_file_is_no_longer_reported() {
-    let dir = scratch("unwatch");
+    let (_tmp, dir) = scratch("unwatch");
     let file = dir.join("a.md");
     let other = dir.join("b.md");
     write(&file, "a\n");

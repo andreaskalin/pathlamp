@@ -19,11 +19,11 @@ impl Drop for Slow {
 
 #[test]
 fn dropping_a_tree_watcher_ends_its_thread_and_waits_for_it() {
-    let root = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!("codeless-fs-tree-drop-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&root);
-    fs::create_dir_all(&root).unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-fs-tree-drop-")
+        .tempdir()
+        .unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap();
     let ended = Arc::new(AtomicBool::new(false));
     let slow = Slow(Arc::clone(&ended));
     let watcher = TreeWatcher::new(&root, move |_| {
@@ -41,5 +41,4 @@ fn dropping_a_tree_watcher_ends_its_thread_and_waits_for_it() {
         ended.load(Ordering::SeqCst),
         "dropping the watcher waits for its thread to end"
     );
-    let _ = fs::remove_dir_all(&root);
 }

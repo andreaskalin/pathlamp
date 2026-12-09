@@ -183,14 +183,15 @@ mod tests {
 
     #[test]
     fn only_a_bounded_prefix_is_read() {
-        let dir = std::env::temp_dir().join(format!("codeless-image-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("big.png");
+        let dir = tempfile::Builder::new()
+            .prefix("codeless-image-")
+            .tempdir()
+            .unwrap();
+        let path = dir.path().join("big.png");
         let mut bytes = png_bytes(7, 9);
         bytes.resize(HEADER_BYTES * 4, 0);
         std::fs::write(&path, bytes).unwrap();
         assert_eq!(image_size_of(&path).unwrap(), Some((7, 9)));
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     proptest! {
