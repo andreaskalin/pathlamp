@@ -4,41 +4,38 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 use codeless_core::Session;
 use serde_json::{Value, json};
 
 /// A file in a directory of its own, removed on drop.
-struct Scratch(PathBuf);
+struct Scratch {
+    root: PathBuf,
+    _temp: tempfile::TempDir,
+}
 
 impl Scratch {
     fn new(text: &str) -> Scratch {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-reload-line-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let temp = tempfile::Builder::new()
+            .prefix("codeless-reload-line-")
+            .tempdir()
+            .unwrap();
+        let dir = temp.path().to_owned();
         fs::create_dir_all(&dir).unwrap();
-        let scratch = Scratch(fs::canonicalize(dir).unwrap());
+        let scratch = Scratch {
+            root: fs::canonicalize(dir).unwrap(),
+            _temp: temp,
+        };
         scratch.write(text);
         scratch
     }
 
     fn path(&self) -> String {
-        self.0.join("a.md").to_string_lossy().into_owned()
+        self.root.join("a.md").to_string_lossy().into_owned()
     }
 
     fn write(&self, text: &str) {
         fs::write(self.path(), text).unwrap();
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 

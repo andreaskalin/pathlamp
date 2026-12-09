@@ -10,7 +10,6 @@
 //! is searched for.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver};
 
 use codeless_core::Session;
@@ -42,6 +41,7 @@ struct Fixture {
     path: PathBuf,
     reloaded: Receiver<Published>,
     size: Size,
+    _tmp: tempfile::TempDir,
 }
 
 /// A viewer on `name` holding `text`, after the first frame.
@@ -52,13 +52,11 @@ fn fixture(name: &str, text: &str) -> Fixture {
 /// The same, `width` columns wide.
 fn fixture_at(name: &str, text: &str, width: u16) -> Fixture {
     let size = Size { width, ..SIZE };
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-rv-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-rv-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let path = dir.join(name);
     std::fs::write(&path, text).unwrap();
     let mut session = Session::with_extensions(&[codeless_tui::register]);
@@ -78,6 +76,7 @@ fn fixture_at(name: &str, text: &str, width: u16) -> Fixture {
         path,
         reloaded,
         size,
+        _tmp: tmp,
     }
 }
 

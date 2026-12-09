@@ -2,23 +2,24 @@
 //! markdown document's code blocks, the whole file one run of code in
 //! the document's language. Results arrive as `doc.progressed` events.
 
-use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 
 use codeless_command::Event;
 use codeless_core::Session;
 use serde_json::{Value, json};
 
-fn write(name: &str, content: &str) -> String {
-    let dir: PathBuf =
-        std::env::temp_dir().join(format!("codeless-highlight-source-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join(name);
+fn write(name: &str, content: &str) -> (tempfile::TempDir, String) {
+    let temp = tempfile::Builder::new()
+        .prefix("codeless-highlight-source-")
+        .tempdir()
+        .unwrap();
+    let path = temp.path().join(name);
     std::fs::write(&path, content).unwrap();
-    std::fs::canonicalize(path)
+    let path = std::fs::canonicalize(path)
         .unwrap()
         .to_string_lossy()
-        .into_owned()
+        .into_owned();
+    (temp, path)
 }
 
 fn open(session: &mut Session, path: &str) {
@@ -67,7 +68,7 @@ fn tokens(chunk: &Value) -> Vec<(usize, usize, String)> {
 #[test]
 fn a_rust_file_publishes_keyword_string_and_comment_tokens_at_their_offsets() {
     let text = "// hi\nfn main() {\n    let s = \"x\";\n}\n";
-    let path = write("a.rs", text);
+    let (_dir, path) = write("a.rs", text);
     let (result, chunks) = highlight(&path, None).unwrap();
     assert_eq!(chunks.len(), 1);
     let chunk = &chunks[0];
@@ -98,7 +99,7 @@ fn long() -> String {
 
 #[test]
 fn the_chunks_nearest_the_viewport_come_first_and_cover_the_file() {
-    let path = write("long.rs", &long());
+    let (_dir, path) = write("long.rs", &long());
     let (result, chunks) = highlight(&path, Some(1400..1410)).unwrap();
     let ranges: Vec<(u64, u64)> = chunks
         .iter()
@@ -115,7 +116,7 @@ fn the_chunks_nearest_the_viewport_come_first_and_cover_the_file() {
 
 #[test]
 fn without_a_viewport_the_chunks_come_in_file_order() {
-    let path = write("order.rs", &long());
+    let (_dir, path) = write("order.rs", &long());
     let (_, chunks) = highlight(&path, None).unwrap();
     let firsts: Vec<u64> = chunks
         .iter()
@@ -126,7 +127,7 @@ fn without_a_viewport_the_chunks_come_in_file_order() {
 
 #[test]
 fn a_file_with_no_language_finishes_at_once_with_no_tokens() {
-    let path = write("data.frobnicate", "fn main() { let s = \"x\"; }\n");
+    let (_dir, path) = write("data.frobnicate", "fn main() { let s = \"x\"; }\n");
     let (result, chunks) = highlight(&path, None).unwrap();
     assert!(chunks.is_empty(), "{chunks:?}");
     assert_eq!(result["lines"], 0);
@@ -134,7 +135,7 @@ fn a_file_with_no_language_finishes_at_once_with_no_tokens() {
 
 #[test]
 fn a_language_the_highlighter_does_not_know_finishes_at_once_with_no_tokens() {
-    let path = write("a.ps1", "function F { \"x\" }\n");
+    let (_dir, path) = write("a.ps1", "function F { \"x\" }\n");
     let (result, chunks) = highlight(&path, None).unwrap();
     assert!(chunks.is_empty(), "{chunks:?}");
     assert_eq!(result["lines"], 0);
@@ -156,7 +157,7 @@ fn assert_inside_lines(text: &str, chunks: &[Value]) {
 #[test]
 fn crlf_endings_keep_tokens_off_the_terminators() {
     let text = "// hi\r\nfn main() {}\r\n";
-    let path = write("crlf.rs", text);
+    let (_dir, path) = write("crlf.rs", text);
     let (result, chunks) = highlight(&path, None).unwrap();
     assert_eq!(result["lines"], 2);
     assert_inside_lines(text, &chunks);
@@ -172,7 +173,7 @@ fn crlf_endings_keep_tokens_off_the_terminators() {
 #[test]
 fn a_missing_final_newline_still_highlights_the_last_line() {
     let text = "fn main() {}";
-    let path = write("nonl.rs", text);
+    let (_dir, path) = write("nonl.rs", text);
     let (result, chunks) = highlight(&path, None).unwrap();
     assert_eq!(result["lines"], 1);
     assert_inside_lines(text, &chunks);
@@ -181,7 +182,7 @@ fn a_missing_final_newline_still_highlights_the_last_line() {
 
 #[test]
 fn an_empty_file_has_nothing_to_colour_and_no_error() {
-    let path = write("empty.rs", "");
+    let (_dir, path) = write("empty.rs", "");
     let (_, chunks) = highlight(&path, None).unwrap();
     assert!(chunks.iter().all(|c| tokens(c).is_empty()), "{chunks:?}");
 }
@@ -189,7 +190,7 @@ fn an_empty_file_has_nothing_to_colour_and_no_error() {
 #[test]
 fn multi_byte_text_gives_ranges_on_character_boundaries() {
     let text = "// h\u{e9}llo \u{1f980}\nlet s = \"\u{e5}\u{e4}\u{f6}\";\n";
-    let path = write("utf8.rs", text);
+    let (_dir, path) = write("utf8.rs", text);
     let (_, chunks) = highlight(&path, None).unwrap();
     assert_inside_lines(text, &chunks);
     let tokens = tokens(&chunks[0]);

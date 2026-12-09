@@ -6,7 +6,6 @@
 //! own.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -33,24 +32,22 @@ fn caps() -> Caps {
 
 /// A directory with `start.md` holding `text`, and `a.md`, `b.md`,
 /// `c.md`; returns the path of `start.md`.
-fn files(text: &str) -> PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-links-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+fn files(text: &str) -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-links-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     for name in ["a", "b", "c"] {
         std::fs::write(dir.join(format!("{name}.md")), format!("# {name}\n")).unwrap();
     }
     let start = dir.join("start.md");
     std::fs::write(&start, text).unwrap();
-    start
+    (tmp, start)
 }
 
-fn viewing(text: &str) -> EventLoop {
-    let path = files(text);
+fn viewing(text: &str) -> (EventLoop, tempfile::TempDir) {
+    let (tmp, path) = files(text);
     let session = Session::with_extensions(&[codeless_tui::register]);
     let size = Size {
         width: 40,
@@ -61,7 +58,7 @@ fn viewing(text: &str) -> EventLoop {
         .open(path.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     event_loop.draw().unwrap();
-    event_loop
+    (event_loop, tmp)
 }
 
 fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
@@ -115,7 +112,7 @@ fn followed(view: &mut EventLoop) -> String {
 /// A fresh view of `text`, `moves` applied (`n` next, `p` prev), and the
 /// file the focused link leads to.
 fn after(text: &str, moves: &str) -> String {
-    let mut view = viewing(text);
+    let (mut view, _tmp) = viewing(text);
     for step in moves.chars() {
         match step {
             'n' => next(&mut view),
@@ -145,7 +142,7 @@ fn prev_moves_back_and_stops_at_the_first() {
 
 #[test]
 fn view_goto_link_without_a_direction_is_an_error() {
-    let mut view = viewing(THREE);
+    let (mut view, _tmp) = viewing(THREE);
     let error = dispatch(&mut view, "view.goto", json!({"target": "link"})).unwrap_err();
     assert_eq!(error["code"], -32602);
 }
@@ -157,11 +154,11 @@ fn a_link_outside_the_viewport_is_not_selected_until_it_is_scrolled_to() {
         .collect::<String>();
     let text = format!("[a](a.md)\n\n{filler}[b](b.md)\n");
     assert_eq!(after(&text, "nn"), "a.md", "b is below the screen");
-    let mut view = viewing(&text);
+    let (mut view, _tmp) = viewing(&text);
     ok(&mut view, "view.goto", json!({"target": "bottom"}));
     next(&mut view);
     assert_eq!(followed(&mut view), "b.md");
-    let mut view = viewing(&text);
+    let (mut view, _tmp) = viewing(&text);
     ok(&mut view, "view.goto", json!({"target": "bottom"}));
     prev(&mut view);
     prev(&mut view);
@@ -177,14 +174,14 @@ fn a_link_wrapped_over_several_lines_is_one_link() {
 
 #[test]
 fn view_follow_with_no_link_focused_is_error_1002() {
-    let mut view = viewing(THREE);
+    let (mut view, _tmp) = viewing(THREE);
     let error = dispatch(&mut view, "view.follow", json!({})).unwrap_err();
     assert_eq!(error["code"], 1002);
 }
 
 #[test]
 fn a_changed_document_clears_the_focus() {
-    let mut view = viewing(THREE);
+    let (mut view, _tmp) = viewing(THREE);
     next(&mut view);
     ok(&mut view, "view.follow", json!({}));
     let error = dispatch(&mut view, "view.follow", json!({})).unwrap_err();
@@ -193,7 +190,7 @@ fn a_changed_document_clears_the_focus() {
 
 #[test]
 fn view_follow_changes_the_location_and_the_view_shows_it() {
-    let mut view = viewing(THREE);
+    let (mut view, _tmp) = viewing(THREE);
     next(&mut view);
     next(&mut view);
     let result = ok(&mut view, "view.follow", json!({}));
@@ -206,7 +203,7 @@ fn view_follow_changes_the_location_and_the_view_shows_it() {
 
 #[test]
 fn tab_then_enter_follow_the_focused_link() {
-    let mut view = viewing(THREE);
+    let (mut view, _tmp) = viewing(THREE);
     ok(&mut view, "keys.feed", json!({"keys": "tab"}));
     ok(&mut view, "keys.feed", json!({"keys": "enter"}));
     let info = ok(&mut view, "doc.info", json!({}));
@@ -215,7 +212,7 @@ fn tab_then_enter_follow_the_focused_link() {
 
 #[test]
 fn following_reports_the_cursor_so_that_back_restores_it() {
-    let mut view = viewing(THREE);
+    let (mut view, _tmp) = viewing(THREE);
     next(&mut view);
     next(&mut view);
     ok(&mut view, "view.follow", json!({}));
@@ -226,7 +223,7 @@ fn following_reports_the_cursor_so_that_back_restores_it() {
 
 #[test]
 fn an_external_link_followed_where_nothing_can_copy_says_so_and_nothing_is_opened() {
-    let mut view = viewing("[x](https://example.org/page)\n");
+    let (mut view, _tmp) = viewing("[x](https://example.org/page)\n");
     ok(&mut view, "keys.feed", json!({"keys": "tab"}));
     let before = ok(&mut view, "doc.info", json!({}));
     let fed = ok(&mut view, "keys.feed", json!({"keys": "enter"}));
@@ -269,7 +266,7 @@ fn style_rows(view: &mut EventLoop) -> Vec<String> {
 
 #[test]
 fn view_render_shows_the_focused_link_distinct_from_the_others() {
-    let mut view = viewing(THREE);
+    let (mut view, _tmp) = viewing(THREE);
     next(&mut view);
     next(&mut view);
     insta::assert_snapshot!(style_rows(&mut view).join("\n"));
@@ -277,15 +274,15 @@ fn view_render_shows_the_focused_link_distinct_from_the_others() {
 
 /// A directory `sub` with `one.md` and `two.md`, linked from a start
 /// document; the view has followed the link and shows the listing.
-fn in_listing() -> (EventLoop, PathBuf) {
-    let mut view = viewing("[sub](sub/)\n");
+fn in_listing() -> (EventLoop, PathBuf, tempfile::TempDir) {
+    let (mut view, tmp) = viewing("[sub](sub/)\n");
     let sub = view_dir(&mut view).join("sub");
     std::fs::create_dir_all(&sub).unwrap();
     std::fs::write(sub.join("one.md"), "# one\n").unwrap();
     std::fs::write(sub.join("two.md"), "# two\n").unwrap();
     ok(&mut view, "keys.feed", json!({"keys": "tab"}));
     ok(&mut view, "keys.feed", json!({"keys": "enter"}));
-    (view, sub)
+    (view, sub, tmp)
 }
 
 fn view_dir(view: &mut EventLoop) -> PathBuf {
@@ -298,7 +295,7 @@ fn view_dir(view: &mut EventLoop) -> PathBuf {
 
 #[test]
 fn enter_in_a_directory_document_opens_the_entry_under_the_cursor() {
-    let (mut view, sub) = in_listing();
+    let (mut view, sub, _tmp) = in_listing();
     let info = ok(&mut view, "doc.info", json!({}));
     assert!(info["path"].as_str().unwrap().ends_with("sub"), "{info}");
     ok(&mut view, "keys.feed", json!({"keys": "j"}));
@@ -318,7 +315,7 @@ fn enter_in_a_directory_document_opens_the_entry_under_the_cursor() {
 
 #[test]
 fn a_focused_link_in_a_directory_document_is_followed_as_before() {
-    let (mut view, sub) = in_listing();
+    let (mut view, sub, _tmp) = in_listing();
     next(&mut view);
     next(&mut view);
     let result = ok(&mut view, "view.follow", json!({}));

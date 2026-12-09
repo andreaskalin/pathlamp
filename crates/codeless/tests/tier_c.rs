@@ -341,16 +341,19 @@ fn term_caps_says_no_osc_52_and_no_osc_8_from_the_environment() {
 /// A runtime directory for the session's socket and a `PATH` directory
 /// holding a fake `xclip`, which records its standard input.
 struct Scratch {
-    root: PathBuf,
+    root: tempfile::TempDir,
     bin: PathBuf,
 }
 
 impl Scratch {
     fn new(name: &str) -> Scratch {
-        let root = std::env::temp_dir().join(format!("cl-tier-c-{}-{name}", std::process::id()));
-        let bin = root.join("bin");
+        let root = tempfile::Builder::new()
+            .prefix(&format!("cl-tier-c-{name}-"))
+            .tempdir()
+            .unwrap();
+        let bin = root.path().join("bin");
         fs::create_dir_all(&bin).unwrap();
-        let stdin = root.join("xclip.stdin");
+        let stdin = root.path().join("xclip.stdin");
         let fake = bin.join("xclip");
         fs::write(
             &fake,
@@ -370,7 +373,7 @@ impl Scratch {
         let output = common::command(codeless())
             .args(["ctl", "--session", session])
             .args(args)
-            .env("XDG_RUNTIME_DIR", &self.root)
+            .env("XDG_RUNTIME_DIR", self.root.path())
             .output()
             .unwrap();
         let json = if output.status.success() {
@@ -388,7 +391,7 @@ impl Scratch {
     fn view(&self, term: &str, session: &str, args: &str, file: &Path, wait: &str) -> Harness {
         let script = format!(
             "XDG_RUNTIME_DIR='{}' DISPLAY=:0 PATH='{}' exec '{}' {args} --session {session} '{}'",
-            self.root.display(),
+            self.root.path().display(),
             self.bin.display(),
             codeless().display(),
             file.display()
@@ -400,7 +403,7 @@ impl Scratch {
 
     /// What the fake `xclip` was given, once it has written it.
     fn copied(&self) -> String {
-        let path = self.root.join("xclip.stdin");
+        let path = self.root.path().join("xclip.stdin");
         let give_up = std::time::Instant::now() + TIMEOUT;
         loop {
             if let Ok(text) = fs::read_to_string(&path) {
@@ -409,12 +412,6 @@ impl Scratch {
             assert!(std::time::Instant::now() < give_up, "xclip never ran");
             std::thread::sleep(Duration::from_millis(10));
         }
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
     }
 }
 

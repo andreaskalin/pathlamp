@@ -28,9 +28,9 @@ fn caps(mouse: bool) -> Caps {
     .caps
 }
 
-fn viewing(mouse: bool, width: u16) -> EventLoop {
+fn viewing(mouse: bool, width: u16) -> (EventLoop, tempfile::TempDir) {
     // A file of its own in a fresh directory: tests run in parallel.
-    let path = mouse_common::file("doc.md", "one\n\ntwo\n\nthree\n");
+    let (tmp, path) = mouse_common::file("doc.md", "one\n\ntwo\n\nthree\n");
     let session = Session::with_extensions(&[codeless_tui::register]);
     let size = Size { width, height: 8 };
     let mut event_loop = EventLoop::new(session, Client::new_virtual(caps(mouse)), size);
@@ -39,7 +39,7 @@ fn viewing(mouse: bool, width: u16) -> EventLoop {
         .unwrap();
     event_loop.view_mut().set_path(Some("story.md".to_owned()));
     event_loop.draw().unwrap();
-    event_loop
+    (event_loop, tmp)
 }
 
 fn ok(event_loop: &mut EventLoop, method: &str, params: Value) -> Value {
@@ -70,7 +70,7 @@ fn set_mouse(event_loop: &mut EventLoop, on: bool) {
 
 #[test]
 fn reporting_on_shows_mouse_left_of_the_position() {
-    let mut view = viewing(true, 40);
+    let (mut view, _tmp) = viewing(true, 40);
     let row = status(&mut view);
     assert!(row.contains("mouse  1/"), "{row:?}");
     assert!(row.ends_with(" 0%"), "{row:?}");
@@ -82,7 +82,7 @@ fn reporting_on_shows_mouse_left_of_the_position() {
 
 #[test]
 fn released_shows_mouse_off_and_back_on_shows_mouse() {
-    let mut view = viewing(true, 40);
+    let (mut view, _tmp) = viewing(true, 40);
     set_mouse(&mut view, false);
     let off = status(&mut view);
     assert!(off.contains("mouse off  1/"), "{off:?}");
@@ -96,7 +96,7 @@ fn released_shows_mouse_off_and_back_on_shows_mouse() {
 
 #[test]
 fn a_terminal_without_mouse_reporting_shows_no_mouse_and_the_state_cannot_change_it() {
-    let mut view = viewing(false, 40);
+    let (mut view, _tmp) = viewing(false, 40);
     assert!(status(&mut view).contains("no mouse  1/"));
     set_mouse(&mut view, true);
     let row = status(&mut view);
@@ -105,7 +105,7 @@ fn a_terminal_without_mouse_reporting_shows_no_mouse_and_the_state_cannot_change
 
 #[test]
 fn on_a_narrow_terminal_the_indicator_goes_before_the_position_does() {
-    let mut view = viewing(true, 22);
+    let (mut view, _tmp) = viewing(true, 22);
     let row = status(&mut view);
     assert!(!row.contains("mouse"), "{row:?}");
     assert!(row.contains("1/"), "{row:?}");
@@ -114,7 +114,7 @@ fn on_a_narrow_terminal_the_indicator_goes_before_the_position_does() {
 
 #[test]
 fn a_message_that_would_be_cut_keeps_its_room_and_the_indicator_goes() {
-    let mut view = viewing(true, 40);
+    let (mut view, _tmp) = viewing(true, 40);
     view.view_mut()
         .set_message(Some("a message of length".to_owned()));
     let row = status(&mut view);
@@ -130,12 +130,12 @@ fn a_message_that_would_be_cut_keeps_its_room_and_the_indicator_goes() {
 
 #[test]
 fn the_indicator_appears_at_the_width_that_leaves_the_path_its_minimum() {
-    let shown = |width: u16| status(&mut viewing(true, width)).contains("mouse");
+    let shown = |width: u16| status(&mut viewing(true, width).0).contains("mouse");
     // 16 columns for the path, two between, the word, two more and
     // the position `1/5 0%` with its margin.
     assert!(!shown(31));
     assert_eq!(
-        status(&mut viewing(true, 32)),
+        status(&mut viewing(true, 32).0),
         " story.md         mouse  1/5 0%"
     );
     assert!((32..80).all(shown));

@@ -39,7 +39,11 @@ fn a_symlink_to_a_device_is_refused_too() {
     if !Path::new("/dev/null").exists() {
         return;
     }
-    let dir = std::env::temp_dir().join(format!("codeless-devices-link-{}", std::process::id()));
+    let temp = tempfile::Builder::new()
+        .prefix("codeless-devices-link-")
+        .tempdir()
+        .unwrap();
+    let dir = temp.path().to_owned();
     std::fs::create_dir_all(&dir).unwrap();
     let link = dir.join("null");
     let _ = std::fs::remove_file(&link);
@@ -51,7 +55,11 @@ fn a_symlink_to_a_device_is_refused_too() {
 
 #[test]
 fn a_fifo_is_read_as_a_file_is() {
-    let dir = std::env::temp_dir().join(format!("codeless-devices-fifo-{}", std::process::id()));
+    let temp = tempfile::Builder::new()
+        .prefix("codeless-devices-fifo-")
+        .tempdir()
+        .unwrap();
+    let dir = temp.path().to_owned();
     std::fs::create_dir_all(&dir).unwrap();
     let fifo = dir.join("pipe");
     let _ = std::fs::remove_file(&fifo);

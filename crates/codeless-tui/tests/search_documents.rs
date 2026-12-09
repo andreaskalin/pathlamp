@@ -4,7 +4,6 @@
 //! The viewer is 40 columns by 12 rows: the breadcrumbs bar, 10 rows of
 //! document and the status line.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -25,14 +24,12 @@ fn caps() -> Caps {
     .caps
 }
 
-fn viewing_text(text: &str, name: &str) -> EventLoop {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-search-docs-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+fn viewing_text(text: &str, name: &str) -> (EventLoop, tempfile::TempDir) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-search-docs-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let path = dir.join(name);
     std::fs::write(&path, text).unwrap();
     let session = Session::with_extensions(&[codeless_tui::register]);
@@ -45,7 +42,7 @@ fn viewing_text(text: &str, name: &str) -> EventLoop {
         .open(path.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     event_loop.draw().unwrap();
-    event_loop
+    (event_loop, tmp)
 }
 
 fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
@@ -102,7 +99,7 @@ fn count(view: &mut EventLoop) -> usize {
 
 #[test]
 fn the_marks_stay_with_the_searched_document_through_a_jump_and_back() {
-    let mut view = viewing_text("one NEEDLE\ntwo NEEDLE\n", "a.txt");
+    let (mut view, _tmp) = viewing_text("one NEEDLE\ntwo NEEDLE\n", "a.txt");
     search(&mut view, "NEEDLE");
     assert!(any_marked(&mut view));
     ok(&mut view, "help.open", json!({}));
@@ -116,7 +113,7 @@ fn the_marks_stay_with_the_searched_document_through_a_jump_and_back() {
 
 #[test]
 fn filter_lines_shows_no_marks_and_back_restores_them() {
-    let mut view = viewing_text("one NEEDLE\ntwo NEEDLE\n", "a.txt");
+    let (mut view, _tmp) = viewing_text("one NEEDLE\ntwo NEEDLE\n", "a.txt");
     search(&mut view, "NEEDLE");
     ok(
         &mut view,

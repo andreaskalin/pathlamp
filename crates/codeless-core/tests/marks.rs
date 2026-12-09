@@ -229,9 +229,11 @@ fn mark_jump_pushes_the_location_it_leaves_onto_the_history() {
 
 #[test]
 fn a_mark_whose_file_is_gone_is_target_missing() {
-    let dir = std::env::temp_dir().join(format!("codeless-marks-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("gone.md");
+    let temp = tempfile::Builder::new()
+        .prefix("codeless-marks-")
+        .tempdir()
+        .unwrap();
+    let file = temp.path().join("gone.md");
     std::fs::write(&file, "one\ntwo\n").unwrap();
     let path = std::fs::canonicalize(&file).unwrap();
     let mut session = Session::new();
@@ -241,7 +243,7 @@ fn a_mark_whose_file_is_gone_is_target_missing() {
         "mark.set",
         json!({"name": "G", "path": path.to_str().unwrap(), "line": 2}),
     );
-    std::fs::remove_dir_all(&dir).unwrap();
+    std::fs::remove_file(&file).unwrap();
     assert_eq!(
         error(&mut session, "mark.jump", json!({"name": "G"})),
         (1001, "mark.target_missing".into())

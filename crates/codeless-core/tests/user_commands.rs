@@ -8,7 +8,6 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 use std::{io, sync::mpsc, thread};
 
@@ -23,19 +22,19 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 /// programs, removed when dropped.
 struct Config {
     dir: PathBuf,
+    _temp: tempfile::TempDir,
 }
 
 impl Config {
     fn new(name: &str) -> Config {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "codeless-user-{name}-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let temp = tempfile::Builder::new()
+            .prefix(&format!("codeless-user-{name}-"))
+            .tempdir()
+            .unwrap();
+        let dir = temp.path().to_owned();
         fs::create_dir_all(dir.join("bin")).unwrap();
         Config {
+            _temp: temp,
             dir: fs::canonicalize(dir).unwrap(),
         }
     }
@@ -70,12 +69,6 @@ impl Config {
                 ..ConfigSpec::default()
             }),
         )
-    }
-}
-
-impl Drop for Config {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
     }
 }
 

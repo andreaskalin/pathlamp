@@ -16,35 +16,37 @@ use serde_json::Value;
 const DEADLINE: Duration = Duration::from_secs(30);
 
 /// A private home and runtime directory, removed on drop.
-struct Home(PathBuf);
+struct Home(tempfile::TempDir);
 
 impl Home {
     fn new() -> Home {
-        let dir = std::env::temp_dir().join(format!("cl-owc-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
+        let dir = tempfile::Builder::new()
+            .prefix("cl-owc-")
+            .tempdir()
+            .unwrap();
         Home(dir)
     }
 
     fn socket(&self) -> PathBuf {
-        self.0.join("codeless").join("t1.sock")
+        self.0.path().join("codeless").join("t1.sock")
     }
 
     fn codeless(&self, args: &[&str]) -> Command {
         let mut command = common::codeless();
         command
             .args(args)
-            .env("HOME", &self.0)
-            .env("XDG_RUNTIME_DIR", &self.0)
-            .env("XDG_CONFIG_HOME", self.0.join("config"))
-            .env("XDG_DATA_HOME", self.0.join("data"))
-            .env("XDG_STATE_HOME", self.0.join("state"))
-            .env("XDG_CACHE_HOME", self.0.join("cache"))
+            .env("HOME", self.0.path())
+            .env("XDG_RUNTIME_DIR", self.0.path())
+            .env("XDG_CONFIG_HOME", self.0.path().join("config"))
+            .env("XDG_DATA_HOME", self.0.path().join("data"))
+            .env("XDG_STATE_HOME", self.0.path().join("state"))
+            .env("XDG_CACHE_HOME", self.0.path().join("cache"))
             .env("TERM", "xterm")
             .env("NO_COLOR", "1")
             .env_remove("CODELESS")
             .env_remove("CODELESS_SOCKET")
             .env_remove("CODELESS_CONFIG")
-            .current_dir(&self.0);
+            .current_dir(self.0.path());
         command
     }
 
@@ -59,12 +61,6 @@ impl Home {
             String::from_utf8_lossy(&output.stderr)
         );
         serde_json::from_slice(&output.stdout).unwrap()
-    }
-}
-
-impl Drop for Home {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 

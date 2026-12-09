@@ -4,7 +4,6 @@
 
 mod token_colours_common;
 
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -18,16 +17,15 @@ use token_colours_common::{SIZE, caps};
 struct Screen {
     view: EventLoop,
     bus: Bus,
+    _tmp: tempfile::TempDir,
 }
 
 fn viewing() -> Screen {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-indexing-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-indexing-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let file = dir.join("main.rs");
     std::fs::write(&file, "fn main() {}\n").unwrap();
     let session = Session::with_extensions(&[codeless_tui::register]);
@@ -35,7 +33,11 @@ fn viewing() -> Screen {
     let mut view = EventLoop::new(session, Client::new_virtual(caps(ColorDepth::Rgb)), SIZE);
     view.open(file.to_str().unwrap(), Glyphs::Unicode).unwrap();
     view.draw().unwrap();
-    Screen { view, bus }
+    Screen {
+        view,
+        bus,
+        _tmp: tmp,
+    }
 }
 
 impl Screen {

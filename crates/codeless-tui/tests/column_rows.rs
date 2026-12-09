@@ -26,8 +26,8 @@ const DOC: &str = "aaaa bbbb cccc dddd eeee ffff gggg\n\nxy\n\n```\nab\n\ncd\n``
 const W: u16 = 20;
 const H: u16 = 24;
 
-fn doc_view() -> EventLoop {
-    let mut view = selecting(DOC, "rows.md", W, H);
+fn doc_view() -> (EventLoop, tempfile::TempDir) {
+    let (mut view, tmp) = selecting(DOC, "rows.md", W, H);
     let rows = screen(&mut view);
     assert_eq!(rows[1], "aaaa bbbb cccc dddd");
     assert_eq!(rows[2], "eeee ffff gggg");
@@ -39,7 +39,7 @@ fn doc_view() -> EventLoop {
     assert!(rows[12].starts_with('─'), "{rows:?}");
     assert_eq!(rows[14], " a │ b");
     assert!(rows[15].starts_with('─'), "{rows:?}");
-    view
+    (view, tmp)
 }
 
 fn row(view: &mut EventLoop, dir: &str, count: i64) -> Pos {
@@ -53,7 +53,7 @@ fn index(view: &mut EventLoop) -> usize {
 
 #[test]
 fn row_goes_to_the_row_below_and_keeps_the_column_over_rows_of_other_lengths() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     // The second d of `dddd`, drawn in column 17 of the first row.
     place(&mut view, 1, 17);
     assert_eq!(
@@ -94,7 +94,7 @@ fn row_goes_to_the_row_below_and_keeps_the_column_over_rows_of_other_lengths() {
 
 #[test]
 fn row_prev_is_the_same_walk_upwards() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     place(&mut view, 15, 3);
     let walked: Vec<Pos> = (0..11).map(|_| row(&mut view, "prev", 1)).collect();
     assert_eq!(
@@ -118,7 +118,7 @@ fn row_prev_is_the_same_walk_upwards() {
 
 #[test]
 fn row_stops_at_the_first_and_the_last_row_and_a_count_goes_as_far_as_there_is() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     place(&mut view, 1, 3);
     assert_eq!(row(&mut view, "prev", 1), (1, 3), "nothing above");
     assert_eq!(row(&mut view, "next", 3), (3, 2));
@@ -135,7 +135,7 @@ fn row_stops_at_the_first_and_the_last_row_and_a_count_goes_as_far_as_there_is()
 
 #[test]
 fn row_leaves_the_offset_of_the_character_it_stands_on_to_the_selection() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     place(&mut view, 1, 17);
     row(&mut view, "next", 1);
     assert_eq!(num(&report(&mut view), "offset"), offset_of(DOC, 1, 34));
@@ -149,7 +149,7 @@ fn row_leaves_the_offset_of_the_character_it_stands_on_to_the_selection() {
 
 #[test]
 fn a_sideways_motion_after_row_starts_from_where_the_cursor_is_drawn() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     place(&mut view, 1, 17);
     row(&mut view, "next", 1);
     assert_eq!(prev(&mut view, "char"), (1, 33));
@@ -166,7 +166,7 @@ fn a_sideways_motion_after_row_starts_from_where_the_cursor_is_drawn() {
 
 #[test]
 fn the_blank_line_the_layout_puts_under_a_heading_is_a_row_to_stand_on() {
-    let mut view = selecting("# Head\ntext\n\n> quote\n>\n> more\n", "h.md", W, H);
+    let (mut view, _tmp) = selecting("# Head\ntext\n\n> quote\n>\n> more\n", "h.md", W, H);
     let rows = screen(&mut view);
     assert_eq!(rows[1], "# Head");
     assert_eq!(rows[2], "");
@@ -195,7 +195,7 @@ fn the_blank_line_the_layout_puts_under_a_heading_is_a_row_to_stand_on() {
 
 #[test]
 fn with_the_column_off_row_is_error_1002_view_no_column() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     let params = json!({"target": "row", "direction": "next"});
     let error = dispatch(&mut view, "view.goto", params.clone()).unwrap_err();
     assert!(is_no_column(&error), "{error}");
@@ -209,7 +209,7 @@ fn with_the_column_off_row_is_error_1002_view_no_column() {
 
 #[test]
 fn row_needs_a_direction_as_the_other_motions_do() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     column_on(&mut view);
     let error: Value = dispatch(&mut view, "view.goto", json!({"target": "row"})).unwrap_err();
     assert_eq!(error["code"], -32602, "{error}");
@@ -218,7 +218,7 @@ fn row_needs_a_direction_as_the_other_motions_do() {
 
 #[test]
 fn row_answers_as_the_other_targets_do_with_the_top_and_its_line() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     place(&mut view, 1, 1);
     let got = ok(
         &mut view,
@@ -231,7 +231,7 @@ fn row_answers_as_the_other_targets_do_with_the_top_and_its_line() {
 #[test]
 fn j_and_k_move_the_cursor_a_row_in_the_mode_in_the_three_profiles() {
     for name in ["vi", "emacs", "less"] {
-        let mut view = doc_view();
+        let (mut view, _tmp) = doc_view();
         ok(&mut view, "keys.profile", json!({ "name": name }));
         place(&mut view, 1, 17);
         key(&mut view, "j");
@@ -256,7 +256,7 @@ fn j_and_k_move_the_cursor_a_row_in_the_mode_in_the_three_profiles() {
 fn outside_the_mode_j_and_k_are_the_pager_s_scroll() {
     let text: String = (1..=60).map(|n| format!("line {n}\n")).collect();
     for name in ["vi", "emacs", "less"] {
-        let mut view = selecting(&text, "long.txt", 30, 10);
+        let (mut view, _tmp) = selecting(&text, "long.txt", 30, 10);
         ok(&mut view, "keys.profile", json!({ "name": name }));
         // The first two steps walk the cursor to the margin; the view
         // scrolls on the two after.

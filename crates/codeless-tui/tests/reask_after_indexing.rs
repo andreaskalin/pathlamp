@@ -14,7 +14,6 @@
 //! may be collected in the same turn.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver};
 
 use codeless_core::Session;
@@ -60,18 +59,18 @@ struct Fixture {
     view: EventLoop,
     dir: PathBuf,
     finished: Receiver<Published>,
+    _tmp: tempfile::TempDir,
 }
 
 /// A viewer on `main.rs` of a project of its own (a `.git` directory,
 /// no cache directory), the column cursor on the call of `helper` on
 /// line 4, and `other.rs` as given.
 fn fixture(other: &str) -> Fixture {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-reask-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-reask-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     std::fs::create_dir_all(dir.join(".git")).unwrap();
     let dir = dir.canonicalize().unwrap();
     std::fs::write(dir.join("main.rs"), MAIN_RS).unwrap();
@@ -106,6 +105,7 @@ fn fixture(other: &str) -> Fixture {
         view,
         dir,
         finished,
+        _tmp: tmp,
     }
 }
 

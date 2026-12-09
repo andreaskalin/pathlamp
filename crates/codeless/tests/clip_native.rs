@@ -12,7 +12,6 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Output, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -37,19 +36,17 @@ fn codeless() -> &'static Path {
 
 /// A private runtime directory and, inside it, the `PATH` directory.
 struct Scratch {
-    root: PathBuf,
+    root: tempfile::TempDir,
     bin: PathBuf,
 }
 
 impl Scratch {
     fn new() -> Scratch {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let root = std::env::temp_dir().join(format!(
-            "cl-nat-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let bin = root.join("bin");
+        let root = tempfile::Builder::new()
+            .prefix("cl-nat-")
+            .tempdir()
+            .unwrap();
+        let bin = root.path().join("bin");
         fs::create_dir_all(&bin).unwrap();
         Scratch { root, bin }
     }
@@ -58,7 +55,7 @@ impl Scratch {
         common::command(codeless())
             .args(["ctl", "--session", session])
             .args(args)
-            .env("XDG_RUNTIME_DIR", &self.root)
+            .env("XDG_RUNTIME_DIR", self.root.path())
             .output()
             .unwrap()
     }
@@ -79,8 +76,8 @@ impl Scratch {
     /// records `<name>.args` and `<name>.stdin` (each written whole),
     /// and then runs `after`.
     fn fake(&self, name: &str, after: &str) {
-        let args = self.root.join(format!("{name}.args"));
-        let stdin = self.root.join(format!("{name}.stdin"));
+        let args = self.root.path().join(format!("{name}.args"));
+        let stdin = self.root.path().join(format!("{name}.stdin"));
         self.raw(
             name,
             0o755,
@@ -100,17 +97,11 @@ impl Scratch {
     }
 
     fn recorded(&self, name: &str, what: &str) -> PathBuf {
-        self.root.join(format!("{name}.{what}"))
+        self.root.path().join(format!("{name}.{what}"))
     }
 
     fn ran(&self, name: &str) -> bool {
         self.recorded(name, "args").exists()
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
     }
 }
 
@@ -138,7 +129,7 @@ impl Headless {
         let child = command
             .envs(env.iter().copied())
             .env("PATH", &scratch.bin)
-            .env("XDG_RUNTIME_DIR", &scratch.root)
+            .env("XDG_RUNTIME_DIR", scratch.root.path())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .spawn()
@@ -276,10 +267,10 @@ fn a_program_in_a_relative_path_entry_is_never_run() {
         // The fake sits in `bin`, reachable only as a relative entry.
         .env(
             "PATH",
-            format!(":.:bin:{}", scratch.root.join("none").display()),
+            format!(":.:bin:{}", scratch.root.path().join("none").display()),
         )
-        .env("XDG_RUNTIME_DIR", &scratch.root)
-        .current_dir(&scratch.root)
+        .env("XDG_RUNTIME_DIR", scratch.root.path())
+        .current_dir(scratch.root.path())
         .stdin(Stdio::null())
         .stdout(Stdio::piped());
     let _server = Headless(server.spawn().unwrap());
@@ -401,7 +392,7 @@ fn run_reaches_the_native_backend_too() {
         .env_remove("WAYLAND_DISPLAY")
         .env("DISPLAY", ":0")
         .env("PATH", &scratch.bin)
-        .env("XDG_RUNTIME_DIR", &scratch.root)
+        .env("XDG_RUNTIME_DIR", scratch.root.path())
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(0), "{output:?}");

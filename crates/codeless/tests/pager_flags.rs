@@ -14,10 +14,12 @@ use codeless_ptytest::{Harness, Modes, Options, Size};
 
 use serde_json::{Value, json};
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("codeless-pager-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(dir.join("xdg/codeless")).unwrap();
+fn scratch(name: &str) -> tempfile::TempDir {
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("codeless-pager-{name}-"))
+        .tempdir()
+        .unwrap();
+    fs::create_dir_all(dir.path().join("xdg/codeless")).unwrap();
     dir
 }
 
@@ -47,7 +49,8 @@ fn option(dir: &Path, env: &[(&str, &str)], flags: &[&str], name: &str) -> Value
 
 #[test]
 fn each_flag_sets_the_option_its_codeless_letter_sets() {
-    let dir = scratch("each");
+    let tmp = scratch("each");
+    let dir = tmp.path();
     for (flag, name, value) in [
         ("-N", "view.line_numbers", json!(true)),
         ("-S", "view.wrap", json!(false)),
@@ -56,28 +59,30 @@ fn each_flag_sets_the_option_its_codeless_letter_sets() {
         ("-F", "term.quit_if_one_screen", json!(true)),
         ("-X", "term.alternate_screen", json!(false)),
     ] {
-        assert_eq!(option(&dir, &[], &[flag], name), value, "{flag}");
+        assert_eq!(option(dir, &[], &[flag], name), value, "{flag}");
     }
 }
 
 #[test]
 fn a_cluster_is_split_into_its_flags() {
-    let dir = scratch("cluster");
+    let tmp = scratch("cluster");
+    let dir = tmp.path();
     let flags = ["-FX"];
     assert_eq!(
-        option(&dir, &[], &flags, "term.quit_if_one_screen"),
+        option(dir, &[], &flags, "term.quit_if_one_screen"),
         json!(true)
     );
     assert_eq!(
-        option(&dir, &[], &flags, "term.alternate_screen"),
+        option(dir, &[], &flags, "term.alternate_screen"),
         json!(false)
     );
 }
 
 #[test]
 fn a_flag_is_accepted_after_the_command_too() {
-    let dir = scratch("after");
-    let output = codeless(&dir, &[], &["run", "config.get", "name=view.wrap", "-S"]);
+    let tmp = scratch("after");
+    let dir = tmp.path();
+    let output = codeless(dir, &[], &["run", "config.get", "name=view.wrap", "-S"]);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     assert_eq!(
         serde_json::from_slice::<Value>(&output.stdout).unwrap(),
@@ -87,13 +92,14 @@ fn a_flag_is_accepted_after_the_command_too() {
 
 #[test]
 fn a_flag_is_accepted_before_and_after_a_file() {
-    let dir = scratch("file");
+    let tmp = scratch("file");
+    let dir = tmp.path();
     let file = dir.join("a.txt");
     fs::write(&file, "a\n").unwrap();
     let file = file.to_str().unwrap();
     // Not on a terminal: the plain rendering, whatever the flags.
     for args in [["-N", file], [file, "-N"]] {
-        let output = codeless(&dir, &[], &args);
+        let output = codeless(dir, &[], &args);
         assert_eq!(output.status.code(), Some(0), "{args:?}: {output:?}");
         assert_eq!(output.stdout, b"a\n", "{args:?}");
     }
@@ -101,25 +107,24 @@ fn a_flag_is_accepted_before_and_after_a_file() {
 
 #[test]
 fn a_flag_wins_over_codeless_and_over_set() {
-    let dir = scratch("wins");
+    let tmp = scratch("wins");
+    let dir = tmp.path();
     // The flags are the command-line layer: over CODELESS (which they
     // add to) and over a --set before them.
     let env = [("CODELESS", "-N")];
+    assert_eq!(option(dir, &env, &["-S"], "view.line_numbers"), json!(true));
+    assert_eq!(option(dir, &env, &["-S"], "view.wrap"), json!(false));
     assert_eq!(
-        option(&dir, &env, &["-S"], "view.line_numbers"),
-        json!(true)
-    );
-    assert_eq!(option(&dir, &env, &["-S"], "view.wrap"), json!(false));
-    assert_eq!(
-        option(&dir, &[], &["--set", "view.wrap=true", "-S"], "view.wrap"),
+        option(dir, &[], &["--set", "view.wrap=true", "-S"], "view.wrap"),
         json!(false)
     );
 }
 
 #[test]
 fn the_help_lists_each_flag_with_the_option_it_sets() {
-    let dir = scratch("help");
-    let output = codeless(&dir, &[], &["--help"]);
+    let tmp = scratch("help");
+    let dir = tmp.path();
+    let output = codeless(dir, &[], &["--help"]);
     assert_eq!(output.status.code(), Some(0));
     let help = String::from_utf8(output.stdout).unwrap();
     for (flag, name) in [
@@ -231,38 +236,42 @@ fn assert_viewer(harness: &Harness) {
 
 #[test]
 fn f_prints_a_file_that_fits_on_one_screen_and_exits() {
-    let dir = scratch("f-fits");
-    let file = markdown(&dir, "fits.md", 23);
+    let tmp = scratch("f-fits");
+    let dir = tmp.path();
+    let file = markdown(dir, "fits.md", 23);
     let harness = in_terminal("", &["-F", file.to_str().unwrap()]);
-    assert_printed(&harness, &dir, &file);
+    assert_printed(&harness, dir, &file);
 }
 
 #[test]
 fn f_runs_the_viewer_for_a_file_of_a_screen_or_more() {
-    let dir = scratch("f-long");
-    let file = markdown(&dir, "long.md", 24);
+    let tmp = scratch("f-long");
+    let dir = tmp.path();
+    let file = markdown(dir, "long.md", 24);
     let harness = in_terminal("", &["-F", file.to_str().unwrap()]);
     assert_viewer(&harness);
-    let file = markdown(&dir, "longer.md", 100);
+    let file = markdown(dir, "longer.md", 100);
     assert_viewer(&in_terminal("", &["-F", file.to_str().unwrap()]));
 }
 
 #[test]
 fn codeless_f_and_set_do_the_same() {
-    let dir = scratch("f-env");
-    let file = markdown(&dir, "fits.md", 10);
+    let tmp = scratch("f-env");
+    let dir = tmp.path();
+    let file = markdown(dir, "fits.md", 10);
     let path = file.to_str().unwrap();
-    assert_printed(&in_terminal("CODELESS=-F", &[path]), &dir, &file);
+    assert_printed(&in_terminal("CODELESS=-F", &[path]), dir, &file);
     assert_printed(
         &in_terminal("", &["--set", "term.quit_if_one_screen=true", path]),
-        &dir,
+        dir,
         &file,
     );
 }
 
 #[test]
 fn f_shows_a_directory_in_the_viewer() {
-    let dir = scratch("f-dir");
+    let tmp = scratch("f-dir");
+    let dir = tmp.path();
     fs::create_dir_all(dir.join("listing")).unwrap();
     fs::write(dir.join("listing/only.txt"), "x\n").unwrap();
     let harness = in_terminal("", &["-F", dir.join("listing").to_str().unwrap()]);
@@ -276,8 +285,9 @@ fn f_shows_a_directory_in_the_viewer() {
 
 #[test]
 fn f_on_a_file_that_cannot_be_read_reports_it() {
-    let dir = scratch("f-missing");
-    let output = codeless(&dir, &[], &["-F", "/no/such/file.md"]);
+    let tmp = scratch("f-missing");
+    let dir = tmp.path();
+    let output = codeless(dir, &[], &["-F", "/no/such/file.md"]);
     assert_eq!(output.status.code(), Some(1), "{output:?}");
 }
 
@@ -338,8 +348,9 @@ fn f_on_a_closed_pipe_prints_the_lines_and_exits() {
 #[test]
 fn f_on_an_open_pipe_shows_nothing_until_it_closes() {
     use std::io::Write;
-    let dir = scratch("f-pipe-open");
-    let (harness, mut producer) = on_a_fifo(&dir);
+    let tmp = scratch("f-pipe-open");
+    let dir = tmp.path();
+    let (harness, mut producer) = on_a_fifo(dir);
     producer.write_all(b"only line\n").unwrap();
     producer.flush().unwrap();
     std::thread::sleep(Duration::from_millis(700));
@@ -359,8 +370,9 @@ fn f_on_an_open_pipe_shows_nothing_until_it_closes() {
 #[test]
 fn f_on_an_open_pipe_runs_the_viewer_once_a_screenful_has_arrived() {
     use std::io::Write;
-    let dir = scratch("f-pipe-screenful");
-    let (harness, mut producer) = on_a_fifo(&dir);
+    let tmp = scratch("f-pipe-screenful");
+    let dir = tmp.path();
+    let (harness, mut producer) = on_a_fifo(dir);
     producer.write_all(b"first\n\n").unwrap();
     producer.flush().unwrap();
     std::thread::sleep(Duration::from_millis(300));
@@ -396,8 +408,9 @@ fn description(dir: &Path, name: &str) -> String {
 
 #[test]
 fn raw_control_says_coloured_input_is_shown_in_colour_whatever_it_is() {
-    let dir = scratch("describe-r");
-    let text = description(&dir, "view.raw_control");
+    let tmp = scratch("describe-r");
+    let dir = tmp.path();
+    let text = description(dir, "view.raw_control");
     assert!(!text.contains("no effect"), "{text}");
     assert!(text.contains("coloured input"), "{text}");
     assert!(text.contains("whatever"), "{text}");
@@ -405,8 +418,9 @@ fn raw_control_says_coloured_input_is_shown_in_colour_whatever_it_is() {
 
 #[test]
 fn quit_if_one_screen_is_no_longer_marked_not_in_effect() {
-    let dir = scratch("describe-f");
-    let text = description(&dir, "term.quit_if_one_screen");
+    let tmp = scratch("describe-f");
+    let dir = tmp.path();
+    let text = description(dir, "term.quit_if_one_screen");
     assert!(!text.contains("Not yet in effect"), "{text}");
 }
 
@@ -481,13 +495,14 @@ fn coloured_input_in_the_viewer_shows_the_fixtures_words_in_its_colours() {
 
 #[test]
 fn coloured_input_parses_to_styled_lines_with_no_token_classes() {
-    let dir = scratch("colour-parse");
+    let tmp = scratch("colour-parse");
+    let dir = tmp.path();
     for flags in [&[][..], &["-R"]] {
         let mut args = flags.to_vec();
         args.extend(["run", "doc.parse", "path=-"]);
         let output = common::codeless()
             .args(&args)
-            .env("HOME", &dir)
+            .env("HOME", dir)
             .env("XDG_CONFIG_HOME", dir.join("xdg"))
             .env_remove("CODELESS")
             .stdin(fs::File::open(git_diff()).unwrap())
@@ -514,16 +529,18 @@ fn coloured_input_parses_to_styled_lines_with_no_token_classes() {
 
 #[test]
 fn wrap_is_no_longer_marked_not_in_effect() {
-    let dir = scratch("describe-wrap");
-    let text = description(&dir, "view.wrap");
+    let tmp = scratch("describe-wrap");
+    let dir = tmp.path();
+    let text = description(dir, "view.wrap");
     assert!(!text.contains("Not yet in effect"), "{text}");
     assert!(text.contains("source or text"), "{text}");
 }
 
 #[test]
 fn the_help_of_s_does_not_say_it_is_not_in_effect() {
-    let dir = scratch("help-s");
-    let output = codeless(&dir, &[], &["--help"]);
+    let tmp = scratch("help-s");
+    let dir = tmp.path();
+    let output = codeless(dir, &[], &["--help"]);
     assert_eq!(output.status.code(), Some(0));
     let help = String::from_utf8(output.stdout).unwrap();
     let line = help

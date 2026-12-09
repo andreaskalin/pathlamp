@@ -10,7 +10,6 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Output;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use codeless_ptytest::{Harness, Options, Size};
@@ -26,29 +25,23 @@ fn codeless() -> &'static Path {
 
 /// A private runtime directory with the clipboard sink script in it,
 /// removed on drop.
-struct Scratch(PathBuf);
+struct Scratch(tempfile::TempDir);
 
 impl Scratch {
     fn new() -> Scratch {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-yank-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&dir).unwrap();
-        let sink = dir.join("sink");
+        let dir = tempfile::Builder::new().prefix("cl-yk-").tempdir().unwrap();
+        let sink = dir.path().join("sink");
         fs::write(&sink, "#!/bin/sh\ncat > \"$1.tmp\"; mv \"$1.tmp\" \"$1\"\n").unwrap();
         fs::set_permissions(&sink, fs::Permissions::from_mode(0o755)).unwrap();
         Scratch(dir)
     }
 
     fn out(&self) -> PathBuf {
-        self.0.join("out")
+        self.0.path().join("out")
     }
 
     fn file(&self, name: &str, bytes: &[u8]) -> PathBuf {
-        let path = self.0.join(name);
+        let path = self.0.path().join(name);
         fs::write(&path, bytes).unwrap();
         path
     }
@@ -57,7 +50,7 @@ impl Scratch {
         common::command(codeless())
             .args(["ctl", "--session", session, method, "--json"])
             .arg(params.to_string())
-            .env("XDG_RUNTIME_DIR", &self.0)
+            .env("XDG_RUNTIME_DIR", self.0.path())
             .output()
             .unwrap()
     }
@@ -108,24 +101,18 @@ impl Scratch {
     }
 }
 
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
 /// The viewer on `file`, with the clipboard policy a `command:` that
 /// writes to `scratch.out()`, once its first frame is up.
 fn view(scratch: &Scratch, session: &str, file: &Path, set: &[&str]) -> Harness {
     let policy = format!(
         "clipboard=command:{} {}",
-        scratch.0.join("sink").display(),
+        scratch.0.path().join("sink").display(),
         scratch.out().display()
     );
     let sets: String = set.iter().map(|s| format!(" --set '{s}'")).collect();
     let line = format!(
         "XDG_RUNTIME_DIR='{}' exec '{}' --no-query --set '{policy}'{sets} --session {session} '{}'",
-        scratch.0.display(),
+        scratch.0.path().display(),
         codeless().display(),
         file.display()
     );

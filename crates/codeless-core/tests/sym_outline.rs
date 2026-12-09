@@ -2,8 +2,6 @@
 //! of a source file: documents that are no source code, the errors, and
 //! what the job's own result carries.
 
-use std::path::PathBuf;
-
 use codeless_core::Session;
 use serde_json::{Value, json};
 
@@ -15,16 +13,18 @@ fn fixture(name: &str) -> String {
         .into_owned()
 }
 
-fn write(name: &str, content: &str) -> String {
-    let dir: PathBuf =
-        std::env::temp_dir().join(format!("codeless-sym-outline-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join(name);
+fn write(name: &str, content: &str) -> (tempfile::TempDir, String) {
+    let temp = tempfile::Builder::new()
+        .prefix("codeless-sym-outline-")
+        .tempdir()
+        .unwrap();
+    let path = temp.path().join(name);
     std::fs::write(&path, content).unwrap();
-    std::fs::canonicalize(path)
+    let path = std::fs::canonicalize(path)
         .unwrap()
         .to_string_lossy()
-        .into_owned()
+        .into_owned();
+    (temp, path)
 }
 
 fn call(session: &mut Session, method: &str, params: Value) -> Value {
@@ -90,7 +90,7 @@ fn sym_outline_of_a_missing_file_is_1001_and_of_a_directory_1003() {
 
 #[test]
 fn a_cold_outline_keeps_the_path_as_it_was_given() {
-    let path = write("as-given.rs", "fn main() {}\n");
+    let (_dir, path) = write("as-given.rs", "fn main() {}\n");
     let dir = std::path::Path::new(&path).parent().unwrap();
     let given = format!("{}/./as-given.rs", dir.display());
     let result = Session::new()
@@ -101,10 +101,11 @@ fn a_cold_outline_keeps_the_path_as_it_was_given() {
 
 /// The Rust fixture written out end to end until it has 1200 lines,
 /// three chunks of the job: its path and how many times it repeats.
-fn many(name: &str) -> (String, usize) {
+fn many(name: &str) -> (tempfile::TempDir, String, usize) {
     let text = std::fs::read_to_string(fixture("code/symbols.rs")).unwrap();
     let times = 1200usize.div_ceil(text.lines().count());
-    (write(name, &text.repeat(times)), times)
+    let (dir, path) = write(name, &text.repeat(times));
+    (dir, path, times)
 }
 
 /// The job's result says how many symbols were extracted, definitions
@@ -116,7 +117,7 @@ fn many(name: &str) -> (String, usize) {
     ignore = "the scope tier's results for Rust, which tree-sitter reads with its grammar"
 )]
 fn the_jobs_result_counts_the_symbols_and_the_stored_ones_are_in_source_order() {
-    let (path, times) = many("many.rs");
+    let (_dir, path, times) = many("many.rs");
     let mut session = Session::new();
     call(&mut session, "doc.open", json!({ "path": path }));
     let handle = session.highlight(None, Some(1100..1150)).unwrap();
@@ -145,7 +146,7 @@ fn the_jobs_result_counts_the_symbols_and_the_stored_ones_are_in_source_order() 
     ignore = "the scope tier's results for Rust, which tree-sitter reads with its grammar"
 )]
 fn the_finished_events_of_a_file_with_many_definitions_hold_no_symbol_list() {
-    let (path, times) = many("finished.rs");
+    let (_dir, path, times) = many("finished.rs");
     let mut session = Session::new();
     let events = session.registry().bus().subscribe("*.finished");
     call(&mut session, "doc.open", json!({ "path": path }));

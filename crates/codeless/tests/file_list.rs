@@ -7,9 +7,8 @@
 mod common;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Output;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use codeless_ptytest::{Harness, Options, Size};
@@ -23,26 +22,20 @@ fn codeless() -> &'static Path {
 }
 
 /// A private directory with the files of the tests, removed on drop.
-struct Scratch(PathBuf);
+struct Scratch(tempfile::TempDir);
 
 impl Scratch {
     fn new() -> Scratch {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-file-list-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&dir).unwrap();
+        let dir = tempfile::Builder::new().prefix("cl-fl-").tempdir().unwrap();
         for name in ["a", "b", "c"] {
             let body: String = (1..=30).map(|n| format!("{name} line {n}\n")).collect();
-            fs::write(dir.join(format!("{name}.txt")), body).unwrap();
+            fs::write(dir.path().join(format!("{name}.txt")), body).unwrap();
         }
         Scratch(dir)
     }
 
     fn path(&self, name: &str) -> String {
-        self.0.join(name).display().to_string()
+        self.0.path().join(name).display().to_string()
     }
 
     /// The viewer started with `args`, once its first frame is up.
@@ -50,7 +43,7 @@ impl Scratch {
         let quoted: Vec<String> = args.iter().map(|a| format!("'{a}'")).collect();
         let line = format!(
             "XDG_RUNTIME_DIR='{}' exec '{}' --no-query --session {session} {}",
-            self.0.display(),
+            self.0.path().display(),
             codeless().display(),
             quoted.join(" ")
         );
@@ -73,7 +66,7 @@ impl Scratch {
             let output = common::command(codeless())
                 .args(["ctl", "--session", session, command])
                 .args(params)
-                .env("XDG_RUNTIME_DIR", &self.0)
+                .env("XDG_RUNTIME_DIR", self.0.path())
                 .output()
                 .unwrap();
             if output.status.code() == Some(0) {
@@ -108,12 +101,6 @@ impl Scratch {
             .iter()
             .map(|e| e["location"]["path"].as_str().unwrap().to_owned())
             .collect()
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 

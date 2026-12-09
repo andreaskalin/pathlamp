@@ -26,15 +26,15 @@ fn text() -> String {
 
 /// The view scrolled so that line `first` is its top row, the cursor
 /// line on it and the column off.
-fn from_line(first: usize) -> EventLoop {
-    let mut view = selecting(&text(), "long.txt", W, H);
+fn from_line(first: usize) -> (EventLoop, tempfile::TempDir) {
+    let (mut view, tmp) = selecting(&text(), "long.txt", W, H);
     ok(
         &mut view,
         "view.goto",
         json!({"target": "line", "value": first}),
     );
     assert_eq!(top(&mut view), first as u64 - 1);
-    view
+    (view, tmp)
 }
 
 fn index(view: &mut EventLoop) -> u64 {
@@ -47,11 +47,11 @@ fn row(view: &mut EventLoop, dir: &str, count: i64) {
 
 #[test]
 fn turning_the_column_on_scrolls_nothing_wherever_the_cursor_line_is() {
-    let mut view = from_line(21);
+    let (mut view, _tmp) = from_line(21);
     column_on(&mut view);
     assert_eq!((top(&mut view), index(&mut view)), (20, 20));
     column_off(&mut view);
-    let mut view = selecting(&text(), "long.txt", W, H);
+    let (mut view, _tmp) = selecting(&text(), "long.txt", W, H);
     ok(&mut view, "view.goto", json!({"target": "bottom"}));
     let was = top(&mut view);
     column_on(&mut view);
@@ -60,7 +60,7 @@ fn turning_the_column_on_scrolls_nothing_wherever_the_cursor_line_is() {
 
 #[test]
 fn row_moves_the_cursor_and_not_the_text_until_it_would_pass_the_last_row() {
-    let mut view = from_line(21);
+    let (mut view, _tmp) = from_line(21);
     column_on(&mut view);
     row(&mut view, "next", 4);
     // Rows 4 to 9 of the view: the top stays, the cursor goes down.
@@ -82,7 +82,7 @@ fn row_moves_the_cursor_and_not_the_text_until_it_would_pass_the_last_row() {
 
 #[test]
 fn row_up_moves_the_cursor_until_the_first_row_and_then_the_view_a_row_a_step() {
-    let mut view = from_line(21);
+    let (mut view, _tmp) = from_line(21);
     column_on(&mut view);
     row(&mut view, "next", 3);
     for at in (20..=22).rev() {
@@ -101,7 +101,7 @@ fn row_up_moves_the_cursor_until_the_first_row_and_then_the_view_a_row_a_step() 
 
 #[test]
 fn a_count_of_rows_beyond_the_view_brings_the_cursor_s_row_to_the_nearest_edge() {
-    let mut view = from_line(21);
+    let (mut view, _tmp) = from_line(21);
     column_on(&mut view);
     row(&mut view, "next", 15);
     assert_eq!((top(&mut view), index(&mut view)), (26, 35));
@@ -116,7 +116,7 @@ fn a_count_of_rows_beyond_the_view_brings_the_cursor_s_row_to_the_nearest_edge()
 #[test]
 fn char_and_the_words_at_the_last_row_scroll_one_row_and_no_more() {
     for target in ["char", "word", "word_end"] {
-        let mut view = from_line(21);
+        let (mut view, _tmp) = from_line(21);
         // The last character of the view's last row.
         place(&mut view, 30, 12);
         assert_eq!((top(&mut view), index(&mut view)), (20, 29), "{target}");
@@ -136,7 +136,7 @@ fn char_and_the_words_at_the_last_row_scroll_one_row_and_no_more() {
 #[test]
 fn char_and_the_words_at_the_first_row_scroll_one_row_and_no_more() {
     for target in ["char", "word", "word_end"] {
-        let mut view = from_line(21);
+        let (mut view, _tmp) = from_line(21);
         place(&mut view, 21, 1);
         assert_eq!((top(&mut view), index(&mut view)), (20, 20), "{target}");
         prev(&mut view, target);
@@ -154,7 +154,7 @@ fn char_and_the_words_at_the_first_row_scroll_one_row_and_no_more() {
 #[test]
 fn the_ends_of_the_row_and_find_scroll_nothing_on_the_first_and_the_last_row() {
     for line in [21, 30] {
-        let mut view = from_line(21);
+        let (mut view, _tmp) = from_line(21);
         place(&mut view, line, 3);
         edge(&mut view, "line_end");
         edge(&mut view, "line_start");
@@ -166,7 +166,7 @@ fn the_ends_of_the_row_and_find_scroll_nothing_on_the_first_and_the_last_row() {
 
 #[test]
 fn placing_the_cursor_on_a_character_in_the_view_scrolls_nothing() {
-    let mut view = from_line(21);
+    let (mut view, _tmp) = from_line(21);
     for line in [21, 22, 25, 29, 30] {
         place(&mut view, line, 4);
         assert_eq!(top(&mut view), 20, "line {line}");
@@ -180,7 +180,7 @@ fn placing_the_cursor_on_a_character_in_the_view_scrolls_nothing() {
 
 #[test]
 fn a_click_in_the_mode_on_the_first_or_the_last_row_scrolls_nothing() {
-    let mut view = from_line(21);
+    let (mut view, _tmp) = from_line(21);
     column_on(&mut view);
     click(&mut view, 6, 2);
     assert_eq!(here(&mut view), (21, 6));
@@ -194,7 +194,7 @@ fn a_click_in_the_mode_on_the_first_or_the_last_row_scrolls_nothing() {
 
 #[test]
 fn the_pager_s_cursor_line_keeps_its_margin_with_the_column_off() {
-    let mut view = from_line(21);
+    let (mut view, _tmp) = from_line(21);
     ok(&mut view, "view.cursor", json!({"line": 30}));
     assert_eq!(top(&mut view), 22, "two rows below the cursor line");
     ok(&mut view, "view.cursor", json!({"line": 23}));
@@ -212,8 +212,8 @@ fn the_pager_s_scroll_is_what_it_was_with_the_column_on_and_the_cursor_follows()
         json!({"unit": "page", "count": -1}),
         json!({"unit": "half_page", "count": -1}),
     ];
-    let mut off = from_line(21);
-    let mut on = from_line(21);
+    let (mut off, _tmp) = from_line(21);
+    let (mut on, _tmp) = from_line(21);
     place(&mut on, 21, 6);
     for step in steps {
         let without = ok(&mut off, "view.scroll", step.clone());

@@ -10,7 +10,6 @@
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -19,6 +18,7 @@ use codeless_layout::Glyphs;
 use codeless_term::{Caps, ColorDepth, Overrides, detect};
 use codeless_tui::{Client, Event, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
+use tempfile::TempDir;
 
 /// Capabilities with a mouse (`mouse`), or a terminal that cannot report one.
 pub fn caps(mouse: bool) -> Caps {
@@ -35,24 +35,23 @@ pub fn caps(mouse: bool) -> Caps {
 }
 
 /// A fresh directory with `other.md` (the link target) and `third.md` in it.
-pub fn workdir() -> PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-mouse-nav-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("other.md"), "# Other\n\nbody of other\n").unwrap();
-    std::fs::write(dir.join("third.md"), "# Third\n\nbody of third\n").unwrap();
+pub fn workdir() -> TempDir {
+    let dir = tempfile::Builder::new()
+        .prefix("codeless-tui-mouse-nav-")
+        .tempdir()
+        .unwrap();
+    std::fs::write(dir.path().join("other.md"), "# Other\n\nbody of other\n").unwrap();
+    std::fs::write(dir.path().join("third.md"), "# Third\n\nbody of third\n").unwrap();
     dir
 }
 
-/// `name` in a fresh directory holding `text`.
-pub fn file(name: &str, text: &str) -> PathBuf {
-    let path = workdir().join(name);
+/// `name` in a fresh directory holding `text`; the directory goes with
+/// the returned handle.
+pub fn file(name: &str, text: &str) -> (TempDir, PathBuf) {
+    let dir = workdir();
+    let path = dir.path().join(name);
     std::fs::write(&path, text).unwrap();
-    path
+    (dir, path)
 }
 
 pub fn viewing_path(path: &Path, size: Size, mouse: bool) -> EventLoop {
@@ -65,9 +64,15 @@ pub fn viewing_path(path: &Path, size: Size, mouse: bool) -> EventLoop {
     event_loop
 }
 
+/// A viewer on `text` saved as `name`.
+pub fn viewing_file(name: &str, text: &str, size: Size, mouse: bool) -> (EventLoop, TempDir) {
+    let (dir, path) = file(name, text);
+    (viewing_path(&path, size, mouse), dir)
+}
+
 /// A viewer on `text` saved as `doc.md`, mouse reporting on.
-pub fn viewing(text: &str, width: u16, height: u16) -> EventLoop {
-    viewing_path(&file("doc.md", text), Size { width, height }, true)
+pub fn viewing(text: &str, width: u16, height: u16) -> (EventLoop, TempDir) {
+    viewing_file("doc.md", text, Size { width, height }, true)
 }
 
 pub fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {

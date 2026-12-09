@@ -4,7 +4,6 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 use codeless_command::code;
 use codeless_core::Session;
@@ -12,35 +11,39 @@ use serde_json::{Value, json};
 
 /// A throwaway directory holding two projects and a state directory,
 /// removed on drop.
-struct Sandbox(PathBuf);
+struct Sandbox {
+    root: PathBuf,
+    _temp: tempfile::TempDir,
+}
 
 impl Sandbox {
     fn new() -> Sandbox {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-bookmarks-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let temp = tempfile::Builder::new()
+            .prefix("codeless-bookmarks-")
+            .tempdir()
+            .unwrap();
+        let dir = temp.path().to_owned();
         fs::create_dir_all(&dir).unwrap();
-        let sandbox = Sandbox(fs::canonicalize(dir).unwrap());
+        let sandbox = Sandbox {
+            root: fs::canonicalize(dir).unwrap(),
+            _temp: temp,
+        };
         for project in ["one", "two"] {
-            fs::create_dir_all(sandbox.0.join(project).join(".git")).unwrap();
-            fs::create_dir_all(sandbox.0.join(project).join("docs/deep")).unwrap();
-            fs::create_dir_all(sandbox.0.join(project).join("src")).unwrap();
-            fs::write(sandbox.0.join(project).join("top.md"), "# top\n").unwrap();
-            fs::write(sandbox.0.join(project).join("src/a.rs"), "fn a() {}\n").unwrap();
+            fs::create_dir_all(sandbox.root.join(project).join(".git")).unwrap();
+            fs::create_dir_all(sandbox.root.join(project).join("docs/deep")).unwrap();
+            fs::create_dir_all(sandbox.root.join(project).join("src")).unwrap();
+            fs::write(sandbox.root.join(project).join("top.md"), "# top\n").unwrap();
+            fs::write(sandbox.root.join(project).join("src/a.rs"), "fn a() {}\n").unwrap();
         }
         sandbox
     }
 
     fn state(&self) -> PathBuf {
-        self.0.join("state")
+        self.root.join("state")
     }
 
     fn path(&self, file: &str) -> String {
-        self.0.join(file).to_string_lossy().into_owned()
+        self.root.join(file).to_string_lossy().into_owned()
     }
 
     /// A session with the sandbox's state directory, reading `file`.
@@ -49,12 +52,6 @@ impl Sandbox {
         session.set_state_dir(Some(self.state()));
         call(&mut session, "doc.open", json!({"path": self.path(file)}));
         session
-    }
-}
-
-impl Drop for Sandbox {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -290,7 +287,7 @@ fn a_path_that_went_away_is_listed_stale_and_jump_is_target_missing() {
         "bookmark.set",
         json!({"name": "gone", "path": "docs/deep"}),
     );
-    fs::remove_dir(sandbox.0.join("one/docs/deep")).unwrap();
+    fs::remove_dir(sandbox.root.join("one/docs/deep")).unwrap();
     let list = listed(&mut session);
     assert_eq!(names(&list), ["gone"]);
     assert_eq!(list[0]["stale"], true);
@@ -319,7 +316,7 @@ fn set_of_a_path_that_does_not_exist_is_target_missing_and_stores_nothing() {
 #[test]
 fn a_relative_path_from_a_directory_listing_is_bookmarked_inside_it() {
     let sandbox = Sandbox::new();
-    fs::write(sandbox.0.join("one/docs/a.txt"), "inside\n").unwrap();
+    fs::write(sandbox.root.join("one/docs/a.txt"), "inside\n").unwrap();
     let mut session = sandbox.session("one/top.md");
     call(
         &mut session,

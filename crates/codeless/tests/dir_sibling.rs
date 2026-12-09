@@ -6,7 +6,6 @@ mod common;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use codeless_platform::ipc::Stream;
@@ -30,22 +29,22 @@ fn until<T>(what: &str, mut condition: impl FnMut() -> Option<T>) -> T {
 }
 
 /// A private runtime directory, removed on drop.
-struct RuntimeDir(PathBuf);
+struct RuntimeDir(tempfile::TempDir);
 
 impl RuntimeDir {
     fn new() -> RuntimeDir {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-ctl-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&dir).unwrap();
+        let dir = tempfile::Builder::new()
+            .prefix("cl-ctl-")
+            .tempdir()
+            .unwrap();
         RuntimeDir(dir)
     }
 
     fn socket(&self, session: &str) -> PathBuf {
-        self.0.join("codeless").join(format!("{session}.sock"))
+        self.0
+            .path()
+            .join("codeless")
+            .join(format!("{session}.sock"))
     }
 
     /// `codeless ARGS` with this runtime directory and no
@@ -54,7 +53,7 @@ impl RuntimeDir {
         let mut command = common::codeless();
         command
             .args(args)
-            .env("XDG_RUNTIME_DIR", &self.0)
+            .env("XDG_RUNTIME_DIR", self.0.path())
             .env_remove("CODELESS_SOCKET")
             .current_dir(repo_root());
         command
@@ -64,12 +63,6 @@ impl RuntimeDir {
         let mut command = self.codeless(&[]);
         command.arg("ctl").args(args);
         command.output().unwrap()
-    }
-}
-
-impl Drop for RuntimeDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -120,10 +113,11 @@ fn stderr(output: &Output) -> String {
 fn sibling_steps_between_files_over_ctl() {
     let runtime = RuntimeDir::new();
     let _server = Server::start(&runtime, "t1");
-    let base = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!("cl-sibling-ctl-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&base);
+    let tmp = tempfile::Builder::new()
+        .prefix("cl-sib-")
+        .tempdir()
+        .unwrap();
+    let base = fs::canonicalize(tmp.path()).unwrap();
     fs::create_dir_all(base.join("sub")).unwrap();
     fs::write(base.join("a.md"), "# a\n").unwrap();
     fs::write(base.join("b.md"), "# b\n").unwrap();
@@ -147,5 +141,4 @@ fn sibling_steps_between_files_over_ctl() {
     assert_eq!(error["code"], 1002);
     let back = ctl(&["nav.back"]);
     assert_eq!(back.status.code(), Some(0), "{}", stderr(&back));
-    let _ = fs::remove_dir_all(&base);
 }

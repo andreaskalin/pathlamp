@@ -17,8 +17,8 @@ use std::sync::Once;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, SystemTime};
 
-/// The directories [`sweep`] removes in the temp directory: what
-/// [`fresh_home`] makes, `codeless-test-home-<pid>`.
+/// The directories [`sweep`] removes in the target directory's scratch
+/// area: what [`fresh_home`] makes, `codeless-test-home-<pid>`.
 const HOME_PREFIX: &str = "codeless-test-home-";
 
 /// How old a directory must be before the sweep removes it. No test run
@@ -70,13 +70,17 @@ const REMOVED: [&str; 6] = [
 /// A path for a `HOME` that no other call in this process has, and
 /// that does not exist until something writes there.
 ///
-/// The first call in a process sweeps the old homes of earlier runs.
+/// The homes are shared by the processes the tests start, which may
+/// outlive the test that made the command, so no handle could remove
+/// them: they go under `CARGO_TARGET_TMPDIR`, as a process-wide fixture
+/// does, and nothing is left in the temp directory. The first call in a
+/// process sweeps the old homes of earlier runs.
 pub fn fresh_home() -> PathBuf {
     static SWEPT: Once = Once::new();
-    SWEPT.call_once(|| sweep(&std::env::temp_dir(), HOME_PREFIX, SystemTime::now()));
+    let base = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    SWEPT.call_once(|| sweep(base, HOME_PREFIX, SystemTime::now()));
     static NEXT: AtomicU32 = AtomicU32::new(0);
-    std::env::temp_dir()
-        .join(format!("codeless-test-home-{}", std::process::id()))
+    base.join(format!("codeless-test-home-{}", std::process::id()))
         .join(NEXT.fetch_add(1, Ordering::Relaxed).to_string())
 }
 

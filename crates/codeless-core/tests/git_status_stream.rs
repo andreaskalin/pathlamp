@@ -18,7 +18,7 @@ use serde_json::json;
 
 #[test]
 fn output_cut_at_the_limit_is_listed_as_far_as_it_goes_and_says_truncated() {
-    let bin = fresh_dir("status-stream-stub");
+    let (_dir, bin) = fresh_dir("status-stream-stub");
     let git = bin.join("git");
     // Records of 1004 bytes: `?? ` and a 1000-character name, then NUL.
     fs::write(
@@ -49,5 +49,4 @@ fn output_cut_at_the_limit_is_listed_as_far_as_it_goes_and_says_truncated() {
     // listed.
     assert!(entries.len() >= 66_841, "{} entries", entries.len());
     assert!(entries.iter().all(|e| e["status"] == "untracked"));
-    let _ = fs::remove_dir_all(bin);
 }

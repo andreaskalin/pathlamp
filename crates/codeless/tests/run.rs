@@ -640,10 +640,11 @@ fn links_of_a_markdown_file_lists_id_kind_and_target() {
 
 #[test]
 fn implicit_paths_through_run_list_the_detected_targets() {
-    let base = std::fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!("codeless-run-implicit-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&base);
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-run-implicit-")
+        .tempdir()
+        .unwrap();
+    let base = std::fs::canonicalize(tmp.path()).unwrap();
     std::fs::create_dir_all(base.join(".git")).unwrap();
     std::fs::create_dir_all(base.join("docs")).unwrap();
     std::fs::write(base.join("docs/architecture.md"), "# Architecture\n").unwrap();
@@ -669,10 +670,11 @@ fn implicit_paths_through_run_list_the_detected_targets() {
 
 #[test]
 fn a_bare_name_through_run_lists_the_file_it_resolves_to() {
-    let base = std::fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!("codeless-run-basename-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&base);
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-run-basename-")
+        .tempdir()
+        .unwrap();
+    let base = std::fs::canonicalize(tmp.path()).unwrap();
     std::fs::create_dir_all(base.join(".git")).unwrap();
     std::fs::create_dir_all(base.join("docs")).unwrap();
     std::fs::write(base.join("docs/command-api.md"), "# API\n").unwrap();
@@ -693,10 +695,11 @@ fn a_bare_name_through_run_lists_the_file_it_resolves_to() {
 
 #[test]
 fn line_suffixes_through_run_give_targets_with_lines_that_resolve() {
-    let base = std::fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!("codeless-run-suffix-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&base);
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-run-suffix-")
+        .tempdir()
+        .unwrap();
+    let base = std::fs::canonicalize(tmp.path()).unwrap();
     std::fs::create_dir_all(base.join(".git")).unwrap();
     std::fs::create_dir_all(base.join("docs")).unwrap();
     let lines: String = (1..=60).map(|n| format!("line {n}\n")).collect();
@@ -886,9 +889,11 @@ fn text_search_of_an_invalid_regex_exits_with_the_error_on_stderr() {
 
 #[test]
 fn doc_blocks_says_which_breaks_are_hard() {
-    let dir = std::env::temp_dir().join(format!("codeless-run-breaks-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("breaks.md");
+    let dir = tempfile::Builder::new()
+        .prefix("codeless-run-breaks-")
+        .tempdir()
+        .unwrap();
+    let file = dir.path().join("breaks.md");
     std::fs::write(&file, "soft\nspaces  \nbackslash\\\nend\n").unwrap();
     let path = format!("path={}", file.display());
     let output = run(&["doc.blocks", &path]);
@@ -904,18 +909,18 @@ fn doc_blocks_says_which_breaks_are_hard() {
             .filter(|s| s["kind"] != "break")
             .all(|s| s.get("hard").is_none())
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 mod config_files {
     use super::*;
     use std::fs;
 
-    fn scratch(name: &str) -> std::path::PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("codeless-run-cfg-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(dir.join("xdg/codeless")).unwrap();
+    fn scratch(name: &str) -> tempfile::TempDir {
+        let dir = tempfile::Builder::new()
+            .prefix(&format!("codeless-run-cfg-{name}-"))
+            .tempdir()
+            .unwrap();
+        fs::create_dir_all(dir.path().join("xdg/codeless")).unwrap();
         dir
     }
 
@@ -945,8 +950,9 @@ mod config_files {
 
     #[test]
     fn no_file_anywhere_lists_every_option_at_its_default() {
-        let dir = scratch("none");
-        let output = run_in(&dir, &[], &[], &["config.list"]);
+        let tmp = scratch("none");
+        let dir = tmp.path();
+        let output = run_in(dir, &[], &[], &["config.list"]);
         assert_eq!(output.status.code(), Some(0));
         let list = stdout_json(&output);
         let options = list["options"].as_array().unwrap();
@@ -959,17 +965,19 @@ mod config_files {
 
     #[test]
     fn the_xdg_file_is_read() {
-        let dir = scratch("xdg");
+        let tmp = scratch("xdg");
+        let dir = tmp.path();
         fs::write(dir.join("xdg/codeless/config.toml"), "view.wrap = false\n").unwrap();
-        assert_eq!(wrap(&dir, &[], &[]), json!(false));
+        assert_eq!(wrap(dir, &[], &[]), json!(false));
     }
 
     #[test]
     fn a_broken_file_still_starts_and_names_file_and_line_on_stderr() {
-        let dir = scratch("broken");
+        let tmp = scratch("broken");
+        let dir = tmp.path();
         let file = dir.join("xdg/codeless/config.toml");
         fs::write(&file, "view.wrap = false\nx = = 1\n").unwrap();
-        let output = run_in(&dir, &[], &[], &["config.get", "name=view.wrap"]);
+        let output = run_in(dir, &[], &[], &["config.get", "name=view.wrap"]);
         assert_eq!(output.status.code(), Some(0));
         assert_eq!(stdout_json(&output), json!(true));
         let stderr = String::from_utf8(output.stderr).unwrap();
@@ -979,19 +987,20 @@ mod config_files {
 
     #[test]
     fn a_user_key_binding_runs_view_scroll_and_shows_origin_user() {
-        let dir = scratch("userkeys");
+        let tmp = scratch("userkeys");
+        let dir = tmp.path();
         fs::write(
             dir.join("xdg/codeless/config.toml"),
             "[keys.document]\n\"ctrl-j\" = \"view.scroll unit=line count=5\"\nj = \"\"\n",
         )
         .unwrap();
-        let output = run_in(&dir, &[], &[], &["keys.feed", "keys=ctrl-j"]);
+        let output = run_in(dir, &[], &[], &["keys.feed", "keys=ctrl-j"]);
         assert_eq!(output.status.code(), Some(0));
         assert_eq!(
             stdout_json(&output)["dispatched"][0]["command"],
             "view.scroll count=5 unit=line"
         );
-        let output = run_in(&dir, &[], &[], &["keys.effective", "context=document"]);
+        let output = run_in(dir, &[], &[], &["keys.effective", "context=document"]);
         let effective = stdout_json(&output);
         let bindings = effective["bindings"].as_array().unwrap();
         let find = |keys: &str| bindings.iter().find(|b| b["keys"] == keys);
@@ -1001,13 +1010,14 @@ mod config_files {
 
     #[test]
     fn a_bad_user_key_binding_is_reported_with_file_and_line_on_stderr() {
-        let dir = scratch("badkeys");
+        let tmp = scratch("badkeys");
+        let dir = tmp.path();
         fs::write(
             dir.join("xdg/codeless/config.toml"),
             "[keys.document]\nx = \"no.such.command\"\n",
         )
         .unwrap();
-        let output = run_in(&dir, &[], &[], &["keys.effective"]);
+        let output = run_in(dir, &[], &[], &["keys.effective"]);
         assert_eq!(output.status.code(), Some(0));
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(stderr.contains("config.toml:2"), "{stderr}");
@@ -1016,44 +1026,47 @@ mod config_files {
 
     #[test]
     fn the_flag_replaces_the_discovered_location() {
-        let dir = scratch("flag");
+        let tmp = scratch("flag");
+        let dir = tmp.path();
         let (a, b) = (dir.join("a.toml"), dir.join("b.toml"));
         fs::write(&a, "view.wrap = false\n").unwrap();
         fs::write(&b, "view.wrap = true\n").unwrap();
         fs::write(dir.join("xdg/codeless/config.toml"), "view.wrap = false\n").unwrap();
         assert_eq!(
-            wrap(&dir, &["--config", a.to_str().unwrap()], &[]),
+            wrap(dir, &["--config", a.to_str().unwrap()], &[]),
             json!(false)
         );
         assert_eq!(
-            wrap(&dir, &["--config", b.to_str().unwrap()], &[]),
+            wrap(dir, &["--config", b.to_str().unwrap()], &[]),
             json!(true)
         );
     }
 
     #[test]
     fn the_environment_is_honoured_and_the_flag_wins() {
-        let dir = scratch("env");
+        let tmp = scratch("env");
+        let dir = tmp.path();
         let (a, b) = (dir.join("a.toml"), dir.join("b.toml"));
         fs::write(&a, "view.wrap = false\n").unwrap();
         fs::write(&b, "view.wrap = true\n").unwrap();
         let env = [("CODELESS_CONFIG", a.to_str().unwrap())];
-        assert_eq!(wrap(&dir, &[], &env), json!(false));
+        assert_eq!(wrap(dir, &[], &env), json!(false));
         assert_eq!(
-            wrap(&dir, &["--config", b.to_str().unwrap()], &env),
+            wrap(dir, &["--config", b.to_str().unwrap()], &env),
             json!(true)
         );
     }
 
     #[test]
     fn a_profile_flag_layers_over_the_base_and_sources_name_every_file() {
-        let dir = scratch("profile");
+        let tmp = scratch("profile");
+        let dir = tmp.path();
         let cfg = dir.join("xdg/codeless");
         fs::create_dir_all(cfg.join("profiles")).unwrap();
         fs::write(cfg.join("base.toml"), "view.wrap = false\n").unwrap();
         fs::write(cfg.join("profiles/dark.toml"), "tui.breadcrumbs = false\n").unwrap();
-        assert_eq!(wrap(&dir, &["--profile", "dark"], &[]), json!(false));
-        let output = run_in(&dir, &["--profile", "dark"], &[], &["config.sources"]);
+        assert_eq!(wrap(dir, &["--profile", "dark"], &[]), json!(false));
+        let output = run_in(dir, &["--profile", "dark"], &[], &["config.sources"]);
         assert_eq!(output.status.code(), Some(0));
         let sources = stdout_json(&output);
         let find = |name: &str| {
@@ -1071,7 +1084,7 @@ mod config_files {
             cfg.join("profiles/dark.toml").to_str().unwrap()
         );
         assert_eq!(find("search.case")["layer"], "built-in");
-        let listed = stdout_json(&run_in(&dir, &[], &[], &["config.list"]));
+        let listed = stdout_json(&run_in(dir, &[], &[], &["config.list"]));
         assert_eq!(
             listed["options"].as_array().unwrap().len(),
             sources["sources"].as_array().unwrap().len()
@@ -1086,20 +1099,22 @@ mod config_files {
 
     #[test]
     fn codeless_flags_set_their_options() {
-        let dir = scratch("flags");
+        let tmp = scratch("flags");
+        let dir = tmp.path();
         let env = [("CODELESS", "-N")];
-        assert_eq!(get(&dir, &[], &env, "view.line_numbers"), json!(true));
-        assert_eq!(get(&dir, &[], &[], "view.line_numbers"), json!(false));
+        assert_eq!(get(dir, &[], &env, "view.line_numbers"), json!(true));
+        assert_eq!(get(dir, &[], &[], "view.line_numbers"), json!(false));
         let env = [("CODELESS", "-NS")];
-        assert_eq!(get(&dir, &[], &env, "view.line_numbers"), json!(true));
-        assert_eq!(get(&dir, &[], &env, "view.wrap"), json!(false));
+        assert_eq!(get(dir, &[], &env, "view.line_numbers"), json!(true));
+        assert_eq!(get(dir, &[], &env, "view.wrap"), json!(false));
     }
 
     #[test]
     fn an_unknown_flag_starts_anyway_and_is_reported_once() {
-        let dir = scratch("unknown");
+        let tmp = scratch("unknown");
+        let dir = tmp.path();
         let env = [("CODELESS", "-NZ")];
-        let output = run_in(&dir, &[], &env, &["config.get", "name=view.line_numbers"]);
+        let output = run_in(dir, &[], &env, &["config.get", "name=view.line_numbers"]);
         assert_eq!(output.status.code(), Some(0));
         assert_eq!(stdout_json(&output), json!(true));
         let stderr = String::from_utf8(output.stderr).unwrap();
@@ -1109,12 +1124,13 @@ mod config_files {
 
     #[test]
     fn the_command_line_overrides_the_environment() {
-        let dir = scratch("override");
+        let tmp = scratch("override");
+        let dir = tmp.path();
         let env = [("CODELESS", "-S")];
-        assert_eq!(get(&dir, &[], &env, "view.wrap"), json!(false));
+        assert_eq!(get(dir, &[], &env, "view.wrap"), json!(false));
         let pre = ["--set", "view.wrap=true"];
-        assert_eq!(get(&dir, &pre, &env, "view.wrap"), json!(true));
-        let output = run_in(&dir, &pre, &env, &["config.sources"]);
+        assert_eq!(get(dir, &pre, &env, "view.wrap"), json!(true));
+        let output = run_in(dir, &pre, &env, &["config.sources"]);
         let sources = stdout_json(&output);
         let layer = |name: &str| {
             sources["sources"]
@@ -1130,10 +1146,11 @@ mod config_files {
 
     #[test]
     fn sources_tell_the_environment_from_a_file() {
-        let dir = scratch("sources");
+        let tmp = scratch("sources");
+        let dir = tmp.path();
         fs::write(dir.join("xdg/codeless/config.toml"), "view.wrap = false\n").unwrap();
         let env = [("CODELESS", "-N")];
-        let output = run_in(&dir, &[], &env, &["config.sources"]);
+        let output = run_in(dir, &[], &env, &["config.sources"]);
         let sources = stdout_json(&output);
         let find = |name: &str| {
             sources["sources"]
@@ -1151,9 +1168,10 @@ mod config_files {
 
     #[test]
     fn a_bad_set_is_reported_on_stderr_and_startup_proceeds() {
-        let dir = scratch("badset");
+        let tmp = scratch("badset");
+        let dir = tmp.path();
         let output = run_in(
-            &dir,
+            dir,
             &["--set", "view.wrap=3"],
             &[],
             &["config.get", "name=view.wrap"],
@@ -1166,15 +1184,16 @@ mod config_files {
 
     #[test]
     fn raw_control_flag_does_not_let_an_escape_through() {
-        let dir = scratch("raw");
+        let tmp = scratch("raw");
+        let dir = tmp.path();
         let fixture = repo_root().join("fixtures/hostile/escape-sequences.txt");
         let path = format!("path={}", fixture.display());
         let env = [("CODELESS", "-R")];
-        assert_eq!(get(&dir, &[], &env, "view.raw_control"), json!(true));
+        assert_eq!(get(dir, &[], &env, "view.raw_control"), json!(true));
         for extra in [None, Some("--raw")] {
             let mut args = vec!["doc.text", path.as_str()];
             args.extend(extra);
-            let output = run_in(&dir, &[], &env, &args);
+            let output = run_in(dir, &[], &env, &args);
             assert_eq!(output.status.code(), Some(0));
             assert!(!output.stdout.is_empty());
             assert_terminal_safe(&output.stdout, "doc.text with CODELESS=-R");

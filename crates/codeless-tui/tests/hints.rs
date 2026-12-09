@@ -2,7 +2,6 @@
 //! `hints.cancel`, and the labels `view.render` draws.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -13,26 +12,24 @@ use serde_json::{Value, json};
 
 /// A directory with `start.md` holding `text`, and `a.md`, `b.md`,
 /// `c.md`; returns the path of `start.md`.
-fn files(text: &str) -> PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-hints-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+fn files(text: &str) -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-hints-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     for name in ["a", "b", "c"] {
         std::fs::write(dir.join(format!("{name}.md")), format!("# {name}\n")).unwrap();
     }
     let start = dir.join("start.md");
     std::fs::write(&start, text).unwrap();
-    start
+    (tmp, start)
 }
 
 /// A viewer with `height` rows for the document, plus the breadcrumbs
 /// bar and the status line.
-fn viewing(text: &str, height: u16) -> EventLoop {
-    let path = files(text);
+fn viewing(text: &str, height: u16) -> (EventLoop, tempfile::TempDir) {
+    let (tmp, path) = files(text);
     let caps = detect(&|_| None, &Overrides::default()).caps;
     let session = Session::with_extensions(&[codeless_tui::register]);
     let size = Size {
@@ -44,7 +41,7 @@ fn viewing(text: &str, height: u16) -> EventLoop {
         .open(path.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     event_loop.draw().unwrap();
-    event_loop
+    (event_loop, tmp)
 }
 
 fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
@@ -104,14 +101,14 @@ fn many(count: usize) -> String {
 
 #[test]
 fn three_links_get_single_character_labels() {
-    let mut view = viewing(THREE, 12);
+    let (mut view, _tmp) = viewing(THREE, 12);
     let result = ok(&mut view, "hints.show", json!({}));
     assert_eq!(labels(&result), ["a", "s", "d"]);
 }
 
 #[test]
 fn thirty_links_get_two_character_labels() {
-    let mut view = viewing(&many(30), 70);
+    let (mut view, _tmp) = viewing(&many(30), 70);
     let result = ok(&mut view, "hints.show", json!({}));
     let labels = labels(&result);
     assert_eq!(labels.len(), 30);
@@ -120,13 +117,13 @@ fn thirty_links_get_two_character_labels() {
 
 #[test]
 fn nine_links_still_get_one_character_and_ten_two() {
-    let mut view = viewing(&many(9), 40);
+    let (mut view, _tmp) = viewing(&many(9), 40);
     assert!(
         labels(&ok(&mut view, "hints.show", json!({})))
             .iter()
             .all(|l| l.len() == 1)
     );
-    let mut view = viewing(&many(10), 40);
+    let (mut view, _tmp) = viewing(&many(10), 40);
     assert!(
         labels(&ok(&mut view, "hints.show", json!({})))
             .iter()
@@ -136,7 +133,7 @@ fn nine_links_still_get_one_character_and_ten_two() {
 
 #[test]
 fn a_unique_label_follows_at_once() {
-    let mut view = viewing(THREE, 12);
+    let (mut view, _tmp) = viewing(THREE, 12);
     ok(&mut view, "hints.show", json!({}));
     let result = ok(&mut view, "hints.type", json!({"key": "s"}));
     assert_eq!(result["kind"], "location");
@@ -145,7 +142,7 @@ fn a_unique_label_follows_at_once() {
 
 #[test]
 fn two_keys_follow_when_labels_have_two() {
-    let mut view = viewing(&many(10), 40);
+    let (mut view, _tmp) = viewing(&many(10), 40);
     let shown = ok(&mut view, "hints.show", json!({}));
     let label = labels(&shown)[9].clone();
     let mut keys = label.chars();
@@ -162,7 +159,7 @@ fn two_keys_follow_when_labels_have_two() {
 
 #[test]
 fn links_to_one_target_share_a_label() {
-    let mut view = viewing("[x](a.md)\n\n[y](b.md)\n\n[z](a.md)\n", 12);
+    let (mut view, _tmp) = viewing("[x](a.md)\n\n[y](b.md)\n\n[z](a.md)\n", 12);
     let result = ok(&mut view, "hints.show", json!({}));
     assert_eq!(labels(&result), ["a", "s"]);
     assert_eq!(result["labels"][0]["links"].as_array().unwrap().len(), 2);
@@ -172,7 +169,7 @@ fn links_to_one_target_share_a_label() {
 
 #[test]
 fn cancel_leaves_the_viewport_as_it_was() {
-    let mut view = viewing(&many(12), 8);
+    let (mut view, _tmp) = viewing(&many(12), 8);
     ok(
         &mut view,
         "view.scroll",
@@ -190,7 +187,7 @@ fn cancel_leaves_the_viewport_as_it_was() {
 
 #[test]
 fn an_upper_case_key_follows_the_same_link() {
-    let mut view = viewing(THREE, 12);
+    let (mut view, _tmp) = viewing(THREE, 12);
     ok(&mut view, "hints.show", json!({}));
     ok(&mut view, "hints.type", json!({"key": "D"}));
     assert_eq!(current(&mut view), "c.md");
@@ -198,7 +195,7 @@ fn an_upper_case_key_follows_the_same_link() {
 
 #[test]
 fn a_key_no_label_continues_with_ends_the_hints() {
-    let mut view = viewing(THREE, 12);
+    let (mut view, _tmp) = viewing(THREE, 12);
     ok(&mut view, "hints.show", json!({}));
     let error = typed(&mut view, "z").unwrap_err();
     assert_eq!(error["data"]["kind"], "hints.no_match");
@@ -210,7 +207,7 @@ fn a_key_no_label_continues_with_ends_the_hints() {
 
 #[test]
 fn more_than_one_key_per_call_is_refused() {
-    let mut view = viewing(THREE, 12);
+    let (mut view, _tmp) = viewing(THREE, 12);
     ok(&mut view, "hints.show", json!({}));
     assert_eq!(
         typed(&mut view, "as").unwrap_err()["data"]["kind"],
@@ -220,21 +217,21 @@ fn more_than_one_key_per_call_is_refused() {
 
 #[test]
 fn no_visible_link_is_nothing_to_do() {
-    let mut view = viewing("no links here\n", 12);
+    let (mut view, _tmp) = viewing("no links here\n", 12);
     let error = dispatch(&mut view, "hints.show", json!({})).unwrap_err();
     assert_eq!(error["data"]["kind"], "hints.no_links");
 }
 
 #[test]
 fn only_the_visible_links_are_labelled() {
-    let mut view = viewing(&many(12), 8);
+    let (mut view, _tmp) = viewing(&many(12), 8);
     let result = ok(&mut view, "hints.show", json!({}));
     assert!(labels(&result).len() < 12);
 }
 
 #[test]
 fn view_render_draws_each_label_over_its_link() {
-    let mut view = viewing("[pearl](a.md)\n\n[beta](b.md)\n\n[gamma](c.md)\n", 8);
+    let (mut view, _tmp) = viewing("[pearl](a.md)\n\n[beta](b.md)\n\n[gamma](c.md)\n", 8);
     ok(&mut view, "hints.show", json!({}));
     let lines = ok(&mut view, "view.render", json!({}))["lines"].clone();
     // Without the bar and the status line, which hold the temporary path.
@@ -251,7 +248,7 @@ fn view_render_draws_each_label_over_its_link() {
 
 #[test]
 fn typing_narrows_the_labels_on_screen() {
-    let mut view = viewing(&many(10), 40);
+    let (mut view, _tmp) = viewing(&many(10), 40);
     let shown = ok(&mut view, "hints.show", json!({}));
     let first = labels(&shown)[0].chars().next().unwrap().to_string();
     ok(&mut view, "hints.type", json!({"key": first}));
@@ -262,7 +259,7 @@ fn typing_narrows_the_labels_on_screen() {
 
 #[test]
 fn keys_resolve_in_the_hints_context_while_hints_are_shown() {
-    let mut view = viewing(THREE, 12);
+    let (mut view, _tmp) = viewing(THREE, 12);
     let fed = |view: &mut EventLoop, keys: &str| {
         ok(view, "keys.feed", json!({"keys": keys}))["dispatched"][0]["command"]
             .as_str()
@@ -280,7 +277,7 @@ fn keys_resolve_in_the_hints_context_while_hints_are_shown() {
 
 #[test]
 fn a_no_match_key_gives_the_keys_back_to_the_document() {
-    let mut view = viewing(THREE, 12);
+    let (mut view, _tmp) = viewing(THREE, 12);
     let fed = |view: &mut EventLoop, keys: &str| {
         ok(view, "keys.feed", json!({"keys": keys}))["dispatched"][0]["command"]
             .as_str()
@@ -294,7 +291,7 @@ fn a_no_match_key_gives_the_keys_back_to_the_document() {
 
 #[test]
 fn pane_focus_changes_leave_the_hints_context_on_top() {
-    let mut view = viewing(THREE, 12);
+    let (mut view, _tmp) = viewing(THREE, 12);
     let fed = |view: &mut EventLoop, keys: &str| {
         ok(view, "keys.feed", json!({"keys": keys}))["dispatched"][0]["command"]
             .as_str()
@@ -315,7 +312,7 @@ fn pane_focus_changes_leave_the_hints_context_on_top() {
 
 #[test]
 fn opening_a_pane_ends_the_hints_and_their_context() {
-    let mut view = viewing(THREE, 12);
+    let (mut view, _tmp) = viewing(THREE, 12);
     let fed = |view: &mut EventLoop, keys: &str| {
         ok(view, "keys.feed", json!({"keys": keys}))["dispatched"]
             .as_array()

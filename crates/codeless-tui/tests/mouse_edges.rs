@@ -36,11 +36,11 @@ fn panes_size() -> Size {
 /// A viewer that went through `count` files, `f01.txt` on, with the
 /// history pane open and focused: the session is at the last entry and
 /// so is the pane's cursor.
-fn history_of(count: usize) -> EventLoop {
-    let dir = workdir();
+fn history_of(count: usize) -> (EventLoop, tempfile::TempDir) {
+    let tmp = workdir();
     let paths: Vec<PathBuf> = (1..=count)
         .map(|n| {
-            let path = dir.join(format!("f{n:02}.txt"));
+            let path = tmp.path().join(format!("f{n:02}.txt"));
             std::fs::write(&path, format!("file {n}\n")).unwrap();
             path
         })
@@ -50,7 +50,7 @@ fn history_of(count: usize) -> EventLoop {
         ok(&mut view, "nav.goto", json!({"path": path}));
     }
     ok(&mut view, "pane.toggle", json!({"name": "history"}));
-    view
+    (view, tmp)
 }
 
 /// Where the history pane's cursor is: `pane.move` by no entries.
@@ -85,7 +85,7 @@ fn a_click_on_the_first_a_middle_and_the_last_row_of_a_scrolled_history_pane_sel
  {
     // 20 entries, the cursor on the last: the pane shows the last 12.
     for (body, entry) in [(0, 8), (5, 13), (BODY - 1, 19)] {
-        let mut view = history_of(20);
+        let (mut view, _tmp) = history_of(20);
         assert_eq!(history_cursor(&mut view), 19);
         assert_eq!(click_body_row(&mut view, body), entry, "body row {body}");
         assert_eq!(current(&mut view), "f20.txt", "nothing was opened");
@@ -98,14 +98,14 @@ fn a_history_pane_scrolled_to_keep_its_cursor_in_the_middle_maps_rows_from_its_f
     // The cursor on entry 10 of 20: six rows above it, so the list
     // starts at entry 4, neither at the top nor at the end.
     for (body, entry) in [(0, 4), (6, 10), (BODY - 1, 15)] {
-        let mut view = history_of(20);
+        let (mut view, _tmp) = history_of(20);
         ok(&mut view, "pane.move", json!({"index": 10}));
         assert_eq!(listed_on(&mut view, 3), 5, "the list starts at entry 4");
         assert_eq!(click_body_row(&mut view, body), entry, "body row {body}");
     }
     // A click re-centres the list on the entry clicked: the next click
     // maps from the new first entry.
-    let mut view = history_of(20);
+    let (mut view, _tmp) = history_of(20);
     assert_eq!(click_body_row(&mut view, 0), 8);
     assert_eq!(listed_on(&mut view, 3), 3, "entry 8 is in the middle now");
     assert_eq!(click_body_row(&mut view, 0), 2);
@@ -114,21 +114,21 @@ fn a_history_pane_scrolled_to_keep_its_cursor_in_the_middle_maps_rows_from_its_f
 #[test]
 fn a_history_exactly_as_long_as_the_pane_is_listed_from_its_first_entry() {
     for (body, entry) in [(0, 0), (6, 6), (BODY - 1, BODY - 1)] {
-        let mut view = history_of(BODY);
+        let (mut view, _tmp) = history_of(BODY);
         assert_eq!(history_cursor(&mut view), BODY - 1);
         assert_eq!(click_body_row(&mut view, body), entry, "body row {body}");
     }
     // One more entry than rows, the cursor on the last: one row is
     // scrolled out.
-    let mut view = history_of(BODY + 1);
+    let (mut view, _tmp) = history_of(BODY + 1);
     assert_eq!(click_body_row(&mut view, 0), 1);
-    let mut view = history_of(BODY + 1);
+    let (mut view, _tmp) = history_of(BODY + 1);
     assert_eq!(click_body_row(&mut view, BODY - 1), BODY);
 }
 
 #[test]
 fn a_history_shorter_than_the_pane_has_no_entry_below_its_last() {
-    let mut view = history_of(3);
+    let (mut view, _tmp) = history_of(3);
     assert_eq!(click_body_row(&mut view, 0), 0);
     let before = history_cursor(&mut view);
     click(&mut view, 5, 3 + 3);
@@ -158,11 +158,11 @@ const WIDE_SIZE: Size = Size {
     height: 12,
 };
 
-fn wide(hscroll: u64) -> EventLoop {
-    let mut view = viewing_path(&file("wide.md", WIDE), WIDE_SIZE, true);
+fn wide(hscroll: u64) -> (EventLoop, tempfile::TempDir) {
+    let (mut view, tmp) = viewing_file("wide.md", WIDE, WIDE_SIZE, true);
     ok(&mut view, "view.hscroll", json!({"count": hscroll}));
     assert_eq!(info(&mut view)["hscroll"], hscroll);
-    view
+    (view, tmp)
 }
 
 fn is_source_char(c: char) -> bool {
@@ -210,13 +210,13 @@ fn cells_agree_with_the_screen(view: &mut EventLoop, text: &str) -> usize {
 #[test]
 fn at_every_horizontal_offset_each_cell_maps_to_the_character_it_draws() {
     let most = {
-        let mut view = wide(0);
+        let (mut view, _tmp) = wide(0);
         ok(&mut view, "view.hscroll", json!({"count": 10_000}));
         info(&mut view)["hscroll"].as_u64().unwrap()
     };
     assert!(most > 30, "the table is far wider than the screen: {most}");
     for hscroll in 0..=most {
-        let mut view = wide(hscroll);
+        let (mut view, _tmp) = wide(hscroll);
         let mapped = cells_agree_with_the_screen(&mut view, WIDE);
         assert!(mapped > 60, "offset {hscroll}: {mapped} cells mapped");
     }
@@ -238,7 +238,7 @@ fn frozen_edge(view: &mut EventLoop) -> (u16, u16) {
 fn the_last_frozen_column_stays_and_the_first_column_after_it_is_the_first_scrolled_one() {
     // With no offset: what the columns around the edge of the frozen
     // region show, as offsets.
-    let mut still = wide(0);
+    let (mut still, _tmp) = wide(0);
     let (edge, row) = frozen_edge(&mut still);
     let at = |view: &mut EventLoop, x: u16| match hit(view.view_mut(), x + 1, row) {
         Hit::Document(Some(cell)) => cell.offset,
@@ -250,7 +250,7 @@ fn the_last_frozen_column_stays_and_the_first_column_after_it_is_the_first_scrol
     assert_eq!(unscrolled[0], None, "the blank before the name");
 
     for hscroll in [1u16, 2, edge, edge + 3] {
-        let mut view = wide(u64::from(hscroll));
+        let (mut view, _tmp) = wide(u64::from(hscroll));
         assert_eq!(
             frozen_edge(&mut view),
             (edge, row),
@@ -269,8 +269,9 @@ fn the_last_frozen_column_stays_and_the_first_column_after_it_is_the_first_scrol
         for x in [edge, edge + 1, WIDE_SIZE.width - 1] {
             let (shown, source) = (at(&mut view, x), usize::from(x + hscroll));
             let expected = {
-                let mut far = viewing_path(
-                    &file("wide.md", WIDE),
+                let (mut far, _tmp) = viewing_file(
+                    "wide.md",
+                    WIDE,
                     Size {
                         width: 200,
                         height: 12,
@@ -292,7 +293,7 @@ fn the_last_frozen_column_stays_and_the_first_column_after_it_is_the_first_scrol
 
 #[test]
 fn a_line_that_fits_is_not_shifted_while_a_wider_one_is_scrolled() {
-    let mut view = wide(7);
+    let (mut view, _tmp) = wide(7);
     let (col, row) = cell_of(&mut view, "short words", 0);
     assert_eq!(col, 1, "the paragraph is drawn from the left edge");
     for (x, expected) in (0u16..).zip(WIDE.find("short words").unwrap()..).take(11) {
@@ -323,7 +324,7 @@ fn a_line_exactly_as_wide_as_the_area_is_not_shifted_while_a_wider_one_is_scroll
 |---|---|
 | fit-key | fit-value |
 ";
-    let path = file("fit.md", text);
+    let (_tmp, path) = file("fit.md", text);
     // How wide the narrow table's rows are, on a screen with room.
     let mut roomy = viewing_path(
         &path,
@@ -368,7 +369,7 @@ fn a_line_exactly_as_wide_as_the_area_is_not_shifted_while_a_wider_one_is_scroll
 #[test]
 fn a_gesture_whose_command_asks_for_a_full_redraw_gets_one_and_another_gets_none() {
     let text: String = (1..=80).map(|n| format!("line {n}\n")).collect();
-    let path = file("long.txt", &text);
+    let (_tmp, path) = file("long.txt", &text);
     let size = Size {
         width: 40,
         height: 20,
@@ -405,25 +406,26 @@ fn a_gesture_whose_command_asks_for_a_full_redraw_gets_one_and_another_gets_none
 // ----- a directory listing in the document area
 
 /// A directory of 40 files, opened as the document: no pane.
-fn listing() -> EventLoop {
-    let dir = workdir();
+fn listing() -> (EventLoop, tempfile::TempDir) {
+    let tmp = workdir();
     for n in 1..=40 {
-        std::fs::write(dir.join(format!("n{n:02}.md")), "# x\n").unwrap();
+        std::fs::write(tmp.path().join(format!("n{n:02}.md")), "# x\n").unwrap();
     }
-    viewing_path(
-        &std::fs::canonicalize(dir).unwrap(),
+    let view = viewing_path(
+        &std::fs::canonicalize(tmp.path()).unwrap(),
         Size {
             width: 60,
             height: 15,
         },
         true,
-    )
+    );
+    (view, tmp)
 }
 
 #[test]
 fn a_wheel_tick_over_a_directory_listing_in_the_document_area_scrolls_it_as_j_does() {
-    let mut view = listing();
-    let mut keyed = listing();
+    let (mut view, _tmp) = listing();
+    let (mut keyed, _tmp) = listing();
     assert_eq!(focus(&mut view), "document");
     // The first two ticks walk the cursor to the scroll margin.
     for _ in 0..2 {
@@ -448,7 +450,7 @@ fn a_wheel_tick_over_a_directory_listing_in_the_document_area_scrolls_it_as_j_do
 fn a_click_on_an_entry_of_a_directory_listing_in_the_document_area_follows_it_as_the_link_it_is() {
     // In the document area an entry of a listing is a link, and a click
     // on a link follows it. (In the directory pane a click selects.)
-    let mut view = listing();
+    let (mut view, _tmp) = listing();
     let (col, row) = cell_of(&mut view, "n07.md", 2);
     match hit(view.view_mut(), col, row) {
         Hit::Document(Some(cell)) => {

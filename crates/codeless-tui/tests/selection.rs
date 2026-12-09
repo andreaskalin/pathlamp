@@ -7,7 +7,6 @@
 //! The viewer is 40 columns by 12 rows: the breadcrumbs bar, 10 rows of
 //! document and the status line.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -28,19 +27,16 @@ fn caps() -> Caps {
     .caps
 }
 
-fn dir() -> std::path::PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-selection-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn dir() -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix("codeless-tui-selection-")
+        .tempdir()
+        .unwrap()
 }
 
-fn viewing_named(text: &str, name: &str) -> EventLoop {
-    let path = dir().join(name);
+fn viewing_named(text: &str, name: &str) -> (EventLoop, tempfile::TempDir) {
+    let tmp = dir();
+    let path = tmp.path().join(name);
     std::fs::write(&path, text).unwrap();
     let session = Session::with_extensions(&[codeless_tui::register]);
     let size = Size {
@@ -52,10 +48,10 @@ fn viewing_named(text: &str, name: &str) -> EventLoop {
         .open(path.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     event_loop.draw().unwrap();
-    event_loop
+    (event_loop, tmp)
 }
 
-fn viewing(text: &str) -> EventLoop {
+fn viewing(text: &str) -> (EventLoop, tempfile::TempDir) {
     viewing_named(text, "doc.md")
 }
 
@@ -126,7 +122,7 @@ fn at(needle: &str) -> usize {
 
 #[test]
 fn a_char_selection_extended_to_the_third_word_returns_those_words_range_and_text() {
-    let mut view = viewing(WORDS);
+    let (mut view, _tmp) = viewing(WORDS);
     start(&mut view, "char");
     // The last character of `gamma`: the selection includes it.
     let last = at("gamma") + 4;
@@ -148,7 +144,7 @@ fn a_char_selection_extended_to_the_third_word_returns_those_words_range_and_tex
 
 #[test]
 fn a_selection_made_against_the_reading_direction_is_the_same_text() {
-    let mut view = viewing(WORDS);
+    let (mut view, _tmp) = viewing(WORDS);
     ok(&mut view, "view.cursor", json!({"line": 3}));
     start(&mut view, "char");
     extend(&mut view, at("beta"));
@@ -161,7 +157,7 @@ fn a_selection_made_against_the_reading_direction_is_the_same_text() {
 
 #[test]
 fn a_motion_moves_the_free_end_to_the_start_of_the_cursor_line() {
-    let mut view = viewing(WORDS);
+    let (mut view, _tmp) = viewing(WORDS);
     start(&mut view, "char");
     assert_eq!(text(&mut view), "a", "the anchor's own character");
     ok(
@@ -180,7 +176,7 @@ fn a_motion_moves_the_free_end_to_the_start_of_the_cursor_line() {
 
 #[test]
 fn a_line_selection_extended_into_the_middle_of_the_next_line_has_both_lines_whole() {
-    let mut view = viewing(WORDS);
+    let (mut view, _tmp) = viewing(WORDS);
     start(&mut view, "line");
     extend(&mut view, at("line here") + 2);
     assert_eq!(
@@ -188,7 +184,7 @@ fn a_line_selection_extended_into_the_middle_of_the_next_line_has_both_lines_who
         "alpha beta gamma delta\n\nsecond line here\n"
     );
     // The same by the cursor's motion alone: a whole line, not a part.
-    let mut other = viewing(WORDS);
+    let (mut other, _tmp) = viewing(WORDS);
     start(&mut other, "line");
     ok(
         &mut other,
@@ -203,7 +199,7 @@ fn a_line_selection_extended_into_the_middle_of_the_next_line_has_both_lines_who
 
 #[test]
 fn a_line_selection_of_the_last_line_has_no_terminator_it_does_not_have() {
-    let mut view = viewing("one\n\ntwo");
+    let (mut view, _tmp) = viewing("one\n\ntwo");
     ok(&mut view, "view.cursor", json!({"line": 3}));
     start(&mut view, "line");
     assert_eq!(text(&mut view), "two");
@@ -211,7 +207,7 @@ fn a_line_selection_of_the_last_line_has_no_terminator_it_does_not_have() {
 
 #[test]
 fn starting_the_other_mode_keeps_the_anchor_and_the_free_end() {
-    let mut view = viewing(WORDS);
+    let (mut view, _tmp) = viewing(WORDS);
     start(&mut view, "char");
     extend(&mut view, at("gamma"));
     assert_eq!(text(&mut view), "alpha beta g");
@@ -223,7 +219,7 @@ fn starting_the_other_mode_keeps_the_anchor_and_the_free_end() {
 
 #[test]
 fn sel_set_makes_sel_get_return_exactly_that_range_without_a_start() {
-    let mut view = viewing(WORDS);
+    let (mut view, _tmp) = viewing(WORDS);
     set(&mut view, at("beta"), at("beta") + 10);
     assert_eq!(text(&mut view), "beta gamma");
     assert_eq!(offsets(&mut view), (6, 16));
@@ -238,7 +234,7 @@ fn sel_set_makes_sel_get_return_exactly_that_range_without_a_start() {
 
 #[test]
 fn sel_set_takes_the_ends_in_either_order_and_rejects_an_empty_range() {
-    let mut view = viewing(WORDS);
+    let (mut view, _tmp) = viewing(WORDS);
     set(&mut view, 16, 6);
     assert_eq!(text(&mut view), "beta gamma");
     let error = dispatch(
@@ -265,7 +261,7 @@ fn sel_set_takes_the_ends_in_either_order_and_rejects_an_empty_range() {
 
 #[test]
 fn sel_clear_after_sel_start_makes_sel_get_error_1002_nothing_selected() {
-    let mut view = viewing(WORDS);
+    let (mut view, _tmp) = viewing(WORDS);
     let error = dispatch(&mut view, "sel.get", json!({})).unwrap_err();
     assert_eq!(error["code"], 1002, "{error}");
     assert_eq!(error["data"]["kind"], "sel.none", "{error}");
@@ -283,7 +279,7 @@ fn sel_clear_after_sel_start_makes_sel_get_error_1002_nothing_selected() {
 #[test]
 fn a_range_never_splits_a_character_or_a_cluster() {
     let doc = "x é日本 y\n👨\u{200d}👩\u{200d}👧 e\u{301}z\n";
-    let mut view = viewing_named(doc, "chars.txt");
+    let (mut view, _tmp) = viewing_named(doc, "chars.txt");
     let e = doc.find('é').unwrap();
     // Inside the two bytes of `é`: the whole character.
     set(&mut view, e + 1, e + 1 + 1);
@@ -312,7 +308,7 @@ fn a_range_never_splits_a_character_or_a_cluster() {
 #[test]
 fn the_text_is_the_source_slice_not_the_rendered_text() {
     let doc = "plain **bold** and `code` and [a link](https://example.com)\n";
-    let mut view = viewing(doc);
+    let (mut view, _tmp) = viewing(doc);
     let from = doc.find("**bold").unwrap();
     set(&mut view, from, from + "**bold** and `code`".len());
     assert_eq!(text(&mut view), "**bold** and `code`");
@@ -324,7 +320,7 @@ fn the_text_is_the_source_slice_not_the_rendered_text() {
 #[test]
 fn a_selection_over_a_numbered_code_block_has_no_gutter_and_no_frame_in_its_text() {
     let doc = "before\n\n```\nl1\nl2\nl3\n```\n\nafter\n";
-    let mut view = viewing(doc);
+    let (mut view, _tmp) = viewing(doc);
     ok(
         &mut view,
         "config.toggle",
@@ -359,13 +355,13 @@ fn a_selection_over_a_numbered_code_block_has_no_gutter_and_no_frame_in_its_text
 
 #[test]
 fn shift_v_then_motions_gives_the_selection_the_dispatches_give() {
-    let mut keyed = viewing(WORDS);
+    let (mut keyed, _tmp) = viewing(WORDS);
     let fed = key(&mut keyed, "V");
     assert_eq!(fed["dispatched"][0]["command"], "sel.start mode=line");
     key(&mut keyed, "j");
     key(&mut keyed, "j");
     // `V` enters the cursor mode, where `j` is the row below (P48).
-    let mut dispatched = viewing(WORDS);
+    let (mut dispatched, _tmp) = viewing(WORDS);
     start(&mut dispatched, "line");
     for _ in 0..2 {
         ok(
@@ -388,7 +384,7 @@ fn shift_v_then_motions_gives_the_selection_the_dispatches_give() {
     );
     // `v` is the cursor mode's entry (`cursor_mode_keys.rs`): it starts
     // no selection.
-    let mut entered = viewing(WORDS);
+    let (mut entered, _tmp) = viewing(WORDS);
     let fed = key(&mut entered, "v");
     assert_eq!(fed["dispatched"][0]["command"], "view.column enabled=true");
     assert_eq!(
@@ -396,7 +392,7 @@ fn shift_v_then_motions_gives_the_selection_the_dispatches_give() {
         1002
     );
     // A count is the motions' own.
-    let mut lines = viewing(WORDS);
+    let (mut lines, _tmp) = viewing(WORDS);
     key(&mut lines, "V");
     key(&mut lines, "2 j");
     assert_eq!(
@@ -407,7 +403,7 @@ fn shift_v_then_motions_gives_the_selection_the_dispatches_give() {
 
 #[test]
 fn y_is_bound_only_while_a_selection_is_active_and_esc_ends_it() {
-    let mut view = viewing(WORDS);
+    let (mut view, _tmp) = viewing(WORDS);
     let fed = key(&mut view, "y");
     assert_eq!(
         fed["dispatched"],
@@ -434,9 +430,10 @@ fn y_is_bound_only_while_a_selection_is_active_and_esc_ends_it() {
 
 #[test]
 fn a_jump_to_another_document_ends_the_selection_and_a_jump_within_it_does_not() {
-    let other = dir().join("other.md");
+    let tmp = dir();
+    let other = tmp.path().join("other.md");
     std::fs::write(&other, "elsewhere\n").unwrap();
-    let mut view = viewing(WORDS);
+    let (mut view, _tmp) = viewing(WORDS);
     start(&mut view, "char");
     ok(&mut view, "view.goto", json!({"target": "bottom"}));
     ok(&mut view, "view.goto", json!({"target": "top"}));
@@ -452,7 +449,7 @@ fn a_jump_to_another_document_ends_the_selection_and_a_jump_within_it_does_not()
 
 #[test]
 fn a_new_revision_of_the_document_ends_the_selection() {
-    let mut view = viewing(WORDS);
+    let (mut view, _tmp) = viewing(WORDS);
     ok(&mut view, "help.open", json!({}));
     start(&mut view, "char");
     assert_eq!(text(&mut view).chars().count(), 1);
@@ -468,7 +465,7 @@ fn the_selection_commands_need_a_client_and_a_document() {
         .dispatch("sel.start", json!({"mode": "char"}))
         .unwrap_err();
     assert_eq!(serde_json::to_value(error).unwrap()["code"], 1006);
-    let mut empty = viewing(WORDS);
+    let (mut empty, _tmp) = viewing(WORDS);
     ok(&mut empty, "doc.close", json!({}));
     let error = dispatch(&mut empty, "sel.start", json!({"mode": "char"})).unwrap_err();
     assert_eq!(error["code"], 1002, "{error}");
@@ -501,7 +498,7 @@ fn mask(from: usize, to: usize) -> String {
 
 #[test]
 fn the_selected_cells_are_drawn_in_the_selection_style_and_no_others() {
-    let mut view = viewing(WORDS);
+    let (mut view, _tmp) = viewing(WORDS);
     assert!(masks(&mut view, 5).iter().all(|row| !row.contains('S')));
     set(&mut view, at("beta"), at("beta") + 10);
     let shown = masks(&mut view, 5);
@@ -513,18 +510,18 @@ fn the_selected_cells_are_drawn_in_the_selection_style_and_no_others() {
 
 #[test]
 fn a_wide_character_is_selected_in_both_cells_and_markup_in_none() {
-    let mut view = viewing(WORDS);
+    let (mut view, _tmp) = viewing(WORDS);
     // `third é日本 end`: the cells of `é日本`.
     set(&mut view, at("é"), at(" end"));
     assert_eq!(masks(&mut view, 5)[4], mask(6, 11));
-    let mut markup = viewing("a **bold** b\n");
+    let (mut markup, _tmp) = viewing("a **bold** b\n");
     set(&mut markup, 2, 10);
     assert_eq!(masks(&mut markup, 1)[0], mask(2, 6));
 }
 
 #[test]
 fn a_line_selection_marks_whole_lines() {
-    let mut view = viewing(WORDS);
+    let (mut view, _tmp) = viewing(WORDS);
     ok(&mut view, "view.cursor", json!({"line": 3}));
     start(&mut view, "line");
     let shown = masks(&mut view, 5);
@@ -538,7 +535,7 @@ fn a_line_selection_marks_whole_lines() {
 #[test]
 fn a_wrapped_paragraph_is_marked_in_each_row_it_covers() {
     let doc = "aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll\n";
-    let mut view = viewing(doc);
+    let (mut view, _tmp) = viewing(doc);
     set(
         &mut view,
         doc.find("dddd").unwrap(),
@@ -573,7 +570,7 @@ fn a_wrapped_paragraph_is_marked_in_each_row_it_covers() {
 fn the_marks_follow_a_line_scrolled_sideways_and_skip_a_gutter_and_a_frame() {
     let long = format!("{}XYZ{}", "a".repeat(30), "b".repeat(30));
     let doc = format!("```\n{long}\n```\n");
-    let mut view = viewing(&doc);
+    let (mut view, _tmp) = viewing(&doc);
     ok(
         &mut view,
         "config.toggle",
@@ -607,7 +604,7 @@ fn the_marks_follow_a_line_scrolled_sideways_and_skip_a_gutter_and_a_frame() {
 
 #[test]
 fn a_position_by_line_and_column_reaches_the_end_of_its_line_and_no_further() {
-    let mut view = viewing(WORDS);
+    let (mut view, _tmp) = viewing(WORDS);
     let set = |view: &mut EventLoop, line: usize, col: usize| {
         dispatch(
             view,

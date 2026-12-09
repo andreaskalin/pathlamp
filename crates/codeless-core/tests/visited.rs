@@ -3,49 +3,46 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 use codeless_core::Session;
 use serde_json::{Value, json};
 
 /// Two projects and a state directory, removed on drop.
-struct Sandbox(PathBuf);
+struct Sandbox {
+    root: PathBuf,
+    _temp: tempfile::TempDir,
+}
 
 impl Sandbox {
     fn new() -> Sandbox {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-visited-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let temp = tempfile::Builder::new()
+            .prefix("codeless-visited-")
+            .tempdir()
+            .unwrap();
+        let dir = temp.path().to_owned();
         fs::create_dir_all(&dir).unwrap();
-        let sandbox = Sandbox(fs::canonicalize(dir).unwrap());
+        let sandbox = Sandbox {
+            root: fs::canonicalize(dir).unwrap(),
+            _temp: temp,
+        };
         for project in ["one", "two"] {
-            fs::create_dir_all(sandbox.0.join(project).join(".git")).unwrap();
-            fs::create_dir_all(sandbox.0.join(project).join("docs")).unwrap();
+            fs::create_dir_all(sandbox.root.join(project).join(".git")).unwrap();
+            fs::create_dir_all(sandbox.root.join(project).join("docs")).unwrap();
             for file in ["a.md", "b.md", "c.md"] {
-                fs::write(sandbox.0.join(project).join(file), "# t\n\nline\nline\n").unwrap();
+                fs::write(sandbox.root.join(project).join(file), "# t\n\nline\nline\n").unwrap();
             }
         }
         sandbox
     }
 
     fn path(&self, file: &str) -> String {
-        self.0.join(file).to_string_lossy().into_owned()
+        self.root.join(file).to_string_lossy().into_owned()
     }
 
     fn session(&self, state: bool) -> Session {
         let mut session = Session::new();
-        session.set_state_dir(state.then(|| self.0.join("state")));
+        session.set_state_dir(state.then(|| self.root.join("state")));
         session
-    }
-}
-
-impl Drop for Sandbox {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -212,5 +209,5 @@ fn without_a_state_directory_nothing_is_written_and_nothing_fails() {
         json!({"path": sandbox.path("one/a.md")}),
     );
     assert_eq!(visited(&mut session).len(), 1);
-    assert!(!sandbox.0.join("state").exists());
+    assert!(!sandbox.root.join("state").exists());
 }

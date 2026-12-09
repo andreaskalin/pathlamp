@@ -33,10 +33,13 @@ fn first_redraw(path: &std::path::Path) -> String {
 
 #[test]
 fn a_directory_listing_has_no_hyperlinks_and_a_markdown_file_in_it_has() {
-    let dir = std::env::temp_dir().join(format!("codeless hl kinds {}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless hl kinds ")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     std::fs::write(dir.join("entry.md"), "[docs](https://example.com/x)\n").unwrap();
-    let listing = first_redraw(&dir);
+    let listing = first_redraw(dir);
     assert!(listing.contains("entry.md"), "{listing:?}");
     assert!(!listing.contains("\x1b]8"), "{listing:?}");
     let file = first_redraw(&dir.join("entry.md"));

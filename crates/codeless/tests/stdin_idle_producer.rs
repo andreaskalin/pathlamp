@@ -9,7 +9,6 @@ use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use codeless_platform::ipc::Stream;
@@ -26,6 +25,7 @@ fn repo_root() -> &'static Path {
 
 struct Rig {
     base: PathBuf,
+    _dir: tempfile::TempDir,
     child: Child,
     producer: Option<ChildStdin>,
 }
@@ -77,22 +77,19 @@ impl Drop for Rig {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
-        let _ = fs::remove_dir_all(&self.base);
     }
 }
 
 fn rig() -> Rig {
-    static NEXT: AtomicU32 = AtomicU32::new(0);
-    let base = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!(
-            "cl-idle-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
+    let dir = tempfile::Builder::new()
+        .prefix("cl-idl-")
+        .tempdir()
+        .unwrap();
+    let base = fs::canonicalize(dir.path()).unwrap();
     fs::create_dir_all(base.join("run")).unwrap();
     let mut rig = Rig {
         base,
+        _dir: dir,
         child: Command::new("true").spawn().unwrap(),
         producer: None,
     };

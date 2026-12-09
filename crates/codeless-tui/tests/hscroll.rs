@@ -5,8 +5,6 @@
 //! The viewer is 40 columns by 12 rows: the breadcrumbs bar, 10 rows of
 //! document and the status line.
 
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -35,21 +33,17 @@ const TABLE: &str = "\
 | row2-aaaaaaa | b2-bbbbbbbbbbb | c2-ccccccccccc | d2-ddddddddddd | e2-eeeeeeeeeee |
 ";
 
-fn dir() -> PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-hscroll-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn dir() -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix("codeless-tui-hscroll-")
+        .tempdir()
+        .unwrap()
 }
 
-fn viewing(text: &str) -> EventLoop {
-    let dir = dir();
-    std::fs::write(dir.join("other.md"), "# other\n\ntext\n").unwrap();
-    let path = dir.join("start.md");
+fn viewing(text: &str) -> (EventLoop, tempfile::TempDir) {
+    let tmp = dir();
+    std::fs::write(tmp.path().join("other.md"), "# other\n\ntext\n").unwrap();
+    let path = tmp.path().join("start.md");
     std::fs::write(&path, text).unwrap();
     let session = Session::with_extensions(&[codeless_tui::register]);
     let size = Size {
@@ -61,7 +55,7 @@ fn viewing(text: &str) -> EventLoop {
         .open(path.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     event_loop.draw().unwrap();
-    event_loop
+    (event_loop, tmp)
 }
 
 fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
@@ -108,7 +102,7 @@ fn table_rows(view: &mut EventLoop) -> Vec<String> {
 
 #[test]
 fn hscroll_by_count_moves_the_offset_and_reports_it() {
-    let mut view = viewing(TABLE);
+    let (mut view, _tmp) = viewing(TABLE);
     assert_eq!(offset(&mut view), 0);
     let result = ok(&mut view, "view.hscroll", json!({"count": 10}));
     assert_eq!(result["offset"], 10);
@@ -121,7 +115,7 @@ fn hscroll_by_count_moves_the_offset_and_reports_it() {
 
 #[test]
 fn hscroll_by_offset_is_absolute() {
-    let mut view = viewing(TABLE);
+    let (mut view, _tmp) = viewing(TABLE);
     ok(&mut view, "view.hscroll", json!({"count": 3}));
     ok(&mut view, "view.hscroll", json!({"offset": 12}));
     assert_eq!(offset(&mut view), 12);
@@ -129,7 +123,7 @@ fn hscroll_by_offset_is_absolute() {
 
 #[test]
 fn hscroll_clamps_at_the_content_s_widest_line() {
-    let mut view = viewing(TABLE);
+    let (mut view, _tmp) = viewing(TABLE);
     let result = ok(&mut view, "view.hscroll", json!({"count": 100_000}));
     let max = result["offset"].as_u64().unwrap();
     assert!(max > 0 && max < 100_000);
@@ -146,7 +140,7 @@ fn hscroll_clamps_at_the_content_s_widest_line() {
 
 #[test]
 fn the_first_column_stays_in_place_for_every_row_while_the_rest_scrolls() {
-    let mut view = viewing(TABLE);
+    let (mut view, _tmp) = viewing(TABLE);
     let before = table_rows(&mut view);
     assert_eq!(before.len(), 4, "header, divider and two rows: {before:?}");
     ok(&mut view, "view.hscroll", json!({"count": 20}));
@@ -168,7 +162,7 @@ fn the_first_column_stays_in_place_for_every_row_while_the_rest_scrolls() {
 
 #[test]
 fn the_header_scrolls_with_its_columns_but_keeps_its_first_cell() {
-    let mut view = viewing(TABLE);
+    let (mut view, _tmp) = viewing(TABLE);
     ok(&mut view, "view.hscroll", json!({"count": 20}));
     let rows = table_rows(&mut view);
     assert!(rows[0].starts_with(" name-aaaaaaaa"));
@@ -178,7 +172,7 @@ fn the_header_scrolls_with_its_columns_but_keeps_its_first_cell() {
 
 #[test]
 fn lines_that_fit_do_not_scroll() {
-    let mut view = viewing(&format!("A short paragraph.\n\n{TABLE}"));
+    let (mut view, _tmp) = viewing(&format!("A short paragraph.\n\n{TABLE}"));
     ok(&mut view, "view.hscroll", json!({"count": 20}));
     let screen = ok(&mut view, "view.render", json!({}));
     assert!(
@@ -192,7 +186,7 @@ fn lines_that_fit_do_not_scroll() {
 
 #[test]
 fn follow_then_back_restores_the_exact_offset() {
-    let mut view = viewing(&format!("{TABLE}\n[go](other.md)\n"));
+    let (mut view, _tmp) = viewing(&format!("{TABLE}\n[go](other.md)\n"));
     ok(&mut view, "view.hscroll", json!({"count": 17}));
     ok(
         &mut view,
@@ -207,9 +201,10 @@ fn follow_then_back_restores_the_exact_offset() {
 
 #[test]
 fn a_new_document_starts_at_the_left_edge() {
-    let mut view = viewing(TABLE);
+    let (mut view, _tmp) = viewing(TABLE);
     ok(&mut view, "view.hscroll", json!({"count": 17}));
-    let other = dir().join("x.md");
+    let tmp = dir();
+    let other = tmp.path().join("x.md");
     std::fs::write(&other, "text\n").unwrap();
     ok(
         &mut view,
@@ -231,7 +226,7 @@ fn a_session_without_a_client_refuses() {
 
 #[test]
 fn hscroll_with_neither_or_both_parameters_is_invalid() {
-    let mut view = viewing(TABLE);
+    let (mut view, _tmp) = viewing(TABLE);
     assert!(dispatch(&mut view, "view.hscroll", json!({})).is_err());
     assert!(dispatch(&mut view, "view.hscroll", json!({"count": 1, "offset": 2})).is_err());
 }
@@ -239,7 +234,7 @@ fn hscroll_with_neither_or_both_parameters_is_invalid() {
 #[test]
 fn a_long_source_line_scrolls_as_a_unit() {
     let dir = dir();
-    let path = dir.join("long.txt");
+    let path = dir.path().join("long.txt");
     let line: String = ('a'..='z').cycle().take(100).collect();
     std::fs::write(&path, format!("{line}\nshort\n")).unwrap();
     let session = Session::with_extensions(&[codeless_tui::register]);

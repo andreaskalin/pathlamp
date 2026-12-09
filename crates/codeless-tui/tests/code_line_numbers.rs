@@ -4,8 +4,6 @@
 //!
 //! The viewer is 40 columns by 40 rows, so a whole document is on screen.
 
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -27,19 +25,16 @@ fn caps() -> Caps {
     .caps
 }
 
-fn dir() -> PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-code-numbers-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn dir() -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix("codeless-tui-code-numbers-")
+        .tempdir()
+        .unwrap()
 }
 
-fn viewing(text: &str) -> EventLoop {
-    let path = dir().join("start.md");
+fn viewing(text: &str) -> (EventLoop, tempfile::TempDir) {
+    let tmp = dir();
+    let path = tmp.path().join("start.md");
     std::fs::write(&path, text).unwrap();
     let session = Session::with_extensions(&[codeless_tui::register]);
     let size = Size {
@@ -51,7 +46,7 @@ fn viewing(text: &str) -> EventLoop {
         .open(path.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     event_loop.draw().unwrap();
-    event_loop
+    (event_loop, tmp)
 }
 
 fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
@@ -109,7 +104,7 @@ fn body(view: &mut EventLoop) -> Vec<String> {
 
 #[test]
 fn the_toggle_numbers_the_block_from_one_and_leaves_the_prose_alone() {
-    let mut view = viewing(&fixture(3));
+    let (mut view, _tmp) = viewing(&fixture(3));
     assert!(block(&mut view)[1].starts_with("│ l1"));
     assert_eq!(ok(&mut view, "config.toggle", json!({"name": NAME})), true);
     let shown = block(&mut view);
@@ -124,7 +119,7 @@ fn the_toggle_numbers_the_block_from_one_and_leaves_the_prose_alone() {
 
 #[test]
 fn the_option_is_off_by_default_and_toggles_there_and_back() {
-    let mut view = viewing(&fixture(3));
+    let (mut view, _tmp) = viewing(&fixture(3));
     let get = |view: &mut EventLoop| ok(view, "config.get", json!({ "name": NAME }));
     assert_eq!(get(&mut view), json!(false));
     assert_eq!(ok(&mut view, "config.toggle", json!({"name": NAME})), true);
@@ -135,7 +130,7 @@ fn the_option_is_off_by_default_and_toggles_there_and_back() {
 
 #[test]
 fn a_second_toggle_removes_the_gutter() {
-    let mut view = viewing(&fixture(3));
+    let (mut view, _tmp) = viewing(&fixture(3));
     let before = screen(&mut view);
     ok(&mut view, "config.toggle", json!({"name": NAME}));
     assert_ne!(screen(&mut view), before);
@@ -145,13 +140,13 @@ fn a_second_toggle_removes_the_gutter() {
 
 #[test]
 fn nine_lines_show_a_one_digit_gutter_and_a_hundred_and_twenty_a_three_digit_one() {
-    let mut view = viewing(&fixture(9));
+    let (mut view, _tmp) = viewing(&fixture(9));
     ok(&mut view, "config.toggle", json!({"name": NAME}));
     let shown = block(&mut view);
     assert!(shown[1].starts_with("│ 1 l1 "), "{}", shown[1]);
     assert!(shown[9].starts_with("│ 9 l9 "), "{}", shown[9]);
 
-    let mut view = viewing(&fixture(120));
+    let (mut view, _tmp) = viewing(&fixture(120));
     ok(&mut view, "config.toggle", json!({"name": NAME}));
     let rows = screen(&mut view);
     assert!(rows.iter().any(|r| r.starts_with("│   1 l1 ")), "{rows:?}");
@@ -161,7 +156,7 @@ fn nine_lines_show_a_one_digit_gutter_and_a_hundred_and_twenty_a_three_digit_one
 #[test]
 fn the_gutter_stays_in_its_columns_while_a_scrolled_block_moves_sideways() {
     let line = format!("{}END", "abcdefghijklmnopqrstuvwxyz".repeat(3));
-    let mut view = viewing(&format!("before\n\n```\n{line}\nshort\n```\n\nafter\n"));
+    let (mut view, _tmp) = viewing(&format!("before\n\n```\n{line}\nshort\n```\n\nafter\n"));
     ok(&mut view, "config.toggle", json!({"name": NAME}));
     ok(&mut view, "view.cursor", json!({"line": 3}));
     let wrapped = ok(&mut view, "view.wrap", json!({"enabled": false}));

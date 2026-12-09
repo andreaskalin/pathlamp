@@ -9,10 +9,16 @@ use codeless_core::config_files::{ConfigSpec, load};
 use codeless_keymap::PROFILE_NAMES;
 use serde_json::{Value, json};
 
-fn session_with(name: &str, config: &str, settings: &[&str]) -> (Session, PathBuf) {
-    let dir =
-        std::env::temp_dir().join(format!("codeless-keyprofile-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
+fn session_with(
+    name: &str,
+    config: &str,
+    settings: &[&str],
+) -> (tempfile::TempDir, Session, PathBuf) {
+    let temp = tempfile::Builder::new()
+        .prefix(&format!("codeless-keyprofile-{name}-"))
+        .tempdir()
+        .unwrap();
+    let dir = temp.path().to_owned();
     fs::create_dir_all(&dir).unwrap();
     let file = dir.join("config.toml");
     fs::write(&file, config).unwrap();
@@ -24,10 +30,10 @@ fn session_with(name: &str, config: &str, settings: &[&str]) -> (Session, PathBu
             ..ConfigSpec::default()
         }),
     );
-    (session, file)
+    (temp, session, file)
 }
 
-fn session(name: &str, config: &str) -> (Session, PathBuf) {
+fn session(name: &str, config: &str) -> (tempfile::TempDir, Session, PathBuf) {
     session_with(name, config, &[])
 }
 
@@ -84,7 +90,7 @@ fn origins(session: &mut Session) -> Vec<String> {
 
 #[test]
 fn the_option_type_has_the_names_of_the_shipped_profiles() {
-    let (mut session, _) = session("names", "");
+    let (_dir, mut session, _) = session("names", "");
     let listed = call(&mut session, "config.list", json!({}));
     let entry = listed["options"]
         .as_array()
@@ -121,7 +127,7 @@ fn the_option_type_has_the_names_of_the_shipped_profiles() {
 
 #[test]
 fn with_no_configuration_the_profile_is_vi() {
-    let (mut session, _) = session("default", "");
+    let (_dir, mut session, _) = session("default", "");
     assert_eq!(option(&mut session), "vi");
     assert_eq!(origins(&mut session), ["profile:vi"]);
     assert_eq!(source(&mut session)["layer"], "built-in");
@@ -129,7 +135,8 @@ fn with_no_configuration_the_profile_is_vi() {
 
 #[test]
 fn a_user_file_chooses_the_profile_and_the_sources_name_its_line() {
-    let (mut session, file) = session("file", "view.wrap = false\nkeys.profile = \"emacs\"\n");
+    let (_dir, mut session, file) =
+        session("file", "view.wrap = false\nkeys.profile = \"emacs\"\n");
     assert_eq!(option(&mut session), "emacs");
     assert_eq!(origins(&mut session), ["profile:emacs"]);
     let source = source(&mut session);
@@ -140,7 +147,7 @@ fn a_user_file_chooses_the_profile_and_the_sources_name_its_line() {
 
 #[test]
 fn the_option_under_the_keys_table_beside_a_context_table_applies_with_both() {
-    let (mut session, file) = session(
+    let (_dir, mut session, file) = session(
         "table",
         "[keys]\nprofile = \"emacs\"\n[keys.document]\n\"ctrl-j\" = \"config.list\"\n",
     );
@@ -155,7 +162,7 @@ fn the_option_under_the_keys_table_beside_a_context_table_applies_with_both() {
 
 #[test]
 fn set_keys_profile_on_the_command_line_starts_on_that_profile() {
-    let (mut session, _) = session_with(
+    let (_dir, mut session, _) = session_with(
         "setflag",
         "keys.profile = \"emacs\"\n",
         &["keys.profile=less"],
@@ -167,7 +174,7 @@ fn set_keys_profile_on_the_command_line_starts_on_that_profile() {
 
 #[test]
 fn config_set_swaps_the_profile_and_sources_say_runtime() {
-    let (mut session, _) = session("set", "");
+    let (_dir, mut session, _) = session("set", "");
     assert_eq!(fed(&mut session, EMACS_ONLY), Vec::<Value>::new());
     call(
         &mut session,
@@ -181,7 +188,7 @@ fn config_set_swaps_the_profile_and_sources_say_runtime() {
 
 #[test]
 fn the_command_sets_the_option_and_the_result_stays_empty() {
-    let (mut session, _) = session("command", "");
+    let (_dir, mut session, _) = session("command", "");
     assert_eq!(
         call(&mut session, "keys.profile", json!({"name": "less"})),
         json!({})
@@ -193,7 +200,7 @@ fn the_command_sets_the_option_and_the_result_stays_empty() {
 
 #[test]
 fn a_swap_leaves_the_user_layer_as_it_is() {
-    let (mut session, _) = session("user", "[keys.document]\n\"ctrl-j\" = \"config.list\"\n");
+    let (_dir, mut session, _) = session("user", "[keys.document]\n\"ctrl-j\" = \"config.list\"\n");
     call(
         &mut session,
         "keys.bind",
@@ -210,7 +217,7 @@ fn a_swap_leaves_the_user_layer_as_it_is() {
 
 #[test]
 fn a_reload_with_the_file_changed_to_another_profile_swaps_it() {
-    let (mut session, file) = session("reload", "");
+    let (_dir, mut session, file) = session("reload", "");
     fs::write(&file, "keys.profile = \"emacs\"\n").unwrap();
     let result = call(&mut session, "config.reload", json!({}));
     assert_eq!(result["failures"], json!([]));
@@ -221,7 +228,7 @@ fn a_reload_with_the_file_changed_to_another_profile_swaps_it() {
 
 #[test]
 fn a_sequence_pending_at_the_swap_resolves_against_the_old_bindings() {
-    let (mut session, file) = session("pending", "");
+    let (_dir, mut session, file) = session("pending", "");
     let top = binding(&mut session, "g g").expect("vi binds g g")["command"].clone();
     assert_eq!(fed(&mut session, "g"), Vec::<Value>::new());
     fs::write(&file, "keys.profile = \"emacs\"\n").unwrap();
@@ -232,7 +239,7 @@ fn a_sequence_pending_at_the_swap_resolves_against_the_old_bindings() {
 
 #[test]
 fn a_sequence_pending_at_a_config_set_resolves_against_the_old_bindings() {
-    let (mut session, _) = session("pending-set", "");
+    let (_dir, mut session, _) = session("pending-set", "");
     let top = binding(&mut session, "g g").unwrap()["command"].clone();
     assert_eq!(fed(&mut session, "g"), Vec::<Value>::new());
     call(
@@ -246,7 +253,7 @@ fn a_sequence_pending_at_a_config_set_resolves_against_the_old_bindings() {
 
 #[test]
 fn an_unknown_profile_in_the_file_is_a_failure_and_the_vi_keys_stay() {
-    let (mut session, file) = session("nano", "view.wrap = false\nkeys.profile = \"nano\"\n");
+    let (_dir, mut session, file) = session("nano", "view.wrap = false\nkeys.profile = \"nano\"\n");
     let result = call(&mut session, "config.reload", json!({}));
     let failures = result["failures"].as_array().unwrap();
     assert_eq!(failures.len(), 1, "{failures:?}");
@@ -259,7 +266,7 @@ fn an_unknown_profile_in_the_file_is_a_failure_and_the_vi_keys_stay() {
 
 #[test]
 fn an_unknown_name_is_refused_by_the_set_and_by_the_command() {
-    let (mut session, _) = session("refuse", "");
+    let (_dir, mut session, _) = session("refuse", "");
     let error = session
         .dispatch(
             "config.set",
@@ -280,7 +287,7 @@ fn an_unknown_name_is_refused_by_the_set_and_by_the_command() {
 
 #[test]
 fn config_set_of_another_option_keeps_a_runtime_profile() {
-    let (mut session, _) = session("other", "");
+    let (_dir, mut session, _) = session("other", "");
     call(&mut session, "keys.profile", json!({"name": "less"}));
     call(
         &mut session,

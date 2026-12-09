@@ -17,10 +17,11 @@ fn opening_a_file_starts_a_watcher_thread_only_when_a_poster_is_set() {
     let Some(start) = threads() else {
         return;
     };
-    let dir = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!("codeless-reload-threads-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
+    let temp = tempfile::Builder::new()
+        .prefix("codeless-reload-threads-")
+        .tempdir()
+        .unwrap();
+    let dir = fs::canonicalize(temp.path()).unwrap();
     fs::create_dir_all(&dir).unwrap();
     let plain = dir.join("plain.md");
     let posted = dir.join("posted.md");

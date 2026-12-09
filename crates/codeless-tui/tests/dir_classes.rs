@@ -4,7 +4,6 @@
 //! name is a link.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -32,19 +31,18 @@ fn caps() -> Caps {
 }
 
 /// A tree of a folder, a file and a dotfile; its root, canonical.
-fn tree() -> PathBuf {
-    static TREES: AtomicUsize = AtomicUsize::new(0);
-    let root = std::env::temp_dir().join(format!(
-        "codeless-tui-dir-classes-{}-{}",
-        std::process::id(),
-        TREES.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _ = std::fs::remove_dir_all(&root);
+fn tree() -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-dir-classes-")
+        .tempdir()
+        .unwrap();
+    let root = tmp.path();
     std::fs::create_dir_all(root.join("folder")).unwrap();
     std::fs::write(root.join("folder").join("inner.md"), "x\n").unwrap();
     std::fs::write(root.join("file.md"), "x\n").unwrap();
     std::fs::write(root.join(".dot"), "x\n").unwrap();
-    std::fs::canonicalize(root).unwrap()
+    let root = std::fs::canonicalize(root).unwrap();
+    (tmp, root)
 }
 
 fn command(event_loop: &mut EventLoop, method: &str, params: Value) {
@@ -69,7 +67,7 @@ fn command(event_loop: &mut EventLoop, method: &str, params: Value) {
 fn listing(theme: Option<Theme>) -> Screen {
     let session = Session::with_extensions(&[codeless_tui::register]);
     let mut event_loop = EventLoop::new(session, Client::new_virtual(caps()), SIZE);
-    let root = tree();
+    let (_tmp, root) = tree();
     command(
         &mut event_loop,
         "dir.open",
@@ -134,7 +132,7 @@ fn a_user_theme_file_without_dir_classes_still_draws_the_listing() {
 fn an_expanded_folders_own_line_is_drawn_before_its_entries() {
     let session = Session::with_extensions(&[codeless_tui::register]);
     let mut event_loop = EventLoop::new(session, Client::new_virtual(caps()), SIZE);
-    let root = tree();
+    let (_tmp, root) = tree();
     command(
         &mut event_loop,
         "dir.open",

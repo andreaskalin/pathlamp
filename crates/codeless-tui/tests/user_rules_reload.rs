@@ -23,14 +23,15 @@ const FUNCTIONS_ONLY: &str =
 struct Walk {
     view: EventLoop,
     dir: PathBuf,
+    _tmp: tempfile::TempDir,
 }
 
 fn walking(depth: ColorDepth, name: &str) -> Walk {
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-user-rules-{name}-{}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let tmp = tempfile::Builder::new()
+        .prefix(&format!("codeless-tui-user-rules-{name}-"))
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     std::fs::create_dir_all(dir.join("config/rules")).unwrap();
     let dir = dir.canonicalize().unwrap();
     std::fs::write(dir.join("symbols.rs"), FIXTURE).unwrap();
@@ -44,7 +45,11 @@ fn walking(depth: ColorDepth, name: &str) -> Walk {
     view.open(dir.join("symbols.rs").to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     view.draw().unwrap();
-    Walk { view, dir }
+    Walk {
+        view,
+        dir,
+        _tmp: tmp,
+    }
 }
 
 impl Walk {
@@ -103,12 +108,6 @@ impl Walk {
             })
             .filter(|row| !row.is_empty())
             .collect()
-    }
-}
-
-impl Drop for Walk {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 

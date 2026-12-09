@@ -187,13 +187,14 @@ fn git_show_is_listed_in_discovery_with_a_required_id() {
 /// A directory with stub programs and a configuration, removed on drop.
 struct Stubs {
     dir: PathBuf,
+    _temp: tempfile::TempDir,
 }
 
 impl Stubs {
     fn new(name: &str) -> Stubs {
-        let dir = fresh_dir(&format!("stubs-{name}"));
+        let (temp, dir) = fresh_dir(&format!("stubs-{name}"));
         fs::create_dir_all(dir.join("bin")).unwrap();
-        Stubs { dir }
+        Stubs { dir, _temp: temp }
     }
 
     /// An executable stub `bin/<name>` that writes its arguments to
@@ -263,12 +264,6 @@ impl Stubs {
                 variables.lock().unwrap().get(name).cloned()
             }));
         session
-    }
-}
-
-impl Drop for Stubs {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
     }
 }
 
@@ -466,7 +461,7 @@ fn an_id_that_starts_with_a_dash_is_refused_at_dispatch_and_writes_nothing() {
 
 #[test]
 fn outside_a_repository_the_job_ends_1004_unavailable_not_a_repository() {
-    let dir = fresh_dir("outside");
+    let (_dir, dir) = fresh_dir("outside");
     let file = dir.join("notes.txt");
     fs::write(&file, "one\n").unwrap();
     let mut session = Session::new();
@@ -475,7 +470,6 @@ fn outside_a_repository_the_job_ends_1004_unavailable_not_a_repository() {
     assert_eq!(error.code(), 1004, "{error:?}");
     assert_eq!(error.kind(), "git.unavailable", "{error:?}");
     assert_eq!(error.data("reason"), Some(&json!("not_a_repository")));
-    let _ = fs::remove_dir_all(dir);
 }
 
 // Criterion 5: open a commit, then its parent, in the same repository.

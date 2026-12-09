@@ -36,7 +36,11 @@ fn a_kotlin_file_starts_no_job_and_its_outline_is_complete_at_once() {
 
 #[test]
 fn a_file_with_no_language_starts_no_job_and_its_outline_is_complete_at_once() {
-    let dir = std::env::temp_dir().join(format!("codeless-owc-{}", std::process::id()));
+    let temp = tempfile::Builder::new()
+        .prefix("codeless-owc-")
+        .tempdir()
+        .unwrap();
+    let dir = temp.path().to_owned();
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("data.frobnicate");
     std::fs::write(&path, "fn main() {}\n").unwrap();

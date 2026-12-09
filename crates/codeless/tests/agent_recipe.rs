@@ -12,7 +12,6 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use codeless_platform::ipc::Stream;
@@ -59,27 +58,30 @@ fn recipe(name: &str) -> String {
 
 /// A private directory holding the runtime directory, the configuration,
 /// the stub `zellij`, what it saw, and a working directory.
-struct Scratch(PathBuf);
+struct Scratch {
+    root: PathBuf,
+    _dir: tempfile::TempDir,
+}
 
 impl Scratch {
     fn new() -> Scratch {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-recipe-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let dir = tempfile::Builder::new()
+            .prefix("cl-rcp-")
+            .tempdir()
+            .unwrap();
         for sub in ["run", "config", "bin", "calls", "work"] {
-            fs::create_dir_all(dir.join(sub)).unwrap();
+            fs::create_dir_all(dir.path().join(sub)).unwrap();
         }
-        let scratch = Scratch(fs::canonicalize(dir).unwrap());
+        let scratch = Scratch {
+            root: fs::canonicalize(dir.path()).unwrap(),
+            _dir: dir,
+        };
         scratch.stub();
         scratch
     }
 
     fn path(&self, name: &str) -> PathBuf {
-        self.0.join(name)
+        self.root.join(name)
     }
 
     fn config_file(&self) -> PathBuf {
@@ -142,7 +144,7 @@ impl Scratch {
         command
             .args(args)
             .env("XDG_RUNTIME_DIR", self.path("run"))
-            .env("HOME", &self.0)
+            .env("HOME", &self.root)
             .env("XDG_CONFIG_HOME", self.path("config"))
             .env(
                 "PATH",
@@ -189,12 +191,6 @@ impl Scratch {
             .unwrap();
         assert_eq!(output.status.code(), Some(0), "{args:?}: {output:?}");
         serde_json::from_slice(&output.stdout).unwrap()
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 

@@ -41,14 +41,14 @@ so that these tests add nothing to `/tmp`.
 
 ## Acceptance criteria
 
-- [ ] No test of the `codeless` binary crate builds a temp path by hand: every
+- [x] No test of the `codeless` binary crate builds a temp path by hand: every
       `std::env::temp_dir()` and `/tmp` left in the story's files is a
       production use, and each is listed under "As built" with its
       reason.
-- [ ] The story's tests, run with `TMPDIR` pointed at a new empty
+- [x] The story's tests, run with `TMPDIR` pointed at a new empty
       directory, leave that directory empty (the command and its result
       under "As built").
-- [ ] No test was removed and no assertion changed: only how the
+- [x] No test was removed and no assertion changed: only how the
       directory is made and who removes it. `cargo xtask ci` passes.
 
 ## Execution notes
@@ -62,3 +62,30 @@ so that these tests add nothing to `/tmp`.
 * `cargo xtask red --allow-none`: no behaviour is added. `cargo deny
   check` after the `Cargo.toml` change.
 * Run cargo as `nice -n 15 taskset -c 0-7,10-31`.
+
+## As built
+
+* 2026-12-09, branch temp-dirs-binary (sonnet), merged with core and
+  tui. About 75 files in `tests/` (with `tests/common` and
+  `tests/mouse_nav_common`) and `src/opening.rs`'s tests. A
+  `TempDir` that holds a control socket has a short prefix
+  `cl-<2-4 letters>-`, so socket paths are no longer than before
+  (macOS's limit); the others `codeless-<name>-`.
+* **`fresh_home()`** stays a path, not a `TempDir`: about 205 call
+  sites take a plain `Command`, and the processes it starts can
+  outlive it. Its homes moved to
+  `CARGO_TARGET_TMPDIR/codeless-test-home-<pid>/<n>`, out of the temp
+  directory; the day-old sweep of test-homes-removed moved with them
+  and stays.
+* **Left:** `tests/startup_budget.rs` asserts that the PTY harness's
+  home is under `std::env::temp_dir()`: a read-only check on
+  `codeless-ptytest`, which makes nothing. No production use in this
+  crate. The `TMUX` value `/tmp/tmux-1000/...` (only a string) became
+  `/run/tmux-1000/...`.
+* **Empty temp directory:** `TMPDIR=$(mktemp -d /tmp/ctd-bin.XXXX)
+  cargo test -p codeless --all-targets`: 825 passed, 10 ignored, the
+  directory empty afterwards.
+* **Found:** with an 18-character `TMPDIR` an external-policy test
+  failed every time; the PTY harness's screen model drops U+FFFD.
+  A bug story: ptytest-replacement-char.
+* No test removed, no assertion changed. `cargo xtask ci` passed on the three branches merged together (2026-12-09, with `TMPDIR` set to a new directory); `cargo xtask red main..<branch> --allow-none` passed (no behaviour).

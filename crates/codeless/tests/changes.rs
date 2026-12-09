@@ -10,7 +10,6 @@ use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
@@ -34,31 +33,34 @@ fn until<T>(what: &str, mut condition: impl FnMut() -> Option<T>) -> T {
 /// A private directory with `run` (the runtime directory) and
 /// `project` (a project root, with a `.git` directory and two files);
 /// removed on drop.
-struct Scratch(PathBuf);
+struct Scratch {
+    root: PathBuf,
+    _dir: tempfile::TempDir,
+}
 
 impl Scratch {
     fn new() -> Scratch {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-changes-ctl-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(dir.join("run")).unwrap();
-        fs::create_dir_all(dir.join("project/.git")).unwrap();
-        let scratch = Scratch(fs::canonicalize(dir).unwrap());
+        let dir = tempfile::Builder::new()
+            .prefix("cl-chg-")
+            .tempdir()
+            .unwrap();
+        fs::create_dir_all(dir.path().join("run")).unwrap();
+        fs::create_dir_all(dir.path().join("project/.git")).unwrap();
+        let scratch = Scratch {
+            root: fs::canonicalize(dir.path()).unwrap(),
+            _dir: dir,
+        };
         scratch.write("b.txt", "b\n");
         scratch.write("c.txt", "c\n");
         scratch
     }
 
     fn runtime(&self) -> PathBuf {
-        self.0.join("run")
+        self.root.join("run")
     }
 
     fn project(&self) -> PathBuf {
-        self.0.join("project")
+        self.root.join("project")
     }
 
     fn write(&self, file: &str, text: &str) {
@@ -88,12 +90,6 @@ impl Scratch {
         );
         serde_json::from_slice(&output.stdout)
             .unwrap_or_else(|e| panic!("{args:?}: {e}: {:?}", output.stdout))
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 

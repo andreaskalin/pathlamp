@@ -7,7 +7,6 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
@@ -32,32 +31,30 @@ fn bind(session: &mut Session, keys: &str, command: &str) {
 }
 
 /// A throwaway directory, removed on drop.
-struct Dir(PathBuf);
+struct Dir {
+    root: PathBuf,
+    _temp: tempfile::TempDir,
+}
 
 impl Dir {
     fn new(name: &str) -> Dir {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-key-turn-{name}-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let temp = tempfile::Builder::new()
+            .prefix(&format!("codeless-key-turn-{name}-"))
+            .tempdir()
+            .unwrap();
+        let dir = temp.path().to_owned();
         fs::create_dir_all(&dir).unwrap();
-        Dir(fs::canonicalize(dir).unwrap())
+        Dir {
+            root: fs::canonicalize(dir).unwrap(),
+            _temp: temp,
+        }
     }
 
     fn write(&self, file: &str, content: &str) -> String {
-        let path = self.0.join(file);
+        let path = self.root.join(file);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, content).unwrap();
         path.to_string_lossy().into_owned()
-    }
-}
-
-impl Drop for Dir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -187,7 +184,7 @@ mod grow {
         let handle = session
             .dispatch(
                 "search.tree",
-                json!({"pattern": "fn main", "path": project.0.join("crates")}),
+                json!({"pattern": "fn main", "path": project.root.join("crates")}),
             )
             .unwrap();
         job_of(&handle);

@@ -22,7 +22,6 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use codeless_ptytest::{Harness, Options, Size};
@@ -122,21 +121,18 @@ fn bounded(command: &mut Command) -> Output {
 /// A private, short directory (a socket path has a length limit) with
 /// the document, a runtime directory for codeless's control socket, and
 /// a start script for the pane. Removed on drop.
-struct Scratch(PathBuf);
+struct Scratch(tempfile::TempDir);
 
 impl Scratch {
     fn new(kind: &str) -> Scratch {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-mux-{kind}-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let dir = tempfile::Builder::new()
+            .prefix(&format!("cl-mux-{kind}-"))
+            .tempdir()
+            .unwrap();
         for sub in ["doc", "run", "home"] {
-            fs::create_dir_all(dir.join(sub)).unwrap();
+            fs::create_dir_all(dir.path().join(sub)).unwrap();
         }
-        fs::write(dir.join("doc/smoke.md"), document()).unwrap();
+        fs::write(dir.path().join("doc/smoke.md"), document()).unwrap();
         let scratch = Scratch(dir);
         let start = format!(
             "cd '{}' && XDG_RUNTIME_DIR='{}' exec '{}' --no-query --session {SESSION} < smoke.md",
@@ -149,7 +145,7 @@ impl Scratch {
     }
 
     fn path(&self, name: &str) -> PathBuf {
-        self.0.join(name)
+        self.0.path().join(name)
     }
 
     fn write_script(&self, name: &str, body: &str) {
@@ -188,12 +184,6 @@ impl Scratch {
                 Err(String::from_utf8_lossy(&output.stderr).into_owned())
             }
         });
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -385,7 +375,7 @@ impl Zellij {
         let program = program("zellij");
         let name = format!(
             "codeless-smoke-{}",
-            scratch.0.file_name().unwrap().to_string_lossy()
+            scratch.0.path().file_name().unwrap().to_string_lossy()
         );
         let socket_dir = format!("ZELLIJ_SOCKET_DIR={}", scratch.path("zsock").display());
         let home = format!("HOME={}", scratch.path("home").display());

@@ -21,11 +21,12 @@ const WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// A project with `.git`, `docs/architecture.md` and `notes.md` with
 /// `notes` as its text; the path of `notes.md`, symlinks resolved.
-fn project(test: &str, notes: &str) -> (PathBuf, String) {
-    let base = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!("codeless-implicit-{test}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&base);
+fn project(test: &str, notes: &str) -> (tempfile::TempDir, PathBuf, String) {
+    let temp = tempfile::Builder::new()
+        .prefix(&format!("codeless-implicit-{test}-"))
+        .tempdir()
+        .unwrap();
+    let base = fs::canonicalize(temp.path()).unwrap();
     fs::create_dir_all(base.join(".git")).unwrap();
     fs::create_dir_all(base.join("docs")).unwrap();
     fs::write(
@@ -35,7 +36,7 @@ fn project(test: &str, notes: &str) -> (PathBuf, String) {
     .unwrap();
     fs::write(base.join("notes.md"), notes).unwrap();
     let notes = base.join("notes.md").to_string_lossy().into_owned();
-    (base, notes)
+    (temp, base, notes)
 }
 
 fn architecture(base: &std::path::Path) -> String {
@@ -119,7 +120,7 @@ fn woken(session: &mut Session) -> Receiver<()> {
 #[test]
 fn a_mention_of_an_existing_file_is_an_implicit_link_numbered_after_the_written_ones() {
     let notes = "# Notes\n\nSee docs/architecture.md and [the guide](docs/architecture.md).\n";
-    let (_, path) = project("mention", notes);
+    let (_dir, _, path) = project("mention", notes);
     let result = call(&mut Session::new(), "doc.links", json!({ "path": path }));
     assert_eq!(result["complete"], true);
     let links = result["links"].as_array().unwrap();
@@ -141,7 +142,7 @@ fn a_mention_of_an_existing_file_is_an_implicit_link_numbered_after_the_written_
 fn a_missing_file_and_a_url_are_no_links() {
     let notes = "About docs/nonexistent.md and https://example.com/docs/architecture.md \
                  and www.example.com/x and e.g so on.\n";
-    let (_, path) = project("missing", notes);
+    let (_dir, _, path) = project("missing", notes);
     let result = call(&mut Session::new(), "doc.links", json!({ "path": path }));
     assert_eq!(implicit(&result), Vec::<&Value>::new());
     assert_eq!(
@@ -155,7 +156,7 @@ fn a_missing_file_and_a_url_are_no_links() {
 #[test]
 fn punctuation_is_stripped_from_the_target_and_left_out_of_the_source() {
     let notes = "Read (docs/architecture.md), then stop.\n";
-    let (_, path) = project("punctuation", notes);
+    let (_dir, _, path) = project("punctuation", notes);
     let mut session = Session::new();
     open(&mut session, &path);
     let result = call(&mut session, "doc.links", json!({}));
@@ -181,7 +182,7 @@ fn punctuation_is_stripped_from_the_target_and_left_out_of_the_source() {
 #[test]
 fn a_mention_in_inline_code_links_the_whole_code_span_and_keeps_its_class() {
     let notes = "Look at `docs/architecture.md` now.\n";
-    let (_, path) = project("code", notes);
+    let (_dir, _, path) = project("code", notes);
     let mut session = Session::new();
     open(&mut session, &path);
     let result = call(&mut session, "doc.links", json!({}));
@@ -202,7 +203,7 @@ fn a_mention_in_inline_code_links_the_whole_code_span_and_keeps_its_class() {
 
 #[test]
 fn doc_parse_and_doc_blocks_of_a_path_stay_the_parse() {
-    let (_, path) = project("parse", "See docs/architecture.md.\n");
+    let (_dir, _, path) = project("parse", "See docs/architecture.md.\n");
     let mut session = Session::new();
     open(&mut session, &path);
     call(&mut session, "doc.links", json!({}));
@@ -215,7 +216,7 @@ fn doc_parse_and_doc_blocks_of_a_path_stay_the_parse() {
 
 #[test]
 fn a_line_suffix_is_part_of_the_target_and_following_lands_on_the_line() {
-    let (base, path) = project("suffix", "At docs/architecture.md:3:2 now.\n");
+    let (_dir, base, path) = project("suffix", "At docs/architecture.md:3:2 now.\n");
     let mut session = Session::new();
     open(&mut session, &path);
     let result = call(&mut session, "doc.links", json!({}));
@@ -228,11 +229,11 @@ fn a_line_suffix_is_part_of_the_target_and_following_lands_on_the_line() {
 }
 
 /// `project` with 60 lines in `docs/architecture.md`.
-fn long_project(test: &str, notes: &str) -> (PathBuf, String) {
-    let (base, path) = project(test, notes);
+fn long_project(test: &str, notes: &str) -> (tempfile::TempDir, PathBuf, String) {
+    let (dir, base, path) = project(test, notes);
     let lines: String = (1..=60).map(|n| format!("line {n}\n")).collect();
     fs::write(base.join("docs/architecture.md"), lines).unwrap();
-    (base, path)
+    (dir, base, path)
 }
 
 fn targets_and_sources<'a>(result: &'a Value, notes: &str) -> Vec<(&'a str, String)> {
@@ -280,7 +281,7 @@ fn every_suffix_form_gives_one_target_and_following_lands_on_the_position() {
     ];
     for (n, (written, target, line, col)) in cases.into_iter().enumerate() {
         let notes = format!("Look at {written}, which matters.\n");
-        let (base, path) = long_project(&format!("sfx-forms{n}"), &notes);
+        let (_dir, base, path) = long_project(&format!("sfx-forms{n}"), &notes);
         let mut session = Session::new();
         open(&mut session, &path);
         let result = call(&mut session, "doc.links", json!({}));
@@ -305,7 +306,7 @@ fn every_suffix_form_gives_one_target_and_following_lands_on_the_position() {
 #[test]
 fn a_suffix_never_makes_a_link_for_a_missing_file() {
     let notes = "See docs/nonexistent.md:40 and docs/nonexistent.md (40,5).\n";
-    let (_, path) = long_project("sfx-missing", notes);
+    let (_dir, _, path) = long_project("sfx-missing", notes);
     let mut session = Session::new();
     open(&mut session, &path);
     let result = call(&mut session, "doc.links", json!({}));
@@ -315,7 +316,7 @@ fn a_suffix_never_makes_a_link_for_a_missing_file() {
 #[test]
 fn a_colon_without_a_number_gives_the_path_with_no_line() {
     let notes = "See docs/architecture.md: and docs/architecture.md:x here.\n";
-    let (_, path) = long_project("sfx-nocolon", notes);
+    let (_dir, _, path) = long_project("sfx-nocolon", notes);
     let mut session = Session::new();
     open(&mut session, &path);
     let result = call(&mut session, "doc.links", json!({}));
@@ -331,7 +332,7 @@ fn a_colon_without_a_number_gives_the_path_with_no_line() {
 #[test]
 fn a_line_past_the_end_stays_an_invalid_position_on_follow() {
     let notes = "See docs/architecture.md:99 here.\n";
-    let (_, path) = long_project("sfx-past", notes);
+    let (_dir, _, path) = long_project("sfx-past", notes);
     let mut session = Session::new();
     open(&mut session, &path);
     let result = call(&mut session, "doc.links", json!({}));
@@ -347,7 +348,7 @@ fn a_line_past_the_end_stays_an_invalid_position_on_follow() {
 
 #[test]
 fn check_says_an_implicit_link_is_not_broken() {
-    let (_, path) = project("check", "See docs/architecture.md.\n");
+    let (_dir, _, path) = project("check", "See docs/architecture.md.\n");
     let result = call(
         &mut Session::new(),
         "doc.links",
@@ -360,7 +361,7 @@ fn check_says_an_implicit_link_is_not_broken() {
 
 #[test]
 fn the_job_finds_the_links_and_they_can_be_followed() {
-    let (base, path) = project("job", "See docs/architecture.md here.\n");
+    let (_dir, base, path) = project("job", "See docs/architecture.md here.\n");
     let mut session = Session::new();
     let woken = woken(&mut session);
     let mut gate = hold(&mut session);
@@ -415,7 +416,7 @@ fn the_job_finds_the_links_and_they_can_be_followed() {
 
 #[test]
 fn the_woven_document_is_what_the_session_shows_once_the_job_is_collected() {
-    let (_, path) = project("current", "See docs/architecture.md here.\n");
+    let (_dir, _, path) = project("current", "See docs/architecture.md here.\n");
     let mut session = Session::new();
     let woken = woken(&mut session);
     open(&mut session, &path);
@@ -431,7 +432,7 @@ fn the_woven_document_is_what_the_session_shows_once_the_job_is_collected() {
 
 #[test]
 fn a_file_that_is_not_open_is_complete_at_once_even_with_a_loop() {
-    let (_, path) = project("cold", "See docs/architecture.md here.\n");
+    let (_dir, _, path) = project("cold", "See docs/architecture.md here.\n");
     let mut session = Session::new();
     let _woken = woken(&mut session);
     let result = call(&mut session, "doc.links", json!({ "path": path }));
@@ -442,7 +443,7 @@ fn a_file_that_is_not_open_is_complete_at_once_even_with_a_loop() {
 
 #[test]
 fn closing_the_document_cancels_its_job() {
-    let (_, path) = project("close", "See docs/architecture.md here.\n");
+    let (_dir, _, path) = project("close", "See docs/architecture.md here.\n");
     let mut session = Session::new();
     let _woken = woken(&mut session);
     let _gate = hold(&mut session);
@@ -456,7 +457,7 @@ fn closing_the_document_cancels_its_job() {
 
 #[test]
 fn a_cancelled_job_is_not_started_again_by_the_next_ask() {
-    let (_, path) = project("cancelled", "See docs/architecture.md here.\n");
+    let (_dir, _, path) = project("cancelled", "See docs/architecture.md here.\n");
     let mut session = Session::new();
     let _woken = woken(&mut session);
     let _gate = hold(&mut session);
@@ -475,7 +476,7 @@ fn a_cancelled_job_is_not_started_again_by_the_next_ask() {
 
 #[test]
 fn with_the_option_off_there_are_no_links_no_job_and_complete_is_true() {
-    let (_, path) = project("off", "See docs/architecture.md here.\n");
+    let (_dir, _, path) = project("off", "See docs/architecture.md here.\n");
     let mut session = Session::new();
     let _woken = woken(&mut session);
     call(
@@ -495,7 +496,7 @@ fn with_the_option_off_there_are_no_links_no_job_and_complete_is_true() {
 
 #[test]
 fn what_was_found_is_kept_while_the_option_is_off() {
-    let (_, path) = project("kept", "See docs/architecture.md here.\n");
+    let (_dir, _, path) = project("kept", "See docs/architecture.md here.\n");
     let mut session = Session::new();
     open(&mut session, &path);
     assert_eq!(
@@ -523,7 +524,7 @@ fn what_was_found_is_kept_while_the_option_is_off() {
 
 #[test]
 fn doc_links_of_an_open_markdown_file_by_path_weaves_its_mentions() {
-    let (_, path) = project("open-by-path", "See docs/architecture.md here.\n");
+    let (_dir, _, path) = project("open-by-path", "See docs/architecture.md here.\n");
     let mut session = Session::new();
     open(&mut session, &path);
     let result = call(&mut session, "doc.links", json!({ "path": path }));

@@ -5,8 +5,7 @@
 //! `clip.copy` is a stand-in that records its `text`, as in `yank.rs`.
 
 use std::cell::RefCell;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::path::Path;
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -67,15 +66,11 @@ fn caps() -> Caps {
     .caps
 }
 
-fn dir() -> PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-yank-edges-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn dir() -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix("codeless-tui-yank-edges-")
+        .tempdir()
+        .unwrap()
 }
 
 fn viewing_at(path: &Path, clip: bool) -> EventLoop {
@@ -131,7 +126,8 @@ const WORDS: &str = "alpha beta gamma delta\n\nsecond line here\n";
 
 #[test]
 fn without_a_clip_copy_the_yank_is_the_unknown_command_error_and_the_selection_stays() {
-    let path = dir().join("doc.md");
+    let tmp = dir();
+    let path = tmp.path().join("doc.md");
     std::fs::write(&path, WORDS).unwrap();
     let mut view = viewing_at(&path, false);
     let range = json!({"start": {"offset": 0}, "end": {"offset": 16}});
@@ -148,7 +144,8 @@ fn without_a_clip_copy_the_yank_is_the_unknown_command_error_and_the_selection_s
 
 #[test]
 fn a_yank_that_no_key_made_says_how_many_bytes_were_copied_in_the_message_line() {
-    let path = dir().join("doc.md");
+    let tmp = dir();
+    let path = tmp.path().join("doc.md");
     std::fs::write(&path, WORDS).unwrap();
     let mut view = viewing_at(&path, true);
     dispatch(&mut view, "view.cursor", json!({"line": 3})).unwrap();
@@ -171,7 +168,8 @@ fn focus_first_link(view: &mut EventLoop) {
 
 #[test]
 fn a_link_to_a_file_that_does_not_exist_is_1001_and_copies_nothing() {
-    let path = dir().join("start.md");
+    let tmp = dir();
+    let path = tmp.path().join("start.md");
     std::fs::write(&path, "[gone](missing.md)\n").unwrap();
     let mut view = viewing_at(&path, true);
     focus_first_link(&mut view);
@@ -183,8 +181,8 @@ fn a_link_to_a_file_that_does_not_exist_is_1001_and_copies_nothing() {
 #[test]
 fn a_link_to_a_file_whose_name_holds_a_control_character_is_refused_not_cleaned() {
     let dir = dir();
-    std::fs::write(dir.join("a\u{7}b.md"), "# a\n").unwrap();
-    let path = dir.join("start.md");
+    std::fs::write(dir.path().join("a\u{7}b.md"), "# a\n").unwrap();
+    let path = dir.path().join("start.md");
     std::fs::write(&path, "[x](<a\u{7}b.md>)\n").unwrap();
     let mut view = viewing_at(&path, true);
     focus_first_link(&mut view);
@@ -196,7 +194,8 @@ fn a_link_to_a_file_whose_name_holds_a_control_character_is_refused_not_cleaned(
 
 #[test]
 fn the_location_of_a_file_whose_name_holds_a_line_feed_is_refused_not_cleaned() {
-    let path = dir().join("two\nlines.txt");
+    let tmp = dir();
+    let path = tmp.path().join("two\nlines.txt");
     std::fs::write(&path, "one\n").unwrap();
     let mut view = viewing_at(&path, true);
     let error = yank(&mut view, "location").unwrap_err();
@@ -211,7 +210,8 @@ fn the_location_of_a_file_whose_name_holds_a_line_feed_is_refused_not_cleaned() 
 
 #[test]
 fn a_key_that_yanks_leaves_the_byte_count_in_the_message_line() {
-    let path = dir().join("doc.md");
+    let tmp = dir();
+    let path = tmp.path().join("doc.md");
     std::fs::write(&path, WORDS).unwrap();
     let mut view = viewing_at(&path, true);
     dispatch(&mut view, "view.cursor", json!({"line": 3})).unwrap();

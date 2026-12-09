@@ -39,14 +39,12 @@ impl FileWatcher for Fake {
     fn unwatch(&mut self, _: &Path) {}
 }
 
-fn session(name: &str, knobs: &Arc<Knobs>) -> (Session, String) {
-    let dir = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!(
-            "codeless-watch-failure-{name}-{}",
-            std::process::id()
-        ));
-    let _ = fs::remove_dir_all(&dir);
+fn session(name: &str, knobs: &Arc<Knobs>) -> (tempfile::TempDir, Session, String) {
+    let temp = tempfile::Builder::new()
+        .prefix(&format!("codeless-watch-failure-{name}-"))
+        .tempdir()
+        .unwrap();
+    let dir = fs::canonicalize(temp.path()).unwrap();
     fs::create_dir_all(&dir).unwrap();
     let file = dir.join("a.md");
     fs::write(&file, "# A\n").unwrap();
@@ -61,7 +59,7 @@ fn session(name: &str, knobs: &Arc<Knobs>) -> (Session, String) {
         }
     }));
     session.set_change_poster(|_| {});
-    (session, file.to_str().unwrap().to_owned())
+    (temp, session, file.to_str().unwrap().to_owned())
 }
 
 fn call(session: &mut Session, method: &str, params: Value) -> Value {
@@ -81,7 +79,7 @@ fn info(session: &mut Session, path: &str) -> Value {
 #[test]
 fn a_watched_file_has_no_unwatched_in_its_info() {
     let knobs = Arc::new(Knobs::default());
-    let (mut session, path) = session("ok", &knobs);
+    let (_dir, mut session, path) = session("ok", &knobs);
     open(&mut session, &path);
     assert!(info(&mut session, &path).get("unwatched").is_none());
 }
@@ -90,7 +88,7 @@ fn a_watched_file_has_no_unwatched_in_its_info() {
 fn a_failed_watch_is_the_reason_in_doc_info_and_session_says_it() {
     let knobs = Arc::new(Knobs::default());
     knobs.watch_fails.store(true, Ordering::SeqCst);
-    let (mut session, path) = session("watch", &knobs);
+    let (_dir, mut session, path) = session("watch", &knobs);
     open(&mut session, &path);
     assert_eq!(info(&mut session, &path)["unwatched"], LIMIT);
     assert_eq!(session.watch_failure(&path), Some(LIMIT));
@@ -100,7 +98,7 @@ fn a_failed_watch_is_the_reason_in_doc_info_and_session_says_it() {
 fn a_failed_watch_is_retried_and_the_reason_goes_when_it_succeeds() {
     let knobs = Arc::new(Knobs::default());
     knobs.watch_fails.store(true, Ordering::SeqCst);
-    let (mut session, path) = session("retry", &knobs);
+    let (_dir, mut session, path) = session("retry", &knobs);
     open(&mut session, &path);
     assert_eq!(info(&mut session, &path)["unwatched"], LIMIT);
     knobs.watch_fails.store(false, Ordering::SeqCst);
@@ -113,7 +111,7 @@ fn a_failed_watch_is_retried_and_the_reason_goes_when_it_succeeds() {
 fn a_failed_start_of_the_watcher_is_retried_and_says_its_reason() {
     let knobs = Arc::new(Knobs::default());
     knobs.start_fails.store(true, Ordering::SeqCst);
-    let (mut session, path) = session("start", &knobs);
+    let (_dir, mut session, path) = session("start", &knobs);
     open(&mut session, &path);
     assert_eq!(
         info(&mut session, &path)["unwatched"],
@@ -130,7 +128,7 @@ fn a_failed_start_of_the_watcher_is_retried_and_says_its_reason() {
 fn closing_the_unwatched_file_drops_its_reason() {
     let knobs = Arc::new(Knobs::default());
     knobs.watch_fails.store(true, Ordering::SeqCst);
-    let (mut session, path) = session("close", &knobs);
+    let (_dir, mut session, path) = session("close", &knobs);
     open(&mut session, &path);
     call(&mut session, "doc.close", json!({"path": path}));
     assert_eq!(session.watch_failure(&path), None);

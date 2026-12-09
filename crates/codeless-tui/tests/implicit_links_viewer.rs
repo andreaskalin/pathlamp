@@ -11,7 +11,6 @@
 //! blocking in the loop's `recv`.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
@@ -58,17 +57,17 @@ struct Fixture {
     view: EventLoop,
     dir: PathBuf,
     finished: Receiver<Published>,
+    _tmp: tempfile::TempDir,
 }
 
 /// A viewer on `notes.md` of a project of its own, after the first
 /// frame and nothing else.
 fn fixture() -> Fixture {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-implicit-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-implicit-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     std::fs::create_dir_all(dir.join(".git")).unwrap();
     std::fs::create_dir_all(dir.join("docs")).unwrap();
     let dir = dir.canonicalize().unwrap();
@@ -88,6 +87,7 @@ fn fixture() -> Fixture {
         view,
         dir,
         finished,
+        _tmp: tmp,
     }
 }
 

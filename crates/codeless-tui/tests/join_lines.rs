@@ -6,7 +6,6 @@
 //! document and the status line.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -25,36 +24,35 @@ const TEXT: &str = "# T\n\
 
 /// A directory with `start.md` holding `text` and `a.md`; returns the
 /// path of `start.md`.
-fn files(text: &str) -> PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-join-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+fn files(text: &str) -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-join-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     std::fs::write(dir.join("a.md"), "# a\n").unwrap();
     let start = dir.join("start.md");
     std::fs::write(&start, text).unwrap();
-    start
+    (tmp, start)
 }
 
 /// A view of `text` in `session`, first frame drawn.
-fn viewing_in(session: Session, text: &str) -> EventLoop {
+fn viewing_in(session: Session, text: &str) -> (EventLoop, tempfile::TempDir) {
     let caps = detect(&|_| None, &Overrides::default()).caps;
     let size = Size {
         width: 40,
         height: 8,
     };
     let mut event_loop = EventLoop::new(session, Client::new_virtual(caps), size);
+    let (tmp, path) = files(text);
     event_loop
-        .open(files(text).to_str().unwrap(), Glyphs::Unicode)
+        .open(path.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     event_loop.draw().unwrap();
-    event_loop
+    (event_loop, tmp)
 }
 
-fn viewing(text: &str) -> EventLoop {
+fn viewing(text: &str) -> (EventLoop, tempfile::TempDir) {
     viewing_in(Session::with_extensions(&[codeless_tui::register]), text)
 }
 
@@ -116,7 +114,7 @@ const KEPT: [&str; 5] = [
 
 #[test]
 fn a_cursor_on_a_joined_line_reports_the_source_line_of_its_text() {
-    let mut view = viewing(TEXT);
+    let (mut view, _tmp) = viewing(TEXT);
     assert_eq!(rows(&mut view)[..4], JOINED);
     down(&mut view, 2);
     assert_eq!(cursor(&mut view), 3, "the joined line starts on line 3");
@@ -126,7 +124,7 @@ fn a_cursor_on_a_joined_line_reports_the_source_line_of_its_text() {
 
 #[test]
 fn a_link_that_starts_after_a_joined_soft_break_is_followed_to_its_target() {
-    let mut view = viewing("see the\n[link](a.md) here\n");
+    let (mut view, _tmp) = viewing("see the\n[link](a.md) here\n");
     assert_eq!(rows(&mut view)[0], "see the link here");
     ok(
         &mut view,
@@ -147,13 +145,13 @@ fn join_lines_is_read_when_the_view_starts() {
             json!({"name": "view.join_lines", "value": false}),
         )
         .unwrap();
-    let mut view = viewing_in(session, TEXT);
+    let (mut view, _tmp) = viewing_in(session, TEXT);
     assert_eq!(rows(&mut view)[..5], KEPT);
 }
 
 #[test]
 fn config_set_and_toggle_lay_the_view_out_again_on_the_same_line() {
-    let mut view = viewing(TEXT);
+    let (mut view, _tmp) = viewing(TEXT);
     down(&mut view, 3);
     assert_eq!(cursor(&mut view), 5);
     ok(
@@ -175,14 +173,15 @@ fn config_set_and_toggle_lay_the_view_out_again_on_the_same_line() {
 #[test]
 fn a_config_file_is_read_at_start_and_again_by_config_reload() {
     use codeless_core::config_files::{ConfigSpec, load};
-    let file = files("").with_file_name("config.toml");
+    let (_tmp, start) = files("");
+    let file = start.with_file_name("config.toml");
     std::fs::write(&file, "view.join_lines = false\n").unwrap();
     let config = load(ConfigSpec {
         file: Some(file.clone()),
         ..ConfigSpec::default()
     });
     let session = Session::with_config(&[codeless_tui::register], config);
-    let mut view = viewing_in(session, TEXT);
+    let (mut view, _tmp) = viewing_in(session, TEXT);
     assert_eq!(rows(&mut view)[..5], KEPT);
     std::fs::write(&file, "view.join_lines = true\n").unwrap();
     ok(&mut view, "config.reload", json!({}));

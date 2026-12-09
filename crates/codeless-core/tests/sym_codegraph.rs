@@ -50,12 +50,16 @@ exec /bin/sh "$dir/body.sh" "$@"
 fn stub_on_path() {
     static BIN: OnceLock<PathBuf> = OnceLock::new();
     BIN.get_or_init(|| {
-        let dir = std::env::temp_dir().join(format!("codeless-cgstub-{}", std::process::id()));
-        let bin = dir.join("bin");
+        // A static is never dropped, so no `TempDir`: a fixed directory
+        // of this binary under the target directory, which `cargo clean`
+        // removes. The program is renamed into place, so two runs at
+        // once are safe.
+        let bin = Path::new(env!("CARGO_TARGET_TMPDIR")).join("codeless-cgstub-stub");
         fs::create_dir_all(&bin).unwrap();
-        let program = bin.join("codegraph");
-        fs::write(&program, STUB).unwrap();
-        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        let program = tempfile::NamedTempFile::new_in(&bin).unwrap();
+        fs::write(program.path(), STUB).unwrap();
+        fs::set_permissions(program.path(), fs::Permissions::from_mode(0o755)).unwrap();
+        program.persist(bin.join("codegraph")).unwrap();
         let path = format!("{}:/usr/bin:/bin", bin.display());
         // SAFETY: every test of this binary calls this first, through
         // `Fixture::new`, and the once-cell lets one of them set the

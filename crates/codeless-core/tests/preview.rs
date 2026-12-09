@@ -18,11 +18,12 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 
 /// `sub/` (`a.txt`, `b.txt`), `blob.dat` (holds a NUL), `notes.md`
 /// (a heading and two paragraphs) and `pic.png` (640×480).
-fn project(name: &str) -> PathBuf {
-    let base = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!("codeless-preview-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&base);
+fn project(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let temp = tempfile::Builder::new()
+        .prefix(&format!("codeless-preview-{name}-"))
+        .tempdir()
+        .unwrap();
+    let base = fs::canonicalize(temp.path()).unwrap();
     fs::create_dir_all(base.join("sub")).unwrap();
     fs::write(base.join("sub/a.txt"), "a\n").unwrap();
     fs::write(base.join("sub/b.txt"), "b\n").unwrap();
@@ -33,7 +34,7 @@ fn project(name: &str) -> PathBuf {
     png.extend(480u32.to_be_bytes());
     png.extend([8, 6, 0, 0, 0]);
     fs::write(base.join("pic.png"), png).unwrap();
-    base
+    (temp, base)
 }
 
 const NOTES: &str = "# Notes\n\nThe first paragraph.\n\nThe second paragraph.\n";
@@ -88,7 +89,7 @@ fn job_count(session: &mut Session) -> usize {
 
 #[test]
 fn a_markdown_entry_previews_as_a_document_of_its_first_blocks() {
-    let base = project("markdown");
+    let (_dir, base) = project("markdown");
     let mut session = opened(&base);
     let finished = session.registry().bus().subscribe("dir.finished");
     cursor_on(&mut session, "notes");
@@ -115,7 +116,7 @@ fn a_markdown_entry_previews_as_a_document_of_its_first_blocks() {
 
 #[test]
 fn a_binary_entry_previews_as_its_classification() {
-    let base = project("binary");
+    let (_dir, base) = project("binary");
     let mut session = opened(&base);
     let result = preview(&mut session, "blob");
     assert_eq!(
@@ -131,7 +132,7 @@ fn a_binary_entry_previews_as_its_classification() {
 
 #[test]
 fn a_png_entry_previews_as_an_image_with_its_size() {
-    let base = project("image");
+    let (_dir, base) = project("image");
     let mut session = opened(&base);
     let result = preview(&mut session, "pic");
     assert_eq!(
@@ -147,7 +148,7 @@ fn a_png_entry_previews_as_an_image_with_its_size() {
 
 #[test]
 fn a_directory_entry_previews_as_a_directory_document_of_its_entries() {
-    let base = project("directory");
+    let (_dir, base) = project("directory");
     let mut session = opened(&base);
     let result = preview(&mut session, "sub");
     assert_eq!(result["kind"], "directory");
@@ -161,7 +162,7 @@ fn a_directory_entry_previews_as_a_directory_document_of_its_entries() {
 
 #[test]
 fn a_current_document_that_is_no_directory_is_1001_and_starts_no_job() {
-    let base = project("no-directory");
+    let (_dir, base) = project("no-directory");
     let mut session = Session::new();
     call(
         &mut session,
@@ -180,7 +181,7 @@ fn a_current_document_that_is_no_directory_is_1001_and_starts_no_job() {
 
 #[test]
 fn a_cursor_on_no_entry_is_1001_and_starts_no_job() {
-    let base = project("no-entry");
+    let (_dir, base) = project("no-entry");
     fs::create_dir_all(base.join("empty")).unwrap();
     let mut session = opened(&base.join("empty"));
     let error = session.dispatch("dir.preview", json!({})).unwrap_err();
@@ -231,7 +232,7 @@ fn woken(session: &mut Session) -> Receiver<()> {
 
 #[test]
 fn a_second_preview_cancels_the_first_so_only_the_entry_the_cursor_rests_on_is_read() {
-    let base = project("debounce");
+    let (_dir, base) = project("debounce");
     let mut session = Session::new();
     call(&mut session, "dir.open", json!({"path": base}));
     let woken = woken(&mut session);
@@ -267,7 +268,7 @@ fn a_second_preview_cancels_the_first_so_only_the_entry_the_cursor_rests_on_is_r
 
 #[test]
 fn closing_the_directory_cancels_its_preview() {
-    let base = project("close");
+    let (_dir, base) = project("close");
     let mut session = Session::new();
     call(&mut session, "dir.open", json!({"path": base}));
     let mut gate = hold(&mut session);
@@ -281,7 +282,7 @@ fn closing_the_directory_cancels_its_preview() {
 
 #[test]
 fn dir_preview_blocks_caps_the_blocks_and_says_when_the_file_had_more() {
-    let base = project("blocks");
+    let (_dir, base) = project("blocks");
     let long: String = (1..=1000).map(|n| format!("Paragraph {n}.\n\n")).collect();
     fs::write(base.join("long.md"), long).unwrap();
     fs::write(base.join("two.md"), "One.\n\nTwo.\n").unwrap();
@@ -320,7 +321,7 @@ fn dir_preview_blocks_caps_the_blocks_and_says_when_the_file_had_more() {
 #[test]
 fn a_file_larger_than_the_byte_cap_previews_within_it_up_to_a_line_ending() {
     const CAP: usize = 64 * 1024;
-    let base = project("bytes");
+    let (_dir, base) = project("bytes");
     let big: String = (1..=20_000).map(|n| format!("line {n}\n")).collect();
     assert!(big.len() > CAP);
     fs::write(base.join("big.txt"), big).unwrap();
@@ -338,7 +339,7 @@ fn a_file_larger_than_the_byte_cap_previews_within_it_up_to_a_line_ending() {
 #[test]
 fn the_worker_waits_dir_preview_delay_before_it_reads() {
     const DELAY: Duration = Duration::from_millis(300);
-    let base = project("delay");
+    let (_dir, base) = project("delay");
     let mut session = Session::new();
     call(
         &mut session,
@@ -359,7 +360,7 @@ fn the_worker_waits_dir_preview_delay_before_it_reads() {
 
 #[test]
 fn cancelling_stops_a_worker_in_its_delay_at_once() {
-    let base = project("cancel-delay");
+    let (_dir, base) = project("cancel-delay");
     let mut session = Session::new();
     call(
         &mut session,
@@ -378,7 +379,7 @@ fn cancelling_stops_a_worker_in_its_delay_at_once() {
 
 #[test]
 fn a_file_of_exactly_as_many_blocks_as_the_cap_is_not_truncated() {
-    let base = project("exact-blocks");
+    let (_dir, base) = project("exact-blocks");
     fs::write(base.join("three.md"), "One.\n\nTwo.\n\nThree.\n").unwrap();
     let mut session = opened(&base);
     call(
@@ -393,7 +394,7 @@ fn a_file_of_exactly_as_many_blocks_as_the_cap_is_not_truncated() {
 
 #[test]
 fn a_directory_of_exactly_as_many_entries_as_the_cap_is_not_truncated() {
-    let base = project("exact-entries");
+    let (_dir, base) = project("exact-entries");
     fs::create_dir_all(base.join("three")).unwrap();
     for name in ["f1", "f2", "f3"] {
         fs::write(base.join("three").join(name), "").unwrap();
@@ -412,7 +413,7 @@ fn a_directory_of_exactly_as_many_entries_as_the_cap_is_not_truncated() {
 #[test]
 fn a_file_of_exactly_the_byte_cap_is_not_truncated() {
     const CAP: usize = 64 * 1024;
-    let base = project("exact-bytes");
+    let (_dir, base) = project("exact-bytes");
     let mut text = "x".repeat(CAP - 1);
     text.push('\n');
     fs::write(base.join("exact.txt"), &text).unwrap();
@@ -427,7 +428,7 @@ fn a_file_of_exactly_the_byte_cap_is_not_truncated() {
 
 #[test]
 fn a_directory_that_vanished_is_not_found() {
-    let base = project("vanished");
+    let (_dir, base) = project("vanished");
     fs::create_dir_all(base.join("gone")).unwrap();
     let mut session = opened(&base);
 
@@ -443,10 +444,18 @@ fn a_directory_that_vanished_is_not_found() {
 #[test]
 fn a_directory_that_cannot_be_read_is_not_permitted() {
     use std::os::unix::fs::PermissionsExt;
-    let base = project("locked");
+    /// Makes the directory removable again, also when an assert fails.
+    struct Unlock(PathBuf);
+    impl Drop for Unlock {
+        fn drop(&mut self) {
+            let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o755));
+        }
+    }
+    let (_dir, base) = project("locked");
     fs::create_dir_all(base.join("locked")).unwrap();
     let mut session = opened(&base);
     let locked = base.join("locked");
+    let _unlock = Unlock(locked.clone());
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
     if fs::read_dir(&locked).is_err() {
         cursor_on(&mut session, "locked");
@@ -455,5 +464,4 @@ fn a_directory_that_cannot_be_read_is_not_permitted() {
         assert_eq!(error.kind(), "dir.unreadable", "{error:?}");
         assert_eq!(error.code(), code::NOT_PERMITTED);
     }
-    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
 }

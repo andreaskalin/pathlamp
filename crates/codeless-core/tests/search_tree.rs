@@ -6,7 +6,6 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -19,19 +18,23 @@ use serde_json::{Value, json};
 const TIMEOUT: Duration = Duration::from_secs(20);
 
 /// A throwaway project, removed on drop.
-struct Project(PathBuf);
+struct Project {
+    root: PathBuf,
+    _temp: tempfile::TempDir,
+}
 
 impl Project {
     fn new() -> Project {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-search-tree-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let temp = tempfile::Builder::new()
+            .prefix("codeless-search-tree-")
+            .tempdir()
+            .unwrap();
+        let dir = temp.path().to_owned();
         fs::create_dir_all(dir.join(".git")).unwrap();
-        let project = Project(fs::canonicalize(dir).unwrap());
+        let project = Project {
+            root: fs::canonicalize(dir).unwrap(),
+            _temp: temp,
+        };
         project.write("crates/a/main.rs", "// a\nfn main() {}\n");
         project.write("crates/b/main.rs", "fn main() {\n    b();\n}\n");
         project.write("crates/c/lib.rs", "pub fn c() {}\npub fn d() {}\n");
@@ -40,23 +43,17 @@ impl Project {
     }
 
     fn write(&self, file: &str, content: &str) {
-        let path = self.0.join(file);
+        let path = self.root.join(file);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, content).unwrap();
     }
 
     fn path(&self, file: &str) -> String {
-        self.0.join(file).to_string_lossy().into_owned()
+        self.root.join(file).to_string_lossy().into_owned()
     }
 
     fn crates(&self) -> String {
         self.path("crates")
-    }
-}
-
-impl Drop for Project {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 

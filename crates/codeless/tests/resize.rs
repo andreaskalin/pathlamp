@@ -6,7 +6,6 @@
 mod common;
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use codeless_ptytest::{Harness, Options, Screen, Size};
@@ -27,20 +26,21 @@ fn codeless() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_codeless"))
 }
 
-/// A markdown file with [`HEADING`] and a few paragraphs, one per call
-/// (the tests run in parallel), in a directory of this test process.
-fn document() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("codeless-resize-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    static FILES: AtomicUsize = AtomicUsize::new(0);
-    let path = dir.join(format!("{}.md", FILES.fetch_add(1, Ordering::Relaxed)));
+/// A markdown file with [`HEADING`] and a few paragraphs, in a
+/// directory of its own, removed when the handle is dropped.
+fn document() -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::Builder::new()
+        .prefix("codeless-resize-")
+        .tempdir()
+        .unwrap();
+    let path = dir.path().join("document.md");
     let text = format!(
         "{HEADING}\n\nA paragraph that is long enough to wrap at eighty columns but not \
          at a hundred and twenty, so that the reflow shows in every row below it.\n\n\
          Second paragraph.\n"
     );
     std::fs::write(&path, text).unwrap();
-    path
+    (dir, path)
 }
 
 /// The rows `codeless render` gives `file` at `size`, padded with blank
@@ -89,7 +89,7 @@ fn viewing(file: &Path) -> Harness {
 
 #[test]
 fn resizing_the_pty_reflows_the_next_frame_to_the_new_width() {
-    let file = document();
+    let (_dir, file) = document();
     let harness = viewing(&file);
     let narrow = harness.screen();
     assert_eq!(narrow.size(), NARROW);
@@ -107,7 +107,7 @@ fn resizing_the_pty_reflows_the_next_frame_to_the_new_width() {
 
 #[test]
 fn several_quick_resizes_end_on_the_last_size() {
-    let file = document();
+    let (_dir, file) = document();
     let harness = viewing(&file);
     for cols in [100, 60, 90, 70] {
         harness.resize(Size { cols, rows: 20 }).unwrap();
@@ -121,7 +121,7 @@ fn several_quick_resizes_end_on_the_last_size() {
 
 #[test]
 fn a_burst_of_bytes_right_after_a_resize_leaves_the_same_screen_as_a_settled_resize() {
-    let file = document();
+    let (_dir, file) = document();
     let want = expected(&file, WIDE);
     // Keys, an arrow and an escape sequence, in one write.
     let burst = b"jkjk\x1b[A\x1b[Bxyzjk\x1b[6~\x1b[5~";
@@ -152,7 +152,7 @@ fn a_burst_of_bytes_right_after_a_resize_leaves_the_same_screen_as_a_settled_res
 
 #[test]
 fn a_burst_delivered_bytewise_after_a_resize_is_not_misread() {
-    let file = document();
+    let (_dir, file) = document();
     let want = expected(&file, WIDE);
     let harness = viewing(&file);
     harness.resize(WIDE).unwrap();
@@ -169,7 +169,7 @@ fn a_burst_delivered_bytewise_after_a_resize_is_not_misread() {
 /// some are slow to start.
 #[test]
 fn a_resize_right_after_the_first_frame_is_not_lost() {
-    let file = document();
+    let (_dir, file) = document();
     let want = expected(&file, WIDE);
     std::thread::scope(|scope| {
         for _ in 0..8 {

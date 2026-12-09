@@ -13,7 +13,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 /// The variables of the environment that would point git at another
 /// repository or configuration than the fixture's.
@@ -58,16 +57,13 @@ pub fn git_command() -> Command {
 
 /// A fresh directory of its own in the temp directory, created and
 /// canonical; `name` is part of its name.
-pub fn fresh_dir(name: &str) -> PathBuf {
-    static NEXT: AtomicU32 = AtomicU32::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-git-{name}-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(dir).unwrap()
+pub fn fresh_dir(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let temp = tempfile::Builder::new()
+        .prefix(&format!("codeless-git-{name}-"))
+        .tempdir()
+        .unwrap();
+    let dir = fs::canonicalize(temp.path()).unwrap();
+    (temp, dir)
 }
 
 /// A git repository in a directory of its own (the work tree is
@@ -76,14 +72,19 @@ pub fn fresh_dir(name: &str) -> PathBuf {
 pub struct Repo {
     dir: PathBuf,
     commits: u32,
+    _temp: tempfile::TempDir,
 }
 
 impl Repo {
     /// An empty repository on branch `main`.
     pub fn new(name: &str) -> Repo {
-        let dir = fresh_dir(name);
+        let (temp, dir) = fresh_dir(name);
         fs::create_dir_all(dir.join("repo")).unwrap();
-        let repo = Repo { dir, commits: 0 };
+        let repo = Repo {
+            dir,
+            commits: 0,
+            _temp: temp,
+        };
         repo.git(&["init", "-q", "-b", "main", "."]);
         repo
     }
@@ -201,12 +202,6 @@ impl Repo {
             .next()
             .expect("a header line")
             .to_owned()
-    }
-}
-
-impl Drop for Repo {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
     }
 }
 

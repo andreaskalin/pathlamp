@@ -7,7 +7,6 @@ mod common;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use codeless_platform::ipc::Stream;
@@ -71,24 +70,15 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 }
 
 /// A private runtime directory, removed on drop.
-struct RuntimeDir(PathBuf);
+struct RuntimeDir(tempfile::TempDir);
 
 impl RuntimeDir {
     fn new() -> RuntimeDir {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-query-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&dir).unwrap();
+        let dir = tempfile::Builder::new()
+            .prefix("cl-qry-")
+            .tempdir()
+            .unwrap();
         RuntimeDir(dir)
-    }
-}
-
-impl Drop for RuntimeDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -102,7 +92,7 @@ fn view(runtime: &RuntimeDir, args: &str) -> Harness {
 fn view_file(runtime: &RuntimeDir, args: &str, file: &Path) -> Harness {
     let line = format!(
         "XDG_RUNTIME_DIR='{}' exec '{}' {args} --session q '{}'",
-        runtime.0.display(),
+        runtime.0.path().display(),
         codeless().display(),
         file.display()
     );
@@ -137,7 +127,7 @@ struct Client {
 }
 
 fn connect(runtime: &RuntimeDir) -> Client {
-    let socket = runtime.0.join("codeless").join("q.sock");
+    let socket = runtime.0.path().join("codeless").join("q.sock");
     let stream = until("the socket", || Stream::connect(&socket).ok());
     Client {
         reader: BufReader::new(stream.try_clone().unwrap()),
@@ -411,7 +401,7 @@ fn a_reply_trickling_in_just_after_quit_is_swallowed_not_echoed() {
 /// A document whose heading is drawn in the theme's colour for it: cyan
 /// in the `dark` theme, blue in the `light` one.
 fn headed(runtime: &RuntimeDir) -> PathBuf {
-    let path = runtime.0.join("headed.md");
+    let path = runtime.0.path().join("headed.md");
     let text = "# Title\n\nSome text.\n".to_owned() + &"more\n\n".repeat(60);
     fs::write(&path, text).unwrap();
     path

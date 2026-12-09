@@ -34,8 +34,11 @@ fn labels(view: &mut EventLoop) -> Vec<(u16, u16, String)> {
 
 #[test]
 fn a_link_wrapped_over_rows_has_its_label_once_on_its_first_cell() {
-    let dir = std::env::temp_dir().join(format!("codeless-tui-hint-labels-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-hint-labels-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let path = dir.join("doc.md");
     let text = "plain\n\nxx [alpha beta gamma delta epsilon](https://example.com/w) tail\n";
     std::fs::write(&path, text).unwrap();

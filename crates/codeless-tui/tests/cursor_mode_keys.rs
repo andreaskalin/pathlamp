@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 /// The fixture line of the story: seven words and a digit.
 const LINE: &str = "one two three four five six 7 seven\nsecond line\n";
 
-fn line() -> EventLoop {
+fn line() -> (EventLoop, tempfile::TempDir) {
     selecting_wide(LINE, "doc.txt")
 }
 
@@ -144,7 +144,7 @@ fn mode_keys(more: &[(&str, &str)]) -> Vec<(String, String)> {
 #[test]
 fn v_turns_the_column_on_in_vi_and_emacs_and_esc_v_in_less() {
     for (name, entry) in [("vi", "v"), ("emacs", "v"), ("less", "esc v")] {
-        let mut view = line();
+        let (mut view, _tmp) = line();
         profile(&mut view, name);
         assert!(!column_is_on(&mut view));
 
@@ -161,7 +161,7 @@ fn v_turns_the_column_on_in_vi_and_emacs_and_esc_v_in_less() {
 #[test]
 fn shift_v_in_the_document_enters_the_mode_with_the_cursor_s_row_selected() {
     for name in ["vi", "emacs"] {
-        let mut view = line();
+        let (mut view, _tmp) = line();
         profile(&mut view, name);
         assert_eq!(ran(&mut view, "V"), ["sel.start mode=line"]);
         // `sel.start` turns the column cursor on (P48).
@@ -183,7 +183,7 @@ fn shift_v_in_the_document_enters_the_mode_with_the_cursor_s_row_selected() {
 
 #[test]
 fn the_cursor_context_lists_the_modes_keys_in_every_profile() {
-    let mut view = line();
+    let (mut view, _tmp) = line();
     assert_eq!(sorted(own_keys(&mut view)), mode_keys(&[]));
 
     // less has no till motion: `t` and `T` are its tag keys.
@@ -218,7 +218,7 @@ fn the_cursor_context_lists_the_modes_keys_in_every_profile() {
 #[test]
 fn w_moves_the_cursor_in_the_mode_and_is_the_next_pane_again_after_esc() {
     for (name, entry) in [("vi", "v"), ("emacs", "v"), ("less", "esc v")] {
-        let mut view = line();
+        let (mut view, _tmp) = line();
         profile(&mut view, name);
         let outside = ran(&mut view, "w");
         ran(&mut view, entry);
@@ -234,13 +234,13 @@ fn w_moves_the_cursor_in_the_mode_and_is_the_next_pane_again_after_esc() {
         assert!(!column_is_on(&mut view), "{name}");
         assert_eq!(ran(&mut view, "w"), outside, "{name}");
     }
-    let mut view = line();
+    let (mut view, _tmp) = line();
     assert_eq!(ran(&mut view, "w"), ["pane.focus direction=next"]);
 }
 
 #[test]
 fn the_motion_keys_move_the_column_cursor() {
-    let mut view = line();
+    let (mut view, _tmp) = line();
     keys(&mut view, "v");
     assert_eq!(at(&mut view, "l"), 2);
     assert_eq!(at(&mut view, "h"), 1);
@@ -263,7 +263,7 @@ fn the_motion_keys_move_the_column_cursor() {
 
 #[test]
 fn zero_is_the_line_start_unless_a_count_is_being_typed() {
-    let mut view = line();
+    let (mut view, _tmp) = line();
     keys(&mut view, "v w w");
     assert_eq!(here(&mut view), (1, 9));
 
@@ -276,7 +276,7 @@ fn zero_is_the_line_start_unless_a_count_is_being_typed() {
 
 #[test]
 fn a_digit_typed_after_f_is_found_and_starts_no_count() {
-    let mut view = line();
+    let (mut view, _tmp) = line();
     keys(&mut view, "v f 7");
     assert_eq!(here(&mut view), (1, 29));
     keys(&mut view, "h");
@@ -292,7 +292,7 @@ fn a_digit_typed_after_f_is_found_and_starts_no_count() {
 #[test]
 fn v_w_w_v_e_e_e_y_copies_three_words_from_the_third_and_leaves_the_mode() {
     for (name, entry) in [("vi", "v"), ("emacs", "v"), ("less", "esc v")] {
-        let mut view = line();
+        let (mut view, _tmp) = line();
         profile(&mut view, name);
         keys(&mut view, entry);
 
@@ -318,7 +318,7 @@ fn v_w_w_v_e_e_e_y_copies_three_words_from_the_third_and_leaves_the_mode() {
 
 #[test]
 fn enter_copies_as_y_does() {
-    let mut view = line();
+    let (mut view, _tmp) = line();
     keys(&mut view, "v w v e enter");
     assert_eq!(copied(), ["two"]);
     assert!(!column_is_on(&mut view));
@@ -326,7 +326,7 @@ fn enter_copies_as_y_does() {
 
 #[test]
 fn extending_backwards_over_the_anchor_keeps_the_anchors_character() {
-    let mut view = line();
+    let (mut view, _tmp) = line();
     keys(&mut view, "v w w v e");
     assert_eq!(selected(&mut view).as_deref(), Some("three"));
 
@@ -340,7 +340,7 @@ fn extending_backwards_over_the_anchor_keeps_the_anchors_character() {
 
 #[test]
 fn shift_v_in_the_mode_selects_whole_lines() {
-    let mut view = line();
+    let (mut view, _tmp) = line();
     keys(&mut view, "v w w V");
     assert_eq!(selected(&mut view).as_deref(), Some(&LINE[..36]));
     keys(&mut view, "j");
@@ -353,7 +353,7 @@ fn shift_v_in_the_mode_selects_whole_lines() {
 #[test]
 fn esc_and_q_leave_with_nothing_copied_and_no_selection() {
     for leave in ["esc", "q"] {
-        let mut view = line();
+        let (mut view, _tmp) = line();
         keys(&mut view, "v w v e e");
         assert_eq!(selected(&mut view).as_deref(), Some("two three"));
 
@@ -368,7 +368,7 @@ fn esc_and_q_leave_with_nothing_copied_and_no_selection() {
 
 #[test]
 fn y_with_nothing_anchored_says_so_and_stays_in_the_mode() {
-    let mut view = line();
+    let (mut view, _tmp) = line();
     keys(&mut view, "v w y");
     assert!(copied().is_empty());
     assert!(column_is_on(&mut view));
@@ -383,7 +383,7 @@ fn y_with_nothing_anchored_says_so_and_stays_in_the_mode() {
 
 #[test]
 fn in_emacs_space_anchors_and_alt_w_copies() {
-    let mut view = line();
+    let (mut view, _tmp) = line();
     profile(&mut view, "emacs");
     keys(&mut view, "v w w space e e e alt-w");
     assert_eq!(copied(), ["three four five"]);
@@ -393,7 +393,7 @@ fn in_emacs_space_anchors_and_alt_w_copies() {
 
 #[test]
 fn the_emacs_chords_are_the_motions_the_anchor_and_the_copy() {
-    let mut view = line();
+    let (mut view, _tmp) = line();
     profile(&mut view, "emacs");
     keys(&mut view, "v");
     assert_eq!(at(&mut view, "ctrl-f"), 2);
@@ -409,7 +409,7 @@ fn the_emacs_chords_are_the_motions_the_anchor_and_the_copy() {
 
 #[test]
 fn keys_lint_is_clean_in_the_three_profiles() {
-    let mut view = line();
+    let (mut view, _tmp) = line();
     for name in ["vi", "emacs", "less"] {
         let report: Value = ok(&mut view, "keys.lint", json!({ "profiles": [name] }));
         assert_eq!(report["errors"], json!([]), "{name}");
@@ -421,7 +421,7 @@ fn keys_lint_is_clean_in_the_three_profiles() {
 
 #[test]
 fn a_sequence_typed_key_by_key_in_a_focused_pane_is_not_dropped_between_its_keys() {
-    let mut view = selecting("# One\n\ntext\n\n# Two\n\nmore\n", "doc.md", 60, 14);
+    let (mut view, _tmp) = selecting("# One\n\ntext\n\n# Two\n\nmore\n", "doc.md", 60, 14);
     ok(&mut view, "pane.open", json!({ "name": "toc" }));
     keys(&mut view, "G");
     assert_eq!(cursor(&mut view), 7);
@@ -439,7 +439,7 @@ fn a_find_key_alone_waits_for_its_character_and_the_documents_binding_never_runs
         ("emacs", &["F", "t", "T"][..]),
         ("less", &["f"][..]),
     ] {
-        let mut view = line();
+        let (mut view, _tmp) = line();
         profile(&mut view, name);
         ran(&mut view, if name == "less" { "esc v" } else { "v" });
         for find in find_keys {
@@ -452,7 +452,7 @@ fn a_find_key_alone_waits_for_its_character_and_the_documents_binding_never_runs
 
 #[test]
 fn in_less_esc_leaves_the_mode_without_waiting_for_esc_v() {
-    let mut view = line();
+    let (mut view, _tmp) = line();
     profile(&mut view, "less");
     ran(&mut view, "esc v");
     let fed = ok(&mut view, "keys.feed", json!({ "keys": "esc" }));

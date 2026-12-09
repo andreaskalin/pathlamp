@@ -8,7 +8,6 @@ use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use codeless_platform::ipc::Stream;
@@ -32,22 +31,22 @@ fn until<T>(what: &str, mut condition: impl FnMut() -> Option<T>) -> T {
 }
 
 /// A private runtime directory, removed on drop.
-struct RuntimeDir(PathBuf);
+struct RuntimeDir(tempfile::TempDir);
 
 impl RuntimeDir {
     fn new() -> RuntimeDir {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-ctl-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&dir).unwrap();
+        let dir = tempfile::Builder::new()
+            .prefix("cl-ctl-")
+            .tempdir()
+            .unwrap();
         RuntimeDir(dir)
     }
 
     fn socket(&self, session: &str) -> PathBuf {
-        self.0.join("codeless").join(format!("{session}.sock"))
+        self.0
+            .path()
+            .join("codeless")
+            .join(format!("{session}.sock"))
     }
 
     /// `codeless ARGS` with this runtime directory and no
@@ -56,7 +55,7 @@ impl RuntimeDir {
         let mut command = common::codeless();
         command
             .args(args)
-            .env("XDG_RUNTIME_DIR", &self.0)
+            .env("XDG_RUNTIME_DIR", self.0.path())
             .env_remove("CODELESS_SOCKET")
             .current_dir(repo_root());
         command
@@ -66,12 +65,6 @@ impl RuntimeDir {
         let mut command = self.codeless(&[]);
         command.arg("ctl").args(args);
         command.output().unwrap()
-    }
-}
-
-impl Drop for RuntimeDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -227,10 +220,11 @@ fn doc_text_raw_prints_what_codeless_run_prints() {
 fn ctl_raw_view_render_keeps_the_empty_lines() {
     let runtime = RuntimeDir::new();
     let _server = Server::start(&runtime, "t1");
-    let dir = std::env::temp_dir().join(format!("codeless-ctl-rawempty-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("gap.txt");
+    let dir = tempfile::Builder::new()
+        .prefix("cl-raw-")
+        .tempdir()
+        .unwrap();
+    let file = dir.path().join("gap.txt");
     fs::write(&file, "one\n\ntwo\n").unwrap();
     let ctl = |args: &[&str]| -> Output {
         let mut full = vec!["--session", "t1"];
@@ -248,7 +242,6 @@ fn ctl_raw_view_render_keeps_the_empty_lines() {
     let json: Value = serde_json::from_str(&stdout(&ctl(&["view.render"]))).unwrap();
     let rows = json["lines"].as_array().unwrap().len();
     let raw = stdout(&ctl(&["--raw", "view.render"]));
-    let _ = fs::remove_dir_all(&dir);
     assert!(rows > 3, "the viewport has blank rows too: {rows}");
     assert_eq!(raw.lines().count(), rows, "{raw:?}");
     assert!(
@@ -540,10 +533,11 @@ fn follow_and_back_round_trip_over_ctl() {
         );
         serde_json::from_str(&stdout(&output)).unwrap()
     };
-    let project = std::env::temp_dir().join(format!("codeless-ctl-follow-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&project);
-    fs::create_dir_all(&project).unwrap();
-    let project = fs::canonicalize(&project).unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("cl-cfo-")
+        .tempdir()
+        .unwrap();
+    let project = fs::canonicalize(tmp.path()).unwrap();
     let (a, b) = (project.join("a.md"), project.join("b.md"));
     fs::write(&a, "# A\n\n[to b](b.md)\n").unwrap();
     fs::write(&b, "# B\n").unwrap();
@@ -555,7 +549,6 @@ fn follow_and_back_round_trip_over_ctl() {
     assert_eq!(followed["location"]["path"], b.to_str().unwrap());
     let back = ctl(&["nav.back"]);
     assert_eq!(back["path"], a.to_str().unwrap());
-    fs::remove_dir_all(project).unwrap();
 }
 
 #[test]
@@ -574,10 +567,12 @@ fn follow_opens_a_directory_link_over_ctl() {
         );
         serde_json::from_str(&stdout(&output)).unwrap()
     };
-    let project = std::env::temp_dir().join(format!("codeless-ctl-dirlink-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&project);
-    fs::create_dir_all(project.join("sub")).unwrap();
-    let project = fs::canonicalize(&project).unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("cl-cdl-")
+        .tempdir()
+        .unwrap();
+    fs::create_dir_all(tmp.path().join("sub")).unwrap();
+    let project = fs::canonicalize(tmp.path()).unwrap();
     fs::write(project.join("sub/inner.md"), "# Inner\n").unwrap();
     let a = project.join("a.md");
     fs::write(&a, "[folder](sub)\n").unwrap();
@@ -590,7 +585,6 @@ fn follow_opens_a_directory_link_over_ctl() {
     );
     let document = ctl(&["doc.info"]);
     assert_eq!(document["kind"], "directory");
-    fs::remove_dir_all(project).unwrap();
 }
 
 #[test]
@@ -910,7 +904,7 @@ fn filter_lines_runs_over_ctl_and_returns_the_results_document() {
 #[test]
 fn a_binding_added_to_the_config_file_works_after_config_reload_over_ctl() {
     let runtime = RuntimeDir::new();
-    let file = runtime.0.join("config.toml");
+    let file = runtime.0.path().join("config.toml");
     fs::write(&file, "").unwrap();
     let _server = Server::start_with_config(&runtime, "t1", Some(&file));
     let ctl = |args: &[&str]| -> Value {

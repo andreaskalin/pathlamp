@@ -14,7 +14,6 @@
 mod mouse_common;
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use codeless_tui::{EventLoop, Size};
 use mouse_common::*;
@@ -40,20 +39,19 @@ const MID: &str = "mid-level-name-fits-ok.txt";
 const DEEP: &str = "deeply-nested-name-that-is-far-too-long.txt";
 
 /// A fresh copy of the fixture tree; its root, canonical.
-fn tree() -> PathBuf {
-    static TREES: AtomicUsize = AtomicUsize::new(0);
-    let root = std::env::temp_dir().join(format!(
-        "codeless-tui-dir-wrap-depth-{}-{}",
-        std::process::id(),
-        TREES.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _ = std::fs::remove_dir_all(&root);
+fn tree() -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-dir-wrap-depth-")
+        .tempdir()
+        .unwrap();
+    let root = tmp.path();
     std::fs::create_dir_all(root.join("one/two/three")).unwrap();
     std::fs::write(root.join("one/two/three").join(DEEP), "deep\n").unwrap();
     std::fs::write(root.join("one").join(MID), "mid\n").unwrap();
     std::fs::write(root.join("a.txt"), "The file a.\n").unwrap();
     std::fs::write(root.join(TOP), "top\n").unwrap();
-    std::fs::canonicalize(root).unwrap()
+    let root = std::fs::canonicalize(root).unwrap();
+    (tmp, root)
 }
 
 fn path_of(path: &Path) -> String {
@@ -146,7 +144,7 @@ fn wrapped(rows: &[String], name: &str, column: usize) -> (usize, usize) {
 
 #[test]
 fn a_top_level_name_that_fits_its_row_is_one_row_with_a_deep_folder_open() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = deep_and_wrapped(&root);
 
     let shown = rows(&mut view);
@@ -160,7 +158,7 @@ fn a_top_level_name_that_fits_its_row_is_one_row_with_a_deep_folder_open() {
 
 #[test]
 fn a_name_a_level_down_that_fits_its_row_is_one_row_with_a_deep_folder_open() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = deep_and_wrapped(&root);
 
     let shown = rows(&mut view);
@@ -170,7 +168,7 @@ fn a_name_a_level_down_that_fits_its_row_is_one_row_with_a_deep_folder_open() {
 
 #[test]
 fn the_deep_entrys_long_name_wraps_hanging_under_its_own_first_column() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = deep_and_wrapped(&root);
 
     let shown = rows(&mut view);

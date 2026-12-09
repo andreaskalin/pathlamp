@@ -97,7 +97,7 @@ proptest! {
         doc in rich_document(),
         ops in prop::collection::vec((any::<bool>(), 1i64..4), 1..30),
     ) {
-        let mut view = selecting(&doc, "doc.md", WIDTH, HEIGHT);
+        let (mut view, _tmp) = selecting(&doc, "doc.md", WIDTH, HEIGHT);
         ok(&mut view, "view.column", json!({"enabled": true}));
         // Walked from the top, the cursor stops on every blank row.
         let shown = screen(&mut view);
@@ -142,7 +142,7 @@ proptest! {
         from in 0usize..20,
         moves in prop::collection::vec((any::<bool>(), 1i64..3), 0..8),
     ) {
-        let mut view = selecting(&doc, "doc.md", WIDTH, HEIGHT);
+        let (mut view, _tmp) = selecting(&doc, "doc.md", WIDTH, HEIGHT);
         // What each layout line is: its source line, whether it is a
         // blank row of the screen, and the offset the cursor reports.
         ok(&mut view, "view.column", json!({"enabled": true}));

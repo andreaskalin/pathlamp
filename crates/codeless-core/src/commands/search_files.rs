@@ -500,15 +500,16 @@ mod tests {
     use super::*;
 
     /// A throwaway tree of the text files `a.txt` to `e.txt`.
-    fn tree(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("cl-search-files-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
+    fn tree(name: &str) -> (tempfile::TempDir, PathBuf) {
+        let temp = tempfile::Builder::new()
+            .prefix(&format!("codeless-search-files-{name}-"))
+            .tempdir()
+            .unwrap();
         for file in ["a", "b", "c", "d", "e"] {
-            fs::write(dir.join(format!("{file}.txt")), "text\n").unwrap();
+            fs::write(temp.path().join(format!("{file}.txt")), "text\n").unwrap();
         }
-        fs::canonicalize(dir).unwrap()
+        let dir = fs::canonicalize(temp.path()).unwrap();
+        (temp, dir)
     }
 
     fn listed(root: &Path, cap: usize) -> (Vec<String>, bool) {
@@ -519,18 +520,16 @@ mod tests {
 
     #[test]
     fn the_list_stops_at_the_cap_and_says_it_is_capped() {
-        let root = tree("cap");
+        let (_dir, root) = tree("cap");
         let (files, capped) = listed(&root, 3);
-        fs::remove_dir_all(&root).unwrap();
         assert_eq!(files, ["a.txt", "b.txt", "c.txt"]);
         assert!(capped);
     }
 
     #[test]
     fn a_tree_that_fits_the_cap_is_listed_whole_and_not_capped() {
-        let root = tree("fits");
+        let (_dir, root) = tree("fits");
         let (files, capped) = listed(&root, 5);
-        fs::remove_dir_all(&root).unwrap();
         assert_eq!(files, ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt"]);
         assert!(!capped);
     }

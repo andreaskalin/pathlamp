@@ -282,9 +282,11 @@ fn the_status_line_shows_the_position_and_j_and_g_update_it() {
 
 #[test]
 fn codeless_dir_shows_the_listing_and_enter_and_back_walk_it() {
-    let dir = std::env::temp_dir().join(format!("codeless-viewer-dir-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-viewer-dir-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     std::fs::write(dir.join("a.md"), "# Alpha\n").unwrap();
     std::fs::write(dir.join("b.txt"), "bravo text\n").unwrap();
     let argument = format!("{}/", dir.display());
@@ -319,7 +321,6 @@ fn codeless_dir_shows_the_listing_and_enter_and_back_walk_it() {
         .unwrap();
     harness.send_keys("q").unwrap();
     assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

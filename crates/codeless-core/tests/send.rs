@@ -12,7 +12,6 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 use codeless_core::config_files::{ConfigSpec, load};
 use codeless_core::{SendEnv, Session};
@@ -23,19 +22,19 @@ use serde_json::{Value, json};
 /// A configuration directory, removed when dropped.
 struct Config {
     dir: PathBuf,
+    _temp: tempfile::TempDir,
 }
 
 impl Config {
     fn new(name: &str) -> Config {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "codeless-send-{name}-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let temp = tempfile::Builder::new()
+            .prefix(&format!("codeless-send-{name}-"))
+            .tempdir()
+            .unwrap();
+        let dir = temp.path().to_owned();
         fs::create_dir_all(&dir).unwrap();
         Config {
+            _temp: temp,
             dir: fs::canonicalize(dir).unwrap(),
         }
     }
@@ -57,12 +56,6 @@ impl Config {
                 ..ConfigSpec::default()
             }),
         )
-    }
-}
-
-impl Drop for Config {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
     }
 }
 
@@ -445,7 +438,7 @@ fn the_shipped_commands_are_listed_once_and_a_declaration_replaces_one_until_rem
 fn the_kitty_and_wezterm_tables_are_no_issue() {
     let config = Config::new("kw-clean");
     let session = config.session(
-        "[send.kitty]\nto = \"unix:/tmp/kitty\"\nsubmit = true\n[send.wezterm]\nsubmit = false\n",
+        "[send.kitty]\nto = \"unix:/nonexistent/kitty\"\nsubmit = true\n[send.wezterm]\nsubmit = false\n",
     );
     assert_eq!(session.config_issues(), []);
 }
@@ -479,7 +472,7 @@ fn a_kitty_to_that_starts_with_a_dash_is_an_issue_and_kitty_is_not_sent_through(
     let mut session = session_with_listen_on(
         &config,
         "[send.kitty]\nto = \"--password\"\n",
-        Some("unix:/tmp/env"),
+        Some("unix:/nonexistent/env"),
     );
     assert_eq!(issue_lines(&config, &session), [Some(2)]);
     set_pane(&mut session, "kitty", "id:7");

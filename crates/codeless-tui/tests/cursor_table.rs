@@ -29,7 +29,7 @@ const ROWS: [u64; 3] = [5, 6, 7];
 #[test]
 fn view_cursor_on_a_table_row_s_source_line_puts_the_cursor_on_that_row() {
     for line in [HEADER].into_iter().chain(ROWS) {
-        let mut view = viewing(DOC, 40, 20);
+        let (mut view, _tmp) = viewing(DOC, 40, 20);
         let result = ok(&mut view, "view.cursor", json!({"line": line}));
         assert_eq!(result["line"], line, "view.cursor line={line}");
         assert_eq!(cursor(&mut view), line);
@@ -39,7 +39,7 @@ fn view_cursor_on_a_table_row_s_source_line_puts_the_cursor_on_that_row() {
 #[test]
 fn view_goto_line_on_a_table_row_s_source_line_puts_the_cursor_on_that_row() {
     for line in ROWS {
-        let mut view = viewing(DOC, 40, 20);
+        let (mut view, _tmp) = viewing(DOC, 40, 20);
         ok(
             &mut view,
             "view.goto",
@@ -55,7 +55,7 @@ fn view_goto_line_on_a_table_row_s_source_line_puts_the_cursor_on_that_row() {
 
 #[test]
 fn the_last_line_of_a_document_that_ends_in_a_table_is_its_last_row() {
-    let mut view = viewing(DOC, 40, 20);
+    let (mut view, _tmp) = viewing(DOC, 40, 20);
     key(&mut view, "G");
     assert_eq!(cursor(&mut view), ROWS[2]);
 }
@@ -65,7 +65,7 @@ fn the_delimiter_s_source_line_is_the_divider() {
     // The line `|---|---|` is drawn as the divider, which shows none of
     // its text: the cursor goes to the divider, whose source starts on
     // the header's line.
-    let mut view = viewing(DOC, 40, 20);
+    let (mut view, _tmp) = viewing(DOC, 40, 20);
     let result = ok(&mut view, "view.cursor", json!({"line": DELIMITER}));
     let (_, divider) = cell_of(&mut view, "┼", 0);
     assert_eq!(result["index"], u64::from(divider) - 2);
@@ -74,7 +74,7 @@ fn the_delimiter_s_source_line_is_the_divider() {
 
 #[test]
 fn a_one_row_table_s_row_is_reached_too() {
-    let mut view = viewing("| a | b |\n|---|---|\n| only | x |\n\nafter\n", 40, 20);
+    let (mut view, _tmp) = viewing("| a | b |\n|---|---|\n| only | x |\n\nafter\n", 40, 20);
     assert_eq!(ok(&mut view, "view.cursor", json!({"line": 3}))["line"], 3);
     assert_eq!(ok(&mut view, "view.cursor", json!({"line": 5}))["line"], 5);
     assert_eq!(ok(&mut view, "view.cursor", json!({"line": 1}))["line"], 1);
@@ -86,7 +86,7 @@ fn a_source_line_that_no_text_shows_is_the_frame_divider_or_blank_line_drawn_for
     // layout line shows text of them, and each is the last layout line
     // that starts at or before it.
     let text = "para\n\n```\ncode one\ncode two\n```\n\nend\n";
-    let mut view = viewing(text, 40, 20);
+    let (mut view, _tmp) = viewing(text, 40, 20);
     let row_of = |view: &mut codeless_tui::EventLoop, needle: &str| {
         u64::from(cell_of(view, needle, 0).1) - 2
     };
@@ -111,7 +111,7 @@ fn a_source_line_wrapped_over_several_rows_is_its_first_row() {
     // Every row of a wrapped line starts on that source line: the one
     // that shows the line is the first, where its text begins.
     let text = "intro\n\none two three four five six seven eight nine ten eleven twelve\n\nend\n";
-    let mut view = viewing(text, 20, 20);
+    let (mut view, _tmp) = viewing(text, 20, 20);
     let (_, first) = cell_of(&mut view, "one two", 0);
     let (_, last) = cell_of(&mut view, "twelve", 0);
     assert!(
@@ -129,7 +129,7 @@ fn a_source_line_joined_into_the_row_of_the_line_before_is_the_row_its_text_begi
     // begins in the middle of a row, and that row is the one that shows
     // it, not a later row that only continues it.
     let text = "aaa bbb ccc ddd eee fff\nSECOND ggg hhh iii jjj kkk lll mmm nnn\n\nend\n";
-    let mut view = viewing(text, 16, 20);
+    let (mut view, _tmp) = viewing(text, 16, 20);
     let (col, begins) = cell_of(&mut view, "SECOND", 0);
     assert!(col > 1, "the second line begins inside a row");
     let (_, continues) = cell_of(&mut view, "nnn", 0);

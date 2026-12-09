@@ -32,14 +32,14 @@ so that these tests add nothing to `/tmp`.
 
 ## Acceptance criteria
 
-- [ ] No test of `codeless-core` builds a temp path by hand: every
+- [x] No test of `codeless-core` builds a temp path by hand: every
       `std::env::temp_dir()` and `/tmp` left in the story's files is a
       production use, and each is listed under "As built" with its
       reason.
-- [ ] The story's tests, run with `TMPDIR` pointed at a new empty
+- [x] The story's tests, run with `TMPDIR` pointed at a new empty
       directory, leave that directory empty (the command and its result
       under "As built").
-- [ ] No test was removed and no assertion changed: only how the
+- [x] No test was removed and no assertion changed: only how the
       directory is made and who removes it. `cargo xtask ci` passes.
 
 ## Execution notes
@@ -52,3 +52,38 @@ so that these tests add nothing to `/tmp`.
 * `cargo xtask red --allow-none`: no behaviour is added. `cargo deny
   check` after the `Cargo.toml` change.
 * Run cargo as `nice -n 15 taskset -c 0-7,10-31`.
+
+## As built
+
+* 2026-12-09, branch temp-dirs-core (sonnet), merged with tui and
+  binary. About 90 files: 7 test modules in `src/` and about 80 files
+  in `tests/`. Fixture structs hold the `TempDir` in a `_temp` field;
+  helpers that need the canonical path return `(TempDir, PathBuf)`.
+  Hand-written `Drop` impls, counters and `remove_dir_all` calls are
+  gone.
+* **No temp path is left** in `codeless-core`: `grep -rnE
+  'temp_dir\(\)|"/tmp' crates/codeless-core` finds nothing, so there is
+  no production use to list. Two string-only socket addresses in
+  `send.rs` became `unix:/nonexistent/...`.
+* **Static fixtures:** the three codegraph stub programs live under
+  `CARGO_TARGET_TMPDIR`, written atomically (`NamedTempFile::persist`);
+  `sym_definition_limits.rs`'s `shared()` fixture is
+  `CARGO_TARGET_TMPDIR/codeless-sym-def-props-<pid>`, which sweeps
+  its own siblings older than a day (`Scratch::fixed` in
+  `tests/sym_support/mod.rs`): its cache holds absolute paths, so it
+  cannot be renamed into place.
+* **Found on the way:** tests that started a background index job and
+  ended without waiting for it recreated their directory afterwards;
+  they now wait (`finish_index`, `index_job` in `sym_support`).
+  `marks.rs` removed the whole directory to make a file gone; it now
+  removes the file. Two tests that make a directory unreadable restore
+  its mode in a drop guard (`Unlock`), so a failing assert still leaves
+  a removable directory.
+* **Empty temp directory:** `TMPDIR=$(mktemp -d /tmp/ctd-core2.XXXX)
+  cargo test -p codeless-core --all-targets`: 1505 passed, the
+  directory empty afterwards.
+* No test removed, no assertion changed (a review compared them).
+  `cargo xtask ci` passed on the three branches merged together (2026-12-09, with `TMPDIR` set to a new directory); `cargo xtask red main..<branch> --allow-none` passed (no behaviour).
+* `codeless-tui` and `codeless` tests include `tests/git_support` by
+  `#[path]`; the branch alone failed clippy there until tui's
+  dev-dependency was merged too, so the three were verified together.

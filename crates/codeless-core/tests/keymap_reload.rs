@@ -8,9 +8,12 @@ use codeless_core::Session;
 use codeless_core::config_files::{ConfigSpec, load};
 use serde_json::{Value, json};
 
-fn session(name: &str, config: &str) -> (Session, PathBuf) {
-    let dir = std::env::temp_dir().join(format!("codeless-reload-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
+fn session(name: &str, config: &str) -> (tempfile::TempDir, Session, PathBuf) {
+    let temp = tempfile::Builder::new()
+        .prefix(&format!("codeless-reload-{name}-"))
+        .tempdir()
+        .unwrap();
+    let dir = temp.path().to_owned();
     fs::create_dir_all(&dir).unwrap();
     let file = dir.join("config.toml");
     fs::write(&file, config).unwrap();
@@ -21,7 +24,7 @@ fn session(name: &str, config: &str) -> (Session, PathBuf) {
             ..ConfigSpec::default()
         }),
     );
-    (session, file)
+    (temp, session, file)
 }
 
 fn call(session: &mut Session, method: &str, params: Value) -> Value {
@@ -46,7 +49,7 @@ fn command_fed(session: &mut Session, keys: &str) -> Value {
 
 #[test]
 fn a_binding_added_to_the_file_dispatches_after_reload() {
-    let (mut session, file) = session("add", "");
+    let (_dir, mut session, file) = session("add", "");
     assert_eq!(command_fed(&mut session, "ctrl-j"), Value::Null);
     fs::write(&file, "[keys.document]\n\"ctrl-j\" = \"config.list\"\n").unwrap();
     let result = call(&mut session, "config.reload", json!({}));
@@ -56,7 +59,8 @@ fn a_binding_added_to_the_file_dispatches_after_reload() {
 
 #[test]
 fn a_binding_removed_from_the_file_is_gone_after_reload() {
-    let (mut session, file) = session("remove", "[keys.document]\n\"ctrl-j\" = \"config.list\"\n");
+    let (_dir, mut session, file) =
+        session("remove", "[keys.document]\n\"ctrl-j\" = \"config.list\"\n");
     assert!(binding(&mut session, "ctrl-j").is_some());
     fs::write(&file, "").unwrap();
     call(&mut session, "config.reload", json!({}));
@@ -65,7 +69,7 @@ fn a_binding_removed_from_the_file_is_gone_after_reload() {
 
 #[test]
 fn a_bad_entry_is_a_failure_of_the_reload_and_the_valid_ones_apply() {
-    let (mut session, file) = session("bad", "");
+    let (_dir, mut session, file) = session("bad", "");
     fs::write(
         &file,
         "[keys.document]\n\"ctrl-k\" = \"nope.nothing\"\n\"ctrl-j\" = \"config.list\"\n",
@@ -87,7 +91,7 @@ fn a_bad_entry_is_a_failure_of_the_reload_and_the_valid_ones_apply() {
 
 #[test]
 fn failures_do_not_pile_up_over_repeated_reloads() {
-    let (mut session, file) = session("pile", "");
+    let (_dir, mut session, file) = session("pile", "");
     fs::write(&file, "[keys.document]\n\"ctrl-k\" = \"nope.nothing\"\n").unwrap();
     call(&mut session, "config.reload", json!({}));
     let result = call(&mut session, "config.reload", json!({}));
@@ -96,7 +100,7 @@ fn failures_do_not_pile_up_over_repeated_reloads() {
 
 #[test]
 fn a_sequence_pending_at_the_reload_resolves_against_the_old_map() {
-    let (mut session, file) = session(
+    let (_dir, mut session, file) = session(
         "pending",
         "[keys.document]\n\"ctrl-j a\" = \"config.list\"\n",
     );
@@ -116,7 +120,7 @@ fn a_sequence_pending_at_the_reload_resolves_against_the_old_map() {
 
 #[test]
 fn navigation_state_survives_a_reload() {
-    let (mut session, _) = session("nav", "");
+    let (_dir, mut session, _) = session("nav", "");
     let before = call(&mut session, "nav.history", json!({}));
     call(&mut session, "config.reload", json!({}));
     assert_eq!(call(&mut session, "nav.history", json!({})), before);

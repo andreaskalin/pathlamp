@@ -11,7 +11,7 @@ use std::path::Path;
 use codeless_core::Session;
 use serde_json::{Value, json};
 
-use sym_support::{Instrumented, MAIN_RS, Scratch, call, index_root, project, write};
+use sym_support::{Instrumented, MAIN_RS, Scratch, call, finish_index, index_root, project, write};
 
 /// The fixture project and a file with the one definition of
 /// `unique_fn`, on its third line.
@@ -271,7 +271,7 @@ fn a_name_not_found_while_no_index_exists_says_the_answer_is_not_complete() {
     assert_eq!(complete, Some(json!(false)));
     source.until_asked();
     assert_eq!(index_jobs(&mut session).len(), 1);
-    source.release();
+    finish_index(&mut session, &source);
 }
 
 #[test]

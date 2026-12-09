@@ -15,7 +15,7 @@ use codeless_index::{Answer, Hint, Provider, Query, Tier};
 use codeless_model::{SymbolKind, SymbolRole};
 use serde_json::{Value, json};
 
-use sym_support::{Instrumented, Scratch, call, index_root, project};
+use sym_support::{Instrumented, Scratch, call, finish_index, index_root, project};
 
 /// A tier 2 double that answers `Later` and, when run, gives `outcome`
 /// once the test releases it.
@@ -341,7 +341,7 @@ fn with_no_index_the_first_call_starts_both_jobs_and_names_the_double_s() {
     let finished = session.wait_job(&job, None).unwrap();
     assert_eq!(paths(&root, &finished), ["notes.txt"]);
     assert_eq!(finished["complete"], false, "the index still runs");
-    source.release();
+    finish_index(&mut session, &source);
 }
 
 #[test]
@@ -432,5 +432,5 @@ fn the_result_says_what_the_answer_waits_for() {
     );
     double.release();
     session.wait_job(&job_of(&result), None).unwrap();
-    source.release();
+    finish_index(&mut session, &source);
 }

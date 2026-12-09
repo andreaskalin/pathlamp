@@ -9,7 +9,6 @@ mod common;
 use std::fs;
 use std::path::PathBuf;
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 use serde_json::Value;
 
@@ -39,27 +38,30 @@ def helper(counter):
 /// A `PATH` with no `codegraph` in it.
 const SYSTEM: &str = "/usr/bin:/bin";
 
-struct Sandbox(PathBuf);
+struct Sandbox {
+    root: PathBuf,
+    _dir: tempfile::TempDir,
+}
 
 impl Sandbox {
     fn new() -> Sandbox {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-calls-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let dir = tempfile::Builder::new()
+            .prefix("cl-cal-")
+            .tempdir()
+            .unwrap();
         for sub in ["project/.git", "home", "run"] {
-            fs::create_dir_all(dir.join(sub)).unwrap();
+            fs::create_dir_all(dir.path().join(sub)).unwrap();
         }
-        let sandbox = Sandbox(fs::canonicalize(dir).unwrap());
+        let sandbox = Sandbox {
+            root: fs::canonicalize(dir.path()).unwrap(),
+            _dir: dir,
+        };
         sandbox.write("tools/counter.py", COUNTER_PY);
         sandbox
     }
 
     fn root(&self) -> PathBuf {
-        self.0.join("project")
+        self.root.join("project")
     }
 
     fn write(&self, file: &str, content: &str) {
@@ -73,10 +75,10 @@ impl Sandbox {
         command
             .args(args)
             .current_dir(self.root())
-            .env("XDG_CACHE_HOME", self.0.join("xdg-cache"))
-            .env("XDG_CONFIG_HOME", self.0.join("xdg-config"))
-            .env("XDG_RUNTIME_DIR", self.0.join("run"))
-            .env("HOME", self.0.join("home"))
+            .env("XDG_CACHE_HOME", self.root.join("xdg-cache"))
+            .env("XDG_CONFIG_HOME", self.root.join("xdg-config"))
+            .env("XDG_RUNTIME_DIR", self.root.join("run"))
+            .env("HOME", self.root.join("home"))
             .env_remove("CODELESS")
             .env_remove("CODELESS_ROOT")
             .env_remove("CODELESS_CONFIG")
@@ -113,19 +115,13 @@ impl Sandbox {
     }
 }
 
-impl Drop for Sandbox {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
 impl Sandbox {
     /// A stub `codegraph` that records each call in `stub/calls.log`
     /// and prints `answer`; returns the `PATH` that finds it.
     #[cfg(unix)]
     fn stub(&self, answer: &str) -> String {
         use std::os::unix::fs::PermissionsExt;
-        let stub = self.0.join("stub");
+        let stub = self.root.join("stub");
         fs::create_dir_all(stub.join("bin")).unwrap();
         let program = stub.join("bin/codegraph");
         fs::write(
@@ -142,7 +138,7 @@ impl Sandbox {
     }
 
     fn stub_calls(&self) -> Vec<String> {
-        fs::read_to_string(self.0.join("stub/calls.log"))
+        fs::read_to_string(self.root.join("stub/calls.log"))
             .unwrap_or_default()
             .lines()
             .map(str::to_owned)
@@ -254,7 +250,7 @@ fn ctl_sym_callers_wait_prints_the_codegraph_result_with_the_count_of_the_rest()
     );
     let child = serve.stdout(Stdio::null()).spawn().unwrap();
     let mut server = Served(child);
-    let socket = sandbox.0.join("run/codeless/t1.sock");
+    let socket = sandbox.root.join("run/codeless/t1.sock");
     let give_up = Instant::now() + Duration::from_secs(20);
     while UnixStream::connect(&socket).is_err() {
         assert!(server.0.try_wait().unwrap().is_none(), "exited early");

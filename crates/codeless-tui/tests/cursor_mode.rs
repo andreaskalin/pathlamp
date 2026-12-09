@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 /// 3 blank, 4 `last`.
 const WORDS: &str = "one two three four five six\nsecond line of words\n\nlast\n";
 
-fn words() -> EventLoop {
+fn words() -> (EventLoop, tempfile::TempDir) {
     selecting_wide(WORDS, "doc.txt")
 }
 
@@ -56,7 +56,7 @@ fn is_none(error: &Value) -> bool {
 
 #[test]
 fn the_cursor_context_is_in_effect_while_the_column_is_on_and_stays_with_a_selection() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     probe(&mut view, "cursor");
     assert!(!probed(&mut view), "the column is off");
 
@@ -73,7 +73,7 @@ fn the_cursor_context_is_in_effect_while_the_column_is_on_and_stays_with_a_selec
 
 #[test]
 fn a_selection_with_the_column_off_is_in_the_select_context_and_not_in_cursor() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     probe(&mut view, "select");
     set(&mut view, 0, 3);
     assert!(probed(&mut view), "a selection without the column");
@@ -86,7 +86,7 @@ fn a_selection_with_the_column_off_is_in_the_select_context_and_not_in_cursor() 
 
 #[test]
 fn sel_start_anchors_at_the_cursor_and_the_motions_move_the_free_end_inclusive() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     place(&mut view, 1, 9);
     anchor(&mut view);
     assert_eq!(selected(&mut view).as_deref(), Some("t"));
@@ -108,7 +108,7 @@ fn sel_start_anchors_at_the_cursor_and_the_motions_move_the_free_end_inclusive()
 
 #[test]
 fn extending_backwards_over_the_anchor_selects_the_other_way_and_keeps_the_anchors_character() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     place(&mut view, 1, 9);
     anchor(&mut view);
     go(&mut view, "word", "next", 1);
@@ -126,7 +126,7 @@ fn extending_backwards_over_the_anchor_selects_the_other_way_and_keeps_the_ancho
 
 #[test]
 fn the_line_motions_and_view_cursor_move_the_free_end_to_the_cursors_character() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     place(&mut view, 1, 5);
     anchor(&mut view);
 
@@ -151,7 +151,7 @@ fn the_line_motions_and_view_cursor_move_the_free_end_to_the_cursors_character()
 
 #[test]
 fn sel_start_by_line_in_the_mode_selects_whole_lines() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     place(&mut view, 1, 9);
     ok(&mut view, "sel.start", json!({ "mode": "line" }));
     assert_eq!(
@@ -179,7 +179,7 @@ fn sel_start_by_line_in_the_mode_selects_whole_lines() {
 
 #[test]
 fn a_range_set_with_the_column_on_stands_until_the_cursor_moves() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     place(&mut view, 1, 9);
     set(&mut view, 0, 3);
     assert_eq!(selected(&mut view).as_deref(), Some("one"));
@@ -190,7 +190,7 @@ fn a_range_set_with_the_column_on_stands_until_the_cursor_moves() {
 
 #[test]
 fn sel_extend_with_the_column_on_puts_the_free_end_until_the_cursor_moves() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     place(&mut view, 1, 9);
     anchor(&mut view);
     ok(&mut view, "sel.extend", json!({ "to": { "offset": 17 } }));
@@ -209,7 +209,7 @@ fn sel_extend_with_the_column_on_puts_the_free_end_until_the_cursor_moves() {
 #[test]
 fn a_selection_in_a_numbered_code_block_holds_no_gutter_and_no_frame() {
     let doc = "before\n\n```\nl1 x\nl2 y\nl3 z\n```\n\nafter\n";
-    let mut view = selecting(doc, "doc.md", 40, 14);
+    let (mut view, _tmp) = selecting(doc, "doc.md", 40, 14);
     toggle(&mut view, "view.code_line_numbers");
     assert!(
         screen(&mut view)
@@ -245,7 +245,7 @@ fn a_selection_in_a_numbered_code_block_holds_no_gutter_and_no_frame() {
 #[test]
 fn a_selection_across_table_cells_is_the_source_between_them_with_no_drawn_bar() {
     let doc = "| ab | cd |\n|---|---|\n| ef | gh |\n";
-    let mut view = selecting(doc, "doc.md", 40, 14);
+    let (mut view, _tmp) = selecting(doc, "doc.md", 40, 14);
     place(&mut view, 1, 3);
     anchor(&mut view);
     go(&mut view, "word", "next", 1);
@@ -261,7 +261,7 @@ fn a_selection_across_table_cells_is_the_source_between_them_with_no_drawn_bar()
 #[test]
 fn what_is_copied_is_sanitised_as_doc_text_is() {
     let doc = "plain a\u{1b}b end\n";
-    let mut view = selecting_wide(doc, "doc.txt");
+    let (mut view, _tmp) = selecting_wide(doc, "doc.txt");
     place(&mut view, 1, 1);
     anchor(&mut view);
     ok(&mut view, "view.goto", json!({ "target": "line_end" }));
@@ -277,7 +277,7 @@ fn what_is_copied_is_sanitised_as_doc_text_is() {
 
 #[test]
 fn yanking_the_selection_in_the_mode_copies_it_once_ends_it_and_turns_the_column_off() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     probe(&mut view, "cursor");
     place(&mut view, 1, 9);
     anchor(&mut view);
@@ -293,7 +293,7 @@ fn yanking_the_selection_in_the_mode_copies_it_once_ends_it_and_turns_the_column
 
 #[test]
 fn a_yank_with_nothing_selected_or_refused_stays_in_the_mode() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     place(&mut view, 1, 9);
     let error = dispatch(&mut view, "sel.yank", json!({ "target": "selection" })).unwrap_err();
     assert!(is_none(&error), "{error}");
@@ -309,7 +309,7 @@ fn a_yank_with_nothing_selected_or_refused_stays_in_the_mode() {
 
 #[test]
 fn yanking_the_line_in_the_mode_stays_in_it() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     place(&mut view, 2, 3);
     anchor(&mut view);
     ok(&mut view, "sel.yank", json!({ "target": "line" }));
@@ -320,7 +320,7 @@ fn yanking_the_line_in_the_mode_stays_in_it() {
 
 #[test]
 fn turning_the_column_off_leaves_with_nothing_copied_and_no_selection() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     place(&mut view, 1, 9);
     anchor(&mut view);
     go(&mut view, "word", "next", 1);
@@ -332,13 +332,13 @@ fn turning_the_column_off_leaves_with_nothing_copied_and_no_selection() {
     assert!(!column_is_on(&mut view));
 }
 
-fn in_the_mode_with_a_selection() -> EventLoop {
-    let mut view = words();
+fn in_the_mode_with_a_selection() -> (EventLoop, tempfile::TempDir) {
+    let (mut view, tmp) = words();
     place(&mut view, 1, 9);
     anchor(&mut view);
     go(&mut view, "word", "next", 1);
     assert_eq!(selected(&mut view).as_deref(), Some("three f"));
-    view
+    (view, tmp)
 }
 
 fn left(view: &mut EventLoop) {
@@ -349,7 +349,7 @@ fn left(view: &mut EventLoop) {
 
 #[test]
 fn a_jump_within_the_document_leaves_the_mode() {
-    let mut view = in_the_mode_with_a_selection();
+    let (mut view, _tmp) = in_the_mode_with_a_selection();
     let path = ok(&mut view, "doc.info", json!({}))["path"].clone();
 
     ok(&mut view, "nav.goto", json!({ "path": path, "line": 4 }));
@@ -363,8 +363,8 @@ fn a_jump_within_the_document_leaves_the_mode() {
 
 #[test]
 fn a_jump_to_another_document_leaves_the_mode() {
-    let mut view = in_the_mode_with_a_selection();
-    let other = file("other.txt", "elsewhere\n");
+    let (mut view, _tmp) = in_the_mode_with_a_selection();
+    let (_tmp, other) = file("other.txt", "elsewhere\n");
 
     ok(
         &mut view,
@@ -379,7 +379,7 @@ fn a_jump_to_another_document_leaves_the_mode() {
 
 #[test]
 fn a_pane_taking_the_focus_leaves_the_mode() {
-    let mut view = in_the_mode_with_a_selection();
+    let (mut view, _tmp) = in_the_mode_with_a_selection();
 
     ok(&mut view, "pane.open", json!({ "name": "toc" }));
     assert_eq!(focus(&mut view), "toc");
@@ -392,7 +392,7 @@ fn a_pane_taking_the_focus_leaves_the_mode() {
 
 #[test]
 fn a_pane_opened_without_the_focus_does_not_leave_the_mode() {
-    let mut view = in_the_mode_with_a_selection();
+    let (mut view, _tmp) = in_the_mode_with_a_selection();
     ok(
         &mut view,
         "pane.open",
@@ -404,7 +404,7 @@ fn a_pane_opened_without_the_focus_does_not_leave_the_mode() {
 
 #[test]
 fn the_prompt_opening_leaves_the_mode() {
-    let mut view = in_the_mode_with_a_selection();
+    let (mut view, _tmp) = in_the_mode_with_a_selection();
 
     ok(&mut view, "prompt.open", json!({ "kind": "command" }));
     left(&mut view);
@@ -415,7 +415,7 @@ fn the_prompt_opening_leaves_the_mode() {
 
 #[test]
 fn a_column_turned_on_while_a_pane_has_the_focus_stays_and_is_the_mode_once_the_document_has_it() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     probe(&mut view, "cursor");
     ok(&mut view, "pane.open", json!({ "name": "toc" }));
 
@@ -430,7 +430,7 @@ fn a_column_turned_on_while_a_pane_has_the_focus_stays_and_is_the_mode_once_the_
 
 #[test]
 fn a_selection_made_without_the_column_is_kept_by_a_pane_taking_the_focus() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     set(&mut view, 0, 3);
     ok(&mut view, "pane.open", json!({ "name": "toc" }));
     assert_eq!(selected(&mut view).as_deref(), Some("one"));

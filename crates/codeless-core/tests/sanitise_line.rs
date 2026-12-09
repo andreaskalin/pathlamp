@@ -10,7 +10,6 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use codeless_core::Session;
@@ -36,16 +35,13 @@ fn assert_none_raw(text: &str) {
 }
 
 /// A fresh, empty directory of this test, canonical.
-fn directory(name: &str) -> PathBuf {
-    static NEXT: AtomicU32 = AtomicU32::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "cl-sanitise-line-{name}-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(dir).unwrap()
+fn directory(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let temp = tempfile::Builder::new()
+        .prefix(&format!("codeless-sanitise-line-{name}-"))
+        .tempdir()
+        .unwrap();
+    let dir = fs::canonicalize(temp.path()).unwrap();
+    (temp, dir)
 }
 
 fn call(session: &mut Session, method: &str, params: Value) -> Value {
@@ -74,7 +70,7 @@ fn the_fixture_is_what_sanitise_line_shows() {
 
 #[test]
 fn a_directory_entry_name_shows_as_sanitise_line_shows_it() {
-    let base = directory("dir-name");
+    let (_dir, base) = directory("dir-name");
     fs::write(base.join(format!("{HOSTILE}.md")), "x").unwrap();
     fs::create_dir(base.join(HOSTILE)).unwrap();
     let mut session = Session::new();
@@ -93,7 +89,7 @@ fn a_directory_entry_name_shows_as_sanitise_line_shows_it() {
 
 #[test]
 fn a_directory_entry_error_shows_its_message_as_sanitise_line_shows_it() {
-    let base = directory("dir-error");
+    let (_dir, base) = directory("dir-error");
     let sub = base.join(HOSTILE);
     fs::create_dir(&sub).unwrap();
     let mut session = Session::new();
@@ -114,7 +110,7 @@ fn a_directory_entry_error_shows_its_message_as_sanitise_line_shows_it() {
 
 #[test]
 fn a_search_tree_file_and_matched_line_show_as_sanitise_line_shows_them() {
-    let base = directory("search");
+    let (_dir, base) = directory("search");
     fs::create_dir_all(base.join(".git")).unwrap();
     fs::create_dir_all(base.join("src")).unwrap();
     fs::write(

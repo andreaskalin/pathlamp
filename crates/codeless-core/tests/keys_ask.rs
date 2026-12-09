@@ -73,8 +73,11 @@ fn keys_bind_and_keys_unbind_take_the_context_ask() {
 
 #[test]
 fn a_user_file_binds_keys_in_ask() {
-    let dir = std::env::temp_dir().join(format!("codeless-keys-ask-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
+    let temp = tempfile::Builder::new()
+        .prefix("codeless-keys-ask-")
+        .tempdir()
+        .unwrap();
+    let dir = temp.path().to_owned();
     fs::create_dir_all(&dir).unwrap();
     let file = dir.join("config.toml");
     fs::write(&file, "[keys.ask]\nj = \"config.list\"\n").unwrap();

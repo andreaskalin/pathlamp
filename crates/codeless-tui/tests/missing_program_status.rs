@@ -5,7 +5,6 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -34,23 +33,15 @@ fn caps() -> Caps {
 struct Fixture {
     view: EventLoop,
     dir: PathBuf,
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
-    }
+    _tmp: tempfile::TempDir,
 }
 
 fn fixture() -> Fixture {
-    static NEXT: AtomicU32 = AtomicU32::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-missing-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-missing-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let dir = fs::canonicalize(dir).unwrap();
     fs::write(
         dir.join("config.toml"),
@@ -73,7 +64,11 @@ fn fixture() -> Fixture {
         .unwrap();
     view.view_mut().set_path(Some("story.md".to_owned()));
     view.draw().unwrap();
-    Fixture { view, dir }
+    Fixture {
+        view,
+        dir,
+        _tmp: tmp,
+    }
 }
 
 impl Fixture {

@@ -10,8 +10,7 @@
 //! expected forms are written out.
 
 use std::cell::RefCell;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::path::Path;
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -52,15 +51,11 @@ fn caps() -> Caps {
 }
 
 /// A fresh directory of this test.
-fn directory() -> PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-sanitise-line-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn directory() -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix("codeless-tui-sanitise-line-")
+        .tempdir()
+        .unwrap()
 }
 
 /// A session extension: what registers commands.
@@ -117,7 +112,8 @@ fn status(event_loop: &mut EventLoop) -> String {
 
 #[test]
 fn a_status_message_shows_as_sanitise_line_shows_it() {
-    let path = directory().join("doc.md");
+    let tmp = directory();
+    let path = tmp.path().join("doc.md");
     std::fs::write(&path, "text\n").unwrap();
     let mut view = viewing(&path);
     view.view_mut()
@@ -131,7 +127,8 @@ fn a_status_message_shows_as_sanitise_line_shows_it() {
 
 #[test]
 fn a_file_name_in_the_status_line_shows_as_sanitise_line_shows_it() {
-    let path = directory().join(format!("{HOSTILE}.md"));
+    let tmp = directory();
+    let path = tmp.path().join(format!("{HOSTILE}.md"));
     std::fs::write(&path, "text\n").unwrap();
     let mut view = viewing(&path);
     let row = status(&mut view);
@@ -141,7 +138,8 @@ fn a_file_name_in_the_status_line_shows_as_sanitise_line_shows_it() {
 
 #[test]
 fn a_path_set_for_the_status_line_shows_as_sanitise_line_shows_it() {
-    let path = directory().join("doc.md");
+    let tmp = directory();
+    let path = tmp.path().join("doc.md");
     std::fs::write(&path, "text\n").unwrap();
     let mut view = viewing(&path);
     view.view_mut().set_path(Some(format!("{HOSTILE}.md")));
@@ -155,7 +153,8 @@ fn a_path_set_for_the_status_line_shows_as_sanitise_line_shows_it() {
 
 #[test]
 fn a_file_name_in_the_breadcrumbs_bar_shows_as_sanitise_line_shows_it() {
-    let path = directory().join(format!("{HOSTILE}.md"));
+    let tmp = directory();
+    let path = tmp.path().join(format!("{HOSTILE}.md"));
     std::fs::write(&path, "# Plain\n\ntext\n").unwrap();
     let mut view = viewing(&path);
     let bar = screen(&mut view).remove(0);
@@ -168,7 +167,8 @@ fn a_file_name_in_the_breadcrumbs_bar_shows_as_sanitise_line_shows_it() {
 
 #[test]
 fn a_heading_in_the_breadcrumbs_bar_shows_as_sanitise_line_shows_it() {
-    let path = directory().join("doc.md");
+    let tmp = directory();
+    let path = tmp.path().join("doc.md");
     std::fs::write(&path, "# Head b\u{202e}c\u{e0041}d end\n\ntext\n").unwrap();
     let mut view = viewing(&path);
     let bar = screen(&mut view).remove(0);
@@ -220,7 +220,7 @@ fn copied() -> Vec<String> {
 
 /// A view of a document whose one link is to `url`, written with
 /// numeric character references, and a recording `clip.copy`.
-fn viewing_link(url: &str) -> EventLoop {
+fn viewing_link(url: &str) -> (EventLoop, tempfile::TempDir) {
     COPIED.with(|c| c.borrow_mut().clear());
     let mut text = String::from("[x](<");
     for c in url.chars() {
@@ -231,9 +231,13 @@ fn viewing_link(url: &str) -> EventLoop {
         }
     }
     text.push_str(">)\n");
-    let path = directory().join("start.md");
+    let tmp = directory();
+    let path = tmp.path().join("start.md");
     std::fs::write(&path, text).unwrap();
-    viewing_with(&[codeless_tui::register, recording], &path, 200, 8)
+    (
+        viewing_with(&[codeless_tui::register, recording], &path, 200, 8),
+        tmp,
+    )
 }
 
 const URL: &str = "https://evil.example/a\u{1b}[2Jb\u{202e}c\u{e0041}d";
@@ -248,7 +252,7 @@ fn follow(view: &mut EventLoop) {
 
 #[test]
 fn the_url_the_link_gives_still_holds_the_hostile_characters() {
-    let mut view = viewing_link(URL);
+    let (mut view, _tmp) = viewing_link(URL);
     ok(&mut view, "keys.feed", json!({ "keys": "tab" }));
     ok(
         &mut view,
@@ -263,7 +267,7 @@ fn the_url_the_link_gives_still_holds_the_hostile_characters() {
 #[test]
 fn a_url_with_a_tag_character_is_refused_and_shown_as_sanitise_line_shows_it() {
     for (url, shown) in [(TAG_URL, TAG_URL_SHOWN), (URL, URL_SHOWN)] {
-        let mut view = viewing_link(url);
+        let (mut view, _tmp) = viewing_link(url);
         follow(&mut view);
         assert_eq!(copied(), Vec::<String>::new(), "{url:?}");
         let row = status(&mut view);
@@ -275,7 +279,7 @@ fn a_url_with_a_tag_character_is_refused_and_shown_as_sanitise_line_shows_it() {
 #[test]
 fn the_ask_question_shows_the_url_as_sanitise_line_shows_it() {
     for (url, shown) in [(TAG_URL, TAG_URL_SHOWN), (URL, URL_SHOWN)] {
-        let mut view = viewing_link(url);
+        let (mut view, _tmp) = viewing_link(url);
         ok(
             &mut view,
             "config.set",

@@ -5,8 +5,6 @@
 //! The viewer is 40 columns by 7 rows. The prompt row is the last; its
 //! lead character is in column 1 and the line starts in column 2.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
-
 use codeless_core::Session;
 use codeless_layout::Glyphs;
 use codeless_term::{Caps, ColorDepth, Overrides, UnderlineStyle, detect};
@@ -31,14 +29,12 @@ fn caps() -> Caps {
     .caps
 }
 
-fn viewing(theme: Option<&str>) -> EventLoop {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-prompt-cursor-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+fn viewing(theme: Option<&str>) -> (EventLoop, tempfile::TempDir) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-prompt-cursor-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let path = dir.join("start.md");
     std::fs::write(&path, "# Title\n\nsome text\n").unwrap();
     let session = Session::with_extensions(&[codeless_tui::register]);
@@ -56,7 +52,7 @@ fn viewing(theme: Option<&str>) -> EventLoop {
         .open(path.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     event_loop.draw().unwrap();
-    event_loop
+    (event_loop, tmp)
 }
 
 fn ok(view: &mut EventLoop, method: &str, params: Value) -> Value {
@@ -119,7 +115,7 @@ fn open_search(view: &mut EventLoop) {
 
 #[test]
 fn the_cursor_on_b_is_the_one_cell_that_differs() {
-    let mut view = viewing(None);
+    let (mut view, _tmp) = viewing(None);
     ok(&mut view, "prompt.open", json!({"kind": "command"}));
     type_and_go_back(&mut view, "abc", 2);
     assert_only_cell_differs(&view, 3);
@@ -127,7 +123,7 @@ fn the_cursor_on_b_is_the_one_cell_that_differs() {
 
 #[test]
 fn the_cursor_at_the_end_is_the_blank_cell_after_the_line() {
-    let mut view = viewing(None);
+    let (mut view, _tmp) = viewing(None);
     ok(&mut view, "prompt.open", json!({"kind": "command"}));
     type_and_go_back(&mut view, "abc", 0);
     assert_only_cell_differs(&view, 5);
@@ -135,7 +131,7 @@ fn the_cursor_at_the_end_is_the_blank_cell_after_the_line() {
 
 #[test]
 fn the_search_prompt_shows_the_cursor() {
-    let mut view = viewing(None);
+    let (mut view, _tmp) = viewing(None);
     open_search(&mut view);
     type_and_go_back(&mut view, "abc", 2);
     assert_only_cell_differs(&view, 3);
@@ -144,7 +140,7 @@ fn the_search_prompt_shows_the_cursor() {
 #[test]
 fn the_pane_prompts_show_the_cursor() {
     for kind in ["find", "filter"] {
-        let mut view = viewing(None);
+        let (mut view, _tmp) = viewing(None);
         ok(&mut view, "pane.open", json!({"name": "toc"}));
         ok(&mut view, "pane.focus", json!({"name": "toc"}));
         ok(&mut view, "prompt.open", json!({"kind": kind}));
@@ -155,7 +151,7 @@ fn the_pane_prompts_show_the_cursor() {
 
 #[test]
 fn where_status_is_not_reversed_the_cursor_cell_still_differs() {
-    let mut view = viewing(Some(PLAIN_STATUS));
+    let (mut view, _tmp) = viewing(Some(PLAIN_STATUS));
     open_search(&mut view);
     type_and_go_back(&mut view, "abc", 2);
     assert!(!row(&view, 1, 1)[0].reverse, "the row is not reversed");
@@ -168,7 +164,7 @@ fn where_status_is_not_reversed_the_cursor_cell_still_differs() {
 
 #[test]
 fn where_status_is_reversed_the_cursor_cell_is_not() {
-    let mut view = viewing(None);
+    let (mut view, _tmp) = viewing(None);
     open_search(&mut view);
     type_and_go_back(&mut view, "abc", 2);
     assert!(row(&view, 2, 2)[0].reverse);

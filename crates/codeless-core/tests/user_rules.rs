@@ -7,7 +7,6 @@ mod sym_support;
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use codeless_command::Event;
@@ -26,19 +25,19 @@ const FUNCTIONS_ONLY: &str =
 /// A configuration directory of its own, removed when dropped.
 struct Config {
     dir: PathBuf,
+    _temp: tempfile::TempDir,
 }
 
 impl Config {
     fn new(name: &str) -> Config {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "codeless-rules-{name}-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let temp = tempfile::Builder::new()
+            .prefix(&format!("codeless-rules-{name}-"))
+            .tempdir()
+            .unwrap();
+        let dir = temp.path().to_owned();
         fs::create_dir_all(dir.join("rules")).unwrap();
         Config {
+            _temp: temp,
             dir: fs::canonicalize(dir).unwrap(),
         }
     }
@@ -64,12 +63,6 @@ impl Config {
         let mut session = Session::with_config(&[], load(self.spec()));
         session.set_cache_dir(None);
         session
-    }
-}
-
-impl Drop for Config {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
     }
 }
 

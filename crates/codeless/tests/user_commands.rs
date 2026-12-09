@@ -10,7 +10,6 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use codeless_platform::ipc::Stream;
@@ -33,25 +32,28 @@ fn until<T>(what: &str, mut condition: impl FnMut() -> Option<T>) -> T {
 /// A private directory holding the runtime directory (`run`), the
 /// configuration (`config`), fixture programs (`bin`) and a working
 /// directory (`work`); removed on drop.
-struct Scratch(PathBuf);
+struct Scratch {
+    root: PathBuf,
+    _dir: tempfile::TempDir,
+}
 
 impl Scratch {
     fn new() -> Scratch {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-user-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let dir = tempfile::Builder::new()
+            .prefix("cl-usr-")
+            .tempdir()
+            .unwrap();
         for sub in ["run", "config", "bin", "work"] {
-            fs::create_dir_all(dir.join(sub)).unwrap();
+            fs::create_dir_all(dir.path().join(sub)).unwrap();
         }
-        Scratch(fs::canonicalize(dir).unwrap())
+        Scratch {
+            root: fs::canonicalize(dir.path()).unwrap(),
+            _dir: dir,
+        }
     }
 
     fn path(&self, name: &str) -> PathBuf {
-        self.0.join(name)
+        self.root.join(name)
     }
 
     /// An executable `#!/bin/sh` program at `dir/name` running `body`.
@@ -79,7 +81,7 @@ impl Scratch {
         command
             .args(args)
             .env("XDG_RUNTIME_DIR", self.path("run"))
-            .env("HOME", &self.0)
+            .env("HOME", &self.root)
             .env("XDG_CONFIG_HOME", self.path("config"))
             .env("PATH", path)
             .env_remove("CODELESS_SOCKET")
@@ -149,12 +151,6 @@ impl Scratch {
             let status = self.call(&["job.status", &format!("job={job}")]);
             (status["state"] != "running").then_some(status)
         })
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 

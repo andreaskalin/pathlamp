@@ -26,16 +26,20 @@ fn caps() -> Caps {
     .caps
 }
 
-fn temp_file(text: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("codeless-tui-list-code-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+fn temp_file(text: &str) -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-list-code-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let path = dir.join("doc.md");
     std::fs::write(&path, text).unwrap();
-    path
+    (tmp, path)
 }
 
-fn viewing() -> (EventLoop, String) {
-    let path = temp_file(MD).to_str().unwrap().to_owned();
+fn viewing() -> (EventLoop, String, tempfile::TempDir) {
+    let (tmp, path) = temp_file(MD);
+    let path = path.to_str().unwrap().to_owned();
     let session = Session::with_extensions(&[codeless_tui::register]);
     let size = Size {
         width: 40,
@@ -44,7 +48,7 @@ fn viewing() -> (EventLoop, String) {
     let mut event_loop = EventLoop::new(session, Client::new_virtual(caps()), size);
     event_loop.open(&path, Glyphs::Unicode).unwrap();
     event_loop.draw().unwrap();
-    (event_loop, path)
+    (event_loop, path, tmp)
 }
 
 fn ok(event_loop: &mut EventLoop, method: &str, params: Value) -> Value {
@@ -67,7 +71,7 @@ fn ok(event_loop: &mut EventLoop, method: &str, params: Value) -> Value {
 
 #[test]
 fn view_render_shows_the_code_in_the_box() {
-    let (mut event_loop, _) = viewing();
+    let (mut event_loop, _, _tmp) = viewing();
     let lines = ok(&mut event_loop, "view.render", json!({}))["lines"].to_string();
     assert!(lines.contains(" printf x; cat -v"), "{lines}");
     assert!(lines.contains("two"), "{lines}");
@@ -75,7 +79,7 @@ fn view_render_shows_the_code_in_the_box() {
 
 #[test]
 fn selecting_the_block_gives_its_whole_code() {
-    let (mut event_loop, path) = viewing();
+    let (mut event_loop, path, _tmp) = viewing();
     let blocks = ok(&mut event_loop, "doc.blocks", json!({"path": path}));
     let text = serde_json::to_string(&blocks).unwrap();
     let start = MD.find("printf").unwrap() - 1;

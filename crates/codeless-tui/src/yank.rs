@@ -275,7 +275,7 @@ mod tests {
 
     #[test]
     fn one_line_text_keeps_a_tab_and_forbids_every_line_end() {
-        assert_eq!(forbidden("/tmp/a\tb.md:3", false), None);
+        assert_eq!(forbidden("/srv/a\tb.md:3", false), None);
         assert_eq!(forbidden("a\nb", false), Some('\n'));
         assert_eq!(forbidden("a\r\nb", false), Some('\r'));
     }

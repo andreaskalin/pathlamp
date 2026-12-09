@@ -38,8 +38,8 @@ fn size() -> Size {
     }
 }
 
-fn viewer() -> EventLoop {
-    viewing_path(&file("doc.md", DOC), size(), true)
+fn viewer() -> (EventLoop, tempfile::TempDir) {
+    viewing_file("doc.md", DOC, size(), true)
 }
 
 fn at(view: &mut EventLoop, col: u16, row: u16) -> Hit {
@@ -62,7 +62,7 @@ fn offset_of(text: &str, needle: &str, skip: usize) -> usize {
 
 #[test]
 fn a_cell_that_is_not_on_the_screen_is_outside() {
-    let mut view = viewer();
+    let (mut view, _tmp) = viewer();
     for (col, row) in [
         (0, 0),
         (0, 5),
@@ -87,7 +87,7 @@ fn a_view_without_a_client_has_no_cells() {
 
 #[test]
 fn the_breadcrumbs_and_the_status_rows_are_chrome() {
-    let mut view = viewer();
+    let (mut view, _tmp) = viewer();
     for col in [1, 7, 40] {
         assert_eq!(at(&mut view, col, 1), Hit::Chrome, "breadcrumbs, {col}");
         assert_eq!(at(&mut view, col, 20), Hit::Chrome, "status, {col}");
@@ -98,7 +98,7 @@ fn the_breadcrumbs_and_the_status_rows_are_chrome() {
 
 #[test]
 fn a_cell_of_text_has_its_row_s_source_line_and_its_own_source_offset() {
-    let mut view = viewer();
+    let (mut view, _tmp) = viewer();
     let (col, row) = cell_of(&mut view, "plain", 3);
     let cell = doc_cell(&mut view, col, row);
     assert_eq!(cell.source_line, 11);
@@ -113,7 +113,7 @@ fn a_cell_of_text_has_its_row_s_source_line_and_its_own_source_offset() {
 
 #[test]
 fn the_layout_line_is_the_row_s_counted_from_the_top_line() {
-    let mut view = viewer();
+    let (mut view, _tmp) = viewer();
     let (_, row) = cell_of(&mut view, "# Title", 0);
     assert_eq!(doc_cell(&mut view, 3, row).line, 0);
     let (col, second) = cell_of(&mut view, "then more", 0);
@@ -126,7 +126,7 @@ fn the_layout_line_is_the_row_s_counted_from_the_top_line() {
 
 #[test]
 fn a_cell_of_a_link_has_the_link_s_id_on_every_row_of_it_and_no_cell_beside_it_has() {
-    let mut view = viewer();
+    let (mut view, _tmp) = viewer();
     let (col, row) = cell_of(&mut view, "link text", 0);
     let first = doc_cell(&mut view, col, row);
     assert_eq!(first.link.as_deref(), Some("l1"));
@@ -147,7 +147,7 @@ fn a_cell_of_a_link_has_the_link_s_id_on_every_row_of_it_and_no_cell_beside_it_h
 
 #[test]
 fn blank_space_right_of_a_line_has_the_row_s_line_and_no_offset() {
-    let mut view = viewer();
+    let (mut view, _tmp) = viewer();
     let (_, row) = cell_of(&mut view, "short", 0);
     let cell = doc_cell(&mut view, 39, row);
     assert_eq!((cell.source_line, cell.offset, cell.link), (13, None, None));
@@ -156,7 +156,7 @@ fn blank_space_right_of_a_line_has_the_row_s_line_and_no_offset() {
 
 #[test]
 fn a_row_below_the_last_line_shows_no_line() {
-    let mut view = viewer();
+    let (mut view, _tmp) = viewer();
     let (_, end) = cell_of(&mut view, "end", 0);
     assert_eq!(at(&mut view, 3, end + 1), Hit::Document(None));
     assert_eq!(at(&mut view, 3, 19), Hit::Document(None));
@@ -166,7 +166,7 @@ fn a_row_below_the_last_line_shows_no_line() {
 #[test]
 fn a_cell_of_the_line_number_gutter_has_the_row_s_line_and_no_offset() {
     let text = "# Code\n\n```\nalpha\nbeta\ngamma\n```\n";
-    let mut view = viewing_path(&file("code.md", text), size(), true);
+    let (mut view, _tmp) = viewing_file("code.md", text, size(), true);
     ok(
         &mut view,
         "config.toggle",
@@ -182,7 +182,7 @@ fn a_cell_of_the_line_number_gutter_has_the_row_s_line_and_no_offset() {
 #[test]
 fn a_cell_of_a_source_file_s_line_numbers_has_the_row_s_line_and_no_offset() {
     let text: String = (1..=30).map(|n| format!("line {n}\n")).collect();
-    let mut view = viewing_path(&file("long.txt", &text), size(), true);
+    let (mut view, _tmp) = viewing_file("long.txt", &text, size(), true);
     ok(
         &mut view,
         "config.toggle",
@@ -205,8 +205,9 @@ const TABLE: &str = "\
 
 #[test]
 fn scrolled_sideways_a_cell_maps_to_what_it_shows_and_the_frozen_column_to_its_own_text() {
-    let mut view = viewing_path(
-        &file("wide.md", TABLE),
+    let (mut view, _tmp) = viewing_file(
+        "wide.md",
+        TABLE,
         Size {
             width: 40,
             height: 12,
@@ -273,7 +274,7 @@ five text
 
 #[test]
 fn a_pane_s_title_row_divider_and_empty_rows_are_the_pane_with_no_entry() {
-    let mut view = viewing_path(&file("toc.md", TOC_DOC), panes_size(), true);
+    let (mut view, _tmp) = viewing_file("toc.md", TOC_DOC, panes_size(), true);
     ok(&mut view, "pane.toggle", json!({"name": "toc"}));
     assert_eq!(pane(&mut view, 5, 2), ("toc".into(), true, None), "title");
     for row in [2, 3, 8, 14] {
@@ -298,7 +299,7 @@ fn a_pane_s_title_row_divider_and_empty_rows_are_the_pane_with_no_entry() {
 
 #[test]
 fn a_row_of_the_toc_pane_is_the_heading_it_lists() {
-    let mut view = viewing_path(&file("toc.md", TOC_DOC), panes_size(), true);
+    let (mut view, _tmp) = viewing_file("toc.md", TOC_DOC, panes_size(), true);
     ok(&mut view, "pane.toggle", json!({"name": "toc"}));
     ok(&mut view, "pane.focus", json!({"name": "document"}));
     assert_eq!(
@@ -321,7 +322,7 @@ fn a_row_of_the_toc_pane_is_the_heading_it_lists() {
 #[test]
 fn a_row_of_the_toc_pane_is_the_heading_it_lists_when_the_list_is_scrolled() {
     let text: String = (1..=40).map(|n| format!("# H{n}\n\ntext\n\n")).collect();
-    let mut view = viewing_path(&file("many.md", &text), panes_size(), true);
+    let (mut view, _tmp) = viewing_file("many.md", &text, panes_size(), true);
     ok(&mut view, "pane.toggle", json!({"name": "toc"}));
     ok(&mut view, "view.cursor", json!({"line": 4 * 29 + 1}));
     let (col, row) = cell_of(&mut view, "H27", 0);
@@ -334,11 +335,11 @@ fn a_row_of_the_toc_pane_is_the_heading_it_lists_when_the_list_is_scrolled() {
 
 #[test]
 fn a_row_of_the_directory_pane_is_the_line_of_the_listing_it_shows() {
-    let dir = workdir();
+    let tmp = workdir();
     for name in ["a.md", "b.md", "c.md"] {
-        std::fs::write(dir.join(name), "# x\n").unwrap();
+        std::fs::write(tmp.path().join(name), "# x\n").unwrap();
     }
-    let mut view = viewing_path(&dir.join("a.md"), panes_size(), true);
+    let mut view = viewing_path(&tmp.path().join("a.md"), panes_size(), true);
     ok(&mut view, "pane.toggle", json!({"name": "dir"}));
     let on_a = cursor(&mut view);
     let (col, row) = cell_of(&mut view, "a.md", 1);
@@ -366,9 +367,13 @@ fn a_row_of_the_directory_pane_is_the_line_of_the_listing_it_shows() {
 
 #[test]
 fn a_row_of_the_history_pane_is_the_place_of_its_entry_in_the_list() {
-    let dir = workdir();
-    let mut view = viewing_path(&dir.join("other.md"), panes_size(), true);
-    ok(&mut view, "nav.goto", json!({"path": dir.join("third.md")}));
+    let tmp = workdir();
+    let mut view = viewing_path(&tmp.path().join("other.md"), panes_size(), true);
+    ok(
+        &mut view,
+        "nav.goto",
+        json!({"path": tmp.path().join("third.md")}),
+    );
     ok(&mut view, "pane.toggle", json!({"name": "history"}));
     let (col, row) = cell_of(&mut view, "other.md:", 0);
     assert!(col < 32);
@@ -389,8 +394,9 @@ fn a_row_of_the_history_pane_is_the_place_of_its_entry_in_the_list() {
 
 #[test]
 fn the_second_of_two_panes_starts_where_the_first_ends() {
-    let mut view = viewing_path(
-        &file("toc.md", TOC_DOC),
+    let (mut view, _tmp) = viewing_file(
+        "toc.md",
+        TOC_DOC,
         Size {
             width: 120,
             height: 15,
@@ -431,7 +437,7 @@ proptest! {
         cells in prop::collection::vec((0u16..=100, 0u16..=40), 1..40),
         far in prop::collection::vec((any::<u16>(), any::<u16>()), 0..8),
     ) {
-        let mut view = viewing_path(&file("doc.md", DOC), Size { width, height }, true);
+        let (mut view, _tmp) = viewing_file("doc.md", DOC, Size { width, height }, true);
         if !pane.is_empty() {
             ok(&mut view, "pane.toggle", json!({"name": pane}));
         }

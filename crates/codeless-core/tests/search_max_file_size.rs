@@ -5,7 +5,6 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use codeless_core::Session;
@@ -16,19 +15,23 @@ const TIMEOUT: Duration = Duration::from_secs(60);
 const MIB: usize = 1 << 20;
 
 /// A temporary directory with a `.git`, removed when dropped.
-struct Tree(PathBuf);
+struct Tree {
+    root: PathBuf,
+    _temp: tempfile::TempDir,
+}
 
 impl Tree {
     fn new() -> Tree {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-search-max-size-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let temp = tempfile::Builder::new()
+            .prefix("codeless-search-max-size-")
+            .tempdir()
+            .unwrap();
+        let dir = temp.path().to_owned();
         fs::create_dir_all(dir.join(".git")).unwrap();
-        Tree(fs::canonicalize(dir).unwrap())
+        Tree {
+            root: fs::canonicalize(dir).unwrap(),
+            _temp: temp,
+        }
     }
 
     /// A text file of about `size` bytes with `needle` on its first line.
@@ -37,13 +40,7 @@ impl Tree {
         while text.len() < size {
             text.push_str("filler filler filler filler\n");
         }
-        fs::write(self.0.join(name), text).unwrap();
-    }
-}
-
-impl Drop for Tree {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        fs::write(self.root.join(name), text).unwrap();
     }
 }
 
@@ -70,7 +67,7 @@ fn search(session: &mut Session, tree: &Tree, pattern: &str) -> (Value, Vec<Stri
         json!({
             "pattern": pattern,
             "mode": "regex",
-            "path": tree.0.to_string_lossy(),
+            "path": tree.root.to_string_lossy(),
         }),
     );
     let job = handle_job(&handle).unwrap().to_owned();
@@ -176,7 +173,7 @@ fn a_limit_of_0_searches_every_file() {
 #[test]
 fn a_pattern_that_matches_a_newline_finds_its_match_across_lines() {
     let tree = Tree::new();
-    fs::write(tree.0.join("a.txt"), "one\ntwo\nthree\n").unwrap();
+    fs::write(tree.root.join("a.txt"), "one\ntwo\nthree\n").unwrap();
     let mut session = Session::new();
     let (result, lines) = search(&mut session, &tree, r"one\s+two");
     assert_eq!(result["matches"], 2);
@@ -189,7 +186,7 @@ fn both_notices_end_a_capped_search_that_skipped_files() {
     let tree = Tree::new();
     // The big file comes first in walk order, so it is met before the cap.
     tree.file("a.rs", MIB + MIB / 2);
-    fs::write(tree.0.join("b.rs"), "needle\nneedle\nneedle\n").unwrap();
+    fs::write(tree.root.join("b.rs"), "needle\nneedle\nneedle\n").unwrap();
     let mut session = Session::new();
     set(&mut session, MIB as u64);
     call(

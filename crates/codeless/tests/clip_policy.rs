@@ -8,7 +8,6 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Output, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use codeless_ptytest::{Harness, Options, Size};
@@ -42,17 +41,14 @@ fn fixture() -> PathBuf {
 }
 
 /// A private runtime directory, removed on drop.
-struct Scratch(PathBuf);
+struct Scratch(tempfile::TempDir);
 
 impl Scratch {
     fn new() -> Scratch {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-pol-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&dir).unwrap();
+        let dir = tempfile::Builder::new()
+            .prefix("cl-pol-")
+            .tempdir()
+            .unwrap();
         Scratch(dir)
     }
 
@@ -60,7 +56,7 @@ impl Scratch {
         common::command(codeless())
             .args(["ctl", "--session", session])
             .args(args)
-            .env("XDG_RUNTIME_DIR", &self.0)
+            .env("XDG_RUNTIME_DIR", self.0.path())
             .output()
             .unwrap()
     }
@@ -79,16 +75,10 @@ impl Scratch {
 
     /// An executable script in the scratch directory.
     fn script(&self, name: &str, body: &str) -> PathBuf {
-        let path = self.0.join(name);
+        let path = self.0.path().join(name);
         fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
         path
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -114,7 +104,7 @@ impl Headless {
         }
         let child = command
             .envs(env.iter().copied())
-            .env("XDG_RUNTIME_DIR", &scratch.0)
+            .env("XDG_RUNTIME_DIR", scratch.0.path())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .spawn()
@@ -144,7 +134,7 @@ fn view(scratch: &Scratch, session: &str, env: &[(&str, &str)], set: &[&str]) ->
     let sets: String = set.iter().map(|s| format!(" --set '{s}'")).collect();
     let line = format!(
         "XDG_RUNTIME_DIR='{}' exec env{unset}{vars} '{}' --no-query{sets} --session {session} '{}'",
-        scratch.0.display(),
+        scratch.0.path().display(),
         codeless().display(),
         fixture().display()
     );
@@ -210,7 +200,7 @@ fn auto_with_ssh_tty_copies_with_osc_52_on_the_pty() {
 fn auto_with_no_remote_signal_does_not_use_osc_52_but_the_native_backend() {
     let scratch = Scratch::new();
     // A PATH with no clipboard program on it, whatever this machine has.
-    let path = scratch.0.display().to_string();
+    let path = scratch.0.path().display().to_string();
     let harness = view(&scratch, "p2", &[("DISPLAY", ":0"), ("PATH", &path)], &[]);
     let error = scratch.err("p2", &["clip.copy", "text=hello"]);
     assert_eq!(error["code"], 1004, "{error}");
@@ -242,7 +232,7 @@ fn policy_off_is_1004_and_writes_nothing_to_the_terminal() {
 fn ctl_clip_policy_changes_which_mechanism_clip_copy_uses() {
     let scratch = Scratch::new();
     // Local: auto is native, and no clipboard program is on this PATH.
-    let path = scratch.0.display().to_string();
+    let path = scratch.0.path().display().to_string();
     let harness = view(&scratch, "p4", &[("DISPLAY", ":0"), ("PATH", &path)], &[]);
     assert_eq!(
         scratch.err("p4", &["clip.copy", "text=hello"])["code"],
@@ -362,7 +352,7 @@ fn run_reports_the_policy_too() {
 fn a_command_policy_runs_the_command_with_the_text_on_stdin_and_needs_no_terminal() {
     let scratch = Scratch::new();
     let sink = scratch.script("sink", "cat > \"$1.tmp\"; mv \"$1.tmp\" \"$1\"");
-    let out = scratch.0.join("out");
+    let out = scratch.0.path().join("out");
     let policy = format!("command:{} {}", sink.display(), out.display());
     let _server = Headless::start(&scratch, "c1", &[], &[]);
     assert_eq!(
@@ -381,7 +371,7 @@ fn a_command_policy_runs_the_command_with_the_text_on_stdin_and_needs_no_termina
 fn a_command_policy_truncates_at_the_cap_like_the_other_mechanisms() {
     let scratch = Scratch::new();
     let sink = scratch.script("sink", "cat > \"$1.tmp\"; mv \"$1.tmp\" \"$1\"");
-    let out = scratch.0.join("out");
+    let out = scratch.0.path().join("out");
     let policy = format!("clipboard=command:{} {}", sink.display(), out.display());
     let _server = Headless::start(&scratch, "c2", &[], &[&policy]);
     let text = "a".repeat(74_994 + 5);

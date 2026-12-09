@@ -90,7 +90,7 @@ fn forbidden(text: &str) -> Option<char> {
 
 #[test]
 fn dragging_down_a_numbered_code_block_selects_the_code_and_no_number_or_frame() {
-    let mut view = selecting(CODE, "doc.md", 50, 16);
+    let (mut view, _tmp) = selecting(CODE, "doc.md", 50, 16);
     copy_on_select(&mut view, true);
     toggle(&mut view, "view.code_line_numbers");
     let from = cell_of(&mut view, "fn main", 0);
@@ -112,7 +112,7 @@ fn dragging_down_a_numbered_code_block_selects_the_code_and_no_number_or_frame()
 
 #[test]
 fn dragging_down_a_numbered_source_file_selects_the_source_and_no_line_number() {
-    let mut view = selecting(NUMBERED, "doc.txt", 40, 12);
+    let (mut view, _tmp) = selecting(NUMBERED, "doc.txt", 40, 12);
     copy_on_select(&mut view, true);
     toggle(&mut view, "view.line_numbers");
     let from = cell_of(&mut view, "alpha", 0);
@@ -128,7 +128,7 @@ fn dragging_down_a_numbered_source_file_selects_the_source_and_no_line_number() 
 
 #[test]
 fn a_drag_that_starts_in_the_number_gutter_starts_at_the_start_of_its_row() {
-    let mut view = selecting(NUMBERED, "doc.txt", 40, 12);
+    let (mut view, _tmp) = selecting(NUMBERED, "doc.txt", 40, 12);
     toggle(&mut view, "view.line_numbers");
     let (_, row) = cell_of(&mut view, "beta", 0);
     let to = cell_of(&mut view, "delta", 0);
@@ -142,7 +142,7 @@ fn a_drag_that_starts_in_the_number_gutter_starts_at_the_start_of_its_row() {
 
 #[test]
 fn a_press_and_release_on_one_cell_clears_a_selection_and_copies_nothing() {
-    let mut view = selecting(WORDS, "doc.txt", 40, 12);
+    let (mut view, _tmp) = selecting(WORDS, "doc.txt", 40, 12);
     set(&mut view, 0, 5);
     let cursor_before = cursor(&mut view);
     let at = cell_of(&mut view, "line", 1);
@@ -157,7 +157,7 @@ fn a_press_and_release_on_one_cell_clears_a_selection_and_copies_nothing() {
 
 #[test]
 fn a_press_and_release_on_a_link_with_a_selection_clears_it_and_follows_nothing() {
-    let mut view = selecting("[go](other.md) and words\n", "start.md", 40, 12);
+    let (mut view, _tmp) = selecting("[go](other.md) and words\n", "start.md", 40, 12);
     set(&mut view, 15, 20);
     let at = cell_of(&mut view, "go", 0);
 
@@ -170,7 +170,7 @@ fn a_press_and_release_on_a_link_with_a_selection_clears_it_and_follows_nothing(
 
 #[test]
 fn a_drag_that_comes_back_to_its_press_cell_selects_one_character_until_the_release_clears_it() {
-    let mut view = selecting(WORDS, "doc.txt", 40, 12);
+    let (mut view, _tmp) = selecting(WORDS, "doc.txt", 40, 12);
     let from = cell_of(&mut view, "beta", 0);
     let away = cell_of(&mut view, "gamma", 0);
 
@@ -191,7 +191,7 @@ fn a_drag_that_comes_back_to_its_press_cell_selects_one_character_until_the_rele
 #[test]
 fn two_cells_of_one_wide_character_are_a_drag_over_that_character_and_it_is_copied() {
     let text = "日本語 text\nsecond\n";
-    let mut view = selecting(text, "doc.txt", 40, 12);
+    let (mut view, _tmp) = selecting(text, "doc.txt", 40, 12);
     copy_on_select(&mut view, true);
     let (col, row) = cell_of(&mut view, "日", 0);
     let offset = |view: &mut EventLoop, col| source_offset(view.view_mut(), col, row);
@@ -212,7 +212,7 @@ fn two_cells_of_one_wide_character_are_a_drag_over_that_character_and_it_is_copi
 
 #[test]
 fn a_press_and_release_on_one_cell_of_a_wide_character_is_a_click_and_copies_nothing() {
-    let mut view = selecting("日本語 text\n", "doc.txt", 40, 12);
+    let (mut view, _tmp) = selecting("日本語 text\n", "doc.txt", 40, 12);
     set(&mut view, 0, 3);
     let at = cell_of(&mut view, "日", 0);
     release(&mut view, at, at);
@@ -222,7 +222,7 @@ fn a_press_and_release_on_one_cell_of_a_wide_character_is_a_click_and_copies_not
 
 #[test]
 fn the_highlight_covers_both_cells_of_a_wide_character_at_either_end() {
-    let mut view = selecting("日本 x\nsecond\n", "doc.txt", 40, 12);
+    let (mut view, _tmp) = selecting("日本 x\nsecond\n", "doc.txt", 40, 12);
     let (col, row) = cell_of(&mut view, "日", 0);
     // The second cell of 日 to the first cell of 本: both characters.
     motion(&mut view, (col + 1, row), (col + 2, row));
@@ -239,7 +239,7 @@ fn a_drag_selects_the_same_as_the_keyboards_character_selection_in_both_directio
     // cursor, `sel.extend` to the offset of the other character.
     for (from_needle, to_needle) in [("alpha", "third"), ("third", "alpha"), ("second", "third")] {
         let (a, b) = (find(WORDS, from_needle), find(WORDS, to_needle));
-        let mut keys = selecting(WORDS, "doc.txt", 40, 12);
+        let (mut keys, _tmp) = selecting(WORDS, "doc.txt", 40, 12);
         let line = WORDS[..a].matches('\n').count() + 1;
         ok(&mut keys, "view.cursor", json!({ "line": line }));
         ok(&mut keys, "sel.start", json!({"mode": "char"}));
@@ -251,7 +251,7 @@ fn a_drag_selects_the_same_as_the_keyboards_character_selection_in_both_directio
             "{from_needle} {to_needle}"
         );
 
-        let mut mouse_view = selecting(WORDS, "doc.txt", 40, 12);
+        let (mut mouse_view, _tmp) = selecting(WORDS, "doc.txt", 40, 12);
         let from = cell_of(&mut mouse_view, from_needle, 0);
         let to = cell_of(&mut mouse_view, to_needle, 0);
         motion(&mut mouse_view, from, to);
@@ -266,7 +266,7 @@ fn a_drag_selects_the_same_as_the_keyboards_character_selection_in_both_directio
 #[test]
 fn a_selection_across_an_empty_line_includes_the_line_ends_between_the_two_cells() {
     let text = "one\n\ntwo\n";
-    let mut view = selecting(text, "doc.txt", 40, 12);
+    let (mut view, _tmp) = selecting(text, "doc.txt", 40, 12);
     let from = cell_of(&mut view, "one", 2);
     let to = cell_of(&mut view, "two", 0);
     motion(&mut view, from, to);
@@ -277,7 +277,7 @@ fn a_selection_across_an_empty_line_includes_the_line_ends_between_the_two_cells
 
 #[test]
 fn with_the_option_on_a_release_hands_clip_copy_the_dragged_text_and_keeps_the_selection() {
-    let mut view = selecting_wide(WORDS, "doc.txt");
+    let (mut view, _tmp) = selecting_wide(WORDS, "doc.txt");
     copy_on_select(&mut view, true);
     let from = cell_of(&mut view, "beta", 0);
     let to = cell_of(&mut view, "gamma", 0);
@@ -290,7 +290,7 @@ fn with_the_option_on_a_release_hands_clip_copy_the_dragged_text_and_keeps_the_s
 
 #[test]
 fn the_message_line_says_how_much_was_copied() {
-    let mut view = selecting_wide(WORDS, "doc.txt");
+    let (mut view, _tmp) = selecting_wide(WORDS, "doc.txt");
     copy_on_select(&mut view, true);
     let from = cell_of(&mut view, "alpha", 0);
     let to = cell_of(&mut view, "second", 0);
@@ -310,7 +310,7 @@ fn the_message_line_says_how_much_was_copied() {
 
 #[test]
 fn nothing_is_copied_while_the_button_is_still_held_and_the_selection_follows_the_pointer() {
-    let mut view = selecting(WORDS, "doc.txt", 40, 12);
+    let (mut view, _tmp) = selecting(WORDS, "doc.txt", 40, 12);
     let from = cell_of(&mut view, "beta", 0);
     let to = cell_of(&mut view, "gamma", 0);
 
@@ -322,7 +322,7 @@ fn nothing_is_copied_while_the_button_is_still_held_and_the_selection_follows_th
 
 #[test]
 fn a_drag_whose_motion_was_never_reported_selects_and_copies_the_same() {
-    let mut view = selecting(WORDS, "doc.txt", 40, 12);
+    let (mut view, _tmp) = selecting(WORDS, "doc.txt", 40, 12);
     copy_on_select(&mut view, true);
     let from = cell_of(&mut view, "beta", 0);
     let to = cell_of(&mut view, "line", 0);
@@ -336,7 +336,7 @@ fn a_drag_whose_motion_was_never_reported_selects_and_copies_the_same() {
 
 #[test]
 fn with_the_option_on_a_second_drag_replaces_the_selection_and_copies_again() {
-    let mut view = selecting(WORDS, "doc.txt", 40, 12);
+    let (mut view, _tmp) = selecting(WORDS, "doc.txt", 40, 12);
     copy_on_select(&mut view, true);
     let alpha = cell_of(&mut view, "alpha", 0);
     let beta = cell_of(&mut view, "beta", 0);
@@ -351,7 +351,7 @@ fn with_the_option_on_a_second_drag_replaces_the_selection_and_copies_again() {
 
 #[test]
 fn a_refused_copy_leaves_the_selection_and_the_message_line_shows_the_refusal() {
-    let mut view = selecting_wide(WORDS, "doc.txt");
+    let (mut view, _tmp) = selecting_wide(WORDS, "doc.txt");
     copy_on_select(&mut view, true);
     let from = cell_of(&mut view, "beta", 0);
     let to = cell_of(&mut view, "gamma", 0);
@@ -381,13 +381,13 @@ short words
 tail
 ";
 
-fn wide_table() -> EventLoop {
+fn wide_table() -> (EventLoop, tempfile::TempDir) {
     selecting(WIDE, "wide.md", 40, 12)
 }
 
 #[test]
 fn a_drag_across_a_wide_tables_column_separators_leaves_the_separators_out() {
-    let mut view = wide_table();
+    let (mut view, _tmp) = wide_table();
     copy_on_select(&mut view, true);
     let from = cell_of(&mut view, "row1-aaaa", 0);
     let to = cell_of(&mut view, "b2-b", 0);
@@ -413,7 +413,7 @@ fn a_drag_across_a_wide_tables_column_separators_leaves_the_separators_out() {
 
 #[test]
 fn scrolled_sideways_a_drag_selects_the_cells_as_drawn_across_the_frozen_column() {
-    let mut view = wide_table();
+    let (mut view, _tmp) = wide_table();
     ok(&mut view, "view.hscroll", json!({"count": 20}));
     assert_eq!(info(&mut view)["hscroll"], 20);
     let from = cell_of(&mut view, "row1-aaaa", 0);
@@ -434,7 +434,7 @@ fn scrolled_sideways_a_drag_selects_the_cells_as_drawn_across_the_frozen_column(
 
 #[test]
 fn after_each_motion_the_selection_is_the_range_from_the_press_to_the_pointer() {
-    let mut view = selecting(WORDS, "doc.txt", 40, 12);
+    let (mut view, _tmp) = selecting(WORDS, "doc.txt", 40, 12);
     let from = cell_of(&mut view, "beta", 0);
     for needle in ["gamma", "delta", "line", "third", "ends"] {
         let to = cell_of(&mut view, needle, 0);
@@ -465,7 +465,7 @@ fn dragging_up_or_left_gives_the_same_text_as_dragging_down_or_right() {
         let wanted = span(WORDS, a, b);
         let mut results = Vec::new();
         for backwards in [false, true] {
-            let mut view = selecting(WORDS, "doc.txt", 40, 12);
+            let (mut view, _tmp) = selecting(WORDS, "doc.txt", 40, 12);
             copy_on_select(&mut view, true);
             let (x, y) = (cell_of(&mut view, first, 0), cell_of(&mut view, second, 0));
             let (lo, hi) = if a < b { (x, y) } else { (y, x) };
@@ -485,7 +485,7 @@ fn dragging_up_or_left_gives_the_same_text_as_dragging_down_or_right() {
 
 #[test]
 fn the_highlight_covers_exactly_the_cells_of_the_selected_text() {
-    let mut view = selecting(WORDS, "doc.txt", 40, 12);
+    let (mut view, _tmp) = selecting(WORDS, "doc.txt", 40, 12);
     let from = cell_of(&mut view, "beta", 0);
     let to = cell_of(&mut view, "line", 0);
 
@@ -500,7 +500,7 @@ fn the_highlight_covers_exactly_the_cells_of_the_selected_text() {
 
 #[test]
 fn the_highlight_follows_the_pointer_back_and_forth() {
-    let mut view = selecting(WORDS, "doc.txt", 40, 12);
+    let (mut view, _tmp) = selecting(WORDS, "doc.txt", 40, 12);
     let from = cell_of(&mut view, "beta", 0);
     let gamma = cell_of(&mut view, "gamma", 0);
     let alpha = cell_of(&mut view, "alpha", 0);
@@ -518,7 +518,7 @@ fn the_highlight_follows_the_pointer_back_and_forth() {
 
 #[test]
 fn a_drag_replaces_a_selection_made_with_the_keyboard() {
-    let mut view = selecting(WORDS, "doc.txt", 40, 12);
+    let (mut view, _tmp) = selecting(WORDS, "doc.txt", 40, 12);
     set(&mut view, 0, 3);
     let from = cell_of(&mut view, "gamma", 0);
     let to = cell_of(&mut view, "delta", 0);
@@ -530,7 +530,7 @@ fn a_drag_replaces_a_selection_made_with_the_keyboard() {
 
 #[test]
 fn a_drag_that_starts_on_a_link_selects_and_follows_nothing() {
-    let mut view = selecting("[go](other.md) and words here\n", "start.md", 40, 12);
+    let (mut view, _tmp) = selecting("[go](other.md) and words here\n", "start.md", 40, 12);
     copy_on_select(&mut view, true);
     let from = cell_of(&mut view, "go", 0);
     let to = cell_of(&mut view, "words", 0);
@@ -547,7 +547,7 @@ fn a_drag_that_starts_on_a_link_selects_and_follows_nothing() {
 
 #[test]
 fn space_right_of_a_short_line_is_the_end_of_that_line() {
-    let mut view = selecting(NUMBERED, "doc.txt", 40, 12);
+    let (mut view, _tmp) = selecting(NUMBERED, "doc.txt", 40, 12);
     toggle(&mut view, "view.line_numbers");
     let from = cell_of(&mut view, "alpha", 0);
     let (_, row) = cell_of(&mut view, "beta", 0);
@@ -559,7 +559,7 @@ fn space_right_of_a_short_line_is_the_end_of_that_line() {
 
 #[test]
 fn a_drag_that_starts_in_space_right_of_a_short_line_starts_at_its_end() {
-    let mut view = selecting(NUMBERED, "doc.txt", 40, 12);
+    let (mut view, _tmp) = selecting(NUMBERED, "doc.txt", 40, 12);
     let (_, row) = cell_of(&mut view, "beta", 0);
     let to = cell_of(&mut view, "delta", 0);
 
@@ -570,7 +570,7 @@ fn a_drag_that_starts_in_space_right_of_a_short_line_starts_at_its_end() {
 
 #[test]
 fn rows_below_the_last_line_clamp_to_the_end_of_the_last_line() {
-    let mut view = selecting(NUMBERED, "doc.txt", 40, 12);
+    let (mut view, _tmp) = selecting(NUMBERED, "doc.txt", 40, 12);
     let from = cell_of(&mut view, "alpha", 0);
 
     motion(&mut view, from, (5, 10));
@@ -586,7 +586,7 @@ fn rows_below_the_last_line_clamp_to_the_end_of_the_last_line() {
 const LINES: &str = "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\n";
 
 fn range_after(setup: impl Fn(&mut EventLoop), from: Cell, to: Cell) -> Option<(usize, usize)> {
-    let mut view = selecting(LINES, "doc.txt", 40, 10);
+    let (mut view, _tmp) = selecting(LINES, "doc.txt", 40, 10);
     setup(&mut view);
     motion(&mut view, from, to);
     sel_range(&mut view)
@@ -634,13 +634,13 @@ fn a_drag_that_ends_over_a_pane_is_clamped_to_the_documents_first_column() {
         ok(view, "pane.toggle", json!({"name": "toc"}));
         ok(view, "pane.focus", json!({"name": "document"}));
     };
-    let mut probe = selecting(LINES, "doc.txt", 80, 12);
+    let (mut probe, _tmp) = selecting(LINES, "doc.txt", 80, 12);
     setup(&mut probe);
     let doc = (1..=80)
         .find(|&col| matches!(hit(probe.view_mut(), col, 4), Hit::Document(_)))
         .unwrap();
     let run = |to: Cell| {
-        let mut view = selecting(LINES, "doc.txt", 80, 12);
+        let (mut view, _tmp) = selecting(LINES, "doc.txt", 80, 12);
         setup(&mut view);
         motion(&mut view, (doc + 4, 6), to);
         sel_range(&mut view)
@@ -656,7 +656,7 @@ fn a_drag_that_ends_over_a_pane_is_clamped_to_the_documents_first_column() {
 #[test]
 fn what_a_drag_copies_is_what_doc_text_returns_for_the_range_and_holds_no_control() {
     let text = "x\u{1b}[31mred\u{7}bell\u{85}c1\u{202e}rtl end\nsecond line\nthird\n";
-    let mut view = selecting(text, "doc.txt", 60, 12);
+    let (mut view, _tmp) = selecting(text, "doc.txt", 60, 12);
     copy_on_select(&mut view, true);
     let from = (1, 2);
     let to = cell_of(&mut view, "third", 0);

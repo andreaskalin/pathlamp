@@ -1,22 +1,23 @@
 //! The highlighting job never gives a guarded line, nor a line of a
 //! markdown code block longer than the threshold, to the highlighter.
 
-use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use codeless_core::Session;
 use serde_json::{Value, json};
 
-fn write(name: &str, content: &str) -> String {
-    let dir: PathBuf =
-        std::env::temp_dir().join(format!("codeless-highlight-guard-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join(name);
+fn write(name: &str, content: &str) -> (tempfile::TempDir, String) {
+    let temp = tempfile::Builder::new()
+        .prefix("codeless-highlight-guard-")
+        .tempdir()
+        .unwrap();
+    let path = temp.path().join(name);
     std::fs::write(&path, content).unwrap();
-    std::fs::canonicalize(path)
+    let path = std::fs::canonicalize(path)
         .unwrap()
         .to_string_lossy()
-        .into_owned()
+        .into_owned();
+    (temp, path)
 }
 
 /// Opens `path` under `threshold` (when given), highlights it and waits:
@@ -57,7 +58,7 @@ fn highlight(path: &str, threshold: Option<u64>) -> (Value, Vec<(usize, usize, S
 fn a_guarded_line_gets_no_tokens_and_the_rest_of_the_file_does() {
     let long = format!("var s = \"{}\";", "ab".repeat(100_000));
     let text = format!("var a = 1;\n{long}\nvar b = 2;\n");
-    let path = write("bundle.js", &text);
+    let (_dir, path) = write("bundle.js", &text);
     let (result, tokens, took) = highlight(&path, None);
     let (from, to) = (11, 11 + long.len());
     assert!(
@@ -82,7 +83,7 @@ fn a_guarded_line_gets_no_tokens_and_the_rest_of_the_file_does() {
 #[test]
 fn the_state_carries_over_a_skipped_line() {
     let text = format!("/* open\n{}\nend */ fn\n", "x".repeat(200));
-    let path = write("carry.rs", &text);
+    let (_dir, path) = write("carry.rs", &text);
     let (_, tokens, _) = highlight(&path, Some(100));
     let end = text.rfind("end */").unwrap();
     assert!(
@@ -98,7 +99,7 @@ fn the_state_carries_over_a_skipped_line() {
 #[test]
 fn a_line_just_under_the_threshold_is_highlighted() {
     let line = format!("let s = \"{}\";", "a".repeat(80));
-    let path = write("under.rs", &format!("{line}\n"));
+    let (_dir, path) = write("under.rs", &format!("{line}\n"));
     let (_, tokens, _) = highlight(&path, Some(line.len() as u64));
     assert!(
         tokens
@@ -113,7 +114,7 @@ fn a_line_just_under_the_threshold_is_highlighted() {
 fn a_long_line_of_a_markdown_code_block_is_not_highlighted() {
     let long = format!("let s = \"{}\";", "a".repeat(300));
     let text = format!("# T\n\n```rust\nfn f() {{}}\n{long}\nfn g() {{}}\n```\n");
-    let path = write("doc.md", &text);
+    let (_dir, path) = write("doc.md", &text);
     let (result, tokens, _) = highlight(&path, Some(100));
     let from = text.find("let s").unwrap();
     let to = from + long.len();
@@ -137,7 +138,7 @@ fn a_long_line_of_a_markdown_code_block_is_not_highlighted() {
 fn a_code_block_line_as_long_as_the_threshold_is_highlighted() {
     let line = format!("let s = \"{}\";", "a".repeat(80));
     let text = format!("```rust\n{line}\n```\n");
-    let path = write("edge.md", &text);
+    let (_dir, path) = write("edge.md", &text);
     let (_, tokens, _) = highlight(&path, Some(line.len() as u64));
     let at = text.find("let s").unwrap();
     assert!(

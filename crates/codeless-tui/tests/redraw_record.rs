@@ -109,8 +109,11 @@ proptest! {
 #[test]
 fn a_headless_session_driven_by_many_view_gotos_keeps_only_the_bound() {
     const GOTOS: usize = 5_000;
-    let dir = std::env::temp_dir().join(format!("codeless-tui-record-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-record-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let path = dir.join("doc.txt");
     let text: String = (1..=300).map(|n| format!("line {n}\n")).collect();
     std::fs::write(&path, text).unwrap();

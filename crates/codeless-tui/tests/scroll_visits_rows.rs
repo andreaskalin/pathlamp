@@ -57,8 +57,11 @@ proptest! {
         height in 5u16..16,
         margin in 0usize..5,
     ) {
-        let dir = std::env::temp_dir().join(format!("codeless-tui-scroll-rows-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let tmp = tempfile::Builder::new()
+            .prefix("codeless-tui-scroll-rows-")
+            .tempdir()
+            .unwrap();
+        let dir = tmp.path();
         let text = (1..=paragraphs).map(|i| format!("Paragraph {i}")).collect::<Vec<_>>().join("\n\n") + "\n";
         let path = dir.join(format!("{paragraphs}-{height}-{margin}.md"));
         std::fs::write(&path, text).unwrap();

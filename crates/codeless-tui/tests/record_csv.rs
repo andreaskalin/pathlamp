@@ -15,7 +15,7 @@ use serde_json::json;
 /// The row `view.record` reports with the cursor on each drawn line of
 /// the document, from the top down to its last line.
 fn walk(csv: &str, width: u16) -> Vec<u64> {
-    let mut view = viewing_path(&file("data.csv", csv), Size { width, height: 30 }, false);
+    let (mut view, _tmp) = viewing_file("data.csv", csv, Size { width, height: 30 }, false);
     let mut rows = Vec::new();
     loop {
         let shown = ok(&mut view, "view.record", json!({"enabled": true}));
@@ -101,8 +101,9 @@ proptest! {
 #[test]
 fn the_record_view_changes_nothing_but_the_record_shown() {
     let csv = "name,age\nann,31\nbob,47\n";
-    let mut view = viewing_path(
-        &file("data.csv", csv),
+    let (mut view, _tmp) = viewing_file(
+        "data.csv",
+        csv,
         Size {
             width: 60,
             height: 12,

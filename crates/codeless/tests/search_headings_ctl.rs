@@ -11,14 +11,13 @@ use serde_json::Value;
 
 struct Server {
     child: Child,
-    runtime: PathBuf,
+    _runtime: tempfile::TempDir,
 }
 
 impl Drop for Server {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
-        let _ = std::fs::remove_dir_all(&self.runtime);
     }
 }
 
@@ -34,8 +33,8 @@ fn ctl(runtime: &PathBuf, args: &[&str]) -> std::process::Output {
 
 #[test]
 fn ctl_opens_a_document_and_lists_its_ranked_headings() {
-    let runtime = std::env::temp_dir().join(format!("cl-headings-{}", std::process::id()));
-    std::fs::create_dir_all(&runtime).unwrap();
+    let dir = tempfile::Builder::new().prefix("cl-hd-").tempdir().unwrap();
+    let runtime = dir.path().to_path_buf();
     let doc = runtime.join("doc.md");
     std::fs::write(&doc, "# Top\n\n## Refinement\n\n## Acceptance criteria\n").unwrap();
     let child = common::codeless()
@@ -48,7 +47,7 @@ fn ctl_opens_a_document_and_lists_its_ranked_headings() {
         .unwrap();
     let _server = Server {
         child,
-        runtime: runtime.clone(),
+        _runtime: dir,
     };
     let give_up = Instant::now() + Duration::from_secs(20);
     while ctl(&runtime, &["rpc.ping"]).status.code() != Some(0) {

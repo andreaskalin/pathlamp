@@ -131,7 +131,7 @@ fn contribution(text: &str, (offset, spacer): End) -> (usize, usize) {
 /// Types `typed` in the mode from source line `line` of `doc` and
 /// checks the selection, the copies and the mode after every key.
 fn check(doc: &str, line: usize, typed: &[&str]) -> Result<(), TestCaseError> {
-    let mut view = selecting(doc, "doc.md", 60, 30);
+    let (mut view, _tmp) = selecting(doc, "doc.md", 60, 30);
     ok(&mut view, "view.cursor", json!({ "line": line }));
     ok(&mut view, "view.column", json!({ "enabled": false }));
     let mut anchor: Option<(End, By)> = None;

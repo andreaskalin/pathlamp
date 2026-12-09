@@ -27,13 +27,13 @@ use serde_json::json;
 /// the t's at 5 and 13); 2 `x`; 3 `日本語x日本`; 4 `a.b.c`.
 const TEXT: &str = "one two one two one\nx\n日本語x日本\na.b.c\n";
 
-fn text_view() -> EventLoop {
+fn text_view() -> (EventLoop, tempfile::TempDir) {
     selecting(TEXT, "find.txt", 40, 12)
 }
 
 #[test]
 fn find_next_moves_onto_the_next_occurrence_after_the_cursor() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 1, 1);
     assert_eq!(
         seek(&mut view, "find", "o", "next", 1),
@@ -48,7 +48,7 @@ fn find_next_moves_onto_the_next_occurrence_after_the_cursor() {
 
 #[test]
 fn find_prev_moves_onto_the_previous_occurrence_before_the_cursor() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 1, 19);
     assert_eq!(seek(&mut view, "find", "o", "prev", 1), (1, 17));
     assert_eq!(seek(&mut view, "find", "o", "prev", 1), (1, 15));
@@ -58,7 +58,7 @@ fn find_prev_moves_onto_the_previous_occurrence_before_the_cursor() {
 
 #[test]
 fn find_with_a_count_is_the_count_th_occurrence() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 1, 1);
     assert_eq!(seek(&mut view, "find", "o", "next", 2), (1, 9));
     place(&mut view, 1, 1);
@@ -71,7 +71,7 @@ fn find_with_a_count_is_the_count_th_occurrence() {
 
 #[test]
 fn find_with_fewer_occurrences_than_the_count_moves_nothing_and_is_no_error() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 1, 1);
     assert_eq!(seek(&mut view, "find", "o", "next", 5), (1, 1));
     assert_eq!(seek(&mut view, "till", "o", "next", 5), (1, 1));
@@ -81,7 +81,7 @@ fn find_with_fewer_occurrences_than_the_count_moves_nothing_and_is_no_error() {
 
 #[test]
 fn find_without_an_occurrence_moves_nothing_and_is_no_error() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 1, 8);
     assert_eq!(seek(&mut view, "find", "z", "next", 1), (1, 8));
     assert_eq!(seek(&mut view, "find", "z", "prev", 1), (1, 8));
@@ -97,7 +97,7 @@ fn find_without_an_occurrence_moves_nothing_and_is_no_error() {
 
 #[test]
 fn at_the_last_occurrence_nothing_happens() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 1, 17);
     assert_eq!(seek(&mut view, "find", "o", "next", 1), (1, 17));
     place(&mut view, 1, 1);
@@ -106,7 +106,7 @@ fn at_the_last_occurrence_nothing_happens() {
 
 #[test]
 fn a_space_is_a_character_that_can_be_found() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 1, 1);
     assert_eq!(seek(&mut view, "find", " ", "next", 1), (1, 4));
     assert_eq!(seek(&mut view, "find", " ", "next", 2), (1, 12));
@@ -114,7 +114,7 @@ fn a_space_is_a_character_that_can_be_found() {
 
 #[test]
 fn till_next_stops_on_the_unit_before_the_occurrence() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 1, 1);
     assert_eq!(seek(&mut view, "till", "t", "next", 1), (1, 4));
     assert_eq!(highlight(&view, 40, 12), vec![(4, 2)]);
@@ -134,7 +134,7 @@ fn till_next_stops_on_the_unit_before_the_occurrence() {
 
 #[test]
 fn till_prev_stops_on_the_unit_after_the_occurrence() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 1, 19);
     assert_eq!(seek(&mut view, "till", "t", "prev", 1), (1, 14));
     place(&mut view, 1, 19);
@@ -143,7 +143,7 @@ fn till_prev_stops_on_the_unit_after_the_occurrence() {
 
 #[test]
 fn till_the_neighbour_does_not_move() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 1, 4);
     assert_eq!(seek(&mut view, "till", "t", "next", 1), (1, 4));
     place(&mut view, 1, 14);
@@ -152,7 +152,7 @@ fn till_the_neighbour_does_not_move() {
 
 #[test]
 fn find_and_till_stay_on_the_cursor_s_source_line() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 1, 1);
     assert_eq!(
         seek(&mut view, "find", "x", "next", 1),
@@ -171,7 +171,7 @@ fn find_and_till_stay_on_the_cursor_s_source_line() {
 
 #[test]
 fn wide_characters_are_found_and_stepped_by_one_unit() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 3, 1);
     assert_eq!(seek(&mut view, "find", "本", "next", 1), (3, 2));
     assert_eq!(seek(&mut view, "find", "本", "next", 1), (3, 6));
@@ -198,7 +198,7 @@ fn wide_characters_are_found_and_stepped_by_one_unit() {
 /// source line, not of the screen.
 #[test]
 fn a_column_after_wide_characters_is_counted_in_characters() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 3, 5);
     assert_eq!(seek(&mut view, "find", "本", "next", 1), (3, 6));
     assert_eq!(seek(&mut view, "find", "語", "prev", 1), (3, 3));
@@ -206,7 +206,7 @@ fn a_column_after_wide_characters_is_counted_in_characters() {
 
 #[test]
 fn the_character_is_compared_with_what_is_shown_not_with_the_markup() {
-    let mut view = selecting("see **bold** end\n", "doc.md", 40, 8);
+    let (mut view, _tmp) = selecting("see **bold** end\n", "doc.md", 40, 8);
     place(&mut view, 1, 1);
     assert_eq!(
         seek(&mut view, "find", "*", "next", 1),
@@ -244,7 +244,7 @@ fn the_character_is_compared_with_what_is_shown_not_with_the_markup() {
 
 #[test]
 fn find_and_till_stay_on_the_row_of_a_wrapped_source_line() {
-    let mut view = selecting(
+    let (mut view, _tmp) = selecting(
         "aaaa bbbb cccc dddd eeee ffff gggg\n\nshort\n",
         "w.md",
         20,
@@ -276,7 +276,7 @@ fn find_and_till_stay_on_the_row_of_a_wrapped_source_line() {
 #[test]
 fn find_in_a_code_block_a_table_cell_and_a_gutter_stays_on_text() {
     let doc = "```\nab\n```\n\n| 日 | c |\n|---|---|\n| d | e |\n";
-    let mut view = selecting(doc, "doc.md", 40, 14);
+    let (mut view, _tmp) = selecting(doc, "doc.md", 40, 14);
     place(&mut view, 2, 1);
     assert_eq!(seek(&mut view, "find", "b", "next", 1), (2, 2));
     place(&mut view, 5, 3);
@@ -306,7 +306,7 @@ fn find_in_a_code_block_a_table_cell_and_a_gutter_stays_on_text() {
 
 #[test]
 fn find_and_till_with_the_cursor_on_a_line_that_draws_nothing_do_nothing() {
-    let mut view = selecting("abc\n\nabc\n", "doc.txt", 40, 8);
+    let (mut view, _tmp) = selecting("abc\n\nabc\n", "doc.txt", 40, 8);
     column_on(&mut view);
     ok(&mut view, "view.cursor", json!({"line": 2}));
     assert_eq!(seek(&mut view, "find", "a", "next", 1), (2, 1));

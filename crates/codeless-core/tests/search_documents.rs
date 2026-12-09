@@ -10,14 +10,12 @@ use serde_json::{Value, json};
 
 /// `main.md` links to `other.md`; both hold `needle`, at different
 /// offsets.
-fn project(name: &str) -> PathBuf {
-    let base = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!(
-            "codeless-search-docs-{name}-{}",
-            std::process::id()
-        ));
-    let _ = fs::remove_dir_all(&base);
+fn project(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let temp = tempfile::Builder::new()
+        .prefix(&format!("codeless-search-docs-{name}-"))
+        .tempdir()
+        .unwrap();
+    let base = fs::canonicalize(temp.path()).unwrap();
     fs::create_dir_all(base.join(".git")).unwrap();
     fs::write(
         base.join("main.md"),
@@ -29,7 +27,7 @@ fn project(name: &str) -> PathBuf {
         "# Other\n\nlots of text here, then needle once\n\nand needle again\n",
     )
     .unwrap();
-    base
+    (temp, base)
 }
 
 fn call(session: &mut Session, method: &str, params: Value) -> Value {
@@ -38,8 +36,8 @@ fn call(session: &mut Session, method: &str, params: Value) -> Value {
         .unwrap_or_else(|e| panic!("{method}: {e:?}"))
 }
 
-fn searched(name: &str) -> (Session, PathBuf) {
-    let base = project(name);
+fn searched(name: &str) -> (tempfile::TempDir, Session, PathBuf) {
+    let (dir, base) = project(name);
     let mut session = Session::new();
     call(
         &mut session,
@@ -49,7 +47,7 @@ fn searched(name: &str) -> (Session, PathBuf) {
     call(&mut session, "search.start", json!({"pattern": "needle"}));
     call(&mut session, "search.accept", json!({}));
     assert_eq!(count(&mut session), 3);
-    (session, base)
+    (dir, session, base)
 }
 
 fn count(session: &mut Session) -> usize {
@@ -75,7 +73,7 @@ fn leave_and_return(session: &mut Session, leave: impl FnOnce(&mut Session)) {
 
 #[test]
 fn following_a_link_hides_the_matches_and_back_shows_them() {
-    let (mut session, _) = searched("follow");
+    let (_dir, mut session, _) = searched("follow");
     leave_and_return(&mut session, |s| {
         call(s, "nav.follow", json!({"link": "l1"}));
     });
@@ -83,7 +81,7 @@ fn following_a_link_hides_the_matches_and_back_shows_them() {
 
 #[test]
 fn help_open_hides_the_matches_and_back_shows_them() {
-    let (mut session, _) = searched("help");
+    let (_dir, mut session, _) = searched("help");
     leave_and_return(&mut session, |s| {
         call(s, "help.open", json!({}));
     });
@@ -91,7 +89,7 @@ fn help_open_hides_the_matches_and_back_shows_them() {
 
 #[test]
 fn filter_lines_hides_the_matches_and_back_shows_them() {
-    let (mut session, _) = searched("filter");
+    let (_dir, mut session, _) = searched("filter");
     leave_and_return(&mut session, |s| {
         call(s, "search.filter_lines", json!({"pattern": "needle"}));
     });
@@ -99,7 +97,7 @@ fn filter_lines_hides_the_matches_and_back_shows_them() {
 
 #[test]
 fn next_in_a_document_with_no_search_of_its_own_is_as_with_no_search() {
-    let (mut session, _) = searched("nopattern");
+    let (_dir, mut session, _) = searched("nopattern");
     call(&mut session, "nav.follow", json!({"link": "l1"}));
     let e = session.dispatch("search.next", json!({})).unwrap_err();
     assert_eq!(e.code(), code::NOTHING_TO_DO);
@@ -108,7 +106,7 @@ fn next_in_a_document_with_no_search_of_its_own_is_as_with_no_search() {
 
 #[test]
 fn clear_in_the_second_document_leaves_the_first_documents_search() {
-    let (mut session, _) = searched("clear");
+    let (_dir, mut session, _) = searched("clear");
     call(&mut session, "nav.follow", json!({"link": "l1"}));
     call(&mut session, "search.clear", json!({}));
     call(&mut session, "nav.back", json!({}));
@@ -117,7 +115,7 @@ fn clear_in_the_second_document_leaves_the_first_documents_search() {
 
 #[test]
 fn a_search_in_the_second_document_does_not_replace_the_first() {
-    let (mut session, _) = searched("both");
+    let (_dir, mut session, _) = searched("both");
     call(&mut session, "nav.follow", json!({"link": "l1"}));
     call(&mut session, "search.start", json!({"pattern": "again"}));
     call(&mut session, "search.accept", json!({}));
@@ -129,7 +127,7 @@ fn a_search_in_the_second_document_does_not_replace_the_first() {
 
 #[test]
 fn a_regenerated_derived_view_does_not_keep_the_old_views_matches() {
-    let (mut session, _) = searched("regen");
+    let (_dir, mut session, _) = searched("regen");
     call(
         &mut session,
         "search.filter_lines",
@@ -148,7 +146,7 @@ fn a_regenerated_derived_view_does_not_keep_the_old_views_matches() {
 
 #[test]
 fn a_new_revision_of_the_document_does_not_show_the_old_revisions_matches() {
-    let base = project("revision");
+    let (_dir, base) = project("revision");
     let mut session = Session::new();
     call(&mut session, "dir.open", json!({"path": base}));
     call(&mut session, "search.start", json!({"pattern": "md"}));

@@ -11,7 +11,6 @@
 //! sent "meanwhile" are sent with `g d`, before the loop turns.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver};
 
 use codeless_core::Session;
@@ -57,13 +56,12 @@ fn caps() -> Caps {
 }
 
 /// The project and a cache directory of its own.
-fn project() -> (PathBuf, PathBuf) {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let base = std::env::temp_dir().join(format!(
-        "codeless-tui-reask-not-found-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
+fn project() -> (tempfile::TempDir, PathBuf, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-reask-not-found-")
+        .tempdir()
+        .unwrap();
+    let base = tmp.path();
     let dir = base.join("p");
     let cache = base.join("cache");
     std::fs::create_dir_all(dir.join(".git")).unwrap();
@@ -77,7 +75,7 @@ fn project() -> (PathBuf, PathBuf) {
         "use x;\n\n#[test]\nfn rust() {}\n",
     )
     .unwrap();
-    (dir, cache)
+    (tmp, dir, cache)
 }
 
 fn dispatch(view: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
@@ -228,14 +226,14 @@ impl Viewer {
 
 #[test]
 fn with_no_index_on_disk_the_one_definition_is_shown_once_indexed() {
-    let (dir, cache) = project();
+    let (_tmp, dir, cache) = project();
     let mut viewer = viewer(&dir, &cache);
     viewer.assert_jumped_and_back();
 }
 
 #[test]
 fn with_the_index_on_disk_not_loaded_the_one_definition_is_shown_once_indexed() {
-    let (dir, cache) = project();
+    let (_tmp, dir, cache) = project();
     index_on_disk(&dir, &cache);
     let mut viewer = viewer(&dir, &cache);
     viewer.assert_jumped_and_back();
@@ -243,7 +241,7 @@ fn with_the_index_on_disk_not_loaded_the_one_definition_is_shown_once_indexed() 
 
 #[test]
 fn a_key_pressed_meanwhile_still_cancels_the_re_ask() {
-    let (dir, cache) = project();
+    let (_tmp, dir, cache) = project();
     let mut viewer = viewer(&dir, &cache);
     let before = viewer.history_len();
     viewer.ask_and_wait(&["g", "d", "j"]);
