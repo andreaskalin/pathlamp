@@ -523,6 +523,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "tempfile",
  "tui-input",
  "unicode-segmentation",
 ]

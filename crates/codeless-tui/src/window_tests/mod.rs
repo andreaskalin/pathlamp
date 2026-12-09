@@ -52,7 +52,6 @@ mod wrap_cost;
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 
 use codeless_core::Session;
@@ -60,6 +59,7 @@ use codeless_core::command::{CommandSpec, Layer, RegisterError, Registry, Stabil
 use codeless_layout::Glyphs;
 use codeless_term::{Caps, Overrides, detect};
 use serde_json::{Value, json};
+use tempfile::TempDir;
 
 use crate::front_end::Viewing;
 use crate::{Client, Event, EventLoop, Size};
@@ -81,15 +81,15 @@ fn text_of(line: usize) -> String {
     format!("L{line}x line {line} of the large text fixture")
 }
 
-/// The large document, without a final line break: a text file of
-/// exactly [`LINES`] lines. Written once per test process.
-fn large() -> PathBuf {
-    static PATH: OnceLock<PathBuf> = OnceLock::new();
-    PATH.get_or_init(|| {
-        let text = (1..=LINES).map(text_of).collect::<Vec<_>>().join("\n");
-        temp_file("large.txt", &text)
-    })
-    .clone()
+/// The large document's text, without a final line break: exactly
+/// [`LINES`] lines.
+fn large_source() -> String {
+    (1..=LINES).map(text_of).collect::<Vec<_>>().join("\n")
+}
+
+/// The large document as a text file, in a directory of its own.
+fn large() -> (TempDir, PathBuf) {
+    temp_file("large.txt", &large_source())
 }
 
 /// The offset in bytes of the start of source line `line` (from 1) in
@@ -110,7 +110,7 @@ fn line_start(line: usize) -> usize {
 /// The large document's text from offset `start` to `end`.
 fn large_text(start: usize, end: usize) -> String {
     static TEXT: OnceLock<String> = OnceLock::new();
-    TEXT.get_or_init(|| std::fs::read_to_string(large()).unwrap())[start..end].to_owned()
+    TEXT.get_or_init(large_source)[start..end].to_owned()
 }
 
 /// The most blocks a window may hold per row of the screen; see the
@@ -133,15 +133,16 @@ fn caps() -> Caps {
     .caps
 }
 
-/// A file named `name` holding `text`, in a directory of this test
-/// process.
-fn temp_file(name: &str, text: &str) -> PathBuf {
-    static FILES: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!("codeless-tui-window-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join(format!("{}-{name}", FILES.fetch_add(1, Ordering::Relaxed)));
+/// A file named `name` holding `text`, in a directory of its own, which
+/// goes with the returned handle.
+fn temp_file(name: &str, text: &str) -> (TempDir, PathBuf) {
+    let dir = tempfile::Builder::new()
+        .prefix("codeless-tui-window-")
+        .tempdir()
+        .unwrap();
+    let path = dir.path().join(name);
     std::fs::write(&path, text).unwrap();
-    path
+    (dir, path)
 }
 
 /// The runs of blocks the area's view laid out, in the order it laid

@@ -20,7 +20,7 @@ const SMALL: Size = Size {
 const LINES: usize = 3000;
 
 /// 3000 short lines, the third 200 columns wide.
-fn wide_third() -> std::path::PathBuf {
+fn wide_third() -> (tempfile::TempDir, std::path::PathBuf) {
     let mut text: Vec<String> = (1..=LINES).map(|n| format!("line {n}")).collect();
     text[2] = "x".repeat(200);
     temp_file("wrap-cost.txt", &text.join("\n"))
@@ -49,7 +49,7 @@ fn take(measured: &AtomicUsize) -> usize {
 
 #[test]
 fn a_jump_at_offset_0_measures_no_more_than_the_window_needs() {
-    let path = wide_third();
+    let (_tmp, path) = wide_third();
     let (mut event_loop, _runs) = viewing(&path, SMALL, false);
     let measured = Arc::new(AtomicUsize::new(0));
     let told = Arc::clone(&measured);
@@ -72,7 +72,7 @@ fn a_jump_at_offset_0_measures_no_more_than_the_window_needs() {
 
 #[test]
 fn the_reach_of_a_wrapped_document_is_measured_once() {
-    let path = wide_third();
+    let (_tmp, path) = wide_third();
     let (mut event_loop, _runs) = viewing(&path, SMALL, false);
     let measured = count_measured(&mut event_loop);
     ok(&mut event_loop, "view.hscroll", json!({"count": 1}));

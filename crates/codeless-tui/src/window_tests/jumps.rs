@@ -46,14 +46,16 @@ fn assert_shown(event_loop: &mut EventLoop, line: usize, what: &str) {
 
 #[test]
 fn g_goes_to_the_last_line_with_a_window_around_it() {
-    let (mut view, _) = viewing(&large(), SIZE, true);
+    let (_tmp, large_path) = large();
+    let (mut view, _) = viewing(&large_path, SIZE, true);
     feed(&mut view, "G");
     assert_shown(&mut view, LINES, "G");
 }
 
 #[test]
 fn fifty_percent_goes_to_the_middle_line_with_a_window_around_it() {
-    let (mut view, _) = viewing(&large(), SIZE, true);
+    let (_tmp, large_path) = large();
+    let (mut view, _) = viewing(&large_path, SIZE, true);
     feed(&mut view, "5 0 %");
     // Source line `1 + (lines - 1) * P / 100`.
     assert_shown(&mut view, 1 + (LINES - 1) * 50 / 100, "50 %");
@@ -61,7 +63,8 @@ fn fifty_percent_goes_to_the_middle_line_with_a_window_around_it() {
 
 #[test]
 fn a_count_and_g_go_to_that_line_from_far_away() {
-    let (mut view, _) = viewing(&large(), SIZE, true);
+    let (_tmp, large_path) = large();
+    let (mut view, _) = viewing(&large_path, SIZE, true);
     feed(&mut view, "G");
     feed(&mut view, "1 2 0 G");
     assert_shown(&mut view, 120, "120 G after G");
@@ -69,7 +72,8 @@ fn a_count_and_g_go_to_that_line_from_far_away() {
 
 #[test]
 fn view_goto_line_99999_lands_on_it() {
-    let (mut view, _) = viewing(&large(), SIZE, true);
+    let (_tmp, large_path) = large();
+    let (mut view, _) = viewing(&large_path, SIZE, true);
     ok(
         &mut view,
         "view.goto",
@@ -80,7 +84,8 @@ fn view_goto_line_99999_lands_on_it() {
 
 #[test]
 fn a_search_for_a_pattern_on_the_last_line_lands_on_it() {
-    let (mut view, _) = viewing(&large(), SIZE, true);
+    let (_tmp, large_path) = large();
+    let (mut view, _) = viewing(&large_path, SIZE, true);
     ok(
         &mut view,
         "search.start",
@@ -91,7 +96,8 @@ fn a_search_for_a_pattern_on_the_last_line_lands_on_it() {
 
 #[test]
 fn a_mark_far_away_is_jumped_to() {
-    let (mut view, _) = viewing(&large(), SIZE, true);
+    let (_tmp, large_path) = large();
+    let (mut view, _) = viewing(&large_path, SIZE, true);
     ok(
         &mut view,
         "view.goto",
@@ -110,7 +116,7 @@ fn a_mark_far_away_is_jumped_to() {
 
 #[test]
 fn nav_back_returns_to_the_line_far_away() {
-    let path = large();
+    let (_tmp, path) = large();
     let (mut view, _) = viewing(&path, SIZE, true);
     ok(&mut view, "nav.goto", json!({"path": path, "line": 60_000}));
     assert_shown(&mut view, 60_000, "nav.goto line=60000");
@@ -125,7 +131,8 @@ fn nav_back_returns_to_the_line_far_away() {
 /// line per source line here, none wraps) less the document rows.
 #[test]
 fn after_g_view_info_top_counts_the_whole_layout() {
-    let (mut view, _) = viewing(&large(), SIZE, true);
+    let (_tmp, large_path) = large();
+    let (mut view, _) = viewing(&large_path, SIZE, true);
     feed(&mut view, "G");
     let info = ok(&mut view, "view.info", json!({}));
     let rows = usize::from(SIZE.height) - 2;
@@ -143,7 +150,7 @@ fn mark_jump_to_a_wrapped_lines_second_row_leaves_the_cursor_index_as_before() {
     let mut text = "\n".repeat(517);
     text.push_str("L518x lorem ipsum dol\n");
     text.push_str(&"\n".repeat(200));
-    let path = super::temp_file("mark-wrapped.txt", &text);
+    let (_tmp, path) = super::temp_file("mark-wrapped.txt", &text);
     let size = super::Size {
         width: 20,
         height: 8,

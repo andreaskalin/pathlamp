@@ -658,14 +658,16 @@ mod tests {
         }
     }
 
-    /// A file named `name` holding `text`, in a directory of this test
-    /// process; its path.
-    fn file(name: &str, text: &str) -> String {
-        let dir = std::env::temp_dir().join(format!("codeless-tui-window-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join(name);
+    /// A file named `name` holding `text`, in a directory of its own,
+    /// which goes with the returned handle; the file's path.
+    fn file(name: &str, text: &str) -> (tempfile::TempDir, String) {
+        let dir = tempfile::Builder::new()
+            .prefix("codeless-tui-window-")
+            .tempdir()
+            .unwrap();
+        let path = dir.path().join(name);
         std::fs::write(&path, text).unwrap();
-        path.to_str().unwrap().to_owned()
+        (dir, path.to_str().unwrap().to_owned())
     }
 
     /// Paragraphs of one line each, the first `first`.
@@ -687,9 +689,9 @@ mod tests {
             width: 80,
             height: 12,
         };
-        let before = file("reweave-before.md", &paragraphs("Short."));
+        let (_before_dir, before) = file("reweave-before.md", &paragraphs("Short."));
         let taller = paragraphs(&"word ".repeat(60));
-        let after = file("reweave-after.md", &taller);
+        let (_after_dir, after) = file("reweave-after.md", &taller);
         let mut session = shown_at(&before, size, false);
         session
             .dispatch("view.goto", json!({"target": "line", "value": 141}))
@@ -714,7 +716,7 @@ mod tests {
             width: 80,
             height: 12,
         };
-        let path = file("reweave-focus.md", &paragraphs("A [link](elsewhere.md)."));
+        let (_tmp, path) = file("reweave-focus.md", &paragraphs("A [link](elsewhere.md)."));
         let mut session = shown_at(&path, size, false);
         session
             .dispatch("view.goto", json!({"target": "link", "direction": "next"}))
@@ -740,7 +742,7 @@ mod tests {
         };
         let mut text: Vec<String> = (1..=200).map(|i| format!("line {i}")).collect();
         text[2] = "\u{17d8}".repeat(40);
-        let path = file("widest.txt", &text.join("\n"));
+        let (_tmp, path) = file("widest.txt", &text.join("\n"));
         let mut offsets = Vec::new();
         for whole in [false, true] {
             let mut session = shown_at(&path, size, whole);

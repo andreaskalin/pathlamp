@@ -89,7 +89,8 @@ fn scroll(view: &mut EventLoop, unit: &str, count: i64) {
 /// Scrolls by `unit` from the top to the bottom and back, checking the
 /// [`Ledger`] after every step.
 fn scroll_down_and_back(unit: &str) {
-    let (mut view, runs) = viewing(&large(), SIZE, false);
+    let (_tmp, large_path) = large();
+    let (mut view, runs) = viewing(&large_path, SIZE, false);
     let mut ledger = Ledger {
         kept: HashSet::new(),
         laid_out: 0,

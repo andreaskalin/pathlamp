@@ -31,7 +31,7 @@ fn the_record_view_on_the_last_screen_of_a_long_document_shows_the_row_as_before
         text.push_str(&format!("| {name} | {value} | the {name} row |\n"));
     }
     let lines = text.lines().count();
-    let path = temp_file("record.md", &text);
+    let (_tmp, path) = temp_file("record.md", &text);
     let (mut view, _) = viewing(&path, SIZE, false);
     let mut whole = oracle_viewing(&path, SIZE);
     // The cursor on the `beta` row, the last but one line.

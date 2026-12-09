@@ -285,7 +285,7 @@ proptest! {
         steps in proptest::collection::vec(step(), 1..=20),
     ) {
         let lines = text.split('\n').count();
-        let path = temp_file("property.txt", &text);
+        let (_tmp, path) = temp_file("property.txt", &text);
         let size = Size { width, height };
         let (mut windowed, _) = viewing(&path, size, false);
         let mut whole = oracle_viewing(&path, size);
@@ -355,7 +355,7 @@ proptest! {
         steps in proptest::collection::vec(indexed_step(), 1..=20),
     ) {
         let lines = text.split('\n').count();
-        let path = temp_file("numbers.txt", &text);
+        let (_tmp, path) = temp_file("numbers.txt", &text);
         let size = Size { width, height };
         let (mut windowed, _) = viewing(&path, size, false);
         let mut whole = oracle_viewing(&path, size);
@@ -436,7 +436,7 @@ proptest! {
         steps in proptest::collection::vec(cursor_step(), 1..=30),
     ) {
         let lines = text.split('\n').count();
-        let path = temp_file("cursor.txt", &text);
+        let (_tmp, path) = temp_file("cursor.txt", &text);
         let size = Size { width, height };
         let (mut windowed, _) = viewing(&path, size, false);
         let mut whole = oracle_viewing(&path, size);

@@ -432,8 +432,6 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
     use codeless_layout::Cell;
     use proptest::prelude::*;
     use serde_json::json;
@@ -792,15 +790,12 @@ mod tests {
     }
 
     /// A session showing `text` at `width` columns.
-    fn viewing(text: &str, width: u16) -> (Session, Size, String) {
-        static RUNS: AtomicUsize = AtomicUsize::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "codeless-tui-tokens-{}-{}",
-            std::process::id(),
-            RUNS.fetch_add(1, Ordering::Relaxed)
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("doc.md");
+    fn viewing(text: &str, width: u16) -> (Session, Size, String, tempfile::TempDir) {
+        let tmp = tempfile::Builder::new()
+            .prefix("codeless-tui-tokens-")
+            .tempdir()
+            .unwrap();
+        let path = tmp.path().join("doc.md");
         std::fs::write(&path, text).unwrap();
         let mut session = Session::with_extensions(&[crate::register]);
         let size = Size { width, height: 60 };
@@ -809,13 +804,18 @@ mod tests {
             .dispatch("doc.open", json!({ "path": path.to_str().unwrap() }))
             .unwrap();
         crate::view::follow(&mut session);
-        (session, size, opened["path"].as_str().unwrap().to_owned())
+        (
+            session,
+            size,
+            opened["path"].as_str().unwrap().to_owned(),
+            tmp,
+        )
     }
 
     #[test]
     fn the_viewport_is_the_source_lines_on_screen_with_the_end_excluded() {
         let text: String = (1..=100).map(|n| format!("Paragraph {n}.\n\n")).collect();
-        let (mut session, _, path) = viewing(&text, 40);
+        let (mut session, _, path, _tmp) = viewing(&text, 40);
         let view = view_of(&mut session);
         // 58 document rows: 29 paragraphs and the blank lines between.
         let top = shown(view).expect("a document is shown");
@@ -845,7 +845,7 @@ mod tests {
             cursor in 0..12usize,
         ) {
             let (text, tokens) = generated(&blocks, &picks);
-            let (mut session, size, path) = viewing(&text, width);
+            let (mut session, size, path, _tmp) = viewing(&text, width);
             let view = view_of(&mut session);
             view.area_mut().cursor = cursor.min(view.area().layout.lines.len() - 1);
             let shown = shown(view).expect("a document is shown");
