@@ -480,6 +480,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "session.close",
             "session.info",
             "session.list",
+            "session.rename",
             "sym.callees",
             "sym.callers",
             "sym.definition",

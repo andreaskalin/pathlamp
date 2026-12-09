@@ -119,7 +119,7 @@ impl Fixture {
     }
 
     fn client(&self) -> Client {
-        Client::connect(self.server.path())
+        Client::connect(&self.server.path())
     }
 }
 
@@ -317,7 +317,7 @@ fn burst_then_running(n: usize, bus: &codeless_command::Bus) -> Value {
 #[test]
 fn job_wait_asks_again_when_the_targets_event_was_dropped() {
     let (_dir, server, _bus, calls) = scripted("dropped", burst_then_running);
-    let mut client = Client::connect(server.path());
+    let mut client = Client::connect(&server.path());
     let reply = client.call(1, "job.wait", json!({"job": "target", "timeout_ms": 2000}));
     assert_eq!(reply["result"], 42, "{reply}");
     assert!(calls.load(Ordering::SeqCst) >= 2);
@@ -327,7 +327,7 @@ fn job_wait_asks_again_when_the_targets_event_was_dropped() {
 #[test]
 fn job_wait_without_timeout_asks_again_when_the_targets_event_was_dropped() {
     let (_dir, server, _bus, _calls) = scripted("dropped-forever", burst_then_running);
-    let mut client = Client::connect(server.path());
+    let mut client = Client::connect(&server.path());
     let reply = client.call(1, "job.wait", json!({"job": "target"}));
     assert_eq!(reply["result"], 42, "{reply}");
     drop(server);
@@ -336,7 +336,7 @@ fn job_wait_without_timeout_asks_again_when_the_targets_event_was_dropped() {
 #[test]
 fn an_event_after_a_gap_makes_the_wait_ask_again() {
     let (_dir, server, bus, _calls) = scripted("gap", burst_then_running);
-    let mut client = Client::connect(server.path());
+    let mut client = Client::connect(&server.path());
     client.send(1, "job.wait", json!({"job": "target"}));
     // One more unrelated event, after the gap; published until the
     // waiter has drained its queue and the event is kept.
@@ -360,7 +360,7 @@ fn a_job_finishing_after_several_quiet_slices_is_answered() {
     let (_dir, server, _bus, calls) = scripted("slices", |n, _| {
         status(if n < 4 { "running" } else { "done" })
     });
-    let mut client = Client::connect(server.path());
+    let mut client = Client::connect(&server.path());
     let reply = client.call(1, "job.wait", json!({"job": "target"}));
     assert_eq!(reply["result"], 42, "{reply}");
     assert_eq!(calls.load(Ordering::SeqCst), 5);

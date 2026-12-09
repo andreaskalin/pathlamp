@@ -76,43 +76,43 @@ viewer without reading process ids.
 
 ## Acceptance criteria
 
-- [ ] Property test: for any folder name, the default name is
+- [x] Property test: for any folder name, the default name is
       accepted as a session name (`socket_path_in`), holds only
       letters, digits, `.`, `_` and `-`, does not start with `.` or
       `-`, is 1 to 32 characters long, and making a default name of
       it again changes nothing.
-- [ ] `codeless FILE` started in a project folder `my project`
+- [x] `codeless FILE` started in a project folder `my project`
       without `--session` has the session name `my-project`
       (`session.info`), and its socket is `my-project.sock`. A second
       one started there is `my-project-2`, and after the first has
       quit a third is `my-project` again. `codeless serve --headless`
       in that folder follows the same rule.
-- [ ] Twenty viewers started at once in one folder have twenty
+- [x] Twenty viewers started at once in one folder have twenty
       different names, and each answers `codeless ctl --session NAME
       session.info` with its own name.
-- [ ] `--session review` while a session `review` runs fails as it
+- [x] `--session review` while a session `review` runs fails as it
       does today, and names no other session.
-- [ ] `codeless ctl --session my-project session.rename name=review`:
+- [x] `codeless ctl --session my-project session.rename name=review`:
       `codeless ctl --session review session.info` answers with the
       name `review`; `--session my-project` finds no session; the
       connection that sent the rename gets its answer and can send
       another command; a user command started after it has
       `CODELESS_SESSION=review` and a `CODELESS_SOCKET` that exists.
-- [ ] `session.rename` to the name of another running session is 1003
+- [x] `session.rename` to the name of another running session is 1003
       `session.name_taken`, and both sessions answer under their old
       names. `name=a/b`, `name=..` and an empty name are 1001. The
       session's own name succeeds and changes nothing.
-- [ ] After a rename, each of quitting, `session.close`, `SIGTERM`
+- [x] After a rename, each of quitting, `session.close`, `SIGTERM`
       and `SIGHUP` leaves no socket file of the old or the new name
       behind, and a socket file another session has bound under the
       old name since is left alone.
-- [ ] `session.info` has `root`, the project root of the current
+- [x] `session.info` has `root`, the project root of the current
       document; with no document, that of the working directory.
-- [ ] `codeless ctl session.list` with three sessions lists each with
+- [x] `codeless ctl session.list` with three sessions lists each with
       `name`, `socket`, `root` and `current`. A session whose main
       loop is held for two seconds is listed with `name` and `socket`
       only, and the command returns in under a second and a half.
-- [ ] The documentation (the scripting guide's part on finding a
+- [x] The documentation (the scripting guide's part on finding a
       session, and "Following an agent" in `docs/configuration.md`)
       names the default, the suffix and `session.rename`, and shows
       telling an agent the viewer's name.
@@ -139,3 +139,40 @@ viewer without reading process ids.
 * **Depends on:** nothing in this milestone; the orchestrator's
   contract rows (notes, "The pane is chosen per viewer, 2026-12-08").
 * **Model:** opus.
+
+## As built
+
+* 2026-12-09, branch session-names (opus), 5 pts, not split.
+  `codeless_rpc::default_name` (ASCII letters, digits, `.`, `_`, `-`;
+  so `åäö` gives `codeless`: look-alike letters stay out of names an
+  agent reads; a question for Andreas whether to allow Unicode
+  letters). `codeless_platform::ipc`: `Listener::bind_first` binds the
+  first free of `NAME`, `NAME-2` … `NAME-99` under the directory's
+  lock, else the process id; an `Endpoint` renames and removes the
+  socket file under the lock, only while it is still this session's
+  (device and inode). `session.rename` goes through a renamer the
+  binary installs (`serve::bind`, shared by the viewer and `serve
+  --headless`); the viewer's signal and panic cleanup removes the file
+  under its current name. `session.list` asks every session for
+  `session.info` at once, 500 ms in all.
+* **Review fixes:** a socket is probed with a non-blocking connect
+  (`ipc::listening`), so a listener with a full accept queue (a
+  suspended viewer) counts as live on Linux and no probe holds the
+  lock; on macOS a full queue answers like a dead socket, so such a
+  session can still lose its file to a newcomer, without blocking (a
+  lock file per socket would fix it: a question for Andreas). A stray
+  file at the new path is 1003. `Server::shutdown` removes the file
+  when its accepting thread overruns.
+* Error kinds as built, in the contract row: 1001
+  `session.invalid_name`, 1003 `session.name_taken`, 1004
+  `session.no_socket`, 1000 `session.rename_failed`.
+* **Deviations:** twenty headless servers stand for "twenty viewers"
+  (the same `serve::bind` path); the held main loop is a `foreground`
+  user command holding it four seconds, the listing timed in-process
+  under 1.5 s; SIGHUP is tested on the viewer only (`serve` listens
+  for SIGTERM).
+* `cargo xtask ci`, clippy without default features, `cargo xtask red`
+  (8 of 8 red), `cargo xtask stress` (10 of 10), by the orchestrator.
+  Reviewed by opus (socket security): nothing blocking; a panic hook
+  that removes the socket on any thread's panic, older than this
+  story, became panic-hook-socket (release 2).

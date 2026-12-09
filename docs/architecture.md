@@ -99,7 +99,7 @@ A Cargo workspace under `crates/`. Dependencies point downwards only.
 | `codeless-search` | In-document matching, project search, fuzzy matching | text, fs, platform (to write its history privately) |
 | `codeless-command` | Command registry, dispatcher, parameter schemas, errors, event bus | — |
 | `codeless-config` | Options registry, TOML loading, profile layering | command |
-| `codeless-keymap` | Key notation, sequences, contexts, layered resolution | — |
+| `codeless-keymap` | Key notation, sequences, contexts, layered resolution | `codeless-command` (the nearest known name, for a misspelt context, key or modifier) |
 | `codeless-core` | `Session`: wires the libraries above into registered commands | all of the above, and ext (P69) |
 | `codeless-rpc` | Wire framing, socket server, client | command, platform |
 | `codeless-ext` | User commands as external programs, hooks, the editor table, the open-with rules, and the calls and templates of a send | command, text |
@@ -400,8 +400,10 @@ Platforms:
   `ask`, `select`, `help` (the document area showing the `help` document;
   falls through to `document`; P43), `cursor` (the column cursor is
   on; P45), `pick` (above `prompt` while a finder with a candidate
-  list is open; falls through to `prompt`; P68). `toc`, `dir`,
-  `results`, `help`, `select` and `cursor` fall through to `document`,
+  list is open; falls through to `prompt`; P68), `record` (the record
+  view is on: a line step moves a table row; release 2,
+  record-row-step). `toc`, `dir`, `results`, `help`, `select`,
+  `cursor` and `record` fall through to `document`,
   so motions work in them; `prompt`, `hints` and `ask` (a yes/no
   question is open; P44) fall through nowhere.
 - **The innermost context wins** (P48): keys typed are looked up in the

@@ -9,9 +9,16 @@
 //! there, created with mode 0600 and never removed. It is held while
 //! an existing socket file is probed, a stale one removed and the new
 //! one bound, so that of two starters from one stale socket exactly one
-//! binds; and again while a dropped listener removes its file. Only a
-//! refused connection makes a socket file stale; a probe that fails for
-//! another reason is returned and leaves the file alone.
+//! binds; while a listener's file is renamed ([`Endpoint::rename`]),
+//! checked against the sockets at the new path as a bind checks it; and
+//! while a dropped listener removes its file, under its current name. A
+//! listener knows its file by device and inode, which a rename keeps,
+//! and never removes a file that is not that one. An existing socket
+//! file is probed with a non-blocking connect ([`listening`]), so that a
+//! listener that does not accept (a suspended session with a full
+//! queue) never holds the lock up. Only a refused connection makes a
+//! socket file stale; a probe that fails for another reason is returned
+//! and leaves the file alone.
 //!
 //! A listener wakes its own `accept` through a [`Waker`], never through
 //! its path, which another socket may have taken: on Unix a self-pipe,
@@ -31,11 +38,25 @@ pub fn max_path_len() -> usize {
     imp::MAX_PATH_LEN
 }
 
+/// Whether someone listens at the socket file `path`, asked without
+/// blocking: a connection made, or one that would have to wait (the
+/// listener's accept queue is full, as for a suspended session), is
+/// `true`; a connection refused, or no file, is `false` (stale); any
+/// other failure is returned. Never waits for the listener.
+///
+/// On Linux a full queue makes a non-blocking connect fail with
+/// `EAGAIN`, so it is told apart from a socket nobody listens at. On
+/// macOS and the BSDs a full queue refuses the connection like a stale
+/// socket does, and there is no telling them apart from a connect: a
+/// session whose queue is full counts as stale there.
+pub fn listening(path: &Path) -> io::Result<bool> {
+    imp::listening(path)
+}
+
 /// A listening socket. Dropping it removes its socket file, unless the
 /// file has been replaced by another one since.
 pub struct Listener {
     inner: imp::Listener,
-    path: PathBuf,
 }
 
 impl Listener {
@@ -62,15 +83,31 @@ impl Listener {
                 ),
             ));
         }
-        imp::Listener::bind(path).map(|inner| Listener {
-            inner,
-            path: path.to_owned(),
-        })
+        imp::Listener::bind(path).map(|inner| Listener { inner })
     }
 
-    /// The path the socket is bound at.
-    pub fn path(&self) -> &Path {
-        &self.path
+    /// Binds a socket at the first of `paths` that is free, as
+    /// [`Listener::bind`] binds one, holding the lock of their directory
+    /// (that of the first path) across them all, so that two starters
+    /// given the same paths bind different ones. A path that is longer
+    /// than [`max_path_len`], or where someone listens, or where a file
+    /// that is not a socket is, is passed over; a stale socket is
+    /// replaced. When none is free the error is of kind
+    /// [`io::ErrorKind::AddrInUse`]; any other failure is returned at
+    /// once.
+    pub fn bind_first(paths: &[PathBuf]) -> io::Result<Listener> {
+        imp::Listener::bind_first(paths).map(|inner| Listener { inner })
+    }
+
+    /// The path the socket is bound at now.
+    pub fn path(&self) -> PathBuf {
+        self.inner.endpoint().path()
+    }
+
+    /// A handle on the socket file, to rename or remove it from any
+    /// thread.
+    pub fn endpoint(&self) -> Endpoint {
+        Endpoint(self.inner.endpoint())
     }
 
     /// Blocks until a client connects, or until a [`Waker`] of this
@@ -97,9 +134,53 @@ impl Waker {
     }
 }
 
+/// The socket file of a [`Listener`]: where it is, and the means to
+/// rename it while the listener accepts, or to remove it. Cloned freely;
+/// every clone speaks of the same file.
+#[derive(Clone)]
+pub struct Endpoint(imp::Endpoint);
+
+impl Endpoint {
+    /// The path of the socket file now.
+    pub fn path(&self) -> PathBuf {
+        self.0.path()
+    }
+
+    /// Renames the socket file to `to`, under the lock of its directory:
+    /// the listener goes on accepting, connections stay open, and a
+    /// client connecting to `to` reaches it. `to` is the current path:
+    /// nothing changes. Someone listening at `to` is an
+    /// [`io::ErrorKind::AddrInUse`] error, a file there that is not a
+    /// socket an [`io::ErrorKind::AlreadyExists`] one, and a path longer
+    /// than [`max_path_len`] an [`io::ErrorKind::InvalidInput`] one;
+    /// each leaves both files alone. A stale socket at `to` is replaced.
+    /// The file at the current path not being this listener's (removed,
+    /// or replaced) is an [`io::ErrorKind::NotFound`] error.
+    pub fn rename(&self, to: &Path) -> io::Result<()> {
+        let len = to.as_os_str().len();
+        if len > max_path_len() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!(
+                    "socket path {} is {len} bytes, longer than the limit of {}",
+                    to.display(),
+                    max_path_len()
+                ),
+            ));
+        }
+        self.0.rename(to)
+    }
+
+    /// Removes the socket file, under the lock of its directory, when
+    /// the file at the current path is still this listener's.
+    pub fn remove(&self) {
+        self.0.remove();
+    }
+}
+
 impl Drop for Listener {
     fn drop(&mut self) {
-        self.inner.remove(&self.path);
+        self.inner.endpoint().remove();
     }
 }
 
@@ -152,11 +233,12 @@ mod imp {
     use std::fs::{self, File, OpenOptions};
     use std::io::{self, PipeReader, PipeWriter, Read, Write};
     use std::net::Shutdown;
-    use std::os::fd::AsRawFd;
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
     use std::os::unix::net::{UnixListener, UnixStream};
-    use std::path::Path;
-    use std::sync::Arc;
+    use std::path::{Path, PathBuf};
+    use std::sync::{Arc, Mutex};
 
     pub const MAX_PATH_LEN: usize = {
         // SAFETY: sockaddr_un is plain data; all zeroes is a valid value.
@@ -166,8 +248,7 @@ mod imp {
 
     pub struct Listener {
         listener: UnixListener,
-        /// Device and inode of the socket file this listener created.
-        file: (u64, u64),
+        endpoint: Endpoint,
         /// The read end of the self-pipe its [`Waker`] writes to.
         woken: PipeReader,
         waker: Waker,
@@ -227,31 +308,109 @@ mod imp {
         }
     }
 
+    pub fn listening(path: &Path) -> io::Result<bool> {
+        let bytes = path.as_os_str().as_bytes();
+        // SAFETY: sockaddr_un is plain data; all zeroes is a valid value.
+        let mut address: libc::sockaddr_un = unsafe { std::mem::zeroed() };
+        if bytes.len() >= address.sun_path.len() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("socket path {} is too long", path.display()),
+            ));
+        }
+        address.sun_family = libc::AF_UNIX as libc::sa_family_t;
+        for (to, from) in address.sun_path.iter_mut().zip(bytes) {
+            *to = *from as libc::c_char;
+        }
+        // SAFETY: socket(2) with constant arguments; the result is checked
+        // and then owned.
+        let socket = unsafe {
+            let fd = libc::socket(libc::AF_UNIX, libc::SOCK_STREAM, 0);
+            if fd < 0 {
+                return Err(io::Error::last_os_error());
+            }
+            OwnedFd::from_raw_fd(fd)
+        };
+        // SAFETY: fcntl on a descriptor `socket` owns.
+        unsafe { libc::fcntl(socket.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC) };
+        set_nonblocking(&socket)?;
+        let len = std::mem::size_of::<libc::sockaddr_un>() as libc::socklen_t;
+        // SAFETY: connect on a descriptor `socket` owns, with an address of
+        // the length given.
+        let connected =
+            unsafe { libc::connect(socket.as_raw_fd(), (&raw const address).cast(), len) };
+        if connected == 0 {
+            return Ok(true);
+        }
+        let error = io::Error::last_os_error();
+        match error.raw_os_error() {
+            // Would wait for the listener: someone listens.
+            Some(libc::EAGAIN | libc::EINPROGRESS | libc::EINTR) => Ok(true),
+            _ if probe_means_stale(error.kind()) => Ok(false),
+            _ => Err(error),
+        }
+    }
+
+    /// Makes `path` free for a socket, under the directory's lock: an
+    /// existing socket nobody listens at is removed. Someone listening
+    /// is [`io::ErrorKind::AddrInUse`], a file that is not a socket
+    /// [`io::ErrorKind::AlreadyExists`], a probe that fails for another
+    /// reason that error; each leaves the file alone.
+    fn clear(path: &Path) -> io::Result<()> {
+        let Ok(metadata) = fs::symlink_metadata(path) else {
+            return Ok(());
+        };
+        if !metadata.file_type().is_socket() {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                format!("{} exists and is not a socket", path.display()),
+            ));
+        }
+        if listening(path)? {
+            return Err(io::Error::new(
+                io::ErrorKind::AddrInUse,
+                format!("a server already listens at {}", path.display()),
+            ));
+        }
+        match fs::remove_file(path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
+    }
+
     impl Listener {
         pub fn bind(path: &Path) -> io::Result<Listener> {
             let _lock = DirLock::take(path)?;
-            if let Ok(metadata) = fs::symlink_metadata(path) {
-                if !metadata.file_type().is_socket() {
-                    return Err(io::Error::new(
-                        io::ErrorKind::AlreadyExists,
-                        format!("{} exists and is not a socket", path.display()),
-                    ));
+            clear(path)?;
+            Listener::bind_cleared(path)
+        }
+
+        pub fn bind_first(paths: &[PathBuf]) -> io::Result<Listener> {
+            let none_free = || io::Error::new(io::ErrorKind::AddrInUse, "every name is taken");
+            let Some(first) = paths.first() else {
+                return Err(none_free());
+            };
+            let _lock = DirLock::take(first)?;
+            for path in paths {
+                if path.as_os_str().len() > MAX_PATH_LEN {
+                    continue;
                 }
-                match UnixStream::connect(path) {
-                    Ok(_) => {
-                        return Err(io::Error::new(
-                            io::ErrorKind::AddrInUse,
-                            format!("a server already listens at {}", path.display()),
-                        ));
-                    }
-                    Err(error) if !probe_means_stale(error.kind()) => return Err(error),
-                    Err(_) => {}
-                }
-                match fs::remove_file(path) {
-                    Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-                    _ => {}
+                match clear(path) {
+                    Ok(()) => return Listener::bind_cleared(path),
+                    Err(error)
+                        if matches!(
+                            error.kind(),
+                            io::ErrorKind::AddrInUse | io::ErrorKind::AlreadyExists
+                        ) => {}
+                    Err(error) => return Err(error),
                 }
             }
+            Err(none_free())
+        }
+
+        /// Binds at `path`, which [`clear`] has made free; the caller
+        /// holds the directory's lock.
+        fn bind_cleared(path: &Path) -> io::Result<Listener> {
             let listener = UnixListener::bind(path)?;
             fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
             let file = identity(&fs::symlink_metadata(path)?);
@@ -261,10 +420,17 @@ mod imp {
             set_nonblocking(&wake)?;
             Ok(Listener {
                 listener,
-                file,
+                endpoint: Endpoint(Arc::new(Shared {
+                    path: Mutex::new(path.to_owned()),
+                    file,
+                })),
                 woken,
                 waker: Waker(Arc::new(wake)),
             })
+        }
+
+        pub fn endpoint(&self) -> Endpoint {
+            self.endpoint.clone()
         }
 
         pub fn accept(&self) -> io::Result<Stream> {
@@ -317,13 +483,61 @@ mod imp {
         pub fn waker(&self) -> Waker {
             self.waker.clone()
         }
+    }
 
-        pub fn remove(&self, path: &Path) {
+    /// The socket file of a listener, shared by its [`Endpoint`]s.
+    struct Shared {
+        /// Where it is now; changed by a rename.
+        path: Mutex<PathBuf>,
+        /// Device and inode of the socket file the listener created,
+        /// which a rename keeps.
+        file: (u64, u64),
+    }
+
+    #[derive(Clone)]
+    pub struct Endpoint(Arc<Shared>);
+
+    impl Endpoint {
+        fn current(&self) -> std::sync::MutexGuard<'_, PathBuf> {
+            self.0.path.lock().unwrap_or_else(|e| e.into_inner())
+        }
+
+        fn is_ours(&self, path: &Path) -> bool {
+            fs::symlink_metadata(path).is_ok_and(|m| identity(&m) == self.0.file)
+        }
+
+        pub fn path(&self) -> PathBuf {
+            self.current().clone()
+        }
+
+        pub fn rename(&self, to: &Path) -> io::Result<()> {
+            // The lock of the directory starters of `to` take; the
+            // directory lock is always taken before the path's mutex.
+            let _lock = DirLock::take(to)?;
+            let mut path = self.current();
+            if *path == to {
+                return Ok(());
+            }
+            if !self.is_ours(&path) {
+                return Err(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    format!("{} is no longer this session's socket", path.display()),
+                ));
+            }
+            clear(to)?;
+            fs::rename(&*path, to)?;
+            *path = to.to_owned();
+            Ok(())
+        }
+
+        pub fn remove(&self) {
+            let at = self.path();
             // Without the lock (its directory gone, say) the check is
             // still made: a file that is there and is ours is removed.
-            let _lock = DirLock::take(path).ok();
-            if fs::symlink_metadata(path).is_ok_and(|m| identity(&m) == self.file) {
-                let _ = fs::remove_file(path);
+            let _lock = DirLock::take(&at).ok();
+            let path = self.current();
+            if self.is_ours(&path) {
+                let _ = fs::remove_file(&*path);
             }
         }
     }
@@ -409,7 +623,7 @@ mod imp {
 mod imp {
     use std::convert::Infallible;
     use std::io;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     /// Named pipe names may be up to 256 characters.
     pub const MAX_PATH_LEN: usize = 256;
@@ -421,11 +635,23 @@ mod imp {
         )
     }
 
+    pub fn listening(_path: &Path) -> io::Result<bool> {
+        Err(unsupported())
+    }
+
     pub struct Listener(Infallible);
 
     impl Listener {
         pub fn bind(_path: &Path) -> io::Result<Listener> {
             Err(unsupported())
+        }
+
+        pub fn bind_first(_paths: &[PathBuf]) -> io::Result<Listener> {
+            Err(unsupported())
+        }
+
+        pub fn endpoint(&self) -> Endpoint {
+            match self.0 {}
         }
 
         pub fn accept(&self) -> io::Result<Stream> {
@@ -435,8 +661,21 @@ mod imp {
         pub fn waker(&self) -> Waker {
             match self.0 {}
         }
+    }
 
-        pub fn remove(&self, _path: &Path) {
+    #[derive(Clone)]
+    pub struct Endpoint(Infallible);
+
+    impl Endpoint {
+        pub fn path(&self) -> PathBuf {
+            match self.0 {}
+        }
+
+        pub fn rename(&self, _to: &Path) -> io::Result<()> {
+            match self.0 {}
+        }
+
+        pub fn remove(&self) {
             match self.0 {}
         }
     }

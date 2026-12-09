@@ -62,6 +62,66 @@ fn an_unknown_option_is_reported_with_its_line_and_the_rest_applies() {
     assert_eq!(options.get("view.wrap").unwrap(), &json!(false));
 }
 
+#[test]
+fn a_misspelt_option_is_reported_with_its_line_and_the_one_meant() {
+    let mut options = Options::builtin();
+    let issues = options.apply_toml(
+        "view.wrap = false\nview.line_number = true\n[search]\nCase = \"smart\"\n",
+        FileLayer::User,
+        Path::new("c.toml"),
+    );
+    assert_eq!(
+        issues
+            .iter()
+            .map(|i| (i.line, i.message.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            (
+                2,
+                "no option `view.line_number`; did you mean `view.line_numbers`?"
+            ),
+            (4, "no option `search.Case`; did you mean `search.case`?"),
+        ]
+    );
+    assert_eq!(options.get("view.wrap").unwrap(), &json!(false));
+    assert_eq!(options.get("view.line_numbers").unwrap(), &json!(false));
+}
+
+#[test]
+fn an_option_given_without_its_table_is_reported_with_the_one_meant() {
+    let mut options = Options::builtin();
+    let issues = options.apply_toml(
+        "line_numbers = true\n",
+        FileLayer::User,
+        Path::new("c.toml"),
+    );
+    assert_eq!(issues.len(), 1, "{issues:?}");
+    assert_eq!(
+        issues[0].message,
+        "no option `line_numbers`; did you mean `view.line_numbers`?"
+    );
+}
+
+#[test]
+fn a_name_with_nothing_close_is_reported_without_a_hint() {
+    let mut options = Options::builtin();
+    let issues = options.apply_toml("zzz.qqq = 1\n", FileLayer::User, Path::new("c.toml"));
+    assert_eq!(issues.len(), 1, "{issues:?}");
+    assert_eq!(issues[0].message, "no option `zzz.qqq`");
+}
+
+#[test]
+fn a_commented_out_option_is_not_reported() {
+    let mut options = Options::builtin();
+    let issues = options.apply_toml(
+        "# view.line_number = true\nview.wrap = false # view.line_number = 1\n",
+        FileLayer::User,
+        Path::new("c.toml"),
+    );
+    assert_eq!(issues, []);
+    assert_eq!(options.get("view.wrap").unwrap(), &json!(false));
+}
+
 fn env<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<OsString> + 'a {
     move |name| {
         pairs

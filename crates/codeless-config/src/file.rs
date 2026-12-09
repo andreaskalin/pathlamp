@@ -135,12 +135,12 @@ impl Options {
         out: &mut Vec<Issue>,
     ) {
         let line = line_of(text, value.span().start);
-        if self.get(name).is_err() {
+        if let Err(unknown) = self.get(name) {
             match value.get_ref() {
                 DeValue::Table(table) => self.apply_table(text, origin, name, table, out),
                 _ => out.push(Issue {
                     line,
-                    message: format!("no option `{name}`"),
+                    message: unknown.message().to_owned(),
                 }),
             }
             return;

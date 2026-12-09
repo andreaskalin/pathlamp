@@ -2265,8 +2265,24 @@ it has no `CODELESS_SESSION`. `codeless ctl` then uses the only session
 that is running, wherever it runs: a pane beside the agent, another
 terminal, or a headless one (`codeless serve --headless`). When more
 than one session runs, name the one to follow: set `CODELESS_SOCKET` (or
-add `--session NAME` to the `codeless ctl` line in your copy). See the
-[scripting guide](scripting-guide.md) for how a session is found.
+add `--session NAME` to the `codeless ctl` line in your copy).
+
+A viewer started without `--session` is named after its project
+folder: `codeless README.md` in `~/src/my project` is the session
+`my-project`, and a second viewer there is `my-project-2`. Rename one
+while it runs to tell them apart, and give the agent that name:
+
+```sh
+codeless ctl --session my-project-2 session.rename name=review
+codeless ctl session.list
+```
+
+`session.list` shows each viewer's name, project root and current
+file. Programs that codeless starts after a rename get the new name; a
+hook or a shell that read the old `CODELESS_SOCKET` before the rename
+has a path that no longer exists. See the
+[scripting guide](scripting-guide.md#sessions) for how a name is made
+and how a session is found.
 
 **What the script reads.** From the JSON that Claude Code gives a
 `PostToolUse` hook on standard input:
@@ -2471,6 +2487,20 @@ codeless ctl config.reload    # re-read files and CODELESS in a running session
 `codeless run` prints configuration problems on standard error, one
 line each, as `codeless: FILE:LINE: message`. Problems found when a
 session reloads come back from `config.reload` as `failures`.
+
+A name that is not an option is reported and skipped, and the rest of
+the file applies. When it is close to a real one, the report says which:
+`no option `view.line_number`; did you mean `view.line_numbers`?`. Close
+is a swap, an insert, a delete or a replace of a letter or two (a
+third of the name's length at most), or the right last part under the
+wrong table (`line_numbers` for `view.line_numbers`); with two equally
+close names, or none, there is no suggestion. The same goes for `--set`,
+`config.get` and `config.set` (error 1001 `config.unknown_option`, whose
+`data.did_you_mean` names the option), for a field of a `[commands.NAME]`,
+`[open_with.EXT]` or `[send.TOOL]` table, and for a `[keys.CONTEXT]`
+table's context, key name or modifier. The suggestion comes from the
+names codeless knows, never from the text of the file. A setting turned
+off with a TOML comment (`# view.line_numbers = true`) is not reported.
 
 The option list itself is `config.list`; it is generated from the
 registry, so it is always complete. Options marked "not yet in effect"

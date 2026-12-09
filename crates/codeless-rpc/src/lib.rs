@@ -160,11 +160,43 @@ pub fn socket_path_in(dir: &Path, session: &str) -> Result<PathBuf, Error> {
     Ok(dir.join(format!("{session}.sock")))
 }
 
+/// The longest default session name, in characters.
+pub const DEFAULT_NAME_MAX: usize = 32;
+
+/// The session name made from a project folder's name, for a session
+/// started without `--session`: letters, digits, `.`, `_` and `-` stay
+/// (ASCII only), every other character becomes `-`, a leading `.` or
+/// `-` is dropped, at most [`DEFAULT_NAME_MAX`] characters are kept, and
+/// an empty result is `codeless`. A folder's name is text from outside,
+/// and the name becomes a file name and a word in lists an agent reads.
+pub fn default_name(folder: &str) -> String {
+    let plain: String = folder
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let name: String = plain
+        .trim_start_matches(['.', '-'])
+        .chars()
+        .take(DEFAULT_NAME_MAX)
+        .collect();
+    if name.is_empty() {
+        "codeless".to_owned()
+    } else {
+        name
+    }
+}
+
 /// A listening control socket. Accepts connections on a thread of its
 /// own until dropped; dropping it stops accepting and removes the
 /// socket file.
 pub struct Server {
-    path: PathBuf,
+    endpoint: ipc::Endpoint,
     stop: Arc<AtomicBool>,
     waker: ipc::Waker,
     /// The accepting thread, and the receiver of a channel whose sender
@@ -245,6 +277,12 @@ impl Server {
                 source,
             },
         })?;
+        Ok(Server::start(listener, sink, bus))
+    }
+
+    /// Serves connections on `listener`, bound.
+    fn start(listener: Listener, sink: Arc<dyn Sink>, bus: Option<Bus>) -> Server {
+        let endpoint = listener.endpoint();
         let stop = Arc::new(AtomicBool::new(false));
         let connections = Arc::new(Connections::default());
         let waker = listener.waker();
@@ -257,18 +295,127 @@ impl Server {
                 accept(&listener, &stop, &sink, bus.as_ref(), &connections);
             })
         };
-        Ok(Server {
-            path: path.to_owned(),
+        Server {
+            endpoint,
             stop,
             waker,
             accept: Some((accept, done)),
             connections,
-        })
+        }
     }
 
-    /// The path the socket is bound at.
-    pub fn path(&self) -> &Path {
-        &self.path
+    /// Binds the first free of the names `base`, `base-2`, … `base-99`
+    /// in `dir` (all under the directory's lock, so that two servers
+    /// starting at once get different names), else the process id as
+    /// the name, as [`Server::bind`] binds a socket; with a `bus`, as
+    /// [`Server::bind_with_events`]. A name that is taken, or whose path
+    /// is too long for a socket, is passed over. `base` is a plain file
+    /// name ([`default_name`] makes one).
+    pub fn bind_free(
+        dir: &Path,
+        base: &str,
+        sink: impl Sink,
+        bus: Option<Bus>,
+    ) -> Result<Server, Error> {
+        let first = socket_path_in(dir, base)?;
+        let mut paths = vec![first.clone()];
+        for n in 2..=LAST_SUFFIX {
+            paths.push(socket_path_in(dir, &format!("{base}-{n}"))?);
+        }
+        let sink: Arc<dyn Sink> = Arc::new(sink);
+        match Listener::bind_first(&paths) {
+            Ok(listener) => Ok(Server::start(listener, sink, bus)),
+            Err(source) if source.kind() == io::ErrorKind::AddrInUse => {
+                let path = socket_path_in(dir, &std::process::id().to_string())?;
+                Server::bind_inner(&path, sink, bus)
+            }
+            Err(source) => Err(Error::Io {
+                path: first,
+                source,
+            }),
+        }
+    }
+
+    /// The path the socket is bound at now.
+    pub fn path(&self) -> PathBuf {
+        self.endpoint.path()
+    }
+
+    /// The session name its path gives: the file name without `.sock`.
+    pub fn name(&self) -> String {
+        name_of(&self.path())
+    }
+
+    /// A handle that renames or removes the socket file from any thread.
+    pub fn handle(&self) -> Handle {
+        Handle {
+            endpoint: self.endpoint.clone(),
+        }
+    }
+}
+
+/// The last suffix [`Server::bind_free`] tries: `NAME-99`.
+const LAST_SUFFIX: u32 = 99;
+
+/// The session name of a socket path: its file name without `.sock`.
+fn name_of(path: &Path) -> String {
+    let file = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    match file.strip_suffix(".sock") {
+        Some(name) => name.to_owned(),
+        None => file,
+    }
+}
+
+/// The socket file of a [`Server`], from any thread: to rename it while
+/// the server runs, or to remove it on an exit that does not drop the
+/// server (a signal, a panic).
+#[derive(Clone)]
+pub struct Handle {
+    endpoint: ipc::Endpoint,
+}
+
+impl Handle {
+    /// The path of the socket file now.
+    pub fn path(&self) -> PathBuf {
+        self.endpoint.path()
+    }
+
+    /// Renames the session to `name`: its socket file becomes
+    /// `NAME.sock` in the same directory, the server goes on accepting
+    /// and connections stay open. The current name changes nothing. A
+    /// name that is not a plain file name is [`Error::InvalidName`], one
+    /// whose path is too long [`Error::PathTooLong`], the name of a
+    /// running session, or one whose socket path holds a file that is
+    /// not a socket, [`Error::AlreadyRunning`]. Returns the new path.
+    pub fn rename(&self, name: &str) -> Result<PathBuf, Error> {
+        let current = self.endpoint.path();
+        let dir = current.parent().unwrap_or(Path::new("."));
+        let path = socket_path_in(dir, name)?;
+        let limit = ipc::max_path_len();
+        if path.as_os_str().len() > limit {
+            return Err(Error::PathTooLong { path, limit });
+        }
+        self.endpoint
+            .rename(&path)
+            .map_err(|source| match source.kind() {
+                // Someone listens there, or another file holds the name.
+                io::ErrorKind::AddrInUse | io::ErrorKind::AlreadyExists => {
+                    Error::AlreadyRunning { path: path.clone() }
+                }
+                _ => Error::Io {
+                    path: path.clone(),
+                    source,
+                },
+            })?;
+        Ok(path)
+    }
+
+    /// Removes the socket file, if it is still this server's.
+    pub fn remove(&self) {
+        self.endpoint.remove();
     }
 }
 
@@ -289,8 +436,9 @@ impl Server {
     /// being written finishes first. Does nothing after the first call.
     ///
     /// Returns `false` when the accepting thread did not end within a
-    /// second: it is left behind, with the listener and its socket
-    /// file, which the next start finds stale. `true` otherwise.
+    /// second: it is left behind with the listener, and the socket file
+    /// is removed here instead (when it is still this server's), so that
+    /// no client finds a socket nobody will serve. `true` otherwise.
     pub fn shutdown(&mut self) -> bool {
         self.stop.store(true, Ordering::SeqCst);
         // The accepting thread wakes, sees `stop` and drops the
@@ -302,6 +450,9 @@ impl Server {
             }
             None => true,
         };
+        if !accepted {
+            self.endpoint.remove();
+        }
         let open = std::mem::take(&mut *lock_plain(&self.connections.open));
         for connection in &open {
             let _ = connection.stream.shutdown_read();

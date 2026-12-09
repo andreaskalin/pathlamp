@@ -18,7 +18,10 @@
 //!    be bound leaves the viewer running with a message in the status
 //!    line; a session name already in use, or not a plain file name, is
 //!    a refusal to start, reported before a file that cannot be opened.
-//!    Every exit before the terminal is entered removes the socket file.
+//!    Without `--session` the name is made from the project folder of
+//!    the first file, `NAME-2` when it is taken ([`serve::bind`]).
+//!    Every exit before the terminal is entered removes the socket file,
+//!    under the name `session.rename` last gave it.
 //!    The document is opened into the view before the terminal is
 //!    touched, so a file that cannot be read is reported on a terminal
 //!    left as it was, like `codeless render` reports it. A place given
@@ -52,14 +55,13 @@
 //!    same routine (`codeless_term::lifecycle`).
 
 use std::io;
-use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use codeless_command::{Bus, Error};
 use codeless_core::wire::encode;
 use codeless_core::{Handoff, Handover, Session};
 use codeless_platform::tty::Size as TtySize;
-use codeless_rpc::{Error as SocketError, Server, socket_path};
+use codeless_rpc::{Error as SocketError, Handle, Server};
 use codeless_term::ColorMode;
 use codeless_term::query::{self, Query};
 use codeless_term::{lifecycle, mouse, suspend};
@@ -68,7 +70,7 @@ use serde_json::{Value, json};
 
 use crate::opening::Target;
 use crate::render;
-use crate::serve::LoopSink;
+use crate::serve::{self, LoopSink};
 use crate::term_commands;
 
 /// The document of the files named on the command line.
@@ -77,7 +79,7 @@ const LIST_ID: &str = "results:args";
 /// Whether the viewer listens on a control socket, and as which session.
 pub enum Socket {
     Off,
-    /// Named, else by the process id.
+    /// Named, else by the project folder ([`serve::bind`]).
     On(Option<String>),
 }
 
@@ -91,10 +93,11 @@ impl Socket {
     }
 }
 
-/// The bound socket and what it takes to remove it on the way out.
+/// The bound socket, and the handle that removes its file, under the
+/// name it has then, on the way out.
 struct Bound {
     server: Server,
-    path: PathBuf,
+    handle: Handle,
 }
 
 /// What the socket came to: bound, left out with a message for the
@@ -149,7 +152,7 @@ pub fn run(
     event_loop.view_mut().set_background(background);
     // Bound before the first file is opened, so that the hooks of its
     // `doc.opened` have the socket, as every later run does.
-    let bound = match bind(&socket, &mut event_loop, bus) {
+    let bound = match bind(&socket, path, &mut event_loop, bus) {
         Err(error)
             if matches!(
                 error,
@@ -165,7 +168,7 @@ pub fn run(
     };
     let (mut bound, message) = match bound {
         Binding::Bound(bound) => {
-            guard_removal(&bound.path);
+            guard_removal(&bound.handle);
             (Some(bound), None)
         }
         Binding::Off => (None, None),
@@ -369,41 +372,40 @@ fn uses_alternate_screen(session: &mut Session) -> bool {
         .is_ok_and(|value| value != false)
 }
 
-/// Binds the socket of the session `socket` names, handing its lines
-/// to `event_loop`; `None` when there is to be no socket.
+/// Binds the socket of the session `socket` names, else the default
+/// name made from the project folder of `file` (standard input: of the
+/// working directory), handing its lines to `event_loop`; `None` when
+/// there is to be no socket.
 fn bind(
     socket: &Socket,
+    file: &str,
     event_loop: &mut EventLoop,
     bus: Bus,
 ) -> Result<Option<Bound>, SocketError> {
     let Socket::On(name) = socket else {
         return Ok(None);
     };
-    let name = name
-        .clone()
-        .unwrap_or_else(|| std::process::id().to_string());
-    let path = socket_path(&name)?;
-    let server = Server::bind_with_events(&path, LoopSink(event_loop.sender()), bus)?;
-    event_loop.session_mut().set_socket(path.clone(), name);
-    Ok(Some(Bound { server, path }))
+    let file = (file != crate::opening::STDIN).then_some(file);
+    let sink = LoopSink(event_loop.sender());
+    let server = serve::bind(name.as_deref(), file, sink, bus, event_loop.session_mut())?;
+    let handle = server.handle();
+    Ok(Some(Bound { server, handle }))
 }
 
-/// Removes the socket file on the exits that do not return here: a
-/// panic, and `SIGTERM` or `SIGHUP`, which `codeless_term::lifecycle`
-/// answers by restoring the terminal, running this cleanup and exiting.
-fn guard_removal(path: &Path) {
-    let socket = path.to_owned();
-    lifecycle::on_signal_exit(move || remove(&socket));
+/// Removes the socket file, under the name it has then, on the exits
+/// that do not return here: a panic, and `SIGTERM` or `SIGHUP`, which
+/// `codeless_term::lifecycle` answers by restoring the terminal,
+/// running this cleanup and exiting. A file that is no longer this
+/// session's is left alone.
+fn guard_removal(handle: &Handle) {
+    let socket = handle.clone();
+    lifecycle::on_signal_exit(move || socket.remove());
     let previous = std::panic::take_hook();
-    let socket = path.to_owned();
+    let socket = handle.clone();
     std::panic::set_hook(Box::new(move |info| {
-        remove(&socket);
+        socket.remove();
         previous(info);
     }));
-}
-
-fn remove(socket: &Path) {
-    let _ = std::fs::remove_file(socket);
 }
 
 /// Runs `event_loop`, laid out for the terminal size `read` at start,

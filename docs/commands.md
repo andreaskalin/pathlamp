@@ -88,7 +88,7 @@ Result: object {mechanism, policy}
 
 Layer: session · Stability: unstable
 
-Returns the effective value of the option `name`. An unknown option: error 1001, `config.unknown_option`.
+Returns the effective value of the option `name`. An unknown option: error 1001, `config.unknown_option`, whose `data.did_you_mean` names the closest option when one is close.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -120,7 +120,7 @@ Result: object {failures}
 
 Layer: session · Stability: unstable
 
-Sets the option `name` to `value` for the running session; nothing is written to a file. A value that does not fit the option's schema: -32602, `config.invalid_value`, and the option is unchanged. An unknown option: error 1001. Returns an empty object. The keymap follows `keys.profile`.
+Sets the option `name` to `value` for the running session; nothing is written to a file. A value that does not fit the option's schema: -32602, `config.invalid_value`, and the option is unchanged. An unknown option: error 1001, with `data.did_you_mean` when one is close. Returns an empty object. The keymap follows `keys.profile`.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -1382,21 +1382,33 @@ Result: object
 
 Layer: session · Stability: unstable
 
-Reports the session: its name, the open documents, the current document and the current location with its generation.
+Reports the session: its name, the open documents, the current document and the current location with its generation, and `root`, the project root of the current document, else of the working directory.
 
 No parameters.
 
-Result: object {current, documents, generation, location, name}
+Result: object {current, documents, generation, location, name, root}
 
 ### `session.list`
 
 Layer: session · Stability: unstable
 
-Lists the running sessions: the sockets in the runtime directory that accept a connection. Answered by the client (`codeless ctl`), which enumerates the directory; without a socket, 1004.
+Lists the running sessions: the sockets in the runtime directory that accept a connection, each with `name` and `socket`, and `root` and `current` as its `session.info` gives them; every session is asked at once and given half a second, and one that does not answer in time is listed with `name` and `socket` only. Answered by the client (`codeless ctl`), which enumerates the directory; without a socket, 1004.
 
 No parameters.
 
 Result: object {sessions}
+
+### `session.rename`
+
+Layer: session · Stability: unstable
+
+Renames the session to `name`: its socket file is renamed, so that `codeless ctl --session NAME` finds it at once, connected clients stay connected, and programs started afterwards get the new `CODELESS_SESSION` and `CODELESS_SOCKET` (a program started before keeps the old path). Returns `name` and `socket`. The session's own name changes nothing. A name that is not a plain file name is 1001 (session.invalid_name), the name of another running session 1003 (session.name_taken), a session without a socket 1004 (session.no_socket).
+
+| Parameter | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `name` | yes | string | - | The new session name: a plain file name. |
+
+Result: object {name, socket}
 
 ## sym
 
@@ -1880,10 +1892,10 @@ Result: object {line, top}
 
 Layer: view · Stability: unstable
 
-Makes the table or code block under the cursor wrap its contents with `enabled` true, or scroll sideways with false (see `view.hscroll`), or flips it without. With the cursor outside a table or code block it does the same for the lines of the whole document: a source or text document wraps its long lines at the width, or chops them and scrolls sideways; it starts as the option `view.wrap` says. The choice is remembered for that block, or that document, only while the same revision of the document is shown; other blocks keep the layout's own choice. Scrolling resets the horizontal offset to 0. Returns the `block` id (not for the document), its `kind` (table, code or document) and whether it wraps now as `enabled`: a table whose columns cannot meet their minimum widths scrolls even when asked to wrap. Error 1006 (view.no_client) when no client is attached.
+Makes the table or code block under the cursor wrap its contents with `enabled` true, or scroll sideways with false (see `view.hscroll`), or flips it without. With the cursor outside a table or code block it does the same for the lines of the whole document: a source or text document wraps its long lines at the width, or chops them and scrolls sideways; it starts as the option `view.wrap` says. The choice is remembered for that block, or that document, only while the same revision of the document is shown; other blocks keep the layout's own choice. Scrolling resets the horizontal offset to 0. Returns the `block` id (not for the document), its `kind` (table, code or document) and whether it wraps now as `enabled`: a table whose columns cannot meet their minimum widths scrolls even when asked to wrap, and then `reason` is `too_wide` and the message line names the width and the keys of `view.record` and sideways scrolling. Error 1006 (view.no_client) when no client is attached.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `enabled` | no | boolean | - | Whether the block wraps; false scrolls it sideways. Omitted: flips what it does now. |
 
-Result: object {block, enabled, kind}
+Result: object {block, enabled, kind, reason}
