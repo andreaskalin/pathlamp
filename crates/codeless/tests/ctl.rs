@@ -8,7 +8,6 @@ use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use codeless_platform::ipc::Stream;
@@ -32,22 +31,22 @@ fn until<T>(what: &str, mut condition: impl FnMut() -> Option<T>) -> T {
 }
 
 /// A private runtime directory, removed on drop.
-struct RuntimeDir(PathBuf);
+struct RuntimeDir(tempfile::TempDir);
 
 impl RuntimeDir {
     fn new() -> RuntimeDir {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-ctl-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&dir).unwrap();
+        let dir = tempfile::Builder::new()
+            .prefix("codeless-ctl-")
+            .tempdir()
+            .unwrap();
         RuntimeDir(dir)
     }
 
     fn socket(&self, session: &str) -> PathBuf {
-        self.0.join("codeless").join(format!("{session}.sock"))
+        self.0
+            .path()
+            .join("codeless")
+            .join(format!("{session}.sock"))
     }
 
     /// `codeless ARGS` with this runtime directory and no
@@ -56,7 +55,7 @@ impl RuntimeDir {
         let mut command = common::codeless();
         command
             .args(args)
-            .env("XDG_RUNTIME_DIR", &self.0)
+            .env("XDG_RUNTIME_DIR", self.0.path())
             .env_remove("CODELESS_SOCKET")
             .current_dir(repo_root());
         command
@@ -66,12 +65,6 @@ impl RuntimeDir {
         let mut command = self.codeless(&[]);
         command.arg("ctl").args(args);
         command.output().unwrap()
-    }
-}
-
-impl Drop for RuntimeDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -910,7 +903,7 @@ fn filter_lines_runs_over_ctl_and_returns_the_results_document() {
 #[test]
 fn a_binding_added_to_the_config_file_works_after_config_reload_over_ctl() {
     let runtime = RuntimeDir::new();
-    let file = runtime.0.join("config.toml");
+    let file = runtime.0.path().join("config.toml");
     fs::write(&file, "").unwrap();
     let _server = Server::start_with_config(&runtime, "t1", Some(&file));
     let ctl = |args: &[&str]| -> Value {

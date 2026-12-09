@@ -17,7 +17,6 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Output, Stdio};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use codeless_ptytest::{Harness, Options, Size};
@@ -59,19 +58,17 @@ fn fixture() -> PathBuf {
 
 /// A private runtime directory and, inside it, the `PATH` directory.
 struct Scratch {
-    root: PathBuf,
+    root: tempfile::TempDir,
     bin: PathBuf,
 }
 
 impl Scratch {
     fn new() -> Scratch {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let root = std::env::temp_dir().join(format!(
-            "cl-both-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let bin = root.join("bin");
+        let root = tempfile::Builder::new()
+            .prefix("codeless-both-")
+            .tempdir()
+            .unwrap();
+        let bin = root.path().join("bin");
         fs::create_dir_all(&bin).unwrap();
         Scratch { root, bin }
     }
@@ -81,7 +78,7 @@ impl Scratch {
         common::command(codeless())
             .args(["ctl", "--session", session])
             .args(args)
-            .env("XDG_RUNTIME_DIR", &self.root)
+            .env("XDG_RUNTIME_DIR", self.root.path())
             .output()
             .unwrap()
     }
@@ -116,17 +113,11 @@ impl Scratch {
     }
 
     fn recorded(&self, name: &str, what: &str) -> PathBuf {
-        self.root.join(format!("{name}.{what}"))
+        self.root.path().join(format!("{name}.{what}"))
     }
 
     fn ran(&self, name: &str) -> bool {
         self.recorded(name, "args").exists()
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
     }
 }
 
@@ -156,7 +147,7 @@ impl Headless {
             command
                 .envs(env.iter().copied())
                 .env("PATH", &scratch.bin)
-                .env("XDG_RUNTIME_DIR", &scratch.root)
+                .env("XDG_RUNTIME_DIR", scratch.root.path())
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .spawn()
@@ -189,7 +180,7 @@ fn view(scratch: &Scratch, session: &str, env: &[(&str, &str)], set: &[&str]) ->
     let line = format!(
         "XDG_RUNTIME_DIR='{}' exec env{unset}{vars} PATH='{}' '{}' --no-query{sets} \
          --session {session} '{}'",
-        scratch.root.display(),
+        scratch.root.path().display(),
         scratch.bin.display(),
         codeless().display(),
         fixture().display()
@@ -326,7 +317,7 @@ fn run_has_no_terminal_either_so_the_program_alone_carries_the_copy() {
         .env_remove("CODELESS")
         .env("DISPLAY", ":0")
         .env("PATH", &scratch.bin)
-        .env("XDG_RUNTIME_DIR", &scratch.root);
+        .env("XDG_RUNTIME_DIR", scratch.root.path());
     for name in SIGNALS.iter().filter(|name| **name != "DISPLAY") {
         command.env_remove(name);
     }

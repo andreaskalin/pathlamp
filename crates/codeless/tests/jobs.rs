@@ -7,9 +7,7 @@ mod common;
 
 use std::collections::HashMap;
 use std::fs;
-use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Condvar, Mutex};
 use std::thread;
@@ -91,19 +89,17 @@ impl FrontEnd for Blind {
 /// Session `t1`, with the test job, served in this process from a
 /// private runtime directory.
 struct Served {
-    runtime_dir: PathBuf,
+    runtime_dir: tempfile::TempDir,
     server: Server,
 }
 
 impl Served {
     fn start() -> Served {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let runtime_dir = std::env::temp_dir().join(format!(
-            "cl-jobs-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(runtime_dir.join("codeless")).unwrap();
+        let runtime_dir = tempfile::Builder::new()
+            .prefix("codeless-jobs-")
+            .tempdir()
+            .unwrap();
+        fs::create_dir_all(runtime_dir.path().join("codeless")).unwrap();
         let session = Session::with_extensions(&[gated]);
         let bus = session.registry().bus().clone();
         let (senders, sender) = mpsc::channel();
@@ -114,7 +110,7 @@ impl Served {
         });
         let sender: Sender<Event<()>> = sender.recv().unwrap();
         let sink = move |line, reply| sender.send(Event::Line { line, reply }).is_ok();
-        let path = runtime_dir.join("codeless").join("t1.sock");
+        let path = runtime_dir.path().join("codeless").join("t1.sock");
         let server = Server::bind_with_events(&path, sink, bus).unwrap();
         Served {
             runtime_dir,
@@ -127,7 +123,7 @@ impl Served {
         command
             .arg("ctl")
             .args(args)
-            .env("XDG_RUNTIME_DIR", &self.runtime_dir)
+            .env("XDG_RUNTIME_DIR", self.runtime_dir.path())
             .env_remove("CODELESS_SOCKET")
             .stdin(Stdio::null());
         command
@@ -154,12 +150,6 @@ impl Served {
             assert!(Instant::now() < give_up, "{job} never ran");
             thread::yield_now();
         }
-    }
-}
-
-impl Drop for Served {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.runtime_dir);
     }
 }
 

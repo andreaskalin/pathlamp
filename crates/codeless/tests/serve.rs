@@ -7,7 +7,6 @@ use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use codeless_platform::ipc::{Listener, Stream};
@@ -32,28 +31,22 @@ fn until<T>(what: &str, mut condition: impl FnMut() -> Option<T>) -> T {
 }
 
 /// A private runtime directory, removed on drop.
-struct RuntimeDir(PathBuf);
+struct RuntimeDir(tempfile::TempDir);
 
 impl RuntimeDir {
     fn new() -> RuntimeDir {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-serve-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&dir).unwrap();
+        let dir = tempfile::Builder::new()
+            .prefix("codeless-serve-")
+            .tempdir()
+            .unwrap();
         RuntimeDir(dir)
     }
 
     fn socket(&self, session: &str) -> PathBuf {
-        self.0.join("codeless").join(format!("{session}.sock"))
-    }
-}
-
-impl Drop for RuntimeDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        self.0
+            .path()
+            .join("codeless")
+            .join(format!("{session}.sock"))
     }
 }
 
@@ -113,7 +106,7 @@ fn command(runtime: &RuntimeDir, args: &[&str]) -> Command {
     command
         .arg("serve")
         .args(args)
-        .env("XDG_RUNTIME_DIR", &runtime.0)
+        .env("XDG_RUNTIME_DIR", &runtime.0.path())
         .current_dir(repo_root())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
@@ -428,7 +421,7 @@ fn ctl(runtime: &RuntimeDir, args: &[&str]) -> Value {
     let output = common::codeless()
         .arg("ctl")
         .args(args)
-        .env("XDG_RUNTIME_DIR", &runtime.0)
+        .env("XDG_RUNTIME_DIR", &runtime.0.path())
         .env_remove("CODELESS_SOCKET")
         .current_dir(repo_root())
         .output()
@@ -496,7 +489,7 @@ fn two_servers_started_at_once_from_a_stale_socket_end_with_one_serving_and_the_
 fn the_lock_file_beside_the_sockets_is_not_listed_as_a_session() {
     let runtime = RuntimeDir::new();
     let _server = Server::start(&runtime, "t1", "100x30");
-    let lock = runtime.0.join("codeless").join(".lock");
+    let lock = runtime.0.path().join("codeless").join(".lock");
     assert!(lock.is_file(), "{} is there", lock.display());
     let result = ctl(&runtime, &["--session", "t1", "session.list"]);
     let names: Vec<&str> = result["sessions"]

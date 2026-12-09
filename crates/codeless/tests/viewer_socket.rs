@@ -9,7 +9,6 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use codeless_platform::ipc::Stream;
@@ -43,30 +42,29 @@ fn until<T>(what: &str, mut condition: impl FnMut() -> Option<T>) -> T {
 }
 
 /// A private runtime directory, removed on drop.
-struct RuntimeDir(PathBuf);
+struct RuntimeDir(tempfile::TempDir);
 
 impl RuntimeDir {
     fn new() -> RuntimeDir {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-vsock-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&dir).unwrap();
+        let dir = tempfile::Builder::new()
+            .prefix("codeless-vsock-")
+            .tempdir()
+            .unwrap();
         RuntimeDir(dir)
     }
 
     fn socket(&self, session: &str) -> PathBuf {
-        self.0.join("codeless").join(format!("{session}.sock"))
+        self.0
+            .path()
+            .join("codeless")
+            .join(format!("{session}.sock"))
     }
 }
 
 impl Drop for RuntimeDir {
     fn drop(&mut self) {
         // A test may have made a directory unwritable.
-        let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o700));
-        let _ = fs::remove_dir_all(&self.0);
+        let _ = fs::set_permissions(self.0.path(), fs::Permissions::from_mode(0o700));
     }
 }
 
@@ -75,7 +73,7 @@ impl Drop for RuntimeDir {
 fn view(runtime: &RuntimeDir, args: &str, file: &Path) -> Harness {
     let line = format!(
         "XDG_RUNTIME_DIR='{}' exec '{}' --no-query {args} '{}'",
-        runtime.0.display(),
+        runtime.0.path().display(),
         codeless().display(),
         file.display()
     );
@@ -193,7 +191,7 @@ fn no_socket_leaves_no_socket_file() {
         &fixture("fixtures/markdown/blocks.md"),
     );
     assert!(!runtime.socket("n").exists());
-    let listed = fs::read_dir(runtime.0.join("codeless"))
+    let listed = fs::read_dir(runtime.0.path().join("codeless"))
         .map(|dir| dir.count())
         .unwrap_or(0);
     assert_eq!(listed, 0);
@@ -239,7 +237,7 @@ fn ctl_against_a_no_socket_viewer_exits_3() {
     );
     let output = common::command(codeless())
         .args(["ctl", "--session", "n", "rpc.ping"])
-        .env("XDG_RUNTIME_DIR", &runtime.0)
+        .env("XDG_RUNTIME_DIR", &runtime.0.path())
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(3));
@@ -249,8 +247,8 @@ fn ctl_against_a_no_socket_viewer_exits_3() {
 #[test]
 fn an_unwritable_socket_directory_leaves_a_working_viewer_with_a_message() {
     let runtime = RuntimeDir::new();
-    fs::set_permissions(&runtime.0, fs::Permissions::from_mode(0o500)).unwrap();
-    if fs::create_dir(runtime.0.join("probe")).is_ok() {
+    fs::set_permissions(runtime.0.path(), fs::Permissions::from_mode(0o500)).unwrap();
+    if fs::create_dir(runtime.0.path().join("probe")).is_ok() {
         return; // running as a user who ignores permissions
     }
     let harness = view(
@@ -281,7 +279,7 @@ fn a_session_name_in_use_fails_before_the_terminal_is_entered() {
     until("the socket", || Stream::connect(&socket).ok());
     let line = format!(
         "XDG_RUNTIME_DIR='{}' '{}' --no-query --session d '{}'",
-        runtime.0.display(),
+        runtime.0.path().display(),
         codeless().display(),
         fixture("fixtures/markdown/links.md").display()
     );
@@ -306,11 +304,11 @@ fn output_that_is_not_a_terminal_opens_no_socket() {
     let output = common::command(codeless())
         .args(["--session", "p"])
         .arg(fixture("fixtures/markdown/blocks.md"))
-        .env("XDG_RUNTIME_DIR", &runtime.0)
+        .env("XDG_RUNTIME_DIR", &runtime.0.path())
         .stdin(Stdio::null())
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(0));
     assert!(!runtime.socket("p").exists());
-    assert!(!runtime.0.join("codeless").exists());
+    assert!(!runtime.0.path().join("codeless").exists());
 }

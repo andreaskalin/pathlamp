@@ -31,7 +31,6 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Output;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use codeless_ptytest::{Harness, Options, Size};
@@ -63,35 +62,36 @@ fn codeless() -> &'static Path {
 }
 
 /// A private directory with the spies, removed on drop.
-struct Rig(PathBuf);
+struct Rig(tempfile::TempDir);
 
 impl Rig {
     fn new() -> Rig {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-ext-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(dir.join("bin")).unwrap();
-        fs::create_dir_all(dir.join("marks")).unwrap();
+        let dir = tempfile::Builder::new()
+            .prefix("codeless-ext-")
+            .tempdir()
+            .unwrap();
+        fs::create_dir_all(dir.path().join("bin")).unwrap();
+        fs::create_dir_all(dir.path().join("marks")).unwrap();
         let rig = Rig(dir);
         for name in BROWSERS {
-            let body = format!("echo \"$0 $*\" >> '{}/marks/{name}'", rig.0.display());
+            let body = format!(
+                "echo \"$0 $*\" >> '{}/marks/{name}'",
+                rig.0.path().display()
+            );
             rig.script_in("bin", name, &body);
         }
         rig
     }
 
     fn script_in(&self, dir: &str, name: &str, body: &str) -> PathBuf {
-        let path = self.0.join(dir).join(name);
+        let path = self.0.path().join(dir).join(name);
         fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
         path
     }
 
     fn path(&self, name: &str) -> PathBuf {
-        self.0.join(name)
+        self.0.path().join(name)
     }
 
     /// The program the `command` policy is configured with: it writes its
@@ -142,7 +142,7 @@ impl Rig {
         common::command(codeless())
             .args(["ctl", "--session", session])
             .args(args)
-            .env("XDG_RUNTIME_DIR", &self.0)
+            .env("XDG_RUNTIME_DIR", self.0.path())
             .output()
             .unwrap()
     }
@@ -161,7 +161,7 @@ impl Rig {
 
     /// The names of the browsers that were started.
     fn started(&self) -> Vec<String> {
-        let mut names: Vec<String> = fs::read_dir(self.0.join("marks"))
+        let mut names: Vec<String> = fs::read_dir(self.0.path().join("marks"))
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
@@ -205,12 +205,6 @@ impl Rig {
     }
 }
 
-impl Drop for Rig {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
 /// The viewer on a document that is one link to `url`, started with the
 /// spies first on `PATH` and none of the variables `auto` reads, once its
 /// first frame is up.
@@ -219,7 +213,7 @@ fn viewer(rig: &Rig, session: &str, url: &str, set: &[&str]) -> Harness {
     let sets: String = set.iter().map(|s| format!(" --set '{s}'")).collect();
     let line = format!(
         "XDG_RUNTIME_DIR='{dir}' exec env{unset} PATH='{dir}/bin:/usr/bin:/bin' '{bin}' --no-query{sets} --session {session} '{doc}'",
-        dir = rig.0.display(),
+        dir = rig.0.path().display(),
         bin = codeless().display(),
         doc = rig.document(url).display(),
     );

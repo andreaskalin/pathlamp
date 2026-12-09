@@ -10,7 +10,6 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Output;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use codeless_ptytest::{Harness, Options, Size};
@@ -24,33 +23,30 @@ fn codeless() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_codeless"))
 }
 
-struct Scratch(PathBuf);
+struct Scratch(tempfile::TempDir);
 
 impl Scratch {
     fn new() -> Scratch {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-mouse-select-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&dir).unwrap();
-        let sink = dir.join("sink");
+        let dir = tempfile::Builder::new()
+            .prefix("codeless-mouse-select-")
+            .tempdir()
+            .unwrap();
+        let sink = dir.path().join("sink");
         fs::write(&sink, "#!/bin/sh\ncat > \"$1.tmp\"; mv \"$1.tmp\" \"$1\"\n").unwrap();
         fs::set_permissions(&sink, fs::Permissions::from_mode(0o755)).unwrap();
-        fs::write(dir.join("words.txt"), WORDS).unwrap();
+        fs::write(dir.path().join("words.txt"), WORDS).unwrap();
         Scratch(dir)
     }
 
     fn out(&self) -> PathBuf {
-        self.0.join("out")
+        self.0.path().join("out")
     }
 
     fn ctl(&self, session: &str, method: &str, params: &Value) -> Output {
         common::command(codeless())
             .args(["ctl", "--session", session, method, "--json"])
             .arg(params.to_string())
-            .env("XDG_RUNTIME_DIR", &self.0)
+            .env("XDG_RUNTIME_DIR", self.0.path())
             .output()
             .unwrap()
     }
@@ -96,18 +92,12 @@ impl Scratch {
     }
 }
 
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
 /// The viewer on the scratch file; `copying` turns `tui.copy_on_select`
 /// on for the run.
 fn view(scratch: &Scratch, session: &str, copying: bool) -> Harness {
     let policy = format!(
         "clipboard=command:{} {}",
-        scratch.0.join("sink").display(),
+        scratch.0.path().join("sink").display(),
         scratch.out().display()
     );
     let copy = if copying {
@@ -117,9 +107,9 @@ fn view(scratch: &Scratch, session: &str, copying: bool) -> Harness {
     };
     let line = format!(
         "XDG_RUNTIME_DIR='{}' exec '{}' --no-query --set '{policy}' {copy} --session {session} '{}'",
-        scratch.0.display(),
+        scratch.0.path().display(),
         codeless().display(),
-        scratch.0.join("words.txt").display()
+        scratch.0.path().join("words.txt").display()
     );
     let options = Options {
         no_query: false,
