@@ -36,18 +36,18 @@ search through the documentation.
 
 ## Acceptance criteria
 
-- [ ] `view.line_number = true` in the user file is reported with its
+- [x] `view.line_number = true` in the user file is reported with its
       line as "no option `view.line_number`; did you mean
       `view.line_numbers`?", and the other settings of the file apply.
-- [ ] `config.set name=view.line_number value=true` is 1001
+- [x] `config.set name=view.line_number value=true` is 1001
       `config.unknown_option` with `data.did_you_mean =
       "view.line_numbers"`; a name with nothing close has no
       `did_you_mean`.
-- [ ] An unknown key in `[send.zellij]`, `[commands.<name>]`,
+- [x] An unknown key in `[send.zellij]`, `[commands.<name>]`,
       `[open_with]` and `[keys.<context>]` is reported with its line,
       with a hint when one is close.
-- [ ] `# view.line_number = true` is not reported.
-- [ ] Property test: for any known option name and any single edit of
+- [x] `# view.line_number = true` is not reported.
+- [x] Property test: for any known option name and any single edit of
       it (insert, delete, replace, swap of two neighbours) that is not
       itself a known name, the hint names the original, or no hint is
       given only when another known name is as close.
@@ -63,3 +63,26 @@ search through the documentation.
 * **Depends on:** nothing. Best after send-pane (ext 3), which removes
   `pane_id` from `[send.*]`, so its test of an unknown `[send.zellij]`
   key covers the case Andreas will meet.
+
+## As built
+
+* 2026-12-09, branch option-did-you-mean (sonnet). `did_you_mean(name,
+  known)` in `crates/codeless-command/src/suggest.rs`: edit distance
+  with a swap of neighbours as one edit, at most `min(2, len / 3)`,
+  else the same last segment under another table; none on a tie. Used
+  by `config.get`, `config.set`, `config.source`, `config.toggle`,
+  `--set` and the settings files (1001 `config.unknown_option` with
+  `data.did_you_mean`; the message "no option `x`; did you mean
+  `y`?"), by `[commands.*]`, `[open_with.*]` and `[send.*]` (a key, and
+  a misspelt tool), and by `[keys.X]` contexts, key names and
+  modifiers. All four tables already reported unknown keys. The
+  `CODELESS` flag letters get no hint (every short letter is one edit
+  from the others).
+* **Contract:** `codeless-keymap` now depends on `codeless-command` for
+  the shared function (the crate table in `docs/architecture.md`,
+  edited by the orchestrator: moving the function to `codeless-text`
+  would have added more edges, not fewer).
+* `cargo xtask ci` (a first run failed one ext test that passes alone
+  and in a second full run: a build left stale by an interrupted
+  `red` run in the same worktree), clippy without default features,
+  `cargo xtask red` 4 of 4, by the orchestrator.

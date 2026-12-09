@@ -99,7 +99,7 @@ A Cargo workspace under `crates/`. Dependencies point downwards only.
 | `codeless-search` | In-document matching, project search, fuzzy matching | text, fs, platform (to write its history privately) |
 | `codeless-command` | Command registry, dispatcher, parameter schemas, errors, event bus | — |
 | `codeless-config` | Options registry, TOML loading, profile layering | command |
-| `codeless-keymap` | Key notation, sequences, contexts, layered resolution | — |
+| `codeless-keymap` | Key notation, sequences, contexts, layered resolution | `codeless-command` (the nearest known name, for a misspelt context, key or modifier) |
 | `codeless-core` | `Session`: wires the libraries above into registered commands | all of the above, and ext (P69) |
 | `codeless-rpc` | Wire framing, socket server, client | command, platform |
 | `codeless-ext` | User commands as external programs, hooks, the editor table, the open-with rules, and the calls and templates of a send | command, text |
