@@ -9,7 +9,6 @@
 //! `crates/c/lib.rs`, the file the viewer shows, not at all.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver};
 
 use codeless_core::Session;
@@ -38,14 +37,12 @@ fn caps() -> Caps {
 }
 
 /// The project, made anew for each test.
-fn project() -> PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let root = std::env::temp_dir().join(format!(
-        "codeless-tui-project-presets-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _ = std::fs::remove_dir_all(&root);
+fn project() -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-project-presets-")
+        .tempdir()
+        .unwrap();
+    let root = tmp.path();
     std::fs::create_dir_all(root.join(".git")).unwrap();
     for (file, text) in [
         (".ignore", "untracked/\n"),
@@ -57,19 +54,21 @@ fn project() -> PathBuf {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     }
-    std::fs::canonicalize(root).unwrap()
+    let root = std::fs::canonicalize(root).unwrap();
+    (tmp, root)
 }
 
 struct Fixture {
     root: PathBuf,
     view: EventLoop,
     finished: Receiver<Published>,
+    _tmp: tempfile::TempDir,
 }
 
 /// A viewer on `crates/c/lib.rs`, with `config` as the user's
 /// configuration file, its `{root}` the project's.
 fn viewing(config: &str) -> Fixture {
-    let root = project();
+    let (tmp, root) = project();
     let file = root.join("config.toml");
     std::fs::write(&file, config.replace("{root}", root.to_str().unwrap())).unwrap();
     let session = Session::with_config(
@@ -94,6 +93,7 @@ fn viewing(config: &str) -> Fixture {
         root,
         view,
         finished,
+        _tmp: tmp,
     }
 }
 

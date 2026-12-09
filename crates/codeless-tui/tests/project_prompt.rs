@@ -9,7 +9,6 @@
 //! the loop until it has come, never for a time.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver};
 
 use codeless_core::Session;
@@ -37,14 +36,12 @@ fn caps() -> Caps {
 }
 
 /// The project, made anew for each test.
-fn project() -> PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let root = std::env::temp_dir().join(format!(
-        "codeless-tui-project-prompt-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _ = std::fs::remove_dir_all(&root);
+fn project() -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-project-prompt-")
+        .tempdir()
+        .unwrap();
+    let root = tmp.path();
     std::fs::create_dir_all(root.join(".git")).unwrap();
     for (file, text) in [
         ("crates/a/main.rs", "// a\nfn main() {}\n"),
@@ -58,17 +55,19 @@ fn project() -> PathBuf {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     }
-    std::fs::canonicalize(root).unwrap()
+    let root = std::fs::canonicalize(root).unwrap();
+    (tmp, root)
 }
 
 struct Fixture {
     view: EventLoop,
     finished: Receiver<Published>,
+    _tmp: tempfile::TempDir,
 }
 
 /// A viewer on `crates/c/lib.rs` of a project of its own.
 fn viewing() -> Fixture {
-    let root = project();
+    let (tmp, root) = project();
     let session = Session::with_extensions(&[codeless_tui::register]);
     let finished = session
         .registry()
@@ -81,7 +80,11 @@ fn viewing() -> Fixture {
     )
     .unwrap();
     view.draw().unwrap();
-    Fixture { view, finished }
+    Fixture {
+        view,
+        finished,
+        _tmp: tmp,
+    }
 }
 
 fn dispatch(view: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {

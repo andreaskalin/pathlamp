@@ -23,7 +23,6 @@
 
 use std::cell::RefCell;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -111,27 +110,25 @@ fn link(url: &str) -> String {
     text
 }
 
-fn document(text: &str) -> PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-extpol-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+fn document(text: &str) -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-extpol-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let mut body = String::from(text);
     for n in 1..=20 {
         body.push_str(&format!("\nparagraph {n}\n"));
     }
     let start = dir.join("start.md");
     std::fs::write(&start, body).unwrap();
-    start
+    (tmp, start)
 }
 
 fn viewing_with(
     extension: fn(&mut Registry) -> Result<(), RegisterError>,
     text: &str,
-) -> EventLoop {
+) -> (EventLoop, tempfile::TempDir) {
     COPIED.with(|c| c.borrow_mut().clear());
     let caps = detect(&|_| None, &Overrides::default()).caps;
     let session = Session::with_extensions(&[codeless_tui::register, extension]);
@@ -140,15 +137,16 @@ fn viewing_with(
         height: HEIGHT,
     };
     let mut event_loop = EventLoop::new(session, Client::new_virtual(caps), size);
+    let (tmp, path) = document(text);
     event_loop
-        .open(document(text).to_str().unwrap(), Glyphs::Unicode)
+        .open(path.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     event_loop.draw().unwrap();
-    event_loop
+    (event_loop, tmp)
 }
 
 /// A view of a document with one link, to `url`, and a recording `clip.copy`.
-fn viewing(url: &str) -> EventLoop {
+fn viewing(url: &str) -> (EventLoop, tempfile::TempDir) {
     viewing_with(recording, &link(url))
 }
 
@@ -234,7 +232,7 @@ const HOSTILE: &[(&str, &str)] = &[
 
 #[test]
 fn the_default_policy_is_copy() {
-    let mut view = viewing(URL);
+    let (mut view, _tmp) = viewing(URL);
     assert_eq!(
         ok(
             &mut view,
@@ -247,7 +245,7 @@ fn the_default_policy_is_copy() {
 
 #[test]
 fn following_an_external_link_with_enter_copies_its_url_and_says_so() {
-    let mut view = viewing(URL);
+    let (mut view, _tmp) = viewing(URL);
     follow_with_enter(&mut view);
     assert_eq!(copied(), [URL]);
     assert!(
@@ -259,7 +257,7 @@ fn following_an_external_link_with_enter_copies_its_url_and_says_so() {
 
 #[test]
 fn view_follow_as_a_command_applies_the_policy_too() {
-    let mut view = viewing(URL);
+    let (mut view, _tmp) = viewing(URL);
     keys(&mut view, "tab");
     let result = ok(&mut view, "view.follow", json!({}));
     assert_eq!(result["kind"], "external");
@@ -269,7 +267,7 @@ fn view_follow_as_a_command_applies_the_policy_too() {
 
 #[test]
 fn following_through_the_hints_copies_the_url_too() {
-    let mut view = viewing(URL);
+    let (mut view, _tmp) = viewing(URL);
     keys(&mut view, "f");
     keys(&mut view, "a");
     assert_eq!(copied(), [URL]);
@@ -279,7 +277,7 @@ fn following_through_the_hints_copies_the_url_too() {
 #[test]
 fn a_url_with_spaces_quotes_and_shell_syntax_is_copied_byte_for_byte() {
     let url = "https://e.org/a b \"q\" 'r' $(touch pwned) `id`; x | y & z";
-    let mut view = viewing(url);
+    let (mut view, _tmp) = viewing(url);
     follow_with_enter(&mut view);
     assert_eq!(copied(), [url]);
 }
@@ -287,7 +285,7 @@ fn a_url_with_spaces_quotes_and_shell_syntax_is_copied_byte_for_byte() {
 #[test]
 fn a_format_string_in_a_url_is_shown_as_it_is() {
     let url = "https://e.org/%s%n{}{0}";
-    let mut view = viewing(url);
+    let (mut view, _tmp) = viewing(url);
     follow_with_enter(&mut view);
     assert_eq!(copied(), [url]);
     assert!(status(&mut view).contains(&format!("copied: {url}")));
@@ -295,7 +293,7 @@ fn a_format_string_in_a_url_is_shown_as_it_is() {
 
 #[test]
 fn a_refused_copy_shows_the_refusal_and_copies_nothing() {
-    let mut view = viewing_with(refusing, &link(URL));
+    let (mut view, _tmp) = viewing_with(refusing, &link(URL));
     follow_with_enter(&mut view);
     let row = status(&mut view);
     assert!(row.contains("copying is off"), "{row}");
@@ -306,7 +304,7 @@ fn a_refused_copy_shows_the_refusal_and_copies_nothing() {
 
 #[test]
 fn ask_shows_a_prompt_with_the_url_and_copies_nothing_until_answered() {
-    let mut view = viewing(URL);
+    let (mut view, _tmp) = viewing(URL);
     set(&mut view, "nav.external_open", "ask");
     follow_with_enter(&mut view);
     let row = status(&mut view);
@@ -318,7 +316,7 @@ fn ask_shows_a_prompt_with_the_url_and_copies_nothing_until_answered() {
 
 #[test]
 fn answering_y_to_ask_copies_the_url_as_copy_does() {
-    let mut view = viewing(URL);
+    let (mut view, _tmp) = viewing(URL);
     set(&mut view, "nav.external_open", "ask");
     follow_with_enter(&mut view);
     keys(&mut view, "y");
@@ -331,7 +329,7 @@ fn answering_y_to_ask_copies_the_url_as_copy_does() {
 #[test]
 fn answering_n_or_esc_to_ask_does_nothing_and_leaves_the_view_where_it_was() {
     for answer in ["n", "esc"] {
-        let mut view = viewing(URL);
+        let (mut view, _tmp) = viewing(URL);
         set(&mut view, "nav.external_open", "ask");
         keys(&mut view, "tab");
         let before_rows = lines(&mut view);
@@ -354,7 +352,7 @@ fn answering_n_or_esc_to_ask_does_nothing_and_leaves_the_view_where_it_was() {
 
 #[test]
 fn any_other_key_answers_ask_with_no() {
-    let mut view = viewing(URL);
+    let (mut view, _tmp) = viewing(URL);
     set(&mut view, "nav.external_open", "ask");
     follow_with_enter(&mut view);
     keys(&mut view, "x");
@@ -364,7 +362,7 @@ fn any_other_key_answers_ask_with_no() {
 
 #[test]
 fn a_second_follow_while_the_prompt_is_open_does_not_stack_prompts() {
-    let mut view = viewing(URL);
+    let (mut view, _tmp) = viewing(URL);
     set(&mut view, "nav.external_open", "ask");
     follow_with_enter(&mut view);
     let _ = dispatch(&mut view, "view.follow", json!({}));
@@ -378,7 +376,7 @@ fn a_second_follow_while_the_prompt_is_open_does_not_stack_prompts() {
 #[test]
 fn a_very_long_url_is_cut_in_the_prompt_and_copied_whole_on_yes() {
     let url = format!("https://example.org/{}", "long/".repeat(100));
-    let mut view = viewing(&url);
+    let (mut view, _tmp) = viewing(&url);
     set(&mut view, "nav.external_open", "ask");
     let height = lines(&mut view).len();
     follow_with_enter(&mut view);
@@ -395,7 +393,7 @@ fn a_very_long_url_is_cut_in_the_prompt_and_copied_whole_on_yes() {
 #[test]
 fn the_ask_prompt_shows_a_hostile_url_without_its_control_characters() {
     for (name, url) in HOSTILE {
-        let mut view = viewing(url);
+        let (mut view, _tmp) = viewing(url);
         set(&mut view, "nav.external_open", "ask");
         follow_with_enter(&mut view);
         assert_clean(&mut view);
@@ -406,7 +404,7 @@ fn the_ask_prompt_shows_a_hostile_url_without_its_control_characters() {
 #[test]
 fn answering_y_to_ask_about_a_hostile_url_is_refused_like_copy() {
     for (name, url) in HOSTILE {
-        let mut view = viewing(url);
+        let (mut view, _tmp) = viewing(url);
         set(&mut view, "nav.external_open", "ask");
         follow_with_enter(&mut view);
         keys(&mut view, "y");
@@ -421,7 +419,7 @@ fn answering_y_to_ask_about_a_hostile_url_is_refused_like_copy() {
 
 #[test]
 fn the_command_policy_without_a_command_is_an_error_and_copies_nothing() {
-    let mut view = viewing(URL);
+    let (mut view, _tmp) = viewing(URL);
     set(&mut view, "nav.external_open", "command");
     follow_with_enter(&mut view);
     assert_eq!(copied(), Vec::<String>::new());
@@ -432,7 +430,7 @@ fn the_command_policy_without_a_command_is_an_error_and_copies_nothing() {
 
 #[test]
 fn the_command_policy_does_not_touch_the_clipboard() {
-    let mut view = viewing(URL);
+    let (mut view, _tmp) = viewing(URL);
     set(&mut view, "nav.external_open", "command");
     set(&mut view, "nav.external_command", "/bin/true");
     follow_with_enter(&mut view);
@@ -442,7 +440,7 @@ fn the_command_policy_does_not_touch_the_clipboard() {
 
 #[test]
 fn a_command_that_cannot_be_started_is_an_error_in_the_message_line() {
-    let mut view = viewing(URL);
+    let (mut view, _tmp) = viewing(URL);
     set(&mut view, "nav.external_open", "command");
     set(&mut view, "nav.external_command", "/no/such/program");
     follow_with_enter(&mut view);
@@ -456,7 +454,7 @@ fn a_command_that_cannot_be_started_is_an_error_in_the_message_line() {
 #[test]
 fn a_url_with_a_control_or_bidi_character_is_refused_for_copy() {
     for (name, url) in HOSTILE {
-        let mut view = viewing(url);
+        let (mut view, _tmp) = viewing(url);
         follow_with_enter(&mut view);
         assert_eq!(copied(), Vec::<String>::new(), "{name}: copied");
         assert_clean(&mut view);
@@ -474,7 +472,7 @@ fn a_url_with_a_control_or_bidi_character_is_refused_for_copy() {
 
 #[test]
 fn both_options_are_listed_with_descriptions_and_schema() {
-    let mut view = viewing(URL);
+    let (mut view, _tmp) = viewing(URL);
     let list = ok(&mut view, "config.list", json!({}));
     let options = list["options"].as_array().unwrap();
     let find = |name: &str| {
@@ -498,7 +496,7 @@ fn both_options_are_listed_with_descriptions_and_schema() {
 
 #[test]
 fn nav_external_open_accepts_the_three_values_and_nothing_else() {
-    let mut view = viewing(URL);
+    let (mut view, _tmp) = viewing(URL);
     for value in ["ask", "command", "copy"] {
         set(&mut view, "nav.external_open", value);
         assert_eq!(

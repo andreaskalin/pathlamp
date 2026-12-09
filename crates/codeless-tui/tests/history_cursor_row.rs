@@ -7,7 +7,6 @@
 //! columns for its rows.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -27,14 +26,12 @@ fn caps() -> Caps {
     detect(&|_| None, &Overrides::default()).caps
 }
 
-fn viewing() -> EventLoop {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-history-cursor-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+fn viewing() -> (EventLoop, tempfile::TempDir) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-history-cursor-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let text: String = (1..=60).map(|n| format!("row {n}\n")).collect();
     let paths: Vec<PathBuf> = (1..=5)
         .map(|n| {
@@ -64,7 +61,7 @@ fn viewing() -> EventLoop {
             json!({"line": line, "top_line": line - 1}),
         );
     }
-    event_loop
+    (event_loop, tmp)
 }
 
 fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
@@ -119,7 +116,7 @@ fn drawn(event_loop: &mut EventLoop) -> Vec<(String, bool, bool)> {
 
 #[test]
 fn only_the_cursor_row_has_the_overlay_over_its_whole_room() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(&mut view, "pane.toggle", json!({"name": "history"}));
     ok(&mut view, "pane.move", json!({"index": 1}));
     let shown = drawn(&mut view);
@@ -142,7 +139,7 @@ fn only_the_cursor_row_has_the_overlay_over_its_whole_room() {
 
 #[test]
 fn the_overlay_follows_the_cursor_to_the_current_entry() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(&mut view, "pane.toggle", json!({"name": "history"}));
     let whole: Vec<bool> = drawn(&mut view).iter().map(|row| row.1).collect();
     assert_eq!(whole, [false, false, false, false, true]);

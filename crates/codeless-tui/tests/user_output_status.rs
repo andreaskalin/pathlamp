@@ -11,8 +11,6 @@
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver};
 
 use codeless_core::Session;
@@ -42,26 +40,17 @@ fn caps() -> Caps {
 struct Fixture {
     view: EventLoop,
     finished: Receiver<Published>,
-    dir: PathBuf,
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
-    }
+    _tmp: tempfile::TempDir,
 }
 
 /// A viewer on a document, with `user.x` declared with `fields` as a
 /// program running `body`.
 fn fixture(fields: &str, body: &str) -> Fixture {
-    static NEXT: AtomicU32 = AtomicU32::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-uos-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-uos-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let dir = fs::canonicalize(dir).unwrap();
     let program = dir.join("x");
     fs::write(&program, format!("#!/bin/sh\n{body}\n")).unwrap();
@@ -92,7 +81,7 @@ fn fixture(fields: &str, body: &str) -> Fixture {
     Fixture {
         view,
         finished,
-        dir,
+        _tmp: tmp,
     }
 }
 

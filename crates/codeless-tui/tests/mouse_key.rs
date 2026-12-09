@@ -59,9 +59,15 @@ fn broken(registry: &mut Registry) -> Result<(), RegisterError> {
     })
 }
 
-fn viewing(mouse: bool, extension: fn(&mut Registry) -> Result<(), RegisterError>) -> EventLoop {
-    let dir = std::env::temp_dir().join(format!("codeless-tui-mouse-key-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+fn viewing(
+    mouse: bool,
+    extension: fn(&mut Registry) -> Result<(), RegisterError>,
+) -> (EventLoop, tempfile::TempDir) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-mouse-key-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let path: PathBuf = dir.join(format!("doc-{mouse}.md"));
     std::fs::write(&path, "one\n\ntwo\n").unwrap();
     let session = Session::with_extensions(&[codeless_tui::register, extension]);
@@ -75,7 +81,7 @@ fn viewing(mouse: bool, extension: fn(&mut Registry) -> Result<(), RegisterError
         .unwrap();
     event_loop.view_mut().set_path(Some("story.md".to_owned()));
     event_loop.draw().unwrap();
-    event_loop
+    (event_loop, tmp)
 }
 
 fn press(event_loop: &mut EventLoop, notation: &str) {
@@ -104,11 +110,11 @@ fn status(event_loop: &mut EventLoop) -> String {
 
 #[test]
 fn m_under_mouse_never_shows_no_mouse_and_leaves_the_status_line_alone() {
-    let mut view = viewing(true, never);
+    let (mut view, _tmp) = viewing(true, never);
     let before = status(&mut view);
     press(&mut view, "M");
     assert_eq!(status(&mut view), before);
-    let mut unavailable = viewing(false, never);
+    let (mut unavailable, _tmp) = viewing(false, never);
     let before = status(&mut unavailable);
     assert!(before.contains("no mouse"), "{before:?}");
     press(&mut unavailable, "M");
@@ -117,7 +123,7 @@ fn m_under_mouse_never_shows_no_mouse_and_leaves_the_status_line_alone() {
 
 #[test]
 fn m_without_a_terminal_shows_no_message() {
-    let mut view = viewing(true, no_terminal);
+    let (mut view, _tmp) = viewing(true, no_terminal);
     let before = status(&mut view);
     press(&mut view, "M");
     assert_eq!(status(&mut view), before);
@@ -125,7 +131,7 @@ fn m_without_a_terminal_shows_no_message() {
 
 #[test]
 fn m_failing_for_another_reason_shows_the_message_like_any_key() {
-    let mut view = viewing(true, broken);
+    let (mut view, _tmp) = viewing(true, broken);
     press(&mut view, "M");
     let row = status(&mut view);
     assert!(row.contains("the write failed"), "{row:?}");

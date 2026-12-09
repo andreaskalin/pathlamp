@@ -5,7 +5,6 @@
 //! The viewer is 40 columns by 12 rows: the breadcrumbs bar, 10 rows of
 //! document and the status line.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -26,14 +25,12 @@ fn caps() -> Caps {
     .caps
 }
 
-fn viewing_text(text: &str, name: &str) -> EventLoop {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-highlight-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+fn viewing_text(text: &str, name: &str) -> (EventLoop, tempfile::TempDir) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-highlight-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let path = dir.join(name);
     std::fs::write(&path, text).unwrap();
     let session = Session::with_extensions(&[codeless_tui::register]);
@@ -46,7 +43,7 @@ fn viewing_text(text: &str, name: &str) -> EventLoop {
         .open(path.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     event_loop.draw().unwrap();
-    event_loop
+    (event_loop, tmp)
 }
 
 fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
@@ -151,7 +148,7 @@ fn lines() -> String {
 
 #[test]
 fn an_unscrolled_line_marks_the_matches_in_view_and_cuts_one_at_the_right_edge() {
-    let mut view = viewing_text(&lines(), "wide.txt");
+    let (mut view, _tmp) = viewing_text(&lines(), "wide.txt");
     chop(&mut view);
     search(&mut view, "NEEDLE");
     let rows = marks(&mut view, 3);
@@ -163,7 +160,7 @@ fn an_unscrolled_line_marks_the_matches_in_view_and_cuts_one_at_the_right_edge()
 #[test]
 fn a_match_across_the_right_edge_is_marked_as_far_as_the_screen_goes() {
     let text = format!("{}NEEDLE{}\n", "a".repeat(37), "b".repeat(30));
-    let mut view = viewing_text(&text, "edge.txt");
+    let (mut view, _tmp) = viewing_text(&text, "edge.txt");
     search(&mut view, "NEEDLE");
     let rows = marks(&mut view, 1);
     assert_eq!(mask_of(&rows[0]), mask(&[(37, 40)]), "{rows:#?}");
@@ -171,7 +168,7 @@ fn a_match_across_the_right_edge_is_marked_as_far_as_the_screen_goes() {
 
 #[test]
 fn a_scrolled_line_marks_the_matches_where_the_text_moved() {
-    let mut view = viewing_text(&lines(), "wide.txt");
+    let (mut view, _tmp) = viewing_text(&lines(), "wide.txt");
     search(&mut view, "NEEDLE");
     scroll_to(&mut view, 20);
     let rows = marks(&mut view, 1);
@@ -187,7 +184,7 @@ fn a_scrolled_line_marks_the_matches_where_the_text_moved() {
 
 #[test]
 fn lines_that_fit_do_not_move_with_the_scroll_of_the_wider_ones() {
-    let mut view = viewing_text(&lines(), "wide.txt");
+    let (mut view, _tmp) = viewing_text(&lines(), "wide.txt");
     search(&mut view, "NEEDLE");
     scroll_to(&mut view, 20);
     let rows = marks(&mut view, 3);
@@ -221,7 +218,7 @@ fn table_marks(view: &mut EventLoop) -> Vec<String> {
 
 #[test]
 fn the_frozen_column_keeps_its_marks_while_the_rest_scrolls() {
-    let mut view = viewing_text(TABLE, "table.md");
+    let (mut view, _tmp) = viewing_text(TABLE, "table.md");
     search(&mut view, "row1");
     for offset in [0, 17] {
         scroll_to(&mut view, offset);
@@ -233,7 +230,7 @@ fn the_frozen_column_keeps_its_marks_while_the_rest_scrolls() {
 
 #[test]
 fn a_mark_in_a_scrolled_column_moves_with_the_text_and_hides_under_the_frozen_one() {
-    let mut view = viewing_text(TABLE, "table.md");
+    let (mut view, _tmp) = viewing_text(TABLE, "table.md");
     search(&mut view, "b1-");
     for (offset, columns) in [
         (0, (17, 20)),
@@ -250,7 +247,7 @@ fn a_mark_in_a_scrolled_column_moves_with_the_text_and_hides_under_the_frozen_on
 
 #[test]
 fn n_after_escape_marks_the_matches_again() {
-    let mut view = viewing_text(&lines(), "wide.txt");
+    let (mut view, _tmp) = viewing_text(&lines(), "wide.txt");
     chop(&mut view);
     key(&mut view, "/");
     ok(

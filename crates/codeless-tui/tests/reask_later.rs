@@ -10,7 +10,6 @@
 //! bus, never for a time.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Condvar, Mutex};
 
@@ -113,6 +112,7 @@ struct Fixture {
     view: EventLoop,
     double: Arc<Double>,
     finished: Receiver<Published>,
+    _tmp: tempfile::TempDir,
 }
 
 /// A viewer on `main.rs` of an indexed project of its own, with the
@@ -130,13 +130,11 @@ fn fixture_of(other: &str, indexed: bool) -> Fixture {
 
 /// As [`fixture_of`], with `double` as the provider.
 fn fixture_with(other: &str, indexed: bool, double: Double) -> Fixture {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-reask-later-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-reask-later-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     std::fs::create_dir_all(dir.join(".git")).unwrap();
     let dir: PathBuf = dir.canonicalize().unwrap();
     std::fs::write(dir.join("main.rs"), MAIN_RS).unwrap();
@@ -158,6 +156,7 @@ fn fixture_with(other: &str, indexed: bool, double: Double) -> Fixture {
         view,
         double,
         finished,
+        _tmp: tmp,
     };
     if indexed {
         ok(

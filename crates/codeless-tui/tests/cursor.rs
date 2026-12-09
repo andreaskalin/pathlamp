@@ -36,17 +36,20 @@ fn caps() -> Caps {
     .caps
 }
 
-fn temp_file(name: &str, text: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("codeless-tui-cursor-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+fn temp_file(name: &str, text: &str) -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-cursor-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     static FILES: AtomicUsize = AtomicUsize::new(0);
     let path = dir.join(format!("{}-{name}", FILES.fetch_add(1, Ordering::Relaxed)));
     std::fs::write(&path, text).unwrap();
-    path
+    (tmp, path)
 }
 
-fn viewing(text: &str) -> EventLoop {
-    let path = temp_file("doc.md", text);
+fn viewing(text: &str) -> (EventLoop, tempfile::TempDir) {
+    let (tmp, path) = temp_file("doc.md", text);
     let session = Session::with_extensions(&[codeless_tui::register]);
     let size = Size {
         width: WIDTH,
@@ -57,7 +60,7 @@ fn viewing(text: &str) -> EventLoop {
         .open(path.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     event_loop.draw().unwrap();
-    event_loop
+    (event_loop, tmp)
 }
 
 fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
@@ -107,7 +110,7 @@ fn paragraphs(n: usize) -> String {
 
 #[test]
 fn view_cursor_sets_the_line_and_view_info_reports_it() {
-    let mut view = viewing(&paragraphs(30));
+    let (mut view, _tmp) = viewing(&paragraphs(30));
     assert_eq!(cursor(&mut view), 1, "the cursor starts on the first line");
     let set = ok(&mut view, "view.cursor", json!({"line": 5}));
     assert_eq!(set["line"], 5);
@@ -117,7 +120,7 @@ fn view_cursor_sets_the_line_and_view_info_reports_it() {
 
 #[test]
 fn view_cursor_without_a_line_gets_the_cursor() {
-    let mut view = viewing(&paragraphs(30));
+    let (mut view, _tmp) = viewing(&paragraphs(30));
     ok(&mut view, "view.cursor", json!({"line": 9}));
     let got = ok(&mut view, "view.cursor", json!({}));
     assert_eq!(
@@ -128,7 +131,7 @@ fn view_cursor_without_a_line_gets_the_cursor() {
 
 #[test]
 fn view_cursor_clamps_a_line_outside_the_document() {
-    let mut view = viewing(&paragraphs(30));
+    let (mut view, _tmp) = viewing(&paragraphs(30));
     assert_eq!(ok(&mut view, "view.cursor", json!({"line": 0}))["line"], 1);
     assert_eq!(ok(&mut view, "view.cursor", json!({"line": -4}))["line"], 1);
     let last = ok(&mut view, "view.cursor", json!({"line": 100_000}));
@@ -145,7 +148,7 @@ fn view_cursor_without_a_client_is_1006() {
 
 #[test]
 fn the_cursor_is_independent_of_the_top_within_the_viewport() {
-    let mut view = viewing(&paragraphs(30));
+    let (mut view, _tmp) = viewing(&paragraphs(30));
     // Index 6 is row 6 of 9: the last row the margin allows.
     ok(&mut view, "view.cursor", json!({"line": 7}));
     assert_eq!(top(&mut view), 0, "it is visible: the viewport stays");
@@ -153,7 +156,7 @@ fn the_cursor_is_independent_of_the_top_within_the_viewport() {
 
 #[test]
 fn a_cursor_past_the_bottom_margin_scrolls_the_viewport() {
-    let mut view = viewing(&paragraphs(30));
+    let (mut view, _tmp) = viewing(&paragraphs(30));
     // Index 14, margin 2: it must be at most row 6 of 9, so top is 8.
     ok(&mut view, "view.cursor", json!({"line": 15}));
     assert_eq!(top(&mut view), 8);
@@ -162,7 +165,7 @@ fn a_cursor_past_the_bottom_margin_scrolls_the_viewport() {
 
 #[test]
 fn a_cursor_past_the_top_margin_scrolls_the_viewport_up() {
-    let mut view = viewing(&paragraphs(30));
+    let (mut view, _tmp) = viewing(&paragraphs(30));
     ok(
         &mut view,
         "view.goto",
@@ -177,7 +180,7 @@ fn a_cursor_past_the_top_margin_scrolls_the_viewport_up() {
 
 #[test]
 fn the_margin_is_a_client_option_and_zero_lets_the_cursor_reach_the_edge() {
-    let mut view = viewing(&paragraphs(30));
+    let (mut view, _tmp) = viewing(&paragraphs(30));
     view.view_mut().set_margin(0);
     ok(&mut view, "view.cursor", json!({"line": 17}));
     // Index 16: the last visible row of 0..=8 needs top 8.
@@ -190,7 +193,7 @@ fn the_margin_is_a_client_option_and_zero_lets_the_cursor_reach_the_edge() {
 
 #[test]
 fn a_margin_too_big_for_the_screen_is_kept_below_half_of_it() {
-    let mut view = viewing(&paragraphs(30));
+    let (mut view, _tmp) = viewing(&paragraphs(30));
     view.view_mut().set_margin(100);
     ok(&mut view, "view.cursor", json!({"line": 21}));
     // 9 rows: at most 4 lines of margin, so the cursor is in the middle.
@@ -199,7 +202,7 @@ fn a_margin_too_big_for_the_screen_is_kept_below_half_of_it() {
 
 #[test]
 fn scrolling_up_with_the_cursor_on_the_top_edge_moves_the_viewport() {
-    let mut view = viewing(&paragraphs(30));
+    let (mut view, _tmp) = viewing(&paragraphs(30));
     view.view_mut().set_margin(3);
     // A goto puts its target on the first row: the cursor is on the
     // top edge of the viewport.
@@ -224,7 +227,7 @@ fn scrolling_up_with_the_cursor_on_the_top_edge_moves_the_viewport() {
 
 #[test]
 fn scrolling_keeps_the_cursor_on_its_screen_row() {
-    let mut view = viewing(&paragraphs(30));
+    let (mut view, _tmp) = viewing(&paragraphs(30));
     // Index 8 is row 8 of the viewport: beyond the margin, so the
     // viewport was scrolled to top 2 and it is on row 6.
     ok(&mut view, "view.cursor", json!({"line": 9}));
@@ -248,7 +251,7 @@ fn scrolling_keeps_the_cursor_on_its_screen_row() {
 
 #[test]
 fn scrolling_down_from_the_start_walks_the_cursor_to_the_margin_first() {
-    let mut view = viewing(&paragraphs(30));
+    let (mut view, _tmp) = viewing(&paragraphs(30));
     let index = |v: &mut EventLoop| ok(v, "view.cursor", json!({}))["index"].as_u64().unwrap();
     for expected in [1, 2] {
         ok(&mut view, "view.scroll", json!({"unit": "line"}));
@@ -264,7 +267,7 @@ fn scrolling_down_from_the_start_walks_the_cursor_to_the_margin_first() {
 
 #[test]
 fn scrolling_up_from_the_end_walks_the_cursor_to_the_margin_first() {
-    let mut view = viewing(&paragraphs(30));
+    let (mut view, _tmp) = viewing(&paragraphs(30));
     ok(
         &mut view,
         "view.scroll",
@@ -292,7 +295,7 @@ fn scrolling_up_from_the_end_walks_the_cursor_to_the_margin_first() {
 
 #[test]
 fn a_page_scroll_moves_the_cursor_a_page_too() {
-    let mut view = viewing(&paragraphs(30));
+    let (mut view, _tmp) = viewing(&paragraphs(30));
     ok(&mut view, "view.cursor", json!({"line": 9}));
     let before = ok(&mut view, "view.cursor", json!({}))["index"]
         .as_u64()
@@ -306,7 +309,7 @@ fn a_page_scroll_moves_the_cursor_a_page_too() {
 
 #[test]
 fn scrolling_at_the_ends_moves_the_cursor_to_the_first_and_last_line() {
-    let mut view = viewing(&paragraphs(30));
+    let (mut view, _tmp) = viewing(&paragraphs(30));
     ok(
         &mut view,
         "view.scroll",
@@ -324,7 +327,7 @@ fn scrolling_at_the_ends_moves_the_cursor_to_the_first_and_last_line() {
 
 #[test]
 fn a_document_shorter_than_the_screen_moves_only_the_cursor() {
-    let mut view = viewing(&paragraphs(3));
+    let (mut view, _tmp) = viewing(&paragraphs(3));
     ok(
         &mut view,
         "view.scroll",
@@ -336,7 +339,7 @@ fn a_document_shorter_than_the_screen_moves_only_the_cursor() {
 
 #[test]
 fn goto_bottom_makes_the_last_line_current() {
-    let mut view = viewing(&paragraphs(30));
+    let (mut view, _tmp) = viewing(&paragraphs(30));
     ok(&mut view, "view.goto", json!({"target": "bottom"}));
     assert_eq!(cursor(&mut view), 59);
     let got = ok(&mut view, "view.cursor", json!({}));
@@ -346,7 +349,7 @@ fn goto_bottom_makes_the_last_line_current() {
 
 #[test]
 fn goto_line_top_and_percent_move_the_cursor_to_the_target() {
-    let mut view = viewing(&paragraphs(30));
+    let (mut view, _tmp) = viewing(&paragraphs(30));
     ok(
         &mut view,
         "view.goto",
@@ -368,7 +371,7 @@ fn goto_line_top_and_percent_move_the_cursor_to_the_target() {
 
 #[test]
 fn goto_block_moves_from_the_cursor_and_takes_it_along() {
-    let mut view = viewing(&paragraphs(30));
+    let (mut view, _tmp) = viewing(&paragraphs(30));
     ok(&mut view, "view.cursor", json!({"line": 9}));
     ok(
         &mut view,
@@ -405,14 +408,14 @@ fn bold_rows(view: &mut EventLoop) -> Vec<String> {
 
 #[test]
 fn view_render_shows_the_current_line_in_the_cursor_style() {
-    let mut view = viewing(&paragraphs(8));
+    let (mut view, _tmp) = viewing(&paragraphs(8));
     ok(&mut view, "view.cursor", json!({"line": 5}));
     insta::assert_snapshot!(bold_rows(&mut view).join("\n"));
 }
 
 #[test]
 fn the_cursor_line_keeps_the_colours_and_styles_of_its_runs() {
-    let view = viewing("*emph* plain `code`\n");
+    let (view, _tmp) = viewing("*emph* plain `code`\n");
     let dark = codeless_theme::Theme::builtin("dark").unwrap();
     let emphasis = view.front_end().style_at(0, 1).unwrap();
     assert!(emphasis.italic && emphasis.bold, "{emphasis:?}");
@@ -432,7 +435,7 @@ fn a_resize_that_shortens_the_document_keeps_the_view_from_showing_past_the_end(
         .collect::<Vec<_>>()
         .join("\n\n")
         + "\n";
-    let mut view = viewing(&long);
+    let (mut view, _tmp) = viewing(&long);
     ok(&mut view, "view.goto", json!({"target": "bottom"}));
     view.sender()
         .send(Event::Resize(Size {
@@ -459,7 +462,7 @@ fn a_resize_that_shortens_the_document_keeps_the_view_from_showing_past_the_end(
 
 #[test]
 fn a_resize_that_makes_the_screen_taller_pulls_the_view_back_from_the_end() {
-    let mut view = viewing(&paragraphs(30));
+    let (mut view, _tmp) = viewing(&paragraphs(30));
     ok(&mut view, "view.goto", json!({"target": "bottom"}));
     view.sender()
         .send(Event::Resize(Size {
@@ -478,7 +481,7 @@ fn a_resize_that_makes_the_screen_taller_pulls_the_view_back_from_the_end() {
 
 #[test]
 fn in_the_less_profile_n_g_goes_to_line_n_and_g_alone_to_the_first_line() {
-    let mut view = viewing(&paragraphs(30));
+    let (mut view, _tmp) = viewing(&paragraphs(30));
     ok(&mut view, "keys.profile", json!({"name": "less"}));
     ok(&mut view, "keys.feed", json!({"keys": "1 5 g"}));
     assert_eq!(cursor(&mut view), 15);
@@ -491,7 +494,7 @@ fn in_the_less_profile_n_g_goes_to_line_n_and_g_alone_to_the_first_line() {
 #[test]
 fn ctrl_l_is_a_full_redraw_in_every_profile() {
     for profile in ["vi", "emacs", "less"] {
-        let mut view = viewing(&paragraphs(30));
+        let (mut view, _tmp) = viewing(&paragraphs(30));
         ok(&mut view, "keys.profile", json!({ "name": profile }));
         let before = view.front_end().redraws().len();
         view.sender()

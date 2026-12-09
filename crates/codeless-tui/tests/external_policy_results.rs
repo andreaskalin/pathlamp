@@ -6,7 +6,6 @@
 
 use std::cell::RefCell;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -59,24 +58,26 @@ fn copied() -> Vec<String> {
 }
 
 /// A file with one link, to `url`, and beside it `other.md`.
-fn document(url: &str) -> PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "cl-extres-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+fn document(url: &str) -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-extres-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     std::fs::write(dir.join("other.md"), "# other\n\n[in](s.md)\n").unwrap();
     let start = dir.join("s.md");
     std::fs::write(&start, format!("[x](<{url}>)\n\n[o](other.md)\n")).unwrap();
-    start
+    (tmp, start)
 }
 
 /// What a session is extended with.
 type Extension = fn(&mut Registry) -> Result<(), RegisterError>;
 
-fn viewing_with(extensions: &[Extension], url: &str, open: &str) -> (EventLoop, PathBuf) {
+fn viewing_with(
+    extensions: &[Extension],
+    url: &str,
+    open: &str,
+) -> (EventLoop, PathBuf, tempfile::TempDir) {
     COPIED.with(|c| c.borrow_mut().clear());
     let caps = detect(&|_| None, &Overrides::default()).caps;
     let session = Session::with_extensions(extensions);
@@ -84,7 +85,7 @@ fn viewing_with(extensions: &[Extension], url: &str, open: &str) -> (EventLoop, 
         width: 100,
         height: 6,
     };
-    let path = document(url);
+    let (tmp, path) = document(url);
     let mut view = EventLoop::new(session, Client::new_virtual(caps), size);
     view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
     view.draw().unwrap();
@@ -93,7 +94,7 @@ fn viewing_with(extensions: &[Extension], url: &str, open: &str) -> (EventLoop, 
         "config.set",
         json!({ "name": "nav.external_open", "value": open }),
     );
-    (view, path)
+    (view, path, tmp)
 }
 
 /// A view of a document with one link, to `url`, with the policy
@@ -319,7 +320,7 @@ fn hints_type_and_hints_cancel_know_nothing_of_the_question() {
 
 #[test]
 fn a_jump_to_another_document_closes_the_question_and_y_is_an_ordinary_key_again() {
-    let (mut view, path) = viewing_with(&[codeless_tui::register, recording], URL, "ask");
+    let (mut view, path, _tmp) = viewing_with(&[codeless_tui::register, recording], URL, "ask");
     follow(&mut view);
     assert!(status(&mut view).contains("y/n"));
     let other = path.with_file_name("other.md");
@@ -342,7 +343,7 @@ fn a_jump_to_another_document_closes_the_question_and_y_is_an_ordinary_key_again
 
 #[test]
 fn going_back_to_the_document_does_not_bring_the_question_back() {
-    let (mut view, path) = viewing_with(&[codeless_tui::register, recording], URL, "ask");
+    let (mut view, path, _tmp) = viewing_with(&[codeless_tui::register, recording], URL, "ask");
     follow(&mut view);
     let other = path.with_file_name("other.md");
     ok(

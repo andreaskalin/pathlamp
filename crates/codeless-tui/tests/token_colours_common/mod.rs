@@ -11,7 +11,6 @@
 #![allow(dead_code)]
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
@@ -46,18 +45,17 @@ pub struct Viewer {
     bus: Bus,
     events: Receiver<Published>,
     caps: Caps,
+    pub _tmp: tempfile::TempDir,
 }
 
 /// A viewer with `caps` over `files` written to a new directory,
 /// showing the first of them; its first frame is drawn.
 pub fn viewing_with(files: &[(&str, &str)], caps: Caps) -> Viewer {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-token-colours-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-token-colours-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let dir = dir.canonicalize().unwrap();
     for (name, text) in files {
         std::fs::write(dir.join(name), text).unwrap();
@@ -75,6 +73,7 @@ pub fn viewing_with(files: &[(&str, &str)], caps: Caps) -> Viewer {
         bus,
         events,
         caps,
+        _tmp: tmp,
     }
 }
 

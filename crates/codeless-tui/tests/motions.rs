@@ -30,13 +30,16 @@ fn caps() -> Caps {
 }
 
 /// A file with `text` in a directory of this test process.
-fn temp_file(name: &str, text: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("codeless-tui-motions-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+fn temp_file(name: &str, text: &str) -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-motions-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     static FILES: AtomicUsize = AtomicUsize::new(0);
     let path = dir.join(format!("{}-{name}", FILES.fetch_add(1, Ordering::Relaxed)));
     std::fs::write(&path, text).unwrap();
-    path
+    (tmp, path)
 }
 
 fn viewing(path: &Path) -> EventLoop {
@@ -107,7 +110,7 @@ fn paragraphs(n: usize) -> String {
 }
 
 fn plain_line_count(text: &str) -> usize {
-    let path = temp_file("plain.md", text);
+    let (_tmp, path) = temp_file("plain.md", text);
     let mut session = Session::new();
     let parsed = session
         .dispatch("doc.parse", json!({ "path": path }))
@@ -151,7 +154,7 @@ Last words.
 
 #[test]
 fn scroll_line_count_5_moves_the_top_down_5_lines() {
-    let path = temp_file("scroll-line.md", &paragraphs(30));
+    let (_tmp, path) = temp_file("scroll-line.md", &paragraphs(30));
     let mut view = viewing(&path);
     let result = ok(
         &mut view,
@@ -173,7 +176,7 @@ fn scroll_line_count_5_moves_the_top_down_5_lines() {
 
 #[test]
 fn scroll_page_and_half_page_move_by_the_height_and_half_of_it() {
-    let path = temp_file("scroll-page.md", &paragraphs(30));
+    let (_tmp, path) = temp_file("scroll-page.md", &paragraphs(30));
     let mut view = viewing(&path);
     ok(&mut view, "view.scroll", json!({"unit": "page"}));
     assert_eq!(top(&mut view), u64::from(DOC));
@@ -198,7 +201,7 @@ fn goto_top_bottom_and_percent_land_on_line_1_the_last_line_and_the_midpoint() {
     // 61 paragraphs: 121 source lines, the midpoint is source line 61,
     // which holds paragraph 31.
     let text = paragraphs(61);
-    let path = temp_file("goto.md", &text);
+    let (_tmp, path) = temp_file("goto.md", &text);
     let mut view = viewing(&path);
 
     let result = ok(
@@ -237,7 +240,7 @@ fn goto_top_bottom_and_percent_land_on_line_1_the_last_line_and_the_midpoint() {
 #[test]
 fn goto_line_uses_source_line_numbers_and_defaults_to_the_last_line() {
     let text = paragraphs(61);
-    let path = temp_file("goto-line.md", &text);
+    let (_tmp, path) = temp_file("goto-line.md", &text);
     let mut view = viewing(&path);
     ok(
         &mut view,
@@ -258,7 +261,7 @@ fn goto_line_uses_source_line_numbers_and_defaults_to_the_last_line() {
 
 #[test]
 fn goto_percent_without_a_value_is_nothing_to_do() {
-    let path = temp_file("percent-none.md", &paragraphs(30));
+    let (_tmp, path) = temp_file("percent-none.md", &paragraphs(30));
     let mut view = viewing(&path);
     let error = dispatch(&mut view, "view.goto", json!({"target": "percent"})).unwrap_err();
     assert_eq!(error["code"], 1002);
@@ -276,7 +279,7 @@ fn goto_percent_without_a_value_is_nothing_to_do() {
 
 #[test]
 fn a_typed_count_replaces_the_value_of_line_and_percent() {
-    let path = temp_file("typed-count.md", &paragraphs(61));
+    let (_tmp, path) = temp_file("typed-count.md", &paragraphs(61));
     let mut view = viewing(&path);
     let dispatched = feed(&mut view, "4 1 G");
     assert!(dispatched[0].get("error").is_none(), "{dispatched:?}");
@@ -295,7 +298,7 @@ fn a_typed_count_replaces_the_value_of_line_and_percent() {
 
 #[test]
 fn a_typed_count_multiplies_a_bound_scroll_count() {
-    let path = temp_file("typed-scroll.md", &paragraphs(30));
+    let (_tmp, path) = temp_file("typed-scroll.md", &paragraphs(30));
     let mut view = viewing(&path);
     feed(&mut view, "7 j");
     assert_eq!(top(&mut view), 5);
@@ -313,7 +316,7 @@ fn a_typed_count_multiplies_a_bound_scroll_count() {
 
 #[test]
 fn braces_move_by_block_not_by_blank_line() {
-    let path = temp_file("blocks.md", MIXED);
+    let (_tmp, path) = temp_file("blocks.md", MIXED);
     let mut view = viewing(&path);
     let mut seen = Vec::new();
     for _ in 0..7 {
@@ -347,7 +350,7 @@ fn braces_move_by_block_not_by_blank_line() {
 
 #[test]
 fn bracket_bracket_moves_to_the_next_heading_and_is_a_no_op_at_the_last() {
-    let path = temp_file("headings.md", MIXED);
+    let (_tmp, path) = temp_file("headings.md", MIXED);
     let mut view = viewing(&path);
     feed(&mut view, "] ]");
     assert_eq!(first_row(&mut view), "## Second");
@@ -368,7 +371,7 @@ fn bracket_bracket_moves_to_the_next_heading_and_is_a_no_op_at_the_last() {
 
 #[test]
 fn emacs_profile_keys_move_by_block_and_heading() {
-    let path = temp_file("emacs.md", MIXED);
+    let (_tmp, path) = temp_file("emacs.md", MIXED);
     let mut view = viewing(&path);
     ok(&mut view, "keys.profile", json!({"name": "emacs"}));
     feed(&mut view, "alt-}");
@@ -393,7 +396,7 @@ fn emacs_profile_keys_move_by_block_and_heading() {
 #[test]
 fn scrolling_past_either_end_stops_at_the_boundary() {
     let text = paragraphs(30);
-    let path = temp_file("clamp.md", &text);
+    let (_tmp, path) = temp_file("clamp.md", &text);
     let mut view = viewing(&path);
     ok(
         &mut view,
@@ -423,7 +426,7 @@ fn scrolling_past_either_end_stops_at_the_boundary() {
 
 #[test]
 fn a_document_shorter_than_the_screen_does_not_scroll() {
-    let path = temp_file("short.md", "one\n\ntwo\n");
+    let (_tmp, path) = temp_file("short.md", "one\n\ntwo\n");
     let mut view = viewing(&path);
     ok(&mut view, "view.scroll", json!({"unit": "page"}));
     ok(&mut view, "view.goto", json!({"target": "bottom"}));
@@ -432,7 +435,7 @@ fn a_document_shorter_than_the_screen_does_not_scroll() {
 
 #[test]
 fn g_g_after_scrolling_goes_back_to_line_1() {
-    let path = temp_file("gg.md", &paragraphs(30));
+    let (_tmp, path) = temp_file("gg.md", &paragraphs(30));
     let mut view = viewing(&path);
     feed(&mut view, "space");
     assert!(top(&mut view) > 0);
@@ -444,7 +447,7 @@ fn g_g_after_scrolling_goes_back_to_line_1() {
 
 #[test]
 fn keys_drive_the_view_through_the_event_loop_with_one_redraw_per_batch() {
-    let path = temp_file("loop.md", &paragraphs(30));
+    let (_tmp, path) = temp_file("loop.md", &paragraphs(30));
     let mut view = viewing(&path);
     let before = first_row(&mut view);
     feed(&mut view, "j j j");
@@ -467,7 +470,7 @@ fn motions_without_a_client_are_error_1006() {
 #[test]
 fn a_typed_count_before_g_goes_to_that_line_with_the_vi_profile() {
     let text = paragraphs(100);
-    let path = temp_file("count-g.md", &text);
+    let (_tmp, path) = temp_file("count-g.md", &text);
     let mut view = viewing(&path);
     let dispatched = feed(&mut view, "1 2 0 G");
     assert_eq!(dispatched.len(), 1, "{dispatched:?}");
@@ -482,7 +485,7 @@ fn a_typed_count_before_g_goes_to_that_line_with_the_vi_profile() {
 
 #[test]
 fn a_typed_count_before_g_g_replaces_the_value_one() {
-    let path = temp_file("count-gg.md", &paragraphs(100));
+    let (_tmp, path) = temp_file("count-gg.md", &paragraphs(100));
     let mut view = viewing(&path);
     let dispatched = feed(&mut view, "1 2 0 g g");
     assert_eq!(
@@ -494,7 +497,7 @@ fn a_typed_count_before_g_g_replaces_the_value_one() {
 
 #[test]
 fn a_typed_count_before_percent_goes_to_that_percent() {
-    let path = temp_file("count-percent.md", &paragraphs(61));
+    let (_tmp, path) = temp_file("count-percent.md", &paragraphs(61));
     let mut view = viewing(&path);
     let dispatched = feed(&mut view, "5 0 %");
     assert_eq!(
@@ -507,7 +510,7 @@ fn a_typed_count_before_percent_goes_to_that_percent() {
 
 #[test]
 fn the_less_profile_takes_a_typed_count_with_g_and_percent() {
-    let path = temp_file("less-count.md", &paragraphs(100));
+    let (_tmp, path) = temp_file("less-count.md", &paragraphs(100));
     let mut view = viewing(&path);
     ok(&mut view, "keys.profile", json!({"name": "less"}));
     let dispatched = feed(&mut view, "1 2 0 g");

@@ -5,7 +5,6 @@
 //! document and the status line.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -30,20 +29,18 @@ fn caps() -> Caps {
 
 /// A directory with `start.md` holding `text`, and `a.md` and `b.md`;
 /// returns the path of `start.md`.
-fn files(text: &str) -> PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-prompt-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+fn files(text: &str) -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-prompt-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     for name in ["a", "b"] {
         std::fs::write(dir.join(format!("{name}.md")), long(name)).unwrap();
     }
     let start = dir.join("start.md");
     std::fs::write(&start, text).unwrap();
-    start
+    (tmp, start)
 }
 
 /// A document of 30 paragraphs under the heading `name`.
@@ -57,12 +54,12 @@ fn long(name: &str) -> String {
 
 /// `start.md`, which links to `a.md`, with the first document of the
 /// history behind it once the link is followed.
-fn viewing() -> EventLoop {
+fn viewing() -> (EventLoop, tempfile::TempDir) {
     let mut text = String::from("[a](a.md)\n\n");
     for n in 1..=30 {
         text.push_str(&format!("paragraph {n}\n\n"));
     }
-    let path = files(&text);
+    let (tmp, path) = files(&text);
     let session = Session::with_extensions(&[codeless_tui::register]);
     let size = Size {
         width: 40,
@@ -73,7 +70,7 @@ fn viewing() -> EventLoop {
         .open(path.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     event_loop.draw().unwrap();
-    event_loop
+    (event_loop, tmp)
 }
 
 fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
@@ -127,8 +124,8 @@ fn screen(view: &mut EventLoop) -> Vec<String> {
 }
 
 /// The viewer after following the link, so `nav.back` has somewhere to go.
-fn followed() -> EventLoop {
-    let mut view = viewing();
+fn followed() -> (EventLoop, tempfile::TempDir) {
+    let (mut view, tmp) = viewing();
     ok(
         &mut view,
         "view.goto",
@@ -136,12 +133,12 @@ fn followed() -> EventLoop {
     );
     ok(&mut view, "view.follow", json!({}));
     assert_eq!(current(&mut view), "a.md");
-    view
+    (view, tmp)
 }
 
 #[test]
 fn accepting_a_typed_command_runs_it() {
-    let mut view = followed();
+    let (mut view, _tmp) = followed();
     ok(&mut view, "prompt.open", json!({"kind": "command"}));
     insert(&mut view, "nav.back");
     ok(&mut view, "prompt.accept", json!({}));
@@ -150,7 +147,7 @@ fn accepting_a_typed_command_runs_it() {
 
 #[test]
 fn an_unknown_method_is_a_message_and_the_prompt_stays_open_with_its_text() {
-    let mut view = followed();
+    let (mut view, _tmp) = followed();
     ok(&mut view, "prompt.open", json!({"kind": "command"}));
     insert(&mut view, "no.such");
     let error = dispatch(&mut view, "prompt.accept", json!({})).unwrap_err();
@@ -163,7 +160,7 @@ fn an_unknown_method_is_a_message_and_the_prompt_stays_open_with_its_text() {
 
 #[test]
 fn a_parse_error_keeps_the_prompt_open_with_its_text() {
-    let mut view = followed();
+    let (mut view, _tmp) = followed();
     ok(&mut view, "prompt.open", json!({"kind": "command"}));
     insert(&mut view, "nav.back count=\"");
     assert!(dispatch(&mut view, "prompt.accept", json!({})).is_err());
@@ -174,7 +171,7 @@ fn a_parse_error_keeps_the_prompt_open_with_its_text() {
 
 #[test]
 fn accepting_closes_the_prompt() {
-    let mut view = followed();
+    let (mut view, _tmp) = followed();
     ok(&mut view, "prompt.open", json!({"kind": "command"}));
     insert(&mut view, "view.info");
     ok(&mut view, "prompt.accept", json!({}));
@@ -183,7 +180,7 @@ fn accepting_closes_the_prompt() {
 
 #[test]
 fn accepting_when_no_prompt_is_open_is_nothing_to_do() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     let error = dispatch(&mut view, "prompt.accept", json!({})).unwrap_err();
     assert_eq!(error["code"], 1002);
     let error = dispatch(&mut view, "prompt.abort", json!({})).unwrap_err();
@@ -192,7 +189,7 @@ fn accepting_when_no_prompt_is_open_is_nothing_to_do() {
 
 #[test]
 fn abort_restores_the_view_recorded_when_the_prompt_opened() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(
         &mut view,
         "view.scroll",
@@ -213,7 +210,7 @@ fn abort_restores_the_view_recorded_when_the_prompt_opened() {
 
 #[test]
 fn abort_restores_the_location_when_the_document_changed() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(
         &mut view,
         "view.scroll",
@@ -245,7 +242,7 @@ fn last_row(view: &mut EventLoop) -> String {
 
 #[test]
 fn the_keys_give_the_outcome_of_the_commands() {
-    let mut view = followed();
+    let (mut view, _tmp) = followed();
     key(&mut view, ":");
     key(&mut view, "n a v . b a c k");
     assert_eq!(last_row(&mut view), ":nav.back");
@@ -256,7 +253,7 @@ fn the_keys_give_the_outcome_of_the_commands() {
 
 #[test]
 fn the_prompt_is_drawn_with_its_line_on_the_last_row() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     key(&mut view, ":");
     assert_eq!(last_row(&mut view), ":");
     key(&mut view, "v i e w space");
@@ -265,7 +262,7 @@ fn the_prompt_is_drawn_with_its_line_on_the_last_row() {
 
 #[test]
 fn enter_on_an_unknown_method_shows_the_message_and_keeps_the_line() {
-    let mut view = followed();
+    let (mut view, _tmp) = followed();
     key(&mut view, ":");
     key(&mut view, "n o . s u c h");
     key(&mut view, "enter");
@@ -287,7 +284,7 @@ fn enter_on_an_unknown_method_shows_the_message_and_keeps_the_line() {
 
 #[test]
 fn esc_closes_the_prompt_without_running_anything() {
-    let mut view = followed();
+    let (mut view, _tmp) = followed();
     let before = ok(&mut view, "doc.info", json!({}));
     key(&mut view, ":");
     key(&mut view, "n a v . b a c k");
@@ -305,7 +302,7 @@ fn esc_closes_the_prompt_without_running_anything() {
 
 #[test]
 fn esc_puts_the_view_back_after_the_document_was_scrolled() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(
         &mut view,
         "view.scroll",
@@ -324,7 +321,7 @@ fn esc_puts_the_view_back_after_the_document_was_scrolled() {
 
 #[test]
 fn tab_completes_the_common_prefix_and_lists_the_candidates() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     key(&mut view, ":");
     key(&mut view, "n a v . f");
     key(&mut view, "tab");
@@ -337,7 +334,7 @@ fn tab_completes_the_common_prefix_and_lists_the_candidates() {
 
 #[test]
 fn tab_completes_a_value_after_the_equals_sign() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     key(&mut view, ":");
     key(&mut view, "v i e w . g o t o space t a r g e t = t o");
     key(&mut view, "tab");
@@ -346,7 +343,7 @@ fn tab_completes_a_value_after_the_equals_sign() {
 
 #[test]
 fn tab_with_one_candidate_inserts_it_and_lists_nothing() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     key(&mut view, ":");
     key(&mut view, "n a v . b a c");
     key(&mut view, "tab");
@@ -362,7 +359,7 @@ fn tab_with_one_candidate_inserts_it_and_lists_nothing() {
 
 #[test]
 fn the_candidates_are_in_columns_of_one_width_on_the_row_above_the_line() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     key(&mut view, ":");
     key(&mut view, "n a v . f");
     key(&mut view, "tab");
@@ -374,7 +371,7 @@ fn the_candidates_are_in_columns_of_one_width_on_the_row_above_the_line() {
 
 #[test]
 fn the_cursor_in_the_middle_of_the_line_does_not_repeat_the_character_under_it() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     key(&mut view, ":");
     key(&mut view, "a b c");
     ok(
@@ -393,7 +390,7 @@ fn the_cursor_in_the_middle_of_the_line_does_not_repeat_the_character_under_it()
 
 #[test]
 fn a_line_longer_than_the_screen_leaves_the_last_column_blank() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     key(&mut view, ":");
     insert(&mut view, &"x".repeat(60));
     ok(
@@ -411,7 +408,7 @@ fn a_line_longer_than_the_screen_leaves_the_last_column_blank() {
 
 #[test]
 fn opening_the_prompt_again_keeps_the_view_recorded_by_the_first_open() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(&mut view, "prompt.open", json!({"kind": "command"}));
     let before = ok(&mut view, "view.info", json!({}));
     ok(
@@ -426,7 +423,7 @@ fn opening_the_prompt_again_keeps_the_view_recorded_by_the_first_open() {
 
 #[test]
 fn opening_the_prompt_after_a_closed_search_prompt_leaves_the_search_alone() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(&mut view, "prompt.open", json!({"kind": "search"}));
     insert(&mut view, "paragraph 9");
     ok(&mut view, "prompt.accept", json!({}));
@@ -438,7 +435,7 @@ fn opening_the_prompt_after_a_closed_search_prompt_leaves_the_search_alone() {
 
 #[test]
 fn typing_again_clears_the_candidate_list() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     key(&mut view, ":");
     key(&mut view, "n a v . f");
     key(&mut view, "tab");
@@ -452,7 +449,7 @@ fn typing_again_clears_the_candidate_list() {
 
 #[test]
 fn an_accepted_line_can_be_recalled_with_up() {
-    let mut view = followed();
+    let (mut view, _tmp) = followed();
     key(&mut view, ":");
     key(&mut view, "n a v . b a c k");
     key(&mut view, "enter");
@@ -464,7 +461,7 @@ fn an_accepted_line_can_be_recalled_with_up() {
 #[test]
 fn the_colon_prompt_is_bound_in_every_profile() {
     for profile in ["vi", "emacs", "less"] {
-        let mut view = viewing();
+        let (mut view, _tmp) = viewing();
         ok(&mut view, "keys.profile", json!({ "name": profile }));
         key(&mut view, ":");
         key(&mut view, "x");
@@ -476,7 +473,7 @@ fn the_colon_prompt_is_bound_in_every_profile() {
 
 #[test]
 fn alt_x_opens_the_prompt_in_the_emacs_profile() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(&mut view, "keys.profile", json!({ "name": "emacs" }));
     key(&mut view, "alt-x");
     assert_eq!(last_row(&mut view), ":");

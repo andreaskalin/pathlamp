@@ -4,7 +4,6 @@
 //! The viewer is 40 columns by 7 rows: the breadcrumbs bar, 5 rows of
 //! document and the status line.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -41,14 +40,12 @@ fn text() -> String {
     text
 }
 
-fn viewing_text(text: &str, name: &str) -> EventLoop {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-search-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+fn viewing_text(text: &str, name: &str) -> (EventLoop, tempfile::TempDir) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-search-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let path = dir.join(name);
     std::fs::write(&path, text).unwrap();
     let session = Session::with_extensions(&[codeless_tui::register]);
@@ -61,10 +58,10 @@ fn viewing_text(text: &str, name: &str) -> EventLoop {
         .open(path.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     event_loop.draw().unwrap();
-    event_loop
+    (event_loop, tmp)
 }
 
-fn viewing() -> EventLoop {
+fn viewing() -> (EventLoop, tempfile::TempDir) {
     viewing_text(&text(), "start.md")
 }
 
@@ -127,7 +124,7 @@ fn last_row(view: &mut EventLoop) -> String {
 
 #[test]
 fn each_typed_character_updates_the_search_and_moves_the_view_to_the_first_match() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(
         &mut view,
         "prompt.open",
@@ -153,7 +150,7 @@ fn each_typed_character_updates_the_search_and_moves_the_view_to_the_first_match
 
 #[test]
 fn a_pattern_that_matches_nothing_leaves_the_view_where_the_search_started() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(
         &mut view,
         "prompt.open",
@@ -167,7 +164,7 @@ fn a_pattern_that_matches_nothing_leaves_the_view_where_the_search_started() {
 
 #[test]
 fn a_backward_search_starts_from_the_cursor_and_looks_back() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(&mut view, "view.goto", json!({"target": "bottom"}));
     ok(
         &mut view,
@@ -182,7 +179,7 @@ fn a_backward_search_starts_from_the_cursor_and_looks_back() {
 
 #[test]
 fn enter_leaves_the_document_at_the_match_and_pushes_a_history_entry() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     let before = history_len(&mut view);
     key(&mut view, "/");
     for c in ["m", "a", "r", "k", "l"] {
@@ -203,7 +200,7 @@ fn enter_leaves_the_document_at_the_match_and_pushes_a_history_entry() {
 
 #[test]
 fn enter_with_no_match_keeps_the_prompt_open() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     key(&mut view, "/");
     key(&mut view, "z");
     key(&mut view, "enter");
@@ -214,7 +211,7 @@ fn enter_with_no_match_keeps_the_prompt_open() {
 
 #[test]
 fn esc_restores_the_location_and_view_from_before_the_search() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(
         &mut view,
         "view.scroll",
@@ -235,7 +232,7 @@ fn esc_restores_the_location_and_view_from_before_the_search() {
 
 #[test]
 fn an_accepted_search_is_in_the_prompts_history() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     key(&mut view, "/");
     insert(&mut view, "mark");
     key(&mut view, "enter");
@@ -247,7 +244,7 @@ fn an_accepted_search_is_in_the_prompts_history() {
 
 #[test]
 fn n_after_a_completed_search_steps_to_the_next_match_without_the_prompt() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     key(&mut view, "/");
     insert(&mut view, "mark");
     key(&mut view, "enter");
@@ -295,7 +292,7 @@ fn style_rows(view: &mut EventLoop) -> Vec<String> {
 
 #[test]
 fn view_render_highlights_every_match_in_the_visible_range() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     key(&mut view, "/");
     insert(&mut view, "para");
     key(&mut view, "enter");
@@ -323,7 +320,7 @@ fn view_render_highlights_every_match_in_the_visible_range() {
 
 #[test]
 fn the_highlight_goes_with_an_abort_and_stays_after_an_accept() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     key(&mut view, "/");
     insert(&mut view, "para");
     let marked = |view: &mut EventLoop| {
@@ -359,13 +356,13 @@ dates
 log text
 ";
 
-fn headings() -> EventLoop {
+fn headings() -> (EventLoop, tempfile::TempDir) {
     viewing_text(DOC_WITH_HEADINGS, "plan.md")
 }
 
 #[test]
 fn slash_opens_the_find_prompt_in_a_pane_and_the_search_prompt_in_the_document() {
-    let mut view = headings();
+    let (mut view, _tmp) = headings();
     let fed = key(&mut view, "/");
     assert!(fed.to_string().contains("kind=search"), "{fed}");
     key(&mut view, "esc");
@@ -380,7 +377,7 @@ fn slash_opens_the_find_prompt_in_a_pane_and_the_search_prompt_in_the_document()
 
 #[test]
 fn the_find_prompt_moves_the_pane_to_the_entry_on_enter() {
-    let mut view = headings();
+    let (mut view, _tmp) = headings();
     ok(&mut view, "pane.open", json!({"name": "toc"}));
     let before = ok(&mut view, "view.info", json!({}))["cursor"].clone();
     key(&mut view, "/");
@@ -398,7 +395,7 @@ fn the_find_prompt_moves_the_pane_to_the_entry_on_enter() {
 
 #[test]
 fn the_find_prompt_with_no_entry_found_keeps_the_prompt_open() {
-    let mut view = headings();
+    let (mut view, _tmp) = headings();
     ok(&mut view, "pane.open", json!({"name": "toc"}));
     key(&mut view, "/");
     insert(&mut view, "nothing like it");
@@ -409,7 +406,7 @@ fn the_find_prompt_with_no_entry_found_keeps_the_prompt_open() {
 
 #[test]
 fn the_filter_prompt_narrows_the_pane_as_you_type_and_abort_clears_it() {
-    let mut view = headings();
+    let (mut view, _tmp) = headings();
     ok(&mut view, "pane.open", json!({"name": "toc"}));
     let whole = screen(&mut view);
     key(&mut view, "f");
@@ -423,7 +420,7 @@ fn the_filter_prompt_narrows_the_pane_as_you_type_and_abort_clears_it() {
 
 #[test]
 fn the_filter_prompt_keeps_the_filter_on_enter() {
-    let mut view = headings();
+    let (mut view, _tmp) = headings();
     ok(&mut view, "pane.open", json!({"name": "toc"}));
     key(&mut view, "f");
     insert(&mut view, "risk");
@@ -435,7 +432,7 @@ fn the_filter_prompt_keeps_the_filter_on_enter() {
 
 #[test]
 fn find_and_filter_need_a_focused_pane() {
-    let mut view = headings();
+    let (mut view, _tmp) = headings();
     for kind in ["find", "filter"] {
         let error = dispatch(&mut view, "prompt.open", json!({"kind": kind})).unwrap_err();
         assert_eq!(error["code"], 1002, "{kind}");
@@ -444,7 +441,7 @@ fn find_and_filter_need_a_focused_pane() {
 
 #[test]
 fn with_line_numbers_the_highlight_covers_the_match_beside_the_gutter() {
-    let mut view = viewing_text("alpha\nbeta needle\ngamma\n", "plain.txt");
+    let (mut view, _tmp) = viewing_text("alpha\nbeta needle\ngamma\n", "plain.txt");
     ok(
         &mut view,
         "config.toggle",
@@ -474,7 +471,7 @@ fn with_line_numbers_the_highlight_covers_the_match_beside_the_gutter() {
 
 #[test]
 fn the_prompt_keeps_the_keys_when_the_focus_changes_under_it() {
-    let mut view = headings();
+    let (mut view, _tmp) = headings();
     ok(&mut view, "pane.open", json!({"name": "toc"}));
     key(&mut view, "f");
     ok(&mut view, "pane.close", json!({"name": "toc"}));
@@ -497,7 +494,7 @@ fn the_prompt_keeps_the_keys_when_the_focus_changes_under_it() {
 
 #[test]
 fn opening_the_command_prompt_does_not_clear_a_kept_filter() {
-    let mut view = headings();
+    let (mut view, _tmp) = headings();
     ok(&mut view, "pane.open", json!({"name": "toc"}));
     key(&mut view, "f");
     insert(&mut view, "risk");
@@ -513,7 +510,7 @@ fn opening_the_command_prompt_does_not_clear_a_kept_filter() {
 
 #[test]
 fn reopening_a_search_the_same_way_keeps_the_session_and_its_origin() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     key(&mut view, "/");
     insert(&mut view, "mark");
     assert!(top(&mut view) > 0);
@@ -529,7 +526,7 @@ fn reopening_a_search_the_same_way_keeps_the_session_and_its_origin() {
 
 #[test]
 fn reopening_a_search_the_other_way_looks_the_other_way() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(
         &mut view,
         "prompt.open",
@@ -547,7 +544,7 @@ fn reopening_a_search_the_other_way_looks_the_other_way() {
 
 #[test]
 fn a_search_opened_over_the_command_prompt_runs() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(&mut view, "prompt.open", json!({"kind": "command"}));
     ok(&mut view, "prompt.open", json!({"kind": "search"}));
     insert(&mut view, "mark");
@@ -558,7 +555,7 @@ fn a_search_opened_over_the_command_prompt_runs() {
 
 #[test]
 fn a_search_opened_over_a_filter_starts_its_own_session() {
-    let mut view = headings();
+    let (mut view, _tmp) = headings();
     ok(&mut view, "pane.open", json!({"name": "toc"}));
     ok(&mut view, "prompt.open", json!({"kind": "filter"}));
     ok(&mut view, "pane.focus", json!({"name": "document"}));
@@ -570,7 +567,7 @@ fn a_search_opened_over_a_filter_starts_its_own_session() {
 
 #[test]
 fn an_edit_that_leaves_the_line_as_it_was_does_not_search_again() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     key(&mut view, "/");
     insert(&mut view, "mark");
     ok(&mut view, "view.goto", json!({"target": "bottom"}));
@@ -585,7 +582,7 @@ fn an_edit_that_leaves_the_line_as_it_was_does_not_search_again() {
 
 #[test]
 fn accepting_an_empty_search_ends_it_where_it_started() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     key(&mut view, "/");
     ok(&mut view, "view.goto", json!({"target": "bottom"}));
     key(&mut view, "enter");
@@ -599,7 +596,7 @@ fn accepting_an_empty_search_ends_it_where_it_started() {
 
 #[test]
 fn accepting_an_empty_find_leaves_a_search_session_alone() {
-    let mut view = headings();
+    let (mut view, _tmp) = headings();
     ok(&mut view, "pane.open", json!({"name": "toc"}));
     ok(&mut view, "search.start", json!({"pattern": "risk"}));
     ok(&mut view, "prompt.open", json!({"kind": "find"}));

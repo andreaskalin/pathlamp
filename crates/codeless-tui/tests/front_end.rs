@@ -47,7 +47,7 @@ fn show(registry: &mut Registry) -> Result<(), RegisterError> {
             "Shows `text` on the first line of the view.",
         ),
         |context: &mut Context<'_, ViewState>, p: ShowParams| {
-            let path = text_file(&p.text);
+            let (_tmp, path) = text_file(&p.text);
             let parsed = context.dispatch("doc.parse", json!({ "path": path }))?;
             context.state_mut().open(parsed, Glyphs::Unicode)?;
             Ok::<_, Error>(Empty {})
@@ -56,13 +56,16 @@ fn show(registry: &mut Registry) -> Result<(), RegisterError> {
 }
 
 /// A text file holding `text`, in a directory of this test process.
-fn text_file(text: &str) -> PathBuf {
+fn text_file(text: &str) -> (tempfile::TempDir, PathBuf) {
     static FILES: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!("codeless-tui-event-loop-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-event-loop-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let path = dir.join(format!("{}.txt", FILES.fetch_add(1, Ordering::Relaxed)));
     std::fs::write(&path, text).unwrap();
-    path
+    (tmp, path)
 }
 
 fn caps(synchronized_output: bool) -> Caps {

@@ -1,7 +1,6 @@
 //! Counts typed in the document are still counts after a digit became
 //! a key where text is typed.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -10,14 +9,12 @@ use codeless_term::{Overrides, detect};
 use codeless_tui::{Client, Event, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
 
-fn viewing() -> EventLoop {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-digits-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+fn viewing() -> (EventLoop, tempfile::TempDir) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-digits-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let path = dir.join("start.md");
     let mut text = String::from("[a](a.md) [b](b.md)\n\n");
     for n in 1..=30 {
@@ -35,7 +32,7 @@ fn viewing() -> EventLoop {
     let mut view = EventLoop::new(session, Client::new_virtual(caps), size);
     view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
     view.draw().unwrap();
-    view
+    (view, tmp)
 }
 
 fn dispatch(view: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
@@ -72,7 +69,7 @@ fn top(view: &mut EventLoop) -> u64 {
 
 #[test]
 fn counts_in_the_document_are_still_counts() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     // The first two lines walk the cursor to the scroll margin.
     feed(&mut view, "7 j");
     assert_eq!(top(&mut view), 5);
@@ -88,7 +85,7 @@ fn counts_in_the_document_are_still_counts() {
 
 #[test]
 fn zero_alone_is_not_a_count_and_a_count_before_a_key_without_one_is_dropped() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     // The first two lines walk the cursor to the scroll margin.
     feed(&mut view, "7 j");
     assert_eq!(top(&mut view), 5);

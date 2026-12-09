@@ -34,13 +34,16 @@ fn repo_file(name: &str) -> PathBuf {
         .unwrap()
 }
 
-fn temp_file(name: &str, text: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("codeless-tui-status-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+fn temp_file(name: &str, text: &str) -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-status-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     static FILES: AtomicUsize = AtomicUsize::new(0);
     let path = dir.join(format!("{}-{name}", FILES.fetch_add(1, Ordering::Relaxed)));
     std::fs::write(&path, text).unwrap();
-    path
+    (tmp, path)
 }
 
 /// A viewer of `path` at `width` by `height`, with the path the status
@@ -55,9 +58,12 @@ fn viewing_as(path: &Path, shown: &str, width: u16, height: u16, glyphs: Glyphs)
     event_loop
 }
 
-fn viewing(text: &str, width: u16, height: u16) -> EventLoop {
-    let path = temp_file("doc.md", text);
-    viewing_as(&path, "story.md", width, height, Glyphs::Unicode)
+fn viewing(text: &str, width: u16, height: u16) -> (EventLoop, tempfile::TempDir) {
+    let (tmp, path) = temp_file("doc.md", text);
+    (
+        viewing_as(&path, "story.md", width, height, Glyphs::Unicode),
+        tmp,
+    )
 }
 
 fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
@@ -106,7 +112,7 @@ fn feed(event_loop: &mut EventLoop, keys: &str) {
 
 #[test]
 fn view_render_returns_every_row_and_the_last_is_the_status_line() {
-    let mut view = viewing(&paragraphs(30), 40, 11);
+    let (mut view, _tmp) = viewing(&paragraphs(30), 40, 11);
     let rows = screen(&mut view);
     assert_eq!(rows.len(), 11);
     assert!(rows[0].contains("doc.md"), "the breadcrumbs bar: {rows:?}");
@@ -117,7 +123,7 @@ fn view_render_returns_every_row_and_the_last_is_the_status_line() {
 
 #[test]
 fn the_status_line_shows_the_path_and_line_over_total_and_the_percent_of_view_info() {
-    let mut view = viewing(&paragraphs(30), 40, 10);
+    let (mut view, _tmp) = viewing(&paragraphs(30), 40, 10);
     ok(&mut view, "view.cursor", json!({"line": 21}));
     let info = ok(&mut view, "view.info", json!({}));
     let percent = info["percent"].as_u64().unwrap();
@@ -135,7 +141,7 @@ fn the_status_line_shows_the_path_and_line_over_total_and_the_percent_of_view_in
 
 #[test]
 fn the_percent_of_the_status_line_is_what_goto_percent_goes_back_to() {
-    let mut view = viewing(&paragraphs(30), 40, 10);
+    let (mut view, _tmp) = viewing(&paragraphs(30), 40, 10);
     for line in [1, 3, 5, 21, 33, 57, 59] {
         ok(&mut view, "view.cursor", json!({ "line": line }));
         let info = ok(&mut view, "view.info", json!({}));
@@ -154,7 +160,7 @@ fn the_percent_of_the_status_line_is_what_goto_percent_goes_back_to() {
 
 #[test]
 fn the_first_line_is_0_percent_and_the_last_100() {
-    let mut view = viewing(&paragraphs(30), 40, 10);
+    let (mut view, _tmp) = viewing(&paragraphs(30), 40, 10);
     assert!(status(&mut view).ends_with("1/59 0%"));
     ok(&mut view, "view.goto", json!({"target": "bottom"}));
     assert!(status(&mut view).ends_with("59/59 100%"));
@@ -162,7 +168,7 @@ fn the_first_line_is_0_percent_and_the_last_100() {
 
 #[test]
 fn typed_keys_are_pending_in_the_status_line_until_the_motion_completes() {
-    let mut view = viewing(&paragraphs(30), 40, 10);
+    let (mut view, _tmp) = viewing(&paragraphs(30), 40, 10);
     let idle = status(&mut view);
     feed(&mut view, "4");
     let pending = status(&mut view);
@@ -177,7 +183,7 @@ fn typed_keys_are_pending_in_the_status_line_until_the_motion_completes() {
 
 #[test]
 fn a_key_prefix_is_pending_too() {
-    let mut view = viewing(&paragraphs(30), 40, 10);
+    let (mut view, _tmp) = viewing(&paragraphs(30), 40, 10);
     feed(&mut view, "g");
     assert!(status(&mut view).starts_with(" story.md  g"));
     feed(&mut view, "g");
@@ -186,7 +192,7 @@ fn a_key_prefix_is_pending_too() {
 
 #[test]
 fn the_message_area_is_empty_without_a_message_and_shows_the_text_of_one() {
-    let mut view = viewing(&paragraphs(30), 60, 10);
+    let (mut view, _tmp) = viewing(&paragraphs(30), 60, 10);
     let empty = status(&mut view);
     assert!(
         empty.starts_with(" story.md") && !empty.contains("saved"),
@@ -205,7 +211,7 @@ fn the_message_area_is_empty_without_a_message_and_shows_the_text_of_one() {
 
 #[test]
 fn a_message_is_sanitised_before_it_reaches_the_terminal() {
-    let mut view = viewing(&paragraphs(30), 60, 10);
+    let (mut view, _tmp) = viewing(&paragraphs(30), 60, 10);
     view.view_mut()
         .set_message(Some("bad \u{1b}[31m red \u{202e} \u{9b}31m".into()));
     // Any command draws the frame.
@@ -219,7 +225,7 @@ fn a_message_is_sanitised_before_it_reaches_the_terminal() {
 
 #[test]
 fn a_hostile_path_is_sanitised_too() {
-    let path = temp_file("doc.md", "text\n");
+    let (_tmp, path) = temp_file("doc.md", "text\n");
     let mut view = viewing_as(&path, "a\u{1b}]0;x\u{7}b.md", 40, 4, Glyphs::Unicode);
     ok(&mut view, "view.info", json!({}));
     let row = status(&mut view);
@@ -228,7 +234,7 @@ fn a_hostile_path_is_sanitised_too() {
 
 #[test]
 fn a_long_path_loses_its_beginning_and_the_position_stays_whole() {
-    let path = temp_file("doc.md", &paragraphs(30));
+    let (_tmp, path) = temp_file("doc.md", &paragraphs(30));
     let shown = "some/deeply/nested/directory/of/documents/architecture.md";
     let mut view = viewing_as(&path, shown, 40, 10, Glyphs::Unicode);
     let row = status(&mut view);
@@ -247,7 +253,7 @@ fn a_long_path_loses_its_beginning_and_the_position_stays_whole() {
 
 #[test]
 fn a_pending_key_and_a_message_are_kept_when_the_path_gives_way() {
-    let path = temp_file("doc.md", &paragraphs(30));
+    let (_tmp, path) = temp_file("doc.md", &paragraphs(30));
     let shown = "some/deeply/nested/directory/of/documents/architecture.md";
     let mut view = viewing_as(&path, shown, 50, 10, Glyphs::Unicode);
     view.view_mut().set_message(Some("oops".into()));
@@ -259,7 +265,7 @@ fn a_pending_key_and_a_message_are_kept_when_the_path_gives_way() {
 
 #[test]
 fn the_row_is_the_status_class_and_the_position_the_position_class() {
-    let view = viewing(&paragraphs(30), 40, 11);
+    let (view, _tmp) = viewing(&paragraphs(30), 40, 11);
     let path = view.front_end().style_at(2, 10).unwrap();
     assert!(path.reverse && !path.bold, "{path:?}");
     let blank = view.front_end().style_at(20, 10).unwrap();
@@ -272,7 +278,7 @@ fn the_row_is_the_status_class_and_the_position_the_position_class() {
 
 #[test]
 fn reverse_survives_a_terminal_without_colour() {
-    let path = temp_file("doc.md", &paragraphs(3));
+    let (_tmp, path) = temp_file("doc.md", &paragraphs(3));
     let session = Session::with_extensions(&[codeless_tui::register]);
     let size = Size {
         width: 30,
@@ -302,7 +308,7 @@ fn a_view_without_a_document_has_an_empty_status_line() {
 
 #[test]
 fn a_screen_of_two_rows_is_only_the_bar_and_the_status_line() {
-    let mut view = viewing(&paragraphs(30), 30, 2);
+    let (mut view, _tmp) = viewing(&paragraphs(30), 30, 2);
     assert_eq!(screen(&mut view).len(), 2);
     ok(&mut view, "view.scroll", json!({"unit": "page"}));
     ok(&mut view, "view.goto", json!({"target": "bottom"}));
@@ -326,7 +332,7 @@ fn the_status_line_of_the_prompt_fixture_matches_the_snapshot() {
 
 #[test]
 fn a_typed_key_is_pending_in_the_status_line() {
-    let mut view = viewing(&paragraphs(30), 40, 10);
+    let (mut view, _tmp) = viewing(&paragraphs(30), 40, 10);
     view.sender()
         .send(Event::Key(codeless_keymap::parse("2").unwrap()))
         .unwrap();
@@ -353,7 +359,7 @@ fn bind(event_loop: &mut EventLoop, keys: &str, command: &str) {
 /// Stands in for `nav.back` with an empty history, which nav provides.
 #[test]
 fn a_failing_key_command_shows_its_message_and_the_session_goes_on() {
-    let mut view = viewing(&paragraphs(30), 260, 10);
+    let (mut view, _tmp) = viewing(&paragraphs(30), 260, 10);
     bind(&mut view, "x", "view.goto target=nowhere");
     assert!(!status(&mut view).contains("target"));
     key(&mut view, "x");
@@ -377,11 +383,8 @@ fn nav_back_with_nothing_to_go_back_to_shows_that() {
             height: 10,
         },
     );
-    view.open(
-        temp_file("doc.md", &paragraphs(30)).to_str().unwrap(),
-        Glyphs::Unicode,
-    )
-    .unwrap();
+    let (_tmp, path) = temp_file("doc.md", &paragraphs(30));
+    view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
     view.draw().unwrap();
     bind(&mut view, "b", "nav.back");
     key(&mut view, "b");
@@ -390,7 +393,7 @@ fn nav_back_with_nothing_to_go_back_to_shows_that() {
 
 #[test]
 fn a_message_does_not_block_the_next_key() {
-    let mut view = viewing(&paragraphs(30), 60, 10);
+    let (mut view, _tmp) = viewing(&paragraphs(30), 60, 10);
     bind(&mut view, "x", "view.goto target=nowhere");
     key(&mut view, "x");
     let before = ok(&mut view, "view.info", json!({}))["cursor"]
@@ -405,7 +408,7 @@ fn a_message_does_not_block_the_next_key() {
 
 #[test]
 fn a_second_message_replaces_the_first() {
-    let mut view = viewing(&paragraphs(30), 80, 10);
+    let (mut view, _tmp) = viewing(&paragraphs(30), 80, 10);
     bind(&mut view, "x", "view.goto target=nowhere");
     bind(&mut view, "y", "view.cursor line=9999");
     key(&mut view, "x");
@@ -423,7 +426,7 @@ fn a_second_message_replaces_the_first() {
 
 #[test]
 fn a_successful_key_command_clears_the_message() {
-    let mut view = viewing(&paragraphs(30), 60, 10);
+    let (mut view, _tmp) = viewing(&paragraphs(30), 60, 10);
     let clean = status(&mut view);
     bind(&mut view, "x", "view.goto target=nowhere");
     key(&mut view, "x");
@@ -434,7 +437,7 @@ fn a_successful_key_command_clears_the_message() {
 
 #[test]
 fn without_a_message_the_message_area_is_empty() {
-    let mut view = viewing(&paragraphs(30), 40, 10);
+    let (mut view, _tmp) = viewing(&paragraphs(30), 40, 10);
     assert_eq!(
         status(&mut view),
         format!(" story.md{}mouse  1/59 0%", " ".repeat(16))

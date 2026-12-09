@@ -6,7 +6,6 @@
 //! own.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -31,24 +30,22 @@ fn caps() -> Caps {
 
 /// A directory with `start.md` holding `text`, and `a.md`, `b.md`,
 /// `c.md`; returns the path of `start.md`.
-fn files(text: &str) -> PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-links-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+fn files(text: &str) -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-links-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     for name in ["a", "b", "c"] {
         std::fs::write(dir.join(format!("{name}.md")), long(name)).unwrap();
     }
     let start = dir.join("start.md");
     std::fs::write(&start, text).unwrap();
-    start
+    (tmp, start)
 }
 
-fn viewing(text: &str) -> EventLoop {
-    let path = files(text);
+fn viewing(text: &str) -> (EventLoop, tempfile::TempDir) {
+    let (tmp, path) = files(text);
     let session = Session::with_extensions(&[codeless_tui::register]);
     let size = Size {
         width: 40,
@@ -59,7 +56,7 @@ fn viewing(text: &str) -> EventLoop {
         .open(path.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     event_loop.draw().unwrap();
-    event_loop
+    (event_loop, tmp)
 }
 
 fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
@@ -116,20 +113,20 @@ fn key(view: &mut EventLoop, keys: &str) {
 /// `start.md`: 30 paragraphs, a link and two more paragraphs, scrolled
 /// to the end: the link is visible above the cursor's line, so the top
 /// line is not where the cursor puts it.
-fn scrolled_start() -> EventLoop {
+fn scrolled_start() -> (EventLoop, tempfile::TempDir) {
     let mut text = String::new();
     for n in 1..=30 {
         text.push_str(&format!("paragraph {n}\n\n"));
     }
     text.push_str("[a](a.md)\n\nafter 1\n\nafter 2\n");
-    let mut view = viewing(&text);
+    let (mut view, tmp) = viewing(&text);
     scroll(&mut view, 1000);
-    view
+    (view, tmp)
 }
 
 /// Follows the link of `scrolled_start` and scrolls the new document.
-fn followed_and_scrolled() -> (EventLoop, u64) {
-    let mut view = scrolled_start();
+fn followed_and_scrolled() -> (EventLoop, u64, tempfile::TempDir) {
+    let (mut view, tmp) = scrolled_start();
     let left = top(&mut view);
     assert!(left > 0);
     ok(
@@ -140,12 +137,12 @@ fn followed_and_scrolled() -> (EventLoop, u64) {
     ok(&mut view, "view.follow", json!({}));
     assert_eq!(current(&mut view), "a.md");
     scroll(&mut view, 12);
-    (view, left)
+    (view, left, tmp)
 }
 
 #[test]
 fn back_restores_the_document_and_the_top_line_left() {
-    let (mut view, left) = followed_and_scrolled();
+    let (mut view, left, _tmp) = followed_and_scrolled();
     ok(&mut view, "nav.back", json!({}));
     assert_eq!(current(&mut view), "start.md");
     assert_eq!(top(&mut view), left);
@@ -153,7 +150,7 @@ fn back_restores_the_document_and_the_top_line_left() {
 
 #[test]
 fn forward_returns_to_the_view_that_was_left() {
-    let (mut view, left) = followed_and_scrolled();
+    let (mut view, left, _tmp) = followed_and_scrolled();
     let away = top(&mut view);
     let cursor = ok(&mut view, "view.info", json!({}))["cursor"].clone();
     assert!(away > 0);
@@ -170,7 +167,7 @@ fn forward_returns_to_the_view_that_was_left() {
 fn h_and_ctrl_o_both_go_back_to_the_same_location() {
     let mut results = Vec::new();
     for keys in ["H", "ctrl-o"] {
-        let (mut view, left) = followed_and_scrolled();
+        let (mut view, left, _tmp) = followed_and_scrolled();
         key(&mut view, keys);
         assert_eq!(current(&mut view), "start.md", "{keys}");
         assert_eq!(top(&mut view), left, "{keys}");
@@ -186,7 +183,7 @@ fn h_and_ctrl_o_both_go_back_to_the_same_location() {
 
 #[test]
 fn l_goes_forward_again() {
-    let (mut view, _) = followed_and_scrolled();
+    let (mut view, _, _tmp) = followed_and_scrolled();
     let away = top(&mut view);
     key(&mut view, "H");
     key(&mut view, "L");
@@ -196,7 +193,7 @@ fn l_goes_forward_again() {
 
 #[test]
 fn back_with_empty_history_is_error_1002_nav_no_history() {
-    let mut view = viewing("hello\n");
+    let (mut view, _tmp) = viewing("hello\n");
     let error = dispatch(&mut view, "nav.back", json!({})).unwrap_err();
     assert_eq!(error["code"], 1002, "{error}");
     assert_eq!(error["data"]["kind"], "nav.no_history", "{error}");
@@ -204,7 +201,7 @@ fn back_with_empty_history_is_error_1002_nav_no_history() {
 
 #[test]
 fn hints_follow_then_back_leave_the_same_place_on_screen() {
-    let mut view = scrolled_start();
+    let (mut view, _tmp) = scrolled_start();
     let before = ok(&mut view, "view.render", json!({}));
     let labels = ok(&mut view, "hints.show", json!({}));
     let label = labels["labels"][0]["label"].as_str().unwrap().to_owned();
@@ -219,7 +216,7 @@ fn hints_follow_then_back_leave_the_same_place_on_screen() {
 
 #[test]
 fn a_jump_that_is_not_a_follow_leaves_the_scrolled_view_too() {
-    let mut view = scrolled_start();
+    let (mut view, _tmp) = scrolled_start();
     let left = top(&mut view);
     assert!(left > 0);
     let path = ok(&mut view, "doc.info", json!({}))["path"].clone();

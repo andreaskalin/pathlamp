@@ -4,8 +4,6 @@
 //! The viewer is 40 columns by 12 rows: the breadcrumbs bar, 10 rows of
 //! document and the status line.
 
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -25,21 +23,17 @@ fn caps() -> Caps {
     .caps
 }
 
-fn dir() -> PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-record-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn dir() -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix("codeless-tui-record-")
+        .tempdir()
+        .unwrap()
 }
 
-fn viewing(text: &str) -> EventLoop {
-    let dir = dir();
-    std::fs::write(dir.join("other.md"), "# other\n\ntext\n").unwrap();
-    let path = dir.join("start.md");
+fn viewing(text: &str) -> (EventLoop, tempfile::TempDir) {
+    let tmp = dir();
+    std::fs::write(tmp.path().join("other.md"), "# other\n\ntext\n").unwrap();
+    let path = tmp.path().join("start.md");
     std::fs::write(&path, text).unwrap();
     let session = Session::with_extensions(&[codeless_tui::register]);
     let size = Size {
@@ -51,7 +45,7 @@ fn viewing(text: &str) -> EventLoop {
         .open(path.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     event_loop.draw().unwrap();
-    event_loop
+    (event_loop, tmp)
 }
 
 fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
@@ -104,7 +98,7 @@ fn has(screen: &[String], text: &str) -> bool {
 
 #[test]
 fn record_view_shows_the_cursor_row_as_labelled_fields() {
-    let mut view = viewing(TEXT);
+    let (mut view, _tmp) = viewing(TEXT);
     ok(&mut view, "view.cursor", json!({"line": 6}));
     let result = ok(&mut view, "view.record", json!({"enabled": true}));
     assert_eq!(result, json!({"enabled": true, "row": 2}));
@@ -127,7 +121,7 @@ fn record_view_shows_the_cursor_row_as_labelled_fields() {
 
 #[test]
 fn record_view_follows_the_cursor_to_the_next_row() {
-    let mut view = viewing(TEXT);
+    let (mut view, _tmp) = viewing(TEXT);
     ok(&mut view, "view.cursor", json!({"line": 3}));
     ok(&mut view, "view.record", json!({"enabled": true}));
     let header = screen(&mut view);
@@ -140,7 +134,7 @@ fn record_view_follows_the_cursor_to_the_next_row() {
 
 #[test]
 fn record_view_off_restores_the_screen() {
-    let mut view = viewing(TEXT);
+    let (mut view, _tmp) = viewing(TEXT);
     ok(&mut view, "view.cursor", json!({"line": 6}));
     let before = screen(&mut view);
     ok(&mut view, "view.record", json!({"enabled": true}));
@@ -152,7 +146,7 @@ fn record_view_off_restores_the_screen() {
 
 #[test]
 fn record_view_without_a_value_flips() {
-    let mut view = viewing(TEXT);
+    let (mut view, _tmp) = viewing(TEXT);
     ok(&mut view, "view.cursor", json!({"line": 5}));
     assert_eq!(ok(&mut view, "view.record", json!({}))["enabled"], true);
     assert_eq!(ok(&mut view, "view.record", json!({}))["enabled"], false);
@@ -160,17 +154,17 @@ fn record_view_without_a_value_flips() {
 
 #[test]
 fn record_view_outside_a_table_is_nothing_to_do() {
-    let mut view = viewing(TEXT);
+    let (mut view, _tmp) = viewing(TEXT);
     let error = dispatch(&mut view, "view.record", json!({"enabled": true})).unwrap_err();
     assert_eq!(error["code"], 1002, "{error}");
 }
 
 #[test]
 fn the_record_key_does_what_the_command_does() {
-    let mut by_command = viewing(TEXT);
+    let (mut by_command, _tmp) = viewing(TEXT);
     ok(&mut by_command, "view.cursor", json!({"line": 6}));
     ok(&mut by_command, "view.record", json!({}));
-    let mut by_key = viewing(TEXT);
+    let (mut by_key, _tmp) = viewing(TEXT);
     ok(&mut by_key, "view.cursor", json!({"line": 6}));
     ok(&mut by_key, "keys.feed", json!({"keys": "x"}));
     let shown = screen(&mut by_key);

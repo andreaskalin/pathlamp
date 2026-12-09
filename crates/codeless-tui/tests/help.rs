@@ -2,7 +2,6 @@
 //! `help` document in the document area (`docs/decisions.md`, P43), the
 //! keys that open and leave it, and the `help` key context.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -17,14 +16,12 @@ fn caps() -> Caps {
 }
 
 /// A viewer of `width` by `height` on a text file of 30 rows.
-fn viewing_sized(width: u16, height: u16) -> EventLoop {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-help-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+fn viewing_sized(width: u16, height: u16) -> (EventLoop, tempfile::TempDir) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-help-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let path = dir.join("doc.txt");
     let text: String = (1..=30).map(|n| format!("row {n}\n")).collect();
     std::fs::write(&path, text).unwrap();
@@ -35,11 +32,11 @@ fn viewing_sized(width: u16, height: u16) -> EventLoop {
         .open(path.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     event_loop.draw().unwrap();
-    event_loop
+    (event_loop, tmp)
 }
 
 /// 80 columns by 12 rows: ten rows of document, so the file scrolls.
-fn viewing() -> EventLoop {
+fn viewing() -> (EventLoop, tempfile::TempDir) {
     viewing_sized(80, 12)
 }
 
@@ -215,7 +212,7 @@ fn squeezed(text: &str) -> String {
 /// The whole help as drawn `width` columns wide, on a screen tall
 /// enough to hold all of it, without white space.
 fn drawn(width: u16) -> (String, Vec<Entry>) {
-    let mut view = viewing_sized(width, 4000);
+    let (mut view, _tmp) = viewing_sized(width, 4000);
     let entries = entries(&mut view);
     key(&mut view, "f1");
     let rows = rows(&mut view);
@@ -241,7 +238,7 @@ fn at_80_columns_and_at_40_every_entry_is_drawn_whole() {
 #[test]
 fn no_help_line_is_wider_than_the_document_area() {
     for width in [80, 40] {
-        let mut view = viewing_sized(width, 24);
+        let (mut view, _tmp) = viewing_sized(width, 24);
         key(&mut view, "f1");
         assert!(in_help(&mut view));
         // Nothing to scroll to sideways: the scroll stays at 0.
@@ -257,7 +254,7 @@ fn no_help_line_is_wider_than_the_document_area() {
 #[test]
 fn paging_down_reaches_the_end_of_the_last_entry() {
     for width in [80, 40] {
-        let mut view = viewing_sized(width, 24);
+        let (mut view, _tmp) = viewing_sized(width, 24);
         let last = entries(&mut view).pop().unwrap();
         key(&mut view, "f1");
         let mut top = json!(-1);
@@ -285,7 +282,7 @@ fn paging_down_reaches_the_end_of_the_last_entry() {
 
 #[test]
 fn a_literal_entry_shows_both_keys_of_an_alias_the_command_and_the_summary() {
-    let mut view = viewing_sized(200, 400);
+    let (mut view, _tmp) = viewing_sized(200, 400);
     key(&mut view, "f1");
     let shown = rows(&mut view);
     assert_eq!(shown[0], TITLE, "{shown:#?}");
@@ -299,7 +296,7 @@ fn a_literal_entry_shows_both_keys_of_an_alias_the_command_and_the_summary() {
 
 #[test]
 fn a_bound_command_that_rpc_discover_lacks_is_shown_as_undescribed() {
-    let mut view = viewing_sized(200, 400);
+    let (mut view, _tmp) = viewing_sized(200, 400);
     bind(&mut view, "document", "F", "nosuch.command a=1");
     key(&mut view, "f1");
     let shown = rows(&mut view);
@@ -313,7 +310,7 @@ fn a_bound_command_that_rpc_discover_lacks_is_shown_as_undescribed() {
 
 #[test]
 fn a_user_binding_with_markdown_characters_is_drawn_as_written() {
-    let mut view = viewing_sized(200, 400);
+    let (mut view, _tmp) = viewing_sized(200, 400);
     let command = "config.get name=*a*_b_[c](d)<e>|f|`g`";
     bind(&mut view, "document", "*", command);
     bind(&mut view, "document", "_ `", "config.get name=**k**");
@@ -335,7 +332,7 @@ fn a_user_binding_with_markdown_characters_is_drawn_as_written() {
 #[test]
 fn f1_and_g_question_mark_open_help_and_the_same_key_returns_in_the_vi_profile() {
     for keys in ["f1", "g ?"] {
-        let mut view = viewing();
+        let (mut view, _tmp) = viewing();
         let left = scrolled(&mut view);
         assert_eq!(ran(&mut view, keys), ["help.open"], "{keys}");
         assert!(in_help(&mut view), "{keys}");
@@ -349,7 +346,7 @@ fn f1_and_g_question_mark_open_help_and_the_same_key_returns_in_the_vi_profile()
 fn f1_opens_help_and_returns_in_the_emacs_profile() {
     // `ctrl-h m` is not bound: `ctrl-h` is `backspace` to a terminal and
     // the keymap lint reserves it, so it cannot start a sequence.
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(&mut view, "keys.profile", json!({"name": "emacs"}));
     let left = scrolled(&mut view);
     key(&mut view, "f1");
@@ -361,7 +358,7 @@ fn f1_opens_help_and_returns_in_the_emacs_profile() {
 #[test]
 fn f1_h_and_capital_h_open_help_and_return_in_the_less_profile() {
     for keys in ["f1", "h", "H"] {
-        let mut view = viewing();
+        let (mut view, _tmp) = viewing();
         ok(&mut view, "keys.profile", json!({"name": "less"}));
         let left = scrolled(&mut view);
         key(&mut view, keys);
@@ -374,7 +371,7 @@ fn f1_h_and_capital_h_open_help_and_return_in_the_less_profile() {
 #[test]
 fn q_in_help_goes_back_and_a_second_q_closes_the_session() {
     for profile in ["vi", "emacs", "less"] {
-        let mut view = viewing();
+        let (mut view, _tmp) = viewing();
         ok(&mut view, "keys.profile", json!({ "name": profile }));
         let left = scrolled(&mut view);
         key(&mut view, "f1");
@@ -390,7 +387,7 @@ fn q_in_help_goes_back_and_a_second_q_closes_the_session() {
 
 #[test]
 fn going_back_in_the_history_leaves_help_and_forward_shows_it_again() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     let left = scrolled(&mut view);
     key(&mut view, "f1");
     key(&mut view, "pgdn");
@@ -406,7 +403,7 @@ fn going_back_in_the_history_leaves_help_and_forward_shows_it_again() {
 
 #[test]
 fn the_keys_of_the_document_work_in_the_help() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     key(&mut view, "f1");
     let before = place(&mut view);
     assert_eq!(ran(&mut view, "j"), ["view.scroll unit=line"]);
@@ -422,7 +419,7 @@ fn the_keys_of_the_document_work_in_the_help() {
 
 #[test]
 fn slash_searches_the_help_and_finds_a_command_name() {
-    let mut view = viewing_sized(80, 24);
+    let (mut view, _tmp) = viewing_sized(80, 24);
     key(&mut view, "f1");
     assert!(!rows(&mut view).join("\n").contains("name=history"));
     let fed = key(&mut view, "/");
@@ -445,7 +442,7 @@ fn slash_searches_the_help_and_finds_a_command_name() {
 
 #[test]
 fn the_key_context_is_help_while_the_document_area_shows_the_help_and_has_focus() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     assert_eq!(context(&mut view), "document");
     key(&mut view, "f1");
     assert_eq!(context(&mut view), "help");
@@ -462,7 +459,7 @@ fn the_key_context_is_help_while_the_document_area_shows_the_help_and_has_focus(
 
 #[test]
 fn a_user_binding_in_the_help_context_works_in_the_help_only() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     bind(&mut view, "help", "z", "view.goto target=bottom");
     assert_eq!(ran(&mut view, "z"), Vec::<String>::new());
     key(&mut view, "f1");
@@ -471,7 +468,7 @@ fn a_user_binding_in_the_help_context_works_in_the_help_only() {
 
 #[test]
 fn opening_help_with_a_pane_focused_shows_it_in_the_document_area() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     key(&mut view, "t");
     assert_eq!(context(&mut view), "toc");
     assert_eq!(ran(&mut view, "f1"), ["help.open"]);
@@ -482,7 +479,7 @@ fn opening_help_with_a_pane_focused_shows_it_in_the_document_area() {
 
 #[test]
 fn help_is_not_a_pane() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     for method in ["pane.toggle", "pane.open", "pane.close"] {
         let error = dispatch(&mut view, method, json!({"name": "help"})).unwrap_err();
         assert_eq!(error["code"], -32602, "{method}: {error}");
@@ -493,7 +490,7 @@ fn help_is_not_a_pane() {
 
 #[test]
 fn opening_help_again_shows_a_rebound_key() {
-    let mut view = viewing_sized(200, 400);
+    let (mut view, _tmp) = viewing_sized(200, 400);
     key(&mut view, "f1");
     key(&mut view, "q");
     bind(&mut view, "document", "z", "search.next");
@@ -660,7 +657,7 @@ fn below_the_screen<'a>(
 /// entries in all (P56: 80x24 does not constrain it).
 #[test]
 fn at_80x24_in_the_vi_profile_six_groups_and_all_but_sixteen_entries_are_on_the_first_screen() {
-    let mut view = viewing_sized(80, 24);
+    let (mut view, _tmp) = viewing_sized(80, 24);
     key(&mut view, "f1");
     let (entries, pairs) = sheet(&mut view);
     assert_eq!(pairs, 3);
@@ -696,7 +693,7 @@ fn at_80x24_in_the_vi_profile_six_groups_and_all_but_sixteen_entries_are_on_the_
 /// marks keys and `x`) are below it.
 #[test]
 fn at_80x26_in_the_vi_profile_six_groups_and_all_but_thirteen_entries_are_on_the_first_screen() {
-    let mut view = viewing_sized(80, 26);
+    let (mut view, _tmp) = viewing_sized(80, 26);
     key(&mut view, "f1");
     let (entries, pairs) = sheet(&mut view);
     assert_eq!(pairs, 3);
@@ -729,7 +726,7 @@ fn the_viewer_asks_for_a_column_per_26_columns_of_the_document_area() {
         (104, 4),
         (200, 4),
     ] {
-        let mut view = viewing_sized(width, 24);
+        let (mut view, _tmp) = viewing_sized(width, 24);
         key(&mut view, "f1");
         assert_eq!(pairs(&mut view), columns, "{width} columns");
     }
@@ -737,7 +734,7 @@ fn the_viewer_asks_for_a_column_per_26_columns_of_the_document_area() {
 
 #[test]
 fn at_40_columns_the_sheet_is_one_column_and_no_entry_is_cut_and_at_80_it_is_three() {
-    let mut view = viewing_sized(40, 200);
+    let (mut view, _tmp) = viewing_sized(40, 200);
     key(&mut view, "f1");
     let (entries, pairs) = sheet(&mut view);
     assert_eq!(pairs, 1);
@@ -759,7 +756,7 @@ fn at_40_columns_the_sheet_is_one_column_and_no_entry_is_cut_and_at_80_it_is_thr
 
 #[test]
 fn a_resize_that_changes_the_columns_opens_the_help_again_in_place_and_one_q_returns() {
-    let mut view = viewing_sized(80, 24);
+    let (mut view, _tmp) = viewing_sized(80, 24);
     let left = scrolled(&mut view);
     key(&mut view, "f1");
     let first = revision(&mut view);
@@ -777,7 +774,7 @@ fn a_resize_that_changes_the_columns_opens_the_help_again_in_place_and_one_q_ret
 
 #[test]
 fn a_terminal_resize_that_changes_the_columns_opens_the_help_again() {
-    let mut view = viewing_sized(80, 24);
+    let (mut view, _tmp) = viewing_sized(80, 24);
     let left = scrolled(&mut view);
     key(&mut view, "f1");
     assert_eq!(pairs(&mut view), 3);
@@ -800,7 +797,7 @@ fn a_terminal_resize_that_changes_the_columns_opens_the_help_again() {
 
 #[test]
 fn a_resize_that_keeps_the_columns_does_not_open_the_help_again() {
-    let mut view = viewing_sized(80, 24);
+    let (mut view, _tmp) = viewing_sized(80, 24);
     key(&mut view, "f1");
     let first = revision(&mut view);
     resize(&mut view, 90, 30);
@@ -815,7 +812,7 @@ fn a_resize_that_keeps_the_columns_does_not_open_the_help_again() {
 
 #[test]
 fn a_pane_that_takes_columns_from_the_help_changes_the_sheets_columns() {
-    let mut view = viewing_sized(80, 24);
+    let (mut view, _tmp) = viewing_sized(80, 24);
     key(&mut view, "f1");
     assert_eq!(pairs(&mut view), 3);
     key(&mut view, "t");
@@ -828,7 +825,7 @@ fn a_pane_that_takes_columns_from_the_help_changes_the_sheets_columns() {
 
 #[test]
 fn the_reading_position_in_the_help_survives_a_resize() {
-    let mut view = viewing_sized(80, 24);
+    let (mut view, _tmp) = viewing_sized(80, 24);
     key(&mut view, "f1");
     ok(
         &mut view,
@@ -846,7 +843,7 @@ fn the_reading_position_in_the_help_survives_a_resize() {
 
 #[test]
 fn help_opened_by_command_is_laid_out_for_the_viewers_width_too() {
-    let mut view = viewing_sized(80, 24);
+    let (mut view, _tmp) = viewing_sized(80, 24);
     ok(&mut view, "help.open", json!({}));
     assert_eq!(pairs(&mut view), 3);
     ok(&mut view, "nav.back", json!({}));
@@ -864,7 +861,7 @@ fn help_opened_by_command_is_laid_out_for_the_viewers_width_too() {
 
 #[test]
 fn with_the_toc_focused_the_help_lists_the_tocs_keys_first_and_names_it() {
-    let mut view = viewing_sized(120, 24);
+    let (mut view, _tmp) = viewing_sized(120, 24);
     key(&mut view, "t");
     assert_eq!(context(&mut view), "toc");
     key(&mut view, "f1");
@@ -884,7 +881,7 @@ fn with_the_toc_focused_the_help_lists_the_tocs_keys_first_and_names_it() {
 
 #[test]
 fn in_the_less_profile_the_sheet_has_no_panes_group_and_names_less() {
-    let mut view = viewing_sized(80, 24);
+    let (mut view, _tmp) = viewing_sized(80, 24);
     ok(&mut view, "keys.profile", json!({"name": "less"}));
     key(&mut view, "f1");
     let shown = rows(&mut view);
@@ -904,7 +901,7 @@ fn in_the_less_profile_the_sheet_has_no_panes_group_and_names_less() {
 
 #[test]
 fn a_rebound_search_next_shows_its_new_key_and_unbound_it_has_no_entry() {
-    let mut view = viewing_sized(80, 24);
+    let (mut view, _tmp) = viewing_sized(80, 24);
     key(&mut view, "f1");
     assert!(on_screen(&mut view).contains(&("n".to_owned(), "next match".to_owned())));
     key(&mut view, "q");
@@ -934,7 +931,7 @@ fn a_rebound_search_next_shows_its_new_key_and_unbound_it_has_no_entry() {
 
 #[test]
 fn paging_down_from_the_sheet_reaches_the_reference() {
-    let mut view = viewing_sized(80, 24);
+    let (mut view, _tmp) = viewing_sized(80, 24);
     key(&mut view, "f1");
     assert!(!rows(&mut view).join("\n").contains("All keys"));
     assert_eq!(ran(&mut view, "space"), ["view.scroll unit=page"]);
@@ -967,7 +964,7 @@ fn search(view: &mut EventLoop, text: &str) -> Vec<u64> {
 
 #[test]
 fn slash_finds_a_label_on_the_sheet_and_in_the_reference_and_a_command_name_in_the_reference() {
-    let mut view = viewing_sized(80, 24);
+    let (mut view, _tmp) = viewing_sized(80, 24);
     key(&mut view, "f1");
     let reference = ok(&mut view, "doc.text", json!({}))["text"]
         .as_str()
@@ -1003,7 +1000,7 @@ fn dir_pane(view: &mut EventLoop) -> Vec<String> {
 
 #[test]
 fn help_from_the_focused_dir_pane_returns_focus_to_the_document_first_and_q_shows_the_file() {
-    let mut view = viewing_sized(120, 24);
+    let (mut view, _tmp) = viewing_sized(120, 24);
     let left = scrolled(&mut view);
     key(&mut view, "-");
     assert_eq!(context(&mut view), "dir");
@@ -1039,12 +1036,12 @@ fn help_from_the_focused_dir_pane_returns_focus_to_the_document_first_and_q_show
 #[test]
 fn leaving_the_dir_pane_with_esc_and_opening_help_is_what_help_from_the_pane_does() {
     let history = |view: &mut EventLoop| ok(view, "nav.history", json!({}));
-    let mut by_esc = viewing_sized(120, 24);
+    let (mut by_esc, _tmp) = viewing_sized(120, 24);
     scrolled(&mut by_esc);
     key(&mut by_esc, "-");
     key(&mut by_esc, "esc");
     key(&mut by_esc, "f1");
-    let mut direct = viewing_sized(120, 24);
+    let (mut direct, _tmp) = viewing_sized(120, 24);
     scrolled(&mut direct);
     key(&mut direct, "-");
     key(&mut direct, "f1");
@@ -1102,14 +1099,14 @@ const VI_SHEET_AT_80X24: [&str; 22] = [
 
 #[test]
 fn the_vi_sheet_at_80x24_is_drawn_character_for_character_with_session_below_the_screen() {
-    let mut view = viewing_sized(80, 24);
+    let (mut view, _tmp) = viewing_sized(80, 24);
     key(&mut view, "f1");
     assert_eq!(rows(&mut view), VI_SHEET_AT_80X24);
 }
 
 #[test]
 fn f1_from_the_cursor_mode_shows_the_modes_keys_first_and_leaves_the_mode() {
-    let mut view = viewing_sized(80, 24);
+    let (mut view, _tmp) = viewing_sized(80, 24);
     let left = scrolled(&mut view);
     key(&mut view, "v");
     key(&mut view, "f1");

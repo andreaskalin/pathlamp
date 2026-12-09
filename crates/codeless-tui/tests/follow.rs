@@ -3,7 +3,6 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -16,23 +15,12 @@ const SIZE: Size = Size {
     height: 7,
 };
 
-/// A directory of this test, removed when dropped.
-struct Dir(PathBuf);
-
-impl Drop for Dir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
-fn files() -> (Dir, String, String) {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-follow-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    fs::create_dir_all(&dir).unwrap();
+fn files() -> (tempfile::TempDir, String, String) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-follow-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let a = dir.join("a.txt");
     let b: PathBuf = dir.join("b.txt");
     let many = (1..=40).map(|n| format!("a{n}\n")).collect::<String>();
@@ -42,7 +30,7 @@ fn files() -> (Dir, String, String) {
         a.to_str().unwrap().to_owned(),
         b.to_str().unwrap().to_owned(),
     );
-    (Dir(dir), a, b)
+    (tmp, a, b)
 }
 
 /// A loop on a virtual client with nothing opened, first frame drawn.

@@ -9,7 +9,6 @@
 //! only while hidden files are shown.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -29,14 +28,12 @@ fn caps() -> Caps {
 }
 
 /// A fresh copy of the fixture tree; its root, canonical.
-fn tree() -> PathBuf {
-    static TREES: AtomicUsize = AtomicUsize::new(0);
-    let root = std::env::temp_dir().join(format!(
-        "codeless-tui-dir-pane-{}-{}",
-        std::process::id(),
-        TREES.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _ = std::fs::remove_dir_all(&root);
+fn tree() -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-dir-pane-")
+        .tempdir()
+        .unwrap();
+    let root = tmp.path();
     for (dir, file) in [("alpha", "x.md"), ("beta", "inner.md"), ("gamma", "y.md")] {
         std::fs::create_dir_all(root.join(dir)).unwrap();
         std::fs::write(root.join(dir).join(file), format!("# {file}\n")).unwrap();
@@ -46,7 +43,8 @@ fn tree() -> PathBuf {
     let long: String = (1..=60).map(|n| format!("line {n}\n")).collect();
     std::fs::write(root.join("long.txt"), long).unwrap();
     std::fs::write(root.join(".hidden"), "dot\n").unwrap();
-    std::fs::canonicalize(root).unwrap()
+    let root = std::fs::canonicalize(root).unwrap();
+    (tmp, root)
 }
 
 fn viewing(path: &Path) -> EventLoop {
@@ -180,7 +178,7 @@ fn path_of(path: &Path) -> String {
 
 #[test]
 fn opening_the_pane_on_a_file_makes_its_directory_current_with_the_cursor_on_the_file() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = viewing(&root.join("b.md"));
     let before = history(&mut view).len();
 
@@ -204,7 +202,7 @@ fn opening_the_pane_on_a_file_makes_its_directory_current_with_the_cursor_on_the
 
 #[test]
 fn going_up_from_a_subdirectory_selects_the_subdirectory_just_left() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = viewing(&root.join("beta").join("inner.md"));
     ok(&mut view, "pane.toggle", json!({"name": "dir"}));
     assert_eq!(listing(&mut view), ["inner.md"]);
@@ -228,7 +226,7 @@ fn going_up_from_a_subdirectory_selects_the_subdirectory_just_left() {
 
 #[test]
 fn enter_on_a_file_entry_opens_it_with_one_history_entry_and_returns_focus() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = viewing(&root.join("a.md"));
     ok(&mut view, "pane.toggle", json!({"name": "dir"}));
     assert_eq!(cursor(&mut view), A_MD);
@@ -252,7 +250,7 @@ fn enter_on_a_file_entry_opens_it_with_one_history_entry_and_returns_focus() {
 
 #[test]
 fn right_and_l_enter_the_entry_under_the_cursor() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = viewing(&root.join("a.md"));
     ok(&mut view, "pane.toggle", json!({"name": "dir"}));
     feed(&mut view, "k");
@@ -271,7 +269,7 @@ fn right_and_l_enter_the_entry_under_the_cursor() {
 
 #[test]
 fn esc_returns_to_the_file_at_its_line_and_top_and_back_re_enters_the_listing() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = viewing(&root.join("long.txt"));
     ok(
         &mut view,
@@ -314,7 +312,7 @@ fn esc_returns_to_the_file_at_its_line_and_top_and_back_re_enters_the_listing() 
 
 #[test]
 fn closing_the_focused_pane_returns_to_the_file_too() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = viewing(&root.join("long.txt"));
     ok(
         &mut view,
@@ -332,7 +330,7 @@ fn closing_the_focused_pane_returns_to_the_file_too() {
 
 #[test]
 fn hidden_files_are_listed_while_toggled_on() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = viewing(&root.join("a.md"));
     ok(&mut view, "pane.toggle", json!({"name": "dir"}));
     assert!(!listing(&mut view).contains(&".hidden".to_owned()));
@@ -344,7 +342,7 @@ fn hidden_files_are_listed_while_toggled_on() {
 
 #[test]
 fn started_on_a_directory_the_document_has_no_file_and_closing_returns_the_listing() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = viewing(&root);
     assert!(screen(&mut view)[1].starts_with("alpha/"));
     ok(&mut view, "pane.toggle", json!({"name": "dir"}));
@@ -363,7 +361,7 @@ fn started_on_a_directory_the_document_has_no_file_and_closing_returns_the_listi
 
 #[test]
 fn the_dir_pane_open_and_focused_matches_the_snapshot() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = viewing(&root.join("b.md"));
     ok(&mut view, "pane.toggle", json!({"name": "dir"}));
     // The bar and the status line hold the fixture's path, which differs
