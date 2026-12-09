@@ -435,6 +435,21 @@ fn a_rename_to_a_running_session_is_1003_and_both_keep_their_names() {
 }
 
 #[test]
+fn a_rename_to_a_name_whose_socket_path_holds_a_stray_file_is_1003() {
+    let rig = Rig::new();
+    let _mine = rig.serve("my-project");
+    fs::write(rig.socket("stray"), "keep").unwrap();
+    let error = rig.refused("my-project", &["session.rename", "name=stray"]);
+    assert_eq!(error["code"], 1003, "{error}");
+    assert_eq!(error["data"]["kind"], "session.name_taken", "{error}");
+    assert_eq!(fs::read_to_string(rig.socket("stray")).unwrap(), "keep");
+    assert_eq!(
+        rig.ask("my-project", &["session.info"])["name"],
+        "my-project"
+    );
+}
+
+#[test]
 fn a_rename_to_a_name_that_is_not_a_plain_file_name_is_1001_and_the_own_name_changes_nothing() {
     let rig = Rig::new();
     let _mine = rig.serve("my-project");

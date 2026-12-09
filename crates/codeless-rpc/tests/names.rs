@@ -208,3 +208,14 @@ fn remove_takes_the_file_under_its_new_name_and_leaves_one_bound_under_the_old()
         .collect();
     assert!(left.is_empty(), "{left:?}");
 }
+
+#[test]
+fn renaming_to_a_name_whose_socket_path_holds_another_file_is_taken() {
+    let (_tmp, dir) = dir("stray");
+    let server = serve(&dir, "mine");
+    fs::write(dir.join("stray.sock"), "keep").unwrap();
+    let error = server.handle().rename("stray").err().unwrap();
+    assert!(matches!(error, Error::AlreadyRunning { .. }), "{error}");
+    assert_eq!(fs::read_to_string(dir.join("stray.sock")).unwrap(), "keep");
+    assert_eq!(server.name(), "mine");
+}
