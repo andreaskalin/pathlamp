@@ -129,6 +129,7 @@ fn methods_are_every_command_sorted_by_name() {
             "session.close",
             "session.info",
             "session.list",
+            "session.rename",
             "sym.callees",
             "sym.callers",
             "sym.definition",

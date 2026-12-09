@@ -4,6 +4,7 @@
 //! reports the open documents and the current location.
 
 use std::ffi::OsString;
+use std::path::PathBuf;
 
 use codeless_command::{
     CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
@@ -50,7 +51,26 @@ impl SocketSlot {
 pub(crate) struct SocketInfo {
     pub(crate) path: String,
     pub(crate) name: String,
+    /// What renames the socket file, when its owner gave one.
+    pub(crate) renamer: Option<Renamer>,
 }
+
+/// Why the socket could not be renamed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RenameError {
+    /// The name is not a plain file name, or makes a path too long for
+    /// a socket; the message says which.
+    InvalidName(String),
+    /// A running session has the name.
+    Taken(String),
+    /// Renaming the file failed.
+    Failed(String),
+}
+
+/// Renames the session's socket file to the socket of the session
+/// name given; returns its new path. Installed by the socket's owner
+/// (`Session::set_renamer`).
+pub type Renamer = Box<dyn Fn(&str) -> Result<PathBuf, RenameError> + Send>;
 
 /// `session.list` lists the sessions running for this user.
 #[derive(Serialize, JsonSchema)]
@@ -80,6 +100,23 @@ struct InfoResult {
     /// Raised each time a command moves the current location; a client
     /// that sees it change shows the current document at the location.
     generation: u64,
+}
+
+/// `session.rename` takes the new name.
+#[derive(serde::Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct RenameParams {
+    /// The new session name: a plain file name.
+    name: String,
+}
+
+/// `session.rename` gives the session's name and socket afterwards.
+#[derive(Serialize, JsonSchema)]
+struct RenameResult {
+    /// The session's name.
+    name: String,
+    /// The path of its socket.
+    socket: String,
 }
 
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
@@ -120,6 +157,17 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 location: open.location().cloned(),
                 generation: open.generation(),
             })
+        },
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "session.rename",
+            Layer::Session,
+            Stability::Unstable,
+            "Renames the session.",
+        ),
+        |_: &mut SocketSlot, _: RenameParams| {
+            Err::<RenameResult, _>(Error::unavailable("session.no_socket", "not yet"))
         },
     )?;
     registry.register(
