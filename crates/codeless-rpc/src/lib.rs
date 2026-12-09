@@ -196,7 +196,7 @@ pub fn default_name(folder: &str) -> String {
 /// own until dropped; dropping it stops accepting and removes the
 /// socket file.
 pub struct Server {
-    path: PathBuf,
+    endpoint: ipc::Endpoint,
     stop: Arc<AtomicBool>,
     waker: ipc::Waker,
     /// The accepting thread, and the receiver of a channel whose sender
@@ -277,6 +277,12 @@ impl Server {
                 source,
             },
         })?;
+        Ok(Server::start(listener, sink, bus))
+    }
+
+    /// Serves connections on `listener`, bound.
+    fn start(listener: Listener, sink: Arc<dyn Sink>, bus: Option<Bus>) -> Server {
+        let endpoint = listener.endpoint();
         let stop = Arc::new(AtomicBool::new(false));
         let connections = Arc::new(Connections::default());
         let waker = listener.waker();
@@ -289,13 +295,13 @@ impl Server {
                 accept(&listener, &stop, &sink, bus.as_ref(), &connections);
             })
         };
-        Ok(Server {
-            path: path.to_owned(),
+        Server {
+            endpoint,
             stop,
             waker,
             accept: Some((accept, done)),
             connections,
-        })
+        }
     }
 
     /// Binds the first free of the names `base`, `base-2`, … `base-99`
@@ -311,25 +317,55 @@ impl Server {
         sink: impl Sink,
         bus: Option<Bus>,
     ) -> Result<Server, Error> {
-        let _ = (dir, base, sink, bus);
-        Err(Error::InvalidName {
-            name: String::new(),
-        })
+        let first = socket_path_in(dir, base)?;
+        let mut paths = vec![first.clone()];
+        for n in 2..=LAST_SUFFIX {
+            paths.push(socket_path_in(dir, &format!("{base}-{n}"))?);
+        }
+        let sink: Arc<dyn Sink> = Arc::new(sink);
+        match Listener::bind_first(&paths) {
+            Ok(listener) => Ok(Server::start(listener, sink, bus)),
+            Err(source) if source.kind() == io::ErrorKind::AddrInUse => {
+                let path = socket_path_in(dir, &std::process::id().to_string())?;
+                Server::bind_inner(&path, sink, bus)
+            }
+            Err(source) => Err(Error::Io {
+                path: first,
+                source,
+            }),
+        }
     }
 
     /// The path the socket is bound at now.
     pub fn path(&self) -> PathBuf {
-        self.path.clone()
+        self.endpoint.path()
     }
 
     /// The session name its path gives: the file name without `.sock`.
     pub fn name(&self) -> String {
-        String::new()
+        name_of(&self.path())
     }
 
     /// A handle that renames or removes the socket file from any thread.
     pub fn handle(&self) -> Handle {
-        Handle
+        Handle {
+            endpoint: self.endpoint.clone(),
+        }
+    }
+}
+
+/// The last suffix [`Server::bind_free`] tries: `NAME-99`.
+const LAST_SUFFIX: u32 = 99;
+
+/// The session name of a socket path: its file name without `.sock`.
+fn name_of(path: &Path) -> String {
+    let file = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    match file.strip_suffix(".sock") {
+        Some(name) => name.to_owned(),
+        None => file,
     }
 }
 
@@ -337,12 +373,14 @@ impl Server {
 /// the server runs, or to remove it on an exit that does not drop the
 /// server (a signal, a panic).
 #[derive(Clone)]
-pub struct Handle;
+pub struct Handle {
+    endpoint: ipc::Endpoint,
+}
 
 impl Handle {
     /// The path of the socket file now.
     pub fn path(&self) -> PathBuf {
-        PathBuf::new()
+        self.endpoint.path()
     }
 
     /// Renames the session to `name`: its socket file becomes
@@ -352,14 +390,29 @@ impl Handle {
     /// whose path is too long [`Error::PathTooLong`], the name of a
     /// running session [`Error::AlreadyRunning`]. Returns the new path.
     pub fn rename(&self, name: &str) -> Result<PathBuf, Error> {
-        let _ = name;
-        Err(Error::InvalidName {
-            name: String::new(),
-        })
+        let current = self.endpoint.path();
+        let dir = current.parent().unwrap_or(Path::new("."));
+        let path = socket_path_in(dir, name)?;
+        let limit = ipc::max_path_len();
+        if path.as_os_str().len() > limit {
+            return Err(Error::PathTooLong { path, limit });
+        }
+        self.endpoint
+            .rename(&path)
+            .map_err(|source| match source.kind() {
+                io::ErrorKind::AddrInUse => Error::AlreadyRunning { path: path.clone() },
+                _ => Error::Io {
+                    path: path.clone(),
+                    source,
+                },
+            })?;
+        Ok(path)
     }
 
     /// Removes the socket file, if it is still this server's.
-    pub fn remove(&self) {}
+    pub fn remove(&self) {
+        self.endpoint.remove();
+    }
 }
 
 impl Server {

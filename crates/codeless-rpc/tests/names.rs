@@ -153,7 +153,10 @@ fn a_renamed_server_answers_under_the_new_name_on_old_and_new_connections() {
 fn renaming_to_the_own_name_changes_nothing() {
     let (_tmp, dir) = dir("own");
     let server = serve(&dir, "same");
-    assert_eq!(server.handle().rename("same").unwrap(), dir.join("same.sock"));
+    assert_eq!(
+        server.handle().rename("same").unwrap(),
+        dir.join("same.sock")
+    );
     assert_eq!(server.name(), "same");
 }
 
@@ -175,7 +178,10 @@ fn a_name_that_is_not_a_plain_file_name_is_refused() {
     let server = serve(&dir, "mine");
     for name in ["", "..", ".", "a/b"] {
         let error = server.handle().rename(name).err().unwrap();
-        assert!(matches!(error, Error::InvalidName { .. }), "{name:?}: {error}");
+        assert!(
+            matches!(error, Error::InvalidName { .. }),
+            "{name:?}: {error}"
+        );
     }
     let error = server.handle().rename(&"n".repeat(200)).err().unwrap();
     assert!(matches!(error, Error::PathTooLong { .. }), "{error}");
