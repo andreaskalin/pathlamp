@@ -71,3 +71,31 @@ machine does not boot slowly.
   added.
 * **Depends on:** nothing. Before 0.3, and soon: it slows the boot of
   the machine the tests run on.
+
+## Split 2026-12-09
+
+Not done as one story. The survey of the code before dispatch found
+about 298 source files in 15 crates that build a temp path by hand,
+far more than 5 points and past the limit of 8, so the story is split
+by crate as its refinement foresaw. This file stays as the parent: the
+background and the measurements. The acceptance criteria above are
+carried by the five stories and are not ticked here.
+
+* [temp-dirs-core](temp-dirs-core.md) — 3 pts: `codeless-core`, about
+  85 files. First: it adds `tempfile` to the workspace.
+* [temp-dirs-tui](temp-dirs-tui.md) — 3 pts: `codeless-tui`, about 84
+  files; carries the criterion on the mouse-navigation property test.
+* [temp-dirs-binary](temp-dirs-binary.md) — 3 pts: the `codeless`
+  binary crate, about 75 files.
+* [temp-dirs-rest](temp-dirs-rest.md) — 3 pts: eight smaller crates,
+  about 45 files.
+* [temp-dirs-guard](temp-dirs-guard.md) — 3 pts: the check in
+  `cargo xtask ci`, the grep check, the panic test, and xtask's own
+  tests (about 15 files). Last, after the four above.
+
+The convention they share (`tempfile::TempDir`, static fixtures under
+`CARGO_TARGET_TMPDIR`) is in [notes](notes.md), section "Temp
+directories in tests (2026-12-09)". Two things changed from the
+refinement above: `tempfile` is chosen over a helper of our own, and
+the guard uses a private temp directory for the run instead of
+counting `codeless-*` entries in the shared one.

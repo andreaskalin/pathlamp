@@ -52,6 +52,8 @@ proptest = { version = "1", default-features = false, features = ["std"] }
 # `std` because codeless runs on std only.
 ratatui = { version = "0.30", default-features = false, features = ["std"] }
 schemars = "1"
+# Test temp directories that are removed on drop (notes of release 2, 2026-12-09).
+tempfile = "3"
 # Pure-Rust regex backend (`regex-fancy`, no Oniguruma); `parsing` for the
 # syntax engine and `dump-load` for two-face's embedded syntax dump. No
 # bundled default syntaxes or themes: two-face supplies the syntaxes.

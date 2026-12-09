@@ -118,7 +118,11 @@ backlog items):
 * [x] [Code indented in a list item keeps its text](milestone-2-packaging/list-code-block-range.md) — 2 pts (found 2026-12-08 by Andreas, ext 3 demo)
 * [ ] [Keys fed together act as keys pressed one by one](milestone-2-packaging/keys-feed-sequence.md) — 2 pts (found 2026-12-08, reproducing a demo finding)
 * [ ] [An unknown setting suggests the one meant](milestone-2-packaging/option-did-you-mean.md) — 2 pts (Andreas, 2026-12-08)
-* [ ] [The tests leave nothing in the temp directory](milestone-2-packaging/test-temp-dirs.md) — 5 pts (found 2026-12-08: 554 452 directories in /tmp, a slow boot)
+* [ ] [The core's tests leave nothing in the temp directory](milestone-2-packaging/temp-dirs-core.md) — 3 pts (found 2026-12-08: 554 452 directories in /tmp, a slow boot; first of five split on 2026-12-09 from [test-temp-dirs](milestone-2-packaging/test-temp-dirs.md), 5 pts before, 15 together)
+* [ ] [The tui's tests leave nothing in the temp directory](milestone-2-packaging/temp-dirs-tui.md) — 3 pts (split from test-temp-dirs, 2026-12-09)
+* [ ] [The binary crate's tests leave nothing in the temp directory](milestone-2-packaging/temp-dirs-binary.md) — 3 pts (split from test-temp-dirs, 2026-12-09)
+* [ ] [The smaller crates' tests leave nothing in the temp directory](milestone-2-packaging/temp-dirs-rest.md) — 3 pts (split from test-temp-dirs, 2026-12-09)
+* [ ] [A check that the tests leave nothing in the temp directory](milestone-2-packaging/temp-dirs-guard.md) — 3 pts (split from test-temp-dirs, 2026-12-09; after the four above)
 
 Packaging (the rename first, before anything is published; ⚠️ the
 name waits for Andreas):
@@ -139,4 +143,4 @@ crate, and Andreas wants `cargo install codeless` before the rest
 (3 pts) was rewritten on 2026-10-13 against the workspace as built
 and split in two, since the internal crates must be published too.
 
-Total: 122 pts (121 before followed-unindexed-message grew; 120 before query-test-path-independent; 118 before tags-pattern-bounded; 117 before followed-unindexed-message; 116 before project-prompt-presets grew; 113 before the two stress flakes; 112 before yank-tag-characters; 111 before hostile-home-finish-flaky; 109 before tree-watch-window-flaky; 97 before the refactoring review's six; 96 before keys-doc-backtick; 95 before help-sheet-whole; 94 before mark-keys; 92 before project-prompt-presets; 90 before search-reading-place; 89 before tree search streams; 87 before the two cleanups of 2026-11-15; 86 before hidden-tag-characters; 85 before docs-test-busy; 80 before the 2026-11-15 review stories; 77 before window-property-flaky; 72 before wrap-long-lines; 69 before windows-opener; 61 before the release-builds split of 2026-11-01; 65 before tree-sitter-segfault and reload-window-flaky)
+Total: 132 pts (122 before the test-temp-dirs split of 2026-12-09; 121 before followed-unindexed-message grew; 120 before query-test-path-independent; 118 before tags-pattern-bounded; 117 before followed-unindexed-message; 116 before project-prompt-presets grew; 113 before the two stress flakes; 112 before yank-tag-characters; 111 before hostile-home-finish-flaky; 109 before tree-watch-window-flaky; 97 before the refactoring review's six; 96 before keys-doc-backtick; 95 before help-sheet-whole; 94 before mark-keys; 92 before project-prompt-presets; 90 before search-reading-place; 89 before tree search streams; 87 before the two cleanups of 2026-11-15; 86 before hidden-tag-characters; 85 before docs-test-busy; 80 before the 2026-11-15 review stories; 77 before window-property-flaky; 72 before wrap-long-lines; 69 before windows-opener; 61 before the release-builds split of 2026-11-01; 65 before tree-sitter-segfault and reload-window-flaky)

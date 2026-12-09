@@ -42,3 +42,65 @@ Windows).
 * The error-mapping helper is already a backlog entry ("One
   file-access error helper").
 
+## Temp directories in tests (2026-12-09)
+
+The convention for the five stories split from
+[test-temp-dirs](test-temp-dirs.md): [temp-dirs-core](temp-dirs-core.md),
+[temp-dirs-tui](temp-dirs-tui.md),
+[temp-dirs-binary](temp-dirs-binary.md),
+[temp-dirs-rest](temp-dirs-rest.md) and
+[temp-dirs-guard](temp-dirs-guard.md).
+
+**The survey (2026-12-09).** About 298 source files in 15 crates build
+a temp path by hand, as
+`std::env::temp_dir().join(format!("codeless-...-{pid}-{n}"))`, and
+nothing removes it: `codeless-core` about 85 files (tests and `src`),
+`codeless-tui` about 84, the `codeless` binary crate about 75 (tests
+with `tests/common`, and `src/opening.rs`), the smaller crates
+(`codeless-fs`, `-platform`, `-index`, `-rpc`, `-term`, `-ptytest`,
+`-ext`, `-search`) about 45, xtask about 15. The tests run with plain
+`cargo test --workspace`: one process per test binary, the tests of a
+binary as threads in it.
+
+**The convention.**
+
+* **One helper: `tempfile`.** It is already in `Cargo.lock` and
+  recorded in `THIRD-PARTY.md` (MIT OR Apache-2.0). It becomes a
+  workspace dependency, taken as a dev-dependency by each crate whose
+  tests need it; `cargo deny check` is run after the change. No helper
+  of our own beside it.
+* **A test holds a `tempfile::TempDir`,** made by
+  `tempfile::Builder::new().prefix("codeless-<test-name>-").tempdir()`.
+  The directory is removed when the handle is dropped: after a pass,
+  after a panic (the unwind drops it), and after each case of a
+  property test, when the handle is made inside the case.
+* **A helper that returned a `PathBuf` returns the `TempDir`.** Callers
+  use `.path()` and keep the handle alive as long as they use the
+  directory. A handle dropped too early (`tempdir().path().to_owned()`)
+  removes the directory at once: bind it to a name.
+* **A process-wide static fixture** (a `static`, `OnceLock` or
+  `LazyLock`, shared by the tests of one binary; about five test
+  files) is never dropped, so a `TempDir` in it would leak. It goes
+  under `env!("CARGO_TARGET_TMPDIR")` with a fixed name per test
+  binary: built in a sibling temp directory there, then renamed into
+  place, so that two processes building it at once are safe (the
+  loser of the rename removes its own copy and uses the winner's).
+  It is overwritten in place run after run and removed by
+  `cargo clean`. Cargo sets `CARGO_TARGET_TMPDIR` for integration
+  tests only; a unit test in `src` uses a `TempDir` per test.
+* **Production uses of the temp directory stay:** the socket-directory
+  fallback `/tmp/codeless-<uid>` when `XDG_RUNTIME_DIR` is not set,
+  and xtask's runtime directories that already clean up after
+  themselves.
+* **A name is never `codeless-<digits>`:** that is the socket
+  directory of running viewers, which the clean-up of 2026-12-08
+  spared by that pattern. The prefix always has a test name in it.
+
+**Red commits.** The four conversion stories (core, tui, binary, rest)
+change no behaviour: `cargo xtask red --allow-none`. The guard story
+has real red commits.
+
+**Order.** The workspace entry for `tempfile` was added to the root
+`Cargo.toml` with this split, so core, tui, binary and rest are
+independent and run in any order; temp-dirs-guard last, when the four
+are merged.
