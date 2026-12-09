@@ -21,6 +21,7 @@ mod no_c;
 mod publish;
 mod red;
 mod scripts;
+mod tempguard;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
@@ -88,6 +89,8 @@ struct Options {
     no_default_features: bool,
     /// `docs` compares instead of writing.
     check: bool,
+    /// The private temp directory of the test step (`ci` only).
+    temp: Option<PathBuf>,
 }
 
 fn main() -> ExitCode {
@@ -152,6 +155,7 @@ fn parse_options(mut args: impl Iterator<Item = String>) -> Option<Options> {
         features: Vec::new(),
         no_default_features: false,
         check: false,
+        temp: None,
     };
     while let Some(flag) = args.next() {
         match flag.as_str() {
@@ -722,6 +726,22 @@ mod tests {
         assert!(!options().check);
         let given = parse_options(["--check".to_string()].into_iter()).unwrap();
         assert!(given.check);
+    }
+
+    #[test]
+    fn the_test_command_gets_the_private_temp_directory_where_one_is_set() {
+        let dir = std::env::temp_dir().join("xt-given");
+        let mut options = options();
+        options.temp = Some(dir.clone());
+        let command = cargo_command(&options, &["test", "--workspace"], true);
+        let _ = args(&command);
+        for name in ["TMPDIR", "TMP", "TEMP"] {
+            let value = command.get_envs().find(|(n, _)| *n == name);
+            assert_eq!(value.and_then(|(_, v)| v), Some(dir.as_os_str()), "{name}");
+        }
+        let plain = cargo_command(&options, &["fmt", "--check"], false);
+        let _ = args(&plain);
+        assert!(plain.get_envs().all(|(n, _)| n != "TMPDIR"));
     }
 
     #[test]
