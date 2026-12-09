@@ -13,9 +13,12 @@
 //! checked against the sockets at the new path as a bind checks it; and
 //! while a dropped listener removes its file, under its current name. A
 //! listener knows its file by device and inode, which a rename keeps,
-//! and never removes a file that is not that one. Only a
-//! refused connection makes a socket file stale; a probe that fails for
-//! another reason is returned and leaves the file alone.
+//! and never removes a file that is not that one. An existing socket
+//! file is probed with a non-blocking connect ([`listening`]), so that a
+//! listener that does not accept (a suspended session with a full
+//! queue) never holds the lock up. Only a refused connection makes a
+//! socket file stale; a probe that fails for another reason is returned
+//! and leaves the file alone.
 //!
 //! A listener wakes its own `accept` through a [`Waker`], never through
 //! its path, which another socket may have taken: on Unix a self-pipe,
@@ -33,6 +36,21 @@ use std::path::{Path, PathBuf};
 /// on macOS).
 pub fn max_path_len() -> usize {
     imp::MAX_PATH_LEN
+}
+
+/// Whether someone listens at the socket file `path`, asked without
+/// blocking: a connection made, or one that would have to wait (the
+/// listener's accept queue is full, as for a suspended session), is
+/// `true`; a connection refused, or no file, is `false` (stale); any
+/// other failure is returned. Never waits for the listener.
+///
+/// On Linux a full queue makes a non-blocking connect fail with
+/// `EAGAIN`, so it is told apart from a socket nobody listens at. On
+/// macOS and the BSDs a full queue refuses the connection like a stale
+/// socket does, and there is no telling them apart from a connect: a
+/// session whose queue is full counts as stale there.
+pub fn listening(path: &Path) -> io::Result<bool> {
+    imp::listening(path)
 }
 
 /// A listening socket. Dropping it removes its socket file, unless the
@@ -215,7 +233,8 @@ mod imp {
     use std::fs::{self, File, OpenOptions};
     use std::io::{self, PipeReader, PipeWriter, Read, Write};
     use std::net::Shutdown;
-    use std::os::fd::AsRawFd;
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::{Path, PathBuf};
@@ -289,6 +308,49 @@ mod imp {
         }
     }
 
+    pub fn listening(path: &Path) -> io::Result<bool> {
+        let bytes = path.as_os_str().as_bytes();
+        // SAFETY: sockaddr_un is plain data; all zeroes is a valid value.
+        let mut address: libc::sockaddr_un = unsafe { std::mem::zeroed() };
+        if bytes.len() >= address.sun_path.len() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("socket path {} is too long", path.display()),
+            ));
+        }
+        address.sun_family = libc::AF_UNIX as libc::sa_family_t;
+        for (to, from) in address.sun_path.iter_mut().zip(bytes) {
+            *to = *from as libc::c_char;
+        }
+        // SAFETY: socket(2) with constant arguments; the result is checked
+        // and then owned.
+        let socket = unsafe {
+            let fd = libc::socket(libc::AF_UNIX, libc::SOCK_STREAM, 0);
+            if fd < 0 {
+                return Err(io::Error::last_os_error());
+            }
+            OwnedFd::from_raw_fd(fd)
+        };
+        // SAFETY: fcntl on a descriptor `socket` owns.
+        unsafe { libc::fcntl(socket.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC) };
+        set_nonblocking(&socket)?;
+        let len = std::mem::size_of::<libc::sockaddr_un>() as libc::socklen_t;
+        // SAFETY: connect on a descriptor `socket` owns, with an address of
+        // the length given.
+        let connected =
+            unsafe { libc::connect(socket.as_raw_fd(), (&raw const address).cast(), len) };
+        if connected == 0 {
+            return Ok(true);
+        }
+        let error = io::Error::last_os_error();
+        match error.raw_os_error() {
+            // Would wait for the listener: someone listens.
+            Some(libc::EAGAIN | libc::EINPROGRESS | libc::EINTR) => Ok(true),
+            _ if probe_means_stale(error.kind()) => Ok(false),
+            _ => Err(error),
+        }
+    }
+
     /// Makes `path` free for a socket, under the directory's lock: an
     /// existing socket nobody listens at is removed. Someone listening
     /// is [`io::ErrorKind::AddrInUse`], a file that is not a socket
@@ -304,15 +366,11 @@ mod imp {
                 format!("{} exists and is not a socket", path.display()),
             ));
         }
-        match UnixStream::connect(path) {
-            Ok(_) => {
-                return Err(io::Error::new(
-                    io::ErrorKind::AddrInUse,
-                    format!("a server already listens at {}", path.display()),
-                ));
-            }
-            Err(error) if !probe_means_stale(error.kind()) => return Err(error),
-            Err(_) => {}
+        if listening(path)? {
+            return Err(io::Error::new(
+                io::ErrorKind::AddrInUse,
+                format!("a server already listens at {}", path.display()),
+            ));
         }
         match fs::remove_file(path) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
@@ -575,6 +633,10 @@ mod imp {
             io::ErrorKind::Unsupported,
             "local sockets are not supported on Windows yet",
         )
+    }
+
+    pub fn listening(_path: &Path) -> io::Result<bool> {
+        Err(unsupported())
     }
 
     pub struct Listener(Infallible);

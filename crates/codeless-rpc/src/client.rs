@@ -13,7 +13,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use codeless_platform::ipc::Stream;
+use codeless_platform::ipc::{self, Stream};
 use serde_json::{Value, json};
 
 use crate::{Error, socket_path_in};
@@ -27,8 +27,10 @@ pub struct Session {
     pub socket: PathBuf,
 }
 
-/// The running sessions in `dir`: every `NAME.sock` that accepts a
-/// connection, sorted by name. Stale socket files are not listed.
+/// The running sessions in `dir`: every `NAME.sock` someone listens at
+/// ([`ipc::listening`], which never waits, so a session that does not
+/// accept, suspended with a full queue, holds nothing up), sorted by
+/// name. Stale socket files are not listed.
 pub fn list_sessions(dir: &Path) -> Vec<Session> {
     let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();
@@ -39,7 +41,7 @@ pub fn list_sessions(dir: &Path) -> Vec<Session> {
             let file = entry.file_name().into_string().ok()?;
             let name = file.strip_suffix(".sock")?.to_owned();
             let socket = entry.path();
-            Stream::connect(&socket).ok()?;
+            ipc::listening(&socket).ok()?.then_some(())?;
             Some(Session { name, socket })
         })
         .collect();
