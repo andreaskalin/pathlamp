@@ -15,8 +15,8 @@ Updated 2026-12-09, evening.
 
 * Merged 2026-12-09 (journal): test-temp-dirs (five stories),
   ptytest-replacement-char, ext 3 session-names, release 2
-  option-did-you-mean and wrap-too-wide-says-why. `main` not pushed
-  since dc14356e.
+  option-did-you-mean and wrap-too-wide-says-why. `main` pushed at
+  689b1c79; only this handoff correction is after it.
 * **Waiting for the orchestrator's checks, in worktrees:**
   `keys-feed-sequence` (red 2 of 2, stress 10 of 10; the last ci failed
   only in its property test, racing a finder's project walk: fixed in
