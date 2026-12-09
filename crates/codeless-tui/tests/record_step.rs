@@ -125,7 +125,8 @@ fn at_the_last_row_a_step_down_leaves_the_table() {
         .as_u64()
         .unwrap();
     assert_eq!(line, left["line"].as_u64().unwrap());
-    assert!(line > HEADER + 5, "after the table: line {line}");
+    // The table's last row is source line 8; the blank line follows.
+    assert_eq!(line, 9, "after the table");
 }
 
 #[test]
@@ -133,15 +134,13 @@ fn at_the_header_a_step_up_moves_to_the_line_before_the_table() {
     let (mut view, _tmp) = record_view(TEXT, 100);
     let left = step(&mut view, -1);
     assert_eq!(left.get("row"), None, "{left}");
-    assert!(left["line"].as_u64().unwrap() < HEADER, "{left}");
-    let screen = shown(&mut view);
+    // The blank line between the title and the table.
+    assert_eq!(left["line"], 2, "{left}");
+    let rows = screen(&mut view);
+    assert_eq!(rows[1].trim_end(), "# Title", "{rows:#?}");
     assert!(
-        screen.contains("# Title") || screen.contains("Title"),
-        "{screen}"
-    );
-    assert!(
-        !screen.contains("name-aaaaaaaa  │"),
-        "the document: {screen}"
+        rows[3].contains("name-aaaaaaaa") && rows[3].contains("col-bbbbbbbbbb"),
+        "the table's header on one line, as the document draws it: {rows:#?}"
     );
 }
 

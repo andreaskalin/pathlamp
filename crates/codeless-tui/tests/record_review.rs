@@ -145,3 +145,71 @@ fn a_large_delimited_file_steps_in_bounded_time() {
         started.elapsed()
     );
 }
+
+#[test]
+fn the_fallback_step_reports_the_table_row_it_lands_on() {
+    let (mut view, _tmp) = viewing_file(
+        "t.md",
+        &big_table(5),
+        Size {
+            width: 60,
+            height: 12,
+        },
+        false,
+    );
+    ok(&mut view, "view.cursor", json!({"line": 2}));
+    // The record view is off: a layout line step, onto the header.
+    let moved = step(&mut view, 1);
+    assert_eq!(moved["row"], 0, "{moved}");
+    assert_eq!(step(&mut view, 1)["row"], 0, "the divider shows the header");
+    assert_eq!(step(&mut view, 1)["row"], 1);
+}
+
+#[test]
+fn the_mouse_wheel_steps_rows_in_the_record_view() {
+    let (mut view, _tmp) = viewing_file(
+        "t.md",
+        &big_table(30),
+        Size {
+            width: 60,
+            height: 12,
+        },
+        true,
+    );
+    ok(&mut view, "view.cursor", json!({"line": 3}));
+    ok(&mut view, "view.record", json!({"enabled": true}));
+    wheel(&mut view, true, 5, 5);
+    assert_eq!(
+        ok(&mut view, "view.record", json!({"enabled": true}))["row"],
+        1
+    );
+    wheel(&mut view, true, 5, 5);
+    assert_eq!(
+        ok(&mut view, "view.record", json!({"enabled": true}))["row"],
+        2
+    );
+    wheel(&mut view, false, 5, 5);
+    assert_eq!(
+        ok(&mut view, "view.record", json!({"enabled": true}))["row"],
+        1
+    );
+}
+
+#[test]
+fn the_record_context_is_on_the_key_stack_only_while_the_record_view_is_on() {
+    let (mut view, _tmp) = record_at_header(&big_table(5), 60);
+    // A key only the record context binds, to see whether it is in effect.
+    ok(
+        &mut view,
+        "keys.bind",
+        json!({"context": "record", "keys": "Q", "command": "view.record_step"}),
+    );
+    assert_eq!(dispatched(&feed(&mut view, "Q")), ["view.record_step"]);
+    feed(&mut view, "x");
+    assert!(
+        dispatched(&feed(&mut view, "Q")).is_empty(),
+        "off: no record context"
+    );
+    feed(&mut view, "x");
+    assert_eq!(dispatched(&feed(&mut view, "Q")), ["view.record_step"]);
+}
