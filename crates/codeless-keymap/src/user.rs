@@ -6,6 +6,7 @@
 //! side is checked by a function the caller supplies, since only the
 //! caller knows which commands exist.
 
+use codeless_command::did_you_mean;
 use toml::de::{DeTable, DeValue};
 
 use crate::{Context, Entry, Layer, parse};
@@ -70,9 +71,12 @@ pub fn load_user(text: &str, command_ok: &dyn Fn(&str) -> Result<(), String>) ->
             continue;
         };
         let Ok(context) = name.get_ref().parse::<Context>() else {
+            let meant = did_you_mean(name.get_ref(), Context::ALL.map(Context::name))
+                .map(|meant| format!("; did you mean `{meant}`?"))
+                .unwrap_or_default();
             issue(
                 name.span().start,
-                format!("unknown key context `{}`", name.get_ref()),
+                format!("unknown key context `{}`{meant}", name.get_ref()),
             );
             continue;
         };
