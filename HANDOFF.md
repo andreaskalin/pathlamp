@@ -19,9 +19,10 @@ Updated 2026-12-09, evening.
   since dc14356e.
 * **Waiting for the orchestrator's checks, in worktrees:**
   `keys-feed-sequence` (red 2 of 2, stress 10 of 10; the last ci failed
-  only in its property test, racing a finder's project walk: an agent
-  made it wait for idle jobs; then one ci, merge, delete its 156 GB
-  `target/`). `record-row-step` (six review findings fixed; ci, clippy
+  only in its property test, racing a finder's project walk: fixed in
+  35c4b079 by waiting for idle jobs; one unexplained failure, `emacs
+  f1 alt-> alt-, N`, is a regression seed: watch it. Then one ci,
+  merge, delete its 156 GB `target/`). `record-row-step` (six review findings fixed; ci, clippy
   without default features and red still to run; strike its last
   criterion: `view.scroll`'s `line` was right).
 * **git 2 mutants** (scripts and results kept outside git, beside the
@@ -29,7 +30,7 @@ Updated 2026-12-09, evening.
   codeless-tui 19 missed of 99; codeless-core stopped (disk full),
   rerun alone in daytime. Then the report, Andreas's demo (section 8
   of the demo file of 2026-12-08), the tick.
-* **code 3** waits for Andreas's demo (sections 1-2, 2026-12-08).
+* **code 3** waits for Andreas's demo (sections 1-2 of 2026-12-08).
 
 ## Next (no answer from Andreas needed)
 
@@ -51,8 +52,8 @@ xtask red`.
 ## Waiting on Andreas
 
 * **Demos** (files of 2026-12-06, -07, -08, outside git): 2026-12-08
-  (code 3, staleness, git 2 with gutter-marks); 2026-12-07 sections 2-3;
-  2026-12-06 (directory pane, `W`, blame, a paste, backtick). The ticks
+  (code 3, staleness, git 2); 2026-12-07 sections 2-3; 2026-12-06
+  (directory pane, `W`, blame, a paste, backtick). The ticks
   of git 1, tui 12, ext 4, code 3 and git 2 wait for them. Demos as he
   asked: literal ordered steps, what happens and why, fenced code.
 * **Open question**: `--wait` does not wait for the symbol index (a
