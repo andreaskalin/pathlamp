@@ -832,7 +832,7 @@ fn wanted(view: &ViewState) -> Option<&'static str> {
         Some("cursor")
     } else if view.area().selection.is_some() && !view.help_focused() {
         Some("select")
-    } else if view.area().record {
+    } else if view.area().record && !view.help_focused() {
         Some("record")
     } else {
         None
