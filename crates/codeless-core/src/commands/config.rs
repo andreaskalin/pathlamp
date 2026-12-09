@@ -202,7 +202,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Layer::Session,
             Stability::Unstable,
             "Returns the effective value of the option `name`. An unknown \
-             option: error 1001, `config.unknown_option`.",
+             option: error 1001, `config.unknown_option`, whose \
+             `data.did_you_mean` names the closest option when one is close.",
         ),
         |config: &mut ConfigLoad, p: NameParams| config.options.get(&p.name).cloned(),
     )?;
@@ -214,7 +215,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Sets the option `name` to `value` for the running session; \
              nothing is written to a file. A value that does not fit the \
              option's schema: -32602, `config.invalid_value`, and the \
-             option is unchanged. An unknown option: error 1001. Returns an \
+             option is unchanged. An unknown option: error 1001, with \
+             `data.did_you_mean` when one is close. Returns an \
              empty object. The keymap follows `keys.profile`.",
         ),
         |ctx: &mut Context<'_, ConfigLoad>, p: SetParams| {
