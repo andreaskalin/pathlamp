@@ -9,53 +9,61 @@ append to it. Keep it under 120 lines. What a session did goes to
 file. Progress bars come from `python3 plan/status.py`, never from
 here.
 
-Updated 2026-12-09.
+Updated 2026-12-09, evening.
 
 ## Now
 
-* Merged on 2026-12-09 (journal): test-temp-dirs, split into five
-  stories (temp-dirs-core, -tui, -binary, -rest, -guard), and the bug
-  story ptytest-replacement-char found on the way. A full ci run now
-  leaves nothing in its temp directory. `main` was pushed at dc14356e
-  (2026-12-09); only this handoff correction is after it.
-* Nothing runs; only the idle check worktrees `verify-main` and
-  `stress-main`.
-* **git 2** has every story merged: its milestone-end mutants run is
-  next (a library crate's run names both `--test-package <crate>` and
-  `--test-package codeless`: code 3's run of 2026-12-08 named only the
-  binary's and its index survivors were mostly false), then Andreas's
-  demo (section 8 of the demo file of 2026-12-08 is gutter-marks).
-* **code 3**: every story merged, survivors handled; waits for Andreas's
-  demo (sections 1 and 2 of the demo file of 2026-12-08), then tick.
+* Merged 2026-12-09 (journal): test-temp-dirs (five stories),
+  ptytest-replacement-char, ext 3 session-names, release 2
+  option-did-you-mean and wrap-too-wide-says-why. `main` not pushed
+  since dc14356e.
+* **Waiting for the orchestrator's checks, in worktrees:**
+  `keys-feed-sequence` (red 2 of 2, stress 10 of 10; the last ci failed
+  only in its property test, racing a finder's project walk: an agent
+  made it wait for idle jobs; then one ci, merge, delete its 156 GB
+  `target/`). `record-row-step` (six review findings fixed; ci, clippy
+  without default features and red still to run; strike its last
+  criterion: `view.scroll`'s `line` was right).
+* **git 2 mutants** (scripts and results kept outside git, beside the
+  demo files): codeless-git 0 missed but 71 timeouts (read why first),
+  codeless-tui 19 missed of 99; codeless-core stopped (disk full),
+  rerun alone in daytime. Then the report, Andreas's demo (section 8
+  of the demo file of 2026-12-08), the tick.
+* **code 3** waits for Andreas's demo (sections 1-2, 2026-12-08).
 
 ## Next (no answer from Andreas needed)
 
-1. git 2 mutants (a long run: daytime only, one at a time, under the
-   mutants lock).
-2. ext 3 in order: session-names (5, opus; contract rows in ext 3's
-   notes, "The pane is chosen per viewer"), session-title (3, split
-   roles), send-panes-zellij (5, split roles), send-panes-tmux (3,
-   split roles). The orchestrator writes each story's contract rows
-   before its dispatch.
-3. release 2: keys-feed-sequence (2), option-did-you-mean (2, after
-   send-pane: done).
+1. Merge keys-feed-sequence and record-row-step (above).
+2. git 2 mutants: codeless-core, then the report.
+3. release 2, from Andreas's report of 2026-12-09: record-selection (5,
+   opus, split roles; after record-row-step; its contract rows
+   `view.column`, `sel.start`, `view.record` written first);
+   keys-feed-nested (3, opus); panic-hook-socket (2, opus).
+4. ext 3 in order: session-title (3, split roles), send-panes-zellij
+   (5, split roles), send-panes-tmux (3, split roles); contract rows
+   in ext 3's notes, written before each dispatch.
+
+**Disk:** a worktree running ci, red and long property tests reaches
+100-150 GB; the disk filled twice on 2026-12-09 (other projects build
+too). At most two story worktrees at once; agents never run `cargo
+xtask red`.
 
 ## Waiting on Andreas
 
-* **Demos** (the demo files of 2026-12-06, -07 and -08, kept outside
-  git on this machine): 2026-12-08 (code 3 milestone demo, staleness,
-  git 2 with gutter-marks); 2026-12-07 sections 2 (follow mode) and 3
-  (kitty); 2026-12-06 (directory pane, `W`, blame, a large paste, the
-  backtick key). The milestone ticks of git 1, tui 12, ext 4, code 3
-  and git 2 wait for them. His report on 2026-12-07's (sections 1 and
-  4 done) is beside them. Write demos as he asked: literal ordered
-  steps, what happens and why, fenced code blocks.
+* **Demos** (files of 2026-12-06, -07, -08, outside git): 2026-12-08
+  (code 3, staleness, git 2 with gutter-marks); 2026-12-07 sections 2-3;
+  2026-12-06 (directory pane, `W`, blame, a paste, backtick). The ticks
+  of git 1, tui 12, ext 4, code 3 and git 2 wait for them. Demos as he
+  asked: literal ordered steps, what happens and why, fenced code.
 * **Open question**: `--wait` does not wait for the symbol index (a
   first `sym.callers` after `serve` is `complete:false`,
   `waiting_for:["index"]`); as documented, or to change?
-* **SSH key** expires soon (GitLab). **To confirm**: a selection with
-  a tag character copies as U+FFFD (yank-tag-characters). **Open**:
-  ignored entries dim in the directory pane? **Windows checks** (a VM).
+* **SSH key** expires soon (GitLab). **Confirm**: a tag character
+  copies as U+FFFD. **Open**: ignored entries dim? **Windows** (a VM).
+* **From 2026-12-09:** Unicode letters in a session's default name
+  (ASCII now: `åäö` gives `codeless`, no look-alikes)? A lock file per
+  socket, so a suspended macOS viewer with a full queue keeps its name
+  (Linux is fixed; it changes the runtime directory's layout)?
 * **The project's name**: shortlist pathlamp, linewalk,
   filelantern/textlantern; ghostwalk leaned to on 2026-11-14. Blocks
   the rename, publishing, release builds and packages.
@@ -78,13 +86,12 @@ Updated 2026-12-09.
 
 * Run cargo and tests as `nice -n 15 taskset -c 0-7,10-31`. CPUs 8
   and 9 are likely faulty. Brief every agent the same.
-* Disk limits worktrees: keep 60 GB free (`df -h /` before each);
-  a busy `target/` is 65-75 GB, at most three heavy jobs at once (54
-  GB on 2026-12-08). An idle `target/`, and `target/debug/incremental`
-  where no `rustc` runs, may be deleted. One heavy check per worktree,
-  `cargo xtask red` last and alone; never two stress or mutants runs,
-  never a shared `CARGO_TARGET_DIR`. A test failing under load is
-  rerun once; failing again, it gets a release 2 bug story.
+* Disk: keep 60 GB free (`df -h /` before each heavy step); an idle
+  `target/`, and `target/debug/incremental` where no `rustc` runs, may
+  be deleted. One heavy check per worktree, `cargo xtask red` last and
+  alone; never two stress or mutants runs, never a shared
+  `CARGO_TARGET_DIR`. A test failing under load is rerun once; failing
+  again, it gets a release 2 bug story.
 * **Temp directories in tests:** a test holds a `tempfile::TempDir`
   (convention and lessons in release 2's notes, "Temp directories in
   tests"); `cargo xtask ci` runs its test step in a private
@@ -101,16 +108,10 @@ Updated 2026-12-09.
   the orchestrator asks Andreas, never edits in its place.
 * Stop an agent before checking its worktree (`TaskStop`) and check
   with `ps` that nothing of its runs; kill by PID only, never `pkill -f`.
-* cargo-mutants: `-j 2`, `CARGO_PROFILE_DEV_DEBUG=0`, one crate a run,
-  `--test-package <crate> --test-package codeless` for a library crate.
-  A milestone's code is the lines still at HEAD (`git blame`) that came
-  from its story branches' own commits, given as `--in-diff` (the
-  scripts of 2026-12-08's code 3 run are kept beside the demo files).
-  codeless-core: `--features tree-sitter`, skip `fs_root.rs`'s
-  working-directory test. Each run takes `flock
-  /tmp/claude-1000/codeless-mutants.lock` and waits while `pgrep -f
-  '[t]arget/debug/xtask stress'` finds one. No stress, soak or mutants
-  runs overnight.
+* cargo-mutants: the run script of 2026-12-09 is kept beside the demo
+  files (`--in-diff` of the milestone's lines still at HEAD,
+  `--test-package <crate> --test-package codeless`, the mutants
+  lock). No stress, soak or mutants runs overnight.
 
 ## Where to find more
 
