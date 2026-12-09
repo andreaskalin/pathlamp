@@ -5,7 +5,6 @@
 //! columns, 31 of them for entries.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -54,13 +53,12 @@ fn caps() -> Caps {
 }
 
 fn temp_file(text: &str) -> (tempfile::TempDir, PathBuf) {
-    static FILES: AtomicUsize = AtomicUsize::new(0);
     let tmp = tempfile::Builder::new()
         .prefix("codeless-tui-toc-")
         .tempdir()
         .unwrap();
     let dir = tmp.path();
-    let path = dir.join(format!("{}.md", FILES.fetch_add(1, Ordering::Relaxed)));
+    let path = dir.join("doc.md");
     std::fs::write(&path, text).unwrap();
     (tmp, path)
 }

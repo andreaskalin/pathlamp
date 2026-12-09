@@ -7,7 +7,6 @@
 //! between.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -42,8 +41,7 @@ fn temp_file(name: &str, text: &str) -> (tempfile::TempDir, PathBuf) {
         .tempdir()
         .unwrap();
     let dir = tmp.path();
-    static FILES: AtomicUsize = AtomicUsize::new(0);
-    let path = dir.join(format!("{}-{name}", FILES.fetch_add(1, Ordering::Relaxed)));
+    let path = dir.join(name);
     std::fs::write(&path, text).unwrap();
     (tmp, path)
 }

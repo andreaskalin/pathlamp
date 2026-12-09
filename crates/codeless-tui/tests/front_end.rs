@@ -5,7 +5,6 @@
 //! tested in `codeless-core` (`tests/runtime.rs`).
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -57,13 +56,12 @@ fn show(registry: &mut Registry) -> Result<(), RegisterError> {
 
 /// A text file holding `text`, in a directory of this test process.
 fn text_file(text: &str) -> (tempfile::TempDir, PathBuf) {
-    static FILES: AtomicUsize = AtomicUsize::new(0);
     let tmp = tempfile::Builder::new()
         .prefix("codeless-tui-event-loop-")
         .tempdir()
         .unwrap();
     let dir = tmp.path();
-    let path = dir.join(format!("{}.txt", FILES.fetch_add(1, Ordering::Relaxed)));
+    let path = dir.join("doc.txt");
     std::fs::write(&path, text).unwrap();
     (tmp, path)
 }

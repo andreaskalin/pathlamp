@@ -8,7 +8,6 @@ use codeless_layout::Glyphs;
 use codeless_term::{Caps, Overrides, detect};
 use codeless_tui::{Client, Event, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 const TEXT: &str = "one two three four five six seven eight nine ten eleven twelve \
@@ -24,8 +23,7 @@ fn temp_file(text: &str) -> (tempfile::TempDir, String) {
         .tempdir()
         .unwrap();
     let dir = tmp.path();
-    static FILES: AtomicUsize = AtomicUsize::new(0);
-    let path = dir.join(format!("{}.md", FILES.fetch_add(1, Ordering::Relaxed)));
+    let path = dir.join("doc.md");
     std::fs::write(&path, text).unwrap();
     (tmp, path.to_str().unwrap().to_owned())
 }
