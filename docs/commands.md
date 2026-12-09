@@ -88,7 +88,7 @@ Result: object {mechanism, policy}
 
 Layer: session · Stability: unstable
 
-Returns the effective value of the option `name`. An unknown option: error 1001, `config.unknown_option`.
+Returns the effective value of the option `name`. An unknown option: error 1001, `config.unknown_option`, whose `data.did_you_mean` names the closest option when one is close.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -120,7 +120,7 @@ Result: object {failures}
 
 Layer: session · Stability: unstable
 
-Sets the option `name` to `value` for the running session; nothing is written to a file. A value that does not fit the option's schema: -32602, `config.invalid_value`, and the option is unchanged. An unknown option: error 1001. Returns an empty object. The keymap follows `keys.profile`.
+Sets the option `name` to `value` for the running session; nothing is written to a file. A value that does not fit the option's schema: -32602, `config.invalid_value`, and the option is unchanged. An unknown option: error 1001, with `data.did_you_mean` when one is close. Returns an empty object. The keymap follows `keys.profile`.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |

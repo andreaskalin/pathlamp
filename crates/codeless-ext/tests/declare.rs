@@ -162,6 +162,18 @@ fn an_unknown_field_is_an_issue_and_the_declaration_still_loads() {
 }
 
 #[test]
+fn a_misspelt_field_says_which_was_meant() {
+    let parsed = parse("[commands.a]\nrun = \"a\"\nstdot = \"pane\"\n");
+    assert_eq!(parsed.issues.len(), 1, "{:?}", parsed.issues);
+    assert_eq!(parsed.issues[0].line, 3);
+    assert_eq!(
+        parsed.issues[0].message,
+        "no field `stdot` in `commands.a`; did you mean `stdout`? \
+         (the fields are run, mode, stdin, stdout, timeout)"
+    );
+}
+
+#[test]
 fn commands_that_is_not_a_table_and_an_entry_that_is_not_one_are_issues() {
     let parsed = parse("commands = 3\n");
     assert_eq!(parsed.commands, []);

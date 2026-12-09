@@ -29,6 +29,7 @@
 use std::borrow::Cow;
 use std::fmt;
 
+use codeless_command::did_you_mean;
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -93,9 +94,19 @@ impl fmt::Display for KeyParseError {
         match self {
             Self::Empty => write!(f, "empty key notation"),
             Self::UnknownModifier(m) => {
-                write!(f, "unknown modifier {m:?} (expected ctrl, alt or shift)")
+                write!(f, "unknown modifier {m:?}")?;
+                if let Some(meant) = did_you_mean(m, MODIFIERS) {
+                    write!(f, "; did you mean `{meant}`?")?;
+                }
+                write!(f, " (expected ctrl, alt or shift)")
             }
-            Self::UnknownKey(k) => write!(f, "unknown key {k:?}"),
+            Self::UnknownKey(k) => {
+                write!(f, "unknown key {k:?}")?;
+                match did_you_mean(k, NAMED.iter().map(|(name, _)| *name)) {
+                    Some(meant) => write!(f, "; did you mean `{meant}`?"),
+                    None => Ok(()),
+                }
+            }
             Self::DanglingModifier(m) => write!(f, "modifier {m:?} is not followed by a key"),
             Self::DuplicateModifier(m) => write!(f, "duplicate modifier {m:?}"),
             Self::ShiftOnPrintable(k) => write!(
@@ -110,6 +121,9 @@ impl std::error::Error for KeyParseError {}
 
 /// The notation of [`KeyCode::AnyChar`].
 const ANY_CHAR: &str = "<char>";
+
+/// The modifiers a notation may start with.
+const MODIFIERS: [&str; 3] = ["ctrl", "alt", "shift"];
 
 const NAMED: &[(&str, KeyCode)] = &[
     ("space", KeyCode::Char(' ')),
