@@ -37,10 +37,7 @@ struct Scratch {
 
 impl Scratch {
     fn new() -> Scratch {
-        let dir = tempfile::Builder::new()
-            .prefix("codeless-editor-")
-            .tempdir()
-            .unwrap();
+        let dir = tempfile::Builder::new().prefix("cl-ed-").tempdir().unwrap();
         fs::create_dir_all(dir.path().join("run")).unwrap();
         fs::create_dir_all(dir.path().join("bin")).unwrap();
         let scratch = Scratch {

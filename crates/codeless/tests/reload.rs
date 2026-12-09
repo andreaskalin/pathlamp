@@ -44,10 +44,7 @@ struct RuntimeDir {
 
 impl RuntimeDir {
     fn new() -> RuntimeDir {
-        let dir = tempfile::Builder::new()
-            .prefix("codeless-reload-")
-            .tempdir()
-            .unwrap();
+        let dir = tempfile::Builder::new().prefix("cl-rl-").tempdir().unwrap();
         let base = fs::canonicalize(dir.path()).unwrap();
         let runtime = base.join("run");
         let files = base.join("files");

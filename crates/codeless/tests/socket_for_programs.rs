@@ -37,10 +37,7 @@ struct Rig(tempfile::TempDir);
 
 impl Rig {
     fn new() -> Rig {
-        let dir = tempfile::Builder::new()
-            .prefix("codeless-sockprog-")
-            .tempdir()
-            .unwrap();
+        let dir = tempfile::Builder::new().prefix("cl-sp-").tempdir().unwrap();
         Rig(dir)
     }
 

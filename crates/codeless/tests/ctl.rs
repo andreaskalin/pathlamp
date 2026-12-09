@@ -36,7 +36,7 @@ struct RuntimeDir(tempfile::TempDir);
 impl RuntimeDir {
     fn new() -> RuntimeDir {
         let dir = tempfile::Builder::new()
-            .prefix("codeless-ctl-")
+            .prefix("cl-ctl-")
             .tempdir()
             .unwrap();
         RuntimeDir(dir)
@@ -221,7 +221,7 @@ fn ctl_raw_view_render_keeps_the_empty_lines() {
     let runtime = RuntimeDir::new();
     let _server = Server::start(&runtime, "t1");
     let dir = tempfile::Builder::new()
-        .prefix("codeless-ctl-rawempty-")
+        .prefix("cl-raw-")
         .tempdir()
         .unwrap();
     let file = dir.path().join("gap.txt");
@@ -534,7 +534,7 @@ fn follow_and_back_round_trip_over_ctl() {
         serde_json::from_str(&stdout(&output)).unwrap()
     };
     let tmp = tempfile::Builder::new()
-        .prefix("codeless-ctl-follow-")
+        .prefix("cl-cfo-")
         .tempdir()
         .unwrap();
     let project = fs::canonicalize(tmp.path()).unwrap();
@@ -568,7 +568,7 @@ fn follow_opens_a_directory_link_over_ctl() {
         serde_json::from_str(&stdout(&output)).unwrap()
     };
     let tmp = tempfile::Builder::new()
-        .prefix("codeless-ctl-dirlink-")
+        .prefix("cl-cdl-")
         .tempdir()
         .unwrap();
     fs::create_dir_all(tmp.path().join("sub")).unwrap();

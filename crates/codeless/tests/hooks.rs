@@ -40,10 +40,7 @@ struct Scratch {
 
 impl Scratch {
     fn new() -> Scratch {
-        let dir = tempfile::Builder::new()
-            .prefix("codeless-hooks-")
-            .tempdir()
-            .unwrap();
+        let dir = tempfile::Builder::new().prefix("cl-hk-").tempdir().unwrap();
         for sub in ["run", "config", "bin", "work"] {
             fs::create_dir_all(dir.path().join(sub)).unwrap();
         }

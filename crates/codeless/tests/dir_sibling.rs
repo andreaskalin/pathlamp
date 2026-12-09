@@ -34,7 +34,7 @@ struct RuntimeDir(tempfile::TempDir);
 impl RuntimeDir {
     fn new() -> RuntimeDir {
         let dir = tempfile::Builder::new()
-            .prefix("codeless-ctl-")
+            .prefix("cl-ctl-")
             .tempdir()
             .unwrap();
         RuntimeDir(dir)
@@ -114,7 +114,7 @@ fn sibling_steps_between_files_over_ctl() {
     let runtime = RuntimeDir::new();
     let _server = Server::start(&runtime, "t1");
     let tmp = tempfile::Builder::new()
-        .prefix("codeless-sibling-ctl-")
+        .prefix("cl-sib-")
         .tempdir()
         .unwrap();
     let base = fs::canonicalize(tmp.path()).unwrap();

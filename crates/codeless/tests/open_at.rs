@@ -25,10 +25,7 @@ struct Scratch(tempfile::TempDir);
 
 impl Scratch {
     fn new() -> Scratch {
-        let dir = tempfile::Builder::new()
-            .prefix("codeless-open-at-")
-            .tempdir()
-            .unwrap();
+        let dir = tempfile::Builder::new().prefix("cl-oa-").tempdir().unwrap();
         fs::create_dir_all(dir.path().join("sub")).unwrap();
         let numbered = |count: usize, special: &[(usize, &str)]| -> String {
             (1..=count)

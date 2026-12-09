@@ -46,10 +46,7 @@ struct RuntimeDir(tempfile::TempDir);
 
 impl RuntimeDir {
     fn new() -> RuntimeDir {
-        let dir = tempfile::Builder::new()
-            .prefix("codeless-vsock-")
-            .tempdir()
-            .unwrap();
+        let dir = tempfile::Builder::new().prefix("cl-vs-").tempdir().unwrap();
         RuntimeDir(dir)
     }
 

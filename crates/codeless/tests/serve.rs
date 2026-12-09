@@ -36,7 +36,7 @@ struct RuntimeDir(tempfile::TempDir);
 impl RuntimeDir {
     fn new() -> RuntimeDir {
         let dir = tempfile::Builder::new()
-            .prefix("codeless-serve-")
+            .prefix("cl-srv-")
             .tempdir()
             .unwrap();
         RuntimeDir(dir)

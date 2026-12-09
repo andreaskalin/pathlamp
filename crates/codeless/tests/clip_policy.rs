@@ -46,7 +46,7 @@ struct Scratch(tempfile::TempDir);
 impl Scratch {
     fn new() -> Scratch {
         let dir = tempfile::Builder::new()
-            .prefix("codeless-pol-")
+            .prefix("cl-pol-")
             .tempdir()
             .unwrap();
         Scratch(dir)

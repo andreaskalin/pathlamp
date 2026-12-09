@@ -126,7 +126,7 @@ struct Scratch(tempfile::TempDir);
 impl Scratch {
     fn new(kind: &str) -> Scratch {
         let dir = tempfile::Builder::new()
-            .prefix(&format!("codeless-mux-{kind}-"))
+            .prefix(&format!("cl-mux-{kind}-"))
             .tempdir()
             .unwrap();
         for sub in ["doc", "run", "home"] {

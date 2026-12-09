@@ -26,10 +26,7 @@ pub struct Scratch(pub tempfile::TempDir);
 
 impl Scratch {
     pub fn new() -> Scratch {
-        let dir = tempfile::Builder::new()
-            .prefix("codeless-mouse-nav-")
-            .tempdir()
-            .unwrap();
+        let dir = tempfile::Builder::new().prefix("cl-mn-").tempdir().unwrap();
         fs::write(
             dir.path().join("start.md"),
             "# Title\n\nGo to [other doc](other.md) now.\n\nplain text here\n",

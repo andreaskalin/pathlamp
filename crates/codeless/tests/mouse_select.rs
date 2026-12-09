@@ -27,10 +27,7 @@ struct Scratch(tempfile::TempDir);
 
 impl Scratch {
     fn new() -> Scratch {
-        let dir = tempfile::Builder::new()
-            .prefix("codeless-mouse-select-")
-            .tempdir()
-            .unwrap();
+        let dir = tempfile::Builder::new().prefix("cl-ms-").tempdir().unwrap();
         let sink = dir.path().join("sink");
         fs::write(&sink, "#!/bin/sh\ncat > \"$1.tmp\"; mv \"$1.tmp\" \"$1\"\n").unwrap();
         fs::set_permissions(&sink, fs::Permissions::from_mode(0o755)).unwrap();

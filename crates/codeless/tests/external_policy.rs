@@ -67,7 +67,7 @@ struct Rig(tempfile::TempDir);
 impl Rig {
     fn new() -> Rig {
         let dir = tempfile::Builder::new()
-            .prefix("codeless-ext-")
+            .prefix("cl-ext-")
             .tempdir()
             .unwrap();
         fs::create_dir_all(dir.path().join("bin")).unwrap();

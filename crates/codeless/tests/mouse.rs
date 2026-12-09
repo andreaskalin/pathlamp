@@ -40,7 +40,7 @@ struct Scratch(tempfile::TempDir);
 impl Scratch {
     fn new() -> Scratch {
         let dir = tempfile::Builder::new()
-            .prefix("codeless-mouse-")
+            .prefix("cl-mou-")
             .tempdir()
             .unwrap();
         Scratch(dir)

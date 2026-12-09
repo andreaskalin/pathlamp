@@ -56,7 +56,7 @@ struct Scratch {
 impl Scratch {
     fn new() -> Scratch {
         let dir = tempfile::Builder::new()
-            .prefix("codeless-send-")
+            .prefix("cl-snd-")
             .tempdir()
             .unwrap();
         for sub in ["run", "config", "bin", "calls", "work"] {

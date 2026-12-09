@@ -21,7 +21,7 @@ struct Home(tempfile::TempDir);
 impl Home {
     fn new() -> Home {
         let dir = tempfile::Builder::new()
-            .prefix("codeless-owc-")
+            .prefix("cl-owc-")
             .tempdir()
             .unwrap();
         Home(dir)

@@ -65,7 +65,7 @@ struct Scratch {
 impl Scratch {
     fn new() -> Scratch {
         let root = tempfile::Builder::new()
-            .prefix("codeless-both-")
+            .prefix("cl-both-")
             .tempdir()
             .unwrap();
         let bin = root.path().join("bin");

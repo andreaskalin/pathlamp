@@ -33,7 +33,7 @@ struct Rig(tempfile::TempDir);
 impl Rig {
     fn new() -> Rig {
         let dir = tempfile::Builder::new()
-            .prefix("codeless-extpin-")
+            .prefix("cl-xpin-")
             .tempdir()
             .unwrap();
         fs::create_dir_all(dir.path().join("bin")).unwrap();

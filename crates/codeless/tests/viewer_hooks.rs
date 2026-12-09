@@ -47,7 +47,7 @@ struct Scratch {
 impl Scratch {
     fn new() -> Scratch {
         let dir = tempfile::Builder::new()
-            .prefix("codeless-vhook-")
+            .prefix("cl-vhk-")
             .tempdir()
             .unwrap();
         fs::create_dir_all(dir.path().join("run")).unwrap();

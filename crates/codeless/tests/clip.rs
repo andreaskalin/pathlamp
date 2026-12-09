@@ -38,7 +38,7 @@ struct Scratch(tempfile::TempDir);
 impl Scratch {
     fn new() -> Scratch {
         let dir = tempfile::Builder::new()
-            .prefix("codeless-clip-")
+            .prefix("cl-clip-")
             .tempdir()
             .unwrap();
         Scratch(dir)

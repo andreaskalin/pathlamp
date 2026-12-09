@@ -348,7 +348,7 @@ struct Scratch {
 impl Scratch {
     fn new(name: &str) -> Scratch {
         let root = tempfile::Builder::new()
-            .prefix(&format!("codeless-tier-c-{name}-"))
+            .prefix(&format!("cl-tier-c-{name}-"))
             .tempdir()
             .unwrap();
         let bin = root.path().join("bin");

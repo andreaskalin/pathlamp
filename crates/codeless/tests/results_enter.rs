@@ -26,7 +26,7 @@ struct Sandbox {
 impl Sandbox {
     fn new() -> Sandbox {
         let dir = tempfile::Builder::new()
-            .prefix("codeless-enter-")
+            .prefix("cl-ent-")
             .tempdir()
             .unwrap();
         for sub in ["project/.git", "home", "run"] {

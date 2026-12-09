@@ -23,10 +23,7 @@ struct Sandbox {
 
 impl Sandbox {
     fn new() -> Sandbox {
-        let dir = tempfile::Builder::new()
-            .prefix("codeless-preview-")
-            .tempdir()
-            .unwrap();
+        let dir = tempfile::Builder::new().prefix("cl-pv-").tempdir().unwrap();
         for sub in ["listed", "home", "run"] {
             fs::create_dir_all(dir.path().join(sub)).unwrap();
         }

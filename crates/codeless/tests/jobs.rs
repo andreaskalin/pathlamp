@@ -96,7 +96,7 @@ struct Served {
 impl Served {
     fn start() -> Served {
         let runtime_dir = tempfile::Builder::new()
-            .prefix("codeless-jobs-")
+            .prefix("cl-job-")
             .tempdir()
             .unwrap();
         fs::create_dir_all(runtime_dir.path().join("codeless")).unwrap();

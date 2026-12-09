@@ -26,10 +26,7 @@ struct Scratch(tempfile::TempDir);
 
 impl Scratch {
     fn new() -> Scratch {
-        let dir = tempfile::Builder::new()
-            .prefix("codeless-file-list-")
-            .tempdir()
-            .unwrap();
+        let dir = tempfile::Builder::new().prefix("cl-fl-").tempdir().unwrap();
         for name in ["a", "b", "c"] {
             let body: String = (1..=30).map(|n| format!("{name} line {n}\n")).collect();
             fs::write(dir.path().join(format!("{name}.txt")), body).unwrap();

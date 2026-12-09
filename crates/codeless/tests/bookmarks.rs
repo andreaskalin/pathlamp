@@ -19,10 +19,7 @@ struct Sandbox {
 
 impl Sandbox {
     fn new() -> Sandbox {
-        let dir = tempfile::Builder::new()
-            .prefix("codeless-bookmarks-run-")
-            .tempdir()
-            .unwrap();
+        let dir = tempfile::Builder::new().prefix("cl-bm-").tempdir().unwrap();
         for sub in ["one/.git", "one/docs", "two/.git", "home", "run"] {
             fs::create_dir_all(dir.path().join(sub)).unwrap();
         }

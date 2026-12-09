@@ -56,7 +56,7 @@ struct RuntimeDir {
 impl RuntimeDir {
     fn new() -> RuntimeDir {
         let dir = tempfile::Builder::new()
-            .prefix("codeless-stream-")
+            .prefix("cl-str-")
             .tempdir()
             .unwrap();
         let base = fs::canonicalize(dir.path()).unwrap();

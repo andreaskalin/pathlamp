@@ -24,10 +24,7 @@ struct Sandbox {
 
 impl Sandbox {
     fn new() -> Sandbox {
-        let dir = tempfile::Builder::new()
-            .prefix("codeless-tree-")
-            .tempdir()
-            .unwrap();
+        let dir = tempfile::Builder::new().prefix("cl-tr-").tempdir().unwrap();
         for sub in ["project/.git", "home", "run"] {
             fs::create_dir_all(dir.path().join(sub)).unwrap();
         }

@@ -82,7 +82,7 @@ impl Drop for Rig {
 
 fn rig() -> Rig {
     let dir = tempfile::Builder::new()
-        .prefix("codeless-idle-")
+        .prefix("cl-idl-")
         .tempdir()
         .unwrap();
     let base = fs::canonicalize(dir.path()).unwrap();
