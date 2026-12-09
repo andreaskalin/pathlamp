@@ -18,6 +18,8 @@ links = "Links & history"
 # move
 "view.scroll unit=line" = ["move", "line down"]
 "view.scroll unit=line count=-1" = ["move", "line up"]
+"view.record_step" = ["move", "row down"]
+"view.record_step count=-1" = ["move", "row up"]
 "view.scroll unit=page" = ["move", "page down"]
 "view.scroll unit=page count=-1" = ["move", "page up"]
 "view.scroll unit=half_page" = ["move", "half page down"]

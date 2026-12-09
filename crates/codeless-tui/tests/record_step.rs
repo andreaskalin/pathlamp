@@ -25,6 +25,13 @@ const TEXT: &str = "\
 after the table
 ";
 
+/// The document with more below it than the screen shows, so that a
+/// line step has room to scroll.
+fn long() -> String {
+    let filler: String = (1..=20).map(|n| format!("\nfiller {n}\n")).collect();
+    format!("{TEXT}{filler}")
+}
+
 /// The source line of the table's header, and the lines of its rows.
 const HEADER: u64 = 3;
 
@@ -171,8 +178,8 @@ fn place(view: &mut EventLoop) -> (Value, Value, Value) {
 #[test]
 fn with_the_record_view_off_it_steps_as_view_scroll_does() {
     for count in [1, 3, -1] {
-        let (mut stepped, _a) = record_view(TEXT, 100);
-        let (mut scrolled, _b) = record_view(TEXT, 100);
+        let (mut stepped, _a) = record_view(&long(), 100);
+        let (mut scrolled, _b) = record_view(&long(), 100);
         ok(&mut stepped, "view.record", json!({"enabled": false}));
         ok(&mut scrolled, "view.record", json!({"enabled": false}));
         step(&mut stepped, count);
@@ -191,8 +198,8 @@ fn outside_a_table_it_steps_as_view_scroll_does() {
         width: 100,
         height: 12,
     };
-    let (mut stepped, _a) = viewing_file("t.md", TEXT, size, false);
-    let (mut scrolled, _b) = viewing_file("t.md", TEXT, size, false);
+    let (mut stepped, _a) = viewing_file("t.md", &long(), size, false);
+    let (mut scrolled, _b) = viewing_file("t.md", &long(), size, false);
     let moved = step(&mut stepped, 2);
     ok(
         &mut scrolled,
@@ -254,7 +261,7 @@ const PROFILES: [(&str, &[&str], &[&str]); 3] = [
 ];
 
 fn with_profile(name: &str) -> (EventLoop, tempfile::TempDir) {
-    let (mut view, tmp) = record_view(TEXT, 100);
+    let (mut view, tmp) = record_view(&long(), 100);
     ok(&mut view, "keys.profile", json!({"name": name}));
     (view, tmp)
 }
@@ -332,9 +339,14 @@ fn the_record_context_binds_the_row_step_and_falls_through_to_document() {
 
 #[test]
 fn the_keys_leave_the_record_context_with_the_record_view() {
-    let (mut view, _tmp) = record_view(TEXT, 100);
+    let (mut view, _tmp) = record_view(&long(), 100);
     feed(&mut view, "x");
-    assert_eq!(row_shown(&mut view), None, "the record view is off");
+    let text = shown(&mut view);
+    assert!(
+        text.lines()
+            .any(|l| l.contains("name-aaaaaaaa") && l.contains("col-bbbbbbbbbb")),
+        "the record view is off: {text}"
+    );
     let before = place(&mut view);
     feed(&mut view, "j");
     assert_ne!(place(&mut view), before, "a layout line scrolls");

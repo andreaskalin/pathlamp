@@ -500,6 +500,66 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | `{` | `view.goto target=block direction=prev` | profile:vi |
 | `}` | `view.goto target=block direction=next` | profile:vi |
 
+### record
+
+| Keys | Command | Origin |
+| --- | --- | --- |
+| `#` | `config.toggle name=view.line_numbers` | profile:vi |
+| `%` | `view.goto target=percent` | profile:vi |
+| `' <char>`, `` ` <char> `` | `mark.jump name={char}` | profile:vi |
+| `,`, `shift-left` | `view.hscroll count=-8` | base |
+| `-` | `pane.toggle name=dir` | profile:vi |
+| `.`, `shift-right` | `view.hscroll count=8` | base |
+| `/` | `prompt.open kind=search direction=forward` | profile:vi |
+| `:` | `prompt.open kind=command` | profile:vi |
+| `?` | `prompt.open kind=search direction=backward` | profile:vi |
+| `F`, `shift-tab` | `view.goto target=link direction=prev` | profile:vi |
+| `G` | `view.goto target=line` | profile:vi |
+| `H`, `ctrl-o`, `left` | `nav.back` | profile:vi, base |
+| `L`, `right` | `nav.forward` | profile:vi, base |
+| `M` | `term.mouse toggle=true` | profile:vi |
+| `N` | `search.prev` | profile:vi |
+| `T` | `pane.open name=toc focus=false` | profile:vi |
+| `V` | `sel.start mode=line` | profile:vi |
+| `W` | `view.wrap` | base |
+| `Y` | `sel.yank target=line` | profile:vi |
+| `Z Z`, `q` | `session.close` | profile:vi, base |
+| `[ [` | `view.goto target=heading direction=prev` | profile:vi |
+| `] ]` | `view.goto target=heading direction=next` | profile:vi |
+| `b`, `ctrl-b`, `pgup` | `view.scroll unit=page count=-1` | profile:vi, base |
+| `ctrl-d`, `d` | `view.scroll unit=half_page` | profile:vi |
+| `ctrl-f`, `pgdn`, `space` | `view.scroll unit=page` | profile:vi, base |
+| `ctrl-l`, `r` | `view.redraw` | profile:vi |
+| `ctrl-u`, `u` | `view.scroll unit=half_page count=-1` | profile:vi |
+| `ctrl-w w`, `w` | `pane.focus direction=next` | profile:vi |
+| `ctrl-z` | `term.suspend` | profile:vi |
+| `down`, `j` | `view.record_step` | base, profile:vi |
+| `end` | `view.goto target=bottom` | base |
+| `enter` | `view.follow` | profile:vi |
+| `esc` | `search.clear` | profile:vi |
+| `f` | `hints.show` | profile:vi |
+| `f1`, `g ?` | `help.open` | base, profile:vi |
+| `g /` | `prompt.open kind=project` | profile:vi |
+| `g d` | `sym.definition` | profile:vi |
+| `g f` | `prompt.open kind=files` | profile:vi |
+| `g g` | `view.goto target=line value=1` | profile:vi |
+| `g h` | `pane.toggle name=history` | profile:vi |
+| `g n` | `view.goto target=result direction=next` | profile:vi |
+| `g p` | `view.goto target=result direction=prev` | profile:vi |
+| `g r` | `sym.references` | profile:vi |
+| `g t` | `prompt.open kind=headings` | profile:vi |
+| `g y` | `sel.yank target=location` | profile:vi |
+| `home` | `view.goto target=top` | base |
+| `k`, `up` | `view.record_step count=-1` | profile:vi, base |
+| `m <char>` | `mark.set name={char}` | profile:vi |
+| `n` | `search.next` | profile:vi |
+| `t` | `pane.toggle name=toc` | profile:vi |
+| `tab` | `view.goto target=link direction=next` | profile:vi |
+| `v` | `view.column enabled=true` | profile:vi |
+| `x` | `view.record` | base |
+| `{` | `view.goto target=block direction=prev` | profile:vi |
+| `}` | `view.goto target=block direction=next` | profile:vi |
+
 ## emacs
 
 ### document
@@ -993,6 +1053,65 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | `tab` | `view.goto target=link direction=next` | profile:emacs |
 | `x` | `view.record` | base |
 
+### record
+
+| Keys | Command | Origin |
+| --- | --- | --- |
+| `#` | `config.toggle name=view.line_numbers` | profile:emacs |
+| `%` | `view.goto target=percent` | profile:emacs |
+| `' <char>`, `ctrl-x r j <char>` | `mark.jump name={char}` | profile:emacs |
+| `,`, `shift-left` | `view.hscroll count=-8` | base |
+| `-`, `ctrl-x d` | `pane.toggle name=dir` | profile:emacs |
+| `.`, `shift-right` | `view.hscroll count=8` | base |
+| `/` | `prompt.open kind=search direction=forward` | profile:emacs |
+| `:`, `alt-x` | `prompt.open kind=command` | profile:emacs |
+| `<`, `alt-<`, `home` | `view.goto target=top` | profile:emacs, base |
+| `>`, `alt->`, `end` | `view.goto target=bottom` | profile:emacs, base |
+| `?` | `prompt.open kind=search direction=backward` | profile:emacs |
+| `D`, `alt-.` | `sym.definition` | profile:emacs |
+| `F`, `shift-tab` | `view.goto target=link direction=prev` | profile:emacs |
+| `G`, `alt-g g` | `view.goto target=line` | profile:emacs |
+| `H` | `pane.toggle name=history` | profile:emacs |
+| `L`, `right` | `nav.forward` | profile:emacs, base |
+| `M` | `term.mouse toggle=true` | profile:emacs |
+| `N` | `search.prev` | profile:emacs |
+| `R`, `alt-,` | `sym.references` | profile:emacs |
+| `T` | `pane.open name=toc focus=false` | profile:emacs |
+| `V` | `sel.start mode=line` | profile:emacs |
+| `W` | `view.wrap` | base |
+| `Y` | `sel.yank target=line` | profile:emacs |
+| `[`, `alt-p` | `view.goto target=heading direction=prev` | profile:emacs |
+| `]`, `alt-n` | `view.goto target=heading direction=next` | profile:emacs |
+| `alt-v`, `backspace`, `ctrl-h`, `pgup` | `view.scroll unit=page count=-1` | profile:emacs, base |
+| `alt-{`, `{` | `view.goto target=block direction=prev` | profile:emacs |
+| `alt-}`, `}` | `view.goto target=block direction=next` | profile:emacs |
+| `c` | `sel.yank target=location` | profile:emacs |
+| `ctrl-d`, `d` | `view.scroll unit=half_page` | profile:emacs |
+| `ctrl-l`, `r` | `view.redraw` | profile:emacs |
+| `ctrl-n`, `down`, `j` | `view.record_step` | profile:emacs, base |
+| `ctrl-p`, `k`, `up` | `view.record_step count=-1` | profile:emacs, base |
+| `ctrl-u`, `u` | `view.scroll unit=half_page count=-1` | profile:emacs |
+| `ctrl-v`, `pgdn`, `space` | `view.scroll unit=page` | profile:emacs, base |
+| `ctrl-x o`, `w` | `pane.focus direction=next` | profile:emacs |
+| `ctrl-x r space <char>`, `m <char>` | `mark.set name={char}` | profile:emacs |
+| `ctrl-z` | `term.suspend` | profile:emacs |
+| `enter` | `view.follow` | profile:emacs |
+| `esc` | `search.clear` | profile:emacs |
+| `f1` | `help.open` | base |
+| `g /` | `prompt.open kind=project` | profile:emacs |
+| `g f` | `prompt.open kind=files` | profile:emacs |
+| `g n` | `view.goto target=result direction=next` | profile:emacs |
+| `g p` | `view.goto target=result direction=prev` | profile:emacs |
+| `g t` | `prompt.open kind=headings` | profile:emacs |
+| `l`, `left` | `nav.back` | profile:emacs, base |
+| `n` | `search.next` | profile:emacs |
+| `o` | `hints.show` | profile:emacs |
+| `q` | `session.close` | base |
+| `t` | `pane.toggle name=toc` | profile:emacs |
+| `tab` | `view.goto target=link direction=next` | profile:emacs |
+| `v` | `view.column enabled=true` | profile:emacs |
+| `x` | `view.record` | base |
+
 ## less
 
 ### document
@@ -1370,4 +1489,49 @@ The tables are what `codeless run keys.effective format=markdown context=CONTEXT
 | `space`, `v` | `sel.start mode=char` | profile:less |
 | `t` | `sym.definition` | profile:less |
 | `w` | `view.goto target=word direction=next` | profile:less |
+| `x` | `view.record` | base |
+
+### record
+
+| Keys | Command | Origin |
+| --- | --- | --- |
+| `%`, `p` | `view.goto target=percent` | profile:less |
+| `&` | `search.filter_lines` | profile:less |
+| `' <char>` | `mark.jump name={char}` | profile:less |
+| `,`, `shift-left` | `view.hscroll count=-8` | base |
+| `- N` | `config.toggle name=view.line_numbers` | profile:less |
+| `.`, `shift-right` | `view.hscroll count=8` | base |
+| `/` | `prompt.open kind=search direction=forward` | profile:less |
+| `:` | `prompt.open kind=command` | profile:less |
+| `?` | `prompt.open kind=search direction=backward` | profile:less |
+| `G` | `view.goto target=line` | profile:less |
+| `H`, `f1`, `h` | `help.open` | profile:less, base |
+| `M` | `term.mouse toggle=true` | profile:less |
+| `N` | `search.prev` | profile:less |
+| `T` | `sym.references` | profile:less |
+| `W` | `view.wrap` | base |
+| `b`, `ctrl-b`, `pgup` | `view.scroll unit=page count=-1` | profile:less, base |
+| `ctrl-d`, `d` | `view.scroll unit=half_page` | profile:less |
+| `ctrl-e`, `down`, `e`, `enter`, `j` | `view.record_step` | profile:less, base |
+| `ctrl-f`, `f`, `pgdn`, `space` | `view.scroll unit=page` | profile:less, base |
+| `ctrl-l`, `r` | `view.redraw` | profile:less |
+| `ctrl-u`, `u` | `view.scroll unit=half_page count=-1` | profile:less |
+| `ctrl-y`, `k`, `up`, `y` | `view.record_step count=-1` | profile:less, base |
+| `ctrl-z` | `term.suspend` | profile:less |
+| `end` | `view.goto target=bottom` | base |
+| `esc /` | `prompt.open kind=project` | profile:less |
+| `esc f` | `prompt.open kind=files` | profile:less |
+| `esc n` | `view.goto target=result direction=next` | profile:less |
+| `esc p` | `view.goto target=result direction=prev` | profile:less |
+| `esc t` | `prompt.open kind=headings` | profile:less |
+| `esc u` | `search.clear` | profile:less |
+| `esc v` | `view.column enabled=true` | profile:less |
+| `g` | `view.goto target=line value=1` | profile:less |
+| `home` | `view.goto target=top` | base |
+| `left` | `nav.back` | base |
+| `m <char>` | `mark.set name={char}` | profile:less |
+| `n` | `search.next` | profile:less |
+| `q` | `session.close` | base |
+| `right` | `nav.forward` | base |
+| `t` | `sym.definition` | profile:less |
 | `x` | `view.record` | base |
