@@ -19,6 +19,7 @@ use codeless_tui::{Client, EventLoop, Size, Viewing};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tempfile::TempDir;
 
 pub use crate::mouse_common::*;
 
@@ -84,11 +85,11 @@ pub fn refuse_copies(on: bool) {
 /// A viewer on `text` saved as `name`, `width` by `height` cells, mouse
 /// reporting on, the recording `clip.copy` registered and `copied()`
 /// emptied.
-pub fn selecting(text: &str, name: &str, width: u16, height: u16) -> EventLoop {
+pub fn selecting(text: &str, name: &str, width: u16, height: u16) -> (EventLoop, TempDir) {
     COPIED.with(|copied| copied.borrow_mut().clear());
     REFUSE.with(|refuse| *refuse.borrow_mut() = false);
-    let path = file(name, text);
-    selecting_path(&path, width, height)
+    let (dir, path) = file(name, text);
+    (selecting_path(&path, width, height), dir)
 }
 
 pub fn selecting_path(path: &Path, width: u16, height: u16) -> EventLoop {
@@ -105,7 +106,7 @@ pub fn selecting_path(path: &Path, width: u16, height: u16) -> EventLoop {
 
 /// A viewer wide enough for the message line to hold a message beside
 /// the long temporary path.
-pub fn selecting_wide(text: &str, name: &str) -> EventLoop {
+pub fn selecting_wide(text: &str, name: &str) -> (EventLoop, TempDir) {
     selecting(text, name, 200, 14)
 }
 

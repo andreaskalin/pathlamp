@@ -22,7 +22,7 @@ use serde_json::json;
 
 const URL: &str = "https://example.com/x";
 
-fn doc() -> PathBuf {
+fn doc() -> (tempfile::TempDir, PathBuf) {
     let tail: String = (1..=40).map(|n| format!("line {n}\n\n")).collect();
     file(
         "doc.md",
@@ -102,7 +102,7 @@ fn asked(path: &Path) -> EventLoop {
 
 #[test]
 fn a_click_on_an_external_link_asks_as_enter_does() {
-    let path = doc();
+    let (_tmp, path) = doc();
     let mut twin = asked(&path);
     let expected = state(&mut twin);
 
@@ -119,7 +119,7 @@ fn a_click_on_an_external_link_asks_as_enter_does() {
 
 #[test]
 fn a_click_on_text_does_nothing_while_the_question_is_open_and_places_the_cursor_after_it() {
-    let path = doc();
+    let (_tmp, path) = doc();
     let mut view = asked(&path);
     let open = state(&mut view);
     let (col, row) = cell_of(&mut view, "plain", 1);
@@ -140,7 +140,7 @@ fn a_click_on_text_does_nothing_while_the_question_is_open_and_places_the_cursor
 
 #[test]
 fn a_click_on_a_link_does_nothing_while_the_question_is_open_and_follows_after_it() {
-    let path = doc();
+    let (_tmp, path) = doc();
     let mut view = asked(&path);
     let open = state(&mut view);
     let (web_col, row) = cell_of(&mut view, "web", 1);
@@ -163,7 +163,7 @@ fn a_click_on_a_link_does_nothing_while_the_question_is_open_and_follows_after_i
 
 #[test]
 fn a_click_in_the_status_row_where_the_question_is_drawn_does_not_answer_it() {
-    let path = doc();
+    let (_tmp, path) = doc();
     let mut view = asked(&path);
     let open = state(&mut view);
     for col in [1, 6, 30, 60] {
@@ -180,7 +180,7 @@ fn a_click_in_the_status_row_where_the_question_is_drawn_does_not_answer_it() {
 
 #[test]
 fn a_wheel_tick_does_nothing_while_the_question_is_open_and_scrolls_after_it() {
-    let path = doc();
+    let (_tmp, path) = doc();
     let mut view = asked(&path);
     let open = state(&mut view);
     let before = cursor(&mut view);

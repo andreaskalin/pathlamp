@@ -95,7 +95,7 @@ proptest! {
     fn any_sequence_of_drags_clicks_keys_and_resizes_is_survived_and_copies_only_document_text(
         ops in prop::collection::vec(op(), 0..40),
     ) {
-        let mut view = selecting(DOC, "doc.md", 40, 20);
+        let (mut view, _tmp) = selecting(DOC, "doc.md", 40, 20);
         let text = |view: &mut codeless_tui::EventLoop| {
             ok(view, "doc.text", json!({}))["text"]
                 .as_str()

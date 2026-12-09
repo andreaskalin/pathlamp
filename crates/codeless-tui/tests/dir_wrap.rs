@@ -16,7 +16,6 @@
 mod mouse_common;
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use codeless_tui::{EventLoop, Size};
 use mouse_common::*;
@@ -45,14 +44,12 @@ const PARSER_LINE: u64 = 4;
 const PRINTER_LINE: u64 = 5;
 
 /// A fresh copy of the fixture tree; its root, canonical.
-fn tree() -> PathBuf {
-    static TREES: AtomicUsize = AtomicUsize::new(0);
-    let root = std::env::temp_dir().join(format!(
-        "codeless-tui-dir-wrap-{}-{}",
-        std::process::id(),
-        TREES.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _ = std::fs::remove_dir_all(&root);
+fn tree() -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-dir-wrap-")
+        .tempdir()
+        .unwrap();
+    let root = tmp.path();
     std::fs::create_dir_all(root.join("alpha")).unwrap();
     std::fs::write(root.join("alpha").join(NESTED), "nested\n").unwrap();
     std::fs::write(root.join("a.txt"), "The file a.\n").unwrap();
@@ -60,7 +57,8 @@ fn tree() -> PathBuf {
     std::fs::write(root.join(PARSER), "the parser\n").unwrap();
     std::fs::write(root.join(PRINTER), "the printer\n").unwrap();
     std::fs::write(root.join("z.txt"), "The file z.\n").unwrap();
-    std::fs::canonicalize(root).unwrap()
+    let root = std::fs::canonicalize(root).unwrap();
+    (tmp, root)
 }
 
 fn path_of(path: &Path) -> String {
@@ -179,7 +177,7 @@ fn assert_cut(rows: &[String]) {
 
 #[test]
 fn view_wrap_in_the_pane_wraps_the_whole_directory_document() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = pane(&root);
 
     let result = wrap(&mut view);
@@ -191,7 +189,7 @@ fn view_wrap_in_the_pane_wraps_the_whole_directory_document() {
 
 #[test]
 fn a_wrapped_pane_shows_a_long_name_on_two_rows_hanging_under_the_name() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = pane(&root);
     assert_cut(&rows(&mut view));
 
@@ -222,7 +220,7 @@ fn a_wrapped_pane_shows_a_long_name_on_two_rows_hanging_under_the_name() {
 
 #[test]
 fn a_wrapped_name_a_level_down_hangs_under_its_own_first_column() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = pane(&root);
     ok(
         &mut view,
@@ -240,7 +238,7 @@ fn a_wrapped_name_a_level_down_hangs_under_its_own_first_column() {
 
 #[test]
 fn view_wrap_again_cuts_the_names_in_the_middle() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = pane(&root);
     wrap(&mut view);
     wrapped(&rows(&mut view), PARSER, TOP_LEVEL);
@@ -256,7 +254,7 @@ fn view_wrap_again_cuts_the_names_in_the_middle() {
 
 #[test]
 fn in_a_wrapped_pane_j_and_k_move_by_entry_and_the_marker_is_on_the_first_row() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = pane(&root);
     wrap(&mut view);
     let shown = rows(&mut view);
@@ -288,7 +286,7 @@ fn in_a_wrapped_pane_j_and_k_move_by_entry_and_the_marker_is_on_the_first_row() 
 
 #[test]
 fn view_down_from_a_wrapped_entry_lands_on_the_next_entry() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = pane(&root);
     wrap(&mut view);
     ok(
@@ -308,7 +306,7 @@ fn view_down_from_a_wrapped_entry_lands_on_the_next_entry() {
 
 #[test]
 fn enter_in_a_wrapped_pane_opens_the_entry_under_the_cursor() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = pane(&root);
     wrap(&mut view);
     feed(&mut view, "j");
@@ -324,7 +322,7 @@ fn enter_in_a_wrapped_pane_opens_the_entry_under_the_cursor() {
 
 #[test]
 fn a_click_on_a_wrapped_row_selects_its_entry() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = pane(&root);
     wrap(&mut view);
     let shown = rows(&mut view);
@@ -347,7 +345,7 @@ fn a_click_on_a_wrapped_row_selects_its_entry() {
 
 #[test]
 fn a_fresh_directory_is_cut_with_view_wrap_true_and_cut_again_after_two_toggles() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = viewing_path(&root.join("a.txt"), SIZE, true);
     ok(
         &mut view,

@@ -36,13 +36,13 @@ fn triple(view: &mut EventLoop, at: Cell) {
     click(view, at.0, at.1);
 }
 
-fn words() -> EventLoop {
+fn words() -> (EventLoop, tempfile::TempDir) {
     selecting_wide(WORDS, "doc.txt")
 }
 
 #[test]
 fn a_double_click_in_the_middle_of_a_word_selects_the_word() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     let at = cell_of(&mut view, "gamma_1", 3);
 
     double(&mut view, at);
@@ -52,7 +52,7 @@ fn a_double_click_in_the_middle_of_a_word_selects_the_word() {
 
 #[test]
 fn a_double_click_on_the_first_and_on_the_last_character_of_a_word_selects_it() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     let first = cell_of(&mut view, "alpha", 0);
     double(&mut view, first);
     assert_eq!(selected(&mut view).as_deref(), Some("alpha"));
@@ -67,7 +67,7 @@ fn a_double_click_on_the_first_and_on_the_last_character_of_a_word_selects_it() 
 
 #[test]
 fn a_double_click_on_either_cell_of_a_wide_character_selects_the_word_of_wide_characters() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     let (col, row) = cell_of(&mut view, "日本語", 0);
     for at in [(col + 2, row), (col + 3, row)] {
         apart(&mut view, MULTI_CLICK_INTERVAL * 2);
@@ -84,7 +84,7 @@ fn a_double_click_on_either_cell_of_a_wide_character_selects_the_word_of_wide_ch
 fn a_triple_click_on_a_line_wider_than_the_view_selects_all_of_its_one_row() {
     // With `view.wrap` false (`-S`) a line of a text file is one row,
     // scrolled sideways, not wrapped.
-    let mut view = selecting(WRAPPED, "doc.txt", 24, 14);
+    let (mut view, _tmp) = selecting(WRAPPED, "doc.txt", 24, 14);
     ok(
         &mut view,
         "config.set",
@@ -103,19 +103,19 @@ fn a_triple_click_on_a_line_wider_than_the_view_selects_all_of_its_one_row() {
 /// Three source lines drawn joined, as three rows at 20 columns.
 const JOINED: &str = "aaaa bbbb cccc\ndddd eeee ffff gggg\nhhhh iiii\n\nlast\n";
 
-fn joined() -> EventLoop {
-    let mut view = selecting(JOINED, "para.md", 20, 12);
+fn joined() -> (EventLoop, tempfile::TempDir) {
+    let (mut view, tmp) = selecting(JOINED, "para.md", 20, 12);
     let rows = screen(&mut view);
     assert_eq!(rows[1], "aaaa bbbb cccc dddd");
     assert_eq!(rows[2], "eeee ffff gggg hhhh");
     assert_eq!(rows[3], "iiii");
-    view
+    (view, tmp)
 }
 
 #[test]
 fn a_triple_click_in_a_joined_paragraph_selects_the_row_clicked_and_no_more() {
     let at = |needle: &str| JOINED.find(needle).unwrap();
-    let mut view = joined();
+    let (mut view, _tmp) = joined();
     let cell = cell_of(&mut view, "ffff", 1);
     triple(&mut view, cell);
     assert_eq!(
@@ -130,12 +130,12 @@ fn a_triple_click_in_a_joined_paragraph_selects_the_row_clicked_and_no_more() {
         "the row and nothing else"
     );
 
-    let mut view = joined();
+    let (mut view, _tmp) = joined();
     let cell = cell_of(&mut view, "bbbb", 0);
     triple(&mut view, cell);
     assert_eq!(selected(&mut view).as_deref(), Some("aaaa bbbb cccc\ndddd"));
 
-    let mut view = joined();
+    let (mut view, _tmp) = joined();
     let cell = cell_of(&mut view, "iiii", 2);
     triple(&mut view, cell);
     assert_eq!(
@@ -148,7 +148,7 @@ fn a_triple_click_in_a_joined_paragraph_selects_the_row_clicked_and_no_more() {
 #[test]
 fn a_triple_click_on_a_wrapped_code_line_selects_the_row_clicked() {
     let doc = "```\nlet alpha = beta + gamma + delta;\nx\n```\n";
-    let mut view = selecting(doc, "code.md", 20, 12);
+    let (mut view, _tmp) = selecting(doc, "code.md", 20, 12);
     ok(&mut view, "view.cursor", json!({"line": 2}));
     ok(&mut view, "view.wrap", json!({"enabled": true}));
     let rows = screen(&mut view);
@@ -174,12 +174,12 @@ fn a_triple_click_on_a_wrapped_code_line_selects_the_row_clicked() {
 #[test]
 fn a_triple_click_on_a_table_row_selects_the_row_of_the_source() {
     let doc = "| aa | bb |\n|---|---|\n| cc | dd |\n";
-    let mut view = selecting(doc, "t.md", 40, 12);
+    let (mut view, _tmp) = selecting(doc, "t.md", 40, 12);
     let cell = cell_of(&mut view, "dd", 0);
     triple(&mut view, cell);
     assert_eq!(selected(&mut view).as_deref(), Some("| cc | dd |"));
 
-    let mut view = selecting(doc, "t.md", 40, 12);
+    let (mut view, _tmp) = selecting(doc, "t.md", 40, 12);
     let cell = cell_of(&mut view, "aa", 0);
     triple(&mut view, cell);
     assert_eq!(selected(&mut view).as_deref(), Some("| aa | bb |"));
@@ -187,7 +187,7 @@ fn a_triple_click_on_a_table_row_selects_the_row_of_the_source() {
 
 #[test]
 fn a_triple_click_in_the_cursor_mode_selects_the_row_and_puts_the_cursor_at_its_end() {
-    let mut view = joined();
+    let (mut view, _tmp) = joined();
     ok(&mut view, "view.column", json!({"enabled": true}));
     let cell = cell_of(&mut view, "ffff", 1);
     triple(&mut view, cell);
@@ -202,7 +202,7 @@ fn a_triple_click_in_the_cursor_mode_selects_the_row_and_puts_the_cursor_at_its_
 
 #[test]
 fn a_triple_click_on_a_line_of_a_code_block_selects_the_line_of_the_source() {
-    let mut view = selecting(CODE, "doc.md", 40, 16);
+    let (mut view, _tmp) = selecting(CODE, "doc.md", 40, 16);
     let at = cell_of(&mut view, "let x", 1);
 
     triple(&mut view, at);
@@ -212,7 +212,7 @@ fn a_triple_click_on_a_line_of_a_code_block_selects_the_line_of_the_source() {
 
 #[test]
 fn a_triple_click_leaves_the_double_click_s_selection_until_the_next_click_ends_it() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     let at = cell_of(&mut view, "alpha", 1);
     triple(&mut view, at);
     assert_eq!(
@@ -228,7 +228,7 @@ fn a_triple_click_leaves_the_double_click_s_selection_until_the_next_click_ends_
 
 #[test]
 fn two_clicks_further_apart_than_the_interval_are_two_clicks() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     let at = cell_of(&mut view, "gamma_1", 3);
 
     click(&mut view, at.0, at.1);
@@ -240,7 +240,7 @@ fn two_clicks_further_apart_than_the_interval_are_two_clicks() {
 
 #[test]
 fn the_interval_is_counted_from_the_click_before_not_from_the_first() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     let at = cell_of(&mut view, "gamma_1", 3);
     let step = MULTI_CLICK_INTERVAL * 3 / 4;
 
@@ -258,7 +258,7 @@ fn the_interval_is_counted_from_the_click_before_not_from_the_first() {
 
 #[test]
 fn two_clicks_on_different_cells_are_two_clicks() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     let at = cell_of(&mut view, "gamma_1", 3);
 
     click(&mut view, at.0, at.1);
@@ -270,7 +270,7 @@ fn two_clicks_on_different_cells_are_two_clicks() {
 
 #[test]
 fn a_double_click_on_punctuation_or_a_space_selects_that_character() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     let comma = cell_of(&mut view, ",", 0);
     double(&mut view, comma);
     assert_eq!(selected(&mut view).as_deref(), Some(","));
@@ -278,7 +278,7 @@ fn a_double_click_on_punctuation_or_a_space_selects_that_character() {
 
 #[test]
 fn a_double_click_on_a_space_selects_the_space() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     let space = cell_of(&mut view, "alpha ", 5);
 
     double(&mut view, space);
@@ -288,7 +288,7 @@ fn a_double_click_on_a_space_selects_the_space() {
 
 #[test]
 fn a_double_click_on_a_gutter_selects_nothing_and_changes_nothing() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     toggle(&mut view, "view.line_numbers");
     let at = cell_of(&mut view, "second", 3);
     click(&mut view, at.0, at.1);
@@ -310,7 +310,7 @@ fn a_double_click_on_a_gutter_selects_nothing_and_changes_nothing() {
 
 #[test]
 fn a_double_click_below_the_last_line_selects_nothing() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
 
     double(&mut view, (3, 10));
 
@@ -319,7 +319,7 @@ fn a_double_click_below_the_last_line_selects_nothing() {
 
 #[test]
 fn a_double_click_on_the_frame_of_a_code_block_selects_nothing() {
-    let mut view = selecting(CODE, "doc.md", 40, 16);
+    let (mut view, _tmp) = selecting(CODE, "doc.md", 40, 16);
     let at = cell_of(&mut view, "fn main", 0);
 
     double(&mut view, (at.0, at.1 - 1));
@@ -329,7 +329,7 @@ fn a_double_click_on_the_frame_of_a_code_block_selects_nothing() {
 
 #[test]
 fn with_copy_on_select_a_double_and_a_triple_click_copy_what_they_select() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     copy_on_select(&mut view, true);
     let at = cell_of(&mut view, "gamma_1", 3);
 
@@ -344,7 +344,7 @@ fn with_copy_on_select_a_double_and_a_triple_click_copy_what_they_select() {
 
 #[test]
 fn without_copy_on_select_a_double_and_a_triple_click_copy_nothing() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     let at = cell_of(&mut view, "gamma_1", 3);
 
     triple(&mut view, at);
@@ -355,7 +355,7 @@ fn without_copy_on_select_a_double_and_a_triple_click_copy_nothing() {
 
 #[test]
 fn a_double_click_on_a_link_follows_it_once_and_selects_nothing_in_the_new_document() {
-    let mut view = selecting("see [the other](other.md) now\n", "doc.md", 60, 14);
+    let (mut view, _tmp) = selecting("see [the other](other.md) now\n", "doc.md", 60, 14);
     let at = cell_of(&mut view, "other", 1);
     let first = ok(&mut view, "session.info", json!({}));
 

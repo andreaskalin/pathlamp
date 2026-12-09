@@ -30,7 +30,7 @@ use serde_json::{Value, json};
 /// 3 `gamma. delta` (the full stop at 6, the d at 8), 4 blank, 5 `a1b 2`.
 const TEXT: &str = "alpha beta\n\ngamma. delta\n\na1b 2\n";
 
-fn text_view() -> EventLoop {
+fn text_view() -> (EventLoop, tempfile::TempDir) {
     selecting(TEXT, "edges.txt", 40, 12)
 }
 
@@ -42,7 +42,7 @@ fn error(view: &mut EventLoop, params: Value) -> (Value, Value) {
 
 #[test]
 fn a_missing_direction_is_the_error_block_and_heading_give() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 1, 3);
     let expected = error(&mut view, json!({"target": "block"}));
     assert_eq!(expected, (json!(-32602), json!("view.no_direction")));
@@ -60,7 +60,7 @@ fn a_missing_direction_is_the_error_block_and_heading_give() {
 
 #[test]
 fn the_parameters_are_checked_before_the_column_cursor_is() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     for target in ["char", "word", "word_end", "find", "till"] {
         assert_eq!(
             error(&mut view, json!({"target": target, "value": "a"})),
@@ -79,7 +79,7 @@ fn the_parameters_are_checked_before_the_column_cursor_is() {
 
 #[test]
 fn find_and_till_need_a_value_of_one_character() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 1, 1);
     for target in ["find", "till"] {
         for value in [
@@ -105,7 +105,7 @@ fn find_and_till_need_a_value_of_one_character() {
 
 #[test]
 fn a_digit_to_find_may_come_as_a_number() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 5, 1);
     ok(
         &mut view,
@@ -124,7 +124,7 @@ fn a_digit_to_find_may_come_as_a_number() {
 
 #[test]
 fn a_line_and_a_percent_still_take_a_number_and_refuse_a_text() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     for target in ["line", "percent"] {
         assert_eq!(
             error(&mut view, json!({"target": target, "value": "x"})),
@@ -154,7 +154,7 @@ fn a_line_and_a_percent_still_take_a_number_and_refuse_a_text() {
 
 #[test]
 fn a_count_of_zero_moves_nothing() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 1, 3);
     for target in ["char", "word", "word_end"] {
         for dir in ["next", "prev"] {
@@ -169,7 +169,7 @@ fn a_count_of_zero_moves_nothing() {
 
 #[test]
 fn a_negative_count_goes_the_other_way() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 1, 3);
     assert_eq!(go(&mut view, "char", "next", -2), (1, 1));
     assert_eq!(go(&mut view, "char", "prev", -3), (1, 4));
@@ -191,7 +191,7 @@ fn on_the_blank(view: &mut EventLoop, line: usize) {
 
 #[test]
 fn from_a_line_that_draws_nothing_word_goes_to_the_nearest_word_in_its_direction() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     on_the_blank(&mut view, 2);
     assert_eq!(next(&mut view, "word"), (3, 1));
     on_the_blank(&mut view, 2);
@@ -208,7 +208,7 @@ fn from_a_line_that_draws_nothing_word_goes_to_the_nearest_word_in_its_direction
 
 #[test]
 fn from_a_line_that_draws_nothing_word_end_goes_to_the_nearest_end_in_its_direction() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     on_the_blank(&mut view, 2);
     assert_eq!(
         next(&mut view, "word_end"),
@@ -229,7 +229,7 @@ fn from_a_line_that_draws_nothing_word_end_goes_to_the_nearest_end_in_its_direct
 
 #[test]
 fn a_word_drawn_over_two_rows_is_one_word_and_words_wrapped_at_a_space_are_two() {
-    let mut view = selecting(
+    let (mut view, _tmp) = selecting(
         "ab xxxxxxxxxxxxxxxxxxxxxxxxx cd\n\naaaa bbbb cccc dddd eeee\n",
         "w.md",
         20,
@@ -259,7 +259,7 @@ fn a_word_drawn_over_two_rows_is_one_word_and_words_wrapped_at_a_space_are_two()
 /// own character, which is what is found and what makes the word.
 #[test]
 fn a_place_after_a_zero_width_character_shows_its_own_character() {
-    let mut view = selecting("ab\u{200b}cd ef\n", "zero.md", 40, 8);
+    let (mut view, _tmp) = selecting("ab\u{200b}cd ef\n", "zero.md", 40, 8);
     assert_eq!(place(&mut view, 1, 1), (1, 1));
     assert_eq!(seek(&mut view, "find", "c", "next", 1), (1, 4));
     assert_eq!(place(&mut view, 1, 1), (1, 1));

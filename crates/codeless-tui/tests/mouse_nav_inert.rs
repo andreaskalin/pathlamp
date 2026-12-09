@@ -57,8 +57,8 @@ fn size() -> Size {
     }
 }
 
-fn viewer() -> EventLoop {
-    viewing_path(&file("doc.md", DOC), size(), true)
+fn viewer() -> (EventLoop, tempfile::TempDir) {
+    viewing_file("doc.md", DOC, size(), true)
 }
 
 #[test]
@@ -67,7 +67,7 @@ fn a_drag_follows_no_link_and_moves_no_cursor() {
     // copies (`mouse_select.rs`); this viewer has no `clip.copy`, so
     // the selection stays. What still holds: no link is followed, and
     // neither the cursor nor the view moves.
-    let mut view = viewer();
+    let (mut view, _tmp) = viewer();
     let before = state(&mut view);
     let (col, row) = cell_of(&mut view, "link text", 1);
     let (to_col, to_row) = cell_of(&mut view, "plain", 1);
@@ -100,7 +100,7 @@ fn a_drag_follows_no_link_and_moves_no_cursor() {
 
 #[test]
 fn the_middle_and_right_buttons_do_nothing() {
-    let mut view = viewer();
+    let (mut view, _tmp) = viewer();
     let before = state(&mut view);
     let (col, row) = cell_of(&mut view, "link text", 1);
     let (plain_col, plain_row) = cell_of(&mut view, "plain", 1);
@@ -113,7 +113,7 @@ fn the_middle_and_right_buttons_do_nothing() {
 
 #[test]
 fn a_click_outside_the_screen_is_ignored() {
-    let mut view = viewer();
+    let (mut view, _tmp) = viewer();
     let before = state(&mut view);
     for (col, row) in [
         (0, 0),
@@ -139,7 +139,7 @@ fn a_click_on_a_row_that_shows_no_line_does_nothing() {
     // Decision: the cursor goes to the line of the clicked row if the
     // row shows one, and a row that shows none (the breadcrumbs, the
     // status row, the empty rows below the document's end) does nothing.
-    let mut view = viewer();
+    let (mut view, _tmp) = viewer();
     ok(&mut view, "view.cursor", json!({"line": 11}));
     let before = state(&mut view);
     let rows = u16::try_from(screen(&mut view).len()).unwrap();
@@ -154,12 +154,12 @@ fn a_click_on_a_row_that_shows_no_line_does_nothing() {
     assert_eq!(state(&mut view), before, "the row below the last line");
 }
 
-fn two_panes_beside_a_document() -> EventLoop {
-    let dir = workdir();
-    std::fs::write(dir.join("a.md"), "# A\n\nThe file a.\n").unwrap();
-    std::fs::write(dir.join("b.md"), "# B\n\nThe file b.\n").unwrap();
+fn two_panes_beside_a_document() -> (EventLoop, tempfile::TempDir) {
+    let tmp = workdir();
+    std::fs::write(tmp.path().join("a.md"), "# A\n\nThe file a.\n").unwrap();
+    std::fs::write(tmp.path().join("b.md"), "# B\n\nThe file b.\n").unwrap();
     let mut view = viewing_path(
-        &dir.join("a.md"),
+        &tmp.path().join("a.md"),
         Size {
             width: 80,
             height: 15,
@@ -168,12 +168,12 @@ fn two_panes_beside_a_document() -> EventLoop {
     );
     ok(&mut view, "pane.toggle", json!({"name": "toc"}));
     ok(&mut view, "pane.focus", json!({"name": "document"}));
-    view
+    (view, tmp)
 }
 
 #[test]
 fn a_click_on_a_pane_s_title_row_or_divider_does_nothing() {
-    let mut view = two_panes_beside_a_document();
+    let (mut view, _tmp) = two_panes_beside_a_document();
     let before = state(&mut view);
     // The title is the row below the breadcrumbs; the divider is the
     // 32nd column, between the pane's 31 and the document.
@@ -189,7 +189,7 @@ fn a_click_on_a_pane_s_title_row_or_divider_does_nothing() {
 fn a_wheel_tick_over_a_pane_does_not_scroll_the_document_or_change_the_focus() {
     // Decision: the wheel scrolls the thing under the pointer; a pane
     // with no cursor of its own to scroll leaves the document alone.
-    let mut view = two_panes_beside_a_document();
+    let (mut view, _tmp) = two_panes_beside_a_document();
     let before = (top(&mut view), cursor(&mut view), focus(&mut view));
     wheel(&mut view, true, 5, 4);
     wheel(&mut view, false, 5, 4);
@@ -251,7 +251,7 @@ proptest! {
     fn any_sequence_of_mouse_events_keys_and_resizes_leaves_a_sane_view(
         ops in prop::collection::vec(op(), 0..40),
     ) {
-        let mut view = viewer();
+        let (mut view, _tmp) = viewer();
         for op in ops {
             match op {
                 Op::Click(button, col, row) => click_with(&mut view, button, col, row),

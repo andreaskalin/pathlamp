@@ -18,8 +18,8 @@ fn text() -> String {
 
 /// A viewer on a long document in a project of its own (a `.git`
 /// directory), following.
-fn following() -> EventLoop {
-    let path = file("doc.md", &text());
+fn following() -> (EventLoop, tempfile::TempDir) {
+    let (tmp, path) = file("doc.md", &text());
     std::fs::create_dir_all(path.parent().unwrap().join(".git")).unwrap();
     let mut view = viewing_path(
         &path,
@@ -31,7 +31,7 @@ fn following() -> EventLoop {
     );
     let started = ok(&mut view, "user.follow", json!({"state": "start"}));
     assert_eq!(started["following"], true, "{started}");
-    view
+    (view, tmp)
 }
 
 fn paused(view: &mut EventLoop) -> bool {
@@ -42,7 +42,7 @@ fn paused(view: &mut EventLoop) -> bool {
 
 #[test]
 fn a_wheel_tick_that_scrolls_pauses_following() {
-    let mut view = following();
+    let (mut view, _tmp) = following();
     assert!(!paused(&mut view));
     wheel(&mut view, true, 5, 3);
     assert!(paused(&mut view));
@@ -50,7 +50,7 @@ fn a_wheel_tick_that_scrolls_pauses_following() {
 
 #[test]
 fn a_click_that_moves_the_cursor_pauses_following() {
-    let mut view = following();
+    let (mut view, _tmp) = following();
     let (col, row) = cell_of(&mut view, "line 3", 1);
     click(&mut view, col, row);
     assert!(paused(&mut view));
@@ -58,7 +58,7 @@ fn a_click_that_moves_the_cursor_pauses_following() {
 
 #[test]
 fn a_gesture_that_did_nothing_leaves_following_alone() {
-    let mut view = following();
+    let (mut view, _tmp) = following();
     click_with(&mut view, MouseButton::Right, 5, 3);
     let status_row = u16::try_from(screen(&mut view).len()).unwrap();
     click(&mut view, 5, status_row);
@@ -67,7 +67,7 @@ fn a_gesture_that_did_nothing_leaves_following_alone() {
 
 #[test]
 fn a_gesture_while_not_following_runs_no_follow_command() {
-    let path = file("doc.md", &text());
+    let (_tmp, path) = file("doc.md", &text());
     let mut view = viewing_path(
         &path,
         Size {

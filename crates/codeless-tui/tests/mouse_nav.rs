@@ -22,7 +22,6 @@ mod mouse_common;
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use codeless_core::Session;
 use codeless_core::command::{CommandSpec, Layer, RegisterError, Registry, Stability};
@@ -67,7 +66,7 @@ fn size() -> Size {
     }
 }
 
-fn doc_path() -> PathBuf {
+fn doc_path() -> (tempfile::TempDir, PathBuf) {
     file("doc.md", DOC)
 }
 
@@ -99,7 +98,8 @@ fn focus_link(view: &mut EventLoop, link: usize) {
 
 #[test]
 fn a_click_on_the_second_row_of_a_wrapped_link_follows_it() {
-    let mut view = viewer(&doc_path());
+    let (_tmp, path) = doc_path();
+    let mut view = viewer(&path);
     assert_eq!(current(&mut view), "doc.md");
     let (col, row) = cell_of(&mut view, "across", 1);
     assert_eq!(row, cell_of(&mut view, "link text", 0).1 + 1, "wrapped");
@@ -111,7 +111,7 @@ fn a_click_on_the_second_row_of_a_wrapped_link_follows_it() {
 
 #[test]
 fn a_click_on_the_first_and_the_last_cell_of_a_link_follows_it() {
-    let path = doc_path();
+    let (_tmp, path) = doc_path();
     let mut view = viewer(&path);
     let (col, row) = cell_of(&mut view, "link text", 0);
     click(&mut view, col, row);
@@ -125,7 +125,7 @@ fn a_click_on_the_first_and_the_last_cell_of_a_link_follows_it() {
 
 #[test]
 fn a_click_one_cell_outside_a_link_does_not_follow_it() {
-    let path = doc_path();
+    let (_tmp, path) = doc_path();
     let mut view = viewer(&path);
     let (col, row) = cell_of(&mut view, "link text", 0);
     click(&mut view, col - 1, row);
@@ -145,7 +145,8 @@ fn a_click_one_cell_outside_a_link_does_not_follow_it() {
 
 #[test]
 fn a_click_on_a_link_in_a_table_cell_follows_it() {
-    let mut view = viewer(&doc_path());
+    let (_tmp, path) = doc_path();
+    let mut view = viewer(&path);
     let (col, row) = cell_of(&mut view, "cell", 2);
 
     click(&mut view, col, row);
@@ -155,7 +156,7 @@ fn a_click_on_a_link_in_a_table_cell_follows_it() {
 
 #[test]
 fn a_click_on_a_link_is_nav_follow_on_that_link() {
-    let path = doc_path();
+    let (_tmp, path) = doc_path();
     let mut clicked = viewer(&path);
     let (col, row) = cell_of(&mut clicked, "link text", 0);
     click(&mut clicked, col, row);
@@ -175,7 +176,7 @@ fn a_click_on_a_link_is_nav_follow_on_that_link() {
 
 #[test]
 fn a_click_on_a_link_whose_target_is_missing_shows_the_error_enter_shows() {
-    let path = doc_path();
+    let (_tmp, path) = doc_path();
     let mut twin = followed_by_enter(&path, 4);
     let expected = status(&mut twin);
     assert_ne!(expected, status(&mut viewer(&path)), "enter shows an error");
@@ -241,7 +242,7 @@ fn copied() -> Vec<String> {
 
 #[test]
 fn a_click_on_an_external_link_goes_the_way_enter_goes() {
-    let path = doc_path();
+    let (_tmp, path) = doc_path();
     let mut twin = with_clip(&path);
     focus_link(&mut twin, 3);
     key(&mut twin, "enter");
@@ -268,7 +269,7 @@ fn a_click_on_an_external_link_goes_the_way_enter_goes() {
 
 #[test]
 fn a_click_on_text_places_the_cursor_on_its_source_line_and_scrolls_nothing() {
-    let path = doc_path();
+    let (_tmp, path) = doc_path();
     let mut view = viewer(&path);
     let before = top(&mut view);
     let (col, row) = cell_of(&mut view, "plain", 3);
@@ -289,7 +290,8 @@ fn a_click_on_text_places_the_cursor_on_its_source_line_and_scrolls_nothing() {
 
 #[test]
 fn a_click_on_the_second_row_of_a_wrapped_paragraph_maps_to_its_one_source_line() {
-    let mut view = viewer(&doc_path());
+    let (_tmp, path) = doc_path();
+    let mut view = viewer(&path);
     let (col, row) = cell_of(&mut view, "then more", 0);
     assert!(row > cell_of(&mut view, "Some words", 0).1, "wrapped");
 
@@ -300,7 +302,8 @@ fn a_click_on_the_second_row_of_a_wrapped_paragraph_maps_to_its_one_source_line(
 
 #[test]
 fn a_click_in_a_table_row_places_the_cursor_on_the_row_s_source_line() {
-    let mut view = viewer(&doc_path());
+    let (_tmp, path) = doc_path();
+    let mut view = viewer(&path);
     let (col, row) = cell_of(&mut view, "│ x", 2);
     click(&mut view, col, row);
     assert_eq!(cursor(&mut view), TABLE_ROW);
@@ -310,7 +313,8 @@ fn a_click_in_a_table_row_places_the_cursor_on_the_row_s_source_line() {
 fn a_click_on_blank_space_right_of_a_short_line_places_the_cursor_on_that_line() {
     // Decision: a cell with no source position of its own gets the line
     // of its row when the row shows a line.
-    let mut view = viewer(&doc_path());
+    let (_tmp, path) = doc_path();
+    let mut view = viewer(&path);
     let (_, row) = cell_of(&mut view, "short", 0);
 
     click(&mut view, 39, row);
@@ -320,7 +324,8 @@ fn a_click_on_blank_space_right_of_a_short_line_places_the_cursor_on_that_line()
 
 #[test]
 fn a_click_on_a_heading_places_the_cursor_on_its_line() {
-    let mut view = viewer(&doc_path());
+    let (_tmp, path) = doc_path();
+    let mut view = viewer(&path);
     click(&mut view, 3, 2);
     assert_eq!(cursor(&mut view), 1);
     let (col, row) = cell_of(&mut view, "end", 0);
@@ -332,7 +337,7 @@ fn a_click_on_a_heading_places_the_cursor_on_its_line() {
 fn a_click_on_the_line_number_gutter_places_the_cursor_on_that_line() {
     // Decision: the gutter is a cell with no source position; the row
     // shows a line, so the cursor goes there.
-    let path = file("code.md", "# Code\n\n```\nalpha\nbeta\ngamma\n```\n");
+    let (_tmp, path) = file("code.md", "# Code\n\n```\nalpha\nbeta\ngamma\n```\n");
     let mut view = viewing_path(&path, size(), true);
     ok(
         &mut view,
@@ -356,9 +361,10 @@ const TABLE: &str = "\
 | row2-aaaaaaa | b2-bbbbbbbbbbb | c2-ccccccccccc | d2-ddddddddddd | e2-eeeeeeeeeee |
 ";
 
-fn wide() -> EventLoop {
-    viewing_path(
-        &file("wide.md", TABLE),
+fn wide() -> (EventLoop, tempfile::TempDir) {
+    viewing_file(
+        "wide.md",
+        TABLE,
         Size {
             width: 40,
             height: 12,
@@ -369,7 +375,7 @@ fn wide() -> EventLoop {
 
 #[test]
 fn after_hscroll_a_click_on_the_cells_that_now_show_a_link_follows_it() {
-    let mut view = wide();
+    let (mut view, _tmp) = wide();
     ok(&mut view, "view.hscroll", json!({"count": 20}));
     let (col, row) = cell_of(&mut view, "-link", 2);
 
@@ -380,7 +386,7 @@ fn after_hscroll_a_click_on_the_cells_that_now_show_a_link_follows_it() {
 
 #[test]
 fn a_click_on_the_frozen_first_column_maps_to_that_column_s_text() {
-    let mut view = wide();
+    let (mut view, _tmp) = wide();
     ok(&mut view, "view.hscroll", json!({"count": 20}));
     let (col, row) = cell_of(&mut view, "row1-aaaa", 2);
 
@@ -395,7 +401,7 @@ fn a_click_on_the_frozen_first_column_maps_to_that_column_s_text() {
 
 #[test]
 fn a_click_in_the_frozen_column_on_a_row_without_a_link_places_the_cursor_on_the_row() {
-    let mut view = wide();
+    let (mut view, _tmp) = wide();
     ok(&mut view, "view.hscroll", json!({"count": 20}));
     let (col, row) = cell_of(&mut view, "row2-aaaa", 2);
 
@@ -411,14 +417,12 @@ const BETA: u64 = 2;
 const A_MD: u64 = 4;
 const B_MD: u64 = 5;
 /// A fresh copy of the directory fixture of `dir_pane.rs`.
-fn tree() -> PathBuf {
-    static TREES: AtomicUsize = AtomicUsize::new(0);
-    let root = std::env::temp_dir().join(format!(
-        "codeless-tui-mouse-nav-tree-{}-{}",
-        std::process::id(),
-        TREES.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _ = std::fs::remove_dir_all(&root);
+fn tree() -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-mouse-nav-tree-")
+        .tempdir()
+        .unwrap();
+    let root = tmp.path();
     for (dir, name) in [("alpha", "x.md"), ("beta", "inner.md"), ("gamma", "y.md")] {
         std::fs::create_dir_all(root.join(dir)).unwrap();
         std::fs::write(root.join(dir).join(name), format!("# {name}\n")).unwrap();
@@ -427,7 +431,8 @@ fn tree() -> PathBuf {
     std::fs::write(root.join("b.md"), "# B\n\nThe file b.\n").unwrap();
     let long: String = (1..=60).map(|n| format!("line {n}\n")).collect();
     std::fs::write(root.join("long.txt"), long).unwrap();
-    std::fs::canonicalize(root).unwrap()
+    let root = std::fs::canonicalize(root).unwrap();
+    (tmp, root)
 }
 
 fn panes_size() -> Size {
@@ -439,12 +444,12 @@ fn panes_size() -> Size {
 
 /// The viewer on `a.md` with the directory pane opened and focus given
 /// back to the document: the pane keeps its listing.
-fn dir_pane_beside_a() -> EventLoop {
-    let root = tree();
+fn dir_pane_beside_a() -> (EventLoop, tempfile::TempDir) {
+    let (tmp, root) = tree();
     let mut view = viewing_path(&root.join("a.md"), panes_size(), true);
     ok(&mut view, "pane.toggle", json!({"name": "dir"}));
     ok(&mut view, "pane.focus", json!({"name": "document"}));
-    view
+    (view, tmp)
 }
 
 fn area_text(view: &mut EventLoop) -> String {
@@ -459,7 +464,7 @@ fn area_text(view: &mut EventLoop) -> String {
 
 #[test]
 fn a_click_on_a_directory_entry_moves_the_pane_cursor_there_and_focuses_the_pane() {
-    let mut view = dir_pane_beside_a();
+    let (mut view, _tmp) = dir_pane_beside_a();
     assert_eq!(focus(&mut view), "document");
     assert!(area_text(&mut view).contains("The file a."));
     let (col, row) = cell_of(&mut view, "b.md", 1);
@@ -477,7 +482,7 @@ fn a_click_on_a_directory_entry_moves_the_pane_cursor_there_and_focuses_the_pane
 
 #[test]
 fn a_click_in_the_focused_directory_pane_moves_the_cursor_to_the_entry() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = viewing_path(&root.join("a.md"), panes_size(), true);
     ok(&mut view, "pane.toggle", json!({"name": "dir"}));
     assert_eq!((focus(&mut view), cursor(&mut view)), ("dir".into(), A_MD));
@@ -518,22 +523,22 @@ five text
 six text
 ";
 
-fn toc_pane() -> EventLoop {
-    let mut view = viewing_path(&file("toc.md", TOC_DOC), panes_size(), true);
+fn toc_pane() -> (EventLoop, tempfile::TempDir) {
+    let (mut view, tmp) = viewing_file("toc.md", TOC_DOC, panes_size(), true);
     ok(&mut view, "pane.toggle", json!({"name": "toc"}));
     ok(&mut view, "pane.focus", json!({"name": "document"}));
-    view
+    (view, tmp)
 }
 
 #[test]
 fn a_click_on_a_heading_in_the_toc_pane_makes_it_the_position_and_focuses_the_pane() {
     // Reference: the pane's own motions, `j j` in the focused pane.
-    let mut reference = toc_pane();
+    let (mut reference, _tmp) = toc_pane();
     ok(&mut reference, "pane.focus", json!({"name": "toc"}));
     ok(&mut reference, "keys.feed", json!({"keys": "j j"}));
     let expected = info(&mut reference);
 
-    let mut view = toc_pane();
+    let (mut view, _tmp) = toc_pane();
     let (col, row) = cell_of(&mut view, "Three", 1);
     assert!(col < 32);
     click(&mut view, col, row);
@@ -556,13 +561,13 @@ fn a_click_on_a_heading_in_the_toc_pane_makes_it_the_position_and_focuses_the_pa
 
 // ----- 4. the wheel
 
-fn long_text() -> PathBuf {
+fn long_text() -> (tempfile::TempDir, PathBuf) {
     let text: String = (1..=80).map(|n| format!("line {n}\n")).collect();
     file("long.txt", &text)
 }
 
 fn scrolled_like_keys(down: bool, ticks: usize, start_with: usize) -> (Value, Value) {
-    let path = long_text();
+    let (_tmp, path) = long_text();
     let mut wheel_view = viewing_path(&path, size(), true);
     let mut key_view = viewing_path(&path, size(), true);
     presses(&mut wheel_view, "j", start_with);
@@ -598,7 +603,7 @@ fn three_ticks_are_three_keys() {
 
 #[test]
 fn a_wheel_tick_is_view_scroll_by_a_line() {
-    let path = long_text();
+    let (_tmp, path) = long_text();
     let mut wheeled = viewing_path(&path, size(), true);
     wheel(&mut wheeled, true, 5, 5);
     let mut twin = viewing_path(&path, size(), true);
@@ -612,7 +617,7 @@ fn a_wheel_tick_is_view_scroll_by_a_line() {
 
 #[test]
 fn a_wheel_tick_over_the_document_beside_a_pane_scrolls_the_document_and_keeps_the_focus() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let path = root.join("long.txt");
     let mut view = viewing_path(&path, panes_size(), true);
     ok(&mut view, "pane.toggle", json!({"name": "dir"}));
@@ -629,7 +634,7 @@ fn a_wheel_tick_over_the_document_beside_a_pane_scrolls_the_document_and_keeps_t
 fn a_wheel_tick_over_the_focused_directory_pane_moves_its_cursor_as_j_does() {
     // Decision: the wheel scrolls the thing under the pointer; the
     // directory pane's cursor is the session cursor (`j` moves it).
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = viewing_path(&root.join("a.md"), panes_size(), true);
     ok(&mut view, "pane.toggle", json!({"name": "dir"}));
     assert_eq!(cursor(&mut view), A_MD);
@@ -656,7 +661,7 @@ fn link_click(view: &mut EventLoop) {
 fn the_click_that_follows_a_link_does_nothing_while_the_search_prompt_is_open() {
     // Decision: a click does not follow or move the cursor while the
     // prompt is open.
-    let path = doc_path();
+    let (_tmp, path) = doc_path();
     let mut free = viewer(&path);
     link_click(&mut free);
     assert_eq!(
@@ -676,7 +681,7 @@ fn the_click_that_follows_a_link_does_nothing_while_the_search_prompt_is_open() 
 fn the_click_that_follows_a_link_does_nothing_while_the_hints_are_showing() {
     // Decision: the hints are a modal state of their own; a click
     // neither follows nor places the cursor.
-    let path = doc_path();
+    let (_tmp, path) = doc_path();
     let mut free = viewer(&path);
     link_click(&mut free);
     assert_eq!(current(&mut free), "other.md");
@@ -698,7 +703,7 @@ fn the_click_that_follows_a_link_does_nothing_while_the_hints_are_showing() {
 fn a_click_while_a_selection_is_active_clears_it_and_does_nothing_else() {
     // Decision of the mouse-selection story: a press and release on one
     // cell clears the selection; it follows no link and moves no cursor.
-    let path = doc_path();
+    let (_tmp, path) = doc_path();
     let mut free = viewer(&path);
     link_click(&mut free);
     assert_eq!(current(&mut free), "other.md");
@@ -723,7 +728,7 @@ fn a_click_while_a_selection_is_active_clears_it_and_does_nothing_else() {
 
 #[test]
 fn the_wheel_scrolls_when_nothing_is_open_and_does_nothing_while_the_prompt_is() {
-    let path = long_text();
+    let (_tmp, path) = long_text();
     let mut free = viewing_path(&path, size(), true);
     wheel(&mut free, true, 5, 5);
     assert_ne!(cursor(&mut free), 1, "with nothing open it scrolls");
@@ -739,7 +744,7 @@ fn the_wheel_scrolls_when_nothing_is_open_and_does_nothing_while_the_prompt_is()
 
 #[test]
 fn with_the_mouse_released_a_click_does_nothing_and_with_it_back_it_follows() {
-    let path = doc_path();
+    let (_tmp, path) = doc_path();
     let mut view = viewer(&path);
     view.front_end_mut().set_virtual_mouse(false);
     ok(&mut view, "view.info", json!({}));
@@ -761,13 +766,15 @@ fn with_the_mouse_released_a_click_does_nothing_and_with_it_back_it_follows() {
 
 #[test]
 fn on_a_terminal_that_cannot_report_a_mouse_a_stray_click_does_nothing() {
-    let mut view = viewing_path(&doc_path(), size(), false);
+    let (_tmp, path) = doc_path();
+    let mut view = viewing_path(&path, size(), false);
     let before = state(&mut view);
     link_click(&mut view);
     assert_eq!(state(&mut view), before);
     assert!(status(&mut view).contains("no mouse"));
     // The same click, with a mouse: follows (the viewer is otherwise equal).
-    let mut with = viewer(&doc_path());
+    let (_tmp, path) = doc_path();
+    let mut with = viewer(&path);
     link_click(&mut with);
     assert_eq!(current(&mut with), "other.md");
 }

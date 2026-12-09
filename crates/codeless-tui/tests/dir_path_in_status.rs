@@ -12,7 +12,6 @@
 mod mouse_common;
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use codeless_tui::{EventLoop, Size};
 use mouse_common::*;
@@ -27,21 +26,20 @@ const PARSER: &str = "src/very-long-module-name-for-parser.rs";
 const PRINTER: &str = "src/very-long-module-name-for-printer.rs";
 
 /// A fresh project; its root, canonical.
-fn project() -> PathBuf {
-    static TREES: AtomicUsize = AtomicUsize::new(0);
-    let root = std::env::temp_dir().join(format!(
-        "codeless-tui-dir-path-in-status-{}-{}",
-        std::process::id(),
-        TREES.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _ = std::fs::remove_dir_all(&root);
+fn project() -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-dir-path-in-status-")
+        .tempdir()
+        .unwrap();
+    let root = tmp.path();
     std::fs::create_dir_all(root.join(".git")).unwrap();
     std::fs::create_dir_all(root.join("src")).unwrap();
     for name in ["a.rs", "e\u{1b}[31mvil.rs", PARSER, PRINTER] {
         let name = name.trim_start_matches("src/");
         std::fs::write(root.join("src").join(name), "fn main() {}\n").unwrap();
     }
-    std::fs::canonicalize(root).unwrap()
+    let root = std::fs::canonicalize(root).unwrap();
+    (tmp, root)
 }
 
 /// The viewer on `src/a.rs` with the directory pane open and focused:
@@ -59,7 +57,8 @@ fn shown(view: &mut EventLoop) -> String {
 
 #[test]
 fn the_status_line_shows_the_full_relative_path_of_the_entry_under_the_cursor() {
-    let mut view = pane(&project());
+    let (_tmp, root) = project();
+    let mut view = pane(&root);
     assert!(
         shown(&mut view).contains(" src/a.rs "),
         "{}",
@@ -76,7 +75,7 @@ fn the_status_line_shows_the_full_relative_path_of_the_entry_under_the_cursor() 
 
 #[test]
 fn the_path_is_relative_to_the_project_root() {
-    let root = project();
+    let (_tmp, root) = project();
     let mut view = pane(&root);
     let line = shown(&mut view);
     assert!(!line.contains(root.to_str().unwrap()), "{line}");
@@ -84,7 +83,8 @@ fn the_path_is_relative_to_the_project_root() {
 
 #[test]
 fn leaving_the_pane_shows_the_file_again() {
-    let mut view = pane(&project());
+    let (_tmp, root) = project();
+    let mut view = pane(&root);
     key(&mut view, "j");
     key(&mut view, "j");
     assert!(shown(&mut view).contains(PARSER));
@@ -97,7 +97,8 @@ fn leaving_the_pane_shows_the_file_again() {
 
 #[test]
 fn a_name_with_an_escape_character_is_sanitised_in_the_status_line() {
-    let mut view = pane(&project());
+    let (_tmp, root) = project();
+    let mut view = pane(&root);
     key(&mut view, "j");
     let line = shown(&mut view);
     assert!(line.contains("src/e\u{fffd}[31mvil.rs"), "{line}");

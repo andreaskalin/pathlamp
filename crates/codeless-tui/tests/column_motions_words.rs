@@ -28,7 +28,7 @@ use mouse_select_common::*;
 /// 5 `日本 語x` (1, 4); 6 `end`.
 const TEXT: &str = "alpha beta  gamma\nfoo.bar, baz\n\n==> x_1 !?\n日本 語x\nend\n";
 
-fn text_view() -> EventLoop {
+fn text_view() -> (EventLoop, tempfile::TempDir) {
     selecting(TEXT, "words.txt", 40, 12)
 }
 
@@ -68,14 +68,14 @@ const ENDS: [Pos; 14] = [
 
 #[test]
 fn word_next_goes_from_start_to_start_over_punctuation_runs_wide_words_and_the_empty_line() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     assert_eq!(place(&mut view, 1, 1), (1, 1));
     assert_eq!(walk(&mut view, "word", "next", 13), STARTS[1..]);
 }
 
 #[test]
 fn word_next_at_the_last_word_does_nothing_and_is_no_error() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 6, 1);
     assert_eq!(next(&mut view, "word"), (6, 1));
     place(&mut view, 6, 3);
@@ -86,7 +86,7 @@ fn word_next_at_the_last_word_does_nothing_and_is_no_error() {
 
 #[test]
 fn word_prev_goes_from_start_to_start_backwards() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 6, 1);
     let mut back: Vec<Pos> = STARTS[..13].to_vec();
     back.reverse();
@@ -100,7 +100,7 @@ fn word_prev_goes_from_start_to_start_backwards() {
 
 #[test]
 fn word_prev_from_inside_a_word_is_the_start_of_that_word() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 1, 9);
     assert_eq!(prev(&mut view, "word"), (1, 7));
     place(&mut view, 2, 7);
@@ -113,7 +113,7 @@ fn word_prev_from_inside_a_word_is_the_start_of_that_word() {
 
 #[test]
 fn from_a_space_word_goes_to_the_next_word_and_word_prev_to_the_one_before() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 1, 6);
     assert_eq!(next(&mut view, "word"), (1, 7));
     place(&mut view, 1, 12);
@@ -126,7 +126,7 @@ fn from_a_space_word_goes_to_the_next_word_and_word_prev_to_the_one_before() {
 
 #[test]
 fn word_crosses_line_ends_in_both_directions() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 1, 13);
     assert_eq!(next(&mut view, "word"), (2, 1));
     assert_eq!(prev(&mut view, "word"), (1, 13));
@@ -143,7 +143,7 @@ fn word_crosses_line_ends_in_both_directions() {
 
 #[test]
 fn word_with_a_count_goes_that_many_words() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 1, 1);
     assert_eq!(go(&mut view, "word", "next", 3), (2, 1));
     assert_eq!(go(&mut view, "word", "next", 5), (4, 1));
@@ -158,7 +158,7 @@ fn word_with_a_count_goes_that_many_words() {
 
 #[test]
 fn word_end_next_goes_from_end_to_end_and_from_an_end_to_the_next_word_s_end() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 1, 1);
     assert_eq!(walk(&mut view, "word_end", "next", 14), ENDS);
     assert_eq!(
@@ -170,7 +170,7 @@ fn word_end_next_goes_from_end_to_end_and_from_an_end_to_the_next_word_s_end() {
 
 #[test]
 fn word_end_next_from_inside_a_word_is_the_end_of_that_word() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 1, 3);
     assert_eq!(next(&mut view, "word_end"), (1, 5));
     place(&mut view, 2, 5);
@@ -181,7 +181,7 @@ fn word_end_next_from_inside_a_word_is_the_end_of_that_word() {
 
 #[test]
 fn word_end_next_from_a_space_is_the_end_of_the_next_word() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 1, 6);
     assert_eq!(next(&mut view, "word_end"), (1, 10));
     place(&mut view, 1, 11);
@@ -190,7 +190,7 @@ fn word_end_next_from_a_space_is_the_end_of_the_next_word() {
 
 #[test]
 fn word_end_prev_is_the_end_of_the_previous_word() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 6, 3);
     let mut back: Vec<Pos> = ENDS[..13].to_vec();
     back.reverse();
@@ -218,7 +218,7 @@ fn word_end_prev_is_the_end_of_the_previous_word() {
 
 #[test]
 fn word_end_with_a_count_and_beyond_the_words() {
-    let mut view = text_view();
+    let (mut view, _tmp) = text_view();
     place(&mut view, 1, 1);
     assert_eq!(go(&mut view, "word_end", "next", 3), (1, 17));
     assert_eq!(go(&mut view, "word_end", "prev", 2), (1, 5));
@@ -228,7 +228,7 @@ fn word_end_with_a_count_and_beyond_the_words() {
 
 #[test]
 fn the_words_of_what_is_drawn_not_of_the_markup_around_them() {
-    let mut view = selecting(
+    let (mut view, _tmp) = selecting(
         "see **bold** end\n\n日本 é\n\ne\u{301}x y\n\n- item one\n\n# Head\n",
         "doc.md",
         40,
@@ -261,7 +261,7 @@ fn the_words_of_what_is_drawn_not_of_the_markup_around_them() {
 #[test]
 fn word_in_a_table_and_a_code_block_stays_on_the_text() {
     let doc = "```\nab cd\n```\n\n| a | b c |\n|---|---|\n| 日 | d |\n";
-    let mut view = selecting(doc, "doc.md", 40, 16);
+    let (mut view, _tmp) = selecting(doc, "doc.md", 40, 16);
     place(&mut view, 2, 1);
     assert_eq!(next(&mut view, "word"), (2, 4));
     assert_eq!(next(&mut view, "word"), (5, 3), "over the closing fence");
@@ -275,7 +275,7 @@ fn word_in_a_table_and_a_code_block_stays_on_the_text() {
 
 #[test]
 fn word_in_a_numbered_code_block_is_not_stopped_by_the_gutter() {
-    let mut view = selecting("```\nab cd\nef\n```\n", "doc.md", 40, 12);
+    let (mut view, _tmp) = selecting("```\nab cd\nef\n```\n", "doc.md", 40, 12);
     toggle(&mut view, "view.code_line_numbers");
     assert!(screen(&mut view)[2].starts_with("│ 1 ab cd"));
     place(&mut view, 2, 1);

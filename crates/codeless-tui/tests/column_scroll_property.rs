@@ -132,7 +132,7 @@ proptest! {
         scrolled in 0i64..30,
         ops in prop::collection::vec(op(), 1..40),
     ) {
-        let mut view = selecting(&doc, "doc.md", width, HEIGHT);
+        let (mut view, _tmp) = selecting(&doc, "doc.md", width, HEIGHT);
         // The pager scrolls somewhere first; then the mode is entered.
         ok(&mut view, "view.scroll", json!({"unit": "line", "count": scrolled}));
         let entered = top(&mut view);

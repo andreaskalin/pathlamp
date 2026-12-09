@@ -40,7 +40,7 @@ fn unchanged_by(view: &mut EventLoop, from: Cell, to: Cell, what: &str) {
 #[test]
 fn a_drag_that_starts_on_the_breadcrumbs_or_the_status_row_does_not_select() {
     for press in [(5, 1), (5, 10), (40, 10)] {
-        let mut view = selecting(LINES, "doc.txt", 40, 10);
+        let (mut view, _tmp) = selecting(LINES, "doc.txt", 40, 10);
         motion(&mut view, press, (5, 5));
         no_selection(&mut view);
         release(&mut view, press, (5, 5));
@@ -51,7 +51,7 @@ fn a_drag_that_starts_on_the_breadcrumbs_or_the_status_row_does_not_select() {
 
 #[test]
 fn a_drag_that_starts_in_a_pane_does_not_select() {
-    let mut view = selecting(LINES, "doc.txt", 80, 12);
+    let (mut view, _tmp) = selecting(LINES, "doc.txt", 80, 12);
     ok(&mut view, "pane.toggle", json!({"name": "toc"}));
     ok(&mut view, "pane.focus", json!({"name": "document"}));
     let doc = (1..=80)
@@ -70,7 +70,7 @@ fn a_drag_that_starts_in_a_pane_does_not_select() {
 #[test]
 fn the_middle_and_right_buttons_select_nothing() {
     for button in [MouseButton::Middle, MouseButton::Right] {
-        let mut view = selecting(WORDS, "doc.txt", 40, 12);
+        let (mut view, _tmp) = selecting(WORDS, "doc.txt", 40, 12);
         let before = state(&mut view);
         let from = cell_of(&mut view, "beta", 0);
         let to = cell_of(&mut view, "line", 0);
@@ -84,7 +84,7 @@ fn the_middle_and_right_buttons_select_nothing() {
 
 #[test]
 fn no_drag_selects_while_the_prompt_is_open() {
-    let mut view = selecting(WORDS, "doc.txt", 40, 12);
+    let (mut view, _tmp) = selecting(WORDS, "doc.txt", 40, 12);
     key(&mut view, "/");
     let (from, to) = ((3, 2), (9, 3));
     unchanged_by(&mut view, from, to, "prompt");
@@ -92,7 +92,7 @@ fn no_drag_selects_while_the_prompt_is_open() {
 
 #[test]
 fn no_drag_selects_while_the_hints_are_showing() {
-    let mut view = selecting(
+    let (mut view, _tmp) = selecting(
         "[go](other.md) and words here\nsecond line\n",
         "start.md",
         40,
@@ -106,7 +106,7 @@ fn no_drag_selects_while_the_hints_are_showing() {
 fn no_drag_selects_while_a_question_is_open() {
     let url = "https://example.com/x";
     let text = format!("See [web]({url}) and words\n\nsecond line\n");
-    let mut view = selecting(&text, "ask.md", 60, 12);
+    let (mut view, _tmp) = selecting(&text, "ask.md", 60, 12);
     ok(
         &mut view,
         "config.set",
@@ -125,13 +125,14 @@ fn no_drag_selects_while_a_question_is_open() {
 
 #[test]
 fn no_drag_selects_with_the_mouse_released_or_unavailable() {
-    let mut view = selecting(WORDS, "doc.txt", 40, 12);
+    let (mut view, _tmp) = selecting(WORDS, "doc.txt", 40, 12);
     view.front_end_mut().set_virtual_mouse(false);
     ok(&mut view, "view.info", json!({}));
     unchanged_by(&mut view, (3, 2), (9, 3), "released");
 
-    let mut view = viewing_path(
-        &file("doc.txt", WORDS),
+    let (mut view, _tmp) = viewing_file(
+        "doc.txt",
+        WORDS,
         codeless_tui::Size {
             width: 40,
             height: 12,
@@ -144,7 +145,7 @@ fn no_drag_selects_with_the_mouse_released_or_unavailable() {
 #[test]
 fn a_drag_in_the_record_view_does_nothing() {
     let wide = "short words\n\n| name-aaaa | col-bbbbbbbbbb |\n|---|---|\n| row1-aaaa | b1-bbbbbbbbbbb |\n| row2-aaaa | b2-bbbbbbbbbbb |\n\ntail\n";
-    let mut view = selecting(wide, "wide.md", 40, 12);
+    let (mut view, _tmp) = selecting(wide, "wide.md", 40, 12);
     ok(&mut view, "view.cursor", json!({"line": 5}));
     ok(&mut view, "view.record", json!({"enabled": true}));
     unchanged_by(&mut view, (3, 3), (20, 5), "record view");
@@ -153,7 +154,7 @@ fn a_drag_in_the_record_view_does_nothing() {
 
 #[test]
 fn dragging_to_the_edge_of_the_screen_does_not_scroll_the_view() {
-    let mut view = selecting(LINES, "doc.txt", 40, 10);
+    let (mut view, _tmp) = selecting(LINES, "doc.txt", 40, 10);
     let before = (top(&mut view), cursor(&mut view));
     for to in [(5, 10), (5, 9), (5, 1), (5, u16::MAX)] {
         motion(&mut view, (3, 5), to);

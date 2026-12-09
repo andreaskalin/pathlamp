@@ -22,7 +22,6 @@
 mod mouse_common;
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use codeless_tui::{EventLoop, Size};
 use mouse_common::*;
@@ -37,14 +36,12 @@ fn size() -> Size {
 
 /// `alpha/x.md`, `beta/inner.md`, `a.md` (with a link to `b.md`),
 /// `b.md` and `long.txt`.
-fn tree() -> PathBuf {
-    static TREES: AtomicUsize = AtomicUsize::new(0);
-    let root = std::env::temp_dir().join(format!(
-        "codeless-tui-mouse-nav-focus-{}-{}",
-        std::process::id(),
-        TREES.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _ = std::fs::remove_dir_all(&root);
+fn tree() -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-mouse-nav-focus-")
+        .tempdir()
+        .unwrap();
+    let root = tmp.path();
     for (dir, name) in [("alpha", "x.md"), ("beta", "inner.md")] {
         std::fs::create_dir_all(root.join(dir)).unwrap();
         std::fs::write(root.join(dir).join(name), format!("# {name}\n\ninside\n")).unwrap();
@@ -62,7 +59,8 @@ fn tree() -> PathBuf {
     }
     let long: String = (1..=60).map(|n| format!("line {n}\n")).collect();
     std::fs::write(root.join("long.txt"), long).unwrap();
-    std::fs::canonicalize(root).unwrap()
+    let root = std::fs::canonicalize(root).unwrap();
+    (tmp, root)
 }
 
 fn with_pane(path: &Path, pane: &str) -> EventLoop {
@@ -76,7 +74,7 @@ fn with_pane(path: &Path, pane: &str) -> EventLoop {
 
 #[test]
 fn a_click_in_the_document_while_the_toc_has_focus_focuses_the_document_and_places_the_cursor() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = with_pane(&root.join("a.md"), "toc");
     let (col, row) = cell_of(&mut view, "last words", 2);
     assert!(col > 32, "in the document");
@@ -93,7 +91,7 @@ fn a_click_in_the_document_while_the_toc_has_focus_focuses_the_document_and_plac
 
 #[test]
 fn a_click_in_the_document_while_the_directory_pane_has_focus_goes_back_to_the_file() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = with_pane(&root.join("a.md"), "dir");
     assert_ne!(current(&mut view), "a.md", "the directory is current");
     let (col, row) = cell_of(&mut view, "last words", 2);
@@ -112,7 +110,7 @@ fn a_click_in_the_document_while_the_directory_pane_has_focus_goes_back_to_the_f
 
 #[test]
 fn a_click_on_a_link_in_the_document_while_the_directory_pane_has_focus_follows_the_link() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = with_pane(&root.join("a.md"), "dir");
     let (col, row) = cell_of(&mut view, "the other", 2);
 
@@ -126,7 +124,7 @@ fn a_click_on_a_link_in_the_document_while_the_directory_pane_has_focus_follows_
 fn a_click_in_an_empty_document_area_while_the_directory_pane_has_it_all_does_nothing() {
     // Started on a directory and the pane focused: the area is empty. A
     // row that shows no line does nothing, and so the focus stays too.
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = viewing_path(&root, size(), true);
     ok(&mut view, "pane.toggle", json!({"name": "dir"}));
     let before = (focus(&mut view), cursor(&mut view), current(&mut view));
@@ -147,7 +145,7 @@ fn a_click_in_an_empty_document_area_while_the_directory_pane_has_it_all_does_no
 
 #[test]
 fn a_click_on_a_directory_pane_that_shows_another_directory_once_focused_only_focuses_it() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let gone_stale = |view: &mut EventLoop| {
         ok(view, "pane.focus", json!({"name": "document"}));
         ok(
@@ -181,7 +179,7 @@ fn a_click_on_a_directory_pane_that_shows_another_directory_once_focused_only_fo
 #[test]
 fn a_wheel_tick_over_the_focused_toc_pane_is_its_j_and_k() {
     let text: String = (1..=12).map(|n| format!("# H{n}\n\ntext\n\n")).collect();
-    let path = file("many.md", &text);
+    let (_tmp, path) = file("many.md", &text);
     let mut view = with_pane(&path, "toc");
     let mut twin = with_pane(&path, "toc");
 
@@ -221,7 +219,7 @@ fn history_cursor(view: &mut EventLoop) -> u64 {
 
 #[test]
 fn a_wheel_tick_over_the_focused_history_pane_is_its_j_and_k() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = history_of_three(&root);
     let mut twin = history_of_three(&root);
     assert_eq!(history_cursor(&mut view), 1);
@@ -243,7 +241,7 @@ fn a_wheel_tick_over_the_focused_history_pane_is_its_j_and_k() {
 
 #[test]
 fn a_wheel_tick_over_the_document_while_the_directory_pane_has_focus_does_nothing() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = with_pane(&root.join("a.md"), "dir");
     let before = state(&mut view);
 
@@ -261,7 +259,7 @@ fn a_wheel_tick_over_the_document_while_the_directory_pane_has_focus_does_nothin
 
 #[test]
 fn a_wheel_tick_does_nothing_while_the_hints_are_showing() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut view = viewing_path(&root.join("a.md"), size(), true);
     wheel(&mut view, true, 10, 5);
     assert_eq!(cursor(&mut view), 2, "with nothing open it scrolls");
@@ -278,7 +276,7 @@ fn a_wheel_tick_does_nothing_while_the_hints_are_showing() {
 
 #[test]
 fn a_wheel_tick_while_a_selection_is_active_moves_its_free_end_as_j_does() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let path = root.join("long.txt");
     let mut view = viewing_path(&path, size(), true);
     let mut twin = viewing_path(&path, size(), true);
@@ -303,7 +301,7 @@ fn a_wheel_tick_while_a_selection_is_active_moves_its_free_end_as_j_does() {
 
 #[test]
 fn a_click_on_a_link_whose_target_is_missing_leaves_the_view_as_enter_on_it_does() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let path = root.join("a.md");
     let mut twin = viewing_path(&path, size(), true);
     for _ in 0..2 {
