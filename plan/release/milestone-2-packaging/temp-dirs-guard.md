@@ -66,7 +66,9 @@ so that the pile of directories in `/tmp` cannot grow back unnoticed.
 * **Depends on:** [temp-dirs-core](temp-dirs-core.md),
   [temp-dirs-tui](temp-dirs-tui.md),
   [temp-dirs-binary](temp-dirs-binary.md) and
-  [temp-dirs-rest](temp-dirs-rest.md), all merged.
+  [temp-dirs-rest](temp-dirs-rest.md), all merged; and
+  [ptytest-replacement-char](ptytest-replacement-char.md), whose bug a
+  private temp directory of the wrong length triggers every time.
 * **Real red commits:** one per group of criteria (the private
   directory and its check; the grep check; the panic test may be
   green at once, since it tests `tempfile`: put it in the commit of
