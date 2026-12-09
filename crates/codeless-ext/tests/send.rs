@@ -174,7 +174,7 @@ fn kitty_match() -> impl Strategy<Value = String> {
 
 fn kitty_socket() -> impl Strategy<Value = Option<String>> {
     prop::option::of(prop_oneof![
-        "unix:/tmp/[a-z0-9]{1,8}",
+        "unix:/nonexistent/[a-z0-9]{1,8}",
         "tcp:localhost:[0-9]{4}",
         "unix:@[a-z]{1,8}"
     ])
@@ -510,13 +510,13 @@ fn kitty_is_one_send_text_with_the_body_on_its_input_marked_as_a_paste() {
     let body = Body::new("a\u{1b}b");
     let target = target("id:7", false);
     assert_eq!(
-        calls_to(Tool::Kitty, &target, &body, BUFFER, Some("unix:/tmp/kitty")),
+        calls_to(Tool::Kitty, &target, &body, BUFFER, Some("unix:/nonexistent/kitty")),
         [Call {
             argv: words(&[
                 "kitten",
                 "@",
                 "--to",
-                "unix:/tmp/kitty",
+                "unix:/nonexistent/kitty",
                 "send-text",
                 "--match",
                 "id:7",
@@ -552,7 +552,7 @@ fn kitty_with_submit_sends_a_carriage_return_as_a_call_of_its_own() {
         &target("id:7", true),
         &body,
         BUFFER,
-        Some("unix:/tmp/kitty"),
+        Some("unix:/nonexistent/kitty"),
     );
     assert_eq!(calls.len(), 2, "{calls:?}");
     assert_eq!(
@@ -562,7 +562,7 @@ fn kitty_with_submit_sends_a_carriage_return_as_a_call_of_its_own() {
                 "kitten",
                 "@",
                 "--to",
-                "unix:/tmp/kitty",
+                "unix:/nonexistent/kitty",
                 "send-text",
                 "--match",
                 "id:7",
@@ -612,11 +612,11 @@ fn wezterm_with_submit_sends_a_carriage_return_without_paste_as_a_call_of_its_ow
 #[test]
 fn the_kitty_and_wezterm_tables_give_submit_and_kitty_its_socket() {
     let (targets, issues) = applied(&[
-        "[send.kitty]\nto = \"unix:/tmp/kitty\"\nsubmit = true\n\n[send.wezterm]\nsubmit = false\n",
+        "[send.kitty]\nto = \"unix:/nonexistent/kitty\"\nsubmit = true\n\n[send.wezterm]\nsubmit = false\n",
     ]);
     assert_eq!(issues, [vec![]]);
     assert!(targets.submit(Tool::Kitty));
-    assert_eq!(targets.socket(Tool::Kitty), Some("unix:/tmp/kitty"));
+    assert_eq!(targets.socket(Tool::Kitty), Some("unix:/nonexistent/kitty"));
     assert!(targets.is_usable(Tool::Kitty));
     assert!(!targets.submit(Tool::Wezterm));
     assert_eq!(targets.socket(Tool::Wezterm), None);
@@ -629,7 +629,7 @@ fn a_kitty_table_without_to_has_no_socket_and_a_later_file_replaces_it_whole() {
     let (targets, _) = applied(&["[send.kitty]\nsubmit = true\n"]);
     assert_eq!(targets.socket(Tool::Kitty), None);
     let (targets, _) = applied(&[
-        "[send.kitty]\nto = \"unix:/tmp/a\"\n",
+        "[send.kitty]\nto = \"unix:/nonexistent/a\"\n",
         "[send.kitty]\nsubmit = true\n",
     ]);
     assert!(targets.submit(Tool::Kitty));
