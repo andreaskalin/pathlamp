@@ -343,7 +343,7 @@ fn a_new_file_in_a_new_directory_is_listed_by_its_own_path() {
 
 #[test]
 fn outside_a_repository_the_job_ends_1004_unavailable() {
-    let dir = fresh_dir("status-outside");
+    let (_dir, dir) = fresh_dir("status-outside");
     let file = dir.join("notes.txt");
     fs::write(&file, "one\n").unwrap();
     let mut session = Session::new();
@@ -353,7 +353,6 @@ fn outside_a_repository_the_job_ends_1004_unavailable() {
     assert_eq!(error.kind(), "git.unavailable", "{error:?}");
     assert_eq!(error.data("reason"), Some(&json!("not_a_repository")));
     assert_eq!(current_path(&mut session), json!(file));
-    let _ = fs::remove_dir_all(dir);
 }
 
 /// File names with what a terminal would act on: an ESC that starts a

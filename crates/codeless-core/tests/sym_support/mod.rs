@@ -6,7 +6,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, SystemTime};
 
@@ -22,17 +22,30 @@ pub const WRITTEN: u64 = 1_700_000_000;
 /// when dropped.
 pub struct Scratch {
     dir: PathBuf,
+    _temp: Option<tempfile::TempDir>,
 }
 
 impl Scratch {
     pub fn new(name: &str) -> Scratch {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "codeless-sym-{name}-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
+        let temp = tempfile::Builder::new()
+            .prefix(&format!("codeless-sym-{name}-"))
+            .tempdir()
+            .unwrap();
+        let dir = temp.path().to_owned();
+        Scratch::made(&dir, Some(temp))
+    }
+
+    /// A scratch directory for a static fixture, which is never dropped:
+    /// a fixed directory of this test binary under the target
+    /// directory, made new on each run and removed by `cargo clean`.
+    pub fn fixed(name: &str) -> Scratch {
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("codeless-sym-{name}"));
         let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        Scratch::made(&dir, None)
+    }
+
+    fn made(dir: &Path, temp: Option<tempfile::TempDir>) -> Scratch {
         // Each tree is a project of its own: a `.git` marks its root,
         // and the walk never enters it.
         for tree in ["project", "other"] {
@@ -40,6 +53,7 @@ impl Scratch {
         }
         Scratch {
             dir: fs::canonicalize(dir).unwrap(),
+            _temp: temp,
         }
     }
 
@@ -104,12 +118,6 @@ impl Scratch {
             json!({"path": self.root().to_str().unwrap()}),
         );
         session
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
     }
 }
 
@@ -189,6 +197,27 @@ pub fn call(session: &mut Session, method: &str, params: Value) -> Value {
     session
         .dispatch(method, params)
         .unwrap_or_else(|e| panic!("{method}: {e:?}"))
+}
+
+/// Lets the held index job of `session` through and waits for it to
+/// end: the job writes its cache into the scratch directory, which a
+/// test then removes only when nothing writes into it any more.
+pub fn finish_index(session: &mut Session, source: &Instrumented) {
+    let index = index_job(session);
+    source.release();
+    session.wait_job(&index, None).unwrap();
+}
+
+/// The id of the running `sym.index` job of `session`.
+pub fn index_job(session: &mut Session) -> String {
+    let jobs = call(session, "job.list", json!({}))["jobs"].clone();
+    let running = jobs
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|job| job["state"] == "running" && job["command"] == "sym.index")
+        .unwrap_or_else(|| panic!("no running index job in {jobs}"));
+    running["job"].as_str().unwrap().to_owned()
 }
 
 /// Runs `sym.index` with `params` and waits for its result.

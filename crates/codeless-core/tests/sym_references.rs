@@ -10,7 +10,7 @@ use std::fs;
 use codeless_core::Session;
 use serde_json::{Value, json};
 
-use sym_support::{Instrumented, MAIN_RS, Scratch, call, index_root, project, write};
+use sym_support::{Instrumented, MAIN_RS, Scratch, call, finish_index, index_root, project, write};
 
 /// Two more uses of `dispatch` in `src/util.rs`, and two uses of `g`
 /// on one line.
@@ -289,7 +289,7 @@ fn with_no_index_and_no_reference_the_notice_says_yet_indexing() {
         ["no references to zzz yet (indexing)"]
     );
     source.until_asked();
-    source.release();
+    finish_index(&mut session, &source);
 }
 
 #[test]

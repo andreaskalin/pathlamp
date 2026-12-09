@@ -244,7 +244,7 @@ fn a_file_with_no_uncommitted_change_gets_a_job_with_no_marks() {
 #[test]
 fn a_file_outside_any_repository_starts_no_job() {
     let repo = changed_repo("marks-outside");
-    let outside_dir = fresh_dir("marks-outside-plain");
+    let (_dir, outside_dir) = fresh_dir("marks-outside-plain");
     let outside = outside_dir.join("plain.txt");
     std::fs::write(&outside, "plain\n").unwrap();
     let outside = outside.display().to_string();
@@ -260,7 +260,6 @@ fn a_file_outside_any_repository_starts_no_job() {
     assert!(git(&mut session, "git.status", json!({})).is_err());
     call(&mut session, "doc.reload", json!({}));
     assert_eq!(marked_paths(&mut session), [repo.path("keep.txt")]);
-    let _ = std::fs::remove_dir_all(outside_dir);
 }
 
 #[test]

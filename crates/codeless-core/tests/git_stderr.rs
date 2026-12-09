@@ -17,7 +17,7 @@ use serde_json::json;
 
 #[test]
 fn a_git_failed_error_keeps_the_first_4_kib_of_stderr() {
-    let bin = fresh_dir("stderr-stub");
+    let (_dir, bin) = fresh_dir("stderr-stub");
     let git = bin.join("git");
     // 1000 lines of 10 bytes each: 10000 bytes, more than 4096.
     fs::write(

@@ -417,7 +417,7 @@ fn the_ignore_file_at_the_root_is_used_for_a_file_in_a_subdirectory() {
 
 #[test]
 fn outside_a_repository_the_job_ends_1004_unavailable_not_a_repository() {
-    let dir = fresh_dir("blame-outside");
+    let (_dir, dir) = fresh_dir("blame-outside");
     let file = dir.join("notes.txt");
     fs::write(&file, "one\n").unwrap();
     let mut session = Session::new();
@@ -441,7 +441,6 @@ fn outside_a_repository_the_job_ends_1004_unavailable_not_a_repository() {
     );
     let paths = open_paths(&mut session);
     assert!(paths.iter().all(|p| !p.starts_with("git:")), "{paths:?}");
-    let _ = fs::remove_dir_all(dir);
 }
 
 #[test]

@@ -18,7 +18,7 @@ use serde_json::json;
 
 #[test]
 fn two_mebibytes_of_stdout_are_kept_whole() {
-    let bin = fresh_dir("stream-stub");
+    let (_dir, bin) = fresh_dir("stream-stub");
     let git = bin.join("git");
     fs::write(
         &git,

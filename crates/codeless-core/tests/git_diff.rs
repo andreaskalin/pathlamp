@@ -412,7 +412,7 @@ fn git_diff_is_listed_in_discovery_with_an_optional_path() {
 
 #[test]
 fn outside_a_repository_the_job_ends_1004_unavailable_not_a_repository() {
-    let dir = fresh_dir("diff-outside");
+    let (_dir, dir) = fresh_dir("diff-outside");
     let file = dir.join("notes.txt");
     fs::write(&file, "one\n").unwrap();
     let mut session = Session::new();
@@ -422,7 +422,6 @@ fn outside_a_repository_the_job_ends_1004_unavailable_not_a_repository() {
     assert_eq!(error.data("reason"), Some(&json!("not_a_repository")));
     let paths = open_paths(&mut session);
     assert!(paths.iter().all(|p| !p.starts_with("git:")), "{paths:?}");
-    let _ = fs::remove_dir_all(dir);
 }
 
 // Criterion 2: the tokens of the added and context lines' code are the

@@ -13,7 +13,7 @@ use codeless_text::TextStore;
 use proptest::prelude::*;
 use serde_json::{Value, json};
 
-use sym_support::{Instrumented, Scratch, call, index_root, project, write};
+use sym_support::{Instrumented, Scratch, call, finish_index, index_root, project, write};
 
 fn open(session: &mut Session, path: &str) {
     call(session, "doc.open", json!({ "path": path }));
@@ -128,7 +128,7 @@ fn asking_again_while_its_index_job_runs_starts_no_second_job() {
     let jobs = index_jobs(&mut session);
     assert_eq!(jobs.len(), 1, "{jobs:?}");
     assert_eq!(jobs[0]["state"], "running");
-    source.release();
+    finish_index(&mut session, &source);
 }
 
 #[test]
@@ -192,7 +192,7 @@ fn a_link_out_of_the_project_is_left_out_and_one_within_it_is_kept() {
 fn shared() -> &'static Scratch {
     static SHARED: OnceLock<Scratch> = OnceLock::new();
     SHARED.get_or_init(|| {
-        let scratch = Scratch::new("def-props");
+        let scratch = Scratch::fixed("def-props");
         let root = project(&scratch);
         write(&root, "src/wide.rs", "// åäö €\nfn dispatch() {}\n");
         fs::write(scratch.other_root().join("evil.rs"), "fn dispatch() {}\n").unwrap();
