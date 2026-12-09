@@ -68,9 +68,29 @@ impl Listener {
         })
     }
 
-    /// The path the socket is bound at.
-    pub fn path(&self) -> &Path {
-        &self.path
+    /// Binds a socket at the first of `paths` that is free, as
+    /// [`Listener::bind`] binds one, holding the lock of their directory
+    /// (that of the first path) across them all, so that two starters
+    /// given the same paths bind different ones. A path that is longer
+    /// than [`max_path_len`], or where someone listens, or where a file
+    /// that is not a socket is, is passed over; a stale socket is
+    /// replaced. When none is free the error is of kind
+    /// [`io::ErrorKind::AddrInUse`]; any other failure is returned at
+    /// once.
+    pub fn bind_first(paths: &[PathBuf]) -> io::Result<Listener> {
+        let _ = paths;
+        Err(io::Error::other("not yet"))
+    }
+
+    /// The path the socket is bound at now.
+    pub fn path(&self) -> PathBuf {
+        self.path.clone()
+    }
+
+    /// A handle on the socket file, to rename or remove it from any
+    /// thread.
+    pub fn endpoint(&self) -> Endpoint {
+        Endpoint
     }
 
     /// Blocks until a client connects, or until a [`Waker`] of this
@@ -95,6 +115,38 @@ impl Waker {
     pub fn wake(&self) {
         self.0.wake();
     }
+}
+
+/// The socket file of a [`Listener`]: where it is, and the means to
+/// rename it while the listener accepts, or to remove it. Cloned freely;
+/// every clone speaks of the same file.
+#[derive(Clone)]
+pub struct Endpoint;
+
+impl Endpoint {
+    /// The path of the socket file now.
+    pub fn path(&self) -> PathBuf {
+        PathBuf::new()
+    }
+
+    /// Renames the socket file to `to`, under the lock of its directory:
+    /// the listener goes on accepting, connections stay open, and a
+    /// client connecting to `to` reaches it. `to` is the current path:
+    /// nothing changes. Someone listening at `to` is an
+    /// [`io::ErrorKind::AddrInUse`] error, a file there that is not a
+    /// socket an [`io::ErrorKind::AlreadyExists`] one, and a path longer
+    /// than [`max_path_len`] an [`io::ErrorKind::InvalidInput`] one;
+    /// each leaves both files alone. A stale socket at `to` is replaced.
+    /// The file at the current path not being this listener's (removed,
+    /// or replaced) is an [`io::ErrorKind::NotFound`] error.
+    pub fn rename(&self, to: &Path) -> io::Result<()> {
+        let _ = to;
+        Err(io::Error::other("not yet"))
+    }
+
+    /// Removes the socket file, under the lock of its directory, when
+    /// the file at the current path is still this listener's.
+    pub fn remove(&self) {}
 }
 
 impl Drop for Listener {
