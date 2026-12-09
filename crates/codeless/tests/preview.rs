@@ -7,7 +7,6 @@ mod common;
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use codeless_platform::ipc::Stream;
@@ -17,21 +16,24 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 
 /// A directory to preview and the runtime and home directories the
 /// processes are pointed at, in a fresh directory removed on drop.
-struct Sandbox(PathBuf);
+struct Sandbox {
+    root: PathBuf,
+    _dir: tempfile::TempDir,
+}
 
 impl Sandbox {
     fn new() -> Sandbox {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-preview-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let dir = tempfile::Builder::new()
+            .prefix("codeless-preview-")
+            .tempdir()
+            .unwrap();
         for sub in ["listed", "home", "run"] {
-            fs::create_dir_all(dir.join(sub)).unwrap();
+            fs::create_dir_all(dir.path().join(sub)).unwrap();
         }
-        let sandbox = Sandbox(fs::canonicalize(dir).unwrap());
+        let sandbox = Sandbox {
+            root: fs::canonicalize(dir.path()).unwrap(),
+            _dir: dir,
+        };
         fs::write(
             sandbox.listed().join("notes.md"),
             "# Notes\n\nA paragraph.\n",
@@ -41,7 +43,7 @@ impl Sandbox {
     }
 
     fn listed(&self) -> PathBuf {
-        self.0.join("listed")
+        self.root.join("listed")
     }
 
     /// `codeless ARGS` in the sandbox.
@@ -49,10 +51,10 @@ impl Sandbox {
         let mut command = common::codeless();
         command
             .args(args)
-            .current_dir(&self.0)
-            .env("XDG_CACHE_HOME", self.0.join("xdg-cache"))
-            .env("XDG_RUNTIME_DIR", self.0.join("run"))
-            .env("HOME", self.0.join("home"))
+            .current_dir(&self.root)
+            .env("XDG_CACHE_HOME", self.root.join("xdg-cache"))
+            .env("XDG_RUNTIME_DIR", self.root.join("run"))
+            .env("HOME", self.root.join("home"))
             .env_remove("CODELESS")
             .env_remove("CODELESS_ROOT")
             .env_remove("CODELESS_CONFIG")
@@ -78,12 +80,6 @@ impl Sandbox {
     }
 }
 
-impl Drop for Sandbox {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
 /// A running `serve --headless` in the sandbox, killed on drop.
 struct Server(Child);
 
@@ -95,7 +91,7 @@ impl Server {
             .spawn()
             .unwrap();
         let mut server = Server(child);
-        let socket = sandbox.0.join("run/codeless/t1.sock");
+        let socket = sandbox.root.join("run/codeless/t1.sock");
         let give_up = Instant::now() + TIMEOUT;
         while Stream::connect(&socket).is_err() {
             assert!(

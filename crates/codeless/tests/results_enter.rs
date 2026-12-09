@@ -9,7 +9,6 @@ mod common;
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use codeless_platform::ipc::Stream;
@@ -19,21 +18,24 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 
 /// A project and the runtime and home directories its processes are
 /// pointed at, in a fresh directory removed on drop.
-struct Sandbox(PathBuf);
+struct Sandbox {
+    root: PathBuf,
+    _dir: tempfile::TempDir,
+}
 
 impl Sandbox {
     fn new() -> Sandbox {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-enter-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let dir = tempfile::Builder::new()
+            .prefix("codeless-enter-")
+            .tempdir()
+            .unwrap();
         for sub in ["project/.git", "home", "run"] {
-            fs::create_dir_all(dir.join(sub)).unwrap();
+            fs::create_dir_all(dir.path().join(sub)).unwrap();
         }
-        let sandbox = Sandbox(fs::canonicalize(dir).unwrap());
+        let sandbox = Sandbox {
+            root: fs::canonicalize(dir.path()).unwrap(),
+            _dir: dir,
+        };
         sandbox.write("crates/a/main.rs", "// a\nfn main() {}\n");
         sandbox.write("crates/b/main.rs", "fn main() {\n}\n");
         sandbox.write("crates/c/lib.rs", "pub fn c() {}\n");
@@ -41,7 +43,7 @@ impl Sandbox {
     }
 
     fn root(&self) -> PathBuf {
-        self.0.join("project")
+        self.root.join("project")
     }
 
     fn write(&self, file: &str, content: &str) {
@@ -56,21 +58,15 @@ impl Sandbox {
         command
             .args(args)
             .current_dir(self.root())
-            .env("XDG_CACHE_HOME", self.0.join("xdg-cache"))
-            .env("XDG_RUNTIME_DIR", self.0.join("run"))
-            .env("HOME", self.0.join("home"))
+            .env("XDG_CACHE_HOME", self.root.join("xdg-cache"))
+            .env("XDG_RUNTIME_DIR", self.root.join("run"))
+            .env("HOME", self.root.join("home"))
             .env_remove("CODELESS")
             .env_remove("CODELESS_ROOT")
             .env_remove("CODELESS_CONFIG")
             .env_remove("CODELESS_SOCKET")
             .stdin(Stdio::null());
         command
-    }
-}
-
-impl Drop for Sandbox {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -86,7 +82,7 @@ impl Server {
             .spawn()
             .unwrap();
         let mut server = Server(child);
-        let socket = sandbox.0.join("run/codeless/t1.sock");
+        let socket = sandbox.root.join("run/codeless/t1.sock");
         let give_up = Instant::now() + TIMEOUT;
         while Stream::connect(&socket).is_err() {
             assert!(

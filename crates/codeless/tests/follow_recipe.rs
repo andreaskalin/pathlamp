@@ -17,7 +17,6 @@ use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use codeless_platform::ipc::Stream;
@@ -56,25 +55,28 @@ fn until<T>(what: &str, mut condition: impl FnMut() -> Option<T>) -> T {
 /// A private directory with `bin` (the fake `codeless`), `calls` (what
 /// it recorded), `run` (a runtime directory) and `work` (the script's
 /// working directory); removed on drop.
-struct Scratch(PathBuf);
+struct Scratch {
+    root: PathBuf,
+    _dir: tempfile::TempDir,
+}
 
 impl Scratch {
     fn new() -> Scratch {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-recipe-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let dir = tempfile::Builder::new()
+            .prefix("codeless-recipe-")
+            .tempdir()
+            .unwrap();
         for sub in ["bin", "calls", "run", "work"] {
-            fs::create_dir_all(dir.join(sub)).unwrap();
+            fs::create_dir_all(dir.path().join(sub)).unwrap();
         }
-        Scratch(fs::canonicalize(dir).unwrap())
+        Scratch {
+            root: fs::canonicalize(dir.path()).unwrap(),
+            _dir: dir,
+        }
     }
 
     fn path(&self, name: &str) -> PathBuf {
-        self.0.join(name)
+        self.root.join(name)
     }
 
     /// A `codeless` on `PATH` that writes its arguments, each ended by
@@ -158,7 +160,7 @@ impl Scratch {
 
     /// Nothing the payload held ran: no file named `pwned` anywhere.
     fn assert_nothing_ran(&self) {
-        for dir in [self.path("work"), self.0.clone()] {
+        for dir in [self.path("work"), self.root.clone()] {
             assert!(!dir.join("pwned").exists(), "something ran in {dir:?}");
         }
     }
@@ -167,12 +169,6 @@ impl Scratch {
         let path = self.path("work").join(name);
         fs::write(&path, text).unwrap();
         path
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 

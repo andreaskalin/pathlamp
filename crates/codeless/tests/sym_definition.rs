@@ -8,31 +8,33 @@ mod common;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 
 use serde_json::{Value, json};
 
 /// A project and everything a process is pointed at, in a fresh
 /// directory that is removed on drop.
-struct Sandbox(PathBuf);
+struct Sandbox {
+    root: PathBuf,
+    _dir: tempfile::TempDir,
+}
 
 impl Sandbox {
     fn new() -> Sandbox {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-def-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let dir = tempfile::Builder::new()
+            .prefix("codeless-def-")
+            .tempdir()
+            .unwrap();
         for sub in ["project/.git", "outside", "home", "run"] {
-            fs::create_dir_all(dir.join(sub)).unwrap();
+            fs::create_dir_all(dir.path().join(sub)).unwrap();
         }
-        Sandbox(fs::canonicalize(dir).unwrap())
+        Sandbox {
+            root: fs::canonicalize(dir.path()).unwrap(),
+            _dir: dir,
+        }
     }
 
     fn root(&self) -> PathBuf {
-        self.0.join("project")
+        self.root.join("project")
     }
 
     fn path(&self, file: &str) -> String {
@@ -50,10 +52,10 @@ impl Sandbox {
         command
             .args(args)
             .current_dir(self.root())
-            .env("XDG_CACHE_HOME", self.0.join("xdg-cache"))
-            .env("XDG_CONFIG_HOME", self.0.join("xdg-config"))
-            .env("XDG_RUNTIME_DIR", self.0.join("run"))
-            .env("HOME", self.0.join("home"))
+            .env("XDG_CACHE_HOME", self.root.join("xdg-cache"))
+            .env("XDG_CONFIG_HOME", self.root.join("xdg-config"))
+            .env("XDG_RUNTIME_DIR", self.root.join("run"))
+            .env("HOME", self.root.join("home"))
             .env_remove("CODELESS")
             .env_remove("CODELESS_ROOT")
             .env_remove("CODELESS_CONFIG")
@@ -84,18 +86,12 @@ impl Sandbox {
 
     /// The one cache file there is.
     fn cache_file(&self) -> PathBuf {
-        let mut files: Vec<PathBuf> = fs::read_dir(self.0.join("xdg-cache/codeless/index"))
+        let mut files: Vec<PathBuf> = fs::read_dir(self.root.join("xdg-cache/codeless/index"))
             .unwrap()
             .map(|entry| entry.unwrap().path())
             .collect();
         assert_eq!(files.len(), 1, "{files:?}");
         files.remove(0)
-    }
-}
-
-impl Drop for Sandbox {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -177,7 +173,7 @@ fn definition(name: &str, offset: u64, line: u64, col: u64) -> Value {
 fn run_sym_definition_leaves_out_what_a_hand_written_cache_puts_outside_or_beyond() {
     let sandbox = project();
     sandbox.run(&["sym.index", "--wait"]);
-    let outside = sandbox.0.join("outside/evil.rs");
+    let outside = sandbox.root.join("outside/evil.rs");
     fs::write(&outside, "fn dispatch() {}\n").unwrap();
     sandbox.write("src/short.rs", "fn short() {}\n");
     let main = sandbox.path("src/main.rs");
@@ -334,7 +330,7 @@ const GRAPH_ANSWER: &str = "[{\"node\": {\"id\": \"method:dispatch\", \"kind\": 
 #[cfg(unix)]
 fn graph_stub(sandbox: &Sandbox) -> String {
     use std::os::unix::fs::PermissionsExt;
-    let stub = sandbox.0.join("stub");
+    let stub = sandbox.root.join("stub");
     fs::create_dir_all(stub.join("bin")).unwrap();
     let program = stub.join("bin/codegraph");
     fs::write(
@@ -354,7 +350,7 @@ fn graph_stub(sandbox: &Sandbox) -> String {
 }
 
 fn stub_calls(sandbox: &Sandbox) -> Vec<String> {
-    fs::read_to_string(sandbox.0.join("stub/calls.log"))
+    fs::read_to_string(sandbox.root.join("stub/calls.log"))
         .unwrap_or_default()
         .lines()
         .map(str::to_owned)
@@ -405,7 +401,7 @@ fn run_sym_definition_runs_no_codegraph_without_the_directory_or_without_the_pro
     assert_ne!(result["source"], "codegraph", "{result}");
     // The directory is there, the program is not on `PATH`.
     fs::create_dir_all(sandbox.root().join(".codegraph")).unwrap();
-    let empty = sandbox.0.join("empty-bin");
+    let empty = sandbox.root.join("empty-bin");
     fs::create_dir_all(&empty).unwrap();
     let result = run_with_path(
         &sandbox,
@@ -455,7 +451,7 @@ fn ctl_sym_definition_wait_prints_the_upgraded_result_of_a_served_session_with_t
         .spawn()
         .unwrap();
     let mut server = Served(child);
-    let socket = sandbox.0.join("run/codeless/t1.sock");
+    let socket = sandbox.root.join("run/codeless/t1.sock");
     let give_up = Instant::now() + Duration::from_secs(20);
     while UnixStream::connect(&socket).is_err() {
         assert!(server.0.try_wait().unwrap().is_none(), "exited early");

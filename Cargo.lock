@@ -237,6 +237,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "tempfile",
  "vt100",
 ]
 

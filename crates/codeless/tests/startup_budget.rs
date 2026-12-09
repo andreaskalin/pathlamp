@@ -30,7 +30,6 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -88,7 +87,7 @@ fn build() -> &'static str {
 
 /// A generated fixture in a private directory, removed on drop.
 struct Fixture {
-    dir: PathBuf,
+    dir: tempfile::TempDir,
     path: PathBuf,
     bytes: usize,
     lines: usize,
@@ -97,15 +96,11 @@ struct Fixture {
 
 impl Fixture {
     fn new(name: &str, text: String) -> Fixture {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-startup-budget-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        let path = dir.join(name);
+        let dir = tempfile::Builder::new()
+            .prefix("codeless-startup-budget-")
+            .tempdir()
+            .unwrap();
+        let path = dir.path().join(name);
         fs::write(&path, &text).unwrap();
         Fixture {
             path,
@@ -149,12 +144,6 @@ impl Fixture {
             && rows[1].contains(&self.first_line)
             && status.contains("1/")
             && status.ends_with('%')
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
     }
 }
 
@@ -343,7 +332,7 @@ fn render_colored(fixture: &Fixture) -> (Duration, bool) {
     let mut child = common::command(codeless())
         .args(["render", "--color=always", "--width", "80", fixture.path()])
         .env_clear()
-        .env("HOME", &fixture.dir)
+        .env("HOME", fixture.dir.path())
         .env("LANG", "C.UTF-8")
         .env("TZ", "UTC")
         .stdout(Stdio::piped())

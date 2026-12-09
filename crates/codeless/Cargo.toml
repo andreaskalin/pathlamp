@@ -47,4 +47,5 @@ tree-sitter = ["codeless-core/tree-sitter"]
 codeless-ptytest.workspace = true
 insta.workspace = true
 proptest.workspace = true
+tempfile.workspace = true
 vt100.workspace = true
