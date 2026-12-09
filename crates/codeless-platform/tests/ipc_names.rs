@@ -117,7 +117,10 @@ fn a_renamed_socket_accepts_at_the_new_path_and_its_connections_stay_open() {
     assert!(!old.exists());
     assert_eq!(listener.path(), new);
     assert_eq!(listener.endpoint().path(), new);
-    assert_eq!(fs::symlink_metadata(&new).unwrap().permissions().mode() & 0o777, 0o600);
+    assert_eq!(
+        fs::symlink_metadata(&new).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
 
     exchange(&mut before, &mut served);
     let mut after = Stream::connect(&new).unwrap();
@@ -126,7 +129,10 @@ fn a_renamed_socket_accepts_at_the_new_path_and_its_connections_stay_open() {
     assert!(Stream::connect(&old).is_err());
 
     drop(listener);
-    assert!(!new.exists(), "dropping removes the file under its new name");
+    assert!(
+        !new.exists(),
+        "dropping removes the file under its new name"
+    );
 }
 
 #[test]
@@ -218,7 +224,11 @@ fn remove_leaves_a_file_that_is_no_longer_the_listeners() {
     let other = Listener::bind(&path).unwrap();
     listener.endpoint().remove();
     assert!(path.exists());
-    let error = listener.endpoint().rename(&dir.join("x.sock")).err().unwrap();
+    let error = listener
+        .endpoint()
+        .rename(&dir.join("x.sock"))
+        .err()
+        .unwrap();
     assert_eq!(error.kind(), io::ErrorKind::NotFound);
     assert!(path.exists());
     drop(other);
