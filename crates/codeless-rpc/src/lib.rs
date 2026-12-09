@@ -298,10 +298,68 @@ impl Server {
         })
     }
 
-    /// The path the socket is bound at.
-    pub fn path(&self) -> &Path {
-        &self.path
+    /// Binds the first free of the names `base`, `base-2`, … `base-99`
+    /// in `dir` (all under the directory's lock, so that two servers
+    /// starting at once get different names), else the process id as
+    /// the name, as [`Server::bind`] binds a socket; with a `bus`, as
+    /// [`Server::bind_with_events`]. A name that is taken, or whose path
+    /// is too long for a socket, is passed over. `base` is a plain file
+    /// name ([`default_name`] makes one).
+    pub fn bind_free(
+        dir: &Path,
+        base: &str,
+        sink: impl Sink,
+        bus: Option<Bus>,
+    ) -> Result<Server, Error> {
+        let _ = (dir, base, sink, bus);
+        Err(Error::InvalidName {
+            name: String::new(),
+        })
     }
+
+    /// The path the socket is bound at now.
+    pub fn path(&self) -> PathBuf {
+        self.path.clone()
+    }
+
+    /// The session name its path gives: the file name without `.sock`.
+    pub fn name(&self) -> String {
+        String::new()
+    }
+
+    /// A handle that renames or removes the socket file from any thread.
+    pub fn handle(&self) -> Handle {
+        Handle
+    }
+}
+
+/// The socket file of a [`Server`], from any thread: to rename it while
+/// the server runs, or to remove it on an exit that does not drop the
+/// server (a signal, a panic).
+#[derive(Clone)]
+pub struct Handle;
+
+impl Handle {
+    /// The path of the socket file now.
+    pub fn path(&self) -> PathBuf {
+        PathBuf::new()
+    }
+
+    /// Renames the session to `name`: its socket file becomes
+    /// `NAME.sock` in the same directory, the server goes on accepting
+    /// and connections stay open. The current name changes nothing. A
+    /// name that is not a plain file name is [`Error::InvalidName`], one
+    /// whose path is too long [`Error::PathTooLong`], the name of a
+    /// running session [`Error::AlreadyRunning`]. Returns the new path.
+    pub fn rename(&self, name: &str) -> Result<PathBuf, Error> {
+        let _ = name;
+        Err(Error::InvalidName {
+            name: String::new(),
+        })
+    }
+
+    /// Removes the socket file, if it is still this server's.
+    pub fn remove(&self) {}
 }
 
 impl Server {

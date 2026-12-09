@@ -102,7 +102,7 @@ fn discovery_fails_with_no_session_and_lists_several() {
 fn a_call_returns_the_result_matched_by_id() {
     let (_tmp, dir) = dir("call");
     let server = serve(&dir, "t1");
-    let mut client = Client::connect(server.path()).unwrap();
+    let mut client = Client::connect(&server.path()).unwrap();
     assert_eq!(
         client.call("a.b", json!({})).unwrap().unwrap(),
         json!({"method": "a.b"})
@@ -145,7 +145,7 @@ fn connecting_to_a_missing_socket_fails() {
 fn a_batch_writes_one_response_per_request_and_none_for_notifications() {
     let (_tmp, dir) = dir("batch");
     let server = serve(&dir, "t1");
-    let mut client = Client::connect(server.path()).unwrap();
+    let mut client = Client::connect(&server.path()).unwrap();
     let input = concat!(
         r#"{"jsonrpc":"2.0","id":7,"method":"rpc.ping"}"#,
         "\n\n",

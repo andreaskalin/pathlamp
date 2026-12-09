@@ -78,7 +78,7 @@ impl Fixture {
     }
 
     fn client(&self) -> Client {
-        Client::connect(self.server.path())
+        Client::connect(&self.server.path())
     }
 }
 

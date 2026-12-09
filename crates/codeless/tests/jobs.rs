@@ -130,7 +130,7 @@ impl Served {
     }
 
     fn call(&self, method: &str, params: Value) -> Value {
-        let mut client = Client::connect(self.server.path()).unwrap();
+        let mut client = Client::connect(&self.server.path()).unwrap();
         client.call(method, params).unwrap().unwrap()
     }
 

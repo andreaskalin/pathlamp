@@ -89,7 +89,7 @@ pub struct Client {
 
 impl Client {
     fn connect(served: &Served) -> Client {
-        let writer = Stream::connect(served.server.path()).unwrap();
+        let writer = Stream::connect(&served.server.path()).unwrap();
         let mut reader = BufReader::new(writer.try_clone().unwrap());
         let (tx, lines) = mpsc::channel();
         let reader = thread::spawn(move || {
