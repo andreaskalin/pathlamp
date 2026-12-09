@@ -243,13 +243,12 @@ proptest! {
 }
 
 #[test]
-fn base_binds_only_unmodified_keys_and_only_the_document_help_and_ask_contexts() {
+fn base_binds_only_unmodified_keys_and_only_the_document_help_ask_and_record_contexts() {
     let base = base();
-    assert!(
-        base.entries
-            .iter()
-            .all(|e| matches!(e.context, Context::Document | Context::Help | Context::Ask))
-    );
+    assert!(base.entries.iter().all(|e| matches!(
+        e.context,
+        Context::Document | Context::Help | Context::Ask | Context::Record
+    )));
     for entry in &base.entries {
         assert!(
             entry.keys.iter().all(|k| !k.mods.ctrl && !k.mods.alt),
