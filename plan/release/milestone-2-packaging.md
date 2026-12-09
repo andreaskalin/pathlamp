@@ -121,7 +121,7 @@ backlog items):
 * [x] [The core's tests leave nothing in the temp directory](milestone-2-packaging/temp-dirs-core.md) — 3 pts (found 2026-12-08: 554 452 directories in /tmp, a slow boot; first of five split on 2026-12-09 from [test-temp-dirs](milestone-2-packaging/test-temp-dirs.md), 5 pts before, 15 together)
 * [x] [The tui's tests leave nothing in the temp directory](milestone-2-packaging/temp-dirs-tui.md) — 3 pts (split from test-temp-dirs, 2026-12-09)
 * [x] [The binary crate's tests leave nothing in the temp directory](milestone-2-packaging/temp-dirs-binary.md) — 3 pts (split from test-temp-dirs, 2026-12-09)
-* [ ] [The smaller crates' tests leave nothing in the temp directory](milestone-2-packaging/temp-dirs-rest.md) — 3 pts (split from test-temp-dirs, 2026-12-09)
+* [x] [The smaller crates' tests leave nothing in the temp directory](milestone-2-packaging/temp-dirs-rest.md) — 3 pts (split from test-temp-dirs, 2026-12-09)
 * [ ] [The terminal tests' screen model draws U+FFFD](milestone-2-packaging/ptytest-replacement-char.md) — 2 pts (found 2026-12-09 in temp-dirs-binary; before the guard)
 * [ ] [A check that the tests leave nothing in the temp directory](milestone-2-packaging/temp-dirs-guard.md) — 3 pts (split from test-temp-dirs, 2026-12-09; after the four above)
 

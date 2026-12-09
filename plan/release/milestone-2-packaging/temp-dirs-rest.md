@@ -35,14 +35,14 @@ so that these tests add nothing to `/tmp`.
 
 ## Acceptance criteria
 
-- [ ] No test of the smaller crates builds a temp path by hand: every
+- [x] No test of the smaller crates builds a temp path by hand: every
       `std::env::temp_dir()` and `/tmp` left in the story's files is a
       production use, and each is listed under "As built" with its
       reason.
-- [ ] The story's tests, run with `TMPDIR` pointed at a new empty
+- [x] The story's tests, run with `TMPDIR` pointed at a new empty
       directory, leave that directory empty (the command and its result
       under "As built").
-- [ ] No test was removed and no assertion changed: only how the
+- [x] No test was removed and no assertion changed: only how the
       directory is made and who removes it. `cargo xtask ci` passes.
 
 ## Execution notes
@@ -55,3 +55,30 @@ so that these tests add nothing to `/tmp`.
 * `cargo xtask red --allow-none`: no behaviour is added. `cargo deny
   check` after the `Cargo.toml` change.
 * Run cargo as `nice -n 15 taskset -c 0-7,10-31`.
+
+## As built
+
+* 2026-12-09, branch temp-dirs-rest (sonnet). Converted: codeless-fs
+  (about 14 places, `src/image.rs`, `src/ignored.rs`,
+  `src/tree_watch.rs` and its tests), codeless-platform (12),
+  codeless-index (6), codeless-rpc (6), codeless-search (2), and
+  codeless-ptytest, whose private temporary home is now a `TempDir`
+  (`tempfile` an ordinary dependency there; its public API unchanged).
+  codeless-term and codeless-ext made no directories. Socket
+  directories have short `cl-<name>-` prefixes and now follow
+  `$TMPDIR` instead of a fixed `/tmp`.
+* **Left, production:** `crates/codeless-platform/src/dirs.rs`'s
+  socket-directory fallback `/tmp/codeless-<uid>`, and its test,
+  which asserts that path.
+* String-only `/tmp` paths (tmux values in term and platform tests,
+  kitty addresses and an editor path in ext, `elsewhere()` in
+  `codeless-fs/tests/resolve.rs`) became `/nonexistent/...`.
+* **Empty temp directory:** the eight crates' tests with their own
+  `TMPDIR`: 968 passed, the directory empty afterwards. `cargo xtask
+  ci` with its own `TMPDIR` after merging `main` left only six
+  xtask entries (temp-dirs-guard's). A first ci run failed on
+  ptytest-replacement-char's bug, because the chosen `TMPDIR` path
+  was 18 characters; the rerun with 16 passed.
+* No test removed; two assertions changed only in a fake socket
+  string and a borrow. `cargo xtask red main..temp-dirs-rest
+  --allow-none` passed.
