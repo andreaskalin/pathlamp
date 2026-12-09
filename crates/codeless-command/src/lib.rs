@@ -26,6 +26,7 @@ mod bus;
 mod error;
 mod registry;
 mod string;
+mod suggest;
 
 pub use bus::{Bus, Event, FIRST_SEQ, MAX_QUEUED_EVENTS, SubscriptionId, matches};
 pub use error::{Error, MAX_REQUEST_LINE, code};
@@ -36,6 +37,7 @@ pub use registry::{
 pub use string::{
     CommandStringError, format_command_string, parse_command_args, parse_command_string,
 };
+pub use suggest::did_you_mean;
 
 // Shared parameter and result types for commands that take or return
 // nothing. Plain comments, not doc comments: a doc comment would become
