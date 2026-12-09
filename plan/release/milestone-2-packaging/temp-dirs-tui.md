@@ -30,17 +30,17 @@ so that these tests add nothing to `/tmp`.
 
 ## Acceptance criteria
 
-- [ ] No test of `codeless-tui` builds a temp path by hand: every
+- [x] No test of `codeless-tui` builds a temp path by hand: every
       `std::env::temp_dir()` and `/tmp` left in the story's files is a
       production use, and each is listed under "As built" with its
       reason.
-- [ ] The story's tests, run with `TMPDIR` pointed at a new empty
+- [x] The story's tests, run with `TMPDIR` pointed at a new empty
       directory, leave that directory empty (the command and its result
       under "As built").
-- [ ] A property test's cases each remove their directory: the
+- [x] A property test's cases each remove their directory: the
       mouse-navigation property test, run alone, leaves no
       `codeless-*` directory.
-- [ ] No test was removed and no assertion changed: only how the
+- [x] No test was removed and no assertion changed: only how the
       directory is made and who removes it. `cargo xtask ci` passes.
 
 ## Execution notes
@@ -54,3 +54,27 @@ so that these tests add nothing to `/tmp`.
 * `cargo xtask red --allow-none`: no behaviour is added. `cargo deny
   check` after the `Cargo.toml` change.
 * Run cargo as `nice -n 15 taskset -c 0-7,10-31`.
+
+## As built
+
+* 2026-12-09, branch temp-dirs-tui (sonnet), merged with core and
+  binary. About 120 integration test files and the test modules of
+  `src/window.rs`, `src/tokens.rs` and `src/window_tests`. Helpers
+  return the `TempDir` with their result, or hold it in a `_tmp`
+  field; `tests/mouse_common` gained `viewing_file`. Hand-written
+  `Drop` impls, `remove_dir_all` calls and the file counters made
+  redundant by a directory per test are gone.
+* **No temp path is left** in `codeless-tui`: the grep finds nothing.
+  `src/yank.rs`'s string-only `/tmp/a\tb.md` became `/srv/a\tb.md`.
+* **Unit-test fixtures:** `window_tests`' process-wide `large()` and
+  links `document()` became a file per test (`CARGO_TARGET_TMPDIR` is
+  only set for integration tests); the review estimated the cost at
+  well under a second.
+* **Empty temp directory:** `TMPDIR=$(mktemp -d /tmp/ctd-tui2.XXXX)
+  cargo test -p codeless-tui --all-targets`: 1559 passed, the
+  directory empty afterwards.
+* **Property test:** the mouse-navigation property test
+  (`any_sequence_of_mouse_events_keys_and_resizes_leaves_a_sane_view`
+  in `tests/mouse_nav_inert.rs`, 48 cases) run alone with its own
+  `TMPDIR` left it empty; `--test mouse_nav` too.
+* No test removed, no assertion changed. `cargo xtask ci` passed on the three branches merged together (2026-12-09, with `TMPDIR` set to a new directory); `cargo xtask red main..<branch> --allow-none` passed (no behaviour).

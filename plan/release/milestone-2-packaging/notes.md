@@ -100,6 +100,16 @@ binary as threads in it.
 change no behaviour: `cargo xtask red --allow-none`. The guard story
 has real red commits.
 
+**Learned in the conversions (2026-12-09).** A background job,
+watcher or child that writes into the directory must have finished
+before the `TempDir` drops, or it recreates the directory. A directory
+made unreadable gets its mode back in a drop guard. A `TempDir` that
+holds a Unix socket gets a short prefix `cl-<2-4 letters>-` (macOS's
+path limit). `fresh_home()` in the binary crate's tests stays a path,
+under `CARGO_TARGET_TMPDIR`, because the processes it is given to can
+outlive any handle. A static fixture that is changed after it is
+built has a per-process name and sweeps its day-old siblings.
+
 **Order.** The workspace entry for `tempfile` was added to the root
 `Cargo.toml` with this split, so core, tui, binary and rest are
 independent and run in any order; temp-dirs-guard last, when the four
