@@ -58,7 +58,7 @@ impl Scratch {
     fn check(&self) -> Output {
         Command::new(env!("CARGO_BIN_EXE_xtask"))
             .args(["publish-check", "--metadata-only", "--root"])
-            .arg(&self.0.path())
+            .arg(self.0.path())
             .output()
             .unwrap()
     }

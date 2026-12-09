@@ -199,11 +199,7 @@ mod tests {
         let base = tmp.path();
         let day = Duration::from_secs(24 * 60 * 60);
         let old = make(base, "codeless-hostile-home-111-0", day * 2);
-        let fresh = make(
-            &base,
-            "codeless-hostile-home-222-0",
-            Duration::from_secs(60),
-        );
+        let fresh = make(base, "codeless-hostile-home-222-0", Duration::from_secs(60));
         let other = make(base, "codeless-hostile-homes-333", day * 2);
         sweep(base, SystemTime::now());
         assert!(!old.exists());

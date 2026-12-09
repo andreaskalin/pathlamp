@@ -34,7 +34,7 @@ impl Repo {
 
     fn git(&self, args: &[&str]) -> String {
         let out = Command::new("git")
-            .current_dir(&self.0.path())
+            .current_dir(self.0.path())
             .args(["-c", "user.name=T", "-c", "user.email=t@example.com"])
             .args(args)
             .output()
@@ -58,8 +58,8 @@ impl Repo {
             .arg("red")
             .args(args)
             .arg("--root")
-            .arg(&self.0.path())
-            .current_dir(&self.0.path())
+            .arg(self.0.path())
+            .current_dir(self.0.path())
             // Scratch crates of every test have the same package id, so each
             // repository builds into its own directory.
             .env("CARGO_TARGET_DIR", self.0.path().join("build"))

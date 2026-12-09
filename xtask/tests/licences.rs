@@ -59,7 +59,7 @@ impl Scratch {
         Command::new(env!("CARGO_BIN_EXE_xtask"))
             .args(args)
             .arg("--root")
-            .arg(&self.0.path())
+            .arg(self.0.path())
             .output()
             .unwrap()
     }
@@ -204,7 +204,7 @@ fn with_binary_crate(scratch: &Scratch) -> PathBuf {
 fn bless(scratch: &Scratch) -> Output {
     Command::new(env!("CARGO_BIN_EXE_xtask"))
         .args(["third-party", "--root"])
-        .arg(&scratch.0.path())
+        .arg(scratch.0.path())
         .env("XTASK_BLESS", "1")
         .output()
         .unwrap()

@@ -50,7 +50,7 @@ impl Scratch {
             .arg("docs")
             .args(args)
             .arg("--root")
-            .arg(&self.0.path())
+            .arg(self.0.path())
             .arg("--bin")
             .arg(codeless())
             .output()

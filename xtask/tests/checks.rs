@@ -36,7 +36,7 @@ impl Scratch {
     }
 
     fn xtask(&self, args: &[&str]) -> Output {
-        run_xtask(&self.0.path(), args)
+        run_xtask(self.0.path(), args)
     }
 }
 
