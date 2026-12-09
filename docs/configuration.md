@@ -2488,6 +2488,20 @@ codeless ctl config.reload    # re-read files and CODELESS in a running session
 line each, as `codeless: FILE:LINE: message`. Problems found when a
 session reloads come back from `config.reload` as `failures`.
 
+A name that is not an option is reported and skipped, and the rest of
+the file applies. When it is close to a real one, the report says which:
+`no option `view.line_number`; did you mean `view.line_numbers`?`. Close
+is a swap, an insert, a delete or a replace of a letter or two (a
+third of the name's length at most), or the right last part under the
+wrong table (`line_numbers` for `view.line_numbers`); with two equally
+close names, or none, there is no suggestion. The same goes for `--set`,
+`config.get` and `config.set` (error 1001 `config.unknown_option`, whose
+`data.did_you_mean` names the option), for a field of a `[commands.NAME]`,
+`[open_with.EXT]` or `[send.TOOL]` table, and for a `[keys.CONTEXT]`
+table's context, key name or modifier. The suggestion comes from the
+names codeless knows, never from the text of the file. A setting turned
+off with a TOML comment (`# view.line_numbers = true`) is not reported.
+
 The option list itself is `config.list`; it is generated from the
 registry, so it is always complete. Options marked "not yet in effect"
 are registered so files can name them, but no feature reads them yet.
