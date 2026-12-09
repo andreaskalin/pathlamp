@@ -170,8 +170,26 @@ pub const DEFAULT_NAME_MAX: usize = 32;
 /// an empty result is `codeless`. A folder's name is text from outside,
 /// and the name becomes a file name and a word in lists an agent reads.
 pub fn default_name(folder: &str) -> String {
-    let _ = folder;
-    String::new()
+    let plain: String = folder
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let name: String = plain
+        .trim_start_matches(['.', '-'])
+        .chars()
+        .take(DEFAULT_NAME_MAX)
+        .collect();
+    if name.is_empty() {
+        "codeless".to_owned()
+    } else {
+        name
+    }
 }
 
 /// A listening control socket. Accepts connections on a thread of its
