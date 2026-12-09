@@ -126,7 +126,7 @@ sanitised.
 | What | Where |
 |---|---|
 | Socket path | `$XDG_RUNTIME_DIR/codeless/<session>.sock`; else `$TMPDIR/codeless-<uid>/<session>.sock` (macOS); else `/tmp/codeless-<uid>/<session>.sock`. Directory mode 0700, socket mode 0600. A server starting takes an advisory lock on `.lock` in that directory (mode 0600, never removed), and only a socket that refuses connections is replaced as stale. A path too long for a socket address is an error, never truncated. |
-| Session name | `--session NAME`, else the process id |
+| Session name | `--session NAME`, else a name made from the project folder (`NAME`, `NAME-2`, …), else the process id |
 | For child processes | `CODELESS_SOCKET` and `CODELESS_SESSION` are exported to every program codeless starts |
 | For `codeless ctl` | `--socket`, then `--session`, then `$CODELESS_SOCKET`, then the only running session; otherwise an error listing the sessions |
 | Over ssh | `ssh host codeless ctl …`, or OpenSSH socket forwarding |
@@ -263,7 +263,7 @@ generated reference is authoritative once code exists.
 | Namespace | Commands |
 |---|---|
 | `rpc` | `discover`, `ping` |
-| `session` | `info`, `close`, `list`; with plugins (ext 5): `register`, `unregister` |
+| `session` | `info`, `close`, `list`, `rename`; with plugins (ext 5): `register`, `unregister` |
 | `doc` | `parse`, `open`, `close`, `list`, `info`, `text`, `outline`, `links`, `blocks`, `reload` |
 | `text` | `search` |
 | `fs` | `list`, `stat`, `classify`, `resolve` |

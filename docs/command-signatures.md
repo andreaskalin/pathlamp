@@ -118,9 +118,10 @@ session-state).
 
 | Command | Parameters | Result | Owner |
 |---|---|---|---|
-| `session.info` | — | name, documents, current document | core 2, session-state |
-| `session.list` | — | running sessions; answered by the client from the runtime directory, without a socket 1004 | core 2, ctl-client |
+| `session.info` | — | name, documents, current document, `root`: the project root of the current document, else of the working directory (as `fs.root`) | core 2, session-state; ext 3, session-names |
+| `session.list` | — | running sessions, each `name`, `socket`, and `root?` and `current?` (the current document's path, or null) asked of that session with `session.info`, all at once, waiting at most half a second for each; a session that does not answer in time gives `name` and `socket` only; answered by the client from the runtime directory, without a socket 1004 | core 2, ctl-client; ext 3, session-names |
 | `session.close` | — | — | core 2, serve-headless |
+| `session.rename` | `name` | `name`, `socket`: the session's socket file renamed, connected clients staying connected; programs started afterwards get the new `CODELESS_SESSION` and `CODELESS_SOCKET`; its own name changes nothing; 1001 for a name that is not a plain file name, 1003 `session.name_taken` for the name of another running session, 1004 in a session without a socket | ext 3, session-names |
 | `session.register` | `name`, `schema?` | — | ext 5, client-commands |
 | `session.unregister` | `name` | — | ext 5, client-commands |
 | `doc.open` | `path` (`-` for standard input) | the document's info; a directory opens as a `directory` document (tui 8) | core 2, session-state; tui 8, open-directory |
@@ -169,8 +170,8 @@ session-state).
 | `search.headings` | `pattern` | `headings[]`, each as `doc.outline` gives it plus `score`, `positions`; `complete` as `doc.outline` gives it (a `source` document's definitions are its headings, P50); no outline or no document: `{headings: [], complete: true}` | search 3, heading-finder (P67) |
 | `clip.copy` | `text`, `truncate=false` | `bytes` sent, and `truncated`; 1003 `clip.too_large` above 74 994 bytes of text without `truncate`, with every mechanism. With the mechanism `osc52+native` (P51) the one text goes both ways, the copy succeeds when either leg does, and `failed?` (`mechanism`, `kind`, `message`) names the leg that did not go while the other did; both failing is the OSC 52 leg's error (1006 `term.no_terminal` with no terminal entered) with the native leg's as `data.native`; 1004 `clip.osc52_unsupported` when the terminal is known from the environment to lack OSC 52 (the console class, `dumb`: `caps.osc52` false with source `env`), which in `osc52+native` is the OSC 52 leg's `failed` entry instead | term 3, osc52; term 3, clipboard-in-a-multiplexer; term 5, tier-c |
 | `clip.policy` | `policy?` (sets the option `clipboard` for the session: `auto`, `osc52`, `native`, `osc52+native`, `command:<cmd>`, `off`) | `policy` and the `mechanism` in effect (`osc52`, `native`, `osc52+native`, `command`, `off`); `auto` is `osc52+native` inside a multiplexer (`ZELLIJ`, `TMUX`, `STY`) with a display or on macOS and Windows, `osc52` inside one with no display on a Unix, and outside one `osc52` in a remote session and `native` otherwise (P51) | term 3, clipboard-policy; term 3, clipboard-in-a-multiplexer |
-| `config.get` | `name` | the value | core 3, options-registry |
-| `config.set` | `name`, `value` | — | core 3, options-registry |
+| `config.get` | `name` | the value; an unknown name is 1001 `config.unknown_option`, whose `data.did_you_mean` names the closest known option when one is close | core 3, options-registry; release 2, option-did-you-mean |
+| `config.set` | `name`, `value` | —; an unknown name is 1001 `config.unknown_option`, whose `data.did_you_mean` names the closest known option when one is close | core 3, options-registry; release 2, option-did-you-mean |
 | `config.toggle` | `name` | the new value; error 1001 if the option is unknown, -32602 if it is not boolean | core 3, options-registry |
 | `config.list` | — | options | core 3, options-registry |
 | `config.reload` | — | failures per file | core 3, profiles |
