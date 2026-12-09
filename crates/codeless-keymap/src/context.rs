@@ -283,6 +283,28 @@ mod tests {
     }
 
     #[test]
+    fn record_is_the_last_context_and_falls_through_to_document() {
+        let record: Context = "record".parse().expect("`record` is a key context");
+        assert_eq!(record.name(), "record");
+        assert_eq!(Context::ALL.last(), Some(&record));
+        assert_eq!(record.fallback(), Some(Context::Document));
+        let m = keymap(&[
+            (Context::Document, "j", "view.down"),
+            (Context::Document, "x", "view.record"),
+            (record, "j", "view.record_step"),
+        ]);
+        assert_eq!(
+            m.lookup(record, &ks("j")),
+            Lookup::Command("view.record_step")
+        );
+        assert_eq!(m.lookup(record, &ks("x")), Lookup::Command("view.record"));
+        assert_eq!(
+            m.lookup(Context::Document, &ks("j")),
+            Lookup::Command("view.down")
+        );
+    }
+
+    #[test]
     fn cursor_is_the_last_context_and_falls_through_to_document() {
         let cursor: Context = "cursor".parse().expect("`cursor` is a key context");
         assert_eq!(cursor.name(), "cursor");

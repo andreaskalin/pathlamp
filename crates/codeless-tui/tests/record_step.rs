@@ -235,3 +235,110 @@ fn view_scroll_in_the_record_view_still_reports_the_table_layouts_top_line() {
     assert_eq!(moved["top"], info(&mut view)["top"]);
     assert!(moved["line"].as_u64().unwrap() >= 1);
 }
+
+fn feed(view: &mut EventLoop, keys: &str) {
+    ok(view, "keys.feed", json!({"keys": keys}));
+}
+
+/// The line-step keys of each shipped profile, down and up. The Ctrl
+/// chords are aliases of the unmodified keys; the arrows come from the
+/// base layer.
+const PROFILES: [(&str, &[&str], &[&str]); 3] = [
+    ("vi", &["j", "down"], &["k", "up"]),
+    (
+        "less",
+        &["j", "e", "enter", "ctrl-e", "down"],
+        &["k", "y", "ctrl-y", "up"],
+    ),
+    ("emacs", &["j", "ctrl-n", "down"], &["k", "ctrl-p", "up"]),
+];
+
+fn with_profile(name: &str) -> (EventLoop, tempfile::TempDir) {
+    let (mut view, tmp) = record_view(TEXT, 100);
+    ok(&mut view, "keys.profile", json!({"name": name}));
+    (view, tmp)
+}
+
+#[test]
+fn each_profiles_line_step_keys_step_rows_in_the_record_view() {
+    for (profile, down, up) in PROFILES {
+        for key in down {
+            let (mut view, _tmp) = with_profile(profile);
+            feed(&mut view, key);
+            assert_eq!(row_shown(&mut view), Some(1), "{profile} {key}");
+            feed(&mut view, key);
+            assert_eq!(row_shown(&mut view), Some(2), "{profile} {key}");
+        }
+        for key in up {
+            let (mut view, _tmp) = with_profile(profile);
+            step(&mut view, 2);
+            feed(&mut view, key);
+            assert_eq!(row_shown(&mut view), Some(1), "{profile} {key}");
+        }
+    }
+}
+
+#[test]
+fn each_profiles_line_step_keys_scroll_one_layout_line_with_the_record_view_off() {
+    for (profile, down, up) in PROFILES {
+        for (key, count) in down
+            .iter()
+            .map(|k| (k, 1))
+            .chain(up.iter().map(|k| (k, -1)))
+        {
+            let (mut keyed, _a) = with_profile(profile);
+            let (mut scrolled, _b) = with_profile(profile);
+            for view in [&mut keyed, &mut scrolled] {
+                ok(view, "view.cursor", json!({"line": 5}));
+                ok(view, "view.record", json!({"enabled": false}));
+            }
+            feed(&mut keyed, key);
+            ok(
+                &mut scrolled,
+                "view.scroll",
+                json!({"unit": "line", "count": count}),
+            );
+            assert_eq!(place(&mut keyed), place(&mut scrolled), "{profile} {key}");
+        }
+    }
+}
+
+#[test]
+fn a_typed_count_steps_that_many_rows() {
+    let (mut view, _tmp) = record_view(TEXT, 100);
+    feed(&mut view, "3");
+    feed(&mut view, "j");
+    assert_eq!(row_shown(&mut view), Some(3));
+}
+
+#[test]
+fn the_record_context_binds_the_row_step_and_falls_through_to_document() {
+    let (mut view, _tmp) = record_view(TEXT, 100);
+    let effective = ok(&mut view, "keys.effective", json!({"context": "record"}));
+    let bindings = effective["bindings"].as_array().unwrap();
+    let command = |keys: &str| {
+        bindings
+            .iter()
+            .find(|b| b["keys"] == keys)
+            .map(|b| b["command"].as_str().unwrap().to_owned())
+    };
+    assert_eq!(command("j").as_deref(), Some("view.record_step"));
+    assert_eq!(command("k").as_deref(), Some("view.record_step count=-1"));
+    assert!(
+        command("x").is_some(),
+        "x of document falls through: {bindings:?}"
+    );
+}
+
+#[test]
+fn the_keys_leave_the_record_context_with_the_record_view() {
+    let (mut view, _tmp) = record_view(TEXT, 100);
+    feed(&mut view, "x");
+    assert_eq!(row_shown(&mut view), None, "the record view is off");
+    let before = place(&mut view);
+    feed(&mut view, "j");
+    assert_ne!(place(&mut view), before, "a layout line scrolls");
+    feed(&mut view, "x");
+    feed(&mut view, "j");
+    assert!(row_shown(&mut view).is_some(), "stepping rows again");
+}
