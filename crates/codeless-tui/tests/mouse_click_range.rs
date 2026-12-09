@@ -16,8 +16,8 @@ use codeless_tui::{EventLoop, Size, Viewing};
 use mouse_common::*;
 use proptest::prelude::*;
 
-fn viewer(text: &str, name: &str, width: u16, height: u16) -> EventLoop {
-    viewing_path(&file(name, text), Size { width, height }, true)
+fn viewer(text: &str, name: &str, width: u16, height: u16) -> (EventLoop, tempfile::TempDir) {
+    viewing_file(name, text, Size { width, height }, true)
 }
 
 fn range(view: &mut EventLoop, at: (u16, u16), count: u8) -> Option<(usize, usize)> {
@@ -27,7 +27,7 @@ fn range(view: &mut EventLoop, at: (u16, u16), count: u8) -> Option<(usize, usiz
 #[test]
 fn the_second_click_selects_the_word_the_third_the_line_and_no_other_count_anything() {
     let text = "foo_bar, baz\nnext\n";
-    let mut view = viewer(text, "doc.txt", 40, 12);
+    let (mut view, _tmp) = viewer(text, "doc.txt", 40, 12);
     let at = cell_of(&mut view, "bar", 1);
 
     assert_eq!(range(&mut view, at, 1), None);
@@ -39,7 +39,7 @@ fn the_second_click_selects_the_word_the_third_the_line_and_no_other_count_anyth
 #[test]
 fn the_third_click_selects_the_row_of_a_paragraph_drawn_on_several() {
     let text = "aaaa bbbb cccc\ndddd eeee ffff gggg\nhhhh iiii\n";
-    let mut view = viewer(text, "para.md", 20, 12);
+    let (mut view, _tmp) = viewer(text, "para.md", 20, 12);
     assert_eq!(screen(&mut view)[2], "eeee ffff gggg hhhh");
     let at = |needle: &str| text.find(needle).unwrap();
 
@@ -66,7 +66,7 @@ fn the_third_click_selects_the_row_of_a_paragraph_drawn_on_several() {
 #[test]
 fn punctuation_and_a_space_are_a_word_of_one_character() {
     let text = "foo, bar\n";
-    let mut view = viewer(text, "doc.txt", 40, 12);
+    let (mut view, _tmp) = viewer(text, "doc.txt", 40, 12);
     let comma = cell_of(&mut view, ",", 0);
     let space = (comma.0 + 1, comma.1);
 
@@ -77,7 +77,7 @@ fn punctuation_and_a_space_are_a_word_of_one_character() {
 #[test]
 fn a_letter_with_a_combining_mark_is_not_cut_from_it() {
     let text = "e\u{301}x yz\n";
-    let mut view = viewer(text, "doc.txt", 40, 12);
+    let (mut view, _tmp) = viewer(text, "doc.txt", 40, 12);
     let at = cell_of(&mut view, "e\u{301}x", 0);
 
     assert_eq!(range(&mut view, at, 2), Some((0, 4)));
@@ -86,7 +86,7 @@ fn a_letter_with_a_combining_mark_is_not_cut_from_it() {
 #[test]
 fn an_empty_line_has_no_triple_click_range() {
     let text = "a\n\nb\n";
-    let mut view = viewer(text, "doc.txt", 40, 12);
+    let (mut view, _tmp) = viewer(text, "doc.txt", 40, 12);
 
     assert_eq!(range(&mut view, (5, 3), 3), None);
 }
@@ -94,7 +94,7 @@ fn an_empty_line_has_no_triple_click_range() {
 #[test]
 fn a_cell_that_shows_nothing_of_the_source_has_no_range() {
     let text = "alpha\n";
-    let mut view = viewer(text, "doc.txt", 40, 12);
+    let (mut view, _tmp) = viewer(text, "doc.txt", 40, 12);
 
     assert_eq!(range(&mut view, (30, 2), 2), None);
     assert_eq!(range(&mut view, (3, 9), 3), None);
@@ -137,7 +137,7 @@ proptest! {
         pick in 0usize..10_000,
     ) {
         let height = 16;
-        let mut view = viewer(&doc, "doc.txt", width, height);
+        let (mut view, _tmp) = viewer(&doc, "doc.txt", width, height);
         if numbers {
             ok(&mut view, "config.toggle", serde_json::json!({"name": "view.line_numbers"}));
         }

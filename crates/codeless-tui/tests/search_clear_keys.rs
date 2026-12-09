@@ -1,7 +1,6 @@
 //! `esc` clears the search highlight in the vi and emacs profiles, by
 //! key, on the virtual client.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -26,14 +25,12 @@ fn text() -> String {
     (1..=30).map(|n| format!("paragraph {n}\n\n")).collect()
 }
 
-fn viewing(profile: &str) -> EventLoop {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-clearkeys-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+fn viewing(profile: &str) -> (EventLoop, tempfile::TempDir) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-clearkeys-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let path = dir.join("start.md");
     std::fs::write(&path, text()).unwrap();
     let session = Session::with_extensions(&[codeless_tui::register]);
@@ -47,7 +44,7 @@ fn viewing(profile: &str) -> EventLoop {
         .unwrap();
     event_loop.draw().unwrap();
     ok(&mut event_loop, "keys.profile", json!({"name": profile}));
-    event_loop
+    (event_loop, tmp)
 }
 
 fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
@@ -105,7 +102,7 @@ const PROFILES: [&str; 2] = ["vi", "emacs"];
 #[test]
 fn esc_after_an_accepted_search_leaves_no_match_and_no_highlight() {
     for profile in PROFILES {
-        let mut view = viewing(profile);
+        let (mut view, _tmp) = viewing(profile);
         search(&mut view, "para");
         assert!(match_count(&mut view) > 0, "{profile}");
         assert!(highlighted(&mut view), "{profile}");
@@ -118,7 +115,7 @@ fn esc_after_an_accepted_search_leaves_no_match_and_no_highlight() {
 #[test]
 fn with_a_count_typed_the_first_esc_cancels_it_and_the_second_clears() {
     for profile in PROFILES {
-        let mut view = viewing(profile);
+        let (mut view, _tmp) = viewing(profile);
         search(&mut view, "para");
         key(&mut view, "3");
         key(&mut view, "esc");
@@ -133,7 +130,7 @@ fn with_a_count_typed_the_first_esc_cancels_it_and_the_second_clears() {
 #[test]
 fn the_help_lists_esc_as_search_clear() {
     for profile in PROFILES {
-        let mut view = viewing(profile);
+        let (mut view, _tmp) = viewing(profile);
         let listed = ok(&mut view, "keys.effective", json!({"context": "document"}));
         let esc = listed["bindings"]
             .as_array()
@@ -147,7 +144,7 @@ fn the_help_lists_esc_as_search_clear() {
 #[test]
 fn esc_with_no_search_active_does_nothing_and_reports_no_error() {
     for profile in PROFILES {
-        let mut view = viewing(profile);
+        let (mut view, _tmp) = viewing(profile);
         let before = ok(&mut view, "view.render", json!({}));
         let fed = dispatch(&mut view, "keys.feed", json!({"keys": "esc"}));
         assert!(fed.is_ok(), "{profile}: {fed:?}");
@@ -158,7 +155,7 @@ fn esc_with_no_search_active_does_nothing_and_reports_no_error() {
 
 #[test]
 fn alt_chords_still_resolve_in_the_emacs_profile() {
-    let mut view = viewing("emacs");
+    let (mut view, _tmp) = viewing("emacs");
     let top = |view: &mut EventLoop| ok(view, "view.info", json!({}))["top"].as_u64().unwrap();
     key(&mut view, "alt->");
     assert!(top(&mut view) > 0);

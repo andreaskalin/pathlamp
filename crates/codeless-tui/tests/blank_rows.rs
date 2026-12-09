@@ -24,8 +24,8 @@ const H: u16 = 16;
 /// heading that stands for `more` (offset 13), `more`.
 const DOC: &str = "text\n\n# Head\nmore\n";
 
-fn doc() -> EventLoop {
-    let mut view = selecting(DOC, "h.md", W, H);
+fn doc() -> (EventLoop, tempfile::TempDir) {
+    let (mut view, tmp) = selecting(DOC, "h.md", W, H);
     let rows = screen(&mut view);
     assert_eq!(rows[1], "text");
     assert_eq!(rows[2], "");
@@ -33,7 +33,7 @@ fn doc() -> EventLoop {
     assert_eq!(rows[4], "# Head");
     assert_eq!(rows[5], "");
     assert_eq!(rows[6], "more");
-    view
+    (view, tmp)
 }
 
 fn lit(view: &EventLoop) -> Vec<(u16, u16)> {
@@ -74,7 +74,7 @@ fn is_nothing_selected(error: &serde_json::Value) -> bool {
 
 #[test]
 fn row_stops_on_the_empty_line_the_blank_that_stands_for_the_heading_and_the_heading() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 1, 1);
     assert_eq!(index(&mut view), 0);
     let stops: Vec<usize> = (0..5)
@@ -95,7 +95,7 @@ fn row_stops_on_the_empty_line_the_blank_that_stands_for_the_heading_and_the_hea
 
 #[test]
 fn the_cursor_is_one_cell_on_each_of_the_blank_rows() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 1, 1);
     row(&mut view, "next");
     assert_eq!(lit(&view), vec![(1, 3)], "the empty line");
@@ -109,7 +109,7 @@ fn the_cursor_is_one_cell_on_each_of_the_blank_rows() {
 
 #[test]
 fn the_cursor_on_a_blank_the_layout_put_there_is_at_the_start_of_the_line_it_stands_for() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     on_spacer(&mut view);
     let at = report(&mut view);
     assert_eq!(pos(&at), (3, 1));
@@ -122,7 +122,7 @@ fn the_cursor_on_a_blank_the_layout_put_there_is_at_the_start_of_the_line_it_sta
 
 #[test]
 fn a_count_of_rows_counts_the_blank_ones() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 1, 1);
     go(&mut view, "row", "next", 3);
     assert_eq!(index(&mut view), 3);
@@ -134,7 +134,7 @@ fn a_count_of_rows_counts_the_blank_ones() {
 
 #[test]
 fn rows_over_the_empty_line_and_the_blank_are_the_text_and_its_line_ends() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 1, 1);
     start_rows(&mut view);
     row(&mut view, "next");
@@ -152,7 +152,7 @@ fn rows_over_the_empty_line_and_the_blank_are_the_text_and_its_line_ends() {
 
 #[test]
 fn rows_taken_back_from_the_spacer_are_the_text() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     on_spacer(&mut view);
     start_rows(&mut view);
     row(&mut view, "prev");
@@ -167,7 +167,7 @@ fn rows_taken_back_from_the_spacer_are_the_text() {
 
 #[test]
 fn from_the_spacer_down_it_is_the_heading_with_its_line_end() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     on_spacer(&mut view);
     start_rows(&mut view);
     row(&mut view, "next");
@@ -176,7 +176,7 @@ fn from_the_spacer_down_it_is_the_heading_with_its_line_end() {
 
 #[test]
 fn the_spacer_alone_selects_nothing_and_a_yank_copies_nothing_and_stays() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     on_spacer(&mut view);
     start_rows(&mut view);
     let error = dispatch(&mut view, "sel.get", json!({})).unwrap_err();
@@ -198,7 +198,7 @@ fn the_spacer_alone_selects_nothing_and_a_yank_copies_nothing_and_stays() {
 /// start of `more`: the selection tells them apart by the row.
 #[test]
 fn from_the_spacer_down_onto_the_first_character_of_the_line_it_stands_for_is_that_line() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 1, 1);
     rows(&mut view, "next", 4);
     assert_eq!(index(&mut view), 4);
@@ -213,7 +213,7 @@ fn from_the_spacer_down_onto_the_first_character_of_the_line_it_stands_for_is_th
 
 #[test]
 fn a_yank_of_rows_over_blanks_copies_what_sel_get_says() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 1, 1);
     key(&mut view, "V");
     key(&mut view, "j");
@@ -226,7 +226,7 @@ fn a_yank_of_rows_over_blanks_copies_what_sel_get_says() {
 
 #[test]
 fn a_selection_by_characters_over_a_blank_row_marks_one_cell_there() {
-    let mut view = selecting("alpha beta\n\ngamma delta\n", "p.md", W, H);
+    let (mut view, _tmp) = selecting("alpha beta\n\ngamma delta\n", "p.md", W, H);
     let rows = screen(&mut view);
     assert_eq!(rows[2], "");
     set(&mut view, 6, 17);
@@ -239,7 +239,7 @@ fn a_selection_by_characters_over_a_blank_row_marks_one_cell_there() {
 
 #[test]
 fn the_same_in_the_mode_from_a_word_to_a_word() {
-    let mut view = selecting("alpha beta\n\ngamma delta\n", "p.md", W, H);
+    let (mut view, _tmp) = selecting("alpha beta\n\ngamma delta\n", "p.md", W, H);
     place(&mut view, 1, 7);
     ok(&mut view, "sel.start", json!({}));
     rows(&mut view, "next", 2);
@@ -260,7 +260,7 @@ fn the_same_in_the_mode_from_a_word_to_a_word() {
 
 #[test]
 fn the_empty_line_of_a_quote_is_marked_inside_a_selection() {
-    let mut view = selecting("> quote\n>\n> more\n", "q.md", W, H);
+    let (mut view, _tmp) = selecting("> quote\n>\n> more\n", "q.md", W, H);
     place(&mut view, 1, 3);
     start_rows(&mut view);
     rows(&mut view, "next", 2);
@@ -275,7 +275,7 @@ fn the_empty_line_of_a_quote_is_marked_inside_a_selection() {
 
 #[test]
 fn the_empty_line_of_a_code_block_is_marked_inside_a_selection() {
-    let mut view = selecting("```\nab\n\ncd\n```\n", "c.md", W, H);
+    let (mut view, _tmp) = selecting("```\nab\n\ncd\n```\n", "c.md", W, H);
     place(&mut view, 2, 1);
     start_rows(&mut view);
     rows(&mut view, "next", 2);
@@ -289,7 +289,7 @@ fn the_empty_line_of_a_code_block_is_marked_inside_a_selection() {
 
 #[test]
 fn the_blank_between_two_items_of_a_loose_list_is_a_row_and_is_marked() {
-    let mut view = selecting("- one\n\n- two\n", "l.md", W, H);
+    let (mut view, _tmp) = selecting("- one\n\n- two\n", "l.md", W, H);
     let shown = screen(&mut view);
     assert_eq!(shown[2], "");
     place(&mut view, 1, 3);
@@ -307,7 +307,7 @@ fn the_blank_between_two_items_of_a_loose_list_is_a_row_and_is_marked() {
 
 #[test]
 fn a_frame_row_and_a_rule_are_stepped_over_and_draw_no_cursor() {
-    let mut view = selecting("x\n\n---\n\n```\nab\n```\n", "f.md", W, H);
+    let (mut view, _tmp) = selecting("x\n\n---\n\n```\nab\n```\n", "f.md", W, H);
     let shown = screen(&mut view);
     let rule = shown.iter().position(|r| r.starts_with('─')).unwrap();
     let frames: Vec<usize> = (0..shown.len())

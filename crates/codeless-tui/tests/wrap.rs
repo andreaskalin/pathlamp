@@ -3,8 +3,6 @@
 //!
 //! The viewer is 40 columns by 40 rows, so a whole document is on screen.
 
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -24,21 +22,17 @@ fn caps() -> Caps {
     .caps
 }
 
-fn dir() -> PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-wrap-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn dir() -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix("codeless-tui-wrap-")
+        .tempdir()
+        .unwrap()
 }
 
-fn viewing(text: &str) -> EventLoop {
-    let dir = dir();
-    std::fs::write(dir.join("other.md"), "# other\n\ntext\n").unwrap();
-    let path = dir.join("start.md");
+fn viewing(text: &str) -> (EventLoop, tempfile::TempDir) {
+    let tmp = dir();
+    std::fs::write(tmp.path().join("other.md"), "# other\n\ntext\n").unwrap();
+    let path = tmp.path().join("start.md");
     std::fs::write(&path, text).unwrap();
     let session = Session::with_extensions(&[codeless_tui::register]);
     let size = Size {
@@ -50,7 +44,7 @@ fn viewing(text: &str) -> EventLoop {
         .open(path.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     event_loop.draw().unwrap();
-    event_loop
+    (event_loop, tmp)
 }
 
 fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
@@ -137,7 +131,7 @@ fn offset(view: &mut EventLoop) -> u64 {
 
 #[test]
 fn wrap_false_on_a_shrunk_table_scrolls_it_sideways() {
-    let mut view = viewing(TEXT);
+    let (mut view, _tmp) = viewing(TEXT);
     ok(&mut view, "view.cursor", json!({"line": TABLE_ONE}));
     let (wrapped, _) = tables(&mut view);
     assert!(wrapped.len() > 3, "wrapped to several lines: {wrapped:#?}");
@@ -156,7 +150,7 @@ fn wrap_false_on_a_shrunk_table_scrolls_it_sideways() {
 
 #[test]
 fn wrap_true_on_a_scrolled_code_line_wraps_it_within_the_viewport() {
-    let mut view = viewing(TEXT);
+    let (mut view, _tmp) = viewing(TEXT);
     ok(&mut view, "view.cursor", json!({"line": CODE}));
     let result = ok(&mut view, "view.wrap", json!({"enabled": false}));
     assert_eq!(result["kind"], "code");
@@ -182,7 +176,7 @@ fn wrap_true_on_a_scrolled_code_line_wraps_it_within_the_viewport() {
 
 #[test]
 fn the_override_is_per_block() {
-    let mut view = viewing(TEXT);
+    let (mut view, _tmp) = viewing(TEXT);
     ok(&mut view, "view.cursor", json!({"line": TABLE_TWO}));
     let (_, second_before) = tables(&mut view);
     ok(&mut view, "view.cursor", json!({"line": TABLE_ONE}));
@@ -196,7 +190,7 @@ fn the_override_is_per_block() {
 
 #[test]
 fn scrolling_a_table_resets_the_horizontal_offset() {
-    let mut view = viewing(TEXT);
+    let (mut view, _tmp) = viewing(TEXT);
     ok(&mut view, "view.cursor", json!({"line": TABLE_ONE}));
     ok(&mut view, "view.wrap", json!({"enabled": false}));
     ok(&mut view, "view.hscroll", json!({"count": 12}));
@@ -208,7 +202,7 @@ fn scrolling_a_table_resets_the_horizontal_offset() {
 
 #[test]
 fn without_enabled_it_flips_and_the_cursor_stays_in_the_block() {
-    let mut view = viewing(TEXT);
+    let (mut view, _tmp) = viewing(TEXT);
     ok(&mut view, "view.cursor", json!({"line": TABLE_ONE + 2}));
     let first = ok(&mut view, "view.wrap", json!({}));
     assert_eq!(first["enabled"], false);
@@ -220,7 +214,7 @@ fn without_enabled_it_flips_and_the_cursor_stays_in_the_block() {
 #[test]
 fn outside_a_table_or_code_block_it_acts_on_the_document() {
     // Release 2, wrap-long-lines: no longer error 1002 there.
-    let mut view = viewing(TEXT);
+    let (mut view, _tmp) = viewing(TEXT);
     for line in [1, PLAIN] {
         ok(&mut view, "view.cursor", json!({"line": line}));
         let result = ok(&mut view, "view.wrap", json!({"enabled": false}));

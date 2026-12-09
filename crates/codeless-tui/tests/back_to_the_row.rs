@@ -6,7 +6,6 @@
 mod mouse_common;
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::Receiver;
 
 use codeless_core::Session;
@@ -26,8 +25,8 @@ fn paragraph() -> std::ops::Range<usize> {
     start..JOINED.find("\n\nlast").unwrap()
 }
 
-fn viewing(text: &str, width: u16, height: u16) -> (EventLoop, PathBuf) {
-    let path = file("doc.md", text);
+fn viewing(text: &str, width: u16, height: u16) -> (EventLoop, PathBuf, tempfile::TempDir) {
+    let (tmp, path) = file("doc.md", text);
     let session = Session::with_extensions(&[codeless_tui::register]);
     let mut view = EventLoop::new(
         session,
@@ -36,7 +35,7 @@ fn viewing(text: &str, width: u16, height: u16) -> (EventLoop, PathBuf) {
     );
     view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
     view.draw().unwrap();
-    (view, path)
+    (view, path, tmp)
 }
 
 fn cursor(view: &mut EventLoop) -> Value {
@@ -51,8 +50,8 @@ fn line_of(value: &Value) -> u64 {
 
 #[test]
 fn back_after_goto_shows_the_row_and_line_of_the_place_in_a_joined_paragraph() {
-    let (mut view, path) = viewing(JOINED, 60, 12);
-    let other = file("other.md", "# Other\n\nbody of other\n");
+    let (mut view, path, _tmp) = viewing(JOINED, 60, 12);
+    let (_tmp, other) = file("other.md", "# Other\n\nbody of other\n");
     // Column cursor on `e` of `epsilon`, a character of source line 4.
     ok(&mut view, "view.column", json!({"enabled": true}));
     let placed = ok(&mut view, "view.cursor", json!({"line": 4, "col": 7}));
@@ -80,8 +79,8 @@ fn back_after_goto_shows_the_row_and_line_of_the_place_in_a_joined_paragraph() {
 
 #[test]
 fn h_after_goto_shows_the_row_and_line_of_the_place_in_a_joined_paragraph() {
-    let (mut view, _) = viewing(JOINED, 60, 12);
-    let other = file("other.md", "# Other\n\nbody of other\n");
+    let (mut view, _, _tmp) = viewing(JOINED, 60, 12);
+    let (_tmp, other) = file("other.md", "# Other\n\nbody of other\n");
     ok(&mut view, "view.column", json!({"enabled": true}));
     let placed = ok(&mut view, "view.cursor", json!({"line": 4, "col": 7}));
     ok(
@@ -121,13 +120,12 @@ fn wait_idle(view: &mut EventLoop) {
 
 /// A project with `notes.md` (source lines 3 and 4 are one row) and
 /// `lib.rs` defining `frobnicate` once, indexed.
-fn indexed_project() -> EventLoop {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-back-row-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
+fn indexed_project() -> (EventLoop, tempfile::TempDir) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-back-row-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     std::fs::create_dir_all(dir.join(".git")).unwrap();
     let dir = dir.canonicalize().unwrap();
     std::fs::write(
@@ -159,12 +157,12 @@ fn indexed_project() -> EventLoop {
         ok(&mut view, "job.list", json!({}));
     }
     wait_idle(&mut view);
-    view
+    (view, tmp)
 }
 
 #[test]
 fn back_from_a_definition_shows_the_row_and_line_of_the_place_in_a_joined_paragraph() {
-    let mut view = indexed_project();
+    let (mut view, _tmp) = indexed_project();
     // `f` of `frobnicate`, a character of source line 4.
     ok(&mut view, "view.column", json!({"enabled": true}));
     let placed = ok(&mut view, "view.cursor", json!({"line": 4, "col": 5}));
@@ -241,7 +239,7 @@ proptest! {
         let (first, range) = &spans[pick.index(spans.len())];
         let letters: Vec<usize> = range.clone().filter(|&at| text.as_bytes()[at] != b'\n').collect();
         let offset = letters[within.index(letters.len())];
-        let (mut view, _) = viewing(&text, width, 12);
+        let (mut view, _, _tmp) = viewing(&text, width, 12);
         // The column cursor on the character at the offset, as the line and
         // column of its source line.
         let line = text[..offset].matches('\n').count() + 1;
@@ -249,7 +247,7 @@ proptest! {
         ok(&mut view, "view.column", json!({"enabled": true}));
         let placed = ok(&mut view, "view.cursor", json!({"line": line, "col": col}));
         prop_assert_eq!(placed["offset"].as_u64().unwrap() as usize, offset);
-        let other = file("other.md", "# Other\n\nbody of other\n");
+        let (_tmp, other) = file("other.md", "# Other\n\nbody of other\n");
         ok(&mut view, "nav.goto", json!({"path": other.to_str().unwrap()}));
         ok(&mut view, "nav.back", json!({}));
         let got = cursor(&mut view);

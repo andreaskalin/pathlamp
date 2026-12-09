@@ -13,9 +13,6 @@ mod column_motions_common;
 mod mouse_common;
 mod mouse_select_common;
 
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
-
 use codeless_core::Session;
 use codeless_layout::Glyphs;
 use codeless_tui::{Client, EventLoop, Size, Viewing};
@@ -30,14 +27,12 @@ const W: u16 = 40;
 const H: u16 = 8;
 
 /// A fresh tree with the three files and the `.editorconfig`.
-fn tree() -> PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-tab-width-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+fn tree() -> tempfile::TempDir {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-tab-width-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     std::fs::write(
         dir.join(".editorconfig"),
         "root = true\n[two.go]\ntab_width = 2\n[eight.go]\ntab_width = 8\n",
@@ -46,11 +41,12 @@ fn tree() -> PathBuf {
     for name in ["two.go", "eight.go", "plain.go"] {
         std::fs::write(dir.join(name), TEXT).unwrap();
     }
-    dir
+    tmp
 }
 
-fn viewing(name: &str) -> EventLoop {
-    selecting_path(&tree().join(name), W, H)
+fn viewing(name: &str) -> (EventLoop, tempfile::TempDir) {
+    let tmp = tree();
+    (selecting_path(&tmp.path().join(name), W, H), tmp)
 }
 
 /// The first three document rows.
@@ -76,9 +72,9 @@ const AT_8: [&str; 3] = ["        ab      cd", "xy      z", "                dee
 
 #[test]
 fn a_document_is_drawn_at_the_tab_width_its_editorconfig_gives_it() {
-    assert_eq!(rows(&mut viewing("two.go")), AT_2);
-    assert_eq!(rows(&mut viewing("eight.go")), AT_8);
-    assert_eq!(rows(&mut viewing("plain.go")), AT_4);
+    assert_eq!(rows(&mut viewing("two.go").0), AT_2);
+    assert_eq!(rows(&mut viewing("eight.go").0), AT_8);
+    assert_eq!(rows(&mut viewing("plain.go").0), AT_4);
 }
 
 #[test]
@@ -92,15 +88,19 @@ fn the_option_is_read_when_the_view_starts() {
         height: H,
     };
     let mut view = EventLoop::new(session, Client::new_virtual(caps(false)), size);
-    view.open(tree().join("plain.go").to_str().unwrap(), Glyphs::Unicode)
-        .unwrap();
+    let tmp = tree();
+    view.open(
+        tmp.path().join("plain.go").to_str().unwrap(),
+        Glyphs::Unicode,
+    )
+    .unwrap();
     view.draw().unwrap();
     assert_eq!(rows(&mut view), AT_8);
 }
 
 #[test]
 fn config_set_lays_the_view_out_again_on_the_same_line() {
-    let mut view = viewing("plain.go");
+    let (mut view, _tmp) = viewing("plain.go");
     ok(
         &mut view,
         "view.goto",
@@ -117,10 +117,11 @@ fn config_set_lays_the_view_out_again_on_the_same_line() {
 
 #[test]
 fn the_option_does_not_move_a_document_that_has_its_own_width() {
-    let mut view = viewing("two.go");
+    let (mut view, _tmp) = viewing("two.go");
     set_width(&mut view, 8);
     assert_eq!(rows(&mut view), AT_2);
-    let other = tree().join("plain.go");
+    let other_tree = tree();
+    let other = other_tree.path().join("plain.go");
     ok(&mut view, "nav.goto", json!({"path": other}));
     assert_eq!(rows(&mut view), AT_8, "the next document has none");
     ok(&mut view, "nav.back", json!({}));
@@ -131,7 +132,7 @@ fn the_option_does_not_move_a_document_that_has_its_own_width() {
 fn a_config_file_is_read_at_start_and_again_by_config_reload() {
     use codeless_core::config_files::{ConfigSpec, load};
     let dir = tree();
-    let file = dir.join("config.toml");
+    let file = dir.path().join("config.toml");
     std::fs::write(&file, "tabs.width = 8\n").unwrap();
     let config = load(ConfigSpec {
         file: Some(file.clone()),
@@ -143,8 +144,11 @@ fn a_config_file_is_read_at_start_and_again_by_config_reload() {
         height: H,
     };
     let mut view = EventLoop::new(session, Client::new_virtual(caps(false)), size);
-    view.open(dir.join("plain.go").to_str().unwrap(), Glyphs::Unicode)
-        .unwrap();
+    view.open(
+        dir.path().join("plain.go").to_str().unwrap(),
+        Glyphs::Unicode,
+    )
+    .unwrap();
     view.draw().unwrap();
     assert_eq!(rows(&mut view), AT_8);
     std::fs::write(&file, "tabs.width = 2\n").unwrap();
@@ -154,7 +158,7 @@ fn a_config_file_is_read_at_start_and_again_by_config_reload() {
 
 #[test]
 fn the_column_cursor_covers_a_tab_from_its_column_to_the_next_stop() {
-    let mut view = viewing("eight.go");
+    let (mut view, _tmp) = viewing("eight.go");
     assert_eq!(place(&mut view, 1, 4), (1, 4));
     assert_eq!(lit(&view), (11..=16).map(|x| (x, 2)).collect::<Vec<_>>());
     assert_eq!(next(&mut view, "char"), (1, 5));
@@ -164,7 +168,7 @@ fn the_column_cursor_covers_a_tab_from_its_column_to_the_next_stop() {
     assert_eq!(next(&mut view, "word"), (1, 2));
     assert_eq!(lit(&view), [(9, 2)]);
 
-    let mut view = viewing("two.go");
+    let (mut view, _tmp) = viewing("two.go");
     assert_eq!(place(&mut view, 1, 4), (1, 4));
     assert_eq!(lit(&view), [(5, 2), (6, 2)]);
     assert_eq!(next(&mut view, "char"), (1, 5));
@@ -173,7 +177,7 @@ fn the_column_cursor_covers_a_tab_from_its_column_to_the_next_stop() {
 
 #[test]
 fn the_column_cursor_keeps_its_character_when_the_width_changes() {
-    let mut view = viewing("plain.go");
+    let (mut view, _tmp) = viewing("plain.go");
     assert_eq!(place(&mut view, 1, 5), (1, 5));
     assert_eq!(lit(&view), [(9, 2)]);
     set_width(&mut view, 8);
@@ -186,7 +190,7 @@ fn the_column_cursor_keeps_its_character_when_the_width_changes() {
 #[test]
 fn a_drag_across_a_tab_selects_the_source_under_the_cells() {
     for (name, b, c) in [("eight.go", 10, 17), ("two.go", 4, 7)] {
-        let mut view = viewing(name);
+        let (mut view, _tmp) = viewing(name);
         assert_eq!(cell_of(&mut view, "b", 0), (b, 2), "{name}");
         assert_eq!(cell_of(&mut view, "cd", 0), (c, 2), "{name}");
         drag(&mut view, (b, 2), (c, 2));
@@ -198,7 +202,7 @@ fn a_drag_across_a_tab_selects_the_source_under_the_cells() {
             "{name}"
         );
     }
-    let mut view = viewing("eight.go");
+    let (mut view, _tmp) = viewing("eight.go");
     drag(&mut view, (12, 2), (15, 2));
     assert_eq!(selected(&mut view).as_deref(), Some("\t"));
     assert_eq!(sel_range(&mut view), Some((3, 4)));
@@ -206,23 +210,26 @@ fn a_drag_across_a_tab_selects_the_source_under_the_cells() {
 
 #[test]
 fn a_search_mark_is_on_the_cells_the_match_is_drawn_in() {
-    let mut view = viewing("eight.go");
+    let (mut view, _tmp) = viewing("eight.go");
     ok(&mut view, "search.start", json!({"pattern": "cd"}));
     assert_eq!(lit(&view), [(17, 2), (18, 2)]);
-    let mut view = viewing("two.go");
+    let (mut view, _tmp) = viewing("two.go");
     ok(&mut view, "search.start", json!({"pattern": "deep"}));
     assert_eq!(lit(&view), (5..=8).map(|x| (x, 4)).collect::<Vec<_>>());
 }
 
 #[test]
 fn the_view_scrolls_sideways_as_far_as_the_tabs_make_the_lines_wide() {
-    let narrow = |name: &str| selecting_path(&tree().join(name), 12, H);
-    let mut view = narrow("eight.go");
+    let narrow = |name: &str| {
+        let tmp = tree();
+        (selecting_path(&tmp.path().join(name), 12, H), tmp)
+    };
+    let (mut view, _tmp) = narrow("eight.go");
     let moved = ok(&mut view, "view.hscroll", json!({"count": 100}));
     assert_eq!(moved["offset"], 8, "the widest row is 20 columns");
     // Only the rows wider than the view scroll: the second one fits.
     assert_eq!(rows(&mut view), ["ab      cd", "xy      z", "        deep"]);
-    let mut view = narrow("two.go");
+    let (mut view, _tmp) = narrow("two.go");
     let moved = ok(&mut view, "view.hscroll", json!({"count": 100}));
     assert_eq!(moved["offset"], 0, "the widest row is 8 columns");
     assert_eq!(rows(&mut view), AT_2);
@@ -230,7 +237,7 @@ fn the_view_scrolls_sideways_as_far_as_the_tabs_make_the_lines_wide() {
 
 #[test]
 fn the_tab_stops_are_counted_from_the_text_not_from_the_gutter() {
-    let mut view = viewing("eight.go");
+    let (mut view, _tmp) = viewing("eight.go");
     toggle(&mut view, "view.line_numbers");
     assert_eq!(
         rows(&mut view),
@@ -240,7 +247,7 @@ fn the_tab_stops_are_counted_from_the_text_not_from_the_gutter() {
             "3                 deep"
         ]
     );
-    let mut view = viewing("two.go");
+    let (mut view, _tmp) = viewing("two.go");
     toggle(&mut view, "view.line_numbers");
     assert_eq!(rows(&mut view), ["1   ab  cd", "2 xy  z", "3     deep"]);
 }
@@ -248,7 +255,7 @@ fn the_tab_stops_are_counted_from_the_text_not_from_the_gutter() {
 #[test]
 fn the_record_view_of_a_table_row_has_the_tab_stops_of_the_table() {
     let table = "| name | note |\n|---|---|\n| x | a\tb |\n";
-    let mut view = selecting(table, "t.md", W, H);
+    let (mut view, _tmp) = selecting(table, "t.md", W, H);
     set_width(&mut view, 8);
     assert_eq!(screen(&mut view)[3], " x    │ a       b");
     ok(
@@ -288,7 +295,7 @@ proptest! {
         at in any::<prop::sample::Index>(),
     ) {
         let text = format!("{line}\nend\n");
-        let mut view = selecting(&text, "prop.txt", 200, 6);
+        let (mut view, _tmp) = selecting(&text, "prop.txt", 200, 6);
         set_width(&mut view, width as u64);
         let drawn = expanded(&line, width);
         prop_assert_eq!(&screen(&mut view)[1], &drawn);

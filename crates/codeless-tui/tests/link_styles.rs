@@ -3,9 +3,6 @@
 //! is no colour), over every wrapped row and joined soft break; no
 //! other cell is underlined. Links are told apart by their hyperlink.
 
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
-
 use codeless_core::Session;
 use codeless_layout::Glyphs;
 use codeless_term::{Caps, ColorDepth, Overrides, UnderlineStyle, detect};
@@ -41,13 +38,11 @@ fn caps(depth: ColorDepth) -> Caps {
 }
 
 fn screen(text: &str, depth: ColorDepth) -> Screen {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "codeless-tui-link-styles-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-link-styles-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let path = dir.join("doc.md");
     std::fs::write(&path, text).unwrap();
     let session = Session::with_extensions(&[codeless_tui::register]);

@@ -2,7 +2,6 @@
 //! slice, on character and cluster boundaries, and the cells drawn in
 //! the selection style are exactly the cells of the selected text.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -25,14 +24,12 @@ fn caps() -> Caps {
     .caps
 }
 
-fn viewing(text: &str) -> EventLoop {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-selprop-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+fn viewing(text: &str) -> (EventLoop, tempfile::TempDir) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-selprop-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let path = dir.join("doc.txt");
     std::fs::write(&path, text).unwrap();
     let session = Session::with_extensions(&[codeless_tui::register]);
@@ -45,7 +42,7 @@ fn viewing(text: &str) -> EventLoop {
         .open(path.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     event_loop.draw().unwrap();
-    event_loop
+    (event_loop, tmp)
 }
 
 fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
@@ -97,7 +94,7 @@ proptest! {
     ) {
         let (a, b) = (a % (doc.len() + 1), b % (doc.len() + 1));
         let (lo, hi) = (a.min(b), a.max(b));
-        let mut view = viewing(&doc);
+        let (mut view, _tmp) = viewing(&doc);
         let set = dispatch(
             &mut view,
             "sel.set",
@@ -147,7 +144,7 @@ proptest! {
         let doc = lines.join("\n") + "\n";
         let (a, b) = (a % (doc.len() + 1), b % (doc.len() + 1));
         prop_assume!(a != b);
-        let mut view = viewing(&doc);
+        let (mut view, _tmp) = viewing(&doc);
         dispatch(
             &mut view,
             "sel.set",

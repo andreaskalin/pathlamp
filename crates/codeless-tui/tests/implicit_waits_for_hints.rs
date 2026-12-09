@@ -29,14 +29,15 @@ struct Fixture {
     view: EventLoop,
     open: Option<mpsc::Sender<()>>,
     finished: Receiver<Published>,
+    _tmp: tempfile::TempDir,
 }
 
 fn fixture() -> Fixture {
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-implicit-hints-{}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-implicit-hints-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     std::fs::create_dir_all(dir.join(".git")).unwrap();
     let dir = dir.canonicalize().unwrap();
     std::fs::write(dir.join("other.md"), "# Other\n").unwrap();
@@ -65,6 +66,7 @@ fn fixture() -> Fixture {
         view,
         open: Some(open),
         finished,
+        _tmp: tmp,
     }
 }
 

@@ -5,7 +5,6 @@
 //! The viewer is 60 columns by 14 rows, so the list has 4 rows. The
 //! documents are files of a throwaway directory.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -64,18 +63,16 @@ fn many(count: usize) -> String {
 
 struct Fixture {
     view: EventLoop,
+    _tmp: tempfile::TempDir,
 }
 
 /// A viewer on `name`, one of `files` written to a new directory.
 fn viewing_files(files: &[(&str, &str)], name: &str) -> Fixture {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-heading-finder-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-heading-finder-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let dir = std::fs::canonicalize(dir).unwrap();
     for (file, text) in files {
         std::fs::write(dir.join(file), text).unwrap();
@@ -85,7 +82,7 @@ fn viewing_files(files: &[(&str, &str)], name: &str) -> Fixture {
     view.open(dir.join(name).to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     view.draw().unwrap();
-    Fixture { view }
+    Fixture { view, _tmp: tmp }
 }
 
 fn viewing(text: &str) -> Fixture {

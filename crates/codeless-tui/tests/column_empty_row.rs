@@ -28,7 +28,7 @@ fn row(view: &mut EventLoop, dir: &str) -> Pos {
 
 #[test]
 fn on_an_empty_line_of_text_the_first_cell_of_the_row_is_the_cursor() {
-    let mut view = selecting("abc\n\ndef\n", "t.txt", W, H);
+    let (mut view, _tmp) = selecting("abc\n\ndef\n", "t.txt", W, H);
     place(&mut view, 1, 3);
     assert_eq!(lit(&view), vec![(3, 2)]);
     assert_eq!(row(&mut view, "next"), (2, 1));
@@ -39,7 +39,7 @@ fn on_an_empty_line_of_text_the_first_cell_of_the_row_is_the_cursor() {
 
 #[test]
 fn turned_on_and_placed_on_an_empty_line_the_cursor_shows_too() {
-    let mut view = selecting("abc\n\ndef\n", "t.txt", W, H);
+    let (mut view, _tmp) = selecting("abc\n\ndef\n", "t.txt", W, H);
     ok(&mut view, "view.cursor", json!({"line": 2}));
     column_on(&mut view);
     assert_eq!(here(&mut view), (2, 1));
@@ -52,7 +52,7 @@ fn turned_on_and_placed_on_an_empty_line_the_cursor_shows_too() {
 
 #[test]
 fn in_a_source_file_with_line_numbers_the_cell_is_right_of_the_gutter() {
-    let mut view = selecting("fn a() {\n\n}\n", "a.rs", W, H);
+    let (mut view, _tmp) = selecting("fn a() {\n\n}\n", "a.rs", W, H);
     toggle(&mut view, "view.line_numbers");
     let rows = screen(&mut view);
     assert_eq!(rows[1], "1 fn a() {");
@@ -65,7 +65,7 @@ fn in_a_source_file_with_line_numbers_the_cell_is_right_of_the_gutter() {
 
 #[test]
 fn in_a_code_block_the_cell_is_where_the_code_starts() {
-    let mut view = selecting("```\nab\n\ncd\n```\n", "c.md", W, H);
+    let (mut view, _tmp) = selecting("```\nab\n\ncd\n```\n", "c.md", W, H);
     let rows = screen(&mut view);
     assert!(rows[2].starts_with("│ ab"), "{rows:?}");
     place(&mut view, 2, 2);
@@ -82,7 +82,7 @@ fn in_a_code_block_the_cell_is_where_the_code_starts() {
 
 #[test]
 fn in_a_code_block_of_empty_lines_only_the_cell_is_inside_the_frame() {
-    let mut view = selecting("above\n\n```\n\n```\n", "e.md", W, H);
+    let (mut view, _tmp) = selecting("above\n\n```\n\n```\n", "e.md", W, H);
     let rows = screen(&mut view);
     assert!(rows[3].starts_with('┌'), "{rows:?}");
     assert!(rows[4].starts_with('│'), "{rows:?}");
@@ -94,7 +94,7 @@ fn in_a_code_block_of_empty_lines_only_the_cell_is_inside_the_frame() {
 
 #[test]
 fn on_the_empty_line_of_a_quote_the_cell_is_right_of_the_bar() {
-    let mut view = selecting("> quote\n>\n> more\n", "q.md", W, H);
+    let (mut view, _tmp) = selecting("> quote\n>\n> more\n", "q.md", W, H);
     let rows = screen(&mut view);
     assert_eq!(rows[1], "│ quote");
     assert_eq!(rows[2], "│");
@@ -106,7 +106,7 @@ fn on_the_empty_line_of_a_quote_the_cell_is_right_of_the_bar() {
 
 #[test]
 fn a_frame_row_and_a_rule_draw_no_cursor_and_the_layout_s_own_blank_line_draws_one() {
-    let mut view = selecting("# Head\ntext\n\n---\n\n```\nab\n```\n", "f.md", W, H);
+    let (mut view, _tmp) = selecting("# Head\ntext\n\n---\n\n```\nab\n```\n", "f.md", W, H);
     let rows = screen(&mut view);
     assert_eq!(rows[2], "", "the blank line under the heading");
     assert!(rows[5].starts_with('─'), "{rows:?}");
@@ -138,7 +138,7 @@ fn a_frame_row_and_a_rule_draw_no_cursor_and_the_layout_s_own_blank_line_draws_o
 
 #[test]
 fn the_cell_of_the_cursor_shows_inside_a_selection_that_spans_the_empty_line() {
-    let mut view = selecting("abc\n\ndef\n", "t.txt", W, H);
+    let (mut view, _tmp) = selecting("abc\n\ndef\n", "t.txt", W, H);
     place(&mut view, 1, 2);
     ok(&mut view, "sel.start", json!({"mode": "char"}));
     row(&mut view, "next");
@@ -150,7 +150,7 @@ fn the_cell_of_the_cursor_shows_inside_a_selection_that_spans_the_empty_line() {
 #[test]
 fn the_cell_follows_the_cursor_line_when_the_pager_scrolls() {
     let text: String = (1..=40).map(|n| format!("line {n}\n\n")).collect();
-    let mut view = selecting(&text, "long.txt", W, 8);
+    let (mut view, _tmp) = selecting(&text, "long.txt", W, 8);
     ok(&mut view, "view.cursor", json!({"line": 2}));
     column_on(&mut view);
     assert_eq!(highlight(&view, W, 8), vec![(1, 3)]);

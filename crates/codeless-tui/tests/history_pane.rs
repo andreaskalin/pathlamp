@@ -7,7 +7,6 @@
 //! `10 * n` and the top line above it; the session is at the last.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -20,14 +19,12 @@ fn caps() -> Caps {
     detect(&|_| None, &Overrides::default()).caps
 }
 
-fn viewing() -> EventLoop {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-history-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+fn viewing() -> (EventLoop, tempfile::TempDir) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-history-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let text: String = (1..=60).map(|n| format!("row {n}\n")).collect();
     let paths: Vec<PathBuf> = (1..=5)
         .map(|n| {
@@ -61,7 +58,7 @@ fn viewing() -> EventLoop {
             json!({"line": line, "top_line": line - 1}),
         );
     }
-    event_loop
+    (event_loop, tmp)
 }
 
 fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
@@ -141,7 +138,7 @@ fn open(event_loop: &mut EventLoop) {
 
 #[test]
 fn the_rows_are_the_history_entries_in_order_with_the_current_one_marked() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     open(&mut view);
     assert_eq!(focus(&mut view), "history");
     let entries = history(&mut view);
@@ -160,7 +157,7 @@ fn the_rows_are_the_history_entries_in_order_with_the_current_one_marked() {
 
 #[test]
 fn the_cursor_starts_on_the_current_entry_and_move_returns_the_index() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(&mut view, "nav.jump", json!({"index": 2}));
     open(&mut view);
     let moved = |view: &mut EventLoop, p: Value| ok(view, "pane.move", p)["index"].clone();
@@ -184,7 +181,7 @@ fn the_cursor_starts_on_the_current_entry_and_move_returns_the_index() {
 
 #[test]
 fn move_and_pick_on_the_panes_without_a_history_cursor() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     for name in ["toc", "dir", "results"] {
         ok(&mut view, "pane.open", json!({"name": name}));
     }
@@ -204,7 +201,7 @@ fn move_and_pick_on_the_panes_without_a_history_cursor() {
 
 #[test]
 fn move_and_pick_with_a_closed_pane_or_no_focus_are_errors() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     for method in ["pane.move", "pane.pick"] {
         let error =
             dispatch(&mut view, method, json!({"name": "history", "index": 0})).unwrap_err();
@@ -221,7 +218,7 @@ fn move_and_pick_with_a_closed_pane_or_no_focus_are_errors() {
 
 #[test]
 fn pick_on_the_toc_focuses_the_document() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(&mut view, "pane.open", json!({"name": "toc"}));
     ok(&mut view, "pane.pick", json!({}));
     assert_eq!(focus(&mut view), "document");
@@ -229,7 +226,7 @@ fn pick_on_the_toc_focuses_the_document() {
 
 #[test]
 fn pick_on_the_dir_pane_is_dir_enter() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(&mut view, "pane.open", json!({"name": "dir"}));
     let before = history(&mut view)["entries"].as_array().unwrap().len();
     // The cursor is on f5.txt, the file the pane was opened from.
@@ -245,7 +242,7 @@ fn pick_on_the_dir_pane_is_dir_enter() {
 
 #[test]
 fn selecting_an_entry_jumps_to_it_and_restores_its_stored_view() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     open(&mut view);
     assert_eq!(feed(&mut view, "k"), ["pane.move direction=prev"]);
     assert_eq!(feed(&mut view, "up"), ["pane.move direction=prev"]);
@@ -283,7 +280,7 @@ fn selecting_an_entry_jumps_to_it_and_restores_its_stored_view() {
 
 #[test]
 fn g_h_opens_the_pane_and_esc_leaves_it_open_without_navigating() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(&mut view, "keys.profile", json!({"name": "vi"}));
     assert_eq!(feed(&mut view, "g h"), ["pane.toggle name=history"]);
     assert_eq!(focus(&mut view), "history");
@@ -304,7 +301,7 @@ fn g_h_opens_the_pane_and_esc_leaves_it_open_without_navigating() {
 
 #[test]
 fn g_h_j_enter_g_h_jumps_and_leaves_no_pane_open() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(&mut view, "keys.profile", json!({"name": "vi"}));
     assert_eq!(feed(&mut view, "g h"), ["pane.toggle name=history"]);
     assert_eq!(feed(&mut view, "j"), ["pane.move direction=next"]);
@@ -328,7 +325,7 @@ fn g_h_j_enter_g_h_jumps_and_leaves_no_pane_open() {
 
 #[test]
 fn the_keys_move_in_the_list_and_clamp() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(&mut view, "keys.profile", json!({"name": "vi"}));
     open(&mut view);
     assert_eq!(feed(&mut view, "home"), ["pane.move index=0"]);
@@ -347,7 +344,7 @@ fn the_keys_move_in_the_list_and_clamp() {
 
 #[test]
 fn emacs_opens_with_h_and_moves_with_j_and_k() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(&mut view, "keys.profile", json!({"name": "emacs"}));
     assert_eq!(feed(&mut view, "H"), ["pane.toggle name=history"]);
     assert_eq!(feed(&mut view, "k"), ["pane.move direction=prev"]);
@@ -356,7 +353,7 @@ fn emacs_opens_with_h_and_moves_with_j_and_k() {
 
 #[test]
 fn the_history_pane_open_and_focused_matches_the_snapshot() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     open(&mut view);
     ok(&mut view, "pane.move", json!({"index": 1}));
     // The bar and the status line hold the fixture's path, which differs
@@ -367,7 +364,7 @@ fn the_history_pane_open_and_focused_matches_the_snapshot() {
 
 #[test]
 fn a_negative_index_counts_from_the_end_and_is_clamped() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     open(&mut view);
     let to = |view: &mut EventLoop, index: i64| {
         ok(view, "pane.move", json!({"index": index}))["index"].clone()
@@ -380,7 +377,7 @@ fn a_negative_index_counts_from_the_end_and_is_clamped() {
 
 #[test]
 fn close_without_a_name_closes_the_focused_pane() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     let error = dispatch(&mut view, "pane.close", json!({})).unwrap_err();
     assert_eq!(error["code"], 1002, "the document has focus");
     open(&mut view);

@@ -3,8 +3,8 @@
 //! The system's watcher is replaced by one that fails when told to.
 
 use std::io;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 
 use codeless_core::{FileWatcher, Session};
@@ -46,14 +46,12 @@ impl FileWatcher for Fake {
 }
 
 /// A viewer on a file whose watch fails while `fails` is set.
-fn viewer(fails: &Arc<AtomicBool>) -> EventLoop {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "codeless-tui-wf-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+fn viewer(fails: &Arc<AtomicBool>) -> (EventLoop, tempfile::TempDir) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-wf-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let path = dir.join("notes.md");
     std::fs::write(&path, "# Title\n\nOne.\n\nTwo.\n").unwrap();
     let mut session = Session::with_extensions(&[codeless_tui::register]);
@@ -64,7 +62,7 @@ fn viewer(fails: &Arc<AtomicBool>) -> EventLoop {
     let mut view = EventLoop::new(session, Client::new_virtual(caps()), SIZE);
     view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
     view.draw().unwrap();
-    view
+    (view, tmp)
 }
 
 fn status(view: &mut EventLoop) -> String {
@@ -98,7 +96,7 @@ fn ok(view: &mut EventLoop, method: &str, params: Value) {
 #[test]
 fn a_file_that_cannot_be_watched_says_why_in_the_status_line() {
     let fails = Arc::new(AtomicBool::new(true));
-    let mut view = viewer(&fails);
+    let (mut view, _tmp) = viewer(&fails);
     let line = status(&mut view);
     assert!(line.contains(&format!("not watched: {LIMIT}")), "{line}");
 }
@@ -106,14 +104,14 @@ fn a_file_that_cannot_be_watched_says_why_in_the_status_line() {
 #[test]
 fn a_watched_file_says_nothing() {
     let fails = Arc::new(AtomicBool::new(false));
-    let mut view = viewer(&fails);
+    let (mut view, _tmp) = viewer(&fails);
     assert!(!status(&mut view).contains("not watched"));
 }
 
 #[test]
 fn the_retries_do_not_say_it_again() {
     let fails = Arc::new(AtomicBool::new(true));
-    let mut view = viewer(&fails);
+    let (mut view, _tmp) = viewer(&fails);
     assert!(status(&mut view).contains("not watched"));
     // Something else is said, which the retry must not overwrite.
     view.session_mut()

@@ -24,15 +24,15 @@ const PARA: &str = "aaaa bbbb cccc\ndddd eeee ffff gggg\nhhhh iiii\n\nlast\n";
 const W: u16 = 20;
 const H: u16 = 12;
 
-fn para() -> EventLoop {
-    let mut view = selecting(PARA, "para.md", W, H);
+fn para() -> (EventLoop, tempfile::TempDir) {
+    let (mut view, tmp) = selecting(PARA, "para.md", W, H);
     let rows = screen(&mut view);
     assert_eq!(rows[1], "aaaa bbbb cccc dddd");
     assert_eq!(rows[2], "eeee ffff gggg hhhh");
     assert_eq!(rows[3], "iiii");
     assert_eq!(rows[4], "");
     assert_eq!(rows[5], "last");
-    view
+    (view, tmp)
 }
 
 fn at(needle: &str) -> usize {
@@ -73,7 +73,7 @@ fn assert_selected(view: &mut EventLoop, range: (usize, usize), text: &str) {
 
 #[test]
 fn a_row_in_the_middle_of_a_joined_paragraph_is_what_it_shows_and_no_line_end() {
-    let mut view = para();
+    let (mut view, _tmp) = para();
     place(&mut view, 2, 11);
     assert_eq!(index(&mut view), 1, "the first f, row 2");
     start(&mut view, "line");
@@ -87,7 +87,7 @@ fn a_row_in_the_middle_of_a_joined_paragraph_is_what_it_shows_and_no_line_end() 
 
 #[test]
 fn the_first_row_of_a_paragraph_starts_its_source_line_and_ends_where_the_row_does() {
-    let mut view = para();
+    let (mut view, _tmp) = para();
     place(&mut view, 1, 6);
     start(&mut view, "line");
     assert_selected(&mut view, (0, at("dddd") + 4), "aaaa bbbb cccc\ndddd");
@@ -96,7 +96,7 @@ fn the_first_row_of_a_paragraph_starts_its_source_line_and_ends_where_the_row_do
 
 #[test]
 fn the_last_row_of_a_paragraph_has_the_line_end_of_the_source_line_it_ends() {
-    let mut view = para();
+    let (mut view, _tmp) = para();
     place(&mut view, 3, 7);
     assert_eq!(index(&mut view), 2);
     start(&mut view, "line");
@@ -106,7 +106,7 @@ fn the_last_row_of_a_paragraph_has_the_line_end_of_the_source_line_it_ends() {
 
 #[test]
 fn an_empty_line_selected_by_rows_is_its_line_end() {
-    let mut view = para();
+    let (mut view, _tmp) = para();
     place(&mut view, 4, 1);
     start(&mut view, "line");
     assert_selected(&mut view, (at("\n\nlast") + 1, at("last")), "\n");
@@ -126,7 +126,7 @@ fn a_row_that_is_all_of_its_source_line_is_the_line_with_its_markup_and_its_end(
         (13, "> quote\n"),
     ];
     for (line, text) in lines {
-        let mut view = selecting(doc, "blocks.md", 40, 24);
+        let (mut view, _tmp) = selecting(doc, "blocks.md", 40, 24);
         ok(&mut view, "view.cursor", json!({ "line": line }));
         start(&mut view, "line");
         let from = line_start(doc, line);
@@ -136,7 +136,7 @@ fn a_row_that_is_all_of_its_source_line_is_the_line_with_its_markup_and_its_end(
 
 #[test]
 fn the_last_row_of_a_text_without_a_final_line_end_has_none() {
-    let mut view = selecting("one\n\ntwo", "t.txt", W, H);
+    let (mut view, _tmp) = selecting("one\n\ntwo", "t.txt", W, H);
     ok(&mut view, "view.cursor", json!({"line": 3}));
     start(&mut view, "line");
     assert_eq!(selected(&mut view).as_deref(), Some("two"));
@@ -146,7 +146,7 @@ fn the_last_row_of_a_text_without_a_final_line_end_has_none() {
 
 #[test]
 fn each_row_down_adds_exactly_one_row_and_each_row_up_takes_one_back() {
-    let mut view = para();
+    let (mut view, _tmp) = para();
     place(&mut view, 1, 6);
     start(&mut view, "line");
     let grown = [
@@ -179,7 +179,7 @@ fn each_row_down_adds_exactly_one_row_and_each_row_up_takes_one_back() {
 
 #[test]
 fn rows_selected_upwards_run_from_the_cursor_s_row_to_the_anchor_s() {
-    let mut view = para();
+    let (mut view, _tmp) = para();
     place(&mut view, 3, 7);
     start(&mut view, "line");
     row(&mut view, "prev");
@@ -200,7 +200,7 @@ fn rows_selected_upwards_run_from_the_cursor_s_row_to_the_anchor_s() {
 
 #[test]
 fn a_sideways_motion_onto_the_next_row_adds_that_row_and_none_on_the_row_adds_nothing() {
-    let mut view = para();
+    let (mut view, _tmp) = para();
     place(&mut view, 1, 6);
     start(&mut view, "line");
     next(&mut view, "word");
@@ -216,7 +216,7 @@ fn a_sideways_motion_onto_the_next_row_adds_that_row_and_none_on_the_row_adds_no
 
 #[test]
 fn the_other_mode_keeps_the_ends_and_changes_what_they_cover() {
-    let mut view = para();
+    let (mut view, _tmp) = para();
     place(&mut view, 1, 6);
     start(&mut view, "char");
     row(&mut view, "next");
@@ -239,7 +239,7 @@ fn the_other_mode_keeps_the_ends_and_changes_what_they_cover() {
 
 #[test]
 fn sel_extend_in_line_mode_takes_the_row_of_the_position_given() {
-    let mut view = para();
+    let (mut view, _tmp) = para();
     place(&mut view, 1, 6);
     start(&mut view, "line");
     let got = ok(
@@ -251,7 +251,7 @@ fn sel_extend_in_line_mode_takes_the_row_of_the_position_given() {
     assert_eq!(got["range"]["end"]["offset"], at("hhhh") + 4);
     // A position no row shows stands for its source line: the fence.
     let doc = "text\n\n```\nab\n```\n";
-    let mut view = selecting(doc, "f.md", W, H);
+    let (mut view, _tmp) = selecting(doc, "f.md", W, H);
     place(&mut view, 1, 1);
     start(&mut view, "line");
     ok(
@@ -264,7 +264,7 @@ fn sel_extend_in_line_mode_takes_the_row_of_the_position_given() {
 
 #[test]
 fn y_copies_the_rows_and_leaves_the_mode() {
-    let mut view = para();
+    let (mut view, _tmp) = para();
     place(&mut view, 2, 11);
     key(&mut view, "V");
     key(&mut view, "j");
@@ -277,7 +277,7 @@ fn y_copies_the_rows_and_leaves_the_mode() {
 
 #[test]
 fn sel_start_by_lines_from_the_document_enters_the_mode_on_the_cursor_s_row() {
-    let mut view = para();
+    let (mut view, _tmp) = para();
     ok(&mut view, "view.scroll", json!({"unit": "line"}));
     assert_eq!(index(&mut view), 1, "the second row of the paragraph");
     assert!(report(&mut view).get("col").is_none());
@@ -301,7 +301,7 @@ fn sel_start_by_lines_from_the_document_enters_the_mode_on_the_cursor_s_row() {
 
 #[test]
 fn sel_start_by_characters_from_the_document_anchors_at_the_row_s_first_character() {
-    let mut view = para();
+    let (mut view, _tmp) = para();
     ok(&mut view, "view.scroll", json!({"unit": "line"}));
     start(&mut view, "char");
     assert_eq!(here(&mut view), (2, 6));
@@ -312,7 +312,7 @@ fn sel_start_by_characters_from_the_document_anchors_at_the_row_s_first_characte
 
 #[test]
 fn sel_start_with_the_column_on_anchors_where_the_cursor_is_and_moves_nothing() {
-    let mut view = para();
+    let (mut view, _tmp) = para();
     place(&mut view, 2, 11);
     start(&mut view, "char");
     assert_eq!(here(&mut view), (2, 11));
@@ -321,7 +321,7 @@ fn sel_start_with_the_column_on_anchors_where_the_cursor_is_and_moves_nothing() 
 
 #[test]
 fn sel_start_on_a_selection_the_mouse_made_keeps_it_and_puts_the_cursor_at_its_end() {
-    let mut view = para();
+    let (mut view, _tmp) = para();
     drag(&mut view, (6, 2), (3, 3));
     assert_eq!(selected(&mut view).as_deref(), Some("bbbb cccc\ndddd eee"));
     assert!(report(&mut view).get("col").is_none(), "outside the mode");
@@ -348,7 +348,7 @@ fn sel_start_on_a_selection_the_mouse_made_keeps_it_and_puts_the_cursor_at_its_e
 
 #[test]
 fn a_selection_the_mouse_made_outside_the_mode_is_moved_by_the_pager_s_keys_as_before() {
-    let mut view = para();
+    let (mut view, _tmp) = para();
     drag(&mut view, (6, 2), (3, 3));
     let fed = ok(&mut view, "keys.feed", json!({"keys": "j"}));
     assert_eq!(
@@ -383,7 +383,7 @@ fn first_row(view: &mut EventLoop) -> Option<u16> {
 fn entering_the_mode_with_v_or_shift_v_leaves_the_top_where_it_was() {
     for entry in ["v", "V"] {
         for line in [1, 30, 61, 119] {
-            let mut view = selecting(&long(), "long.md", W, H);
+            let (mut view, _tmp) = selecting(&long(), "long.md", W, H);
             ok(
                 &mut view,
                 "view.goto",
@@ -404,7 +404,7 @@ fn entering_the_mode_with_v_or_shift_v_leaves_the_top_where_it_was() {
 
 #[test]
 fn while_rows_are_added_the_selection_s_first_row_stays_where_it_is_on_the_screen() {
-    let mut view = selecting(&long(), "long.md", W, H);
+    let (mut view, _tmp) = selecting(&long(), "long.md", W, H);
     ok(
         &mut view,
         "view.goto",
@@ -446,7 +446,7 @@ fn while_rows_are_added_the_selection_s_first_row_stays_where_it_is_on_the_scree
 
 #[test]
 fn every_row_added_by_j_is_one_more_row_of_the_screen_s_text() {
-    let mut view = selecting(&long(), "long.md", W, H);
+    let (mut view, _tmp) = selecting(&long(), "long.md", W, H);
     ok(
         &mut view,
         "view.goto",

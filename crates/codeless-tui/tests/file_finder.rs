@@ -9,7 +9,6 @@
 //! never for a time.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver};
 
 use codeless_core::Session;
@@ -36,21 +35,20 @@ fn caps() -> Caps {
     .caps
 }
 
-fn project(files: &[(String, String)]) -> PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let root = std::env::temp_dir().join(format!(
-        "codeless-tui-file-finder-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _ = std::fs::remove_dir_all(&root);
+fn project(files: &[(String, String)]) -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-file-finder-")
+        .tempdir()
+        .unwrap();
+    let root = tmp.path();
     std::fs::create_dir_all(root.join(".git")).unwrap();
     for (file, text) in files {
         let path = root.join(file);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     }
-    std::fs::canonicalize(root).unwrap()
+    let root = std::fs::canonicalize(root).unwrap();
+    (tmp, root)
 }
 
 fn three() -> Vec<(String, String)> {
@@ -71,13 +69,14 @@ struct Fixture {
 }
 
 /// A viewer on `src/main.rs` of a project made of `files`.
-fn viewing_files(files: &[(String, String)]) -> Fixture {
+fn viewing_files(files: &[(String, String)]) -> (Fixture, tempfile::TempDir) {
     viewing_sized(files, SIZE)
 }
 
 /// As [`viewing_files`], on a screen of `size`.
-fn viewing_sized(files: &[(String, String)], size: Size) -> Fixture {
-    viewing_root(project(files), size)
+fn viewing_sized(files: &[(String, String)], size: Size) -> (Fixture, tempfile::TempDir) {
+    let (tmp, root) = project(files);
+    (viewing_root(root, size), tmp)
 }
 
 /// A viewer on `src/main.rs` of the project at `root`.
@@ -103,7 +102,7 @@ fn viewing_root(root: PathBuf, size: Size) -> Fixture {
     }
 }
 
-fn viewing() -> Fixture {
+fn viewing() -> (Fixture, tempfile::TempDir) {
     viewing_files(&three())
 }
 
@@ -223,7 +222,7 @@ impl Fixture {
 
 #[test]
 fn opening_lists_the_files_above_the_prompt_with_the_first_selected() {
-    let mut fixture = viewing();
+    let (mut fixture, _tmp) = viewing();
     fixture.open_finder();
     let mut listed = fixture.list();
     let first = listed[0].clone();
@@ -240,7 +239,7 @@ fn opening_lists_the_files_above_the_prompt_with_the_first_selected() {
 
 #[test]
 fn opening_starts_a_walk_with_refresh() {
-    let mut fixture = viewing();
+    let (mut fixture, _tmp) = viewing();
     ok(&mut fixture.view, "prompt.open", json!({"kind": "files"}));
     let jobs = ok(&mut fixture.view, "job.list", json!({}));
     let walks = jobs["jobs"]
@@ -255,11 +254,11 @@ fn opening_starts_a_walk_with_refresh() {
 
 #[test]
 fn typing_narrows_the_list_in_the_order_search_files_ranks() {
-    let mut fixture = viewing();
+    let (mut fixture, _tmp) = viewing();
     fixture.open_finder();
     insert(&mut fixture.view, "arch");
     assert_eq!(fixture.list(), ["docs/architecture.md"]);
-    let mut fixture = viewing();
+    let (mut fixture, _tmp) = viewing();
     fixture.open_finder();
     insert(&mut fixture.view, "ma");
     let ranked = fixture.ranked("ma");
@@ -296,7 +295,7 @@ fn masks(fixture: &mut Fixture) -> Vec<String> {
 
 #[test]
 fn the_matched_cells_are_set_apart_and_the_selected_row_is_reversed() {
-    let mut fixture = viewing();
+    let (mut fixture, _tmp) = viewing();
     fixture.open_finder();
     insert(&mut fixture.view, "arch");
     let rows = masks(&mut fixture);
@@ -315,7 +314,7 @@ fn the_matched_cells_are_set_apart_and_the_selected_row_is_reversed() {
 
 #[test]
 fn in_a_row_that_is_not_selected_only_the_matched_cells_are_reversed() {
-    let mut fixture = viewing();
+    let (mut fixture, _tmp) = viewing();
     fixture.open_finder();
     insert(&mut fixture.view, "ma");
     let rows = masks(&mut fixture);
@@ -349,7 +348,7 @@ fn in_a_row_that_is_not_selected_only_the_matched_cells_are_reversed() {
 fn a_control_character_in_a_path_is_drawn_replaced_with_the_positions_aligned() {
     let mut files = three();
     files.push(("odd\u{7}name.md".to_owned(), "# x\n".to_owned()));
-    let mut fixture = viewing_files(&files);
+    let (mut fixture, _tmp) = viewing_files(&files);
     fixture.open_finder();
     insert(&mut fixture.view, "oddn");
     let rows = masks(&mut fixture);
@@ -374,7 +373,7 @@ fn a_control_character_in_a_path_is_drawn_replaced_with_the_positions_aligned() 
 
 #[test]
 fn select_next_then_accept_opens_the_second_and_pushes_history() {
-    let mut fixture = viewing();
+    let (mut fixture, _tmp) = viewing();
     fixture.open_finder();
     let ranked = fixture.ranked("");
     let before = history_len(&mut fixture.view);
@@ -397,7 +396,7 @@ fn select_next_then_accept_opens_the_second_and_pushes_history() {
 
 #[test]
 fn select_stops_at_the_last_row_and_at_the_first() {
-    let mut fixture = viewing();
+    let (mut fixture, _tmp) = viewing();
     fixture.open_finder();
     let ranked = fixture.ranked("");
     for _ in 0..5 {
@@ -416,7 +415,7 @@ fn select_stops_at_the_last_row_and_at_the_first() {
 
 #[test]
 fn select_in_the_command_prompt_is_no_list() {
-    let mut fixture = viewing();
+    let (mut fixture, _tmp) = viewing();
     ok(&mut fixture.view, "prompt.open", json!({"kind": "command"}));
     let error = select(&mut fixture.view, "next").unwrap_err();
     assert_eq!(error["data"]["kind"], "prompt.no_list", "{error}");
@@ -425,7 +424,7 @@ fn select_in_the_command_prompt_is_no_list() {
 
 #[test]
 fn editing_selects_the_first_again() {
-    let mut fixture = viewing();
+    let (mut fixture, _tmp) = viewing();
     fixture.open_finder();
     select(&mut fixture.view, "next").unwrap();
     insert(&mut fixture.view, "m");
@@ -438,7 +437,7 @@ fn editing_selects_the_first_again() {
 
 #[test]
 fn abort_leaves_the_document_and_the_view_as_they_were() {
-    let mut fixture = viewing();
+    let (mut fixture, _tmp) = viewing();
     let doc = ok(&mut fixture.view, "doc.info", json!({}));
     let view = ok(&mut fixture.view, "view.info", json!({}));
     let history = history_len(&mut fixture.view);
@@ -454,7 +453,7 @@ fn abort_leaves_the_document_and_the_view_as_they_were() {
 
 #[test]
 fn accepting_a_line_that_matches_nothing_keeps_the_prompt_open() {
-    let mut fixture = viewing();
+    let (mut fixture, _tmp) = viewing();
     fixture.open_finder();
     let doc = ok(&mut fixture.view, "doc.info", json!({}));
     insert(&mut fixture.view, "zzzzq");
@@ -479,7 +478,7 @@ fn the_list_grows_while_the_walk_runs_without_a_key() {
         .map(|n| (format!("many/file{n:04}.md"), "x\n".to_owned()))
         .chain(three())
         .collect();
-    let mut fixture = viewing_files(&files);
+    let (mut fixture, _tmp) = viewing_files(&files);
     ok(&mut fixture.view, "prompt.open", json!({"kind": "files"}));
     let mut seen = 0;
     loop {
@@ -534,7 +533,7 @@ fn quiet_turn(fixture: &mut Fixture) -> Option<Vec<String>> {
 }
 
 /// A project of `many` files besides the three.
-fn many_files(many: usize) -> PathBuf {
+fn many_files(many: usize) -> (tempfile::TempDir, PathBuf) {
     let files: Vec<(String, String)> = (0..many)
         .map(|n| (format!("many/file{n:04}.md"), "x\n".to_owned()))
         .chain(three())
@@ -555,7 +554,7 @@ fn refused_while_walking(root: &Path) -> Fixture {
 
 #[test]
 fn a_refused_accept_keeps_its_message_while_the_walk_makes_no_progress() {
-    let root = many_files(1500);
+    let (_tmp, root) = many_files(1500);
     let mut fixture = refused_while_walking(&root);
     if let Some(rows) = quiet_turn(&mut fixture) {
         assert!(
@@ -567,7 +566,7 @@ fn a_refused_accept_keeps_its_message_while_the_walk_makes_no_progress() {
 
 #[test]
 fn a_walk_event_published_while_the_accept_is_refused_is_not_a_quiet_turn() {
-    let root = many_files(5000);
+    let (_tmp, root) = many_files(5000);
     for _ in 0..20 {
         let mut fixture = refused_while_walking(&root);
         // Say the refusal again until the walk is over. When the walk
@@ -652,7 +651,7 @@ fn a_list_scored_by_a_job_shows_its_result_once_the_job_is_done() {
         .map(|n| (format!("many/file{n:04}.md"), "x\n".to_owned()))
         .chain(three())
         .collect();
-    let mut fixture = viewing_files(&files);
+    let (mut fixture, _tmp) = viewing_files(&files);
     fixture.open_finder();
     insert(&mut fixture.view, "arch");
     while fixture.list() != ["docs/architecture.md"] {
@@ -679,7 +678,7 @@ fn feed(view: &mut EventLoop, keys: &str) -> Vec<String> {
 
 #[test]
 fn g_f_opens_the_finder_and_up_and_down_select() {
-    let mut fixture = viewing();
+    let (mut fixture, _tmp) = viewing();
     assert_eq!(feed(&mut fixture.view, "g f"), ["prompt.open kind=files"]);
     fixture.wait_finished();
     assert_eq!(
@@ -695,7 +694,7 @@ fn g_f_opens_the_finder_and_up_and_down_select() {
 
 #[test]
 fn up_in_the_command_prompt_still_recalls_history() {
-    let mut fixture = viewing();
+    let (mut fixture, _tmp) = viewing();
     feed(&mut fixture.view, ":");
     assert_eq!(
         feed(&mut fixture.view, "up"),
@@ -705,7 +704,7 @@ fn up_in_the_command_prompt_still_recalls_history() {
 
 #[test]
 fn keys_lint_is_clean() {
-    let mut fixture = viewing();
+    let (mut fixture, _tmp) = viewing();
     assert_eq!(
         ok(&mut fixture.view, "keys.lint", json!({}))["errors"],
         json!([])
@@ -725,7 +724,7 @@ fn crowd(count: usize) -> Vec<(String, String)> {
 
 #[test]
 fn the_list_has_at_most_a_third_of_the_screen_rows() {
-    let mut fixture = viewing_files(&crowd(12));
+    let (mut fixture, _tmp) = viewing_files(&crowd(12));
     fixture.open_finder();
     let shown = fixture.list().len();
     assert!((1..=4).contains(&shown), "12 rows: a third of them at most");
@@ -737,7 +736,7 @@ fn the_list_of_a_tall_screen_has_more_rows_up_to_ten() {
         width: 60,
         height: 30,
     };
-    let mut fixture = viewing_sized(&crowd(14), tall);
+    let (mut fixture, _tmp) = viewing_sized(&crowd(14), tall);
     fixture.open_finder();
     // The walk is done: the question of the typed line is the one that
     // sets the limit.
@@ -755,7 +754,7 @@ fn a_walk_that_is_not_done_is_told_on_the_row_above_the_prompt() {
         .map(|n| (format!("many/file{n:04}.md"), "x\n".to_owned()))
         .chain(three())
         .collect();
-    let mut fixture = viewing_files(&files);
+    let (mut fixture, _tmp) = viewing_files(&files);
     ok(&mut fixture.view, "prompt.open", json!({"kind": "files"}));
     let rows = screen(&mut fixture.view);
     let done = fixture.finished.try_recv().is_ok();
@@ -784,7 +783,7 @@ fn tall_main() -> Vec<(String, String)> {
 
 #[test]
 fn opening_a_finder_over_the_search_prompt_ends_the_search_and_gives_the_view_back() {
-    let mut fixture = viewing_files(&tall_main());
+    let (mut fixture, _tmp) = viewing_files(&tall_main());
     let start = ok(&mut fixture.view, "view.info", json!({}))["top"].clone();
     ok(&mut fixture.view, "prompt.open", json!({"kind": "search"}));
     insert(&mut fixture.view, "needle");
@@ -804,7 +803,7 @@ fn a_path_as_wide_as_the_row_allows_is_drawn_whole_and_a_wider_one_is_cut_with_d
     let mut files = three();
     files.push((whole.clone(), "x\n".to_owned()));
     files.push((wider.clone(), "x\n".to_owned()));
-    let mut fixture = viewing_files(&files);
+    let (mut fixture, _tmp) = viewing_files(&files);
     fixture.open_finder();
     insert(&mut fixture.view, "dir/");
     let rows: Vec<String> = screen(&mut fixture.view)
@@ -821,7 +820,7 @@ fn a_path_as_wide_as_the_row_allows_is_drawn_whole_and_a_wider_one_is_cut_with_d
 #[test]
 fn aborting_a_finder_opened_over_a_search_puts_the_view_where_the_search_began() {
     for kind in ["files", "headings"] {
-        let mut fixture = viewing_files(&tall_main());
+        let (mut fixture, _tmp) = viewing_files(&tall_main());
         let start = ok(&mut fixture.view, "view.info", json!({}))["top"].clone();
         ok(&mut fixture.view, "prompt.open", json!({"kind": "search"}));
         insert(&mut fixture.view, "needle");
@@ -838,7 +837,7 @@ fn aborting_a_finder_opened_over_a_search_puts_the_view_where_the_search_began()
 fn the_list_draws_as_many_rows_as_the_rule_gives_for_the_screen() {
     for (height, rows) in [(3, 1), (12, 4), (30, 10), (60, 10)] {
         let size = Size { width: 60, height };
-        let mut fixture = viewing_sized(&crowd(20), size);
+        let (mut fixture, _tmp) = viewing_sized(&crowd(20), size);
         fixture.open_finder();
         insert(&mut fixture.view, "file");
         let drawn = screen(&mut fixture.view)

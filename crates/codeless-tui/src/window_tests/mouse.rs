@@ -48,7 +48,8 @@ fn selected(view: &mut EventLoop) -> (u64, u64, String) {
 
 #[test]
 fn a_click_and_a_drag_far_down_the_large_document_select_what_today_selects() {
-    let (mut view, runs) = viewing_with(&large(), SIZE, false, mouse_caps());
+    let (_tmp, large_path) = large();
+    let (mut view, runs) = viewing_with(&large_path, SIZE, false, mouse_caps());
     let mut total = laid_out(&runs);
     let mut step = |view: &mut EventLoop, what: &str| {
         assert_bounded(view, SIZE.height, what);

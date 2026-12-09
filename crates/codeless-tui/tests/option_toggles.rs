@@ -6,7 +6,6 @@
 //! document and the status line.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -20,20 +19,18 @@ fn code() -> String {
     (1..=12).map(|n| format!("let v{n} = {n};\n")).collect()
 }
 
-fn file(name: &str, text: &str) -> PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-toggles-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+fn file(name: &str, text: &str) -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-toggles-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let path = dir.join(name);
     std::fs::write(&path, text).unwrap();
-    path
+    (tmp, path)
 }
 
-fn viewing_file(name: &str, text: &str) -> EventLoop {
+fn viewing_file(name: &str, text: &str) -> (EventLoop, tempfile::TempDir) {
     let caps = detect(&|_| None, &Overrides::default()).caps;
     let size = Size {
         width: 40,
@@ -41,14 +38,15 @@ fn viewing_file(name: &str, text: &str) -> EventLoop {
     };
     let session = Session::with_extensions(&[codeless_tui::register]);
     let mut event_loop = EventLoop::new(session, Client::new_virtual(caps), size);
+    let (tmp, path) = file(name, text);
     event_loop
-        .open(file(name, text).to_str().unwrap(), Glyphs::Unicode)
+        .open(path.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     event_loop.draw().unwrap();
-    event_loop
+    (event_loop, tmp)
 }
 
-fn viewing() -> EventLoop {
+fn viewing() -> (EventLoop, tempfile::TempDir) {
     viewing_file("main.rs", &code())
 }
 
@@ -108,7 +106,7 @@ const NAME: &str = "view.line_numbers";
 
 #[test]
 fn toggle_flips_the_option_from_its_default_and_back() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     assert_eq!(get(&mut view, NAME), json!(false));
     assert_eq!(
         ok(&mut view, "config.toggle", json!({"name": NAME})),
@@ -124,7 +122,7 @@ fn toggle_flips_the_option_from_its_default_and_back() {
 
 #[test]
 fn an_unknown_option_is_an_error_and_adds_nothing() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     let before = ok(&mut view, "config.list", json!({}));
     let error = dispatch(
         &mut view,
@@ -140,7 +138,7 @@ fn an_unknown_option_is_an_error_and_adds_nothing() {
 
 #[test]
 fn a_source_document_has_a_numbered_gutter_after_the_toggle_and_none_before() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     assert_eq!(rows(&mut view)[0], "let v1 = 1;");
     ok(&mut view, "config.toggle", json!({"name": NAME}));
     let shown = rows(&mut view);
@@ -154,13 +152,13 @@ fn a_source_document_has_a_numbered_gutter_after_the_toggle_and_none_before() {
 
 #[test]
 fn the_gutter_is_as_wide_as_the_highest_line_number_and_right_aligned() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(&mut view, "config.toggle", json!({"name": NAME}));
     ok(&mut view, "view.goto", json!({"target": "line"}));
     let shown = rows(&mut view);
     assert_eq!(shown[0], " 7 let v7 = 7;");
     assert_eq!(shown[5], "12 let v12 = 12;");
-    let mut short = viewing_file("short.rs", "a\nb\n");
+    let (mut short, _tmp) = viewing_file("short.rs", "a\nb\n");
     ok(&mut short, "config.toggle", json!({"name": NAME}));
     assert_eq!(rows(&mut short)[..2], ["1 a", "2 b"]);
 }
@@ -168,7 +166,7 @@ fn the_gutter_is_as_wide_as_the_highest_line_number_and_right_aligned() {
 #[test]
 fn a_line_wider_than_the_text_column_is_cut_inside_it_and_scrolls_beside_the_gutter() {
     let long = format!("{}END\nshort\n", "x".repeat(47));
-    let mut view = viewing_file("long.rs", &long);
+    let (mut view, _tmp) = viewing_file("long.rs", &long);
     // Chopped (`-S`): a wrapping document is release 2 wrap-long-lines'.
     ok(
         &mut view,
@@ -186,7 +184,7 @@ fn a_line_wider_than_the_text_column_is_cut_inside_it_and_scrolls_beside_the_gut
 
 #[test]
 fn a_markdown_document_gets_no_gutter() {
-    let mut view = viewing_file("a.md", "# T\n\ntext\n");
+    let (mut view, _tmp) = viewing_file("a.md", "# T\n\ntext\n");
     let before = rows(&mut view);
     ok(&mut view, "config.toggle", json!({"name": NAME}));
     assert_eq!(rows(&mut view), before);
@@ -204,8 +202,8 @@ fn the_option_set_before_the_view_opens_applies_to_documents_opened_afterwards()
         height: 8,
     };
     let mut view = EventLoop::new(session, Client::new_virtual(caps), size);
-    view.open(file("main.rs", &code()).to_str().unwrap(), Glyphs::Unicode)
-        .unwrap();
+    let (_tmp, path) = file("main.rs", &code());
+    view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
     view.draw().unwrap();
     assert_eq!(rows(&mut view)[0], " 1 let v1 = 1;");
 }
@@ -213,7 +211,7 @@ fn the_option_set_before_the_view_opens_applies_to_documents_opened_afterwards()
 #[test]
 fn the_toggle_keys_take_the_same_path_as_the_command() {
     for (profile, keys) in [("less", "- N"), ("vi", "#"), ("emacs", "#")] {
-        let mut view = viewing();
+        let (mut view, _tmp) = viewing();
         ok(&mut view, "keys.profile", json!({ "name": profile }));
         ok(&mut view, "keys.feed", json!({ "keys": keys }));
         assert_eq!(get(&mut view, NAME), json!(true), "{profile}");
@@ -227,7 +225,7 @@ fn the_toggle_keys_take_the_same_path_as_the_command() {
 
 #[test]
 fn a_toggle_key_names_the_option_and_its_new_value_in_the_status_line() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     view.view_mut().set_path(Some("a.rs".into()));
     ok(&mut view, "keys.profile", json!({"name": "vi"}));
     press(&mut view, "#");
@@ -242,7 +240,7 @@ fn a_toggle_key_names_the_option_and_its_new_value_in_the_status_line() {
 
 #[test]
 fn in_the_less_profile_neither_a_lone_dash_nor_a_lone_n_toggles() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(&mut view, "keys.profile", json!({"name": "less"}));
     ok(&mut view, "keys.feed", json!({"keys": "-"}));
     assert_eq!(get(&mut view, NAME), json!(false));

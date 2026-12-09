@@ -15,7 +15,7 @@ const WORDS: &str = "alpha beta gamma delta\nsecond line here\nthird line ends\n
 
 #[test]
 fn a_motion_that_leaves_the_selection_as_it_is_draws_nothing() {
-    let mut view = selecting("日本語 text\nsecond\n", "doc.txt", 40, 12);
+    let (mut view, _tmp) = selecting("日本語 text\nsecond\n", "doc.txt", 40, 12);
     let (col, row) = cell_of(&mut view, "日", 0);
     let from = cell_of(&mut view, "text", 0);
     let drawn = |view: &EventLoop| view.front_end().redraws().len();
@@ -36,7 +36,7 @@ fn a_motion_that_leaves_the_selection_as_it_is_draws_nothing() {
 
 #[test]
 fn a_click_with_a_selection_clears_it_wherever_it_is_and_the_next_click_navigates_again() {
-    let mut view = selecting(WORDS, "doc.txt", 40, 12);
+    let (mut view, _tmp) = selecting(WORDS, "doc.txt", 40, 12);
     for at in [(5, 1), (5, 12), (5, 9)] {
         set(&mut view, 0, 5);
         click(&mut view, at.0, at.1);
@@ -52,19 +52,19 @@ const LINES: &str = "# Top\n\nline one here\nline two here\nline three\n";
 
 /// A viewer with the table of contents open and focused, and the first
 /// column of the document area beside it.
-fn pane_focused() -> (EventLoop, u16) {
-    let mut view = selecting(LINES, "doc.md", 80, 12);
+fn pane_focused() -> (EventLoop, u16, tempfile::TempDir) {
+    let (mut view, tmp) = selecting(LINES, "doc.md", 80, 12);
     ok(&mut view, "pane.toggle", json!({"name": "toc"}));
     assert_eq!(focus(&mut view), "toc");
     let doc = (1..=80)
         .find(|&col| matches!(hit(view.view_mut(), col, 4), Hit::Document(_)))
         .unwrap();
-    (view, doc)
+    (view, doc, tmp)
 }
 
 #[test]
 fn a_drag_in_the_document_gives_the_document_the_focus_as_a_click_there_does() {
-    let (mut view, doc) = pane_focused();
+    let (mut view, doc, _tmp) = pane_focused();
     copy_on_select(&mut view, true);
     let from = cell_of(&mut view, "one", 0);
     let to = cell_of(&mut view, "two", 0);
@@ -81,7 +81,7 @@ fn a_drag_in_the_document_gives_the_document_the_focus_as_a_click_there_does() {
 
 #[test]
 fn a_release_with_no_motion_before_it_gives_the_document_the_focus_too() {
-    let (mut view, _) = pane_focused();
+    let (mut view, _, _tmp) = pane_focused();
     copy_on_select(&mut view, true);
     let from = cell_of(&mut view, "one", 0);
     let to = cell_of(&mut view, "two", 0);
@@ -94,7 +94,7 @@ fn a_release_with_no_motion_before_it_gives_the_document_the_focus_too() {
 
 #[test]
 fn a_drag_that_starts_in_the_pane_leaves_the_focus_with_the_pane() {
-    let (mut view, doc) = pane_focused();
+    let (mut view, doc, _tmp) = pane_focused();
     let to = cell_of(&mut view, "two", 0);
 
     drag(&mut view, (doc - 5, 4), to);

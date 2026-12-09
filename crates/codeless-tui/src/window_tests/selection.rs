@@ -45,7 +45,8 @@ fn mask(cells: usize) -> String {
 
 #[test]
 fn a_selection_from_line_10_to_line_99990_yanks_its_text_with_two_windows_laid_out() {
-    let (mut view, runs) = viewing(&large(), SIZE, false);
+    let (_tmp, large_path) = large();
+    let (mut view, runs) = viewing(&large_path, SIZE, false);
     let mut total = laid_out(&runs);
     let mut step = |view: &mut EventLoop, what: &str| {
         assert_bounded(view, SIZE.height, what);

@@ -9,8 +9,6 @@
 //! wide character cut by an edge of a sideways-scrolled line is blank,
 //! and a screen too low for the document still renders.
 
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -37,16 +35,14 @@ fn caps() -> Caps {
     .caps
 }
 
-fn viewing(name: &str, text: &str) -> EventLoop {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
+fn viewing(name: &str, text: &str) -> (EventLoop, tempfile::TempDir) {
     // No digit and no upper-case letter in the path: the breadcrumbs
     // and status rows are left out of the comparisons anyway.
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "codeless-tui-hyperlink-cells-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-hyperlink-cells-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let path = dir.join(name);
     std::fs::write(&path, text).unwrap();
     let session = Session::with_extensions(&[codeless_tui::register]);
@@ -55,7 +51,7 @@ fn viewing(name: &str, text: &str) -> EventLoop {
         .open(path.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     event_loop.draw().unwrap();
-    event_loop
+    (event_loop, tmp)
 }
 
 fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Value {
@@ -135,7 +131,7 @@ second paragraph with [ABCDEFG](https://example.com/upper) in it
 
 #[test]
 fn a_link_is_on_the_row_and_the_columns_its_text_is_drawn_on() {
-    let mut view = viewing("doc.md", PROSE);
+    let (mut view, _tmp) = viewing("doc.md", PROSE);
     let screen = screen(&mut view);
     assert_links_are_on_their_text(&screen);
     let (digits, upper) = shown(&screen);
@@ -147,7 +143,7 @@ fn a_link_is_on_the_row_and_the_columns_its_text_is_drawn_on() {
 
 #[test]
 fn a_link_stays_on_its_text_when_the_cursor_and_the_top_line_move() {
-    let mut view = viewing("doc.md", &format!("first\n\nsecond\n\n{PROSE}"));
+    let (mut view, _tmp) = viewing("doc.md", &format!("first\n\nsecond\n\n{PROSE}"));
     assert_links_are_on_their_text(&screen(&mut view));
     dispatch(
         &mut view,
@@ -171,7 +167,7 @@ fn column_of(screen: &Screen, word: &str) -> usize {
 
 #[test]
 fn a_link_is_on_its_text_beside_an_open_pane() {
-    let mut view = viewing("doc.md", &format!("# heading\n\n{PROSE}"));
+    let (mut view, _tmp) = viewing("doc.md", &format!("# heading\n\n{PROSE}"));
     assert_eq!(column_of(&screen(&mut view), "plain"), 0);
     dispatch(&mut view, "pane.toggle", json!({"name": "toc"}));
     let beside = screen(&mut view);
@@ -192,7 +188,7 @@ const TABLE: &str = "\
 
 #[test]
 fn scrolled_sideways_a_link_is_on_the_cells_that_show_its_text() {
-    let mut view = viewing("table.md", TABLE);
+    let (mut view, _tmp) = viewing("table.md", TABLE);
     let unscrolled = screen(&mut view);
     assert_links_are_on_their_text(&unscrolled);
     let (digits, upper) = shown(&unscrolled);
@@ -233,7 +229,7 @@ fn row_symbols(view: &mut EventLoop) -> Vec<String> {
 
 #[test]
 fn a_wide_character_cut_by_the_left_edge_of_a_scrolled_line_is_blank() {
-    let mut view = viewing("long.txt", &format!("{}\n", wide_line()));
+    let (mut view, _tmp) = viewing("long.txt", &format!("{}\n", wide_line()));
     dispatch(&mut view, "view.hscroll", json!({"offset": 3}));
     let row = row_symbols(&mut view);
     assert_eq!(row[0], " ", "{row:?}");
@@ -245,7 +241,7 @@ fn a_wide_character_cut_by_the_left_edge_of_a_scrolled_line_is_blank() {
 
 #[test]
 fn a_wide_character_cut_by_the_right_edge_of_a_scrolled_line_is_blank() {
-    let mut view = viewing("long.txt", &format!("{}\n", wide_line()));
+    let (mut view, _tmp) = viewing("long.txt", &format!("{}\n", wide_line()));
     dispatch(&mut view, "view.hscroll", json!({"offset": 1}));
     let row = row_symbols(&mut view);
     assert_eq!(row[0], "b");
@@ -256,7 +252,7 @@ fn a_wide_character_cut_by_the_right_edge_of_a_scrolled_line_is_blank() {
 
 #[test]
 fn a_wide_character_at_either_edge_of_a_scrolled_line_is_whole() {
-    let mut view = viewing("long.txt", &format!("{}\n", wide_line()));
+    let (mut view, _tmp) = viewing("long.txt", &format!("{}\n", wide_line()));
     dispatch(&mut view, "view.hscroll", json!({"offset": 2}));
     let row = row_symbols(&mut view);
     assert_eq!(row[0], "\u{65e5}", "{row:?}");
@@ -266,7 +262,7 @@ fn a_wide_character_at_either_edge_of_a_scrolled_line_is_whole() {
 
 #[test]
 fn a_screen_of_one_row_or_none_renders_without_a_document_row() {
-    let mut view = viewing("doc.md", PROSE);
+    let (mut view, _tmp) = viewing("doc.md", PROSE);
     let one = render_screen(
         view.view_mut(),
         Size {

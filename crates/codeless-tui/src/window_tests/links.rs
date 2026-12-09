@@ -13,9 +13,9 @@
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
-use std::sync::OnceLock;
 
 use serde_json::json;
+use tempfile::TempDir;
 
 use super::{
     EventLoop, SIZE, assert_bounded, cursor_line, dispatch, feed, ok, rows, temp_file, viewing,
@@ -26,20 +26,16 @@ use crate::front_end::Viewing;
 const HEADINGS: usize = 5_000;
 
 /// The document: [`HEADINGS`] sections as the module documentation says.
-fn document() -> PathBuf {
-    static PATH: OnceLock<PathBuf> = OnceLock::new();
-    PATH.get_or_init(|| {
-        let mut text = String::new();
-        for i in 1..=HEADINGS {
-            text.push_str(&format!("## Section {i}\n\nParagraph {i} of the document"));
-            if i % 10 == 0 {
-                text.push_str(&format!(" with [link {i}](target-{i}.md)"));
-            }
-            text.push_str(".\n\n");
+fn document() -> (TempDir, PathBuf) {
+    let mut text = String::new();
+    for i in 1..=HEADINGS {
+        text.push_str(&format!("## Section {i}\n\nParagraph {i} of the document"));
+        if i % 10 == 0 {
+            text.push_str(&format!(" with [link {i}](target-{i}.md)"));
         }
-        temp_file("headings.md", &text)
-    })
-    .clone()
+        text.push_str(".\n\n");
+    }
+    temp_file("headings.md", &text)
 }
 
 /// The source line of section `i`'s paragraph.
@@ -68,7 +64,8 @@ fn links_on_screen(view: &mut EventLoop) -> BTreeSet<usize> {
 
 #[test]
 fn hints_are_offered_for_the_visible_links_only() {
-    let (mut view, _) = viewing(&document(), SIZE, false);
+    let (_tmp, document_path) = document();
+    let (mut view, _) = viewing(&document_path, SIZE, false);
     assert_bounded(&mut view, SIZE.height, "the first frame");
     ok(
         &mut view,
@@ -97,7 +94,8 @@ fn hints_are_offered_for_the_visible_links_only() {
 
 #[test]
 fn a_link_focused_ten_screens_down_keeps_the_window_bounded() {
-    let (mut view, _) = viewing(&document(), SIZE, false);
+    let (_tmp, document_path) = document();
+    let (mut view, _) = viewing(&document_path, SIZE, false);
     ok(
         &mut view,
         "view.scroll",
@@ -158,7 +156,8 @@ fn a_link_focused_ten_screens_down_keeps_the_window_bounded() {
 
 #[test]
 fn the_toc_entry_for_the_last_heading_shows_that_heading() {
-    let (mut view, _) = viewing(&document(), SIZE, false);
+    let (_tmp, document_path) = document();
+    let (mut view, _) = viewing(&document_path, SIZE, false);
     ok(&mut view, "pane.open", json!({"name": "toc"}));
     assert_bounded(&mut view, SIZE.height, "pane.open name=toc");
     // In the focused pane `G` moves to the last heading, `enter` picks it.

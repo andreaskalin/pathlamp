@@ -11,8 +11,6 @@
 //! for the range: the expectations here are `doc.text`'s own output.
 
 use std::cell::RefCell;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -88,15 +86,11 @@ fn caps() -> Caps {
     .caps
 }
 
-fn dir() -> PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-yank-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn dir() -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix("codeless-tui-yank-")
+        .tempdir()
+        .unwrap()
 }
 
 fn viewing_at(path: &std::path::Path, width: u16) -> EventLoop {
@@ -111,23 +105,24 @@ fn viewing_at(path: &std::path::Path, width: u16) -> EventLoop {
     event_loop
 }
 
-fn viewing_named(text: &str, name: &str) -> EventLoop {
+fn viewing_named(text: &str, name: &str) -> (EventLoop, tempfile::TempDir) {
     viewing_named_in(text, name, 60)
 }
 
 /// A viewer wide enough for the status line to hold a message beside the
 /// long temporary path.
-fn viewing_wide(text: &str, name: &str) -> EventLoop {
+fn viewing_wide(text: &str, name: &str) -> (EventLoop, tempfile::TempDir) {
     viewing_named_in(text, name, 200)
 }
 
-fn viewing_named_in(text: &str, name: &str, width: u16) -> EventLoop {
-    let path = dir().join(name);
+fn viewing_named_in(text: &str, name: &str, width: u16) -> (EventLoop, tempfile::TempDir) {
+    let tmp = dir();
+    let path = tmp.path().join(name);
     std::fs::write(&path, text).unwrap();
-    viewing_at(&path, width)
+    (viewing_at(&path, width), tmp)
 }
 
-fn viewing(text: &str) -> EventLoop {
+fn viewing(text: &str) -> (EventLoop, tempfile::TempDir) {
     viewing_named(text, "doc.md")
 }
 
@@ -259,7 +254,7 @@ const WORDS: &str = "alpha beta gamma delta\n\nsecond line here\n\nthird é日�
 
 #[test]
 fn yanking_the_selection_hands_clip_copy_exactly_the_three_selected_words() {
-    let mut view = viewing(WORDS);
+    let (mut view, _tmp) = viewing(WORDS);
     set(&mut view, 0, 16);
     assert_eq!(sel_text(&mut view), "alpha beta gamma");
     yank(&mut view, "selection").unwrap();
@@ -268,7 +263,7 @@ fn yanking_the_selection_hands_clip_copy_exactly_the_three_selected_words() {
 
 #[test]
 fn sel_yank_returns_the_bytes_sent_as_clip_copy_reports_them() {
-    let mut view = viewing(WORDS);
+    let (mut view, _tmp) = viewing(WORDS);
     set(&mut view, 0, 16);
     let sent = yank(&mut view, "selection").unwrap();
     assert_eq!(sent, json!({"bytes": 16, "truncated": false}));
@@ -277,7 +272,7 @@ fn sel_yank_returns_the_bytes_sent_as_clip_copy_reports_them() {
 #[test]
 fn a_multi_line_selection_keeps_its_line_ends_and_tabs_exactly() {
     let text = "one\ttwo\nthree\r\nfour\n";
-    let mut view = viewing_named(text, "doc.txt");
+    let (mut view, _tmp) = viewing_named(text, "doc.txt");
     set(&mut view, 0, text.len());
     yank(&mut view, "selection").unwrap();
     assert_eq!(copied(), [text]);
@@ -287,8 +282,8 @@ fn a_multi_line_selection_keeps_its_line_ends_and_tabs_exactly() {
 
 const CODE: &str = "Plain line here.\n\n```rust\nfn main() {}\nlet x = 1;\n```\n";
 
-fn numbered(text: &str, name: &str) -> EventLoop {
-    let mut view = viewing_named(text, name);
+fn numbered(text: &str, name: &str) -> (EventLoop, tempfile::TempDir) {
+    let (mut view, tmp) = viewing_named(text, name);
     ok(
         &mut view,
         "config.toggle",
@@ -299,12 +294,12 @@ fn numbered(text: &str, name: &str) -> EventLoop {
         "config.toggle",
         json!({"name": "view.code_line_numbers"}),
     );
-    view
+    (view, tmp)
 }
 
 #[test]
 fn yanking_the_line_of_a_numbered_code_block_hands_over_the_code_with_no_numbers_or_frame() {
-    let mut view = numbered(CODE, "code.md");
+    let (mut view, _tmp) = numbered(CODE, "code.md");
     ok(&mut view, "view.cursor", json!({"line": 5}));
     let lines: Vec<String> =
         serde_json::from_value(ok(&mut view, "view.render", json!({}))["lines"].clone()).unwrap();
@@ -319,7 +314,7 @@ fn yanking_the_line_of_a_numbered_code_block_hands_over_the_code_with_no_numbers
 
 #[test]
 fn yanking_a_plain_line_with_line_numbers_on_hands_over_its_text_and_no_selection_is_needed() {
-    let mut view = numbered(CODE, "code.md");
+    let (mut view, _tmp) = numbered(CODE, "code.md");
     ok(&mut view, "view.cursor", json!({"line": 1}));
     assert_eq!(
         dispatch(&mut view, "sel.get", json!({})).unwrap_err()["code"],
@@ -331,7 +326,7 @@ fn yanking_a_plain_line_with_line_numbers_on_hands_over_its_text_and_no_selectio
 
 #[test]
 fn shift_y_yanks_the_cursor_line_in_the_vi_profile() {
-    let mut view = viewing(WORDS);
+    let (mut view, _tmp) = viewing(WORDS);
     ok(&mut view, "view.cursor", json!({"line": 3}));
     let fed = key(&mut view, "Y");
     assert_eq!(fed["dispatched"][0]["command"], "sel.yank target=line");
@@ -342,13 +337,13 @@ fn shift_y_yanks_the_cursor_line_in_the_vi_profile() {
 
 /// A directory with `start.md` holding `text`, `a.md`, and `src.rs`;
 /// the viewer is on `start.md`.
-fn linking(text: &str) -> EventLoop {
-    let dir = dir();
-    std::fs::write(dir.join("a.md"), "# a\n").unwrap();
-    std::fs::write(dir.join("src.rs"), "a\nb\nc d\n").unwrap();
-    let start = dir.join("start.md");
+fn linking(text: &str) -> (EventLoop, tempfile::TempDir) {
+    let tmp = dir();
+    std::fs::write(tmp.path().join("a.md"), "# a\n").unwrap();
+    std::fs::write(tmp.path().join("src.rs"), "a\nb\nc d\n").unwrap();
+    let start = tmp.path().join("start.md");
     std::fs::write(&start, text).unwrap();
-    viewing_at(&start, 60)
+    (viewing_at(&start, 60), tmp)
 }
 
 fn focus_first_link(view: &mut EventLoop) {
@@ -361,7 +356,7 @@ fn focus_first_link(view: &mut EventLoop) {
 
 #[test]
 fn yanking_a_focused_file_link_hands_over_the_path_nav_resolves_not_the_display_text() {
-    let mut view = linking("[the display words](a.md)\n");
+    let (mut view, _tmp) = linking("[the display words](a.md)\n");
     focus_first_link(&mut view);
     yank(&mut view, "link").unwrap();
     let handed = copied();
@@ -374,7 +369,7 @@ fn yanking_a_focused_file_link_hands_over_the_path_nav_resolves_not_the_display_
 
 #[test]
 fn a_link_that_carries_a_line_is_handed_over_as_path_colon_line() {
-    let mut view = linking("[the code](src.rs:3)\n");
+    let (mut view, _tmp) = linking("[the code](src.rs:3)\n");
     focus_first_link(&mut view);
     yank(&mut view, "link").unwrap();
     let handed = copied();
@@ -387,7 +382,7 @@ fn a_link_that_carries_a_line_is_handed_over_as_path_colon_line() {
 
 #[test]
 fn a_link_with_no_line_is_handed_over_as_the_path_alone() {
-    let mut view = linking("[a](a.md)\n");
+    let (mut view, _tmp) = linking("[a](a.md)\n");
     focus_first_link(&mut view);
     yank(&mut view, "link").unwrap();
     assert!(!copied()[0].ends_with(":1"), "{:?}", copied());
@@ -395,7 +390,7 @@ fn a_link_with_no_line_is_handed_over_as_the_path_alone() {
 
 #[test]
 fn yanking_an_external_link_hands_over_the_url_itself() {
-    let mut view = linking("[the site](https://example.org/x?a=1)\n");
+    let (mut view, _tmp) = linking("[the site](https://example.org/x?a=1)\n");
     focus_first_link(&mut view);
     yank(&mut view, "link").unwrap();
     assert_eq!(copied(), ["https://example.org/x?a=1"]);
@@ -403,7 +398,7 @@ fn yanking_an_external_link_hands_over_the_url_itself() {
 
 #[test]
 fn yanking_a_link_with_none_focused_is_1002_and_copies_nothing() {
-    let mut view = linking("[a](a.md)\n");
+    let (mut view, _tmp) = linking("[a](a.md)\n");
     let error = yank(&mut view, "link").unwrap_err();
     assert_eq!(error["code"], 1002, "{error}");
     assert!(copied().is_empty());
@@ -413,7 +408,7 @@ fn yanking_a_link_with_none_focused_is_1002_and_copies_nothing() {
 
 #[test]
 fn yanking_the_location_hands_over_path_colon_line_of_the_document_and_cursor() {
-    let mut view = viewing(WORDS);
+    let (mut view, _tmp) = viewing(WORDS);
     let path = path_of(&mut view);
     ok(&mut view, "view.cursor", json!({"line": 3}));
     yank(&mut view, "location").unwrap();
@@ -422,7 +417,7 @@ fn yanking_the_location_hands_over_path_colon_line_of_the_document_and_cursor() 
 
 #[test]
 fn g_y_yanks_the_location_in_the_vi_profile() {
-    let mut view = viewing(WORDS);
+    let (mut view, _tmp) = viewing(WORDS);
     let path = path_of(&mut view);
     ok(&mut view, "view.cursor", json!({"line": 5}));
     let fed = key(&mut view, "g y");
@@ -434,7 +429,7 @@ fn g_y_yanks_the_location_in_the_vi_profile() {
 
 #[test]
 fn yanking_the_selection_with_none_is_1002_and_copies_nothing() {
-    let mut view = viewing(WORDS);
+    let (mut view, _tmp) = viewing(WORDS);
     let error = yank(&mut view, "selection").unwrap_err();
     assert_eq!(error["code"], 1002, "{error}");
     assert!(
@@ -448,7 +443,7 @@ fn yanking_the_selection_with_none_is_1002_and_copies_nothing() {
 
 #[test]
 fn after_yanking_the_selection_none_is_active() {
-    let mut view = viewing(WORDS);
+    let (mut view, _tmp) = viewing(WORDS);
     set(&mut view, 0, 16);
     yank(&mut view, "selection").unwrap();
     assert_eq!(
@@ -459,7 +454,7 @@ fn after_yanking_the_selection_none_is_active() {
 
 #[test]
 fn after_shift_v_and_y_the_select_context_is_gone_and_j_moves_without_a_selection() {
-    let mut view = viewing(WORDS);
+    let (mut view, _tmp) = viewing(WORDS);
     key(&mut view, "V");
     key(&mut view, "j");
     let wanted = sel_text(&mut view);
@@ -482,7 +477,7 @@ fn after_shift_v_and_y_the_select_context_is_gone_and_j_moves_without_a_selectio
 
 #[test]
 fn a_line_yank_leaves_an_active_selection_as_it_is() {
-    let mut view = viewing(WORDS);
+    let (mut view, _tmp) = viewing(WORDS);
     set(&mut view, 0, 16);
     yank(&mut view, "line").unwrap();
     assert_eq!(sel_text(&mut view), "alpha beta gamma");
@@ -493,7 +488,7 @@ fn a_line_yank_leaves_an_active_selection_as_it_is() {
 #[test]
 fn a_yank_says_how_many_bytes_were_copied_in_the_message_line() {
     let line = "a".repeat(123);
-    let mut view = viewing_wide(&format!("{line}\n"), "doc.txt");
+    let (mut view, _tmp) = viewing_wide(&format!("{line}\n"), "doc.txt");
     set(&mut view, 0, 123);
     assert!(!status(&mut view).contains("copied"));
     key(&mut view, "y");
@@ -506,7 +501,7 @@ fn a_yank_says_how_many_bytes_were_copied_in_the_message_line() {
 #[test]
 fn a_selection_above_the_cap_is_clip_copys_refusal_unchanged_and_stays_active() {
     let big = "a".repeat(CAP + 6);
-    let mut view = viewing_named(&format!("{big}\n"), "big.txt");
+    let (mut view, _tmp) = viewing_named(&format!("{big}\n"), "big.txt");
     set(&mut view, 0, CAP + 6);
     let error = yank(&mut view, "selection").unwrap_err();
     assert_eq!(error["code"], 1003, "{error}");
@@ -522,7 +517,7 @@ fn a_selection_above_the_cap_is_clip_copys_refusal_unchanged_and_stays_active() 
 #[test]
 fn the_message_line_shows_the_refusal_of_a_yank_that_is_too_large() {
     let big = "a".repeat(CAP + 6);
-    let mut view = viewing_wide(&format!("{big}\n"), "big.txt");
+    let (mut view, _tmp) = viewing_wide(&format!("{big}\n"), "big.txt");
     set(&mut view, 0, CAP + 6);
     let fed = key(&mut view, "y");
     assert_eq!(fed["dispatched"][0]["command"], "sel.yank target=selection");
@@ -543,7 +538,7 @@ const HOSTILE: &str = "red \u{1b}[31mbold\u{7} c1\u{9b}x del\u{7f} bidi\u{202e}e
 
 #[test]
 fn sel_get_returns_what_doc_text_returns_for_the_range() {
-    let mut view = viewing_named(HOSTILE, "hostile.txt");
+    let (mut view, _tmp) = viewing_named(HOSTILE, "hostile.txt");
     set(&mut view, 0, HOSTILE.len());
     let (start, end) = offsets(&mut view);
     let text = sel_text(&mut view);
@@ -554,7 +549,7 @@ fn sel_get_returns_what_doc_text_returns_for_the_range() {
 
 #[test]
 fn sel_get_of_part_of_the_hostile_line_is_sanitised_too() {
-    let mut view = viewing_named(HOSTILE, "hostile.txt");
+    let (mut view, _tmp) = viewing_named(HOSTILE, "hostile.txt");
     let from = HOSTILE.find('\u{1b}').unwrap();
     let to = HOSTILE.find("end").unwrap();
     set(&mut view, from, to);
@@ -566,7 +561,7 @@ fn sel_get_of_part_of_the_hostile_line_is_sanitised_too() {
 
 #[test]
 fn yanking_a_hostile_selection_hands_over_doc_texts_text() {
-    let mut view = viewing_named(HOSTILE, "hostile.txt");
+    let (mut view, _tmp) = viewing_named(HOSTILE, "hostile.txt");
     set(&mut view, 0, HOSTILE.len());
     let (start, end) = offsets(&mut view);
     let wanted = doc_text(&mut view, start, end);
@@ -578,7 +573,7 @@ fn yanking_a_hostile_selection_hands_over_doc_texts_text() {
 
 #[test]
 fn yanking_a_hostile_line_hands_over_doc_texts_text_of_that_line() {
-    let mut view = viewing_named(HOSTILE, "hostile.txt");
+    let (mut view, _tmp) = viewing_named(HOSTILE, "hostile.txt");
     ok(&mut view, "view.cursor", json!({"line": 1}));
     yank(&mut view, "line").unwrap();
     let first = HOSTILE.find('\n').unwrap();
@@ -590,7 +585,7 @@ fn yanking_a_hostile_line_hands_over_doc_texts_text_of_that_line() {
 #[test]
 fn a_hostile_link_target_is_refused_or_handed_over_clean_and_on_one_line() {
     let hostile = "https://example.org/\u{1b}[31m\u{7}\u{9b}\u{7f}\u{202e}\u{2066}end";
-    let mut view = linking(&format!("[x](<{hostile}>)\n"));
+    let (mut view, _tmp) = linking(&format!("[x](<{hostile}>)\n"));
     let _ = dispatch(
         &mut view,
         "view.goto",
@@ -605,7 +600,7 @@ fn a_hostile_link_target_is_refused_or_handed_over_clean_and_on_one_line() {
 
 #[test]
 fn a_control_character_in_a_link_to_a_file_is_not_handed_over() {
-    let mut view = linking("[x](<a\u{1b}[31m\u{7}b\u{202e}.md>)\n");
+    let (mut view, _tmp) = linking("[x](<a\u{1b}[31m\u{7}b\u{202e}.md>)\n");
     let _ = dispatch(
         &mut view,
         "view.goto",
@@ -621,7 +616,7 @@ fn a_control_character_in_a_link_to_a_file_is_not_handed_over() {
 #[test]
 fn a_file_name_with_controls_and_a_newline_is_not_handed_over_by_the_location() {
     let name = "we\u{1b}[31mird\u{7}\nna\u{202e}me\u{9b}.txt";
-    let mut view = viewing_named("one\ntwo\n", name);
+    let (mut view, _tmp) = viewing_named("one\ntwo\n", name);
     refused_or(yank(&mut view, "location"), |handed| {
         assert_eq!(handed.len(), 1);
         assert_clean(&handed[0], "target=location");
@@ -633,7 +628,7 @@ fn a_file_name_with_controls_and_a_newline_is_not_handed_over_by_the_location() 
 #[test]
 fn every_target_hands_over_clean_text_from_a_document_with_a_hostile_name() {
     let name = "x\u{1b}y\u{7}\u{9b}\u{7f}\u{202e}z.txt";
-    let mut view = viewing_named(HOSTILE, name);
+    let (mut view, _tmp) = viewing_named(HOSTILE, name);
     ok(&mut view, "view.cursor", json!({"line": 1}));
     set(&mut view, 0, HOSTILE.len());
     for target in ["selection", "line", "location"] {
@@ -667,21 +662,21 @@ fn assert_refused_naming(result: Result<Value, Value>, code_point: &str, hidden:
 
 #[test]
 fn a_link_target_holding_a_tag_character_is_refused_naming_its_code_point() {
-    let mut view = linking("[x](https://example.org/a\u{e0041}b)\n");
+    let (mut view, _tmp) = linking("[x](https://example.org/a\u{e0041}b)\n");
     focus_first_link(&mut view);
     assert_refused_naming(yank(&mut view, "link"), "U+E0041", '\u{e0041}');
 }
 
 #[test]
 fn a_location_with_a_tag_character_in_the_file_name_is_refused() {
-    let mut view = viewing_named("one\ntwo\n", "na\u{e0041}me.txt");
+    let (mut view, _tmp) = viewing_named("one\ntwo\n", "na\u{e0041}me.txt");
     assert_refused_naming(yank(&mut view, "location"), "U+E0041", '\u{e0041}');
 }
 
 #[test]
 fn a_multi_line_selection_with_tab_lf_crlf_and_a_bidi_mark_still_copies() {
     let text = "one\ttwo\nthree\r\nfour \u{200e} five\n";
-    let mut view = viewing_named(text, "marks.txt");
+    let (mut view, _tmp) = viewing_named(text, "marks.txt");
     set(&mut view, 0, text.len());
     yank(&mut view, "selection").unwrap();
     assert_eq!(copied(), [text]);
@@ -691,7 +686,7 @@ fn a_multi_line_selection_with_tab_lf_crlf_and_a_bidi_mark_still_copies() {
 
 #[test]
 fn in_the_emacs_profile_alt_w_yanks_the_selection_and_shift_y_the_line() {
-    let mut view = viewing(WORDS);
+    let (mut view, _tmp) = viewing(WORDS);
     ok(&mut view, "keys.profile", json!({"name": "emacs"}));
     set(&mut view, 0, 16);
     let fed = key(&mut view, "alt-w");
@@ -744,7 +739,7 @@ proptest! {
     ) {
         let (a, b) = (a % (doc.len() + 1), b % (doc.len() + 1));
         prop_assume!(a != b);
-        let mut view = viewing_named(&doc, "doc.txt");
+        let (mut view, _tmp) = viewing_named(&doc, "doc.txt");
         set(&mut view, a, b);
         let (start, end) = offsets(&mut view);
         let got = sel_text(&mut view);

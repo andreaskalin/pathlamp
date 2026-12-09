@@ -12,7 +12,6 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -39,19 +38,22 @@ fn caps(osc8: bool) -> Caps {
 
 /// A directory of its own, with a space and a non-ASCII character in
 /// its name.
-fn directory() -> PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless hl \u{e5} {}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn directory() -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix("codeless hl \u{e5} ")
+        .tempdir()
+        .unwrap()
 }
 
-fn viewing_file(name: &str, text: &str, width: u16, osc8: bool) -> (EventLoop, PathBuf) {
-    viewing_in(&directory(), name, text, width, osc8)
+fn viewing_file(
+    name: &str,
+    text: &str,
+    width: u16,
+    osc8: bool,
+) -> (EventLoop, PathBuf, tempfile::TempDir) {
+    let tmp = directory();
+    let (view, path) = viewing_in(tmp.path(), name, text, width, osc8);
+    (view, path, tmp)
 }
 
 fn viewing_in(dir: &Path, name: &str, text: &str, width: u16, osc8: bool) -> (EventLoop, PathBuf) {
@@ -73,8 +75,9 @@ fn opened(path: &Path, width: u16, osc8: bool) -> EventLoop {
     event_loop
 }
 
-fn viewing(text: &str, width: u16, osc8: bool) -> EventLoop {
-    viewing_file("doc.md", text, width, osc8).0
+fn viewing(text: &str, width: u16, osc8: bool) -> (EventLoop, tempfile::TempDir) {
+    let (view, _, tmp) = viewing_file("doc.md", text, width, osc8);
+    (view, tmp)
 }
 
 fn scroll(event_loop: &mut EventLoop, count: i64) {
@@ -212,7 +215,7 @@ fn has_osc8(out: &str) -> bool {
 
 #[test]
 fn a_markdown_link_is_a_hyperlink_when_osc8_is_set() {
-    let view = viewing("A [docs](https://example.com/x) link.\n", 40, true);
+    let (view, _tmp) = viewing("A [docs](https://example.com/x) link.\n", 40, true);
     let first = &redraws(&view)[0];
     let links = hyperlinks(first).unwrap_or_else(|e| panic!("{e}: {first:?}"));
     assert_eq!(
@@ -232,17 +235,17 @@ fn a_markdown_link_is_a_hyperlink_when_osc8_is_set() {
 fn the_same_document_without_osc8_has_the_text_and_no_osc_8_byte() {
     let text = "A [docs](https://example.com/x) link.\n";
     let dir = directory();
-    let off = viewing_in(&dir, "doc.md", text, 40, false).0;
+    let off = viewing_in(dir.path(), "doc.md", text, 40, false).0;
     let first = &redraws(&off)[0];
     assert!(!has_osc8(first), "{first:?}");
     assert!(visible(first).contains("A docs link."), "{first:?}");
-    let on = viewing_in(&dir, "doc.md", text, 40, true).0;
+    let on = viewing_in(dir.path(), "doc.md", text, 40, true).0;
     assert_eq!(visible(&redraws(&on)[0]), visible(first));
 }
 
 #[test]
 fn an_autolink_and_a_mailto_link_are_hyperlinks() {
-    let view = viewing(
+    let (view, _tmp) = viewing(
         "<https://example.com/a> and [me](mailto:me@example.com)\n",
         60,
         true,
@@ -257,7 +260,7 @@ fn an_autolink_and_a_mailto_link_are_hyperlinks() {
 
 #[test]
 fn a_link_with_a_dangerous_scheme_is_plain_text() {
-    let view = viewing(
+    let (view, _tmp) = viewing(
         "[a](javascript:alert(1)) [b](data:text/html,x) [c](ssh://h/x)\n",
         60,
         true,
@@ -271,7 +274,7 @@ fn a_link_with_a_dangerous_scheme_is_plain_text() {
 
 #[test]
 fn a_relative_link_is_a_file_uri_with_the_host_and_the_encoded_absolute_path() {
-    let (view, path) = viewing_file("doc.md", "[note](<notes/\u{e5} b.md>)\n", 60, true);
+    let (view, path, _tmp) = viewing_file("doc.md", "[note](<notes/\u{e5} b.md>)\n", 60, true);
     let dir = path.parent().unwrap();
     let expected = format!("file://{}{}/notes/%C3%A5%20b.md", hostname(), encoded(dir));
     let first = &redraws(&view)[0];
@@ -287,7 +290,7 @@ fn a_relative_link_is_a_file_uri_with_the_host_and_the_encoded_absolute_path() {
 
 #[test]
 fn an_absolute_path_link_is_a_file_uri_with_the_host() {
-    let view = viewing("[x](</srv/my docs/\u{e5}.md>)\n", 60, true);
+    let (view, _tmp) = viewing("[x](</srv/my docs/\u{e5}.md>)\n", 60, true);
     let links = hyperlinks(&redraws(&view)[0]).unwrap();
     assert_eq!(
         links,
@@ -300,7 +303,7 @@ fn an_absolute_path_link_is_a_file_uri_with_the_host() {
 
 #[test]
 fn a_relative_link_without_osc8_is_plain_text() {
-    let (view, _) = viewing_file("doc.md", "[note](notes/b.md)\n", 60, false);
+    let (view, _, _tmp) = viewing_file("doc.md", "[note](notes/b.md)\n", 60, false);
     let first = &redraws(&view)[0];
     assert!(!has_osc8(first), "{first:?}");
     assert!(visible(first).contains("note"));
@@ -310,7 +313,7 @@ fn a_relative_link_without_osc8_is_plain_text() {
 
 #[test]
 fn link_like_text_in_a_code_block_is_never_a_hyperlink() {
-    let view = viewing(
+    let (view, _tmp) = viewing(
         "```\nhttps://example.com/raw and [x](https://example.com/y)\n```\n\n    https://example.com/indented\n",
         60,
         true,
@@ -322,7 +325,7 @@ fn link_like_text_in_a_code_block_is_never_a_hyperlink() {
 
 #[test]
 fn link_like_text_in_a_text_file_is_never_a_hyperlink() {
-    let (view, _) = viewing_file(
+    let (view, _, _tmp) = viewing_file(
         "doc.txt",
         "see https://example.com/raw and <https://e.com/>\n",
         60,
@@ -335,7 +338,7 @@ fn link_like_text_in_a_text_file_is_never_a_hyperlink() {
 
 #[test]
 fn an_anchor_and_a_footnote_link_are_plain_text() {
-    let view = viewing(
+    let (view, _tmp) = viewing(
         "# Section\n\n[up](#section) and a note[^1].\n\n[^1]: the note\n",
         60,
         true,
@@ -355,7 +358,7 @@ fn a_hostile_link_target_cannot_break_out_of_the_sequence() {
         "https://e.com/a\u{9c}b\u{9b}31m",
         "https://e.com/a;id=evil",
     ] {
-        let view = viewing(&format!("[text](<{target}>)\n"), 60, true);
+        let (view, _tmp) = viewing(&format!("[text](<{target}>)\n"), 60, true);
         let first = &redraws(&view)[0];
         let links = hyperlinks(first).unwrap_or_else(|e| panic!("{target:?}: {e}: {first:?}"));
         assert!(links.len() <= 1, "{target:?}: {first:?}");
@@ -369,7 +372,7 @@ fn a_hostile_link_target_cannot_break_out_of_the_sequence() {
 
 #[test]
 fn the_text_of_a_link_with_escape_like_content_stays_sanitised() {
-    let view = viewing(
+    let (view, _tmp) = viewing(
         "[a\x1bb\x07c \u{9b}d\u{9c}](https://example.com/)\n",
         60,
         true,
@@ -388,7 +391,7 @@ fn the_text_of_a_link_with_escape_like_content_stays_sanitised() {
 
 #[test]
 fn a_link_wrapped_over_two_rows_is_closed_and_reopened() {
-    let view = viewing(
+    let (view, _tmp) = viewing(
         "[alpha beta gamma delta epsilon](https://example.com/w) tail\n",
         14,
         true,
@@ -408,7 +411,7 @@ fn a_link_wrapped_over_two_rows_is_closed_and_reopened() {
 #[test]
 fn a_partial_redraw_leaves_no_hyperlink_open() {
     let text = "[one two three four five six](https://example.com/w)\n\nplain\n\n[next](https://example.com/n)\n\nmore\n\nmore\n\nmore\n\nmore\n";
-    let mut view = viewing(text, 12, true);
+    let (mut view, _tmp) = viewing(text, 12, true);
     scroll(&mut view, 1);
     scroll(&mut view, -1);
     let all = redraws(&view);
@@ -467,7 +470,7 @@ proptest! {
             "[first link](https://example.com/first) {}\n",
             paragraphs.join("\n\n")
         );
-        let (mut on, path) = viewing_file("doc.md", &text, width, true);
+        let (mut on, path, _tmp) = viewing_file("doc.md", &text, width, true);
         let mut off = opened(&path, width, false);
         for view in [&mut on, &mut off] {
             scroll(view, 1);

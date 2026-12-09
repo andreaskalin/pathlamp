@@ -5,7 +5,6 @@
 
 mod token_colours_common;
 
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -25,25 +24,24 @@ fn main() {
 
 /// A viewer on `main.rs` of a project of its own, with the symbols of
 /// the file extracted and no cache directory.
-fn viewing() -> EventLoop {
+fn viewing() -> (EventLoop, tempfile::TempDir) {
     viewing_sized(SIZE)
 }
 
 /// [`viewing`] with a status line that holds a message whole.
-fn viewing_wide() -> EventLoop {
+fn viewing_wide() -> (EventLoop, tempfile::TempDir) {
     viewing_sized(Size {
         width: 240,
         height: 14,
     })
 }
 
-fn viewing_sized(size: Size) -> EventLoop {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-cursor-definition-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
+fn viewing_sized(size: Size) -> (EventLoop, tempfile::TempDir) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-cursor-definition-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     std::fs::create_dir_all(dir.join(".git")).unwrap();
     let file = dir.canonicalize().unwrap().join("main.rs");
     std::fs::write(&file, MAIN_RS).unwrap();
@@ -62,7 +60,7 @@ fn viewing_sized(size: Size) -> EventLoop {
             .filter(|job| job["command"] == "doc.highlight")
             .collect();
         if !highlighting.is_empty() && highlighting.iter().all(|job| job["state"] != "running") {
-            return view;
+            return (view, tmp);
         }
         std::thread::yield_now();
     }
@@ -110,7 +108,7 @@ fn kind_of(error: &Value) -> (i64, &str) {
 
 #[test]
 fn with_the_column_cursor_on_a_call_the_definition_of_that_name_is_followed() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     cursor_on(&mut view, 4, 7);
     let result = ok(&mut view, "sym.definition", json!({}));
     assert_eq!(result["name"], "helper");
@@ -120,7 +118,7 @@ fn with_the_column_cursor_on_a_call_the_definition_of_that_name_is_followed() {
 
 #[test]
 fn with_the_column_cursor_on_the_last_letter_of_the_name_it_is_still_that_name() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     cursor_on(&mut view, 4, 10);
     assert_eq!(ok(&mut view, "sym.definition", json!({}))["name"], "helper");
 }
@@ -128,7 +126,7 @@ fn with_the_column_cursor_on_the_last_letter_of_the_name_it_is_still_that_name()
 #[test]
 fn with_the_column_cursor_on_indentation_or_a_bracket_there_is_no_identifier() {
     for col in [2, 11] {
-        let mut view = viewing();
+        let (mut view, _tmp) = viewing();
         cursor_on(&mut view, 4, col);
         let error = dispatch(&mut view, "sym.definition", json!({})).unwrap_err();
         assert_eq!(kind_of(&error), (1002, "sym.no_identifier"), "column {col}");
@@ -137,7 +135,7 @@ fn with_the_column_cursor_on_indentation_or_a_bracket_there_is_no_identifier() {
 
 #[test]
 fn with_the_column_cursor_off_the_first_column_of_the_line_is_read_as_before() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(
         &mut view,
         "view.goto",
@@ -155,7 +153,7 @@ fn with_the_column_cursor_off_the_first_column_of_the_line_is_read_as_before() {
 
 #[test]
 fn moving_the_column_cursor_along_a_line_moves_the_sessions_cursor() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     cursor_on(&mut view, 4, 7);
     assert_eq!(session_cursor(&mut view), (4, 7));
     ok(
@@ -184,7 +182,7 @@ fn go_to_definition(view: &mut EventLoop) -> String {
 
 #[test]
 fn a_definition_followed_before_the_project_is_indexed_says_there_may_be_more() {
-    let mut view = viewing_wide();
+    let (mut view, _tmp) = viewing_wide();
     cursor_on(&mut view, 4, 7);
     let status = go_to_definition(&mut view);
     assert_eq!(session_cursor(&mut view).0, 1);
@@ -196,7 +194,7 @@ fn a_definition_followed_before_the_project_is_indexed_says_there_may_be_more() 
 
 #[test]
 fn with_the_column_cursor_off_no_identifier_says_to_use_the_cursor_mode() {
-    let mut view = viewing_wide();
+    let (mut view, _tmp) = viewing_wide();
     ok(
         &mut view,
         "view.goto",
@@ -211,7 +209,7 @@ fn with_the_column_cursor_off_no_identifier_says_to_use_the_cursor_mode() {
 
 #[test]
 fn with_the_column_cursor_on_no_identifier_is_the_commands_own_message() {
-    let mut view = viewing_wide();
+    let (mut view, _tmp) = viewing_wide();
     cursor_on(&mut view, 4, 2);
     let status = go_to_definition(&mut view);
     assert!(status.contains("no identifier at the position"), "{status}");

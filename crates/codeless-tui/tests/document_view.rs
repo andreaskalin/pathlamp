@@ -91,15 +91,15 @@ fn plain(path: &str, width: usize, glyphs: Glyphs) -> Vec<String> {
 }
 
 /// A file with `text` in a fresh temporary directory.
-fn temp_file(name: &str, text: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-document-view-{}-{name}",
-        std::process::id()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+fn temp_file(name: &str, text: &str) -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-document-view-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let path = dir.join(name);
     std::fs::write(&path, text).unwrap();
-    path
+    (tmp, path)
 }
 
 #[test]
@@ -222,7 +222,7 @@ fn a_true_colour_heading_degrades_to_the_nearest_named_colour_on_16_colours() {
 
 #[test]
 fn a_fenced_code_block_is_framed_in_the_test_backend() {
-    let path = temp_file("fenced.md", "```rust\nfn main() {}\n```\n");
+    let (_tmp, path) = temp_file("fenced.md", "```rust\nfn main() {}\n```\n");
     let size = size(24, 6);
     let mut event_loop = viewing(
         path.to_str().unwrap(),
@@ -323,7 +323,7 @@ fn view_info_reports_size_top_cursor_percent_and_panes() {
 
 #[test]
 fn view_info_percent_is_the_cursor_s_position_0_on_the_first_line_and_100_on_the_last() {
-    let path = temp_file("short.md", "# Short\n\nOne paragraph.\n");
+    let (_tmp, path) = temp_file("short.md", "# Short\n\nOne paragraph.\n");
     let mut event_loop = viewing(
         path.to_str().unwrap(),
         size(40, 10),
@@ -360,7 +360,7 @@ fn opening_a_missing_file_is_doc_parse_s_error() {
 
 #[test]
 fn a_wide_character_is_rendered_once() {
-    let path = temp_file("wide.txt", "日本語 text\n");
+    let (_tmp, path) = temp_file("wide.txt", "日本語 text\n");
     let mut event_loop = viewing(
         path.to_str().unwrap(),
         size(20, 3),

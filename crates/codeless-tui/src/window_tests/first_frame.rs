@@ -13,7 +13,7 @@ const FIRST_FRAME: Duration = Duration::from_secs(20);
 
 #[test]
 fn the_first_frame_lays_out_a_window_of_blocks_not_the_file() {
-    let path = large();
+    let (_tmp, path) = large();
     let start = Instant::now();
     let (mut view, runs) = viewing(&path, SIZE, false);
     let elapsed = start.elapsed();

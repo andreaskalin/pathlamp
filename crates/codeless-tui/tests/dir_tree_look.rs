@@ -7,7 +7,6 @@
 //! tier) so that the pair `…parser.rs`/`…printer.rs` stays apart.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -42,14 +41,12 @@ fn caps() -> Caps {
 /// (closed), `gone/` (removed after the listing, so that expanding it
 /// fails), `.env`, `readme.md` and the parser/printer pair. Its root,
 /// canonical.
-fn tree() -> PathBuf {
-    static TREES: AtomicUsize = AtomicUsize::new(0);
-    let root = std::env::temp_dir().join(format!(
-        "codeless-tui-dir-tree-look-{}-{}",
-        std::process::id(),
-        TREES.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _ = std::fs::remove_dir_all(&root);
+fn tree() -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-dir-tree-look-")
+        .tempdir()
+        .unwrap();
+    let root = tmp.path();
     for dir in ["alpha/deeper", "beta", "gone"] {
         std::fs::create_dir_all(root.join(dir)).unwrap();
     }
@@ -64,7 +61,8 @@ fn tree() -> PathBuf {
     ] {
         std::fs::write(root.join(file), "x\n").unwrap();
     }
-    std::fs::canonicalize(root).unwrap()
+    let root = std::fs::canonicalize(root).unwrap();
+    (tmp, root)
 }
 
 fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Value {
@@ -91,10 +89,10 @@ fn path_of(path: &Path) -> String {
 
 /// The pane open on the fixture, with `alpha/` expanded, `gone/` failed
 /// and the dotfile shown; the cursor on the first entry.
-fn pane(glyphs: Glyphs) -> EventLoop {
+fn pane(glyphs: Glyphs) -> (EventLoop, tempfile::TempDir) {
     let session = Session::with_extensions(&[codeless_tui::register]);
     let mut event_loop = EventLoop::new(session, Client::new_virtual(caps()), SIZE);
-    let root = tree();
+    let (tmp, root) = tree();
     event_loop
         .open(root.join("readme.md").to_str().unwrap(), glyphs)
         .unwrap();
@@ -117,7 +115,7 @@ fn pane(glyphs: Glyphs) -> EventLoop {
         json!({"target": "line", "value": 1}),
     );
     event_loop.draw().unwrap();
-    event_loop
+    (event_loop, tmp)
 }
 
 fn screen(event_loop: &mut EventLoop) -> Screen {
@@ -166,7 +164,7 @@ fn normalised(rows: &[String]) -> String {
 
 #[test]
 fn the_pane_draws_the_tree_with_arrows_a_marker_and_middle_cuts() {
-    let mut view = pane(Glyphs::Unicode);
+    let (mut view, _tmp) = pane(Glyphs::Unicode);
     let screen = screen(&mut view);
     let shown = rows(&screen);
     insta::assert_snapshot!("dir_tree_look", normalised(&shown));
@@ -197,7 +195,7 @@ fn the_pane_draws_the_tree_with_arrows_a_marker_and_middle_cuts() {
 
 #[test]
 fn the_marker_follows_the_cursor() {
-    let mut view = pane(Glyphs::Unicode);
+    let (mut view, _tmp) = pane(Glyphs::Unicode);
     dispatch(
         &mut view,
         "view.scroll",
@@ -212,7 +210,7 @@ fn the_marker_follows_the_cursor() {
 
 #[test]
 fn names_are_in_their_classes_the_message_is_dim_and_nothing_is_underlined() {
-    let mut view = pane(Glyphs::Unicode);
+    let (mut view, _tmp) = pane(Glyphs::Unicode);
     let screen = screen(&mut view);
     let folder = cell_of(&screen, "beta/", "beta/");
     let file = cell_of(&screen, "readme.md", "readme.md");
@@ -248,7 +246,7 @@ fn names_are_in_their_classes_the_message_is_dim_and_nothing_is_underlined() {
 
 #[test]
 fn the_ascii_tier_draws_minus_and_plus_and_two_dots() {
-    let mut view = pane(Glyphs::Ascii);
+    let (mut view, _tmp) = pane(Glyphs::Ascii);
     let shown = rows(&screen(&mut view));
     let find = |word: &str| shown.iter().find(|row| row.contains(word)).unwrap();
     assert!(find("alpha/").starts_with(">- alpha/"), "{shown:?}");
@@ -267,7 +265,7 @@ fn a_fresh_directory_is_cut_whatever_the_option_view_wrap_says() {
         "config.set",
         json!({"name": "view.wrap", "value": true}),
     );
-    let root = tree();
+    let (_tmp, root) = tree();
     event_loop
         .open(root.join("readme.md").to_str().unwrap(), Glyphs::Unicode)
         .unwrap();

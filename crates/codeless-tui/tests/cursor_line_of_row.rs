@@ -16,8 +16,8 @@ use serde_json::json;
 /// so are lines 7 and 8.
 const JOINED: &str = "# Title\n\nalpha beta gamma\ndelta epsilon zeta\n\nmiddle\n\none two three\nfour five six\n\nlast\n";
 
-fn viewing(text: &str) -> (EventLoop, String) {
-    let path = file("doc.md", text);
+fn viewing(text: &str) -> (EventLoop, String, tempfile::TempDir) {
+    let (tmp, path) = file("doc.md", text);
     let session = Session::with_extensions(&[codeless_tui::register]);
     let mut view = EventLoop::new(
         session,
@@ -29,7 +29,7 @@ fn viewing(text: &str) -> (EventLoop, String) {
     );
     view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
     view.draw().unwrap();
-    (view, path.to_str().unwrap().to_string())
+    (view, path.to_str().unwrap().to_string(), tmp)
 }
 
 fn cursor(view: &mut EventLoop) -> u64 {
@@ -54,7 +54,7 @@ fn go(view: &mut EventLoop, path: &str, line: u64) {
 
 #[test]
 fn goto_the_second_line_of_a_joined_row_reports_that_line() {
-    let (mut view, path) = viewing(JOINED);
+    let (mut view, path, _tmp) = viewing(JOINED);
     go(&mut view, &path, 4);
     assert_eq!(cursor(&mut view), 4);
     assert_eq!(status_line(&mut view), 4);
@@ -62,7 +62,7 @@ fn goto_the_second_line_of_a_joined_row_reports_that_line() {
 
 #[test]
 fn goto_the_first_line_of_a_joined_row_reports_that_line() {
-    let (mut view, path) = viewing(JOINED);
+    let (mut view, path, _tmp) = viewing(JOINED);
     go(&mut view, &path, 8);
     go(&mut view, &path, 3);
     assert_eq!(cursor(&mut view), 3);
@@ -71,7 +71,7 @@ fn goto_the_first_line_of_a_joined_row_reports_that_line() {
 
 #[test]
 fn a_row_reached_by_a_motion_reports_its_first_line() {
-    let (mut view, path) = viewing(JOINED);
+    let (mut view, path, _tmp) = viewing(JOINED);
     go(&mut view, &path, 4);
     ok(
         &mut view,
@@ -91,7 +91,7 @@ fn a_row_reached_by_a_motion_reports_its_first_line() {
 
 #[test]
 fn the_column_cursors_character_names_its_line_in_a_joined_row() {
-    let (mut view, _) = viewing(JOINED);
+    let (mut view, _, _tmp) = viewing(JOINED);
     ok(&mut view, "view.column", json!({"enabled": true}));
     ok(&mut view, "view.cursor", json!({"line": 4, "col": 7}));
     assert_eq!(cursor(&mut view), 4);

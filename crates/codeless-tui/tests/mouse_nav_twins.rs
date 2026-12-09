@@ -31,16 +31,17 @@ fn panes_size() -> Size {
 }
 
 /// `f1.txt` to `f5.txt` in a fresh directory, 60 rows each.
-fn five_files() -> Vec<PathBuf> {
-    let dir = workdir();
+fn five_files() -> (tempfile::TempDir, Vec<PathBuf>) {
+    let tmp = workdir();
     let text: String = (1..=60).map(|n| format!("row {n}\n")).collect();
-    (1..=5)
+    let paths = (1..=5)
         .map(|n| {
-            let path = dir.join(format!("f{n}.txt"));
+            let path = tmp.path().join(format!("f{n}.txt"));
             std::fs::write(&path, &text).unwrap();
             path
         })
-        .collect()
+        .collect();
+    (tmp, paths)
 }
 
 /// The history pane of `mouse_nav.rs`, on `paths`: five entries, each
@@ -72,7 +73,7 @@ fn history_cursor(view: &mut EventLoop) -> u64 {
 
 #[test]
 fn a_click_on_a_history_entry_is_pane_focus_and_pane_move_to_it_and_opens_nothing() {
-    let paths = five_files();
+    let (_tmp, paths) = five_files();
     let mut twin = history_pane(&paths);
     ok(&mut twin, "pane.focus", json!({"name": "history"}));
     ok(&mut twin, "pane.move", json!({"index": 1}));
@@ -94,7 +95,7 @@ fn a_click_on_a_history_entry_is_pane_focus_and_pane_move_to_it_and_opens_nothin
 
 #[test]
 fn a_click_on_another_history_entry_in_the_focused_pane_moves_its_cursor_there() {
-    let paths = five_files();
+    let (_tmp, paths) = five_files();
     let mut view = history_pane(&paths);
     ok(&mut view, "pane.focus", json!({"name": "history"}));
     assert_eq!(history_cursor(&mut view), 4);
@@ -108,13 +109,14 @@ fn a_click_on_another_history_entry_in_the_focused_pane_moves_its_cursor_there()
 }
 
 /// A directory with `a.md`, `b.md` and `long.txt`.
-fn tree() -> PathBuf {
-    let root = workdir();
-    std::fs::write(root.join("a.md"), "# A\n\nThe file a.\n").unwrap();
-    std::fs::write(root.join("b.md"), "# B\n\nThe file b.\n").unwrap();
+fn tree() -> (tempfile::TempDir, PathBuf) {
+    let tmp = workdir();
+    std::fs::write(tmp.path().join("a.md"), "# A\n\nThe file a.\n").unwrap();
+    std::fs::write(tmp.path().join("b.md"), "# B\n\nThe file b.\n").unwrap();
     let long: String = (1..=60).map(|n| format!("line {n}\n")).collect();
-    std::fs::write(root.join("long.txt"), long).unwrap();
-    std::fs::canonicalize(root).unwrap()
+    std::fs::write(tmp.path().join("long.txt"), long).unwrap();
+    let root = std::fs::canonicalize(tmp.path()).unwrap();
+    (tmp, root)
 }
 
 fn dir_pane_beside_a(root: &Path) -> EventLoop {
@@ -126,7 +128,7 @@ fn dir_pane_beside_a(root: &Path) -> EventLoop {
 
 #[test]
 fn a_click_on_a_directory_entry_is_pane_focus_and_view_cursor_on_its_line() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let mut clicked = dir_pane_beside_a(&root);
     let (col, row) = cell_of(&mut clicked, "long.txt", 0);
     assert!(col < 32, "in the pane");
@@ -152,7 +154,7 @@ a plain paragraph here
 
 #[test]
 fn a_click_on_the_cells_of_a_link_or_of_text_does_nothing_while_the_hints_are_showing() {
-    let path = file("doc.md", DOC);
+    let (_tmp, path) = file("doc.md", DOC);
     let size = Size {
         width: 40,
         height: 12,
@@ -175,14 +177,14 @@ fn a_click_on_the_cells_of_a_link_or_of_text_does_nothing_while_the_hints_are_sh
     assert_eq!(current(&mut view), "other.md", "without them it follows");
 }
 
-fn long_text() -> PathBuf {
+fn long_text() -> (tempfile::TempDir, PathBuf) {
     let text: String = (1..=80).map(|n| format!("line {n}\n")).collect();
     file("long.txt", &text)
 }
 
 #[test]
 fn a_wheel_tick_moves_the_top_line_by_the_one_line_j_moves_it() {
-    let path = long_text();
+    let (_tmp, path) = long_text();
     let size = Size {
         width: 40,
         height: 20,
@@ -214,7 +216,7 @@ fn a_wheel_tick_moves_the_top_line_by_the_one_line_j_moves_it() {
 
 #[test]
 fn a_wheel_tick_where_nothing_can_scroll_moves_the_cursor_a_line_as_j_does() {
-    let path = file("doc.md", DOC);
+    let (_tmp, path) = file("doc.md", DOC);
     let size = Size {
         width: 40,
         height: 12,
@@ -228,7 +230,7 @@ fn a_wheel_tick_where_nothing_can_scroll_moves_the_cursor_a_line_as_j_does() {
 
 #[test]
 fn the_wheel_does_nothing_while_the_prompt_is_open_and_scrolls_once_it_is_closed() {
-    let path = long_text();
+    let (_tmp, path) = long_text();
     let size = Size {
         width: 40,
         height: 20,
@@ -250,7 +252,7 @@ fn the_wheel_does_nothing_while_the_prompt_is_open_and_scrolls_once_it_is_closed
 
 #[test]
 fn a_wheel_tick_over_the_document_beside_an_unfocused_pane_is_j_and_keeps_the_focus() {
-    let root = tree();
+    let (_tmp, root) = tree();
     let beside = |root: &Path| {
         let mut view = viewing_path(&root.join("long.txt"), panes_size(), true);
         ok(&mut view, "pane.toggle", json!({"name": "dir"}));

@@ -5,7 +5,6 @@
 //! columns, 31 of them for entries, below its title row.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -42,16 +41,13 @@ fn caps() -> Caps {
     detect(&|_| None, &Overrides::default()).caps
 }
 
-fn scratch(what: &str) -> PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-pane-filter-{what}-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::canonicalize(dir).unwrap()
+fn scratch(what: &str) -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix(&format!("codeless-tui-pane-filter-{what}-"))
+        .tempdir()
+        .unwrap();
+    let dir = std::fs::canonicalize(tmp.path()).unwrap();
+    (tmp, dir)
 }
 
 fn start(path: &Path) -> EventLoop {
@@ -69,16 +65,17 @@ fn start(path: &Path) -> EventLoop {
 }
 
 /// A markdown document with a few headings.
-fn toc_view() -> EventLoop {
-    let path = scratch("toc").join("plan.md");
+fn toc_view() -> (EventLoop, tempfile::TempDir) {
+    let (tmp, dir) = scratch("toc");
+    let path = dir.join("plan.md");
     std::fs::write(&path, DOC).unwrap();
-    start(&path)
+    (start(&path), tmp)
 }
 
 /// A directory with `alpha/`, `archive/`, `beta/`, `a.md`, `b.md`,
 /// `notes.txt`, viewing `a.md`.
-fn dir_view() -> (EventLoop, PathBuf) {
-    let root = scratch("dir");
+fn dir_view() -> (EventLoop, PathBuf, tempfile::TempDir) {
+    let (tmp, root) = scratch("dir");
     for dir in ["alpha", "archive", "beta"] {
         std::fs::create_dir_all(root.join(dir)).unwrap();
         std::fs::write(root.join(dir).join("x.md"), "# x\n").unwrap();
@@ -86,14 +83,14 @@ fn dir_view() -> (EventLoop, PathBuf) {
     for file in ["a.md", "b.md", "notes.txt"] {
         std::fs::write(root.join(file), "text\n").unwrap();
     }
-    (start(&root.join("a.md")), root)
+    (start(&root.join("a.md")), root, tmp)
 }
 
 /// Five files `f1.txt` .. `f5.txt` in the history, the session at the
 /// last; the names `f1` .. `f5` all contain `f`, `f2` and `f4` contain
 /// `2` and `4`.
-fn history_view() -> EventLoop {
-    let root = scratch("history");
+fn history_view() -> (EventLoop, tempfile::TempDir) {
+    let (tmp, root) = scratch("history");
     let paths: Vec<PathBuf> = ["f1.txt", "g2.txt", "f3.txt", "g4.txt", "f5.txt"]
         .iter()
         .map(|name| {
@@ -106,7 +103,7 @@ fn history_view() -> EventLoop {
     for path in &paths[1..] {
         ok(&mut view, "nav.goto", json!({"path": path}));
     }
-    view
+    (view, tmp)
 }
 
 fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
@@ -173,7 +170,7 @@ fn error_of(result: Result<Value, Value>) -> (i64, String) {
 
 #[test]
 fn filtering_the_dir_pane_calls_dir_filter_and_narrows_the_listing() {
-    let (mut view, _) = dir_view();
+    let (mut view, _, _tmp) = dir_view();
     open(&mut view, "dir");
     let whole = entries(&mut view);
     assert!(whole.len() >= 6, "{whole:?}");
@@ -191,7 +188,7 @@ fn filtering_the_dir_pane_calls_dir_filter_and_narrows_the_listing() {
 
 #[test]
 fn filtering_the_dir_pane_leaves_fs_list_alone() {
-    let (mut view, root) = dir_view();
+    let (mut view, root, _tmp) = dir_view();
     open(&mut view, "dir");
     let path = root.to_str().unwrap();
     let before = ok(&mut view, "fs.list", json!({"path": path}));
@@ -201,7 +198,7 @@ fn filtering_the_dir_pane_leaves_fs_list_alone() {
 
 #[test]
 fn the_dir_pane_must_have_focus_for_filter_and_find() {
-    let (mut view, _) = dir_view();
+    let (mut view, _, _tmp) = dir_view();
     open(&mut view, "dir");
     ok(&mut view, "pane.focus", json!({"name": "document"}));
     for (method, params) in [
@@ -219,7 +216,7 @@ fn the_dir_pane_must_have_focus_for_filter_and_find() {
 
 #[test]
 fn finding_in_the_dir_pane_moves_the_cursor_and_keeps_the_list_whole() {
-    let (mut view, _) = dir_view();
+    let (mut view, _, _tmp) = dir_view();
     open(&mut view, "dir");
     let whole = dir_entries(&mut view);
     let cursor = ok(&mut view, "view.cursor", json!({}));
@@ -235,7 +232,7 @@ fn finding_in_the_dir_pane_moves_the_cursor_and_keeps_the_list_whole() {
 
 #[test]
 fn filtering_the_toc_keeps_the_headings_containing_the_text_ignoring_case() {
-    let mut view = toc_view();
+    let (mut view, _tmp) = toc_view();
     open(&mut view, "toc");
     ok(&mut view, "pane.filter", json!({"text": "risk"}));
     let shown = entries(&mut view);
@@ -247,7 +244,7 @@ fn filtering_the_toc_keeps_the_headings_containing_the_text_ignoring_case() {
 
 #[test]
 fn clearing_the_toc_filter_restores_the_render_and_doc_outline_never_changed() {
-    let mut view = toc_view();
+    let (mut view, _tmp) = toc_view();
     open(&mut view, "toc");
     let before = screen(&mut view);
     let outline = ok(&mut view, "doc.outline", json!({}));
@@ -260,7 +257,7 @@ fn clearing_the_toc_filter_restores_the_render_and_doc_outline_never_changed() {
 
 #[test]
 fn the_toc_selection_is_the_nearest_visible_heading_before_the_cursor() {
-    let mut view = toc_view();
+    let (mut view, _tmp) = toc_view();
     open(&mut view, "toc");
     // Under `## Schedule`, which the filter hides.
     ok(
@@ -279,7 +276,7 @@ fn the_toc_selection_is_the_nearest_visible_heading_before_the_cursor() {
 
 #[test]
 fn finding_in_the_toc_moves_the_document_to_the_heading_and_wraps() {
-    let mut view = toc_view();
+    let (mut view, _tmp) = toc_view();
     open(&mut view, "toc");
     let whole = entries(&mut view);
     let line = |view: &mut EventLoop| ok(view, "view.cursor", json!({}))["line"].as_u64().unwrap();
@@ -322,7 +319,7 @@ fn finding_in_the_toc_moves_the_document_to_the_heading_and_wraps() {
 
 #[test]
 fn finding_nothing_is_a_no_match_error() {
-    let mut view = toc_view();
+    let (mut view, _tmp) = toc_view();
     open(&mut view, "toc");
     let (code, text) = error_of(dispatch(
         &mut view,
@@ -335,7 +332,7 @@ fn finding_nothing_is_a_no_match_error() {
 
 #[test]
 fn fuzzy_filtering_the_toc_lists_the_headings_text_fuzzy_keeps_in_document_order() {
-    let mut view = toc_view();
+    let (mut view, _tmp) = toc_view();
     open(&mut view, "toc");
     let whole = entries(&mut view);
     ok(&mut view, "pane.filter", json!({"text": "rsk"}));
@@ -365,7 +362,7 @@ fn fuzzy_filtering_the_toc_lists_the_headings_text_fuzzy_keeps_in_document_order
 
 #[test]
 fn a_fuzzy_toc_filter_gives_way_to_a_substring_one() {
-    let mut view = toc_view();
+    let (mut view, _tmp) = toc_view();
     open(&mut view, "toc");
     ok(
         &mut view,
@@ -380,7 +377,7 @@ fn a_fuzzy_toc_filter_gives_way_to_a_substring_one() {
 
 #[test]
 fn fuzzy_filtering_the_history_keeps_the_rows_text_fuzzy_keeps() {
-    let mut view = history_view();
+    let (mut view, _tmp) = history_view();
     open(&mut view, "history");
     let whole = entries(&mut view);
     ok(&mut view, "pane.filter", json!({"text": "2t"}));
@@ -403,7 +400,7 @@ fn fuzzy_filtering_the_history_keeps_the_rows_text_fuzzy_keeps() {
 
 #[test]
 fn fuzzy_filtering_the_dir_pane_narrows_the_directory_as_dir_filter_does() {
-    let (mut view, _) = dir_view();
+    let (mut view, _, _tmp) = dir_view();
     open(&mut view, "dir");
     let whole = entries(&mut view);
     ok(&mut view, "pane.filter", json!({"text": "arv"}));
@@ -422,7 +419,7 @@ fn fuzzy_filtering_the_dir_pane_narrows_the_directory_as_dir_filter_does() {
 
 #[test]
 fn fuzzy_filtering_the_dir_pane_needs_focus_as_substring_does() {
-    let (mut view, _) = dir_view();
+    let (mut view, _, _tmp) = dir_view();
     open(&mut view, "dir");
     ok(&mut view, "pane.focus", json!({"name": "document"}));
     let (code, text) = error_of(dispatch(
@@ -436,7 +433,7 @@ fn fuzzy_filtering_the_dir_pane_needs_focus_as_substring_does() {
 
 #[test]
 fn the_pane_defaults_to_the_focused_one_and_the_errors_are_the_pane_ones() {
-    let mut view = toc_view();
+    let (mut view, _tmp) = toc_view();
     let (code, text) = error_of(dispatch(&mut view, "pane.filter", json!({"text": "a"})));
     assert_eq!(code, 1002);
     assert!(text.contains("pane.no_focus"), "{text}");
@@ -462,7 +459,7 @@ fn the_pane_defaults_to_the_focused_one_and_the_errors_are_the_pane_ones() {
 
 #[test]
 fn filtering_the_history_narrows_the_rows_and_snaps_the_cursor() {
-    let mut view = history_view();
+    let (mut view, _tmp) = history_view();
     open(&mut view, "history");
     let whole = entries(&mut view);
     assert_eq!(whole.len(), 5, "{whole:?}");
@@ -483,7 +480,7 @@ fn filtering_the_history_narrows_the_rows_and_snaps_the_cursor() {
 
 #[test]
 fn clearing_the_history_filter_puts_the_cursor_back_on_the_entry_it_was_on() {
-    let mut view = history_view();
+    let (mut view, _tmp) = history_view();
     open(&mut view, "history");
     ok(&mut view, "pane.move", json!({"index": 2}));
     ok(&mut view, "pane.filter", json!({"text": "g"}));
@@ -500,7 +497,7 @@ fn clearing_the_history_filter_puts_the_cursor_back_on_the_entry_it_was_on() {
 
 #[test]
 fn finding_in_the_history_moves_the_cursor_and_leaves_the_list_whole() {
-    let mut view = history_view();
+    let (mut view, _tmp) = history_view();
     open(&mut view, "history");
     let whole = entries(&mut view);
     let found = ok(

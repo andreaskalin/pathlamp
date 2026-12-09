@@ -32,7 +32,7 @@ fn text() -> String {
     text
 }
 
-fn doc() -> EventLoop {
+fn doc() -> (EventLoop, tempfile::TempDir) {
     selecting_wide(&text(), "doc.txt")
 }
 
@@ -79,7 +79,7 @@ fn anchor(view: &mut EventLoop) {
 
 #[test]
 fn accepting_a_search_in_the_mode_puts_the_cursor_on_the_first_character_of_the_match() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 2, 3);
 
     key(&mut view, "/");
@@ -94,7 +94,7 @@ fn accepting_a_search_in_the_mode_puts_the_cursor_on_the_first_character_of_the_
 
 #[test]
 fn a_backward_search_in_the_mode_goes_to_the_match_before_the_cursor() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 32, 1);
 
     key(&mut view, "?");
@@ -108,7 +108,7 @@ fn a_backward_search_in_the_mode_goes_to_the_match_before_the_cursor() {
 
 #[test]
 fn cancelling_a_search_in_the_mode_puts_the_cursor_and_the_view_back_and_keeps_the_mode() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 2, 3);
     let (at, shown) = (here(&mut view), top(&mut view));
 
@@ -125,7 +125,7 @@ fn cancelling_a_search_in_the_mode_puts_the_cursor_and_the_view_back_and_keeps_t
 
 #[test]
 fn a_cursor_moved_by_rows_is_where_it_was_while_typing_and_after_cancelling() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 2, 3);
     go(&mut view, "row", "next", 2);
     let at = here(&mut view);
@@ -142,7 +142,7 @@ fn a_cursor_moved_by_rows_is_where_it_was_while_typing_and_after_cancelling() {
 
 #[test]
 fn the_cursor_stays_where_it_was_while_the_search_is_typed_and_the_mode_stays_on() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 2, 3);
 
     key(&mut view, "/");
@@ -154,7 +154,7 @@ fn the_cursor_stays_where_it_was_while_the_search_is_typed_and_the_mode_stays_on
 
 #[test]
 fn typing_in_the_search_prompt_types_it_and_does_not_run_the_cursor_keys() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 2, 3);
     key(&mut view, "/");
     key(&mut view, "j");
@@ -169,7 +169,7 @@ fn typing_in_the_search_prompt_types_it_and_does_not_run_the_cursor_keys() {
 
 #[test]
 fn n_and_capital_n_move_the_cursor_from_match_to_match() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 2, 3);
     search(&mut view, "needle");
     assert_eq!(here(&mut view), (5, 6));
@@ -188,14 +188,14 @@ fn n_and_capital_n_move_the_cursor_from_match_to_match() {
 
 #[test]
 fn n_at_the_last_match_does_what_it_does_outside_the_mode_and_the_mode_stays() {
-    let mut outside = doc();
+    let (mut outside, _tmp) = doc();
     ok(&mut outside, "view.cursor", json!({ "line": 2 }));
     search(&mut outside, "needle");
     ok(&mut outside, "search.next", json!({}));
     ok(&mut outside, "search.next", json!({}));
     let wrapped = ok(&mut outside, "search.next", json!({}));
 
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 2, 3);
     search(&mut view, "needle");
     key(&mut view, "n");
@@ -210,7 +210,7 @@ fn n_at_the_last_match_does_what_it_does_outside_the_mode_and_the_mode_stays() {
 
 #[test]
 fn search_next_run_as_a_command_in_the_mode_moves_the_cursor_too() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 2, 3);
     search(&mut view, "needle");
 
@@ -224,7 +224,7 @@ fn search_next_run_as_a_command_in_the_mode_moves_the_cursor_too() {
 
 #[test]
 fn with_an_anchor_accepting_a_search_and_n_extend_the_selection_to_the_match() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 4, 3);
     anchor(&mut view);
 
@@ -242,7 +242,7 @@ fn with_an_anchor_accepting_a_search_and_n_extend_the_selection_to_the_match() {
 
 #[test]
 fn y_after_a_search_copies_from_the_anchor_to_the_match() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 4, 3);
     anchor(&mut view);
     search(&mut view, "needle");
@@ -255,7 +255,7 @@ fn y_after_a_search_copies_from_the_anchor_to_the_match() {
 
 #[test]
 fn cancelling_a_search_keeps_the_selection_as_it_was() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 4, 3);
     anchor(&mut view);
     go(&mut view, "char", "next", 2);
@@ -273,12 +273,12 @@ fn cancelling_a_search_keeps_the_selection_as_it_was() {
 
 #[test]
 fn a_match_off_the_screen_scrolls_the_view_as_outside_the_mode_and_the_cursor_is_on_it() {
-    let mut outside = doc();
+    let (mut outside, _tmp) = doc();
     search(&mut outside, "two");
     let scrolled = top(&mut outside);
     assert!(scrolled > 0);
 
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 2, 3);
     search(&mut view, "two");
 
@@ -288,7 +288,7 @@ fn a_match_off_the_screen_scrolls_the_view_as_outside_the_mode_and_the_cursor_is
 
 #[test]
 fn a_match_on_the_screen_does_not_move_the_view() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 2, 3);
     assert_eq!(top(&mut view), 0);
 
@@ -302,7 +302,7 @@ fn a_match_on_the_screen_does_not_move_the_view() {
 
 #[test]
 fn the_history_after_a_search_leaves_the_mode() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 2, 3);
     search(&mut view, "needle");
     assert!(is_on(&mut view));
@@ -315,7 +315,7 @@ fn the_history_after_a_search_leaves_the_mode() {
 
 #[test]
 fn a_jump_while_the_search_prompt_is_not_open_still_leaves_the_mode() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 2, 3);
     search(&mut view, "needle");
     let path = ok(&mut view, "doc.info", json!({}))["path"].clone();
@@ -327,7 +327,7 @@ fn a_jump_while_the_search_prompt_is_not_open_still_leaves_the_mode() {
 
 #[test]
 fn the_command_prompt_still_leaves_the_mode() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 2, 3);
 
     key(&mut view, ":");
@@ -337,7 +337,7 @@ fn the_command_prompt_still_leaves_the_mode() {
 
 #[test]
 fn a_pane_taking_the_focus_after_a_search_leaves_the_mode() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 2, 3);
     search(&mut view, "needle");
 
@@ -350,7 +350,7 @@ fn a_pane_taking_the_focus_after_a_search_leaves_the_mode() {
 
 #[test]
 fn outside_the_mode_a_search_does_not_turn_the_cursor_on() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
 
     search(&mut view, "needle");
     key(&mut view, "n");
@@ -365,7 +365,7 @@ fn outside_the_mode_a_search_does_not_turn_the_cursor_on() {
 /// source line that wraps at 40 columns.
 const MARKDOWN: &str = "intro words\n\n## Heading here\n\nalpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon\n";
 
-fn markdown() -> EventLoop {
+fn markdown() -> (EventLoop, tempfile::TempDir) {
     selecting(MARKDOWN, "doc.md", 40, 14)
 }
 
@@ -410,13 +410,13 @@ fn holds(view: &mut EventLoop, line: u64, index: u64, pattern: &str) {
 
 #[test]
 fn a_cursor_on_a_heading_under_its_spacer_row_stays_while_typing_and_after_cancelling() {
-    let mut view = markdown();
+    let (mut view, _tmp) = markdown();
     holds(&mut view, 3, 3, "Heading");
 }
 
 #[test]
 fn a_cursor_on_the_second_row_of_a_wrapped_line_stays_while_typing_and_after_cancelling() {
-    let mut view = markdown();
+    let (mut view, _tmp) = markdown();
     holds(&mut view, 5, 6, "kappa");
 }
 
@@ -427,7 +427,7 @@ fn a_cursor_under_a_spacer_row_survives_a_match_off_the_screen_typed_on_the_way(
         text.push_str(&format!("filler {n}\n\n"));
     }
     text.push_str("last zebra word\n");
-    let mut view = selecting(&text, "doc.md", 40, 14);
+    let (mut view, _tmp) = selecting(&text, "doc.md", 40, 14);
     column_on(&mut view);
     search(&mut view, "Heading");
     let before = state(&mut view);

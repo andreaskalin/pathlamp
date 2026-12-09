@@ -26,16 +26,19 @@ fn caps() -> Caps {
     .caps
 }
 
-fn project() -> PathBuf {
-    let root =
-        std::env::temp_dir().join(format!("codeless-tui-results-line-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+fn project() -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-results-line-")
+        .tempdir()
+        .unwrap();
+    let root = tmp.path();
     std::fs::create_dir_all(root.join(".git")).unwrap();
     for (dir, text) in [("a", "// a\nfn main() {}\n"), ("b", "fn main() {\n}\n")] {
         std::fs::create_dir_all(root.join("crates").join(dir)).unwrap();
         std::fs::write(root.join("crates").join(dir).join("main.rs"), text).unwrap();
     }
-    std::fs::canonicalize(root).unwrap()
+    let root = std::fs::canonicalize(root).unwrap();
+    (tmp, root)
 }
 
 fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
@@ -60,8 +63,8 @@ fn ok(event_loop: &mut EventLoop, method: &str, params: Value) -> Value {
     dispatch(event_loop, method, params).unwrap()
 }
 
-fn searched() -> EventLoop {
-    let root = project();
+fn searched() -> (EventLoop, tempfile::TempDir) {
+    let (tmp, root) = project();
     let session = Session::with_extensions(&[codeless_tui::register]);
     let size = Size {
         width: 60,
@@ -80,7 +83,7 @@ fn searched() -> EventLoop {
         }
     }
     event_loop.draw().unwrap();
-    event_loop
+    (event_loop, tmp)
 }
 
 /// Which of the four result lines are drawn bold, by the first cell of
@@ -98,7 +101,7 @@ fn bold_lines(view: &mut EventLoop) -> Vec<bool> {
 
 #[test]
 fn only_the_cursor_line_of_a_results_document_is_drawn_with_the_overlay() {
-    let mut view = searched();
+    let (mut view, _tmp) = searched();
     for (line, expected) in [
         (1, [true, false, false, false]),
         (2, [false, true, false, false]),

@@ -2,7 +2,6 @@
 //! screen, drawn from `nav.breadcrumbs`.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -26,15 +25,11 @@ fn caps() -> Caps {
 }
 
 /// A fresh directory of this test.
-fn directory() -> PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-crumbs-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn directory() -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix("codeless-tui-crumbs-")
+        .tempdir()
+        .unwrap()
 }
 
 fn viewing(path: &std::path::Path, width: u16, height: u16, glyphs: Glyphs) -> EventLoop {
@@ -101,19 +96,22 @@ fn strip(event_loop: &mut EventLoop) -> String {
 }
 
 /// `a.md`, `b.md` and `c.md` each link to the next, under headings.
-fn chain() -> PathBuf {
-    let dir = directory().join("docs");
+fn chain() -> (tempfile::TempDir, PathBuf) {
+    let tmp = directory();
+    let dir = tmp.path().join("docs");
     std::fs::create_dir_all(&dir).unwrap();
     for (name, next) in [("a", "b"), ("b", "c"), ("c", "a")] {
         let text = format!("# Doc {name}\n\n## Part\n\n[next]({next}.md)\n");
         std::fs::write(dir.join(format!("{name}.md")), text).unwrap();
     }
-    dir.join("a.md")
+    let start = dir.join("a.md");
+    (tmp, start)
 }
 
 #[test]
 fn the_strip_is_the_first_row_above_the_document_text() {
-    let mut view = viewing(&chain(), 200, 8, Glyphs::Unicode);
+    let (_tmp, chain) = chain();
+    let mut view = viewing(&chain, 200, 8, Glyphs::Unicode);
     let lines = screen(&mut view);
     assert!(
         lines[0]
@@ -131,7 +129,8 @@ fn the_strip_is_the_first_row_above_the_document_text() {
 
 #[test]
 fn the_ascii_glyph_set_draws_ascii_separators() {
-    let mut view = viewing(&chain(), 200, 8, Glyphs::Ascii);
+    let (_tmp, chain) = chain();
+    let mut view = viewing(&chain, 200, 8, Glyphs::Ascii);
     let first = screen(&mut view).remove(0);
     assert!(
         first.trim_start().ends_with("docs > a.md  |  Doc a"),
@@ -142,7 +141,8 @@ fn the_ascii_glyph_set_draws_ascii_separators() {
 
 #[test]
 fn the_strip_follows_the_cursor_under_another_heading() {
-    let mut view = viewing(&chain(), 200, 12, Glyphs::Unicode);
+    let (_tmp, chain) = chain();
+    let mut view = viewing(&chain, 200, 12, Glyphs::Unicode);
     let before = screen(&mut view)[0].clone();
     assert!(before.ends_with("Doc a"), "{before}");
     ok(&mut view, "view.goto", json!({"target": "line"}));
@@ -153,7 +153,8 @@ fn the_strip_follows_the_cursor_under_another_heading() {
 
 #[test]
 fn after_each_of_three_follows_the_strip_is_what_nav_breadcrumbs_returns() {
-    let mut view = viewing(&chain(), 200, 12, Glyphs::Unicode);
+    let (_tmp, chain) = chain();
+    let mut view = viewing(&chain, 200, 12, Glyphs::Unicode);
     for expected in ["b.md", "c.md", "a.md"] {
         ok(&mut view, "keys.feed", json!({"keys": "tab"}));
         ok(&mut view, "view.follow", json!({}));
@@ -166,7 +167,7 @@ fn after_each_of_three_follows_the_strip_is_what_nav_breadcrumbs_returns() {
 #[test]
 fn view_info_rows_are_the_screen_less_the_bar_and_the_status_line() {
     let dir = directory();
-    let path = dir.join("long.md");
+    let path = dir.path().join("long.md");
     let text: String = (1..=60).map(|n| format!("line {n}\n\n")).collect();
     std::fs::write(&path, text).unwrap();
     let mut view = viewing(&path, 40, 12, Glyphs::Unicode);
@@ -184,7 +185,8 @@ fn view_info_rows_are_the_screen_less_the_bar_and_the_status_line() {
 
 #[test]
 fn a_long_chain_keeps_the_document_and_the_innermost_heading_visible() {
-    let mut view = viewing(&chain(), 24, 8, Glyphs::Unicode);
+    let (_tmp, chain) = chain();
+    let mut view = viewing(&chain, 24, 8, Glyphs::Unicode);
     let first = screen(&mut view).remove(0);
     assert!(first.chars().count() <= 24, "{first}");
     assert!(first.starts_with(" \u{2026}"), "{first}");
@@ -193,7 +195,8 @@ fn a_long_chain_keeps_the_document_and_the_innermost_heading_visible() {
 
 #[test]
 fn names_with_escape_bytes_never_reach_the_screen_raw() {
-    let dir = directory().join("d\u{1b}[31mir");
+    let tmp = directory();
+    let dir = tmp.path().join("d\u{1b}[31mir");
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("n\u{1b}]0;x\u{7}.md");
     std::fs::write(&path, "# Head\u{1b}[2Jing\n\ntext\n").unwrap();

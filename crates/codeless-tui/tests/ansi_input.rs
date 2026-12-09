@@ -3,8 +3,6 @@
 //! caps; the escape sequences of the file nowhere, neither in
 //! `view.render` nor in the bytes a terminal would be sent.
 
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -37,14 +35,12 @@ fn caps(depth: ColorDepth) -> Caps {
 
 /// A loop on a virtual client with `depth` showing a file `name` that
 /// holds `bytes`; its first frame is drawn.
-fn viewing(name: &str, bytes: &[u8], depth: ColorDepth) -> EventLoop {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "codeless-tui-ansi-input-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+fn viewing(name: &str, bytes: &[u8], depth: ColorDepth) -> (EventLoop, tempfile::TempDir) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-ansi-input-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let path = dir.join(name);
     std::fs::write(&path, bytes).unwrap();
     let session = Session::with_extensions(&[codeless_tui::register]);
@@ -53,7 +49,7 @@ fn viewing(name: &str, bytes: &[u8], depth: ColorDepth) -> EventLoop {
         .open(path.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();
     event_loop.draw().unwrap();
-    event_loop
+    (event_loop, tmp)
 }
 
 /// Dispatches `method` through the loop, as a client would.
@@ -107,7 +103,7 @@ fn all(styles: &[Style], what: impl Fn(&Style) -> bool) -> bool {
 
 #[test]
 fn the_git_diff_is_drawn_in_gits_colours() {
-    let mut event_loop = viewing("diff.txt", GIT_DIFF, ColorDepth::Rgb);
+    let (mut event_loop, _tmp) = viewing("diff.txt", GIT_DIFF, ColorDepth::Rgb);
     let removed = styles_of(&mut event_loop, "-fn greet() {");
     assert!(all(&removed, |s| s.fg == Some(Color::Red)), "{removed:?}");
     let added = styles_of(&mut event_loop, "+fn greet(name: &str) {");
@@ -125,7 +121,7 @@ fn the_git_diff_is_drawn_in_gits_colours() {
 
 #[test]
 fn an_indexed_and_a_true_colour_are_drawn_as_they_are_on_a_true_colour_terminal() {
-    let mut event_loop = viewing(
+    let (mut event_loop, _tmp) = viewing(
         "colours.log",
         b"\x1b[38;5;208morange\x1b[0m and \x1b[1;38;2;250;130;10mtrue\x1b[0m\n",
         ColorDepth::Rgb,
@@ -145,7 +141,7 @@ fn an_indexed_and_a_true_colour_are_drawn_as_they_are_on_a_true_colour_terminal(
 
 #[test]
 fn a_true_colour_is_degraded_on_sixteen_colours() {
-    let mut event_loop = viewing(
+    let (mut event_loop, _tmp) = viewing(
         "colours.log",
         b"\x1b[38;2;250;130;10mtrue\x1b[0m\n",
         ColorDepth::Ansi16,
@@ -160,7 +156,7 @@ fn a_true_colour_is_degraded_on_sixteen_colours() {
 
 #[test]
 fn the_screen_shows_the_text_without_the_sequences() {
-    let mut event_loop = viewing("diff.txt", GIT_DIFF, ColorDepth::Rgb);
+    let (mut event_loop, _tmp) = viewing("diff.txt", GIT_DIFF, ColorDepth::Rgb);
     let rows = rows(&mut event_loop);
     assert!(rows.iter().any(|r| r == "-fn greet() {"), "{rows:#?}");
     assert!(
@@ -171,7 +167,7 @@ fn the_screen_shows_the_text_without_the_sequences() {
 
 #[test]
 fn underline_and_attributes_of_the_input_are_drawn() {
-    let mut event_loop = viewing(
+    let (mut event_loop, _tmp) = viewing(
         "man.txt",
         b"\x1b[1mNAME\x1b[0m\n  \x1b[4mfile\x1b[24m and \x1b[3mitalic\x1b[0m\n",
         ColorDepth::Rgb,
@@ -213,7 +209,7 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 #[test]
 fn view_render_shows_the_text_and_nothing_of_the_other_sequences() {
     for depth in [ColorDepth::None, ColorDepth::Ansi16, ColorDepth::Rgb] {
-        let mut event_loop = viewing("progress.log", NON_SGR, depth);
+        let (mut event_loop, _tmp) = viewing("progress.log", NON_SGR, depth);
         let rows = rows(&mut event_loop);
         assert_eq!(rows[1], "start abcdefghijklmno", "{depth:?}: {rows:#?}");
         for payload in PAYLOADS {
@@ -229,7 +225,7 @@ fn view_render_shows_the_text_and_nothing_of_the_other_sequences() {
 #[test]
 fn the_bytes_a_terminal_is_sent_hold_only_the_clients_own_sequences() {
     for depth in [ColorDepth::None, ColorDepth::Ansi16, ColorDepth::Rgb] {
-        let event_loop = viewing("progress.log", NON_SGR, depth);
+        let (event_loop, _tmp) = viewing("progress.log", NON_SGR, depth);
         let redraws = event_loop.front_end().redraws();
         assert!(!redraws.is_empty());
         for redraw in redraws {
@@ -258,7 +254,7 @@ fn the_bytes_a_terminal_is_sent_hold_only_the_clients_own_sequences() {
 
 #[test]
 fn cut_sequences_do_not_stop_the_rest_from_showing() {
-    let mut event_loop = viewing(
+    let (mut event_loop, _tmp) = viewing(
         "cut.log",
         b"\x1b[32mok\x1b[31\nnext line\x1b\n\x1b[1mlast\x1b[",
         ColorDepth::Rgb,
@@ -275,7 +271,7 @@ fn cut_sequences_do_not_stop_the_rest_from_showing() {
 
 #[test]
 fn without_colour_the_inputs_bold_and_underline_stay() {
-    let mut event_loop = viewing(
+    let (mut event_loop, _tmp) = viewing(
         "man.txt",
         b"\x1b[1;31mNAME\x1b[0m\n  \x1b[4;32mfile\x1b[0m\n",
         ColorDepth::None,

@@ -118,7 +118,7 @@ proptest! {
         ops in prop::collection::vec(op(), 1..12),
     ) {
         let height = 16;
-        let mut view = selecting(&doc, "doc.md", width, height);
+        let (mut view, _tmp) = selecting(&doc, "doc.md", width, height);
         if numbers {
             toggle(&mut view, "view.code_line_numbers");
         }

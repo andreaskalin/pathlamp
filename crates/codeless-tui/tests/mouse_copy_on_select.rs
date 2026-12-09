@@ -21,16 +21,16 @@ fn in_select_context(view: &mut EventLoop) -> bool {
     fed["dispatched"][0]["command"] == "sel.clear"
 }
 
-fn dragged() -> (EventLoop, Cell, Cell) {
-    let mut view = selecting_wide(WORDS, "doc.txt");
+fn dragged() -> (EventLoop, Cell, Cell, tempfile::TempDir) {
+    let (mut view, tmp) = selecting_wide(WORDS, "doc.txt");
     let from = cell_of(&mut view, "beta", 0);
     let to = cell_of(&mut view, "gamma", 0);
-    (view, from, to)
+    (view, from, to, tmp)
 }
 
 #[test]
 fn by_default_a_release_after_a_drag_leaves_the_selection_and_copies_nothing() {
-    let (mut view, from, to) = dragged();
+    let (mut view, from, to, _tmp) = dragged();
 
     drag(&mut view, from, to);
 
@@ -41,7 +41,7 @@ fn by_default_a_release_after_a_drag_leaves_the_selection_and_copies_nothing() {
 
 #[test]
 fn y_copies_the_dragged_selection_once_and_ends_it() {
-    let (mut view, from, to) = dragged();
+    let (mut view, from, to, _tmp) = dragged();
     drag(&mut view, from, to);
 
     key(&mut view, "y");
@@ -53,7 +53,7 @@ fn y_copies_the_dragged_selection_once_and_ends_it() {
 
 #[test]
 fn esc_ends_the_dragged_selection_and_copies_nothing() {
-    let (mut view, from, to) = dragged();
+    let (mut view, from, to, _tmp) = dragged();
     drag(&mut view, from, to);
 
     key(&mut view, "esc");
@@ -64,7 +64,7 @@ fn esc_ends_the_dragged_selection_and_copies_nothing() {
 
 #[test]
 fn a_click_ends_the_dragged_selection_and_copies_nothing() {
-    let (mut view, from, to) = dragged();
+    let (mut view, from, to, _tmp) = dragged();
     drag(&mut view, from, to);
 
     click(&mut view, 5, 6);
@@ -75,7 +75,7 @@ fn a_click_ends_the_dragged_selection_and_copies_nothing() {
 
 #[test]
 fn with_the_option_on_the_release_copies_once_says_how_much_and_keeps_the_selection() {
-    let (mut view, from, to) = dragged();
+    let (mut view, from, to, _tmp) = dragged();
     copy_on_select(&mut view, true);
 
     drag(&mut view, from, to);
@@ -92,7 +92,7 @@ fn with_the_option_on_the_release_copies_once_says_how_much_and_keeps_the_select
 
 #[test]
 fn toggling_the_option_changes_what_the_next_release_does() {
-    let (mut view, from, to) = dragged();
+    let (mut view, from, to, _tmp) = dragged();
     let gamma = cell_of(&mut view, "delta", 0);
     drag(&mut view, from, to);
     assert!(copied().is_empty());
@@ -109,7 +109,7 @@ fn toggling_the_option_changes_what_the_next_release_does() {
 
 #[test]
 fn the_option_is_listed_with_its_description_and_default() {
-    let (mut view, _, _) = dragged();
+    let (mut view, _, _, _tmp) = dragged();
     let listed = ok(&mut view, "config.list", json!({}));
     let option = listed["options"]
         .as_array()
@@ -124,7 +124,7 @@ fn the_option_is_listed_with_its_description_and_default() {
 
 #[test]
 fn a_second_drag_replaces_a_standing_selection_and_copies_nothing_by_default() {
-    let (mut view, from, to) = dragged();
+    let (mut view, from, to, _tmp) = dragged();
     let alpha = cell_of(&mut view, "alpha", 0);
     drag(&mut view, from, to);
 
@@ -136,7 +136,7 @@ fn a_second_drag_replaces_a_standing_selection_and_copies_nothing_by_default() {
 
 #[test]
 fn a_refused_copy_with_the_option_on_leaves_the_selection() {
-    let (mut view, from, to) = dragged();
+    let (mut view, from, to, _tmp) = dragged();
     copy_on_select(&mut view, true);
     refuse_copies(true);
 
@@ -175,7 +175,7 @@ proptest! {
     fn with_the_option_off_only_a_y_with_a_selection_standing_copies_and_it_copies_what_sel_get_returned(
         ops in prop::collection::vec(op(), 0..30),
     ) {
-        let mut view = selecting(WORDS, "doc.txt", 40, 12);
+        let (mut view, _tmp) = selecting(WORDS, "doc.txt", 40, 12);
         for op in ops {
             let before = copied().len();
             let standing = selected(&mut view);

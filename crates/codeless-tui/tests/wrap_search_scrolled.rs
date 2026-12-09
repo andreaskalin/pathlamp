@@ -29,7 +29,7 @@ fn text() -> String {
     text
 }
 
-fn doc() -> EventLoop {
+fn doc() -> (EventLoop, tempfile::TempDir) {
     selecting(&text(), "doc.txt", W, H)
 }
 
@@ -41,7 +41,7 @@ fn hscroll(view: &mut EventLoop) -> u64 {
 
 #[test]
 fn a_search_in_the_mode_keeps_the_scroll_and_the_place_of_a_chopped_view() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 1, 1);
     ok(&mut view, "view.hscroll", json!({"count": 8}));
     assert_eq!(hscroll(&mut view), 8);
@@ -64,10 +64,10 @@ fn a_search_in_the_mode_keeps_the_scroll_and_the_place_of_a_chopped_view() {
 #[test]
 fn view_wrap_keeps_the_column_cursor_on_its_row() {
     // Where a row motion leads from the cursor says which row it is on.
-    let mut plain = doc();
+    let (mut plain, _tmp) = doc();
     place(&mut plain, 1, 90);
     let expected = go(&mut plain, "row", "next", 1);
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     assert_eq!(place(&mut view, 1, 90), (1, 90));
     ok(&mut view, "view.wrap", json!({"enabled": false}));
     ok(&mut view, "view.wrap", json!({"enabled": true}));
@@ -77,7 +77,7 @@ fn view_wrap_keeps_the_column_cursor_on_its_row() {
 
 #[test]
 fn cancelling_a_search_in_a_chopped_view_puts_the_cursor_and_the_scroll_back() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 7, 12);
     ok(&mut view, "view.hscroll", json!({"count": 8}));
     key(&mut view, "/");
@@ -93,7 +93,7 @@ fn cancelling_a_search_in_a_chopped_view_puts_the_cursor_and_the_scroll_back() {
 
 #[test]
 fn a_search_to_a_match_off_the_screen_keeps_the_scroll_and_finds_the_match() {
-    let mut view = doc();
+    let (mut view, _tmp) = doc();
     place(&mut view, 10, 1);
     ok(&mut view, "view.hscroll", json!({"count": 8}));
     key(&mut view, "/");

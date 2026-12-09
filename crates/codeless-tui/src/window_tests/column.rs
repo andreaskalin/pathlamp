@@ -161,7 +161,8 @@ fn past_three_screens() -> usize {
 
 #[test]
 fn the_column_cursor_and_its_motions_across_the_window_edge_land_where_today_does() {
-    let (mut view, runs) = viewing(&large(), SIZE, false);
+    let (_tmp, large_path) = large();
+    let (mut view, runs) = viewing(&large_path, SIZE, false);
     let mut budget = Budget::new(runs);
     let on: Value = ok(&mut view, "view.column", json!({"enabled": true}));
     assert_eq!(on["enabled"], json!(true), "{on}");

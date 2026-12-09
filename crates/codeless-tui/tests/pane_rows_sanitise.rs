@@ -8,8 +8,7 @@
 //! the breadcrumbs bar). What `sanitise` makes of a text is asked of the
 //! session: `doc.text` returns a file's text sanitised.
 
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::path::Path;
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -28,15 +27,11 @@ fn caps() -> Caps {
     detect(&|_| None, &Overrides::default()).caps
 }
 
-fn temp_dir() -> PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-pane-rows-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn directory() -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix("codeless-tui-pane-rows-")
+        .tempdir()
+        .unwrap()
 }
 
 fn viewing(path: &Path) -> EventLoop {
@@ -127,11 +122,11 @@ fn assert_no_raw(lines: &[String]) {
 
 #[test]
 fn a_hostile_heading_shows_in_the_toc_as_sanitise_shows_it() {
-    let dir = temp_dir();
-    let path = dir.join("doc.md");
+    let dir = directory();
+    let path = dir.path().join("doc.md");
     std::fs::write(&path, format!("# {HOSTILE}\n\ntext\n")).unwrap();
     let mut view = viewing(&path);
-    let expected = sanitised(&mut view, &dir, HOSTILE);
+    let expected = sanitised(&mut view, dir.path(), HOSTILE);
     assert_ne!(expected, HOSTILE, "sanitise replaces the characters");
     ok(&mut view, "pane.toggle", json!({"name": "toc"}));
     let lines = screen(&mut view);
@@ -146,15 +141,15 @@ fn a_hostile_heading_shows_in_the_toc_as_sanitise_shows_it() {
 
 #[test]
 fn a_hostile_file_name_shows_in_the_history_pane_as_sanitise_shows_it() {
-    let dir = temp_dir();
-    let plain = dir.join("plain.txt");
+    let dir = directory();
+    let plain = dir.path().join("plain.txt");
     std::fs::write(&plain, "one\ntwo\nthree\n").unwrap();
     let name = format!("{HOSTILE}.txt");
-    let hostile = dir.join(&name);
+    let hostile = dir.path().join(&name);
     std::fs::write(&hostile, "one\ntwo\nthree\n").unwrap();
     let mut view = viewing(&plain);
     ok(&mut view, "nav.goto", json!({"path": hostile, "line": 2}));
-    let expected = sanitised(&mut view, &dir, &name);
+    let expected = sanitised(&mut view, dir.path(), &name);
     assert_ne!(expected, name, "sanitise replaces the characters");
     ok(&mut view, "pane.toggle", json!({"name": "history"}));
     let lines = screen(&mut view);

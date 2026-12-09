@@ -6,7 +6,6 @@
 //! changes, so a label never holds a digit; the hints test shows that a
 //! digit typed in the `hints` context reaches `hints.type` as that key.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 use codeless_core::Session;
@@ -16,14 +15,12 @@ use codeless_tui::{Client, Event, EventLoop, Size, Viewing};
 use proptest::prelude::*;
 use serde_json::{Value, json};
 
-fn viewing() -> EventLoop {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-tui-digits-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
+fn viewing() -> (EventLoop, tempfile::TempDir) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-digits-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let path = dir.join("start.md");
     let mut text = String::from("[a](a.md) [b](b.md)\n\n");
     for n in 1..=30 {
@@ -41,7 +38,7 @@ fn viewing() -> EventLoop {
     let mut view = EventLoop::new(session, Client::new_virtual(caps), size);
     view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
     view.draw().unwrap();
-    view
+    (view, tmp)
 }
 
 fn dispatch(view: &mut EventLoop, method: &str, params: Value) -> Result<Value, Value> {
@@ -83,7 +80,7 @@ fn line(view: &mut EventLoop) -> String {
 
 #[test]
 fn digits_typed_in_the_command_prompt_are_in_the_line() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(&mut view, "prompt.open", json!({ "kind": "command" }));
     feed(&mut view, "a 5 b 0 7");
     assert_eq!(line(&mut view), "a5b07");
@@ -91,7 +88,7 @@ fn digits_typed_in_the_command_prompt_are_in_the_line() {
 
 #[test]
 fn digits_typed_in_the_search_prompt_are_in_the_line() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(
         &mut view,
         "prompt.open",
@@ -103,7 +100,7 @@ fn digits_typed_in_the_search_prompt_are_in_the_line() {
 
 #[test]
 fn a_digit_typed_in_hints_is_that_key_and_starts_no_count() {
-    let mut view = viewing();
+    let (mut view, _tmp) = viewing();
     ok(&mut view, "hints.show", json!({}));
     let fed = feed(&mut view, "5");
     assert_eq!(
@@ -121,7 +118,7 @@ proptest! {
         text in prop::collection::vec(prop::sample::select(
             "abcxyz0123456789.-_/=ZQ".chars().collect::<Vec<_>>()), 0..24)
     ) {
-        let mut view = viewing();
+        let (mut view, _tmp) = viewing();
         ok(&mut view, "prompt.open", json!({ "kind": "command" }));
         let keys: Vec<String> = text.iter().map(char::to_string).collect();
         if !keys.is_empty() {

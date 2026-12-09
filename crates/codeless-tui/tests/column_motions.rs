@@ -28,7 +28,7 @@ const DOC: &str = "see **bold** end\n\n日本 é\n\ne\u{301}x y\n\n- item one\n\
 const W: u16 = 40;
 const H: u16 = 24;
 
-fn doc_view() -> EventLoop {
+fn doc_view() -> (EventLoop, tempfile::TempDir) {
     selecting(DOC, "doc.md", W, H)
 }
 
@@ -42,7 +42,7 @@ fn lit(view: &EventLoop) -> Vec<(u16, u16)> {
 
 #[test]
 fn char_next_steps_over_the_units_of_a_line_and_not_over_hidden_markup() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     place(&mut view, 1, 1);
     // s e e space, then the b: the two stars draw nothing.
     assert_eq!(next(&mut view, "char"), (1, 2));
@@ -60,7 +60,7 @@ fn char_next_steps_over_the_units_of_a_line_and_not_over_hidden_markup() {
 
 #[test]
 fn char_prev_is_the_same_walk_backwards() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     place(&mut view, 1, 14);
     assert_eq!(prev(&mut view, "char"), (1, 13));
     assert_eq!(prev(&mut view, "char"), (1, 10));
@@ -72,7 +72,7 @@ fn char_prev_is_the_same_walk_backwards() {
 
 #[test]
 fn char_with_a_count_steps_that_many_units() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     place(&mut view, 1, 1);
     assert_eq!(go(&mut view, "char", "next", 3), (1, 4));
     assert_eq!(go(&mut view, "char", "next", 4), (1, 10), "7, 8, 9, 10");
@@ -88,7 +88,7 @@ fn char_with_a_count_steps_that_many_units() {
 
 #[test]
 fn a_wide_character_is_one_step_and_so_is_a_combining_sequence() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     place(&mut view, 3, 1);
     assert_eq!(lit(&view), vec![(1, 4), (2, 4)]);
     assert_eq!(next(&mut view, "char"), (3, 2));
@@ -108,7 +108,7 @@ fn a_wide_character_is_one_step_and_so_is_a_combining_sequence() {
 
 #[test]
 fn the_cursor_s_offset_is_the_start_of_the_unit_it_stands_on() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     place(&mut view, 5, 1);
     ok(
         &mut view,
@@ -120,7 +120,7 @@ fn the_cursor_s_offset_is_the_start_of_the_unit_it_stands_on() {
 
 #[test]
 fn from_the_end_of_a_line_char_goes_to_the_first_unit_of_the_next_line_that_has_one() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     place(&mut view, 1, 16);
     assert_eq!(next(&mut view, "char"), (3, 1), "over the blank line 2");
     place(&mut view, 3, 4);
@@ -152,7 +152,7 @@ fn from_the_end_of_a_line_char_goes_to_the_first_unit_of_the_next_line_that_has_
 
 #[test]
 fn from_the_start_of_a_line_char_prev_goes_to_the_last_unit_of_the_line_before() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     place(&mut view, 3, 1);
     assert_eq!(prev(&mut view, "char"), (1, 16));
     place(&mut view, 5, 1);
@@ -169,7 +169,7 @@ fn from_the_start_of_a_line_char_prev_goes_to_the_last_unit_of_the_line_before()
 
 #[test]
 fn char_goes_over_a_thematic_break_and_over_a_line_that_draws_nothing() {
-    let mut view = selecting("above\n\n---\n\nbelow\n", "doc.md", 40, 12);
+    let (mut view, _tmp) = selecting("above\n\n---\n\nbelow\n", "doc.md", 40, 12);
     assert!(screen(&mut view)[3].starts_with('─'));
     place(&mut view, 1, 5);
     assert_eq!(next(&mut view, "char"), (5, 1));
@@ -178,7 +178,7 @@ fn char_goes_over_a_thematic_break_and_over_a_line_that_draws_nothing() {
 
 #[test]
 fn from_a_line_that_draws_nothing_char_goes_to_the_nearest_line_with_a_unit() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     column_on(&mut view);
     ok(&mut view, "view.cursor", json!({"line": 2}));
     assert_eq!(here(&mut view), (2, 1));
@@ -189,7 +189,7 @@ fn from_a_line_that_draws_nothing_char_goes_to_the_nearest_line_with_a_unit() {
 
 #[test]
 fn char_over_a_table_goes_from_cell_to_cell_and_row_to_row_on_the_text() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     assert!(screen(&mut view)[17].starts_with(" a  │ b"));
     place(&mut view, 16, 3);
     assert_eq!(lit(&view), vec![(2, 18)]);
@@ -213,7 +213,7 @@ fn char_over_a_table_goes_from_cell_to_cell_and_row_to_row_on_the_text() {
 
 #[test]
 fn in_a_code_block_with_a_gutter_the_cursor_stays_on_the_code() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     toggle(&mut view, "view.code_line_numbers");
     assert!(screen(&mut view)[13].starts_with("│ 1 ab"));
     place(&mut view, 12, 1);
@@ -238,7 +238,7 @@ fn in_a_code_block_with_a_gutter_the_cursor_stays_on_the_code() {
 
 #[test]
 fn at_the_first_and_the_last_unit_of_the_document_a_motion_does_nothing() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     place(&mut view, 1, 1);
     assert_eq!(prev(&mut view, "char"), (1, 1));
     assert_eq!(go(&mut view, "char", "prev", 5), (1, 1));
@@ -251,7 +251,7 @@ fn at_the_first_and_the_last_unit_of_the_document_a_motion_does_nothing() {
 
 #[test]
 fn a_count_beyond_the_end_goes_as_far_as_there_is() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     place(&mut view, 1, 1);
     assert_eq!(go(&mut view, "char", "next", 1000), (18, 7));
     assert_eq!(go(&mut view, "char", "prev", 1000), (1, 1));
@@ -259,7 +259,7 @@ fn a_count_beyond_the_end_goes_as_far_as_there_is() {
 
 #[test]
 fn char_next_then_char_prev_returns_to_the_unit_it_left() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     for (line, col) in [
         (1, 1),
         (1, 4),
@@ -291,7 +291,7 @@ fn char_next_then_char_prev_returns_to_the_unit_it_left() {
 #[test]
 fn the_view_follows_the_cursor_when_char_leaves_the_screen() {
     let text: String = (1..=40).map(|n| format!("line {n}\n")).collect();
-    let mut view = selecting(&text, "long.txt", 30, 10);
+    let (mut view, _tmp) = selecting(&text, "long.txt", 30, 10);
     place(&mut view, 1, 1);
     assert_eq!(go(&mut view, "char", "next", 8 * 40), (40, 7));
     let (first, index) = (
@@ -317,7 +317,7 @@ fn the_view_follows_the_cursor_when_char_leaves_the_screen() {
 
 #[test]
 fn line_start_and_line_end_go_to_the_first_and_the_last_unit_drawn() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     place(&mut view, 1, 9);
     assert_eq!(edge(&mut view, "line_end"), (1, 16));
     assert_eq!(lit(&view), vec![(12, 2)]);
@@ -336,7 +336,7 @@ fn line_start_and_line_end_go_to_the_first_and_the_last_unit_drawn() {
 
 #[test]
 fn hidden_markup_at_the_ends_of_a_line_is_not_a_unit_to_go_to() {
-    let mut view = selecting("**bold** text **end**\n\n- item\n", "doc.md", 40, 12);
+    let (mut view, _tmp) = selecting("**bold** text **end**\n\n- item\n", "doc.md", 40, 12);
     place(&mut view, 1, 12);
     assert_eq!(edge(&mut view, "line_start"), (1, 3), "the b");
     assert_eq!(edge(&mut view, "line_end"), (1, 19), "the d");
@@ -345,7 +345,7 @@ fn hidden_markup_at_the_ends_of_a_line_is_not_a_unit_to_go_to() {
 
 #[test]
 fn line_start_and_line_end_in_a_table_row_and_a_code_line() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     place(&mut view, 18, 7);
     assert_eq!(edge(&mut view, "line_start"), (18, 3));
     assert_eq!(lit(&view), vec![(2, 20), (3, 20)]);
@@ -358,19 +358,19 @@ fn line_start_and_line_end_in_a_table_row_and_a_code_line() {
 
 const WRAPPED: &str = "aaaa bbbb cccc dddd eeee ffff gggg\n\nxxxxxxxxxxxxxxxxxxxxxxxxx\n\nshort\n";
 
-fn wrapped() -> EventLoop {
-    let mut view = selecting(WRAPPED, "w.md", 20, 12);
+fn wrapped() -> (EventLoop, tempfile::TempDir) {
+    let (mut view, tmp) = selecting(WRAPPED, "w.md", 20, 12);
     let rows = screen(&mut view);
     assert_eq!(rows[1], "aaaa bbbb cccc dddd");
     assert_eq!(rows[2], "eeee ffff gggg");
     assert_eq!(rows[4], "xxxxxxxxxxxxxxxxxxxx");
     assert_eq!(rows[5], "xxxxx");
-    view
+    (view, tmp)
 }
 
 #[test]
 fn on_a_wrapped_line_the_ends_are_those_of_the_row_the_cursor_is_drawn_on() {
-    let mut view = wrapped();
+    let (mut view, _tmp) = wrapped();
     place(&mut view, 1, 7);
     assert_eq!(report(&mut view)["index"], 0);
     assert_eq!(
@@ -405,7 +405,7 @@ fn on_a_wrapped_line_the_ends_are_those_of_the_row_the_cursor_is_drawn_on() {
 
 #[test]
 fn on_a_line_that_draws_nothing_line_start_and_line_end_stay_and_are_no_error() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     column_on(&mut view);
     ok(&mut view, "view.cursor", json!({"line": 2}));
     assert_eq!(edge(&mut view, "line_start"), (2, 1));
@@ -437,7 +437,7 @@ fn with_target(target: &str, params: &Value) -> Value {
 
 #[test]
 fn with_the_column_off_every_one_of_the_seven_is_error_1002_view_no_column() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     ok(&mut view, "view.cursor", json!({"line": 3}));
     let before = report(&mut view);
     for (target, params) in seven() {
@@ -450,7 +450,7 @@ fn with_the_column_off_every_one_of_the_seven_is_error_1002_view_no_column() {
 
 #[test]
 fn turned_off_again_they_are_errors_again_and_a_count_makes_no_difference() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     place(&mut view, 1, 1);
     assert_eq!(next(&mut view, "char"), (1, 2));
     column_off(&mut view);
@@ -466,7 +466,7 @@ fn turned_off_again_they_are_errors_again_and_a_count_makes_no_difference() {
 
 #[test]
 fn a_viewer_that_never_had_the_column_on_refuses_them_too() {
-    let mut view = selecting("alpha beta\n", "a.txt", 40, 8);
+    let (mut view, _tmp) = selecting("alpha beta\n", "a.txt", 40, 8);
     for (target, params) in seven() {
         let error = dispatch(&mut view, "view.goto", with_target(target, &params)).unwrap_err();
         assert!(is_no_column(&error), "{target}: {error}");
@@ -503,11 +503,11 @@ fn run_old(view: &mut EventLoop) -> Vec<(Result<Value, Value>, Value)> {
 
 #[test]
 fn the_targets_view_goto_had_are_what_they_were_with_the_column_off_after_use() {
-    let mut plain = selecting(DOC, "doc.md", 40, 12);
+    let (mut plain, _tmp) = selecting(DOC, "doc.md", 40, 12);
     let baseline = run_old(&mut plain);
     assert!(baseline.iter().any(|(got, _)| got.is_ok()));
 
-    let mut used = selecting(DOC, "doc.md", 40, 12);
+    let (mut used, _tmp) = selecting(DOC, "doc.md", 40, 12);
     place(&mut used, 1, 1);
     next(&mut used, "char");
     go(&mut used, "char", "next", 3);
@@ -518,12 +518,12 @@ fn the_targets_view_goto_had_are_what_they_were_with_the_column_off_after_use() 
 
 #[test]
 fn the_targets_view_goto_had_report_the_same_with_the_column_on() {
-    let mut plain = selecting(DOC, "doc.md", 40, 12);
+    let (mut plain, _tmp) = selecting(DOC, "doc.md", 40, 12);
     let expected: Vec<_> = run_old(&mut plain)
         .into_iter()
         .map(|(got, _)| got)
         .collect();
-    let mut on = selecting(DOC, "doc.md", 40, 12);
+    let (mut on, _tmp) = selecting(DOC, "doc.md", 40, 12);
     column_on(&mut on);
     assert_eq!(next(&mut on, "char"), (1, 2));
     let got: Vec<_> = run_old(&mut on).into_iter().map(|(got, _)| got).collect();
@@ -532,7 +532,7 @@ fn the_targets_view_goto_had_report_the_same_with_the_column_on() {
 
 #[test]
 fn the_old_targets_move_the_cursor_line_and_the_column_cursor_follows_as_before() {
-    let mut view = doc_view();
+    let (mut view, _tmp) = doc_view();
     place(&mut view, 1, 3);
     ok(
         &mut view,
@@ -564,7 +564,7 @@ const STICKY: &str = "abc def.ghi xyz\nx\n";
 /// up again: the column the motion went to is the one the cursor comes
 /// back to.
 fn sticks(from: Pos, motion: &dyn Fn(&mut EventLoop) -> Pos, expected: usize) {
-    let mut view = selecting(STICKY, "s.txt", 40, 8);
+    let (mut view, _tmp) = selecting(STICKY, "s.txt", 40, 8);
     place(&mut view, from.0, from.1);
     assert_eq!(motion(&mut view), (1, expected));
     down(&mut view);
@@ -591,7 +591,7 @@ fn every_sideways_motion_sets_the_sticky_column() {
 
 #[test]
 fn a_motion_that_goes_to_another_line_sets_the_sticky_column_to_where_it_landed() {
-    let mut view = selecting("0123456789\nab\n\nabcdefghij\n", "lines.txt", 40, 12);
+    let (mut view, _tmp) = selecting("0123456789\nab\n\nabcdefghij\n", "lines.txt", 40, 12);
     place(&mut view, 1, 8);
     assert_eq!(
         go(&mut view, "char", "next", 3),

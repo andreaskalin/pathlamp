@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use codeless_layout::LayoutOptions;
 use serde_json::json;
+use tempfile::TempDir;
 
 use super::{EventLoop, Size, Viewing, laid_out, ok, temp_file, viewing};
 
@@ -25,7 +26,7 @@ const SMALL: Size = Size {
 };
 
 /// A `text` file of `lines` short lines, `line <n>`.
-fn text(name: &str, lines: usize) -> PathBuf {
+fn text(name: &str, lines: usize) -> (TempDir, PathBuf) {
     let text: Vec<String> = (1..=lines).map(|n| format!("line {n}")).collect();
     temp_file(name, &text.join("\n"))
 }
@@ -86,7 +87,7 @@ impl Placed {
 /// it.
 #[test]
 fn the_window_slides_exactly_when_the_screen_nears_its_edge() {
-    let path = text("slide.txt", 400);
+    let (_tmp, path) = text("slide.txt", 400);
     let (mut event_loop, runs) = viewing(&path, SMALL, false);
     let mut steps = Vec::new();
     for (unit, count, times) in [
@@ -129,7 +130,7 @@ fn the_window_slides_exactly_when_the_screen_nears_its_edge() {
 /// screen around it already.
 #[test]
 fn the_cursor_put_on_the_screen_keeps_the_window() {
-    let path = text("cursor.txt", 400);
+    let (_tmp, path) = text("cursor.txt", 400);
     let (mut event_loop, runs) = viewing(&path, SMALL, false);
     ok(
         &mut event_loop,
@@ -187,7 +188,7 @@ fn take(measured: &AtomicUsize) -> usize {
 #[test]
 fn the_height_pass_measures_only_what_the_window_needs() {
     let lines = 3000;
-    let path = text("measure.txt", lines);
+    let (_tmp, path) = text("measure.txt", lines);
     let (mut event_loop, _runs) = viewing(&path, SMALL, false);
     let measured = count_measured(&mut event_loop);
     let near = |what: &str, count: usize| {
@@ -217,7 +218,7 @@ fn the_height_pass_measures_only_what_the_window_needs() {
 /// the 500th block start on.
 #[test]
 fn a_long_step_measures_on_as_it_goes() {
-    let path = text("long-step.txt", 3000);
+    let (_tmp, path) = text("long-step.txt", 3000);
     let (mut event_loop, _runs) = viewing(&path, SMALL, false);
     ok(
         &mut event_loop,
@@ -232,7 +233,7 @@ fn a_long_step_measures_on_as_it_goes() {
 /// height pass.
 #[test]
 fn a_view_of_the_whole_document_runs_no_height_pass() {
-    let path = text("whole.txt", 400);
+    let (_tmp, path) = text("whole.txt", 400);
     let (mut event_loop, _runs) = viewing(&path, SMALL, false);
     event_loop.view_mut().area_mut().rows = None;
     let measured = count_measured(&mut event_loop);
@@ -261,7 +262,7 @@ fn with_long_line(long: usize) -> String {
 /// line still reaches past it.
 #[test]
 fn a_wider_client_brings_the_horizontal_scroll_back() {
-    let path = temp_file("wider.txt", &with_long_line(200));
+    let (_tmp, path) = temp_file("wider.txt", &with_long_line(200));
     let (mut event_loop, _runs) = viewing(&path, SMALL, false);
     let reached = ok(&mut event_loop, "view.hscroll", json!({"offset": 1000}));
     assert_eq!(reached["offset"], json!(200 - 80));
@@ -276,7 +277,7 @@ fn a_wider_client_brings_the_horizontal_scroll_back() {
 /// back to what that line still reaches past the screen.
 #[test]
 fn a_reload_with_shorter_lines_brings_the_horizontal_scroll_back() {
-    let path = temp_file("shorter.txt", &with_long_line(200));
+    let (_tmp, path) = temp_file("shorter.txt", &with_long_line(200));
     let (mut event_loop, _runs) = viewing(&path, SMALL, false);
     event_loop.session_mut().set_change_poster(|_| {});
     let reached = ok(&mut event_loop, "view.hscroll", json!({"offset": 1000}));
@@ -295,7 +296,7 @@ fn a_reload_with_shorter_lines_brings_the_horizontal_scroll_back() {
 /// below the new last row is brought up onto it.
 #[test]
 fn fewer_rows_keep_the_cursor_on_the_screen() {
-    let path = text("fewer.txt", 200);
+    let (_tmp, path) = text("fewer.txt", 200);
     let size = Size {
         width: 80,
         height: 24,
@@ -319,8 +320,8 @@ fn fewer_rows_keep_the_cursor_on_the_screen() {
 /// where the other was.
 #[test]
 fn another_document_lays_out_the_window_at_its_top() {
-    let first = text("first.txt", 2000);
-    let second = text("second.txt", 2000);
+    let (_tmp, first) = text("first.txt", 2000);
+    let (_tmp, second) = text("second.txt", 2000);
     let (mut event_loop, runs) = viewing(&first, SMALL, false);
     ok(
         &mut event_loop,
@@ -361,7 +362,7 @@ fn a_step_back_over_a_block_of_two_headings_takes_one() {
     );
     // The second item's line: two per paragraph above the list.
     let second = 2 * 120 + 2;
-    let path = temp_file("headings.md", &text);
+    let (_tmp, path) = temp_file("headings.md", &text);
     let (mut event_loop, _runs) = viewing(&path, SMALL, false);
     ok(
         &mut event_loop,
@@ -387,7 +388,7 @@ fn a_step_back_over_a_block_of_two_headings_takes_one() {
 /// the free end and puts the cursor on its line.
 #[test]
 fn a_selection_extended_far_away_brings_the_cursor_to_its_end() {
-    let path = text("extend.txt", 400);
+    let (_tmp, path) = text("extend.txt", 400);
     let (mut event_loop, _runs) = viewing(&path, SMALL, false);
     ok(&mut event_loop, "view.cursor", json!({"line": 5, "col": 1}));
     ok(&mut event_loop, "sel.start", json!({}));
@@ -408,7 +409,7 @@ fn a_selection_extended_far_away_brings_the_cursor_to_its_end() {
 /// placed for, and so never more.
 #[test]
 fn a_walk_down_the_rows_places_the_window_around_the_row() {
-    let path = text("walk.txt", 300);
+    let (_tmp, path) = text("walk.txt", 300);
     let (mut event_loop, _runs) = viewing(&path, SMALL, false);
     ok(&mut event_loop, "view.column", json!({"enabled": true}));
     let mut before = Placed::of(&mut event_loop);
@@ -458,7 +459,7 @@ fn masks(event_loop: &mut EventLoop, size: Size) -> Vec<String> {
 
 /// A text of 400 lines: `line <n>`, but empty from line 101 to 200 and
 /// from 301 to 370, and every third line from 201 to 300.
-fn gappy() -> PathBuf {
+fn gappy() -> (TempDir, PathBuf) {
     let text: Vec<String> = (1..=400)
         .map(|n| match n {
             101..=200 | 301..=370 => String::new(),
@@ -476,7 +477,7 @@ fn gappy() -> PathBuf {
 /// cursor on (and scrolled away from both ends) and without it.
 #[test]
 fn a_selection_over_empty_lines_beyond_the_window_paints_as_the_whole_document() {
-    let path = gappy();
+    let (_tmp, path) = gappy();
     let (mut window, _runs) = viewing(&path, SMALL, false);
     let (mut whole, _runs) = viewing(&path, SMALL, false);
     {
@@ -542,7 +543,7 @@ fn measured_blocks(event_loop: &mut EventLoop) -> usize {
 #[test]
 fn a_search_in_the_cursor_mode_measures_only_near_the_match() {
     let lines = 3000;
-    let path = text("search.txt", lines);
+    let (_tmp, path) = text("search.txt", lines);
     let (mut event_loop, _runs) = viewing(&path, SMALL, false);
     ok(&mut event_loop, "view.column", json!({"enabled": true}));
     ok(

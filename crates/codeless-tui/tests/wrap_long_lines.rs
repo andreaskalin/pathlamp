@@ -44,14 +44,18 @@ fn text() -> String {
 }
 
 /// A viewer on `text` saved as `name`, the recording `clip.copy` in.
-fn viewing(text: &str, name: &str) -> EventLoop {
+fn viewing(text: &str, name: &str) -> (EventLoop, tempfile::TempDir) {
     selecting(text, name, W, H)
 }
 
 /// A viewer on `text` saved as `name`, with options set before the
 /// document is opened.
-fn viewing_with(text: &str, name: &str, options: &[(&str, Value)]) -> EventLoop {
-    let path = file(name, text);
+fn viewing_with(
+    text: &str,
+    name: &str,
+    options: &[(&str, Value)],
+) -> (EventLoop, tempfile::TempDir) {
+    let (tmp, path) = file(name, text);
     let mut session = Session::with_extensions(&[codeless_tui::register]);
     for (option, value) in options {
         session
@@ -65,7 +69,7 @@ fn viewing_with(text: &str, name: &str, options: &[(&str, Value)]) -> EventLoop 
     let mut view = EventLoop::new(session, Client::new_virtual(caps(false)), size);
     view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
     view.draw().unwrap();
-    view
+    (view, tmp)
 }
 
 /// The document rows of the screen, trailing blanks off, empty rows
@@ -124,7 +128,7 @@ fn chopped() -> Vec<String> {
 
 #[test]
 fn a_long_line_of_a_text_file_wraps_by_default() {
-    let mut view = viewing(&text(), "long.txt");
+    let (mut view, _tmp) = viewing(&text(), "long.txt");
     assert_eq!(rows(&mut view), wrapped());
     assert_no_row_wider_than_the_view(&mut view);
 }
@@ -132,7 +136,7 @@ fn a_long_line_of_a_text_file_wraps_by_default() {
 #[test]
 fn a_long_comment_in_a_sql_file_wraps() {
     let comment = format!("-- {}", long());
-    let mut view = viewing(&format!("{comment}\nselect 1;\n"), "query.sql");
+    let (mut view, _tmp) = viewing(&format!("{comment}\nselect 1;\n"), "query.sql");
     assert_eq!(
         rows(&mut view),
         [
@@ -146,7 +150,7 @@ fn a_long_comment_in_a_sql_file_wraps() {
 
 #[test]
 fn the_gutter_numbers_the_first_row_of_a_wrapped_line_only() {
-    let mut view = viewing(&text(), "long.txt");
+    let (mut view, _tmp) = viewing(&text(), "long.txt");
     ok(
         &mut view,
         "config.set",
@@ -172,7 +176,7 @@ fn the_gutter_numbers_the_first_row_of_a_wrapped_line_only() {
 #[test]
 fn a_line_too_long_to_highlight_wraps_too() {
     let comment = format!("-- {}", long());
-    let mut view = viewing_with(
+    let (mut view, _tmp) = viewing_with(
         &format!("{comment}\nselect 1;\n"),
         "query.sql",
         &[("source.long_line_threshold", json!(50))],
@@ -191,8 +195,8 @@ fn a_line_too_long_to_highlight_wraps_too() {
 #[test]
 fn a_markdown_document_is_drawn_as_before() {
     let md = format!("A paragraph of words: {}.\n", long());
-    let mut on = viewing(&md, "doc.md");
-    let mut off = viewing_with(&md, "doc.md", &[("view.wrap", json!(false))]);
+    let (mut on, _tmp) = viewing(&md, "doc.md");
+    let (mut off, _tmp) = viewing_with(&md, "doc.md", &[("view.wrap", json!(false))]);
     assert_eq!(rows(&mut on), rows(&mut off));
 }
 
@@ -202,7 +206,7 @@ fn a_markdown_document_is_drawn_as_before() {
 
 #[test]
 fn with_the_option_false_from_the_start_lines_are_chopped_and_scroll() {
-    let mut view = viewing_with(&text(), "long.txt", &[("view.wrap", json!(false))]);
+    let (mut view, _tmp) = viewing_with(&text(), "long.txt", &[("view.wrap", json!(false))]);
     assert_eq!(rows(&mut view), chopped());
     ok(&mut view, "view.hscroll", json!({"count": 30}));
     assert_eq!(rows(&mut view)[0], long()[30..70]);
@@ -212,7 +216,7 @@ fn with_the_option_false_from_the_start_lines_are_chopped_and_scroll() {
 
 #[test]
 fn setting_the_option_false_chops_and_true_wraps_again() {
-    let mut view = viewing(&text(), "long.txt");
+    let (mut view, _tmp) = viewing(&text(), "long.txt");
     ok(
         &mut view,
         "config.set",
@@ -233,7 +237,7 @@ fn setting_the_option_false_chops_and_true_wraps_again() {
 
 #[test]
 fn hscroll_in_a_wrapping_document_chops_from_the_offset_and_offset_0_wraps_again() {
-    let mut view = viewing(&text(), "long.txt");
+    let (mut view, _tmp) = viewing(&text(), "long.txt");
     ok(&mut view, "view.cursor", json!({"line": 3}));
     assert_eq!(cursor_line(&mut view), 3);
     let moved = ok(&mut view, "view.hscroll", json!({"count": 8}));
@@ -253,7 +257,7 @@ fn hscroll_in_a_wrapping_document_chops_from_the_offset_and_offset_0_wraps_again
 
 #[test]
 fn hscroll_in_a_wrapping_document_reaches_the_end_of_the_widest_line() {
-    let mut view = viewing(&text(), "long.txt");
+    let (mut view, _tmp) = viewing(&text(), "long.txt");
     ok(&mut view, "view.hscroll", json!({"count": 1000}));
     assert_eq!(hscroll(&mut view), 60, "the 100 columns less the 40 shown");
     assert_eq!(rows(&mut view)[0], long()[60..]);
@@ -261,7 +265,7 @@ fn hscroll_in_a_wrapping_document_reaches_the_end_of_the_widest_line() {
 
 #[test]
 fn hscroll_does_not_change_the_wrap_state() {
-    let mut view = viewing(&text(), "long.txt");
+    let (mut view, _tmp) = viewing(&text(), "long.txt");
     ok(&mut view, "view.hscroll", json!({"count": 8}));
     ok(&mut view, "view.hscroll", json!({"offset": 0}));
     // Still wrapping: `view.wrap` flips it to chopping.
@@ -276,7 +280,7 @@ fn hscroll_does_not_change_the_wrap_state() {
 
 #[test]
 fn view_wrap_outside_a_block_flips_the_whole_document_and_says_so() {
-    let mut view = viewing(&text(), "long.txt");
+    let (mut view, _tmp) = viewing(&text(), "long.txt");
     ok(&mut view, "view.cursor", json!({"line": 2}));
     let result = ok(&mut view, "view.wrap", json!({}));
     assert_eq!(result["kind"], "document");
@@ -291,7 +295,7 @@ fn view_wrap_outside_a_block_flips_the_whole_document_and_says_so() {
 
 #[test]
 fn view_wrap_enabled_sets_the_document_s_wrapping() {
-    let mut view = viewing(&text(), "long.txt");
+    let (mut view, _tmp) = viewing(&text(), "long.txt");
     let result = ok(&mut view, "view.wrap", json!({"enabled": false}));
     assert_eq!(result["enabled"], false);
     let result = ok(&mut view, "view.wrap", json!({"enabled": false}));
@@ -303,7 +307,7 @@ fn view_wrap_enabled_sets_the_document_s_wrapping() {
 
 #[test]
 fn view_wrap_flips_from_what_the_option_says() {
-    let mut view = viewing_with(&text(), "long.txt", &[("view.wrap", json!(false))]);
+    let (mut view, _tmp) = viewing_with(&text(), "long.txt", &[("view.wrap", json!(false))]);
     let result = ok(&mut view, "view.wrap", json!({}));
     assert_eq!(result["kind"], "document");
     assert_eq!(result["enabled"], true);
@@ -312,11 +316,11 @@ fn view_wrap_flips_from_what_the_option_says() {
 
 #[test]
 fn the_choice_is_kept_for_the_document_shown_not_for_the_next_one() {
-    let mut view = viewing(&text(), "long.txt");
+    let (mut view, _tmp) = viewing(&text(), "long.txt");
     ok(&mut view, "view.wrap", json!({"enabled": false}));
     ok(&mut view, "view.cursor", json!({"line": 3}));
     assert_eq!(rows(&mut view), chopped(), "still chopped after a motion");
-    let other = file("other.txt", &text());
+    let (_tmp, other) = file("other.txt", &text());
     ok(
         &mut view,
         "doc.open",
@@ -331,7 +335,7 @@ fn the_choice_is_kept_for_the_document_shown_not_for_the_next_one() {
 
 #[test]
 fn view_wrap_outside_a_block_of_markdown_names_the_document() {
-    let mut view = viewing("# Title\n\nplain paragraph\n", "doc.md");
+    let (mut view, _tmp) = viewing("# Title\n\nplain paragraph\n", "doc.md");
     ok(&mut view, "view.cursor", json!({"line": 3}));
     let before = rows(&mut view);
     let result = ok(&mut view, "view.wrap", json!({}));
@@ -347,7 +351,7 @@ fn view_wrap_outside_a_block_of_markdown_names_the_document() {
 
 #[test]
 fn the_column_cursor_on_the_second_row_of_a_wrapped_line_is_exact() {
-    let mut view = viewing(&text(), "long.txt");
+    let (mut view, _tmp) = viewing(&text(), "long.txt");
     let t = text();
     assert_eq!(place(&mut view, 1, 50), (1, 50));
     assert_eq!(num(&report(&mut view), "offset"), offset_of(&t, 1, 50));
@@ -359,7 +363,7 @@ fn the_column_cursor_on_the_second_row_of_a_wrapped_line_is_exact() {
 
 #[test]
 fn the_row_motion_walks_the_rows_of_a_wrapped_line() {
-    let mut view = viewing(&text(), "long.txt");
+    let (mut view, _tmp) = viewing(&text(), "long.txt");
     place(&mut view, 1, 10);
     assert_eq!(go(&mut view, "row", "next", 1), (1, 50));
     assert_eq!(go(&mut view, "row", "next", 1), (1, 90));
@@ -373,7 +377,7 @@ fn the_row_motion_walks_the_rows_of_a_wrapped_line() {
 
 #[test]
 fn a_char_motion_crosses_the_row_break_on_the_same_line() {
-    let mut view = viewing(&text(), "long.txt");
+    let (mut view, _tmp) = viewing(&text(), "long.txt");
     place(&mut view, 1, 40);
     assert_eq!(next(&mut view, "char"), (1, 41));
     assert_eq!(prev(&mut view, "char"), (1, 40));
@@ -381,7 +385,7 @@ fn a_char_motion_crosses_the_row_break_on_the_same_line() {
 
 #[test]
 fn a_selection_across_the_row_break_is_the_source_slice_and_marks_both_rows() {
-    let mut view = viewing(&text(), "long.txt");
+    let (mut view, _tmp) = viewing(&text(), "long.txt");
     set(&mut view, 30, 60);
     assert_eq!(selected(&mut view).unwrap(), long()[30..60]);
     let marked = highlight(&view, W, H);
@@ -396,7 +400,7 @@ fn a_selection_across_the_row_break_is_the_source_slice_and_marks_both_rows() {
 fn a_line_selection_over_the_rows_of_a_wrapped_line_yanks_the_source_line() {
     // A line, when selecting, is a row as drawn (P48): the first row
     // alone is its piece of the line; the three rows are the line.
-    let mut view = viewing(&text(), "long.txt");
+    let (mut view, _tmp) = viewing(&text(), "long.txt");
     place(&mut view, 1, 1);
     ok(&mut view, "sel.start", json!({"mode": "line"}));
     assert_eq!(selected(&mut view).unwrap(), long()[..40]);
@@ -409,7 +413,7 @@ fn a_line_selection_over_the_rows_of_a_wrapped_line_yanks_the_source_line() {
 
 #[test]
 fn y_copies_a_char_selection_over_the_row_break() {
-    let mut view = viewing(&text(), "long.txt");
+    let (mut view, _tmp) = viewing(&text(), "long.txt");
     place(&mut view, 1, 35);
     ok(&mut view, "sel.start", json!({"mode": "char"}));
     place(&mut view, 1, 45);
@@ -422,7 +426,7 @@ fn y_copies_a_char_selection_over_the_row_break() {
 #[test]
 fn a_search_match_across_the_row_break_is_marked_on_both_rows() {
     let line = format!("{}NEEDLE{}", "a".repeat(37), "b".repeat(30));
-    let mut view = viewing(&format!("{line}\n"), "edge.txt");
+    let (mut view, _tmp) = viewing(&format!("{line}\n"), "edge.txt");
     key(&mut view, "/");
     ok(
         &mut view,

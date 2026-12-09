@@ -48,7 +48,7 @@ fn double(view: &mut EventLoop, at: Cell) {
     click(view, at.0, at.1);
 }
 
-fn words() -> EventLoop {
+fn words() -> (EventLoop, tempfile::TempDir) {
     selecting_wide(WORDS, "doc.txt")
 }
 
@@ -56,7 +56,7 @@ fn words() -> EventLoop {
 
 #[test]
 fn entering_after_a_search_stands_on_the_first_mark_of_the_cursor_line() {
-    let mut view = selecting_wide(TEXT, "doc.txt");
+    let (mut view, _tmp) = selecting_wide(TEXT, "doc.txt");
     search(&mut view, "ab");
     ok(&mut view, "view.cursor", json!({ "line": 2 }));
 
@@ -67,7 +67,7 @@ fn entering_after_a_search_stands_on_the_first_mark_of_the_cursor_line() {
 
 #[test]
 fn entering_on_a_line_without_a_mark_stands_on_its_first_drawn_character() {
-    let mut view = selecting_wide(TEXT, "doc.txt");
+    let (mut view, _tmp) = selecting_wide(TEXT, "doc.txt");
     search(&mut view, "ab");
     ok(&mut view, "view.cursor", json!({ "line": 3 }));
 
@@ -78,7 +78,7 @@ fn entering_on_a_line_without_a_mark_stands_on_its_first_drawn_character() {
 
 #[test]
 fn entering_without_a_search_or_after_it_was_cleared_stands_on_the_first_character() {
-    let mut view = selecting_wide(TEXT, "doc.txt");
+    let (mut view, _tmp) = selecting_wide(TEXT, "doc.txt");
     ok(&mut view, "view.cursor", json!({ "line": 2 }));
     column_on(&mut view);
     assert_eq!(here(&mut view), (2, 1));
@@ -93,7 +93,7 @@ fn entering_without_a_search_or_after_it_was_cleared_stands_on_the_first_charact
 
 #[test]
 fn on_a_wrapped_line_the_first_mark_in_source_order_is_the_one() {
-    let mut view = selecting(TEXT, "doc.txt", 40, 14);
+    let (mut view, _tmp) = selecting(TEXT, "doc.txt", 40, 14);
     search(&mut view, "ab");
     ok(&mut view, "view.cursor", json!({ "line": 4 }));
 
@@ -104,7 +104,7 @@ fn on_a_wrapped_line_the_first_mark_in_source_order_is_the_one() {
 
 #[test]
 fn a_column_that_is_on_already_stays_where_it_is_when_a_search_is_active() {
-    let mut view = selecting_wide(TEXT, "doc.txt");
+    let (mut view, _tmp) = selecting_wide(TEXT, "doc.txt");
     ok(&mut view, "view.cursor", json!({ "line": 2, "col": 1 }));
     search(&mut view, "ab");
     ok(&mut view, "view.cursor", json!({ "line": 2, "col": 2 }));
@@ -118,7 +118,7 @@ fn a_column_that_is_on_already_stays_where_it_is_when_a_search_is_active() {
 
 #[test]
 fn a_click_in_the_mode_places_the_cursor_at_the_clicked_character() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     column_on(&mut view);
     let at = cell_of(&mut view, "line here", 5);
 
@@ -133,7 +133,7 @@ fn a_click_in_the_mode_places_the_cursor_at_the_clicked_character() {
 
 #[test]
 fn a_click_past_the_end_of_the_text_and_on_a_gutter_takes_the_nearest_unit_of_the_row() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     column_on(&mut view);
     let (_, row) = cell_of(&mut view, "second", 0);
     click(&mut view, 90, row);
@@ -148,7 +148,7 @@ fn a_click_past_the_end_of_the_text_and_on_a_gutter_takes_the_nearest_unit_of_th
 
 #[test]
 fn a_click_on_a_row_that_shows_no_text_takes_that_line_and_leaves_the_mode_on() {
-    let mut view = selecting_wide("one\n\n```rust\nfn x() {}\n```\n", "doc.md");
+    let (mut view, _tmp) = selecting_wide("one\n\n```rust\nfn x() {}\n```\n", "doc.md");
     column_on(&mut view);
     let (_, fence) = cell_of(&mut view, "fn x", 0);
 
@@ -164,7 +164,7 @@ fn a_click_on_a_row_that_shows_no_text_takes_that_line_and_leaves_the_mode_on() 
 
 #[test]
 fn a_click_on_a_link_in_the_mode_follows_nothing() {
-    let mut view = selecting_wide("See [the other](other.md) page.\n", "doc.md");
+    let (mut view, _tmp) = selecting_wide("See [the other](other.md) page.\n", "doc.md");
     column_on(&mut view);
     let before = current(&mut view);
     let at = cell_of(&mut view, "other", 1);
@@ -178,7 +178,7 @@ fn a_click_on_a_link_in_the_mode_follows_nothing() {
 
 #[test]
 fn a_click_with_an_anchor_extends_the_selection_to_the_clicked_unit_and_y_copies_it() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     place(&mut view, 1, 7);
     ok(&mut view, "sel.start", json!({ "mode": "char" }));
     let at = cell_of(&mut view, "gamma_1", 4);
@@ -194,7 +194,7 @@ fn a_click_with_an_anchor_extends_the_selection_to_the_clicked_unit_and_y_copies
 
 #[test]
 fn a_click_outside_the_mode_does_not_turn_the_column_on() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     let at = cell_of(&mut view, "line here", 5);
 
     click(&mut view, at.0, at.1);
@@ -207,7 +207,7 @@ fn a_click_outside_the_mode_does_not_turn_the_column_on() {
 
 #[test]
 fn a_double_click_in_the_mode_selects_the_word_and_the_motions_extend_from_its_end() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     column_on(&mut view);
     let at = cell_of(&mut view, "gamma_1", 3);
 
@@ -221,7 +221,7 @@ fn a_double_click_in_the_mode_selects_the_word_and_the_motions_extend_from_its_e
 
 #[test]
 fn a_triple_click_in_the_mode_selects_the_line_and_stays_in_the_mode() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     column_on(&mut view);
     let at = cell_of(&mut view, "second", 2);
 
@@ -235,7 +235,7 @@ fn a_triple_click_in_the_mode_selects_the_line_and_stays_in_the_mode() {
 
 #[test]
 fn a_drag_in_the_mode_selects_and_the_motions_extend_from_the_release_cell() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     column_on(&mut view);
     let from = cell_of(&mut view, "beta", 0);
     let to = cell_of(&mut view, "gamma", 0);
@@ -251,7 +251,7 @@ fn a_drag_in_the_mode_selects_and_the_motions_extend_from_the_release_cell() {
 
 #[test]
 fn a_drag_backwards_in_the_mode_keeps_the_press_as_the_anchor() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     column_on(&mut view);
     let from = cell_of(&mut view, "gamma", 0);
     let to = cell_of(&mut view, "beta", 0);
@@ -268,7 +268,7 @@ fn a_drag_backwards_in_the_mode_keeps_the_press_as_the_anchor() {
 
 #[test]
 fn a_drag_in_the_mode_with_copy_on_select_copies_and_leaves_the_mode() {
-    let mut view = words();
+    let (mut view, _tmp) = words();
     copy_on_select(&mut view, true);
     column_on(&mut view);
     let from = cell_of(&mut view, "beta", 0);

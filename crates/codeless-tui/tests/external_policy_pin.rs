@@ -45,12 +45,15 @@ fn recording(registry: &mut Registry) -> Result<(), RegisterError> {
     )
 }
 
-fn document(text: &str) -> String {
-    let dir = std::env::temp_dir().join(format!("codeless-tui-extpin-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+fn document(text: &str) -> (tempfile::TempDir, String) {
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-extpin-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     let path = dir.join(format!("{}.md", text.len()));
     std::fs::write(&path, text).unwrap();
-    path.to_str().unwrap().to_owned()
+    (tmp, path.to_str().unwrap().to_owned())
 }
 
 fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Value {
@@ -71,11 +74,9 @@ fn dispatch(event_loop: &mut EventLoop, method: &str, params: Value) -> Value {
 fn nav_follow_on_an_external_url_only_reports_it_and_copies_nothing() {
     COPIED.with(|c| c.borrow_mut().clear());
     let mut session = Session::with_extensions(&[recording]);
+    let (_tmp, path) = document("[x](https://example.org/a)\n");
     session
-        .dispatch(
-            "doc.open",
-            json!({ "path": document("[x](https://example.org/a)\n") }),
-        )
+        .dispatch("doc.open", json!({ "path": path }))
         .unwrap();
     let result = session
         .dispatch("nav.follow", json!({ "link": "l1" }))
@@ -98,7 +99,8 @@ fn a_hostile_url_followed_through_the_hints_never_reaches_the_message_line_raw()
         },
     );
     let text = "[x](<https://evil.example/a&#27;]0;PWNED&#7;&#155;&#8238;b>)\n";
-    view.open(&document(text), Glyphs::Unicode).unwrap();
+    let (_tmp, path) = document(text);
+    view.open(&path, Glyphs::Unicode).unwrap();
     view.draw().unwrap();
     dispatch(&mut view, "keys.feed", json!({ "keys": "f" }));
     dispatch(&mut view, "keys.feed", json!({ "keys": "a" }));
