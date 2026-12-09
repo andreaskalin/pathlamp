@@ -34,12 +34,14 @@ fn stdout(output: &Output) -> String {
 }
 
 /// A fixture file in a directory of this test process.
-fn fixture(name: &str, content: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("codeless-render-color-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join(name);
+fn fixture(name: &str, content: &str) -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::Builder::new()
+        .prefix("codeless-render-color-")
+        .tempdir()
+        .unwrap();
+    let path = dir.path().join(name);
     std::fs::write(&path, content).unwrap();
-    path
+    (dir, path)
 }
 
 const INLINES: &str =
@@ -209,7 +211,7 @@ fn render_on_a_terminal(file: &Path, no_color: bool) -> String {
 
 #[test]
 fn auto_on_a_terminal_colours() {
-    let file = fixture("auto.md", INLINES);
+    let (_dir, file) = fixture("auto.md", INLINES);
     let text = render_on_a_terminal(&file, false);
     assert!(
         !colour_codes(&without_hyperlinks(&text)).is_empty(),
@@ -219,7 +221,7 @@ fn auto_on_a_terminal_colours() {
 
 #[test]
 fn no_color_on_a_terminal_keeps_bold_italic_and_underline_without_colour() {
-    let file = fixture("no-color.md", INLINES);
+    let (_dir, file) = fixture("no-color.md", INLINES);
     let text = render_on_a_terminal(&file, true);
     assert!(
         colour_codes(&without_hyperlinks(&text)).is_empty(),
@@ -241,7 +243,7 @@ fn no_color_on_a_terminal_keeps_bold_italic_and_underline_without_colour() {
 
 #[test]
 fn highlighted_code_is_well_formed_sgr_around_its_tokens() {
-    let file = fixture("code.md", CODE);
+    let (_dir, file) = fixture("code.md", CODE);
     let file = file.to_str().unwrap();
     let text = stdout(&codeless(&[], &["render", file, "--color=always"]));
     sgr_parameters(&text);
@@ -286,7 +288,7 @@ fn blocks_past_the_event_queue_bound_are_highlighted_like_the_first() {
             "Block {i}.\n\n```rust\nfn f{i}() {{ let s = \"hi\"; }}\n```\n\n"
         ));
     }
-    let file = fixture("many-blocks.md", &text);
+    let (_dir, file) = fixture("many-blocks.md", &text);
     let output = codeless(
         &[],
         &[

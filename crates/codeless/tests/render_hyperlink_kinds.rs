@@ -5,16 +5,22 @@
 
 mod common;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 fn repo_root() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
 }
 
-fn directory() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("codeless render kinds {}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("entry.md"), "[docs](https://example.com/x)\n").unwrap();
+fn directory() -> tempfile::TempDir {
+    let dir = tempfile::Builder::new()
+        .prefix("codeless-render kinds ")
+        .tempdir()
+        .unwrap();
+    std::fs::write(
+        dir.path().join("entry.md"),
+        "[docs](https://example.com/x)\n",
+    )
+    .unwrap();
     dir
 }
 
@@ -36,10 +42,10 @@ fn render(path: &Path) -> String {
 #[test]
 fn a_directory_listing_has_no_hyperlinks_and_a_markdown_file_in_it_has() {
     let dir = directory();
-    let listing = render(&dir);
+    let listing = render(dir.path());
     assert!(listing.contains("entry.md"), "{listing:?}");
     assert!(!listing.contains("\x1b]8"), "{listing:?}");
-    let file = render(&dir.join("entry.md"));
+    let file = render(&dir.path().join("entry.md"));
     assert!(
         file.contains("\x1b]8;;https://example.com/x\x1b\\docs\x1b]8;;\x1b\\"),
         "{file:?}"

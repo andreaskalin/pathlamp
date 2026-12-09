@@ -6,10 +6,8 @@
 
 mod common;
 
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Output, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use codeless_ptytest::{Harness, Options, Size};
@@ -35,17 +33,14 @@ fn fixture() -> PathBuf {
 }
 
 /// A private runtime directory, removed on drop.
-struct Scratch(PathBuf);
+struct Scratch(tempfile::TempDir);
 
 impl Scratch {
     fn new() -> Scratch {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-clip-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&dir).unwrap();
+        let dir = tempfile::Builder::new()
+            .prefix("cl-clip-")
+            .tempdir()
+            .unwrap();
         Scratch(dir)
     }
 
@@ -53,7 +48,7 @@ impl Scratch {
         common::command(codeless())
             .args(["ctl", "--session", session])
             .args(args)
-            .env("XDG_RUNTIME_DIR", &self.0)
+            .env("XDG_RUNTIME_DIR", self.0.path())
             .output()
             .unwrap()
     }
@@ -68,12 +63,6 @@ impl Scratch {
         let output = self.ctl(session, args);
         assert_eq!(output.status.code(), Some(1), "{output:?}");
         serde_json::from_slice(&output.stderr).unwrap()
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -93,7 +82,7 @@ impl Headless {
                 "--set",
                 "clipboard=osc52",
             ])
-            .env("XDG_RUNTIME_DIR", &scratch.0)
+            .env("XDG_RUNTIME_DIR", scratch.0.path())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .spawn()
@@ -119,7 +108,7 @@ impl Drop for Headless {
 fn view(scratch: &Scratch, session: &str) -> Harness {
     let line = format!(
         "XDG_RUNTIME_DIR='{}' exec '{}' --no-query --set clipboard=osc52 --session {session} '{}'",
-        scratch.0.display(),
+        scratch.0.path().display(),
         codeless().display(),
         fixture().display()
     );

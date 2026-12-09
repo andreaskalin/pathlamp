@@ -12,7 +12,6 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use codeless_ptytest::{Harness, Options, Size};
@@ -34,26 +33,23 @@ fn codeless() -> &'static Path {
 }
 
 /// A private runtime directory with the spies, removed on drop.
-struct Rig(PathBuf);
+struct Rig(tempfile::TempDir);
 
 impl Rig {
     fn new() -> Rig {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-sockprog-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&dir).unwrap();
+        let dir = tempfile::Builder::new().prefix("cl-sp-").tempdir().unwrap();
         Rig(dir)
     }
 
     fn path(&self, name: &str) -> PathBuf {
-        self.0.join(name)
+        self.0.path().join(name)
     }
 
     fn socket(&self, session: &str) -> PathBuf {
-        self.0.join("codeless").join(format!("{session}.sock"))
+        self.0
+            .path()
+            .join("codeless")
+            .join(format!("{session}.sock"))
     }
 
     /// A program that writes `socket|session` (`unset` for one that is
@@ -89,15 +85,9 @@ impl Rig {
         common::command(codeless())
             .args(["ctl", "--session", session])
             .args(args)
-            .env("XDG_RUNTIME_DIR", &self.0)
+            .env("XDG_RUNTIME_DIR", self.0.path())
             .output()
             .unwrap()
-    }
-}
-
-impl Drop for Rig {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -115,7 +105,7 @@ fn viewer(rig: &Rig, args: &str) -> Harness {
     let line = format!(
         "XDG_RUNTIME_DIR='{dir}' exec env{unset}{outer} '{bin}' --no-query \
          --set nav.external_open=command --set 'nav.external_command={spy}' {args} '{doc}'",
-        dir = rig.0.display(),
+        dir = rig.0.path().display(),
         bin = codeless().display(),
         spy = rig.spy().display(),
         doc = doc.display(),
@@ -180,7 +170,7 @@ impl Headless {
         }
         let child = command
             .envs(OUTER)
-            .env("XDG_RUNTIME_DIR", &rig.0)
+            .env("XDG_RUNTIME_DIR", rig.0.path())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .spawn()

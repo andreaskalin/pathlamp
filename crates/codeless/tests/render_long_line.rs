@@ -33,12 +33,14 @@ fn render(file: &Path, threshold: Option<u64>) -> String {
     String::from_utf8(output.stdout).unwrap()
 }
 
-fn fixture(name: &str, content: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("codeless-render-long-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join(name);
+fn fixture(name: &str, content: &str) -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::Builder::new()
+        .prefix("codeless-render-long-")
+        .tempdir()
+        .unwrap();
+    let path = dir.path().join(name);
     std::fs::write(&path, content).unwrap();
-    path
+    (dir, path)
 }
 
 /// Whether the `len` bytes at `at` of the rendered text are a token of
@@ -54,7 +56,7 @@ fn a_line_over_the_threshold_is_plain_and_its_neighbours_are_coloured() {
         "fn main() {{}}\nlet s = \"{}\";\nfn other() {{}}\n",
         "a".repeat(1_500)
     );
-    let file = fixture("long.rs", &text);
+    let (_dir, file) = fixture("long.rs", &text);
     let guarded = render(&file, Some(1_000));
     let first = |r: &str, word: &str| r.find(word).unwrap();
     assert!(token_at(&guarded, first(&guarded, "fn"), 2), "{guarded:?}");

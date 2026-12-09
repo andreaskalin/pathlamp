@@ -7,7 +7,6 @@ mod common;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Output;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 use serde_json::Value;
 
@@ -17,31 +16,32 @@ const FUNCTIONS_ONLY: &str =
 /// A configuration directory, `$XDG_CONFIG_HOME/codeless`, removed when
 /// dropped.
 struct Home {
-    dir: PathBuf,
+    dir: tempfile::TempDir,
 }
 
 impl Home {
     fn new(name: &str) -> Home {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "codeless-ur-{name}-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(dir.join("config/codeless/rules")).unwrap();
+        let dir = tempfile::Builder::new()
+            .prefix(&format!("codeless-ur-{name}-"))
+            .tempdir()
+            .unwrap();
+        fs::create_dir_all(dir.path().join("config/codeless/rules")).unwrap();
         Home { dir }
     }
 
     fn rules(&self, file: &str, text: &str) -> PathBuf {
-        let path = self.dir.join("config/codeless/rules").join(file);
+        let path = self.dir.path().join("config/codeless/rules").join(file);
         fs::write(&path, text).unwrap();
         path
     }
 
     /// Writes `queries/<language>/tags.scm`.
     fn query(&self, language: &str, text: &str) -> PathBuf {
-        let dir = self.dir.join("config/codeless/queries").join(language);
+        let dir = self
+            .dir
+            .path()
+            .join("config/codeless/queries")
+            .join(language);
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("tags.scm");
         fs::write(&path, text).unwrap();
@@ -53,9 +53,9 @@ impl Home {
             .arg("run")
             .args(args)
             .env_clear()
-            .env("HOME", &self.dir)
-            .env("XDG_CONFIG_HOME", self.dir.join("config"))
-            .env("XDG_CACHE_HOME", self.dir.join("cache"))
+            .env("HOME", self.dir.path())
+            .env("XDG_CONFIG_HOME", self.dir.path().join("config"))
+            .env("XDG_CACHE_HOME", self.dir.path().join("cache"))
             .env("LANG", "C.UTF-8")
             .output()
             .unwrap()
@@ -66,12 +66,6 @@ impl Home {
         let output = self.run(args);
         assert_eq!(output.status.code(), Some(0), "{args:?}: {output:?}");
         serde_json::from_slice(&output.stdout).unwrap()
-    }
-}
-
-impl Drop for Home {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
     }
 }
 

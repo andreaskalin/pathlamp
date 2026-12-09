@@ -27,12 +27,14 @@ fn render(file: &Path, color: &str) -> String {
 }
 
 /// A fixture file in a directory of this test process.
-fn fixture(name: &str, content: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("codeless-render-source-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join(name);
+fn fixture(name: &str, content: &str) -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::Builder::new()
+        .prefix("codeless-render-source-")
+        .tempdir()
+        .unwrap();
+    let path = dir.path().join(name);
     std::fs::write(&path, content).unwrap();
-    path
+    (dir, path)
 }
 
 /// The text without its SGR sequences.
@@ -78,7 +80,7 @@ const SHELL: &str = "# hello\nif true; then\n  echo \"x\"\nfi\n";
 
 #[test]
 fn a_rust_file_has_its_keywords_strings_and_comments_coloured() {
-    let file = fixture("a.rs", RUST);
+    let (_dir, file) = fixture("a.rs", RUST);
     let rendered = render(&file, "always");
     assert!(coloured(line_with(&rendered, "// hello"), "// hello"));
     assert!(coloured(line_with(&rendered, "fn main"), "fn"));
@@ -89,7 +91,7 @@ fn a_rust_file_has_its_keywords_strings_and_comments_coloured() {
 
 #[test]
 fn a_python_file_has_its_keywords_strings_and_comments_coloured() {
-    let file = fixture("a.py", PYTHON);
+    let (_dir, file) = fixture("a.py", PYTHON);
     let rendered = render(&file, "always");
     assert!(coloured(line_with(&rendered, "# hello"), "# hello"));
     assert!(coloured(line_with(&rendered, "def f"), "def"));
@@ -100,7 +102,7 @@ fn a_python_file_has_its_keywords_strings_and_comments_coloured() {
 
 #[test]
 fn a_shell_file_has_its_keywords_strings_and_comments_coloured() {
-    let file = fixture("a.sh", SHELL);
+    let (_dir, file) = fixture("a.sh", SHELL);
     let rendered = render(&file, "always");
     assert!(coloured(line_with(&rendered, "# hello"), "# hello"));
     assert!(coloured(line_with(&rendered, "if true"), "if"));
@@ -111,7 +113,7 @@ fn a_shell_file_has_its_keywords_strings_and_comments_coloured() {
 #[test]
 fn never_and_the_default_are_the_text_of_the_file() {
     for (name, text) in [("n.rs", RUST), ("n.py", PYTHON), ("n.sh", SHELL)] {
-        let file = fixture(name, text);
+        let (_dir, file) = fixture(name, text);
         assert_eq!(render(&file, "never"), text);
         assert_eq!(render(&file, "auto"), text);
     }
@@ -119,7 +121,7 @@ fn never_and_the_default_are_the_text_of_the_file() {
 
 #[test]
 fn a_file_of_no_known_language_is_not_coloured() {
-    let file = fixture("data.frobnicate", "fn main() { let s = \"x\"; }\n");
+    let (_dir, file) = fixture("data.frobnicate", "fn main() { let s = \"x\"; }\n");
     let rendered = render(&file, "always");
     assert!(!rendered.contains('\x1b'), "{rendered:?}");
 }

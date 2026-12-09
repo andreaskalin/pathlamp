@@ -168,10 +168,12 @@ mod tests {
 
     #[test]
     fn an_existing_name_with_a_colon_is_the_file_not_a_place() {
-        let dir = std::env::temp_dir().join(format!("codeless-colon-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("notes.md"), "# Notes\n").unwrap();
-        let name = dir.join("notes.md:2");
+        let dir = tempfile::Builder::new()
+            .prefix("codeless-colon-")
+            .tempdir()
+            .unwrap();
+        std::fs::write(dir.path().join("notes.md"), "# Notes\n").unwrap();
+        let name = dir.path().join("notes.md:2");
         std::fs::write(&name, "# Colon\n").unwrap();
         let name = name.to_string_lossy().into_owned();
         let opening = request(&[&name]).locate(&mut Session::new()).remove(0);
@@ -281,26 +283,21 @@ mod tests {
     }
 
     /// A directory of its own, removed on drop.
-    struct Scratch(std::path::PathBuf);
+    struct Scratch(tempfile::TempDir);
 
     impl Scratch {
         fn new(name: &str) -> Scratch {
-            let dir =
-                std::env::temp_dir().join(format!("cl-opening-{}-{name}", std::process::id()));
-            std::fs::create_dir_all(&dir).unwrap();
+            let dir = tempfile::Builder::new()
+                .prefix(&format!("codeless-opening-{name}-"))
+                .tempdir()
+                .unwrap();
             Scratch(dir)
         }
 
         fn file(&self, name: &str) -> String {
-            let path = self.0.join(name);
+            let path = self.0.path().join(name);
             std::fs::write(&path, "one\ntwo\nthree\n").unwrap();
             path.to_string_lossy().into_owned()
-        }
-    }
-
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
         }
     }
 
@@ -343,7 +340,7 @@ mod tests {
     #[test]
     fn a_suffix_on_a_file_that_does_not_exist_is_left_for_the_open_to_report() {
         let scratch = Scratch::new("missing");
-        let name = format!("{}/absent.rs:12", scratch.0.display());
+        let name = format!("{}/absent.rs:12", scratch.0.path().display());
         let opening = located(&name, None);
         assert_eq!(opening.path, name);
         assert_eq!(opening.target, None);

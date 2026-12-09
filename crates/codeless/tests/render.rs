@@ -279,8 +279,11 @@ fn snapshots_of_every_milestone_2_fixture() {
 
 #[test]
 fn a_directory_renders_one_line_per_entry_with_or_without_a_trailing_slash() {
-    let dir = std::env::temp_dir().join(format!("codeless-render-dir-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-render-dir-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path();
     std::fs::create_dir_all(dir.join("sub")).unwrap();
     std::fs::write(dir.join("a.md"), "# a\n").unwrap();
     std::fs::write(dir.join("b.txt"), "b\n").unwrap();
@@ -296,7 +299,6 @@ fn a_directory_renders_one_line_per_entry_with_or_without_a_trailing_slash() {
     let output = codeless(&[dir]).output().unwrap();
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(stdout(&output), "sub/\na.md\nb.txt\n");
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -312,7 +314,6 @@ fn a_missing_directory_keeps_the_not_found_error() {
 mod join_lines {
     use super::*;
     use std::fs;
-    use std::path::PathBuf;
 
     /// Four source lines of 20 columns, a hard break of each kind.
     const PARAGRAPH: &str = "aaaa bbbb cccc dddd\n\
@@ -326,14 +327,13 @@ mod join_lines {
 
     /// A directory with `p.md` and an XDG configuration directory, so
     /// the user's real configuration is never read.
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "codeless-render-join-{name}-{}",
-            std::process::id()
-        ));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(dir.join("xdg/codeless")).unwrap();
-        fs::write(dir.join("p.md"), PARAGRAPH).unwrap();
+    fn scratch(name: &str) -> tempfile::TempDir {
+        let dir = tempfile::Builder::new()
+            .prefix(&format!("codeless-render-join-{name}-"))
+            .tempdir()
+            .unwrap();
+        fs::create_dir_all(dir.path().join("xdg/codeless")).unwrap();
+        fs::write(dir.path().join("p.md"), PARAGRAPH).unwrap();
         dir
     }
 
@@ -354,9 +354,10 @@ mod join_lines {
 
     #[test]
     fn a_paragraph_is_one_line_at_width_100_and_wraps_by_width_at_30() {
-        let dir = scratch("widths");
+        let tmp = scratch("widths");
+        let dir = tmp.path();
         assert_eq!(
-            render_in(&dir, &["render", "--width", "100"]),
+            render_in(dir, &["render", "--width", "100"]),
             [
                 "aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll mmmm nnnn oooo pppp",
                 "",
@@ -366,7 +367,7 @@ mod join_lines {
             ]
         );
         assert_eq!(
-            render_in(&dir, &["render", "--width", "30"])[..3],
+            render_in(dir, &["render", "--width", "30"])[..3],
             [
                 "aaaa bbbb cccc dddd eeee ffff",
                 "gggg hhhh iiii jjjj kkkk llll",
@@ -387,15 +388,17 @@ mod join_lines {
             "two",
             "three",
         ];
-        let dir = scratch("set");
+        let tmp = scratch("set");
+        let dir = tmp.path();
         let args = ["--set", "view.join_lines=false", "render", "--width", "100"];
-        assert_eq!(render_in(&dir, &args), kept);
-        let dir = scratch("file");
+        assert_eq!(render_in(dir, &args), kept);
+        let tmp = scratch("file");
+        let dir = tmp.path();
         fs::write(
             dir.join("xdg/codeless/config.toml"),
             "view.join_lines = false\n",
         )
         .unwrap();
-        assert_eq!(render_in(&dir, &["render", "--width", "100"]), kept);
+        assert_eq!(render_in(dir, &["render", "--width", "100"]), kept);
     }
 }

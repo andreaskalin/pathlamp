@@ -4,29 +4,26 @@
 mod common;
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn repo_root() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
 }
 
-fn fixture(content: &str) -> PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-render-links-{}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("links.md");
+fn fixture(content: &str) -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::Builder::new()
+        .prefix("codeless-render-links-")
+        .tempdir()
+        .unwrap();
+    let path = dir.path().join("links.md");
     std::fs::write(&path, content).unwrap();
-    path
+    (dir, path)
 }
 
 fn render(content: &str) -> String {
+    let (_dir, file) = fixture(content);
     let output = common::codeless()
         .args(["render", "--color", "always"])
-        .arg(fixture(content))
+        .arg(file)
         .current_dir(repo_root())
         .env_clear()
         .env("XDG_CONFIG_HOME", repo_root().join("target/no-config"))

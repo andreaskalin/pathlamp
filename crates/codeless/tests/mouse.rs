@@ -9,7 +9,6 @@ mod common;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Output;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use codeless_ptytest::{Harness, Options, Screen, Signal, Size};
@@ -36,17 +35,14 @@ fn fixture() -> PathBuf {
 
 /// A private directory for the socket and configuration files, removed
 /// on drop.
-struct Scratch(PathBuf);
+struct Scratch(tempfile::TempDir);
 
 impl Scratch {
     fn new() -> Scratch {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-mouse-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&dir).unwrap();
+        let dir = tempfile::Builder::new()
+            .prefix("cl-mou-")
+            .tempdir()
+            .unwrap();
         Scratch(dir)
     }
 
@@ -56,7 +52,7 @@ impl Scratch {
         common::command(codeless())
             .args(["ctl", "--session", session])
             .args(args)
-            .env("XDG_RUNTIME_DIR", &self.0)
+            .env("XDG_RUNTIME_DIR", self.0.path())
             .output()
             .unwrap()
     }
@@ -69,12 +65,6 @@ impl Scratch {
     }
 }
 
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
 fn status_line(screen: &Screen) -> String {
     screen.rows().last().unwrap().clone()
 }
@@ -84,7 +74,7 @@ fn status_line(screen: &Screen) -> String {
 fn view(scratch: &Scratch, args: &str) -> Harness {
     let line = format!(
         "XDG_RUNTIME_DIR='{}' exec '{}' --no-query {args} '{}'",
-        scratch.0.display(),
+        scratch.0.path().display(),
         codeless().display(),
         fixture().display()
     );
@@ -194,7 +184,7 @@ fn mouse_auto_turns_the_modes_on_and_off_as_without_it() {
 #[test]
 fn the_option_term_mouse_never_writes_no_mouse_mode_at_all() {
     let scratch = Scratch::new();
-    let config = scratch.0.join("config.toml");
+    let config = scratch.0.path().join("config.toml");
     fs::write(&config, "term.mouse = \"never\"\n").unwrap();
     let from_file = view(
         &scratch,

@@ -7,28 +7,30 @@ mod common;
 use std::fs;
 use std::path::PathBuf;
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 use serde_json::Value;
 
-struct Sandbox(PathBuf);
+struct Sandbox {
+    root: PathBuf,
+    _dir: tempfile::TempDir,
+}
 
 impl Sandbox {
     fn new() -> Sandbox {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-visited-run-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
+        let dir = tempfile::Builder::new()
+            .prefix("cl-vis-")
+            .tempdir()
+            .unwrap();
         for sub in ["one/.git", "two/.git", "home", "run"] {
-            fs::create_dir_all(dir.join(sub)).unwrap();
+            fs::create_dir_all(dir.path().join(sub)).unwrap();
         }
         for file in ["one/a.md", "one/b.md", "two/c.md"] {
-            fs::write(dir.join(file), "# t\n").unwrap();
+            fs::write(dir.path().join(file), "# t\n").unwrap();
         }
-        Sandbox(fs::canonicalize(dir).unwrap())
+        Sandbox {
+            root: fs::canonicalize(dir.path()).unwrap(),
+            _dir: dir,
+        }
     }
 
     fn run(&self, project: &str, state: Option<&str>, args: &[&str]) -> Value {
@@ -36,10 +38,10 @@ impl Sandbox {
         command
             .arg("run")
             .args(args)
-            .current_dir(self.0.join(project))
-            .env("XDG_CACHE_HOME", self.0.join("xdg-cache"))
-            .env("XDG_RUNTIME_DIR", self.0.join("run"))
-            .env("HOME", self.0.join("home"))
+            .current_dir(self.root.join(project))
+            .env("XDG_CACHE_HOME", self.root.join("xdg-cache"))
+            .env("XDG_RUNTIME_DIR", self.root.join("run"))
+            .env("HOME", self.root.join("home"))
             .env_remove("XDG_STATE_HOME")
             .env_remove("CODELESS")
             .env_remove("CODELESS_ROOT")
@@ -47,7 +49,7 @@ impl Sandbox {
             .env_remove("CODELESS_SOCKET")
             .stdin(Stdio::null());
         if let Some(state) = state {
-            command.env("XDG_STATE_HOME", self.0.join(state));
+            command.env("XDG_STATE_HOME", self.root.join(state));
         }
         let output = command.output().unwrap();
         assert_eq!(
@@ -71,19 +73,13 @@ impl Sandbox {
     }
 }
 
-impl Drop for Sandbox {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
 #[test]
 fn files_opened_in_one_process_are_listed_in_the_next_for_the_same_root_only() {
     let sandbox = Sandbox::new();
     sandbox.run("one", Some("state"), &["doc.open", "path=a.md"]);
     sandbox.run("one", Some("state"), &["doc.open", "path=b.md"]);
     sandbox.run("two", Some("state"), &["doc.open", "path=c.md"]);
-    let one = sandbox.0.join("one");
+    let one = sandbox.root.join("one");
     assert_eq!(
         sandbox.visited("one", Some("state")),
         [

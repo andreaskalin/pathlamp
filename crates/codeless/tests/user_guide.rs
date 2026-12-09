@@ -9,7 +9,7 @@ mod common;
 
 use std::collections::HashSet;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Stdio;
 
 use serde_json::Value;
@@ -67,21 +67,24 @@ fn section(text: &str, name: &str) -> String {
     body
 }
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("codeless-guide-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(dir.join("xdg/codeless")).unwrap();
+fn scratch(name: &str) -> tempfile::TempDir {
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("codeless-guide-{name}-"))
+        .tempdir()
+        .unwrap();
+    fs::create_dir_all(dir.path().join("xdg/codeless")).unwrap();
     dir
 }
 
 /// The `(keys, command)` pairs `keys.effective context=CONTEXT` reports
 /// with the default (vi) profile and an empty configuration.
 fn effective(context: &str) -> HashSet<(String, String)> {
-    let dir = scratch(context);
+    let tmp = scratch(context);
+    let dir = tmp.path();
     let output = common::codeless()
         .args(["run", "keys.effective", &format!("context={context}")])
         .current_dir(repo_root())
-        .env("HOME", &dir)
+        .env("HOME", dir)
         .env("XDG_CONFIG_HOME", dir.join("xdg"))
         .env_remove("CODELESS_CONFIG")
         .env_remove("CODELESS")

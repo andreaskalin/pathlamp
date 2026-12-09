@@ -9,7 +9,6 @@ use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use codeless_platform::ipc::Stream;
@@ -40,19 +39,22 @@ fn until<T>(what: &str, mut condition: impl FnMut() -> Option<T>) -> T {
 /// A private directory with a runtime directory (`run`), the
 /// configuration declaring the hook, the hook program and two
 /// documents; removed on drop.
-struct Scratch(PathBuf);
+struct Scratch {
+    root: PathBuf,
+    _dir: tempfile::TempDir,
+}
 
 impl Scratch {
     fn new() -> Scratch {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-vhook-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(dir.join("run")).unwrap();
-        let scratch = Scratch(fs::canonicalize(dir).unwrap());
+        let dir = tempfile::Builder::new()
+            .prefix("cl-vhk-")
+            .tempdir()
+            .unwrap();
+        fs::create_dir_all(dir.path().join("run")).unwrap();
+        let scratch = Scratch {
+            root: fs::canonicalize(dir.path()).unwrap(),
+            _dir: dir,
+        };
         fs::write(scratch.path("one.txt"), "first document\n").unwrap();
         fs::write(scratch.path("two.txt"), "second document\n").unwrap();
         let program = scratch.path("on-open");
@@ -77,7 +79,7 @@ impl Scratch {
     }
 
     fn path(&self, name: &str) -> PathBuf {
-        self.0.join(name)
+        self.root.join(name)
     }
 
     fn config(&self) -> PathBuf {
@@ -137,12 +139,6 @@ impl Scratch {
                 .collect();
             (text.ends_with('\n') && runs.iter().any(|run| run[0] == file)).then_some(runs)
         })
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 

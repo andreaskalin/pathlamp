@@ -9,7 +9,6 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -29,39 +28,40 @@ fn codeless() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_codeless"))
 }
 
-struct Rig(PathBuf);
+struct Rig(tempfile::TempDir);
 
 impl Rig {
     fn new() -> Rig {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-extpin-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(dir.join("bin")).unwrap();
-        fs::create_dir_all(dir.join("marks")).unwrap();
+        let dir = tempfile::Builder::new()
+            .prefix("cl-xpin-")
+            .tempdir()
+            .unwrap();
+        fs::create_dir_all(dir.path().join("bin")).unwrap();
+        fs::create_dir_all(dir.path().join("marks")).unwrap();
         let rig = Rig(dir);
         for name in BROWSERS {
-            let body = format!("echo \"$0 $*\" >> '{}/marks/{name}'", rig.0.display());
+            let body = format!(
+                "echo \"$0 $*\" >> '{}/marks/{name}'",
+                rig.0.path().display()
+            );
             rig.script(&format!("bin/{name}"), &body);
         }
         rig
     }
 
     fn script(&self, name: &str, body: &str) -> PathBuf {
-        let path = self.0.join(name);
+        let path = self.0.path().join(name);
         fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
         path
     }
 
     fn path_var(&self) -> String {
-        format!("{}/bin:/usr/bin:/bin", self.0.display())
+        format!("{}/bin:/usr/bin:/bin", self.0.path().display())
     }
 
     fn started(&self) -> Vec<String> {
-        let mut names: Vec<String> = fs::read_dir(self.0.join("marks"))
+        let mut names: Vec<String> = fs::read_dir(self.0.path().join("marks"))
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
@@ -73,15 +73,9 @@ impl Rig {
         common::command(codeless())
             .args(["ctl", "--session", "pin"])
             .args(args)
-            .env("XDG_RUNTIME_DIR", &self.0)
+            .env("XDG_RUNTIME_DIR", self.0.path())
             .output()
             .unwrap()
-    }
-}
-
-impl Drop for Rig {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -126,7 +120,7 @@ fn the_spy_browsers_record_a_spawn_by_name_on_the_path() {
 #[test]
 fn the_argument_spy_tells_a_newline_in_one_argument_from_two_arguments() {
     let rig = Rig::new();
-    let out = rig.0.join("out");
+    let out = rig.0.path().join("out");
     let spy = rig.script(
         "spy.sh",
         &format!(
@@ -147,8 +141,8 @@ fn the_argument_spy_tells_a_newline_in_one_argument_from_two_arguments() {
 fn nav_follow_on_an_external_url_reports_it_and_copies_and_spawns_nothing() {
     let rig = Rig::new();
     let sink = rig.script("sink.sh", "cat > \"$1\"");
-    let clip = rig.0.join("clip");
-    let doc = rig.0.join("d.md");
+    let clip = rig.0.path().join("clip");
+    let doc = rig.0.path().join("d.md");
     fs::write(&doc, "[x](https://example.org/a)\n").unwrap();
     let policy = format!("clipboard=command:{} {}", sink.display(), clip.display());
     let server = common::command(codeless())
@@ -161,7 +155,7 @@ fn nav_follow_on_an_external_url_reports_it_and_copies_and_spawns_nothing() {
             "100x30",
         ])
         .args(["--set", &policy])
-        .env("XDG_RUNTIME_DIR", &rig.0)
+        .env("XDG_RUNTIME_DIR", rig.0.path())
         .env("PATH", rig.path_var())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

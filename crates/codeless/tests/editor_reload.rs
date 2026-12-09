@@ -14,7 +14,6 @@ use std::io::{BufRead, BufReader};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
@@ -31,19 +30,22 @@ fn codeless() -> &'static Path {
 /// A private directory with the configuration, a runtime directory,
 /// the document and a stub editor that inserts a line at the top of the
 /// file it is given; removed on drop.
-struct Scratch(PathBuf);
+struct Scratch {
+    root: PathBuf,
+    _dir: tempfile::TempDir,
+}
 
 impl Scratch {
     fn new() -> Scratch {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-edrl-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(dir.join("run")).unwrap();
-        let scratch = Scratch(fs::canonicalize(dir).unwrap());
+        let dir = tempfile::Builder::new()
+            .prefix("cl-edrl-")
+            .tempdir()
+            .unwrap();
+        fs::create_dir_all(dir.path().join("run")).unwrap();
+        let scratch = Scratch {
+            root: fs::canonicalize(dir.path()).unwrap(),
+            _dir: dir,
+        };
         let mut document = String::new();
         for n in 1..=60 {
             writeln!(document, "row {n:03} of the document").unwrap();
@@ -62,7 +64,7 @@ impl Scratch {
     }
 
     fn path(&self, name: &str) -> PathBuf {
-        self.0.join(name)
+        self.root.join(name)
     }
 
     fn document(&self) -> String {
@@ -76,20 +78,14 @@ impl Scratch {
             .arg(self.path("config.toml"))
             .args(args)
             .env("XDG_RUNTIME_DIR", self.path("run"))
-            .env("HOME", &self.0)
+            .env("HOME", &self.root)
             .env("EDITOR", self.path("rewrite"))
             .env_remove("VISUAL")
             .env_remove("CODELESS_SOCKET")
             .env_remove("CODELESS_SESSION")
             .env_remove("CODELESS_CONFIG")
-            .current_dir(&self.0);
+            .current_dir(&self.root);
         command
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
