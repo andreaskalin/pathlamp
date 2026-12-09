@@ -60,6 +60,35 @@ fn v_v_g_dollar_in_one_call_selects_what_the_four_keys_fed_singly_select() {
     assert_eq!(sel_range(&mut call), sel_range(&mut single));
 }
 
+/// A call whose keys ask for a redraw ends in a full present, as when
+/// the keys are typed: the view is not a frame behind.
+#[test]
+fn a_redraw_among_the_keys_of_one_call_still_gives_a_full_present() {
+    let (_dir, path) = file("three.txt", THREE);
+    for (profile, keys) in [("vi", "r j"), ("emacs", "ctrl-l }"), ("vi", "j r")] {
+        let mut view = viewer(&path, profile);
+        let presents = view.front_end().redraws().len();
+        together(&mut view, keys);
+        let redraws = view.front_end().redraws();
+        assert_eq!(redraws.len(), presents + 1, "{profile} {keys}");
+        assert!(redraws.last().unwrap().full, "{profile} {keys}");
+    }
+}
+
+/// A parameter `keys.feed` does not have is refused, however many keys
+/// are fed.
+#[test]
+fn an_unknown_parameter_is_refused_with_one_key_and_with_several() {
+    let (_dir, path) = file("three.txt", THREE);
+    let mut view = viewer(&path, "vi");
+    let refused = |view: &mut EventLoop, keys: &str| {
+        dispatch(view, "keys.feed", json!({ "keys": keys, "wiat": true })).unwrap_err()
+    };
+    let one = refused(&mut view, "j");
+    assert_eq!(one["data"]["kind"], "rpc.unknown_param");
+    assert_eq!(refused(&mut view, "j j"), one);
+}
+
 /// The single-key bindings of the shipped profiles the property feeds:
 /// those of the contexts a key can leave one in, but not the ones that
 /// end the session or hand the terminal to another program.
