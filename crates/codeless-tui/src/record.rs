@@ -40,51 +40,40 @@ pub(crate) struct Stepped {
     pub(crate) row: Option<usize>,
 }
 
-/// The step of the record view: `lines` is what the layout says of
-/// each line, its block id and the table row it shows (`None` for a
+/// What a step of the record view comes to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Landing {
+    /// A line of the lines looked at.
+    Line(Stepped),
+    /// The first line after them: the walk went off their end with more
+    /// of the document beyond, which is what follows the table.
+    After,
+    /// The line before them: the walk went off their start with more of
+    /// the document before, which is what precedes the table.
+    Before,
+}
+
+/// The step of the record view over `len` layout lines, of which
+/// `line(i)` says the block id and the table row it shows (`None` for a
 /// line that is no table row). From the cursor's line the step goes to
-/// the first line of the row `count` rows on (negative: before), skipping
-/// the other lines of the row shown. Past the table's last row it goes
-/// to the line after the table, before its header to the line before it;
-/// where there is none it stays at the first line of the nearest row.
-/// `None` when the cursor is not on a table row.
-pub(crate) fn row_step(
-    lines: &[(&str, Option<usize>)],
-    cursor: usize,
-    count: i64,
-) -> Option<Stepped> {
-    let (block, row) = *lines.get(cursor)?;
-    let row = row?;
-    let first = lines[..cursor]
-        .iter()
-        .rposition(|line| line.0 != block)
-        .map_or(0, |at| at + 1);
-    let end = lines[cursor..]
-        .iter()
-        .position(|line| line.0 != block)
-        .map_or(lines.len(), |at| cursor + at);
-    // The first line of each row of the table, in order.
-    let mut starts: Vec<(usize, usize)> = Vec::new();
-    for (at, line) in lines.iter().enumerate().take(end).skip(first) {
-        if let Some(shown) = line.1
-            && starts.last().is_none_or(|last| last.1 != shown)
-        {
-            starts.push((at, shown));
-        }
-    }
-    let here = starts.iter().position(|start| start.1 == row)?;
-    let wanted = i128::try_from(here).ok()? + i128::from(count);
-    let at = |line: usize| Stepped {
-        line,
-        row: lines[line].1,
-    };
-    Some(match usize::try_from(wanted) {
-        Ok(wanted) if wanted < starts.len() => at(starts[wanted].0),
-        Ok(_) if end < lines.len() => at(end),
-        Ok(_) => at(starts[starts.len() - 1].0),
-        Err(_) if first > 0 => at(first - 1),
-        Err(_) => at(starts[0].0),
-    })
+/// the first line of the row `count` rows on (negative: before),
+/// skipping the other lines of the row shown. It walks outward from the
+/// cursor, so it costs the lines it steps over. Past the table's last
+/// row it goes to the line after the table, before its header to the
+/// line before it; the lines may end first (they are a window of the
+/// document): then it is [`Landing::After`] or [`Landing::Before`] when
+/// `more_after` or `more_before` says the document goes on, else it
+/// stays at the first line of the nearest row. `None` when the cursor is
+/// not on a table row or `count` is 0.
+pub(crate) fn row_step<'a>(
+    _len: usize,
+    _line: impl Fn(usize) -> (&'a str, Option<usize>),
+    _cursor: usize,
+    _count: i64,
+    _more_after: bool,
+    _more_before: bool,
+) -> Option<Landing> {
+    None
 }
 
 #[cfg(test)]
@@ -94,6 +83,14 @@ mod tests {
     use super::*;
 
     const T: &str = "table";
+
+    /// The step over a slice of lines that is the whole document.
+    fn row_step(lines: &[(&str, Option<usize>)], cursor: usize, count: i64) -> Option<Stepped> {
+        match super::row_step(lines.len(), |i| lines[i], cursor, count, false, false)? {
+            Landing::Line(stepped) => Some(stepped),
+            other => panic!("the whole document has nothing beyond: {other:?}"),
+        }
+    }
 
     /// A page: a paragraph line, a table of the given row heights (the
     /// header's divider is one more line of row 0), a paragraph line.
@@ -202,6 +199,78 @@ mod tests {
         );
     }
 
+    /// Lines that end where the window does: the table runs to the end
+    /// of them.
+    fn window(rows: usize) -> Vec<(&'static str, Option<usize>)> {
+        (0..rows).map(|row| (T, Some(row))).collect()
+    }
+
+    #[test]
+    fn off_the_end_of_the_lines_with_more_document_it_is_the_line_after() {
+        let lines = window(10);
+        let go = |cursor, count, after, before| {
+            super::row_step(lines.len(), |i| lines[i], cursor, count, after, before)
+        };
+        assert_eq!(go(2, 50, true, false), Some(Landing::After));
+        assert_eq!(go(9, 1, true, false), Some(Landing::After));
+        assert_eq!(go(7, 50, false, false), at_line(9, 9));
+        assert_eq!(go(7, 2, true, false), at_line(9, 9));
+        assert_eq!(go(7, 3, true, false), Some(Landing::After));
+    }
+
+    #[test]
+    fn off_the_start_of_the_lines_with_more_document_it_is_the_line_before() {
+        let lines = window(10);
+        let go = |cursor, count, after, before| {
+            super::row_step(lines.len(), |i| lines[i], cursor, count, after, before)
+        };
+        assert_eq!(go(7, -50, false, true), Some(Landing::Before));
+        assert_eq!(go(0, -1, false, true), Some(Landing::Before));
+        assert_eq!(go(3, -3, false, true), at_line(0, 0));
+        assert_eq!(go(3, -4, false, true), Some(Landing::Before));
+        assert_eq!(go(3, -50, false, false), at_line(0, 0));
+    }
+
+    fn at_line(line: usize, row: usize) -> Option<Landing> {
+        Some(Landing::Line(Stepped {
+            line,
+            row: Some(row),
+        }))
+    }
+
+    #[test]
+    fn a_row_taller_than_the_window_still_leaves_the_table_by_one_step() {
+        // One row of 500 lines fills the window and the cursor is deep in it.
+        let mut lines = vec![(T, Some(0)), (T, Some(0))];
+        lines.extend(vec![(T, Some(1)); 500]);
+        let go = |cursor, count, after| {
+            super::row_step(lines.len(), |i| lines[i], cursor, count, after, false)
+        };
+        assert_eq!(go(300, 1, true), Some(Landing::After));
+        assert_eq!(go(300, 1, false), at_line(2, 1));
+    }
+
+    #[test]
+    fn the_walk_costs_the_lines_it_steps_over() {
+        use std::cell::Cell;
+        let lines = window(1_000_000);
+        let looked = Cell::new(0usize);
+        let counting = |i: usize| {
+            looked.set(looked.get() + 1);
+            lines[i]
+        };
+        let stepped = super::row_step(lines.len(), counting, 500_000, 3, true, true);
+        assert_eq!(stepped, at_line(500_003, 500_003));
+        assert!(looked.get() < 20, "looked at {} lines", looked.get());
+        looked.set(0);
+        let counting = |i: usize| {
+            looked.set(looked.get() + 1);
+            lines[i]
+        };
+        super::row_step(lines.len(), counting, 500_000, -3, true, true);
+        assert!(looked.get() < 20, "looked at {} lines", looked.get());
+    }
+
     proptest! {
         #[test]
         fn n_steps_down_then_n_up_return_and_every_step_changes_the_row(
@@ -297,16 +366,13 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let margin = view.effective_margin(rows);
             let count = p.count.unwrap_or(1);
             let shown = view.active_mut();
-            let stepped = shown
-                .record
-                .then(|| shown.step_record_row(count, rows, margin))
-                .flatten();
-            if stepped.is_none() {
+            let stepped = shown.record && shown.step_record_row(count, rows, margin);
+            if !stepped {
                 crate::motion::scroll_lines(view, count)?;
             }
             let shown = view.active();
             Ok::<_, Error>(StepResult {
-                row: stepped.and_then(|stepped| stepped.row),
+                row: shown.cursor_row(),
                 line: shown.cursor_source_line().unwrap_or(1),
             })
         },

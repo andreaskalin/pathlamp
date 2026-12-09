@@ -61,7 +61,7 @@ use crate::hints::{DEFAULT_ALPHABET, Hints};
 use crate::history::History;
 use crate::motion::percent_of_line;
 use crate::pane::{PaneInfo, Panes};
-use crate::record::{Stepped, row_step};
+use crate::record::{Landing, row_step};
 use crate::screen::Screen;
 use crate::style::{cell_style, overlaid};
 use crate::toc::Toc;
@@ -436,29 +436,35 @@ impl DocView {
     }
 
     /// Moves the cursor `count` table rows on, with the record view's
-    /// step ([`crate::record::row_step`]), and scrolls just far enough
-    /// to keep it in `rows` rows with `margin`; returns where it went.
-    /// `None`, nothing moved, when the cursor is not on a table row or
-    /// `count` is 0.
-    pub(crate) fn step_record_row(
-        &mut self,
-        count: i64,
-        rows: usize,
-        margin: usize,
-    ) -> Option<Stepped> {
-        if count == 0 {
-            return None;
-        }
-        let shape: Vec<(&str, Option<usize>)> = self
-            .layout
-            .lines
-            .iter()
-            .map(|line| (line.block.as_str(), line.row))
-            .collect();
-        let stepped = row_step(&shape, self.cursor, count)?;
-        let (top, cursor) = (self.global_top(), self.base + stepped.line);
-        self.reveal_at(top, cursor, rows, margin);
-        Some(stepped)
+    /// step ([`crate::record::row_step`]) over the lines of the layout,
+    /// and scrolls just far enough to keep it in `rows` rows with
+    /// `margin`. Whether it moved: not when the cursor is not on a table
+    /// row or `count` is 0.
+    pub(crate) fn step_record_row(&mut self, count: i64, rows: usize, margin: usize) -> bool {
+        let lines = &self.layout.lines;
+        let step = row_step(
+            lines.len(),
+            |at| (lines[at].block.as_str(), lines[at].row),
+            self.cursor,
+            count,
+            self.windowed && self.window.end < self.blocks,
+            self.windowed && self.base > 0,
+        );
+        let target = match step {
+            None => return false,
+            Some(Landing::Line(stepped)) => self.base + stepped.line,
+            Some(Landing::After) => self.base + lines.len(),
+            Some(Landing::Before) => self.base - 1,
+        };
+        let top = self.global_top();
+        self.reveal_at(top, target, rows, margin);
+        true
+    }
+
+    /// The table row the cursor's line shows, the header being 0; `None`
+    /// when the line is no table row.
+    pub(crate) fn cursor_row(&self) -> Option<usize> {
+        self.layout.lines.get(self.cursor)?.row
     }
 
     /// The layout of the record view, when it is on and the cursor is in

@@ -54,3 +54,94 @@ fn the_record_view_in_the_help_keeps_the_helps_own_keys() {
     let back = feed(&mut view, "?");
     assert_eq!(dispatched(&back), ["nav.back"], "g ? of the help context");
 }
+
+fn step(view: &mut EventLoop, count: i64) -> Value {
+    ok(view, "view.record_step", json!({"count": count}))
+}
+
+/// A page: a title, a table of `rows` one-line body rows (its header on
+/// source line 3, the divider on 4, row `n` on line `n + 4`) and text
+/// after it, with more paragraphs below.
+fn big_table(rows: usize) -> String {
+    let mut text = String::from("# Title\n\n| key | value |\n|---|---|\n");
+    for n in 1..=rows {
+        text.push_str(&format!("| k{n} | v{n} |\n"));
+    }
+    text.push_str("\nafter the table\n");
+    for n in 1..=30 {
+        text.push_str(&format!("\nfiller {n}\n"));
+    }
+    text
+}
+
+fn record_at_header(text: &str, width: u16) -> (EventLoop, tempfile::TempDir) {
+    let (mut view, tmp) = viewing_file("t.md", text, Size { width, height: 12 }, false);
+    ok(&mut view, "view.cursor", json!({"line": 3}));
+    ok(&mut view, "view.record", json!({"enabled": true}));
+    (view, tmp)
+}
+
+#[test]
+fn a_count_past_the_end_of_a_big_table_leaves_it() {
+    let (mut view, _tmp) = record_at_header(&big_table(1000), 60);
+    assert_eq!(step(&mut view, 100)["row"], 100);
+    let left = step(&mut view, 1500);
+    assert_eq!(left.get("row"), None, "{left}");
+    // The table's last line is source line 1004; `after the table`
+    // follows it.
+    assert!(left["line"].as_u64().unwrap() >= 1005, "{left}");
+    assert!(screen(&mut view).join("\n").contains("after the table"));
+}
+
+#[test]
+fn a_count_before_the_header_of_a_big_table_leaves_it_upwards() {
+    let (mut view, _tmp) = record_at_header(&big_table(1000), 60);
+    step(&mut view, 900);
+    let left = step(&mut view, -2000);
+    assert_eq!(left.get("row"), None, "{left}");
+    assert!(left["line"].as_u64().unwrap() < 3, "{left}");
+}
+
+#[test]
+fn one_step_down_from_a_last_row_taller_than_the_screen_leaves_the_table() {
+    let mut text = big_table(1000);
+    let tall = vec!["word"; 200].join(" ");
+    text = text.replacen(
+        "\nafter the table",
+        &format!("| klast | {tall} |\n\nafter the table"),
+        1,
+    );
+    let (mut view, _tmp) = record_at_header(&text, 40);
+    assert_eq!(step(&mut view, 1001)["row"], 1001);
+    let left = step(&mut view, 1);
+    assert_eq!(left.get("row"), None, "{left}");
+    assert!(screen(&mut view).join("\n").contains("after the table"));
+}
+
+#[test]
+fn a_large_delimited_file_steps_in_bounded_time() {
+    let mut csv = String::from("a,b\n");
+    for n in 0..200_000 {
+        csv.push_str(&format!("{n},x\n"));
+    }
+    let (mut view, _tmp) = viewing_file(
+        "big.csv",
+        &csv,
+        Size {
+            width: 40,
+            height: 12,
+        },
+        false,
+    );
+    ok(&mut view, "view.record", json!({"enabled": true}));
+    let started = std::time::Instant::now();
+    for _ in 0..20 {
+        step(&mut view, 1);
+    }
+    assert_eq!(step(&mut view, 1000)["row"], 1020);
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(5),
+        "21 steps took {:?}",
+        started.elapsed()
+    );
+}
