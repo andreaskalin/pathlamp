@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::Duration;
@@ -39,7 +39,8 @@ impl FrontEnd for Blind {
 struct Fixture {
     bus: Bus,
     server: Server,
-    dir: PathBuf,
+    /// Last field: removed after the server is gone.
+    _dir: tempfile::TempDir,
 }
 
 impl Fixture {
@@ -48,9 +49,10 @@ impl Fixture {
     }
 
     fn build(name: &str, events: bool) -> Fixture {
-        let dir = PathBuf::from("/tmp").join(format!("cl-ev-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir(&dir).unwrap();
+        let dir = tempfile::Builder::new()
+            .prefix(&format!("cl-ev-{name}-"))
+            .tempdir()
+            .unwrap();
         let session = Session::new();
         let bus = session.registry().bus().clone();
         let (senders, sender) = mpsc::channel();
@@ -61,24 +63,22 @@ impl Fixture {
         });
         let sender: Sender<Event<()>> = sender.recv().unwrap();
         let sink = move |line, reply| sender.send(Event::Line { line, reply }).is_ok();
-        let path = dir.join("s.sock");
+        let path = dir.path().join("s.sock");
         let server = if events {
             Server::bind_with_events(&path, sink, bus.clone())
         } else {
             Server::bind(&path, sink)
         }
         .unwrap();
-        Fixture { bus, server, dir }
+        Fixture {
+            bus,
+            server,
+            _dir: dir,
+        }
     }
 
     fn client(&self) -> Client {
         Client::connect(self.server.path())
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
     }
 }
 

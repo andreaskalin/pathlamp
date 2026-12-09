@@ -150,12 +150,13 @@ mod tests {
 
     use super::*;
 
-    fn scratch(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("codeless-private-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        dir
+    fn scratch(name: &str) -> (tempfile::TempDir, PathBuf) {
+        let handle = tempfile::Builder::new()
+            .prefix(&format!("codeless-private-{name}-"))
+            .tempdir()
+            .unwrap();
+        let dir = handle.path().to_owned();
+        (handle, dir)
     }
 
     fn mode(path: &Path) -> u32 {
@@ -170,7 +171,7 @@ mod tests {
     #[test]
     fn new_directories_are_0700_and_new_files_0600_under_umask_022() {
         umask_022();
-        let root = scratch("fresh");
+        let (_root_tmp, root) = scratch("fresh");
         let dir = root.join("a/b");
         private_dir_all(&dir).unwrap();
         assert_eq!(mode(&root.join("a")), 0o700);
@@ -179,13 +180,12 @@ mod tests {
         write_private_atomic(&file, b"hello").unwrap();
         assert_eq!(fs::read(&file).unwrap(), b"hello");
         assert_eq!(mode(&file), 0o600);
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn an_existing_wide_directory_and_file_are_tightened() {
         umask_022();
-        let root = scratch("wide");
+        let (_root_tmp, root) = scratch("wide");
         let dir = root.join("state");
         fs::create_dir(&dir).unwrap();
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
@@ -197,13 +197,12 @@ mod tests {
         assert_eq!(mode(&dir), 0o700);
         assert_eq!(mode(&file), 0o600);
         assert_eq!(fs::read(&file).unwrap(), b"new");
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn a_symlink_at_the_temporary_name_is_not_followed() {
         umask_022();
-        let root = scratch("symlink");
+        let (_root_tmp, root) = scratch("symlink");
         let target = root.join("target");
         fs::write(&target, "precious").unwrap();
         let temporary = root.join("x.tmp");
@@ -211,13 +210,12 @@ mod tests {
         let error = create_new_private(&temporary, b"overwritten").unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
         assert_eq!(fs::read(&target).unwrap(), b"precious");
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn a_write_leaves_no_temporary_file_and_replaces_a_symlink_at_the_path_itself() {
         umask_022();
-        let root = scratch("replace");
+        let (_root_tmp, root) = scratch("replace");
         let target = root.join("target");
         fs::write(&target, "precious").unwrap();
         let file = root.join("x.json");
@@ -227,6 +225,5 @@ mod tests {
         assert_eq!(fs::read(&file).unwrap(), b"new");
         let names = fs::read_dir(&root).unwrap().count();
         assert_eq!(names, 2);
-        fs::remove_dir_all(root).unwrap();
     }
 }

@@ -17,16 +17,18 @@ struct Fixture {
     root: PathBuf,
     rx: Receiver<Vec<Change>>,
     watcher: Option<TreeWatcher>,
+    /// Last field: removed after the watcher is gone.
+    _dir: tempfile::TempDir,
 }
 
 impl Fixture {
     /// A fresh tree, set up by `build` before the watch starts.
     fn new(name: &str, build: impl FnOnce(&Path)) -> Fixture {
-        let root = fs::canonicalize(std::env::temp_dir())
-            .unwrap()
-            .join(format!("codeless-fs-tree-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        fs::create_dir_all(&root).unwrap();
+        let dir = tempfile::Builder::new()
+            .prefix(&format!("codeless-fs-tree-{name}-"))
+            .tempdir()
+            .unwrap();
+        let root = fs::canonicalize(dir.path()).unwrap();
         build(&root);
         let (tx, rx) = mpsc::channel();
         let watcher = TreeWatcher::new(&root, move |changes| {
@@ -37,6 +39,7 @@ impl Fixture {
             root,
             rx,
             watcher: Some(watcher),
+            _dir: dir,
         };
         let began = Instant::now();
         while fixture.watcher().is_scanning() {
@@ -96,7 +99,6 @@ impl Fixture {
 impl Drop for Fixture {
     fn drop(&mut self) {
         drop(self.watcher.take());
-        let _ = fs::remove_dir_all(&self.root);
     }
 }
 
@@ -319,15 +321,14 @@ fn the_files_whose_write_is_reported_are_those_a_walk_lists() {
 
 #[test]
 fn a_path_that_is_not_a_directory_is_refused() {
-    let dir = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!("codeless-fs-tree-refused-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-fs-tree-refused-")
+        .tempdir()
+        .unwrap();
+    let dir = fs::canonicalize(tmp.path()).unwrap();
     let file = dir.join("file.md");
     fs::write(&file, "x\n").unwrap();
 
     assert!(TreeWatcher::new(&file, |_| {}).is_err());
     assert!(TreeWatcher::new(&dir.join("missing"), |_| {}).is_err());
-    let _ = fs::remove_dir_all(&dir);
 }

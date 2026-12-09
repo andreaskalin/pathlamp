@@ -24,9 +24,11 @@ fn relative_to(to: &Path, from: &Path) -> PathBuf {
 
 #[test]
 fn neither_lookup_finds_a_program_in_a_relative_path_entry() {
-    let dir = std::env::temp_dir().join(format!("cl-which-rel-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("cl-which-rel-")
+        .tempdir()
+        .unwrap();
+    let dir = tmp.path().to_owned();
     let program = dir.join("tool");
     fs::write(&program, "").unwrap();
     fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
@@ -44,6 +46,4 @@ fn neither_lookup_finds_a_program_in_a_relative_path_entry() {
     let mixed = std::env::join_paths([relative.as_path(), dir.as_path()]).unwrap();
     assert_eq!(find_on_path("tool", &mixed), Some(program.clone()));
     assert_eq!(resolve("tool", None, Some(&mixed)), Some(program));
-
-    let _ = fs::remove_dir_all(&dir);
 }

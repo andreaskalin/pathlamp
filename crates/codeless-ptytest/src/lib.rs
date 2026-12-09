@@ -23,8 +23,7 @@
 mod screen;
 
 use std::io::{self, Read, Write};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::path::Path;
 use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -123,7 +122,7 @@ pub struct Harness {
     master: Box<dyn MasterPty + Send>,
     writer: Mutex<Box<dyn Write + Send>>,
     output: Arc<Output>,
-    home: TempHome,
+    home: tempfile::TempDir,
 }
 
 /// Everything the child has written, as a modelled screen.
@@ -173,7 +172,9 @@ impl Harness {
         size: Size,
         options: Options,
     ) -> Result<Self, Error> {
-        let home = TempHome::new()?;
+        let home = tempfile::Builder::new()
+            .prefix("codeless-ptytest-")
+            .tempdir()?;
         let pair = native_pty_system()
             .openpty(pty_size(size))
             .map_err(pty_error)?;
@@ -477,32 +478,5 @@ fn read_until_closed(mut reader: Box<dyn Read + Send>, output: &Output) {
         if state.closed {
             return;
         }
-    }
-}
-
-/// A fresh, empty directory under the system temporary directory,
-/// removed on drop.
-struct TempHome(PathBuf);
-
-impl TempHome {
-    fn new() -> io::Result<Self> {
-        static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let path = std::env::temp_dir().join(format!(
-            "codeless-ptytest-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        std::fs::create_dir(&path)?;
-        Ok(Self(path))
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempHome {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
     }
 }

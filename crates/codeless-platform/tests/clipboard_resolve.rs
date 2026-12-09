@@ -143,7 +143,7 @@ fn signals_are_read_from_the_four_variables_and_empty_ones_are_unset() {
 // Inside a multiplexer (P51).
 
 const ZELLIJ: (&str, &str) = ("ZELLIJ", "0");
-const TMUX: (&str, &str) = ("TMUX", "/tmp/tmux-1000/default,1,0");
+const TMUX: (&str, &str) = ("TMUX", "/nonexistent/tmux-1000/default,1,0");
 const STY: (&str, &str) = ("STY", "1234.pts-0.host");
 const DISPLAY: (&str, &str) = ("DISPLAY", ":0");
 

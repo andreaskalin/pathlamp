@@ -14,7 +14,6 @@ use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -32,19 +31,16 @@ fn signals() -> std::sync::MutexGuard<'static, ()> {
 }
 
 /// A directory of its own, removed when dropped.
-struct Dir(PathBuf);
+struct Dir(PathBuf, #[allow(dead_code)] tempfile::TempDir);
 
 impl Dir {
     fn new(name: &str) -> Dir {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "cl-fg-{}-{name}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        Dir(dir)
+        let handle = tempfile::Builder::new()
+            .prefix(&format!("cl-fg-{name}-"))
+            .tempdir()
+            .unwrap();
+        let dir = handle.path().to_owned();
+        Dir(dir, handle)
     }
 
     fn script(&self, name: &str, body: &str) -> PathBuf {
@@ -52,12 +48,6 @@ impl Dir {
         fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
         path
-    }
-}
-
-impl Drop for Dir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 

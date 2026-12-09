@@ -19,3 +19,4 @@ serde_json.workspace = true
 codeless-core.workspace = true
 schemars.workspace = true
 serde.workspace = true
+tempfile.workspace = true

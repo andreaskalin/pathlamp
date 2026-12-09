@@ -3,7 +3,6 @@
 //! long line for one that sorts before everything.
 
 use std::fs;
-use std::path::PathBuf;
 
 use codeless_index::TagsFile;
 
@@ -14,15 +13,13 @@ fn line(name: &str, pad: usize) -> String {
     format!("{name}\t{}\t1;\"\tf\n", "x".repeat(pad.max(1)))
 }
 
-fn open(tag: &str, text: &str) -> (PathBuf, TagsFile) {
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-index-long-lines-{}-{tag}",
-        std::process::id()
-    ));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::write(dir.join("tags"), text).unwrap();
-    let tags = TagsFile::open(&dir.join("tags")).unwrap();
+fn open(tag: &str, text: &str) -> (tempfile::TempDir, TagsFile) {
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("codeless-index-long-lines-{tag}-"))
+        .tempdir()
+        .unwrap();
+    fs::write(dir.path().join("tags"), text).unwrap();
+    let tags = TagsFile::open(&dir.path().join("tags")).unwrap();
     (dir, tags)
 }
 
@@ -38,13 +35,12 @@ fn a_long_line_after_the_probed_line_hides_no_entry_before_it() {
         line("z1", 66_000),
         line("zz", 0),
     );
-    let (dir, tags) = open("after", &text);
+    let (_dir, tags) = open("after", &text);
     for name in ["a1", "b0", "b1", "zz"] {
         assert_eq!(tags.lookup(name).len(), 1, "{name}");
     }
     assert!(tags.lookup("z1").is_empty(), "the long line is skipped");
     assert_eq!(tags.prefix("b", 10).len(), 2);
-    let _ = fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -59,12 +55,11 @@ fn long_lines_first_in_the_middle_and_last_hide_no_other_entry() {
         line("d0", 70_000),
         line("d1", 0),
     );
-    let (dir, tags) = open("around", &text);
+    let (_dir, tags) = open("around", &text);
     for name in ["a1", "b0", "c1", "d1"] {
         assert_eq!(tags.lookup(name).len(), 1, "{name}");
     }
     for name in ["a0", "c0", "d0"] {
         assert!(tags.lookup(name).is_empty(), "{name}");
     }
-    let _ = fs::remove_dir_all(dir);
 }

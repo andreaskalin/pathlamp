@@ -17,31 +17,24 @@ fn fixture(relative: &str) -> PathBuf {
 
 /// A temporary tree: each `(path, content)` written under a new
 /// directory, removed when dropped.
-struct Tree(PathBuf);
+struct Tree(tempfile::TempDir);
 
 impl Tree {
     fn new(name: &str, files: &[(&str, &str)]) -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "codeless-fs-editorconfig-{name}-{}",
-            std::process::id()
-        ));
-        let _ = fs::remove_dir_all(&root);
+        let dir = tempfile::Builder::new()
+            .prefix(&format!("codeless-fs-editorconfig-{name}-"))
+            .tempdir()
+            .unwrap();
         for (path, content) in files {
-            let path = root.join(path);
+            let path = dir.path().join(path);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, content).unwrap();
         }
-        Tree(root)
+        Tree(dir)
     }
 
     fn tab_width(&self, file: &str) -> Option<u8> {
-        editorconfig(&self.0.join(file)).tab_width
-    }
-}
-
-impl Drop for Tree {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        editorconfig(&self.0.path().join(file)).tab_width
     }
 }
 
@@ -191,7 +184,7 @@ fn only_latin1_is_a_charset_that_changes_decoding() {
             ("a.16", ""),
         ],
     );
-    let latin1 = |file: &str| editorconfig(&tree.0.join(file)).latin1;
+    let latin1 = |file: &str| editorconfig(&tree.0.path().join(file)).latin1;
     assert!(latin1("a.txt"));
     assert!(!latin1("a.8"));
     assert!(!latin1("a.bom"));

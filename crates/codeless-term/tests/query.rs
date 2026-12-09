@@ -190,7 +190,10 @@ fn colour_queries_outlive_the_fence_until_answered_or_the_deadline() {
 #[test]
 fn synchronised_output_follows_the_mode_report() {
     let tmux = env(
-        &[("TERM", "xterm-kitty"), ("TMUX", "/tmp/tmux-1/default,1,0")],
+        &[
+            ("TERM", "xterm-kitty"),
+            ("TMUX", "/nonexistent/tmux-1/default,1,0"),
+        ],
         &Overrides::default(),
     );
     assert!(!tmux.caps.synchronized_output);

@@ -8,14 +8,18 @@ use codeless_fs::{LinePos, resolve};
 /// A project with a `.git` directory, `docs/README.md`, `docs/architecture.md`,
 /// `src/main.rs` and `a b.md`, plus a sibling directory outside it.
 struct Project {
+    _dir: tempfile::TempDir,
     base: PathBuf,
     root: PathBuf,
 }
 
 impl Project {
     fn new(name: &str) -> Self {
-        let base = std::env::temp_dir().join(format!("codeless-fs-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&base);
+        let dir = tempfile::Builder::new()
+            .prefix(&format!("codeless-fs-{name}-"))
+            .tempdir()
+            .unwrap();
+        let base = dir.path().to_owned();
         let root = base.join("project");
         for dir in [".git", "docs", "src", "../outside"] {
             fs::create_dir_all(root.join(dir)).unwrap();
@@ -31,7 +35,11 @@ impl Project {
         ] {
             fs::write(root.join(file), "x\n").unwrap();
         }
-        Project { base, root }
+        Project {
+            _dir: dir,
+            base,
+            root,
+        }
     }
 }
 
@@ -47,7 +55,7 @@ fn from(p: &Project, rel: &str) -> PathBuf {
 
 /// A fallback root that is not the project, to show `.git` wins.
 fn elsewhere() -> PathBuf {
-    std::env::temp_dir()
+    PathBuf::from("/nonexistent/fallback-root")
 }
 
 #[test]

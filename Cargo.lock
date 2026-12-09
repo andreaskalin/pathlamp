@@ -310,6 +310,7 @@ dependencies = [
  "ignore",
  "notify",
  "proptest",
+ "tempfile",
 ]
 
 [[package]]
@@ -343,6 +344,7 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "tempfile",
  "tree-sitter",
  "tree-sitter-bash",
  "tree-sitter-c",
@@ -419,6 +421,7 @@ dependencies = [
  "portable-pty",
  "proptest",
  "signal-hook",
+ "tempfile",
  "windows-sys 0.61.2",
 ]
 
@@ -428,6 +431,7 @@ version = "0.1.0"
 dependencies = [
  "codeless-platform",
  "portable-pty",
+ "tempfile",
  "vt100",
 ]
 
@@ -441,6 +445,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -455,6 +460,7 @@ dependencies = [
  "regex-syntax",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

@@ -20,11 +20,13 @@ use serde_json::{Value, json};
 
 /// A fresh directory standing in for `$XDG_RUNTIME_DIR`, short enough
 /// for socket paths.
-fn runtime_dir(name: &str) -> PathBuf {
-    let dir = PathBuf::from("/tmp").join(format!("cl-rpc-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir(&dir).unwrap();
-    dir
+fn runtime_dir(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let handle = tempfile::Builder::new()
+        .prefix(&format!("cl-rpc-{name}-"))
+        .tempdir()
+        .unwrap();
+    let dir = handle.path().to_owned();
+    (handle, dir)
 }
 
 /// The environment with only `XDG_RUNTIME_DIR` set, to `dir`.
@@ -116,7 +118,7 @@ fn ping(id: u64) -> String {
 
 #[test]
 fn one_request_line_gets_exactly_one_response_line() {
-    let dir = runtime_dir("one");
+    let (_tmp, dir) = runtime_dir("one");
     let server = Server::bind(&socket(&dir, "one"), echo).unwrap();
     let mut client = Client::connect(server.path());
     client.send(r#"{"jsonrpc":"2.0","id":1,"method":"rpc.ping"}"#);
@@ -126,12 +128,11 @@ fn one_request_line_gets_exactly_one_response_line() {
     );
     assert_eq!(client.rest(), "");
     drop(server);
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn blank_lines_and_notifications_get_no_response_line() {
-    let dir = runtime_dir("quiet");
+    let (_tmp, dir) = runtime_dir("quiet");
     let server = Server::bind(&socket(&dir, "quiet"), main_loop()).unwrap();
     let mut client = Client::connect(server.path());
     client.send("");
@@ -140,24 +141,22 @@ fn blank_lines_and_notifications_get_no_response_line() {
     client.send(&ping(7));
     assert_eq!(client.json()["id"], 7);
     assert_eq!(client.rest(), "");
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn a_request_through_the_main_loop_gets_its_result() {
-    let dir = runtime_dir("loop");
+    let (_tmp, dir) = runtime_dir("loop");
     let server = Server::bind(&socket(&dir, "loop"), main_loop()).unwrap();
     let mut client = Client::connect(server.path());
     client.send(&ping(1));
     let response = client.json();
     assert_eq!(response["id"], 1);
     assert!(response.get("result").is_some(), "{response}");
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn a_batch_line_gets_one_batch_response_line_in_order() {
-    let dir = runtime_dir("batch");
+    let (_tmp, dir) = runtime_dir("batch");
     let server = Server::bind(&socket(&dir, "batch"), main_loop()).unwrap();
     let mut client = Client::connect(server.path());
     client.send(&format!("[{},{},{}]", ping(3), ping(1), ping(2)));
@@ -170,12 +169,11 @@ fn a_batch_line_gets_one_batch_response_line_in_order() {
         .collect();
     assert_eq!(ids, [json!(3), json!(1), json!(2)]);
     assert_eq!(client.rest(), "");
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn invalid_json_gets_a_parse_error_and_the_connection_keeps_serving() {
-    let dir = runtime_dir("parse");
+    let (_tmp, dir) = runtime_dir("parse");
     let server = Server::bind(&socket(&dir, "parse"), main_loop()).unwrap();
     let mut client = Client::connect(server.path());
     client.send("{not json");
@@ -186,12 +184,11 @@ fn invalid_json_gets_a_parse_error_and_the_connection_keeps_serving() {
     assert_eq!(client.json()["error"]["code"], -32700);
     client.send(&ping(2));
     assert_eq!(client.json()["id"], 2);
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn a_second_server_for_the_same_session_fails_and_the_first_keeps_serving() {
-    let dir = runtime_dir("twice");
+    let (_tmp, dir) = runtime_dir("twice");
     let path = socket(&dir, "twice");
     let first = Server::bind(&path, echo).unwrap();
     let error = Server::bind(&path, echo).err().unwrap();
@@ -208,12 +205,11 @@ fn a_second_server_for_the_same_session_fails_and_the_first_keeps_serving() {
     client.send("x");
     assert_eq!(client.line(), "echo:x\n");
     drop(first);
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn a_server_replaces_the_socket_of_one_killed_without_cleanup() {
-    let dir = runtime_dir("stale");
+    let (_tmp, dir) = runtime_dir("stale");
     let path = socket(&dir, "stale");
     // What a killed server leaves: a socket file nobody listens on. A
     // second link to a socket outlives the listener, which removes only
@@ -227,23 +223,21 @@ fn a_server_replaces_the_socket_of_one_killed_without_cleanup() {
     client.send("x");
     assert_eq!(client.line(), "echo:x\n");
     drop(server);
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn stopping_the_server_removes_its_socket_file() {
-    let dir = runtime_dir("stop");
+    let (_tmp, dir) = runtime_dir("stop");
     let path = socket(&dir, "stop");
     let server = Server::bind(&path, echo).unwrap();
     assert!(path.exists());
     drop(server);
     assert!(!path.exists());
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn a_session_name_that_makes_the_path_too_long_fails_naming_the_path() {
-    let dir = runtime_dir("long");
+    let (_tmp, dir) = runtime_dir("long");
     let runtime = dirs::runtime_dir_in(xdg(&dir)).unwrap();
     let fixed = runtime.join(".sock").as_os_str().len();
     let name = "n".repeat(ipc::max_path_len() + 1 - fixed);
@@ -258,23 +252,21 @@ fn a_session_name_that_makes_the_path_too_long_fails_naming_the_path() {
 
     let fits = socket_path_in(&runtime, &name[1..]).unwrap();
     drop(Server::bind(&fits, echo).unwrap());
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn session_names_that_are_not_a_plain_file_name_are_refused() {
-    let dir = runtime_dir("names");
+    let (_tmp, dir) = runtime_dir("names");
     for name in ["", ".", "..", "a/b", "../up", "nul\0"] {
         let error = socket_path_in(&dir, name).err().unwrap();
         assert!(matches!(error, Error::InvalidName { .. }), "{name:?}");
     }
     assert_eq!(socket_path_in(&dir, "demo").unwrap(), dir.join("demo.sock"));
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn ten_parallel_connections_each_get_their_own_responses_in_order() {
-    let dir = runtime_dir("ten");
+    let (_tmp, dir) = runtime_dir("ten");
     let server = Server::bind(&socket(&dir, "ten"), main_loop()).unwrap();
     let path = server.path().to_owned();
     let clients: Vec<_> = (0..10u64)
@@ -299,12 +291,11 @@ fn ten_parallel_connections_each_get_their_own_responses_in_order() {
         let (sent, got) = client.join().unwrap();
         assert_eq!(got, sent);
     }
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn shutdown_writes_the_response_owed_before_it_returns() {
-    let dir = runtime_dir("owed");
+    let (_tmp, dir) = runtime_dir("owed");
     let path = socket(&dir, "owed");
     let (held, delivered) = mpsc::channel::<Sender<String>>();
     let held = std::sync::Mutex::new(held);
@@ -327,12 +318,11 @@ fn shutdown_writes_the_response_owed_before_it_returns() {
     assert!(!path.exists());
     assert_eq!(client.line(), "owed\n");
     drop(server);
-    fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
 fn shutdown_ends_the_connections_so_clients_read_end_of_file() {
-    let dir = runtime_dir("eof");
+    let (_tmp, dir) = runtime_dir("eof");
     let path = socket(&dir, "eof");
     let mut server = Server::bind(&path, echo).unwrap();
     let mut client = Client::connect(&path);
@@ -342,23 +332,21 @@ fn shutdown_ends_the_connections_so_clients_read_end_of_file() {
     let mut rest = String::new();
     client.reader.read_to_string(&mut rest).unwrap();
     assert_eq!(rest, "");
-    fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
 fn a_normal_shutdown_returns_true_and_removes_the_socket_file() {
-    let dir = runtime_dir("clean");
+    let (_tmp, dir) = runtime_dir("clean");
     let path = socket(&dir, "clean");
     let mut server = Server::bind(&path, echo).unwrap();
     assert!(path.exists());
     assert!(server.shutdown(), "every thread ended");
     assert!(!path.exists());
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn shutdown_returns_when_the_socket_file_was_replaced_and_leaves_the_replacement_alone() {
-    let dir = runtime_dir("replaced");
+    let (_tmp, dir) = runtime_dir("replaced");
     let path = socket(&dir, "replaced");
     let mut server = Server::bind(&path, echo).unwrap();
     // The file is renamed away and another listener binds the path.
@@ -379,14 +367,13 @@ fn shutdown_returns_when_the_socket_file_was_replaced_and_leaves_the_replacement
     let _client = Stream::connect(&path).unwrap();
     other.accept().unwrap();
     drop(other);
-    fs::remove_dir_all(dir).unwrap();
 }
 
 const LIMIT: usize = codeless_command::MAX_REQUEST_LINE;
 
 #[test]
 fn a_line_over_the_limit_gets_request_too_large_and_the_next_request_is_answered() {
-    let dir = runtime_dir("big");
+    let (_tmp, dir) = runtime_dir("big");
     let server = Server::bind(&socket(&dir, "big"), echo).unwrap();
     let mut client = Client::connect(server.path());
     client.send(&"x".repeat(LIMIT + 1));
@@ -396,12 +383,11 @@ fn a_line_over_the_limit_gets_request_too_large_and_the_next_request_is_answered
     assert_eq!(error["error"]["data"]["kind"], "rpc.request_too_large");
     client.send("after");
     assert_eq!(client.line(), "echo:after\n");
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn a_line_of_exactly_the_limit_is_delivered() {
-    let dir = runtime_dir("edge");
+    let (_tmp, dir) = runtime_dir("edge");
     let server = Server::bind(
         &socket(&dir, "edge"),
         |line: String, reply: Sender<String>| reply.send(format!("len:{}", line.len())).is_ok(),
@@ -410,5 +396,4 @@ fn a_line_of_exactly_the_limit_is_delivered() {
     let mut client = Client::connect(server.path());
     client.send(&"x".repeat(LIMIT));
     assert_eq!(client.line(), format!("len:{LIMIT}\n"));
-    fs::remove_dir_all(dir).unwrap();
 }

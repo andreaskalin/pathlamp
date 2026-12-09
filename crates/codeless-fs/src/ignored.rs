@@ -65,23 +65,20 @@ fn left_out(rules: &[Gitignore], path: &Path, is_dir: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use std::fs;
-    use std::sync::atomic::{AtomicU32, Ordering};
 
     use super::*;
 
-    struct Tree(PathBuf);
+    /// The canonical root, and the handle that removes it on drop.
+    struct Tree(PathBuf, #[allow(dead_code)] tempfile::TempDir);
 
     impl Tree {
         fn new() -> Tree {
-            static NEXT: AtomicU32 = AtomicU32::new(0);
-            let dir = std::env::temp_dir().join(format!(
-                "cl-ignored-{}-{}",
-                std::process::id(),
-                NEXT.fetch_add(1, Ordering::Relaxed)
-            ));
-            let _ = fs::remove_dir_all(&dir);
-            fs::create_dir_all(dir.join(".git")).unwrap();
-            Tree(fs::canonicalize(dir).unwrap())
+            let handle = tempfile::Builder::new()
+                .prefix("codeless-ignored-")
+                .tempdir()
+                .unwrap();
+            fs::create_dir_all(handle.path().join(".git")).unwrap();
+            Tree(fs::canonicalize(handle.path()).unwrap(), handle)
         }
 
         fn write(&self, name: &str, text: &str) -> PathBuf {
@@ -89,12 +86,6 @@ mod tests {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(&path, text).unwrap();
             path
-        }
-    }
-
-    impl Drop for Tree {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
         }
     }
 

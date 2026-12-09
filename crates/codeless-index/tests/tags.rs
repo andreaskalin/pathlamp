@@ -3,26 +3,22 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 use codeless_index::{Hint, TagsFile};
 use codeless_model::{SymbolKind, SymbolRole};
 use proptest::prelude::*;
 
 /// A fresh directory, removed when dropped.
-struct Scratch(PathBuf);
+struct Scratch(PathBuf, #[allow(dead_code)] tempfile::TempDir);
 
 impl Scratch {
     fn new() -> Scratch {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "codeless-index-tags-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        Scratch(dir)
+        let handle = tempfile::Builder::new()
+            .prefix("codeless-index-tags-")
+            .tempdir()
+            .unwrap();
+        let dir = handle.path().to_owned();
+        Scratch(dir, handle)
     }
 
     fn write(&self, file: &str, content: impl AsRef<[u8]>) {
@@ -33,12 +29,6 @@ impl Scratch {
 
     fn open(&self) -> TagsFile {
         TagsFile::open(&self.0.join("tags")).unwrap()
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 

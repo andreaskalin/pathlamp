@@ -352,14 +352,17 @@ proptest! {
 
 #[test]
 fn a_stamp_is_a_files_size_and_its_modification_time_to_the_nanosecond() {
-    let path = std::env::temp_dir().join(format!("codeless-index-stamp-{}", std::process::id()));
+    let dir = tempfile::Builder::new()
+        .prefix("codeless-index-stamp-")
+        .tempdir()
+        .unwrap();
+    let path = dir.path().join("stamped");
     fs::write(&path, "twelve bytes").unwrap();
     let file = fs::File::options().write(true).open(&path).unwrap();
     let modified = SystemTime::UNIX_EPOCH + Duration::new(1_700_000_000, 123_000_000);
     file.set_modified(modified).unwrap();
     drop(file);
     let stamp = Stamp::of(&fs::metadata(&path).unwrap());
-    fs::remove_file(&path).unwrap();
     assert_eq!(
         stamp,
         Stamp {

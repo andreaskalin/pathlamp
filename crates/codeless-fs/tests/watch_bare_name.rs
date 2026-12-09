@@ -10,11 +10,11 @@ use codeless_fs::Watcher;
 
 #[test]
 fn a_bare_file_name_watches_the_current_directory() {
-    let dir = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!("codeless-fs-watch-bare-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-fs-watch-bare-")
+        .tempdir()
+        .unwrap();
+    let dir = fs::canonicalize(tmp.path()).unwrap();
     std::env::set_current_dir(&dir).unwrap();
     let (tx, rx) = mpsc::channel();
     let mut watcher = Watcher::new(move |changed| {

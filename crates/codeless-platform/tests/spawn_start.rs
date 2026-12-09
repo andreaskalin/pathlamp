@@ -19,15 +19,21 @@ use codeless_platform::spawn::{StartError, start};
 /// the tests run one at a time.
 static SERIAL: Mutex<()> = Mutex::new(());
 
-struct Dir(PathBuf, #[allow(dead_code)] MutexGuard<'static, ()>);
+struct Dir(
+    PathBuf,
+    #[allow(dead_code)] tempfile::TempDir,
+    #[allow(dead_code)] MutexGuard<'static, ()>,
+);
 
 impl Dir {
     fn new(name: &str) -> Dir {
         let guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let dir = std::env::temp_dir().join(format!("cl-start-{}-{name}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        Dir(dir, guard)
+        let handle = tempfile::Builder::new()
+            .prefix(&format!("cl-start-{name}-"))
+            .tempdir()
+            .unwrap();
+        let dir = handle.path().to_owned();
+        Dir(dir, handle, guard)
     }
 
     /// A script that runs `body` and then, last, writes `done`.
@@ -54,12 +60,6 @@ impl Dir {
             assert!(Instant::now() < give_up, "the program never finished");
             std::thread::sleep(Duration::from_millis(10));
         }
-    }
-}
-
-impl Drop for Dir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 

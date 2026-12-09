@@ -9,20 +9,29 @@ use std::time::{Duration, Instant};
 
 use codeless_fs::TreeWatcher;
 
+/// Makes the directory removable again, also when an assertion fails.
+struct Restore(std::path::PathBuf);
+
+impl Drop for Restore {
+    fn drop(&mut self) {
+        let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o755));
+    }
+}
+
 #[test]
 fn a_directory_that_cannot_be_watched_is_the_reason_unwatched_gives() {
-    let root = fs::canonicalize(std::env::temp_dir())
-        .unwrap()
-        .join(format!("codeless-fs-tree-locked-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&root);
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-fs-tree-locked-")
+        .tempdir()
+        .unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap();
     let locked = root.join("locked");
     fs::create_dir_all(&locked).unwrap();
+    let _restore = Restore(locked.clone());
     fs::create_dir_all(root.join("open")).unwrap();
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
     if fs::read_dir(&locked).is_ok() {
         // Permissions do not bind this process (root).
-        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
-        let _ = fs::remove_dir_all(&root);
         return;
     }
 
@@ -51,7 +60,4 @@ fn a_directory_that_cannot_be_watched_is_the_reason_unwatched_gives() {
         "everything under open is watched"
     );
     drop(watcher);
-
-    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
-    let _ = fs::remove_dir_all(&root);
 }

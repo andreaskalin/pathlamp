@@ -203,11 +203,13 @@ mod tests {
     use super::*;
 
     /// A fresh directory under the system temporary directory.
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("codeless-dirs-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        dir
+    fn scratch(name: &str) -> (tempfile::TempDir, PathBuf) {
+        let handle = tempfile::Builder::new()
+            .prefix(&format!("codeless-dirs-{name}-"))
+            .tempdir()
+            .unwrap();
+        let dir = handle.path().to_owned();
+        (handle, dir)
     }
 
     fn env<'a>(vars: &'a [(&'a str, &'a Path)]) -> impl Fn(&str) -> Option<OsString> + 'a {
@@ -233,26 +235,23 @@ mod tests {
 
     #[test]
     fn under_xdg_cache_home_the_cache_is_its_codeless_subdirectory_and_is_not_created() {
-        let cache = scratch("cache-xdg");
-        let home = scratch("cache-xdg-home");
+        let (_cache_tmp, cache) = scratch("cache-xdg");
+        let (_home_tmp, home) = scratch("cache-xdg-home");
         let dir = cache_dir_in(env(&[("XDG_CACHE_HOME", &cache), ("HOME", &home)]));
         assert_eq!(dir, Some(cache.join("codeless")));
         assert!(!cache.join("codeless").exists());
-        fs::remove_dir_all(cache).unwrap();
-        fs::remove_dir_all(home).unwrap();
     }
 
     #[test]
     fn without_xdg_cache_home_the_cache_is_under_the_home_directory() {
-        let home = scratch("cache-home");
+        let (_home_tmp, home) = scratch("cache-home");
         let dir = cache_dir_in(env(&[("HOME", &home)]));
         assert_eq!(dir, Some(cache_under(&home)));
-        fs::remove_dir_all(home).unwrap();
     }
 
     #[test]
     fn a_relative_or_empty_xdg_cache_home_counts_as_unset() {
-        let home = scratch("cache-relative");
+        let (_home_tmp, home) = scratch("cache-relative");
         for value in ["", "relative/dir"] {
             let dir = cache_dir_in(|name| match name {
                 "XDG_CACHE_HOME" => Some(OsString::from(value)),
@@ -261,7 +260,6 @@ mod tests {
             });
             assert_eq!(dir, Some(cache_under(&home)), "{value:?}");
         }
-        fs::remove_dir_all(home).unwrap();
     }
 
     #[test]
@@ -282,27 +280,24 @@ mod tests {
 
     #[test]
     fn under_xdg_state_home_the_state_is_its_codeless_subdirectory_and_is_not_created() {
-        let state = scratch("state-xdg");
-        let home = scratch("state-xdg-home");
+        let (_state_tmp, state) = scratch("state-xdg");
+        let (_home_tmp, home) = scratch("state-xdg-home");
         let dir = state_dir_in(env(&[("XDG_STATE_HOME", &state), ("HOME", &home)]));
         assert_eq!(dir, Some(state.join("codeless")));
         assert!(!state.join("codeless").exists());
-        fs::remove_dir_all(state).unwrap();
-        fs::remove_dir_all(home).unwrap();
     }
 
     #[test]
     fn without_xdg_state_home_the_state_is_under_the_home_directory() {
-        let home = scratch("state-home");
+        let (_home_tmp, home) = scratch("state-home");
         let dir = state_dir_in(env(&[("HOME", &home)]));
         assert_eq!(dir, Some(state_under(&home)));
         assert!(!state_under(&home).exists());
-        fs::remove_dir_all(home).unwrap();
     }
 
     #[test]
     fn a_relative_or_empty_xdg_state_home_counts_as_unset() {
-        let home = scratch("state-relative");
+        let (_home_tmp, home) = scratch("state-relative");
         for value in ["", "relative/dir"] {
             let dir = state_dir_in(|name| match name {
                 "XDG_STATE_HOME" => Some(OsString::from(value)),
@@ -311,7 +306,6 @@ mod tests {
             });
             assert_eq!(dir, Some(state_under(&home)), "{value:?}");
         }
-        fs::remove_dir_all(home).unwrap();
     }
 
     #[test]
@@ -323,11 +317,10 @@ mod tests {
 
     #[test]
     fn under_xdg_runtime_dir_the_directory_is_its_codeless_subdirectory_with_mode_0700() {
-        let runtime = scratch("xdg");
+        let (_runtime_tmp, runtime) = scratch("xdg");
         let dir = runtime_dir_in(env(&[("XDG_RUNTIME_DIR", &runtime)])).unwrap();
         assert_eq!(dir, runtime.join("codeless"));
         assert_eq!(mode(&dir), 0o700);
-        fs::remove_dir_all(runtime).unwrap();
     }
 
     #[test]
@@ -352,44 +345,40 @@ mod tests {
 
     #[test]
     fn an_existing_directory_with_a_wider_mode_is_narrowed_to_0700() {
-        let runtime = scratch("wide");
+        let (_runtime_tmp, runtime) = scratch("wide");
         let dir = runtime.join("codeless");
         fs::create_dir(&dir).unwrap();
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
         runtime_dir_in(env(&[("XDG_RUNTIME_DIR", &runtime)])).unwrap();
         assert_eq!(mode(&dir), 0o700);
-        fs::remove_dir_all(runtime).unwrap();
     }
 
     #[test]
     fn a_file_where_the_directory_belongs_is_refused() {
-        let runtime = scratch("file");
+        let (_runtime_tmp, runtime) = scratch("file");
         fs::write(runtime.join("codeless"), "").unwrap();
         let error = runtime_dir_in(env(&[("XDG_RUNTIME_DIR", &runtime)])).unwrap_err();
         assert!(error.to_string().contains("not a directory"), "{error}");
-        fs::remove_dir_all(runtime).unwrap();
     }
 
     #[test]
     fn a_symlink_where_the_directory_belongs_is_refused() {
-        let runtime = scratch("link");
+        let (_runtime_tmp, runtime) = scratch("link");
         let target = runtime.join("elsewhere");
         fs::create_dir(&target).unwrap();
         std::os::unix::fs::symlink(&target, runtime.join("codeless")).unwrap();
         let error = runtime_dir_in(env(&[("XDG_RUNTIME_DIR", &runtime)])).unwrap_err();
         assert!(error.to_string().contains("not a directory"), "{error}");
-        fs::remove_dir_all(runtime).unwrap();
     }
 
     #[test]
     fn a_missing_xdg_runtime_dir_fails_naming_the_directory() {
-        let scratch = scratch("missing");
+        let (_scratch_tmp, scratch) = scratch("missing");
         let missing = scratch.join("gone");
         let error = runtime_dir_in(env(&[("XDG_RUNTIME_DIR", &missing)])).unwrap_err();
         assert!(
             error.to_string().contains(&*missing.to_string_lossy()),
             "{error}"
         );
-        fs::remove_dir_all(scratch).unwrap();
     }
 }

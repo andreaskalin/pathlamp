@@ -2,7 +2,6 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, UNIX_EPOCH};
 
 use codeless_index::{FileEntry, Index, SourceName, Stamp, cache};
@@ -13,31 +12,22 @@ use serde_json::Value;
 const SOURCE: &str = "scopes/test";
 
 /// A fresh cache directory, removed when dropped.
-struct Scratch(PathBuf);
+struct Scratch(PathBuf, #[allow(dead_code)] tempfile::TempDir);
 
 impl Scratch {
     fn new() -> Scratch {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "codeless-index-cache-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        Scratch(dir)
+        let handle = tempfile::Builder::new()
+            .prefix("codeless-index-cache-")
+            .tempdir()
+            .unwrap();
+        let dir = handle.path().to_owned();
+        Scratch(dir, handle)
     }
 
     /// The cache directory, which does not exist until something is
     /// saved.
     fn cache(&self) -> PathBuf {
         self.0.join("cache").join("codeless")
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
