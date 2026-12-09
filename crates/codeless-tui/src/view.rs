@@ -61,6 +61,7 @@ use crate::hints::{DEFAULT_ALPHABET, Hints};
 use crate::history::History;
 use crate::motion::percent_of_line;
 use crate::pane::{PaneInfo, Panes};
+use crate::record::{Stepped, row_step};
 use crate::screen::Screen;
 use crate::style::{cell_style, overlaid};
 use crate::toc::Toc;
@@ -432,6 +433,32 @@ impl DocView {
     fn record_row(&self) -> Option<RecordRow> {
         let line = self.layout.lines.get(self.cursor)?;
         (self.record_layout.as_ref()?)(&line.block, line.row?, self.width, self.tab_width())
+    }
+
+    /// Moves the cursor `count` table rows on, with the record view's
+    /// step ([`crate::record::row_step`]), and scrolls just far enough
+    /// to keep it in `rows` rows with `margin`; returns where it went.
+    /// `None`, nothing moved, when the cursor is not on a table row or
+    /// `count` is 0.
+    pub(crate) fn step_record_row(
+        &mut self,
+        count: i64,
+        rows: usize,
+        margin: usize,
+    ) -> Option<Stepped> {
+        if count == 0 {
+            return None;
+        }
+        let shape: Vec<(&str, Option<usize>)> = self
+            .layout
+            .lines
+            .iter()
+            .map(|line| (line.block.as_str(), line.row))
+            .collect();
+        let stepped = row_step(&shape, self.cursor, count)?;
+        let (top, cursor) = (self.global_top(), self.base + stepped.line);
+        self.reveal_at(top, cursor, rows, margin);
+        Some(stepped)
     }
 
     /// The layout of the record view, when it is on and the cursor is in

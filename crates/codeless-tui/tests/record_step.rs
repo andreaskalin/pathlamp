@@ -108,7 +108,12 @@ fn at_the_last_row_a_step_down_leaves_the_table() {
     assert_eq!(left.get("row"), None, "{left}");
     let screen = shown(&mut view);
     assert!(screen.contains("after the table"), "{screen}");
-    assert!(!screen.contains("row4-"), "the document, not a record");
+    assert!(
+        screen
+            .lines()
+            .any(|l| l.contains("name-aaaaaaaa") && l.contains("col-bbbbbbbbbb")),
+        "the table's header on one line: the document, not a record: {screen}"
+    );
     let line = ok(&mut view, "view.cursor", json!({}))["line"]
         .as_u64()
         .unwrap();

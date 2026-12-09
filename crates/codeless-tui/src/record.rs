@@ -233,7 +233,23 @@ mod tests {
     }
 }
 
-/// Registers `view.record`.
+#[derive(Deserialize, JsonSchema)]
+struct StepParams {
+    /// How many rows, negative for up. Default 1.
+    count: Option<i64>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct StepResult {
+    /// The table row the cursor is on now, the header row being 0;
+    /// absent when it is not on a table row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    row: Option<usize>,
+    /// The cursor's source line, from 1: the `line` of `view.info`.
+    line: usize,
+}
+
+/// Registers `view.record` and `view.record_step`.
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.register_with_state(
         CommandSpec::new(
@@ -256,6 +272,42 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Ok::<_, Error>(RecordResult {
                 enabled: shown.record,
                 row,
+            })
+        },
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "view.record_step",
+            Layer::View,
+            Stability::Unstable,
+            "Moves the cursor `count` rows on (default 1, negative for up) \
+             while the record view is on and the cursor is on a table row: \
+             to the first layout line of that row, so that the record view \
+             shows it, whatever number of layout lines the row and the \
+             header's divider take. Past the last row it moves to the first \
+             line after the table, before the header to the line before it, \
+             and the document is shown. Without the record view, or outside \
+             a table, it scrolls `count` layout lines as `view.scroll \
+             unit=line` does. Returns the table `row` the cursor is on (the \
+             header is 0; absent outside a table) and its source `line`. \
+             Error 1006 (view.no_client) when no client is attached.",
+        ),
+        |view: &mut ViewState, p: StepParams| {
+            let rows = view.active_rows()?;
+            let margin = view.effective_margin(rows);
+            let count = p.count.unwrap_or(1);
+            let shown = view.active_mut();
+            let stepped = shown
+                .record
+                .then(|| shown.step_record_row(count, rows, margin))
+                .flatten();
+            if stepped.is_none() {
+                crate::motion::scroll_lines(view, count)?;
+            }
+            let shown = view.active();
+            Ok::<_, Error>(StepResult {
+                row: stepped.and_then(|stepped| stepped.row),
+                line: shown.cursor_source_line().unwrap_or(1),
             })
         },
     )
