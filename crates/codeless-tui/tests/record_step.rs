@@ -134,8 +134,8 @@ fn at_the_header_a_step_up_moves_to_the_line_before_the_table() {
     let (mut view, _tmp) = record_view(TEXT, 100);
     let left = step(&mut view, -1);
     assert_eq!(left.get("row"), None, "{left}");
-    // The blank line between the title and the table.
-    assert_eq!(left["line"], 2, "{left}");
+    // The title: the blank line below it belongs to the table.
+    assert_eq!(left["line"], 1, "{left}");
     let rows = screen(&mut view);
     assert_eq!(rows[1].trim_end(), "# Title", "{rows:#?}");
     assert!(
@@ -206,7 +206,8 @@ fn outside_a_table_it_steps_as_view_scroll_does() {
         json!({"unit": "line", "count": 2}),
     );
     assert_eq!(place(&mut stepped), place(&mut scrolled));
-    assert_eq!(moved.get("row"), None);
+    // Two layout lines down is the table's header: a row, as the fallback reports it.
+    assert_eq!(moved["row"], 0, "{moved}");
 }
 
 #[test]

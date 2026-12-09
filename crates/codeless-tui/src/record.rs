@@ -109,29 +109,35 @@ pub(crate) fn row_step<'a>(
             reached.unwrap_or_else(|| first_line(len, &line, cursor)),
         ));
     }
-    // Walking up, a row is entered at its last line and its first line
-    // is found when the row changes.
+    // Walking up, a row is entered at its last line: `first` is the
+    // lowest line of the latest row entered, known when the row ends.
+    let mut first = None;
     for at in (0..cursor).rev() {
         let (here, shown) = line(at);
         if here != block {
-            return Some(if left > 0 {
-                landing(at)
+            return Some(landing(if left > 0 {
+                at
             } else {
-                landing(at + 1)
-            });
+                first.unwrap_or(at + 1)
+            }));
         }
-        if let Some(shown) = shown.filter(|shown| *shown != row) {
-            if left == 0 {
-                return Some(landing(at + 1));
+        match shown {
+            Some(shown) if shown != row => {
+                if left == 0 {
+                    return Some(landing(first.unwrap_or(at + 1)));
+                }
+                row = shown;
+                left -= 1;
+                first = Some(at);
             }
-            row = shown;
-            left -= 1;
+            Some(_) if first.is_some() => first = Some(at),
+            _ => {}
         }
     }
     if left > 0 && more_before {
         return Some(Landing::Before);
     }
-    Some(landing(0))
+    Some(landing(first.unwrap_or(0)))
 }
 
 /// The first line of the table row the line `at` shows, walking up.

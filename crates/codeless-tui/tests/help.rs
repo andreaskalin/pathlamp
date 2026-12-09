@@ -142,8 +142,9 @@ fn scrolled(view: &mut EventLoop) -> (String, Value, Value) {
 /// The first row of the help opened from a document in the vi profile.
 const TITLE: &str = "Keys: document, vi · q, f1 or g ?: back · space: all keys";
 
-const CONTEXTS: [&str; 10] = [
+const CONTEXTS: [&str; 11] = [
     "document", "toc", "dir", "results", "prompt", "hints", "ask", "select", "help", "cursor",
+    "record",
 ];
 
 /// Every entry of the help, from the two commands it is generated from.
