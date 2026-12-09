@@ -9,6 +9,7 @@ publish = false
 [dependencies]
 codeless-platform = { workspace = true, features = ["pty"] }
 portable-pty.workspace = true
+tempfile.workspace = true
 vt100.workspace = true
 
 # A test fixture, not a product: plain-text reports of what a program in
