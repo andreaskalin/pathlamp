@@ -155,7 +155,7 @@ fn nav_follow_on_an_external_url_reports_it_and_copies_and_spawns_nothing() {
             "100x30",
         ])
         .args(["--set", &policy])
-        .env("XDG_RUNTIME_DIR", &rig.0.path())
+        .env("XDG_RUNTIME_DIR", rig.0.path())
         .env("PATH", rig.path_var())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

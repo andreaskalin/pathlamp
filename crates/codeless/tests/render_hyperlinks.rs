@@ -8,7 +8,6 @@ mod common;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn repo_root() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
@@ -34,17 +33,14 @@ const KITTY: [(&str, &str); 2] = [("TERM", "xterm-kitty"), ("COLORTERM", "trueco
 
 /// A fixture file in a directory of its own, whose name has a space and
 /// a non-ASCII character.
-fn fixture(name: &str, content: &str) -> PathBuf {
-    static RUNS: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "codeless render hl \u{e5} {}-{}",
-        std::process::id(),
-        RUNS.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join(name);
+fn fixture(name: &str, content: &str) -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::Builder::new()
+        .prefix("codeless-render hl \u{e5} ")
+        .tempdir()
+        .unwrap();
+    let path = dir.path().join(name);
     std::fs::write(&path, content).unwrap();
-    path
+    (dir, path)
 }
 
 fn render(env: &[(&str, &str)], file: &Path, extra: &[&str]) -> String {
@@ -153,7 +149,7 @@ const DOC: &str = "A [docs](https://example.com/x) link and [mail](mailto:me@exa
 
 #[test]
 fn a_link_is_wrapped_in_osc_8_when_the_terminal_supports_it() {
-    let file = fixture("doc.md", DOC);
+    let (_dir, file) = fixture("doc.md", DOC);
     let out = render(&KITTY, &file, &[]);
     let links = hyperlinks(&out).unwrap_or_else(|e| panic!("{e}: {out:?}"));
     assert_eq!(
@@ -178,7 +174,7 @@ fn a_link_is_wrapped_in_osc_8_when_the_terminal_supports_it() {
 
 #[test]
 fn osc_8_changes_no_visible_text() {
-    let file = fixture("doc.md", DOC);
+    let (_dir, file) = fixture("doc.md", DOC);
     let on = render(&KITTY, &file, &[]);
     let plain = codeless(&[], &["render", file.to_str().unwrap()]);
     assert_eq!(visible(&on), plain);
@@ -186,7 +182,7 @@ fn osc_8_changes_no_visible_text() {
 
 #[test]
 fn a_relative_link_is_a_file_uri_with_the_host_and_the_encoded_path() {
-    let file = fixture("doc.md", "[note](<notes/\u{e5} b.md>)\n");
+    let (_dir, file) = fixture("doc.md", "[note](<notes/\u{e5} b.md>)\n");
     let out = render(&KITTY, &file, &[]);
     let dir = file.parent().unwrap().to_str().unwrap().to_owned();
     let encoded_dir: String = dir
@@ -211,7 +207,7 @@ fn a_relative_link_is_a_file_uri_with_the_host_and_the_encoded_path() {
 
 #[test]
 fn a_link_that_wraps_is_closed_at_each_row_end_and_reopened() {
-    let file = fixture(
+    let (_dir, file) = fixture(
         "wrap.md",
         "[alpha beta gamma delta epsilon](https://example.com/w) tail\n",
     );
@@ -239,7 +235,7 @@ fn readme_has_well_formed_hyperlinks_and_the_same_text() {
 
 #[test]
 fn tier_c_never_emits_osc_8() {
-    let file = fixture("doc.md", DOC);
+    let (_dir, file) = fixture("doc.md", DOC);
     for term in ["vt100", "vt220", "linux", "dumb"] {
         let out = render(&[("TERM", term)], &file, &[]);
         assert!(!has_osc8(&out), "{term}: {out:?}");
@@ -254,7 +250,7 @@ fn tier_c_never_emits_osc_8() {
 
 #[test]
 fn a_multiplexer_that_drops_osc_8_gets_none() {
-    let file = fixture("doc.md", DOC);
+    let (_dir, file) = fixture("doc.md", DOC);
     let env = [
         ("TERM", "xterm-kitty"),
         ("TMUX", "/tmp/tmux-1000/default,1,0"),
@@ -266,7 +262,7 @@ fn a_multiplexer_that_drops_osc_8_gets_none() {
 
 #[test]
 fn uncoloured_output_has_no_escape_sequence_even_on_a_kitty() {
-    let file = fixture("doc.md", DOC);
+    let (_dir, file) = fixture("doc.md", DOC);
     let out = codeless(&KITTY, &["render", file.to_str().unwrap(), "--color=never"]);
     assert!(!out.contains('\x1b'), "{out:?}");
     let piped = codeless(&KITTY, &["render", file.to_str().unwrap()]);
@@ -277,14 +273,14 @@ fn uncoloured_output_has_no_escape_sequence_even_on_a_kitty() {
 
 #[test]
 fn link_like_text_in_code_and_in_a_text_file_is_never_a_hyperlink() {
-    let code = fixture(
+    let (_dir_code, code) = fixture(
         "code.md",
         "```\nhttps://example.com/raw [x](https://example.com/y)\n```\n",
     );
     let out = render(&KITTY, &code, &[]);
     assert!(!has_osc8(&out), "{out:?}");
     assert!(visible(&out).contains("https://example.com/raw"));
-    let text = fixture(
+    let (_dir_text, text) = fixture(
         "note.txt",
         "see https://example.com/raw and <https://e.com/>\n",
     );
@@ -295,7 +291,7 @@ fn link_like_text_in_code_and_in_a_text_file_is_never_a_hyperlink() {
 
 #[test]
 fn a_dangerous_scheme_an_anchor_and_a_footnote_are_plain_text() {
-    let file = fixture(
+    let (_dir, file) = fixture(
         "schemes.md",
         "# Top\n\n[a](javascript:alert(1)) [b](data:text/html,x) [c](#top) d[^1]\n\n[^1]: note\n",
     );
@@ -314,7 +310,7 @@ fn a_hostile_link_target_cannot_break_out_of_the_sequence() {
         "https://e.com/a;id=evil",
         "https://e.com/a\u{2028}b",
     ] {
-        let file = fixture("hostile.md", &format!("[text](<{target}>)\n"));
+        let (_dir, file) = fixture("hostile.md", &format!("[text](<{target}>)\n"));
         let out = render(&KITTY, &file, &[]);
         let links = hyperlinks(&out).unwrap_or_else(|e| panic!("{target:?}: {e}: {out:?}"));
         assert!(links.len() <= 1, "{target:?}: {out:?}");
@@ -327,7 +323,7 @@ fn a_hostile_link_target_cannot_break_out_of_the_sequence() {
 
 #[test]
 fn link_targets_in_the_parsed_document_are_unchanged() {
-    let file = fixture(
+    let (_dir, file) = fixture(
         "targets.md",
         "[a](notes/b.md) [b](<d \u{e9}/f g.md>) <https://e.com/x> [c](#top) [d](mailto:m@e.com)\n",
     );

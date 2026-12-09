@@ -82,7 +82,7 @@ impl Headless {
                 "--set",
                 "clipboard=osc52",
             ])
-            .env("XDG_RUNTIME_DIR", &scratch.0.path())
+            .env("XDG_RUNTIME_DIR", scratch.0.path())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .spawn()

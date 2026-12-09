@@ -5,15 +5,17 @@
 mod common;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Output, Stdio};
 
 use serde_json::Value;
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("codeless-keysflag-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(dir.join("xdg/codeless")).unwrap();
+fn scratch(name: &str) -> tempfile::TempDir {
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("codeless-keysflag-{name}-"))
+        .tempdir()
+        .unwrap();
+    fs::create_dir_all(dir.path().join("xdg/codeless")).unwrap();
     dir
 }
 
@@ -76,31 +78,31 @@ fn profile_of(dir: &Path, pre: &[&str]) -> (String, Value) {
 
 #[test]
 fn with_no_flag_the_profile_is_vi() {
-    let dir = scratch("none");
-    assert_eq!(
-        profile_of(&dir, &[]),
-        ("profile:vi".to_owned(), "vi".into())
-    );
+    let tmp = scratch("none");
+    let dir = tmp.path();
+    assert_eq!(profile_of(dir, &[]), ("profile:vi".to_owned(), "vi".into()));
 }
 
 #[test]
 fn set_keys_profile_starts_on_that_profile() {
-    let dir = scratch("set");
+    let tmp = scratch("set");
+    let dir = tmp.path();
     assert_eq!(
-        profile_of(&dir, &["--set", "keys.profile=less"]),
+        profile_of(dir, &["--set", "keys.profile=less"]),
         ("profile:less".to_owned(), "less".into())
     );
 }
 
 #[test]
 fn the_keys_flag_starts_on_that_profile_and_wins_over_set_and_the_file() {
-    let dir = scratch("flag");
+    let tmp = scratch("flag");
+    let dir = tmp.path();
     assert_eq!(
-        profile_of(&dir, &["--keys", "less"]),
+        profile_of(dir, &["--keys", "less"]),
         ("profile:less".to_owned(), "less".into())
     );
     assert_eq!(
-        profile_of(&dir, &["--keys", "emacs", "--set", "keys.profile=less"]),
+        profile_of(dir, &["--keys", "emacs", "--set", "keys.profile=less"]),
         ("profile:emacs".to_owned(), "emacs".into())
     );
     fs::write(
@@ -109,15 +111,16 @@ fn the_keys_flag_starts_on_that_profile_and_wins_over_set_and_the_file() {
     )
     .unwrap();
     assert_eq!(
-        profile_of(&dir, &["--keys", "emacs"]),
+        profile_of(dir, &["--keys", "emacs"]),
         ("profile:emacs".to_owned(), "emacs".into())
     );
 }
 
 #[test]
 fn the_keys_flag_takes_only_the_shipped_names() {
-    let dir = scratch("nano");
-    let output = codeless(&dir, &["--keys", "nano", "run", "config.list"]);
+    let tmp = scratch("nano");
+    let dir = tmp.path();
+    let output = codeless(dir, &["--keys", "nano", "run", "config.list"]);
     assert_eq!(output.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(&output.stderr);
     for name in ["vi", "emacs", "less"] {
@@ -127,13 +130,14 @@ fn the_keys_flag_takes_only_the_shipped_names() {
 
 #[test]
 fn a_configuration_profile_with_a_key_profile_name_points_to_the_keys_flag() {
-    let dir = scratch("hint");
-    let output = codeless(&dir, &["--profile", "emacs", "run", "config.list"]);
+    let tmp = scratch("hint");
+    let dir = tmp.path();
+    let output = codeless(dir, &["--profile", "emacs", "run", "config.list"]);
     assert_eq!(output.status.code(), Some(0));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("profile `emacs` not found"), "{stderr}");
     assert!(stderr.contains("--keys emacs"), "{stderr}");
-    let output = codeless(&dir, &["--profile", "other", "run", "config.list"]);
+    let output = codeless(dir, &["--profile", "other", "run", "config.list"]);
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("profile `other` not found"), "{stderr}");
     assert!(!stderr.contains("--keys"), "{stderr}");
@@ -141,8 +145,9 @@ fn a_configuration_profile_with_a_key_profile_name_points_to_the_keys_flag() {
 
 #[test]
 fn the_help_lists_keys_and_calls_profile_a_configuration_profile() {
-    let dir = scratch("help");
-    let output = codeless(&dir, &["--help"]);
+    let tmp = scratch("help");
+    let dir = tmp.path();
+    let output = codeless(dir, &["--help"]);
     let help = String::from_utf8_lossy(&output.stdout).into_owned();
     assert!(help.contains("--keys"), "{help}");
     let flat = help.split_whitespace().collect::<Vec<_>>().join(" ");

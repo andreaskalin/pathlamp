@@ -104,7 +104,7 @@ impl Headless {
         }
         let child = command
             .envs(env.iter().copied())
-            .env("XDG_RUNTIME_DIR", &scratch.0.path())
+            .env("XDG_RUNTIME_DIR", scratch.0.path())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .spawn()

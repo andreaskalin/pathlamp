@@ -49,13 +49,12 @@ fn fixture(name: &str) -> PathBuf {
 
 /// A scratch directory holding an `.editorconfig` that is the root and
 /// says nothing else.
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "codeless-render-tabs-{name}-{}",
-        std::process::id()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join(".editorconfig"), "root = true\n").unwrap();
+fn scratch(name: &str) -> tempfile::TempDir {
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("codeless-render-tabs-{name}-"))
+        .tempdir()
+        .unwrap();
+    std::fs::write(dir.path().join(".editorconfig"), "root = true\n").unwrap();
     dir
 }
 
@@ -91,11 +90,15 @@ fn the_option_sets_the_width_of_a_file_no_editorconfig_speaks_for() {
     assert_eq!(render(&set, &fixture("project/tabs.py"), &[]), PYTHON_AT_2);
 
     let dir = scratch("file");
-    std::fs::create_dir_all(dir.join("xdg/codeless")).unwrap();
-    std::fs::write(dir.join("xdg/codeless/config.toml"), "tabs.width = 2\n").unwrap();
+    std::fs::create_dir_all(dir.path().join("xdg/codeless")).unwrap();
+    std::fs::write(
+        dir.path().join("xdg/codeless/config.toml"),
+        "tabs.width = 2\n",
+    )
+    .unwrap();
     let output = codeless(&["render", "--no-query", "--width", "80"])
         .arg(fixture("project/main.go"))
-        .env("XDG_CONFIG_HOME", dir.join("xdg"))
+        .env("XDG_CONFIG_HOME", dir.path().join("xdg"))
         .output()
         .unwrap();
     let go = String::from_utf8(output.stdout).unwrap();
@@ -133,9 +136,9 @@ fn the_coloured_rendering_has_the_same_tab_stops() {
 #[test]
 fn the_option_sets_the_width_in_a_markdown_code_block_and_a_text_file() {
     let dir = scratch("kinds");
-    let markdown = dir.join("a.md");
+    let markdown = dir.path().join("a.md");
     std::fs::write(&markdown, "```\n\tx\n```\n").unwrap();
-    let text = dir.join("a.txt");
+    let text = dir.path().join("a.txt");
     std::fs::write(&text, "a\tb\n").unwrap();
     let code = |set: &[&str]| render(set, &markdown, &[])[1].clone();
     assert!(code(&[]).starts_with("│     x  "), "{}", code(&[]));

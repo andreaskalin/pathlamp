@@ -31,11 +31,11 @@ fn have(program: &str) -> bool {
 }
 
 /// A fresh scratch directory for one test.
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("codeless-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn scratch(name: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("codeless-{name}-"))
+        .tempdir()
+        .unwrap()
 }
 
 fn write(dir: &Path, name: &str, text: &str) -> PathBuf {
@@ -89,8 +89,9 @@ fn an_unknown_kind_is_a_usage_error() {
 
 #[test]
 fn bash_offers_the_pager_flags() {
-    let dir = scratch("bash-flags");
-    let script = write(&dir, "codeless.bash", &generate("bash"));
+    let tmp = scratch("bash-flags");
+    let dir = tmp.path();
+    let script = write(dir, "codeless.bash", &generate("bash"));
     let offered = bash_offers(&script, &["-"]);
     for flag in ["-F", "-X", "-R", "--keys"] {
         assert!(offered.iter().any(|o| o == flag), "{flag}: {offered:?}");
@@ -99,8 +100,9 @@ fn bash_offers_the_pager_flags() {
 
 #[test]
 fn bash_offers_the_subcommands() {
-    let dir = scratch("bash-subcommands");
-    let script = write(&dir, "codeless.bash", &generate("bash"));
+    let tmp = scratch("bash-subcommands");
+    let dir = tmp.path();
+    let script = write(dir, "codeless.bash", &generate("bash"));
     let offered = bash_offers(&script, &[""]);
     for name in ["serve", "run", "ctl", "render"] {
         assert!(offered.iter().any(|o| o == name), "{name}: {offered:?}");
@@ -113,8 +115,9 @@ fn zsh_loads_the_completion_without_error() {
         eprintln!("SKIPPED: zsh is not on PATH, so the zsh completion was not loaded");
         return;
     }
-    let dir = scratch("zsh");
-    let script = write(&dir, "_codeless", &generate("zsh"));
+    let tmp = scratch("zsh");
+    let dir = tmp.path();
+    let script = write(dir, "_codeless", &generate("zsh"));
     let program = format!(
         "autoload -Uz compinit && compinit -u -d '{}/zcompdump' && source '{}' && \
          print -r -- ${{_comps[codeless]}}",
@@ -141,7 +144,8 @@ fn every_page_renders_with_man_and_no_warnings() {
         eprintln!("SKIPPED: man is not on PATH");
         return;
     }
-    let dir = scratch("man");
+    let tmp = scratch("man");
+    let dir = tmp.path();
     let mut pages = vec!["man".to_string()];
     pages.extend(
         ["run", "caps", "render", "serve", "ctl"]
@@ -150,7 +154,7 @@ fn every_page_renders_with_man_and_no_warnings() {
     );
     for kind in pages {
         let name = format!("codeless{}.1", kind.replace("man", "").replace(':', "-"));
-        let page = write(&dir, &name, &generate(&kind));
+        let page = write(dir, &name, &generate(&kind));
         let output = Command::new("man")
             .args(["--warnings", "-l"])
             .arg(&page)

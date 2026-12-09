@@ -106,7 +106,7 @@ fn command(runtime: &RuntimeDir, args: &[&str]) -> Command {
     command
         .arg("serve")
         .args(args)
-        .env("XDG_RUNTIME_DIR", &runtime.0.path())
+        .env("XDG_RUNTIME_DIR", runtime.0.path())
         .current_dir(repo_root())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
@@ -421,7 +421,7 @@ fn ctl(runtime: &RuntimeDir, args: &[&str]) -> Value {
     let output = common::codeless()
         .arg("ctl")
         .args(args)
-        .env("XDG_RUNTIME_DIR", &runtime.0.path())
+        .env("XDG_RUNTIME_DIR", runtime.0.path())
         .env_remove("CODELESS_SOCKET")
         .current_dir(repo_root())
         .output()

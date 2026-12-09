@@ -173,7 +173,7 @@ impl Headless {
         }
         let child = command
             .envs(OUTER)
-            .env("XDG_RUNTIME_DIR", &rig.0.path())
+            .env("XDG_RUNTIME_DIR", rig.0.path())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .spawn()

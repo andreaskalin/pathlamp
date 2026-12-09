@@ -237,7 +237,7 @@ fn ctl_against_a_no_socket_viewer_exits_3() {
     );
     let output = common::command(codeless())
         .args(["ctl", "--session", "n", "rpc.ping"])
-        .env("XDG_RUNTIME_DIR", &runtime.0.path())
+        .env("XDG_RUNTIME_DIR", runtime.0.path())
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(3));
@@ -304,7 +304,7 @@ fn output_that_is_not_a_terminal_opens_no_socket() {
     let output = common::command(codeless())
         .args(["--session", "p"])
         .arg(fixture("fixtures/markdown/blocks.md"))
-        .env("XDG_RUNTIME_DIR", &runtime.0.path())
+        .env("XDG_RUNTIME_DIR", runtime.0.path())
         .stdin(Stdio::null())
         .output()
         .unwrap();
