@@ -29,8 +29,7 @@ Updated 2026-12-09, evening.
   demo files): codeless-git 0 missed but 71 timeouts (read why first),
   codeless-tui 19 missed of 99; codeless-core stopped (disk full),
   rerun alone in daytime. Then the report, Andreas's demo (section 8
-  of the demo file of 2026-12-08), the tick.
-* **code 3** waits for Andreas's demo (sections 1-2 of 2026-12-08).
+  of 2026-12-08), the tick. **code 3** waits for his demo (sections 1-2).
 
 ## Next (no answer from Andreas needed)
 
