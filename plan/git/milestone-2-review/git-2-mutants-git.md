@@ -89,3 +89,60 @@ pinned.
 * `crates/codeless-tui/src/motion.rs:442:37: replace > with >= in hunk`
 * `crates/codeless-tui/src/toc.rs:204:50: replace && with || in Toc::hunk_lines`
 * `crates/codeless-tui/src/view.rs:1750:19: replace > with >= in render_body`
+
+## As built (2026-12-10)
+
+Tests added:
+
+* `crates/codeless-git/tests/diff.rs`: `a_hunk_of_added_lines_ends_after_its_new_length`,
+  `a_hunk_of_removed_lines_ends_after_its_old_length`,
+  `a_hunk_of_context_ends_after_its_length`, `a_mixed_hunk_ends_after_both_lengths`,
+  `the_next_files_header_lines_do_not_join_a_finished_hunk`,
+  `an_added_line_after_the_new_side_is_used_up_ends_the_hunk`,
+  `a_removed_line_after_the_old_side_is_used_up_ends_the_hunk`,
+  `a_context_line_after_one_side_is_used_up_ends_the_hunk`,
+  `a_backslash_line_before_the_first_hunk_belongs_to_the_header`,
+  `a_new_file_with_a_final_newline_has_no_no_newline_line`,
+  `a_new_file_without_a_final_newline_has_git_s_no_newline_line`
+  (`hunk_line`, `walk`, `diff_document_added`).
+* `crates/codeless-git/tests/show.rs`: `a_commit_s_header_is_meta_and_its_message_context`,
+  `an_object_that_is_no_commit_is_context_before_any_section` (`show_document`,
+  and the prelude filter in `document`).
+* `crates/codeless-tui/src/marks.rs`, a `#[cfg(test)]` module (the
+  functions are `pub(crate)` or private, so an integration test cannot
+  reach them): `Kind::parse` and `Kind::class`, `Marks::of` (revision,
+  path, empty runs, option off), `Marks::take` (other command, state not
+  done, older revision after a newer, same or newer replaces),
+  `shown_last` (a line ending at column 1 of the next source line, an
+  empty line, one inside a later line).
+* `crates/codeless-tui/tests/hunk_motion.rs`:
+  `the_no_hunk_message_says_after_for_next_and_before_for_prev` and
+  `a_diff_of_files_with_no_hunk_has_no_hunk_to_step_to` (two new binary
+  files: file headings are the deepest level, no `@@`; kills
+  `Toc::hunk_lines`'s `&&` to `||`).
+
+Equivalent mutants:
+
+* `motion.rs` `hunk`, `count > 0` to `count >= 0`: `count == 0` returns
+  just before, so `count` is never 0 there.
+* `view.rs` `render_body`, `gutter > mark_width` to `>=`: with equal
+  widths `gutter::draw` gets width 0, computes 0 digits and
+  `set_stringn(.., 0)` writes nothing; no observable change.
+
+Bugs found: none. No test showed a hunk joined past its counted lines,
+so there is no `red:` commit (run `cargo xtask red` with `--allow-none`).
+
+Scoped mutants (CARGO_PROFILE_DEV_DEBUG=0, under the lock):
+
+* `codeless-git` (`diff.rs`, `show.rs`; functions `hunk_line|walk|diff_document_added|document|show_document`):
+  51 mutants tested in 20m: 45 caught, 6 unviable, 0 missed.
+* `codeless-tui` (`marks.rs`, `motion.rs`, `toc.rs`, `view.rs`; the filter
+  `Kind::parse|Kind::class|Marks::of|Marks::take|shown_last|Toc::hunk_lines|render_body|in hunk$`,
+  with `a_sequence_fed_in_one_call_does_what_its_keys_fed_one_by_one_do`
+  skipped: it failed in the unmutated baseline under load, "the view did
+  not settle", a flaky test not touched here): 87 mutants tested in 73m:
+  80 caught, 3 unviable, 4 missed. The two equivalent ones above, and
+  two that are not in this story's list, in `render_body`'s horizontal
+  scroll code (`view.rs:1777` `size.width - left` and `view.rs:1812`
+  `avail - frozen`, each `-` to `+`): they were pulled in by selecting
+  all of `render_body`; they need a story of their own.
