@@ -351,6 +351,17 @@ fn hunk_prev_from_the_first_hunk_is_1002_no_hunk_and_stays_there() {
     assert_eq!(cursor_line(&mut view), hunks[0]);
 }
 
+#[test]
+fn the_no_hunk_message_says_after_for_next_and_before_for_prev() {
+    let (_repo, mut view, hunks) = three_hunks_viewed("hunk-message");
+    go_to(&mut view, hunks[2]);
+    let error = step(&mut view, "hunk", "next", None).unwrap_err();
+    assert_eq!(error["message"], "no hunk after this position", "{error}");
+    go_to(&mut view, hunks[0]);
+    let error = step(&mut view, "hunk", "prev", None).unwrap_err();
+    assert_eq!(error["message"], "no hunk before this position", "{error}");
+}
+
 // Criterion 4: in a document that is not a diff, and in a diff of one
 // notice line, 1002 `view.no_hunk`.
 
@@ -456,6 +467,28 @@ fn heading_next_from_the_first_file_s_last_hunk_goes_to_the_second_file() {
     go_to(&mut view, hunks[1]);
     assert_steps_to(&mut view, "heading", "next", None, files[1]);
     assert_steps_to(&mut view, "heading", "next", None, hunks[2]);
+}
+
+#[test]
+fn a_diff_of_files_with_no_hunk_has_no_hunk_to_step_to() {
+    // Two new binary files: the diff has a heading for each file and no
+    // `@@` line, so there is no hunk, though the headings are the
+    // deepest level there is.
+    let mut repo = Repo::new("hunk-binary");
+    repo.write("a.bin", b"\0one");
+    repo.write("b.bin", b"\0two");
+    repo.commit("Add two binary files");
+    let mut view = viewing(&repo.path("a.bin"));
+    run_job(&mut view, "git.show", json!({ "id": "HEAD" }));
+    assert_eq!(
+        ok(&mut view, "doc.info", json!({}))["path"],
+        "git:show:HEAD"
+    );
+    assert_eq!(lines_starting(&mut view, "diff --git ").len(), 2);
+    assert!(hunks(&mut view).is_empty());
+    go_to(&mut view, 1);
+    assert_no_hunk(&mut view, "next", "a diff of two binary files");
+    assert_no_hunk(&mut view, "prev", "a diff of two binary files");
 }
 
 // Criterion 5: a hunk header's context (the text after the second `@@`,

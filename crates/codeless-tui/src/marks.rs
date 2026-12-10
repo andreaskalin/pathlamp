@@ -266,3 +266,140 @@ fn view_of(session: &mut Session) -> &mut ViewState {
         .state_mut::<ViewState>()
         .expect("the session has the view extension (codeless_tui::register)")
 }
+
+#[cfg(test)]
+mod tests {
+    use codeless_text::{Pos, Range};
+
+    use super::*;
+
+    fn line(start: (usize, usize), end: (usize, usize)) -> Line {
+        let pos = |(line, col): (usize, usize)| Pos {
+            offset: 0,
+            line,
+            col,
+        };
+        Line {
+            runs: Vec::new(),
+            source: Range {
+                start: pos(start),
+                end: pos(end),
+            },
+            block: String::new(),
+            row: None,
+        }
+    }
+
+    /// The result of a `git.marks` job, as `git.finished` carries it.
+    fn finished(command: &str, state: &str, revision: u64, kind: &str) -> Value {
+        json!({
+            "command": command,
+            "state": state,
+            "result": {
+                "path": "/w/f.txt",
+                "revision": revision,
+                "marks": [{"start": 2, "end": 3, "kind": kind}],
+            },
+        })
+    }
+
+    fn marks() -> Marks {
+        Marks {
+            enabled: true,
+            ..Marks::default()
+        }
+    }
+
+    fn held_kind(marks: &Marks, revision: u64) -> Option<Kind> {
+        let held = marks.of(Some("/w/f.txt"), Some(revision))?;
+        held.strongest(1, 9)
+    }
+
+    #[test]
+    fn each_kind_is_read_by_its_name_and_has_its_marker_class() {
+        assert_eq!(Kind::parse("removed"), Some(Kind::Removed));
+        assert_eq!(Kind::parse("added"), Some(Kind::Added));
+        assert_eq!(Kind::parse("changed"), Some(Kind::Changed));
+        assert_eq!(Kind::parse("moved"), None);
+        assert_eq!(Kind::Removed.class(), "diff.removed.marker");
+        assert_eq!(Kind::Added.class(), "diff.added.marker");
+        assert_eq!(Kind::Changed.class(), "diff.changed.marker");
+    }
+
+    #[test]
+    fn marks_of_a_finished_git_marks_job_are_held_for_their_revision() {
+        let mut held = marks();
+        held.take(&finished("git.marks", "done", 3, "removed"));
+        assert_eq!(held_kind(&held, 3), Some(Kind::Removed));
+    }
+
+    #[test]
+    fn marks_are_not_given_for_another_revision_or_path_or_none() {
+        let mut held = marks();
+        held.take(&finished("git.marks", "done", 3, "added"));
+        assert_eq!(held_kind(&held, 3), Some(Kind::Added));
+        assert_eq!(held_kind(&held, 4), None);
+        assert_eq!(held.of(Some("/w/other.txt"), Some(3)), None);
+        assert_eq!(held.of(None, Some(3)), None);
+        assert_eq!(held.of(Some("/w/f.txt"), None), None);
+    }
+
+    #[test]
+    fn a_revision_with_no_runs_has_no_marks() {
+        let mut held = marks();
+        let mut data = finished("git.marks", "done", 3, "added");
+        data["result"]["marks"] = json!([]);
+        held.take(&data);
+        assert_eq!(held.of(Some("/w/f.txt"), Some(3)), None);
+    }
+
+    #[test]
+    fn marks_are_not_given_while_the_option_is_off() {
+        let mut held = Marks::default();
+        held.take(&finished("git.marks", "done", 3, "added"));
+        assert_eq!(held.of(Some("/w/f.txt"), Some(3)), None);
+    }
+
+    #[test]
+    fn another_command_or_a_job_not_done_is_not_kept() {
+        let mut held = marks();
+        held.take(&finished("git.blame", "done", 3, "added"));
+        held.take(&finished("git.marks", "running", 3, "added"));
+        held.take(&finished("git.marks", "failed", 3, "added"));
+        held.take(&finished("git.blame", "running", 3, "added"));
+        assert_eq!(held_kind(&held, 3), None);
+    }
+
+    #[test]
+    fn an_older_revision_arriving_after_a_newer_one_is_dropped() {
+        let mut held = marks();
+        held.take(&finished("git.marks", "done", 4, "added"));
+        held.take(&finished("git.marks", "done", 3, "changed"));
+        assert_eq!(held_kind(&held, 4), Some(Kind::Added));
+        assert_eq!(held_kind(&held, 3), None);
+    }
+
+    #[test]
+    fn a_newer_or_the_same_revision_replaces_what_is_held() {
+        let mut held = marks();
+        held.take(&finished("git.marks", "done", 3, "added"));
+        held.take(&finished("git.marks", "done", 3, "changed"));
+        assert_eq!(held_kind(&held, 3), Some(Kind::Changed));
+        held.take(&finished("git.marks", "done", 4, "removed"));
+        assert_eq!(held_kind(&held, 4), Some(Kind::Removed));
+        assert_eq!(held_kind(&held, 3), None);
+    }
+
+    #[test]
+    fn a_line_shows_up_to_its_end_but_not_the_line_it_only_reaches() {
+        // One line, wholly or part of it.
+        assert_eq!(shown_last(&line((3, 1), (3, 8))), 3);
+        // A line that ends at the start of the next source line.
+        assert_eq!(shown_last(&line((3, 1), (4, 1))), 3);
+        assert_eq!(shown_last(&line((3, 1), (5, 1))), 4);
+        // A line that ends inside a later one shows it.
+        assert_eq!(shown_last(&line((3, 1), (4, 6))), 4);
+        // An empty line at a line's start shows that line.
+        assert_eq!(shown_last(&line((3, 1), (3, 1))), 3);
+    }
+}
