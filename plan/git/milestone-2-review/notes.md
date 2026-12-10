@@ -510,3 +510,40 @@ are asked again below (questions 6 and 7), not overturned here.
   `codeless_git::marks`, not `diff.rs`.
 * The worker shares `git.diff`'s status-then-diff
   step (`git_diff::file_change`).
+
+## Mutants, 2026-12-09 and 2026-12-10
+
+Run on `main` at e2c92858 (in the `verify-main` worktree), `-j 2`,
+`CARGO_PROFILE_DEV_DEBUG=0`, an empty `XDG_CONFIG_HOME`. The
+milestone's code is the lines still in `main` that came from the
+stories' own commits (49 commits, 8833 added lines; `git blame` at
+HEAD). Every library crate's run named `--test-package <crate>
+--test-package codeless`; codeless-core with `--features tree-sitter`
+and `fs_root.rs`'s working-directory test skipped. No baseline test
+failed.
+
+| crate | found | caught | missed | unviable | timeouts |
+|---|---|---|---|---|---|
+| codeless-git | 157 | 125 | 19 | 13 | 0 |
+| codeless-tui | 99 | 74 | 19 | 6 | 0 |
+| codeless-core | 133 | 85 | 35 | 13 | 0 |
+| codeless-config | 1 | 0 | 0 | 1 | 0 |
+
+markdown, theme and model had no mutants in the diff. The config
+mutant (`Options::builtin -> Default::default()`) does not build.
+
+**Timeouts, a lesson.** codeless-git's first run (2026-12-09) gave 71
+timeouts: its baseline reported "0s test", so cargo-mutants set a 20 s
+timeout, too short for the `codeless` binary tests that alone catch
+those mutants. Rerun on 2026-12-10 with `--timeout 600`: 52 of them
+caught, 19 missed, none timed out. When a baseline's test time looks
+too small, pass `--timeout` explicitly. codeless-core, stopped by a
+full disk on 2026-12-09, was rerun alone on 2026-12-10.
+
+All 73 missed read as missing tests (the lists and groups are in the
+two stories). The ones that may hide a bug: `diff.rs`'s hunk counting
+(`hunk_line`, `walk`), where nothing checks that a hunk ends after
+its counted lines, and `git.rs`'s `AskedRoots`, whose three methods
+can be replaced by constants unseen. Stories git-2-mutants-git (3) and
+git-2-mutants-core (3) add the tests; the milestone is ticked after
+them and Andreas's demo.
