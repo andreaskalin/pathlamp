@@ -78,3 +78,13 @@ of the panes' `draw` (`pane_rows.rs`, `dir_pane.rs`), `mark_cut` with a
 wide character, and the history pane's current entry. Story
 tui-12-mutants adds their tests; the milestone is ticked after it and
 the demo.
+
+## Demo, 2026-12-10
+
+Andreas ran the milestone demo on a release build of `main` 0c6682b3
+(section 1 of that day's demo file): the directory pane on `crates/`
+(bold folders with arrows, plain files, dim dotfiles, no underline),
+the status line following the cursor, `dir.expand` from the prompt, a
+long name cut in the middle, `W` wrapping and `view.wrap` from `ctl`,
+and the table of contents of `docs/architecture.md`. "demo 1 ok".
+Milestone ticked.
