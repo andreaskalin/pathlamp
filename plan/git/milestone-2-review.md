@@ -45,7 +45,7 @@ Adjustment reports, review findings and milestone-end results are in
 * [x] [How a diff looks](milestone-2-review/diff-look.md) — 2 pts (3 before 2026-12-07)
 * [x] [Moving between hunks](milestone-2-review/hunk-navigation.md) — 3 pts
 * [x] [Change marks in the gutter](milestone-2-review/gutter-marks.md) — 6 pts (5 before 2026-12-07)
-* [ ] [git 2's surviving mutants: the git crate and the tui](milestone-2-review/git-2-mutants-git.md) — 3 pts (milestone-end mutants, 2026-12-10)
+* [x] [git 2's surviving mutants: the git crate and the tui](milestone-2-review/git-2-mutants-git.md) — 3 pts (milestone-end mutants, 2026-12-10)
 * [x] [git 2's surviving mutants: core](milestone-2-review/git-2-mutants-core.md) — 3 pts (milestone-end mutants, 2026-12-10)
 
 Total: 29 pts (23 before the mutants stories of 2026-12-10; 20 before the re-check of 2026-12-07, 21 without status-refresh)

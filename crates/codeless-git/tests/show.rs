@@ -13,7 +13,7 @@
 //! (`HEAD^{tree}`), for which git prints no commit header.
 
 use codeless_git::call::show_call;
-use codeless_git::show::parents;
+use codeless_git::show::{parents, show_document};
 
 const ROOT: &[u8] = include_bytes!("fixtures/show-root.raw");
 const ONE_PARENT: &[u8] = include_bytes!("fixtures/show-one-parent.raw");
@@ -99,4 +99,42 @@ fn show_call_passes_the_id_as_one_argument_as_written() {
         assert_eq!(call.args.last().map(String::as_str), Some(id), "{id}");
         assert_eq!(call.args[call.args.len() - 2], "--end-of-options", "{id}");
     }
+}
+
+/// The class of each line's last span.
+fn classes(text: &str) -> Vec<String> {
+    show_document("abc", text)
+        .blocks
+        .iter()
+        .map(|b| {
+            b.spans
+                .last()
+                .and_then(|s| s.class.clone())
+                .unwrap_or_default()
+        })
+        .collect()
+}
+
+#[test]
+fn a_commit_s_header_is_meta_and_its_message_context() {
+    let text = "commit abc\nauthor A <a@b> 1 +0000\n\n    message\n\ndiff --git a/f b/f\n";
+    assert_eq!(
+        classes(text),
+        [
+            "diff.meta",
+            "diff.meta",
+            "diff.context",
+            "diff.context",
+            "diff.context",
+            "diff.meta"
+        ]
+    );
+}
+
+#[test]
+fn an_object_that_is_no_commit_is_context_before_any_section() {
+    assert_eq!(
+        classes("tree HEAD\n\nnotes.txt\n"),
+        ["diff.context", "diff.context", "diff.context"]
+    );
 }
