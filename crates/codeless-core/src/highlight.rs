@@ -855,4 +855,52 @@ mod tests {
             "the cold start replays the lines before the viewport's chunk, once"
         );
     }
+
+    /// The diff document of one file with a `rust` language, as git
+    /// prints it; the code of its hunk lines is `a`, `bbbbb` and
+    /// `cccccc`, 1, 5 and 6 bytes.
+    fn rust_diff() -> Document {
+        let text = "diff --git a/f.rs b/f.rs\n--- a/f.rs\n+++ b/f.rs\n@@ -1,3 +1,4 @@\n a\n-gone\n+bbbbb\n+cccccc\n";
+        let hunks = codeless_git::diff::parse(text);
+        let mut document = codeless_git::diff::diff_document("f.rs", text, &hunks);
+        document.language = Some("rust".to_owned());
+        document
+    }
+
+    #[test]
+    fn a_hunk_s_lines_are_its_added_and_context_code_at_their_document_lines() {
+        let document = rust_diff();
+        let units = diff_units(&document, 5);
+        assert_eq!(units.len(), 1);
+        let text = document.text.text();
+        let code: Vec<&str> = units[0].lines.iter().map(|r| &text[r.clone()]).collect();
+        assert_eq!(
+            code,
+            ["a", "bbbbb", "cccccc"],
+            "the removed line is in none"
+        );
+        assert_eq!(units[0].doc_lines, [4, 6, 7]);
+    }
+
+    #[test]
+    fn a_line_is_guarded_when_its_code_is_longer_than_the_threshold_and_only_then() {
+        let document = rust_diff();
+        let units = diff_units(&document, 5);
+        assert_eq!(units[0].guarded, [false, false, true], "1, 5 and 6 bytes");
+    }
+
+    #[test]
+    fn a_line_with_one_span_is_in_no_unit_though_classed_added() {
+        let mut document = rust_diff();
+        let block = document
+            .blocks
+            .iter_mut()
+            .find(|b| b.spans.last().and_then(|s| s.class.as_deref()) == Some("diff.added"))
+            .unwrap();
+        block.spans.remove(0);
+        let units = diff_units(&document, 5);
+        let text = document.text.text();
+        let code: Vec<&str> = units[0].lines.iter().map(|r| &text[r.clone()]).collect();
+        assert_eq!(code, ["a", "cccccc"]);
+    }
 }

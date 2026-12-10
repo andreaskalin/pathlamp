@@ -1416,6 +1416,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_gone_file_named_without_a_directory_is_in_the_working_directory() {
+        let name = "codeless-resolve-gone-no-such-file.txt";
+        let want = std::fs::canonicalize(".").unwrap().join(name);
+        assert_eq!(resolve_gone(name).unwrap(), want.to_string_lossy());
+    }
+
+    #[test]
+    fn a_file_with_no_header_lines_is_named_by_its_diff_git_line() {
+        let named = |line| diff_file_path(line, std::iter::empty());
+        assert_eq!(named("diff --git a/empty b/empty"), "empty");
+        assert_eq!(named("diff --git a/dir/f.txt b/dir/f.txt"), "dir/f.txt");
+    }
+
+    #[test]
+    fn a_diff_git_line_without_the_a_prefix_is_its_own_name() {
+        let named = |line| diff_file_path(line, std::iter::empty());
+        assert_eq!(named("diff --git x/f y/f"), "x/f y/f");
+        assert_eq!(named("diff --git a/ b/"), "a/ b/");
+    }
+
+    #[test]
     fn sniff_ignores_text_past_the_prefix() {
         let late = format!("{}\n# late\n", "x".repeat(SNIFF_BYTES));
         assert!(!sniff_markdown(&late));

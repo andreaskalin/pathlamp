@@ -424,6 +424,23 @@ fn outside_a_repository_the_job_ends_1004_unavailable_not_a_repository() {
     assert!(paths.iter().all(|p| !p.starts_with("git:")), "{paths:?}");
 }
 
+#[test]
+fn a_file_that_does_not_exist_and_that_git_has_no_change_for_is_the_error_a_read_gives() {
+    let mut repo = Repo::new("diff-no-such-file");
+    repo.write("keep.txt", b"keep\n");
+    repo.commit("Add keep");
+    let file = repo.path("no-such-file.txt");
+    let mut session = Session::new();
+    let error = diff(&mut session, json!({ "path": file })).unwrap_err();
+    let read = session
+        .dispatch("doc.open", json!({ "path": file }))
+        .unwrap_err();
+    assert_eq!(error.code(), read.code(), "{error:?} against {read:?}");
+    assert_eq!(error.kind(), read.kind(), "{error:?} against {read:?}");
+    let paths = open_paths(&mut session);
+    assert!(paths.iter().all(|p| !p.starts_with("git:")), "{paths:?}");
+}
+
 // Criterion 2: the tokens of the added and context lines' code are the
 // file's own; none on a removed line, a marker, an `@@` line or a
 // header line.

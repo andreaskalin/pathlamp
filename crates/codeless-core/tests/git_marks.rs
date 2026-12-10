@@ -34,7 +34,7 @@ use std::time::Duration;
 
 use codeless_command::Event;
 use codeless_core::Session;
-use git_support::{Repo, fresh_dir};
+use git_support::{Repo, fresh_dir, git_command};
 use serde_json::{Value, json};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -516,4 +516,79 @@ fn a_reload_cancels_the_old_revision_s_job_while_it_runs() {
         results[0]["marks"],
         json!([{"start": 9, "end": 9, "kind": "changed"}])
     );
+}
+
+// Which files of the open documents are marked: those of the work trees
+// asked, of the kinds that have marks.
+
+#[test]
+fn a_file_of_a_nested_repository_nothing_asked_about_gets_no_job() {
+    let repo = changed_repo("marks-nested");
+    let inner = repo.root().join("inner");
+    std::fs::create_dir_all(&inner).unwrap();
+    let in_inner = |args: &[&str]| {
+        let status = git_command()
+            .current_dir(&inner)
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    };
+    in_inner(&["init", "-q", "-b", "main", "."]);
+    std::fs::write(inner.join("n.txt"), "n\n").unwrap();
+    in_inner(&["add", "n.txt"]);
+    in_inner(&["commit", "-q", "-m", "Add n"]);
+    std::fs::write(inner.join("n.txt"), "N\n").unwrap();
+
+    let mut session = asked(&repo);
+    open(&mut session, &repo.path("inner/n.txt"));
+    open(&mut session, &repo.path("f.txt"));
+    assert_eq!(
+        marked_paths(&mut session),
+        [repo.path("f.txt"), repo.path("keep.txt")],
+        "the file under the asked work tree, in another repository, is not"
+    );
+}
+
+#[test]
+fn a_table_file_gets_no_job() {
+    let mut repo = Repo::new("marks-table");
+    repo.write("keep.txt", b"keep\n");
+    repo.write("t.csv", b"a,b\n1,2\n");
+    repo.commit("Add table");
+    repo.write("t.csv", b"a,b\n1,3\n");
+    let mut session = asked(&repo);
+    open(&mut session, &repo.path("t.csv"));
+    assert_eq!(marked_paths(&mut session), [repo.path("keep.txt")]);
+}
+
+#[test]
+fn closing_a_document_cancels_its_running_job() {
+    let repo = changed_repo("marks-close");
+    let file = repo.path("f.txt");
+    let mut session = Session::new();
+    open(&mut session, &file);
+    // The job starts at the end of the wait, and nothing collects it.
+    status(&mut session);
+    let before = marks_jobs(&mut session);
+    assert_eq!(before.len(), 1, "{before:?}");
+    assert_eq!(before[0].1, "running", "{before:?}");
+    call(&mut session, "doc.close", json!({ "path": file }));
+    let after = marks_jobs(&mut session);
+    assert_eq!(after.len(), 1, "{after:?}");
+    assert_eq!(after[0].1, "cancelled", "{after:?}");
+}
+
+#[test]
+fn an_empty_untracked_file_has_no_marks() {
+    let mut repo = Repo::new("marks-empty");
+    repo.write("keep.txt", b"keep\n");
+    repo.commit("Add keep");
+    repo.write("empty.txt", b"");
+    let file = repo.path("empty.txt");
+    let mut session = Session::new();
+    open(&mut session, &file);
+    status(&mut session);
+    let result = result_for(&mut session, &file);
+    assert_eq!(result["marks"], json!([]), "{result}");
 }
