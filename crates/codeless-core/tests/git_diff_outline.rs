@@ -303,7 +303,8 @@ fn git_show_s_slugs_are_unique_across_its_files_as_a_markdown_document_s() {
 
 /// A repository whose `HEAD` commit changes `a.txt` (line 3), renames
 /// `m-old.txt` to `n-new.txt` with line 3 edited, and adds the empty
-/// file `z-empty.txt`, which git prints no `---` and `+++` lines for.
+/// file `0-empty.txt`, which git prints no `---` and `+++` lines for,
+/// before the others.
 fn renamed_and_empty(name: &str) -> Repo {
     let mut repo = Repo::new(name);
     let text: String = (1..=40).map(|n| format!("line {n}\n")).collect();
@@ -314,7 +315,7 @@ fn renamed_and_empty(name: &str) -> Repo {
     repo.write("a.txt", edited.as_bytes());
     repo.git(&["mv", "m-old.txt", "n-new.txt"]);
     repo.write("n-new.txt", edited.as_bytes());
-    repo.write("z-empty.txt", b"");
+    repo.write("0-empty.txt", b"");
     repo.git(&["add", "-A"]);
     repo.commit("Change, rename and add");
     repo
@@ -335,11 +336,11 @@ fn a_renamed_file_s_heading_is_its_new_path_and_each_file_has_its_own() {
         start: line.start.clone(),
     };
     let want = vec![
-        expected(1, &path(&files[0], "a.txt")),
+        expected(1, &path(&files[0], "0-empty.txt")),
+        expected(1, &path(&files[1], "a.txt")),
         expected(2, &hunks[0]),
-        expected(1, &path(&files[1], "n-new.txt")),
+        expected(1, &path(&files[2], "n-new.txt")),
         expected(2, &hunks[1]),
-        expected(1, &path(&files[2], "z-empty.txt")),
     ];
     assert_eq!(described(&headings), want, "{headings:#?}");
 }
