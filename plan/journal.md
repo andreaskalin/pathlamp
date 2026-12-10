@@ -31,6 +31,16 @@ the documents are neutral; the `git.*` names, `staged`, ignore files,
 hg's repository config (code execution) and svn/cvs network calls are
 the cost.
 
+**2026-12-10, later.** Andreas ran the demos (one guide in priority
+order, `--session demo` throughout): tui 12, git 1 and ext 4 ticked.
+git 2 waits for show-highlighting (`git.show` has no syntax colours;
+his answer: the tick waits). Preparing code 3 found callers-list-stable
+(the list alternates between call lines and definitions). His findings
+became release 2 stories show-readable-date, results-no-underline,
+follow-in-status and paste-into-prompt (a paste into a prompt is
+dropped: never built). The kitty send check (5c) waits for a fresh
+kitty start. CI minutes are short: pushes use `-o ci.skip`.
+
 **2026-12-09, afternoon.** Andreas asked for as much parallel work as
 the disk allows. Merged, each verified by the orchestrator: ext 3
 **session-names** (opus; red 8 of 8, stress 10 of 10; an opus security

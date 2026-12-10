@@ -15,20 +15,19 @@ Updated 2026-12-10, afternoon.
 
 * Merged 2026-12-10 (journal): release 2 keys-feed-sequence and
   record-row-step, git 2 git-2-mutants-git and git-2-mutants-core.
-  **`main` is not pushed**: GitLab refuses the SSH key (it expired?);
-  `origin/main` is at 689b1c79. Andreas renews it, then `git push
-  origin main`.
-* git 2 is complete but for Andreas's demo (section 8 of 2026-12-08);
-  its mutants and the two stories are in its notes. No worktree is
-  open but `verify-main` and `stress-main`.
+  `main` pushed with `-o ci.skip`.
+* Andreas's demos of 2026-12-10 ticked tui 12, git 1 and ext 4 and
+  gave eight release 2 stories and one git 2 story (journal).
 
 ## Next (no answer from Andreas needed)
 
-1. release 2: keys-feed-property-root (2, sonnet; the property of
-   keys-feed-sequence indexes the working directory and fails alone,
-   though ci passes); outline-of-open-document (2, sonnet; write the
-   `doc.outline` row's sentence "a `path` that is open gives the open
-   document's headings" first).
+1. The stories that close milestones, in parallel: git 2's
+   show-highlighting (3, sonnet) and release 2 callers-list-stable (3,
+   opus; blocks code 3). Then release 2's other new stories of
+   2026-12-10: keys-feed-property-root, outline-of-open-document,
+   show-readable-date, results-no-underline, follow-in-status (2 each,
+   sonnet; contract rows first where the story says so) and
+   paste-into-prompt (3, opus, split roles).
 2. release 2, from Andreas's report of 2026-12-09: record-selection (5,
    opus, split roles; its contract rows `view.column`, `sel.start`,
    `view.record` written first); keys-feed-nested (3, opus);
@@ -45,16 +44,20 @@ baseline's test time looks too small.
 
 ## Waiting on Andreas
 
-* **Demos** (files of 2026-12-06, -07, -08, outside git): 2026-12-08
-  (code 3, staleness, git 2); 2026-12-07 sections 2-3; 2026-12-06
-  (directory pane, `W`, blame, a paste, backtick). The ticks
-  of git 1, tui 12, ext 4, code 3 and git 2 wait for them (git 2's
-  mutants stories are done). Demos as he
-  asked: literal ordered steps, what happens and why, fenced code.
+* **Demos:** done 2026-12-10 but 5c (send to a kitty window, ext 3
+  send-adapters-kitty-wezterm), saved for a fresh kitty start in the
+  2026-12-10 demo file, "5c, from a fresh start". Ticked: tui 12,
+  git 1, ext 4. git 2 waits for its story show-highlighting (Andreas's
+  answer), code 3 for release 2 callers-list-stable; each then gets a
+  short demo. Demos as he asked: literal ordered steps, what happens
+  and why, fenced code, `--session demo` everywhere.
+* **CI minutes** (GitLab, 77 of 400 left on 2026-12-10): push with
+  `git push -o ci.skip origin main`; a pipeline is run on purpose,
+  about weekly and before a release. `glab`'s token has expired.
 * **Open question**: `--wait` does not wait for the symbol index (a
   first `sym.callers` after `serve` is `complete:false`,
   `waiting_for:["index"]`); as documented, or to change?
-* **SSH key** (GitLab) refused on 2026-12-10: renew it. **Confirm**: a tag character
+* **Confirm**: a tag character
   copies as U+FFFD. **Open**: ignored entries dim? **Windows** (a VM).
 * **The project's name**: shortlist pathlamp, linewalk,
   filelantern/textlantern; ghostwalk leaned to on 2026-11-14. Blocks
