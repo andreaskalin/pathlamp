@@ -296,3 +296,51 @@ fn git_show_s_slugs_are_unique_across_its_files_as_a_markdown_document_s() {
     assert_eq!(slugs, markdown_slugs(&texts), "{headings:#?}");
     assert_ne!(slugs[1], slugs[4], "two equal `@@` lines, two slugs");
 }
+
+// A file's heading is its path: a renamed file's new one, and, for a
+// file git prints no `---`/`+++` lines for, the one in its `diff --git`
+// line.
+
+/// A repository whose `HEAD` commit changes `a.txt` (line 3), renames
+/// `m-old.txt` to `n-new.txt` with line 3 edited, and adds the empty
+/// file `0-empty.txt`, which git prints no `---` and `+++` lines for,
+/// before the others.
+fn renamed_and_empty(name: &str) -> Repo {
+    let mut repo = Repo::new(name);
+    let text: String = (1..=40).map(|n| format!("line {n}\n")).collect();
+    repo.write("a.txt", text.as_bytes());
+    repo.write("m-old.txt", text.as_bytes());
+    repo.commit("Add two files");
+    let edited = text.replace("line 3\n", "line three\n");
+    repo.write("a.txt", edited.as_bytes());
+    repo.git(&["mv", "m-old.txt", "n-new.txt"]);
+    repo.write("n-new.txt", edited.as_bytes());
+    repo.write("0-empty.txt", b"");
+    repo.git(&["add", "-A"]);
+    repo.commit("Change, rename and add");
+    repo
+}
+
+#[test]
+fn a_renamed_file_s_heading_is_its_new_path_and_each_file_has_its_own() {
+    let repo = renamed_and_empty("outline-rename");
+    let mut session = Session::new();
+    let document = shown(&mut session, &repo);
+    let files = file_lines(&document);
+    let hunks = lines_classed(&document, "diff.hunk");
+    assert_eq!(files.len(), 3, "{}", document.text.text());
+    assert_eq!(hunks.len(), 2, "{}", document.text.text());
+    let headings = outline(&mut session);
+    let path = |line: &DiffLine, name: &str| DiffLine {
+        text: name.to_owned(),
+        start: line.start.clone(),
+    };
+    let want = vec![
+        expected(1, &path(&files[0], "0-empty.txt")),
+        expected(1, &path(&files[1], "a.txt")),
+        expected(2, &hunks[0]),
+        expected(1, &path(&files[2], "n-new.txt")),
+        expected(2, &hunks[1]),
+    ];
+    assert_eq!(described(&headings), want, "{headings:#?}");
+}
