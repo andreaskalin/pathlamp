@@ -12,6 +12,25 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-10, morning to afternoon.** Merged, each verified by the
+orchestrator: release 2 **keys-feed-sequence** (ci after merging
+main) and **record-row-step** (ci, clippy without default features,
+red 6 of 6; its side-finding criterion struck: `view.scroll`'s `line`
+was right); a ci on the merged `main`. git 2's mutants finished: the
+71 codeless-git timeouts came from a 20 s timeout (the baseline said
+"0s test"); rerun with `--timeout 600`: git 19, tui 19, core 35
+missed, all missing tests. Stories **git-2-mutants-git** and
+**git-2-mutants-core** (sonnet, in parallel) added 38 tests; no bug,
+red none allowed, ci and both clippy runs green; merged. Found: the
+`doc.outline` path of an open non-source document is parsed from disk
+(release 2 outline-of-open-document), and keys-feed-sequence's
+property indexes the working directory and fails alone (release 2
+keys-feed-property-root). The push failed: GitLab refused the SSH key.
+Andreas asked, hypothetically, what svn, hg or cvs support would take:
+the documents are neutral; the `git.*` names, `staged`, ignore files,
+hg's repository config (code execution) and svn/cvs network calls are
+the cost.
+
 **2026-12-09, afternoon.** Andreas asked for as much parallel work as
 the disk allows. Merged, each verified by the orchestrator: ext 3
 **session-names** (opus; red 8 of 8, stress 10 of 10; an opus security

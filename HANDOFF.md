@@ -9,58 +9,52 @@ append to it. Keep it under 120 lines. What a session did goes to
 file. Progress bars come from `python3 plan/status.py`, never from
 here.
 
-Updated 2026-12-09, evening.
+Updated 2026-12-10, afternoon.
 
 ## Now
 
-* Merged 2026-12-09 (journal): test-temp-dirs (five stories),
-  ptytest-replacement-char, ext 3 session-names, release 2
-  option-did-you-mean and wrap-too-wide-says-why. `main` pushed at
-  689b1c79; only this handoff correction is after it.
-* **Waiting for the orchestrator's checks, in worktrees:**
-  `keys-feed-sequence` (red 2 of 2, stress 10 of 10; the last ci failed
-  only in its property test, racing a finder's project walk: fixed in
-  35c4b079 by waiting for idle jobs; one unexplained failure, `emacs
-  f1 alt-> alt-, N`, is a regression seed: watch it. Then one ci,
-  merge, delete its 156 GB `target/`). `record-row-step` (six review findings fixed; ci, clippy
-  without default features and red still to run; strike its last
-  criterion: `view.scroll`'s `line` was right).
-* **git 2 mutants** (scripts and results kept outside git, beside the
-  demo files): codeless-git 0 missed but 71 timeouts (read why first),
-  codeless-tui 19 missed of 99; codeless-core stopped (disk full),
-  rerun alone in daytime. Then the report, Andreas's demo (section 8
-  of 2026-12-08), the tick. **code 3** waits for his demo (sections 1-2).
+* Merged 2026-12-10 (journal): release 2 keys-feed-sequence and
+  record-row-step, git 2 git-2-mutants-git and git-2-mutants-core.
+  **`main` is not pushed**: GitLab refuses the SSH key (it expired?);
+  `origin/main` is at 689b1c79. Andreas renews it, then `git push
+  origin main`.
+* git 2 is complete but for Andreas's demo (section 8 of 2026-12-08);
+  its mutants and the two stories are in its notes. No worktree is
+  open but `verify-main` and `stress-main`.
 
 ## Next (no answer from Andreas needed)
 
-1. Merge keys-feed-sequence and record-row-step (above).
-2. git 2 mutants: codeless-core, then the report.
-3. release 2, from Andreas's report of 2026-12-09: record-selection (5,
-   opus, split roles; after record-row-step; its contract rows
-   `view.column`, `sel.start`, `view.record` written first);
-   keys-feed-nested (3, opus); panic-hook-socket (2, opus);
-   session-name-unicode (2) and socket-lock-file (3, opus; contract
-   rows first), Andreas's answers of 2026-12-09.
-4. ext 3 in order: session-title (3, split roles), send-panes-zellij
+1. release 2: keys-feed-property-root (2, sonnet; the property of
+   keys-feed-sequence indexes the working directory and fails alone,
+   though ci passes); outline-of-open-document (2, sonnet; write the
+   `doc.outline` row's sentence "a `path` that is open gives the open
+   document's headings" first).
+2. release 2, from Andreas's report of 2026-12-09: record-selection (5,
+   opus, split roles; its contract rows `view.column`, `sel.start`,
+   `view.record` written first); keys-feed-nested (3, opus);
+   panic-hook-socket (2, opus); session-name-unicode (2) and
+   socket-lock-file (3, opus; contract rows first).
+3. ext 3 in order: session-title (3, split roles), send-panes-zellij
    (5, split roles), send-panes-tmux (3, split roles); contract rows
    in ext 3's notes, written before each dispatch.
 
 **Disk:** a worktree running ci, red and long property tests reaches
-100-150 GB; the disk filled twice on 2026-12-09 (other projects build
-too). At most two story worktrees at once; agents never run `cargo
-xtask red`.
+100-160 GB. At most two story worktrees at once; agents never run
+`cargo xtask red`. cargo-mutants: pass `--timeout 600` when the
+baseline's test time looks too small.
 
 ## Waiting on Andreas
 
 * **Demos** (files of 2026-12-06, -07, -08, outside git): 2026-12-08
   (code 3, staleness, git 2); 2026-12-07 sections 2-3; 2026-12-06
   (directory pane, `W`, blame, a paste, backtick). The ticks
-  of git 1, tui 12, ext 4, code 3 and git 2 wait for them. Demos as he
+  of git 1, tui 12, ext 4, code 3 and git 2 wait for them (git 2's
+  mutants stories are done). Demos as he
   asked: literal ordered steps, what happens and why, fenced code.
 * **Open question**: `--wait` does not wait for the symbol index (a
   first `sym.callers` after `serve` is `complete:false`,
   `waiting_for:["index"]`); as documented, or to change?
-* **SSH key** expires soon (GitLab). **Confirm**: a tag character
+* **SSH key** (GitLab) refused on 2026-12-10: renew it. **Confirm**: a tag character
   copies as U+FFFD. **Open**: ignored entries dim? **Windows** (a VM).
 * **The project's name**: shortlist pathlamp, linewalk,
   filelantern/textlantern; ghostwalk leaned to on 2026-11-14. Blocks
