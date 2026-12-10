@@ -12,6 +12,26 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-09, afternoon.** Andreas asked for as much parallel work as
+the disk allows. Merged, each verified by the orchestrator: ext 3
+**session-names** (opus; red 8 of 8, stress 10 of 10; an opus security
+review led to a non-blocking socket probe, so a suspended viewer with a
+full queue no longer hangs every start, rename and exit, and to 1003
+for a stray file), release 2 **option-did-you-mean** (red 4 of 4;
+`codeless-keymap` now depends on `codeless-command`) and
+**wrap-too-wide-says-why** (red 1 of 1). keys-feed-sequence and
+record-row-step were reviewed by opus and sent back (a lost full
+repaint and unknown parameters; the help's `q` closing the viewer in
+the record view, window edges, cost per step) and wait for their last
+checks. Andreas reported three problems with the record view and `W`
+on a wide table; an opus agent found none a regression, he decided
+(W says why and points to `x`; selecting works in the record), and
+three stories followed (wrap-too-wide-says-why, record-row-step,
+record-selection). Reviews also gave keys-feed-nested and
+panic-hook-socket. git 2's mutants ran for git and tui; core was
+stopped when the disk filled (twice, with other projects building);
+targets of 100-156 GB per worktree are now the budget.
+
 **2026-12-09 (Wednesday).** Andreas asked for status, then said yes
 to starting with test-temp-dirs (release 2). Adjusted against the code,
 it was far over its 5 points (about 300 test files in 15 crates built
