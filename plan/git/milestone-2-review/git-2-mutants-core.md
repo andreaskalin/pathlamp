@@ -36,7 +36,7 @@ the marks worker are pinned.
 
 ## Acceptance criteria
 
-- [ ] A test for each missed mutant below, or a reason in "As built"
+- [x] A test for each missed mutant below, or a reason in "As built"
       that it is equivalent; `cargo mutants` scoped to the touched
       functions finds none missed.
 
