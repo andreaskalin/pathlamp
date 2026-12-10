@@ -121,7 +121,7 @@ backlog items):
 * [ ] [Keys fed from a binding or the prompt act as keys pressed one by one](milestone-2-packaging/keys-feed-nested.md) — 3 pts (found 2026-12-09 by keys-feed-sequence's review)
 * [ ] [A panic in another thread leaves the viewer's socket in place](milestone-2-packaging/panic-hook-socket.md) — 2 pts (found 2026-12-09 by session-names' review)
 * [x] [The wrap key says why a table too wide does not wrap](milestone-2-packaging/wrap-too-wide-says-why.md) — 2 pts (found 2026-12-09 by Andreas, a ten-column table; he decided the message)
-* [ ] [One line step in the record view shows the next row](milestone-2-packaging/record-row-step.md) — 2 pts (found 2026-12-09 by Andreas, the same table; before record-selection)
+* [x] [One line step in the record view shows the next row](milestone-2-packaging/record-row-step.md) — 2 pts (found 2026-12-09 by Andreas, the same table; before record-selection)
 * [ ] [Selecting works in the record view](milestone-2-packaging/record-selection.md) — 5 pts (found 2026-12-09 by Andreas, the same table; he decided it; split roles; after record-row-step)
 * [ ] [A session named after a folder keeps the folder's letters](milestone-2-packaging/session-name-unicode.md) — 2 pts (Andreas, 2026-12-09)
 * [ ] [A suspended viewer keeps its session name on macOS](milestone-2-packaging/socket-lock-file.md) — 3 pts (found 2026-12-09 by session-names' review)

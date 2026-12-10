@@ -61,6 +61,7 @@ use crate::hints::{DEFAULT_ALPHABET, Hints};
 use crate::history::History;
 use crate::motion::percent_of_line;
 use crate::pane::{PaneInfo, Panes};
+use crate::record::{Landing, row_step};
 use crate::screen::Screen;
 use crate::style::{cell_style, overlaid};
 use crate::toc::Toc;
@@ -432,6 +433,38 @@ impl DocView {
     fn record_row(&self) -> Option<RecordRow> {
         let line = self.layout.lines.get(self.cursor)?;
         (self.record_layout.as_ref()?)(&line.block, line.row?, self.width, self.tab_width())
+    }
+
+    /// Moves the cursor `count` table rows on, with the record view's
+    /// step ([`crate::record::row_step`]) over the lines of the layout,
+    /// and scrolls just far enough to keep it in `rows` rows with
+    /// `margin`. Whether it moved: not when the cursor is not on a table
+    /// row or `count` is 0.
+    pub(crate) fn step_record_row(&mut self, count: i64, rows: usize, margin: usize) -> bool {
+        let lines = &self.layout.lines;
+        let step = row_step(
+            lines.len(),
+            |at| (lines[at].block.as_str(), lines[at].row),
+            self.cursor,
+            count,
+            self.windowed && self.window.end < self.blocks,
+            self.windowed && self.base > 0,
+        );
+        let target = match step {
+            None => return false,
+            Some(Landing::Line(stepped)) => self.base + stepped.line,
+            Some(Landing::After) => self.base + lines.len(),
+            Some(Landing::Before) => self.base - 1,
+        };
+        let top = self.global_top();
+        self.reveal_at(top, target, rows, margin);
+        true
+    }
+
+    /// The table row the cursor's line shows, the header being 0; `None`
+    /// when the line is no table row.
+    pub(crate) fn cursor_row(&self) -> Option<usize> {
+        self.layout.lines.get(self.cursor)?.row
     }
 
     /// The layout of the record view, when it is on and the cursor is in
@@ -852,6 +885,9 @@ pub struct ViewState {
     pub(crate) ask_applied: bool,
     /// Whether the `select` context is on the session's key stack.
     pub(crate) select_applied: bool,
+    /// Whether the `record` context is on the session's key stack: the
+    /// record view was on when the contexts were last synced.
+    pub(crate) record_applied: bool,
     /// Whether the `cursor` context is on the session's key stack: the
     /// cursor mode was in effect when the contexts were last synced.
     pub(crate) cursor_applied: bool,
@@ -937,6 +973,7 @@ impl Default for ViewState {
             hints_applied: false,
             ask_applied: false,
             select_applied: false,
+            record_applied: false,
             cursor_applied: false,
             marks: Vec::new(),
             search: crate::search_mode::Moves::default(),

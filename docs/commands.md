@@ -555,7 +555,7 @@ Generates the help and makes it the current document: a jump, so `nav.back` retu
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `columns` | no | integer | - | How many groups of the key sheet stand side by side, 1 to 4; the client chooses it from its width. Omitted: 1. |
-| `context` | no | string | - | The key context whose keys come first: `document`, `toc`, `dir`, `results`, `prompt`, `hints`, `select`, `help` or `cursor`. Omitted: `document`. |
+| `context` | no | string | - | The key context whose keys come first: `document`, `toc`, `dir`, `results`, `prompt`, `hints`, `select`, `help`, `cursor` or `record`. Omitted: `document`. |
 
 Result: object {blocks, kind, path, revision}
 
@@ -666,7 +666,7 @@ Lists the resolved key bindings of a context, each with the layer it comes from 
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `context` | no | string | - | The context to resolve: `document`, `toc`, `dir`, `results`, `prompt`, `hints`, `select`, `help` or `cursor`. Omitted: `document`. |
+| `context` | no | string | - | The context to resolve: `document`, `toc`, `dir`, `results`, `prompt`, `hints`, `select`, `help`, `cursor` or `record`. Omitted: `document`. |
 | `format` | no | one of `json`, `markdown` | - | `json` (the default) or `markdown`: a cheat sheet with a table per context, aliases of a command on one row and unbound keys left out. With `markdown` and no `context`, every context gets a section. |
 
 Result: object {bindings, markdown}
@@ -1841,6 +1841,18 @@ Turns the record view on or off with `enabled`, or flips it without: the table r
 | `enabled` | no | boolean | - | Whether the record view is on. Omitted: flips it. |
 
 Result: object {enabled, row}
+
+### `view.record_step`
+
+Layer: view · Stability: unstable
+
+Moves the cursor `count` rows on (default 1, negative for up) while the record view is on and the cursor is on a table row: to the first layout line of that row, so that the record view shows it, whatever number of layout lines the row and the header's divider take. Past the last row it moves to the first line after the table, before the header to the line before it, and the document is shown. Without the record view, or outside a table, it scrolls `count` layout lines as `view.scroll unit=line` does. Returns the table `row` the cursor is on (the header is 0; absent outside a table) and its source `line`. Error 1006 (view.no_client) when no client is attached.
+
+| Parameter | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `count` | no | integer | - | How many rows, negative for up. Default 1. |
+
+Result: object {line, row}
 
 ### `view.redraw`
 

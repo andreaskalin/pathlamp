@@ -231,49 +231,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              Returns the new top layout line (from 0) and its source line. \
              Error 1006 (view.no_client) when no client is attached.",
         ),
-        |view: &mut ViewState, p: ScrollParams| {
-            let height = view.active_rows()?;
-            let step = match p.unit {
-                Unit::Line => 1,
-                Unit::HalfPage => (height / 2).max(1),
-                Unit::Page => height,
-            };
-            let count = p.count.unwrap_or(1);
-            let delta = i128::from(count) * i128::try_from(step).expect("a step fits");
-            let margin = view.effective_margin(height);
-            let view = view.active_mut();
-            let (old_top, old_cursor) = (view.global_top(), view.global_cursor());
-            let by_entry = matches!(p.unit, Unit::Line) && view.lists_wrapped_entries();
-            let delta = if by_entry {
-                entry_delta(view, count, old_cursor)
-            } else {
-                delta
-            };
-            let (old_cursor, delta) = if matches!(p.unit, Unit::Line) {
-                let lines = view.lines_upto(old_top.saturating_add(height));
-                walked_to_margin(old_top, old_cursor, delta, lines, height, margin)
-            } else {
-                (old_cursor, delta)
-            };
-            let reach = usize::try_from(delta.max(0)).unwrap_or(usize::MAX);
-            let total = view.lines_upto(old_top.saturating_add(reach).saturating_add(height));
-            let top = scrolled(old_top, delta, total, height);
-            let moved = i128::try_from(top).expect("a line fits")
-                - i128::try_from(old_top).expect("a line fits");
-            let row = old_cursor.saturating_sub(old_top);
-            let cursor = i128::try_from(top + row).expect("a line fits") + (delta - moved);
-            let cursor = usize::try_from(cursor.max(0)).unwrap_or(usize::MAX);
-            let total = view.lines_upto(cursor.max(top.saturating_add(height)));
-            let cursor = kept_in_margin(top, cursor, total, height, margin);
-            view.place(top, cursor);
-            if by_entry {
-                let entry = view
-                    .cursor_source_line()
-                    .map_or(cursor, |line| view.locate(line));
-                view.place(top, entry);
-            }
-            Ok::<_, Error>(result(view))
-        },
+        |view: &mut ViewState, p: ScrollParams| scroll(view, p.unit, p.count.unwrap_or(1)),
     )?;
     registry.register_with_context(
         CommandSpec::new(
@@ -578,6 +536,55 @@ pub(crate) fn percent_of_line(line: usize, lines: usize) -> u8 {
         percent -= 1;
     }
     u8::try_from(percent).expect("at most 100")
+}
+
+/// Scrolls the view by `count` of `unit`: what `view.scroll` does.
+fn scroll(view: &mut ViewState, unit: Unit, count: i64) -> Result<MotionResult, Error> {
+    let height = view.active_rows()?;
+    let step = match unit {
+        Unit::Line => 1,
+        Unit::HalfPage => (height / 2).max(1),
+        Unit::Page => height,
+    };
+    let delta = i128::from(count) * i128::try_from(step).expect("a step fits");
+    let margin = view.effective_margin(height);
+    let view = view.active_mut();
+    let (old_top, old_cursor) = (view.global_top(), view.global_cursor());
+    let by_entry = matches!(unit, Unit::Line) && view.lists_wrapped_entries();
+    let delta = if by_entry {
+        entry_delta(view, count, old_cursor)
+    } else {
+        delta
+    };
+    let (old_cursor, delta) = if matches!(unit, Unit::Line) {
+        let lines = view.lines_upto(old_top.saturating_add(height));
+        walked_to_margin(old_top, old_cursor, delta, lines, height, margin)
+    } else {
+        (old_cursor, delta)
+    };
+    let reach = usize::try_from(delta.max(0)).unwrap_or(usize::MAX);
+    let total = view.lines_upto(old_top.saturating_add(reach).saturating_add(height));
+    let top = scrolled(old_top, delta, total, height);
+    let moved =
+        i128::try_from(top).expect("a line fits") - i128::try_from(old_top).expect("a line fits");
+    let row = old_cursor.saturating_sub(old_top);
+    let cursor = i128::try_from(top + row).expect("a line fits") + (delta - moved);
+    let cursor = usize::try_from(cursor.max(0)).unwrap_or(usize::MAX);
+    let total = view.lines_upto(cursor.max(top.saturating_add(height)));
+    let cursor = kept_in_margin(top, cursor, total, height, margin);
+    view.place(top, cursor);
+    if by_entry {
+        let entry = view
+            .cursor_source_line()
+            .map_or(cursor, |line| view.locate(line));
+        view.place(top, entry);
+    }
+    Ok(result(view))
+}
+
+/// Scrolls the view by `count` lines: `view.scroll unit=line`.
+pub(crate) fn scroll_lines(view: &mut ViewState, count: i64) -> Result<(), Error> {
+    scroll(view, Unit::Line, count).map(drop)
 }
 
 fn result(view: &DocView) -> MotionResult {

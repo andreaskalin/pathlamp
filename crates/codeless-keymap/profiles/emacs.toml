@@ -243,3 +243,12 @@ ask = [
     ["backspace", "view.answer answer=no"],
     ["ctrl-h", "view.answer answer=no"],
 ]
+
+# The record view is on: the line steps move a table row (base binds
+# the arrows); the rest falls through to `document`.
+record = [
+    ["j", "view.record_step"],
+    ["k", "view.record_step count=-1"],
+    ["ctrl-n", "view.record_step"],
+    ["ctrl-p", "view.record_step count=-1"],
+]

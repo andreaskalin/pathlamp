@@ -54,29 +54,30 @@ so that I do not press two or three times to leave a row.
 
 ## Acceptance criteria
 
-- [ ] With the record view on and the cursor on the header of a
+- [x] With the record view on and the cursor on the header of a
       markdown table, one line step down (the command the story
       chose, and `keys.feed` of `j` and of `down` in the vi profile)
       makes `view.render` show the first body row's record; one more
       shows the second row's.
-- [ ] The same in a table the layout shrank and wrapped, where a row
+- [x] The same in a table the layout shrank and wrapped, where a row
       is three layout lines tall: one step per row, down and up.
-- [ ] A count steps that many rows (`3 j` from the header shows row
+- [x] A count steps that many rows (`3 j` from the header shows row
       3).
-- [ ] At the last row a step down moves the cursor to the first line
+- [x] At the last row a step down moves the cursor to the first line
       after the table and the document is shown; at the header a step
       up moves to the line before the table. No step is swallowed.
-- [ ] In a delimited file (no divider line, records that may span
+- [x] In a delimited file (no divider line, records that may span
       lines) one step shows the next record.
-- [ ] Each shipped profile's line-step keys step rows in the record
+- [x] Each shipped profile's line-step keys step rows in the record
       view, and with the record view off they scroll one layout line
       as before.
-- [ ] Property test: for any table and any start row, n steps down
+- [x] Property test: for any table and any start row, n steps down
       then n steps up inside the table return to the start row, and
       every step changes the row shown.
-- [ ] If the side finding is a bug: `view.scroll`'s result `line` is
+- ~~If the side finding is a bug: `view.scroll`'s result `line` is
       the source line `docs/commands.md` says it is, checked against
-      `view.info` (red before the fix).
+      `view.info` (red before the fix).~~ Not a bug: `view.scroll`'s
+      `line` was right, so there is nothing to fix.
 
 ## Execution notes
 

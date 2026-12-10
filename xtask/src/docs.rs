@@ -18,9 +18,9 @@ use crate::Options;
 use crate::scripts;
 
 /// The key contexts the keymap has, in the order the sheet lists them.
-pub const CONTEXTS: [&str; 11] = [
+pub const CONTEXTS: [&str; 12] = [
     "document", "toc", "dir", "results", "prompt", "pick", "hints", "ask", "select", "help",
-    "cursor",
+    "cursor", "record",
 ];
 
 /// The key profiles that ship.

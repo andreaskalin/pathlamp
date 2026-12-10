@@ -221,7 +221,7 @@ fn the_help_is_markdown_with_a_heading_per_context_document_first() {
         headings[1..],
         [
             "document", "toc", "dir", "results", "prompt", "pick", "hints", "ask", "select",
-            "help", "cursor"
+            "help", "cursor", "record"
         ]
     );
     let blocks = call(&mut session, "doc.blocks", json!({}))["blocks"].clone();
@@ -256,7 +256,7 @@ fn the_requested_context_comes_first_then_the_others() {
         headings(&mut session)[1..],
         [
             "toc", "document", "dir", "results", "prompt", "pick", "hints", "ask", "select",
-            "help", "cursor"
+            "help", "cursor", "record"
         ]
     );
 }
@@ -1007,7 +1007,10 @@ fn the_sections_that_fall_through_end_with_the_line_about_the_keys_of_document()
     let line = "The keys of [document](#document) work here too, unless bound above.";
     for (context, lines) in reference_sections(&text) {
         let last = lines.iter().rev().find(|l| !l.is_empty()).copied();
-        let falls = ["toc", "dir", "results", "select", "help", "cursor"].contains(&context);
+        let falls = [
+            "toc", "dir", "results", "select", "help", "cursor", "record",
+        ]
+        .contains(&context);
         assert_eq!(last == Some(line), falls, "{context}: {last:?}");
         assert!(
             falls || !lines.contains(&line),

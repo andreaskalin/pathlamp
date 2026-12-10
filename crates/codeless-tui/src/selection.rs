@@ -824,7 +824,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 /// The context the document area wants on the key stack, above the
 /// pane layer's: while it has the focus, `cursor` while the column
 /// cursor is on, with a selection or without, else `select` while there
-/// is a selection.
+/// is a selection, else `record` while the record view is on.
 fn wanted(view: &ViewState) -> Option<&'static str> {
     if view.panes.focused_context().is_some() {
         None
@@ -832,6 +832,8 @@ fn wanted(view: &ViewState) -> Option<&'static str> {
         Some("cursor")
     } else if view.area().selection.is_some() && !view.help_focused() {
         Some("select")
+    } else if view.area().record && !view.help_focused() {
+        Some("record")
     } else {
         None
     }
@@ -843,12 +845,14 @@ fn applied(view: &ViewState) -> Option<&'static str> {
         Some("cursor")
     } else if view.select_applied {
         Some("select")
+    } else if view.record_applied {
+        Some("record")
     } else {
         None
     }
 }
 
-/// Takes the `cursor` or the `select` context off the key stack, if
+/// Takes the `cursor`, `select` or `record` context off the key stack, if
 /// the front end put it there: before the pane layer syncs. It stays
 /// when it is still the one wanted and the pane layer under it will not
 /// change: touching the stack drops the keys typed so far, and a count
@@ -862,6 +866,7 @@ pub(crate) fn release(session: &mut codeless_core::Session) {
     }
     view.cursor_applied = false;
     view.select_applied = false;
+    view.record_applied = false;
     session.key_contexts_mut().pop();
 }
 
@@ -875,6 +880,7 @@ pub(crate) fn apply(session: &mut codeless_core::Session) {
     };
     view.cursor_applied = context == "cursor";
     view.select_applied = context == "select";
+    view.record_applied = context == "record";
     session
         .key_contexts_mut()
         .push(context.parse().expect("a key context"));

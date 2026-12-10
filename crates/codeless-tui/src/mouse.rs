@@ -812,7 +812,11 @@ fn wheel(run: &mut Gesture<'_>, down: bool, col: u16, row: u16) {
     let direction = if down { "next" } else { "prev" };
     match hit(view, col, row) {
         Hit::Document(_) if !listing => {
-            run.run("view.scroll", line);
+            // In the record view a line is a table row, as for `j`.
+            run.run(
+                "view.record_step",
+                json!({ "count": if down { 1 } else { -1 } }),
+            );
         }
         Hit::Pane {
             name,

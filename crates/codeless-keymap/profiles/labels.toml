@@ -22,6 +22,8 @@ links = "Links & history"
 "view.scroll unit=page count=-1" = ["move", "page up"]
 "view.scroll unit=half_page" = ["move", "half page down"]
 "view.scroll unit=half_page count=-1" = ["move", "half page up"]
+"view.record_step" = ["move", "row down"]
+"view.record_step count=-1" = ["move", "row up"]
 "view.hscroll count=8" = ["move", "scroll right"]
 "view.hscroll count=-8" = ["move", "scroll left"]
 "view.goto target=top" = ["move", "top"]
