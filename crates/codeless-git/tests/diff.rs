@@ -539,6 +539,127 @@ fn a_new_file_s_document_is_one_hunk_of_its_lines_added() {
     }
 }
 
+// A hunk ends after the lines its `@@` line counts: what follows, with
+// any marker, is read as a line outside it.
+
+/// `text` read as one file's section; the lines of its one hunk, and
+/// the classes of the document's lines after the hunk's last line.
+fn hunk_end(text: &str, kept: usize) -> (Vec<HunkLine>, Vec<String>) {
+    let hunks = parse(text);
+    assert_eq!(hunks.len(), 1, "one hunk");
+    let doc = diff_document("/w/n.txt", text, &hunks);
+    let all = classes(&doc);
+    // Four lines of header (`diff --git`, `---`, `+++`, `@@`) and the
+    // hunk's kept lines come first.
+    (hunks[0].lines.clone(), all[4 + kept..].to_vec())
+}
+
+const FILE_HEADER: &str = "diff --git a/n.txt b/n.txt\n--- a/n.txt\n+++ b/n.txt\n";
+const EXTRA: &str = "-extra\n+extra\n extra\n\n";
+
+fn assert_ends_after(counted: &str, kept: Vec<HunkLine>) {
+    let text = format!("{FILE_HEADER}{counted}{EXTRA}");
+    let (lines, after) = hunk_end(&text, kept.len());
+    assert_eq!(lines, kept);
+    assert_eq!(after, ["diff.meta"; 4]);
+}
+
+#[test]
+fn a_hunk_of_added_lines_ends_after_its_new_length() {
+    assert_ends_after("@@ -0,0 +1,2 @@\n+a\n+b\n", vec![added("a"), added("b")]);
+}
+
+#[test]
+fn a_hunk_of_removed_lines_ends_after_its_old_length() {
+    assert_ends_after(
+        "@@ -1,2 +0,0 @@\n-a\n-b\n",
+        vec![removed("a"), removed("b")],
+    );
+}
+
+#[test]
+fn a_hunk_of_context_ends_after_its_length() {
+    assert_ends_after(
+        "@@ -1,2 +1,2 @@\n a\n b\n",
+        vec![context("a"), context("b")],
+    );
+}
+
+#[test]
+fn a_mixed_hunk_ends_after_both_lengths() {
+    assert_ends_after(
+        "@@ -1,2 +1,2 @@\n-a\n+b\n c\n",
+        vec![removed("a"), added("b"), context("c")],
+    );
+}
+
+#[test]
+fn the_next_files_header_lines_do_not_join_a_finished_hunk() {
+    let text = format!("{FILE_HEADER}@@ -1 +1 @@\n-a\n+b\n--- a/m.txt\n+++ b/m.txt\n");
+    assert_eq!(parse(&text)[0].lines, [removed("a"), added("b")]);
+}
+
+#[test]
+fn an_added_line_after_the_new_side_is_used_up_ends_the_hunk() {
+    // Old side has a line left, the new side none.
+    let text = format!("{FILE_HEADER}@@ -1,2 +0,0 @@\n-a\n+x\n-b\n");
+    assert_eq!(parse(&text)[0].lines, [removed("a")]);
+    let doc = diff_document("/w/n.txt", &text, &parse(&text));
+    assert_eq!(classes(&doc)[5..], ["diff.meta", "diff.meta"]);
+}
+
+#[test]
+fn a_removed_line_after_the_old_side_is_used_up_ends_the_hunk() {
+    let text = format!("{FILE_HEADER}@@ -0,0 +1,2 @@\n+a\n-x\n+b\n");
+    assert_eq!(parse(&text)[0].lines, [added("a")]);
+}
+
+#[test]
+fn a_context_line_after_one_side_is_used_up_ends_the_hunk() {
+    let both = [removed("a"), added("b")];
+    // The new side is used up, the old has a line left.
+    let text = format!("{FILE_HEADER}@@ -1,2 +1 @@\n-a\n+b\n c\n");
+    assert_eq!(parse(&text)[0].lines, both);
+    // The old side is used up, the new has a line left.
+    let text = format!("{FILE_HEADER}@@ -1 +1,2 @@\n-a\n+b\n c\n");
+    assert_eq!(parse(&text)[0].lines, both);
+    // An empty line is a context line too, and ends it the same way.
+    let text = format!("{FILE_HEADER}@@ -1,2 +1 @@\n-a\n+b\n\n");
+    assert_eq!(parse(&text)[0].lines, both);
+    let text = format!("{FILE_HEADER}@@ -1 +1,2 @@\n-a\n+b\n\n");
+    assert_eq!(parse(&text)[0].lines, both);
+}
+
+#[test]
+fn a_backslash_line_before_the_first_hunk_belongs_to_the_header() {
+    let text = "diff --git a/x b/x\n\\ odd\n--- a/x\n";
+    let sections = sections(text);
+    assert_eq!(
+        sections[0].header,
+        ["diff --git a/x b/x", "\\ odd", "--- a/x"]
+    );
+}
+
+// The text a new file's document has, byte for byte.
+
+#[test]
+fn a_new_file_with_a_final_newline_has_no_no_newline_line() {
+    let doc = diff_document_added("/w/a.txt", "a\nb\n");
+    assert_eq!(
+        doc.text.text(),
+        "diff --git a/a.txt b/a.txt\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1,2 @@\n+a\n+b\n"
+    );
+}
+
+#[test]
+fn a_new_file_without_a_final_newline_has_git_s_no_newline_line() {
+    let doc = diff_document_added("/w/a.txt", "a\nb");
+    assert_eq!(
+        doc.text.text(),
+        "diff --git a/a.txt b/a.txt\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1,2 @@\n+a\n+b\n\\ No newline at end of file\n"
+    );
+}
+
 // The call: `diff --no-color --no-ext-diff --no-textconv -M HEAD --`
 // and the path, or the old and the new path of a rename.
 
