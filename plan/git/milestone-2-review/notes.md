@@ -547,3 +547,13 @@ its counted lines, and `git.rs`'s `AskedRoots`, whose three methods
 can be replaced by constants unseen. Stories git-2-mutants-git (3) and
 git-2-mutants-core (3) add the tests; the milestone is ticked after
 them and Andreas's demo.
+
+**After the two mutants stories (2026-12-10).** Both merged; no bug
+found. Equivalent and left: `doc.rs` `doc.outline`'s diff arm (it is
+unreachable today: release 2 story outline-of-open-document makes it
+used), `git_diff.rs` `register`'s kind test, `AskedRoots::is_empty`
+and `covers` (optimisations), `motion.rs` `hunk`'s `count > 0`,
+`view.rs` `render_body`'s `gutter > mark_width`. The scoped tui run
+also showed two survivors in `render_body`'s horizontal scroll
+(`size.width - left`, `avail - frozen`, `-` to `+`): code of
+2026-10-05, not git 2's; left for the tui track's next mutants run.
