@@ -557,3 +557,17 @@ and `covers` (optimisations), `motion.rs` `hunk`'s `count > 0`,
 also showed two survivors in `render_body`'s horizontal scroll
 (`size.width - left`, `avail - frozen`, `-` to `+`): code of
 2026-10-05, not git 2's; left for the tui track's next mutants run.
+
+## Demo, 2026-12-10
+
+Andreas ran the milestone demo on a release build of `main` 0c6682b3
+(section 3 of that day's demo file): `git.status` from the prompt, the
+gutter marks after it (and off and on with `git.marks`), `git.diff`
+with Rust colours on added and context lines, `doc.outline`'s three
+hunks, `view.goto target=hunk` both ways with 1002 at the ends, the
+rename, the untracked file, `git.show id=HEAD`. All as specified. He
+read `-` correctly as "lines removed above this line". Found and
+decided: `git.show` has no syntax colours (show-highlighting, now in
+this milestone: the tick waits for it), its dates are raw (release 2
+show-readable-date), results lists are underlined edge to edge
+(release 2 results-no-underline).

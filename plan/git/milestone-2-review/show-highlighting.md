@@ -5,6 +5,9 @@ I want the added and context lines of each file in `git.show` in that
 file's syntax colours
 so that a commit reads as clearly as `git.diff` of one file.
 
+Part of git 2: Andreas decided on 2026-12-10 that git 2's tick waits
+for it (filed first in release 2).
+
 ## Refinement
 
 * **Found 2026-12-10 by Andreas** in the git 1 demo: `git.show
