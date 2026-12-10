@@ -328,3 +328,12 @@ the tui's `pause_following`. They say that the feed's timing (the
 hold, the timer) and the watcher's clean-up and its "not watched"
 message are checked by what happens, not at their boundaries. Story
 ext-4-mutants adds their tests; the milestone is ticked after it.
+
+## Demo, 2026-12-10
+
+Andreas ran the milestone demo on a release build of `main` 0c6682b3
+(section 4 of that day's demo file): `user.follow state=start`, the
+viewer jumping to each written file, `nav.back` over the jumps, `j`
+pausing it, `resume`, `stop`. "demo 4 ok". Found: the status line does
+not say that following is on (release 2 follow-in-status). Milestone
+ticked.

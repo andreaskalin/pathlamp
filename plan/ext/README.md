@@ -111,7 +111,7 @@ Design stances:
   such as one running a coding agent.
   Demo: select a function, choose the "Refactor" template, and see it
   arrive in the agent's pane.
-* [ ] **Milestone 4 — Agent follow** ([milestone-4-agent-follow.md](milestone-4-agent-follow.md)) — 17 pts
+* [x] **Milestone 4 — Agent follow** ([milestone-4-agent-follow.md](milestone-4-agent-follow.md)) — 22 pts
   A live feed of the files an agent changes, and a follow mode that
   navigates to each change as it happens.
   Demo: an agent edits files in one pane while codeless, in follow mode
