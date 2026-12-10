@@ -29,6 +29,8 @@ use crate::watch::Watch;
 /// on exit; nothing in it outlives the process.
 pub struct Session {
     registry: Registry,
+    /// What the client does between two keys of one `keys.feed` call.
+    between_keys: Option<fn(&mut Session)>,
 }
 
 impl Session {
@@ -45,7 +47,10 @@ impl Session {
     pub fn with_extensions(extensions: &[Register]) -> Self {
         let mut registry = Registry::new();
         commands::register_all(&mut registry, extensions);
-        Session { registry }
+        Session {
+            registry,
+            between_keys: None,
+        }
     }
 
     /// Like [`with_extensions`](Session::with_extensions), with the
@@ -105,10 +110,51 @@ impl Session {
 
     /// Runs one command; see [`Registry::dispatch`]. Then, as after
     /// every key, job collection and wait, the turn settles.
+    ///
+    /// With a client's [`set_between_keys`](Session::set_between_keys),
+    /// the keys of one `keys.feed` are fed one at a time, the client
+    /// catching up after each, so that each key is read in the key
+    /// context the key before it left, as keys typed one by one are.
     pub fn dispatch(&mut self, method: &str, params: Value) -> Result<Value, Error> {
-        let result = self.registry.dispatch(method, params);
+        let result = match self.between_keys {
+            Some(between) if method == "keys.feed" => self.feed_each(between, params),
+            _ => self.registry.dispatch(method, params),
+        };
         self.settle(true);
         result
+    }
+
+    /// Sets what the client does after each key of a `keys.feed` call
+    /// but the last: it brings its key contexts up to date with what
+    /// the key did (the front end's `between_keys`). Without it, the
+    /// keys of a call are all read in the contexts the call began with.
+    pub fn set_between_keys(&mut self, between: fn(&mut Session)) {
+        self.between_keys = Some(between);
+    }
+
+    /// `keys.feed`, a key at a time with `between` after each key but
+    /// the last. The results join in the order the keys ran; the first
+    /// error ends the call.
+    fn feed_each(&mut self, between: fn(&mut Session), params: Value) -> Result<Value, Error> {
+        let Some(calls) = commands::split_feed(&params) else {
+            return self.registry.dispatch("keys.feed", params);
+        };
+        let last = calls.len() - 1;
+        let mut dispatched = Vec::new();
+        for (at, call) in calls.into_iter().enumerate() {
+            // `split_feed` made each call from validated notation and
+            // the two parameters, which `keys.feed` takes, so it cannot
+            // fail and no earlier key's entries are lost.
+            let mut result = self.registry.dispatch("keys.feed", call)?;
+            if let Some(Value::Array(ran)) = result.get_mut("dispatched").map(Value::take) {
+                dispatched.extend(ran);
+            }
+            if at < last {
+                self.settle(true);
+                between(self);
+            }
+        }
+        Ok(serde_json::json!({ "dispatched": dispatched }))
     }
 
     /// Makes the `results` document `id` current as a jump: one line per

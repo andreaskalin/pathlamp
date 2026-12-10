@@ -25,11 +25,11 @@ so that a script and a reader at the keyboard get the same result.
 
 ## Acceptance criteria
 
-- [ ] In the vi profile, on a three-line file, `keys.feed keys='v v G
+- [x] In the vi profile, on a three-line file, `keys.feed keys='v v G
       $'` in one call leaves the same selection as the four keys fed in
       four calls (all three lines), and the `dispatched` list names the
       same commands.
-- [ ] Property test: for any short sequence of keys from the shipped
+- [x] Property test: for any short sequence of keys from the shipped
       profiles' bindings, feeding it in one call and feeding it key by
       key give the same `dispatched` commands and the same view state.
 

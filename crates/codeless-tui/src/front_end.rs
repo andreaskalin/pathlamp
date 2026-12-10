@@ -127,49 +127,40 @@ impl FrontEnd for Client {
 
     fn dispatched(&mut self, session: &mut Session) -> bool {
         view_of(session).set_mouse(self.mouse());
-        crate::indexing::reask(session);
-        crate::help::fit(session);
-        view::follow(session);
-        view::follow_config(session);
-        crate::implicit::refresh(session);
-        crate::marks::refresh(session);
-        crate::reload::refresh(session);
-        crate::reload::unwatched(session);
-        crate::user_output::refresh(session);
-        crate::tokens::refresh(session, self.coloured());
-        crate::toc::refresh(session);
-        crate::indexing::refresh(session);
-        crate::search_marks::refresh(session);
-        crate::results::refresh(session);
-        crate::prompt::refresh(session);
-        report_view(session);
-        crate::breadcrumbs::refresh(session);
-        crate::column::leave_unfocused(session);
-        // Hints sit on top of the pane layer's entry, which pops only its
-        // own: lift them off while the panes sync, put them back after.
-        crate::external::release(session);
-        crate::prompt::release(session);
-        crate::hints::release(session);
-        crate::selection::release(session);
-        let help = view_of(session).help_focused();
-        let mut panes = std::mem::take(&mut view_of(session).panes);
-        panes.sync_context(session, help);
-        view_of(session).panes = panes;
-        crate::selection::apply(session);
-        crate::hints::apply(session);
-        crate::prompt::apply(session);
-        crate::external::apply(session);
-        let pending = session.pending_keys();
-        view_of(session).set_pending(pending);
+        catch_up(session, Some(self.coloured()));
         let requested = session
             .state_mut::<Requested>()
             .is_some_and(Requested::take);
         let requested = view_of(session).take_resized() || requested;
-        if requested {
-            let told = view_of(session).size().expect("attached in resize");
+        let owed = std::mem::take(&mut view_of(session).owes_full);
+        let told = view_of(session).size().expect("attached in resize");
+        // What a redraw between keys owes is a full present, and the
+        // terminal's size when it has changed; the view has taken the
+        // size it had already, between the keys.
+        if requested || (owed && self.current_size(told) != told) {
             FrontEnd::resize(self, session, told);
         }
-        requested
+        requested || owed
+    }
+
+    /// The view catches up, and takes the size it has again when a
+    /// redraw or a resize was asked for, as a loop turn would; the
+    /// terminal is asked for its size, and the screen painted anew, at
+    /// the end of the call (`owes_full`).
+    fn between_keys(session: &mut Session) {
+        catch_up(session, None);
+        let requested = session
+            .state_mut::<Requested>()
+            .is_some_and(Requested::take);
+        let view = view_of(session);
+        let resized = view.take_resized() || requested;
+        if let (true, Some(size)) = (resized, view.size()) {
+            view.owes_full = true;
+            view.attach(size);
+            if crate::help::fit(session) {
+                catch_up(session, None);
+            }
+        }
     }
 
     fn present(&mut self, session: &mut Session, full: bool) -> io::Result<()> {
@@ -183,6 +174,50 @@ impl FrontEnd for Client {
         let screen = view::render_screen(view, size);
         Client::present(self, screen, full)
     }
+}
+
+/// Brings the view up to date with what the session just ran: after a
+/// command, and between two keys fed in one call, so that a key is
+/// read in the key context the key before it left. `coloured` says
+/// whether token colours are wanted; `None` leaves them to the next
+/// full catch-up.
+fn catch_up(session: &mut Session, coloured: Option<bool>) {
+    crate::indexing::reask(session);
+    crate::help::fit(session);
+    view::follow(session);
+    view::follow_config(session);
+    crate::implicit::refresh(session);
+    crate::marks::refresh(session);
+    crate::reload::refresh(session);
+    crate::reload::unwatched(session);
+    crate::user_output::refresh(session);
+    if let Some(coloured) = coloured {
+        crate::tokens::refresh(session, coloured);
+    }
+    crate::toc::refresh(session);
+    crate::indexing::refresh(session);
+    crate::search_marks::refresh(session);
+    crate::results::refresh(session);
+    crate::prompt::refresh(session);
+    report_view(session);
+    crate::breadcrumbs::refresh(session);
+    crate::column::leave_unfocused(session);
+    // Hints sit on top of the pane layer's entry, which pops only its
+    // own: lift them off while the panes sync, put them back after.
+    crate::external::release(session);
+    crate::prompt::release(session);
+    crate::hints::release(session);
+    crate::selection::release(session);
+    let help = view_of(session).help_focused();
+    let mut panes = std::mem::take(&mut view_of(session).panes);
+    panes.sync_context(session, help);
+    view_of(session).panes = panes;
+    crate::selection::apply(session);
+    crate::hints::apply(session);
+    crate::prompt::apply(session);
+    crate::external::apply(session);
+    let pending = session.pending_keys();
+    view_of(session).set_pending(pending);
 }
 
 /// Tells the session where the view is when it has moved since the

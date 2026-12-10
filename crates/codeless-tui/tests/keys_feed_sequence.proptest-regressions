@@ -1,0 +1,11 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc d67342d13836a4c181c648e8655ccf930f34876dfacef404fb909367210c68ff # shrinks to (profile, keys) = ("vi", ["}", "ctrl-l", "d"])
+cc d81bf133416c05b0621c586cf6c67f2b94b760020b1f96f6b5efe12e14960824 # shrinks to (profile, keys) = ("vi", ["ctrl-l", "}"])
+cc 81dac708219e80a48c3d4200c14c150c31a8298721e8ff5d9f854218869a383f # shrinks to (profile, keys) = ("emacs", ["-", "v", "h", "["])
+cc 489cef366c3b5566e68a00ed05a471fcfccc9b5cadd49b151c49a71d14e29e8b # shrinks to (profile, keys) = ("less", ["$", "esc", "f"])
+cc f34dcf49a1bc1a977cf4e3e136ff311a1f6207ddc3acdea02e78e15c7da1d1d2 # shrinks to (profile, keys) = ("emacs", ["f1", "alt->", "alt-,", "N"])

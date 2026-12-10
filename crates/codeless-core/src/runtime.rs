@@ -62,6 +62,15 @@ pub trait FrontEnd {
     /// the next present must be a full one.
     fn dispatched(&mut self, session: &mut Session) -> bool;
 
+    /// One key of several fed in one call (`keys.feed keys='v v G $'`)
+    /// ran: bring the client's key contexts up to date, so that the next
+    /// key is read as if typed after this one. What
+    /// [`dispatched`](Self::dispatched) does for the keys, and what a
+    /// resize or a redraw among them does at once; what they owe the
+    /// client at the end of the call is left to `dispatched`. The
+    /// default changes nothing.
+    fn between_keys(_session: &mut Session) {}
+
     /// A mouse gesture arrived. Its cells are the client's: only the
     /// front end knows what it shows there, so it is the one to turn
     /// the gesture into commands, which it dispatches through
@@ -178,6 +187,7 @@ impl<F: FrontEnd> Runtime<F> {
         F::Size: Send + 'static,
     {
         front_end.resize(&mut session, size);
+        session.set_between_keys(F::between_keys);
         let (sender, events) = mpsc::channel();
         let waker = sender.clone();
         session.set_job_waker(move || {
