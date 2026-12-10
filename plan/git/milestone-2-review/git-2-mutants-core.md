@@ -84,3 +84,72 @@ the marks worker are pinned.
 * `crates/codeless-core/src/commands/git_marks.rs:147:5: replace forget_closed -> Vec<u64> with vec![0]`
 * `crates/codeless-core/src/commands/git_marks.rs:204:28: replace match guard want.lines > 0 with true in work`
 * `crates/codeless-core/src/commands/git_marks.rs:204:39: replace > with >= in work`
+
+## As built (2026-12-10)
+
+Tests added, none needing a source change; no bug found, so no `red:`
+commit (the red check runs with `--allow-none`).
+
+* `crates/codeless-core/src/highlight.rs` (unit tests): `a_hunk_s_lines_are_its_added_and_context_code_at_their_document_lines`
+  (span arithmetic: `doc_lines`, code ranges), `a_line_is_guarded_when_its_code_is_longer_than_the_threshold_and_only_then`
+  (1, 5 and 6 bytes against threshold 5), `a_line_with_one_span_is_in_no_unit_though_classed_added`
+  (the `spans.len() == 2` guard). These cover `diff_units`.
+* `crates/codeless-core/src/commands/doc.rs` (unit tests):
+  `a_file_with_no_header_lines_is_named_by_its_diff_git_line` and
+  `a_diff_git_line_without_the_a_prefix_is_its_own_name`
+  (`diff_file_path`'s split and guard), and
+  `a_gone_file_named_without_a_directory_is_in_the_working_directory`
+  (`resolve_gone`'s empty-parent guard).
+* `crates/codeless-core/tests/git_diff_outline.rs`:
+  `a_renamed_file_s_heading_is_its_new_path_and_each_file_has_its_own`
+  (`git.show` of a commit that edits, renames and adds an empty file:
+  `diff_headings`' look-ahead and `take_while`, and the fallback to the
+  `diff --git` line).
+* `crates/codeless-core/tests/git_diff.rs`:
+  `a_file_that_does_not_exist_and_that_git_has_no_change_for_is_the_error_a_read_gives`
+  (`file_change`'s `!exists()` check).
+* `crates/codeless-core/tests/git_marks.rs`:
+  `a_file_of_a_nested_repository_nothing_asked_about_gets_no_job`
+  (`AskedRoots::contains`), `a_table_file_gets_no_job` (`marked_kind`
+  and the `&&` in `sync`), `closing_a_document_cancels_its_running_job`
+  (`forget_closed`), `an_empty_untracked_file_has_no_marks`
+  (`work`'s `want.lines > 0`).
+
+Equivalent mutants:
+
+* `doc.rs` `register`, the `Asked::Other(Some(document)) if document.kind
+  == DocumentKind::Diff` arm (355, guard `true`/`false`, `==` to `!=`;
+  also 352's `==` to `!=` on the markdown arm above it): `Asked::Other(Some(_))`
+  is a document that `asked` parsed from a file on disk (`doc::parse`),
+  whose kind is markdown, text or table (a source file is `Asked::Source`),
+  never `diff`. The arm is dead: a diff document is only reached through
+  `Asked::Other(None)` (the current document), which has its own check.
+  With the guard `true` or `!=`, a text or table document goes to
+  `diff_headings`, whose result for it is the empty, complete outline
+  `no_headings()` gives. The arm could be removed (not done here: not a
+  test).
+* `git_diff.rs` `register`, the `document.kind == DocumentKind::Diff`
+  guard (89): only diff documents have a path that starts with
+  `git:diff:`, so the kind test adds nothing.
+* `AskedRoots::is_empty -> false`: `sync` then goes on with no roots
+  asked, `covers` is false for every file, nothing starts, and the stale
+  jobs are cancelled once either way.
+* `AskedRoots::covers -> true`: it only skips the root lookup for a file
+  under no asked root. Roots are only ever added, so a file under no root
+  never has a job to cancel, and the `contains(&root)` check that follows
+  rejects it. The only difference is a cached root in `Asked::roots` for
+  that file, which is private and not shown by any command. (`covers` is
+  an optimisation, not a rule; `is_empty` is too.)
+
+Scoped mutants run (`cargo mutants` over `highlight.rs`, `doc.rs`,
+`git.rs`, `git_diff.rs`, `git_marks.rs`, with the functions above, 79
+mutants): 79 tested in 58m: 70 caught, 8 missed,
+1 unviable (`file_change` with `Ok(Default::default())`). The 8 missed are
+the equivalents above: the four `register` mutants in `doc.rs` (355 guard
+`true`/`false`, 355 and 352 `==` to `!=`), `git_diff.rs` 89 guard `true`,
+`AskedRoots::is_empty -> false`, `AskedRoots::covers -> true`, and
+`doc.rs` 811 `&&` to `||` in `diff_headings`, which the first run missed
+because the fixture's empty file came last; the test then put the empty file
+before the others, and a second run over `diff_headings` (12 mutants, 12
+caught) shows it caught. `AskedRoots::contains -> true` and every other
+listed mutant are caught.
