@@ -384,3 +384,12 @@ The 16 survivors: `date.rs` (`civil_date` across century boundaries,
 limits; `directory`, the root from a directory or a file) and
 `highlight.rs` (`blame_unit`'s threshold). Story git-1-mutants adds
 their tests; the milestone is ticked after it and the demo.
+
+## Demo, 2026-12-10
+
+Andreas ran the milestone demo on a release build of `main` 0c6682b3:
+`git.blame` of `crates/codeless-text/src/cut.rs` (184 blocks, the
+gutter), `git.show id=d709db5e` (two files, `cut.rs` and `lib.rs`),
+`git.show` of its parent 25277d4d, and back and forward through them.
+All as specified. Found: the commit's diff has no syntax colours
+(release 2 show-highlighting). Milestone ticked.

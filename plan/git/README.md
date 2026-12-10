@@ -59,7 +59,7 @@ Design stances:
 
 ## Milestones
 
-* [ ] **Milestone 1 — Blame** ([milestone-1-blame.md](milestone-1-blame.md)) — 17 pts
+* [x] **Milestone 1 — Blame** ([milestone-1-blame.md](milestone-1-blame.md)) — 17 pts
   Parses `git blame --incremental`, shows it as a document with a
   gutter of commit, author and age, and opens the commit behind any
   line.
