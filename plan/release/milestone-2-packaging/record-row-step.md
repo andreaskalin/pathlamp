@@ -74,9 +74,10 @@ so that I do not press two or three times to leave a row.
 - [ ] Property test: for any table and any start row, n steps down
       then n steps up inside the table return to the start row, and
       every step changes the row shown.
-- [ ] If the side finding is a bug: `view.scroll`'s result `line` is
+- ~~If the side finding is a bug: `view.scroll`'s result `line` is
       the source line `docs/commands.md` says it is, checked against
-      `view.info` (red before the fix).
+      `view.info` (red before the fix).~~ Not a bug: `view.scroll`'s
+      `line` was right, so there is nothing to fix.
 
 ## Execution notes
 
