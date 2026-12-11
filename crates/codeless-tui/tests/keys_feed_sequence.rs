@@ -73,6 +73,29 @@ fn v_v_g_dollar_in_one_call_selects_what_the_four_keys_fed_singly_select() {
     assert_eq!(sel_range(&mut call), sel_range(&mut single));
 }
 
+/// A generated document (`help`) has no path of its own, so a name
+/// looked up in it takes its project root from the working directory.
+/// The viewers of this file work from a temp directory, so no key can
+/// index or walk the repository the test runs in.
+#[test]
+fn a_generated_document_has_a_root_outside_the_repository_the_test_runs_in() {
+    let (_dir, path) = file("three.txt", THREE);
+    let mut view = viewer(&path, "vi");
+    ok(&mut view, "help.open", json!({}));
+    let root = ok(&mut view, "fs.root", json!({}))["root"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap();
+    assert!(
+        !Path::new(&root).starts_with(checkout) && !checkout.starts_with(&root),
+        "root {root} is the checkout {checkout:?} or inside it"
+    );
+}
+
 /// A call whose keys ask for a redraw ends in a full present, as when
 /// the keys are typed: the view is not a frame behind.
 #[test]
