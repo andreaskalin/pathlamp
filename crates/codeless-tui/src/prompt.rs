@@ -873,8 +873,11 @@ pub(crate) fn refresh(session: &mut Session) {
     finder::refresh(session);
 }
 
-/// What the status line says of a paste longer than the limit.
-const PASTE_CUT: &str = "paste cut to 64 KiB";
+/// What the status line says of a paste longer than the limit:
+/// `paste cut to 64 KiB`.
+fn paste_cut() -> String {
+    format!("paste cut to {} KiB", codeless_text::PASTE_LIMIT / 1024)
+}
 
 /// A terminal paste: with a prompt open it is typed into it, as
 /// `prompt.edit action=insert`, made one line first
@@ -893,7 +896,7 @@ pub(crate) fn paste(session: &mut Session, paste: &str) -> bool {
     );
     let message = match inserted {
         Err(error) => Some(error.message().to_owned()),
-        Ok(_) if line.cut => Some(PASTE_CUT.to_owned()),
+        Ok(_) if line.cut => Some(paste_cut()),
         Ok(_) => None,
     };
     if let Some(view) = session.state_mut::<ViewState>() {
