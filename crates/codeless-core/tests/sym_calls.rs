@@ -550,6 +550,39 @@ mod from_codegraph {
         );
     }
 
+    /// Callees are matched to call lines by name alone: of two
+    /// functions codegraph names alike, the first takes the calls, and
+    /// the second, with none left, keeps its definition line.
+    #[cfg(feature = "tree-sitter")]
+    #[test]
+    fn a_callee_whose_calls_another_took_keeps_its_definition() {
+        let fixture = Fixture::new("calls-cg-alike").indexed_by_codegraph("");
+        write(
+            &fixture.root(),
+            "tools/other.py",
+            "def helper(x):\n    return x\n",
+        );
+        let mut elsewhere = peer("helper", "function", 1);
+        elsewhere["filePath"] = json!("tools/other.py");
+        fixture.prints(&graph_output(
+            "callees",
+            &[peer("helper", "function", 17), elsewhere],
+            2,
+            false,
+        ));
+        let mut session = fixture.session(false);
+        call(&mut session, "sym.callees", json!({"name": "run"}));
+        let mut shown = lines(&mut session);
+        shown.sort();
+        assert_eq!(
+            shown,
+            [
+                "tools/counter.py:14: helper(counter)",
+                "tools/other.py:1: def helper(x):"
+            ]
+        );
+    }
+
     #[test]
     fn a_node_whose_name_is_not_on_its_line_is_dropped() {
         let fixture = Fixture::new("calls-cg-liar").indexed_by_codegraph("");
