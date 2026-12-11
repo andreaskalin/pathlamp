@@ -100,10 +100,26 @@ pub struct PasteLine {
 /// is removed, and the result is cut to at most [`PASTE_LIMIT`] bytes
 /// at a character boundary.
 pub fn paste_line(paste: &str) -> PasteLine {
-    PasteLine {
-        text: paste.to_owned(),
-        cut: false,
+    let mut text = String::with_capacity(paste.len().min(PASTE_LIMIT));
+    let mut chars = paste.chars().peekable();
+    while let Some(c) = chars.next() {
+        let kept = match c {
+            '\r' => {
+                if chars.peek() == Some(&'\n') {
+                    chars.next();
+                }
+                ' '
+            }
+            '\n' => ' ',
+            c if is_unsafe(c) => continue,
+            c => c,
+        };
+        if text.len() + kept.len_utf8() > PASTE_LIMIT {
+            return PasteLine { text, cut: true };
+        }
+        text.push(kept);
     }
+    PasteLine { text, cut: false }
 }
 
 /// Whether `c` is a character [`sanitise_line`] replaces: what
