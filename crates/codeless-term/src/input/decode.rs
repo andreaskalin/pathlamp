@@ -33,8 +33,10 @@
 //! end marker. One longer than the limit ([`PASTE_LIMIT`]) is cut: its
 //! first bytes, up to the limit and at a character boundary, come out
 //! as [`Token::PasteCut`] as soon as the paste is known to be longer,
-//! and the rest is dropped up to the end marker, so that the decoder
-//! never holds much more than the limit for it.
+//! and the rest is dropped up to the end marker, so that the
+//! decoder's buffer never holds much more than the limit of it (the
+//! token can be longer in bytes: a byte that is not UTF-8 becomes
+//! U+FFFD).
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -196,8 +198,10 @@ impl Decoder {
             self.consume(end + PASTE_END.len());
             return Some(token);
         }
-        // The last bytes may be the start of the end marker: only text
-        // beyond them makes the paste longer than the limit.
+        // The last bytes, up to one fewer than the end marker has, may
+        // be its start: only text beyond them makes the paste longer
+        // than the limit. So the text must be at least the limit plus
+        // the marker's length.
         let text = &self.held()[PASTE_START.len()..];
         if text.len() < self.paste_limit + PASTE_END.len() {
             return None;
