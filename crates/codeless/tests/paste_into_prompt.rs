@@ -38,7 +38,7 @@ fn document() -> (tempfile::TempDir, String) {
 }
 
 /// The last row: the prompt while one is open, else the status line,
-/// which starts with the document's path (`/tmp/...`).
+/// which starts with the document's path, in the temp directory.
 fn last_row(screen: &Screen) -> String {
     screen.rows().last().unwrap().trim().to_owned()
 }
