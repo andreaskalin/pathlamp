@@ -344,3 +344,70 @@ fn a_renamed_file_s_heading_is_its_new_path_and_each_file_has_its_own() {
     ];
     assert_eq!(described(&headings), want, "{headings:#?}");
 }
+
+// `doc.outline path=<id>` of an open diff document answers from the
+// open document, also while another document is current.
+
+/// Opens `other` so that it is the current document.
+fn make_current(session: &mut Session, other: &str) {
+    call(session, "doc.open", json!({ "path": other }));
+    assert_eq!(session.current_document().unwrap().path, other);
+}
+
+#[test]
+fn a_git_diff_s_outline_by_its_id_gives_its_hunks_while_another_document_is_current() {
+    let repo = three_hunks("outline-by-id");
+    let file = repo.path("long.txt");
+    let mut session = Session::new();
+    let document = diffed(&mut session, &file);
+    let hunks = lines_classed(&document, "diff.hunk");
+    let other = repo.path("other.md");
+    repo.write("other.md", b"# Other\n");
+    make_current(&mut session, &other);
+    let outline = call(
+        &mut session,
+        "doc.outline",
+        json!({ "path": format!("git:diff:{file}") }),
+    );
+    assert_eq!(outline["complete"], true, "{outline}");
+    let headings = outline["headings"].as_array().unwrap();
+    let want: Vec<_> = hunks.iter().map(|line| expected(1, line)).collect();
+    assert_eq!(described(headings), want, "{headings:#?}");
+    for heading in headings {
+        assert_eq!(heading["location"]["path"], format!("git:diff:{file}"));
+    }
+}
+
+#[test]
+fn a_git_show_s_outline_by_its_id_has_its_files_at_level_1_and_hunks_at_level_2() {
+    let repo = two_files("outline-show-by-id");
+    let mut session = Session::new();
+    let document = shown(&mut session, &repo);
+    let files = file_lines(&document);
+    let hunks = lines_classed(&document, "diff.hunk");
+    let other = repo.path("other.md");
+    repo.write("other.md", b"# Other\n");
+    make_current(&mut session, &other);
+    let outline = call(
+        &mut session,
+        "doc.outline",
+        json!({ "path": "git:show:HEAD" }),
+    );
+    assert_eq!(outline["complete"], true, "{outline}");
+    let headings = outline["headings"].as_array().unwrap();
+    let path = |line: &DiffLine, name: &str| DiffLine {
+        text: name.to_owned(),
+        start: line.start.clone(),
+    };
+    let want = vec![
+        expected(1, &path(&files[0], "a.txt")),
+        expected(2, &hunks[0]),
+        expected(2, &hunks[1]),
+        expected(1, &path(&files[1], "docs/b.txt")),
+        expected(2, &hunks[2]),
+    ];
+    assert_eq!(described(headings), want, "{headings:#?}");
+    for heading in headings {
+        assert_eq!(heading["location"]["path"], "git:show:HEAD", "{heading}");
+    }
+}

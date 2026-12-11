@@ -359,7 +359,7 @@ Result: object {blocks, kind, path, revision}
 
 Layer: primitive · Stability: unstable
 
-Returns the headings of a file, or of the current document when `path` is omitted, in order: level, GitHub-style slug, plain text and location. A source file's headings are its definitions, as `sym.outline` gives them: `text` is the name, `slug` the name made unique as heading slugs are, and `kind` says what is defined. A diff document's headings are its `@@` lines (level 1), or, when it has several files, each file's path (level 1) with its `@@` lines under it (level 2). A text or table file has no headings. `complete` is false, with no headings, while an open source document's symbols are still being extracted; `sym.upgraded` says when they are. Asking starts that, as `sym.outline` does.
+Returns the headings of a file, or of the current document when `path` is omitted, in order (a `path` that is open, a file or the id of a generated document, gives the open document's, as loaded or last reloaded; one that is not open is parsed from disk): level, GitHub-style slug, plain text and location. A source file's headings are its definitions, as `sym.outline` gives them: `text` is the name, `slug` the name made unique as heading slugs are, and `kind` says what is defined. A diff document's headings are its `@@` lines (level 1), or, when it has several files, each file's path (level 1) with its `@@` lines under it (level 2). A text or table file has no headings. `complete` is false, with no headings, while an open source document's symbols are still being extracted; `sym.upgraded` says when they are. Asking starts that, as `sym.outline` does.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |

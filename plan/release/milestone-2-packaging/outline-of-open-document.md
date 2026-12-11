@@ -29,17 +29,17 @@ so that naming a document gives the same answer as making it current.
 
 ## Acceptance criteria
 
-- [ ] With a `git.diff` document open and another document current,
+- [x] With a `git.diff` document open and another document current,
       `doc.outline path=<the diff's id>` gives the diff's `@@`
       headings (red before the fix); the same for a `git.show`
       document with several files (file paths level 1, hunks level 2).
-- [ ] `doc.outline path=<a results document's id>` gives no headings,
+- [x] `doc.outline path=<a results document's id>` gives no headings,
       not an error.
-- [ ] An open markdown file changed on disk but not reloaded: its
+- [x] An open markdown file changed on disk but not reloaded: its
       outline by path is the open revision's.
-- [ ] A path that is not open is parsed from disk as before; a source
+- [x] A path that is not open is parsed from disk as before; a source
       file's outline is unchanged (open or not).
-- [ ] `cargo mutants` on `doc.outline`'s handler and `asked` finds
+- [x] `cargo mutants` on `doc.outline`'s handler and `asked` finds
       none missed.
 
 ## Execution notes
@@ -49,3 +49,28 @@ so that naming a document gives the same answer as making it current.
   become redundant), tests in `crates/codeless-core/tests/`
   (`git_diff_outline.rs` and the outline tests).
 * **Depends on:** nothing.
+
+## As built
+
+* `asked` (`commands/sym.rs`) gives `Asked::Other(Some(<the open
+  document>))` when `path` names an open document that is not `source`;
+  the existing arms of `doc.outline` answer from it. A path that is not
+  open is parsed as before; a source file is handled as before.
+* Found by the mutants run: a `results` document was read as markdown
+  (a results line such as a file named `# notes.txt` became a heading);
+  `has_no_outline` (`commands/doc.rs`) now includes `results`, so a
+  results document has no headings by path and as the current document.
+* Tests: `crates/codeless-core/tests/git_diff_outline.rs` (diff and
+  show by id, red before the fix) and
+  `crates/codeless-core/tests/outline_open_document.rs` (results by id,
+  results never read as markdown, markdown not reloaded, help by id: red
+  before the fix, except help; a markdown file not open and a source file
+  open or not held from the start).
+* Mutants (`doc.outline`'s arms at `doc.rs` 350-370, `has_no_outline`,
+  `asked`): 17, 13 caught, 1 unviable, 3 missed at first. Two (the
+  `Diff` and `has_no_outline` arm guards forced true) are killed by the
+  help-by-id test. One is equivalent: the `Markdown` arm's guard forced
+  false sends a markdown document to the last arm, which parses its text
+  again to the same document; the arm only saves that parse.
+* `cargo mutants` in a copy needs `--copy-vcs true`: `fs_root` needs a
+  `.git` in the copy.

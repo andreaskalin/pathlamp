@@ -67,32 +67,41 @@ struct OutlineParams {
 pub(super) enum Asked {
     /// A `source` document, open or not: its outline.
     Source(Outline),
-    /// Anything else. The file `path` named, parsed by its kind; `None`
-    /// when no path was given, for the current document.
+    /// Anything else. The open document `path` named, or else the file
+    /// it named, parsed by its kind; `None` when no path was given, for
+    /// the current document.
     Other(Option<Box<Document>>),
 }
 
 /// Whose outline `path` asks for (`None`: the current document's), and
 /// the outline itself when that is a `source` document: from the
 /// session for an open one, also when `path` names it, and extracted
-/// here for a file that is not open. The errors are those of `doc.parse`,
+/// here for a file that is not open. Another open document named by
+/// `path` (a diff, a results document, a file not reloaded since it
+/// changed) is given as it is open. The errors are those of `doc.parse`,
 /// and `1001 doc.no_current` without a path and a current document.
 pub(super) fn asked(context: &mut Context<'_, Open>, path: Option<&str>) -> Result<Asked, Error> {
     let threshold = long_line_threshold(context);
     let sources = highlights(context).sources();
     let open = context.state_mut();
-    let open_source = match path {
+    let named = match path {
         None => Some(current(open)?),
         Some(path) => open.get(path).or_else(|| open.get(&resolve_lenient(path))),
+    };
+    if let (Some(document), Some(_)) = (named, path)
+        && document.kind != DocumentKind::Source
+    {
+        return Ok(Asked::Other(Some(Box::new(document.clone()))));
     }
-    .filter(|document| document.kind == DocumentKind::Source)
-    .map(|document| {
-        (
-            document.path.clone(),
-            document.revision,
-            symbol_source(document, &sources),
-        )
-    });
+    let open_source = named
+        .filter(|document| document.kind == DocumentKind::Source)
+        .map(|document| {
+            (
+                document.path.clone(),
+                document.revision,
+                symbol_source(document, &sources),
+            )
+        });
     Ok(match (open_source, path) {
         (Some((path, revision, source)), _) => {
             let outline = highlights(context).outline(&path, revision, source);
