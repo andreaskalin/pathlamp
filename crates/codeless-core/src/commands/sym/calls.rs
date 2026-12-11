@@ -32,7 +32,8 @@ use super::super::providers::Texts;
 use super::super::search::{Entry, flat, results_document};
 use super::{
     Later, NameParams, Named, Origins, READ_AT_MOST, ask_providers, checked, ensure_index, entries,
-    index_of, indexing, key, merged, named, open_documents, slot, start_later, tier_one_answers,
+    index_of, indexing, key, merged, named, number, open_documents, providers, slot, start_later,
+    tier_one_answers,
 };
 use crate::highlight::Highlights;
 use crate::jobs::State;
@@ -304,6 +305,8 @@ fn calls(
     if !indexed {
         ensure_index(context, &named.root);
     }
+    let from = named.from.clone();
+    let mut awaited = None;
     if !later.is_empty() {
         result
             .waiting_for
@@ -313,14 +316,17 @@ fn calls(
             Direction::Callees => Query::Callees(named.name.clone()),
         };
         let handle = start_later(context, named, query, later);
+        awaited = number(&handle.job);
         result.complete = false;
         result.job = Some(handle.job);
         result.state = Some(handle.state);
     }
     let open = context.state_mut();
-    if open.current().is_some() {
+    let shown = open.current().is_some();
+    if shown {
         open.jump_derived(result.document.clone());
     }
+    providers(context).show(awaited.filter(|_| shown).map(|job| (job, from)));
     Ok(result)
 }
 

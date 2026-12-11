@@ -862,7 +862,9 @@ mod asked_again {
         assert_eq!(shown, document_lines(&elsewhere), "{elsewhere}");
         let_through(&fixture);
         let finished = session.wait_job(&job, None).unwrap();
-        assert_eq!(finished["source"], from_codegraph(), "{finished}");
+        // The session indexes one project at a time: project A's own
+        // calls are not known any more, codegraph's answer still is.
+        assert_eq!(finished["source"], "codegraph", "{finished}");
         assert_eq!(lines(&mut session), shown);
     }
 
