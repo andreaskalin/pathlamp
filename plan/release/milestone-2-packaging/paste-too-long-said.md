@@ -17,8 +17,8 @@ so that a paste never disappears without a word.
   token flagged too long. Either way the status line says the paste
   was cut. The decoder stays linear (paste-scan-linear's property).
 * Touches the terminal input decoder: **split roles** (one agent writes
-  the `red:` tests, a second implements). **Points:** 2. **Model:**
-  opus.
+  the `red:` tests, a second implements).
+  **Points:** 2. **Model:** opus.
 
 ## Acceptance criteria
 

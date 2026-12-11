@@ -12,6 +12,32 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-11.** Andreas asked for step 1 of the handoff, as much in
+parallel as the disk allows (two story worktrees). Merged, each
+verified by the orchestrator (ci, red; clippy without default features
+and stress where the story asked): git 2 **show-highlighting** (git 2
+now waits only for its demo), release 2 **callers-list-stable** (opus;
+red 4 of 4), **show-readable-date**, **results-no-underline**,
+**follow-in-status**, **keys-feed-property-root**,
+**outline-of-open-document** (scoped mutants: one equivalent
+survivor) and **paste-into-prompt** (opus, split roles; red 7 of 7,
+stress 10 of 10). Andreas decided callers and callees show call lines
+when codegraph answers (code 3's notes). Reviews sent work back: an
+opus review of callers-list-stable found a quadratic merge on the main
+loop and a later answer that could replace another project's list
+(fixed); follow-in-status ran `user.follow` after every command, which
+a `[commands.follow]` declaration would turn into a program run per
+key (fixed: it reads the state); paste-into-prompt found
+`prompt.edit insert` quadratic (8.4 s for 64 KiB, now 19 ms) and a
+paste that did not end a pending key sequence (fixed). The
+keys-feed-sequence property also raced the index on `sym.*` keys:
+they are left out of its pool. New release 2 stories:
+results-back-in-history, definition-later-answer-shown,
+paste-search-budget, paste-too-long-said. The demo file of 2026-12-11
+covers code 3, git 2 and four release 2 stories; demo 5c of
+2026-12-10 was corrected (`[send.kitty] match` is no key any more:
+`user.send_pane`), and must run at a local kitty, not over et.
+
 **2026-12-10, morning to afternoon.** Merged, each verified by the
 orchestrator: release 2 **keys-feed-sequence** (ci after merging
 main) and **record-row-step** (ci, clippy without default features,

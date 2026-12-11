@@ -9,25 +9,23 @@ append to it. Keep it under 120 lines. What a session did goes to
 file. Progress bars come from `python3 plan/status.py`, never from
 here.
 
-Updated 2026-12-10, afternoon.
+Updated 2026-12-11.
 
 ## Now
 
-* Merged 2026-12-10 (journal): release 2 keys-feed-sequence and
-  record-row-step, git 2 git-2-mutants-git and git-2-mutants-core.
-  `main` pushed with `-o ci.skip`.
-* Andreas's demos of 2026-12-10 ticked tui 12, git 1 and ext 4 and
-  gave eight release 2 stories and one git 2 story (journal).
+* Merged 2026-12-11 (journal): git 2 show-highlighting; release 2
+  callers-list-stable, show-readable-date, results-no-underline,
+  follow-in-status, keys-feed-property-root, outline-of-open-document,
+  paste-into-prompt. `main` not pushed yet this session.
+* code 3 and git 2 have no open story: each waits only for its demo.
 
 ## Next (no answer from Andreas needed)
 
-1. The stories that close milestones, in parallel: git 2's
-   show-highlighting (3, sonnet) and release 2 callers-list-stable (3,
-   opus; blocks code 3). Then release 2's other new stories of
-   2026-12-10: keys-feed-property-root, outline-of-open-document,
-   show-readable-date, results-no-underline, follow-in-status (2 each,
-   sonnet; contract rows first where the story says so) and
-   paste-into-prompt (3, opus, split roles).
+1. release 2, the follow-ups of 2026-12-11's reviews:
+   results-back-in-history and definition-later-answer-shown (2 each,
+   sonnet; both touch `sym.rs`, one after the other),
+   paste-search-budget (2, sonnet), paste-too-long-said (2, opus,
+   split roles).
 2. release 2, from Andreas's report of 2026-12-09: record-selection (5,
    opus, split roles; its contract rows `view.column`, `sel.start`,
    `view.record` written first); keys-feed-nested (3, opus);
@@ -39,26 +37,32 @@ Updated 2026-12-10, afternoon.
 
 **Disk:** a worktree running ci, red and long property tests reaches
 100-160 GB. At most two story worktrees at once; agents never run
-`cargo xtask red`. cargo-mutants: pass `--timeout 600` when the
-baseline's test time looks too small.
+`cargo xtask red`. Mutants: `--timeout 600` if the baseline looks
+short. `TaskStop` an agent after its report: many leave work running.
 
 ## Waiting on Andreas
 
-* **Demos:** done 2026-12-10 but 5c (send to a kitty window, ext 3
-  send-adapters-kitty-wezterm), saved for a fresh kitty start in the
-  2026-12-10 demo file, "5c, from a fresh start". Ticked: tui 12,
-  git 1, ext 4. git 2 waits for its story show-highlighting (Andreas's
-  answer), code 3 for release 2 callers-list-stable; each then gets a
-  short demo. Demos as he asked: literal ordered steps, what happens
-  and why, fenced code, `--session demo` everywhere.
+* **Demos:** `untracked/demos-2026-12-11.md`: code 3 (callers, the
+  same list four times), git 2 (syntax colours and readable dates in
+  `git.show`), results-no-underline, follow-in-status,
+  outline-of-open-document; each closes its milestone or checks a
+  story. And 5c of 2026-12-10 (send to a kitty window; corrected:
+  `user.send_pane tool=kitty pane=id:N`), at a local kitty on the
+  shed computer, plain kitty windows, not over et or in zellij.
+  Demos as he asked: literal ordered steps, what happens and why,
+  fenced code, `--session demo` everywhere.
+* **Confirm** paste-into-prompt: a pasted tab is removed, not a space.
+* **Open question:** the keys-feed-sequence property no longer feeds
+  `sym.*` keys (they race the index); get that coverage back (a wait
+  for the index between keys), or leave it?
 * **CI minutes** (GitLab, 77 of 400 left on 2026-12-10): push with
   `git push -o ci.skip origin main`; a pipeline is run on purpose,
   about weekly and before a release. `glab`'s token has expired.
 * **Open question**: `--wait` does not wait for the symbol index (a
   first `sym.callers` after `serve` is `complete:false`,
   `waiting_for:["index"]`); as documented, or to change?
-* **Confirm**: a tag character
-  copies as U+FFFD. **Open**: ignored entries dim? **Windows** (a VM).
+* **Confirm**: a tag character copies as U+FFFD. **Open**: ignored
+  entries dim? **Windows** (a VM).
 * **The project's name**: shortlist pathlamp, linewalk,
   filelantern/textlantern; ghostwalk leaned to on 2026-11-14. Blocks
   the rename, publishing, release builds and packages.
