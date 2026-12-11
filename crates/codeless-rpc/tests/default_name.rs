@@ -13,8 +13,34 @@ fn a_folder_name_is_made_plain() {
     assert_eq!(default_name(".hidden"), "hidden");
     assert_eq!(default_name("-.-x"), "x");
     assert_eq!(default_name("x/y\\z\0"), "x-y-z-");
-    assert_eq!(default_name("åäö"), "codeless");
-    assert_eq!(default_name("ab åäö"), "ab----");
+}
+
+#[test]
+fn letters_of_any_script_stay() {
+    assert_eq!(default_name("åtgärder"), "åtgärder");
+    assert_eq!(default_name("データ 2"), "データ-2");
+    assert_eq!(default_name("ab åäö"), "ab-åäö");
+    assert_eq!(default_name("åäö"), "åäö");
+}
+
+#[test]
+fn composed_and_decomposed_forms_give_the_same_name() {
+    let composed = "åtgärder ö";
+    let decomposed = "a\u{30a}tga\u{308}rder o\u{308}";
+    assert_eq!(default_name(composed), "åtgärder-ö");
+    assert_eq!(default_name(decomposed), default_name(composed));
+}
+
+#[test]
+fn a_mark_without_a_base_and_control_bidi_and_format_characters_become_a_dash() {
+    assert_eq!(default_name("a\u{308}"), "ä");
+    assert_eq!(default_name("q\u{308}y"), "q-y");
+    for c in [
+        '\u{1b}', '\u{7}', '\u{202e}', '\u{2066}', '\u{200b}', '\u{feff}', '\u{ad}',
+    ] {
+        assert_eq!(default_name(&format!("a{c}b")), "a-b", "{c:?}");
+    }
+    assert_eq!(default_name("a\u{20}\u{301}b"), "a--b");
 }
 
 #[test]
@@ -42,13 +68,33 @@ proptest! {
         let name = default_name(&folder);
         prop_assert!(socket_path_in(Path::new("/run/codeless"), &name).is_ok(), "{name:?}");
         prop_assert!(
-            name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')),
+            name.chars().all(|c| c.is_alphanumeric() || matches!(c, '.' | '_' | '-')),
             "{name:?}"
         );
         prop_assert!(!name.starts_with(['.', '-']), "{name:?}");
         let len = name.chars().count();
         prop_assert!((1..=DEFAULT_NAME_MAX).contains(&len), "{name:?}");
         prop_assert_eq!(default_name(&name), name);
+    }
+
+    #[test]
+    fn letters_of_any_script_are_kept_whole(folder in "[a-zåäöüéñ日本語ひらカ0-9]{1,32}") {
+        prop_assert_eq!(default_name(&folder), folder);
+    }
+
+    #[test]
+    fn composed_and_decomposed_spellings_agree(
+        parts in proptest::collection::vec(
+            prop::sample::select(vec![
+                ("å", "a\u{30a}"), ("ä", "a\u{308}"), ("ö", "o\u{308}"),
+                ("é", "e\u{301}"), ("ñ", "n\u{303}"), ("x", "x"), (" ", " "), ("-", "-"),
+            ]),
+            1..20,
+        )
+    ) {
+        let composed: String = parts.iter().map(|(c, _)| *c).collect();
+        let decomposed: String = parts.iter().map(|(_, d)| *d).collect();
+        prop_assert_eq!(default_name(&decomposed), default_name(&composed));
     }
 
     #[test]

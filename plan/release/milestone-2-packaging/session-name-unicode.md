@@ -37,16 +37,16 @@ recognise, not `codeless` or `-------`.
 
 ## Acceptance criteria
 
-- [ ] A project folder `åtgärder` gives the session name `åtgärder`;
+- [x] A project folder `åtgärder` gives the session name `åtgärder`;
       `データ 2` gives `データ-2`; `ab åäö` gives `ab-åäö`.
-- [ ] The same folder name in composed and decomposed form gives the
+- [x] The same folder name in composed and decomposed form gives the
       same session name.
-- [ ] Property test (session-names' test, widened): for any folder
+- [x] Property test (session-names' test, widened): for any folder
       name, the default name is accepted by `socket_path_in`, holds
       only alphanumeric characters, `.`, `_` and `-`, does not start
       with `.` or `-`, is 1 to 32 characters long, and making a
       default name of it again changes nothing.
-- [ ] A name containing a control, bidi or format character from the
+- [x] A name containing a control, bidi or format character from the
       folder never appears: those characters become `-`.
 
 ## Execution notes
@@ -56,3 +56,19 @@ recognise, not `codeless` or `-------`.
 * **Docs:** the scripting guide's "Sessions" part, where it says which
   characters stay.
 * **Depends on:** session-names (merged).
+
+## As built
+
+* `default_name` (`crates/codeless-rpc/src/lib.rs`) composes the folder
+  name to NFC with `unicode-normalization` (MIT OR Apache-2.0, pure
+  Rust; already in the build through `caseless`, so `Cargo.lock` gains
+  only the edge to `codeless-rpc` and `THIRD-PARTY.md` already lists
+  it). Then `char::is_alphanumeric`, `.`, `_`, `-` stay; the rest
+  becomes `-`.
+* A combining mark that no precomposed letter absorbs (`q` + U+0308)
+  becomes `-`; the name is the same on every platform.
+* The byte limit needed no change: `bind_free` already passes over a
+  name whose path is too long (`names.rs`).
+* Tests: `crates/codeless-rpc/tests/default_name.rs` (examples,
+  composed against decomposed, control and format characters, and the
+  widened property test plus two new properties). Red commit first.
