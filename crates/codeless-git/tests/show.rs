@@ -13,7 +13,7 @@
 //! (`HEAD^{tree}`), for which git prints no commit header.
 
 use codeless_git::call::show_call;
-use codeless_git::show::{parents, show_document};
+use codeless_git::show::{parents, readable_header, show_document};
 
 const ROOT: &[u8] = include_bytes!("fixtures/show-root.raw");
 const ONE_PARENT: &[u8] = include_bytes!("fixtures/show-one-parent.raw");
@@ -137,4 +137,70 @@ fn an_object_that_is_no_commit_is_context_before_any_section() {
         classes("tree HEAD\n\nnotes.txt\n"),
         ["diff.context", "diff.context", "diff.context"]
     );
+}
+
+const HEADER: &str = "commit abc\ntree def\nparent 123\n\
+author Demo <demo@example.com> 1796910962 +0100\n\
+committer Bob B <bob@example.com> 1700000100 -0500\n\nmessage\n";
+
+#[test]
+fn the_author_and_committer_dates_are_readable_each_in_its_own_zone() {
+    let out = readable_header(HEADER);
+    assert!(
+        out.contains("\nauthor Demo <demo@example.com> 2026-12-10 14:16 +0100\n"),
+        "{out}"
+    );
+    assert!(
+        out.contains("\ncommitter Bob B <bob@example.com> 2023-11-14 17:15 -0500\n"),
+        "{out}"
+    );
+    assert!(
+        out.starts_with("commit abc\ntree def\nparent 123\n"),
+        "{out}"
+    );
+    assert!(out.ends_with("\n\nmessage\n"), "{out}");
+}
+
+#[test]
+fn a_malformed_author_line_stays_as_git_wrote_it() {
+    for bad in [
+        "author Demo <demo@example.com> soon +0100",
+        "author Demo <demo@example.com> 1700000100 +01",
+        "author Demo <demo@example.com> 1700000100",
+        "author no angle brackets 1700000100 +0100",
+    ] {
+        let text = format!("commit abc\n{bad}\ncommitter C <c@e> 1700000100 +0000\n\nm\n");
+        let out = readable_header(&text);
+        assert!(out.contains(&format!("\n{bad}\n")), "{out}");
+        assert!(
+            out.contains("committer C <c@e> 2023-11-14 22:15 +0000"),
+            "{out}"
+        );
+    }
+}
+
+#[test]
+fn author_lines_in_the_message_or_in_a_non_commit_are_untouched() {
+    let in_message =
+        "commit abc\n\n    author X <x@y> 1700000100 +0000\nauthor X <x@y> 1700000100 +0000\n";
+    assert_eq!(readable_header(in_message), in_message);
+    let blob = "author X <x@y> 1700000100 +0000\n";
+    assert_eq!(readable_header(blob), blob);
+}
+
+#[test]
+fn the_document_shows_the_readable_dates_and_its_parents_are_unchanged() {
+    let doc = show_document("abc", HEADER);
+    let lines: Vec<String> = doc
+        .blocks
+        .iter()
+        .map(|b| b.spans.iter().map(|s| s.text.as_str()).collect())
+        .collect();
+    assert!(
+        lines
+            .iter()
+            .any(|l| l == "author Demo <demo@example.com> 2026-12-10 14:16 +0100"),
+        "{lines:?}"
+    );
+    assert_eq!(parents(HEADER), ["123"]);
 }

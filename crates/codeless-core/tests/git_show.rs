@@ -782,3 +782,39 @@ fn a_commit_s_files_are_highlighted_each_in_its_language_and_an_unknown_one_stay
     let plain = classes_at(&text, &tokens, "fn fresh\n");
     assert!(plain.is_empty(), "an unknown language is plain: {plain:?}");
 }
+
+// Readable dates: the header's author and committer lines carry
+// `YYYY-MM-DD HH:MM ±hhmm` in the commit's own zone.
+
+#[test]
+fn the_author_and_committer_dates_are_readable_in_each_commit_s_own_zone() {
+    let mut fixture = Fixture::new("readable-dates");
+    fixture.repo.write("zones.txt", b"east\n");
+    let east = fixture.repo.commit_as("East", "Alice", "1700000100 +0100");
+    fixture.repo.write("zones.txt", b"west\n");
+    let west = fixture.repo.commit_as("West", "Alice", "1700000100 -0500");
+    let mut session = session_in(&fixture);
+    for (id, date) in [
+        (&east, "2023-11-14 23:15 +0100"),
+        (&west, "2023-11-14 17:15 -0500"),
+    ] {
+        shown(&mut session, id);
+        let text = doc_text(&mut session, &format!("git:show:{id}"));
+        for who in ["author", "committer"] {
+            let line = format!("{who} Alice <alice@example.com> {date}");
+            assert!(text.lines().any(|l| l == line), "{line}\n{text}");
+        }
+    }
+}
+
+#[test]
+fn the_parents_are_unchanged_by_the_readable_dates() {
+    let fixture = Fixture::new("readable-parents");
+    let mut session = session_in(&fixture);
+    let result = shown(&mut session, &fixture.merge);
+    assert_eq!(
+        result["parents"],
+        json!([fixture.main_change, fixture.side]),
+        "{result}"
+    );
+}

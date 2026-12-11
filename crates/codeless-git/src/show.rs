@@ -19,6 +19,13 @@ pub fn parents(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// `text` with the `author` and `committer` lines of its commit header
+/// carrying their date as `YYYY-MM-DD HH:MM ±hhmm` in the commit's own
+/// zone; a line that does not parse stays as git wrote it.
+pub fn readable_header(text: &str) -> String {
+    text.to_owned()
+}
+
 /// The `diff` document `git:show:<id>` of `text`, what `git show
 /// --format=raw` printed for `id`: the file sections and their hunks
 /// classed as [`diff_document`](crate::diff::diff_document) classes
