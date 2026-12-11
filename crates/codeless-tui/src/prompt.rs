@@ -883,9 +883,10 @@ fn paste_cut() -> String {
 /// `prompt.edit action=insert`, made one line first
 /// ([`codeless_text::paste_line`]: line breaks as spaces, control
 /// characters removed, at most 64 KiB). The status line says when it
-/// was cut, and otherwise is cleared, as after a key. Returns whether
-/// it ran anything: with no prompt open a paste has nowhere to go.
-pub(crate) fn paste(session: &mut Session, paste: &str) -> bool {
+/// was cut, here or already by the terminal's decoder (`cut`), and
+/// otherwise is cleared, as after a key. Returns whether it ran
+/// anything: with no prompt open a paste has nowhere to go.
+pub(crate) fn paste(session: &mut Session, paste: &str, cut: bool) -> bool {
     if !is_open(session) {
         return false;
     }
@@ -896,7 +897,7 @@ pub(crate) fn paste(session: &mut Session, paste: &str) -> bool {
     );
     let message = match inserted {
         Err(error) => Some(error.message().to_owned()),
-        Ok(_) if line.cut => Some(paste_cut()),
+        Ok(_) if cut || line.cut => Some(paste_cut()),
         Ok(_) => None,
     };
     if let Some(view) = session.state_mut::<ViewState>() {

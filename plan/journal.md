@@ -37,6 +37,19 @@ paste-search-budget, paste-too-long-said. The demo file of 2026-12-11
 covers code 3, git 2 and four release 2 stories; demo 5c of
 2026-12-10 was corrected (`[send.kitty] match` is no key any more:
 `user.send_pane`), and must run at a local kitty, not over et.
+Later the same day, with more time: merged release 2
+**results-back-in-history**, **definition-later-answer-shown**
+(`sym.references` and `sym.outline` have no such gap),
+**paste-search-budget** (tests only: within budget; it found
+search-keystroke-cost), **session-name-unicode** (NFC through
+`unicode-normalization`, already in the tree) and **panic-hook-socket**
+(stress 10 of 10; it found panic-hook-terminal). ci on the merged
+`main` green. paste-too-long-said (split roles; a review's off-by-one
+was wrong: the end marker is 6 bytes) and panic-hook-terminal were
+verified but for stress, which pins to CPU 0 and took about 2.5 hours
+a run (slower while ci shared CPU 0). Filed paste-start-split (a
+paste's start marker split over the ESC timeout is typed as keys).
+The push failed again: the ssh-agent had no key.
 
 **2026-12-10, morning to afternoon.** Merged, each verified by the
 orchestrator: release 2 **keys-feed-sequence** (ci after merging

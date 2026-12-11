@@ -43,7 +43,8 @@
 //! * A paste ends a half-typed key sequence, and goes into the open
 //!   prompt as `prompt.edit action=insert`, made one safe line of at
 //!   most 64 KiB ([`crate::prompt::paste`]); with no prompt open it
-//!   changes nothing else.
+//!   changes nothing else. A paste the terminal's decoder cut goes in
+//!   the same way, and the status line says it was cut.
 //! * A present renders the view once and hands it to the client, which
 //!   writes only what changed, or everything after a resume or resize.
 //!
@@ -133,13 +134,13 @@ impl FrontEnd for Client {
     /// prompt ([`crate::prompt::paste`]); with none open it is dropped,
     /// and only the status line's pending keys change.
     fn paste(&mut self, session: &mut Session, text: String) -> Option<bool> {
-        let pending = !session.pending_keys().is_empty();
-        session.reset_keys();
-        if !crate::prompt::paste(session, &text) {
-            return pending.then(|| self.dispatched(session));
-        }
-        view_of(session).indexing.forget();
-        Some(self.dispatched(session))
+        pasted(self, session, &text, false)
+    }
+
+    /// As [`paste`](Self::paste), and the status line says the paste
+    /// was cut.
+    fn paste_cut(&mut self, session: &mut Session, text: String) -> Option<bool> {
+        pasted(self, session, &text, true)
     }
 
     fn dispatched(&mut self, session: &mut Session) -> bool {
@@ -191,6 +192,19 @@ impl FrontEnd for Client {
         let screen = view::render_screen(view, size);
         Client::present(self, screen, full)
     }
+}
+
+/// A paste, `cut` by the terminal's decoder or not: it ends a
+/// half-typed key sequence and goes into the open prompt
+/// ([`crate::prompt::paste`]). Returns what [`FrontEnd::paste`] does.
+fn pasted(client: &mut Client, session: &mut Session, text: &str, cut: bool) -> Option<bool> {
+    let pending = !session.pending_keys().is_empty();
+    session.reset_keys();
+    if !crate::prompt::paste(session, text, cut) {
+        return pending.then(|| client.dispatched(session));
+    }
+    view_of(session).indexing.forget();
+    Some(client.dispatched(session))
 }
 
 /// Brings the view up to date with what the session just ran: after a

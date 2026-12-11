@@ -95,6 +95,14 @@ pub trait FrontEnd {
         None
     }
 
+    /// The terminal pasted more than its reader keeps, and `text` is
+    /// what it kept: a front end that says so overrides this. Returns
+    /// what [`paste`](Self::paste) returns; the default takes it as a
+    /// paste.
+    fn paste_cut(&mut self, session: &mut Session, text: String) -> Option<bool> {
+        self.paste(session, text)
+    }
+
     /// Shows the session. `full` asks for a full redraw: nothing on the
     /// client's screen may be assumed.
     fn present(&mut self, session: &mut Session, full: bool) -> io::Result<()>;
@@ -129,6 +137,9 @@ pub enum Event<S> {
     /// A terminal paste, as the terminal sent it. The loop never looks
     /// inside it; it passes it to the front end.
     Paste(String),
+    /// A terminal paste too long to keep whole: what was kept of it.
+    /// Passed on as [`Paste`](Self::Paste) is, said to be cut.
+    PasteCut(String),
 }
 
 /// A mouse button.
@@ -182,6 +193,16 @@ struct Batch {
     changed: bool,
     /// Nothing on the screen may be assumed.
     full: bool,
+}
+
+impl Batch {
+    /// The front end took a paste: `pasted` is what it returned.
+    fn pasted(&mut self, pasted: Option<bool>) {
+        if let Some(full) = pasted {
+            self.changed = true;
+            self.full |= full;
+        }
+    }
 }
 
 /// The main loop; see the module documentation.
@@ -349,10 +370,13 @@ impl<F: FrontEnd> Runtime<F> {
                 // A paste is not a key: the pending sequence has no
                 // timeout left to wait for.
                 self.key_deadline = None;
-                if let Some(full) = self.front_end.paste(&mut self.session, text) {
-                    batch.changed = true;
-                    batch.full |= full;
-                }
+                let pasted = self.front_end.paste(&mut self.session, text);
+                batch.pasted(pasted);
+            }
+            Event::PasteCut(text) => {
+                self.key_deadline = None;
+                let pasted = self.front_end.paste_cut(&mut self.session, text);
+                batch.pasted(pasted);
             }
             Event::JobFinished => {
                 self.session.collect_jobs();

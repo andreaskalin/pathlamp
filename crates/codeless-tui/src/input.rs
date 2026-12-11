@@ -131,8 +131,9 @@ pub fn mouse(event: MouseEvent) -> Mouse {
 }
 
 /// The loop event `input` is, or `None` when the loop does not use it.
-fn loop_event(input: Input) -> Option<Event> {
+pub fn loop_event(input: Input) -> Option<Event> {
     match input {
+        Input::PasteCut(text) => Some(Event::PasteCut(text)),
         Input::Mouse(read) => Some(Event::Mouse(mouse(read))),
         Input::Event(read) => event(read),
         Input::CapsChanged => Some(Event::Command {
