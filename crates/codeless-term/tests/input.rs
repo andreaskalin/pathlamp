@@ -586,3 +586,101 @@ proptest! {
         prop_assert_eq!(split_limited(&bytes, &cuts, limit), expected);
     }
 }
+
+/// The shortest start of a paste's start marker, `ESC [ 2`, that a
+/// timeout between it and the rest must not make keys of.
+const FIRST_SPLIT: usize = 3;
+
+/// `first`, then the timeout flush the reader does when no more bytes
+/// come in time, then `rest`: the tokens, taken after each step.
+fn flushed_between(first: &[u8], rest: &[u8]) -> Vec<Token> {
+    let mut decoder = Decoder::default();
+    decoder.feed(first);
+    let mut tokens: Vec<Token> = decoder.by_ref().collect();
+    tokens.extend(decoder.flush());
+    decoder.feed(rest);
+    tokens.extend(decoder.by_ref());
+    tokens
+}
+
+#[test]
+fn a_paste_start_split_by_a_timeout_is_still_a_paste_at_every_split() {
+    // Over ssh, mosh or et the start marker can arrive in two reads
+    // with the ESC timeout between them: the paste must not be typed.
+    let start = b"\x1b[200~";
+    let wrong: Vec<_> = (FIRST_SPLIT..start.len())
+        .map(|at| {
+            let mut rest = start[at..].to_vec();
+            rest.extend_from_slice(b"hello\x1b[201~");
+            (at, flushed_between(&start[..at], &rest))
+        })
+        .filter(|(_, tokens)| *tokens != vec![Token::Paste("hello".into())])
+        .collect();
+    assert!(wrong.is_empty(), "split after so many bytes: {wrong:?}");
+}
+
+#[test]
+fn a_paste_start_split_by_a_timeout_between_keys_is_still_a_paste() {
+    let start = b"\x1b[200~";
+    let expected = vec![
+        ch('j'),
+        ch('k'),
+        Token::Paste("he\rllo".into()),
+        ch('g'),
+        with(KeyCode::Char('G'), KeyModifiers::SHIFT),
+    ];
+    let wrong: Vec<_> = (FIRST_SPLIT..start.len())
+        .map(|at| {
+            let mut first = b"jk".to_vec();
+            first.extend_from_slice(&start[..at]);
+            let mut rest = start[at..].to_vec();
+            rest.extend_from_slice(b"he\rllo\x1b[201~gG");
+            (at, flushed_between(&first, &rest))
+        })
+        .filter(|(_, tokens)| *tokens != expected)
+        .collect();
+    assert!(wrong.is_empty(), "split after so many bytes: {wrong:?}");
+}
+
+#[test]
+fn a_lone_escape_is_still_the_escape_key_after_the_timeout() {
+    // Escape closes a prompt: holding back a paste's start must not
+    // keep a lone ESC from acting once the timeout has passed.
+    let mut decoder = Decoder::default();
+    decoder.feed(b"j\x1b");
+    assert_eq!(decoder.next(), Some(ch('j')));
+    assert_eq!(decoder.next(), None);
+    assert_eq!(decoder.pending(), Pending::Escape);
+    assert_eq!(decoder.flush(), Some(key(KeyCode::Esc)));
+    assert_eq!(decoder.pending(), Pending::Nothing);
+    decoder.feed(b"k");
+    assert_eq!(decoder.next(), Some(ch('k')));
+}
+
+proptest! {
+    /// Whatever its text, a paste whose start marker is split after
+    /// `ESC [` or later, with the timeout between the reads, is the one
+    /// paste the bytes in one read decode to: never keys.
+    #[test]
+    fn a_paste_start_split_by_a_timeout_decodes_as_if_unsplit(
+        before in "[a-z]{0,3}",
+        text in "[^\\x1b]{0,40}",
+        after in "[a-z]{0,3}",
+        at in FIRST_SPLIT..6,
+    ) {
+        let mut bytes = before.clone().into_bytes();
+        bytes.extend_from_slice(b"\x1b[200~");
+        bytes.extend_from_slice(text.as_bytes());
+        bytes.extend_from_slice(b"\x1b[201~");
+        bytes.extend_from_slice(after.as_bytes());
+        let (first, rest) = bytes.split_at(before.len() + at);
+        let expected: Vec<Token> = before
+            .chars()
+            .map(ch)
+            .chain([Token::Paste(text.clone())])
+            .chain(after.chars().map(ch))
+            .collect();
+        prop_assert_eq!(&decode(&bytes), &expected);
+        prop_assert_eq!(flushed_between(first, rest), expected);
+    }
+}
