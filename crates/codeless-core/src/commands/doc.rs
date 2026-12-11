@@ -334,7 +334,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Layer::Primitive,
             Stability::Unstable,
             "Returns the headings of a file, or of the current document when \
-             `path` is omitted, in order: level, GitHub-style slug, plain \
+             `path` is omitted, in order (a `path` that is open, a file or \
+             the id of a generated document, gives the open document's, as \
+             loaded or last reloaded; one that is not open is parsed from \
+             disk): level, GitHub-style slug, plain \
              text and location. A source file's headings are its \
              definitions, as `sym.outline` gives them: `text` is the name, \
              `slug` the name made unique as heading slugs are, and `kind` \
@@ -752,12 +755,13 @@ pub(super) fn load(open: &Open, threshold: usize, path: &str) -> Result<Document
     }
 }
 
-/// Whether a document of `kind` has no headings: plain text and a table
-/// are not parsed as markdown to look for them (P62).
+/// Whether a document of `kind` has no headings: plain text, a table
+/// and a results document are not parsed as markdown to look for them
+/// (P62).
 fn has_no_outline(kind: DocumentKind) -> bool {
     matches!(
         kind,
-        DocumentKind::Text | DocumentKind::Table | DocumentKind::Blame
+        DocumentKind::Text | DocumentKind::Table | DocumentKind::Blame | DocumentKind::Results
     )
 }
 

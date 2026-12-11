@@ -153,3 +153,19 @@ fn a_results_document_is_not_read_as_markdown_whatever_its_lines_look_like() {
     let current = call(&mut session, "doc.outline", json!({}));
     assert_eq!(current, json!({"headings": [], "complete": true}));
 }
+
+#[test]
+fn the_help_document_keeps_its_headings_when_named_by_its_id() {
+    let (_temp, dir) = project(&[("other.md", "# Other\n")]);
+    let mut session = Session::new();
+    call(&mut session, "help.open", json!({}));
+    let current = call(&mut session, "doc.outline", json!({}));
+    assert!(!texts(&current).is_empty(), "the help has headings");
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": path_of(&dir, "other.md")}),
+    );
+    let by_id = call(&mut session, "doc.outline", json!({"path": "help:keys"}));
+    assert_eq!(by_id, current);
+}
