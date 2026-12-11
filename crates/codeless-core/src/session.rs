@@ -207,6 +207,13 @@ impl Session {
         commands::pending(&self.registry)
     }
 
+    /// Drops the count and keys typed so far and not yet resolved: what
+    /// arrived meanwhile (a paste) was not a key, so the sequence is
+    /// over.
+    pub fn reset_keys(&mut self) {
+        commands::contexts_mut(&mut self.registry);
+    }
+
     /// The current document, as `doc.open` holds it; `None` when no
     /// document is open. What a client shows: it never reads the file
     /// again.

@@ -346,6 +346,9 @@ impl<F: FrontEnd> Runtime<F> {
                 }
             }
             Event::Paste(text) => {
+                // A paste is not a key: the pending sequence has no
+                // timeout left to wait for.
+                self.key_deadline = None;
                 if let Some(full) = self.front_end.paste(&mut self.session, text) {
                     batch.changed = true;
                     batch.full |= full;
