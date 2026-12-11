@@ -17,9 +17,12 @@
 //! Every way codeless ends goes through the same restore routine:
 //!
 //! * a normal quit calls [`leave`];
-//! * a panic runs the hook [`enter`] installs, which restores the
-//!   terminal and then calls the previous hook, so the message and any
-//!   backtrace still reach standard error, on the main screen;
+//! * a panic on the thread that first called [`enter`] runs the hook it
+//!   installs, which restores the terminal and then calls the previous
+//!   hook, so the message and any backtrace still reach standard error,
+//!   on the main screen. A panic on any other thread (a job, a watcher)
+//!   leaves the terminal as it is: the program survives it and goes on
+//!   drawing and reading keys;
 //! * `SIGTERM` and `SIGHUP` are received on a thread [`enter`] starts,
 //!   which restores the terminal and exits with 128 plus the signal's
 //!   number, as if the signal had ended the process.
@@ -42,6 +45,7 @@
 use std::io::{self, Write};
 use std::panic;
 use std::sync::{Mutex, MutexGuard, TryLockError};
+use std::thread::{self, ThreadId};
 
 use codeless_platform::signals::{self, Signal};
 use codeless_platform::tty;
@@ -62,9 +66,10 @@ use crate::{mouse, suspend};
 /// suspend and is to be taken back on resume, whether the session uses
 /// the mouse and whether reporting is wanted now (see [`crate::mouse`]),
 /// which modes [`configure`] wants and which the last take-over wrote
-/// (restoring undoes those), and whether the panic hook and the signal
-/// thread exist yet (they are set up once, by the first [`enter`], and
-/// stay for the life of the process).
+/// (restoring undoes those), which thread first called [`enter`] (only
+/// its panic restores the terminal), and whether the panic hook and the
+/// signal thread exist yet (they are set up once, by the first
+/// [`enter`], and stay for the life of the process).
 pub(crate) struct State {
     pub(crate) entered: bool,
     pub(crate) suspended: bool,
@@ -72,6 +77,7 @@ pub(crate) struct State {
     pub(crate) mouse: bool,
     wanted: Screen,
     taken: Screen,
+    owner: Option<ThreadId>,
     guarded: bool,
 }
 
@@ -94,6 +100,7 @@ static STATE: Mutex<State> = Mutex::new(State {
     mouse: false,
     wanted: FULL,
     taken: FULL,
+    owner: None,
     guarded: false,
 });
 
@@ -130,6 +137,9 @@ pub fn entered() -> bool {
 /// installs the panic hook and starts the signal thread that restore
 /// the terminal whenever the process ends early.
 ///
+/// The thread of the first call is the one whose panic restores the
+/// terminal; a panic on any other thread leaves it entered.
+///
 /// Calling it while already entered does nothing. If it fails part way,
 /// [`leave`] still undoes what was done.
 pub fn enter() -> io::Result<()> {
@@ -137,6 +147,7 @@ pub fn enter() -> io::Result<()> {
     if !state.guarded {
         guard()?;
         state.guarded = true;
+        state.owner = Some(thread::current().id());
     }
     if state.entered {
         return Ok(());
@@ -277,13 +288,24 @@ fn guard() -> io::Result<()> {
         // thread holds it, that thread is switching modes itself and
         // finishes on its own.
         let _ = match STATE.try_lock() {
-            Ok(mut state) => restore(&mut state),
-            Err(TryLockError::Poisoned(poisoned)) => restore(&mut poisoned.into_inner()),
+            Ok(mut state) => restore_on_panic(&mut state),
+            Err(TryLockError::Poisoned(poisoned)) => restore_on_panic(&mut poisoned.into_inner()),
             Err(TryLockError::WouldBlock) => Ok(()),
         };
         previous(info);
     }));
     Ok(())
+}
+
+/// The panic hook's restore: only a panic on the thread that first entered
+/// ends the program; any other thread's panic is survived (a job's is
+/// caught, a watcher's thread just ends), so the terminal stays as the
+/// program set it.
+fn restore_on_panic(state: &mut State) -> io::Result<()> {
+    if state.owner != Some(thread::current().id()) {
+        return Ok(());
+    }
+    restore(state)
 }
 
 /// A test hook, until the viewer exists: shows `message` in the top
