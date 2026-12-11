@@ -27,7 +27,6 @@ Updated 2026-12-11, evening.
   panic-hook-terminal (`../codeless-wt/panic-hook-terminal`; ci,
   clippy both, red 1 of 1). Run `cargo xtask stress` in each, one at
   a time; if 10 of 10, merge `main` in, merge, tick.
-* code 3 and git 2 have no open story: each waits only for its demo.
 
 ## Next (no answer from Andreas needed)
 
@@ -51,7 +50,7 @@ leave work running.
 
 ## Waiting on Andreas
 
-* **Demos:** `untracked/demos-2026-12-11.md` (code 3, git 2 and
+* **Demos** (code 3 and git 2 wait only for theirs): `untracked/demos-2026-12-11.md` (code 3, git 2 and
   four release 2 stories) and 5c of 2026-12-10 (kitty send, corrected:
   `user.send_pane`; at a local kitty, not over et or in zellij). As he
   asked: literal steps, what and why, `--session demo` everywhere.
