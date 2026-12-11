@@ -134,7 +134,7 @@ backlog items):
 * [x] [Pasting into a prompt](milestone-2-packaging/paste-into-prompt.md) — 3 pts (Andreas, 2026-12-10: a paste into a prompt is dropped; split roles)
 * [x] [A callers list reached back in history is the latest answer](milestone-2-packaging/results-back-in-history.md) — 2 pts (found 2026-12-11 by callers-list-stable's review; after it)
 * [x] [A later definitions answer is the list the session shows](milestone-2-packaging/definition-later-answer-shown.md) — 2 pts (found 2026-12-11 by callers-list-stable's review; after it)
-* [ ] [A long paste into a search prompt keeps the viewer responsive](milestone-2-packaging/paste-search-budget.md) — 2 pts (found 2026-12-11 by paste-into-prompt's review; after it)
+* [x] [A long paste into a search prompt keeps the viewer responsive](milestone-2-packaging/paste-search-budget.md) — 2 pts (found 2026-12-11 by paste-into-prompt's review; after it)
 * [ ] [A paste too long for the decoder is said, not lost](milestone-2-packaging/paste-too-long-said.md) — 2 pts (found 2026-12-11 by paste-into-prompt's review; split roles; after it)
 * [ ] [A key typed into `/` on a large document answers within a frame](milestone-2-packaging/search-keystroke-cost.md) — 3 pts (found 2026-12-11 by paste-search-budget)
 * [x] [The core's tests leave nothing in the temp directory](milestone-2-packaging/temp-dirs-core.md) — 3 pts (found 2026-12-08: 554 452 directories in /tmp, a slow boot; first of five split on 2026-12-09 from [test-temp-dirs](milestone-2-packaging/test-temp-dirs.md), 5 pts before, 15 together)
