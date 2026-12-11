@@ -394,7 +394,8 @@ fn bind(
 }
 
 /// Removes the socket file, under the name it has then, on the exits
-/// that do not return here: a panic, and `SIGTERM` or `SIGHUP`, which
+/// that do not return here: a panic of the calling (main) thread, and
+/// `SIGTERM` or `SIGHUP`, which
 /// `codeless_term::lifecycle` answers by restoring the terminal,
 /// running this cleanup and exiting. A file that is no longer this
 /// session's is left alone.
@@ -410,9 +411,17 @@ fn guard_removal(handle: &Handle) {
     }));
 }
 
-/// Removes the socket file of `socket` on a panic in the calling thread.
-fn remove_on_panic(socket: &Handle, _main: ThreadId) {
-    socket.remove();
+/// Removes the socket file of `socket` when the panicking thread, the
+/// caller, is `main`: a panic there unwinds out of the viewer. A panic
+/// in any other thread (a job, whose panic is caught and reported, or a
+/// watcher, which just ends) leaves the viewer running, and so its
+/// socket file in place for `codeless ctl`. A panic that aborts the
+/// process instead leaves the file stale, and the next viewer to bind
+/// the name replaces it.
+fn remove_on_panic(socket: &Handle, main: ThreadId) {
+    if std::thread::current().id() == main {
+        socket.remove();
+    }
 }
 
 /// Runs `event_loop`, laid out for the terminal size `read` at start,
