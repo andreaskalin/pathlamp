@@ -22,7 +22,7 @@ use std::sync::Arc;
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use codeless_index::calls::{callees_in, callers_in};
 use codeless_index::codegraph::Direction;
-use codeless_index::{Hint, Match, Provider, Query, SourceName, rank};
+use codeless_index::{Hint, Match, Provider, Query, SourceName, Tier, rank};
 use codeless_model::{Document, Symbol, SymbolRole};
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -164,7 +164,7 @@ pub(super) fn answer(
         indexed,
         running,
     } = tier_one(registry, &named.root, &named.name, direction);
-    let mut answers = tier_one_answers(sites.clone());
+    let mut answers = tier_one_answers(sites);
     let query = match direction {
         Direction::Callers => Query::Callers(named.name.clone()),
         Direction::Callees => Query::Callees(named.name.clone()),
@@ -179,8 +179,35 @@ pub(super) fn answer(
         &wanted,
         &mut answers,
     );
+    // A provider's answer replaces tier 1's: tier 1's call sites are
+    // then only what its definitions are listed as.
+    let replaced = answers
+        .iter()
+        .any(|answer| answer.tier > Tier::Files && !answer.candidates.is_empty());
+    let sites = if replaced {
+        let (files, providers): (Vec<_>, Vec<_>) = answers
+            .into_iter()
+            .partition(|answer| answer.tier <= Tier::Files);
+        answers = providers;
+        files
+            .into_iter()
+            .flat_map(|answer| {
+                let source = answer.source;
+                answer
+                    .candidates
+                    .into_iter()
+                    .map(move |site| (source, site))
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     let (candidates, mut origins, unlisted) = merged(answers, &asked.unlisted);
-    let mut candidates = as_call_lines(candidates, &mut origins, &sites, &within, direction);
+    let mut candidates = if replaced {
+        as_call_lines(candidates, &mut origins, sites, &within, direction)
+    } else {
+        candidates
+    };
     let mut texts: Texts = asked.texts;
     rank(&mut candidates, named.from.as_deref());
     let overflow = candidates.len().saturating_sub(READ_AT_MOST);
@@ -233,66 +260,65 @@ pub(super) fn answer(
     }
 }
 
-/// The merged `candidates` with each definition a provider gave
-/// replaced by the call `sites` of tier 1 it stands for: for callers,
-/// the sites whose function (`within`) it is; for callees, the sites
-/// that call its name, matched by name alone. Such a site is named in
-/// `origins` by the provider's sources and its own. A site is listed
-/// once, for the first definition it stands for; a definition with no
-/// site left for it stays.
+/// The `definitions` a provider gave, each replaced by the call
+/// `sites` of tier 1 it stands for: for callers, the sites whose
+/// function (`within`) it is; for callees, the sites that call its
+/// name, matched by name alone. Such a site is named in `origins` by
+/// the provider's sources and its own. A site is listed once, for the
+/// first definition it stands for; a definition with no site left for
+/// it stays. Each definition is looked up once, in an index of the
+/// sites built first.
 fn as_call_lines(
-    candidates: Vec<Symbol>,
+    definitions: Vec<Symbol>,
     origins: &mut Origins,
-    sites: &[(Option<SourceName>, Symbol)],
+    sites: Vec<(&'static str, Symbol)>,
     within: &HashMap<(String, usize, String), Symbol>,
     direction: Direction,
 ) -> Vec<Symbol> {
-    let mut listed = HashSet::new();
+    let mut stands_for: HashMap<(String, usize, String), Vec<usize>> = HashMap::new();
+    for (index, (_, site)) in sites.iter().enumerate() {
+        let definition = match direction {
+            Direction::Callers => match within.get(&key(site)) {
+                Some(function) => definition_of(function),
+                None => continue,
+            },
+            Direction::Callees => (String::new(), 0, site.name.clone()),
+        };
+        stands_for.entry(definition).or_default().push(index);
+    }
+    let mut sites: Vec<Option<(&'static str, Symbol)>> = sites.into_iter().map(Some).collect();
     let mut lines = Vec::new();
-    for candidate in candidates {
-        let at = key(&candidate);
-        let stands_for = |site: &Symbol| match direction {
-            Direction::Callers => within
-                .get(&key(site))
-                .is_some_and(|function| same_definition(function, &candidate)),
-            Direction::Callees => site.name == candidate.name,
+    for definition in definitions {
+        let wanted = match direction {
+            Direction::Callers => definition_of(&definition),
+            Direction::Callees => (String::new(), 0, definition.name.clone()),
         };
-        let found: Vec<&(Option<SourceName>, Symbol)> = if within.contains_key(&at) {
-            Vec::new()
-        } else {
-            sites.iter().filter(|(_, site)| stands_for(site)).collect()
-        };
-        if found.is_empty() {
-            if listed.insert(at) {
-                lines.push(candidate);
-            }
-            continue;
-        }
-        let named = origins.0.get(&at).cloned().unwrap_or_default();
+        let named = origins.0.get(&key(&definition)).cloned();
         let mut took = false;
-        for (source, site) in found {
-            let site_at = key(site);
-            if listed.insert(site_at.clone()) {
+        for &index in stands_for.get(&wanted).into_iter().flatten() {
+            if let Some((source, site)) = sites[index].take() {
                 took = true;
-                let mut sources = named.clone();
-                sources.push(source.map_or("none", SourceName::as_str));
-                origins.0.insert(site_at, sources);
-                lines.push(site.clone());
+                let mut sources = named.clone().unwrap_or_default();
+                sources.push(source);
+                origins.0.insert(key(&site), sources);
+                lines.push(site);
             }
         }
-        if !took && listed.insert(at) {
-            lines.push(candidate);
+        if !took {
+            lines.push(definition);
         }
     }
     lines
 }
 
-/// Whether two symbols are one definition: the same name on the same
+/// What makes two symbols one definition: the same name on the same
 /// line of the same file, wherever on it each was found.
-fn same_definition(a: &Symbol, b: &Symbol) -> bool {
-    a.name == b.name
-        && a.location.path == b.location.path
-        && a.location.pos.line == b.location.pos.line
+fn definition_of(symbol: &Symbol) -> (String, usize, String) {
+    (
+        symbol.location.path.clone(),
+        symbol.location.pos.line,
+        symbol.name.clone(),
+    )
 }
 
 /// `sym.callers` and `sym.callees`: see the commands' descriptions.
