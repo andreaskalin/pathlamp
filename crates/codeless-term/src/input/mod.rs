@@ -231,7 +231,7 @@ fn take(token: Token) -> Option<Input> {
     match token {
         Token::Key(key) => Some(Input::Event(Event::Key(key))),
         Token::Paste(text) => Some(Input::Event(Event::Paste(text))),
-        Token::PasteCut(_) => None,
+        Token::PasteCut(text) => Some(Input::PasteCut(text)),
         Token::Reply(reply) => query::answer(reply).then_some(Input::CapsChanged),
         Token::Mouse(event) => Some(Input::Mouse(event)),
         Token::Ignored => None,
