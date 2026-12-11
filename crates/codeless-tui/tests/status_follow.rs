@@ -4,7 +4,7 @@
 
 mod mouse_common;
 
-use codeless_tui::{EventLoop, Size};
+use codeless_tui::{EventLoop, Size, Viewing};
 use mouse_common::*;
 use serde_json::json;
 
@@ -71,4 +71,67 @@ fn a_narrow_window_drops_the_indicator_before_it_touches_the_path() {
         }
     }
     assert!(shown_at.is_some());
+}
+
+/// A viewer whose config declares `[commands.follow]`: a program that
+/// leaves a marker file when it runs.
+fn declared() -> (EventLoop, tempfile::TempDir) {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::Builder::new()
+        .prefix("codeless-tui-declared-")
+        .tempdir()
+        .unwrap();
+    let dir = std::fs::canonicalize(tmp.path()).unwrap();
+    let program = dir.join("follow-program");
+    let marker = dir.join("marker");
+    std::fs::write(&program, format!("#!/bin/sh\ntouch {}\n", marker.display())).unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(
+        dir.join("config.toml"),
+        format!("[commands.follow]\nrun = \"{}\"\n", program.display()),
+    )
+    .unwrap();
+    let document = dir.join("doc.md");
+    std::fs::write(&document, "one\n\ntwo\n\nthree\n").unwrap();
+    let mut session = codeless_core::Session::with_config(
+        &[codeless_tui::register],
+        codeless_core::config_files::load(codeless_core::config_files::ConfigSpec {
+            file: Some(dir.join("config.toml")),
+            ..Default::default()
+        }),
+    );
+    session.set_cache_dir(None);
+    assert_eq!(session.config_issues(), []);
+    let mut view = EventLoop::new(
+        session,
+        codeless_tui::Client::new_virtual(caps(true)),
+        Size {
+            width: 60,
+            height: 8,
+        },
+    );
+    view.open(document.to_str().unwrap(), codeless_layout::Glyphs::Unicode)
+        .unwrap();
+    view.draw().unwrap();
+    (view, tmp)
+}
+
+/// A user's `[commands.follow]` replaces `user.follow`. The status
+/// line reads the follow state from the session, it does not run the
+/// command: a declared program never runs for it, and as the
+/// declaration replaced the built-in nothing follows, so the line says
+/// nothing about it.
+#[test]
+fn the_status_line_does_not_run_a_declared_follow_command() {
+    let (mut view, tmp) = declared();
+    for notation in ["j", "j", "k", "g", "G"] {
+        key(&mut view, notation);
+        assert!(!status(&mut view).contains("follow"));
+    }
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    key(&mut view, "j");
+    assert!(
+        !tmp.path().join("marker").exists(),
+        "the declared program ran"
+    );
 }
