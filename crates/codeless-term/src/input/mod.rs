@@ -99,6 +99,8 @@ pub enum Input {
     /// A reply changed the capabilities ([`query::caps`]): what is on
     /// the screen was drawn for the old ones.
     CapsChanged,
+    /// A paste the decoder cut to [`PASTE_LIMIT`]: what it kept.
+    PasteCut(String),
     /// A mouse gesture: a click, a drag or a wheel tick, with its cells
     /// as the terminal counts them. What is shown there is the caller's
     /// to know.
@@ -344,6 +346,14 @@ mod tests {
         assert_eq!(
             take(Token::Paste("hi".into())),
             Some(Input::Event(Event::Paste("hi".into())))
+        );
+    }
+
+    #[test]
+    fn a_cut_paste_reaches_the_caller_said_to_be_cut() {
+        assert_eq!(
+            take(Token::PasteCut("hi".into())),
+            Some(Input::PasteCut("hi".into()))
         );
     }
 

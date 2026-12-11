@@ -100,3 +100,32 @@ fn an_escape_sequence_in_a_paste_neither_clears_the_screen_nor_reaches_the_promp
     harness.send_keys("q").unwrap();
     assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
 }
+
+/// Release 2, paste-too-long-said: a paste of 17 MiB, which the
+/// decoder once dropped without a word (it gave up on a paste once it
+/// held 16 MiB without the end marker), puts its first 64 KiB into the
+/// prompt and the status line says it was cut.
+#[test]
+fn a_paste_over_16_mib_puts_its_first_64_kib_in_the_prompt_and_says_it_was_cut() {
+    let (_tmp, path) = document();
+    let harness = searching(&path);
+    // The letters a to z over and over: `cut` is nowhere in it, and
+    // its first 64 KiB end in `mnop`.
+    let text: String = (0..17 * 1024 * 1024)
+        .map(|i| char::from(b'a' + (i % 26) as u8))
+        .collect();
+    paste(&harness, &text);
+    let screen = harness
+        .wait_for(
+            |s| s.contains("paste cut to 64 KiB") && last_row(s).ends_with("klmnop"),
+            Duration::from_secs(60),
+        )
+        .unwrap();
+    assert!(screen.contains(FIRST), "{screen}");
+    harness.send_keys("\x1b").unwrap();
+    harness
+        .wait_for(|s| !last_row(s).ends_with("klmnop"), TIMEOUT)
+        .unwrap();
+    harness.send_keys("q").unwrap();
+    assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
+}
