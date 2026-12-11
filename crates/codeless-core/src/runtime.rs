@@ -18,7 +18,9 @@
 //!    a resize is passed to the front end, and it and a resume ask for a
 //!    full present; a mouse gesture is passed to the front end, which
 //!    dispatches the commands it stands for at the cells it happened
-//!    at ([`FrontEnd::gesture`]); a job's worker finishing collects the
+//!    at ([`FrontEnd::gesture`]); a paste is passed to the front end
+//!    too, which alone knows whether it has somewhere to put it
+//!    ([`FrontEnd::paste`]); a job's worker finishing collects the
 //!    finished jobs (`job.finished` is published then).
 //! 3. If `session.close` ran, stop: the loop ends after the batch in
 //!    hand. Otherwise the front end presents the session once.
@@ -343,7 +345,12 @@ impl<F: FrontEnd> Runtime<F> {
                     batch.full |= full;
                 }
             }
-            Event::Paste(_) => {}
+            Event::Paste(text) => {
+                if let Some(full) = self.front_end.paste(&mut self.session, text) {
+                    batch.changed = true;
+                    batch.full |= full;
+                }
+            }
             Event::JobFinished => {
                 self.session.collect_jobs();
                 self.dispatched(batch);

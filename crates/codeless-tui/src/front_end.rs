@@ -40,6 +40,9 @@
 //! * A mouse gesture is answered by [`crate::mouse`]: a click or a
 //!   wheel tick dispatches the commands it stands for at its cells,
 //!   and reports them as a key's.
+//! * A paste goes into the open prompt as `prompt.edit action=insert`,
+//!   made one safe line of at most 64 KiB ([`crate::prompt::paste`]);
+//!   with no prompt open it changes nothing.
 //! * A present renders the view once and hands it to the client, which
 //!   writes only what changed, or everything after a resume or resize.
 //!
@@ -123,6 +126,16 @@ impl FrontEnd for Client {
             view_of(session).indexing.forget();
         }
         handled
+    }
+
+    /// A paste goes into the open prompt ([`crate::prompt::paste`]);
+    /// with none open it is dropped.
+    fn paste(&mut self, session: &mut Session, text: String) -> Option<bool> {
+        if !crate::prompt::paste(session, &text) {
+            return None;
+        }
+        view_of(session).indexing.forget();
+        Some(self.dispatched(session))
     }
 
     fn dispatched(&mut self, session: &mut Session) -> bool {

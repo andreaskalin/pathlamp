@@ -22,7 +22,8 @@
 //! While a prompt is open the `prompt` key context is on top of the
 //! stack ([`apply`], [`release`]) and the prompt is drawn on the last
 //! row ([`draw`]), the candidates of the last `tab` and the message
-//! above it.
+//! above it. A terminal paste into an open prompt is an insert too
+//! ([`paste`]).
 
 use codeless_core::Session;
 use codeless_core::command::{
@@ -870,6 +871,35 @@ fn complete(ctx: &mut Context<'_, PromptState>) -> Result<(), Error> {
 /// grows as the walk goes on.
 pub(crate) fn refresh(session: &mut Session) {
     finder::refresh(session);
+}
+
+/// What the status line says of a paste longer than the limit.
+const PASTE_CUT: &str = "paste cut to 64 KiB";
+
+/// A terminal paste: with a prompt open it is typed into it, as
+/// `prompt.edit action=insert`, made one line first
+/// ([`codeless_text::paste_line`]: line breaks as spaces, control
+/// characters removed, at most 64 KiB). The status line says when it
+/// was cut, and otherwise is cleared, as after a key. Returns whether
+/// it ran anything: with no prompt open a paste has nowhere to go.
+pub(crate) fn paste(session: &mut Session, paste: &str) -> bool {
+    if !is_open(session) {
+        return false;
+    }
+    let line = codeless_text::paste_line(paste);
+    let inserted = session.dispatch(
+        "prompt.edit",
+        json!({"action": "insert", "text": line.text}),
+    );
+    let message = match inserted {
+        Err(error) => Some(error.message().to_owned()),
+        Ok(_) if line.cut => Some(PASTE_CUT.to_owned()),
+        Ok(_) => None,
+    };
+    if let Some(view) = session.state_mut::<ViewState>() {
+        view.set_message(message);
+    }
+    true
 }
 
 /// Whether a prompt is open.

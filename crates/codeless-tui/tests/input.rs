@@ -120,9 +120,13 @@ fn terminal_events_become_loop_events() {
         matches!(keyed, Some(Event::Key(k)) if Some(k) == key("q")),
         "{keyed:?}"
     );
+    let pasted = input::event(TermEvent::Paste("one\n\x1b[2J".into()));
+    assert!(
+        matches!(&pasted, Some(Event::Paste(text)) if text == "one\n\x1b[2J"),
+        "a paste goes to the loop as the terminal sent it: {pasted:?}"
+    );
     for dropped in [
         TermEvent::FocusGained,
-        TermEvent::Paste("text".into()),
         TermEvent::Key(press(KeyCode::Null, NONE)),
     ] {
         assert!(input::event(dropped).is_none());
