@@ -128,3 +128,28 @@ fn a_source_file_s_outline_is_the_same_open_or_not() {
     let open = call(&mut session, "doc.outline", json!({"path": path}));
     assert_eq!(texts(&open), ["alpha", "beta"], "{open}");
 }
+
+#[test]
+fn a_results_document_is_not_read_as_markdown_whatever_its_lines_look_like() {
+    let (_temp, dir) = project(&[("# notes.txt", "needle\n"), ("other.md", "# Other\n")]);
+    let mut session = Session::new();
+    let handle = call(
+        &mut session,
+        "search.tree",
+        json!({"pattern": "needle", "path": dir.to_str().unwrap()}),
+    );
+    let job = handle["job"].as_str().unwrap().to_owned();
+    session
+        .wait_job(&job, Some(std::time::Duration::from_secs(20)))
+        .unwrap();
+    let text = call(&mut session, "doc.text", json!({}))["text"].to_string();
+    assert!(text.contains("# notes.txt"), "the fixture: {text}");
+    let by_id = call(
+        &mut session,
+        "doc.outline",
+        json!({"path": "results:search.tree"}),
+    );
+    assert_eq!(by_id, json!({"headings": [], "complete": true}));
+    let current = call(&mut session, "doc.outline", json!({}));
+    assert_eq!(current, json!({"headings": [], "complete": true}));
+}
