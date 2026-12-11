@@ -434,3 +434,114 @@ fn the_result_says_what_the_answer_waits_for() {
     session.wait_job(&job_of(&result), None).unwrap();
     finish_index(&mut session, &source);
 }
+
+/// The lines of the current document, the session's results.
+fn shown_lines(session: &mut Session) -> Vec<String> {
+    let text = call(session, "doc.text", json!({}));
+    text["text"]
+        .as_str()
+        .unwrap()
+        .split('\n')
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The lines `result` has: each candidate as `path:line`, relative to
+/// `root`, which is what its results document shows first on a line.
+fn listed(root: &Path, result: &Value) -> Vec<String> {
+    result["candidates"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{result}"))
+        .iter()
+        .map(|symbol| {
+            let path = Path::new(symbol["location"]["path"].as_str().unwrap());
+            let line = symbol["location"]["pos"]["line"].as_u64().unwrap();
+            format!("{}:{line}:", path.strip_prefix(root).unwrap().display())
+        })
+        .collect()
+}
+
+mod list_shown {
+    use super::*;
+
+    /// Opens `src/main.rs`, asks for `dispatch` (two candidates in the
+    /// files: a results document), lets the double answer and waits.
+    #[test]
+    fn a_later_answer_is_the_list_the_session_shows() {
+        let scratch = Scratch::new("later-list");
+        let double = Double::held();
+        let mut session = session(&scratch, &double, true, true);
+        let root = scratch.root();
+        call(
+            &mut session,
+            "doc.open",
+            json!({"path": scratch.path("src/main.rs")}),
+        );
+        let first = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+        assert_eq!(first["followed"], false, "{first}");
+        assert_eq!(shown_lines(&mut session).len(), 2);
+        double.release();
+        let finished = session.wait_job(&job_of(&first), None).unwrap();
+        assert_eq!(paths(&root, &finished), ["notes.txt"], "{finished}");
+        let shown = shown_lines(&mut session);
+        let expected = listed(&root, &finished);
+        assert_eq!(shown.len(), expected.len(), "{shown:?}");
+        for (line, start) in shown.iter().zip(&expected) {
+            assert!(line.starts_with(start.as_str()), "{shown:?} / {expected:?}");
+        }
+    }
+
+    /// While the index is built, the later answer is not complete, and
+    /// says what it waits for.
+    #[test]
+    fn an_answer_before_the_index_is_not_complete_and_its_list_is_shown() {
+        let scratch = Scratch::new("later-list-index");
+        let double = Double::held();
+        let (mut session, source) = unindexed(&scratch, Some(&double));
+        let root = scratch.root();
+        // Tier 1 is the open documents' own symbols: two define it.
+        call(
+            &mut session,
+            "doc.open",
+            json!({"path": scratch.path("tools/run.py")}),
+        );
+        let highlighting = session.highlight(None, None).unwrap();
+        session.wait_job(&highlighting.job, None).unwrap();
+        let first = call(&mut session, "sym.definition", json!({"name": "dispatch"}));
+        assert_eq!(first["followed"], false, "{first}");
+        double.release();
+        let finished = session.wait_job(&job_of(&first), None).unwrap();
+        assert_eq!(finished["complete"], false, "{finished}");
+        assert_eq!(finished["waiting_for"], json!(["index"]), "{finished}");
+        let shown = shown_lines(&mut session);
+        let expected = listed(&root, &finished);
+        assert_eq!(shown.len(), expected.len(), "{shown:?}");
+        for (line, start) in shown.iter().zip(&expected) {
+            assert!(line.starts_with(start.as_str()), "{shown:?} / {expected:?}");
+        }
+        assert!(shown.iter().all(|line| !line.contains("indexing")));
+        finish_index(&mut session, &source);
+    }
+
+    /// A first answer of one candidate was a jump: the later answer
+    /// puts no list in its place, and goes nowhere.
+    #[test]
+    fn a_question_that_jumped_gets_no_list_from_the_later_answer() {
+        let scratch = Scratch::new("later-list-jumped");
+        let double = Double::held();
+        let mut session = session(&scratch, &double, true, true);
+        call(
+            &mut session,
+            "doc.open",
+            json!({"path": scratch.path("tools/run.py")}),
+        );
+        let first = call(&mut session, "sym.definition", json!({"name": "display"}));
+        assert_eq!(first["followed"], true, "{first}");
+        let before = call(&mut session, "doc.text", json!({}));
+        double.release();
+        session.wait_job(&job_of(&first), None).unwrap();
+        assert_eq!(call(&mut session, "doc.text", json!({})), before);
+        let back = call(&mut session, "nav.back", json!({}));
+        assert!(!back.to_string().contains("results:"), "{back}");
+    }
+}

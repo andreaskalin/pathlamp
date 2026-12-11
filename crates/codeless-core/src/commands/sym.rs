@@ -874,6 +874,7 @@ fn definition(context: &mut Context<'_, Open>, p: &NameParams) -> Result<Definit
 fn definition_of(context: &mut Context<'_, Open>, named: Named) -> Result<DefinitionResult, Error> {
     let threshold = long_line_threshold(context);
     let mut found = definitions(context.registry_mut(), &named, Later::Take);
+    let mut awaited = None;
     if !found.indexed {
         ensure_index(context, &named.root);
     }
@@ -885,11 +886,22 @@ fn definition_of(context: &mut Context<'_, Open>, named: Named) -> Result<Defini
             .extend(later.iter().map(|provider| provider.name().to_owned()));
         let query = Query::Definitions(named.name.clone());
         let handle = start_later(context, named.clone(), query, later);
+        awaited = number(&handle.job);
         found.result.complete = false;
         found.result.job = Some(handle.job);
         found.result.state = Some(handle.state);
     }
-    follow(context, &named.root, found, threshold)
+    follow(context, &named, found, awaited, threshold)
+}
+
+/// The id of the `results` document `sym.definition` makes for `name`.
+fn results_id(name: &str) -> String {
+    format!("results:sym.definition:{name}")
+}
+
+/// The `results` document of `checked`, the definitions found.
+fn definitions_document(name: &str, checked: &[Checked], root: &Path, unread: usize) -> Document {
+    results_document(results_id(name), &entries(checked, root, unread, None))
 }
 
 /// What `sym.definition` found, before anything is jumped to.
@@ -961,11 +973,13 @@ fn definitions(registry: &mut Registry, named: &Named, later: Later<'_>) -> Defi
 /// Jumps to what `found` has: its one candidate, else a `results`
 /// document of them, which becomes current; nothing with no document
 /// open. No candidate is 1001 `sym.not_found`, with `complete` and any
-/// later job in its data.
+/// later job in its data. A document made waits for the later job
+/// `awaited`, if there is one: its answer replaces the list.
 fn follow(
     context: &mut Context<'_, Open>,
-    root: &Path,
+    named: &Named,
     found: Definitions,
+    awaited: Option<u64>,
     threshold: usize,
 ) -> Result<DefinitionResult, Error> {
     let Definitions {
@@ -975,7 +989,9 @@ fn follow(
         ..
     } = found;
     let name = &result.name;
+    let id = results_id(name);
     if checked.is_empty() {
+        providers(context).show(&id, None);
         let message = if result.complete {
             format!("no definition of `{name}`")
         } else if result.job.is_some() {
@@ -995,6 +1011,7 @@ fn follow(
     // With no document there is nowhere to jump from: the result is
     // the answer.
     result.followed = open.current().is_some() && checked.len() == 1 && unread == 0;
+    let mut listed = false;
     if result.followed {
         let at = &checked[0].symbol.location;
         let document = load(open, threshold, &at.path)?;
@@ -1002,12 +1019,15 @@ fn follow(
             position(&document.text, None, Some(at.pos.line), Some(at.pos.col))?.unwrap_or(START);
         open.jump(document, pos);
     } else if open.current().is_some() {
-        let entries = entries(&checked, root, unread, None);
-        open.jump_derived(results_document(
-            format!("results:sym.definition:{name}"),
-            &entries,
-        ));
+        open.jump_derived(definitions_document(name, &checked, &named.root, unread));
+        listed = true;
     }
+    providers(context).show(
+        &id,
+        awaited
+            .filter(|_| listed)
+            .map(|job| (job, named.from.clone())),
+    );
     Ok(result)
 }
 
@@ -1105,6 +1125,20 @@ fn upgraded(registry: &mut Registry, named: &Named, query: Query, ran: Ran, star
         }
         _ => {
             let found = definitions(registry, named, Later::Ran(&hints));
+            // As the callers' list: the list this job's question made
+            // is this answer's now; one jumped to, or none, stays.
+            let id = results_id(&found.result.name);
+            if !found.checked.is_empty()
+                && slot::<Providers>(registry).shows(&id, started, named.from.as_deref())
+            {
+                let document = definitions_document(
+                    &found.result.name,
+                    &found.checked,
+                    &named.root,
+                    found.unread,
+                );
+                slot::<Open>(registry).replace_derived(document);
+            }
             (
                 serde_json::to_value(&found.result).unwrap_or(Value::Null),
                 found.result.name,
