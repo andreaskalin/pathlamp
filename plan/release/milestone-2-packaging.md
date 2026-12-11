@@ -123,7 +123,7 @@ backlog items):
 * [x] [The wrap key says why a table too wide does not wrap](milestone-2-packaging/wrap-too-wide-says-why.md) — 2 pts (found 2026-12-09 by Andreas, a ten-column table; he decided the message)
 * [x] [One line step in the record view shows the next row](milestone-2-packaging/record-row-step.md) — 2 pts (found 2026-12-09 by Andreas, the same table; before record-selection)
 * [ ] [Selecting works in the record view](milestone-2-packaging/record-selection.md) — 5 pts (found 2026-12-09 by Andreas, the same table; he decided it; split roles; after record-row-step)
-* [ ] [A session named after a folder keeps the folder's letters](milestone-2-packaging/session-name-unicode.md) — 2 pts (Andreas, 2026-12-09)
+* [x] [A session named after a folder keeps the folder's letters](milestone-2-packaging/session-name-unicode.md) — 2 pts (Andreas, 2026-12-09)
 * [ ] [A suspended viewer keeps its session name on macOS](milestone-2-packaging/socket-lock-file.md) — 3 pts (found 2026-12-09 by session-names' review)
 * [x] [The outline of an open diff, named by its path](milestone-2-packaging/outline-of-open-document.md) — 2 pts (found 2026-12-10 by git-2-mutants-core)
 * [x] [keys-feed-sequence's property indexes the working directory](milestone-2-packaging/keys-feed-property-root.md) — 2 pts (found 2026-12-10: failed under load, then twice alone)
