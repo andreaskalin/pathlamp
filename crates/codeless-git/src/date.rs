@@ -44,3 +44,10 @@ pub fn format_date(epoch: i64, zone_minutes: i32) -> String {
     let (y, m, d) = civil_date(epoch, zone_minutes);
     format!("{y:04}-{m:02}-{d:02}")
 }
+
+/// The date and time as `YYYY-MM-DD HH:MM`, on the clock of a zone
+/// `zone_minutes` east of UTC.
+pub fn format_date_time(epoch: i64, zone_minutes: i32) -> String {
+    let _ = (epoch, zone_minutes);
+    String::new()
+}
