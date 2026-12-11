@@ -69,6 +69,7 @@ use std::time::Duration;
 use codeless_command::{Bus, Error as CommandError, MAX_REQUEST_LINE, SubscriptionId};
 use codeless_platform::dirs;
 use codeless_platform::ipc::{self, Listener, Stream};
+use unicode_normalization::UnicodeNormalization;
 
 use lines::{Line, read_bounded_line, request_too_large_response};
 
@@ -164,16 +165,19 @@ pub fn socket_path_in(dir: &Path, session: &str) -> Result<PathBuf, Error> {
 pub const DEFAULT_NAME_MAX: usize = 32;
 
 /// The session name made from a project folder's name, for a session
-/// started without `--session`: letters, digits, `.`, `_` and `-` stay
-/// (ASCII only), every other character becomes `-`, a leading `.` or
+/// started without `--session`: the folder's name is composed to NFC (so
+/// a decomposed and a composed spelling give one name), then letters and
+/// digits of any script (`char::is_alphanumeric`), `.`, `_` and `-`
+/// stay, every other character (controls, bidi and format characters,
+/// spaces, symbols, marks without a base) becomes `-`, a leading `.` or
 /// `-` is dropped, at most [`DEFAULT_NAME_MAX`] characters are kept, and
 /// an empty result is `codeless`. A folder's name is text from outside,
 /// and the name becomes a file name and a word in lists an agent reads.
 pub fn default_name(folder: &str) -> String {
     let plain: String = folder
-        .chars()
+        .nfc()
         .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') {
+            if c.is_alphanumeric() || matches!(c, '.' | '_' | '-') {
                 c
             } else {
                 '-'

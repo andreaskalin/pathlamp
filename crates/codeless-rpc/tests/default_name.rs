@@ -34,7 +34,7 @@ fn composed_and_decomposed_forms_give_the_same_name() {
 #[test]
 fn a_mark_without_a_base_and_control_bidi_and_format_characters_become_a_dash() {
     assert_eq!(default_name("a\u{308}"), "ä");
-    assert_eq!(default_name("x\u{308}y"), "x-y");
+    assert_eq!(default_name("q\u{308}y"), "q-y");
     for c in [
         '\u{1b}', '\u{7}', '\u{202e}', '\u{2066}', '\u{200b}', '\u{feff}', '\u{ad}',
     ] {
