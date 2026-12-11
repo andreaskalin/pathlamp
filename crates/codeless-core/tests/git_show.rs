@@ -704,3 +704,81 @@ fn a_commit_of_several_files_has_each_file_s_header_and_hunks_classed() {
         .collect();
     assert_eq!(removed, ["two"]);
 }
+
+// git 2 show-highlighting: each file of a commit is highlighted in its
+// own language, on its added and context lines.
+
+/// The `(start, end, class)` tokens the highlighting job of the
+/// document `path` published, sorted and without repeats.
+fn tokens_of(
+    events: &std::sync::mpsc::Receiver<codeless_command::Event>,
+    path: &str,
+) -> Vec<(usize, usize, String)> {
+    let mut tokens: Vec<(usize, usize, String)> = events
+        .try_iter()
+        .filter(|e| e.name == "doc.progressed")
+        .map(|e| e.data["progress"].clone())
+        .filter(|chunk| chunk["path"] == path)
+        .flat_map(|chunk| chunk["tokens"].as_array().cloned().unwrap_or_default())
+        .map(|t| {
+            (
+                t["start"].as_u64().unwrap() as usize,
+                t["end"].as_u64().unwrap() as usize,
+                t["class"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    tokens.sort();
+    tokens.dedup();
+    tokens
+}
+
+/// The tokens covering `needle` in the text of `path`, as classes.
+fn classes_at(text: &str, tokens: &[(usize, usize, String)], needle: &str) -> Vec<String> {
+    let at = text
+        .find(needle)
+        .unwrap_or_else(|| panic!("{needle:?} in {text}"));
+    tokens
+        .iter()
+        .filter(|t| t.0 >= at && t.1 <= at + needle.len())
+        .map(|t| t.2.clone())
+        .collect()
+}
+
+#[test]
+fn a_commit_s_files_are_highlighted_each_in_its_language_and_an_unknown_one_stays_plain() {
+    let mut fixture = Fixture::new("show-highlight");
+    let repo = &mut fixture.repo;
+    repo.write("lib.rs", b"fn keep() {}\nfn old() {}\n");
+    repo.write("tool.py", b"x = 1\n");
+    repo.write("data.xyz", b"fn old\n");
+    repo.commit("Add three files");
+    repo.write("lib.rs", b"fn keep() {}\nfn fresh() {}\n");
+    repo.write("tool.py", b"def fresh(): pass\n");
+    repo.write("data.xyz", b"fn fresh\n");
+    let id = repo.commit("Change three files");
+    let mut session = session_in(&fixture);
+    let events = session.registry().bus().subscribe("doc.progressed");
+    shown(&mut session, &id);
+    let handle = session.highlight(None, None).unwrap();
+    session.wait_job(&handle.job, Some(TIMEOUT)).unwrap();
+    let path = format!("git:show:{id}");
+    let text = doc_text(&mut session, &path);
+    let tokens = tokens_of(&events, &path);
+    let rust_context = classes_at(&text, &tokens, "fn keep() {}");
+    assert!(
+        rust_context.iter().any(|c| c == "token.keyword"),
+        "{rust_context:?}"
+    );
+    let rust_added = classes_at(&text, &tokens, "fn fresh() {}");
+    assert!(
+        rust_added.iter().any(|c| c == "token.keyword"),
+        "{rust_added:?}"
+    );
+    let python = classes_at(&text, &tokens, "def fresh(): pass");
+    assert!(python.iter().any(|c| c == "token.keyword"), "{python:?}");
+    let removed = classes_at(&text, &tokens, "fn old() {}");
+    assert!(removed.is_empty(), "removed lines have none: {removed:?}");
+    let plain = classes_at(&text, &tokens, "fn fresh\n");
+    assert!(plain.is_empty(), "an unknown language is plain: {plain:?}");
+}

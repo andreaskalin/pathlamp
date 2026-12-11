@@ -903,4 +903,40 @@ mod tests {
         let code: Vec<&str> = units[0].lines.iter().map(|r| &text[r.clone()]).collect();
         assert_eq!(code, ["a", "cccccc"]);
     }
+
+    /// A commit of `a.rs`, `b.py` and `c.xyz`, as `git show` prints it
+    /// (no language on the document): each hunk line's code is its
+    /// file's line.
+    fn commit_diff() -> Document {
+        let text = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1,2 +1,2 @@\n let a = 1;\n-gone\n+let b = 2;\ndiff --git a/b.py b/b.py\n--- a/b.py\n+++ b/b.py\n@@ -1 +1 @@\n-old\n+def f(): pass\ndiff --git a/c.xyz b/c.xyz\n--- a/c.xyz\n+++ b/c.xyz\n@@ -1 +1 @@\n-old\n+plain\n";
+        let hunks = codeless_git::diff::parse(text);
+        codeless_git::diff::diff_document("commit", text, &hunks)
+    }
+
+    #[test]
+    fn each_file_of_a_commit_is_a_unit_in_its_own_language() {
+        let document = commit_diff();
+        let units = diff_units(&document, 100);
+        let text = document.text.text();
+        let seen: Vec<(LanguageId, Vec<&str>)> = units
+            .iter()
+            .map(|u| {
+                (
+                    u.language,
+                    u.lines.iter().map(|r| &text[r.clone()]).collect(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                (
+                    resolve_language("rust").unwrap(),
+                    vec!["let a = 1;", "let b = 2;"]
+                ),
+                (resolve_language("python").unwrap(), vec!["def f(): pass"]),
+            ],
+            "the file of an unknown language has no unit"
+        );
+    }
 }
