@@ -135,7 +135,7 @@ backlog items):
 * [x] [A callers list reached back in history is the latest answer](milestone-2-packaging/results-back-in-history.md) — 2 pts (found 2026-12-11 by callers-list-stable's review; after it)
 * [x] [A later definitions answer is the list the session shows](milestone-2-packaging/definition-later-answer-shown.md) — 2 pts (found 2026-12-11 by callers-list-stable's review; after it)
 * [x] [A long paste into a search prompt keeps the viewer responsive](milestone-2-packaging/paste-search-budget.md) — 2 pts (found 2026-12-11 by paste-into-prompt's review; after it)
-* [ ] [A paste too long for the decoder is said, not lost](milestone-2-packaging/paste-too-long-said.md) — 2 pts (found 2026-12-11 by paste-into-prompt's review; split roles; after it)
+* [x] [A paste too long for the decoder is said, not lost](milestone-2-packaging/paste-too-long-said.md) — 2 pts (found 2026-12-11 by paste-into-prompt's review; split roles; after it)
 * [ ] [A key typed into `/` on a large document answers within a frame](milestone-2-packaging/search-keystroke-cost.md) — 3 pts (found 2026-12-11 by paste-search-budget)
 * [ ] [A panic in another thread leaves the terminal as the viewer set it](milestone-2-packaging/panic-hook-terminal.md) — 2 pts (found 2026-12-11 by panic-hook-socket)
 * [ ] [A paste whose start marker arrives in two reads is never typed as keys](milestone-2-packaging/paste-start-split.md) — 2 pts (found 2026-12-11 by paste-too-long-said's review; split roles)
