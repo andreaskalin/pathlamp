@@ -824,7 +824,7 @@ fn diff_headings(document: &Document) -> OutlineResult {
 
 /// The repository-relative path a `diff --git` line is about: the new
 /// one for a rename; the line's own `a/X b/X` when nothing else says.
-fn diff_file_path<'a>(line: &'a str, after: impl Iterator<Item = &'a str>) -> String {
+pub(crate) fn diff_file_path<'a>(line: &'a str, after: impl Iterator<Item = &'a str>) -> String {
     let mut path = None;
     for next in after {
         if let Some(to) = next.strip_prefix("rename to ") {
