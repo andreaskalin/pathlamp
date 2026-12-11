@@ -490,6 +490,12 @@ impl Session {
             .expect("the jobs slot is inserted at registration")
     }
 
+    /// Whether follow mode is on (`following`) and whether it is paused
+    /// (`paused`), read without running `user.follow`.
+    pub fn follow_state(&self) -> (bool, bool) {
+        crate::commands::follow_state(&self.registry)
+    }
+
     /// The registry, for introspection.
     pub fn registry(&self) -> &Registry {
         &self.registry

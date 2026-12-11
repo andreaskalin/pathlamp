@@ -71,6 +71,15 @@ impl Follow {
     }
 }
 
+/// Whether follow mode is on and whether it is paused, read from the
+/// slot without running a command (a declaration `[commands.follow]`
+/// replaces the command, and a client must not run it to look).
+pub(super) fn state(registry: &Registry) -> (bool, bool) {
+    registry
+        .state::<Follow>()
+        .map_or((false, false), |follow| (follow.following, follow.paused))
+}
+
 /// Registers `user.follow`, and its slot the first time. Called again
 /// when a declaration of the same name is removed.
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
