@@ -2424,7 +2424,8 @@ lines; a deleted file as one hunk of removed lines; a binary file as
 git's `Binary files ... differ` line; an unchanged file as `no changes`.
 The added and context lines keep the file's syntax highlighting;
 removed lines are drawn in their class's colour only. `git.show` opens
-a commit as the same kind of document.
+a commit as the same kind of document; in its header the author and
+committer dates read `2026-12-10 14:56 +0100`, in the commit's own zone.
 
 ```bash
 codeless run git.diff path=src/main.rs --wait

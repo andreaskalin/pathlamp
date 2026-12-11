@@ -1,6 +1,6 @@
 //! `date`: git's zone and the civil date of an epoch second.
 
-use codeless_git::date::{civil_date, format_date, parse_zone};
+use codeless_git::date::{civil_date, format_date, format_date_time, parse_zone};
 use proptest::prelude::*;
 
 /// Days since 1970-01-01 of a civil date (Howard Hinnant's
@@ -97,7 +97,32 @@ fn zones_that_git_does_not_print_are_none() {
     }
 }
 
+#[test]
+fn the_time_is_the_clock_of_the_zone() {
+    assert_eq!(format_date_time(0, 0), "1970-01-01 00:00");
+    assert_eq!(format_date_time(1_700_000_100, 0), "2023-11-14 22:15");
+    assert_eq!(format_date_time(1_700_000_100, 60), "2023-11-14 23:15");
+    assert_eq!(format_date_time(1_700_000_100, 150), "2023-11-15 00:45");
+    assert_eq!(format_date_time(1_700_000_100, -300), "2023-11-14 17:15");
+    assert_eq!(format_date_time(59, 0), "1970-01-01 00:00");
+}
+
 proptest! {
+    #[test]
+    fn the_date_time_starts_with_the_date_and_has_a_valid_clock(
+        epoch in -62_000_000_000i64..253_000_000_000i64,
+        zone in -14 * 60..=14 * 60i32,
+    ) {
+        let s = format_date_time(epoch, zone);
+        prop_assert_eq!(&s[..10], format_date(epoch, zone));
+        let b = s.as_bytes();
+        prop_assert_eq!(b.len(), 16);
+        prop_assert_eq!(b[10], b' ');
+        prop_assert_eq!(b[13], b':');
+        let (h, m): (u32, u32) = (s[11..13].parse().unwrap(), s[14..16].parse().unwrap());
+        prop_assert!(h < 24 && m < 60);
+    }
+
     #[test]
     fn the_date_agrees_with_the_reference(
         epoch in -62_000_000_000i64..253_000_000_000i64,
