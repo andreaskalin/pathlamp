@@ -159,6 +159,23 @@ fn callers_answer(total: usize, truncated: bool) -> String {
     )
 }
 
+/// What a codegraph answer gives on this fixture: with the tree-sitter
+/// source, the call lines the files have in the two callers codegraph
+/// names, else the callers' definitions; and its `source`.
+fn from_codegraph(sandbox: &Sandbox) -> (Vec<Option<String>>, &'static str) {
+    if cfg!(feature = "tree-sitter") {
+        (
+            vec![Some(sandbox.target(9, 14)), Some(sandbox.target(13, 13))],
+            "codegraph+tree-sitter",
+        )
+    } else {
+        (
+            vec![Some(sandbox.target(8, 9)), Some(sandbox.target(12, 5))],
+            "codegraph",
+        )
+    }
+}
+
 fn targets(result: &Value) -> Vec<Option<String>> {
     result["document"]["blocks"]
         .as_array()
@@ -207,11 +224,9 @@ fn run_sym_callers_answers_from_codegraph_with_the_stub_on_path() {
     let path = sandbox.stub(&callers_answer(2, false));
     sandbox.run(&["sym.index", "--wait"], Some(&path));
     let result = sandbox.run(&["sym.callers", "name=bump"], Some(&path));
-    assert_eq!(result["source"], "codegraph", "{result}");
-    assert_eq!(
-        targets(&result),
-        [Some(sandbox.target(8, 9)), Some(sandbox.target(12, 5))]
-    );
+    let (expected, source) = from_codegraph(&sandbox);
+    assert_eq!(result["source"], source, "{result}");
+    assert_eq!(targets(&result), expected);
     assert_eq!(
         sandbox.stub_calls(),
         [
@@ -272,16 +287,11 @@ fn ctl_sym_callers_wait_prints_the_codegraph_result_with_the_count_of_the_rest()
     };
     ctl(&["sym.index", "--wait"]);
     let result = ctl(&["sym.callers", "name=bump", "--wait"]);
-    assert_eq!(result["source"], "codegraph", "{result}");
+    let (mut expected, source) = from_codegraph(&sandbox);
+    expected.push(None);
+    assert_eq!(result["source"], source, "{result}");
     assert_eq!(result["complete"], true, "{result}");
-    assert_eq!(
-        targets(&result),
-        [
-            Some(sandbox.target(8, 9)),
-            Some(sandbox.target(12, 5)),
-            None
-        ]
-    );
+    assert_eq!(targets(&result), expected);
     let text = result["document"]["text"]["text"].as_str().unwrap();
     assert!(text.ends_with("\nnot listed: 3 more"), "{text}");
     assert_eq!(sandbox.stub_calls().len(), 2, "{:?}", sandbox.stub_calls());

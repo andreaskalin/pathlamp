@@ -205,6 +205,17 @@ fn peer(name: &str, kind: &str, line: u64) -> Value {
     })
 }
 
+/// The `source` of an answer from codegraph: with the tree-sitter
+/// source, its callers and callees are shown as the call lines the
+/// files have of them, which tree-sitter read.
+fn from_codegraph() -> &'static str {
+    if cfg!(feature = "tree-sitter") {
+        "codegraph+tree-sitter"
+    } else {
+        "codegraph"
+    }
+}
+
 fn expected_args(root: &std::path::Path, word: &str, name: &str) -> Vec<String> {
     [
         word,
@@ -381,24 +392,41 @@ mod from_codegraph {
         callers_stub(&fixture);
         let mut session = fixture.session(false);
         let result = call(&mut session, "sym.callers", json!({"name": "bump"}));
-        assert_eq!(result["source"], "codegraph", "{result}");
+        assert_eq!(result["source"], from_codegraph(), "{result}");
         assert_eq!(result["complete"], true, "{result}");
         assert!(result.get("job").is_none(), "{result}");
         let python = fixture.scratch.path("tools/counter.py");
-        assert_eq!(
-            targets(&result),
-            [
-                Some(format!("{python}:8:9")),
-                Some(format!("{python}:12:5"))
-            ]
-        );
-        assert_eq!(
-            lines(&mut session),
-            [
-                "tools/counter.py:8: def twice(self):",
-                "tools/counter.py:12: def run(counter):"
-            ]
-        );
+        if cfg!(feature = "tree-sitter") {
+            assert_eq!(
+                targets(&result),
+                [
+                    Some(format!("{python}:9:14")),
+                    Some(format!("{python}:13:13"))
+                ]
+            );
+            assert_eq!(
+                lines(&mut session),
+                [
+                    "tools/counter.py:9: in twice: self.bump()",
+                    "tools/counter.py:13: in run: counter.bump()",
+                ]
+            );
+        } else {
+            assert_eq!(
+                targets(&result),
+                [
+                    Some(format!("{python}:8:9")),
+                    Some(format!("{python}:12:5"))
+                ]
+            );
+            assert_eq!(
+                lines(&mut session),
+                [
+                    "tools/counter.py:8: def twice(self):",
+                    "tools/counter.py:12: def run(counter):"
+                ]
+            );
+        }
         assert_eq!(
             fixture.calls(),
             [expected_args(&fixture.root(), "callers", "bump")]
@@ -416,11 +444,13 @@ mod from_codegraph {
         ));
         let mut session = fixture.session(false);
         let result = call(&mut session, "sym.callees", json!({"name": "run"}));
-        assert_eq!(result["source"], "codegraph", "{result}");
-        assert_eq!(
-            lines(&mut session),
-            ["tools/counter.py:17: def helper(counter):"]
-        );
+        assert_eq!(result["source"], from_codegraph(), "{result}");
+        let expected = if cfg!(feature = "tree-sitter") {
+            "tools/counter.py:14: helper(counter)"
+        } else {
+            "tools/counter.py:17: def helper(counter):"
+        };
+        assert_eq!(lines(&mut session), [expected]);
         assert_eq!(
             fixture.calls(),
             [expected_args(&fixture.root(), "callees", "run")]
@@ -475,22 +505,48 @@ mod from_codegraph {
         );
     }
 
+    /// codegraph says which functions call; the files say where. A
+    /// call the files have in a function codegraph does not name is
+    /// not listed, and a function codegraph names that the files have
+    /// no call in is listed as its definition.
     #[cfg(feature = "tree-sitter")]
     #[test]
-    fn codegraph_s_answer_replaces_the_approximation_when_both_exist() {
+    fn codegraph_s_callers_are_listed_as_the_call_lines_the_files_have_in_them() {
         let fixture = Fixture::new("calls-cg-both").indexed_by_codegraph("");
         fixture.prints(&graph_output(
             "callers",
-            &[peer("run", "function", 12)],
-            1,
+            &[peer("run", "function", 12), peer("helper", "function", 17)],
+            2,
             false,
         ));
         let mut session = fixture.session(false);
         let result = call(&mut session, "sym.callers", json!({"name": "bump"}));
-        assert_eq!(result["source"], "codegraph", "{result}");
+        assert_eq!(result["source"], "codegraph+tree-sitter", "{result}");
         assert_eq!(
             lines(&mut session),
-            ["tools/counter.py:12: def run(counter):"]
+            [
+                "tools/counter.py:13: in run: counter.bump()",
+                "tools/counter.py:17: def helper(counter):",
+            ]
+        );
+    }
+
+    #[cfg(feature = "tree-sitter")]
+    #[test]
+    fn codegraph_s_callees_are_listed_as_the_call_lines_of_the_function() {
+        let fixture = Fixture::new("calls-cg-both-callees").indexed_by_codegraph("");
+        fixture.prints(&graph_output(
+            "callees",
+            &[peer("helper", "function", 17)],
+            1,
+            false,
+        ));
+        let mut session = fixture.session(false);
+        let result = call(&mut session, "sym.callees", json!({"name": "run"}));
+        assert_eq!(result["source"], "codegraph+tree-sitter", "{result}");
+        assert_eq!(
+            lines(&mut session),
+            ["tools/counter.py:14: helper(counter)"]
         );
     }
 
@@ -505,10 +561,12 @@ mod from_codegraph {
         ));
         let mut session = fixture.session(false);
         call(&mut session, "sym.callers", json!({"name": "bump"}));
-        assert_eq!(
-            lines(&mut session),
-            ["tools/counter.py:12: def run(counter):"]
-        );
+        let expected = if cfg!(feature = "tree-sitter") {
+            "tools/counter.py:13: in run: counter.bump()"
+        } else {
+            "tools/counter.py:12: def run(counter):"
+        };
+        assert_eq!(lines(&mut session), [expected]);
     }
 
     #[test]
@@ -525,7 +583,7 @@ mod from_codegraph {
         let job = first["job"].as_str().unwrap().to_owned();
 
         let finished = session.wait_job(&job, None).unwrap();
-        assert_eq!(finished["source"], "codegraph", "{finished}");
+        assert_eq!(finished["source"], from_codegraph(), "{finished}");
         assert_eq!(finished["complete"], true, "{finished}");
         assert_eq!(targets(&finished).len(), 2, "{finished}");
 
@@ -536,7 +594,7 @@ mod from_codegraph {
 
         // The same question takes the kept answer: no second run.
         let again = call(&mut session, "sym.callers", json!({"name": "bump"}));
-        assert_eq!(again["source"], "codegraph", "{again}");
+        assert_eq!(again["source"], from_codegraph(), "{again}");
         assert!(again.get("job").is_none(), "{again}");
         assert_eq!(fixture.calls().len(), 1);
     }
@@ -580,7 +638,7 @@ mod from_codegraph {
         assert_eq!(status["command"], "sym.callees", "{status}");
 
         let finished = session.wait_job(&job, None).unwrap();
-        assert_eq!(finished["source"], "codegraph", "{finished}");
+        assert_eq!(finished["source"], from_codegraph(), "{finished}");
         let events: Vec<_> = upgraded.try_iter().collect();
         assert_eq!(events.len(), 1, "{events:?}");
         assert_eq!(events[0].data["command"], "sym.callees");
@@ -713,6 +771,17 @@ mod asked_again {
                 seen.iter().all(|shown| *shown == seen[0]),
                 "{method}: {seen:#?}"
             );
+            if cfg!(feature = "tree-sitter") {
+                let call_lines: &[&str] = if method == "sym.callers" {
+                    &[
+                        "tools/counter.py:9: in twice: self.bump()",
+                        "tools/counter.py:13: in run: counter.bump()",
+                    ]
+                } else {
+                    &["tools/counter.py:14: helper(counter)"]
+                };
+                assert_eq!(seen[0], call_lines, "{method}");
+            }
         }
     }
 
@@ -745,7 +814,7 @@ mod asked_again {
         fs::write(Fixture::stub_dir_of(&fixture.scratch).join("go"), "").unwrap();
         let finished = session.wait_job(&job, None).unwrap();
         assert_eq!(finished["complete"], true, "{finished}");
-        assert_eq!(finished["source"], "codegraph", "{finished}");
+        assert_eq!(finished["source"], from_codegraph(), "{finished}");
         let shown = lines(&mut session);
         assert_eq!(shown, document_lines(&finished), "{finished}");
         assert_eq!(shown.len(), 2, "{shown:?}");
