@@ -9,60 +9,61 @@ append to it. Keep it under 120 lines. What a session did goes to
 file. Progress bars come from `python3 plan/status.py`, never from
 here.
 
-Updated 2026-12-11.
+Updated 2026-12-11, evening.
 
 ## Now
 
-* Merged 2026-12-11 (journal): git 2 show-highlighting; release 2
-  callers-list-stable, show-readable-date, results-no-underline,
-  follow-in-status, keys-feed-property-root, outline-of-open-document,
-  paste-into-prompt. `main` not pushed yet this session.
+* Merged 2026-12-11 (journal), twelve stories: git 2
+  show-highlighting; release 2 callers-list-stable,
+  show-readable-date, results-no-underline, follow-in-status,
+  keys-feed-property-root, outline-of-open-document, paste-into-prompt,
+  results-back-in-history, definition-later-answer-shown,
+  paste-search-budget, session-name-unicode, panic-hook-socket. ci on
+  the merged `main` (53bf2cfc) green. **Not pushed:** the ssh-agent has
+  no key (`ssh-add`, then `git push -o ci.skip origin main`).
+* **Verified but for stress, not merged** (branch and worktree kept):
+  release 2 paste-too-long-said (`../codeless-wt/paste-too-long-said`;
+  ci, clippy both, red 2 of 2; stress was running at session end) and
+  panic-hook-terminal (`../codeless-wt/panic-hook-terminal`; ci,
+  clippy both, red 1 of 1). Run `cargo xtask stress` in each, one at
+  a time; if 10 of 10, merge `main` in, merge, tick.
 * code 3 and git 2 have no open story: each waits only for its demo.
 
 ## Next (no answer from Andreas needed)
 
-1. release 2, the follow-ups of 2026-12-11's reviews:
-   results-back-in-history and definition-later-answer-shown (2 each,
-   sonnet; both touch `sym.rs`, one after the other),
-   paste-search-budget (2, sonnet), paste-too-long-said (2, opus,
-   split roles).
+1. release 2 found 2026-12-11: search-keystroke-cost (3, opus;
+   profile first), paste-start-split (2, opus, split roles; after
+   paste-too-long-said).
 2. release 2, from Andreas's report of 2026-12-09: record-selection (5,
    opus, split roles; its contract rows `view.column`, `sel.start`,
    `view.record` written first); keys-feed-nested (3, opus);
-   panic-hook-socket (2, opus); session-name-unicode (2) and
    socket-lock-file (3, opus; contract rows first).
 3. ext 3 in order: session-title (3, split roles), send-panes-zellij
    (5, split roles), send-panes-tmux (3, split roles); contract rows
    in ext 3's notes, written before each dispatch.
 
-**Disk:** a worktree running ci, red and long property tests reaches
-100-160 GB. At most two story worktrees at once; agents never run
-`cargo xtask red`. Mutants: `--timeout 600` if the baseline looks
-short. `TaskStop` an agent after its report: many leave work running.
+**Disk and CPUs:** a worktree running ci, red and long property tests
+reaches 100-160 GB. At most two story worktrees at once; agents never
+run `cargo xtask red`. `cargo xtask stress` pins itself to CPU 0 and
+takes about 2.5 hours: while it runs, run everything else with
+`taskset -c 1-7,10-31`. `TaskStop` an agent after its report: many
+leave work running.
 
 ## Waiting on Andreas
 
-* **Demos:** `untracked/demos-2026-12-11.md`: code 3 (callers, the
-  same list four times), git 2 (syntax colours and readable dates in
-  `git.show`), results-no-underline, follow-in-status,
-  outline-of-open-document; each closes its milestone or checks a
-  story. And 5c of 2026-12-10 (send to a kitty window; corrected:
-  `user.send_pane tool=kitty pane=id:N`), at a local kitty on the
-  shed computer, plain kitty windows, not over et or in zellij.
-  Demos as he asked: literal ordered steps, what happens and why,
-  fenced code, `--session demo` everywhere.
+* **Demos:** `untracked/demos-2026-12-11.md` (code 3, git 2 and
+  four release 2 stories) and 5c of 2026-12-10 (kitty send, corrected:
+  `user.send_pane`; at a local kitty, not over et or in zellij). As he
+  asked: literal steps, what and why, `--session demo` everywhere.
 * **Confirm** paste-into-prompt: a pasted tab is removed, not a space.
-* **Open question:** the keys-feed-sequence property no longer feeds
-  `sym.*` keys (they race the index); get that coverage back (a wait
-  for the index between keys), or leave it?
-* **CI minutes** (GitLab, 77 of 400 left on 2026-12-10): push with
-  `git push -o ci.skip origin main`; a pipeline is run on purpose,
-  about weekly and before a release. `glab`'s token has expired.
+* **Open:** keys-feed-sequence's property no longer feeds `sym.*`
+  keys (they race the index); get that back, or leave it?
+* **CI minutes** (77 of 400 left on 2026-12-10): push with `-o
+  ci.skip`; a pipeline about weekly. `glab`'s token has expired.
 * **Open question**: `--wait` does not wait for the symbol index (a
   first `sym.callers` after `serve` is `complete:false`,
   `waiting_for:["index"]`); as documented, or to change?
-* **Confirm**: a tag character copies as U+FFFD. **Open**: ignored
-  entries dim? **Windows** (a VM).
+* **Confirm**: tag character copies as U+FFFD. Ignored dim? Windows VM.
 * **The project's name**: shortlist pathlamp, linewalk,
   filelantern/textlantern; ghostwalk leaned to on 2026-11-14. Blocks
   the rename, publishing, release builds and packages.
