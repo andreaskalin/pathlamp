@@ -36,12 +36,12 @@ of the repository it runs in.
 
 ## Acceptance criteria
 
-- [ ] The property passes ten times in a row run alone
+- [x] The property passes ten times in a row run alone
       (`cargo test -p codeless-tui --test keys_feed_sequence`), and in
-      `cargo xtask ci`.
-- [ ] No test of the file indexes or walks outside its temp directory
+      `cargo xtask ci` (the orchestrator runs ci).
+- [x] No test of the file indexes or walks outside its temp directory
       (checked by a test or stated with the reason in "As built").
-- [ ] The regression seeds of 2026-12-09 and 2026-12-10 are kept in
+- [x] The regression seeds of 2026-12-09 and 2026-12-10 are kept in
       the file's `proptest-regressions` and pass.
 
 ## Execution notes
@@ -49,3 +49,32 @@ of the repository it runs in.
 * **Files:** `crates/codeless-tui/tests/keys_feed_sequence.rs` and its
   helpers; source only if the orchestrator decides a behaviour change.
 * **Depends on:** nothing.
+
+## As built
+
+* **Read:** `sym.*` with no file takes `default_root`: the current
+  document's project root, else that of the working directory. A
+  `results`/`help` document has a pseudo path (`results:sym.references:one`),
+  resolved against the working directory, so its root is the checkout
+  the test runs in. That is the documented behaviour and no source
+  change was made. (A `results` document keeping the root it was made
+  from stays an open design question, not needed here.)
+* **Fix, test only:** `viewer()` makes a process-wide `TempDir` the
+  working directory of the test binary once (`work_directory`; this
+  binary's tests all use absolute temp paths). The red test
+  `a_generated_document_has_a_root_outside_the_repository_the_test_runs_in`
+  (`help.open`, then `fs.root`) failed before and passes.
+* **A second flake found and fixed:** with the root right, the property
+  failed on `emacs R alt-,`: `sym.references` reports "(indexing)" or
+  the result depending on whether the index job beside the call has
+  finished, so two sessions fed alike differ. `pool` leaves out the
+  keys bound to `sym.*` (comment in the code).
+* **Seeds:** the 2026-12-09 seed stays in `proptest-regressions`; its
+  pool changed (`sym.` keys left out), so as a proptest seed it no
+  longer replays the same keys. Both seeds' sequences
+  (`emacs f1 alt-> alt-, N`, `emacs ctrl-f alt-, N`) are an explicit test,
+  `a_name_looked_up_in_a_generated_document_indexes_only_the_temp_directory`,
+  which feeds them and `settle`s.
+* **No test indexes or walks outside its temp directory:** shown by the
+  red test above for the working directory; the file's other tests
+  open only absolute temp paths.

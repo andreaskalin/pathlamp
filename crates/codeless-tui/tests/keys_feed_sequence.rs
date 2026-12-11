@@ -12,6 +12,7 @@ use mouse_select_common::*;
 use proptest::prelude::*;
 use serde_json::{Value, json};
 use std::path::Path;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 const THREE: &str = "one two three\nsecond line\nthird\n";
@@ -31,7 +32,25 @@ fn deep(name: &str) -> (tempfile::TempDir, std::path::PathBuf) {
     (dir, path)
 }
 
+/// A directory of its own that is the working directory of this test
+/// binary. A key can leave a generated document (`results`, `help`)
+/// current; that has no path, so `sym.references` and the like take
+/// the project root from the working directory, and would index the
+/// repository the test runs in, which `settle` cannot wait for.
+fn work_directory() {
+    static WORK: OnceLock<tempfile::TempDir> = OnceLock::new();
+    WORK.get_or_init(|| {
+        let dir = tempfile::Builder::new()
+            .prefix("codeless-tui-keys-feed-")
+            .tempdir()
+            .unwrap();
+        std::env::set_current_dir(dir.path()).unwrap();
+        dir
+    });
+}
+
 fn viewer(path: &Path, profile: &str) -> EventLoop {
+    work_directory();
     let mut view = selecting_path(path, 100, 20);
     ok(&mut view, "keys.profile", json!({ "name": profile }));
     view
@@ -143,7 +162,12 @@ fn pool(profile: &str) -> Vec<String> {
             let hands_over = ["session.close", "term.", "user.", "edit", "open.external"]
                 .iter()
                 .any(|bad| method.starts_with(bad));
-            if !notation.contains(' ') && !notation.contains('<') && !hands_over {
+            // A name looked up (`sym.references`, `sym.definition`) asks
+            // an index that a job builds beside the call, so what it
+            // reports, "indexing" or the result, depends on timing: two
+            // sessions fed alike can differ, whatever the keys before.
+            let looks_up = method.starts_with("sym.");
+            if !notation.contains(' ') && !notation.contains('<') && !hands_over && !looks_up {
                 keys.push(notation.to_owned());
             }
         }
@@ -203,6 +227,42 @@ fn state(view: &mut EventLoop) -> Value {
     })
 }
 
+/// Feeds `keys` of `profile` in one call and one by one, and compares.
+fn fed_alike(profile: &str, keys: &[String]) -> Result<(), TestCaseError> {
+    let typed = keys.join(" ");
+    let (_dir, path) = deep("three.txt");
+    let mut single = viewer(&path, profile);
+    let mut call = viewer(&path, profile);
+
+    let wanted = one_by_one(&mut single, &typed);
+    let fed = together(&mut call, &typed);
+
+    prop_assert_eq!(commands(&fed), commands(&wanted), "{} {}", profile, typed);
+    prop_assert_eq!(&fed, &wanted, "{} {}", profile, typed);
+    prop_assert_eq!(
+        state(&mut call),
+        state(&mut single),
+        "{} {}",
+        profile,
+        typed
+    );
+    Ok(())
+}
+
+/// The seeds of 2026-12-09 and 2026-12-10 (`emacs f1 alt-> alt-, N`,
+/// `emacs ctrl-f alt-, N`): `alt-,` looks a name up from a generated
+/// document, and the walk it starts is of the temp directory, so the
+/// view settles.
+#[test]
+fn a_name_looked_up_in_a_generated_document_indexes_only_the_temp_directory() {
+    for typed in ["f1 alt-> alt-, N", "ctrl-f alt-, N"] {
+        let (_dir, path) = deep("three.txt");
+        let mut view = viewer(&path, "emacs");
+        together(&mut view, typed);
+        settle(&mut view);
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig { cases: 48, ..ProptestConfig::default() })]
 
@@ -210,16 +270,6 @@ proptest! {
     fn a_sequence_fed_in_one_call_does_what_its_keys_fed_one_by_one_do(
         (profile, keys) in sequence(),
     ) {
-        let typed = keys.join(" ");
-        let (_dir, path) = deep("three.txt");
-        let mut single = viewer(&path, profile);
-        let mut call = viewer(&path, profile);
-
-        let wanted = one_by_one(&mut single, &typed);
-        let fed = together(&mut call, &typed);
-
-        prop_assert_eq!(commands(&fed), commands(&wanted), "{} {}", profile, typed);
-        prop_assert_eq!(&fed, &wanted, "{} {}", profile, typed);
-        prop_assert_eq!(state(&mut call), state(&mut single), "{} {}", profile, typed);
+        fed_alike(profile, &keys)?;
     }
 }
