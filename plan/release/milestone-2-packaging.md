@@ -132,7 +132,7 @@ backlog items):
 * [x] [A results list's lines are not underlined](milestone-2-packaging/results-no-underline.md) — 2 pts (Andreas, 2026-12-10, git 2 demo)
 * [x] [The status line says when the viewer follows](milestone-2-packaging/follow-in-status.md) — 2 pts (Andreas, 2026-12-10, ext 4 demo)
 * [ ] [Pasting into a prompt](milestone-2-packaging/paste-into-prompt.md) — 3 pts (Andreas, 2026-12-10: a paste into a prompt is dropped; split roles)
-* [ ] [A callers list reached back in history is the latest answer](milestone-2-packaging/results-back-in-history.md) — 2 pts (found 2026-12-11 by callers-list-stable's review; after it)
+* [x] [A callers list reached back in history is the latest answer](milestone-2-packaging/results-back-in-history.md) — 2 pts (found 2026-12-11 by callers-list-stable's review; after it)
 * [ ] [A later definitions answer is the list the session shows](milestone-2-packaging/definition-later-answer-shown.md) — 2 pts (found 2026-12-11 by callers-list-stable's review; after it)
 * [ ] [A long paste into a search prompt keeps the viewer responsive](milestone-2-packaging/paste-search-budget.md) — 2 pts (found 2026-12-11 by paste-into-prompt's review; after it)
 * [ ] [A paste too long for the decoder is said, not lost](milestone-2-packaging/paste-too-long-said.md) — 2 pts (found 2026-12-11 by paste-into-prompt's review; split roles; after it)
