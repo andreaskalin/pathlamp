@@ -147,7 +147,7 @@ committer Bob B <bob@example.com> 1700000100 -0500\n\nmessage\n";
 fn the_author_and_committer_dates_are_readable_each_in_its_own_zone() {
     let out = readable_header(HEADER);
     assert!(
-        out.contains("\nauthor Demo <demo@example.com> 2026-12-10 14:16 +0100\n"),
+        out.contains("\nauthor Demo <demo@example.com> 2026-12-10 14:56 +0100\n"),
         "{out}"
     );
     assert!(
@@ -199,7 +199,7 @@ fn the_document_shows_the_readable_dates_and_its_parents_are_unchanged() {
     assert!(
         lines
             .iter()
-            .any(|l| l == "author Demo <demo@example.com> 2026-12-10 14:16 +0100"),
+            .any(|l| l == "author Demo <demo@example.com> 2026-12-10 14:56 +0100"),
         "{lines:?}"
     );
     assert_eq!(parents(HEADER), ["123"]);

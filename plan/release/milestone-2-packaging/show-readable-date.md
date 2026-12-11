@@ -25,10 +25,10 @@ so that I do not read seconds since 1970.
 
 ## Acceptance criteria
 
-- [ ] `git.show` of a commit shows its author and committer lines with
+- [x] `git.show` of a commit shows its author and committer lines with
       the readable date in the commit's zone (red before the change);
       a commit made at `+0100` and one at `-0500` each in their own zone.
-- [ ] A malformed author line is shown unchanged; the result's
+- [x] A malformed author line is shown unchanged; the result's
       `parents` is unchanged.
 
 ## Execution notes
@@ -37,3 +37,12 @@ so that I do not read seconds since 1970.
   `crates/codeless-git/tests/show.rs` and `crates/codeless-core/tests/`
   (a `git.show` test).
 * **Depends on:** nothing.
+
+## As built
+
+* `date::format_date_time` (`YYYY-MM-DD HH:MM`) and
+  `show::readable_header`, which `show_document` applies to the text
+  first: only the `author` and `committer` lines of a commit header are
+  rewritten, a line that does not parse stays as git wrote it.
+* The example time in the refinement (14:16) was wrong: epoch
+  1796910962 at `+0100` is 2026-12-10 14:56.
