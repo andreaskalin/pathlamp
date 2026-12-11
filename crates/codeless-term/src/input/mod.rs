@@ -43,7 +43,7 @@ use codeless_platform::signals::{self, Signal};
 use codeless_platform::tty;
 use crossterm::event::Event;
 
-pub use decode::{Decoder, Pending, Token};
+pub use decode::{Decoder, PASTE_LIMIT, Pending, Token};
 pub use mouse::{Button, Cell, MouseAggregator, MouseEvent, MouseReport, Wheel, parse_sgr_mouse};
 
 use crate::query;
@@ -229,6 +229,7 @@ fn take(token: Token) -> Option<Input> {
     match token {
         Token::Key(key) => Some(Input::Event(Event::Key(key))),
         Token::Paste(text) => Some(Input::Event(Event::Paste(text))),
+        Token::PasteCut(_) => None,
         Token::Reply(reply) => query::answer(reply).then_some(Input::CapsChanged),
         Token::Mouse(event) => Some(Input::Mouse(event)),
         Token::Ignored => None,

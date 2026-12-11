@@ -48,6 +48,11 @@ const MAX_STRING: usize = 64 * 1024;
 /// The longest bracketed paste taken.
 const MAX_PASTE: usize = 16 * 1024 * 1024;
 
+/// The most bytes of a bracketed paste the decoder keeps: 64 KiB, as
+/// much as a prompt takes (`codeless_text::PASTE_LIMIT`). A longer
+/// paste is cut to its first bytes ([`Token::PasteCut`]).
+pub const PASTE_LIMIT: usize = 64 * 1024;
+
 const PASTE_START: &[u8] = b"\x1b[200~";
 const PASTE_END: &[u8] = b"\x1b[201~";
 
@@ -63,6 +68,9 @@ pub enum Token {
     Key(KeyEvent),
     /// A bracketed paste.
     Paste(String),
+    /// A bracketed paste longer than the limit: its first bytes, cut at
+    /// a character boundary; the rest was dropped.
+    PasteCut(String),
     /// A reply to a query.
     Reply(Reply),
     /// A click, a drag or a wheel turn.
@@ -126,6 +134,12 @@ impl Decoder {
             skip: None,
             mouse: MouseAggregator::default(),
         }
+    }
+
+    /// How many bytes the decoder holds that it has not given out as a
+    /// token yet, the kept part of a paste included.
+    pub fn held_bytes(&self) -> usize {
+        self.buffer.len()
     }
 
     /// Adds bytes read from the terminal.
