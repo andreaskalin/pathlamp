@@ -1081,6 +1081,9 @@ fn upgraded(registry: &mut Registry, named: &Named, query: Query, ran: Ran) -> V
                 _ => Direction::Callees,
             };
             let found = calls::answer(registry, named, direction, Later::Ran(&hints));
+            // The list the question made current is this answer's now,
+            // so what the session shows is what the job's result says.
+            slot::<Open>(registry).replace_derived(found.result.document.clone());
             (
                 serde_json::to_value(&found.result).unwrap_or(Value::Null),
                 found.result.name,

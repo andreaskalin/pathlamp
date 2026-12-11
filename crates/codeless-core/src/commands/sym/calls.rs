@@ -57,7 +57,7 @@ pub(super) struct CallsResult {
     waiting_for: Vec<String>,
     /// The `results` document: one `line` block per call, each with a
     /// link to its position.
-    document: Document,
+    pub(super) document: Document,
 }
 
 /// What the answer to one question is, before anything is opened.
