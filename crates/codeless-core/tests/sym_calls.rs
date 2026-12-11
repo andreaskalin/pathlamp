@@ -205,6 +205,17 @@ fn peer(name: &str, kind: &str, line: u64) -> Value {
     })
 }
 
+/// The `source` of an answer from codegraph: with the tree-sitter
+/// source, its callers and callees are shown as the call lines the
+/// files have of them, which tree-sitter read.
+fn from_codegraph() -> &'static str {
+    if cfg!(feature = "tree-sitter") {
+        "codegraph+tree-sitter"
+    } else {
+        "codegraph"
+    }
+}
+
 fn expected_args(root: &std::path::Path, word: &str, name: &str) -> Vec<String> {
     [
         word,
@@ -381,24 +392,41 @@ mod from_codegraph {
         callers_stub(&fixture);
         let mut session = fixture.session(false);
         let result = call(&mut session, "sym.callers", json!({"name": "bump"}));
-        assert_eq!(result["source"], "codegraph", "{result}");
+        assert_eq!(result["source"], from_codegraph(), "{result}");
         assert_eq!(result["complete"], true, "{result}");
         assert!(result.get("job").is_none(), "{result}");
         let python = fixture.scratch.path("tools/counter.py");
-        assert_eq!(
-            targets(&result),
-            [
-                Some(format!("{python}:8:9")),
-                Some(format!("{python}:12:5"))
-            ]
-        );
-        assert_eq!(
-            lines(&mut session),
-            [
-                "tools/counter.py:8: def twice(self):",
-                "tools/counter.py:12: def run(counter):"
-            ]
-        );
+        if cfg!(feature = "tree-sitter") {
+            assert_eq!(
+                targets(&result),
+                [
+                    Some(format!("{python}:9:14")),
+                    Some(format!("{python}:13:13"))
+                ]
+            );
+            assert_eq!(
+                lines(&mut session),
+                [
+                    "tools/counter.py:9: in twice: self.bump()",
+                    "tools/counter.py:13: in run: counter.bump()",
+                ]
+            );
+        } else {
+            assert_eq!(
+                targets(&result),
+                [
+                    Some(format!("{python}:8:9")),
+                    Some(format!("{python}:12:5"))
+                ]
+            );
+            assert_eq!(
+                lines(&mut session),
+                [
+                    "tools/counter.py:8: def twice(self):",
+                    "tools/counter.py:12: def run(counter):"
+                ]
+            );
+        }
         assert_eq!(
             fixture.calls(),
             [expected_args(&fixture.root(), "callers", "bump")]
@@ -416,11 +444,13 @@ mod from_codegraph {
         ));
         let mut session = fixture.session(false);
         let result = call(&mut session, "sym.callees", json!({"name": "run"}));
-        assert_eq!(result["source"], "codegraph", "{result}");
-        assert_eq!(
-            lines(&mut session),
-            ["tools/counter.py:17: def helper(counter):"]
-        );
+        assert_eq!(result["source"], from_codegraph(), "{result}");
+        let expected = if cfg!(feature = "tree-sitter") {
+            "tools/counter.py:14: helper(counter)"
+        } else {
+            "tools/counter.py:17: def helper(counter):"
+        };
+        assert_eq!(lines(&mut session), [expected]);
         assert_eq!(
             fixture.calls(),
             [expected_args(&fixture.root(), "callees", "run")]
@@ -475,22 +505,81 @@ mod from_codegraph {
         );
     }
 
+    /// codegraph says which functions call; the files say where. A
+    /// call the files have in a function codegraph does not name is
+    /// not listed, and a function codegraph names that the files have
+    /// no call in is listed as its definition.
     #[cfg(feature = "tree-sitter")]
     #[test]
-    fn codegraph_s_answer_replaces_the_approximation_when_both_exist() {
+    fn codegraph_s_callers_are_listed_as_the_call_lines_the_files_have_in_them() {
         let fixture = Fixture::new("calls-cg-both").indexed_by_codegraph("");
         fixture.prints(&graph_output(
             "callers",
-            &[peer("run", "function", 12)],
-            1,
+            &[peer("run", "function", 12), peer("helper", "function", 17)],
+            2,
             false,
         ));
         let mut session = fixture.session(false);
         let result = call(&mut session, "sym.callers", json!({"name": "bump"}));
-        assert_eq!(result["source"], "codegraph", "{result}");
+        assert_eq!(result["source"], "codegraph+tree-sitter", "{result}");
         assert_eq!(
             lines(&mut session),
-            ["tools/counter.py:12: def run(counter):"]
+            [
+                "tools/counter.py:13: in run: counter.bump()",
+                "tools/counter.py:17: def helper(counter):",
+            ]
+        );
+    }
+
+    #[cfg(feature = "tree-sitter")]
+    #[test]
+    fn codegraph_s_callees_are_listed_as_the_call_lines_of_the_function() {
+        let fixture = Fixture::new("calls-cg-both-callees").indexed_by_codegraph("");
+        fixture.prints(&graph_output(
+            "callees",
+            &[peer("helper", "function", 17)],
+            1,
+            false,
+        ));
+        let mut session = fixture.session(false);
+        let result = call(&mut session, "sym.callees", json!({"name": "run"}));
+        assert_eq!(result["source"], "codegraph+tree-sitter", "{result}");
+        assert_eq!(
+            lines(&mut session),
+            ["tools/counter.py:14: helper(counter)"]
+        );
+    }
+
+    /// Callees are matched to call lines by name alone: of two
+    /// functions codegraph names alike, the first takes the calls, and
+    /// the second, with none left, keeps its definition line.
+    #[cfg(feature = "tree-sitter")]
+    #[test]
+    fn a_callee_whose_calls_another_took_keeps_its_definition() {
+        let fixture = Fixture::new("calls-cg-alike").indexed_by_codegraph("");
+        write(
+            &fixture.root(),
+            "tools/other.py",
+            "def helper(x):\n    return x\n",
+        );
+        let mut elsewhere = peer("helper", "function", 1);
+        elsewhere["filePath"] = json!("tools/other.py");
+        fixture.prints(&graph_output(
+            "callees",
+            &[peer("helper", "function", 17), elsewhere],
+            2,
+            false,
+        ));
+        let mut session = fixture.session(false);
+        call(&mut session, "sym.callees", json!({"name": "run"}));
+        let mut shown = lines(&mut session);
+        shown.sort();
+        assert_eq!(
+            shown,
+            [
+                "tools/counter.py:14: helper(counter)",
+                "tools/other.py:1: def helper(x):"
+            ]
         );
     }
 
@@ -505,10 +594,12 @@ mod from_codegraph {
         ));
         let mut session = fixture.session(false);
         call(&mut session, "sym.callers", json!({"name": "bump"}));
-        assert_eq!(
-            lines(&mut session),
-            ["tools/counter.py:12: def run(counter):"]
-        );
+        let expected = if cfg!(feature = "tree-sitter") {
+            "tools/counter.py:13: in run: counter.bump()"
+        } else {
+            "tools/counter.py:12: def run(counter):"
+        };
+        assert_eq!(lines(&mut session), [expected]);
     }
 
     #[test]
@@ -525,7 +616,7 @@ mod from_codegraph {
         let job = first["job"].as_str().unwrap().to_owned();
 
         let finished = session.wait_job(&job, None).unwrap();
-        assert_eq!(finished["source"], "codegraph", "{finished}");
+        assert_eq!(finished["source"], from_codegraph(), "{finished}");
         assert_eq!(finished["complete"], true, "{finished}");
         assert_eq!(targets(&finished).len(), 2, "{finished}");
 
@@ -536,7 +627,7 @@ mod from_codegraph {
 
         // The same question takes the kept answer: no second run.
         let again = call(&mut session, "sym.callers", json!({"name": "bump"}));
-        assert_eq!(again["source"], "codegraph", "{again}");
+        assert_eq!(again["source"], from_codegraph(), "{again}");
         assert!(again.get("job").is_none(), "{again}");
         assert_eq!(fixture.calls().len(), 1);
     }
@@ -580,7 +671,7 @@ mod from_codegraph {
         assert_eq!(status["command"], "sym.callees", "{status}");
 
         let finished = session.wait_job(&job, None).unwrap();
-        assert_eq!(finished["source"], "codegraph", "{finished}");
+        assert_eq!(finished["source"], from_codegraph(), "{finished}");
         let events: Vec<_> = upgraded.try_iter().collect();
         assert_eq!(events.len(), 1, "{events:?}");
         assert_eq!(events[0].data["command"], "sym.callees");
@@ -652,4 +743,211 @@ fn before_the_index_exists_callers_say_so_and_start_the_index_job() {
         .collect();
     assert_eq!(commands, ["sym.index"], "{jobs}");
     finish_index(&mut session, &source);
+}
+
+/// The text of the `results` document a result carries, line by line.
+fn document_lines(result: &Value) -> Vec<String> {
+    result["document"]["text"]["text"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{result}"))
+        .split('\n')
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Asks `method` about `name` and, when the answer names a job, waits
+/// for it: what a reader gets from `codeless ctl ... --wait`. The
+/// session's results document, read after, is the answer's own, and a
+/// complete answer has its whole list there.
+fn asked_and_waited(session: &mut Session, method: &str, name: &str) -> (Value, Vec<String>) {
+    let mut result = call(session, method, json!({"name": name}));
+    if let Some(job) = result["job"].as_str().map(str::to_owned) {
+        result = session.wait_job(&job, None).unwrap();
+    }
+    let shown = lines(session);
+    assert_eq!(shown, document_lines(&result), "{result}");
+    if result["complete"] == true {
+        assert!(
+            shown.iter().all(|line| !line.contains("indexing")),
+            "complete, yet {shown:?}"
+        );
+    } else {
+        assert_ne!(result["waiting_for"], json!(null), "{result}");
+    }
+    (result, shown)
+}
+
+mod asked_again {
+    use super::*;
+
+    /// The code 3 demo of 2026-12-08, section 1, on the fixture: a
+    /// served session with codegraph, the same question four times.
+    #[test]
+    fn four_times_in_a_row_the_callers_and_the_callees_are_the_same_lines() {
+        let fixture = Fixture::new("calls-again").indexed_by_codegraph(
+            "case \"$1\" in callers) cat <<'EOF'\n\
+             {\"callers\":[{\"name\":\"twice\",\"kind\":\"method\",\"filePath\":\"tools/counter.py\",\"startLine\":8},\
+             {\"name\":\"run\",\"kind\":\"function\",\"filePath\":\"tools/counter.py\",\"startLine\":12}],\"total\":2,\"truncated\":false}\n\
+             EOF\n;; *) cat <<'EOF'\n\
+             {\"callees\":[{\"name\":\"helper\",\"kind\":\"function\",\"filePath\":\"tools/counter.py\",\"startLine\":17}],\"total\":1,\"truncated\":false}\n\
+             EOF\n;; esac",
+        );
+        let mut session = fixture.session(true);
+        for (method, name) in [("sym.callers", "bump"), ("sym.callees", "run")] {
+            let mut seen = Vec::new();
+            for _ in 0..4 {
+                let (result, shown) = asked_and_waited(&mut session, method, name);
+                assert_eq!(result["complete"], true, "{result}");
+                seen.push(shown);
+            }
+            assert!(
+                seen.iter().all(|shown| *shown == seen[0]),
+                "{method}: {seen:#?}"
+            );
+            if cfg!(feature = "tree-sitter") {
+                let call_lines: &[&str] = if method == "sym.callers" {
+                    &[
+                        "tools/counter.py:9: in twice: self.bump()",
+                        "tools/counter.py:13: in run: counter.bump()",
+                    ]
+                } else {
+                    &["tools/counter.py:14: helper(counter)"]
+                };
+                assert_eq!(seen[0], call_lines, "{method}");
+            }
+        }
+    }
+
+    /// The demo's first answer: the index is built while codegraph
+    /// runs, and codegraph's answer comes after it. The list the
+    /// session shows is that answer's, not the one asked before the
+    /// index was there.
+    #[test]
+    fn an_answer_that_comes_after_the_index_shows_its_own_list() {
+        let fixture = Fixture::new("calls-after-index").indexed_by_codegraph("");
+        let output = graph_output(
+            "callers",
+            &[peer("twice", "method", 8), peer("run", "function", 12)],
+            2,
+            false,
+        );
+        fixture.body(&format!(
+            "while [ ! -e \"$(dirname \"$0\")/go\" ]; do sleep 0.02; done\ncat <<'EOF'\n{output}\nEOF"
+        ));
+        let (mut session, source) = unindexed(&fixture);
+        let first = call(&mut session, "sym.callers", json!({"name": "bump"}));
+        assert_eq!(first["complete"], false, "{first}");
+        assert_eq!(
+            first["waiting_for"],
+            json!(["index", "codegraph"]),
+            "{first}"
+        );
+        let job = first["job"].as_str().unwrap().to_owned();
+        finish_index(&mut session, &source);
+        fs::write(Fixture::stub_dir_of(&fixture.scratch).join("go"), "").unwrap();
+        let finished = session.wait_job(&job, None).unwrap();
+        assert_eq!(finished["complete"], true, "{finished}");
+        assert_eq!(finished["source"], from_codegraph(), "{finished}");
+        let shown = lines(&mut session);
+        assert_eq!(shown, document_lines(&finished), "{finished}");
+        assert_eq!(shown.len(), 2, "{shown:?}");
+    }
+
+    /// The fixture with codegraph's answer held until the test lets it
+    /// through ([`let_through`]).
+    fn held_codegraph(name: &str) -> Fixture {
+        let fixture = Fixture::new(name).indexed_by_codegraph("");
+        let output = graph_output(
+            "callers",
+            &[peer("twice", "method", 8), peer("run", "function", 12)],
+            2,
+            false,
+        );
+        fixture.body(&format!(
+            "while [ ! -e \"$(dirname \"$0\")/go\" ]; do sleep 0.02; done\ncat <<'EOF'\n{output}\nEOF"
+        ));
+        fixture
+    }
+
+    fn let_through(fixture: &Fixture) {
+        fs::write(Fixture::stub_dir_of(&fixture.scratch).join("go"), "").unwrap();
+    }
+
+    /// The list of a question asked in another project, where nothing
+    /// is asked later, is not replaced by the answer of a job of the
+    /// first project's question, though both lists have one name.
+    #[test]
+    fn a_job_of_another_project_s_question_leaves_the_list_shown() {
+        let fixture = held_codegraph("calls-other-project");
+        let other = fixture.scratch.other_root();
+        write(&other, "lib/use.py", "def caller(c):\n    c.bump()\n");
+        let mut session = fixture.session(true);
+        let first = call(&mut session, "sym.callers", json!({"name": "bump"}));
+        let job = first["job"].as_str().unwrap().to_owned();
+        index_root(&mut session, &other);
+        let elsewhere = call(
+            &mut session,
+            "sym.callers",
+            json!({"name": "bump", "path": other.join("lib/use.py").to_str().unwrap()}),
+        );
+        assert!(elsewhere.get("job").is_none(), "{elsewhere}");
+        let shown = lines(&mut session);
+        assert_eq!(shown, document_lines(&elsewhere), "{elsewhere}");
+        let_through(&fixture);
+        let finished = session.wait_job(&job, None).unwrap();
+        // The session indexes one project at a time: project A's own
+        // calls are not known any more, codegraph's answer still is.
+        assert_eq!(finished["source"], "codegraph", "{finished}");
+        assert_eq!(lines(&mut session), shown);
+    }
+
+    /// The same question from another place joins the running job, but
+    /// that job ranks its answer from the first place: the list of the
+    /// second question stays until it is asked again.
+    #[test]
+    fn a_job_asked_from_another_place_leaves_the_list_of_the_later_question() {
+        let fixture = held_codegraph("calls-other-from");
+        write(
+            &fixture.root(),
+            "lib/use.py",
+            "def caller(c):\n    c.bump()\n",
+        );
+        let mut session = fixture.session(true);
+        let first = call(&mut session, "sym.callers", json!({"name": "bump"}));
+        let job = first["job"].as_str().unwrap().to_owned();
+        let again = call(
+            &mut session,
+            "sym.callers",
+            json!({"name": "bump", "path": fixture.scratch.path("lib/use.py")}),
+        );
+        assert_eq!(again["job"], first["job"], "{again}");
+        let shown = lines(&mut session);
+        assert_eq!(shown, document_lines(&again), "{again}");
+        let_through(&fixture);
+        session.wait_job(&job, None).unwrap();
+        assert_eq!(lines(&mut session), shown);
+    }
+
+    /// A codegraph answer that comes while the index is still built is
+    /// not complete, and its list says so.
+    #[test]
+    fn an_answer_that_comes_before_the_index_is_not_complete() {
+        let fixture = Fixture::new("calls-before-index").indexed_by_codegraph("");
+        fixture.prints(&graph_output(
+            "callers",
+            &[peer("twice", "method", 8), peer("run", "function", 12)],
+            2,
+            false,
+        ));
+        let (mut session, source) = unindexed(&fixture);
+        let first = call(&mut session, "sym.callers", json!({"name": "bump"}));
+        let job = first["job"].as_str().unwrap().to_owned();
+        let finished = session.wait_job(&job, None).unwrap();
+        assert_eq!(finished["complete"], false, "{finished}");
+        assert_eq!(finished["waiting_for"], json!(["index"]), "{finished}");
+        let shown = lines(&mut session);
+        assert_eq!(shown, document_lines(&finished), "{finished}");
+        assert!(shown.last().unwrap().contains("indexing"), "{shown:?}");
+        finish_index(&mut session, &source);
+    }
 }

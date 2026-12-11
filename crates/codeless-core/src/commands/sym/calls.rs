@@ -9,7 +9,12 @@
 //! and only for the files a tree-sitter grammar reads, which are the
 //! ones with extents. A provider that knows the call graph (`codegraph`)
 //! answers with the definitions of the callers or callees, and its
-//! answer replaces tier 1's when it has any.
+//! answer replaces tier 1's when it has any: it says which functions
+//! call, and the files say where. Each of its definitions that tier 1
+//! has calls for (the function around them, for callers; the function
+//! they call, for callees) is listed as those call lines, so a list
+//! has the same form whichever answers; one tier 1 has no call for
+//! stays its definition.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
@@ -17,7 +22,7 @@ use std::sync::Arc;
 use codeless_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use codeless_index::calls::{callees_in, callers_in};
 use codeless_index::codegraph::Direction;
-use codeless_index::{Hint, Match, Provider, Query, SourceName, rank};
+use codeless_index::{Hint, Match, Provider, Query, SourceName, Tier, rank};
 use codeless_model::{Document, Symbol, SymbolRole};
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -26,8 +31,9 @@ use super::super::open::Open;
 use super::super::providers::Texts;
 use super::super::search::{Entry, flat, results_document};
 use super::{
-    Later, NameParams, Named, READ_AT_MOST, ask_providers, checked, ensure_index, entries,
-    index_of, indexing, key, merged, named, open_documents, slot, start_later, tier_one_answers,
+    Later, NameParams, Named, Origins, READ_AT_MOST, ask_providers, checked, ensure_index, entries,
+    index_of, indexing, key, merged, named, number, open_documents, providers, slot, start_later,
+    tier_one_answers,
 };
 use crate::highlight::Highlights;
 use crate::jobs::State;
@@ -57,7 +63,7 @@ pub(super) struct CallsResult {
     waiting_for: Vec<String>,
     /// The `results` document: one `line` block per call, each with a
     /// link to its position.
-    document: Document,
+    pub(super) document: Document,
 }
 
 /// What the answer to one question is, before anything is opened.
@@ -80,8 +86,8 @@ fn word(direction: Direction) -> &'static str {
 struct Calls {
     /// The call sites, each with the source that read its file.
     sites: Vec<(Option<SourceName>, Symbol)>,
-    /// The name of the function around each site, by its key.
-    within: HashMap<(String, usize, String), String>,
+    /// The function around each site, by its key.
+    within: HashMap<(String, usize, String), Symbol>,
     /// The session has an index of the root.
     indexed: bool,
     /// A `sym.index` job runs.
@@ -105,7 +111,7 @@ fn tier_one(
             Direction::Callees => callees_in(symbols, name),
         };
         for call in found {
-            within.insert(key(&call.site), call.within.name);
+            within.insert(key(&call.site), call.within);
             calls.push((source, call.site));
         }
     };
@@ -173,7 +179,35 @@ pub(super) fn answer(
         &wanted,
         &mut answers,
     );
-    let (mut candidates, origins, unlisted) = merged(answers, &asked.unlisted);
+    // A provider's answer replaces tier 1's: tier 1's call sites are
+    // then only what its definitions are listed as.
+    let replaced = answers
+        .iter()
+        .any(|answer| answer.tier > Tier::Files && !answer.candidates.is_empty());
+    let sites = if replaced {
+        let (files, providers): (Vec<_>, Vec<_>) = answers
+            .into_iter()
+            .partition(|answer| answer.tier <= Tier::Files);
+        answers = providers;
+        files
+            .into_iter()
+            .flat_map(|answer| {
+                let source = answer.source;
+                answer
+                    .candidates
+                    .into_iter()
+                    .map(move |site| (source, site))
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let (candidates, mut origins, unlisted) = merged(answers, &asked.unlisted);
+    let mut candidates = if replaced {
+        as_call_lines(candidates, &mut origins, sites, &within, direction)
+    } else {
+        candidates
+    };
     let mut texts: Texts = asked.texts;
     rank(&mut candidates, named.from.as_deref());
     let overflow = candidates.len().saturating_sub(READ_AT_MOST);
@@ -183,7 +217,7 @@ pub(super) fn answer(
     if direction == Direction::Callers {
         for candidate in &mut checked {
             if let Some(caller) = within.get(&key(&candidate.symbol)) {
-                candidate.line = format!("in {}: {}", flat(caller), candidate.line);
+                candidate.line = format!("in {}: {}", flat(&caller.name), candidate.line);
             }
         }
     }
@@ -226,6 +260,67 @@ pub(super) fn answer(
     }
 }
 
+/// The `definitions` a provider gave, each replaced by the call
+/// `sites` of tier 1 it stands for: for callers, the sites whose
+/// function (`within`) it is; for callees, the sites that call its
+/// name, matched by name alone. Such a site is named in `origins` by
+/// the provider's sources and its own. A site is listed once, for the
+/// first definition it stands for; a definition with no site left for
+/// it stays. Each definition is looked up once, in an index of the
+/// sites built first.
+fn as_call_lines(
+    definitions: Vec<Symbol>,
+    origins: &mut Origins,
+    sites: Vec<(&'static str, Symbol)>,
+    within: &HashMap<(String, usize, String), Symbol>,
+    direction: Direction,
+) -> Vec<Symbol> {
+    let mut stands_for: HashMap<(String, usize, String), Vec<usize>> = HashMap::new();
+    for (index, (_, site)) in sites.iter().enumerate() {
+        let definition = match direction {
+            Direction::Callers => match within.get(&key(site)) {
+                Some(function) => definition_of(function),
+                None => continue,
+            },
+            Direction::Callees => (String::new(), 0, site.name.clone()),
+        };
+        stands_for.entry(definition).or_default().push(index);
+    }
+    let mut sites: Vec<Option<(&'static str, Symbol)>> = sites.into_iter().map(Some).collect();
+    let mut lines = Vec::new();
+    for definition in definitions {
+        let wanted = match direction {
+            Direction::Callers => definition_of(&definition),
+            Direction::Callees => (String::new(), 0, definition.name.clone()),
+        };
+        let named = origins.0.get(&key(&definition)).cloned();
+        let mut took = false;
+        for &index in stands_for.get(&wanted).into_iter().flatten() {
+            if let Some((source, site)) = sites[index].take() {
+                took = true;
+                let mut sources = named.clone().unwrap_or_default();
+                sources.push(source);
+                origins.0.insert(key(&site), sources);
+                lines.push(site);
+            }
+        }
+        if !took {
+            lines.push(definition);
+        }
+    }
+    lines
+}
+
+/// What makes two symbols one definition: the same name on the same
+/// line of the same file, wherever on it each was found.
+fn definition_of(symbol: &Symbol) -> (String, usize, String) {
+    (
+        symbol.location.path.clone(),
+        symbol.location.pos.line,
+        symbol.name.clone(),
+    )
+}
+
 /// `sym.callers` and `sym.callees`: see the commands' descriptions.
 fn calls(
     context: &mut Context<'_, Open>,
@@ -242,6 +337,8 @@ fn calls(
     if !indexed {
         ensure_index(context, &named.root);
     }
+    let from = named.from.clone();
+    let mut awaited = None;
     if !later.is_empty() {
         result
             .waiting_for
@@ -251,14 +348,17 @@ fn calls(
             Direction::Callees => Query::Callees(named.name.clone()),
         };
         let handle = start_later(context, named, query, later);
+        awaited = number(&handle.job);
         result.complete = false;
         result.job = Some(handle.job);
         result.state = Some(handle.state);
     }
     let open = context.state_mut();
-    if open.current().is_some() {
+    let shown = open.current().is_some();
+    if shown {
         open.jump_derived(result.document.clone());
     }
+    providers(context).show(awaited.filter(|_| shown).map(|job| (job, from)));
     Ok(result)
 }
 
@@ -286,14 +386,18 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              outside any function and a file read by the scope rules, \
              which have no extents, giving none. A provider that knows the \
              call graph (`codegraph`, in a project with a `.codegraph/` \
-             directory and the program on `PATH`) answers with one line \
-             per calling function, its definition; its answer replaces the \
-             files' when it has any, and a cut-off one ends with `not \
-             listed: <n> more`. It runs a program, so a served session \
+             directory and the program on `PATH`) says which functions \
+             call; its answer replaces the files' when it has any: each \
+             function it names is listed as the call lines the files have \
+             in it, in the files' form, `source` then naming both, or \
+             as its definition when they have none. A cut-off answer \
+             ends with `not listed: <n> more`. It runs a program, so a served session \
              asks it in a job, as `sym.definition` does: the result is the \
              files' answer with `complete` false and the job's `job` and \
              `state`, and the job's result, which `sym.upgraded` carries \
-             too, is the answer with the provider's; `waiting_for` says \
+             too, is the answer with the provider's, which then replaces \
+             the results document the question made current, if it still \
+             is; `waiting_for` says \
              what is awaited, and a provider that fails leaves the answer \
              as it was, the reason in the job's result as `failed`. Under \
              `codeless run` it answers in the calling thread. No caller is \
@@ -318,8 +422,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              line per call site, `path:line: <text>`, in the order of the \
              source, and a definition with no extent, as every one the \
              scope rules read, has none. A provider that knows the call \
-             graph answers with one line per called function, its \
-             definition. Everything else, the job, `complete`, \
+             graph says which functions are called: each is listed as the \
+             call lines that call it in the definitions of the name, as \
+             the files have them, matched by name alone, or as its \
+             definition when they have none left for it, as when another \
+             function of that name took them. Everything else, the job, `complete`, \
              `waiting_for`, `failed`, `source` and the line `no callees of \
              <name>`, is as for `sym.callers`; the two are not symmetric \
              on the same data.",
