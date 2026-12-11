@@ -24,11 +24,11 @@ I pressed stopped it.
 
 ## Acceptance criteria
 
-- [ ] After `user.follow state=start`, `view.render`'s status line
+- [x] After `user.follow state=start`, `view.render`'s status line
       contains `follow`; after a key that pauses it, `follow paused`;
       after `resume`, `follow`; after `stop`, neither (red before the
       change).
-- [ ] With a narrow window the indicator yields as the other
+- [x] With a narrow window the indicator yields as the other
       indicators do (no overlap with the path).
 
 ## Execution notes
@@ -36,3 +36,20 @@ I pressed stopped it.
 * **Files:** the tui's status line (`crates/codeless-tui/src/`, where
   `indexing…` is drawn), tests in `crates/codeless-tui/tests/`.
 * **Depends on:** nothing.
+
+## As built
+
+* `crates/codeless-tui/src/following.rs` (new): after each command the
+  client's catch-up asks `user.follow` (no `state`, so it only reports)
+  and keeps `Off`, `On` or `Paused` in `ViewState::following`. No
+  contract changed: `user.follow`'s result and `view.render` are as
+  before.
+* `status.rs`: the indicator words are now mode, `indexing…`,
+  `follow` or `follow paused`, mouse state. The mouse state still goes
+  first when the line is narrow, then `follow`, then `indexing…`, then
+  the mode's word, all under the same `MIN_LEFT` rule.
+* Tests: `crates/codeless-tui/tests/status_follow.rs` (red commit
+  before the change). The words carry no glyph, so the ascii and
+  no-colour tiers show them unchanged.
+* `docs/configuration.md` has no paragraph on `user.follow` (its
+  "Following an agent" section is the hook recipe), so it is unchanged.

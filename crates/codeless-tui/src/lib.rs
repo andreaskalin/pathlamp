@@ -60,6 +60,7 @@ mod column_motion;
 mod cursor;
 mod dir_pane;
 mod external;
+mod following;
 pub mod front_end;
 mod gutter;
 mod help;
