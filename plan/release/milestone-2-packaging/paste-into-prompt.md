@@ -72,6 +72,10 @@ so that I can search for or run what I copied.
   `prompt.edit action=insert text=<paste_line text>` and sets the
   status message to "paste cut to 64 KiB" when cut (else clears it, as
   a key does); with no prompt open it runs nothing. No new command.
+  The cut message is made from `PASTE_LIMIT`.
+* A paste ends a half-typed key sequence (`g`, a paste, `g` is not
+  `g g`), prompt open or not: `Session::reset_keys`, and the loop drops
+  the key timeout. Test: `crates/codeless-tui/tests/paste_breaks_key_sequence.rs`.
 * `prompt.edit action=insert` was quadratic (one `tui-input` insert
   per character, each a pass over the line): 64 KiB of `é` took
   8.4 s in a debug build. It now builds the line once and sets the
@@ -85,4 +89,5 @@ so that I can search for or run what I copied.
   into `/`, Enter searches; `ESC [ 2 J` reaches neither prompt nor
   screen); `crates/codeless-tui/tests/input.rs` now expects a paste to
   become a loop event (it asserted that pastes were dropped).
-* Docs: `docs/configuration.md`, after the finders.
+* Docs: `docs/configuration.md`, after the finders, including that
+  this needs bracketed paste (without it a paste arrives as keys).
