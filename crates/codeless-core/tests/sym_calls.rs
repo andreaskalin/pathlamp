@@ -856,13 +856,16 @@ mod asked_again {
     /// The fixture with codegraph's answer held until the test lets it
     /// through ([`let_through`]).
     fn held_codegraph(name: &str) -> Fixture {
-        let fixture = Fixture::new(name).indexed_by_codegraph("");
-        let output = graph_output(
-            "callers",
+        held_with(
+            name,
             &[peer("twice", "method", 8), peer("run", "function", 12)],
-            2,
-            false,
-        );
+        )
+    }
+
+    /// Like [`held_codegraph`], codegraph naming `peers`.
+    fn held_with(name: &str, peers: &[Value]) -> Fixture {
+        let fixture = Fixture::new(name).indexed_by_codegraph("");
+        let output = graph_output("callers", peers, peers.len(), false);
         fixture.body(&format!(
             "while [ ! -e \"$(dirname \"$0\")/go\" ]; do sleep 0.02; done\ncat <<'EOF'\n{output}\nEOF"
         ));
@@ -926,6 +929,57 @@ mod asked_again {
         let_through(&fixture);
         session.wait_job(&job, None).unwrap();
         assert_eq!(lines(&mut session), shown);
+    }
+
+    /// A reader who left the first list before the later answer came
+    /// finds the later answer's list when going back.
+    #[test]
+    fn a_list_reached_back_in_history_is_the_later_answer_s() {
+        let fixture = held_with("calls-back", &[peer("twice", "method", 8)]);
+        let mut session = fixture.session(true);
+        let first = call(&mut session, "sym.callers", json!({"name": "bump"}));
+        let job = first["job"].as_str().unwrap().to_owned();
+        let before = lines(&mut session);
+        call(
+            &mut session,
+            "nav.goto",
+            json!({"path": fixture.scratch.path("tools/counter.py"), "line": 9}),
+        );
+        let_through(&fixture);
+        let finished = session.wait_job(&job, None).unwrap();
+        assert_ne!(before, document_lines(&finished), "{finished}");
+        call(&mut session, "nav.back", json!({}));
+        assert_eq!(lines(&mut session), document_lines(&finished), "{finished}");
+        let again = call(&mut session, "sym.callers", json!({"name": "bump"}));
+        assert_eq!(document_lines(&again), document_lines(&finished));
+    }
+
+    /// The question asked again since, or asked in another project,
+    /// made the list left: the old job's answer is not put in its place.
+    #[test]
+    fn an_answer_to_another_question_replaces_no_list_left_behind() {
+        let fixture = held_codegraph("calls-back-other");
+        let other = fixture.scratch.other_root();
+        write(&other, "lib/use.py", "def caller(c):\n    c.bump()\n");
+        let mut session = fixture.session(true);
+        let first = call(&mut session, "sym.callers", json!({"name": "bump"}));
+        let job = first["job"].as_str().unwrap().to_owned();
+        index_root(&mut session, &other);
+        let elsewhere = call(
+            &mut session,
+            "sym.callers",
+            json!({"name": "bump", "path": other.join("lib/use.py").to_str().unwrap()}),
+        );
+        assert!(elsewhere.get("job").is_none(), "{elsewhere}");
+        call(
+            &mut session,
+            "nav.goto",
+            json!({"path": other.join("lib/use.py").to_str().unwrap(), "line": 1}),
+        );
+        let_through(&fixture);
+        session.wait_job(&job, None).unwrap();
+        call(&mut session, "nav.back", json!({}));
+        assert_eq!(lines(&mut session), document_lines(&elsewhere));
     }
 
     /// A codegraph answer that comes while the index is still built is

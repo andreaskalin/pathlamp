@@ -211,19 +211,21 @@ impl Open {
         self.jump(document, start)
     }
 
-    /// Replaces the current document, which has `document`'s path, by
-    /// `document` in place: no jump and no history entry. The location
-    /// keeps its line, or the last line `document` has, and its view;
-    /// the generation is raised. Nothing when another document is
-    /// current.
+    /// Replaces the open document that has `document`'s path by
+    /// `document` in place: no jump and no history entry. When it is
+    /// the current one, the location keeps its line, or the last line
+    /// `document` has, and its view, and the generation is raised; a
+    /// document left behind is just replaced, so going back to it shows
+    /// `document`. Nothing when no such document is open.
     pub(crate) fn replace_derived(&mut self, document: Document) {
+        let Some(slot) = self.documents.iter_mut().find(|d| d.path == document.path) else {
+            return;
+        };
         if self.current.as_deref() != Some(document.path.as_str()) {
+            *slot = document;
             return;
         }
-        let (Some(slot), Some(location)) = (
-            self.documents.iter_mut().find(|d| d.path == document.path),
-            self.location.clone(),
-        ) else {
+        let Some(location) = self.location.clone() else {
             return;
         };
         let line = location.pos.line.min(document.text.line_count().max(1));

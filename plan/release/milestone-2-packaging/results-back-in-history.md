@@ -22,10 +22,10 @@ so that the list I return to is the one `sym.callers` now gives.
 
 ## Acceptance criteria
 
-- [ ] Ask `sym.callers` with a codegraph stub that answers late,
+- [x] Ask `sym.callers` with a codegraph stub that answers late,
       follow a line of the first list, let the job end, go back: the
       list shown is the later answer's (red before the fix).
-- [ ] An answer to a question asked in another project, or asked
+- [x] An answer to a question asked in another project, or asked
       again since, replaces nothing.
 
 ## Execution notes
@@ -34,3 +34,22 @@ so that the list I return to is the one `sym.callers` now gives.
   `commands/sym.rs` (`upgraded`); tests in
   `crates/codeless-core/tests/sym_later.rs`.
 * **Depends on:** callers-list-stable.
+
+## As built (2026-12-11)
+
+* **Fix.** `Providers::show`/`shows` keep the token (later job number
+  and `from`) per `results` document path, not for the last question
+  only; a question that waits for no job (or another project's, which
+  has the same path) removes or overwrites it. `upgraded` replaces the
+  list when the token of its path matches, and
+  `Open::replace_derived` now replaces any open document of that path:
+  the current one as before (location kept), one left behind just
+  swapped in place, so `nav.back` shows it. Cost: one map lookup and
+  the replace, no file read.
+* **Tests** (`crates/codeless-core/tests/sym_calls.rs`, `asked_again`):
+  `a_list_reached_back_in_history_is_the_later_answer_s` (red before
+  the fix, both builds), `an_answer_to_another_question_replaces_no_list_left_behind`
+  (a guard: it passes before the fix too, since nothing was replaced;
+  it fails if the token were dropped).
+* **Left as it was:** a token stays until its path is asked again; the
+  map is as small as the names asked about.

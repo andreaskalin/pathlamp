@@ -1090,10 +1090,12 @@ fn upgraded(registry: &mut Registry, named: &Named, query: Query, ran: Ran, star
                 _ => Direction::Callees,
             };
             let found = calls::answer(registry, named, direction, Later::Ran(&hints));
-            // The list this job's question made current is this answer's
-            // now, so what the session shows is what the job's result
-            // says; a list another question made is left alone.
-            if slot::<Providers>(registry).shows(started, named.from.as_deref()) {
+            // The list this job's question made is this answer's now,
+            // open or left behind in the history, so what the session
+            // shows is what the job's result says; a list another
+            // question made is left alone.
+            let path = &found.result.document.path;
+            if slot::<Providers>(registry).shows(path, started, named.from.as_deref()) {
                 slot::<Open>(registry).replace_derived(found.result.document.clone());
             }
             (
