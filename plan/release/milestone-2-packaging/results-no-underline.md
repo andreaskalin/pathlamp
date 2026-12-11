@@ -28,12 +28,12 @@ so that the list is quiet to read, as the directory pane is.
 
 ## Acceptance criteria
 
-- [ ] `view.render` with styles of `results:git.status` (and of a
+- [x] `view.render` with styles of `results:git.status` (and of a
       `sym.references` list) shows no underline on any cell (red
       before the change); a markdown link in a document still has it.
-- [ ] Enter on a line still follows it; a link checked as broken
+- [x] Enter on a line still follows it; a link checked as broken
       still looks broken.
-- [ ] Both themes, and the 16-colour and no-colour tiers, are covered
+- [x] Both themes, and the 16-colour and no-colour tiers, are covered
       by the existing theme tests or new ones.
 
 ## Execution notes
@@ -43,3 +43,21 @@ so that the list is quiet to read, as the directory pane is.
   `crates/codeless-core` or the tui's paint; tests in
   `crates/codeless-tui/tests/` and `crates/codeless-theme`.
 * **Depends on:** nothing.
+
+## As built
+
+* New element class `results.link` (`crates/codeless-theme/src/classes.rs`),
+  `fg` only in both built-in themes (`bright-blue` dark, `blue` light), no
+  underline. `Theme::resolve_run` draws a linked run of `results.link` as
+  the class's style only (like the `dir` classes), so a user theme can add
+  an underline to it.
+* `results_document` (`crates/codeless-core/src/commands/search.rs`) puts
+  the class on every line's link span, so all results documents get it;
+  markdown and source links keep `link` and the underline.
+* A "broken" link has no look of its own anywhere in the theme or tui (it
+  is only a link property), so nothing was lost; no `link.broken` class
+  exists.
+* Tests: `crates/codeless-tui/tests/results_look.rs` (both themes, all four
+  colour tiers, a markdown link still underlined),
+  `crates/codeless-theme/tests/themes.rs`. `docs/configuration.md` lists no
+  theme classes, so it is unchanged.

@@ -137,6 +137,11 @@ fg = "bright-black"
 [classes."dir.error"]
 fg = "red"
 
+# A results list's lines (every line is a link): a quiet colour, no
+# underline.
+[classes."results.link"]
+fg = "blue"
+
 # The gutter of a blame document: the commit, its author and its date.
 [classes."blame.id"]
 fg = "yellow"

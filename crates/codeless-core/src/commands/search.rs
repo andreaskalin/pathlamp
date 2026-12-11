@@ -463,9 +463,11 @@ pub(super) fn results_document(id: String, entries: &[Entry]) -> Document {
     for ((block, entry), shown) in blocks.iter_mut().zip(entries).zip(shown) {
         if let Some(target) = &entry.target {
             let link = Link::new(target.clone(), LinkKind::Explicit);
-            block
-                .spans
-                .push(Span::new(SpanKind::Link, block.source, shown).with_link(link));
+            block.spans.push(
+                Span::new(SpanKind::Link, block.source, shown)
+                    .with_class("results.link")
+                    .with_link(link),
+            );
         }
     }
     Document::new(

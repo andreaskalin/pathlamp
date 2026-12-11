@@ -433,7 +433,7 @@ fn a_linked_run_is_underlined_whatever_its_class() {
         for class in ELEMENT_CLASSES
             .iter()
             .chain(PLAIN_CLASSES)
-            .filter(|c| **c != "dir" && !c.starts_with("dir."))
+            .filter(|c| **c != "dir" && !c.starts_with("dir.") && **c != "results.link")
         {
             assert_ne!(
                 theme.resolve_run(class, true).underline,
