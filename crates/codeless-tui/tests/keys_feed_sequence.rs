@@ -12,6 +12,7 @@ use mouse_select_common::*;
 use proptest::prelude::*;
 use serde_json::{Value, json};
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 const THREE: &str = "one two three\nsecond line\nthird\n";
@@ -29,6 +30,39 @@ fn deep(name: &str) -> (tempfile::TempDir, std::path::PathBuf) {
     let path = down.join(name);
     std::fs::write(&path, THREE).unwrap();
     (dir, path)
+}
+
+/// The working directory of the test that holds it: a temp directory
+/// of its own, restored when the guard drops. A key can leave a
+/// generated document (`results`, `help`) current; that has no path,
+/// so `sym.references` and the like take the project root from the
+/// working directory, and would index the repository the test runs in,
+/// which `settle` cannot wait for. The working directory is the
+/// process's, so the tests of this binary take turns.
+struct WorkDirectory {
+    before: std::path::PathBuf,
+    // Dropped after `drop` has restored the directory, in this order.
+    _dir: tempfile::TempDir,
+    _turn: MutexGuard<'static, ()>,
+}
+
+fn work_directory() -> WorkDirectory {
+    static TURN: Mutex<()> = Mutex::new(());
+    let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let dir = tempfile::tempdir().unwrap();
+    let before = std::env::current_dir().unwrap();
+    std::env::set_current_dir(dir.path()).unwrap();
+    WorkDirectory {
+        before,
+        _dir: dir,
+        _turn: turn,
+    }
+}
+
+impl Drop for WorkDirectory {
+    fn drop(&mut self) {
+        std::env::set_current_dir(&self.before).unwrap();
+    }
 }
 
 fn viewer(path: &Path, profile: &str) -> EventLoop {
@@ -59,6 +93,7 @@ fn commands(dispatched: &[Value]) -> Vec<&str> {
 
 #[test]
 fn v_v_g_dollar_in_one_call_selects_what_the_four_keys_fed_singly_select() {
+    let _cwd = work_directory();
     let (_dir, path) = file("three.txt", THREE);
     let mut single = viewer(&path, "vi");
     let mut call = viewer(&path, "vi");
@@ -73,10 +108,35 @@ fn v_v_g_dollar_in_one_call_selects_what_the_four_keys_fed_singly_select() {
     assert_eq!(sel_range(&mut call), sel_range(&mut single));
 }
 
+/// A generated document (`help`) has no path of its own, so a name
+/// looked up in it takes its project root from the working directory.
+/// The viewers of this file work from a temp directory, so no key can
+/// index or walk the repository the test runs in.
+#[test]
+fn a_generated_document_has_a_root_outside_the_repository_the_test_runs_in() {
+    let _cwd = work_directory();
+    let (_dir, path) = file("three.txt", THREE);
+    let mut view = viewer(&path, "vi");
+    ok(&mut view, "help.open", json!({}));
+    let root = ok(&mut view, "fs.root", json!({}))["root"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap();
+    assert!(
+        !Path::new(&root).starts_with(checkout) && !checkout.starts_with(&root),
+        "root {root} is the checkout {checkout:?} or inside it"
+    );
+}
+
 /// A call whose keys ask for a redraw ends in a full present, as when
 /// the keys are typed: the view is not a frame behind.
 #[test]
 fn a_redraw_among_the_keys_of_one_call_still_gives_a_full_present() {
+    let _cwd = work_directory();
     let (_dir, path) = file("three.txt", THREE);
     for (profile, keys) in [("vi", "r j"), ("emacs", "ctrl-l }"), ("vi", "j r")] {
         let mut view = viewer(&path, profile);
@@ -92,6 +152,7 @@ fn a_redraw_among_the_keys_of_one_call_still_gives_a_full_present() {
 /// are fed.
 #[test]
 fn an_unknown_parameter_is_refused_with_one_key_and_with_several() {
+    let _cwd = work_directory();
     let (_dir, path) = file("three.txt", THREE);
     let mut view = viewer(&path, "vi");
     let refused = |view: &mut EventLoop, keys: &str| {
@@ -106,6 +167,7 @@ fn an_unknown_parameter_is_refused_with_one_key_and_with_several() {
 /// those of the contexts a key can leave one in, but not the ones that
 /// end the session or hand the terminal to another program.
 fn pool(profile: &str) -> Vec<String> {
+    let _cwd = work_directory();
     let (_dir, path) = file("pool.txt", THREE);
     let mut view = viewer(&path, profile);
     let mut keys = Vec::new();
@@ -120,7 +182,12 @@ fn pool(profile: &str) -> Vec<String> {
             let hands_over = ["session.close", "term.", "user.", "edit", "open.external"]
                 .iter()
                 .any(|bad| method.starts_with(bad));
-            if !notation.contains(' ') && !notation.contains('<') && !hands_over {
+            // A name looked up (`sym.references`, `sym.definition`) asks
+            // an index that a job builds beside the call, so what it
+            // reports, "indexing" or the result, depends on timing: two
+            // sessions fed alike can differ, whatever the keys before.
+            let looks_up = method.starts_with("sym.");
+            if !notation.contains(' ') && !notation.contains('<') && !hands_over && !looks_up {
                 keys.push(notation.to_owned());
             }
         }
@@ -180,6 +247,44 @@ fn state(view: &mut EventLoop) -> Value {
     })
 }
 
+/// Feeds `keys` of `profile` in one call and one by one, and compares.
+fn fed_alike(profile: &str, keys: &[String]) -> Result<(), TestCaseError> {
+    let _cwd = work_directory();
+    let typed = keys.join(" ");
+    let (_dir, path) = deep("three.txt");
+    let mut single = viewer(&path, profile);
+    let mut call = viewer(&path, profile);
+
+    let wanted = one_by_one(&mut single, &typed);
+    let fed = together(&mut call, &typed);
+
+    prop_assert_eq!(commands(&fed), commands(&wanted), "{} {}", profile, typed);
+    prop_assert_eq!(&fed, &wanted, "{} {}", profile, typed);
+    prop_assert_eq!(
+        state(&mut call),
+        state(&mut single),
+        "{} {}",
+        profile,
+        typed
+    );
+    Ok(())
+}
+
+/// The seeds of 2026-12-09 and 2026-12-10 (`emacs f1 alt-> alt-, N`,
+/// `emacs ctrl-f alt-, N`): `alt-,` looks a name up from a generated
+/// document, and the walk it starts is of the temp directory, so the
+/// view settles.
+#[test]
+fn a_name_looked_up_in_a_generated_document_indexes_only_the_temp_directory() {
+    let _cwd = work_directory();
+    for typed in ["f1 alt-> alt-, N", "ctrl-f alt-, N"] {
+        let (_dir, path) = deep("three.txt");
+        let mut view = viewer(&path, "emacs");
+        together(&mut view, typed);
+        settle(&mut view);
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig { cases: 48, ..ProptestConfig::default() })]
 
@@ -187,16 +292,6 @@ proptest! {
     fn a_sequence_fed_in_one_call_does_what_its_keys_fed_one_by_one_do(
         (profile, keys) in sequence(),
     ) {
-        let typed = keys.join(" ");
-        let (_dir, path) = deep("three.txt");
-        let mut single = viewer(&path, profile);
-        let mut call = viewer(&path, profile);
-
-        let wanted = one_by_one(&mut single, &typed);
-        let fed = together(&mut call, &typed);
-
-        prop_assert_eq!(commands(&fed), commands(&wanted), "{} {}", profile, typed);
-        prop_assert_eq!(&fed, &wanted, "{} {}", profile, typed);
-        prop_assert_eq!(state(&mut call), state(&mut single), "{} {}", profile, typed);
+        fed_alike(profile, &keys)?;
     }
 }
