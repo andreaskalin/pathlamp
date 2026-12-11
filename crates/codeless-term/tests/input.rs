@@ -393,11 +393,14 @@ fn swallowing_a_csi_tail_ends_when_given_up_on_again() {
 }
 
 #[test]
-fn csi_alone_given_up_on_is_alt_bracket() {
+fn csi_alone_given_up_on_is_no_key_and_what_follows_is_typed() {
+    // `ESC [` may be the start of a paste whose rest comes after the
+    // timeout: it is not Alt-[, so that the paste is never typed (a
+    // paste start split there is tested below).
     let mut decoder = Decoder::default();
     decoder.feed(b"\x1b[");
     assert_eq!(decoder.next(), None);
-    assert_eq!(decoder.flush(), Some(alt(KeyCode::Char('['))));
+    assert_eq!(decoder.flush(), Some(Token::Ignored));
     decoder.feed(b"j");
     assert_eq!(decoder.next(), Some(ch('j')));
 }
@@ -587,9 +590,10 @@ proptest! {
     }
 }
 
-/// The shortest start of a paste's start marker, `ESC [ 2`, that a
-/// timeout between it and the rest must not make keys of.
-const FIRST_SPLIT: usize = 3;
+/// The shortest start of a paste's start marker, `ESC [`, that a
+/// timeout between it and the rest must not make keys of. (After a
+/// lone `ESC` the timeout gives the Escape key.)
+const FIRST_SPLIT: usize = 2;
 
 /// `first`, then the timeout flush the reader does when no more bytes
 /// come in time, then `rest`: the tokens, taken after each step.
