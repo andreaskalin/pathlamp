@@ -55,6 +55,7 @@
 //!    same routine (`codeless_term::lifecycle`).
 
 use std::io;
+use std::thread::ThreadId;
 use std::time::Duration;
 
 use codeless_command::{Bus, Error};
@@ -393,7 +394,8 @@ fn bind(
 }
 
 /// Removes the socket file, under the name it has then, on the exits
-/// that do not return here: a panic, and `SIGTERM` or `SIGHUP`, which
+/// that do not return here: a panic of the calling (main) thread, and
+/// `SIGTERM` or `SIGHUP`, which
 /// `codeless_term::lifecycle` answers by restoring the terminal,
 /// running this cleanup and exiting. A file that is no longer this
 /// session's is left alone.
@@ -402,10 +404,24 @@ fn guard_removal(handle: &Handle) {
     lifecycle::on_signal_exit(move || socket.remove());
     let previous = std::panic::take_hook();
     let socket = handle.clone();
+    let main = std::thread::current().id();
     std::panic::set_hook(Box::new(move |info| {
-        socket.remove();
+        remove_on_panic(&socket, main);
         previous(info);
     }));
+}
+
+/// Removes the socket file of `socket` when the panicking thread, the
+/// caller, is `main`: a panic there unwinds out of the viewer. A panic
+/// in any other thread (a job, whose panic is caught and reported, or a
+/// watcher, which just ends) leaves the viewer running, and so its
+/// socket file in place for `codeless ctl`. A panic that aborts the
+/// process instead leaves the file stale, and the next viewer to bind
+/// the name replaces it.
+fn remove_on_panic(socket: &Handle, main: ThreadId) {
+    if std::thread::current().id() == main {
+        socket.remove();
+    }
 }
 
 /// Runs `event_loop`, laid out for the terminal size `read` at start,
@@ -455,5 +471,60 @@ fn install_handover(event_loop: &mut EventLoop) {
     });
     if let Some(slot) = event_loop.session_mut().state_mut::<Handoff>() {
         slot.install(Some(handover));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::Sender;
+    use std::thread;
+
+    use codeless_rpc::client::Client;
+    use serde_json::json;
+    use tempfile::TempDir;
+
+    use super::*;
+
+    /// A server in `dir` that answers every request with `"alive"`.
+    fn server(dir: &TempDir) -> Server {
+        let path = dir.path().join("panic.sock");
+        let sink = |line: String, reply: Sender<String>| {
+            let request: Value = serde_json::from_str(&line).unwrap_or_default();
+            let response = json!({"jsonrpc": "2.0", "id": request["id"], "result": "alive"});
+            let _ = reply.send(response.to_string());
+            true
+        };
+        Server::bind(&path, sink).expect("bind")
+    }
+
+    // Each test installs the real hook, which stays for the rest of the
+    // run: it removes its socket file only on a panic of the test's own
+    // thread, and chains to the hook before it for every other panic.
+
+    #[test]
+    fn a_panic_in_another_thread_leaves_the_socket_file() {
+        let dir = TempDir::new().unwrap();
+        let mut server = server(&dir);
+        let handle = server.handle();
+        guard_removal(&handle);
+        let worker = thread::spawn(|| panic!("a worker panics"));
+        assert!(worker.join().is_err(), "the worker did not panic");
+        assert!(handle.path().exists(), "the socket file was removed");
+        let mut client = Client::connect(&handle.path()).expect("connect");
+        let answer = client.call("session.info", json!({})).expect("call");
+        assert_eq!(answer, Ok(json!("alive")));
+        server.shutdown();
+    }
+
+    #[test]
+    fn a_panic_on_the_main_thread_removes_the_socket_file() {
+        let dir = TempDir::new().unwrap();
+        let mut server = server(&dir);
+        let handle = server.handle();
+        guard_removal(&handle);
+        let panicked = std::panic::catch_unwind(|| panic!("the viewer panics"));
+        assert!(panicked.is_err(), "the main thread did not panic");
+        assert!(!handle.path().exists(), "the socket file is still there");
+        server.shutdown();
     }
 }
