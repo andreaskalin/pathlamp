@@ -16,7 +16,10 @@ mod store;
 mod width;
 
 pub use cut::cut_middle;
-pub use sanitise::{Piece, is_unsafe, is_unsafe_in_url, pieces, sanitise, sanitise_line};
+pub use sanitise::{
+    PASTE_LIMIT, PasteLine, Piece, is_unsafe, is_unsafe_in_url, paste_line, pieces, sanitise,
+    sanitise_line,
+};
 pub use store::{
     LineEnding, Pos, PosSpec, Range, RangeSpec, Replacement, TextError, TextStore,
     complete_prefix_len,
