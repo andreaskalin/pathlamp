@@ -358,7 +358,8 @@ fn calls(
     if shown {
         open.jump_derived(result.document.clone());
     }
-    providers(context).show(awaited.filter(|_| shown).map(|job| (job, from)));
+    let path = result.document.path.clone();
+    providers(context).show(&path, awaited.filter(|_| shown).map(|job| (job, from)));
     Ok(result)
 }
 
