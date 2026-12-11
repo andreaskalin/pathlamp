@@ -129,7 +129,7 @@ backlog items):
 * [ ] [keys-feed-sequence's property indexes the working directory](milestone-2-packaging/keys-feed-property-root.md) — 2 pts (found 2026-12-10: failed under load, then twice alone)
 * [ ] [The callers list is the same each time it is asked](milestone-2-packaging/callers-list-stable.md) — 3 pts (found 2026-12-10 preparing the code 3 demo; blocks code 3's tick)
 * [x] [A commit's dates are readable](milestone-2-packaging/show-readable-date.md) — 2 pts (Andreas, 2026-12-10, git 2 demo)
-* [ ] [A results list's lines are not underlined](milestone-2-packaging/results-no-underline.md) — 2 pts (Andreas, 2026-12-10, git 2 demo)
+* [x] [A results list's lines are not underlined](milestone-2-packaging/results-no-underline.md) — 2 pts (Andreas, 2026-12-10, git 2 demo)
 * [ ] [The status line says when the viewer follows](milestone-2-packaging/follow-in-status.md) — 2 pts (Andreas, 2026-12-10, ext 4 demo)
 * [ ] [Pasting into a prompt](milestone-2-packaging/paste-into-prompt.md) — 3 pts (Andreas, 2026-12-10: a paste into a prompt is dropped; split roles)
 * [ ] [A callers list reached back in history is the latest answer](milestone-2-packaging/results-back-in-history.md) — 2 pts (found 2026-12-11 by callers-list-stable's review; after it)
