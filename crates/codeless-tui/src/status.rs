@@ -32,6 +32,8 @@
 //! Between the two is `indexing…` while a `sym.index` job runs
 //! ([`crate::indexing`]), `indexing...` with the ASCII glyph set; it
 //! goes after the mouse state and before the mode's word.
+//! `follow` (`follow paused` while paused) comes after `indexing…`,
+//! when `user.follow` is on ([`crate::following`]), and goes with it.
 //! The path and the message come from outside: control characters and
 //! the like are replaced before they are drawn.
 
@@ -104,10 +106,15 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
     // or the pending keys or the message would be cut.
     let mut parts = left(x.saturating_sub(2));
     let indexing = view.indexing.running().then(|| format!("indexing{glyph}"));
-    let words: Vec<&str> = [mode(view), indexing.as_deref(), view.mouse.map(indicator)]
-        .into_iter()
-        .flatten()
-        .collect();
+    let words: Vec<&str> = [
+        mode(view),
+        indexing.as_deref(),
+        view.following.word(),
+        view.mouse.map(indicator),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
     for kept in (1..=words.len()).rev() {
         let words = words[..kept].join(SEPARATOR);
         let word_x = x.saturating_sub(text_width(&words) + SEPARATOR.len());

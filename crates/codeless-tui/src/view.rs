@@ -937,6 +937,8 @@ pub struct ViewState {
     pub(crate) tokens: crate::tokens::Tokens,
     /// Whether a `sym.index` job runs ([`crate::indexing`]).
     pub(crate) indexing: crate::indexing::Indexing,
+    /// Whether the session follows an agent ([`crate::following`]).
+    pub(crate) following: crate::following::Following,
     /// The implicit links asked for ([`crate::implicit`]).
     pub(crate) implicit: crate::implicit::Implicit,
     /// The reloads to tell ([`crate::reload`]).
@@ -992,6 +994,7 @@ impl Default for ViewState {
             help_asked: None,
             tokens: crate::tokens::Tokens::default(),
             indexing: crate::indexing::Indexing::default(),
+            following: crate::following::Following::default(),
             implicit: crate::implicit::Implicit::default(),
             reload: crate::reload::Reload::default(),
             user_output: crate::user_output::UserOutput::default(),

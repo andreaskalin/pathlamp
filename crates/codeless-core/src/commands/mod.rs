@@ -48,6 +48,11 @@ mod user_context;
 mod user_output;
 mod visited;
 
+/// Whether follow mode is on, and whether it is paused.
+pub(crate) fn follow_state(registry: &Registry) -> (bool, bool) {
+    follow::state(registry)
+}
+
 pub(crate) use changes::set_factory as set_tree_watcher_factory;
 pub use changes::{ChangeSink, TreeWatch, TreeWatcherFactory};
 pub(crate) use config::apply_rules;

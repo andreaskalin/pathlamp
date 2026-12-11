@@ -196,6 +196,7 @@ fn catch_up(session: &mut Session, coloured: Option<bool>) {
     }
     crate::toc::refresh(session);
     crate::indexing::refresh(session);
+    crate::following::refresh(session);
     crate::search_marks::refresh(session);
     crate::results::refresh(session);
     crate::prompt::refresh(session);
