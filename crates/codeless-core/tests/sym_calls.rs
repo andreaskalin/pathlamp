@@ -653,3 +653,124 @@ fn before_the_index_exists_callers_say_so_and_start_the_index_job() {
     assert_eq!(commands, ["sym.index"], "{jobs}");
     finish_index(&mut session, &source);
 }
+
+/// The text of the `results` document a result carries, line by line.
+fn document_lines(result: &Value) -> Vec<String> {
+    result["document"]["text"]["text"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{result}"))
+        .split('\n')
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Asks `method` about `name` and, when the answer names a job, waits
+/// for it: what a reader gets from `codeless ctl ... --wait`. The
+/// session's results document, read after, is the answer's own, and a
+/// complete answer has its whole list there.
+fn asked_and_waited(session: &mut Session, method: &str, name: &str) -> (Value, Vec<String>) {
+    let mut result = call(session, method, json!({"name": name}));
+    if let Some(job) = result["job"].as_str().map(str::to_owned) {
+        result = session.wait_job(&job, None).unwrap();
+    }
+    let shown = lines(session);
+    assert_eq!(shown, document_lines(&result), "{result}");
+    if result["complete"] == true {
+        assert!(
+            shown.iter().all(|line| !line.contains("indexing")),
+            "complete, yet {shown:?}"
+        );
+    } else {
+        assert_ne!(result["waiting_for"], json!(null), "{result}");
+    }
+    (result, shown)
+}
+
+mod asked_again {
+    use super::*;
+
+    /// The code 3 demo of 2026-12-08, section 1, on the fixture: a
+    /// served session with codegraph, the same question four times.
+    #[test]
+    fn four_times_in_a_row_the_callers_and_the_callees_are_the_same_lines() {
+        let fixture = Fixture::new("calls-again").indexed_by_codegraph(
+            "case \"$1\" in callers) cat <<'EOF'\n\
+             {\"callers\":[{\"name\":\"twice\",\"kind\":\"method\",\"filePath\":\"tools/counter.py\",\"startLine\":8},\
+             {\"name\":\"run\",\"kind\":\"function\",\"filePath\":\"tools/counter.py\",\"startLine\":12}],\"total\":2,\"truncated\":false}\n\
+             EOF\n;; *) cat <<'EOF'\n\
+             {\"callees\":[{\"name\":\"helper\",\"kind\":\"function\",\"filePath\":\"tools/counter.py\",\"startLine\":17}],\"total\":1,\"truncated\":false}\n\
+             EOF\n;; esac",
+        );
+        let mut session = fixture.session(true);
+        for (method, name) in [("sym.callers", "bump"), ("sym.callees", "run")] {
+            let mut seen = Vec::new();
+            for _ in 0..4 {
+                let (result, shown) = asked_and_waited(&mut session, method, name);
+                assert_eq!(result["complete"], true, "{result}");
+                seen.push(shown);
+            }
+            assert!(
+                seen.iter().all(|shown| *shown == seen[0]),
+                "{method}: {seen:#?}"
+            );
+        }
+    }
+
+    /// The demo's first answer: the index is built while codegraph
+    /// runs, and codegraph's answer comes after it. The list the
+    /// session shows is that answer's, not the one asked before the
+    /// index was there.
+    #[test]
+    fn an_answer_that_comes_after_the_index_shows_its_own_list() {
+        let fixture = Fixture::new("calls-after-index").indexed_by_codegraph("");
+        let output = graph_output(
+            "callers",
+            &[peer("twice", "method", 8), peer("run", "function", 12)],
+            2,
+            false,
+        );
+        fixture.body(&format!(
+            "while [ ! -e \"$(dirname \"$0\")/go\" ]; do sleep 0.02; done\ncat <<'EOF'\n{output}\nEOF"
+        ));
+        let (mut session, source) = unindexed(&fixture);
+        let first = call(&mut session, "sym.callers", json!({"name": "bump"}));
+        assert_eq!(first["complete"], false, "{first}");
+        assert_eq!(
+            first["waiting_for"],
+            json!(["index", "codegraph"]),
+            "{first}"
+        );
+        let job = first["job"].as_str().unwrap().to_owned();
+        finish_index(&mut session, &source);
+        fs::write(Fixture::stub_dir_of(&fixture.scratch).join("go"), "").unwrap();
+        let finished = session.wait_job(&job, None).unwrap();
+        assert_eq!(finished["complete"], true, "{finished}");
+        assert_eq!(finished["source"], "codegraph", "{finished}");
+        let shown = lines(&mut session);
+        assert_eq!(shown, document_lines(&finished), "{finished}");
+        assert_eq!(shown.len(), 2, "{shown:?}");
+    }
+
+    /// A codegraph answer that comes while the index is still built is
+    /// not complete, and its list says so.
+    #[test]
+    fn an_answer_that_comes_before_the_index_is_not_complete() {
+        let fixture = Fixture::new("calls-before-index").indexed_by_codegraph("");
+        fixture.prints(&graph_output(
+            "callers",
+            &[peer("twice", "method", 8), peer("run", "function", 12)],
+            2,
+            false,
+        ));
+        let (mut session, source) = unindexed(&fixture);
+        let first = call(&mut session, "sym.callers", json!({"name": "bump"}));
+        let job = first["job"].as_str().unwrap().to_owned();
+        let finished = session.wait_job(&job, None).unwrap();
+        assert_eq!(finished["complete"], false, "{finished}");
+        assert_eq!(finished["waiting_for"], json!(["index"]), "{finished}");
+        let shown = lines(&mut session);
+        assert_eq!(shown, document_lines(&finished), "{finished}");
+        assert!(shown.last().unwrap().contains("indexing"), "{shown:?}");
+        finish_index(&mut session, &source);
+    }
+}
