@@ -358,10 +358,14 @@ above) masks them with `sed`. The rows between are the document.
 if a running session already has it, codeless refuses to start.
 Without `--session`, the name is made from the project folder: the
 last part of the project root of the first file on the command line
-(as `fs.root` finds it), else of the working directory. Letters,
-digits, `.`, `_` and `-` stay, every other character becomes `-`, a
-leading `.` or `-` is dropped and at most 32 characters are kept, so
-the folder `my project` gives `my-project`. When that name is taken by
+(as `fs.root` finds it), else of the working directory. The name
+is first composed (Unicode NFC), so a folder spelled with separate
+accents gives the same name as one spelled with composed letters.
+Letters and digits of any script, `.`, `_` and `-` stay; every other
+character (spaces, symbols, control, direction and other format
+characters, accents without a letter) becomes `-`; a leading `.` or
+`-` is dropped and at most 32 characters are kept, so the folder
+`my project` gives `my-project` and `åtgärder` stays `åtgärder`. When that name is taken by
 a running session, the next viewer is `my-project-2`, then
 `my-project-3`, the first that is free; once the first viewer has
 quit, its name is free again. The process id is the name only when
