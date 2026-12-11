@@ -260,10 +260,28 @@ impl PromptState {
         self.input.handle(request);
     }
 
+    /// Inserts `text` at the cursor, without its control characters,
+    /// the cursor going to the end of it. One pass over the line,
+    /// however long `text` is: a paste is one insert.
     fn insert(&mut self, text: &str) {
-        for c in text.chars().filter(|c| !c.is_control()) {
-            self.handle(InputRequest::InsertChar(c));
+        let text: String = text.chars().filter(|c| !c.is_control()).collect();
+        if text.is_empty() {
+            return;
         }
+        let at = self.input.cursor();
+        let value = self.input.value();
+        let byte = value
+            .char_indices()
+            .nth(at)
+            .map_or(value.len(), |(byte, _)| byte);
+        let mut line = String::with_capacity(value.len() + text.len());
+        line.push_str(&value[..byte]);
+        line.push_str(&text);
+        line.push_str(&value[byte..]);
+        let cursor = at + text.chars().count();
+        self.input = std::mem::take(&mut self.input)
+            .with_value(line)
+            .with_cursor(cursor);
     }
 
     /// Swaps the grapheme before the cursor with the one at it, or at
