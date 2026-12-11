@@ -23,10 +23,11 @@ Updated 2026-12-11, evening.
   ff23e222 (`-o ci.skip`); later commits are local.
 * **In flight at session end** (branch and worktree kept):
   panic-hook-terminal (`../codeless-wt/panic-hook-terminal`; ci,
-  clippy both, red 1 of 1; stress was running: if it ended 10 of 10,
-  merge, tick); paste-start-split (`../codeless-wt/paste-start-split`,
-  split roles: its red tests were being written; check them red, then
-  an implementer that may not edit them).
+  clippy both, red 1 of 1; stress stopped at shutdown: rerun it,
+  then merge, tick); paste-start-split (`../codeless-wt/paste-start-split`,
+  split roles: two `red:` commits, b9b705c0 and 49e1c145, stopped
+  mid-work and unchecked; read them, finish the tests, run `cargo
+  xtask red`, then an implementer that may not edit them).
 
 ## Next (no answer from Andreas needed)
 
