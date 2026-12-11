@@ -19,8 +19,8 @@ Updated 2026-12-11, evening.
   keys-feed-property-root, outline-of-open-document, paste-into-prompt,
   results-back-in-history, definition-later-answer-shown,
   paste-search-budget, session-name-unicode, panic-hook-socket,
-  paste-too-long-said (stress 10 of 10). **Not pushed:** the ssh-agent
-  has no key (`ssh-add`, then `git push -o ci.skip origin main`).
+  paste-too-long-said (stress 10 of 10). Andreas pushed `main` at
+  ff23e222 (`-o ci.skip`); later commits are local.
 * **In flight at session end** (branch and worktree kept):
   panic-hook-terminal (`../codeless-wt/panic-hook-terminal`; ci,
   clippy both, red 1 of 1; stress was running: if it ended 10 of 10,
