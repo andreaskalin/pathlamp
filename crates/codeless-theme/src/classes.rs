@@ -10,6 +10,12 @@
 /// link run in a `dir.*` class takes the class's style only: no link
 /// colour, no underline. `dir` is what the others fall back to.
 ///
+/// `results.link` is the class of a `results` document's line links
+/// (`git.status`, the search lists, `sym.callers`, ...): the built-in
+/// themes give it a colour and no underline, so the list is quiet. A
+/// link run in this class takes the class's style only, no link look;
+/// a user theme may add an underline to it.
+///
 /// `diff.meta`, `diff.hunk`, `diff.added`, `diff.removed` and
 /// `diff.context` are the classes of a diff document's lines: a header
 /// line, an `@@` line, and a hunk line's code by its side (the code of an
@@ -81,6 +87,7 @@ pub const ELEMENT_CLASSES: &[&str] = &[
     "dir.file",
     "dir.hidden",
     "dir.error",
+    "results.link",
     "blame.id",
     "blame.author",
     "blame.date",

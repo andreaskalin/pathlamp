@@ -433,7 +433,7 @@ fn a_linked_run_is_underlined_whatever_its_class() {
         for class in ELEMENT_CLASSES
             .iter()
             .chain(PLAIN_CLASSES)
-            .filter(|c| **c != "dir" && !c.starts_with("dir."))
+            .filter(|c| **c != "dir" && !c.starts_with("dir.") && **c != "results.link")
         {
             assert_ne!(
                 theme.resolve_run(class, true).underline,
@@ -510,4 +510,24 @@ fn the_diff_classes_have_no_background_and_the_looks_the_story_names_in_both_the
         let meta = theme.resolve("diff.meta");
         assert!(meta.bold && !meta.reverse, "diff.meta in {name}");
     }
+}
+
+#[test]
+fn a_results_link_run_has_no_underline_and_keeps_a_colour_in_both_themes() {
+    for theme in [dark(), light()] {
+        assert!(ELEMENT_CLASSES.contains(&"results.link"));
+        let run = theme.resolve_run("results.link", true);
+        assert_eq!(run.underline, Underline::None, "{}", theme.name());
+        assert!(run.fg.is_some(), "{}", theme.name());
+        assert_eq!(run, theme.resolve("results.link"));
+    }
+}
+
+#[test]
+fn a_user_theme_may_underline_the_results_link() {
+    let user = Theme::from_toml("[classes.\"results.link\"]\nunderline = \"single\"\n").unwrap();
+    assert_eq!(
+        user.resolve_run("results.link", true).underline,
+        Underline::Single
+    );
 }
