@@ -24,10 +24,10 @@ there.
 
 ## Acceptance criteria
 
-- [ ] A panic in a worker thread of a running viewer leaves its
+- [x] A panic in a worker thread of a running viewer leaves its
       socket file, and `codeless ctl --session NAME session.info`
       still answers (red before the fix).
-- [ ] A panic on the main thread still removes the socket file, as
+- [x] A panic on the main thread still removes the socket file, as
       today.
 
 ## Execution notes
@@ -36,3 +36,30 @@ there.
   threads for a test seam.
 * **Depends on:** session-names merged (its `Handle::remove` is what
   the hook calls).
+
+## As built
+
+* **What workers did:** a job's panic is caught (`catch_unwind` in
+  `codeless-core`'s jobs, reported as `job.panicked`) and watchers or
+  stream threads just end; either way the viewer runs on. But a panic
+  hook runs before any `catch_unwind`, so every such panic removed the
+  socket file.
+* **The fix:** `guard_removal` (`crates/codeless/src/viewer.rs`)
+  records the id of the thread that installs it, the main thread, and
+  the hook calls `remove_on_panic`, which removes the socket file only
+  when the panicking thread is that one. `std::thread::current().id()`
+  is portable: no `cfg`. A panic that aborts the process (a panic while
+  unwinding) leaves the file stale; the next viewer binding that name
+  replaces it and `codeless ctl` does not list it, so nothing more is
+  done for that case.
+* **Tests:** unit tests in `viewer.rs`, not a binary test: no test-only
+  command exists to make a worker of a running viewer panic, and adding
+  one to the shipped command set was not wanted. Each test binds a real
+  `Server` in a `TempDir`, installs the real hook through
+  `guard_removal`, and panics for real: in a spawned thread (the file
+  stays and a `Client` call `session.info` is answered; red before the
+  fix) or on the test thread under `catch_unwind` (the file is gone).
+* **Left open:** `codeless_term::lifecycle`'s own panic hook restores
+  the terminal on a panic in any thread too, so a worker panic that the
+  viewer survives also leaves it drawing on a cooked terminal. Not in
+  this story.
