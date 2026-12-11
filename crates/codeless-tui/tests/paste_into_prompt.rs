@@ -15,10 +15,14 @@ use std::sync::mpsc;
 use codeless_core::Session;
 use codeless_core::command::Event as Published;
 use codeless_layout::Glyphs;
+use codeless_term::input::Input;
 use codeless_term::{Caps, ColorDepth, Overrides, UnderlineStyle, detect};
 use codeless_tui::{Client, Event, EventLoop, PromptState, Size, Viewing, input};
 use crossterm::event::Event as TermEvent;
 use serde_json::{Value, json};
+
+// The decoder keeps as much of a paste as a prompt takes.
+const _: () = assert!(codeless_term::input::PASTE_LIMIT == codeless_text::PASTE_LIMIT);
 
 const SIZE: Size = Size {
     width: 40,
@@ -266,4 +270,23 @@ fn a_paste_into_the_file_finder_narrows_its_list() {
         rows.iter().any(|row| row.contains("docs/command-api.md")),
         "{rows:#?}"
     );
+}
+
+/// Release 2, paste-too-long-said: a paste the decoder cut (one longer
+/// than 64 KiB), read from the terminal as the input thread reads it
+/// and sent to the loop, inserts what the decoder kept and says it was
+/// cut, though that is not over the prompt's own limit.
+#[test]
+fn a_paste_the_decoder_cut_inserts_what_it_kept_and_says_it_was_cut() {
+    let (mut view, _finished, _tmp) = viewing();
+    key(&mut view, "/");
+    let kept = "é".repeat(32_768);
+    assert_eq!(kept.len(), codeless_text::PASTE_LIMIT);
+    let event = input::loop_event(Input::PasteCut(kept.clone())).expect("a cut paste is an event");
+    view.sender().send(event).unwrap();
+    ok(&mut view, "view.info", json!({}));
+    let text = prompt_text(&mut view);
+    assert!(text == kept, "{} bytes", text.len());
+    let rows = screen(&mut view);
+    assert!(rows.iter().any(|row| row.contains("cut")), "{rows:#?}");
 }

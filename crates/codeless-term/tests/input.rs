@@ -1,7 +1,7 @@
 //! Decoding what the terminal sends: keys, and replies to queries,
 //! which must never come out as keys however the bytes are split.
 
-use codeless_term::input::{Decoder, Pending, Token};
+use codeless_term::input::{Decoder, PASTE_LIMIT, Pending, Token};
 use codeless_term::query::{ColorSlot, Reply, Rgb};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use proptest::prelude::*;
@@ -351,17 +351,20 @@ fn a_paste_waits_for_its_end_however_long_it_takes() {
 }
 
 #[test]
-fn a_paste_too_long_to_keep_is_dropped_to_its_end_never_typed() {
+fn a_paste_too_long_to_keep_is_cut_and_the_rest_dropped_to_its_end_never_typed() {
+    // The cut paste may come out as soon as the limit is passed or once
+    // its end marker is read: the tokens are collected after each read.
     let mut decoder = Decoder::with_paste_limit(8);
     decoder.feed(b"\x1b[200~0123456789abcdef");
-    assert_eq!(decoder.next(), Some(Token::Ignored));
-    assert_eq!(decoder.next(), None);
+    let mut tokens: Vec<Token> = decoder.by_ref().collect();
     assert_eq!(decoder.pending(), Pending::Paste);
     decoder.feed(b"xyz\x1b[20");
-    assert_eq!(decoder.next(), None);
+    tokens.extend(decoder.by_ref());
+    assert_eq!(decoder.pending(), Pending::Paste);
     decoder.feed(b"1~j");
-    assert_eq!(decoder.next(), Some(ch('j')));
-    assert_eq!(decoder.next(), None);
+    tokens.extend(decoder.by_ref());
+    assert_eq!(tokens, vec![Token::PasteCut("01234567".into()), ch('j')]);
+    assert_eq!(decoder.pending(), Pending::Nothing);
 }
 
 #[test]
@@ -420,26 +423,78 @@ fn big_paste(size: usize) -> Vec<u8> {
     bytes
 }
 
-#[test]
-fn a_large_paste_in_small_chunks_decodes_in_linear_time() {
-    // Just under the 16 MiB limit, so the paste is kept, not dropped.
-    let bytes = big_paste(16 * 1024 * 1024 - 64 * 1024);
-    let whole = decode(&bytes);
-    assert_eq!(whole.len(), 1);
-    assert!(matches!(&whole[0], Token::Paste(text) if text.len() == bytes.len() - 12));
-
-    let started = std::time::Instant::now();
+/// The bytes of `bytes`, fed `chunk` at a time to a default decoder,
+/// with every token taken after each read; also the most bytes the
+/// decoder held right after a read.
+fn decode_in_chunks(bytes: &[u8], chunk: usize) -> (Vec<Token>, usize) {
     let mut decoder = Decoder::default();
     let mut tokens = Vec::new();
-    for chunk in bytes.chunks(4096) {
-        decoder.feed(chunk);
+    let mut most = 0;
+    for piece in bytes.chunks(chunk) {
+        decoder.feed(piece);
+        most = most.max(decoder.held_bytes());
         tokens.extend(decoder.by_ref());
     }
+    (tokens, most)
+}
+
+/// The longest start of `text` of at most `limit` bytes that ends at a
+/// character boundary.
+fn kept(text: &str, limit: usize) -> &str {
+    let mut end = limit.min(text.len());
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+#[test]
+fn a_paste_over_16_mib_is_cut_to_its_first_64_kib_in_linear_time() {
+    // One byte over the old 16 MiB limit, which dropped such a paste
+    // without a word; a key after it.
+    let mut bytes = big_paste(16 * 1024 * 1024 + 1);
+    bytes.push(b'j');
+    let body = std::str::from_utf8(&bytes[6..6 + PASTE_LIMIT]).unwrap();
+    let expected = vec![Token::PasteCut(body.to_owned()), ch('j')];
+    assert_eq!(decode(&bytes), expected);
+
+    let started = std::time::Instant::now();
+    let (tokens, _) = decode_in_chunks(&bytes, 4096);
     let took = started.elapsed();
-    assert_eq!(tokens, whole);
+    assert_eq!(tokens, expected);
     assert!(
         took < std::time::Duration::from_secs(10),
         "decoding took {took:?}"
+    );
+}
+
+#[test]
+fn a_paste_is_cut_at_a_character_boundary_and_one_of_64_kib_is_whole() {
+    // 100 001 bytes of two-byte characters after one byte: the 64 KiB
+    // limit falls inside a character, which is left out whole.
+    let long = format!("a{}", "é".repeat(50_000));
+    let mut bytes = format!("\x1b[200~{long}\x1b[201~j").into_bytes();
+    let cut = format!("a{}", "é".repeat(32_767));
+    assert_eq!(cut.len(), PASTE_LIMIT - 1);
+    assert_eq!(decode(&bytes), vec![Token::PasteCut(cut), ch('j')]);
+
+    // Exactly 64 KiB is not cut.
+    let whole = "é".repeat(32_768);
+    assert_eq!(whole.len(), PASTE_LIMIT);
+    bytes = format!("\x1b[200~{whole}\x1b[201~j").into_bytes();
+    assert_eq!(decode(&bytes), vec![Token::Paste(whole), ch('j')]);
+}
+
+#[test]
+fn the_decoder_holds_about_the_limit_for_a_paste_however_long() {
+    // A 16 MiB paste in 4 KiB reads: what the decoder holds stays near
+    // the 64 KiB it keeps, never the whole paste.
+    let bytes = big_paste(16 * 1024 * 1024 + 1);
+    let (tokens, most) = decode_in_chunks(&bytes, 4096);
+    assert_eq!(tokens.len(), 1);
+    assert!(
+        most <= 2 * PASTE_LIMIT + 4096,
+        "the decoder held {most} bytes"
     );
 }
 
@@ -478,5 +533,56 @@ proptest! {
         bytes.extend_from_slice(b"\x1b[201~");
         bytes.extend_from_slice(after.as_bytes());
         prop_assert_eq!(split(&bytes, &cuts), decode(&bytes));
+    }
+}
+
+/// `bytes` fed to a decoder that keeps `limit` bytes of a paste, split
+/// at `cuts` as [`split`] does.
+fn split_limited(bytes: &[u8], cuts: &[usize], limit: usize) -> Vec<Token> {
+    let mut decoder = Decoder::with_paste_limit(limit);
+    let mut tokens = Vec::new();
+    let mut start = 0;
+    let mut cuts: Vec<usize> = cuts.iter().map(|cut| cut % (bytes.len() + 1)).collect();
+    cuts.sort_unstable();
+    for end in cuts.into_iter().chain([bytes.len()]) {
+        decoder.feed(&bytes[start..end.max(start)]);
+        start = end.max(start);
+        tokens.extend(decoder.by_ref());
+    }
+    tokens
+}
+
+proptest! {
+    /// However long a paste is and however it is split into reads, it
+    /// comes out as the longest start of it that fits the limit and
+    /// ends at a character boundary, said to be cut exactly when it was
+    /// longer; the keys around it still decode.
+    #[test]
+    fn a_paste_keeps_its_first_bytes_and_is_cut_only_when_longer(
+        before in "[a-z]{0,3}",
+        body in "[a-z\\[0-9~é語😀]{0,60}",
+        after in "[a-z]{0,3}",
+        limit in 0usize..48,
+        cuts in prop::collection::vec(any::<usize>(), 0..12),
+    ) {
+        let mut bytes = before.clone().into_bytes();
+        bytes.extend_from_slice(b"\x1b[200~");
+        bytes.extend_from_slice(body.as_bytes());
+        bytes.extend_from_slice(b"\x1b[201~");
+        bytes.extend_from_slice(after.as_bytes());
+        let paste = if body.len() > limit {
+            let text = kept(&body, limit);
+            prop_assert!(text.len() + 4 > limit);
+            Token::PasteCut(text.to_owned())
+        } else {
+            Token::Paste(body.clone())
+        };
+        let expected: Vec<Token> = before
+            .chars()
+            .map(ch)
+            .chain([paste])
+            .chain(after.chars().map(ch))
+            .collect();
+        prop_assert_eq!(split_limited(&bytes, &cuts, limit), expected);
     }
 }

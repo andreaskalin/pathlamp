@@ -133,6 +133,7 @@ fn loop_event(input: Input) -> Option<Event> {
     match input {
         Input::Mouse(read) => Some(Event::Mouse(mouse(read))),
         Input::Event(read) => event(read),
+        Input::PasteCut(_) => None,
         Input::CapsChanged => Some(Event::Command {
             method: "view.redraw".into(),
             params: json!({}),

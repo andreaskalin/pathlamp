@@ -30,8 +30,13 @@
 //! an incomplete CSI sequence is dropped together with the parameter
 //! and final bytes that arrive for it later, anything else is
 //! dropped. A bracketed paste is never given up on: it waits for its
-//! end marker, and one longer than the limit is dropped up to that
-//! marker.
+//! end marker. One longer than the limit ([`PASTE_LIMIT`]) is cut: its
+//! first bytes, up to the limit and at a character boundary, come out
+//! as [`Token::PasteCut`] as soon as the paste is known to be longer,
+//! and the rest is dropped up to the end marker, so that the
+//! decoder's buffer never holds much more than the limit of it (the
+//! token can be longer in bytes: a byte that is not UTF-8 becomes
+//! U+FFFD).
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -45,8 +50,10 @@ const BEL: u8 = 0x07;
 const MAX_CSI: usize = 256;
 /// The longest OSC, DCS or APC string taken.
 const MAX_STRING: usize = 64 * 1024;
-/// The longest bracketed paste taken.
-const MAX_PASTE: usize = 16 * 1024 * 1024;
+/// The most bytes of a bracketed paste the decoder keeps: 64 KiB, as
+/// much as a prompt takes (`codeless_text::PASTE_LIMIT`). A longer
+/// paste is cut to its first bytes ([`Token::PasteCut`]).
+pub const PASTE_LIMIT: usize = 64 * 1024;
 
 const PASTE_START: &[u8] = b"\x1b[200~";
 const PASTE_END: &[u8] = b"\x1b[201~";
@@ -63,6 +70,9 @@ pub enum Token {
     Key(KeyEvent),
     /// A bracketed paste.
     Paste(String),
+    /// A bracketed paste longer than the limit: its first bytes, cut at
+    /// a character boundary; the rest was dropped.
+    PasteCut(String),
     /// A reply to a query.
     Reply(Reply),
     /// A click, a drag or a wheel turn.
@@ -104,19 +114,19 @@ enum Skip {
     /// The rest of a CSI sequence given up on: parameter and
     /// intermediate bytes up to and including a final byte.
     CsiTail,
-    /// A paste too long to keep, up to its end marker.
+    /// The rest of a paste that was cut, up to its end marker.
     Paste,
 }
 
 impl Default for Decoder {
     fn default() -> Self {
-        Decoder::with_paste_limit(MAX_PASTE)
+        Decoder::with_paste_limit(PASTE_LIMIT)
     }
 }
 
 impl Decoder {
-    /// A decoder that keeps pastes of up to `limit` bytes; a longer one
-    /// is dropped whole. The default is 16 MiB.
+    /// A decoder that keeps up to `limit` bytes of a paste's text; a
+    /// longer paste is cut. The default is [`PASTE_LIMIT`].
     pub fn with_paste_limit(limit: usize) -> Decoder {
         Decoder {
             buffer: Vec::new(),
@@ -126,6 +136,13 @@ impl Decoder {
             skip: None,
             mouse: MouseAggregator::default(),
         }
+    }
+
+    /// How many bytes the decoder holds: what it has not given out as a
+    /// token yet, the kept part of a paste included, and the bytes it
+    /// has decoded but not dropped yet.
+    pub fn held_bytes(&self) -> usize {
+        self.buffer.len()
     }
 
     /// Adds bytes read from the terminal.
@@ -153,16 +170,46 @@ impl Decoder {
         }
     }
 
-    /// Whether what is held back, which starts with a paste's start
-    /// marker, holds its end marker. Looks only at what was not
-    /// looked at before, backing up for a marker split across reads.
-    fn paste_ends(&mut self) -> bool {
+    /// Where in what is held back, which starts with a paste's start
+    /// marker, its end marker starts, if it is there. Looks only at
+    /// what was not looked at before, backing up for a marker split
+    /// across reads.
+    fn paste_end(&mut self) -> Option<usize> {
         let from = self.scanned.max(PASTE_START.len());
-        let found = find(&self.held()[from..], PASTE_END).is_some();
-        if !found {
+        let found = find(&self.held()[from..], PASTE_END).map(|at| from + at);
+        if found.is_none() {
             self.scanned = self.held().len().saturating_sub(PASTE_END.len() - 1);
         }
         found
+    }
+
+    /// The paste that what is held back starts with: whole once its end
+    /// marker is there; cut once more than the limit of its text is
+    /// there without the end marker, which leaves the rest to be
+    /// skipped. `None` while it may still be whole and fit.
+    fn paste(&mut self) -> Option<Token> {
+        if let Some(end) = self.paste_end() {
+            let text = &self.held()[PASTE_START.len()..end];
+            let token = if text.len() > self.paste_limit {
+                Token::PasteCut(cut(text, self.paste_limit))
+            } else {
+                Token::Paste(String::from_utf8_lossy(text).into_owned())
+            };
+            self.consume(end + PASTE_END.len());
+            return Some(token);
+        }
+        // The last bytes, up to one fewer than the end marker has, may
+        // be its start: only text beyond them makes the paste longer
+        // than the limit. So the text must be at least the limit plus
+        // the marker's length.
+        let text = &self.held()[PASTE_START.len()..];
+        if text.len() < self.paste_limit + PASTE_END.len() {
+            return None;
+        }
+        let token = Token::PasteCut(cut(text, self.paste_limit));
+        self.consume(PASTE_START.len());
+        self.skip = Some(Skip::Paste);
+        Some(token)
     }
 
     /// What is held back, waiting for more bytes.
@@ -263,13 +310,8 @@ impl Iterator for Decoder {
         if !self.skip() || self.held().is_empty() {
             return None;
         }
-        if self.held().starts_with(PASTE_START) && !self.paste_ends() {
-            if self.held().len() <= self.paste_limit {
-                return None;
-            }
-            self.consume(PASTE_START.len());
-            self.skip = Some(Skip::Paste);
-            return Some(Token::Ignored);
+        if self.held().starts_with(PASTE_START) {
+            return self.paste();
         }
         match step(self.held()) {
             Step::Done(token, used) => {
@@ -570,9 +612,6 @@ fn finish(buffer: &[u8], end: usize) -> Step {
         .position(|byte| (0x20..=0x2f).contains(byte))
         .unwrap_or(body.len());
     let (params, intermediates) = body.split_at(split);
-    if marker.is_none() && intermediates.is_empty() && params == b"200" && last == b'~' {
-        return paste(buffer, used);
-    }
     if matches!(
         (marker, intermediates, last),
         (Some(b'<'), b"", b'M' | b'm')
@@ -677,17 +716,22 @@ fn modifiers(parameter: u16) -> KeyModifiers {
     .fold(KeyModifiers::NONE, |all, (_, modifier)| all | modifier)
 }
 
-/// A bracketed paste whose start marker ends before `start`; it is
-/// incomplete until its end marker, however long that takes.
-fn paste(buffer: &[u8], start: usize) -> Step {
-    let rest = &buffer[start..];
-    match find(rest, PASTE_END) {
-        Some(at) => Step::Done(
-            Token::Paste(String::from_utf8_lossy(&rest[..at]).into_owned()),
-            start + at + PASTE_END.len(),
-        ),
-        None => Step::Incomplete,
+/// The first bytes of `text`, which is longer than `limit`: up to
+/// `limit`, less a character the limit falls inside of.
+fn cut(text: &[u8], limit: usize) -> String {
+    let mut end = limit;
+    // At most three continuation bytes follow a character's first.
+    for _ in 0..3 {
+        if end == 0 || !matches!(text[end], 0x80..=0xbf) {
+            break;
+        }
+        end -= 1;
     }
+    if matches!(text[end], 0x80..=0xbf) {
+        // Not UTF-8 there: the limit as it is.
+        end = limit;
+    }
+    String::from_utf8_lossy(&text[..end]).into_owned()
 }
 
 fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {

@@ -159,8 +159,9 @@ prompt that is open (`/`, `:`, a finder) as if typed, as
 `prompt.edit action=insert`. It goes in as one line: each line break
 becomes a space, and control characters (tab among them), bidi
 controls and tag characters are left out.
-At most 64 KiB goes in; a longer paste is cut there, and the status
-line says so. With no prompt open a paste does nothing, except that it
+At most 64 KiB goes in; a longer paste, however long, is cut there
+(codeless keeps no more of it than that), and the status line says
+`paste cut to 64 KiB`. With no prompt open a paste does nothing, except that it
 ends a key sequence you had half typed (`g`, a paste, `g` is not `g g`).
 This needs bracketed paste, which codeless turns on where the terminal
 is known to have it: in a terminal where it is off (the Linux

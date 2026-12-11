@@ -22,12 +22,34 @@ so that a paste never disappears without a word.
 
 ## Acceptance criteria
 
-- [ ] A bracketed paste over 16 MiB with a prompt open puts its first
+- [x] A bracketed paste over 16 MiB with a prompt open puts its first
       64 KiB in the prompt (or nothing) and the status line says it
       was cut (red before the fix).
-- [ ] The decoder's memory for one paste is bounded by the prompt's
+- [x] The decoder's memory for one paste is bounded by the prompt's
       limit, not 16 MiB, if the first option is chosen; its property
       tests still pass.
+
+## As built
+
+* The first option. `Decoder` (`crates/codeless-term/src/input/decode.rs`)
+  keeps up to `PASTE_LIMIT` (64 KiB, equal to
+  `codeless_text::PASTE_LIMIT`) of a paste's text; `MAX_PASTE` (16 MiB)
+  is gone. Once more than the limit plus 5 bytes (a possible split end
+  marker) is held without the end marker, it gives out
+  `Token::PasteCut` with the first bytes up to the limit, backed off to
+  a character boundary (`cut`), and skips the rest to the end marker as
+  before; a paste over the limit whose end marker is already there is
+  cut the same way. The paste branch of `finish` (CSI `200~`) was dead
+  and is removed. `held_bytes` is the buffer's length.
+* `Input::PasteCut` (codeless-term) → `runtime::Event::PasteCut`
+  (codeless-core) → `FrontEnd::paste_cut`, defaulting to `paste`; the
+  tui's `Client` overrides it and `prompt::paste` takes a `cut` flag,
+  so the status line says "paste cut to 64 KiB" even when `paste_line`
+  does not cut. No command or result field changed.
+* Tests beyond the red commits: `crates/codeless-core/tests/runtime_paste_cut.rs`
+  (a cut paste reaches `paste_cut`; the default takes it as a paste)
+  and `g_then_a_cut_paste_then_g_is_not_g_g` in
+  `crates/codeless-tui/tests/paste_breaks_key_sequence.rs`.
 
 ## Execution notes
 

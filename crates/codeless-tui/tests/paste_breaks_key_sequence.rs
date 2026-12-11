@@ -107,3 +107,22 @@ fn g_then_a_paste_then_g_is_not_g_g() {
     assert_eq!(top(&mut view), bottom, "`g g` did not run");
     assert_eq!(view.session_mut().pending_keys(), "g");
 }
+
+/// Release 2, paste-too-long-said: a paste the decoder cut ends a
+/// half-typed key sequence too, and with no prompt open it changes
+/// nothing else.
+#[test]
+fn g_then_a_cut_paste_then_g_is_not_g_g() {
+    let (mut view, _tmp) = viewing();
+    key(&mut view, "G");
+    let bottom = top(&mut view);
+    key(&mut view, "g");
+    let event = input::loop_event(codeless_term::input::Input::PasteCut("text".into()))
+        .expect("a cut paste is an event");
+    view.sender().send(event).unwrap();
+    view.turn().unwrap();
+    assert_eq!(view.session_mut().pending_keys(), "");
+    assert!(!last_row(&mut view).contains("cut"));
+    key(&mut view, "g");
+    assert_eq!(top(&mut view), bottom, "`g g` did not run");
+}

@@ -43,7 +43,7 @@ use codeless_platform::signals::{self, Signal};
 use codeless_platform::tty;
 use crossterm::event::Event;
 
-pub use decode::{Decoder, Pending, Token};
+pub use decode::{Decoder, PASTE_LIMIT, Pending, Token};
 pub use mouse::{Button, Cell, MouseAggregator, MouseEvent, MouseReport, Wheel, parse_sgr_mouse};
 
 use crate::query;
@@ -99,6 +99,8 @@ pub enum Input {
     /// A reply changed the capabilities ([`query::caps`]): what is on
     /// the screen was drawn for the old ones.
     CapsChanged,
+    /// A paste the decoder cut to [`PASTE_LIMIT`]: what it kept.
+    PasteCut(String),
     /// A mouse gesture: a click, a drag or a wheel tick, with its cells
     /// as the terminal counts them. What is shown there is the caller's
     /// to know.
@@ -229,6 +231,7 @@ fn take(token: Token) -> Option<Input> {
     match token {
         Token::Key(key) => Some(Input::Event(Event::Key(key))),
         Token::Paste(text) => Some(Input::Event(Event::Paste(text))),
+        Token::PasteCut(text) => Some(Input::PasteCut(text)),
         Token::Reply(reply) => query::answer(reply).then_some(Input::CapsChanged),
         Token::Mouse(event) => Some(Input::Mouse(event)),
         Token::Ignored => None,
@@ -343,6 +346,14 @@ mod tests {
         assert_eq!(
             take(Token::Paste("hi".into())),
             Some(Input::Event(Event::Paste("hi".into())))
+        );
+    }
+
+    #[test]
+    fn a_cut_paste_reaches_the_caller_said_to_be_cut() {
+        assert_eq!(
+            take(Token::PasteCut("hi".into())),
+            Some(Input::PasteCut("hi".into()))
         );
     }
 
