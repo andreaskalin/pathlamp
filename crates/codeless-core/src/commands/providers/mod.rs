@@ -37,6 +37,10 @@ pub(crate) struct Providers {
     /// The later job that runs, if any: its number, and the root and
     /// query it answers.
     running: Option<(u64, PathBuf, Query)>,
+    /// The later job whose question made the current `results`
+    /// document, and the file it was asked from: only that job's answer
+    /// replaces the list.
+    shown: Option<(u64, Option<String>)>,
 }
 
 /// The hints of the providers that answered later, by name, each with
@@ -128,6 +132,21 @@ impl Providers {
         self.running
             .replace((number, root, query))
             .map(|(number, ..)| number)
+    }
+
+    /// Notes which later job, asked from which file, the question that
+    /// just made its list current waits for; `None` when it waits for
+    /// none, or made nothing current.
+    pub(super) fn show(&mut self, shown: Option<(u64, Option<String>)>) {
+        self.shown = shown;
+    }
+
+    /// Whether the list made current last waits for the later job
+    /// `number` asked from `from`.
+    pub(super) fn shows(&self, number: u64, from: Option<&str>) -> bool {
+        self.shown
+            .as_ref()
+            .is_some_and(|(shown, asked)| *shown == number && asked.as_deref() == from)
     }
 
     /// Notes that the later job `number` has finished.

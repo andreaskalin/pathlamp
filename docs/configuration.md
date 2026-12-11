@@ -1374,12 +1374,16 @@ codeless ctl sym.callees name=run --wait
   outside any function, and a file the scope rules read (they know no
   extents), give nothing.
 * A project with a `.codegraph/` directory and `codegraph` on `PATH`
-  (see above) answers precisely: one line per calling or called
-  function, its definition, `source` saying `codegraph`. Its answer
+  (see above) says which functions call or are called. Its answer
   replaces the files' when it has any; an answer with no entries leaves
-  the files'. A list cut at 200 ends with `not listed: N more`. As for
-  definitions, a viewer shows the files' answer first and the job's
-  upgraded one follows; `ctl ... --wait` prints that.
+  the files'. Each function it names is listed as the call lines the
+  files have of it, in the form above, `source` saying
+  `codegraph+tree-sitter`; one the files have no call for (no grammar,
+  say) is listed as its definition, `source` saying `codegraph`. So
+  the list has the same lines however often it is asked. A list cut
+  at 200 functions ends with `not listed: N more`. As for definitions,
+  a viewer shows the files' answer first and the job's upgraded one
+  replaces it; `ctl ... --wait` prints that.
 * Nothing known gives a list with the one line `no callers of <name>`
   (or `no callees of <name>`).
 

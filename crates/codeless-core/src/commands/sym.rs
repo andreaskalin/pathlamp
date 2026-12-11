@@ -1052,7 +1052,7 @@ fn start_later(
                 .unwrap_or_else(|e| e.into_inner())
                 .take()
                 .unwrap_or_default();
-            upgraded(registry, &named, query, ran)
+            upgraded(registry, &named, query, ran, started)
         }),
     );
     handle
@@ -1068,7 +1068,7 @@ fn command_of(query: &Query) -> &'static str {
 }
 
 /// The result of a later job that `ran`: see [`start_later`].
-fn upgraded(registry: &mut Registry, named: &Named, query: Query, ran: Ran) -> Value {
+fn upgraded(registry: &mut Registry, named: &Named, query: Query, ran: Ran, started: u64) -> Value {
     let Ran { hints, failed } = ran;
     let answered = failed.is_none() || !hints.is_empty();
     if answered {
@@ -1081,6 +1081,12 @@ fn upgraded(registry: &mut Registry, named: &Named, query: Query, ran: Ran) -> V
                 _ => Direction::Callees,
             };
             let found = calls::answer(registry, named, direction, Later::Ran(&hints));
+            // The list this job's question made current is this answer's
+            // now, so what the session shows is what the job's result
+            // says; a list another question made is left alone.
+            if slot::<Providers>(registry).shows(started, named.from.as_deref()) {
+                slot::<Open>(registry).replace_derived(found.result.document.clone());
+            }
             (
                 serde_json::to_value(&found.result).unwrap_or(Value::Null),
                 found.result.name,
