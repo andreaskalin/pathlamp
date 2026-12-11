@@ -285,7 +285,20 @@ fn with_a_hostile_gitconfig_the_text_is_still_what_git_show_raw_prints() {
             format!("git:show:{id}")
         );
         let text = result(&sandbox.ctl(&["doc.text", &format!("path=git:show:{id}")]));
-        let expected = String::from_utf8(sandbox.fixture.repo.show(id)).unwrap();
+        // git's own output, but for the header dates, which codeless
+        // shows readable: the fixture's commits are at 1700000000 and
+        // 1700000100 seconds, UTC.
+        let (epoch, readable) = if id == &sandbox.fixture.root {
+            ("1700000000", "2023-11-14 22:13")
+        } else {
+            ("1700000100", "2023-11-14 22:15")
+        };
+        let raw = String::from_utf8(sandbox.fixture.repo.show(id)).unwrap();
+        let expected = raw.replace(
+            &format!("> {epoch} +0000\n"),
+            &format!("> {readable} +0000\n"),
+        );
+        assert_ne!(expected, raw, "{id}: the dates are rewritten");
         assert_eq!(text["text"], expected, "{id}");
     }
     let run = result(&sandbox.run(&["git.show", "id=HEAD~1", "--wait"]));
