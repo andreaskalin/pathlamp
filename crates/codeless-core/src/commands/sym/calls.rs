@@ -236,9 +236,10 @@ pub(super) fn answer(
 /// The merged `candidates` with each definition a provider gave
 /// replaced by the call `sites` of tier 1 it stands for: for callers,
 /// the sites whose function (`within`) it is; for callees, the sites
-/// that call its name. Such a site is named in `origins` by the
-/// provider's sources and its own. A definition with no such site
-/// stays, and a site is listed once.
+/// that call its name, matched by name alone. Such a site is named in
+/// `origins` by the provider's sources and its own. A site is listed
+/// once, for the first definition it stands for; a definition with no
+/// site left for it stays.
 fn as_call_lines(
     candidates: Vec<Symbol>,
     origins: &mut Origins,
@@ -268,14 +269,19 @@ fn as_call_lines(
             continue;
         }
         let named = origins.0.get(&at).cloned().unwrap_or_default();
+        let mut took = false;
         for (source, site) in found {
-            let at = key(site);
-            if listed.insert(at.clone()) {
+            let site_at = key(site);
+            if listed.insert(site_at.clone()) {
+                took = true;
                 let mut sources = named.clone();
                 sources.push(source.map_or("none", SourceName::as_str));
-                origins.0.insert(at, sources);
+                origins.0.insert(site_at, sources);
                 lines.push(site.clone());
             }
+        }
+        if !took && listed.insert(at) {
+            lines.push(candidate);
         }
     }
     lines
@@ -392,7 +398,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              scope rules read, has none. A provider that knows the call \
              graph says which functions are called: each is listed as the \
              call lines that call it in the definitions of the name, as \
-             the files have them, or as its definition when they have none. Everything else, the job, `complete`, \
+             the files have them, matched by name alone, or as its \
+             definition when they have none left for it, as when another \
+             function of that name took them. Everything else, the job, `complete`, \
              `waiting_for`, `failed`, `source` and the line `no callees of \
              <name>`, is as for `sym.callers`; the two are not symmetric \
              on the same data.",
