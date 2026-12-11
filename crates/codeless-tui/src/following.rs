@@ -1,10 +1,9 @@
 //! Whether the session follows an agent, for the status line: it says
 //! `follow` while `user.follow` is on and `follow paused` while it is
-//! paused. The client asks `user.follow` (without a `state`, which only
-//! reports) after each command and keeps the answer.
+//! paused. After each command the client reads the session's follow state
+//! (`Session::follow_state`) and keeps it.
 
 use codeless_core::Session;
-use serde_json::{Value, json};
 
 use crate::view::ViewState;
 
@@ -27,8 +26,8 @@ impl Following {
         }
     }
 
-    fn of(answer: &Value) -> Self {
-        match (answer["following"] == true, answer["paused"] == true) {
+    fn of((following, paused): (bool, bool)) -> Self {
+        match (following, paused) {
             (false, _) => Following::Off,
             (true, false) => Following::On,
             (true, true) => Following::Paused,
@@ -36,12 +35,11 @@ impl Following {
     }
 }
 
-/// Asks the session whether it follows. A session whose `user.follow`
-/// is gone or fails follows nothing.
+/// Reads from the session whether it follows. It runs no command: a
+/// declaration `[commands.follow]` replaces `user.follow`, and then
+/// nothing starts following.
 pub(crate) fn refresh(session: &mut Session) {
-    let state = session
-        .dispatch("user.follow", json!({}))
-        .map_or(Following::Off, |answer| Following::of(&answer));
+    let state = Following::of(session.follow_state());
     session
         .state_mut::<ViewState>()
         .expect("the session has the view extension (codeless_tui::register)")

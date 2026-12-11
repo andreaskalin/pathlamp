@@ -40,10 +40,14 @@ I pressed stopped it.
 ## As built
 
 * `crates/codeless-tui/src/following.rs` (new): after each command the
-  client's catch-up asks `user.follow` (no `state`, so it only reports)
-  and keeps `Off`, `On` or `Paused` in `ViewState::following`. No
-  contract changed: `user.follow`'s result and `view.render` are as
-  before.
+  client's catch-up reads the session's follow state through
+  `Session::follow_state()` (a small pub accessor over the `Follow`
+  slot in core; it runs no command) and keeps `Off`, `On` or `Paused`
+  in `ViewState::following`. No contract changed. A declared
+  `[commands.follow]` replaces `user.follow`, so nothing starts
+  following and the line says nothing; the declared program is never
+  run for the status line (test
+  `the_status_line_does_not_run_a_declared_follow_command`).
 * `status.rs`: the indicator words are now mode, `indexing…`,
   `follow` or `follow paused`, mouse state. The mouse state still goes
   first when the line is narrow, then `follow`, then `indexing…`, then
