@@ -22,7 +22,8 @@
 //! While a prompt is open the `prompt` key context is on top of the
 //! stack ([`apply`], [`release`]) and the prompt is drawn on the last
 //! row ([`draw`]), the candidates of the last `tab` and the message
-//! above it.
+//! above it. A terminal paste into an open prompt is an insert too
+//! ([`paste`]).
 
 use codeless_core::Session;
 use codeless_core::command::{
@@ -260,10 +261,28 @@ impl PromptState {
         self.input.handle(request);
     }
 
+    /// Inserts `text` at the cursor, without its control characters,
+    /// the cursor going to the end of it. One pass over the line,
+    /// however long `text` is: a paste is one insert.
     fn insert(&mut self, text: &str) {
-        for c in text.chars().filter(|c| !c.is_control()) {
-            self.handle(InputRequest::InsertChar(c));
+        let text: String = text.chars().filter(|c| !c.is_control()).collect();
+        if text.is_empty() {
+            return;
         }
+        let at = self.input.cursor();
+        let value = self.input.value();
+        let byte = value
+            .char_indices()
+            .nth(at)
+            .map_or(value.len(), |(byte, _)| byte);
+        let mut line = String::with_capacity(value.len() + text.len());
+        line.push_str(&value[..byte]);
+        line.push_str(&text);
+        line.push_str(&value[byte..]);
+        let cursor = at + text.chars().count();
+        self.input = std::mem::take(&mut self.input)
+            .with_value(line)
+            .with_cursor(cursor);
     }
 
     /// Swaps the grapheme before the cursor with the one at it, or at
@@ -852,6 +871,38 @@ fn complete(ctx: &mut Context<'_, PromptState>) -> Result<(), Error> {
 /// grows as the walk goes on.
 pub(crate) fn refresh(session: &mut Session) {
     finder::refresh(session);
+}
+
+/// What the status line says of a paste longer than the limit:
+/// `paste cut to 64 KiB`.
+fn paste_cut() -> String {
+    format!("paste cut to {} KiB", codeless_text::PASTE_LIMIT / 1024)
+}
+
+/// A terminal paste: with a prompt open it is typed into it, as
+/// `prompt.edit action=insert`, made one line first
+/// ([`codeless_text::paste_line`]: line breaks as spaces, control
+/// characters removed, at most 64 KiB). The status line says when it
+/// was cut, and otherwise is cleared, as after a key. Returns whether
+/// it ran anything: with no prompt open a paste has nowhere to go.
+pub(crate) fn paste(session: &mut Session, paste: &str) -> bool {
+    if !is_open(session) {
+        return false;
+    }
+    let line = codeless_text::paste_line(paste);
+    let inserted = session.dispatch(
+        "prompt.edit",
+        json!({"action": "insert", "text": line.text}),
+    );
+    let message = match inserted {
+        Err(error) => Some(error.message().to_owned()),
+        Ok(_) if line.cut => Some(paste_cut()),
+        Ok(_) => None,
+    };
+    if let Some(view) = session.state_mut::<ViewState>() {
+        view.set_message(message);
+    }
+    true
 }
 
 /// Whether a prompt is open.

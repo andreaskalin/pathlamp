@@ -83,6 +83,45 @@ pub fn sanitise_line(text: &str) -> String {
     sanitise(&flat).into_owned()
 }
 
+/// The most bytes a paste puts into a prompt: 64 KiB.
+pub const PASTE_LIMIT: usize = 64 * 1024;
+
+/// A paste made fit for a prompt's one line, by [`paste_line`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PasteLine {
+    /// The text to insert.
+    pub text: String,
+    /// Whether the paste was longer than [`PASTE_LIMIT`] and was cut.
+    pub cut: bool,
+}
+
+/// `paste` as one line for a prompt: each line break (`\r\n`, `\n`,
+/// `\r`) becomes one space, every other character [`is_unsafe`] holds
+/// is removed, and the result is cut to at most [`PASTE_LIMIT`] bytes
+/// at a character boundary.
+pub fn paste_line(paste: &str) -> PasteLine {
+    let mut text = String::with_capacity(paste.len().min(PASTE_LIMIT));
+    let mut chars = paste.chars().peekable();
+    while let Some(c) = chars.next() {
+        let kept = match c {
+            '\r' => {
+                if chars.peek() == Some(&'\n') {
+                    chars.next();
+                }
+                ' '
+            }
+            '\n' => ' ',
+            c if is_unsafe(c) => continue,
+            c => c,
+        };
+        if text.len() + kept.len_utf8() > PASTE_LIMIT {
+            return PasteLine { text, cut: true };
+        }
+        text.push(kept);
+    }
+    PasteLine { text, cut: false }
+}
+
 /// Whether `c` is a character [`sanitise_line`] replaces: what
 /// [`sanitise`] replaces, plus every control character.
 pub fn is_unsafe(c: char) -> bool {

@@ -6,9 +6,10 @@
 //! terminal's replies to queries out of the stream. [`key`] turns a
 //! crossterm key event into a key in its canonical notation
 //! (`codeless_keymap`), [`event`] a terminal event into a loop
-//! [`Event`]: keys and resizes; pastes are not used yet and are
-//! dropped. A mouse gesture is the loop's gesture ([`mouse`]), with the
-//! cells as the terminal counts them: what is at a cell is asked when
+//! [`Event`]: keys, resizes and pastes, a paste as the terminal sent
+//! it (the front end makes it safe, [`crate::prompt`]). A mouse
+//! gesture is the loop's gesture ([`mouse`]), with the cells as the
+//! terminal counts them: what is at a cell is asked when
 //! the loop handles it ([`crate::mouse`]). A reply that changed the
 //! capabilities is a `view.redraw`: everything on the screen was drawn
 //! for the old ones.
@@ -81,6 +82,7 @@ pub fn event(event: TermEvent) -> Option<Event> {
     match event {
         TermEvent::Key(event) => key(&event).map(Event::Key),
         TermEvent::Resize(width, height) => Some(Event::Resize(Size { width, height })),
+        TermEvent::Paste(text) => Some(Event::Paste(text)),
         _ => None,
     }
 }

@@ -18,7 +18,9 @@
 //!    a resize is passed to the front end, and it and a resume ask for a
 //!    full present; a mouse gesture is passed to the front end, which
 //!    dispatches the commands it stands for at the cells it happened
-//!    at ([`FrontEnd::gesture`]); a job's worker finishing collects the
+//!    at ([`FrontEnd::gesture`]); a paste is passed to the front end
+//!    too, which alone knows whether it has somewhere to put it
+//!    ([`FrontEnd::paste`]); a job's worker finishing collects the
 //!    finished jobs (`job.finished` is published then).
 //! 3. If `session.close` ran, stop: the loop ends after the batch in
 //!    hand. Otherwise the front end presents the session once.
@@ -83,6 +85,16 @@ pub trait FrontEnd {
         None
     }
 
+    /// The terminal pasted `text`, as the terminal sent it: it may hold
+    /// line breaks and control characters. Only the front end knows
+    /// whether it has somewhere to put it; what it runs for it it
+    /// dispatches through `session`. Returns `None` when it ran nothing
+    /// for the paste, otherwise what [`gesture`](Self::gesture) returns.
+    /// The default has no use for a paste.
+    fn paste(&mut self, _session: &mut Session, _text: String) -> Option<bool> {
+        None
+    }
+
     /// Shows the session. `full` asks for a full redraw: nothing on the
     /// client's screen may be assumed.
     fn present(&mut self, session: &mut Session, full: bool) -> io::Result<()>;
@@ -114,6 +126,9 @@ pub enum Event<S> {
     /// A mouse gesture, with the cells it happened at. The loop never
     /// looks inside a cell; it passes the gesture to the front end.
     Mouse(Mouse),
+    /// A terminal paste, as the terminal sent it. The loop never looks
+    /// inside it; it passes it to the front end.
+    Paste(String),
 }
 
 /// A mouse button.
@@ -326,6 +341,15 @@ impl<F: FrontEnd> Runtime<F> {
             Event::Resumed => batch.full = true,
             Event::Mouse(mouse) => {
                 if let Some(full) = self.front_end.gesture(&mut self.session, mouse) {
+                    batch.changed = true;
+                    batch.full |= full;
+                }
+            }
+            Event::Paste(text) => {
+                // A paste is not a key: the pending sequence has no
+                // timeout left to wait for.
+                self.key_deadline = None;
+                if let Some(full) = self.front_end.paste(&mut self.session, text) {
                     batch.changed = true;
                     batch.full |= full;
                 }
