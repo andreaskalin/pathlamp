@@ -88,3 +88,23 @@ so that I can trust what it shows.
   files', `complete:false`). `not listed: N more` counts codegraph's
   functions while the lines are call sites, and a refined list longer
   than 200 adds its own overflow to that count.
+
+## Review fixes (2026-12-11)
+
+* **Main loop.** `as_call_lines` indexes the call sites once, by the
+  definition each stands for (callers: path, line and name of the
+  function around it; callees: the called name), and looks each
+  codegraph definition up once; tier 1's sites are moved out of its
+  answer, not cloned, when a provider's answer replaces it. No timing
+  test: through a session the time is dominated by indexing and
+  reading files, so a bound would be loose and not deterministic.
+* **The list of another question.** `Providers` notes the later job
+  and the file (`from`) of the question that last made a callers or
+  callees list current (`show`, `shows`); `upgraded` replaces the list
+  only for that job and file. Tests:
+  `asked_again::a_job_of_another_project_s_question_leaves_the_list_shown`,
+  `a_job_asked_from_another_place_leaves_the_list_of_the_later_question`.
+* **Callees alike.** Call lines are matched to codegraph's callees by
+  name alone; a callee whose lines an earlier one of the same name
+  took keeps its definition line, and `sym.callees`' description says
+  so. Test: `from_codegraph::a_callee_whose_calls_another_took_keeps_its_definition`.
