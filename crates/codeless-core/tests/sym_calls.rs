@@ -820,6 +820,79 @@ mod asked_again {
         assert_eq!(shown.len(), 2, "{shown:?}");
     }
 
+    /// The fixture with codegraph's answer held until the test lets it
+    /// through ([`let_through`]).
+    fn held_codegraph(name: &str) -> Fixture {
+        let fixture = Fixture::new(name).indexed_by_codegraph("");
+        let output = graph_output(
+            "callers",
+            &[peer("twice", "method", 8), peer("run", "function", 12)],
+            2,
+            false,
+        );
+        fixture.body(&format!(
+            "while [ ! -e \"$(dirname \"$0\")/go\" ]; do sleep 0.02; done\ncat <<'EOF'\n{output}\nEOF"
+        ));
+        fixture
+    }
+
+    fn let_through(fixture: &Fixture) {
+        fs::write(Fixture::stub_dir_of(&fixture.scratch).join("go"), "").unwrap();
+    }
+
+    /// The list of a question asked in another project, where nothing
+    /// is asked later, is not replaced by the answer of a job of the
+    /// first project's question, though both lists have one name.
+    #[test]
+    fn a_job_of_another_project_s_question_leaves_the_list_shown() {
+        let fixture = held_codegraph("calls-other-project");
+        let other = fixture.scratch.other_root();
+        write(&other, "lib/use.py", "def caller(c):\n    c.bump()\n");
+        let mut session = fixture.session(true);
+        let first = call(&mut session, "sym.callers", json!({"name": "bump"}));
+        let job = first["job"].as_str().unwrap().to_owned();
+        index_root(&mut session, &other);
+        let elsewhere = call(
+            &mut session,
+            "sym.callers",
+            json!({"name": "bump", "path": other.join("lib/use.py").to_str().unwrap()}),
+        );
+        assert!(elsewhere.get("job").is_none(), "{elsewhere}");
+        let shown = lines(&mut session);
+        assert_eq!(shown, document_lines(&elsewhere), "{elsewhere}");
+        let_through(&fixture);
+        let finished = session.wait_job(&job, None).unwrap();
+        assert_eq!(finished["source"], from_codegraph(), "{finished}");
+        assert_eq!(lines(&mut session), shown);
+    }
+
+    /// The same question from another place joins the running job, but
+    /// that job ranks its answer from the first place: the list of the
+    /// second question stays until it is asked again.
+    #[test]
+    fn a_job_asked_from_another_place_leaves_the_list_of_the_later_question() {
+        let fixture = held_codegraph("calls-other-from");
+        write(
+            &fixture.root(),
+            "lib/use.py",
+            "def caller(c):\n    c.bump()\n",
+        );
+        let mut session = fixture.session(true);
+        let first = call(&mut session, "sym.callers", json!({"name": "bump"}));
+        let job = first["job"].as_str().unwrap().to_owned();
+        let again = call(
+            &mut session,
+            "sym.callers",
+            json!({"name": "bump", "path": fixture.scratch.path("lib/use.py")}),
+        );
+        assert_eq!(again["job"], first["job"], "{again}");
+        let shown = lines(&mut session);
+        assert_eq!(shown, document_lines(&again), "{again}");
+        let_through(&fixture);
+        session.wait_job(&job, None).unwrap();
+        assert_eq!(lines(&mut session), shown);
+    }
+
     /// A codegraph answer that comes while the index is still built is
     /// not complete, and its list says so.
     #[test]
