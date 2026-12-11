@@ -59,9 +59,12 @@ of the repository it runs in.
   the test runs in. That is the documented behaviour and no source
   change was made. (A `results` document keeping the root it was made
   from stays an open design question, not needed here.)
-* **Fix, test only:** `viewer()` makes a process-wide `TempDir` the
-  working directory of the test binary once (`work_directory`; this
-  binary's tests all use absolute temp paths). The red test
+* **Fix, test only:** the session has no root or working-directory
+  option, so each test, each property case and `pool` holds a
+  `WorkDirectory` guard: a process-wide `Mutex` turn, a `TempDir` of its
+  own as the working directory, and the previous directory restored
+  before the `TempDir` drops (nothing is left in the temp directory).
+  The red test
   `a_generated_document_has_a_root_outside_the_repository_the_test_runs_in`
   (`help.open`, then `fs.root`) failed before and passes.
 * **A second flake found and fixed:** with the root right, the property

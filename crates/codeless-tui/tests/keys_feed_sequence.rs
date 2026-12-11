@@ -12,7 +12,7 @@ use mouse_select_common::*;
 use proptest::prelude::*;
 use serde_json::{Value, json};
 use std::path::Path;
-use std::sync::OnceLock;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 const THREE: &str = "one two three\nsecond line\nthird\n";
@@ -32,25 +32,40 @@ fn deep(name: &str) -> (tempfile::TempDir, std::path::PathBuf) {
     (dir, path)
 }
 
-/// A directory of its own that is the working directory of this test
-/// binary. A key can leave a generated document (`results`, `help`)
-/// current; that has no path, so `sym.references` and the like take
-/// the project root from the working directory, and would index the
-/// repository the test runs in, which `settle` cannot wait for.
-fn work_directory() {
-    static WORK: OnceLock<tempfile::TempDir> = OnceLock::new();
-    WORK.get_or_init(|| {
-        let dir = tempfile::Builder::new()
-            .prefix("codeless-tui-keys-feed-")
-            .tempdir()
-            .unwrap();
-        std::env::set_current_dir(dir.path()).unwrap();
-        dir
-    });
+/// The working directory of the test that holds it: a temp directory
+/// of its own, restored when the guard drops. A key can leave a
+/// generated document (`results`, `help`) current; that has no path,
+/// so `sym.references` and the like take the project root from the
+/// working directory, and would index the repository the test runs in,
+/// which `settle` cannot wait for. The working directory is the
+/// process's, so the tests of this binary take turns.
+struct WorkDirectory {
+    before: std::path::PathBuf,
+    // Dropped after `drop` has restored the directory, in this order.
+    _dir: tempfile::TempDir,
+    _turn: MutexGuard<'static, ()>,
+}
+
+fn work_directory() -> WorkDirectory {
+    static TURN: Mutex<()> = Mutex::new(());
+    let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let dir = tempfile::tempdir().unwrap();
+    let before = std::env::current_dir().unwrap();
+    std::env::set_current_dir(dir.path()).unwrap();
+    WorkDirectory {
+        before,
+        _dir: dir,
+        _turn: turn,
+    }
+}
+
+impl Drop for WorkDirectory {
+    fn drop(&mut self) {
+        std::env::set_current_dir(&self.before).unwrap();
+    }
 }
 
 fn viewer(path: &Path, profile: &str) -> EventLoop {
-    work_directory();
     let mut view = selecting_path(path, 100, 20);
     ok(&mut view, "keys.profile", json!({ "name": profile }));
     view
@@ -78,6 +93,7 @@ fn commands(dispatched: &[Value]) -> Vec<&str> {
 
 #[test]
 fn v_v_g_dollar_in_one_call_selects_what_the_four_keys_fed_singly_select() {
+    let _cwd = work_directory();
     let (_dir, path) = file("three.txt", THREE);
     let mut single = viewer(&path, "vi");
     let mut call = viewer(&path, "vi");
@@ -98,6 +114,7 @@ fn v_v_g_dollar_in_one_call_selects_what_the_four_keys_fed_singly_select() {
 /// index or walk the repository the test runs in.
 #[test]
 fn a_generated_document_has_a_root_outside_the_repository_the_test_runs_in() {
+    let _cwd = work_directory();
     let (_dir, path) = file("three.txt", THREE);
     let mut view = viewer(&path, "vi");
     ok(&mut view, "help.open", json!({}));
@@ -119,6 +136,7 @@ fn a_generated_document_has_a_root_outside_the_repository_the_test_runs_in() {
 /// the keys are typed: the view is not a frame behind.
 #[test]
 fn a_redraw_among_the_keys_of_one_call_still_gives_a_full_present() {
+    let _cwd = work_directory();
     let (_dir, path) = file("three.txt", THREE);
     for (profile, keys) in [("vi", "r j"), ("emacs", "ctrl-l }"), ("vi", "j r")] {
         let mut view = viewer(&path, profile);
@@ -134,6 +152,7 @@ fn a_redraw_among_the_keys_of_one_call_still_gives_a_full_present() {
 /// are fed.
 #[test]
 fn an_unknown_parameter_is_refused_with_one_key_and_with_several() {
+    let _cwd = work_directory();
     let (_dir, path) = file("three.txt", THREE);
     let mut view = viewer(&path, "vi");
     let refused = |view: &mut EventLoop, keys: &str| {
@@ -148,6 +167,7 @@ fn an_unknown_parameter_is_refused_with_one_key_and_with_several() {
 /// those of the contexts a key can leave one in, but not the ones that
 /// end the session or hand the terminal to another program.
 fn pool(profile: &str) -> Vec<String> {
+    let _cwd = work_directory();
     let (_dir, path) = file("pool.txt", THREE);
     let mut view = viewer(&path, profile);
     let mut keys = Vec::new();
@@ -229,6 +249,7 @@ fn state(view: &mut EventLoop) -> Value {
 
 /// Feeds `keys` of `profile` in one call and one by one, and compares.
 fn fed_alike(profile: &str, keys: &[String]) -> Result<(), TestCaseError> {
+    let _cwd = work_directory();
     let typed = keys.join(" ");
     let (_dir, path) = deep("three.txt");
     let mut single = viewer(&path, profile);
@@ -255,6 +276,7 @@ fn fed_alike(profile: &str, keys: &[String]) -> Result<(), TestCaseError> {
 /// view settles.
 #[test]
 fn a_name_looked_up_in_a_generated_document_indexes_only_the_temp_directory() {
+    let _cwd = work_directory();
     for typed in ["f1 alt-> alt-, N", "ctrl-f alt-, N"] {
         let (_dir, path) = deep("three.txt");
         let mut view = viewer(&path, "emacs");
