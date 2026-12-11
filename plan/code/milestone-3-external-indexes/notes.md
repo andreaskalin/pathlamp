@@ -402,3 +402,16 @@ names its own package and the binary's: `--test-package <crate>
 --test-package codeless`. The story's own scoped run used the crate's
 package and found a real bug besides (a long line in a sorted `tags`
 file hid the entries before it).
+
+## The form of codegraph's callers (Andreas, 2026-12-11)
+
+release 2 callers-list-stable found `sym.callers` alternating between
+codegraph's answer (one definition line per calling function, as
+call-hierarchy specified) and the files' answer (each call line with
+its function). Andreas chose the call-line form: codegraph says which
+functions call, the files say where; a function with no call line the
+files can find keeps its definition line. For callees, call lines are
+matched by name alone. A later answer now replaces the results list
+its own question made current. call-hierarchy's criteria on
+definition lines are superseded by this; the code 3 demo shows call
+lines four times in a row.
