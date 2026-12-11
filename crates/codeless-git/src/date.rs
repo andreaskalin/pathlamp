@@ -48,6 +48,14 @@ pub fn format_date(epoch: i64, zone_minutes: i32) -> String {
 /// The date and time as `YYYY-MM-DD HH:MM`, on the clock of a zone
 /// `zone_minutes` east of UTC.
 pub fn format_date_time(epoch: i64, zone_minutes: i32) -> String {
-    let _ = (epoch, zone_minutes);
-    String::new()
+    let minute_of_day = epoch
+        .saturating_add(i64::from(zone_minutes) * 60)
+        .rem_euclid(86_400)
+        / 60;
+    format!(
+        "{} {:02}:{:02}",
+        format_date(epoch, zone_minutes),
+        minute_of_day / 60,
+        minute_of_day % 60
+    )
 }
