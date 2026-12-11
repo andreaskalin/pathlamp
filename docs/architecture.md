@@ -181,7 +181,7 @@ Document
 ```
 
 - **Document kinds**: `markdown`, `source`, `text`, `table`,
-  `directory`, `results`, `help` (generated, markdown blocks; P43), `blame` (a file with its blame gutter, one `line` block a line; git 1), `diff` (a unified diff, one `line` block a diff line: a hunk line is a marker span `diff.added.marker`, `diff.removed.marker` or `diff.context.marker` and a code span `diff.added`, `diff.removed` or `diff.context`; a header line one `diff.meta` span, an `@@` line one `diff.hunk` span; `git.diff` and `git.show`; git 2). A `table` document
+  `directory`, `results`, `help` (generated, markdown blocks; P43; a `results` document's line links take the element class `results.link`, which the built-in themes draw without underline), `blame` (a file with its blame gutter, one `line` block a line; git 1), `diff` (a unified diff, one `line` block a diff line: a hunk line is a marker span `diff.added.marker`, `diff.removed.marker` or `diff.context.marker` and a code span `diff.added`, `diff.removed` or `diff.context`; a header line one `diff.meta` span, an `@@` line one `diff.hunk` span; `git.diff` and `git.show`; git 2). A `table` document
   is a delimited file (CSV, TSV): one table block. A directory listing and a search
   result list are documents, so history, marks, search and selection
   work in them without special cases.
