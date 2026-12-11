@@ -739,30 +739,70 @@ fn blame_unit(document: &Document, threshold: usize) -> Option<Unit> {
     })
 }
 
-/// A `diff` document's hunks, each one unit in the file's language: the
-/// code span (the last) of each added and context line, which are the
-/// new file's lines in order. A removed line is in no unit: mixed in, a
-/// line that opens a string or a comment would colour the new lines
-/// after it. No unit without a language the highlighter knows. A line
-/// longer than `threshold` bytes is guarded.
+/// The class and the text, without its terminator, of a `diff` line of
+/// one span: a header, a hunk header or a prelude line.
+fn diff_line<'t, 'b>(text: &'t str, block: &'b Block) -> Option<(&'b str, &'t str)> {
+    match block.spans.as_slice() {
+        [span] => Some((
+            span.class.as_deref()?,
+            text[block.source.start.offset..block.source.end.offset].trim_end_matches(['\r', '\n']),
+        )),
+        _ => None,
+    }
+}
+
+/// A `diff` document's hunks, each one unit in the language of its
+/// file: the code span (the last) of each added and context line, which
+/// are the new file's lines in order. A file's section starts at its
+/// `diff --git` line and its language comes from the path that line
+/// names; a document with no such line (`git.diff` of one file) has the
+/// language its own `language` says. A removed line is in no unit:
+/// mixed in, a line that opens a string or a comment would colour the
+/// new lines after it. No unit without a language the highlighter
+/// knows. A line longer than `threshold` bytes is guarded.
 fn diff_units(document: &Document, threshold: usize) -> Vec<Unit> {
-    let Some(language) = document.language.as_deref().and_then(resolve_language) else {
-        return Vec::new();
+    let text = document.text.text();
+    let file_line = |block: &Block| {
+        diff_line(text, block)
+            .filter(|(class, line)| *class == "diff.meta" && line.starts_with("diff --git "))
+            .map(|(_, line)| line)
     };
+    let mut language = document.language.as_deref().and_then(resolve_language);
     let mut units: Vec<Unit> = Vec::new();
-    for block in &document.blocks {
+    // Whether the hunk being read has a unit, the last one.
+    let mut in_unit = false;
+    for (i, block) in document.blocks.iter().enumerate() {
+        if let Some(line) = file_line(block) {
+            let after = document.blocks[i + 1..]
+                .iter()
+                .take_while(|b| file_line(b).is_none())
+                .map_while(|b| diff_line(text, b))
+                .take_while(|(class, _)| *class != "diff.hunk")
+                .map(|(_, line)| line);
+            let path = crate::commands::diff_file_path(line, after);
+            language = codeless_source::detect_language(&path, "").and_then(resolve_language);
+            in_unit = false;
+            continue;
+        }
         let class = block.spans.last().and_then(|span| span.class.as_deref());
         match (class, units.last_mut()) {
-            (Some("diff.hunk"), _) => units.push(Unit {
-                language,
-                lines: Vec::new(),
-                guarded: Vec::new(),
-                doc_lines: Vec::new(),
-            }),
+            (Some("diff.hunk"), _) => {
+                in_unit = language.is_some();
+                if let Some(language) = language {
+                    units.push(Unit {
+                        language,
+                        lines: Vec::new(),
+                        guarded: Vec::new(),
+                        doc_lines: Vec::new(),
+                    });
+                }
+            }
             // A line of a hunk: its code is its last span. `git show`'s
             // message lines, classed `diff.context` too, come before
             // the first hunk.
-            (Some("diff.added" | "diff.context"), Some(unit)) if block.spans.len() == 2 => {
+            (Some("diff.added" | "diff.context"), Some(unit))
+                if in_unit && block.spans.len() == 2 =>
+            {
                 let code = &block.spans[1].source;
                 unit.doc_lines.push(code.start.line - 1);
                 unit.guarded
