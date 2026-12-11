@@ -83,6 +83,16 @@ pub trait FrontEnd {
         None
     }
 
+    /// The terminal pasted `text`, as the terminal sent it: it may hold
+    /// line breaks and control characters. Only the front end knows
+    /// whether it has somewhere to put it; what it runs for it it
+    /// dispatches through `session`. Returns `None` when it ran nothing
+    /// for the paste, otherwise what [`gesture`](Self::gesture) returns.
+    /// The default has no use for a paste.
+    fn paste(&mut self, _session: &mut Session, _text: String) -> Option<bool> {
+        None
+    }
+
     /// Shows the session. `full` asks for a full redraw: nothing on the
     /// client's screen may be assumed.
     fn present(&mut self, session: &mut Session, full: bool) -> io::Result<()>;
@@ -114,6 +124,9 @@ pub enum Event<S> {
     /// A mouse gesture, with the cells it happened at. The loop never
     /// looks inside a cell; it passes the gesture to the front end.
     Mouse(Mouse),
+    /// A terminal paste, as the terminal sent it. The loop never looks
+    /// inside it; it passes it to the front end.
+    Paste(String),
 }
 
 /// A mouse button.
@@ -330,6 +343,7 @@ impl<F: FrontEnd> Runtime<F> {
                     batch.full |= full;
                 }
             }
+            Event::Paste(_) => {}
             Event::JobFinished => {
                 self.session.collect_jobs();
                 self.dispatched(batch);
