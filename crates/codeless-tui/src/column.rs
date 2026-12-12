@@ -290,9 +290,17 @@ impl DocView {
     /// line, or on its first search mark ([`DocView::first_mark`]) in
     /// `marks`; in the record view on the record's first value
     /// character. One that is on already stays where it is.
-    pub(crate) fn column_on(&mut self, marks: &[Range<usize>]) {
+    ///
+    /// # Errors
+    ///
+    /// `1002 view.no_value` in a record that has no value character: the
+    /// cursor stays off.
+    pub(crate) fn column_on(&mut self, marks: &[Range<usize>]) -> Result<(), Error> {
+        if self.record_without_value() {
+            return Err(crate::record::no_value());
+        }
         if self.column.is_some() || self.column_to_first_value() {
-            return;
+            return Ok(());
         }
         if let Some((line, col)) = self.first_mark(marks) {
             self.place_column(line, col);
@@ -300,6 +308,7 @@ impl DocView {
             let first = self.places(self.cursor).next();
             self.column = Some(first.map_or_else(|| self.no_place().offset, |unit| unit.offset));
         }
+        Ok(())
     }
 
     /// The source line and the column of the first of `marks` (source
@@ -369,11 +378,12 @@ impl DocView {
 
 impl ViewState {
     /// Turns the column cursor on in the active view, which knows the
-    /// search marks.
-    fn column_on(&mut self) {
+    /// search marks ([`DocView::column_on`]).
+    fn column_on(&mut self) -> Result<(), Error> {
         let marks = std::mem::take(&mut self.marks);
-        self.active_mut().column_on(&marks);
+        let on = self.active_mut().column_on(&marks);
         self.marks = marks;
+        on
     }
 }
 
@@ -414,19 +424,23 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              record view (`view.record`) on the first character of the \
              record's first value: there it stands on values only, never \
              on a label or the separator, and its motions move over the \
-             record's lines drawn and stop at their ends. One that is on \
+             record's lines drawn and stop at their ends; in a record with \
+             no value character it cannot be turned on, and one that is on \
+             is turned off when such a record is shown. One that is on \
              already stays where it is. Turned off, a selection is cleared as by \
              `sel.clear`. Returns `enabled`, and while it is on the source \
              `line` (from 1), the `col` on it (from 1, in characters) and \
              the `offset` (in bytes of the text) the cursor is on: a line \
              that draws no character has `col` 1 and the offset of its \
-             start. Error 1006 (view.no_client) when no client is attached.",
+             start. Error 1002 (view.no_value) when turned on in a record \
+             with no value character, error 1006 (view.no_client) when no \
+             client is attached.",
         ),
         |view: &mut ViewState, p: ColumnParams| {
             view.client_size()?;
             let enabled = p.enabled.unwrap_or(view.active().column.is_none());
             if enabled {
-                view.column_on();
+                view.column_on()?;
             } else {
                 view.active_mut().column = None;
                 view.area_mut().selection = None;
