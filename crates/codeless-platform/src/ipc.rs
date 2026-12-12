@@ -13,12 +13,21 @@
 //! checked against the sockets at the new path as a bind checks it; and
 //! while a dropped listener removes its file, under its current name. A
 //! listener knows its file by device and inode, which a rename keeps,
-//! and never removes a file that is not that one. An existing socket
-//! file is probed with a non-blocking connect ([`listening`]), so that a
-//! listener that does not accept (a suspended session with a full
-//! queue) never holds the lock up. Only a refused connection makes a
-//! socket file stale; a probe that fails for another reason is returned
-//! and leaves the file alone.
+//! and never removes a file that is not that one.
+//!
+//! Each listener also holds an exclusive `flock(2)` on a lock file of
+//! its own beside its socket, `NAME.lock` for `NAME.sock` (mode 0600),
+//! taken before it binds and held while the socket lives. The lock file
+//! moves with a rename and is removed with the socket, both under the
+//! directory's lock, and is known by device and inode as the socket is.
+//! Whether an existing socket file is live is told by [`live`]: its
+//! lock file held is live, whatever a connect says (on macOS and the
+//! BSDs a suspended session with a full queue refuses connections);
+//! its lock file free is stale. A socket file without a lock file (of
+//! an older codeless) is probed with a non-blocking connect
+//! ([`listening`]), so that a listener that does not accept never holds
+//! the lock up: only a refused connection makes it stale, and a probe
+//! that fails for another reason is returned and leaves the file alone.
 //!
 //! A listener wakes its own `accept` through a [`Waker`], never through
 //! its path, which another socket may have taken: on Unix a self-pipe,
@@ -48,14 +57,19 @@ pub fn max_path_len() -> usize {
 /// `EAGAIN`, so it is told apart from a socket nobody listens at. On
 /// macOS and the BSDs a full queue refuses the connection like a stale
 /// socket does, and there is no telling them apart from a connect: a
-/// session whose queue is full counts as stale there.
+/// session whose queue is full counts as stale there. [`live`] tells
+/// them apart by the session's lock file.
 pub fn listening(path: &Path) -> io::Result<bool> {
     imp::listening(path)
 }
 
-/// Whether the socket file `path` belongs to a live listener.
+/// Whether the socket file `path` belongs to a live listener, asked
+/// without blocking: its lock file (`NAME.lock` beside `NAME.sock`)
+/// held by someone is `true` and free is `false`, whatever a connect
+/// says; without a lock file, as [`listening`] says. Any failure to
+/// tell is returned.
 pub fn live(path: &Path) -> io::Result<bool> {
-    imp::listening(path)
+    imp::live(path)
 }
 
 /// A listening socket. Dropping it removes its socket file, unless the
@@ -68,11 +82,12 @@ impl Listener {
     /// Binds a socket at `path`, with mode 0600.
     ///
     /// Binding holds the lock on `.lock` in the directory of `path`
-    /// (see the module documentation). An existing socket file is
-    /// probed by connecting to it: when the connection is refused it is
-    /// stale and is replaced; when someone listens, the error is
-    /// [`io::ErrorKind::AddrInUse`] and the file is left alone, as it is
-    /// when the probe fails for any other reason, which is returned.
+    /// (see the module documentation), and takes the lock file of its
+    /// own beside the socket before binding. An existing socket file is
+    /// judged by [`live`]: when it is stale it is replaced, with its
+    /// lock file; when it is live, the error is
+    /// [`io::ErrorKind::AddrInUse`] and the files are left alone, as
+    /// they are when the judgement fails, whose error is returned.
     /// A path longer than [`max_path_len`] is an
     /// [`io::ErrorKind::InvalidInput`] error naming the path; any other
     /// file at `path` an [`io::ErrorKind::AlreadyExists`] one.
@@ -109,8 +124,8 @@ impl Listener {
         self.inner.endpoint().path()
     }
 
-    /// A handle on the socket file, to rename or remove it from any
-    /// thread.
+    /// A handle on the socket file and its lock file, to rename or
+    /// remove them from any thread.
     pub fn endpoint(&self) -> Endpoint {
         Endpoint(self.inner.endpoint())
     }
@@ -139,9 +154,9 @@ impl Waker {
     }
 }
 
-/// The socket file of a [`Listener`]: where it is, and the means to
-/// rename it while the listener accepts, or to remove it. Cloned freely;
-/// every clone speaks of the same file.
+/// The socket file of a [`Listener`], with its lock file: where it is,
+/// and the means to rename it while the listener accepts, or to remove
+/// it. Cloned freely; every clone speaks of the same file.
 #[derive(Clone)]
 pub struct Endpoint(imp::Endpoint);
 
@@ -151,14 +166,16 @@ impl Endpoint {
         self.0.path()
     }
 
-    /// Renames the socket file to `to`, under the lock of its directory:
-    /// the listener goes on accepting, connections stay open, and a
-    /// client connecting to `to` reaches it. `to` is the current path:
+    /// Renames the socket file to `to`, and its lock file with it,
+    /// under the lock of its directory: the listener goes on accepting,
+    /// connections stay open, and a client connecting to `to` reaches
+    /// it. `to` is the current path:
     /// nothing changes. Someone listening at `to` is an
     /// [`io::ErrorKind::AddrInUse`] error, a file there that is not a
     /// socket an [`io::ErrorKind::AlreadyExists`] one, and a path longer
     /// than [`max_path_len`] an [`io::ErrorKind::InvalidInput`] one;
-    /// each leaves both files alone. A stale socket at `to` is replaced.
+    /// each leaves the files alone. A stale socket at `to` is replaced,
+    /// with its lock file.
     /// The file at the current path not being this listener's (removed,
     /// or replaced) is an [`io::ErrorKind::NotFound`] error.
     pub fn rename(&self, to: &Path) -> io::Result<()> {
@@ -177,7 +194,8 @@ impl Endpoint {
     }
 
     /// Removes the socket file, under the lock of its directory, when
-    /// the file at the current path is still this listener's.
+    /// the file at the current path is still this listener's; and its
+    /// lock file when that is still this listener's, releasing the lock.
     pub fn remove(&self) {
         self.0.remove();
     }
@@ -356,14 +374,87 @@ mod imp {
         }
     }
 
+    /// The lock file of the socket at `socket`: `NAME.lock` beside
+    /// `NAME.sock`; beside a socket whose name does not end in `.sock`
+    /// (or is just `.sock`), the socket's name with `.lock` added.
+    fn lock_path(socket: &Path) -> PathBuf {
+        let name = socket.file_name().map_or(&[][..], |n| n.as_bytes());
+        let stem = match name.strip_suffix(b".sock") {
+            Some(stem) if !stem.is_empty() => stem,
+            _ => name,
+        };
+        let mut lock = stem.to_vec();
+        lock.extend_from_slice(b".lock");
+        socket.with_file_name(std::ffi::OsStr::from_bytes(&lock))
+    }
+
+    /// The state of a socket's lock file.
+    #[derive(PartialEq)]
+    enum Lock {
+        /// No lock file: a socket of an older codeless.
+        Absent,
+        /// Nobody holds it: its listener is gone.
+        Free,
+        /// Its listener lives.
+        Held,
+    }
+
+    /// The state of the lock file at `path`, asked without blocking: a
+    /// shared lock is tried and released at once. Opening it (a link is
+    /// not followed) or locking it failing otherwise is returned.
+    fn lock_state(path: &Path) -> io::Result<Lock> {
+        let file = match OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW)
+            .open(path)
+        {
+            Ok(file) => file,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Lock::Absent),
+            Err(error) => return Err(error),
+        };
+        loop {
+            // SAFETY: flock on a descriptor `file` owns; closing it, at
+            // the end of this function, releases the lock taken here.
+            if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) } == 0 {
+                return Ok(Lock::Free);
+            }
+            let error = io::Error::last_os_error();
+            match error.kind() {
+                io::ErrorKind::WouldBlock => return Ok(Lock::Held),
+                io::ErrorKind::Interrupted => {}
+                _ => return Err(error),
+            }
+        }
+    }
+
+    pub fn live(path: &Path) -> io::Result<bool> {
+        match lock_state(&lock_path(path))? {
+            Lock::Held => Ok(true),
+            Lock::Free => Ok(false),
+            Lock::Absent => listening(path),
+        }
+    }
+
+    /// Removes the file at `path`; one that is not there is no error.
+    fn remove_if_there(path: &Path) -> io::Result<()> {
+        match fs::remove_file(path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
+    }
+
     /// Makes `path` free for a socket, under the directory's lock: an
-    /// existing socket nobody listens at is removed. Someone listening
-    /// is [`io::ErrorKind::AddrInUse`], a file that is not a socket
-    /// [`io::ErrorKind::AlreadyExists`], a probe that fails for another
-    /// reason that error; each leaves the file alone.
+    /// existing socket that is stale ([`live`]) is removed, and its lock
+    /// file with it, as is a lock file without a socket (whose listener,
+    /// if it lives, lost its socket file and leaves the lock file it no
+    /// longer finds as its own). A live socket is
+    /// [`io::ErrorKind::AddrInUse`], a file that is not a socket
+    /// [`io::ErrorKind::AlreadyExists`], a judgement that fails that
+    /// error; each leaves the files alone.
     fn clear(path: &Path) -> io::Result<()> {
+        let lock = lock_path(path);
         let Ok(metadata) = fs::symlink_metadata(path) else {
-            return Ok(());
+            return remove_if_there(&lock);
         };
         if !metadata.file_type().is_socket() {
             return Err(io::Error::new(
@@ -371,15 +462,45 @@ mod imp {
                 format!("{} exists and is not a socket", path.display()),
             ));
         }
-        if listening(path)? {
+        if live(path)? {
             return Err(io::Error::new(
                 io::ErrorKind::AddrInUse,
                 format!("a server already listens at {}", path.display()),
             ));
         }
-        match fs::remove_file(path) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
+        remove_if_there(path)?;
+        remove_if_there(&lock)
+    }
+
+    /// Creates the lock file at `path`, mode 0600, and takes an
+    /// exclusive lock on it, without waiting: someone holding it is
+    /// [`io::ErrorKind::AddrInUse`]. The caller holds the directory's
+    /// lock and has cleared the path ([`clear`]).
+    fn take_lock(path: &Path) -> io::Result<File> {
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .mode(0o600)
+            .custom_flags(libc::O_NOFOLLOW)
+            .open(path)?;
+        loop {
+            // SAFETY: flock on a descriptor `file` owns and keeps open.
+            if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+                return Ok(file);
+            }
+            let error = io::Error::last_os_error();
+            match error.kind() {
+                io::ErrorKind::WouldBlock => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::AddrInUse,
+                        format!("{} is held by another server", path.display()),
+                    ));
+                }
+                io::ErrorKind::Interrupted => {}
+                _ => return Err(error),
+            }
         }
     }
 
@@ -413,9 +534,22 @@ mod imp {
             Err(none_free())
         }
 
-        /// Binds at `path`, which [`clear`] has made free; the caller
-        /// holds the directory's lock.
+        /// Takes the lock file of `path`, then binds there; [`clear`]
+        /// has made `path` free and the caller holds the directory's
+        /// lock. On failure the lock file taken is removed again.
         fn bind_cleared(path: &Path) -> io::Result<Listener> {
+            let lock_at = lock_path(path);
+            let lock = take_lock(&lock_at)?;
+            let bound = Listener::bind_locked(path, lock);
+            if bound.is_err() {
+                let _ = fs::remove_file(&lock_at);
+            }
+            bound
+        }
+
+        /// Binds at `path`, holding `lock`, its lock file.
+        fn bind_locked(path: &Path, lock: File) -> io::Result<Listener> {
+            let lock_file = identity(&lock.metadata()?);
             let listener = UnixListener::bind(path)?;
             fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
             let file = identity(&fs::symlink_metadata(path)?);
@@ -426,8 +560,12 @@ mod imp {
             Ok(Listener {
                 listener,
                 endpoint: Endpoint(Arc::new(Shared {
-                    path: Mutex::new(path.to_owned()),
+                    state: Mutex::new(State {
+                        path: path.to_owned(),
+                        lock: Some(lock),
+                    }),
                     file,
+                    lock_file,
                 })),
                 woken,
                 waker: Waker(Arc::new(wake)),
@@ -490,48 +628,77 @@ mod imp {
         }
     }
 
-    /// The socket file of a listener, shared by its [`Endpoint`]s.
+    /// The socket file of a listener and its lock file, shared by its
+    /// [`Endpoint`]s.
     struct Shared {
-        /// Where it is now; changed by a rename.
-        path: Mutex<PathBuf>,
+        state: Mutex<State>,
         /// Device and inode of the socket file the listener created,
         /// which a rename keeps.
         file: (u64, u64),
+        /// Device and inode of its lock file, which a rename keeps.
+        lock_file: (u64, u64),
+    }
+
+    struct State {
+        /// Where the socket file is now; changed by a rename. Its lock
+        /// file is beside it ([`lock_path`]).
+        path: PathBuf,
+        /// The lock file, locked; `None` once removed, which released
+        /// the lock.
+        lock: Option<File>,
     }
 
     #[derive(Clone)]
     pub struct Endpoint(Arc<Shared>);
 
     impl Endpoint {
-        fn current(&self) -> std::sync::MutexGuard<'_, PathBuf> {
-            self.0.path.lock().unwrap_or_else(|e| e.into_inner())
+        fn current(&self) -> std::sync::MutexGuard<'_, State> {
+            self.0.state.lock().unwrap_or_else(|e| e.into_inner())
         }
 
         fn is_ours(&self, path: &Path) -> bool {
             fs::symlink_metadata(path).is_ok_and(|m| identity(&m) == self.0.file)
         }
 
+        fn is_our_lock(&self, path: &Path) -> bool {
+            fs::symlink_metadata(path).is_ok_and(|m| identity(&m) == self.0.lock_file)
+        }
+
         pub fn path(&self) -> PathBuf {
-            self.current().clone()
+            self.current().path.clone()
         }
 
         pub fn rename(&self, to: &Path) -> io::Result<()> {
             // The lock of the directory starters of `to` take; the
             // directory lock is always taken before the path's mutex.
             let _lock = DirLock::take(to)?;
-            let mut path = self.current();
-            if *path == to {
+            let mut state = self.current();
+            if state.path == to {
                 return Ok(());
             }
-            if !self.is_ours(&path) {
+            if !self.is_ours(&state.path) {
                 return Err(io::Error::new(
                     io::ErrorKind::NotFound,
-                    format!("{} is no longer this session's socket", path.display()),
+                    format!(
+                        "{} is no longer this session's socket",
+                        state.path.display()
+                    ),
                 ));
             }
             clear(to)?;
-            fs::rename(&*path, to)?;
-            *path = to.to_owned();
+            let (lock_from, lock_to) = (lock_path(&state.path), lock_path(to));
+            // A lock file that is no longer ours (removed by hand) is not
+            // moved; the socket moves without it.
+            if self.is_our_lock(&lock_from) {
+                fs::rename(&lock_from, &lock_to)?;
+            }
+            if let Err(error) = fs::rename(&state.path, to) {
+                if self.is_our_lock(&lock_to) {
+                    let _ = fs::rename(&lock_to, &lock_from);
+                }
+                return Err(error);
+            }
+            state.path = to.to_owned();
             Ok(())
         }
 
@@ -540,10 +707,17 @@ mod imp {
             // Without the lock (its directory gone, say) the check is
             // still made: a file that is there and is ours is removed.
             let _lock = DirLock::take(&at).ok();
-            let path = self.current();
-            if self.is_ours(&path) {
-                let _ = fs::remove_file(&*path);
+            let mut state = self.current();
+            if self.is_ours(&state.path) {
+                let _ = fs::remove_file(&state.path);
             }
+            let lock = lock_path(&state.path);
+            if self.is_our_lock(&lock) {
+                let _ = fs::remove_file(&lock);
+            }
+            // Closing the file releases the lock, after the files are
+            // gone.
+            state.lock = None;
         }
     }
 
@@ -641,6 +815,10 @@ mod imp {
     }
 
     pub fn listening(_path: &Path) -> io::Result<bool> {
+        Err(unsupported())
+    }
+
+    pub fn live(_path: &Path) -> io::Result<bool> {
         Err(unsupported())
     }
 
