@@ -210,8 +210,15 @@ impl Layers {
     /// `Resolver::feed`: the same bindings [`effective`](Layers::effective)
     /// lists, fall-through included.
     pub fn bindings(&self, context: Context) -> Bindings {
+        self.bindings_in(&chain_of(context))
+    }
+
+    /// [`bindings`](Layers::bindings) over the fall-through `chain`,
+    /// nearest first, as [`ContextStack::chain`](crate::ContextStack::chain)
+    /// gives it for the contexts in effect.
+    pub fn bindings_in(&self, chain: &[Context]) -> Bindings {
         let mut bindings = Bindings::new();
-        for e in self.effective(context) {
+        for e in self.effective_in(chain) {
             bindings
                 .insert(&e.keys, e.command)
                 .expect("a layer holds no empty sequence");
@@ -230,11 +237,16 @@ impl Layers {
     /// the fallback. Entries that come from a fallback context carry
     /// that context.
     pub fn effective(&self, context: Context) -> Vec<Effective> {
+        self.effective_in(&chain_of(context))
+    }
+
+    /// [`effective`](Layers::effective) over the fall-through `chain`,
+    /// nearest first.
+    pub fn effective_in(&self, chain: &[Context]) -> Vec<Effective> {
         let mut seen: BTreeSet<Vec<Key>> = BTreeSet::new();
         let mut out: Vec<Effective> = Vec::new();
         let mut nearer = Bindings::new();
-        let mut current = Some(context);
-        while let Some(c) = current {
+        for &c in chain {
             let mut here = Vec::new();
             let mut sequences: BTreeSet<&Vec<Key>> = BTreeSet::new();
             for layer in [Some(&self.base), self.profile.as_ref().map(|p| &p.1)]
@@ -263,11 +275,16 @@ impl Layers {
                     .expect("a layer holds no empty sequence");
             }
             out.extend(here);
-            current = c.fallback();
         }
         out.sort_by_cached_key(Effective::notation);
         out
     }
+}
+
+/// `context` and the contexts a miss falls through to from it, nearest
+/// first.
+fn chain_of(context: Context) -> Vec<Context> {
+    std::iter::successors(Some(context), |c| c.fallback()).collect()
 }
 
 #[cfg(test)]

@@ -76,18 +76,24 @@
 //!   release anchors the selection at the press and puts the cursor
 //!   at the release ([`anchor_drag`]), unless it copies, which leaves
 //!   the mode.
+//! * **In the record view** (`view.record`) a drag selects the
+//!   record's values only, never a label, the separator or the padding
+//!   ([`record_range`]). A click on the record moves no cursor and
+//!   follows no link, and a double or triple click selects nothing: the
+//!   record's cells are no cells of the document ([`hit`]).
 
 use std::ops::Range;
 use std::time::Duration;
 
 use codeless_core::runtime::{FrontEnd, Mouse, MouseButton};
 use codeless_core::{Ran, Session};
-use codeless_layout::{Cell, Line};
+use codeless_layout::{Cell, Line, LineUnit};
 use codeless_term::mouse::Reporting;
 use serde_json::{Value, json};
 
 use crate::Client;
 use crate::client::LastClick;
+use crate::record::record_places;
 use crate::selection::Source;
 use crate::view::{DocView, ViewState, line_width, run_width};
 use crate::{dir_pane, history};
@@ -221,8 +227,8 @@ pub fn source_offset(view: &ViewState, col: u16, row: u16) -> Option<usize> {
 
 /// The source range a drag from the cell `from` to the cell `to`
 /// selects; each (column, row), 1-based as for [`hit`]. `None` for a
-/// drag that does not start in the document area, in the record view,
-/// and where there is no text to select.
+/// drag that does not start in the document area, and where there is
+/// no text to select. In the record view it is [`record_range`].
 ///
 /// It is the characters between the two cells, the one under each
 /// included, whichever way the drag goes: what the keyboard's character
@@ -246,7 +252,7 @@ pub fn drag_range(view: &ViewState, from: (u16, u16), to: (u16, u16)) -> Option<
     }
     let area = view.area();
     if area.record_view().is_some() {
-        return None;
+        return record_range(view, from, to);
     }
     let source = area.text.as_ref()?;
     let (a, b) = (place(view, from)?, place(view, to)?);
@@ -271,6 +277,90 @@ pub fn drag_range(view: &ViewState, from: (u16, u16), to: (u16, u16)) -> Option<
     }
     let range = source.between(low, high);
     (!range.is_empty()).then_some(range)
+}
+
+/// The source range a drag from the cell `from` to the cell `to`
+/// selects in the record view: the record's value characters between
+/// the two, as shown, the labels, the separator and the padding never
+/// among them. An end on a cell that shows no value character stands
+/// for the nearest one on the drag's side: the end that comes first
+/// for the next one (on its line, else the line's last when the cell is
+/// right of it, else on the lines below), the other for the one before
+/// it. A row below the record's last line drawn is past its end, and a
+/// cell outside the document area the nearest cell in it, as for
+/// [`place`]. `None` when there is no value character between the two.
+fn record_range(view: &ViewState, from: (u16, u16), to: (u16, u16)) -> Option<Range<usize>> {
+    let area = view.area();
+    let source = area.text.as_ref()?;
+    let record = area.record_view()?;
+    let drawn = record.layout.lines.len().min(view.doc_rows().ok()?);
+    let places: Vec<(usize, LineUnit)> = record_places(&record.layout, drawn).collect();
+    let (a, b) = (
+        record_place(view, from, drawn)?,
+        record_place(view, to, drawn)?,
+    );
+    let (first, last) = (a.min(b), a.max(b));
+    let covers = |(line, x): (usize, usize)| {
+        places
+            .iter()
+            .position(|&(at, unit)| at == line && unit.col <= x && x < unit.col + unit.width)
+    };
+    let start = covers(first).or_else(|| {
+        let (line, x) = first;
+        let on_line = |&(at, _): &(usize, LineUnit)| at == line;
+        let after = places
+            .iter()
+            .position(|&(at, unit)| at > line || (at == line && unit.col > x));
+        let past = places.iter().rposition(on_line);
+        match (after, past) {
+            (Some(after), Some(past)) if places[after].0 > line => Some(past),
+            (after, past) => after.or(past),
+        }
+    })?;
+    let end = covers(last).or_else(|| {
+        let (line, x) = last;
+        places
+            .iter()
+            .rposition(|&(at, unit)| at < line || (at == line && unit.col <= x))
+    })?;
+    (start <= end).then(|| source.between(places[start].1.offset, places[end].1.offset))
+}
+
+/// The record line and the column on it that the cell (`col`, `row`),
+/// 1-based, shows in the record view, which is drawn from its first
+/// line with no gutter; a row below the `drawn` lines is `drawn` and
+/// the column past every one. A cell outside the document area is the
+/// nearest cell in it, as for [`place`].
+fn record_place(view: &ViewState, (col, row): (u16, u16), drawn: usize) -> Option<(usize, usize)> {
+    let size = view.size()?;
+    let width = usize::from(view.document_width());
+    let left = usize::from(size.width).saturating_sub(width);
+    let rows = usize::from(size.height).saturating_sub(2);
+    let line = usize::from(row)
+        .saturating_sub(2)
+        .min(rows.saturating_sub(1));
+    let x = usize::from(col)
+        .saturating_sub(left + 1)
+        .min(width.saturating_sub(1));
+    Some(if line < drawn {
+        (line, x)
+    } else {
+        (drawn, usize::MAX)
+    })
+}
+
+/// Where the cell (`col`, `row`), 1-based, is in the order the screen
+/// is read in, for which end of a drag comes first: its layout line and
+/// column ([`place`]), or its record line and column in the record view
+/// ([`record_place`]).
+fn screen_order(view: &ViewState, cell: (u16, u16)) -> Option<(usize, usize)> {
+    match view.area().record_view() {
+        Some(record) => {
+            let drawn = record.layout.lines.len().min(view.doc_rows().ok()?);
+            record_place(view, cell, drawn)
+        }
+        None => place(view, cell),
+    }
 }
 
 /// The layout line and the column on it that the cell (`col`, `row`),
@@ -639,7 +729,7 @@ fn anchor_drag(run: &mut Gesture<'_>, from: (u16, u16), to: (u16, u16)) {
         return;
     };
     let (low, high) = (range.start, last_char(source, &range));
-    let (press, release) = if place(view, from) <= place(view, to) {
+    let (press, release) = if screen_order(view, from) <= screen_order(view, to) {
         (low, high)
     } else {
         (high, low)

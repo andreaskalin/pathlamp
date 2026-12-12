@@ -87,6 +87,9 @@ pub(crate) struct RecordRow {
     /// The table row, the header being 0.
     pub(crate) row: usize,
     pub(crate) layout: Layout,
+    /// The source of each field's value, in the order the record shows
+    /// them; `None` for an empty value.
+    pub(crate) values: Vec<Option<std::ops::Range<usize>>>,
 }
 
 /// What a record view is laid out for: the table's block id, the table
@@ -241,7 +244,19 @@ macro_rules! show_document {
                     },
                     glyphs,
                 );
-                Some(RecordRow { row, layout })
+                let columns = table.rows.iter().map(Vec::len).max().unwrap_or(0);
+                let cells = table.rows.get(row).map_or(&[][..], Vec::as_slice);
+                let values = (0..columns)
+                    .map(|c| {
+                        let spans = cells.get(c)?;
+                        Some(spans.first()?.source.start.offset..spans.last()?.source.end.offset)
+                    })
+                    .collect();
+                Some(RecordRow {
+                    row,
+                    layout,
+                    values,
+                })
             },
         ));
         $view.record_cache.get_mut().take();

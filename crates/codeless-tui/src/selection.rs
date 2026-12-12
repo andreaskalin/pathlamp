@@ -53,7 +53,12 @@
 //! * **The key context** is `cursor` while the column cursor is on and
 //!   the document has the focus, with a selection or without, so that
 //!   the mode's keys stay its motions; `select` for a selection while
-//!   the column cursor is off ([`apply`]).
+//!   the column cursor is off, on `record` while the record view is on
+//!   ([`apply`]).
+//! * **In the record view** a selection covers the record's values
+//!   only, is painted on their cells, and its text is the selected part
+//!   of each value, one per line ([`selection_text`]); see
+//!   [`crate::record`].
 //!
 //! The text is the document's source text: a selection over the rendered
 //! `bold` of `**bold**` that includes the markup's source characters
@@ -77,6 +82,7 @@ use serde_json::json;
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::column::places_in;
+use crate::record::{pieces, record_places, value_places};
 use crate::style::{cell_style, overlaid, theme_style};
 use crate::view::{DocView, ViewState, line_width};
 
@@ -288,8 +294,9 @@ pub(crate) enum Mode {
 /// block below: `anchor_spacer` and `free_spacer` say so, and `parked`
 /// has it beside the offset, since a step from a spacer onto the first
 /// character of the line it stands for moves the cursor and not the
-/// offset.
-#[derive(Debug, Clone, Copy)]
+/// offset. `made_in` is the record it was made in
+/// ([`DocView::record_shown`]), `None` outside the record view.
+#[derive(Debug, Clone)]
 pub(crate) struct Selection {
     mode: Mode,
     anchor: usize,
@@ -297,6 +304,15 @@ pub(crate) struct Selection {
     free: usize,
     free_spacer: bool,
     parked: (usize, bool),
+    made_in: Option<(String, usize)>,
+}
+
+impl Selection {
+    /// The table and the row of the record the selection was made in;
+    /// `None` for one made outside the record view.
+    pub(crate) fn made_in(&self) -> Option<&(String, usize)> {
+        self.made_in.as_ref()
+    }
 }
 
 impl DocView {
@@ -371,6 +387,9 @@ impl DocView {
     ) -> Range<usize> {
         match selection.mode {
             Mode::Char => source.between(selection.anchor, free),
+            Mode::Line if self.record_view().is_some() => self
+                .record_rows(source, selection.anchor, free)
+                .unwrap_or_else(|| source.between(selection.anchor, free)),
             Mode::Line => {
                 let (a, b) = (
                     self.contribution(source, selection.anchor, selection.anchor_spacer),
@@ -378,6 +397,47 @@ impl DocView {
                 );
                 a.start.min(b.start)..source.terminated(a.end.max(b.end))
             }
+        }
+    }
+
+    /// The values on the record's lines from the one that shows the
+    /// value character at `a` to the one that shows `b`: from the first
+    /// value character of the upper line to the end of the last of the
+    /// lower. `None` when no record is shown or no line shows either.
+    fn record_rows(&self, source: &Source, a: usize, b: usize) -> Option<Range<usize>> {
+        let record = self.record_view()?;
+        let layout = &record.layout;
+        let line_of = |offset: usize| {
+            (0..layout.lines.len())
+                .find(|&index| value_places(layout, index).any(|unit| unit.offset == offset))
+        };
+        let (a, b) = (line_of(a)?, line_of(b)?);
+        let start = value_places(layout, a.min(b)).next()?.offset;
+        let last = value_places(layout, a.max(b)).last()?.offset;
+        Some(start..source.cluster(last).end)
+    }
+
+    /// `low..high` narrowed to the record's values it covers, from the
+    /// first value character in it to the end of the last: what a range
+    /// selected in the record view stands for. As it is when no record
+    /// is shown or the range covers no value character.
+    fn values_in(&self, source: &Source, low: usize, high: usize) -> (usize, usize) {
+        let Some(record) = self.record_view() else {
+            return (low, high);
+        };
+        let layout = &record.layout;
+        let inside = record_places(layout, layout.lines.len())
+            .map(|(_, unit)| unit.offset)
+            .filter(|offset| (low..high).contains(offset));
+        let (first, last) = inside.fold((None, None), |(first, last): (Option<usize>, _), at| {
+            (
+                Some(first.map_or(at, |first| first.min(at))),
+                Some(last.map_or(at, |last: usize| last.max(at))),
+            )
+        });
+        match first.zip(last) {
+            Some((first, last)) => (first, source.cluster(last).end),
+            None => (low, high),
         }
     }
 
@@ -509,7 +569,7 @@ impl DocView {
 
     /// How the selection selects, if there is one.
     pub(crate) fn selecting(&self) -> Option<Mode> {
-        self.selection.map(|selection| selection.mode)
+        self.selection.as_ref().map(|selection| selection.mode)
     }
 
     /// The source range selected, if there is a selection. One by rows
@@ -653,6 +713,26 @@ pub(crate) fn range_text(
     Ok(result["text"].as_str().unwrap_or_default().to_owned())
 }
 
+/// The selection's text, the source text of `range` as
+/// [`range_text`] gives it; in the record view the selected part of
+/// each value in the order shown, one per line ([`pieces`]).
+pub(crate) fn selection_text(
+    context: &mut Context<'_, ViewState>,
+    range: &Range<usize>,
+) -> Result<String, Error> {
+    let Some(record) = context.state_mut().area().record_view() else {
+        return range_text(context, Shown::Area, range);
+    };
+    let mut lines = Vec::new();
+    for piece in pieces(&record.values, range) {
+        lines.push(match piece {
+            Some(piece) => range_text(context, Shown::Area, &piece)?,
+            None => String::new(),
+        });
+    }
+    Ok(lines.join("\n"))
+}
+
 /// Registers the `sel.*` commands of the keyboard selection.
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.register_with_state(
@@ -668,7 +748,14 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              it is active the cursor's motions move its free end to the \
              cursor's character, which is selected too. With a selection \
              active it only changes the mode, and turns the column cursor \
-             on at the selection's free end if it is off. Error 1006 \
+             on at the selection's free end if it is off. In the record \
+             view (`view.record`) a selection covers values only: char the \
+             values' characters between the ends as shown, line the values \
+             on the record's lines from the anchor's to the cursor's; its \
+             text (`sel.get`, `sel.yank`) is the selected part of each \
+             value, in the order shown, one value per line, an empty value \
+             between two selected ones an empty line, no line end after \
+             the last. Error 1006 \
              (view.no_client) when no client is attached, 1002 \
              (sel.no_document) when no text is shown.",
         ),
@@ -678,7 +765,11 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 ModeParam::Line => Mode::Line,
             };
             let area = shown(view)?;
-            let ((anchor, anchor_spacer), (free, free_spacer)) = match area.selection {
+            let made_in = area.selection.as_ref().map_or_else(
+                || area.record_shown(),
+                |selection| selection.made_in.clone(),
+            );
+            let ((anchor, anchor_spacer), (free, free_spacer)) = match area.selection.clone() {
                 Some(selection) => {
                     // One the mouse made outside the mode stands, with
                     // the cursor where its free end is.
@@ -703,6 +794,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 free,
                 free_spacer,
                 parked: area.end().unwrap_or((free, free_spacer)),
+                made_in,
             });
             Ok::<_, Error>(Empty {})
         },
@@ -721,7 +813,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |view: &mut ViewState, p: ExtendParams| {
             let rows = view.doc_rows()?;
             let area = shown(view)?;
-            let selection = area.selection.ok_or_else(none)?;
+            let selection = area.selection.clone().ok_or_else(none)?;
             let source = area.text.as_ref().expect("shown checked");
             let free = source.cluster(source.resolve(&p.to)?).start;
             // The window slides to the free end; the top is put back by
@@ -739,9 +831,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 parked,
                 ..selection
             };
-            area.selection = Some(selection);
             let source = area.text.as_ref().expect("shown checked");
             let range = range_out(source, &area.range_of(source, &selection, (free, false)));
+            area.selection = Some(selection);
             let margin = view.effective_margin(rows);
             view.area_mut().reveal_at(top, cursor, rows, margin);
             Ok::<_, Error>(Ranged { range })
@@ -772,6 +864,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     "the range is empty: nothing to select",
                 ));
             }
+            let (low, high) = area.values_in(source, low, high);
             let start = source.cluster(low).start;
             let last = source.cluster(high - 1).start;
             let selection = Selection {
@@ -781,6 +874,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 free: last,
                 free_spacer: false,
                 parked: area.end().unwrap_or((0, false)),
+                made_in: area.record_shown(),
             };
             area.selection = Some(selection);
             Ok(Empty {})
@@ -795,15 +889,16 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              text of the range (gutters, line numbers and frames are not \
              part of it), sanitised as `doc.text` returns it for that \
              range: the offsets are the source's, a control or bidi \
-             character is its visible replacement. Error 1002 (sel.none) \
-             without a selection.",
+             character is its visible replacement; in the record view the \
+             values' parts, one per line, as `sel.start` says. Error 1002 \
+             (sel.none) without a selection.",
         ),
         |context: &mut Context<'_, ViewState>, _: NoParams| {
             let area = shown(context.state_mut())?;
             let selected = area.selected().ok_or_else(none)?;
             let source = area.text.as_ref().expect("shown checked");
             let range = range_out(source, &selected);
-            let text = range_text(context, Shown::Area, &selected)?;
+            let text = selection_text(context, &selected)?;
             Ok::<_, Error>(Got { range, text })
         },
     )?;
@@ -821,69 +916,80 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     )
 }
 
-/// The context the document area wants on the key stack, above the
-/// pane layer's: while it has the focus, `cursor` while the column
-/// cursor is on, with a selection or without, else `select` while there
-/// is a selection, else `record` while the record view is on.
-fn wanted(view: &ViewState) -> Option<&'static str> {
+/// The contexts the document area wants on the key stack, above the
+/// pane layer's, innermost last: while it has the focus, `cursor` while
+/// the column cursor is on, with a selection or without; else `select`
+/// while there is a selection, on `record` while the record view is on
+/// too (a miss in `select` falls through to it); else `record` while
+/// the record view is on.
+fn wanted(view: &ViewState) -> &'static [&'static str] {
+    let record = view.area().record && !view.help_focused();
+    let select = view.area().selection.is_some() && !view.help_focused();
     if view.panes.focused_context().is_some() {
-        None
+        &[]
     } else if view.area().column.is_some() {
-        Some("cursor")
-    } else if view.area().selection.is_some() && !view.help_focused() {
-        Some("select")
-    } else if view.area().record && !view.help_focused() {
-        Some("record")
+        &["cursor"]
+    } else if select && record {
+        &["record", "select"]
+    } else if select {
+        &["select"]
+    } else if record {
+        &["record"]
     } else {
-        None
+        &[]
     }
 }
 
-/// The context [`apply`] put on the key stack, if it is there.
-fn applied(view: &ViewState) -> Option<&'static str> {
-    if view.cursor_applied {
-        Some("cursor")
-    } else if view.select_applied {
-        Some("select")
-    } else if view.record_applied {
-        Some("record")
-    } else {
-        None
-    }
+/// The contexts [`apply`] put on the key stack, innermost last.
+fn applied(view: &ViewState) -> Vec<&'static str> {
+    let flags = [
+        (view.cursor_applied, "cursor"),
+        (view.record_applied, "record"),
+        (view.select_applied, "select"),
+    ];
+    flags
+        .into_iter()
+        .filter_map(|(on, context)| on.then_some(context))
+        .collect()
 }
 
-/// Takes the `cursor`, `select` or `record` context off the key stack, if
-/// the front end put it there: before the pane layer syncs. It stays
-/// when it is still the one wanted and the pane layer under it will not
-/// change: touching the stack drops the keys typed so far, and a count
-/// or `f` and its character are typed over several dispatches.
+/// Takes the `cursor`, `select` and `record` contexts off the key stack,
+/// if the front end put them there: before the pane layer syncs. They
+/// stay when they are still the ones wanted and the pane layer under
+/// them will not change: touching the stack drops the keys typed so
+/// far, and a count or `f` and its character are typed over several
+/// dispatches.
 pub(crate) fn release(session: &mut codeless_core::Session) {
     let view = view_of(session);
     let applied = applied(view);
     let stays = wanted(view) == applied && view.panes.context_synced(view.help_focused());
-    if applied.is_none() || stays {
+    if applied.is_empty() || stays {
         return;
     }
     view.cursor_applied = false;
     view.select_applied = false;
     view.record_applied = false;
-    session.key_contexts_mut().pop();
+    for _ in &applied {
+        session.key_contexts_mut().pop();
+    }
 }
 
-/// Puts the context the document area wants ([`wanted`]) on the key
-/// stack, unless it is there: after the pane layer synced.
+/// Puts the contexts the document area wants ([`wanted`]) on the key
+/// stack, unless they are there: after the pane layer synced.
 pub(crate) fn apply(session: &mut codeless_core::Session) {
     let view = view_of(session);
     let wanted = wanted(view);
-    let Some(context) = wanted.filter(|_| wanted != applied(view)) else {
+    if wanted == applied(view) {
         return;
-    };
-    view.cursor_applied = context == "cursor";
-    view.select_applied = context == "select";
-    view.record_applied = context == "record";
-    session
-        .key_contexts_mut()
-        .push(context.parse().expect("a key context"));
+    }
+    view.cursor_applied = wanted.contains(&"cursor");
+    view.select_applied = wanted.contains(&"select");
+    view.record_applied = wanted.contains(&"record");
+    for context in wanted {
+        session
+            .key_contexts_mut()
+            .push(context.parse().expect("a key context"));
+    }
 }
 
 fn view_of(session: &mut codeless_core::Session) -> &mut ViewState {
@@ -897,13 +1003,29 @@ fn view_of(session: &mut codeless_core::Session) -> &mut ViewState {
 /// cells that show selected source are drawn.
 pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16) {
     let area = view.area();
-    if area.record_view().is_some() {
-        return;
-    }
     let Some(range) = area.selected() else { return };
     let overlay = view.theme.resolve("selection");
-    let selection = area.selection.expect("selected found a selection");
-    let rows_of = area.selected_rows(&selection, &range);
+    if let Some(record) = area.record_view() {
+        // The record is drawn from its first line, unscrolled.
+        for (line, unit) in record_places(&record.layout, usize::from(rows)) {
+            if !range.contains(&unit.offset) {
+                continue;
+            }
+            let (Ok(x), Ok(y)) = (u16::try_from(unit.col), u16::try_from(line)) else {
+                continue;
+            };
+            for dx in 0..u16::try_from(unit.width).unwrap_or(0) {
+                let at = left.saturating_add(x).saturating_add(dx);
+                if let Some(cell) = buffer.cell_mut((at, y)) {
+                    let merged = overlaid(theme_style(cell), &overlay);
+                    cell.set_style(cell_style(&merged));
+                }
+            }
+        }
+        return;
+    }
+    let selection = area.selection.as_ref().expect("selected found a selection");
+    let rows_of = area.selected_rows(selection, &range);
     // A blank row inside the selection shows one marked cell, where the
     // cursor's is on an empty line.
     let lines = (area.top..area.layout.lines.len()).take(usize::from(rows));
