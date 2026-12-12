@@ -22,9 +22,8 @@ Updated 2026-12-12, evening.
   morning (he felt ghostwalk was better, "kill your darlings"). Ask
   whether the environment variables and the config directory take the
   full name or a short prefix.
-* **Repository created (empty, public):** `git@github.com:andreaskalin/pathlamp.git`.
-  Push nothing before 2026-12-13; first `ssh -T git@github.com` must
-  greet `andreaskalin`, and `gh auth status` show it active.
+* **Repository (empty):** `git@github.com:andreaskalin/pathlamp.git`; no push
+  before 2026-12-13; `ssh -T git@github.com` must greet `andreaskalin`.
 * **The rename touches:** 23 `codeless-*` crates, `CODELESS_*` env vars,
   `~/.config/codeless`, the cache and runtime directories, the socket
   path, xtask's CI volume names, README and CLAUDE.md (the tagline is
