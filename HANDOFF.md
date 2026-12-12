@@ -30,12 +30,11 @@ Updated 2026-12-12, evening.
   The move: `.gitlab-ci.yml` becomes a workflow (Linux, macOS, Windows,
   arm64), release-pipeline and crate-publish follow. Plan it as
   stories first; no branch is open now.
-* `main` is local only since ff23e222 (pushed to GitLab 2026-12-11).
 
 ## Now
 
 * Merged 2026-12-12 (journal), eleven stories, nothing in flight, no
-  worktree.
+  worktree. `main` is local since ff23e222 (GitLab, 2026-12-11).
 * **socket-lock-file** is merged but not ticked: AC1's macOS half is
   proved only by CI's macOS job (after the move).
 
@@ -83,11 +82,9 @@ Updated 2026-12-12, evening.
 * A far jump in a document of giant paragraphs takes 1.8 s debug,
   275 ms release (release 2 notes, 2026-12-12); a story if it still
   shows after implicit-links-relayout-cost.
-* `crates/codeless/tests/serve.rs`
-  `sigterm_ends_the_server_whose_socket_file_was_replaced_and_leaves_the_replacement`
-  and `crates/codeless-tui/tests/git_marks.rs`
-  `after_a_reload_the_old_revision_s_marks_are_never_drawn` each failed
-  once under load; a second failure: a bug story.
+* Failed once under load, a second failure is a bug story: `serve.rs`
+  `sigterm_ends_the_server_whose_socket_file_was_replaced_…`,
+  `git_marks.rs` `after_a_reload_the_old_revision_s_marks_are_never_drawn`.
 * macOS, unconfirmed: notify's kqueue may miss an in-place write.
 
 ## How to verify on this machine
@@ -106,9 +103,8 @@ Updated 2026-12-12, evening.
 * Agents write logs inside their worktree's `target/`, never fixed
   names in a shared scratch directory (two clobbered each other).
 * A wait loop must not match itself: `pgrep -f "^target/debug/xtask"`.
-* Temp directories in tests: a test holds a `tempfile::TempDir`;
-  `cargo xtask ci` fails on anything left and rejects `/tmp` in tests.
-* A binary test starts codeless through `crates/codeless/tests/common`.
+* Tests hold a `tempfile::TempDir` (ci rejects `/tmp`, leftovers); a
+  binary test starts codeless through `crates/codeless/tests/common`.
 * Merge `main` into a story branch, never rebase; a changed command
   runs `xtask docs`; a new command joins the shipped lists (`run.rs`,
   `commands.rs`, `discover.rs`, both `user_commands.rs`,
