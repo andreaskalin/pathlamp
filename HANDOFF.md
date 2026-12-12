@@ -65,9 +65,10 @@ Updated 2026-12-12, evening.
   (`crates/codeless-tui/tests/search_keystroke_budget.rs`); a record
   with no values refuses the column cursor (record-cursor-empty-row);
   record-view-scroll's keys go to him in its plan.
-* **Demos:** `untracked/demos-2026-12-11.md` (code 3, git 2 and four
-  release 2 stories; code 3 and git 2 wait only for theirs) and 5c of
-  2026-12-10 (kitty send, `user.send_pane`).
+* **Demos:** `untracked/demos-2026-12-12.md` (today's: the record
+  view, keys.feed, speed, split paste, lock file; the drag not tried
+  headless), `untracked/demos-2026-12-11.md` (code 3 and git 2 wait
+  only for theirs), 5c of 2026-12-10 (kitty send).
 * **Open:** keys-feed-sequence's property no longer feeds `sym.*`
   keys (they race the index); get that back, or leave it?
 * **Open:** `--wait` does not wait for the symbol index (a first
