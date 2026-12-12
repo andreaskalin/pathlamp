@@ -275,7 +275,7 @@ fn an_empty_value_between_two_selected_ones_is_an_empty_line() {
     set(
         &mut view,
         offset_in(EMPTY_CITY, 5, 4),
-        offset_in(EMPTY_CITY, 5, 14),
+        offset_in(EMPTY_CITY, 5, 13),
     );
     let mut wanted = value_cells(0, 1, 2);
     wanted.push(value_cell(2, 0));
@@ -451,7 +451,16 @@ fn motions_past_the_last_field_stop_at_the_records_end() {
     column_on(&mut view);
     press(&mut view, "j");
     start(&mut view, "char");
-    for keys in [&["j", "j"][..], &["$"], &["l"], &["w"], &["e"], &["5", "j"]] {
+    // `j j` reaches the age line at the cursor's column and stays there
+    // (record-cursor); `$` then takes the selection to the record's end.
+    for keys in [
+        &["j", "j", "$"][..],
+        &["$"],
+        &["l"],
+        &["w"],
+        &["e"],
+        &["5", "j"],
+    ] {
         presses(&mut view, keys);
         assert_eq!(
             selected(&mut view).as_deref(),
