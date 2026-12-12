@@ -712,15 +712,18 @@ mod tests {
     }
 
     /// A focused link, which keeps the whole layout, survives a reweave
-    /// while the view is screens away from it.
+    /// while the view is screens away from it. (The reweave is to a
+    /// twin of the document shown: to the same one it lays nothing out.)
     #[test]
     fn a_reweave_keeps_a_focused_link_screens_away() {
         let size = Size {
             width: 80,
             height: 12,
         };
-        let (_tmp, path) = file("reweave-focus.md", &paragraphs("A [link](elsewhere.md)."));
-        let mut session = shown_at(&path, size, false);
+        let text = paragraphs("A [link](elsewhere.md).");
+        let (_before_dir, before) = file("reweave-focus.md", &text);
+        let (_after_dir, path) = file("reweave-focus-twin.md", &text);
+        let mut session = shown_at(&before, size, false);
         session
             .dispatch("view.goto", json!({"target": "link", "direction": "next"}))
             .unwrap();
