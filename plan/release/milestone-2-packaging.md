@@ -147,7 +147,7 @@ backlog items):
 * [x] [A turn on a document with links costs no copy of it](milestone-2-packaging/current-document-cost.md) — 2 pts (found 2026-12-12 measuring implicit-links-relayout-cost: 35-65 ms a turn in release)
 * [x] [Showing a large document's links lays out only what changed](milestone-2-packaging/implicit-links-relayout-cost.md) — 5 pts (found 2026-12-12 by implicit-links-first-cost; measured and route chosen 2026-12-12; split roles; after current-document-cost)
 * [x] [Turning implicit links on finds the links of the document shown](milestone-2-packaging/implicit-links-turned-on.md) — 2 pts (found 2026-12-12 by implicit-links-relayout-cost's test writer; after it)
-* [ ] [A sequence split after ESC [ is never typed, and a paste start given up on expires](milestone-2-packaging/paste-start-expiry.md) — 2 pts (found 2026-12-12 by the day's review: a regression of paste-start-split; split roles)
+* [x] [A sequence split after ESC [ is never typed, and a paste start given up on expires](milestone-2-packaging/paste-start-expiry.md) — 2 pts (found 2026-12-12 by the day's review: a regression of paste-start-split; split roles)
 * [x] [Turning implicit links on or off never replaces the file shown](milestone-2-packaging/implicit-option-dir-pane.md) — 1 pt (found 2026-12-12 by the day's review)
 * [ ] [A thread's panic never writes raw text into the running screen](milestone-2-packaging/panic-message-sanitised.md) — 3 pts (found 2026-12-12 by the day's review; split roles)
 * [ ] [The session lock file holds at its edges](milestone-2-packaging/lock-file-edges.md) — 3 pts (found 2026-12-12 by the day's review)
