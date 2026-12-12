@@ -417,3 +417,160 @@ fn a_drag_in_the_headers_record_paints_the_values_and_not_the_labels() {
     assert_eq!(painted(&view), wanted, "{:#?}", screen(&mut view));
     assert_eq!(selected(&mut view).as_deref(), Some("ame\nci"));
 }
+
+// ---- the record's end ---------------------------------------------------
+
+fn sorted(mut cells: Vec<Cell>) -> Vec<Cell> {
+    cells.sort_by_key(|&(x, y)| (y, x));
+    cells
+}
+
+fn shown(view: &mut EventLoop) -> String {
+    screen(view).join("\n")
+}
+
+#[test]
+fn a_drag_onto_the_status_line_or_below_the_last_field_ends_at_the_last_value_character() {
+    for to in [(5, 12), (5, 6), (40, 4), (1, 5)] {
+        let (mut view, _tmp) = record_view(ALICE);
+        drag(&mut view, value_cell(1, 0), to);
+        let mut wanted = value_cells(1, 0, 8);
+        wanted.extend(value_cells(2, 0, 1));
+        assert_eq!(sorted(painted(&view)), wanted, "to {to:?}");
+        assert_eq!(
+            selected(&mut view).as_deref(),
+            Some("Stockholm\n42"),
+            "to {to:?}"
+        );
+    }
+}
+
+#[test]
+fn motions_past_the_last_field_stop_at_the_records_end() {
+    let (mut view, _tmp) = record_view(ALICE);
+    column_on(&mut view);
+    press(&mut view, "j");
+    start(&mut view, "char");
+    for keys in [&["j", "j"][..], &["$"], &["l"], &["w"], &["e"], &["5", "j"]] {
+        presses(&mut view, keys);
+        assert_eq!(
+            selected(&mut view).as_deref(),
+            Some("Stockholm\n42"),
+            "after {keys:?}"
+        );
+        assert!(shown(&mut view).contains("name │ Alice"), "{keys:?}");
+    }
+    let mut wanted = value_cells(1, 0, 8);
+    wanted.extend(value_cells(2, 0, 1));
+    assert_eq!(painted(&view), wanted);
+}
+
+// ---- clearing -----------------------------------------------------------
+
+fn no_selection(view: &mut EventLoop) {
+    let error = dispatch(view, "sel.get", json!({})).unwrap_err();
+    assert_eq!(error["code"], 1002, "{error}");
+}
+
+#[test]
+fn turning_the_record_view_off_clears_a_selection_made_in_it() {
+    let (mut view, _tmp) = record_view(ALICE);
+    drag(&mut view, value_cell(0, 2), value_cell(1, 4));
+    assert!(selected(&mut view).is_some(), "the drag selected");
+    ok(&mut view, "view.record", json!({"enabled": false}));
+    no_selection(&mut view);
+    assert_eq!(painted(&view), [], "the table with no selection left");
+
+    let (mut view, _tmp) = record_view(ALICE);
+    column_on(&mut view);
+    start(&mut view, "char");
+    press(&mut view, "w");
+    assert!(selected(&mut view).is_some());
+    ok(&mut view, "view.record", json!({"enabled": false}));
+    no_selection(&mut view);
+}
+
+#[test]
+fn turning_the_record_view_on_clears_a_selection_made_in_the_table() {
+    let (mut view, _tmp) = selecting(FIXTURE, "doc.md", W, H);
+    ok(&mut view, "view.cursor", json!({"line": ALICE}));
+    set(&mut view, offset_of(ALICE, 11), offset_of(ALICE, 16));
+    assert_eq!(selected(&mut view).as_deref(), Some("Stock"));
+    ok(&mut view, "view.record", json!({"enabled": true}));
+    no_selection(&mut view);
+    assert_eq!(painted(&view), []);
+}
+
+#[test]
+fn a_row_step_clears_the_selection() {
+    let (mut view, _tmp) = record_view(ALICE);
+    drag(&mut view, value_cell(0, 2), value_cell(1, 4));
+    assert!(selected(&mut view).is_some(), "the drag selected");
+    ok(&mut view, "view.record_step", json!({"count": 1}));
+    assert!(shown(&mut view).contains("name │ Bob"));
+    no_selection(&mut view);
+    assert_eq!(painted(&view), []);
+
+    let (mut view, _tmp) = record_view(ALICE);
+    column_on(&mut view);
+    start(&mut view, "char");
+    press(&mut view, "w");
+    ok(&mut view, "view.record_step", json!({"count": 1}));
+    assert!(shown(&mut view).contains("name │ Bob"));
+    no_selection(&mut view);
+    assert_eq!(
+        painted(&view),
+        [value_cell(0, 0)],
+        "the column cursor on `B` and no selection"
+    );
+}
+
+#[test]
+fn a_half_page_scroll_that_shows_another_row_clears_the_selection() {
+    let rows: String = (1..=30).map(|n| format!("| r{n} | v{n} |\n")).collect();
+    let text = format!("| h | g |\n|---|---|\n{rows}");
+    let (mut view, _tmp) = record_of(&text, W, 3);
+    assert!(shown(&mut view).contains("h │ r1"));
+    drag(&mut view, (5, 2), (6, 3));
+    assert_eq!(selected(&mut view).as_deref(), Some("r1\nv1"));
+    ok(&mut view, "view.scroll", json!({"unit": "half_page"}));
+    assert!(!shown(&mut view).contains("h │ r1"), "another row shown");
+    no_selection(&mut view);
+    assert_eq!(painted(&view), []);
+}
+
+#[test]
+fn j_after_a_drag_steps_a_row_and_clears_the_selection() {
+    let (mut view, _tmp) = record_view(ALICE);
+    drag(&mut view, value_cell(0, 2), value_cell(1, 4));
+    assert!(selected(&mut view).is_some(), "the drag selected");
+    assert_eq!(dispatched(&press(&mut view, "j")), ["view.record_step"]);
+    assert!(shown(&mut view).contains("name │ Bob"));
+    no_selection(&mut view);
+    assert_eq!(painted(&view), []);
+}
+
+#[test]
+fn j_after_sel_set_steps_a_row_and_clears_the_selection() {
+    let (mut view, _tmp) = record_view(ALICE);
+    set(&mut view, offset_of(ALICE, 11), offset_of(ALICE, 16));
+    assert_eq!(
+        dispatched(&press(&mut view, "j")),
+        ["view.record_step"],
+        "`record` under `select`, not `document`'s scroll"
+    );
+    assert!(shown(&mut view).contains("name │ Bob"));
+    no_selection(&mut view);
+    assert_eq!(painted(&view), []);
+}
+
+#[test]
+fn a_motion_within_the_row_keeps_the_selection() {
+    let (mut view, _tmp) = record_view(ALICE);
+    column_on(&mut view);
+    start(&mut view, "char");
+    presses(&mut view, &["l", "j", "k"]);
+    assert!(shown(&mut view).contains("name │ Alice"));
+    assert_eq!(selected(&mut view).as_deref(), Some("Al"));
+    assert_eq!(painted(&view), value_cells(0, 0, 1));
+}
