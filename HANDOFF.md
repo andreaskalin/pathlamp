@@ -13,26 +13,26 @@ Updated 2026-12-11, evening.
 
 ## Now
 
-* Merged 2026-12-11 (journal), twelve stories: git 2
+* Merged 2026-12-11 (journal), thirteen stories: git 2
   show-highlighting; release 2 callers-list-stable,
   show-readable-date, results-no-underline, follow-in-status,
   keys-feed-property-root, outline-of-open-document, paste-into-prompt,
   results-back-in-history, definition-later-answer-shown,
-  paste-search-budget, session-name-unicode, panic-hook-socket. ci on
-  the merged `main` (53bf2cfc) green. **Not pushed:** the ssh-agent has
-  no key (`ssh-add`, then `git push -o ci.skip origin main`).
-* **Verified but for stress, not merged** (branch and worktree kept):
-  release 2 paste-too-long-said (`../codeless-wt/paste-too-long-said`;
-  ci, clippy both, red 2 of 2; stress was running at session end) and
+  paste-search-budget, session-name-unicode, panic-hook-socket,
+  paste-too-long-said (stress 10 of 10). Andreas pushed `main` at
+  ff23e222 (`-o ci.skip`); later commits are local.
+* **In flight at session end** (branch and worktree kept):
   panic-hook-terminal (`../codeless-wt/panic-hook-terminal`; ci,
-  clippy both, red 1 of 1). Run `cargo xtask stress` in each, one at
-  a time; if 10 of 10, merge `main` in, merge, tick.
+  clippy both, red 1 of 1; stress stopped at shutdown: rerun it,
+  then merge, tick); paste-start-split (`../codeless-wt/paste-start-split`,
+  split roles: two `red:` commits, b9b705c0 and 49e1c145, stopped
+  mid-work and unchecked; read them, finish the tests, run `cargo
+  xtask red`, then an implementer that may not edit them).
 
 ## Next (no answer from Andreas needed)
 
 1. release 2 found 2026-12-11: search-keystroke-cost (3, opus;
-   profile first), paste-start-split (2, opus, split roles; after
-   paste-too-long-said).
+   profile first).
 2. release 2, from Andreas's report of 2026-12-09: record-selection (5,
    opus, split roles; its contract rows `view.column`, `sel.start`,
    `view.record` written first); keys-feed-nested (3, opus);

@@ -23,10 +23,10 @@ so that the viewer keeps drawing and reading keys as before.
 
 ## Acceptance criteria
 
-- [ ] A panic in a worker thread of a viewer in a PTY leaves the
+- [x] A panic in a worker thread of a viewer in a PTY leaves the
       terminal in raw mode and the alternate screen: a key still moves
       the view and is not echoed (red before the fix).
-- [ ] A panic on the main thread still restores the terminal, as today
+- [x] A panic on the main thread still restores the terminal, as today
       (the existing lifecycle tests).
 
 ## Execution notes
@@ -34,3 +34,33 @@ so that the viewer keeps drawing and reading keys as before.
 * **Files:** `crates/codeless-term/src/lifecycle.rs`; tests in
   `crates/codeless-term/tests/` or `crates/codeless/tests/` (PTY).
 * **Depends on:** panic-hook-socket (its test approach).
+
+## As built
+
+* **The fix:** `codeless_term::lifecycle` records the id of the thread
+  that first calls `enter` (where the panic hook is installed, as
+  panic-hook-socket's `guard_removal` does), and the hook restores the
+  terminal only when the panicking thread is that one
+  (`restore_on_panic` in `crates/codeless-term/src/lifecycle.rs`).
+  Recorded once, not on every `enter`, so a re-`enter` (the handover
+  after a `foreground` program) can never move it to another thread.
+  `std::thread::current().id()`: no `cfg`.
+* **Tests:** PTY tests in `crates/codeless-term/tests/lifecycle.rs`,
+  through the `codeless-term-fixture` binary (codeless-term's own test
+  fixture, not the shipped viewer; no test-only command was added to
+  `codeless`). Two new fixture steps: `worker-panic` panics in a spawned
+  thread and joins it, `panic` panics on the main thread.
+  * Criterion 1: `a_panic_in_another_thread_leaves_the_terminal_entered`
+    (`enter`, `worker-panic`): the fixture exits normally and the pty is
+    still raw (the line discipline has echo and canonical mode off, so a
+    key is not echoed), on the alternate screen, cursor hidden,
+    bracketed paste on. Red before the fix (all modes restored).
+    Checked at the line-discipline level rather than by a key moving a
+    viewer's view: making a worker of the real binary panic would need
+    a shipped test-only command.
+  * Criterion 2: `a_panic_on_the_thread_that_entered_restores_every_mode`
+    (the modes are restored and the panic message reaches the main
+    screen) and
+    `a_main_thread_panic_after_a_worker_panic_still_restores_every_mode`.
+    Both passed before the fix too, as they should; there was no
+    main-thread panic test in the lifecycle tests before.
