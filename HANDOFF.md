@@ -84,10 +84,10 @@ Updated 2026-12-12, evening.
 * A far jump in a document of giant paragraphs takes 1.8 s debug,
   275 ms release (release 2 notes, 2026-12-12); a story if it still
   shows after implicit-links-relayout-cost.
-* Failed once under load, a second failure is a bug story: `serve.rs`
+* macOS, unconfirmed: notify's kqueue may miss an in-place write.
+  Failed once under load, a second failure is a bug story: `serve.rs`
   `sigterm_ends_the_server_whose_socket_file_was_replaced_…`,
   `git_marks.rs` `after_a_reload_the_old_revision_s_marks_are_never_drawn`.
-* macOS, unconfirmed: notify's kqueue may miss an in-place write.
 
 ## How to verify on this machine
 
