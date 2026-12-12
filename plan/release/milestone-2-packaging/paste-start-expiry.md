@@ -39,14 +39,14 @@ so that the viewer does only what I type.
 
 ## Acceptance criteria
 
-- [ ] `ESC [`, a timeout flush, then `<0;5;5M`, `?62;c` or `A`: no key
+- [x] `ESC [`, a timeout flush, then `<0;5;5M`, `?62;c` or `A`: no key
       (red before the fix); the paste split tests of paste-start-split
       still pass.
-- [ ] After a given-up `ESC [` (or `ESC [ 2`), a timeout flush with
+- [x] After a given-up `ESC [` (or `ESC [ 2`), a timeout flush with
       nothing completed ends the state: `2`, `j` typed afterwards are
       the keys `2` and `j`; `2`, `0`, `0`, `~` typed each after a
       timeout are four keys, never a paste.
-- [ ] Property: for any split of a reply, a mouse report or a CSI key
+- [x] Property: for any split of a reply, a mouse report or a CSI key
       with a timeout flush at the split, no `Token::Key` comes out of
       the sequence's bytes; the decoder's split-invariance property
       still passes.
@@ -56,3 +56,24 @@ so that the viewer does only what I type.
 * **Files:** `crates/codeless-term/src/input/decode.rs`; tests in
   `crates/codeless-term/tests/input.rs`.
 * **Depends on:** paste-start-split (merged).
+
+## As built
+
+* In `crates/codeless-term/src/input/decode.rs`, `paste_start`: after a
+  given-up start, bytes that do not continue the marker start a
+  `CsiTail` skip when the start was longer than `ESC [`, when some of
+  them continued it, or when the first that does not is 0x20 to 0x7e;
+  only after `ESC [` alone, with a first byte outside that range (an
+  `ESC`, a control byte, a non-ASCII byte), are they decoded as keys.
+* `pending()` is `Sequence` while `Skip::PasteStart` holds, with or
+  without bytes held, so the reader waits with its timeout. A `flush`
+  with nothing held ends the state and returns `Token::Ignored`; a
+  `flush` with a further part of the marker held still adds it to what
+  is remembered, as before. So the state lasts until the next read
+  that does not continue the marker, or the next timeout with nothing
+  held, whichever comes first.
+* The module documentation of `decode.rs` and the doc comments of
+  `flush` and `Skip::PasteStart` say so.
+* Known edge, kept from paste-start-split: after a flushed `ESC [`, a
+  `2` typed alone and given up on by a second timeout is dropped as
+  more of the marker; the third timeout then ends the state.
