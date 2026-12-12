@@ -6,12 +6,11 @@
 //! of a few thousand files; the bound is loose enough for a debug build
 //! on a loaded machine.
 
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use codeless_core::Session;
-use codeless_core::command::Event as Published;
 use codeless_layout::Glyphs;
 use codeless_term::{Caps, ColorDepth, Overrides, detect};
 use codeless_tui::{Client, Event, EventLoop, Size, Viewing};
@@ -57,16 +56,12 @@ fn ok(view: &mut EventLoop, method: &str, params: Value) -> Value {
     }
 }
 
-fn viewer(path: &std::path::Path) -> (EventLoop, Receiver<Published>) {
+fn viewer(path: &std::path::Path) -> EventLoop {
     let session = Session::with_extensions(&[codeless_tui::register]);
-    let finished = session
-        .registry()
-        .bus()
-        .subscribe_in_process("search.finished");
     let mut view = EventLoop::new(session, Client::new_virtual(caps()), SIZE);
     view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
     view.draw().unwrap();
-    (view, finished)
+    view
 }
 
 /// A document of 5 000 lines (about 350 KiB), headings among them.
@@ -104,19 +99,13 @@ fn timed_paste(view: &mut EventLoop, text: &str) -> Duration {
     started.elapsed()
 }
 
-fn settle(view: &mut EventLoop, finished: &Receiver<Published>) {
-    while finished.try_recv().is_err() {
-        view.turn().unwrap();
-    }
-}
-
 #[test]
 fn a_64_kib_paste_into_the_search_prompt_stays_within_the_budget() {
     let tmp = tempfile::Builder::new()
         .prefix("codeless-tui-paste-search-budget-")
         .tempdir()
         .unwrap();
-    let (mut view, _) = viewer(&big_document(tmp.path()));
+    let mut view = viewer(&big_document(tmp.path()));
     ok(&mut view, "keys.feed", json!({"keys": "/"}));
     let text = paste(65_536);
     let elapsed = timed_paste(&mut view, &text);
@@ -130,7 +119,7 @@ fn a_2_kib_paste_into_the_search_prompt_stays_within_the_budget() {
         .prefix("codeless-tui-paste-search-budget-")
         .tempdir()
         .unwrap();
-    let (mut view, _) = viewer(&big_document(tmp.path()));
+    let mut view = viewer(&big_document(tmp.path()));
     ok(&mut view, "keys.feed", json!({"keys": "/"}));
     let elapsed = timed_paste(&mut view, &paste(2048));
     println!("/ paste: {} ms for 2 KiB", elapsed.as_millis());
@@ -155,9 +144,9 @@ fn finder_paste(bytes: usize) -> Duration {
         .prefix("codeless-tui-paste-search-budget-")
         .tempdir()
         .unwrap();
-    let (mut view, finished) = viewer(&repository(tmp.path()));
+    let mut view = viewer(&repository(tmp.path()));
     ok(&mut view, "prompt.open", json!({"kind": "files"}));
-    settle(&mut view, &finished);
+    settle(&mut view);
     let started = Instant::now();
     ok(
         &mut view,
@@ -165,27 +154,32 @@ fn finder_paste(bytes: usize) -> Duration {
         json!({"action": "insert", "text": paste(bytes)}),
     );
     // A scoring job started by the paste is part of its cost.
-    wait_for_search(&mut view, &finished);
+    settle(&mut view);
     started.elapsed()
 }
 
-/// Turns until the search work a paste started is done.
-fn wait_for_search(view: &mut EventLoop, finished: &Receiver<Published>) {
-    for _ in 0..50 {
-        view.turn().unwrap();
-        if finished.try_recv().is_ok() {
-            break;
+/// Turns until the work started is done: no job runs, and none has
+/// started or ended since the look before, for an end can start another
+/// job (the finder asks again when its walk ends). Each look is
+/// `job.list`, a command and so an event of its own: no turn waits for
+/// the end of a job that a turn before has applied already.
+fn settle(view: &mut EventLoop) {
+    let mut before = Value::Null;
+    loop {
+        let jobs = ok(view, "job.list", json!({}))["jobs"].clone();
+        let running = jobs
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|job| job["state"] == "running");
+        if !running && jobs == before {
+            return;
         }
+        if running {
+            thread::sleep(Duration::from_millis(1));
+        }
+        before = jobs;
     }
-}
-
-/// Whether a job runs, by `job.list`.
-fn working(view: &mut EventLoop) -> bool {
-    ok(view, "job.list", json!({}))["jobs"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|job| job["state"] == "running")
 }
 
 /// Runs `test` on a thread of its own and fails when it takes longer
@@ -216,16 +210,10 @@ fn waiting_for_search_work_that_has_already_ended_returns() {
             .prefix("codeless-tui-paste-search-budget-")
             .tempdir()
             .unwrap();
-        let (mut view, finished) = viewer(&repository(tmp.path()));
+        let mut view = viewer(&repository(tmp.path()));
         ok(&mut view, "prompt.open", json!({"kind": "files"}));
-        // The look that finds no job running may have applied an end
-        // that starts another; none on a second look, and none comes.
-        for _ in 0..2 {
-            while working(&mut view) {
-                thread::sleep(Duration::from_millis(1));
-            }
-        }
-        wait_for_search(&mut view, &finished);
+        settle(&mut view);
+        settle(&mut view);
     });
 }
 
@@ -249,7 +237,7 @@ fn a_64_kib_paste_into_the_heading_finder_stays_within_the_budget() {
         .prefix("codeless-tui-paste-search-budget-")
         .tempdir()
         .unwrap();
-    let (mut view, _) = viewer(&big_document(tmp.path()));
+    let mut view = viewer(&big_document(tmp.path()));
     ok(&mut view, "prompt.open", json!({"kind": "headings"}));
     let elapsed = timed_paste(&mut view, &paste(65_536));
     println!("headings paste: {} ms for 64 KiB", elapsed.as_millis());
