@@ -12,6 +12,45 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-12.** Andreas said "continue". Merged, each verified by the
+orchestrator (fmt, both clippy runs, ci, `cargo xtask red`; stress where
+the story touches sockets, signals or dispatch): release 2
+**panic-hook-terminal** (stress 10 of 10), **paste-start-split** (split
+roles; the orchestrator fixed a test helper that kept `Ignored`
+tokens), **search-keystroke-cost** (a key into `/` on 50 000 lines:
+1.3 s to 60-106 ms debug, 200 ms to 1-13 ms release; the cost was
+`view::follow` laying out again and `nav.breadcrumbs` parsing again),
+**search-budget-test-hang** (found when `cargo xtask red` hung twice
+for hours: the test waited in a turn for an event already handled;
+stacks with an unpacked `eu-stack`), **keys-feed-nested** (route (d):
+the registry lent to a temporary `Session` in the `keys.feed`
+handler; split roles; the orchestrator fixed the bound-key property,
+which bound `f12` in one viewer only; stress 10 of 10),
+**implicit-links-first-cost** (4 s to under 5 ms on the turn that
+collects no links; the `Any` field replaced by a `Document` re-export
+from core), **socket-lock-file** (a lock file per session beside its
+socket; stress 10 of 10; merged, not ticked: AC1's macOS half waits
+for CI), **record-cursor** and **record-selection** (split from one
+8-point story after an opus plan; split roles; the orchestrator fixed
+two of record-selection's tests the implementer showed wrong; the
+keymap now lets `select` directly above `record` fall through to it)
+and **current-document-cost** (35-99 ms a turn to 0.05-0.2 ms in
+release; the orchestrator set its test's debug bound to 100 ms so that
+`cargo xtask red`, which runs debug builds, sees it red). The
+orchestrator wrote the contract rows for socket-lock-file
+(`docs/command-api.md`, Discovery) and the record view
+(`view.column`, `view.record`, `sel.start`, `sel.get`, Keys). Defaults
+taken, for Andreas to reverse: a selection in the record is values
+only; `j` after a drag steps a row; the budget of one key in `/` is
+50 ms release, 400 ms debug; a record with no values refuses the
+cursor (record-cursor-empty-row). New stories: implicit-links-first-cost,
+search-budget-test-hang, implicit-links-relayout-cost (measured, route
+chosen), current-document-cost, record-view-scroll,
+record-cursor-empty-row. **Andreas decided P93: the repository and CI
+move to GitHub (his private account `andreaskalin`), no mirror,
+together with the rename**; the name is pathlamp or ghostwalk, his
+answer on 2026-12-13.
+
 **2026-12-11.** Andreas asked for step 1 of the handoff, as much in
 parallel as the disk allows (two story worktrees). Merged, each
 verified by the orchestrator (ci, red; clippy without default features

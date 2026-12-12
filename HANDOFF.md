@@ -9,34 +9,43 @@ append to it. Keep it under 120 lines. What a session did goes to
 file. Progress bars come from `python3 plan/status.py`, never from
 here.
 
-Updated 2026-12-11, evening.
+Updated 2026-12-12, evening.
+
+## First thing on 2026-12-13: the rename and the move to GitHub
+
+* **Decided (P93 in `docs/decisions.md`):** the repository and CI move
+  to GitHub, Andreas's private account `andreaskalin`, no GitLab
+  mirror, together with the rename, so URLs change once. Never
+  `andreaskalin-rs` (only for `~/win/git`): run `gh auth status`
+  before any `gh` command.
+* **Andreas answers in the morning:** the name, pathlamp or ghostwalk
+  (he feels ghostwalk is better; "kill your darlings"). Then ask
+  whether the environment variables and the config directory take the
+  full name or a short prefix.
+* **He creates** the GitHub repository; nothing is pushed there before.
+* **The rename touches:** 23 `codeless-*` crates, `CODELESS_*` env vars,
+  `~/.config/codeless`, the cache and runtime directories, the socket
+  path, xtask's CI volume names, README and CLAUDE.md (the tagline is
+  a pun on `less`), docs, the local folder and the worktree folder.
+  The move: `.gitlab-ci.yml` becomes a workflow (Linux, macOS, Windows,
+  arm64), release-pipeline and crate-publish follow. Plan it as
+  stories first; no branch is open now.
+* `main` is local only since ff23e222 (pushed to GitLab 2026-12-11).
 
 ## Now
 
-* Merged 2026-12-11 (journal), thirteen stories: git 2
-  show-highlighting; release 2 callers-list-stable,
-  show-readable-date, results-no-underline, follow-in-status,
-  keys-feed-property-root, outline-of-open-document, paste-into-prompt,
-  results-back-in-history, definition-later-answer-shown,
-  paste-search-budget, session-name-unicode, panic-hook-socket,
-  paste-too-long-said (stress 10 of 10). Andreas pushed `main` at
-  ff23e222 (`-o ci.skip`); later commits are local.
-* **In flight at session end** (branch and worktree kept):
-  panic-hook-terminal (`../codeless-wt/panic-hook-terminal`; ci,
-  clippy both, red 1 of 1; stress stopped at shutdown: rerun it,
-  then merge, tick); paste-start-split (`../codeless-wt/paste-start-split`,
-  split roles: two `red:` commits, b9b705c0 and 49e1c145, stopped
-  mid-work and unchecked; read them, finish the tests, run `cargo
-  xtask red`, then an implementer that may not edit them).
+* Merged 2026-12-12 (journal), eleven stories, nothing in flight, no
+  worktree.
+* **socket-lock-file** is merged but not ticked: AC1's macOS half is
+  proved only by CI's macOS job (after the move).
 
 ## Next (no answer from Andreas needed)
 
-1. release 2 found 2026-12-11: search-keystroke-cost (3, opus;
-   profile first).
-2. release 2, from Andreas's report of 2026-12-09: record-selection (5,
-   opus, split roles; its contract rows `view.column`, `sel.start`,
-   `view.record` written first); keys-feed-nested (3, opus);
-   socket-lock-file (3, opus; contract rows first).
+1. The rename and the move, once he has answered (above).
+2. release 2: implicit-links-relayout-cost (5, opus, split roles;
+   measured, route chosen in its file), record-cursor-empty-row (2;
+   its default needs a sentence in the `view.column` contract row
+   first).
 3. ext 3 in order: session-title (3, split roles), send-panes-zellij
    (5, split roles), send-panes-tmux (3, split roles); contract rows
    in ext 3's notes, written before each dispatch.
@@ -45,75 +54,74 @@ Updated 2026-12-11, evening.
 reaches 100-160 GB. At most two story worktrees at once; agents never
 run `cargo xtask red`. `cargo xtask stress` pins itself to CPU 0 and
 takes about 2.5 hours: while it runs, run everything else with
-`taskset -c 1-7,10-31`. `TaskStop` an agent after its report: many
-leave work running.
+`taskset -c 1-7,10-31`. `TaskStop` an agent after its report.
 
 ## Waiting on Andreas
 
-* **Demos** (code 3 and git 2 wait only for theirs): `untracked/demos-2026-12-11.md` (code 3, git 2 and
-  four release 2 stories) and 5c of 2026-12-10 (kitty send, corrected:
-  `user.send_pane`; at a local kitty, not over et or in zellij). As he
-  asked: literal steps, what and why, `--session demo` everywhere.
+* **The name** and the GitHub repository (above).
+* **Defaults taken 2026-12-12, to reverse if he wants:** a selection
+  in the record view is values only, one per line (labels would need
+  multi-range selections); `j` after a drag in the record steps a row;
+  the budget of one key in `/` is 50 ms release, 400 ms debug
+  (`crates/codeless-tui/tests/search_keystroke_budget.rs`); a record
+  with no values refuses the column cursor (record-cursor-empty-row);
+  record-view-scroll's keys go to him in its plan.
+* **Demos:** `untracked/demos-2026-12-11.md` (code 3, git 2 and four
+  release 2 stories; code 3 and git 2 wait only for theirs) and 5c of
+  2026-12-10 (kitty send, `user.send_pane`).
 * **Confirm** paste-into-prompt: a pasted tab is removed, not a space.
 * **Open:** keys-feed-sequence's property no longer feeds `sym.*`
   keys (they race the index); get that back, or leave it?
-* **CI minutes** (77 of 400 left on 2026-12-10): push with `-o
-  ci.skip`; a pipeline about weekly. `glab`'s token has expired.
-* **Open question**: `--wait` does not wait for the symbol index (a
-  first `sym.callers` after `serve` is `complete:false`,
-  `waiting_for:["index"]`); as documented, or to change?
-* **Confirm**: tag character copies as U+FFFD. Ignored dim? Windows VM.
-* **The project's name**: shortlist pathlamp, linewalk,
-  filelantern/textlantern; ghostwalk leaned to on 2026-11-14. Blocks
-  the rename, publishing, release builds and packages.
+* **Open:** `--wait` does not wait for the symbol index (a first
+  `sym.callers` after `serve` is `complete:false`); as documented, or
+  change?
+* **Confirm:** tag character copies as U+FFFD. Ignored dim? Windows VM.
 * **Release builds' 11 questions**; macOS and Windows testing (term
-  5); accounts (crates.io, AUR, Homebrew); bookmark keys (P87), the
-  finder's several matches.
+  5, now by GitHub runners); accounts (crates.io, AUR, Homebrew);
+  bookmark keys (P87), the finder's several matches.
 
 ## Known, not yet a story
 
+* The paste budget tests (`crates/codeless-tui/tests/paste_search_budget.rs`,
+  1.5 s) went over in 21 of 120 runs with 24 test binaries at once
+  (2026-12-12); never under `xtask ci` or stress. A real failure: a
+  bug story.
+* A far jump in a document of giant paragraphs takes 1.8 s debug,
+  275 ms release (release 2 notes, 2026-12-12); a story if it still
+  shows after implicit-links-relayout-cost.
 * `crates/codeless/tests/serve.rs`
   `sigterm_ends_the_server_whose_socket_file_was_replaced_and_leaves_the_replacement`
-  failed once under load (2026-12-07). A second failure: a bug story.
-* `crates/codeless-tui/tests/git_marks.rs`
-  `after_a_reload_the_old_revision_s_marks_are_never_drawn` failed once
-  under two mutants runs (2026-12-08), passed alone. A second failure:
-  a bug story.
+  and `crates/codeless-tui/tests/git_marks.rs`
+  `after_a_reload_the_old_revision_s_marks_are_never_drawn` each failed
+  once under load; a second failure: a bug story.
 * macOS, unconfirmed: notify's kqueue may miss an in-place write.
 
 ## How to verify on this machine
 
 * Run cargo and tests as `nice -n 15 taskset -c 0-7,10-31`. CPUs 8
   and 9 are likely faulty. Brief every agent the same.
-* Disk: keep 60 GB free (`df -h /` before each heavy step); an idle
-  `target/`, and `target/debug/incremental` where no `rustc` runs, may
-  be deleted. One heavy check per worktree, `cargo xtask red` last and
-  alone; never two stress or mutants runs, never a shared
-  `CARGO_TARGET_DIR`. A test failing under load is rerun once; failing
-  again, it gets a release 2 bug story.
-* **Temp directories in tests:** a test holds a `tempfile::TempDir`
-  (convention and lessons in release 2's notes, "Temp directories in
-  tests"); `cargo xtask ci` runs its test step in a private
-  `/tmp/xt-XXXXXXXX`, fails on anything left, and its `temp-grep` step
-  rejects `temp_dir()` and `/tmp` in test files.
-* A binary test starts codeless through `crates/codeless/tests/common`
-  (`codeless()`), never a bare `Command`.
+* Disk: keep 60 GB free (`df -h /` before each heavy step). One heavy
+  check per worktree, `cargo xtask red` last; never two stress or
+  mutants runs, never a shared `CARGO_TARGET_DIR`. A test failing
+  under load is rerun once; failing again, it gets a release 2 bug
+  story. `cargo xtask red` runs debug builds: a budget test must be
+  red there too.
+* Agents write logs inside their worktree's `target/`, never fixed
+  names in a shared scratch directory (two clobbered each other).
+* A wait loop must not match itself: `pgrep -f "^target/debug/xtask"`.
+* Temp directories in tests: a test holds a `tempfile::TempDir`;
+  `cargo xtask ci` fails on anything left and rejects `/tmp` in tests.
+* A binary test starts codeless through `crates/codeless/tests/common`.
 * Merge `main` into a story branch, never rebase; a changed command
   runs `xtask docs`; a new command joins the shipped lists (`run.rs`,
   `commands.rs`, `discover.rs`, both `user_commands.rs`,
-  `xtask/tests/docs.rs`). Explicit paths, never `git commit -a`; some
-  `proptest-regressions` folders are tracked.
-* An agent whose permission check refuses an edit stops and reports;
-  the orchestrator asks Andreas, never edits in its place.
-* Stop an agent before checking its worktree (`TaskStop`) and check
-  with `ps` that nothing of its runs; kill by PID only, never `pkill -f`.
-* cargo-mutants: the run script of 2026-12-09 is kept beside the demo
-  files (`--in-diff` of the milestone's lines still at HEAD,
-  `--test-package <crate> --test-package codeless`, the mutants
-  lock). No stress, soak or mutants runs overnight.
+  `xtask/tests/docs.rs`). Explicit paths, never `git commit -a`.
+* An agent whose permission check refuses an edit stops and reports.
+* Stop an agent before checking its worktree; kill by PID only.
+* No stress, soak or mutants runs overnight.
 
 ## Where to find more
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   each milestone's `notes.md`. Decisions: `docs/decisions.md` (next
-  P93). History: `plan/journal.md`. Method: `docs/execution-guide.md`.
+  P94). History: `plan/journal.md`. Method: `docs/execution-guide.md`.
