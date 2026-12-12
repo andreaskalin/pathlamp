@@ -25,10 +25,10 @@ so that its text never runs as key bindings.
 
 ## Acceptance criteria
 
-- [ ] `ESC[20`, a timeout flush, then `0~hello ESC[201~`: one paste
+- [x] `ESC[20`, a timeout flush, then `0~hello ESC[201~`: one paste
       token `hello`, no key (red before the fix); the same for every
       split point of the start marker.
-- [ ] A lone ESC followed by the timeout is still the Escape key; the
+- [x] A lone ESC followed by the timeout is still the Escape key; the
       decoder's split-invariance property still passes.
 
 ## Execution notes
@@ -36,3 +36,20 @@ so that its text never runs as key bindings.
 * **Files:** `crates/codeless-term/src/input/decode.rs`; tests in
   `crates/codeless-term/tests/input.rs`.
 * **Depends on:** paste-too-long-said.
+
+## As built
+
+* `Skip::PasteStart(n)` in `crates/codeless-term/src/input/decode.rs`:
+  a flush that finds `ESC [` up to `ESC [ 2 0 0` held drops it, returns
+  `Token::Ignored` and remembers how many bytes. If the next bytes
+  complete the start marker, the remembered bytes are put back and
+  the paste decodes as if unsplit; a further timeout during the rest
+  adds to what is remembered. Otherwise a flushed `ESC [` alone is
+  nothing (no longer Alt-[) and what follows is decoded; a longer
+  start is an incomplete CSI, its tail dropped as before. While only
+  the remembered start is held, `pending()` is `Nothing`, so the
+  reader waits without a timeout.
+* Known edge, accepted: after a flushed `ESC [`, a digit `2` typed
+  alone and given up on by a second timeout is taken as more of the
+  marker and dropped, with a key after it. Before this story the same
+  keys typed quickly were dropped as a CSI too.
