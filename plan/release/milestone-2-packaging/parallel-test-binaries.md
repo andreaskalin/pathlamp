@@ -1,0 +1,48 @@
+# The test executables run side by side
+
+As the person waiting for `cargo xtask ci` and `cargo xtask red`
+I want the suite's test executables run several at a time
+so that a check takes a few minutes, not most of an hour.
+
+## Refinement
+
+* **Measured 2026-12-12** on a quiet machine (30 CPUs, `nice -n 15
+  taskset -c 0-7,10-31`): building every test executable from an
+  empty `target/` takes 52 s (clippy after it 11 s; fmt, deny, docs,
+  scripts and the rest about 30 s together). Running them takes about
+  7 minutes (436 s summed over 638 executables, the slowest
+  `props.rs` 56 s): `cargo test` runs one executable after another,
+  and most hold few tests, so most CPUs sit idle. The 30-60 minutes a
+  check took that day came from that, from several runs at once (two
+  worktrees and their agents), and from repeats (an agent's ci, the
+  orchestrator's ci, then `cargo xtask red`'s run per `red:` commit).
+* **The change:** `cargo xtask test` builds once (`cargo test
+  --workspace --no-run`, its executables read from cargo's JSON
+  messages) and runs the executables several at a time (a job count,
+  default about a quarter of the CPUs it may use), each in its own
+  process as today, so no test loses the isolation of its own process.
+  The output stays readable: each executable's output is printed whole
+  when it ends, failures listed at the end.
+* **Timing tests run alone:** the budget tests (`*_budget.rs`,
+  `startup_budget.rs` and the like) and the packages `stress` treats
+  as timing-sensitive run after the rest, one at a time, so that a
+  busy neighbour never fails a budget.
+* `cargo xtask red` uses the same runner. No new tool (cargo-nextest
+  would do the same, but it is a download).
+* **Points:** 3. **Model:** opus.
+
+## Acceptance criteria
+
+- [ ] `cargo xtask ci` on a quiet machine, before and after, in "As
+      built"; the test step at least three times faster.
+- [ ] A failing test in one executable is reported with its output,
+      and the step fails, as today; the temp-directory check still
+      sees every executable's leftovers.
+- [ ] The timing tests run alone, after the rest; they pass 10 of 10
+      under `cargo xtask stress` as before.
+
+## Execution notes
+
+* **Files:** `xtask/src/main.rs` (the `test` step), `xtask/src/red.rs`,
+  `xtask/tests/`.
+* **Depends on:** the rename (after it).
