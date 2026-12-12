@@ -122,7 +122,7 @@ backlog items):
 * [x] [A panic in another thread leaves the viewer's socket in place](milestone-2-packaging/panic-hook-socket.md) — 2 pts (found 2026-12-09 by session-names' review)
 * [x] [The wrap key says why a table too wide does not wrap](milestone-2-packaging/wrap-too-wide-says-why.md) — 2 pts (found 2026-12-09 by Andreas, a ten-column table; he decided the message)
 * [x] [One line step in the record view shows the next row](milestone-2-packaging/record-row-step.md) — 2 pts (found 2026-12-09 by Andreas, the same table; before record-selection)
-* [ ] [The column cursor works in the record view](milestone-2-packaging/record-cursor.md) — 4 pts (split 2026-12-12 from record-selection; split roles)
+* [x] [The column cursor works in the record view](milestone-2-packaging/record-cursor.md) — 4 pts (split 2026-12-12 from record-selection; split roles)
 * [ ] [Selecting works in the record view](milestone-2-packaging/record-selection.md) — 5 pts (found 2026-12-09 by Andreas, the same table; he decided it; split roles; after record-cursor; 8 before the split)
 * [ ] [A record taller than the screen can be scrolled](milestone-2-packaging/record-view-scroll.md) — 3 pts (found 2026-12-12 by record-selection's plan; after it)
 * [x] [A session named after a folder keeps the folder's letters](milestone-2-packaging/session-name-unicode.md) — 2 pts (Andreas, 2026-12-09)
