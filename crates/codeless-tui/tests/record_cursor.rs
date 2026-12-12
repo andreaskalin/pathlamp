@@ -19,7 +19,8 @@
 mod mouse_common;
 mod mouse_select_common;
 
-use codeless_tui::EventLoop;
+use codeless_tui::mouse::source_offset;
+use codeless_tui::{EventLoop, Viewing};
 use mouse_select_common::*;
 use serde_json::{Value, json};
 
@@ -403,5 +404,116 @@ fn motions_stop_at_the_last_record_line_drawn_in_a_short_area() {
             ("5 j", src(ALICE, 19), value_cell(1, 8)),
         ]),
         "`Stockholm` is the last value drawn"
+    );
+}
+
+// ---- another row shown, the record view off ---------------------------
+
+fn record_step(view: &mut EventLoop, count: i64) -> Value {
+    ok(view, "view.record_step", json!({"count": count}))
+}
+
+#[test]
+fn a_row_step_while_the_cursor_is_on_puts_it_on_the_new_records_first_value() {
+    let (mut view, _tmp) = record_view(ALICE);
+    column_on(&mut view);
+    for key in ["w", "l", "l"] {
+        press(&mut view, key);
+    }
+    record_step(&mut view, 1);
+    assert!(shown(&mut view).contains("name │ Bob"));
+    assert_eq!(here(&mut view), src(BOB, 3), "`B` of `Bob`");
+    assert_eq!(lit(&view, H), vec![value_cell(0, 0)]);
+    press(&mut view, "j");
+    assert_eq!(
+        here(&mut view),
+        src(BOB, 9),
+        "the cursor moves in Bob's record"
+    );
+    record_step(&mut view, -1);
+    assert!(shown(&mut view).contains("name │ Alice"));
+    assert_eq!(here(&mut view), src(ALICE, 3), "`A` of `Alice`");
+    assert_eq!(lit(&view, H), vec![value_cell(0, 0)]);
+}
+
+#[test]
+fn a_row_step_from_the_headers_record_puts_the_cursor_on_the_first_rows_first_value() {
+    let (mut view, _tmp) = record_view(HEADER);
+    column_on(&mut view);
+    press(&mut view, "$");
+    record_step(&mut view, 1);
+    assert!(shown(&mut view).contains("name │ Alice"));
+    assert_eq!(here(&mut view), src(ALICE, 3));
+    assert_eq!(lit(&view, H), vec![value_cell(0, 0)]);
+}
+
+/// Every cell of the document rows that shows source offset `offset`.
+fn showing(view: &mut EventLoop, offset: usize) -> Vec<Cell> {
+    let mut cells = Vec::new();
+    for y in 2..H {
+        for x in 1..=W {
+            if source_offset(view.view_mut(), x, y) == Some(offset) {
+                cells.push((x, y));
+            }
+        }
+    }
+    cells
+}
+
+/// Moves the cursor with `keys` in Alice's record onto `o` of
+/// `Stockholm`, turns the record view off, and checks that the cursor
+/// still stands on that character, painted on the table's cell that
+/// shows it.
+fn record_off_keeps_the_character(keys: &[&str]) {
+    let (mut view, _tmp) = record_view(ALICE);
+    column_on(&mut view);
+    for key in keys {
+        press(&mut view, key);
+    }
+    let stoc = src(ALICE, 13);
+    assert_eq!(here(&mut view), stoc, "`o` of `Stockholm` after {keys:?}");
+    ok(&mut view, "view.record", json!({"enabled": false}));
+    let rows = screen(&mut view);
+    assert!(
+        rows.iter()
+            .any(|r| r.contains("Alice") && r.contains("Stockholm")),
+        "the document's table: {rows:#?}"
+    );
+    assert_eq!(here(&mut view), stoc);
+    let cells = showing(&mut view, stoc.2);
+    assert_eq!(cells.len(), 1, "{rows:#?}");
+    assert_eq!(
+        lit(&view, H),
+        cells,
+        "painted on the table's cell: {rows:#?}"
+    );
+}
+
+#[test]
+fn the_record_view_turned_off_keeps_the_cursor_on_its_character() {
+    // `j` moves to the record's second line, `city │ Stockholm`.
+    record_off_keeps_the_character(&["j", "l", "l"]);
+}
+
+#[test]
+fn the_record_view_turned_off_keeps_the_character_reached_along_the_source_line() {
+    record_off_keeps_the_character(&["w", "l", "l"]);
+}
+
+#[test]
+fn with_the_record_view_off_the_column_cursor_on_a_table_row_behaves_as_before() {
+    let (mut view, _tmp) = selecting(FIXTURE, "doc.md", W, H);
+    ok(&mut view, "keys.profile", json!({"name": "vi"}));
+    ok(&mut view, "view.cursor", json!({"line": ALICE}));
+    let got = column_on(&mut view);
+    assert_eq!(at(&got), src(ALICE, 3), "`A` of `Alice`");
+    assert_eq!(lit(&view, H), showing(&mut view, offset_of(ALICE, 3)));
+    press(&mut view, "j");
+    assert_eq!(here(&mut view).0, BOB, "the row below in the document");
+    press(&mut view, "j");
+    assert!(
+        here(&mut view).0 > BOB,
+        "out of the table: {:?}",
+        here(&mut view)
     );
 }
