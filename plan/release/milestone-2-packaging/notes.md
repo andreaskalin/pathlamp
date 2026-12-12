@@ -114,3 +114,73 @@ built has a per-process name and sweeps its day-old siblings.
 `Cargo.toml` with this split, so core, tui, binary and rest are
 independent and run in any order; temp-dirs-guard last, when the four
 are merged.
+
+## record-selection plan (2026-12-12)
+
+An opus agent read the code for [record-selection](record-selection.md)
+and proposed the plan below; the orchestrator took its defaults and
+split the story ([record-cursor](record-cursor.md) first, 4 points;
+record-selection, 5 points).
+
+**Findings.**
+
+* F1: a selection is one source range (`Selection{anchor, free}` in
+  `crates/codeless-tui/src/selection.rs`; `sel.get` → `range`,
+  `sel.set` takes one, `drag_range` returns one). A label shows the
+  header row's source, so labels cannot share a one-range selection
+  with values: hence "values only".
+* F2: in the header's record a label and its value map to the same
+  header cells; the record's `PositionMap` maps those offsets to two
+  cells and `to_cell` returns whichever sorts first, which can be the
+  label. The tui looks offsets up among value-side cells only (one
+  `table.border` run per record line; the value starts one cell after
+  it). No layout change.
+* F3: a wrapped field's continuation line has `Line::source` the empty
+  range at the cell's end; its units are right. Line mode in the
+  record uses units, not `Line::source`, and not `DocView::row_source_in`
+  (which widens to the whole `| … |` source line).
+* F4: the record view is drawn from its first line always; a tall
+  record cannot be seen whole: [record-view-scroll](record-view-scroll.md).
+* F5: `wanted()` in `selection.rs` (around line 826) pushes one
+  context, `cursor` > `select` > `record`; after a drag `j` falls
+  through to `document`'s `view.scroll`: hence `record` under
+  `select`.
+* F6: `record_row()` lays out the record at every call: cache it.
+
+**Fixture** for both stories, at 40 columns:
+`intro\n\n| name | city | age |\n|---|---|---|\n| Alice | Stockholm | 42 |\n| Bob | Oslo | 7 |\n\ntail\n`.
+Record lines `name │ Alice` and so on; the value column is 7. Helpers
+to copy: cell masks via `front_end().style_at` (`tests/selection.rs`),
+`copied()` and the `clip.copy` stand-in (`tests/yank.rs`),
+`dispatched()` (`tests/record_review.rs`).
+
+**Tests, record-cursor** (`crates/codeless-tui/tests/record_cursor.rs`):
+the cursor turned on stands on `Alice`'s first character, overlay on
+that cell only; in the header's record on the value, col 7, not col
+0; `l` at a value's end lands on the next value's first character, `h`
+back, `0`/`$` stay in the value; no motion leaves the record (`l w e j
+$ 5j` on the last value character, `k` on the first line); motions
+stop at the last record line drawn (a short area); a row step while
+the cursor is on puts it on the new record's first value; record view
+off keeps the cursor's character.
+
+**Tests, record-selection** (`crates/codeless-tui/tests/record_selection.rs`,
+`record_selection_property.rs`, and beside the existing
+`mouse_drag_range.rs`, `mouse_select_pins.rs`): a char selection inside
+one value (`Stoc`: painted, `sel.get`, `sel.yank`), and against the
+reading direction; `x v j v l l y` in vi copies `Sto` and dispatches
+`view.goto`, not `view.scroll`; across two values `ice\nStock`, across
+three `ce\nStockholm\n4`, an empty value between as an empty line, a
+wrapped value one piece; `sel.set` from the header into the row paints
+and yields values only; `V j` gives `Alice\nStockholm`; a line
+selection on a wrapped field's second line is that line only; drags
+between values, from a label or the separator (nearest value
+character), in the header's record, and painting; a drag onto the
+status line ends at the last value character; record view off or on,
+a row step (`view.record_step`, `view.scroll unit=half_page`) and `j`
+after a drag clear the selection; a motion within the row keeps it.
+Property: tables of 1-5 columns, 1-4 rows (plain words, empty cells,
+`é`, `日`, long cells that wrap), width 20-60, any row including the
+header, a selection by keys or by a drag: range inside the row's
+source, only value cells painted, text per field in order joined by
+`\n`, never a `|`.

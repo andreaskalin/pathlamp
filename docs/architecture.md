@@ -401,8 +401,9 @@ Platforms:
   falls through to `document`; P43), `cursor` (the column cursor is
   on; P45), `pick` (above `prompt` while a finder with a candidate
   list is open; falls through to `prompt`; P68), `record` (the record
-  view is on: a line step moves a table row; release 2,
-  record-row-step). `toc`, `dir`, `results`, `help`, `select`,
+  view is on: a line step moves a table row; under `select` while a
+  selection stands without the column cursor; release 2,
+  record-row-step, record-selection). `toc`, `dir`, `results`, `help`, `select`,
   `cursor` and `record` fall through to `document`,
   so motions work in them; `prompt`, `hints` and `ask` (a yes/no
   question is open; P44) fall through nowhere.
