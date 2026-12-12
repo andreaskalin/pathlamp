@@ -757,7 +757,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              between two selected ones an empty line, no line end after \
              the last. Error 1006 \
              (view.no_client) when no client is attached, 1002 \
-             (sel.no_document) when no text is shown.",
+             (sel.no_document) when no text is shown, 1002 \
+             (view.no_value) in a record with no value character.",
         ),
         |view: &mut ViewState, p: StartParams| {
             let mode = match p.mode.unwrap_or(ModeParam::Char) {
@@ -782,7 +783,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     ((selection.anchor, selection.anchor_spacer), free)
                 }
                 None => {
-                    area.column_on(&[]);
+                    area.column_on(&[])?;
                     let end = area.end().ok_or_else(no_document)?;
                     (end, end)
                 }
