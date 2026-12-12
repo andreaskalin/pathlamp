@@ -22,6 +22,24 @@ configuration directory take the full name (`PATHLAMP_*`,
 
 ## Refinement
 
+* **Inventory, 2026-12-12** (`git grep -i codeless` on `main` at
+  383c861e): 1 535 tracked files, 12 091 occurrences. By top folder:
+  plan 5 179, crates 4 652, docs 584, completions 247 (generated:
+  `cargo xtask docs`), xtask 129, Cargo.lock 96, Cargo.toml 33,
+  scripts 14, examples 12, THIRD-PARTY.md 11, CLAUDE.md 7. 23 crates
+  (`codeless`, `codeless-command` … `codeless-tui`). Thirteen
+  environment variables: `CODELESS_SOCKET` (93), `_CONFIG` (60),
+  `_ROOT` (41), `_SESSION` (40), `_FILE` (21), `_LANG` (12), `_LINE`
+  (10), `_COL` (9), and five for benches and tests. Directories:
+  `.config/codeless`, `.cache/codeless`, `state/codeless`, the runtime
+  `codeless` and `codeless-<uid>`; the string `"codeless"` 72 times in
+  the crates.
+* **The plan's prose** (5 179): the default proposed is that history
+  stays as written (the journal, story files of done stories, notes,
+  decisions quoting history) and only what speaks of the program from
+  now on is renamed (the READMEs, open stories); `docs/` is renamed
+  except where it quotes history. Andreas may say otherwise.
+
 * *What changes.* The binary and the crates (`codeless`, `codeless-*`
   → `<name>`, `<name>-*`), crate paths and `use` lines, environment
   variables (`CODELESS_*`), the configuration, cache, state and socket
