@@ -32,7 +32,19 @@
 //!   ends: they never change the row shown, nor scroll.
 //! * **Turned off**, the record view leaves the cursor on its
 //!   character, on the document's layout line that shows it.
+//!
+//! # A selection in a record
+//!
+//! A selection is one source range ([`crate::selection`]), and in the
+//! record it covers the record's values only: a label shows the header
+//! row's source, so it is never selected, nor is the separator or the
+//! padding. It is drawn on the value places whose offset is in the
+//! range, and its text is the selected part of each value in the order
+//! shown, one per line ([`pieces`]). A selection remembers the record it
+//! was made in ([`DocView::record_shown`]): turning the record view on
+//! or off, or another row shown, clears it ([`leave_changed`]).
 
+use std::ops::Range;
 use std::sync::Arc;
 
 use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
@@ -203,6 +215,39 @@ pub(crate) fn value_places(layout: &Layout, index: usize) -> impl Iterator<Item 
         .filter(move |unit| unit.width > 0 && bar.is_some_and(|bar| unit.col > bar))
 }
 
+/// The value places of the first `drawn` lines of a record layout, in
+/// the order shown, each with its line.
+pub(crate) fn record_places(
+    layout: &Layout,
+    drawn: usize,
+) -> impl Iterator<Item = (usize, LineUnit)> + '_ {
+    (0..drawn.min(layout.lines.len()))
+        .flat_map(move |index| value_places(layout, index).map(move |unit| (index, unit)))
+}
+
+/// What a selection of the source `range` yields from a record whose
+/// fields' values are `values` (in the order shown, `None` for an empty
+/// one): from the first value with a character in the range to the
+/// last, the part of each in the range, `None` for an empty value or
+/// one with no character in it. Empty when the range has none.
+pub(crate) fn pieces(
+    values: &[Option<Range<usize>>],
+    range: &Range<usize>,
+) -> Vec<Option<Range<usize>>> {
+    let part = |value: &Option<Range<usize>>| {
+        let value = value.as_ref()?;
+        let (start, end) = (value.start.max(range.start), value.end.min(range.end));
+        (start < end).then_some(start..end)
+    };
+    let parts: Vec<_> = values.iter().map(part).collect();
+    let first = parts.iter().position(Option::is_some);
+    let last = parts.iter().rposition(Option::is_some);
+    match first.zip(last) {
+        Some((first, last)) => parts[first..=last].to_vec(),
+        None => Vec::new(),
+    }
+}
+
 /// The first value place of a record layout and its line.
 fn first_value(layout: &Layout) -> Option<(usize, LineUnit)> {
     (0..layout.lines.len()).find_map(|index| Some((index, value_places(layout, index).next()?)))
@@ -220,6 +265,14 @@ pub(crate) struct InRecord {
 }
 
 impl DocView {
+    /// The table (its block id) and the row of the record shown in place
+    /// of the document; `None` while no record is shown.
+    pub(crate) fn record_shown(&self) -> Option<(String, usize)> {
+        self.record_view()?;
+        let (block, row, ..) = self.record_key()?;
+        Some((block, row))
+    }
+
     /// Where the column cursor stands in the record shown (see the module
     /// docs); `None` while it is off, while no record is shown in place
     /// of the document, and in a record that has no value place.
@@ -305,6 +358,21 @@ impl DocView {
     }
 }
 
+/// Clears the selection of the document area when the record it was
+/// made in is not the one shown: the record view was turned on or off,
+/// or another row is shown. Run after every command, so that no
+/// selection stays on text no longer shown.
+pub(crate) fn leave_changed(session: &mut codeless_core::Session) {
+    let view = session
+        .state_mut::<ViewState>()
+        .expect("the session has the view extension (codeless_tui::register)");
+    let area = view.area_mut();
+    let made_in = area.selection.as_ref().map(|selection| selection.made_in());
+    if made_in.is_some_and(|made_in| made_in != area.record_shown().as_ref()) {
+        area.selection = None;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
@@ -342,6 +410,20 @@ mod tests {
             line,
             row: Some(row),
         })
+    }
+
+    #[test]
+    fn pieces_run_from_the_first_value_touched_to_the_last() {
+        let values = [Some(2..7), None, Some(10..19), Some(22..24)];
+        assert_eq!(pieces(&values, &(4..12)), [Some(4..7), None, Some(10..12)]);
+        assert_eq!(pieces(&values, &(0..30)).len(), 4);
+        assert_eq!(pieces(&values, &(10..11)), [Some(10..11)]);
+        assert_eq!(pieces(&values, &(7..10)), []);
+        assert_eq!(
+            pieces(&values, &(19..23)),
+            [Some(22..23)],
+            "a value the range only touches at its end has nothing in it"
+        );
     }
 
     #[test]
@@ -561,7 +643,11 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              The column cursor (`view.column`) stands on the record's \
              values, and on the first of another row shown. Off returns \
              to the table as it was, the column cursor on its character. \
-             Returns `enabled` and the \
+             While it is on, the key context `record` is in effect (under \
+             `select` while a selection stands without the column cursor), \
+             and a selection (`sel.start`, a mouse drag) stands on the \
+             record's values. Turning it on or off, or another row shown, \
+             clears a selection. Returns `enabled` and the \
              table `row` (the header is 0). Error 1002 (view.no_table) when \
              turned on with the cursor outside a table, error 1006 \
              (view.no_client) when no client is attached.",

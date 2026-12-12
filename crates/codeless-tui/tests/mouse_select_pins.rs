@@ -5,7 +5,9 @@
 //!   status row, a pane) selects and copies nothing.
 //! * Only the left button selects; no drag selects while the prompt,
 //!   the hints or a question is open, nor with the mouse released or
-//!   unavailable, nor in the record view.
+//!   unavailable.
+//! * In the record view a drag selects values only: never a label or
+//!   the separator.
 //! * Dragging does not scroll: no auto-scroll at the edges.
 //! * The conversion of the terminal layer's motion to the loop's.
 
@@ -143,13 +145,20 @@ fn no_drag_selects_with_the_mouse_released_or_unavailable() {
 }
 
 #[test]
-fn a_drag_in_the_record_view_does_nothing() {
+fn a_drag_in_the_record_view_from_a_label_selects_values_only() {
     let wide = "short words\n\n| name-aaaa | col-bbbbbbbbbb |\n|---|---|\n| row1-aaaa | b1-bbbbbbbbbbb |\n| row2-aaaa | b2-bbbbbbbbbbb |\n\ntail\n";
     let (mut view, _tmp) = selecting(wide, "wide.md", 40, 12);
     ok(&mut view, "view.cursor", json!({"line": 5}));
     ok(&mut view, "view.record", json!({"enabled": true}));
-    unchanged_by(&mut view, (3, 3), (20, 5), "record view");
-    no_selection(&mut view);
+    let value = cell_of(&mut view, "b1-bbbbbbbbbbb", 0);
+    assert_eq!(value.1, 3, "{:#?}", screen(&mut view));
+    // From the label `col-bbbbbbbbbb` to a blank row below the record:
+    // the second value whole, no label, no separator.
+    motion(&mut view, (3, 3), (20, 5));
+    release(&mut view, (3, 3), (20, 5));
+    assert_eq!(selected(&mut view).as_deref(), Some("b1-bbbbbbbbbbb"));
+    let cells: Vec<Cell> = (value.0..value.0 + 14).map(|x| (x, 3)).collect();
+    assert_eq!(highlight(&view, 40, 12), cells);
 }
 
 #[test]

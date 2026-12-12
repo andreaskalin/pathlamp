@@ -86,40 +86,40 @@ cannot see.
 
 ## Acceptance criteria
 
-- [ ] `sel.start mode=char`, then motions inside one value: the cells
+- [x] `sel.start mode=char`, then motions inside one value: the cells
       of the selected characters carry the selection's style in the
       record view, `sel.get` gives their source range, and `sel.yank
       target=selection` copies exactly the text shown selected.
-- [ ] The same through the keys: `keys.feed` of `x`, `v`, `v`, some
+- [x] The same through the keys: `keys.feed` of `x`, `v`, `v`, some
       motions and `y` in the vi profile copies what the record shows
       selected, never text of the table row as laid out under it.
-- [ ] A selection across two or more fields yields the values' parts
+- [x] A selection across two or more fields yields the values' parts
       as the plan says (one per line, no labels), as the `sel.start`
       and `sel.get` contract rows say; their descriptions say it and
       `docs/commands.md` is regenerated.
-- [ ] `sel.start mode=line` in the record selects whole lines of the
+- [x] `sel.start mode=line` in the record selects whole lines of the
       record as drawn.
-- [ ] The mouse: `drag_range` in the record view, from a cell of one
+- [x] The mouse: `drag_range` in the record view, from a cell of one
       value to a cell of another, returns the source range of the
       characters between them as shown (a test at that level, beside
       the existing `drag_range` tests), and a drag paints the
       selection on the record's cells.
-- [ ] A drag or a motion that would leave the record (onto the status
+- [x] A drag or a motion that would leave the record (onto the status
       line, past the last field) stops at the record's end.
-- [ ] Turning the record view off, or stepping to another row, clears
+- [x] Turning the record view off, or stepping to another row, clears
       the selection; the table is drawn with no selection left.
-- [ ] Property test: for any table, row, width and any selection made
+- [x] Property test: for any table, row, width and any selection made
       in its record (keys or drag), the selection's range lies inside
       the source of the row shown (the header row's for its record),
       only value cells are painted, and the copied text is what the
       selected value cells show, per field in order, one per line.
-- [ ] With the record view off, selection and mouse drag behave as
+- [x] With the record view off, selection and mouse drag behave as
       before (the existing tests pass unchanged). Two tests assert
       what Andreas decided against and change in a `red:` commit:
       `mouse_drag_range.rs` `there_is_no_range_in_the_record_view_or_in_an_empty_document`
       (its empty-document half stays as its own test) and
       `mouse_select_pins.rs` `a_drag_in_the_record_view_does_nothing`.
-- [ ] `docs/` no longer says or implies that the record view has no
+- [x] `docs/` no longer says or implies that the record view has no
       cursor or selection (see Execution notes).
 
 ## Execution notes
@@ -145,3 +145,57 @@ cannot see.
 * **Depends on:** [record-row-step](record-row-step.md) merged (the
   same record-view code, and its choice of key context), and
   [record-cursor](record-cursor.md).
+
+## As built (2026-12-12)
+
+* **Values only.** A selection is still one source range. In the record
+  view it is painted on the value places
+  (`record::value_places`, F2) whose offset is in the range, so a
+  label, the separator and padding are never painted. `RecordRow` has
+  `values`, each field's value source from the document model (the
+  `show_document!` closure in `view.rs`), `None` for an empty value.
+  Its text, for `sel.get` and `sel.yank`, is `selection::selection_text`,
+  which goes through `record::pieces`: from the first value with a
+  selected character to the last, the part of each in the range, one
+  per line, an empty value between two selected ones an empty line.
+  Each piece is sanitised as `doc.text` returns it.
+* **Line mode** in the record (`DocView::record_rows`) runs from the
+  first value character of the anchor's record line to the end of the
+  last value character of the cursor's line (F3: from units, not
+  `Line::source`).
+* **`sel.set`** in the record view narrows its range to the values it
+  covers (`values_in`), so `sel.get`'s range starts and ends on a
+  value character.
+* **The mouse.** `drag_range` in the record view is `record_range`:
+  an end on a label, the separator or padding stands for the nearest
+  value character on the drag's side (the end that comes first looks
+  forward, or to its line's last value character when it is right of
+  it; the other looks back), and a row below the record's lines drawn
+  is the end of its last value. `anchor_drag` orders the ends by the
+  record's lines (`screen_order`). A click on the record still does
+  nothing.
+* **Clearing.** `Selection` is no longer `Copy`; it has `made_in`, the
+  (block, row) of the record it was made in (`DocView::record_shown`),
+  `None` outside the record view. `record::leave_changed`, in
+  `front_end.rs`'s after-dispatch sync after `column::leave_unfocused`,
+  clears the selection when the record shown is not that one.
+* **`record` under `select`.** The keymap looked keys up only along a
+  context's static fallback, so `select` fell through to `document`.
+  New `ContextStack::chain` (codeless-keymap): `select` directly above
+  `record` on the stack falls through to `record`, then `document`;
+  every other chain is as before. `Layers::bindings_in` and
+  `effective_in` take such a chain; codeless-core's `keys.rs` resolves
+  with `bindings_in(&contexts.chain())`. The tui's `wanted` puts
+  `record` and `select` on the stack while a selection stands without
+  the column cursor in the record view.
+* **New unit tests** beside the story's: `record::tests::pieces_run_from_the_first_value_touched_to_the_last`
+  and keymap `select_right_above_record_falls_through_to_record_then_document`.
+* **Tests corrected.** Two red tests were wrong and were corrected by
+  the orchestrator (commit 8269585c): the empty-value test's end
+  offset, and the motions-past-the-end test's first key group (`j`
+  past the last line stays, as record-cursor has it).
+* **Docs.** `sel.start`, `sel.get` and `view.record` descriptions
+  follow their contract rows; `docs/commands.md` regenerated;
+  `docs/user-guide.md` (Copying) says selecting works in the record
+  view; module docs of `mouse.rs`, `record.rs`, `selection.rs` and
+  `yank.rs` updated. No contract or `codeless-layout` change.

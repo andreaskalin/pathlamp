@@ -234,6 +234,7 @@ fn catch_up(session: &mut Session, coloured: Option<bool>) {
     report_view(session);
     crate::breadcrumbs::refresh(session);
     crate::column::leave_unfocused(session);
+    crate::record::leave_changed(session);
     // Hints sit on top of the pane layer's entry, which pops only its
     // own: lift them off while the panes sync, put them back after.
     crate::external::release(session);
