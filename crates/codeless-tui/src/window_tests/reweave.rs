@@ -1,0 +1,169 @@
+//! Property: for any markdown document of paragraphs, some of which name
+//! `other.md` (an implicit link), any screen and any place the reader
+//! is in it when the links come, the reweave keeps the view where it
+//! was, and what it keeps is what a fresh layout makes: the height pass
+//! the view holds equals one measured anew over the same blocks, and a
+//! fresh layout at the view's top and cursor shows the same source
+//! lines.
+//!
+//! The links come as they do for a reader: the document is opened with
+//! the option `nav.implicit_links` off, the reader moves, the option is
+//! turned on and `doc.links` starts the detection job, and the loop is
+//! turned until `doc.finished` of the job is on the bus.
+
+use std::sync::mpsc::Receiver;
+use std::time::{Duration, Instant};
+
+use codeless_core::Session;
+use codeless_core::command::Event as Published;
+use codeless_layout::Glyphs;
+use proptest::prelude::*;
+use serde_json::json;
+
+use super::{EventLoop, Size, caps, ok, temp_file};
+use crate::Client;
+use crate::front_end::Viewing;
+
+const COMMAND: &str = "doc.implicit_links";
+
+/// A paragraph: its source lines, each of up to 90 characters of words,
+/// and whether its first line names `other.md`.
+type Paragraph = (Vec<usize>, bool);
+
+fn paragraphs() -> impl Strategy<Value = Vec<Paragraph>> {
+    let lines = proptest::collection::vec(0usize..=90, 1..=40);
+    proptest::collection::vec((lines, proptest::bool::weighted(0.2)), 1..=120)
+}
+
+/// The text of the document of `paragraphs`.
+fn text(paragraphs: &[Paragraph]) -> String {
+    let words = "lorem ipsum dolor sit amet ".repeat(4);
+    let paragraph = |(i, (lines, linked)): (usize, &Paragraph)| -> String {
+        let mut text: Vec<String> = lines
+            .iter()
+            .enumerate()
+            .map(|(l, extra)| format!("P{i}L{l} {}", &words[..*extra]))
+            .collect();
+        if *linked {
+            text.insert(0, "see other.md for the rest".to_owned());
+        }
+        text.join("\n")
+    };
+    let paragraphs: Vec<String> = paragraphs.iter().enumerate().map(paragraph).collect();
+    paragraphs.join("\n\n")
+}
+
+/// A virtual client of `size` on the document `text`, beside an
+/// `other.md`, opened with the option `nav.implicit_links` off; the
+/// session's `doc.finished` events.
+fn viewer(text: &str, size: Size) -> (tempfile::TempDir, EventLoop, Receiver<Published>) {
+    let (tmp, path) = temp_file("reweave.md", text);
+    std::fs::write(tmp.path().join("other.md"), "# Other\n").unwrap();
+    let mut session = Session::with_extensions(&[crate::register]);
+    session.set_cache_dir(None);
+    session
+        .dispatch(
+            "config.set",
+            json!({"name": "nav.implicit_links", "value": false}),
+        )
+        .unwrap();
+    let finished = session
+        .registry()
+        .bus()
+        .subscribe_in_process("doc.finished");
+    let mut event_loop = EventLoop::new(session, Client::new_virtual(caps()), size);
+    event_loop
+        .open(path.to_str().unwrap(), Glyphs::Unicode)
+        .unwrap();
+    event_loop.draw().unwrap();
+    (tmp, event_loop, finished)
+}
+
+/// Turns the loop by `job.list` until the detection job has been
+/// collected, and one turn more.
+fn until_job_collected(event_loop: &mut EventLoop, finished: &Receiver<Published>) {
+    let started = Instant::now();
+    while !finished
+        .try_iter()
+        .any(|event| event.data["command"] == COMMAND)
+    {
+        assert!(
+            started.elapsed() < Duration::from_secs(60),
+            "no {COMMAND} job was collected"
+        );
+        ok(event_loop, "job.list", json!({}));
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    ok(event_loop, "job.list", json!({}));
+}
+
+/// The case count: 24 unless `PROPTEST_CASES` says otherwise.
+fn config() -> ProptestConfig {
+    let mut config = ProptestConfig::default();
+    if std::env::var_os("PROPTEST_CASES").is_none() {
+        config.cases = 24;
+    }
+    config
+}
+
+proptest! {
+    #![proptest_config(config())]
+
+    #[test]
+    fn a_reweave_keeps_a_height_pass_and_a_place_a_fresh_layout_makes(
+        paragraphs in paragraphs(),
+        width in 20u16..=100,
+        height in 6u16..=30,
+        percent in 0u8..=100,
+        scroll in -20i64..=20,
+    ) {
+        let (_tmp, mut event_loop, finished) = viewer(&text(&paragraphs), Size { width, height });
+        ok(&mut event_loop, "view.goto", json!({"target": "percent", "value": percent}));
+        ok(&mut event_loop, "view.scroll", json!({"unit": "line", "count": scroll}));
+        let before = event_loop.view_mut().area().position();
+        ok(
+            &mut event_loop,
+            "config.set",
+            json!({"name": "nav.implicit_links", "value": true}),
+        );
+        ok(&mut event_loop, "doc.links", json!({}));
+        until_job_collected(&mut event_loop, &finished);
+        let links = ok(&mut event_loop, "doc.links", json!({}));
+        let mentions = paragraphs.iter().filter(|(_, linked)| *linked).count();
+        prop_assert_eq!(links["complete"].clone(), json!(true));
+        prop_assert_eq!(
+            links["links"].as_array().map(Vec::len),
+            Some(mentions),
+            "a link for each mention: {}",
+            links
+        );
+
+        let view = event_loop.view_mut().area_mut();
+        prop_assert_eq!(view.position(), before, "the reweave keeps the place");
+
+        // The height pass kept, against one measured anew.
+        let (heights, starts) = view.measure.measured();
+        let (heights, starts) = (heights.to_vec(), starts.to_vec());
+        let options = view.layout_options();
+        let measurer = view.measurer.as_ref().unwrap();
+        let fresh = measurer(view.text_width, &options, 0..heights.len());
+        prop_assert_eq!(&heights, &fresh, "the heights kept are measured anew");
+        let mut fresh_starts = vec![0];
+        for height in &fresh {
+            fresh_starts.push(fresh_starts.last().unwrap() + height.height);
+        }
+        prop_assert_eq!(&starts, &fresh_starts, "the starts kept are counted anew");
+
+        // A fresh layout at the view's top and cursor.
+        let (top, cursor) = (view.global_top(), view.global_cursor());
+        let position = view.position();
+        let width = u16::try_from(view.width).unwrap();
+        view.lay_out(Some(width));
+        prop_assert_eq!(
+            (view.global_top(), view.global_cursor()),
+            (top, cursor),
+            "a fresh layout keeps the top and the cursor"
+        );
+        prop_assert_eq!(view.position(), position, "a fresh layout shows the same lines");
+    }
+}

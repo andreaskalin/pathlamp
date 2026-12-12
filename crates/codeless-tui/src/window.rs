@@ -106,6 +106,15 @@ impl Measure {
     }
 }
 
+#[cfg(test)]
+impl Measure {
+    /// The heights of the blocks measured, and the global layout line
+    /// each starts on with the line after the last; for tests.
+    pub(crate) fn measured(&self) -> (&[BlockHeight], &[usize]) {
+        (&self.heights, &self.starts)
+    }
+}
+
 /// The blocks of `blocks` that are not in `kept`: what a window layout
 /// lays out, in at most two runs.
 #[cfg(test)]
@@ -812,6 +821,41 @@ mod tests {
             count <= 2,
             "{count} of {PARAGRAPHS} blocks measured to show the window {window:?}"
         );
+    }
+
+    /// A reweave that changes no height slides the window once: it laid
+    /// the window out, then found the document's line count changed
+    /// (the height pass of the view had measured every block, the fresh
+    /// one measured 64) and put the view back by source line, which
+    /// slid the window again to hold the blocks after the top's.
+    #[test]
+    fn a_reweave_that_changes_no_height_slides_the_window_once() {
+        let size = Size {
+            width: 80,
+            height: 12,
+        };
+        let text = huge_paragraphs(80, 200);
+        let (_before_dir, before) = file("reweave-once.md", &text);
+        let (_after_dir, after) = file("reweave-once-twin.md", &text);
+        let mut session = shown_at(&before, size, false);
+        for target in ["bottom", "top"] {
+            session
+                .dispatch("view.goto", json!({ "target": target }))
+                .unwrap();
+        }
+        let position = view(&mut session).area().position();
+        session
+            .dispatch("doc.open", json!({ "path": after }))
+            .unwrap();
+        let runs = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let told = Arc::clone(&runs);
+        view(&mut session).area_mut().probe = Some(Arc::new(move |run| {
+            told.lock().unwrap().push(run);
+        }));
+        crate::view::reweave(&mut session);
+        let runs = runs.lock().unwrap().clone();
+        assert!(runs.len() <= 1, "the window slid more than once: {runs:?}");
+        assert_eq!(view(&mut session).area().position(), position);
     }
 
     /// `view.hscroll`'s reach is the same whether the view lays out a
