@@ -39,7 +39,6 @@
 //! and for the cells of a link's runs the candidate URI of the link, so
 //! that `codeless-term` can write them as a hyperlink.
 
-use std::any::Any;
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -188,9 +187,7 @@ macro_rules! show_document {
                 Some((link.id.clone(), uri))
             })
             .collect();
-        $view.shown = Some(
-            std::sync::Arc::clone(&document) as std::sync::Arc<dyn std::any::Any + Send + Sync>
-        );
+        $view.shown = Some(std::sync::Arc::clone(&document));
         $view.entries.clear();
         if kind == "directory" {
             let mut stack: Vec<_> = document.blocks.iter().collect();
@@ -350,9 +347,8 @@ pub(crate) struct DocView {
     pub(crate) uris: HashMap<String, String>,
     /// The document shown, as it was laid out, the implicit links woven
     /// in as they were then: a [`reweave`] to the same document lays
-    /// nothing out again. (A `codeless-model` document; this crate does
-    /// not depend on that crate, so it is held as [`Any`].)
-    shown: Option<std::sync::Arc<dyn Any + Send + Sync>>,
+    /// nothing out again.
+    shown: Option<std::sync::Arc<codeless_core::Document>>,
     /// What each entry of a directory document is, by the id of its
     /// `line` block ([`crate::dir_pane`] draws the listing from it);
     /// empty for any other document.
@@ -1661,7 +1657,7 @@ pub(crate) fn reweave(session: &mut Session) {
     let Some(current) = session.current_document() else {
         return;
     };
-    let same = is_shown(shown.as_deref(), &*current);
+    let same = shown.as_deref() == Some(&*current);
     drop(current);
     // The same document with the same links woven in lays out the same:
     // laying out a large document again took seconds in a debug build.
@@ -1703,11 +1699,6 @@ pub(crate) fn reweave(session: &mut Session) {
         shown.hscroll = hscroll.min(shown.max_hscroll());
     }
     view.reported = view.active().position();
-}
-
-/// Whether `document` is the document `shown`, the one a view shows.
-fn is_shown<T: PartialEq + 'static>(shown: Option<&(dyn Any + Send + Sync)>, document: &T) -> bool {
-    shown.and_then(|shown| shown.downcast_ref::<T>()) == Some(document)
 }
 
 /// Brings the view's layout options up to date with the session's
