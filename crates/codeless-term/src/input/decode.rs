@@ -29,7 +29,15 @@
 //! either: `ESC` alone is Escape, `ESC` and one key that key with Alt,
 //! an incomplete CSI sequence is dropped together with the parameter
 //! and final bytes that arrive for it later, anything else is
-//! dropped. A bracketed paste is never given up on: it waits for its
+//! dropped. A start of a paste's start marker, from `ESC [` to
+//! `ESC [ 2 0 0`, is dropped too but remembered, for the start marker
+//! can arrive in two reads with the timeout between them (over ssh,
+//! mosh or et): if the bytes that come next complete it, the paste is
+//! decoded as if it had come whole, and while they may still complete
+//! it nothing is waited for, so a further timeout gives nothing up. If
+//! they do not, `ESC [` alone was nothing (it is not Alt-[) and what
+//! follows is decoded as it is; a longer start is an incomplete CSI
+//! sequence, and what follows is dropped as its tail. A bracketed paste is never given up on: it waits for its
 //! end marker. One longer than the limit ([`PASTE_LIMIT`]) is cut: its
 //! first bytes, up to the limit and at a character boundary, come out
 //! as [`Token::PasteCut`] as soon as the paste is known to be longer,
@@ -116,6 +124,9 @@ enum Skip {
     CsiTail,
     /// The rest of a paste that was cut, up to its end marker.
     Paste,
+    /// The rest of a paste's start marker whose first this many bytes
+    /// were given up on: the paste is still decoded if it comes.
+    PasteStart(usize),
 }
 
 impl Default for Decoder {
@@ -217,6 +228,9 @@ impl Decoder {
         match self.skip {
             Some(Skip::Paste) => return Pending::Paste,
             Some(Skip::CsiTail) => return Pending::Sequence,
+            // Nothing to wait for until the rest of the marker comes.
+            Some(Skip::PasteStart(_)) if self.held().is_empty() => return Pending::Nothing,
+            Some(Skip::PasteStart(_)) => return Pending::Sequence,
             None => {}
         }
         match self.held() {
@@ -239,11 +253,24 @@ impl Decoder {
             }
             Pending::Sequence => {}
         }
+        if let Some(Skip::PasteStart(given_up)) = self.skip
+            && PASTE_START[given_up..].starts_with(self.held())
+        {
+            // More of the marker, given up on in turn.
+            let more = self.held().len();
+            self.consume(more);
+            self.skip = Some(Skip::PasteStart(given_up + more));
+            return Some(Token::Ignored);
+        }
         if self.skip.take().is_some() {
             return Some(Token::Ignored);
         }
         let held = self.held().to_vec();
         self.consume(held.len());
+        if held.len() >= 2 && PASTE_START.starts_with(&held) {
+            self.skip = Some(Skip::PasteStart(held.len()));
+            return Some(Token::Ignored);
+        }
         if let [ESC, _] = held[..]
             && let Step::Done(token @ Token::Key(_), _) = alt(&held)
         {
@@ -293,11 +320,43 @@ impl Decoder {
                     false
                 }
             },
+            Some(Skip::PasteStart(given_up)) => return self.paste_start(given_up),
         };
         if done {
             self.skip = None;
         }
         done
+    }
+}
+
+impl Decoder {
+    /// Whether what is held back completes a paste's start marker whose
+    /// first `given_up` bytes were given up on: if it does, they are put
+    /// back, for the paste to be decoded; whether it is done skipping.
+    fn paste_start(&mut self, given_up: usize) -> bool {
+        let rest = &PASTE_START[given_up..];
+        let matched = self
+            .held()
+            .iter()
+            .zip(rest)
+            .take_while(|(held, marker)| held == marker)
+            .count();
+        if matched == rest.len() {
+            self.buffer.splice(
+                self.read..self.read,
+                PASTE_START[..given_up].iter().copied(),
+            );
+            self.scanned = 0;
+        } else if matched == self.held().len() {
+            return false;
+        } else if given_up + matched > 2 {
+            // Not a paste: an incomplete CSI sequence, whose tail the
+            // matched bytes start.
+            self.skip = Some(Skip::CsiTail);
+            return self.skip();
+        }
+        self.skip = None;
+        true
     }
 }
 
