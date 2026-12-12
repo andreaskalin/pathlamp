@@ -546,6 +546,9 @@ impl DocView {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use codeless_core::Session;
     use codeless_layout::Glyphs;
     use serde_json::{Value, json};
@@ -729,6 +732,34 @@ mod tests {
         session.dispatch("doc.open", json!({"path": path})).unwrap();
         crate::view::reweave(&mut session);
         assert_eq!(view(&mut session).area().focus, focus);
+    }
+
+    /// A reweave at the top of a long document measures the blocks down
+    /// to the screen, not all of them: measuring a large document whole
+    /// took seconds in a debug build.
+    #[test]
+    fn a_reweave_at_the_top_measures_no_more_than_the_screen_needs() {
+        const BLOCKS: usize = 2_000;
+        let size = Size {
+            width: 80,
+            height: 12,
+        };
+        let text: Vec<String> = (1..=BLOCKS).map(|i| format!("Paragraph {i}.")).collect();
+        let (_before_dir, before) = file("reweave-cost-before.md", &text.join("\n\n"));
+        let (_after_dir, after) = file("reweave-cost-after.md", &text.join("\n\n"));
+        let mut session = shown_at(&before, size, false);
+        session
+            .dispatch("doc.open", json!({"path": after}))
+            .unwrap();
+        let measured = Arc::new(AtomicUsize::new(0));
+        let told = Arc::clone(&measured);
+        view(&mut session).area_mut().measure_probe = Some(Arc::new(move |blocks| {
+            told.fetch_add(blocks.len(), Ordering::Relaxed);
+        }));
+        crate::view::reweave(&mut session);
+        let count = measured.load(Ordering::Relaxed);
+        assert!(count < BLOCKS / 4, "{count} of {BLOCKS} blocks measured");
+        assert_eq!(view(&mut session).area().global_top(), 0);
     }
 
     /// `view.hscroll`'s reach is the same whether the view lays out a
