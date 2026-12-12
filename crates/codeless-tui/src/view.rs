@@ -1674,10 +1674,12 @@ pub(crate) fn reweave(session: &mut Session) {
     let view = view_state(session);
     let glyphs = view.glyphs;
     let rows = view.active_rows().ok();
-    // The whole document's layout lines: a window measures them all,
-    // as the whole layout counted them before there were windows.
-    let before = view.area.lines_upto(usize::MAX);
     let (top, cursor) = (view.area.global_top(), view.area.global_cursor());
+    // The layout lines down to the screen's last and the cursor's, which
+    // is what the view is put back on; a window measures them, never
+    // the whole of a large document.
+    let reach = top.max(cursor).saturating_add(rows.unwrap_or(0));
+    let before = view.area.lines_upto(reach);
     let hscroll = view.area.hscroll;
     let position = view.area.position();
     // The focused link stays if the document still has it, however far
@@ -1691,7 +1693,7 @@ pub(crate) fn reweave(session: &mut Session) {
     view.relayout();
     let shown = &mut view.area;
     shown.focus = focus;
-    if shown.lines_upto(usize::MAX) == before {
+    if shown.lines_upto(reach) == before {
         shown.place(top, cursor);
     } else if let (Some(rows), Some(position)) = (rows, position) {
         shown.show_line(position.line, Some(position.top_line), rows);
