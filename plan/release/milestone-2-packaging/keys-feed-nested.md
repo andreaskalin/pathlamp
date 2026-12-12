@@ -41,3 +41,21 @@ so that a keyboard macro does what typing it does.
 * **Crates:** codeless-core (`session.rs`, `runtime.rs`, the registry
   in codeless-command), codeless-tui (`front_end.rs`, the catch-up).
 * **Depends on:** keys-feed-sequence merged.
+
+## Route
+
+Route (d), chosen 2026-12-12: the client's `between_keys` hook moves
+from a `Session` field into a registry state slot. The `keys.feed`
+handler lends the registry to a temporary `Session` (a drop guard puts
+it back) to settle and run the hook before its first key and after each
+key but the last. So every way a `keys.feed` is dispatched gets the same
+catch-up: a script, a typed key bound to it, the `:` prompt (whose
+`prompt` context is still on the stack when the first key comes), and a
+command's or hook's output. No contract changes and the tui stays on the
+`Session`. Rejected:
+reworking the tui's catch-up to take the registry (8+ points, every tui
+module), the split in `Registry::dispatch` (`codeless-command` cannot
+read key notation), and deferring the keys until the outer command ends
+(changes `keys.feed`'s result and the order of a command output's
+lines). Because settle now runs inside a handler, the story is split
+roles.
