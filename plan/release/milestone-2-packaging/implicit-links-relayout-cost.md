@@ -57,20 +57,69 @@ so that finding links never freezes it.
 
 ## Acceptance criteria
 
-- [ ] `crates/codeless-tui/tests/implicit_links_budget.rs` gets a case
+- [x] `crates/codeless-tui/tests/implicit_links_budget.rs` gets a case
       with implicit links: the turn that shows them stays within the
       build's budget (red before the fix).
-- [ ] The same with the reader far down (80 %) when the links come:
+- [x] The same with the reader far down (80 %) when the links come:
       the turn stays within the budget (to keep the jump out of the
       timed turns, open with `nav.implicit_links` off, jump, turn it
       on).
-- [ ] Opening a document of a few huge paragraphs measures no more
+- [x] Opening a document of a few huge paragraphs measures no more
       blocks than the screen needs (a unit test in `window.rs`), and a
       reweave's kept height pass equals a fresh one (a window oracle
       property test); a reweave that changes no height slides the
       window once.
-- [ ] What took the time, which route was taken and why, with numbers
+- [x] What took the time, which route was taken and why, with numbers
       before and after (debug and release), is in "As built".
+
+## As built
+
+**What took the time** (the "Measured" note above): the height pass.
+`DocView::measure_lines` measured at least `CHUNK` = 64 top-level
+blocks at a time, on the budget document 32 paragraphs of 500 lines
+(1.1 MiB) where the screen needs two; every `lay_out` threw the pass
+away, so opening the file and the reweave each paid it, and a reweave
+with the reader far down measured every block above the window again.
+
+**Route taken:** the incremental one the orchestrator chose, no job, no
+change to `codeless-layout`, the contracts or the loop's turn:
+
+* **The height pass is bounded by source bytes**
+  (`crates/codeless-tui/src/window.rs`, `DocView::within_source`): a
+  measure on to a line still takes `short.max(CHUNK)` blocks, but stops
+  at the first block where their source (from `block_offsets`) passes
+  `SOURCE` = 64 KiB, at least one block. Fixes opening a document of
+  huge paragraphs and the reweave at the top.
+* **A reweave keeps the height pass** (`DocView::kept`, `DocView::keep`,
+  `lay_out_keeping`): when the new document has the same kind, block
+  count and text, the view's measure is kept; the measured top-level
+  blocks the new document has otherwise (derived equality on the
+  blocks) are measured again, the starts counted anew as prefix sums,
+  and the window laid out fresh. Another width or other options, or
+  another text, measure anew as before. Link ids are counted in
+  document order, so a block with an older link after the first new
+  one also differs and is measured again: safe, and cheap unless a
+  document has links in most blocks.
+* **The reweave's check** compares `DocView::lines_through(reach)`: the
+  lines to the end of the block that holds `reach`, exact on both
+  sides. The suggested `min(lines_upto(reach), reach + 1)` was tried
+  first and broke `a_reweave_that_changes_a_height_above_the_window_keeps_the_source_line`
+  (a block above the window three lines taller, both counts past
+  `reach`, so the view was put back by layout line, not source line).
+
+**Numbers**, the turn that shows the links in
+`crates/codeless-tui/tests/implicit_links_budget.rs` (50 000 lines,
+3.5 MiB, one implicit link in the first paragraph), on a loaded
+machine (another worktree ran its tests):
+
+| Turn | Debug before | Debug after | Release before | Release after |
+|---|---|---|---|---|
+| Links come, reader at the top | 784 ms | 68-72 ms | 123 ms | 21 ms |
+| Links come, reader at 80 % | 2 412 ms | 89-99 ms | 363 ms | 26 ms |
+
+The budgets are 400 ms (debug) and 50 ms (release). What is left is
+the window layout of the two 500-line blocks on screen and the copy of
+the document at `current_document` (current-document-cost).
 
 ## Execution notes
 

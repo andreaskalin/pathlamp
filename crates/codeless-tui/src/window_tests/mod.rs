@@ -25,6 +25,10 @@
 //! * `links`, `record` (viewport-layout-cursor): hints, the link focus,
 //!   the TOC pane and the record view in a long markdown document, on a
 //!   window.
+//! * `reweave` (implicit-links-relayout-cost): when the implicit links
+//!   of a markdown document come, wherever the reader is, the height
+//!   pass the view keeps is what a fresh one measures, and the top and
+//!   the cursor are where a fresh layout puts them.
 //!
 //! **The bound** on the window is [`WINDOW_PER_ROW`] blocks per row of
 //! the screen. The window covers at least two screens above the top line
@@ -46,6 +50,7 @@ mod mutants;
 mod oracle;
 mod property;
 mod record;
+mod reweave;
 mod scrolling;
 mod selection;
 mod wrap_cost;
