@@ -29,7 +29,10 @@ mean when I bring it back.
 * **Contract:** `docs/architecture.md` (the runtime directory: one
   lock file per session beside its socket) and P6/D5 in
   `docs/decisions.md` if they describe the directory's files; the
-  orchestrator edits them before dispatch. `session.list` does not
+  orchestrator edits them before dispatch. **Written 2026-12-12:** the
+  runtime directory's files are described in `docs/command-api.md`
+  (Discovery, the socket path row), not in `docs/architecture.md` or
+  D5; that row now has the per-session lock file. `session.list` does not
   list `.lock` files (it lists `.sock` files).
 * **All `cfg` stays in `codeless-platform`.** Windows: the endpoint is
   not built yet; stubs as today.

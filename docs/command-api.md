@@ -125,7 +125,7 @@ sanitised.
 
 | What | Where |
 |---|---|
-| Socket path | `$XDG_RUNTIME_DIR/codeless/<session>.sock`; else `$TMPDIR/codeless-<uid>/<session>.sock` (macOS); else `/tmp/codeless-<uid>/<session>.sock`. Directory mode 0700, socket mode 0600. A server starting takes an advisory lock on `.lock` in that directory (mode 0600, never removed), and only a socket that refuses connections is replaced as stale. A path too long for a socket address is an error, never truncated. |
+| Socket path | `$XDG_RUNTIME_DIR/codeless/<session>.sock`; else `$TMPDIR/codeless-<uid>/<session>.sock` (macOS); else `/tmp/codeless-<uid>/<session>.sock`. Directory mode 0700, socket mode 0600. A server starting takes an advisory lock on `.lock` in that directory (mode 0600, never removed). Each server also holds an exclusive lock on a lock file of its own beside its socket, `<session>.lock` (mode 0600), taken before it binds and held while the socket lives; it moves with `session.rename` and is removed with the socket. A socket whose lock file is held is live, whatever a connect says; one whose lock file is free is stale and replaced. A socket with no lock file (an older codeless) is replaced only if it refuses connections. `session.list` lists `.sock` files only. A path too long for a socket address is an error, never truncated. |
 | Session name | `--session NAME`, else a name made from the project folder (`NAME`, `NAME-2`, …), else the process id |
 | For child processes | `CODELESS_SOCKET` and `CODELESS_SESSION` are exported to every program codeless starts |
 | For `codeless ctl` | `--socket`, then `--session`, then `$CODELESS_SOCKET`, then the only running session; otherwise an error listing the sessions |
