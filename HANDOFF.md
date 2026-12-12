@@ -18,11 +18,13 @@ Updated 2026-12-12, evening.
   mirror, together with the rename, so URLs change once. Never
   `andreaskalin-rs` (only for `~/win/git`): run `gh auth status`
   before any `gh` command.
-* **Andreas answers in the morning:** the name, pathlamp or ghostwalk
-  (he feels ghostwalk is better; "kill your darlings"). Then ask
+* **The name:** he named the repository `pathlamp`; confirm in the
+  morning (he felt ghostwalk was better, "kill your darlings"). Ask
   whether the environment variables and the config directory take the
   full name or a short prefix.
-* **He creates** the GitHub repository; nothing is pushed there before.
+* **Repository created (empty, public):** `git@github.com:andreaskalin/pathlamp.git`.
+  Push nothing before 2026-12-13; first `ssh -T git@github.com` must
+  greet `andreaskalin`, and `gh auth status` show it active.
 * **The rename touches:** 23 `codeless-*` crates, `CODELESS_*` env vars,
   `~/.config/codeless`, the cache and runtime directories, the socket
   path, xtask's CI volume names, README and CLAUDE.md (the tagline is
