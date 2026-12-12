@@ -274,7 +274,9 @@ fn fed_alike(profile: &str, keys: &[String]) -> Result<(), TestCaseError> {
 
 /// Feeds `keys` of `profile` through a key bound to them (`f12`, which
 /// no shipped profile binds, pressed in the document context the viewer
-/// starts in) and one by one, and compares.
+/// starts in) and one by one, and compares. Both viewers have the
+/// binding: the key help (`f1`, `g ?`) lists user bindings, so a viewer
+/// without it would show another page.
 fn fed_alike_bound(profile: &str, keys: &[String]) -> Result<(), TestCaseError> {
     let _cwd = work_directory();
     let typed = keys.join(" ");
@@ -282,11 +284,13 @@ fn fed_alike_bound(profile: &str, keys: &[String]) -> Result<(), TestCaseError> 
     let mut single = viewer(&path, profile);
     let mut call = viewer(&path, profile);
     let command = format_command_string("keys.feed", &json!({ "keys": typed }));
-    ok(
-        &mut call,
-        "keys.bind",
-        json!({ "context": "document", "keys": "f12", "command": command }),
-    );
+    for view in [&mut single, &mut call] {
+        ok(
+            view,
+            "keys.bind",
+            json!({ "context": "document", "keys": "f12", "command": command }),
+        );
+    }
 
     let wanted = one_by_one(&mut single, &typed);
     let outer = together(&mut call, "f12");
