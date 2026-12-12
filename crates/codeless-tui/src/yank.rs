@@ -8,7 +8,9 @@
 //!   what `doc.text` returns for the range
 //!   ([`crate::selection::range_text`]): sanitised, with its tabs and
 //!   line ends. The line is the source line the cursor is on, without
-//!   its terminator, so it has no gutter, line number or frame.
+//!   its terminator, so it has no gutter, line number or frame. In the
+//!   record view the selection's text is the selected part of each
+//!   value, one per line ([`crate::selection::selection_text`]).
 //! * **`link`** is the focused link's target, not followed: an external
 //!   URL as it is written, else the path `nav.follow` would open, with
 //!   `:LINE` when the link names a line. A target that does not exist
@@ -38,7 +40,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::selection::{Shown, no_document, none, range_text, shown};
+use crate::selection::{Shown, no_document, none, range_text, selection_text, shown};
 use crate::view::{DocView, ViewState};
 
 #[derive(Deserialize, JsonSchema, Clone, Copy, PartialEq)]
@@ -84,7 +86,7 @@ fn resolve(context: &mut Context<'_, ViewState>, target: Target) -> Result<Resol
     match target {
         Target::Selection => {
             let range = shown(context.state_mut())?.selected().ok_or_else(none)?;
-            let text = range_text(context, Shown::Area, &range)?;
+            let text = selection_text(context, &range)?;
             Ok(Resolved { text, lines: true })
         }
         Target::Line => {
