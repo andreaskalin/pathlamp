@@ -225,17 +225,12 @@ fn way(width: u16) -> impl Strategy<Value = Way> {
 
 /// A table, the row whose record is shown (0 the header's, else the
 /// body row from 1), a width and a way to select. A row whose values are
-/// all empty has nothing to select and is left out: where the column
-/// cursor stands in its record is not settled.
+/// all empty is among them: its record has nothing to select.
 fn case() -> impl Strategy<Value = (Table, usize, u16, Way)> {
-    (table(), 20u16..=60)
-        .prop_flat_map(|(table, width)| {
-            let rows = table.rows.len();
-            (Just(table), 0..=rows, Just(width), way(width))
-        })
-        .prop_filter("a row with a value", |(table, row, _, _)| {
-            *row == 0 || table.rows[row - 1].iter().any(|cell| !cell.is_empty())
-        })
+    (table(), 20u16..=60).prop_flat_map(|(table, width)| {
+        let rows = table.rows.len();
+        (Just(table), 0..=rows, Just(width), way(width))
+    })
 }
 
 proptest! {
@@ -255,9 +250,17 @@ proptest! {
         ok(&mut view, "keys.profile", json!({"name": "vi"}));
         ok(&mut view, "view.cursor", json!({"line": line}));
         ok(&mut view, "view.record", json!({"enabled": true}));
+        let empty = row > 0 && table.rows[row - 1].iter().all(String::is_empty);
         match &way {
             Way::Keys { before, mode, after } => {
-                ok(&mut view, "keys.feed", json!({"keys": "v"}));
+                let fed = ok(&mut view, "keys.feed", json!({"keys": "v"}));
+                if empty {
+                    // No value character: the column cursor stays off.
+                    prop_assert_eq!(&fed["dispatched"][0]["error"]["code"], 1002, "{}", fed);
+                    prop_assert!(sel_range(&mut view).is_none());
+                    prop_assert_eq!(highlight(&view, width, H), Vec::<Cell>::new());
+                    return Ok(());
+                }
                 for key in before.iter().chain([mode]).chain(after) {
                     ok(&mut view, "keys.feed", json!({"keys": key}));
                 }

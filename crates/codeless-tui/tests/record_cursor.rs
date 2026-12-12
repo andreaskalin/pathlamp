@@ -517,3 +517,123 @@ fn with_the_record_view_off_the_column_cursor_on_a_table_row_behaves_as_before()
         here(&mut view)
     );
 }
+
+// ---- a record with no value character ---------------------------------
+
+/// The fixture with a body row whose values are all empty between Alice
+/// and Bob: source line 6 `|  |  |  |`, Bob on line 7.
+const WITH_EMPTY: &str = "intro\n\n| name | city | age |\n|---|---|---|\n| Alice | Stockholm | 42 |\n|  |  |  |\n| Bob | Oslo | 7 |\n\ntail\n";
+const EMPTY: usize = 6;
+
+/// A viewer on [`WITH_EMPTY`] in the vi profile, its cursor on source
+/// line `line`, the record view on.
+fn with_empty(line: usize) -> (EventLoop, tempfile::TempDir) {
+    let (mut view, tmp) = selecting(WITH_EMPTY, "doc.md", W, H);
+    ok(&mut view, "keys.profile", json!({"name": "vi"}));
+    ok(&mut view, "view.cursor", json!({"line": line}));
+    ok(&mut view, "view.record", json!({"enabled": true}));
+    (view, tmp)
+}
+
+/// The column cursor is off: `view.cursor` reports no `col`, and no
+/// selection stands.
+fn column_off(view: &mut EventLoop) {
+    let cursor = ok(view, "view.cursor", json!({}));
+    assert!(
+        cursor.get("col").is_none(),
+        "the column cursor is on: {cursor}"
+    );
+    let error = dispatch(view, "sel.get", json!({})).unwrap_err();
+    assert_eq!(error["code"], 1002, "a selection stands: {error}");
+}
+
+fn shows_the_empty_record(view: &mut EventLoop) {
+    let rows = screen(view);
+    assert!(
+        rows[1].starts_with("name │") && rows[1].trim_end().ends_with('│'),
+        "the empty row's record: {rows:#?}"
+    );
+}
+
+#[test]
+fn in_a_record_with_no_value_character_view_column_fails_and_paints_nothing() {
+    let (mut view, _tmp) = with_empty(EMPTY);
+    shows_the_empty_record(&mut view);
+    let error = dispatch(&mut view, "view.column", json!({"enabled": true})).unwrap_err();
+    assert_eq!(error["code"], 1002, "{error}");
+    column_off(&mut view);
+    assert_eq!(lit(&view, H), [], "nothing painted");
+    let error = dispatch(&mut view, "view.column", json!({})).unwrap_err();
+    assert_eq!(error["code"], 1002, "flipping it on fails as well: {error}");
+    column_off(&mut view);
+}
+
+#[test]
+fn in_a_record_with_no_value_character_sel_start_fails_and_selects_nothing() {
+    for mode in ["char", "line"] {
+        let (mut view, _tmp) = with_empty(EMPTY);
+        let error = dispatch(&mut view, "sel.start", json!({"mode": mode})).unwrap_err();
+        assert_eq!(error["code"], 1002, "{mode}: {error}");
+        column_off(&mut view);
+        assert_eq!(lit(&view, H), [], "{mode}: nothing painted");
+    }
+}
+
+#[test]
+fn in_a_record_with_no_value_character_v_gives_the_error_and_selects_nothing() {
+    let (mut view, _tmp) = with_empty(EMPTY);
+    let fed = press(&mut view, "v");
+    let dispatched = fed["dispatched"].as_array().unwrap();
+    assert_eq!(dispatched.len(), 1, "{fed}");
+    assert_eq!(dispatched[0]["error"]["code"], 1002, "{fed}");
+    column_off(&mut view);
+    assert_eq!(lit(&view, H), [], "nothing painted");
+}
+
+#[test]
+fn a_row_step_onto_a_record_with_no_value_character_turns_the_cursor_off() {
+    let (mut view, _tmp) = with_empty(ALICE);
+    column_on(&mut view);
+    ok(&mut view, "sel.start", json!({"mode": "char"}));
+    press(&mut view, "w");
+    record_step(&mut view, 1);
+    shows_the_empty_record(&mut view);
+    column_off(&mut view);
+    assert_eq!(lit(&view, H), [], "nothing painted");
+    record_step(&mut view, 1);
+    assert!(shown(&mut view).contains("name │ Bob"));
+    column_off(&mut view);
+
+    let (mut view, _tmp) = with_empty(EMPTY + 1);
+    column_on(&mut view);
+    press(&mut view, "v");
+    record_step(&mut view, -1);
+    shows_the_empty_record(&mut view);
+    column_off(&mut view);
+    assert_eq!(lit(&view, H), []);
+}
+
+#[test]
+fn a_scroll_onto_a_record_with_no_value_character_turns_the_cursor_off() {
+    let rows: String = (1..=30)
+        .map(|n| {
+            if n == 1 {
+                "| r1 | v1 |\n".to_owned()
+            } else {
+                "|  |  |\n".to_owned()
+            }
+        })
+        .collect();
+    let text = format!("| h | g |\n|---|---|\n{rows}");
+    let (mut view, _tmp) = selecting(&text, "doc.md", W, H);
+    ok(&mut view, "keys.profile", json!({"name": "vi"}));
+    ok(&mut view, "view.cursor", json!({"line": 3}));
+    ok(&mut view, "view.record", json!({"enabled": true}));
+    assert!(shown(&mut view).contains("h │ r1"));
+    column_on(&mut view);
+    ok(&mut view, "sel.start", json!({"mode": "char"}));
+    ok(&mut view, "view.scroll", json!({"unit": "half_page"}));
+    assert!(!shown(&mut view).contains("h │ r1"), "another row shown");
+    column_off(&mut view);
+    assert_eq!(lit(&view, H), []);
+}
