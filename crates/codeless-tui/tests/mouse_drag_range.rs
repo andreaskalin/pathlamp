@@ -7,6 +7,10 @@
 //! that shows nothing of the source stands for the nearest position of
 //! its row, and a cell outside the document area for the nearest cell
 //! in it. A drag that does not start in the document area has no range.
+//! In the record view the range is that of the values' characters
+//! between the two cells as shown: a label, the separator or padding
+//! stands for the nearest value character on the drag's side, and the
+//! record's end is the end of its last value.
 
 mod mouse_common;
 
@@ -209,16 +213,100 @@ fn the_rows_are_those_the_view_shows_once_it_is_scrolled() {
 }
 
 #[test]
-fn there_is_no_range_in_the_record_view_or_in_an_empty_document() {
-    let wide = "short words\n\n| name-aaaa | col-bbbbbbbbbb |\n|---|---|\n| row1-aaaa | b1-bbbbbbbbbbb |\n\ntail\n";
-    let (mut view, _tmp) = viewer(wide, "wide.md", 40, 12);
-    assert!(range(&mut view, (3, 3), (20, 5)).is_some());
-    ok(&mut view, "view.cursor", json!({"line": 5}));
-    ok(&mut view, "view.record", json!({"enabled": true}));
-    assert_eq!(range(&mut view, (3, 3), (20, 5)), None);
-
+fn there_is_no_range_in_an_empty_document() {
     let (mut view, _tmp) = viewer("", "empty.txt", 40, 12);
     assert_eq!(range(&mut view, (3, 3), (20, 5)), None);
+}
+
+// ----- the record view: values only, as shown
+
+/// At 40 columns the record of the `Alice` row is `name │ Alice`,
+/// `city │ Stockholm`, `age  │ 42` from the first document row (row 2),
+/// every value from the 8th cell. Source lines (from 1): 3 the header,
+/// 5 `| Alice | Stockholm | 42 |`.
+const RECORD: &str = "intro\n\n| name | city | age |\n|---|---|---|\n| Alice | Stockholm | 42 |\n| Bob | Oslo | 7 |\n\ntail\n";
+
+/// The byte offset of the `col`th character (from 1) of source line
+/// `line` of [`RECORD`].
+fn record_offset(line: usize, col: usize) -> usize {
+    let start: usize = RECORD
+        .split_inclusive('\n')
+        .take(line - 1)
+        .map(str::len)
+        .sum();
+    start + col - 1
+}
+
+/// A viewer on [`RECORD`] with the record view on, its cursor on source
+/// line `line`.
+fn record(line: usize) -> (EventLoop, tempfile::TempDir) {
+    let (mut view, tmp) = viewer(RECORD, "record.md", 40, 12);
+    ok(&mut view, "view.cursor", json!({"line": line}));
+    ok(&mut view, "view.record", json!({"enabled": true}));
+    let rows = screen(&mut view);
+    assert!(rows[2].starts_with("city │ "), "{rows:#?}");
+    (view, tmp)
+}
+
+#[test]
+fn in_the_record_view_a_drag_between_two_values_is_the_source_range_between_them() {
+    let (mut view, _tmp) = record(5);
+    // `i` of `Alice` and `k` of `Stockholm`.
+    let (i, k) = ((10, 2), (12, 3));
+    let wanted = Some((record_offset(5, 5), record_offset(5, 16)));
+    assert_eq!(range(&mut view, i, k), wanted);
+    assert_eq!(range(&mut view, k, i), wanted);
+    assert_eq!(
+        range(&mut view, i, i),
+        Some((record_offset(5, 5), record_offset(5, 6)))
+    );
+}
+
+#[test]
+fn in_the_record_view_a_label_or_the_separator_stands_for_the_nearest_value_character_on_the_drags_side()
+ {
+    let (mut view, _tmp) = record(5);
+    let k = (12, 3);
+    // `city │ Stockholm`: the label 1 to 4, padding 5, the separator 6,
+    // padding 7; the value from 8.
+    let stock = Some((record_offset(5, 11), record_offset(5, 16)));
+    for at in [(1, 3), (4, 3), (5, 3), (6, 3), (7, 3)] {
+        assert_eq!(range(&mut view, at, k), stock, "{at:?}");
+        assert_eq!(range(&mut view, k, at), stock, "{at:?}");
+    }
+    // From `i` of `Alice` to the label below: the label stands for the
+    // value character before it, `e` of `Alice`.
+    let ice = Some((record_offset(5, 5), record_offset(5, 8)));
+    for at in [(2, 3), (6, 3)] {
+        assert_eq!(range(&mut view, (10, 2), at), ice, "{at:?}");
+        assert_eq!(range(&mut view, at, (10, 2)), ice, "{at:?}");
+    }
+}
+
+#[test]
+fn in_the_headers_record_a_drag_is_the_range_of_the_values_not_the_labels() {
+    let (mut view, _tmp) = record(3);
+    // `a` of the value `name`, `i` of the value `city`.
+    assert_eq!(
+        range(&mut view, (9, 2), (9, 3)),
+        Some((record_offset(3, 4), record_offset(3, 12)))
+    );
+    // From the label `name`: the value's `n`.
+    assert_eq!(
+        range(&mut view, (1, 2), (9, 3)),
+        Some((record_offset(3, 3), record_offset(3, 12)))
+    );
+}
+
+#[test]
+fn in_the_record_view_a_drag_onto_the_status_line_or_past_the_last_field_ends_at_the_last_value_character()
+ {
+    let (mut view, _tmp) = record(5);
+    let s = (8, 3);
+    let wanted = Some((record_offset(5, 11), record_offset(5, 25)));
+    for to in [(5, 12), (5, 13), (5, u16::MAX), (5, 6), (1, 5), (40, 4)] {
+        assert_eq!(range(&mut view, s, to), wanted, "{to:?}");
+    }
 }
 
 const TABLE: &str = "| aa | bb |\n|---|---|\n| cc | dd |\n\nafter\n";

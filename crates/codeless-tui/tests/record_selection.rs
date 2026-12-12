@@ -379,3 +379,41 @@ fn a_line_selection_on_a_wrapped_values_second_line_is_that_line_only() {
     yank(&mut view);
     assert_eq!(copied(), ["four five six"]);
 }
+
+// ---- the mouse ----------------------------------------------------------
+
+#[test]
+fn a_drag_from_one_value_to_another_selects_and_paints_the_values_between() {
+    let (mut view, _tmp) = record_view(ALICE);
+    drag(&mut view, value_cell(0, 2), value_cell(1, 4));
+    let mut wanted = value_cells(0, 2, 4);
+    wanted.extend(value_cells(1, 0, 4));
+    assert_eq!(painted(&view), wanted, "{:#?}", screen(&mut view));
+    assert_eq!(
+        sel_range(&mut view),
+        Some((offset_of(ALICE, 5), offset_of(ALICE, 16)))
+    );
+    assert_eq!(selected(&mut view).as_deref(), Some("ice\nStock"));
+}
+
+#[test]
+fn a_drag_from_a_label_or_the_separator_starts_at_the_nearest_value_character() {
+    // `city │ Stockholm`: the label's cells 1 to 4, padding 5, the
+    // separator 6, padding 7.
+    for from in [(1, 3), (4, 3), (5, 3), (6, 3), (7, 3)] {
+        let (mut view, _tmp) = record_view(ALICE);
+        drag(&mut view, from, value_cell(1, 4));
+        assert_eq!(painted(&view), value_cells(1, 0, 4), "from {from:?}");
+        assert_eq!(selected(&mut view).as_deref(), Some("Stock"), "{from:?}");
+    }
+}
+
+#[test]
+fn a_drag_in_the_headers_record_paints_the_values_and_not_the_labels() {
+    let (mut view, _tmp) = record_view(HEADER);
+    drag(&mut view, value_cell(0, 1), value_cell(1, 1));
+    let mut wanted = value_cells(0, 1, 3);
+    wanted.extend(value_cells(1, 0, 1));
+    assert_eq!(painted(&view), wanted, "{:#?}", screen(&mut view));
+    assert_eq!(selected(&mut view).as_deref(), Some("ame\nci"));
+}
