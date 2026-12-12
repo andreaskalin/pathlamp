@@ -49,6 +49,8 @@ pub(crate) struct Implicit {
     /// The document and revision whose links are found and not yet
     /// laid out, because the hints showed.
     due: Option<(String, u64)>,
+    /// The value of `nav.implicit_links` at the last [`refresh`].
+    option: Option<bool>,
 }
 
 /// Subscribes the client to the session's `doc.finished` events, once.
@@ -76,6 +78,7 @@ pub(crate) fn refresh(session: &mut Session) {
     if indexed(session) {
         view_of(session).implicit.asked = None;
     }
+    option_changed(session);
     let Some((path, revision)) = shown(session) else {
         drain(session);
         return;
@@ -94,6 +97,25 @@ pub(crate) fn refresh(session: &mut Session) {
     let view = view_of(session);
     if view.implicit.due.as_ref() == Some(&(path, revision)) && view.area().hints.is_none() {
         view.implicit.due = None;
+        crate::view::reweave(session);
+    }
+}
+
+/// Follows `nav.implicit_links`: when it changed since the last
+/// [`refresh`], the links are asked for again (turned on starts the
+/// detection job) and the document is laid out again with the links
+/// the session now gives it (none when turned off).
+fn option_changed(session: &mut Session) {
+    let on = session
+        .dispatch("config.get", json!({ "name": "nav.implicit_links" }))
+        .ok()
+        .and_then(|value| value.as_bool())
+        .unwrap_or(true);
+    let previous = view_of(session).implicit.option.replace(on);
+    if previous.is_some_and(|previous| previous != on) {
+        let implicit = &mut view_of(session).implicit;
+        implicit.asked = None;
+        implicit.due = None;
         crate::view::reweave(session);
     }
 }

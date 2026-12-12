@@ -21,11 +21,11 @@ so that the setting acts at once, not only on the next document.
 
 ## Acceptance criteria
 
-- [ ] With the option off, a markdown document naming an existing
+- [x] With the option off, a markdown document naming an existing
       file shows no implicit link; `config.set nav.implicit_links
       true` starts the detection job, and once it is collected the link
       is shown, with no `doc.links` sent by the test.
-- [ ] Turning it off again shows the document without implicit links
+- [x] Turning it off again shows the document without implicit links
       on the next turn.
 
 ## Execution notes
@@ -33,3 +33,17 @@ so that the setting acts at once, not only on the next document.
 * **Files:** `crates/codeless-tui/src/implicit.rs`; tests beside the
   implicit-links tests in `crates/codeless-tui/tests/`.
 * **Depends on:** implicit-links-relayout-cost.
+
+## As built
+
+* `crates/codeless-tui/src/implicit.rs`: `refresh` reads
+  `nav.implicit_links` through `config.get` and keeps the value it saw.
+  When it differs from the last one, the client forgets what it asked
+  (so `doc.links` is asked again, which starts the detection job when
+  the option is on), drops a pending relayout and lays the document out
+  again with `reweave`, which shows it without implicit links when the
+  option is off. No contract changed.
+* Tests: `crates/codeless-tui/tests/implicit_links_option.rs` (option
+  off shows no link; on finds the links with no `doc.links` sent, the
+  loop turned by `job.list` until `doc.finished`; off again shows no
+  links on the next turn).
