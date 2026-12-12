@@ -39,18 +39,16 @@ Updated 2026-12-12, evening.
 
 ## Now
 
-* Merged 2026-12-12 (journal), eleven stories, nothing in flight, no
-  worktree. `main` is local since ff23e222 (GitLab, 2026-12-11).
+* Merged 2026-12-12 (journal), fourteen stories, nothing in flight,
+  no worktree. `main` is local since ff23e222 (GitLab, 2026-12-11).
 * **socket-lock-file** is merged but not ticked: AC1's macOS half is
   proved only by CI's macOS job (after the move).
 
 ## Next (no answer from Andreas needed)
 
 1. The rename and the move, once he has answered (above).
-2. release 2: implicit-links-relayout-cost (5, opus, split roles;
-   measured, route chosen in its file), record-cursor-empty-row (2;
-   its default needs a sentence in the `view.column` contract row
-   first).
+2. release 2's github-move (5, drafted; its open question: what
+   `cargo xtask ci-container` becomes, as it reads `.gitlab-ci.yml`).
 3. ext 3 in order: session-title (3, split roles), send-panes-zellij
    (5, split roles), send-panes-tmux (3, split roles); contract rows
    in ext 3's notes, written before each dispatch.
@@ -63,7 +61,8 @@ Updated 2026-12-12, evening.
   multi-range selections); `j` after a drag in the record steps a row;
   the budget of one key in `/` is 50 ms release, 400 ms debug
   (`crates/codeless-tui/tests/search_keystroke_budget.rs`); a record
-  with no values refuses the column cursor (record-cursor-empty-row);
+  with no values refuses the column cursor (error 1002, kind
+  `view.no_value`; built, record-cursor-empty-row);
   record-view-scroll's keys go to him in its plan.
 * **Demos:** `untracked/demos-2026-12-12.md` (today's: the record
   view, keys.feed, speed, split paste, lock file; the drag not tried

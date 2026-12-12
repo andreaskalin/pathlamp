@@ -49,7 +49,16 @@ chosen), current-document-cost, record-view-scroll,
 record-cursor-empty-row. **Andreas decided P93: the repository and CI
 move to GitHub (his private account `andreaskalin`), no mirror,
 together with the rename**; the name is pathlamp or ghostwalk, his
-answer on 2026-12-13.
+answer on 2026-12-13. He created the empty repository
+`andreaskalin/pathlamp`. In the evening (two worktrees): merged
+**record-cursor-empty-row** (error 1002, kind `view.no_value`),
+**implicit-links-relayout-cost** (split roles; the height pass capped
+at 64 KiB of source, kept across a reweave; 784 ms to 70 ms debug, 123
+to 21 ms release; at 80 %, 2.4 s to 95 ms, 363 to 26 ms) and
+**implicit-links-turned-on** (found by that story's test writer). An
+agent wrote `untracked/demos-2026-12-12.md`, tried headless. The
+orchestrator drafted github-move (5) and updated rename for
+2026-12-13.
 
 **2026-12-11.** Andreas asked for step 1 of the handoff, as much in
 parallel as the disk allows (two story worktrees). Merged, each
