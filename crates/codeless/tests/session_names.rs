@@ -94,6 +94,21 @@ impl Rig {
         names
     }
 
+    /// The names of the sessions' lock files in the runtime directory,
+    /// sorted: every `NAME.lock`, not the directory's own `.lock`.
+    fn lock_files(&self) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(self.sockets())
+            .map(|dir| {
+                dir.filter_map(Result::ok)
+                    .filter_map(|e| e.file_name().into_string().ok())
+                    .filter(|name| name.ends_with(".lock") && name != ".lock")
+                    .collect()
+            })
+            .unwrap_or_default();
+        names.sort();
+        names
+    }
+
     /// Declares the user command `user.env`, which prints the session's
     /// name and socket and whether that socket exists, and `user.hold`,
     /// which holds the main loop for [`HOLD`] once `held` exists.
@@ -537,6 +552,7 @@ fn renamed_viewer(rig: &Rig) -> Harness {
     until("the socket", || Stream::connect(&socket).ok());
     rig.ask("my-project", &["session.rename", "name=renamed"]);
     assert_eq!(rig.socket_files(), ["renamed.sock"]);
+    assert_eq!(rig.lock_files(), ["renamed.lock"]);
     harness
 }
 
@@ -548,6 +564,7 @@ fn quitting_a_renamed_viewer_removes_its_socket_and_leaves_one_bound_since_under
     harness.send_keys("q").unwrap();
     assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
     assert_eq!(rig.socket_files(), ["my-project.sock"]);
+    assert_eq!(rig.lock_files(), ["my-project.lock"]);
     assert_eq!(
         rig.ask("my-project", &["session.info"])["name"],
         "my-project"
@@ -559,8 +576,10 @@ fn session_close_on_a_renamed_session_removes_its_socket() {
     let rig = Rig::new();
     let served = rig.serve("my-project");
     rig.ask("my-project", &["session.rename", "name=renamed"]);
+    assert_eq!(rig.lock_files(), ["renamed.lock"]);
     served.close(&rig, "renamed");
     assert!(rig.socket_files().is_empty(), "{:?}", rig.socket_files());
+    assert!(rig.lock_files().is_empty(), "{:?}", rig.lock_files());
 }
 
 #[test]
@@ -570,6 +589,7 @@ fn sigterm_on_a_renamed_viewer_removes_its_socket() {
     harness.signal(Signal::Term).unwrap();
     harness.wait_exit(TIMEOUT).unwrap();
     assert!(rig.socket_files().is_empty(), "{:?}", rig.socket_files());
+    assert!(rig.lock_files().is_empty(), "{:?}", rig.lock_files());
 }
 
 #[test]
@@ -579,6 +599,7 @@ fn sighup_on_a_renamed_viewer_removes_its_socket() {
     harness.signal(Signal::Hup).unwrap();
     harness.wait_exit(TIMEOUT).unwrap();
     assert!(rig.socket_files().is_empty(), "{:?}", rig.socket_files());
+    assert!(rig.lock_files().is_empty(), "{:?}", rig.lock_files());
 }
 
 #[test]
@@ -586,9 +607,11 @@ fn sigterm_on_a_renamed_headless_session_removes_its_socket() {
     let rig = Rig::new();
     let mut served = rig.serve("my-project");
     rig.ask("my-project", &["session.rename", "name=renamed"]);
+    assert_eq!(rig.lock_files(), ["renamed.lock"]);
     signals::send(served.0.id(), Signal::Term).unwrap();
     until("the server to exit", || served.0.try_wait().unwrap());
     assert!(rig.socket_files().is_empty(), "{:?}", rig.socket_files());
+    assert!(rig.lock_files().is_empty(), "{:?}", rig.lock_files());
 }
 
 // What session.info and session.list say.

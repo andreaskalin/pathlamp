@@ -235,3 +235,58 @@ fn a_listener_holds_a_lock_file_of_mode_0600_beside_its_socket() {
     assert!(held(&lock));
     drop(listener);
 }
+
+// The lock file moves with a rename and goes with the socket.
+
+#[test]
+fn a_rename_moves_the_lock_file_with_the_socket() {
+    let (_tmp, dir) = scratch("move");
+    let listener = Listener::bind(&dir.join("a.sock")).unwrap();
+    listener.endpoint().rename(&dir.join("b.sock")).unwrap();
+    assert_eq!(names(&dir), [".lock", "b.lock", "b.sock"]);
+    assert!(held(&dir.join("b.lock")));
+    drop(listener);
+    assert_eq!(names(&dir), [".lock"]);
+}
+
+#[test]
+fn a_rename_onto_a_stale_socket_replaces_it_and_its_lock_file() {
+    let (_tmp, dir) = scratch("stale");
+    let listener = Listener::bind(&dir.join("a.sock")).unwrap();
+    make_stale(&dir.join("b.sock"));
+    drop(hold(&dir.join("b.lock")));
+    listener.endpoint().rename(&dir.join("b.sock")).unwrap();
+    assert_eq!(names(&dir), [".lock", "b.lock", "b.sock"]);
+    assert!(held(&dir.join("b.lock")));
+    drop(listener);
+    assert_eq!(names(&dir), [".lock"]);
+}
+
+#[test]
+fn removing_the_socket_removes_its_lock_file_and_releases_the_lock() {
+    let (_tmp, dir) = scratch("remove");
+    let path = dir.join("s.sock");
+    let listener = Listener::bind(&path).unwrap();
+    let lock = File::open(dir.join("s.lock")).unwrap();
+    listener.endpoint().remove();
+    assert_eq!(names(&dir), [".lock"]);
+    // SAFETY: flock on a descriptor `lock` owns.
+    let locked = unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) };
+    assert_eq!(locked, 0, "the lock is released");
+    drop(listener);
+    assert_eq!(names(&dir), [".lock"]);
+}
+
+#[test]
+fn dropping_a_listener_leaves_the_lock_file_of_one_that_replaced_its_socket() {
+    let (_tmp, dir) = scratch("replaced");
+    let path = dir.join("s.sock");
+    let old = Listener::bind(&path).unwrap();
+    fs::remove_file(&path).unwrap();
+    let new = Listener::bind(&path).unwrap();
+    drop(old);
+    assert_eq!(names(&dir), [".lock", "s.lock", "s.sock"]);
+    assert!(held(&dir.join("s.lock")));
+    drop(new);
+    assert_eq!(names(&dir), [".lock"]);
+}
