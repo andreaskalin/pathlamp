@@ -25,8 +25,13 @@
 //! with text, its heading starts and its widest line. It is measured as
 //! a prefix, on demand: the blocks above the window to know `base`, the
 //! blocks to a line a motion needs, all of them only for what needs the
-//! whole document (the last line, `G`, the widest line). It is kept
-//! until the width or the options change ([`DocView::lay_out`]).
+//! whole document (the last line, `G`, the widest line). A measure on to
+//! a line takes at least [`CHUNK`] blocks at a time, but stops once their
+//! source passes [`SOURCE`] bytes, so a document of a few huge
+//! paragraphs measures the blocks the screen needs. It is kept until the
+//! width or the options change ([`DocView::lay_out`]); a reweave, the
+//! same text with more links woven in, keeps it and measures again only
+//! the top-level blocks that changed ([`DocView::kept`]).
 //!
 //! **Beyond the window.** What reads the layout away from the screen
 //! slides the window first: the column cursor's motions as they walk
@@ -75,6 +80,10 @@ const SLACK: usize = 1;
 /// on to a line.
 const CHUNK: usize = 64;
 
+/// The source bytes past which the height pass stops measuring at a
+/// time, [`CHUNK`] blocks or not (at least one block).
+const SOURCE: usize = 64 * 1024;
+
 /// The most blocks [`DocView::aside`] keeps laid out: one for the column
 /// cursor's offset and one for a selection's anchor, and room for both
 /// ends of a selection.
@@ -104,6 +113,18 @@ impl Measure {
     fn lines(&self) -> usize {
         self.starts.last().copied().unwrap_or(0)
     }
+}
+
+/// The height pass of a view kept for its next layout, which shows the
+/// same text with more links woven in ([`DocView::kept`]).
+pub(crate) struct Kept {
+    /// The text width and the options it was measured at: the next
+    /// layout keeps it only at the same.
+    width: usize,
+    options: LayoutOptions,
+    measure: Measure,
+    /// The measured blocks the new document has otherwise, in order.
+    changed: Vec<usize>,
 }
 
 #[cfg(test)]
@@ -160,6 +181,19 @@ impl DocView {
         self.measure.lines()
     }
 
+    /// The whole document's layout lines to the end of the block that
+    /// holds global line `n`: all of them for a line past the end, or a
+    /// view of the whole document. Unlike [`DocView::lines_upto`] the
+    /// count is exact, so it differs between two layouts only where a
+    /// block to `n`'s is laid out at another height.
+    pub(crate) fn lines_through(&mut self, n: usize) -> usize {
+        if self.whole() {
+            return self.layout.lines.len();
+        }
+        let block = self.block_at(n);
+        self.measure.starts.get(block + 1).copied().unwrap_or(0)
+    }
+
     /// Measures the blocks below block `end`.
     fn measure_to(&mut self, end: usize) {
         let end = end.min(self.blocks);
@@ -185,11 +219,83 @@ impl DocView {
             let have = self.measure.heights.len();
             let short = line.saturating_sub(self.measure.lines()).saturating_add(1);
             let before = self.measure.heights.len();
-            self.measure_to(have.saturating_add(short.max(CHUNK)));
+            self.measure_to(self.within_source(have, have.saturating_add(short.max(CHUNK))));
             if self.measure.heights.len() == before {
                 return;
             }
         }
+    }
+
+    /// The end of the blocks from block `from` to block `to` that the
+    /// height pass measures at a time: `to`, or the first block whose
+    /// source and the blocks' before it from `from` passes [`SOURCE`]
+    /// bytes, whichever comes first; at least one block.
+    fn within_source(&self, from: usize, to: usize) -> usize {
+        let to = to.min(self.blocks);
+        let Some(&start) = self.block_offsets.get(from) else {
+            return to;
+        };
+        let ends = self.block_offsets.get(from + 1..to).unwrap_or(&[]);
+        let within = ends.partition_point(|&end| end.saturating_sub(start) < SOURCE);
+        (from + 1 + within).min(to)
+    }
+
+    /// The height pass to keep for a layout of `new`, the document `old`
+    /// the view shows with more links woven in: what the view has
+    /// measured, and which of those blocks `new` has otherwise (a new
+    /// link, or a link's id counted on after one). `None` for a view
+    /// that lays out no window or a text that is not the same, whose
+    /// height pass is measured anew.
+    pub(crate) fn kept(
+        &self,
+        old: &codeless_core::Document,
+        new: &codeless_core::Document,
+    ) -> Option<Kept> {
+        let same = self.windowed
+            && old.kind == new.kind
+            && old.blocks.len() == new.blocks.len()
+            && old.text.text() == new.text.text();
+        if !same {
+            return None;
+        }
+        let measured = self.measure.heights.len();
+        let blocks = old.blocks[..measured].iter().zip(&new.blocks[..measured]);
+        let changed = blocks
+            .enumerate()
+            .filter(|(_, (old, new))| old != new)
+            .map(|(index, _)| index)
+            .collect();
+        Some(Kept {
+            width: self.text_width,
+            options: self.layout_options(),
+            measure: self.measure.clone(),
+            changed,
+        })
+    }
+
+    /// Takes the height pass `kept` as this layout's, if it was measured
+    /// at the layout's width and options: the blocks it names changed
+    /// are measured again and the starts counted anew.
+    pub(crate) fn keep(&mut self, kept: Kept) {
+        let options = self.layout_options();
+        if kept.width != self.text_width || kept.options != options {
+            return;
+        }
+        let Some(measurer) = &self.measurer else {
+            return;
+        };
+        let mut measure = kept.measure;
+        for &block in &kept.changed {
+            if let Some(height) = measurer(self.text_width, &options, block..block + 1).pop() {
+                measure.heights[block] = height;
+            }
+        }
+        measure.starts.truncate(1);
+        for height in &measure.heights {
+            let next = measure.lines() + height.height;
+            measure.starts.push(next);
+        }
+        self.measure = measure;
     }
 
     /// The block global line `line` is in; the last block for a line past
