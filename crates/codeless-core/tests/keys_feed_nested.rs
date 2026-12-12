@@ -85,3 +85,31 @@ fn without_a_hook_the_bound_keys_report_what_they_report_with_one() {
     assert_eq!(inner(&without.dispatched).as_array().unwrap().len(), 3);
     assert_eq!(reported(&with.dispatched), reported(&without.dispatched));
 }
+
+/// Regression guard: a key bound to feed itself nests until the
+/// dispatch depth limit, 1000 `rpc.recursion_limit`, and the session is
+/// whole after it, with the client's hook running at every depth.
+#[test]
+fn a_key_bound_to_feed_itself_ends_at_the_depth_limit_and_leaves_the_session_whole() {
+    let mut session = bound("keys.feed keys=f12", true);
+
+    let fed = session.feed_key(key("f12"));
+
+    let text = serde_json::to_string(&reported(&fed.dispatched)).unwrap();
+    assert!(text.contains("rpc.recursion_limit"), "{text}");
+    assert!(text.contains("1000"), "{text}");
+    assert_eq!(session.dispatch("rpc.ping", json!({})), Ok(json!({})));
+    let effective = session
+        .dispatch("keys.effective", json!({"context": "document"}))
+        .unwrap();
+    assert!(
+        effective["bindings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|b| b["keys"] == "f12" && b["command"] == "keys.feed keys=f12"),
+        "the user binding is still there"
+    );
+    let ping = session.feed_key(key("j"));
+    assert_eq!(ping.dispatched.len(), 1, "a key still runs its binding");
+}

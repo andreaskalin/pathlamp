@@ -130,3 +130,21 @@ fn a_key_bound_to_the_four_keys_fed_by_keys_feed_runs_what_they_run_one_by_one()
     assert_eq!(selected(&mut view).as_deref(), Some(ALL_THREE));
     assert_eq!(sel_range(&mut view), sel_range(&mut single));
 }
+
+/// Regression guard: a key bound to feed itself ends at the dispatch
+/// depth limit (1000 `rpc.recursion_limit`), and the viewer is whole
+/// after it: it still shows the file and still runs keys.
+#[test]
+fn a_key_bound_to_feed_itself_ends_at_the_depth_limit_and_leaves_the_viewer_whole() {
+    let (_dir, path) = file("three.txt", THREE);
+    let mut view = viewer(&path);
+    bind_f12(&mut view, "keys.feed keys=f12");
+
+    let fed = ok(&mut view, "keys.feed", json!({ "keys": "f12" }));
+    key(&mut view, "f12");
+
+    assert!(fed.to_string().contains("rpc.recursion_limit"), "{fed}");
+    assert!(screen(&mut view).iter().any(|row| row == "second line"));
+    one_by_one(&mut view, KEYS);
+    assert_eq!(selected(&mut view).as_deref(), Some(ALL_THREE));
+}
