@@ -33,7 +33,7 @@ so that a keyboard macro does what typing it does.
 - [x] `:keys.feed keys='v v G $'` at the prompt, in the vi profile on
       a three-line file, selects what the four keys typed select.
 - [x] A key bound to `keys.feed keys='v v G $'` does the same.
-- [ ] keys-feed-sequence's property test still passes; a variant feeds
+- [x] keys-feed-sequence's property test still passes; a variant feeds
       the sequence through a binding.
 
 ## Execution notes
@@ -75,7 +75,7 @@ roles.
   only. `Session::feed_each`, its case in `Session::dispatch` and
   `split_feed` are gone. The `FrontEnd::between_keys` doc comment says
   the hook now also runs before the first key.
-* **AC3 open:** the bound-key property
+* **AC3, after a test fix:** the bound-key property
   (`a_sequence_fed_by_a_bound_key_does_what_its_keys_fed_one_by_one_do`
   in `crates/codeless-tui/tests/keys_feed_sequence.rs`) fails on
   `vi f1`. The cause is the test, not the feeding: the `f12` binding
@@ -84,5 +84,5 @@ roles.
   other column widths) once a sequence opens the help. A probe that
   only binds `f12` and feeds `f1` directly shows the same difference.
   A scratch copy of the property that binds `f12` in the `single`
-  viewer too passed 256 cases. The test fix is left to the
-  orchestrator (split roles).
+  viewer too passed 256 cases. The orchestrator made that the test
+  (split roles: the implementer did not edit it); it passes.
