@@ -262,6 +262,9 @@ fn a_socket_that_cannot_be_probed_for_another_reason_than_refusal_is_left_alone(
     let (_tmp, dir) = scratch("denied");
     let path = dir.join("s.sock");
     let live = Listener::bind(&path).unwrap();
+    // Without its lock file, as a socket of an older codeless: only
+    // then is a socket probed by connecting.
+    fs::remove_file(dir.join("s.lock")).unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
     let before = identity(&path);
 
