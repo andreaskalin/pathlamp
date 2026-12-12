@@ -679,6 +679,13 @@ impl DocView {
     /// lay out a window lays out the one around them
     /// ([`crate::window`]), else the whole document.
     pub(crate) fn lay_out(&mut self, width: Option<u16>) {
+        self.lay_out_keeping(width, None);
+    }
+
+    /// [`DocView::lay_out`], keeping the height pass `kept` of the text
+    /// shown before if it was measured at the same width and options
+    /// ([`DocView::kept`]).
+    fn lay_out_keeping(&mut self, width: Option<u16>, kept: Option<crate::window::Kept>) {
         self.focus = None;
         self.hints = None;
         self.width = usize::from(width.unwrap_or(0));
@@ -710,6 +717,9 @@ impl DocView {
                 self.window = 0..self.blocks;
             } else {
                 self.windowed = true;
+                if let Some(kept) = kept {
+                    self.keep(kept);
+                }
                 self.slide(top, cursor, true);
             }
         }
@@ -1332,8 +1342,14 @@ impl ViewState {
 
     /// Lays both views out at the attached client's widths.
     fn relayout(&mut self) {
+        self.relayout_keeping(None);
+    }
+
+    /// [`ViewState::relayout`], the area keeping the height pass `kept`
+    /// ([`DocView::kept`]).
+    fn relayout_keeping(&mut self, kept: Option<crate::window::Kept>) {
         let width = self.size.map(|_| self.document_width());
-        self.area.lay_out(width);
+        self.area.lay_out_keeping(width, kept);
         self.dir.lay_out(self.dir_width());
     }
 
@@ -1725,9 +1741,18 @@ pub(crate) fn reweave(session: &mut Session) {
     let (top, cursor) = (view.area.global_top(), view.area.global_cursor());
     // The layout lines down to the screen's last and the cursor's, which
     // is what the view is put back on; a window measures them, never
-    // the whole of a large document.
+    // the whole of a large document. It is counted to the end of the
+    // block that holds `reach`, which is exact whatever the height pass
+    // measured past it: `lines_upto` is only some count past `reach`,
+    // which differed for no reason and slid the window twice.
     let reach = top.max(cursor).saturating_add(rows.unwrap_or(0));
-    let before = view.area.lines_upto(reach);
+    let before = view.area.lines_through(reach);
+    // The height pass stays, but for the blocks the links fall in:
+    // measuring every block above a reader far down again took seconds
+    // in a debug build.
+    let kept = shown
+        .as_deref()
+        .and_then(|old| view.area.kept(old, &document));
     let hscroll = view.area.hscroll;
     let position = view.area.position();
     // The focused link stays if the document still has it, however far
@@ -1738,10 +1763,10 @@ pub(crate) fn reweave(session: &mut Session) {
         .clone()
         .filter(|id| document.links().any(|link| &link.id == id));
     show_document!(view.area, document, glyphs);
-    view.relayout();
+    view.relayout_keeping(kept);
     let shown = &mut view.area;
     shown.focus = focus;
-    if shown.lines_upto(reach) == before {
+    if shown.lines_through(reach) == before {
         shown.place(top, cursor);
     } else if let (Some(rows), Some(position)) = (rows, position) {
         shown.show_line(position.line, Some(position.top_line), rows);
