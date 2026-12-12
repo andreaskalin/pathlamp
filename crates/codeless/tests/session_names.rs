@@ -640,6 +640,10 @@ fn session_list_says_what_each_of_three_sessions_shows() {
     let _a = rig.serve("my-project");
     let _b = rig.serve("my-project-2");
     let _c = rig.serve("my-project-3");
+    assert_eq!(
+        rig.lock_files(),
+        ["my-project-2.lock", "my-project-3.lock", "my-project.lock"]
+    );
     let readme = rig.file("README.md");
     let notes = rig.file("NOTES.md");
     rig.ask(
