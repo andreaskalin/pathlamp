@@ -706,6 +706,9 @@ enum Io<'a> {
     Read(&'a [u8]),
     /// No bytes come in time: one timeout.
     Timeout,
+    /// No bytes come for a long while: timeouts until the reader waits
+    /// without one.
+    Pause,
 }
 
 /// One timeout, as the reader has it: it waits with a timeout, and so
@@ -745,6 +748,7 @@ fn reader(script: &[Io]) -> Vec<Token> {
                 tokens.extend(decoder.by_ref());
             }
             Io::Timeout => timeout(&mut decoder, &mut tokens),
+            Io::Pause => pause(&mut decoder, &mut tokens),
         }
     }
     tokens.retain(|token| *token != Token::Ignored);
@@ -823,4 +827,87 @@ fn a_csi_split_after_esc_bracket_by_a_timeout_is_no_key() {
         .map(|(tail, tokens)| format!("{tail} gave {}", typed(&tokens)))
         .collect();
     assert!(wrong.is_empty(), "tails typed: {wrong:#?}");
+}
+
+/// The starts of a paste's start marker a timeout gives up on, after
+/// which what is typed must be keys once the reader stops waiting.
+const GIVEN_UP: &[&[u8]] = &[b"\x1b[", b"\x1b[2"];
+
+#[test]
+fn a_given_up_paste_start_expires_and_a_count_typed_after_it_is_keys() {
+    // Esc then `[` typed quickly, then a pause: `2j` (a count) must not
+    // be swallowed as the tail of a CSI sequence.
+    let wrong: Vec<_> = GIVEN_UP
+        .iter()
+        .flat_map(|start| {
+            [
+                reader(&[Io::Read(start), Io::Pause, Io::Read(b"2j")]),
+                reader(&[
+                    Io::Read(start),
+                    Io::Pause,
+                    Io::Read(b"2"),
+                    Io::Pause,
+                    Io::Read(b"j"),
+                ]),
+                reader(&[
+                    Io::Read(start),
+                    Io::Pause,
+                    Io::Read(b"2"),
+                    Io::Timeout,
+                    Io::Read(b"j"),
+                ]),
+            ]
+            .map(|tokens| (String::from_utf8_lossy(start).into_owned(), tokens))
+        })
+        .filter(|(_, tokens)| *tokens != decode(b"2j"))
+        .map(|(start, tokens)| format!("{start:?} then 2j gave {}", typed(&tokens)))
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn a_given_up_paste_start_expires_and_the_marker_typed_after_it_is_keys_not_a_paste() {
+    // `2`, `0`, `0`, `~` typed slowly after it must not start a paste
+    // that every later key (`q`, Ctrl-C) goes into.
+    let wrong: Vec<_> = GIVEN_UP
+        .iter()
+        .flat_map(|start| {
+            let slowly = reader(&[
+                Io::Read(start),
+                Io::Pause,
+                Io::Read(b"2"),
+                Io::Pause,
+                Io::Read(b"0"),
+                Io::Pause,
+                Io::Read(b"0"),
+                Io::Pause,
+                Io::Read(b"~"),
+                Io::Pause,
+                Io::Read(b"q"),
+            ]);
+            let with_timeouts = reader(&[
+                Io::Read(start),
+                Io::Pause,
+                Io::Read(b"2"),
+                Io::Timeout,
+                Io::Read(b"0"),
+                Io::Timeout,
+                Io::Read(b"0"),
+                Io::Timeout,
+                Io::Read(b"~"),
+                Io::Timeout,
+                Io::Read(b"q"),
+            ]);
+            [slowly, with_timeouts]
+                .map(|tokens| (String::from_utf8_lossy(start).into_owned(), tokens))
+        })
+        .filter(|(_, tokens)| *tokens != decode(b"200~q"))
+        .map(|(start, tokens)| {
+            format!(
+                "{start:?} then 200~q gave {tokens:?}: keys {}",
+                typed(&tokens)
+            )
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
