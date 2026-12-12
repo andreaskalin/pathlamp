@@ -139,7 +139,7 @@ backlog items):
 * [x] [A key typed into `/` on a large document answers within a frame](milestone-2-packaging/search-keystroke-cost.md) — 3 pts (found 2026-12-11 by paste-search-budget)
 * [x] [A panic in another thread leaves the terminal as the viewer set it](milestone-2-packaging/panic-hook-terminal.md) — 2 pts (found 2026-12-11 by panic-hook-socket)
 * [x] [A paste whose start marker arrives in two reads is never typed as keys](milestone-2-packaging/paste-start-split.md) — 2 pts (found 2026-12-11 by paste-too-long-said's review; split roles)
-* [ ] [The paste search budget tests never hang](milestone-2-packaging/search-budget-test-hang.md) — 3 pts (found 2026-12-12: hung twice under `cargo xtask red`; after search-keystroke-cost)
+* [x] [The paste search budget tests never hang](milestone-2-packaging/search-budget-test-hang.md) — 3 pts (found 2026-12-12: hung twice under `cargo xtask red`; after search-keystroke-cost)
 * [ ] [Opening a large markdown file never stalls the viewer for its links](milestone-2-packaging/implicit-links-first-cost.md) — 3 pts (found 2026-12-12 by search-keystroke-cost: 3.9 s on the main loop, debug)
 * [x] [The core's tests leave nothing in the temp directory](milestone-2-packaging/temp-dirs-core.md) — 3 pts (found 2026-12-08: 554 452 directories in /tmp, a slow boot; first of five split on 2026-12-09 from [test-temp-dirs](milestone-2-packaging/test-temp-dirs.md), 5 pts before, 15 together)
 * [x] [The tui's tests leave nothing in the temp directory](milestone-2-packaging/temp-dirs-tui.md) — 3 pts (split from test-temp-dirs, 2026-12-09)
