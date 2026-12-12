@@ -50,12 +50,6 @@ Updated 2026-12-12, evening.
    (5, split roles), send-panes-tmux (3, split roles); contract rows
    in ext 3's notes, written before each dispatch.
 
-**Disk and CPUs:** a worktree running ci, red and long property tests
-reaches 100-160 GB. At most two story worktrees at once; agents never
-run `cargo xtask red`. `cargo xtask stress` pins itself to CPU 0 and
-takes about 2.5 hours: while it runs, run everything else with
-`taskset -c 1-7,10-31`. `TaskStop` an agent after its report.
-
 ## Waiting on Andreas
 
 * **The name** and the GitHub repository (above).
@@ -100,6 +94,9 @@ takes about 2.5 hours: while it runs, run everything else with
 
 * Run cargo and tests as `nice -n 15 taskset -c 0-7,10-31`. CPUs 8
   and 9 are likely faulty. Brief every agent the same.
+* At most two story worktrees (each `target/` reaches 100-160 GB);
+  agents never run `cargo xtask red`; stress pins CPU 0 for about
+  2.5 hours, so the rest runs on `taskset -c 1-7,10-31` meanwhile.
 * Disk: keep 60 GB free (`df -h /` before each heavy step). One heavy
   check per worktree, `cargo xtask red` last; never two stress or
   mutants runs, never a shared `CARGO_TARGET_DIR`. A test failing
@@ -116,8 +113,8 @@ takes about 2.5 hours: while it runs, run everything else with
   runs `xtask docs`; a new command joins the shipped lists (`run.rs`,
   `commands.rs`, `discover.rs`, both `user_commands.rs`,
   `xtask/tests/docs.rs`). Explicit paths, never `git commit -a`.
-* An agent whose permission check refuses an edit stops and reports.
-* Stop an agent before checking its worktree; kill by PID only.
+* An agent refused an edit stops and reports. `TaskStop` an agent
+  after its report; kill by PID only.
 * No stress, soak or mutants runs overnight.
 
 ## Where to find more
