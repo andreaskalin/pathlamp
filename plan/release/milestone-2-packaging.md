@@ -127,7 +127,7 @@ backlog items):
 * [ ] [A record taller than the screen can be scrolled](milestone-2-packaging/record-view-scroll.md) — 3 pts (found 2026-12-12 by record-selection's plan; after it)
 * [ ] [The column cursor never stands outside a record with no values](milestone-2-packaging/record-cursor-empty-row.md) — 2 pts (found 2026-12-12 by record-selection's test writer; after it)
 * [x] [A session named after a folder keeps the folder's letters](milestone-2-packaging/session-name-unicode.md) — 2 pts (Andreas, 2026-12-09)
-* [ ] [A suspended viewer keeps its session name on macOS](milestone-2-packaging/socket-lock-file.md) — 3 pts (found 2026-12-09 by session-names' review)
+* [ ] [A suspended viewer keeps its session name on macOS](milestone-2-packaging/socket-lock-file.md) — 3 pts (found 2026-12-09 by session-names' review); merged 2026-12-12, ticked once CI's macOS job passes AC1
 * [x] [The outline of an open diff, named by its path](milestone-2-packaging/outline-of-open-document.md) — 2 pts (found 2026-12-10 by git-2-mutants-core)
 * [x] [keys-feed-sequence's property indexes the working directory](milestone-2-packaging/keys-feed-property-root.md) — 2 pts (found 2026-12-10: failed under load, then twice alone)
 * [x] [The callers list is the same each time it is asked](milestone-2-packaging/callers-list-stable.md) — 3 pts (found 2026-12-10 preparing the code 3 demo; blocks code 3's tick)
