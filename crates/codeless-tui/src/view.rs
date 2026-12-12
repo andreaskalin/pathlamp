@@ -1551,7 +1551,7 @@ pub fn follow(session: &mut Session) {
         view_state(session).history.load(list.as_ref());
     }
     let moved = crate::search_mode::classify(session);
-    let current = session.current_document().map(|d| Current {
+    let current = session.current_plain().map(|d| Current {
         id: d.id.clone(),
         path: d.path.clone(),
         revision: d.revision,
@@ -1713,16 +1713,12 @@ pub(crate) fn reweave(session: &mut Session) {
     let Some(current) = session.current_document() else {
         return;
     };
-    let same = shown.as_deref() == Some(&*current);
-    drop(current);
     // The same document with the same links woven in lays out the same:
     // laying out a large document again took seconds in a debug build.
-    if same {
+    if shown.as_deref() == Some(&*current) {
         return;
     }
-    let Some(document) = session.current_document().map(std::borrow::Cow::into_owned) else {
-        return;
-    };
+    let document = current.into_owned();
     let view = view_state(session);
     let glyphs = view.glyphs;
     let rows = view.active_rows().ok();

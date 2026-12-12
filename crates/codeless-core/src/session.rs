@@ -252,6 +252,16 @@ impl Session {
         })
     }
 
+    /// The current document as `doc.open` holds it, borrowed, without
+    /// the implicit links [`current_document`] weaves in; `None` when no
+    /// document is open. For what reads only its id, path, revision or
+    /// kind: weaving copies the whole document.
+    ///
+    /// [`current_document`]: Session::current_document
+    pub fn current_plain(&self) -> Option<&Document> {
+        self.open().current()
+    }
+
     /// The current location, or `None` when no document is open.
     pub fn current_location(&self) -> Option<&Location> {
         self.open().location()

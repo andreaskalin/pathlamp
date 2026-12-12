@@ -101,10 +101,9 @@ pub(crate) fn refresh(session: &mut Session) {
 /// The path and revision of the markdown document the area shows, if
 /// it is the session's current one.
 fn shown(session: &mut Session) -> Option<(String, u64)> {
-    let current = session.current_document()?;
+    let current = session.current_plain()?;
     let (id, path, revision) = (current.id.clone(), current.path.clone(), current.revision);
     let markdown = serde_json::to_value(current.kind).is_ok_and(|kind| kind == "markdown");
-    drop(current);
     let area = view_of(session).area();
     area_shows(markdown, area.id(), area.revision(), &id, revision).then_some((path, revision))
 }

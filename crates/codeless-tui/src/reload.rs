@@ -56,7 +56,7 @@ pub(crate) fn refresh(session: &mut Session) {
         .iter()
         .flat_map(Receiver::try_iter)
         .collect();
-    let Some(path) = session.current_document().map(|d| d.path.clone()) else {
+    let Some(path) = session.current_plain().map(|d| d.path.clone()) else {
         return;
     };
     let Some(event) = events.iter().rfind(|event| event.data["path"] == path) else {
@@ -71,7 +71,7 @@ pub(crate) fn refresh(session: &mut Session) {
 /// however often the session tries to watch it; what is shown stays
 /// until the next key replaces it, as any message does.
 pub(crate) fn unwatched(session: &mut Session) {
-    let now = session.current_document().and_then(|document| {
+    let now = session.current_plain().and_then(|document| {
         let path = document.path.clone();
         let reason = session.watch_failure(&path)?.to_owned();
         Some((path, reason))
