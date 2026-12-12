@@ -23,6 +23,7 @@ pub mod wire;
 
 pub use codeless_command as command;
 pub use codeless_fs::{Change, ChangeKind};
+pub use codeless_model::Document;
 pub use commands::{
     ChangeSink, EditorEnv, Handoff, Handover, KeyFeed, Opener, Ran, Register, RenameError, Renamer,
     SendEnv, SocketSlot, TreeWatch, TreeWatcherFactory,

@@ -187,6 +187,7 @@ macro_rules! show_document {
                 Some((link.id.clone(), uri))
             })
             .collect();
+        $view.shown = Some(std::sync::Arc::clone(&document));
         $view.entries.clear();
         if kind == "directory" {
             let mut stack: Vec<_> = document.blocks.iter().collect();
@@ -344,6 +345,10 @@ pub(crate) struct DocView {
     /// may be a hyperlink to (`codeless_term::hyperlink::candidate`).
     /// Made once, when the document is shown.
     pub(crate) uris: HashMap<String, String>,
+    /// The document shown, as it was laid out, the implicit links woven
+    /// in as they were then: a [`reweave`] to the same document lays
+    /// nothing out again.
+    shown: Option<std::sync::Arc<codeless_core::Document>>,
     /// What each entry of a directory document is, by the id of its
     /// `line` block ([`crate::dir_pane`] draws the listing from it);
     /// empty for any other document.
@@ -1648,16 +1653,29 @@ pub fn follow(session: &mut Session) {
 ///
 /// When `session` was built without [`register`].
 pub(crate) fn reweave(session: &mut Session) {
+    let shown = view_state(session).area.shown.clone();
+    let Some(current) = session.current_document() else {
+        return;
+    };
+    let same = shown.as_deref() == Some(&*current);
+    drop(current);
+    // The same document with the same links woven in lays out the same:
+    // laying out a large document again took seconds in a debug build.
+    if same {
+        return;
+    }
     let Some(document) = session.current_document().map(std::borrow::Cow::into_owned) else {
         return;
     };
     let view = view_state(session);
     let glyphs = view.glyphs;
     let rows = view.active_rows().ok();
-    // The whole document's layout lines: a window measures them all,
-    // as the whole layout counted them before there were windows.
-    let before = view.area.lines_upto(usize::MAX);
     let (top, cursor) = (view.area.global_top(), view.area.global_cursor());
+    // The layout lines down to the screen's last and the cursor's, which
+    // is what the view is put back on; a window measures them, never
+    // the whole of a large document.
+    let reach = top.max(cursor).saturating_add(rows.unwrap_or(0));
+    let before = view.area.lines_upto(reach);
     let hscroll = view.area.hscroll;
     let position = view.area.position();
     // The focused link stays if the document still has it, however far
@@ -1671,7 +1689,7 @@ pub(crate) fn reweave(session: &mut Session) {
     view.relayout();
     let shown = &mut view.area;
     shown.focus = focus;
-    if shown.lines_upto(usize::MAX) == before {
+    if shown.lines_upto(reach) == before {
         shown.place(top, cursor);
     } else if let (Some(rows), Some(position)) = (rows, position) {
         shown.show_line(position.line, Some(position.top_line), rows);
