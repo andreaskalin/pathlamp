@@ -53,6 +53,11 @@ pub fn listening(path: &Path) -> io::Result<bool> {
     imp::listening(path)
 }
 
+/// Whether the socket file `path` belongs to a live listener.
+pub fn live(path: &Path) -> io::Result<bool> {
+    imp::listening(path)
+}
+
 /// A listening socket. Dropping it removes its socket file, unless the
 /// file has been replaced by another one since.
 pub struct Listener {

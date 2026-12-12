@@ -11,11 +11,12 @@ mod common;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
-use codeless_platform::ipc::Stream;
+use codeless_platform::ipc::{Listener, Stream};
 use codeless_platform::signals::{self, Signal};
 use codeless_ptytest::{Harness, Options, Size};
 use serde_json::{Value, json};
@@ -392,6 +393,51 @@ fn a_session_name_given_and_taken_fails_and_names_no_other_session() {
     assert!(stderr.contains("already running"), "{stderr}");
     assert!(!stderr.contains("review-2"), "{stderr}");
     assert_eq!(rig.socket_files(), ["review.sock"]);
+}
+
+/// A session whose socket refuses connections, as a suspended viewer's
+/// with a full accept queue does on macOS: a listener that holds its
+/// lock file, `my-project.lock`, its socket file replaced by one nobody
+/// listens at. A new session neither takes its name by default nor
+/// when asked for it.
+#[test]
+fn a_session_whose_socket_refuses_but_whose_lock_file_is_held_keeps_its_name() {
+    let rig = Rig::new();
+    fs::create_dir_all(rig.sockets()).unwrap();
+    fs::set_permissions(rig.sockets(), fs::Permissions::from_mode(0o700)).unwrap();
+    let socket = rig.socket("my-project");
+    let suspended = Listener::bind(&socket).unwrap();
+    fs::remove_file(&socket).unwrap();
+    drop(UnixListener::bind(&socket).unwrap());
+
+    let _second = rig.serve("my-project-2");
+    let mut asking = Served(
+        rig.command(
+            &rig.project(),
+            &[
+                "serve",
+                "--headless",
+                "--size",
+                "80x24",
+                "--session",
+                "my-project",
+            ],
+        )
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap(),
+    );
+    let status = until("the refused server to exit", || {
+        asking.0.try_wait().unwrap()
+    });
+    assert_ne!(status.code(), Some(0));
+    let mut stderr = String::new();
+    std::io::Read::read_to_string(&mut asking.0.stderr.take().unwrap(), &mut stderr).unwrap();
+    assert!(stderr.contains("already running"), "{stderr}");
+    assert!(socket.exists(), "the refusing socket is left alone");
+    drop(suspended);
 }
 
 // Renaming.
