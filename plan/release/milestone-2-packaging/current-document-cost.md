@@ -31,7 +31,7 @@ so that a document with links is as quick to read as one without.
 - [x] A budget test (beside `crates/codeless-tui/tests/implicit_links_budget.rs`):
       after the links of a large document with one implicit link are
       collected, an idle turn and a one-line scroll stay within the
-      build's budget (400 ms debug, 50 ms release); red in release
+      build's budget (100 ms debug, 50 ms release); red in release
       before the fix.
 - [x] What each turn calls, and the numbers before and after (debug,
       release), in "As built".
@@ -80,10 +80,13 @@ implicit link (`other.md`, which exists) in its first paragraph:
 opens the document, turns the loop by `job.list` until the detection
 job is collected, checks that `doc.links` gives the one link, and times
 five idle turns and five one-line scrolls against the build's budget
-(400 ms debug, 50 ms release). On 50 000 lines a release build's turns
+(100 ms debug, 50 ms release). On 50 000 lines a release build's turns
 were 34-47 ms before the fix, under the bound, so the test's document
 has 100 000 lines (about 7 MiB): red in release before the fix (99 ms
-and 77 ms), green in debug (196 ms, under 400 ms). Two tests in
+and 77 ms). In debug it was 160-196 ms, under the usual 400 ms, so the
+orchestrator set this test's debug bound to 100 ms (about 1 ms after
+the fix), for `cargo xtask red`, which runs debug builds, to see it
+red. Two tests in
 `crates/codeless-core/tests/links_implicit.rs` cover
 `current_plain`: the document shown without its woven links, and none
 when nothing is open.
