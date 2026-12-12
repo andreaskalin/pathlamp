@@ -125,7 +125,7 @@ backlog items):
 * [x] [The column cursor works in the record view](milestone-2-packaging/record-cursor.md) — 4 pts (split 2026-12-12 from record-selection; split roles)
 * [x] [Selecting works in the record view](milestone-2-packaging/record-selection.md) — 5 pts (found 2026-12-09 by Andreas, the same table; he decided it; split roles; after record-cursor; 8 before the split)
 * [ ] [A record taller than the screen can be scrolled](milestone-2-packaging/record-view-scroll.md) — 3 pts (found 2026-12-12 by record-selection's plan; after it)
-* [ ] [The column cursor never stands outside a record with no values](milestone-2-packaging/record-cursor-empty-row.md) — 2 pts (found 2026-12-12 by record-selection's test writer; after it)
+* [x] [The column cursor never stands outside a record with no values](milestone-2-packaging/record-cursor-empty-row.md) — 2 pts (found 2026-12-12 by record-selection's test writer; after it)
 * [x] [A session named after a folder keeps the folder's letters](milestone-2-packaging/session-name-unicode.md) — 2 pts (Andreas, 2026-12-09)
 * [ ] [A suspended viewer keeps its session name on macOS](milestone-2-packaging/socket-lock-file.md) — 3 pts (found 2026-12-09 by session-names' review); merged 2026-12-12, ticked once CI's macOS job passes AC1
 * [x] [The outline of an open diff, named by its path](milestone-2-packaging/outline-of-open-document.md) — 2 pts (found 2026-12-10 by git-2-mutants-core)
