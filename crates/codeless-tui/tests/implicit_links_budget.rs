@@ -9,8 +9,8 @@
 //! The bound is the build's, as in `search_keystroke_budget.rs`: three
 //! frames in a release build, loose enough for a loaded machine, and a
 //! debug build's multiple of that. Nothing is waited for by time: the
-//! loop is turned until `doc.finished` of the job is on the bus; a
-//! watchdog event only ends a test whose job never comes.
+//! loop is turned, by commands, until `doc.finished` of the job is on
+//! the bus.
 
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
@@ -92,18 +92,11 @@ fn big_document(dir: &std::path::Path) -> std::path::PathBuf {
 }
 
 /// Turns the loop until the detection job has been collected, and
-/// returns the slowest turn. Nothing is sent but a watchdog that fails
-/// the test after a minute.
+/// returns the slowest turn. Each turn is a `job.list`, a command and
+/// so an event of its own, and the job's end is applied in the turn of
+/// the first one after it: no turn waits for the job, so a turn's time
+/// is the loop's work.
 fn until_job_collected(view: &mut EventLoop, finished: &Receiver<Published>) -> Duration {
-    let watchdog = view.sender();
-    std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_secs(60));
-        let _ = watchdog.send(Event::Command {
-            method: "doc.info".into(),
-            params: json!({}),
-            reply: None,
-        });
-    });
     let started = Instant::now();
     let mut slowest = Duration::ZERO;
     loop {
@@ -114,17 +107,20 @@ fn until_job_collected(view: &mut EventLoop, finished: &Receiver<Published>) -> 
             return slowest;
         }
         assert!(
-            started.elapsed() < Duration::from_secs(55),
+            started.elapsed() < Duration::from_secs(60),
             "no {COMMAND} job was collected: the viewer never asked for the links"
         );
         let turn = Instant::now();
-        view.turn().unwrap();
+        ok(view, "job.list", json!({}));
         let elapsed = turn.elapsed();
-        println!(
-            "a turn: {} ms on {LINES} lines, {BUILD}",
-            elapsed.as_millis()
-        );
+        if elapsed > Duration::from_millis(5) {
+            println!(
+                "a turn: {} ms on {LINES} lines, {BUILD}",
+                elapsed.as_millis()
+            );
+        }
         slowest = slowest.max(elapsed);
+        std::thread::sleep(Duration::from_millis(1));
     }
 }
 
