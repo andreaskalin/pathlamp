@@ -102,9 +102,8 @@ Updated 2026-12-12, evening.
   under load is rerun once; failing again, it gets a release 2 bug
   story. `cargo xtask red` runs debug builds: a budget test must be
   red there too.
-* Agents write logs inside their worktree's `target/`, never fixed
-  names in a shared scratch directory (two clobbered each other).
-* A wait loop must not match itself: `pgrep -f "^target/debug/xtask"`.
+* Agents log inside their worktree's `target/`, never fixed names in a
+  shared directory; a wait loop uses `pgrep -f "^target/debug/xtask"`.
 * Tests hold a `tempfile::TempDir` (ci rejects `/tmp`, leftovers); a
   binary test starts codeless through `crates/codeless/tests/common`.
 * Merge `main` into a story branch, never rebase; a changed command
