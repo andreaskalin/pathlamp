@@ -7,6 +7,7 @@
 //! on a loaded machine.
 
 use std::sync::mpsc::{self, Receiver};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use codeless_core::Session;
@@ -18,6 +19,9 @@ use serde_json::{Value, json};
 
 /// The bound on a paste of 64 KiB, with the work it starts.
 const BUDGET: Duration = Duration::from_millis(1500);
+
+/// Far beyond any budget: a test that waits this long waits for ever.
+const HANG: Duration = Duration::from_secs(30);
 
 const SIZE: Size = Size {
     width: 60,
@@ -161,25 +165,80 @@ fn finder_paste(bytes: usize) -> Duration {
         json!({"action": "insert", "text": paste(bytes)}),
     );
     // A scoring job started by the paste is part of its cost.
+    wait_for_search(&mut view, &finished);
+    started.elapsed()
+}
+
+/// Turns until the search work a paste started is done.
+fn wait_for_search(view: &mut EventLoop, finished: &Receiver<Published>) {
     for _ in 0..50 {
         view.turn().unwrap();
         if finished.try_recv().is_ok() {
             break;
         }
     }
-    started.elapsed()
+}
+
+/// Whether a job runs, by `job.list`.
+fn working(view: &mut EventLoop) -> bool {
+    ok(view, "job.list", json!({}))["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|job| job["state"] == "running")
+}
+
+/// Runs `test` on a thread of its own and fails when it takes longer
+/// than `bound`: a hang fails instead of stalling the suite.
+fn within<T: Send + 'static>(bound: Duration, test: impl FnOnce() -> T + Send + 'static) -> T {
+    let (done, finished) = mpsc::channel();
+    let running = thread::spawn(move || {
+        let _ = done.send(test());
+    });
+    match finished.recv_timeout(bound) {
+        Ok(value) => value,
+        Err(mpsc::RecvTimeoutError::Timeout) => panic!("still waiting after {bound:?}"),
+        Err(mpsc::RecvTimeoutError::Disconnected) => {
+            std::panic::resume_unwind(running.join().expect_err("it sent nothing"))
+        }
+    }
+}
+
+/// Under load the scoring job a paste starts can end, and its end be
+/// applied, in the turn that ran the paste; the wait after the paste
+/// then turned for an end that had already come, and a turn with
+/// nothing more to come waits for ever. This sets up that state
+/// deterministically: every job has ended and been applied.
+#[test]
+fn waiting_for_search_work_that_has_already_ended_returns() {
+    within(HANG, || {
+        let tmp = tempfile::Builder::new()
+            .prefix("codeless-tui-paste-search-budget-")
+            .tempdir()
+            .unwrap();
+        let (mut view, finished) = viewer(&repository(tmp.path()));
+        ok(&mut view, "prompt.open", json!({"kind": "files"}));
+        // The look that finds no job running may have applied an end
+        // that starts another; none on a second look, and none comes.
+        for _ in 0..2 {
+            while working(&mut view) {
+                thread::sleep(Duration::from_millis(1));
+            }
+        }
+        wait_for_search(&mut view, &finished);
+    });
 }
 
 #[test]
 fn a_64_kib_paste_into_the_file_finder_stays_within_the_budget() {
-    let elapsed = finder_paste(65_536);
+    let elapsed = within(HANG, || finder_paste(65_536));
     println!("g f paste: {} ms for 64 KiB", elapsed.as_millis());
     assert!(elapsed < BUDGET, "{elapsed:?} for 64 KiB");
 }
 
 #[test]
 fn a_2_kib_paste_into_the_file_finder_stays_within_the_budget() {
-    let elapsed = finder_paste(2048);
+    let elapsed = within(HANG, || finder_paste(2048));
     println!("g f paste: {} ms for 2 KiB", elapsed.as_millis());
     assert!(elapsed < BUDGET, "{elapsed:?} for 2 KiB");
 }
