@@ -6,7 +6,9 @@
 //! `lifecycle::configure(false, true)`; `no-paste`:
 //! `lifecycle::configure(true, false)`) and `print`, which writes the
 //! line `before`, and `frame`, which draws `frame` on the second row and
-//! `status` on the last; then prints `done` and exits.
+//! `status` on the last, `worker-panic`, which panics in a spawned
+//! thread and waits for it to end, and `panic`, which panics on the main
+//! thread; then prints `done` and exits.
 //! It accepts `--no-query`, which the harness passes by default, and
 //! ignores it.
 
@@ -51,11 +53,17 @@ fn main() -> ExitCode {
                 write!(stdout, "before\r\n").and_then(|()| stdout.flush())
             }
             "frame" => draw_frame(),
+            "worker-panic" => {
+                let worker = std::thread::spawn(|| panic!("a worker panics"));
+                assert!(worker.join().is_err(), "the worker did not panic");
+                Ok(())
+            }
+            "panic" => panic!("the main thread panics"),
             "mouse-on" => mouse::set(true).map(drop).map_err(io::Error::other),
             "mouse-off" => mouse::set(false).map(drop).map_err(io::Error::other),
             _ => {
                 eprintln!(
-                    "usage: codeless-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame]..."
+                    "usage: codeless-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic]..."
                 );
                 return ExitCode::from(2);
             }

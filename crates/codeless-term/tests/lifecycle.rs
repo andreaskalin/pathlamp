@@ -235,3 +235,45 @@ fn configuring_while_entered_applies_from_the_next_enter() {
         "{bytes:?}"
     );
 }
+
+#[test]
+fn a_panic_in_another_thread_leaves_the_terminal_entered() {
+    // A worker's panic that the program survives must not hand the
+    // terminal back under it: still raw (keys are not echoed), still on
+    // the alternate screen, as the control above.
+    let (modes, screen) = after(&["enter", "worker-panic"]);
+    assert_eq!(
+        modes,
+        Modes {
+            raw: true,
+            alternate_screen: true,
+            cursor_visible: false,
+            bracketed_paste: true,
+        },
+        "{screen}"
+    );
+    assert!(screen.contains("done"), "{screen}");
+}
+
+#[test]
+fn a_panic_on_the_thread_that_entered_restores_every_mode() {
+    let fixture = Path::new(env!("CARGO_BIN_EXE_codeless-term-fixture"));
+    let harness = Harness::spawn(fixture, &["enter", "panic"], SIZE, Options::default()).unwrap();
+    let status = harness.wait_exit(TIMEOUT).unwrap();
+    let screen = harness.screen();
+    assert!(!status.success(), "{status:?}\n{screen}");
+    assert_eq!(harness.modes().unwrap(), RESTORED, "{screen}");
+    // The previous hook still runs: the message reaches the main screen.
+    assert!(screen.contains("the main thread panics"), "{screen}");
+}
+
+#[test]
+fn a_main_thread_panic_after_a_worker_panic_still_restores_every_mode() {
+    let fixture = Path::new(env!("CARGO_BIN_EXE_codeless-term-fixture"));
+    let steps = &["enter", "worker-panic", "panic"];
+    let harness = Harness::spawn(fixture, steps, SIZE, Options::default()).unwrap();
+    let status = harness.wait_exit(TIMEOUT).unwrap();
+    let screen = harness.screen();
+    assert!(!status.success(), "{status:?}\n{screen}");
+    assert_eq!(harness.modes().unwrap(), RESTORED, "{screen}");
+}
