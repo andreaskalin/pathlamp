@@ -22,7 +22,7 @@ so that the file I read stays on screen.
 
 ## Acceptance criteria
 
-- [ ] With the directory pane focused on a markdown file's directory,
+- [x] With the directory pane focused on a markdown file's directory,
       `config.set nav.implicit_links false` (and `true`) leaves the
       document area showing the file (red before the fix); focusing
       the document again shows it with or without links as the option
@@ -34,3 +34,15 @@ so that the file I read stays on screen.
   `crates/codeless-tui/tests/implicit_links_option.rs`, the fixture of
   `dir_pane.rs`.
 * **Depends on:** implicit-links-turned-on (merged).
+
+## As built
+
+* `option_changed` in `crates/codeless-tui/src/implicit.rs` reweaves
+  only when `shown(session)` is `Some`; otherwise it keeps the option's
+  new value (and clears `asked`/`due`), and the next turn that shows
+  the document asks again and catches up.
+* Test `changing_the_option_with_the_directory_pane_focused_keeps_the_file_shown`
+  in `crates/codeless-tui/tests/implicit_links_option.rs`: red before
+  the fix (the directory listing replaced the file after turning the
+  option on), green after; it also focuses the document again and
+  checks it is shown without links with the option off.

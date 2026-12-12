@@ -104,7 +104,8 @@ pub(crate) fn refresh(session: &mut Session) {
 /// Follows `nav.implicit_links`: when it changed since the last
 /// [`refresh`], the links are asked for again (turned on starts the
 /// detection job) and the document is laid out again with the links
-/// the session now gives it (none when turned off).
+/// the session now gives it (none when turned off). Nothing is laid
+/// out while the area does not show the session's current document.
 fn option_changed(session: &mut Session) {
     let on = session
         .dispatch("config.get", json!({ "name": "nav.implicit_links" }))
@@ -116,7 +117,11 @@ fn option_changed(session: &mut Session) {
         let implicit = &mut view_of(session).implicit;
         implicit.asked = None;
         implicit.due = None;
-        crate::view::reweave(session);
+        // Not shown (the directory pane has focus, P29): the area keeps
+        // its file, and the next turn that shows the document lays it out.
+        if shown(session).is_some() {
+            crate::view::reweave(session);
+        }
     }
 }
 

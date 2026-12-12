@@ -159,3 +159,30 @@ fn turning_the_option_off_again_shows_the_document_without_the_links() {
     ok(&mut f.view, "job.list", json!({}));
     assert_eq!(f.link_cells(), 0);
 }
+
+impl Fixture {
+    /// Whether the screen shows the file's text (the directory listing
+    /// has no such line).
+    fn shows_the_file(&mut self) -> bool {
+        let lines = ok(&mut self.view, "view.render", json!({}))["lines"].clone();
+        let lines: Vec<String> = serde_json::from_value(lines).unwrap();
+        lines.iter().any(|line| line.contains("See docs"))
+    }
+}
+
+#[test]
+fn changing_the_option_with_the_directory_pane_focused_keeps_the_file_shown() {
+    let mut f = fixture();
+    ok(&mut f.view, "pane.toggle", json!({"name": "dir"}));
+    assert!(f.shows_the_file());
+    f.set(true);
+    assert!(f.shows_the_file(), "turned on");
+    f.set(false);
+    assert!(f.shows_the_file(), "turned off");
+    f.set(true);
+    assert!(f.shows_the_file(), "turned on again");
+    f.set(false);
+    ok(&mut f.view, "pane.focus", json!({"name": "document"}));
+    assert!(f.shows_the_file(), "the document focused again");
+    assert_eq!(f.link_cells(), 0, "shown as the option says");
+}
