@@ -39,7 +39,7 @@ Updated 2026-12-12, evening.
 
 ## Now
 
-* Merged 2026-12-12 (journal), fourteen stories, nothing in flight,
+* Merged 2026-12-12 (journal), seventeen stories, nothing in flight,
   no worktree. `main` is local since ff23e222 (GitLab, 2026-12-11).
 * **socket-lock-file** is merged but not ticked: AC1's macOS half is
   proved only by CI's macOS job (after the move).
@@ -47,8 +47,11 @@ Updated 2026-12-12, evening.
 ## Next (no answer from Andreas needed)
 
 1. The rename and the move, once he has answered (above).
-2. release 2's github-move (5, drafted; its open question: what
-   `cargo xtask ci-container` becomes, as it reads `.gitlab-ci.yml`).
+2. release 2, after the rename: github-move (5, drafted; open: what
+   `cargo xtask ci-container` becomes, it reads `.gitlab-ci.yml`),
+   build-disk-size (2), parallel-test-binaries (3: the suite's 7
+   minutes run one executable at a time), panic-message-sanitised (3,
+   split roles), lock-file-edges (3).
 3. ext 3 in order: session-title (3, split roles), send-panes-zellij
    (5, split roles), send-panes-tmux (3, split roles); contract rows
    in ext 3's notes, written before each dispatch.

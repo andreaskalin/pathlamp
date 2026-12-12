@@ -58,7 +58,17 @@ to 21 ms release; at 80 %, 2.4 s to 95 ms, 363 to 26 ms) and
 **implicit-links-turned-on** (found by that story's test writer). An
 agent wrote `untracked/demos-2026-12-12.md`, tried headless. The
 orchestrator drafted github-move (5) and updated rename for
-2026-12-13.
+2026-12-13. An opus review of the day's merges found four bugs (all
+filed): two regressions of paste-start-split (a CSI split after `ESC
+[` typed as keys; a given-up paste start that never expired), both
+fixed the same evening in **paste-start-expiry** (split roles; red 3
+of 3), and **implicit-option-dir-pane** (merged); panic-message-sanitised
+and lock-file-edges wait. Andreas agreed build-disk-size (debug
+line-tables-only; no incremental for red and stress). Measured ci on a
+quiet machine: the build from empty 52 s, the 638 test executables run
+one after another for about 7 minutes; the day's 30-60 minutes came
+from parallel and repeated runs: parallel-test-binaries filed.
+Seventeen stories merged in all.
 
 **2026-12-11.** Andreas asked for step 1 of the handoff, as much in
 parallel as the disk allows (two story worktrees). Merged, each
