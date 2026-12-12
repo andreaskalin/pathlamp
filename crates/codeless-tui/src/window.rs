@@ -765,6 +765,55 @@ mod tests {
         assert_eq!(view(&mut session).area().global_top(), 0);
     }
 
+    /// `count` paragraphs of `lines` source lines each, about 70 bytes
+    /// to a line.
+    fn huge_paragraphs(count: usize, lines: usize) -> String {
+        let paragraph = |i: usize| -> String {
+            let lines: Vec<String> = (1..=lines)
+                .map(|l| format!("line {l} of paragraph {i} with some words in it, alpha beta"))
+                .collect();
+            lines.join("\n")
+        };
+        let paragraphs: Vec<String> = (1..=count).map(paragraph).collect();
+        paragraphs.join("\n\n")
+    }
+
+    /// Opening a document of a few huge paragraphs measures the blocks
+    /// the screen needs, not 64 of them: a paragraph of 1 500 lines is
+    /// about 90 KiB of source, and the height pass measured 32
+    /// paragraphs of 500 lines (1.1 MiB) to show the first, which took
+    /// most of a second in a debug build. The screen needs the first
+    /// paragraph; one more is room for where a bound by the source's
+    /// bytes stops.
+    #[test]
+    fn opening_a_document_of_huge_paragraphs_measures_no_more_than_the_screen_needs() {
+        const PARAGRAPHS: usize = 6;
+        let size = Size {
+            width: 80,
+            height: 12,
+        };
+        let (_dir, path) = file("huge.md", &huge_paragraphs(PARAGRAPHS, 1_500));
+        let mut session = Session::with_extensions(&[crate::register]);
+        let parsed = session
+            .dispatch("doc.parse", json!({ "path": path }))
+            .unwrap();
+        let measured = Arc::new(AtomicUsize::new(0));
+        let told = Arc::clone(&measured);
+        let shown = view(&mut session);
+        shown.attach(size);
+        shown.area_mut().measure_probe = Some(Arc::new(move |blocks| {
+            told.fetch_add(blocks.len(), Ordering::Relaxed);
+        }));
+        shown.open(parsed, Glyphs::Unicode).unwrap();
+        let window = shown.area().window.clone();
+        assert_eq!(window, 0..1, "the screen shows the first paragraph");
+        let count = measured.load(Ordering::Relaxed);
+        assert!(
+            count <= 2,
+            "{count} of {PARAGRAPHS} blocks measured to show the window {window:?}"
+        );
+    }
+
     /// `view.hscroll`'s reach is the same whether the view lays out a
     /// window or the whole document: both measure the widest line with
     /// the layout's widths (U+17D8 is 2 cells there, 3 to ratatui).
