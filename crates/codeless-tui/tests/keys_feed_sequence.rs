@@ -1,11 +1,13 @@
 //! Keys fed together act as keys pressed one by one: each key of one
 //! `keys.feed` call is read in the key context the key before it left,
 //! as the viewer's own keys are (the column cursor, a selection, a pane
-//! or a prompt change the context between two keys).
+//! or a prompt change the context between two keys). So do the keys a
+//! key bound to `keys.feed` feeds (keys-feed-nested).
 
 mod mouse_common;
 mod mouse_select_common;
 
+use codeless_core::command::format_command_string;
 use codeless_tui::EventLoop;
 use mouse_common::file;
 use mouse_select_common::*;
@@ -270,6 +272,42 @@ fn fed_alike(profile: &str, keys: &[String]) -> Result<(), TestCaseError> {
     Ok(())
 }
 
+/// Feeds `keys` of `profile` through a key bound to them (`f12`, which
+/// no shipped profile binds, pressed in the document context the viewer
+/// starts in) and one by one, and compares.
+fn fed_alike_bound(profile: &str, keys: &[String]) -> Result<(), TestCaseError> {
+    let _cwd = work_directory();
+    let typed = keys.join(" ");
+    let (_dir, path) = deep("three.txt");
+    let mut single = viewer(&path, profile);
+    let mut call = viewer(&path, profile);
+    let command = format_command_string("keys.feed", &json!({ "keys": typed }));
+    ok(
+        &mut call,
+        "keys.bind",
+        json!({ "context": "document", "keys": "f12", "command": command }),
+    );
+
+    let wanted = one_by_one(&mut single, &typed);
+    let outer = together(&mut call, "f12");
+
+    prop_assert_eq!(outer.len(), 1, "{} {}: {:?}", profile, typed, outer);
+    let fed = outer[0]["result"]["dispatched"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    prop_assert_eq!(commands(&fed), commands(&wanted), "{} {}", profile, typed);
+    prop_assert_eq!(&fed, &wanted, "{} {}", profile, typed);
+    prop_assert_eq!(
+        state(&mut call),
+        state(&mut single),
+        "{} {}",
+        profile,
+        typed
+    );
+    Ok(())
+}
+
 /// The seeds of 2026-12-09 and 2026-12-10 (`emacs f1 alt-> alt-, N`,
 /// `emacs ctrl-f alt-, N`): `alt-,` looks a name up from a generated
 /// document, and the walk it starts is of the temp directory, so the
@@ -293,5 +331,16 @@ proptest! {
         (profile, keys) in sequence(),
     ) {
         fed_alike(profile, &keys)?;
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 24, ..ProptestConfig::default() })]
+
+    #[test]
+    fn a_sequence_fed_by_a_bound_key_does_what_its_keys_fed_one_by_one_do(
+        (profile, keys) in sequence(),
+    ) {
+        fed_alike_bound(profile, &keys)?;
     }
 }
