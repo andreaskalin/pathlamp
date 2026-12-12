@@ -32,6 +32,10 @@
 //!   ends: they never change the row shown, nor scroll.
 //! * **Turned off**, the record view leaves the cursor on its
 //!   character, on the document's layout line that shows it.
+//! * **No value character.** A record whose values are all empty has no
+//!   value place: the cursor cannot be turned on in it ([`no_value`]),
+//!   and one that is on is turned off when such a record is shown
+//!   ([`leave_changed`]).
 //!
 //! # A selection in a record
 //!
@@ -248,6 +252,15 @@ pub(crate) fn pieces(
     }
 }
 
+/// The error for the column cursor turned on in a record that has no
+/// value character.
+pub(crate) fn no_value() -> Error {
+    Error::nothing_to_do(
+        "view.no_value",
+        "the row has no value for the column cursor to stand on",
+    )
+}
+
 /// The first value place of a record layout and its line.
 fn first_value(layout: &Layout) -> Option<(usize, LineUnit)> {
     (0..layout.lines.len()).find_map(|index| Some((index, value_places(layout, index).next()?)))
@@ -271,6 +284,13 @@ impl DocView {
         self.record_view()?;
         let (block, row, ..) = self.record_key()?;
         Some((block, row))
+    }
+
+    /// Whether a record is shown in place of the document that has no
+    /// value character, so no place for the column cursor.
+    pub(crate) fn record_without_value(&self) -> bool {
+        self.record_view()
+            .is_some_and(|record| first_value(&record.layout).is_none())
     }
 
     /// Where the column cursor stands in the record shown (see the module
@@ -360,13 +380,19 @@ impl DocView {
 
 /// Clears the selection of the document area when the record it was
 /// made in is not the one shown: the record view was turned on or off,
-/// or another row is shown. Run after every command, so that no
-/// selection stays on text no longer shown.
+/// or another row is shown. In a record shown that has no value
+/// character it turns the column cursor off and clears the selection.
+/// Run after every command, so that no selection stays on text no
+/// longer shown.
 pub(crate) fn leave_changed(session: &mut codeless_core::Session) {
     let view = session
         .state_mut::<ViewState>()
         .expect("the session has the view extension (codeless_tui::register)");
     let area = view.area_mut();
+    if area.record_without_value() {
+        area.leave_cursor_mode();
+        return;
+    }
     let made_in = area.selection.as_ref().map(|selection| selection.made_in());
     if made_in.is_some_and(|made_in| made_in != area.record_shown().as_ref()) {
         area.selection = None;
