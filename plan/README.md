@@ -127,3 +127,9 @@ Where each of the owner's wishes from the start went: [wishes.md](wishes.md).
 
 Unscheduled ideas that are part of the vision live in
 [backlog.md](backlog.md).
+
+Beyond the backlog, as prestudies for later planning:
+
+* [Generalised file viewing and navigation](generalised-file-navigation-and-viewing.md):
+  viewers for files that are not text, links between them, and
+  lookups in indexes such as plocate and dpkg, as one mechanism.

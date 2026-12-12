@@ -11,11 +11,12 @@ mod common;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
-use codeless_platform::ipc::Stream;
+use codeless_platform::ipc::{Listener, Stream};
 use codeless_platform::signals::{self, Signal};
 use codeless_ptytest::{Harness, Options, Size};
 use serde_json::{Value, json};
@@ -86,6 +87,21 @@ impl Rig {
                 dir.filter_map(Result::ok)
                     .filter_map(|e| e.file_name().into_string().ok())
                     .filter(|name| name.ends_with(".sock"))
+                    .collect()
+            })
+            .unwrap_or_default();
+        names.sort();
+        names
+    }
+
+    /// The names of the sessions' lock files in the runtime directory,
+    /// sorted: every `NAME.lock`, not the directory's own `.lock`.
+    fn lock_files(&self) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(self.sockets())
+            .map(|dir| {
+                dir.filter_map(Result::ok)
+                    .filter_map(|e| e.file_name().into_string().ok())
+                    .filter(|name| name.ends_with(".lock") && name != ".lock")
                     .collect()
             })
             .unwrap_or_default();
@@ -394,6 +410,51 @@ fn a_session_name_given_and_taken_fails_and_names_no_other_session() {
     assert_eq!(rig.socket_files(), ["review.sock"]);
 }
 
+/// A session whose socket refuses connections, as a suspended viewer's
+/// with a full accept queue does on macOS: a listener that holds its
+/// lock file, `my-project.lock`, its socket file replaced by one nobody
+/// listens at. A new session neither takes its name by default nor
+/// when asked for it.
+#[test]
+fn a_session_whose_socket_refuses_but_whose_lock_file_is_held_keeps_its_name() {
+    let rig = Rig::new();
+    fs::create_dir_all(rig.sockets()).unwrap();
+    fs::set_permissions(rig.sockets(), fs::Permissions::from_mode(0o700)).unwrap();
+    let socket = rig.socket("my-project");
+    let suspended = Listener::bind(&socket).unwrap();
+    fs::remove_file(&socket).unwrap();
+    drop(UnixListener::bind(&socket).unwrap());
+
+    let _second = rig.serve("my-project-2");
+    let mut asking = Served(
+        rig.command(
+            &rig.project(),
+            &[
+                "serve",
+                "--headless",
+                "--size",
+                "80x24",
+                "--session",
+                "my-project",
+            ],
+        )
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap(),
+    );
+    let status = until("the refused server to exit", || {
+        asking.0.try_wait().unwrap()
+    });
+    assert_ne!(status.code(), Some(0));
+    let mut stderr = String::new();
+    std::io::Read::read_to_string(&mut asking.0.stderr.take().unwrap(), &mut stderr).unwrap();
+    assert!(stderr.contains("already running"), "{stderr}");
+    assert!(socket.exists(), "the refusing socket is left alone");
+    drop(suspended);
+}
+
 // Renaming.
 
 #[test]
@@ -491,6 +552,7 @@ fn renamed_viewer(rig: &Rig) -> Harness {
     until("the socket", || Stream::connect(&socket).ok());
     rig.ask("my-project", &["session.rename", "name=renamed"]);
     assert_eq!(rig.socket_files(), ["renamed.sock"]);
+    assert_eq!(rig.lock_files(), ["renamed.lock"]);
     harness
 }
 
@@ -502,6 +564,7 @@ fn quitting_a_renamed_viewer_removes_its_socket_and_leaves_one_bound_since_under
     harness.send_keys("q").unwrap();
     assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
     assert_eq!(rig.socket_files(), ["my-project.sock"]);
+    assert_eq!(rig.lock_files(), ["my-project.lock"]);
     assert_eq!(
         rig.ask("my-project", &["session.info"])["name"],
         "my-project"
@@ -513,8 +576,10 @@ fn session_close_on_a_renamed_session_removes_its_socket() {
     let rig = Rig::new();
     let served = rig.serve("my-project");
     rig.ask("my-project", &["session.rename", "name=renamed"]);
+    assert_eq!(rig.lock_files(), ["renamed.lock"]);
     served.close(&rig, "renamed");
     assert!(rig.socket_files().is_empty(), "{:?}", rig.socket_files());
+    assert!(rig.lock_files().is_empty(), "{:?}", rig.lock_files());
 }
 
 #[test]
@@ -524,6 +589,7 @@ fn sigterm_on_a_renamed_viewer_removes_its_socket() {
     harness.signal(Signal::Term).unwrap();
     harness.wait_exit(TIMEOUT).unwrap();
     assert!(rig.socket_files().is_empty(), "{:?}", rig.socket_files());
+    assert!(rig.lock_files().is_empty(), "{:?}", rig.lock_files());
 }
 
 #[test]
@@ -533,6 +599,7 @@ fn sighup_on_a_renamed_viewer_removes_its_socket() {
     harness.signal(Signal::Hup).unwrap();
     harness.wait_exit(TIMEOUT).unwrap();
     assert!(rig.socket_files().is_empty(), "{:?}", rig.socket_files());
+    assert!(rig.lock_files().is_empty(), "{:?}", rig.lock_files());
 }
 
 #[test]
@@ -540,9 +607,11 @@ fn sigterm_on_a_renamed_headless_session_removes_its_socket() {
     let rig = Rig::new();
     let mut served = rig.serve("my-project");
     rig.ask("my-project", &["session.rename", "name=renamed"]);
+    assert_eq!(rig.lock_files(), ["renamed.lock"]);
     signals::send(served.0.id(), Signal::Term).unwrap();
     until("the server to exit", || served.0.try_wait().unwrap());
     assert!(rig.socket_files().is_empty(), "{:?}", rig.socket_files());
+    assert!(rig.lock_files().is_empty(), "{:?}", rig.lock_files());
 }
 
 // What session.info and session.list say.
@@ -571,6 +640,10 @@ fn session_list_says_what_each_of_three_sessions_shows() {
     let _a = rig.serve("my-project");
     let _b = rig.serve("my-project-2");
     let _c = rig.serve("my-project-3");
+    assert_eq!(
+        rig.lock_files(),
+        ["my-project-2.lock", "my-project-3.lock", "my-project.lock"]
+    );
     let readme = rig.file("README.md");
     let notes = rig.file("NOTES.md");
     rig.ask(

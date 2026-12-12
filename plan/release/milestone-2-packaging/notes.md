@@ -184,3 +184,13 @@ Property: tables of 1-5 columns, 1-4 rows (plain words, empty cells,
 header, a selection by keys or by a drag: range inside the row's
 source, only value cells painted, text per field in order joined by
 `\n`, never a `|`.
+
+## implicit-links-relayout-cost measuring (2026-12-12)
+
+The measuring agent's numbers and routes are in the story's
+Refinement. One more cost it found, not a story yet: a far jump in a
+document of giant paragraphs (`view.goto target=percent value=80` on
+the 50 000-line file) takes 1.8-1.9 s debug, 275 ms release, because it
+measures the 157 paragraphs above (global line numbers). The height
+pass bound of implicit-links-relayout-cost does not change that; a
+story if it still shows after that one.
