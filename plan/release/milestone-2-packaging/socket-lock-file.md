@@ -99,7 +99,6 @@ mean when I bring it back.
 * **Edge, per the contract.** A socket whose lock file is free is
   stale even if something accepts at it (only possible when an older
   codeless bound over the socket of a killed new one).
-* **Known race, on the safe side.** `ipc::live` holds a shared lock on
-  a stale lock file for a moment; a starter that tries the same file
-  then sees it held and passes the name over (`NAME-2`, or a refusal
-  with `--session`). It never hands a live name to another session.
+* **No race with a lister.** `ipc::live` tries a shared lock, so a
+  lister and a starter probing the same stale lock file both find it
+  free; the starter then removes it and locks a new one.
