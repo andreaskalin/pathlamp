@@ -978,6 +978,9 @@ fn not_open(path: &str) -> Error {
 /// The document of `path` read from disk as markdown, or the current
 /// document as markdown when there is no path. A directory document is
 /// returned as it is: its links are its own, not parsed from its text.
+/// So is a markdown document, which is held parsed already, without its
+/// implicit links: parsing 3.5 MiB again took half a second in a debug
+/// build.
 pub(super) fn markdown_of(open: &Open, path: Option<&str>) -> Result<Document, Error> {
     match path {
         Some(path) => read_markdown(path),
@@ -985,7 +988,8 @@ pub(super) fn markdown_of(open: &Open, path: Option<&str>) -> Result<Document, E
             let document = current(open)?;
             if matches!(
                 document.kind,
-                DocumentKind::Directory
+                DocumentKind::Markdown
+                    | DocumentKind::Directory
                     | DocumentKind::Results
                     | DocumentKind::Blame
                     | DocumentKind::Diff
