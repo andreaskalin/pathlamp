@@ -431,6 +431,30 @@ fn the_woven_document_is_what_the_session_shows_once_the_job_is_collected() {
 }
 
 #[test]
+fn the_plain_document_is_the_one_shown_without_its_woven_links() {
+    let (_dir, _, path) = project("plain", "See docs/architecture.md here.\n");
+    let mut session = Session::new();
+    let woken = woken(&mut session);
+    open(&mut session, &path);
+    call(&mut session, "doc.links", json!({}));
+    woken.recv_timeout(WAIT).unwrap();
+    session.collect_jobs();
+    let shown = session.current_document().unwrap();
+    let plain = session.current_plain().unwrap();
+    assert_eq!(shown.links().count(), 1);
+    assert_eq!(plain.links().count(), 0);
+    assert_eq!(
+        (&plain.id, &plain.path, plain.revision, plain.kind),
+        (&shown.id, &shown.path, shown.revision, shown.kind)
+    );
+}
+
+#[test]
+fn no_document_open_has_no_plain_document() {
+    assert!(Session::new().current_plain().is_none());
+}
+
+#[test]
 fn a_file_that_is_not_open_is_complete_at_once_even_with_a_loop() {
     let (_dir, _, path) = project("cold", "See docs/architecture.md here.\n");
     let mut session = Session::new();

@@ -55,7 +55,7 @@ pub(crate) struct Asked {
 
 /// The revision of the session's current document when it is the help.
 fn current_help(session: &Session) -> Option<u64> {
-    let document = session.current_document()?;
+    let document = session.current_plain()?;
     serde_json::to_value(document.kind)
         .is_ok_and(|kind| kind == "help")
         .then_some(document.revision)
