@@ -82,3 +82,51 @@ fn keys_fed_from_the_prompt_accepted_with_enter_select_what_the_four_keys_typed_
     assert_eq!(selected(&mut view).as_deref(), Some(ALL_THREE));
     assert_eq!(sel_range(&mut view), sel_range(&mut single));
 }
+
+/// Binds `f12`, which no shipped profile binds, to `command` in the
+/// document context.
+fn bind_f12(view: &mut EventLoop, command: &str) {
+    ok(
+        view,
+        "keys.bind",
+        json!({ "context": "document", "keys": "f12", "command": command }),
+    );
+}
+
+fn commands(dispatched: &[Value]) -> Vec<&str> {
+    dispatched
+        .iter()
+        .map(|d| d["command"].as_str().unwrap())
+        .collect()
+}
+
+#[test]
+fn a_key_bound_to_the_four_keys_selects_what_they_typed_select() {
+    let (_dir, path) = file("three.txt", THREE);
+    let mut single = typed(&path);
+    let mut view = viewer(&path);
+    bind_f12(&mut view, &format!("keys.feed keys='{KEYS}'"));
+
+    key(&mut view, "f12");
+
+    assert_eq!(selected(&mut view).as_deref(), Some(ALL_THREE));
+    assert_eq!(sel_range(&mut view), sel_range(&mut single));
+}
+
+#[test]
+fn a_key_bound_to_the_four_keys_fed_by_keys_feed_runs_what_they_run_one_by_one() {
+    let (_dir, path) = file("three.txt", THREE);
+    let mut single = viewer(&path);
+    let wanted = one_by_one(&mut single, KEYS);
+    let mut view = viewer(&path);
+    bind_f12(&mut view, &format!("keys.feed keys='{KEYS}'"));
+
+    let fed = ok(&mut view, "keys.feed", json!({ "keys": "f12" }));
+
+    let outer = fed["dispatched"].as_array().unwrap();
+    assert_eq!(outer.len(), 1, "{fed}");
+    let inner = outer[0]["result"]["dispatched"].as_array().unwrap();
+    assert_eq!(commands(inner), commands(&wanted));
+    assert_eq!(selected(&mut view).as_deref(), Some(ALL_THREE));
+    assert_eq!(sel_range(&mut view), sel_range(&mut single));
+}
