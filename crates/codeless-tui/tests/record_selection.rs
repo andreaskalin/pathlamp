@@ -216,3 +216,166 @@ fn v_v_and_word_motions_over_the_values_copy_the_values_not_the_raw_row() {
         "not `Alice | Stockholm | 4`"
     );
 }
+
+// ---- across fields ------------------------------------------------------
+
+#[test]
+fn a_selection_across_two_values_is_their_parts_one_per_line_and_no_label() {
+    let (mut view, _tmp) = record_view(ALICE);
+    column_on(&mut view);
+    presses(&mut view, &["l", "l"]);
+    start(&mut view, "char");
+    // `j` keeps the column: `o` of `Stockholm`; then onto its `k`.
+    presses(&mut view, &["j", "l", "l"]);
+    let mut wanted = value_cells(0, 2, 4);
+    wanted.extend(value_cells(1, 0, 4));
+    assert_eq!(painted(&view), wanted, "{:#?}", screen(&mut view));
+    assert_eq!(
+        sel_range(&mut view),
+        Some((offset_of(ALICE, 5), offset_of(ALICE, 16)))
+    );
+    assert_eq!(selected(&mut view).as_deref(), Some("ice\nStock"));
+    yank(&mut view);
+    assert_eq!(copied(), ["ice\nStock"]);
+}
+
+#[test]
+fn a_selection_across_three_values_has_the_middle_one_whole() {
+    let (mut view, _tmp) = record_view(ALICE);
+    column_on(&mut view);
+    presses(&mut view, &["l", "l", "l"]);
+    start(&mut view, "char");
+    presses(&mut view, &["w", "w"]);
+    let mut wanted = value_cells(0, 3, 4);
+    wanted.extend(value_cells(1, 0, 8));
+    wanted.push(value_cell(2, 0));
+    assert_eq!(painted(&view), wanted);
+    assert_eq!(
+        sel_range(&mut view),
+        Some((offset_of(ALICE, 6), offset_of(ALICE, 24)))
+    );
+    assert_eq!(selected(&mut view).as_deref(), Some("ce\nStockholm\n4"));
+    yank(&mut view);
+    assert_eq!(copied(), ["ce\nStockholm\n4"]);
+}
+
+/// The cells painted reversed in a viewer `width` columns wide.
+fn painted_in(view: &EventLoop, width: u16) -> Vec<Cell> {
+    highlight(view, width, H)
+}
+
+const EMPTY_CITY: &str = "intro\n\n| name | city | age |\n|---|---|---|\n| Eve |  | 30 |\n";
+
+#[test]
+fn an_empty_value_between_two_selected_ones_is_an_empty_line() {
+    let (mut view, _tmp) = record_of(EMPTY_CITY, W, 5);
+    let rows = screen(&mut view);
+    assert_eq!(rows[2].trim_end(), "city │", "{rows:#?}");
+    // From `v` of `Eve` to `3` of `30`.
+    set(
+        &mut view,
+        offset_in(EMPTY_CITY, 5, 4),
+        offset_in(EMPTY_CITY, 5, 14),
+    );
+    let mut wanted = value_cells(0, 1, 2);
+    wanted.push(value_cell(2, 0));
+    assert_eq!(painted(&view), wanted, "{rows:#?}");
+    assert_eq!(selected(&mut view).as_deref(), Some("ve\n\n3"));
+    yank(&mut view);
+    assert_eq!(copied(), ["ve\n\n3"]);
+}
+
+/// At 20 columns the value `one two three four five six` wraps after
+/// `three`: `k │ a`, `v │ one two three`, `  │ four five six`; every value
+/// starts at the 5th cell.
+const WRAPPED: &str =
+    "intro\n\n| k | v |\n|---|---|\n| a | one two three four five six |\n| b | x |\n";
+const NARROW: u16 = 20;
+
+fn wrapped_record() -> (EventLoop, tempfile::TempDir) {
+    let (mut view, tmp) = record_of(WRAPPED, NARROW, 5);
+    let rows = screen(&mut view);
+    assert_eq!(rows[1].trim_end(), "k │ a", "{rows:#?}");
+    assert_eq!(rows[2].trim_end(), "v │ one two three", "{rows:#?}");
+    assert_eq!(rows[3].trim_end(), "  │ four five six", "{rows:#?}");
+    (view, tmp)
+}
+
+/// The cells `from..=to` of row `row`.
+fn run(row: u16, from: u16, to: u16) -> Vec<Cell> {
+    (from..=to).map(|x| (x, row)).collect()
+}
+
+#[test]
+fn a_wrapped_value_is_one_piece_with_the_space_it_was_wrapped_at() {
+    let (mut view, _tmp) = wrapped_record();
+    column_on(&mut view);
+    start(&mut view, "char");
+    // `a`, then `o` of `one`, `f` of `four`, `f` of `five`.
+    presses(&mut view, &["j", "j", "w"]);
+    // The blank cell the value wrapped at (after `three`) may be drawn
+    // selected or not; every other cell is pinned.
+    let got: Vec<Cell> = painted_in(&view, NARROW)
+        .into_iter()
+        .filter(|&cell| cell != (18, 3))
+        .collect();
+    let mut wanted = vec![(5, 2)];
+    wanted.extend(run(3, 5, 17));
+    wanted.extend(run(4, 5, 10));
+    assert_eq!(got, wanted, "{:#?}", screen(&mut view));
+    assert_eq!(
+        selected(&mut view).as_deref(),
+        Some("a\none two three four f")
+    );
+    yank(&mut view);
+    assert_eq!(copied(), ["a\none two three four f"]);
+}
+
+/// The header's source line.
+const HEADER: usize = 3;
+
+#[test]
+fn sel_set_from_the_header_into_the_row_paints_and_yields_values_only() {
+    let (mut view, _tmp) = record_view(ALICE);
+    // From the header's `name` to `o` of `Stockholm`: the labels show
+    // the header's source, but are never selected.
+    set(&mut view, offset_of(HEADER, 3), offset_of(ALICE, 14));
+    let mut wanted = value_cells(0, 0, 4);
+    wanted.extend(value_cells(1, 0, 2));
+    assert_eq!(painted(&view), wanted, "{:#?}", screen(&mut view));
+    assert_eq!(selected(&mut view).as_deref(), Some("Alice\nSto"));
+    yank(&mut view);
+    assert_eq!(copied(), ["Alice\nSto"]);
+}
+
+// ---- line mode ----------------------------------------------------------
+
+#[test]
+fn shift_v_j_selects_the_first_two_record_lines_values() {
+    let (mut view, _tmp) = selecting(FIXTURE, "doc.md", W, H);
+    ok(&mut view, "keys.profile", json!({"name": "vi"}));
+    ok(&mut view, "view.cursor", json!({"line": ALICE}));
+    press(&mut view, "x");
+    assert_eq!(dispatched(&press(&mut view, "V")), ["sel.start mode=line"]);
+    let mut wanted = value_cells(0, 0, 4);
+    assert_eq!(painted(&view), wanted, "the first record line's value");
+    assert_eq!(selected(&mut view).as_deref(), Some("Alice"));
+    press(&mut view, "j");
+    wanted.extend(value_cells(1, 0, 8));
+    assert_eq!(painted(&view), wanted);
+    assert_eq!(selected(&mut view).as_deref(), Some("Alice\nStockholm"));
+    press(&mut view, "y");
+    assert_eq!(copied(), ["Alice\nStockholm"]);
+}
+
+#[test]
+fn a_line_selection_on_a_wrapped_values_second_line_is_that_line_only() {
+    let (mut view, _tmp) = wrapped_record();
+    column_on(&mut view);
+    presses(&mut view, &["j", "j"]);
+    start(&mut view, "line");
+    assert_eq!(painted_in(&view, NARROW), run(4, 5, 17));
+    assert_eq!(selected(&mut view).as_deref(), Some("four five six"));
+    yank(&mut view);
+    assert_eq!(copied(), ["four five six"]);
+}
