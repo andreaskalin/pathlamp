@@ -596,7 +596,8 @@ proptest! {
 const FIRST_SPLIT: usize = 2;
 
 /// `first`, then the timeout flush the reader does when no more bytes
-/// come in time, then `rest`: the tokens, taken after each step.
+/// come in time, then `rest`: the tokens, taken after each step,
+/// without the [`Token::Ignored`] ones, which the reader drops.
 fn flushed_between(first: &[u8], rest: &[u8]) -> Vec<Token> {
     let mut decoder = Decoder::default();
     decoder.feed(first);
@@ -604,6 +605,7 @@ fn flushed_between(first: &[u8], rest: &[u8]) -> Vec<Token> {
     tokens.extend(decoder.flush());
     decoder.feed(rest);
     tokens.extend(decoder.by_ref());
+    tokens.retain(|token| *token != Token::Ignored);
     tokens
 }
 
