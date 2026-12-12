@@ -911,3 +911,50 @@ fn a_given_up_paste_start_expires_and_the_marker_typed_after_it_is_keys_not_a_pa
         .collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// A DA1 reply, an SGR mouse report or a CSI key (an arrow, Home or End,
+/// with or without a modifier, or a `~` key, not the paste markers).
+fn csi_sequence() -> impl Strategy<Value = Vec<u8>> {
+    prop_oneof![
+        (0u16..100, 0u16..60).prop_map(|(class, feature)| format!("\x1b[?{class};{feature}c")),
+        (0u16..96, 1u16..300, 1u16..100, any::<bool>()).prop_map(|(button, x, y, press)| {
+            format!("\x1b[<{button};{x};{y}{}", if press { 'M' } else { 'm' })
+        }),
+        (
+            prop::sample::select(vec!['A', 'B', 'C', 'D', 'H', 'F']),
+            prop::option::of(2u8..9)
+        )
+            .prop_map(|(key, modifier)| match modifier {
+                None => format!("\x1b[{key}"),
+                Some(modifier) => format!("\x1b[1;{modifier}{key}"),
+            }),
+        prop::sample::select(vec![1u8, 2, 3, 4, 5, 6, 15, 17, 20, 21, 23, 24])
+            .prop_map(|number| format!("\x1b[{number}~")),
+    ]
+    .prop_map(String::into_bytes)
+}
+
+proptest! {
+    /// However a reply, a mouse report or a CSI key is split after its
+    /// `ESC`, with the reader's timeout at the split, none of it is
+    /// typed, and a key after it is. (Split after the `ESC` alone, the
+    /// timeout makes it the Escape key.)
+    #[test]
+    fn a_csi_split_by_a_timeout_is_never_a_key(
+        bytes in csi_sequence(),
+        at in any::<prop::sample::Index>(),
+    ) {
+        let at = 2 + at.index(bytes.len() - 2);
+        let (first, rest) = bytes.split_at(at);
+        let tokens = reader(&[Io::Read(first), Io::Timeout, Io::Read(rest), Io::Read(b"q")]);
+        let q = ch('q');
+        prop_assert_eq!(
+            keys(&tokens),
+            vec![&q],
+            "{:?} split after {} gave {}",
+            String::from_utf8_lossy(&bytes),
+            at,
+            typed(&tokens)
+        );
+    }
+}
