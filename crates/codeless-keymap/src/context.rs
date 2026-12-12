@@ -231,6 +231,24 @@ impl ContextStack {
     pub fn depth(&self) -> usize {
         self.stack.len()
     }
+
+    /// The contexts a key typed now is looked up in, nearest first: the
+    /// active one, then where a miss falls through. Each falls through
+    /// to its [`Context::fallback`], except `select` right above
+    /// `record`: it falls through to `record` (a selection stands in the
+    /// record view without the column cursor, and the line steps still
+    /// move a table row), which falls through to `document`.
+    pub fn chain(&self) -> Vec<Context> {
+        let mut chain = vec![self.active()];
+        let under = self.stack.len().checked_sub(2).map(|i| self.stack[i]);
+        if self.active() == Context::Select && under == Some(Context::Record) {
+            chain.push(Context::Record);
+        }
+        while let Some(next) = chain.last().and_then(|c| c.fallback()) {
+            chain.push(next);
+        }
+        chain
+    }
 }
 
 #[cfg(test)]
@@ -307,6 +325,27 @@ mod tests {
             m.lookup(Context::Document, &ks("j")),
             Lookup::Command("view.down")
         );
+    }
+
+    #[test]
+    fn select_right_above_record_falls_through_to_record_then_document() {
+        let mut stack = ContextStack::new();
+        assert_eq!(stack.chain(), [Context::Document]);
+        stack.push(Context::Record);
+        assert_eq!(stack.chain(), [Context::Record, Context::Document]);
+        stack.push(Context::Select);
+        assert_eq!(
+            stack.chain(),
+            [Context::Select, Context::Record, Context::Document]
+        );
+        let mut stack = ContextStack::new();
+        stack.push(Context::Toc);
+        stack.push(Context::Select);
+        assert_eq!(stack.chain(), [Context::Select, Context::Document]);
+        let mut stack = ContextStack::new();
+        stack.push(Context::Record);
+        stack.push(Context::Cursor);
+        assert_eq!(stack.chain(), [Context::Cursor, Context::Document]);
     }
 
     #[test]

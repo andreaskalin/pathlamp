@@ -261,13 +261,14 @@ struct Fed {
     pending_timeout: Option<Duration>,
 }
 
-/// Feeds `key` in the active context. The bindings are read afresh for
+/// Feeds `key` in the active context, falling through as the stack's
+/// chain says (`ContextStack::chain`). The bindings are read afresh for
 /// each key, since a command dispatched by an earlier key may have
 /// changed them.
 fn resolve(state: &mut KeysState, key: Key) -> Fed {
     let bindings = match &state.in_flight {
         Some(in_flight) => in_flight.clone(),
-        None => state.layers.bindings(state.contexts.active()),
+        None => state.layers.bindings_in(&state.contexts.chain()),
     };
     let mut fed = Fed {
         resolutions: Vec::new(),
@@ -496,7 +497,7 @@ fn follow_option(state: &mut KeysState, name: &str) {
 /// of layers does not reach it.
 fn freeze_pending(state: &mut KeysState) {
     if !state.resolver.pending().is_empty() && state.in_flight.is_none() {
-        state.in_flight = Some(state.layers.bindings(state.contexts.active()));
+        state.in_flight = Some(state.layers.bindings_in(&state.contexts.chain()));
     }
 }
 
