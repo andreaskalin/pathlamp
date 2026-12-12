@@ -221,30 +221,6 @@ fn sequence(notation: &str) -> Result<Vec<Key>, Error> {
     Ok(keys)
 }
 
-/// The parameters of `keys.feed` as one call per key, `wait` on the last
-/// only; `None` when they are not valid, have a parameter `keys.feed`
-/// does not, or there is one key, and the command itself is to answer.
-pub(crate) fn split_feed(params: &Value) -> Option<Vec<Value>> {
-    if params
-        .as_object()?
-        .keys()
-        .any(|k| k != "keys" && k != "wait")
-    {
-        return None;
-    }
-    let FeedParams { keys, wait } = serde_json::from_value(params.clone()).ok()?;
-    let count = sequence(&keys).ok()?.len();
-    if count < 2 {
-        return None;
-    }
-    Some(
-        keys.split_whitespace()
-            .enumerate()
-            .map(|(at, key)| serde_json::json!({ "keys": key, "wait": wait && at + 1 == count }))
-            .collect(),
-    )
-}
-
 #[derive(Deserialize, JsonSchema)]
 struct FeedParams {
     /// The keys in notation, a space between keys: `g g`, `5 j`.
@@ -781,6 +757,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             }
             let mut dispatched = Vec::new();
             for key in keys {
+                // Each key is read in the key context the command or key
+                // before it left, as a key typed after it is.
+                crate::session::between_keys(ctx.registry_mut());
                 for resolution in resolve(ctx.state_mut(), key).resolutions {
                     dispatched.push(run_in(ctx, resolution).into());
                 }
