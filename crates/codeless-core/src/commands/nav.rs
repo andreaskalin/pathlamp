@@ -415,9 +415,11 @@ fn breadcrumbs(open: &Open) -> Result<Breadcrumbs, Error> {
         .collect();
     let cursor = open.location().map_or(0, |l| l.pos.offset);
     let mut heading_trail: Vec<TrailHeading> = Vec::new();
+    // A markdown or help document is held as parsed, so its headings
+    // are read from it, not from the text parsed again: that took a
+    // long document most of a second at every cursor line.
     if matches!(document.kind, DocumentKind::Markdown | DocumentKind::Help) {
-        let parsed = codeless_markdown::parse(&document.path, document.text.clone());
-        for heading in codeless_markdown::outline(&parsed)
+        for heading in codeless_markdown::outline(document)
             .into_iter()
             .take_while(|h| h.pos.offset <= cursor)
         {
