@@ -1446,11 +1446,25 @@ impl ViewState {
     }
 }
 
+/// What [`follow`] reads of the session's current document before it
+/// knows whether the document is to be laid out.
+struct Current {
+    id: String,
+    path: String,
+    revision: u64,
+    /// The kind as the protocol names it.
+    kind: String,
+}
+
 /// Brings the view up to date with the session's current location: if
 /// its generation (`Session::generation`) differs from the one the view last
 /// showed, the session's current document is laid out in the active view and its top and cursor are put at the location;
 /// with no current document the view is empty. Otherwise the view is
 /// untouched. The document itself belongs to the session (`doc.open`).
+/// A document the area shows already, at the same revision and with the
+/// same change marks, keeps its layout: only the top and the cursor move
+/// (and the link hints and focus end, as at a layout), so a search on a
+/// long document does not lay it out at every key.
 ///
 /// While the directory pane is open, focus follows the document (P29):
 /// a directory made current while the area shows a file (`nav.back`
@@ -1476,11 +1490,19 @@ pub fn follow(session: &mut Session) {
         view_state(session).history.load(list.as_ref());
     }
     let moved = crate::search_mode::classify(session);
-    let document = session.current_document().map(std::borrow::Cow::into_owned);
-    let root = document
+    let current = session.current_document().map(|d| Current {
+        id: d.id.clone(),
+        path: d.path.clone(),
+        revision: d.revision,
+        kind: serde_json::to_value(d.kind)
+            .ok()
+            .and_then(|kind| kind.as_str().map(str::to_owned))
+            .unwrap_or_default(),
+    });
+    let root = current
         .as_ref()
-        .filter(|d| serde_json::to_value(d.kind).is_ok_and(|kind| kind == "directory"))
-        .and_then(|d| session.dispatch("fs.root", json!({ "path": d.path })).ok())
+        .filter(|c| c.kind == "directory")
+        .and_then(|c| session.dispatch("fs.root", json!({ "path": c.path })).ok())
         .and_then(|answer| answer["root"].as_str().map(std::path::PathBuf::from));
     let location = session.current_location();
     let line = location.map_or(1, |l| l.pos.line);
@@ -1497,29 +1519,43 @@ pub fn follow(session: &mut Session) {
     if root.is_some() {
         view.project_root = root;
     }
-    let kind_is = |name: &str| {
-        document
-            .as_ref()
-            .is_some_and(|d| serde_json::to_value(d.kind).is_ok_and(|kind| kind == name))
-    };
+    let kind_is = |name: &str| current.as_ref().is_some_and(|c| c.kind == name);
     view.dir_current = kind_is("directory");
     view.results_current = kind_is("results");
-    if let Some(document) = &document {
-        crate::dir_pane::follow_focus(view, &document.id);
+    if let Some(current) = &current {
+        crate::dir_pane::follow_focus(view, &current.id);
     }
-    match document {
-        Some(document) => {
+    let marks = current
+        .as_ref()
+        .and_then(|c| view.change_marks.of(Some(&c.path), Some(c.revision)));
+    // A move within the document the area shows, at the revision it
+    // shows and with its change marks (a search as it is typed, `n`, a
+    // mark): the layout and its height pass stay, and only the place
+    // changes, after what a layout ends. Laying a long document out
+    // anew (and copying it to do so) at such a move cost each key typed
+    // into `/` most of a second.
+    let still = current.as_ref().is_some_and(|c| {
+        let shown = view.active();
+        !view.dir_shown()
+            && shown.id() == Some(c.id.as_str())
+            && shown.revision() == Some(c.revision)
+            && !shown.record
+            && shown.marks == marks
+    });
+    let document = if still {
+        None
+    } else {
+        session.current_document().map(std::borrow::Cow::into_owned)
+    };
+    let view = view_state(session);
+    match current {
+        Some(current) => {
             let glyphs = view.glyphs;
             let is_directory = view.dir_current;
-            let identity = Some((document.id.clone(), document.revision));
-            let path = Some(document.path.clone());
-            let marks = view
-                .change_marks
-                .of(Some(&document.path), Some(document.revision));
             let shown = view.active_mut();
             // A reload is the same document at another revision.
-            let same = shown.id() == Some(document.id.as_str());
-            let revised = same && shown.revision() != Some(document.revision);
+            let same = shown.id() == Some(current.id.as_str());
+            let revised = same && shown.revision() != Some(current.revision);
             let another = !same;
             if another {
                 shown.options.block_modes.clear();
@@ -1530,7 +1566,8 @@ pub fn follow(session: &mut Session) {
                 // Block ids are index paths: a mode stays with its id
                 // for as long as the new text has a block of it.
                 let mut ids = std::collections::HashSet::new();
-                let mut stack: Vec<_> = document.blocks.iter().collect();
+                let blocks = document.as_ref().map_or(&[][..], |d| &d.blocks[..]);
+                let mut stack: Vec<_> = blocks.iter().collect();
                 while let Some(block) = stack.pop() {
                     ids.insert(block.id.clone());
                     stack.extend(block.children.iter());
@@ -1547,11 +1584,20 @@ pub fn follow(session: &mut Session) {
                 shown.selection = None;
                 shown.column = None;
             }
-            show_document!(shown, document, glyphs);
-            shown.restart();
-            shown.identity = identity;
-            shown.path = path;
-            shown.marks = marks;
+            match document {
+                Some(document) => {
+                    show_document!(shown, document, glyphs);
+                    shown.restart();
+                    shown.identity = Some((current.id, current.revision));
+                    shown.path = Some(current.path);
+                    shown.marks = marks;
+                }
+                None => {
+                    shown.focus = None;
+                    shown.hints = None;
+                    shown.placed = None;
+                }
+            }
             if another {
                 // A question is about a link of the document left.
                 view.question = None;
@@ -1562,7 +1608,11 @@ pub fn follow(session: &mut Session) {
             view.question = None;
         }
     }
-    view.relayout();
+    if still {
+        view.dir.lay_out(view.dir_width());
+    } else {
+        view.relayout();
+    }
     if let Ok(rows) = view.active_rows() {
         // A search that keeps the mode lands on rows of the layout it
         // left, so the document is laid out in that shape first (chopped
