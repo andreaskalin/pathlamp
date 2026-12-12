@@ -6,11 +6,11 @@
 //! of a few thousand files; the bound is loose enough for a debug build
 //! on a loaded machine.
 
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc;
+use std::thread;
 use std::time::{Duration, Instant};
 
 use codeless_core::Session;
-use codeless_core::command::Event as Published;
 use codeless_layout::Glyphs;
 use codeless_term::{Caps, ColorDepth, Overrides, detect};
 use codeless_tui::{Client, Event, EventLoop, Size, Viewing};
@@ -18,6 +18,9 @@ use serde_json::{Value, json};
 
 /// The bound on a paste of 64 KiB, with the work it starts.
 const BUDGET: Duration = Duration::from_millis(1500);
+
+/// Far beyond any budget: a test that waits this long waits for ever.
+const HANG: Duration = Duration::from_secs(30);
 
 const SIZE: Size = Size {
     width: 60,
@@ -53,16 +56,12 @@ fn ok(view: &mut EventLoop, method: &str, params: Value) -> Value {
     }
 }
 
-fn viewer(path: &std::path::Path) -> (EventLoop, Receiver<Published>) {
+fn viewer(path: &std::path::Path) -> EventLoop {
     let session = Session::with_extensions(&[codeless_tui::register]);
-    let finished = session
-        .registry()
-        .bus()
-        .subscribe_in_process("search.finished");
     let mut view = EventLoop::new(session, Client::new_virtual(caps()), SIZE);
     view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
     view.draw().unwrap();
-    (view, finished)
+    view
 }
 
 /// A document of 5 000 lines (about 350 KiB), headings among them.
@@ -100,19 +99,13 @@ fn timed_paste(view: &mut EventLoop, text: &str) -> Duration {
     started.elapsed()
 }
 
-fn settle(view: &mut EventLoop, finished: &Receiver<Published>) {
-    while finished.try_recv().is_err() {
-        view.turn().unwrap();
-    }
-}
-
 #[test]
 fn a_64_kib_paste_into_the_search_prompt_stays_within_the_budget() {
     let tmp = tempfile::Builder::new()
         .prefix("codeless-tui-paste-search-budget-")
         .tempdir()
         .unwrap();
-    let (mut view, _) = viewer(&big_document(tmp.path()));
+    let mut view = viewer(&big_document(tmp.path()));
     ok(&mut view, "keys.feed", json!({"keys": "/"}));
     let text = paste(65_536);
     let elapsed = timed_paste(&mut view, &text);
@@ -126,7 +119,7 @@ fn a_2_kib_paste_into_the_search_prompt_stays_within_the_budget() {
         .prefix("codeless-tui-paste-search-budget-")
         .tempdir()
         .unwrap();
-    let (mut view, _) = viewer(&big_document(tmp.path()));
+    let mut view = viewer(&big_document(tmp.path()));
     ok(&mut view, "keys.feed", json!({"keys": "/"}));
     let elapsed = timed_paste(&mut view, &paste(2048));
     println!("/ paste: {} ms for 2 KiB", elapsed.as_millis());
@@ -151,9 +144,9 @@ fn finder_paste(bytes: usize) -> Duration {
         .prefix("codeless-tui-paste-search-budget-")
         .tempdir()
         .unwrap();
-    let (mut view, finished) = viewer(&repository(tmp.path()));
+    let mut view = viewer(&repository(tmp.path()));
     ok(&mut view, "prompt.open", json!({"kind": "files"}));
-    settle(&mut view, &finished);
+    settle(&mut view);
     let started = Instant::now();
     ok(
         &mut view,
@@ -161,25 +154,79 @@ fn finder_paste(bytes: usize) -> Duration {
         json!({"action": "insert", "text": paste(bytes)}),
     );
     // A scoring job started by the paste is part of its cost.
-    for _ in 0..50 {
-        view.turn().unwrap();
-        if finished.try_recv().is_ok() {
-            break;
+    settle(&mut view);
+    started.elapsed()
+}
+
+/// Turns until the work started is done: no job runs, and none has
+/// started or ended since the look before, for an end can start another
+/// job (the finder asks again when its walk ends). Each look is
+/// `job.list`, a command and so an event of its own: no turn waits for
+/// the end of a job that a turn before has applied already.
+fn settle(view: &mut EventLoop) {
+    let mut before = Value::Null;
+    loop {
+        let jobs = ok(view, "job.list", json!({}))["jobs"].clone();
+        let running = jobs
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|job| job["state"] == "running");
+        if !running && jobs == before {
+            return;
+        }
+        if running {
+            thread::sleep(Duration::from_millis(1));
+        }
+        before = jobs;
+    }
+}
+
+/// Runs `test` on a thread of its own and fails when it takes longer
+/// than `bound`: a hang fails instead of stalling the suite.
+fn within<T: Send + 'static>(bound: Duration, test: impl FnOnce() -> T + Send + 'static) -> T {
+    let (done, finished) = mpsc::channel();
+    let running = thread::spawn(move || {
+        let _ = done.send(test());
+    });
+    match finished.recv_timeout(bound) {
+        Ok(value) => value,
+        Err(mpsc::RecvTimeoutError::Timeout) => panic!("still waiting after {bound:?}"),
+        Err(mpsc::RecvTimeoutError::Disconnected) => {
+            std::panic::resume_unwind(running.join().expect_err("it sent nothing"))
         }
     }
-    started.elapsed()
+}
+
+/// Under load the scoring job a paste starts can end, and its end be
+/// applied, in the turn that ran the paste; the wait after the paste
+/// then turned for an end that had already come, and a turn with
+/// nothing more to come waits for ever. This sets up that state
+/// deterministically: every job has ended and been applied.
+#[test]
+fn waiting_for_search_work_that_has_already_ended_returns() {
+    within(HANG, || {
+        let tmp = tempfile::Builder::new()
+            .prefix("codeless-tui-paste-search-budget-")
+            .tempdir()
+            .unwrap();
+        let mut view = viewer(&repository(tmp.path()));
+        ok(&mut view, "prompt.open", json!({"kind": "files"}));
+        settle(&mut view);
+        settle(&mut view);
+    });
 }
 
 #[test]
 fn a_64_kib_paste_into_the_file_finder_stays_within_the_budget() {
-    let elapsed = finder_paste(65_536);
+    let elapsed = within(HANG, || finder_paste(65_536));
     println!("g f paste: {} ms for 64 KiB", elapsed.as_millis());
     assert!(elapsed < BUDGET, "{elapsed:?} for 64 KiB");
 }
 
 #[test]
 fn a_2_kib_paste_into_the_file_finder_stays_within_the_budget() {
-    let elapsed = finder_paste(2048);
+    let elapsed = within(HANG, || finder_paste(2048));
     println!("g f paste: {} ms for 2 KiB", elapsed.as_millis());
     assert!(elapsed < BUDGET, "{elapsed:?} for 2 KiB");
 }
@@ -190,7 +237,7 @@ fn a_64_kib_paste_into_the_heading_finder_stays_within_the_budget() {
         .prefix("codeless-tui-paste-search-budget-")
         .tempdir()
         .unwrap();
-    let (mut view, _) = viewer(&big_document(tmp.path()));
+    let mut view = viewer(&big_document(tmp.path()));
     ok(&mut view, "prompt.open", json!({"kind": "headings"}));
     let elapsed = timed_paste(&mut view, &paste(65_536));
     println!("headings paste: {} ms for 64 KiB", elapsed.as_millis());
