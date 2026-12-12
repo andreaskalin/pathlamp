@@ -32,19 +32,24 @@
 //! dropped. A start of a paste's start marker, from `ESC [` to
 //! `ESC [ 2 0 0`, is dropped too but remembered, for the start marker
 //! can arrive in two reads with the timeout between them (over ssh,
-//! mosh or et): if the bytes that come next complete it, the paste is
-//! decoded as if it had come whole, and while they may still complete
-//! it nothing is waited for, so a further timeout gives nothing up. If
-//! they do not, `ESC [` alone was nothing (it is not Alt-[) and what
-//! follows is decoded as it is; a longer start is an incomplete CSI
-//! sequence, and what follows is dropped as its tail. A bracketed paste is never given up on: it waits for its
-//! end marker. One longer than the limit ([`PASTE_LIMIT`]) is cut: its
+//! mosh or et). If the bytes that come next complete it, the paste is
+//! decoded as if it had come whole; if they only continue it, they are
+//! held, and a timeout drops and remembers them in turn. If they do
+//! not continue it, it was an incomplete CSI sequence and they are
+//! dropped as its tail, except after `ESC [` alone when the first of
+//! them is not a parameter, intermediate or final byte (0x20 to 0x7e):
+//! then `ESC [` was nothing (it is not Alt-[) and they are decoded as
+//! they are. While only the remembered start is held, the decoder
+//! waits as for an incomplete sequence ([`Pending::Sequence`]), and the
+//! next timeout ends it: what comes after that is decoded as it is.
+//!
+//! A bracketed paste is never given up on: it waits for its end
+//! marker. One longer than the limit ([`PASTE_LIMIT`]) is cut: its
 //! first bytes, up to the limit and at a character boundary, come out
 //! as [`Token::PasteCut`] as soon as the paste is known to be longer,
-//! and the rest is dropped up to the end marker, so that the
-//! decoder's buffer never holds much more than the limit of it (the
-//! token can be longer in bytes: a byte that is not UTF-8 becomes
-//! U+FFFD).
+//! and the rest is dropped up to the end marker, so that the decoder's
+//! buffer never holds much more than the limit of it (the token can be
+//! longer in bytes: a byte that is not UTF-8 becomes U+FFFD).
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -125,7 +130,8 @@ enum Skip {
     /// The rest of a paste that was cut, up to its end marker.
     Paste,
     /// The rest of a paste's start marker whose first this many bytes
-    /// were given up on: the paste is still decoded if it comes.
+    /// were given up on: the paste is still decoded if it comes before
+    /// the next timeout with nothing held.
     PasteStart(usize),
 }
 
@@ -228,8 +234,7 @@ impl Decoder {
         match self.skip {
             Some(Skip::Paste) => return Pending::Paste,
             Some(Skip::CsiTail) => return Pending::Sequence,
-            // Nothing to wait for until the rest of the marker comes.
-            Some(Skip::PasteStart(_)) if self.held().is_empty() => return Pending::Nothing,
+            // Waited for once more, until a timeout ends it.
             Some(Skip::PasteStart(_)) => return Pending::Sequence,
             None => {}
         }
@@ -242,8 +247,8 @@ impl Decoder {
     }
 
     /// Stops waiting for more; see the module documentation. Does
-    /// nothing to a paste, and returns `None` then and when nothing is
-    /// held back.
+    /// nothing to a paste, and returns `None` then and when
+    /// [`Decoder::pending`] is [`Pending::Nothing`].
     pub fn flush(&mut self) -> Option<Token> {
         match self.pending() {
             Pending::Nothing | Pending::Paste => return None,
@@ -254,6 +259,7 @@ impl Decoder {
             Pending::Sequence => {}
         }
         if let Some(Skip::PasteStart(given_up)) = self.skip
+            && !self.held().is_empty()
             && PASTE_START[given_up..].starts_with(self.held())
         {
             // More of the marker, given up on in turn.
@@ -349,9 +355,9 @@ impl Decoder {
             self.scanned = 0;
         } else if matched == self.held().len() {
             return false;
-        } else if given_up + matched > 2 {
+        } else if given_up + matched > 2 || (0x20..=0x7e).contains(&self.held()[matched]) {
             // Not a paste: an incomplete CSI sequence, whose tail the
-            // matched bytes start.
+            // matched bytes, or the byte after them, start.
             self.skip = Some(Skip::CsiTail);
             return self.skip();
         }

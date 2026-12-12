@@ -5,3 +5,5 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 2e2f792f15a02ed323577acbb8a560edf03b44dc3d5e04fcf5fc57b5f66c6cb3 # shrinks to before = "", body = "~", after = "a", limit = 0, cuts = []
+cc 4532af57c5d5a37a776a98e5c0dad92df4027828fa33355ee0765c63bf27cebb # shrinks to bytes = [27, 91, 65], at = Index(0)
+cc 97cf112160d22cef2e7b450f06a38c414d67eb59ad7663de6f8250fcda45746c # shrinks to bytes = [27, 91, 63, 48, 59, 48, 99], at = Index(0)

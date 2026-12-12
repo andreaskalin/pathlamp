@@ -396,13 +396,20 @@ fn swallowing_a_csi_tail_ends_when_given_up_on_again() {
 fn csi_alone_given_up_on_is_no_key_and_what_follows_is_typed() {
     // `ESC [` may be the start of a paste whose rest comes after the
     // timeout: it is not Alt-[, so that the paste is never typed (a
-    // paste start split there is tested below).
+    // paste start split there is tested below). What follows once the
+    // reader has stopped waiting for the rest of the marker is typed;
+    // what follows in the next read may be the tail of a sequence (a
+    // CSI split after `ESC [` is tested below).
     let mut decoder = Decoder::default();
     decoder.feed(b"\x1b[");
     assert_eq!(decoder.next(), None);
     assert_eq!(decoder.flush(), Some(Token::Ignored));
+    let mut tokens = Vec::new();
+    pause(&mut decoder, &mut tokens);
     decoder.feed(b"j");
-    assert_eq!(decoder.next(), Some(ch('j')));
+    tokens.extend(decoder.by_ref());
+    tokens.retain(|token| *token != Token::Ignored);
+    assert_eq!(tokens, vec![ch('j')]);
 }
 
 #[test]
@@ -688,5 +695,266 @@ proptest! {
             .collect();
         prop_assert_eq!(&decode(&bytes), &expected);
         prop_assert_eq!(flushed_between(first, rest), expected);
+    }
+}
+
+/// What the reader ([`codeless_term::input::Reader`]) does, one step at
+/// a time.
+#[derive(Debug, Clone, Copy)]
+enum Io<'a> {
+    /// These bytes arrive in one read.
+    Read(&'a [u8]),
+    /// No bytes come in time: one timeout.
+    Timeout,
+    /// No bytes come for a long while: timeouts until the reader waits
+    /// without one.
+    Pause,
+}
+
+/// One timeout, as the reader has it: it waits with a timeout, and so
+/// flushes, only while the decoder holds back something that is not a
+/// paste (`pending()` is `Escape` or `Sequence`); otherwise it waits
+/// for bytes however long they take, and never flushes.
+fn timeout(decoder: &mut Decoder, tokens: &mut Vec<Token>) {
+    if matches!(decoder.pending(), Pending::Escape | Pending::Sequence) {
+        tokens.extend(decoder.flush());
+        tokens.extend(decoder.by_ref());
+    }
+}
+
+/// Timeouts while the reader would still time out.
+fn pause(decoder: &mut Decoder, tokens: &mut Vec<Token>) {
+    for _ in 0..16 {
+        if !matches!(decoder.pending(), Pending::Escape | Pending::Sequence) {
+            return;
+        }
+        timeout(decoder, tokens);
+    }
+    panic!(
+        "the reader would time out for ever: {:?}",
+        decoder.pending()
+    );
+}
+
+/// The tokens the reader takes from `script`, without the
+/// [`Token::Ignored`] ones, which it drops.
+fn reader(script: &[Io]) -> Vec<Token> {
+    let mut decoder = Decoder::default();
+    let mut tokens = Vec::new();
+    for step in script {
+        match *step {
+            Io::Read(bytes) => {
+                decoder.feed(bytes);
+                tokens.extend(decoder.by_ref());
+            }
+            Io::Timeout => timeout(&mut decoder, &mut tokens),
+            Io::Pause => pause(&mut decoder, &mut tokens),
+        }
+    }
+    tokens.retain(|token| *token != Token::Ignored);
+    tokens
+}
+
+fn keys(tokens: &[Token]) -> Vec<&Token> {
+    tokens
+        .iter()
+        .filter(|token| matches!(token, Token::Key(_)))
+        .collect()
+}
+
+/// The keys among `tokens`, short: a character for a character key
+/// (`A` for Shift-A), the key's debug form for any other.
+fn typed(tokens: &[Token]) -> String {
+    keys(tokens)
+        .into_iter()
+        .map(|token| match token {
+            Token::Key(KeyEvent {
+                code: KeyCode::Char(c),
+                ..
+            }) => c.to_string(),
+            other => format!(" {other:?} "),
+        })
+        .collect()
+}
+
+/// The rest of CSI sequences a terminal sends, after `ESC [`: mouse
+/// reports, replies, keys and focus reports.
+const CSI_TAILS: &[&[u8]] = &[
+    b"<0;5;5M",
+    b"<0;5;5m",
+    b"<64;10;3M",
+    b"<35;80;24M",
+    b"?62;c",
+    b"?62;22;52c",
+    b">1;4000;29c",
+    b"?2026;1$y",
+    b"?0u",
+    b"A",
+    b"B",
+    b"C",
+    b"D",
+    b"H",
+    b"1;5A",
+    b"5~",
+    b"24~",
+    b"2;5A",
+    b"I",
+    b"O",
+];
+
+#[test]
+fn a_csi_split_after_esc_bracket_by_a_timeout_is_no_key() {
+    // Over ssh, mosh or et a mouse report, a reply or an arrow key can
+    // arrive in two reads with the timeout after `ESC [`: its tail must
+    // not be typed (`?` would open the backward search, `A` be Shift-A).
+    let wrong: Vec<_> = CSI_TAILS
+        .iter()
+        .flat_map(|tail| {
+            let mut with_key = tail.to_vec();
+            with_key.push(b'q');
+            [
+                reader(&[
+                    Io::Read(b"\x1b["),
+                    Io::Timeout,
+                    Io::Read(tail),
+                    Io::Read(b"q"),
+                ]),
+                reader(&[Io::Read(b"\x1b["), Io::Timeout, Io::Read(&with_key)]),
+            ]
+            .map(|tokens| (String::from_utf8_lossy(tail).into_owned(), tokens))
+        })
+        .filter(|(_, tokens)| keys(tokens) != vec![&ch('q')])
+        .map(|(tail, tokens)| format!("{tail} gave {}", typed(&tokens)))
+        .collect();
+    assert!(wrong.is_empty(), "tails typed: {wrong:#?}");
+}
+
+/// The starts of a paste's start marker a timeout gives up on, after
+/// which what is typed must be keys once the reader stops waiting.
+const GIVEN_UP: &[&[u8]] = &[b"\x1b[", b"\x1b[2"];
+
+#[test]
+fn a_given_up_paste_start_expires_and_a_count_typed_after_it_is_keys() {
+    // Esc then `[` typed quickly, then a pause: `2j` (a count) must not
+    // be swallowed as the tail of a CSI sequence.
+    let wrong: Vec<_> = GIVEN_UP
+        .iter()
+        .flat_map(|start| {
+            [
+                reader(&[Io::Read(start), Io::Pause, Io::Read(b"2j")]),
+                reader(&[
+                    Io::Read(start),
+                    Io::Pause,
+                    Io::Read(b"2"),
+                    Io::Pause,
+                    Io::Read(b"j"),
+                ]),
+                reader(&[
+                    Io::Read(start),
+                    Io::Pause,
+                    Io::Read(b"2"),
+                    Io::Timeout,
+                    Io::Read(b"j"),
+                ]),
+            ]
+            .map(|tokens| (String::from_utf8_lossy(start).into_owned(), tokens))
+        })
+        .filter(|(_, tokens)| *tokens != decode(b"2j"))
+        .map(|(start, tokens)| format!("{start:?} then 2j gave {}", typed(&tokens)))
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn a_given_up_paste_start_expires_and_the_marker_typed_after_it_is_keys_not_a_paste() {
+    // `2`, `0`, `0`, `~` typed slowly after it must not start a paste
+    // that every later key (`q`, Ctrl-C) goes into.
+    let wrong: Vec<_> = GIVEN_UP
+        .iter()
+        .flat_map(|start| {
+            let slowly = reader(&[
+                Io::Read(start),
+                Io::Pause,
+                Io::Read(b"2"),
+                Io::Pause,
+                Io::Read(b"0"),
+                Io::Pause,
+                Io::Read(b"0"),
+                Io::Pause,
+                Io::Read(b"~"),
+                Io::Pause,
+                Io::Read(b"q"),
+            ]);
+            let with_timeouts = reader(&[
+                Io::Read(start),
+                Io::Pause,
+                Io::Read(b"2"),
+                Io::Timeout,
+                Io::Read(b"0"),
+                Io::Timeout,
+                Io::Read(b"0"),
+                Io::Timeout,
+                Io::Read(b"~"),
+                Io::Timeout,
+                Io::Read(b"q"),
+            ]);
+            [slowly, with_timeouts]
+                .map(|tokens| (String::from_utf8_lossy(start).into_owned(), tokens))
+        })
+        .filter(|(_, tokens)| *tokens != decode(b"200~q"))
+        .map(|(start, tokens)| {
+            format!(
+                "{start:?} then 200~q gave {tokens:?}: keys {}",
+                typed(&tokens)
+            )
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A DA1 reply, an SGR mouse report or a CSI key (an arrow, Home or End,
+/// with or without a modifier, or a `~` key, not the paste markers).
+fn csi_sequence() -> impl Strategy<Value = Vec<u8>> {
+    prop_oneof![
+        (0u16..100, 0u16..60).prop_map(|(class, feature)| format!("\x1b[?{class};{feature}c")),
+        (0u16..96, 1u16..300, 1u16..100, any::<bool>()).prop_map(|(button, x, y, press)| {
+            format!("\x1b[<{button};{x};{y}{}", if press { 'M' } else { 'm' })
+        }),
+        (
+            prop::sample::select(vec!['A', 'B', 'C', 'D', 'H', 'F']),
+            prop::option::of(2u8..9)
+        )
+            .prop_map(|(key, modifier)| match modifier {
+                None => format!("\x1b[{key}"),
+                Some(modifier) => format!("\x1b[1;{modifier}{key}"),
+            }),
+        prop::sample::select(vec![1u8, 2, 3, 4, 5, 6, 15, 17, 20, 21, 23, 24])
+            .prop_map(|number| format!("\x1b[{number}~")),
+    ]
+    .prop_map(String::into_bytes)
+}
+
+proptest! {
+    /// However a reply, a mouse report or a CSI key is split after its
+    /// `ESC`, with the reader's timeout at the split, none of it is
+    /// typed, and a key after it is. (Split after the `ESC` alone, the
+    /// timeout makes it the Escape key.)
+    #[test]
+    fn a_csi_split_by_a_timeout_is_never_a_key(
+        bytes in csi_sequence(),
+        at in any::<prop::sample::Index>(),
+    ) {
+        let at = 2 + at.index(bytes.len() - 2);
+        let (first, rest) = bytes.split_at(at);
+        let tokens = reader(&[Io::Read(first), Io::Timeout, Io::Read(rest), Io::Read(b"q")]);
+        let q = ch('q');
+        prop_assert_eq!(
+            keys(&tokens),
+            vec![&q],
+            "{:?} split after {} gave {}",
+            String::from_utf8_lossy(&bytes),
+            at,
+            typed(&tokens)
+        );
     }
 }
