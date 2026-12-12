@@ -144,7 +144,7 @@ backlog items):
 * [x] [A paste whose start marker arrives in two reads is never typed as keys](milestone-2-packaging/paste-start-split.md) — 2 pts (found 2026-12-11 by paste-too-long-said's review; split roles)
 * [x] [The paste search budget tests never hang](milestone-2-packaging/search-budget-test-hang.md) — 3 pts (found 2026-12-12: hung twice under `cargo xtask red`; after search-keystroke-cost)
 * [x] [Opening a large markdown file never stalls the viewer for its links](milestone-2-packaging/implicit-links-first-cost.md) — 3 pts (found 2026-12-12 by search-keystroke-cost: 3.9 s on the main loop, debug)
-* [ ] [A turn on a document with links costs no copy of it](milestone-2-packaging/current-document-cost.md) — 2 pts (found 2026-12-12 measuring implicit-links-relayout-cost: 35-65 ms a turn in release)
+* [x] [A turn on a document with links costs no copy of it](milestone-2-packaging/current-document-cost.md) — 2 pts (found 2026-12-12 measuring implicit-links-relayout-cost: 35-65 ms a turn in release)
 * [ ] [Showing a large document's links lays out only what changed](milestone-2-packaging/implicit-links-relayout-cost.md) — 5 pts (found 2026-12-12 by implicit-links-first-cost; measured and route chosen 2026-12-12; split roles; after current-document-cost)
 * [x] [The core's tests leave nothing in the temp directory](milestone-2-packaging/temp-dirs-core.md) — 3 pts (found 2026-12-08: 554 452 directories in /tmp, a slow boot; first of five split on 2026-12-09 from [test-temp-dirs](milestone-2-packaging/test-temp-dirs.md), 5 pts before, 15 together)
 * [x] [The tui's tests leave nothing in the temp directory](milestone-2-packaging/temp-dirs-tui.md) — 3 pts (split from test-temp-dirs, 2026-12-09)
