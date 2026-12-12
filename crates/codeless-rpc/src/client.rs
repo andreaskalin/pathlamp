@@ -27,10 +27,11 @@ pub struct Session {
     pub socket: PathBuf,
 }
 
-/// The running sessions in `dir`: every `NAME.sock` someone listens at
-/// ([`ipc::listening`], which never waits, so a session that does not
-/// accept, suspended with a full queue, holds nothing up), sorted by
-/// name. Stale socket files are not listed.
+/// The running sessions in `dir`: every `NAME.sock` that is live
+/// ([`ipc::live`]: its lock file held, or without one someone listening,
+/// asked without waiting, so a session that does not accept, suspended
+/// with a full queue, holds nothing up), sorted by name. Stale socket
+/// files are not listed, nor lock files.
 pub fn list_sessions(dir: &Path) -> Vec<Session> {
     let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();
@@ -41,7 +42,7 @@ pub fn list_sessions(dir: &Path) -> Vec<Session> {
             let file = entry.file_name().into_string().ok()?;
             let name = file.strip_suffix(".sock")?.to_owned();
             let socket = entry.path();
-            ipc::listening(&socket).ok()?.then_some(())?;
+            ipc::live(&socket).ok()?.then_some(())?;
             Some(Session { name, socket })
         })
         .collect();
