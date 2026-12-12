@@ -1761,7 +1761,7 @@ Result: any
 
 Layer: view · Stability: unstable
 
-Turns the column cursor on with `enabled` true, off with false, or flips it without. Turned on, it stands on the first character drawn of the cursor line, or on the first search mark that starts on that line where marks are shown; one that is on already stays where it is. Turned off, a selection is cleared as by `sel.clear`. Returns `enabled`, and while it is on the source `line` (from 1), the `col` on it (from 1, in characters) and the `offset` (in bytes of the text) the cursor is on: a line that draws no character has `col` 1 and the offset of its start. Error 1006 (view.no_client) when no client is attached.
+Turns the column cursor on with `enabled` true, off with false, or flips it without. Turned on, it stands on the first character drawn of the cursor line, or on the first search mark that starts on that line where marks are shown; in the record view (`view.record`) on the first character of the record's first value: there it stands on values only, never on a label or the separator, and its motions move over the record's lines drawn and stop at their ends. One that is on already stays where it is. Turned off, a selection is cleared as by `sel.clear`. Returns `enabled`, and while it is on the source `line` (from 1), the `col` on it (from 1, in characters) and the `offset` (in bytes of the text) the cursor is on: a line that draws no character has `col` 1 and the offset of its start. Error 1006 (view.no_client) when no client is attached.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -1834,7 +1834,7 @@ Result: object {cursor, document, hscroll, panes, percent, size, top}
 
 Layer: view · Stability: unstable
 
-Turns the record view on or off with `enabled`, or flips it without: the table row under the cursor is shown as one field per line, the column header as its label, instead of the document. Moving the cursor to another row shows that row. Off returns to the table as it was. Returns `enabled` and the table `row` (the header is 0). Error 1002 (view.no_table) when turned on with the cursor outside a table, error 1006 (view.no_client) when no client is attached.
+Turns the record view on or off with `enabled`, or flips it without: the table row under the cursor is shown as one field per line, the column header as its label, instead of the document. Moving the cursor to another row shows that row. The column cursor (`view.column`) stands on the record's values, and on the first of another row shown. Off returns to the table as it was, the column cursor on its character. Returns `enabled` and the table `row` (the header is 0). Error 1002 (view.no_table) when turned on with the cursor outside a table, error 1006 (view.no_client) when no client is attached.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
