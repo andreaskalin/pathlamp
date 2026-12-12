@@ -194,3 +194,18 @@ the 50 000-line file) takes 1.8-1.9 s debug, 275 ms release, because it
 measures the 157 paragraphs above (global line numbers). The height
 pass bound of implicit-links-relayout-cost does not change that; a
 story if it still shows after that one.
+
+## Known, not yet a story (moved from HANDOFF.md, 2026-12-12)
+
+* The paste budget tests (`crates/codeless-tui/tests/paste_search_budget.rs`,
+  1.5 s) went over in 21 of 120 runs with 24 test binaries at once
+  (2026-12-12); never under `xtask ci` or stress. A real failure there:
+  a bug story.
+* A far jump in a document of giant paragraphs (section above,
+  "implicit-links-relayout-cost measuring").
+* macOS, unconfirmed: notify's kqueue may miss an in-place write.
+* Failed once under load; a second failure is a bug story:
+  `crates/codeless/tests/serve.rs`
+  `sigterm_ends_the_server_whose_socket_file_was_replaced_and_leaves_the_replacement`
+  (2026-12-07), `crates/codeless-tui/tests/git_marks.rs`
+  `after_a_reload_the_old_revision_s_marks_are_never_drawn` (2026-12-08).

@@ -13,17 +13,22 @@ Updated 2026-12-12, evening.
 
 ## First thing on 2026-12-13: the rename and the move to GitHub
 
-* **Decided (P93 in `docs/decisions.md`):** the repository and CI move
-  to GitHub, Andreas's private account `andreaskalin`, no GitLab
-  mirror, together with the rename, so URLs change once. Never
-  `andreaskalin-rs` (only for `~/win/git`): run `gh auth status`
-  before any `gh` command.
+**Remind Andreas of this section first, as he asked (2026-12-12).**
+
+* **Decided (P93, `docs/decisions.md`):** move to GitHub, his private
+  account `andreaskalin`, no mirror, with the rename (URLs change
+  once). Never `andreaskalin-rs` (only `~/win/git`).
 * **The name:** he named the repository `pathlamp`; confirm in the
   morning (he felt ghostwalk was better, "kill your darlings"). Ask
   whether the environment variables and the config directory take the
   full name or a short prefix.
-* **Repository (empty):** `git@github.com:andreaskalin/pathlamp.git`; no push
-  before 2026-12-13; `ssh -T git@github.com` must greet `andreaskalin`.
+* **Repository (empty):** `git@github.com:andreaskalin/pathlamp.git`. Before
+  any push or `gh` use, Andreas: `! gh auth login` as `andreaskalin`
+  (on 2026-12-12 `gh` had only `andreaskalin-rs`, active), `! gh auth
+  switch -u andreaskalin`, and `! ssh -T git@github.com` must greet
+  `andreaskalin`. Then set the topics (`gh repo edit … --add-topic`,
+  or the gear beside About): terminal, tui, pager, markdown,
+  markdown-viewer, code-viewer, rust, cli, ai-agents, agentic-coding.
 * **The rename touches:** 23 `codeless-*` crates, `CODELESS_*` env vars,
   `~/.config/codeless`, the cache and runtime directories, the socket
   path, xtask's CI volume names, README and CLAUDE.md (the tagline is
@@ -76,17 +81,8 @@ Updated 2026-12-12, evening.
 
 ## Known, not yet a story
 
-* The paste budget tests (`crates/codeless-tui/tests/paste_search_budget.rs`,
-  1.5 s) went over in 21 of 120 runs with 24 test binaries at once
-  (2026-12-12); never under `xtask ci` or stress. A real failure: a
-  bug story.
-* A far jump in a document of giant paragraphs takes 1.8 s debug,
-  275 ms release (release 2 notes, 2026-12-12); a story if it still
-  shows after implicit-links-relayout-cost.
-* macOS, unconfirmed: notify's kqueue may miss an in-place write.
-  Failed once under load, a second failure is a bug story: `serve.rs`
-  `sigterm_ends_the_server_whose_socket_file_was_replaced_…`,
-  `git_marks.rs` `after_a_reload_the_old_revision_s_marks_are_never_drawn`.
+* Four, in release 2's notes ("Known, not yet a story"): a second
+  failure of any of them is a bug story.
 
 ## How to verify on this machine
 
