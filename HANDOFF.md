@@ -64,13 +64,13 @@ Updated 2026-12-12, evening.
 * **Demos:** `untracked/demos-2026-12-11.md` (code 3, git 2 and four
   release 2 stories; code 3 and git 2 wait only for theirs) and 5c of
   2026-12-10 (kitty send, `user.send_pane`).
-* **Confirm** paste-into-prompt: a pasted tab is removed, not a space.
 * **Open:** keys-feed-sequence's property no longer feeds `sym.*`
   keys (they race the index); get that back, or leave it?
 * **Open:** `--wait` does not wait for the symbol index (a first
   `sym.callers` after `serve` is `complete:false`); as documented, or
   change?
-* **Confirm:** tag character copies as U+FFFD. Ignored dim? Windows VM.
+* **Confirm:** a pasted tab is removed, not a space (paste-into-prompt);
+  tag character copies as U+FFFD. Ignored dim? Windows VM.
 * **Release builds' 11 questions**; macOS and Windows testing (term
   5, now by GitHub runners); accounts (crates.io, AUR, Homebrew);
   bookmark keys (P87), the finder's several matches.
