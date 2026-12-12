@@ -1324,7 +1324,7 @@ Result: object {range}
 
 Layer: view · Stability: unstable
 
-Returns the selection: its `range` and its `text`, the source text of the range (gutters, line numbers and frames are not part of it), sanitised as `doc.text` returns it for that range: the offsets are the source's, a control or bidi character is its visible replacement. Error 1002 (sel.none) without a selection.
+Returns the selection: its `range` and its `text`, the source text of the range (gutters, line numbers and frames are not part of it), sanitised as `doc.text` returns it for that range: the offsets are the source's, a control or bidi character is its visible replacement; in the record view the values' parts, one per line, as `sel.start` says. Error 1002 (sel.none) without a selection.
 
 No parameters.
 
@@ -1346,7 +1346,7 @@ Result: object
 
 Layer: view · Stability: unstable
 
-Starts a selection at the column cursor's character, turning the column cursor on if it is off (`view.column`: on the first character drawn of the cursor line), by `mode` char (default: the characters between the ends) or line (whole rows as drawn, from the anchor's row to the cursor's). While it is active the cursor's motions move its free end to the cursor's character, which is selected too. With a selection active it only changes the mode, and turns the column cursor on at the selection's free end if it is off. Error 1006 (view.no_client) when no client is attached, 1002 (sel.no_document) when no text is shown.
+Starts a selection at the column cursor's character, turning the column cursor on if it is off (`view.column`: on the first character drawn of the cursor line), by `mode` char (default: the characters between the ends) or line (whole rows as drawn, from the anchor's row to the cursor's). While it is active the cursor's motions move its free end to the cursor's character, which is selected too. With a selection active it only changes the mode, and turns the column cursor on at the selection's free end if it is off. In the record view (`view.record`) a selection covers values only: char the values' characters between the ends as shown, line the values on the record's lines from the anchor's to the cursor's; its text (`sel.get`, `sel.yank`) is the selected part of each value, in the order shown, one value per line, an empty value between two selected ones an empty line, no line end after the last. Error 1006 (view.no_client) when no client is attached, 1002 (sel.no_document) when no text is shown.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -1834,7 +1834,7 @@ Result: object {cursor, document, hscroll, panes, percent, size, top}
 
 Layer: view · Stability: unstable
 
-Turns the record view on or off with `enabled`, or flips it without: the table row under the cursor is shown as one field per line, the column header as its label, instead of the document. Moving the cursor to another row shows that row. The column cursor (`view.column`) stands on the record's values, and on the first of another row shown. Off returns to the table as it was, the column cursor on its character. Returns `enabled` and the table `row` (the header is 0). Error 1002 (view.no_table) when turned on with the cursor outside a table, error 1006 (view.no_client) when no client is attached.
+Turns the record view on or off with `enabled`, or flips it without: the table row under the cursor is shown as one field per line, the column header as its label, instead of the document. Moving the cursor to another row shows that row. The column cursor (`view.column`) stands on the record's values, and on the first of another row shown. Off returns to the table as it was, the column cursor on its character. While it is on, the key context `record` is in effect (under `select` while a selection stands without the column cursor), and a selection (`sel.start`, a mouse drag) stands on the record's values. Turning it on or off, or another row shown, clears a selection. Returns `enabled` and the table `row` (the header is 0). Error 1002 (view.no_table) when turned on with the cursor outside a table, error 1006 (view.no_client) when no client is attached.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
