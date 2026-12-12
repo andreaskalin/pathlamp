@@ -4,17 +4,43 @@
 //! in a table, the document area shows the row under the cursor, one
 //! field per line with its column's header as the label
 //! (`codeless_layout::layout_record`), in place of the document. The
-//! cursor keeps moving in the table's own layout, so moving it to
+//! cursor line keeps moving in the table's own layout, so moving it to
 //! another row shows that row's record; out of the table the document
-//! shows again, and the record view with it on the next table. Turning
-//! it off returns to the table as it was, whichever stage it was laid
-//! out in.
+//! shows again, and the record view with it on the next table. The
+//! column cursor alone moves in the record (below). Turning it off
+//! returns to the table as it was, whichever stage it was laid out in.
+//!
+//! # The column cursor in a record
+//!
+//! The column cursor ([`crate::column`]) stands on the record's values
+//! only, never on a label, the separator or the padding: a record
+//! line's value places are its units after its one `table.border` run
+//! ([`value_places`]). In the header's record a label and its value
+//! show the same source, so the cursor is looked up among the value
+//! places only.
+//!
+//! * **Where it stands.** The offset kept ([`DocView::column`]) is the
+//!   character; the record line the cursor was last moved to
+//!   ([`DocView::record_line`]) is its line, on which it stands at the
+//!   offset's column, or the nearest value place left of it, or the
+//!   first: the sticky column of the motion by rows. An offset the
+//!   record does not show (another row is shown since it was put
+//!   there) is the record's first value character, and so is a row
+//!   step ([`DocView::step_record_row`]).
+//! * **Motions** ([`crate::column_motion`]) move over the value places
+//!   of the record's lines drawn, from the first, and stop at their
+//!   ends: they never change the row shown, nor scroll.
+//! * **Turned off**, the record view leaves the cursor on its
+//!   character, on the document's layout line that shows it.
+
+use std::sync::Arc;
 
 use codeless_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use codeless_layout::{Layout, LineUnit};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::view::ViewState;
+use crate::view::{DocView, RecordKey, RecordRow, ViewState, run_width};
 
 #[derive(Deserialize, JsonSchema)]
 struct RecordParams {
@@ -156,6 +182,127 @@ fn first_line<'a>(
         first -= 1;
     }
     first
+}
+
+/// The value places of line `index` of the record layout `layout`, in
+/// column order: its units at least one cell wide after the line's
+/// `table.border` run, which separates the label from the value. A line
+/// with no bar (none is drawn without columns) has none.
+pub(crate) fn value_places(layout: &Layout, index: usize) -> impl Iterator<Item = LineUnit> + '_ {
+    let bar = layout.lines.get(index).and_then(|line| {
+        let mut col = 0;
+        line.runs.iter().find_map(|run| {
+            let at = col;
+            col += run_width(run);
+            (run.class == "table.border").then_some(at)
+        })
+    });
+    layout
+        .map
+        .units(index)
+        .filter(move |unit| unit.width > 0 && bar.is_some_and(|bar| unit.col > bar))
+}
+
+/// The first value place of a record layout and its line.
+fn first_value(layout: &Layout) -> Option<(usize, LineUnit)> {
+    (0..layout.lines.len()).find_map(|index| Some((index, value_places(layout, index).next()?)))
+}
+
+/// The record the column cursor stands in: what it is laid out for,
+/// its layout, and the record line and the value place of the cursor.
+pub(crate) struct InRecord {
+    pub(crate) key: RecordKey,
+    pub(crate) record: Arc<RecordRow>,
+    pub(crate) line: usize,
+    pub(crate) unit: LineUnit,
+    /// Whether the offset kept is a value place of this record.
+    shown: bool,
+}
+
+impl DocView {
+    /// Where the column cursor stands in the record shown (see the module
+    /// docs); `None` while it is off, while no record is shown in place
+    /// of the document, and in a record that has no value place.
+    pub(crate) fn in_record(&self) -> Option<InRecord> {
+        let offset = self.column?;
+        let record = self.record_view()?;
+        let key = self.record_key()?;
+        let layout = &record.layout;
+        let holder = (0..layout.lines.len()).find_map(|index| {
+            let unit = value_places(layout, index).find(|unit| unit.offset == offset)?;
+            Some((index, unit))
+        });
+        let Some((at, unit)) = holder else {
+            let (line, unit) = first_value(layout)?;
+            return Some(InRecord {
+                key,
+                record,
+                line,
+                unit,
+                shown: false,
+            });
+        };
+        let line = self
+            .record_line
+            .as_ref()
+            .filter(|(of, _)| *of == key)
+            .map(|(_, line)| *line)
+            .filter(|&line| value_places(layout, line).next().is_some())
+            .unwrap_or(at);
+        let mut places = value_places(layout, line);
+        let first = places.next()?;
+        let unit = places
+            .take_while(|place| place.col <= unit.col)
+            .last()
+            .unwrap_or(first);
+        Some(InRecord {
+            key,
+            record,
+            line,
+            unit,
+            shown: true,
+        })
+    }
+
+    /// [`DocView::in_record`], the offset kept made the record's first
+    /// value character when the record does not show it, as a motion
+    /// starts from.
+    pub(crate) fn settle_in_record(&mut self) -> Option<InRecord> {
+        let found = self.in_record()?;
+        if !found.shown {
+            self.column = Some(found.unit.offset);
+            self.record_line = Some((found.key.clone(), found.line));
+        }
+        Some(found)
+    }
+
+    /// Puts the column cursor on the first value character of the record
+    /// shown. Whether there is one.
+    pub(crate) fn column_to_first_value(&mut self) -> bool {
+        let Some((record, key)) = self.record_view().zip(self.record_key()) else {
+            return false;
+        };
+        let Some((line, unit)) = first_value(&record.layout) else {
+            return false;
+        };
+        self.column = Some(unit.offset);
+        self.record_line = Some((key, line));
+        true
+    }
+
+    /// Turns the record view off with the column cursor on its character,
+    /// on the layout line of the document that shows it.
+    pub(crate) fn record_off_keeping_column(&mut self) {
+        let place = self
+            .in_record()
+            .and_then(|_| self.column_place())
+            .filter(|place| place.drawn);
+        self.record = false;
+        self.record_line = None;
+        if let Some(place) = place {
+            self.place_column(place.line, place.col);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -411,15 +558,24 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              without: the table row under the cursor is shown as one field \
              per line, the column header as its label, instead of the \
              document. Moving the cursor to another row shows that row. \
-             Off returns to the table as it was. Returns `enabled` and the \
+             The column cursor (`view.column`) stands on the record's \
+             values, and on the first of another row shown. Off returns \
+             to the table as it was, the column cursor on its character. \
+             Returns `enabled` and the \
              table `row` (the header is 0). Error 1002 (view.no_table) when \
              turned on with the cursor outside a table, error 1006 \
              (view.no_client) when no client is attached.",
         ),
         |view: &mut ViewState, p: RecordParams| {
             view.client_size()?;
+            let rows = view.active_rows()?;
             let shown = view.active_mut();
+            let (top, was) = (shown.global_top(), shown.record);
             let row = shown.set_record(p.enabled)?;
+            if was && !shown.record && shown.column.is_some() {
+                let cursor = shown.global_cursor();
+                shown.reveal_at(top, cursor, rows, 0);
+            }
             Ok::<_, Error>(RecordResult {
                 enabled: shown.record,
                 row,

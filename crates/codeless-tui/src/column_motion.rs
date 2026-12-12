@@ -46,16 +46,26 @@
 //!   the window to it ([`DocView::reach`]), so a motion across the
 //!   window's edge lands where it lands in the whole layout, and the
 //!   window is put around the screen again when it has landed.
+//! * **In the record view** the lines are the record's lines drawn and
+//!   the places their value places ([`crate::record::value_places`]):
+//!   a label, the separator and the padding are stepped over as a
+//!   table's bars are, two places on lines of two fields are never of
+//!   one word, and a motion stops at the first and the last line
+//!   drawn. It moves neither the cursor line nor the viewport: the row
+//!   shown stays.
+
+use std::sync::Arc;
 
 use codeless_core::command::Error;
-use codeless_layout::LineUnit;
+use codeless_layout::{Line, LineUnit};
 use ratatui::text::Span;
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::column::Place;
 use crate::motion::Direction;
+use crate::record::value_places;
 use crate::selection::is_word_char;
-use crate::view::DocView;
+use crate::view::{DocView, RecordRow};
 
 /// Which way a motion goes and how many times.
 #[derive(Debug, Clone, Copy)]
@@ -128,6 +138,53 @@ fn kind(c: char) -> Kind {
     }
 }
 
+/// `places` of `line`, the layout line `index`, in column order, each
+/// with the character the line draws at its column.
+fn spots_of(line: &Line, places: impl Iterator<Item = LineUnit>, index: usize) -> Vec<Spot> {
+    let mut col = 0;
+    let mut drawn = line
+        .runs
+        .iter()
+        .flat_map(|run| run.text.graphemes(true))
+        .filter_map(|cluster| {
+            let at = col;
+            col += Span::raw(cluster).width();
+            (col > at).then_some((at, cluster))
+        });
+    places
+        .filter_map(|unit| {
+            let (_, cluster) = drawn.find(|&(at, _)| at == unit.col)?;
+            let shown = cluster.chars().next()?;
+            Some(Spot { index, unit, shown })
+        })
+        .collect()
+}
+
+/// The record a walk goes over, and how many of its lines are drawn.
+struct Record {
+    record: Arc<RecordRow>,
+    drawn: usize,
+}
+
+impl Record {
+    /// The value places of record line `index`, none past the lines
+    /// drawn.
+    fn spots(&self, index: usize) -> Vec<Spot> {
+        let layout = &self.record.layout;
+        if index >= self.drawn {
+            return Vec::new();
+        }
+        spots_of(&layout.lines[index], value_places(layout, index), index)
+    }
+
+    /// Whether record lines `a` and `b` show one field: a field's lines
+    /// all end their source where its cell does.
+    fn one_field(&self, a: usize, b: usize) -> bool {
+        let lines = &self.record.layout.lines;
+        lines[a].source.end.offset == lines[b].source.end.offset
+    }
+}
+
 impl DocView {
     /// The places of global layout line `index` in column order, each
     /// with the character the line draws at its column; the window
@@ -136,24 +193,7 @@ impl DocView {
         let Some(local) = self.reach(index) else {
             return Vec::new();
         };
-        let line = &self.layout.lines[local];
-        let mut col = 0;
-        let mut drawn = line
-            .runs
-            .iter()
-            .flat_map(|run| run.text.graphemes(true))
-            .filter_map(|cluster| {
-                let at = col;
-                col += Span::raw(cluster).width();
-                (col > at).then_some((at, cluster))
-            });
-        self.places(local)
-            .filter_map(|unit| {
-                let (_, cluster) = drawn.find(|&(at, _)| at == unit.col)?;
-                let shown = cluster.chars().next()?;
-                Some(Spot { index, unit, shown })
-            })
-            .collect()
+        spots_of(&self.layout.lines[local], self.places(local), index)
     }
 
     /// Whether two places, `first` drawn before `second` with no place
@@ -192,19 +232,21 @@ impl DocView {
     /// the column cursor is off.
     pub(crate) fn move_column(&mut self, motion: ColumnMotion, rows: usize) -> Result<(), Error> {
         let place = self.column_on_place()?;
+        if let Some(found) = self.settle_in_record() {
+            let drawn = found.record.layout.lines.len().min(rows);
+            let record = Record {
+                record: found.record,
+                drawn,
+            };
+            let mut walk = Walk::in_record(self, record, found.line, found.unit.offset);
+            if let Some(spot) = walk.go(motion) {
+                self.column = Some(spot.unit.offset);
+                self.record_line = Some((found.key, spot.index));
+            }
+            return Ok(());
+        }
         let (top, cursor) = (self.global_top(), self.global_cursor());
-        let mut walk = Walk::start(self, place.offset);
-        let landed = match motion {
-            ColumnMotion::Char(steps) => steps.repeat(|| walk.step(steps.forward)),
-            ColumnMotion::Word(steps) if steps.forward => steps.repeat(|| walk.word_edge(true)),
-            ColumnMotion::Word(steps) => steps.repeat(|| walk.far_edge(false)),
-            ColumnMotion::WordEnd(steps) if steps.forward => steps.repeat(|| walk.far_edge(true)),
-            ColumnMotion::WordEnd(steps) => steps.repeat(|| walk.word_edge(false)),
-            ColumnMotion::LineStart => walk.row_edge(false),
-            ColumnMotion::LineEnd => walk.row_edge(true),
-            ColumnMotion::Find(c, steps) => walk.occurrence(c, steps).map(|(on, _)| on),
-            ColumnMotion::Till(c, steps) => walk.occurrence(c, steps).map(|(_, by)| by),
-        };
+        let landed = Walk::start(self, place.offset).go(motion);
         match landed {
             Some(spot) => {
                 self.column = Some(spot.unit.offset);
@@ -222,6 +264,25 @@ impl DocView {
     /// column cursor is off.
     pub(crate) fn move_rows(&mut self, steps: Steps, rows: usize) -> Result<(), Error> {
         self.column_on_place()?;
+        if let Some(found) = self.settle_in_record() {
+            let layout = &found.record.layout;
+            let drawn = layout.lines.len().min(rows);
+            let stands = |index: &usize| value_places(layout, *index).next().is_some();
+            let mut at = found.line;
+            let landed = steps.repeat(|| {
+                let found = if steps.forward {
+                    (at + 1..drawn).find(stands)
+                } else {
+                    (0..at).rev().find(stands)
+                }?;
+                at = found;
+                Some(found)
+            });
+            if let Some(line) = landed {
+                self.record_line = Some((found.key, line));
+            }
+            return Ok(());
+        }
         let (top, cursor) = (self.global_top(), self.global_cursor());
         let mut at = cursor;
         let landed = steps.repeat(|| {
@@ -260,6 +321,9 @@ impl DocView {
 /// the view's window as it goes: its lines are global.
 struct Walk<'a> {
     view: &'a mut DocView,
+    /// The record the walk goes over instead of the view's layout, in
+    /// the record view.
+    record: Option<Record>,
     /// The layout line the walk is on, counted over the whole document.
     index: usize,
     /// The places of that line; none on a line that has no place.
@@ -277,9 +341,52 @@ impl<'a> Walk<'a> {
         let at = row.iter().position(|spot| spot.unit.offset == offset);
         Walk {
             view,
+            record: None,
             index,
             row,
             at: at.unwrap_or(0),
+        }
+    }
+
+    /// A walk over `record`'s lines drawn that starts on the value place
+    /// of record line `index` that shows `offset`.
+    fn in_record(view: &'a mut DocView, record: Record, index: usize, offset: usize) -> Self {
+        let row = record.spots(index);
+        let at = row.iter().position(|spot| spot.unit.offset == offset);
+        Walk {
+            view,
+            record: Some(record),
+            index,
+            row,
+            at: at.unwrap_or(0),
+        }
+    }
+
+    /// Where `motion` takes the walk; `None` when it has nowhere to go.
+    fn go(&mut self, motion: ColumnMotion) -> Option<Spot> {
+        match motion {
+            ColumnMotion::Char(steps) => steps.repeat(|| self.step(steps.forward)),
+            ColumnMotion::Word(steps) if steps.forward => steps.repeat(|| self.word_edge(true)),
+            ColumnMotion::Word(steps) => steps.repeat(|| self.far_edge(false)),
+            ColumnMotion::WordEnd(steps) if steps.forward => steps.repeat(|| self.far_edge(true)),
+            ColumnMotion::WordEnd(steps) => steps.repeat(|| self.word_edge(false)),
+            ColumnMotion::LineStart => self.row_edge(false),
+            ColumnMotion::LineEnd => self.row_edge(true),
+            ColumnMotion::Find(c, steps) => self.occurrence(c, steps).map(|(on, _)| on),
+            ColumnMotion::Till(c, steps) => self.occurrence(c, steps).map(|(_, by)| by),
+        }
+    }
+
+    /// The places of line `index`: the view's global layout line, or
+    /// the record's line; and whether there are no lines past it.
+    fn spots(&mut self, index: usize) -> (Vec<Spot>, bool) {
+        match &self.record {
+            Some(record) => (record.spots(index), index >= record.drawn),
+            None => {
+                let row = self.view.spots(index);
+                let past = row.is_empty() && self.view.lines_upto(index) <= index;
+                (row, past)
+            }
         }
     }
 
@@ -316,8 +423,8 @@ impl<'a> Walk<'a> {
             } else {
                 index.checked_sub(1)?
             };
-            let row = self.view.spots(index);
-            if row.is_empty() && self.view.lines_upto(index) <= index {
+            let (row, past) = self.spots(index);
+            if past {
                 return None;
             }
             if let Some(last) = row.len().checked_sub(1) {
@@ -332,7 +439,13 @@ impl<'a> Walk<'a> {
     /// Whether `from` and `to`, the place the walk came to from it, are
     /// of one word.
     fn one_word(&self, from: Spot, to: Spot, forward: bool) -> bool {
-        if forward {
+        let fields = self
+            .record
+            .as_ref()
+            .is_some_and(|record| !record.one_field(from.index, to.index));
+        if fields {
+            false
+        } else if forward {
             self.view.one_word(from, to)
         } else {
             self.view.one_word(to, from)

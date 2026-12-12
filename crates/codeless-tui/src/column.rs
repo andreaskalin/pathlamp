@@ -44,9 +44,14 @@
 //!   prompt but the search prompt opens ([`leave_unfocused`]). A search
 //!   within the document keeps it ([`crate::search_mode`]).
 //!
+//! * **In the record view** (`view.record`) it stands on the record's
+//!   values only and is drawn on the record's cells: see
+//!   [`crate::record`].
+//!
 //! The cursor belongs to the view that shows the session's current
 //! document ([`ViewState::active`]), as the cursor line does; it is
-//! drawn in the document area only.
+//! drawn in the document area only, on the document or on the record
+//! shown in its place.
 
 use std::cmp::Ordering;
 use std::ops::Range;
@@ -232,7 +237,23 @@ impl DocView {
     /// the cursor line at the column it was last put at (see the module
     /// docs), or at the start of a line that has no place.
     pub(crate) fn column_place(&self) -> Option<Place> {
-        let sticky = self.sticky(self.column?);
+        let offset = self.column?;
+        if self.record_view().is_some() {
+            let found = self.in_record().zip(self.text.as_ref());
+            return Some(found.map_or_else(
+                || self.no_place(),
+                |(found, source)| {
+                    let (line, col) = source.line_col(found.unit.offset);
+                    Place {
+                        line,
+                        col,
+                        offset: found.unit.offset,
+                        drawn: true,
+                    }
+                },
+            ));
+        }
+        let sticky = self.sticky(offset);
         let place = self
             .place_at(self.cursor, sticky)
             .zip(self.text.as_ref())
@@ -267,9 +288,10 @@ impl DocView {
 
     /// Turns the column cursor on, on the first place of the cursor
     /// line, or on its first search mark ([`DocView::first_mark`]) in
-    /// `marks`. One that is on already stays where it is.
+    /// `marks`; in the record view on the record's first value
+    /// character. One that is on already stays where it is.
     pub(crate) fn column_on(&mut self, marks: &[Range<usize>]) {
-        if self.column.is_some() {
+        if self.column.is_some() || self.column_to_first_value() {
             return;
         }
         if let Some((line, col)) = self.first_mark(marks) {
@@ -388,8 +410,12 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Turns the column cursor on with `enabled` true, off with false, \
              or flips it without. Turned on, it stands on the first \
              character drawn of the cursor line, or on the first search \
-             mark that starts on that line where marks are shown; one \
-             that is on already stays where it is. Turned off, a selection is cleared as by \
+             mark that starts on that line where marks are shown; in the \
+             record view (`view.record`) on the first character of the \
+             record's first value: there it stands on values only, never \
+             on a label or the separator, and its motions move over the \
+             record's lines drawn and stop at their ends. One that is on \
+             already stays where it is. Turned off, a selection is cleared as by \
              `sel.clear`. Returns `enabled`, and while it is on the source \
              `line` (from 1), the `col` on it (from 1, in characters) and \
              the `offset` (in bytes of the text) the cursor is on: a line \
@@ -437,7 +463,9 @@ pub(crate) fn leave_unfocused(session: &mut codeless_core::Session) {
 /// cell that stands for the cursor on an empty line. A cell that is
 /// reversed already, by a search mark or the selection, would not show
 /// it: there the cell stays reversed and its underline and its bold are
-/// flipped, the bold for a terminal that draws no underline.
+/// flipped, the bold for a terminal that draws no underline. In the
+/// record view the cells are the record's, of the value place the
+/// cursor is on ([`DocView::in_record`]).
 pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16) {
     let area = view.area();
     let Some(place) = area.column_place() else {
@@ -452,7 +480,22 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
                 .toggle(Modifier::BOLD.union(Modifier::UNDERLINED));
         }
     };
-    if place.drawn {
+    if area.record_view().is_some() {
+        // The record is drawn from its first line, unscrolled.
+        let Some(found) = area.in_record() else {
+            return;
+        };
+        let y = u16::try_from(found.line).ok().filter(|&y| y < rows);
+        let x = u16::try_from(found.unit.col).ok();
+        if let Some((x, y)) = x.zip(y) {
+            for dx in 0..u16::try_from(found.unit.width).unwrap_or(0) {
+                let at = left.saturating_add(x).saturating_add(dx);
+                if let Some(cell) = buffer.cell_mut((at, y)) {
+                    lit(cell);
+                }
+            }
+        }
+    } else if place.drawn {
         let shows = |offset| offset == place.offset;
         crate::search_marks::paint_cells(view, buffer, left, rows, shows, lit);
     } else if area.empty_row(area.cursor) {

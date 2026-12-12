@@ -83,11 +83,16 @@ type Relayout = Box<dyn Fn(usize, &LayoutOptions) -> Layout + Send>;
 type RecordLayout = Box<dyn Fn(&str, usize, usize, usize) -> Option<RecordRow> + Send>;
 
 /// The record view of one table row.
-struct RecordRow {
+pub(crate) struct RecordRow {
     /// The table row, the header being 0.
-    row: usize,
-    layout: Layout,
+    pub(crate) row: usize,
+    pub(crate) layout: Layout,
 }
+
+/// What a record view is laid out for: the table's block id, the table
+/// row (the header being 0), the width in columns and the columns
+/// between tab stops.
+pub(crate) type RecordKey = (String, usize, usize, usize);
 
 /// Makes `$view` show `$document` (of `codeless-model`'s type, which the
 /// crate table does not let this crate name: it is inferred from the
@@ -239,6 +244,8 @@ macro_rules! show_document {
                 Some(RecordRow { row, layout })
             },
         ));
+        $view.record_cache.get_mut().take();
+        $view.record_line = None;
     }};
 }
 
@@ -265,6 +272,14 @@ pub(crate) struct DocView {
     /// The record view of a table row of the document, as the function
     /// that lays it out; `None` while there is no document.
     record_layout: Option<RecordLayout>,
+    /// The record view last laid out, and what for: the motions and the
+    /// painting of the column cursor ask for it often. Emptied when
+    /// another document is shown.
+    record_cache: std::cell::RefCell<Option<(RecordKey, std::sync::Arc<RecordRow>)>>,
+    /// The line of the record view the column cursor was last moved to,
+    /// and the record it is a line of ([`crate::record`]); `None` before
+    /// a motion in a record. A line of another record is not this one's.
+    pub(crate) record_line: Option<(RecordKey, usize)>,
     /// Whether the record view is on: the table row under the cursor is
     /// shown as field and value lines, while the cursor is in a table.
     pub(crate) record: bool,
@@ -433,11 +448,29 @@ impl DocView {
         Ok(())
     }
 
-    /// The record view of the table row the cursor is on; `None` when
-    /// the cursor's line is not in a table.
-    fn record_row(&self) -> Option<RecordRow> {
+    /// What the record view of the table row the cursor is on is laid
+    /// out for; `None` when the cursor's line is not on a table row.
+    pub(crate) fn record_key(&self) -> Option<RecordKey> {
         let line = self.layout.lines.get(self.cursor)?;
-        (self.record_layout.as_ref()?)(&line.block, line.row?, self.width, self.tab_width())
+        Some((line.block.clone(), line.row?, self.width, self.tab_width()))
+    }
+
+    /// The record view of the table row the cursor is on; `None` when
+    /// the cursor's line is not in a table. Laid out once for a record,
+    /// a width and a tab width ([`DocView::record_cache`]).
+    fn record_row(&self) -> Option<std::sync::Arc<RecordRow>> {
+        let key = self.record_key()?;
+        if let Some((cached, record)) = self.record_cache.borrow().as_ref()
+            && *cached == key
+        {
+            return Some(std::sync::Arc::clone(record));
+        }
+        let (block, row, width, tab_width) = &key;
+        let record = std::sync::Arc::new((self.record_layout.as_ref()?)(
+            block, *row, *width, *tab_width,
+        )?);
+        *self.record_cache.borrow_mut() = Some((key, std::sync::Arc::clone(&record)));
+        Some(record)
     }
 
     /// Moves the cursor `count` table rows on, with the record view's
@@ -463,6 +496,9 @@ impl DocView {
         };
         let top = self.global_top();
         self.reveal_at(top, target, rows, margin);
+        if self.column.is_some() {
+            self.column_to_first_value();
+        }
         true
     }
 
@@ -472,18 +508,17 @@ impl DocView {
         self.layout.lines.get(self.cursor)?.row
     }
 
-    /// The layout of the record view, when it is on and the cursor is in
-    /// a table: what is drawn in place of the document.
-    pub(crate) fn record_view(&self) -> Option<Layout> {
-        self.record
-            .then(|| self.record_row())
-            .flatten()
-            .map(|record| record.layout)
+    /// The record view, when it is on and the cursor is in a table: its
+    /// layout is what is drawn in place of the document.
+    pub(crate) fn record_view(&self) -> Option<std::sync::Arc<RecordRow>> {
+        self.record.then(|| self.record_row()).flatten()
     }
 
     /// Turns the record view on or off, or flips it without `enabled`;
     /// returns whether it is on and the table row (the header being 0)
-    /// the cursor is in, `None` when it is not in a table.
+    /// the cursor is in, `None` when it is not in a table. Turned off,
+    /// the column cursor stays on its character
+    /// ([`DocView::record_off_keeping_column`]).
     ///
     /// # Errors
     ///
@@ -498,7 +533,11 @@ impl DocView {
                 "the cursor is not on a table row: there is no record to show",
             ));
         }
-        self.record = on;
+        if !on && self.column.is_some() {
+            self.record_off_keeping_column();
+        } else {
+            self.record = on;
+        }
         Ok(row)
     }
 
@@ -572,6 +611,8 @@ impl DocView {
         self.document = None;
         self.document_lines = 0;
         self.record_layout = None;
+        self.record_cache.get_mut().take();
+        self.record_line = None;
         self.record = false;
         self.source = false;
         self.diff = false;
@@ -1797,7 +1838,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
     let area = view.area();
     let record = area.record_view();
     let (layout, top, hscroll) = match &record {
-        Some(record) => (record, 0, 0),
+        Some(record) => (&record.layout, 0, 0),
         None => (&area.layout, area.top, area.hscroll),
     };
     let lines = layout.lines.iter().enumerate().skip(top);
