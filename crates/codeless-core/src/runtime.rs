@@ -64,9 +64,11 @@ pub trait FrontEnd {
     /// the next present must be a full one.
     fn dispatched(&mut self, session: &mut Session) -> bool;
 
-    /// One key of several fed in one call (`keys.feed keys='v v G $'`)
-    /// ran: bring the client's key contexts up to date, so that the next
-    /// key is read as if typed after this one. What
+    /// A key of a `keys.feed` call (`keys.feed keys='v v G $'`) is
+    /// next, and what ran before it (the command that dispatched the
+    /// call, such as the `:` prompt or a bound key, or the call's key
+    /// before it) has settled: bring the client's key contexts up to
+    /// date, so that the key is read as if typed after it. What
     /// [`dispatched`](Self::dispatched) does for the keys, and what a
     /// resize or a redraw among them does at once; what they owe the
     /// client at the end of the call is left to `dispatched`. The
