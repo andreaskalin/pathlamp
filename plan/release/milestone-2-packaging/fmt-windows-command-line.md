@@ -33,3 +33,26 @@ so that the Windows job reaches the tests.
 * **Depends on:** none.
 * **Points:** 2.
 * **Model:** sonnet.
+
+## As built
+
+* **Cause (measured).** `cargo fmt --check` over the workspace passes
+  rustfmt one path per cargo target (every `tests/*.rs`, bin and bench
+  is a target): 617 targets in 24 packages. With the runner's root
+  `D:\a\pathlamp\pathlamp\` the line is about 40 900 characters,
+  over Windows' 32 767. The largest single package (`pathlamp-tui`,
+  159 targets) is about 11 000.
+* **Fix.** `xtask`'s fmt step (`fmt` in `xtask/src/main.rs`) reads the
+  package names from `cargo metadata --no-deps` and runs
+  `cargo fmt --check -p <package>` for each; it stops at the first
+  failing package. The check is the same on every platform.
+* **Tests.** Red commit: `fmt_runs_for_every_workspace_package` and
+  `no_fmt_run_nears_the_windows_command_line_limit` failed against the
+  stub (empty package list). The second sums the path lengths per
+  package with the runner's root and asserts under 20 000 characters.
+* **Still catches a misformatted file.** By hand: appended
+  `fn   ugly( ){ }` to `xtask/src/temp_grep.rs`, ran
+  `cargo run -p xtask -- fmt`: rustfmt printed the diff and xtask
+  printed `xtask: fmt failed`. Reverted.
+* The `windows` job is untouched (`continue-on-error` stays); the
+  acceptance criteria stay unticked until a GitHub run shows it.
