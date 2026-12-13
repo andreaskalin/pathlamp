@@ -296,8 +296,21 @@ fn fmt(options: &Options) -> bool {
 
 /// The names of the workspace packages in `metadata` (`cargo metadata
 /// --no-deps`), the ones `cargo fmt` runs for in turn.
-fn fmt_packages(_metadata: &str) -> Result<Vec<String>, String> {
-    Ok(Vec::new())
+fn fmt_packages(metadata: &str) -> Result<Vec<String>, String> {
+    let metadata: serde_json::Value =
+        serde_json::from_str(metadata).map_err(|e| format!("cannot parse cargo metadata: {e}"))?;
+    let packages = metadata["packages"]
+        .as_array()
+        .ok_or("metadata has no packages")?;
+    packages
+        .iter()
+        .map(|package| {
+            package["name"]
+                .as_str()
+                .map(str::to_string)
+                .ok_or_else(|| "a package in metadata has no name".to_string())
+        })
+        .collect()
 }
 
 /// Runs cargo in the workspace root. The target flag goes before any `--`.
