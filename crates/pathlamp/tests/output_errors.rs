@@ -3,7 +3,6 @@
 
 mod common;
 
-use std::fs::OpenOptions;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -29,6 +28,8 @@ fn a_closed_reader_ends_the_output_with_status_0() {
 #[cfg(target_os = "linux")]
 #[test]
 fn any_other_write_error_ends_with_status_1() {
+    use std::fs::OpenOptions;
+
     let full = OpenOptions::new().write(true).open("/dev/full").unwrap();
     let status = render().stdout(full).status().unwrap();
     assert_eq!(status.code(), Some(1));

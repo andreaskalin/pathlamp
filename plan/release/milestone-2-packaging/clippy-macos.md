@@ -28,3 +28,14 @@ so that the macOS job tests the code rather than stopping at a lint.
 * **Depends on:** none.
 * **Points:** 1.
 * **Model:** haiku.
+
+## As built
+
+* `crates/pathlamp/tests/output_errors.rs`: the `OpenOptions` import
+  moved from the file's top into the `#[cfg(target_os = "linux")]` test
+  that uses it. No other file had an import used only on Linux (the other
+  gated test files are gated `unix`, which macOS satisfies).
+* `.github/workflows/ci.yml` left as it was: the `macos` job keeps
+  `continue-on-error: true` and its comment, for the orchestrator to
+  remove once the job passes on GitHub.
+* No behaviour change, so no red commit (`--allow-none`).
