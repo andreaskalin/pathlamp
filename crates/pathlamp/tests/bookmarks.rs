@@ -88,5 +88,12 @@ fn without_a_state_directory_override_the_state_is_kept_under_the_home_directory
     let sandbox = Sandbox::new();
     sandbox.run("one", None, &["bookmark.set", "name=docs", "path=docs"]);
     assert_eq!(sandbox.names("one", None), ["docs"]);
-    assert!(sandbox.root.join("home/.local/state").exists());
+    // Where the platform keeps state without `XDG_STATE_HOME`, as
+    // `pathlamp-platform`'s `dirs` says.
+    let state = if cfg!(target_os = "macos") {
+        "home/Library/Application Support"
+    } else {
+        "home/.local/state"
+    };
+    assert!(sandbox.root.join(state).exists());
 }
