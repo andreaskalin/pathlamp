@@ -63,18 +63,36 @@ to ration, and publishing runs from the same place.
 
 ## Acceptance criteria
 
-- [ ] The history is on GitHub (`main`), pushed from `andreaskalin`.
-- [ ] A push runs the workflow: Linux glibc, musl, no tree-sitter,
+- [x] The history is on GitHub (`main`), pushed from `andreaskalin`.
+- [x] A push runs the workflow: Linux glibc, musl, no tree-sitter,
       arm64, macOS and Windows, each `cargo xtask ci` (or its job's
       xtask command). The Linux jobs pass; a macOS or Windows failure
       that is not the workflow's is a bug story, and its job is marked
       `continue-on-error` naming it. When macOS passes, it proves
       socket-lock-file's AC1, which is then ticked.
-- [ ] The publish job runs only on `v*` tags, with crates.io trusted
+- [x] The publish job runs only on `v*` tags, with crates.io trusted
       publishing from GitHub Actions, as `docs/releasing.md` says.
-- [ ] No tracked file names GitLab except history (decisions, the
+- [x] No tracked file names GitLab except history (decisions, the
       journal, research, dated notes); `ci-container` is done as
       Andreas chose.
+
+## As built
+
+* 2026-12-13: merged and pushed; `origin` is
+  `git@github-private:andreaskalin/pathlamp.git`, the GitLab remote is
+  kept as `gitlab`. The first runs failed every suite job; fixed in
+  turn: git's ownership check in the containers (`safe.directory`
+  system-wide, since `cargo xtask ci` gives the tests their own HOME),
+  zombies without an init process (`options: --init`, accepted by
+  `ci-container`), and the bug stories sym-tests-without-tree-sitter,
+  layout-ceiling-arm64 and search-budget-on-runners. Run 49100110049
+  passed every Linux job (glibc, musl, no tree-sitter, arm64,
+  publish-check, multiplexer-smoke). macOS and Windows ran
+  `continue-on-error`, naming clippy-macos and fmt-windows-command-line.
+* After the move, P96: CI runs daily, on demand, on `v*` tags and pull
+  requests, not on every push; the publish job needs every check job.
+* "A push runs the workflow" held at the time of the move; since P96 a
+  push alone does not, the daily and manual runs do.
 
 ## Execution notes
 

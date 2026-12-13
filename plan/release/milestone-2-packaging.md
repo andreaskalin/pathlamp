@@ -156,7 +156,7 @@ backlog items):
 * [x] [Laying out one long line takes linear time](milestone-2-packaging/layout-ceiling-arm64.md) — 3 pts (found 2026-12-13 by github-move's first GitHub run; 2 before it proved quadratic; split roles)
 * [ ] [clippy passes on macOS](milestone-2-packaging/clippy-macos.md) — 1 pt (found 2026-12-13 by github-move's first GitHub run)
 * [ ] [`cargo xtask ci` formats on Windows](milestone-2-packaging/fmt-windows-command-line.md) — 2 pts (found 2026-12-13 by github-move's first GitHub run)
-* [ ] [A key typed into `/` stays within its budget on CI runners](milestone-2-packaging/search-budget-on-runners.md) — 2 pts (found 2026-12-13: second failure, on GitHub's Linux runners)
+* [x] [A key typed into `/` stays within its budget on CI runners](milestone-2-packaging/search-budget-on-runners.md) — 2 pts (found 2026-12-13: second failure, on GitHub's Linux runners)
 * [ ] [Builds take less disk](milestone-2-packaging/build-disk-size.md) — 2 pts (Andreas, 2026-12-12; after the rename)
 * [ ] [The test executables run side by side](milestone-2-packaging/parallel-test-binaries.md) — 3 pts (measured 2026-12-12: tests run 7 min one after another, the build 52 s; after the rename)
 * [x] [The core's tests leave nothing in the temp directory](milestone-2-packaging/temp-dirs-core.md) — 3 pts (found 2026-12-08: 554 452 directories in /tmp, a slow boot; first of five split on 2026-12-09 from [test-temp-dirs](milestone-2-packaging/test-temp-dirs.md), 5 pts before, 15 together)
@@ -170,7 +170,7 @@ Packaging (the rename first, before anything is published; the name
 is `pathlamp`, P94, Andreas 2026-12-13):
 
 * [x] [The project's new name](milestone-2-packaging/rename.md) — 3 pts (pathlamp, P94)
-* [ ] [The repository and CI on GitHub](milestone-2-packaging/github-move.md) — 5 pts (P93, Andreas 2026-12-12; with the rename, after it)
+* [x] [The repository and CI on GitHub](milestone-2-packaging/github-move.md) — 5 pts (P93, Andreas 2026-12-12; with the rename, after it)
 * [x] [The version on the command line](milestone-2-packaging/version-flag.md) — 1 pt (Andreas, 2026-10-18)
 * [x] [Publishable workspace](milestone-2-packaging/publishable-workspace.md) — 5 pts
 * [ ] [Publishing 0.1.0](milestone-2-packaging/crate-publish.md) — 3 pts

@@ -33,11 +33,11 @@ so that the Linux jobs on GitHub pass on every push.
 
 ## Acceptance criteria
 
-- [ ] The test passes in the `linux-glibc` and `linux-musl` jobs, and
+- [x] The test passes in the `linux-glibc` and `linux-musl` jobs, and
       still fails on the cost search-keystroke-cost removed (argued
       from measurements in "As built", or shown by an experiment that
       is reverted).
-- [ ] The measurements and the reason for the chosen fix are in "As
+- [x] The measurements and the reason for the chosen fix are in "As
       built".
 
 ## Execution notes
