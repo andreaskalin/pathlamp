@@ -59,14 +59,19 @@ pub fn executables(json: &str) -> Vec<TestExe> {
         .collect()
 }
 
-/// Timing tests whose name does not end in `_budget`: a wall-clock
-/// ceiling, and a ratio of times.
-const ALONE: [(&str, &str); 2] = [
+/// Executables that run alone though their name does not end in
+/// `_budget`: two timing tests (a wall-clock ceiling, a ratio of times),
+/// and xtask's docs tests, which run `cargo build -p pathlamp` with
+/// default features in the shared target directory and so would replace
+/// the binary the other tests are running, whatever features they were
+/// built with.
+const ALONE: [(&str, &str); 3] = [
     ("pathlamp-layout", "map_compact"),
     ("pathlamp-layout", "long_line_linear"),
+    ("xtask", "docs"),
 ];
 
-/// Whether `exe` measures time and so runs alone, after the rest.
+/// Whether `exe` runs alone, after the rest.
 pub fn runs_alone(exe: &TestExe) -> bool {
     exe.target.ends_with("_budget") || ALONE.contains(&(exe.package.as_str(), exe.target.as_str()))
 }
@@ -396,6 +401,7 @@ mod tests {
             ("pathlamp-layout", "map_compact"),
             ("pathlamp-layout", "long_line_linear"),
             ("xtask", "docs"),
+            ("pathlamp-ptytest", "harness"),
         ] {
             assert!(
                 runs_alone(&exe(package, target, "test")),
