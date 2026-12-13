@@ -105,3 +105,14 @@ so that a check takes a few minutes, not most of an hour.
   and left it to a later test's `finish()`. They now remove it
   (`hostile_home::finish_in_turn`). Three `ci` runs after that passed,
   with the test step at 112-116 s under load averages of 3 to 8.
+* **A race, 2026-12-13:** `cargo xtask test --no-default-features`
+  failed four `pathlamp` executables (`outline_without_colour_stable`,
+  `user_rules`, `run_outline`, `sym_calls`): the binary they start had
+  tree-sitter. `xtask/tests/docs.rs` runs `cargo build -p pathlamp` with
+  default features in the shared target directory, which replaced
+  `target/debug/pathlamp` while those tests ran; so does
+  `crates/pathlamp-ptytest/tests/harness.rs` (found second: the first
+  fix alone left the failures). Run one at a time,
+  nothing overlapped. Fix: `("xtask", "docs")` and
+  `("pathlamp-ptytest", "harness")` join the runner's alone set, so they start after every other
+  executable has ended (red test: `budget_tests_and_the_named_timing_tests_run_alone`).
