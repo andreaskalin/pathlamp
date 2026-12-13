@@ -398,17 +398,16 @@ fn bind(
 /// `SIGTERM` or `SIGHUP`, which
 /// `pathlamp_term::lifecycle` answers by restoring the terminal,
 /// running this cleanup and exiting. A file that is no longer this
-/// session's is left alone.
+/// session's is left alone. The panic cleanup goes through
+/// `lifecycle::on_panic`, not a hook of its own: chaining to the hook
+/// before would end at the default hook, which writes the panic's
+/// message to the terminal raw; lifecycle's hook writes it sanitised.
 fn guard_removal(handle: &Handle) {
     let socket = handle.clone();
     lifecycle::on_signal_exit(move || socket.remove());
-    let previous = std::panic::take_hook();
     let socket = handle.clone();
     let main = std::thread::current().id();
-    std::panic::set_hook(Box::new(move |info| {
-        remove_on_panic(&socket, main);
-        previous(info);
-    }));
+    lifecycle::on_panic(move || remove_on_panic(&socket, main));
 }
 
 /// Removes the socket file of `socket` when the panicking thread, the
@@ -497,9 +496,9 @@ mod tests {
         Server::bind(&path, sink).expect("bind")
     }
 
-    // Each test installs the real hook, which stays for the rest of the
-    // run: it removes its socket file only on a panic of the test's own
-    // thread, and chains to the hook before it for every other panic.
+    // Each test registers the real cleanup, which stays for the rest of
+    // the run: it removes its socket file only on a panic of the test's
+    // own thread, and every registered cleanup runs on every panic.
 
     #[test]
     fn a_panic_in_another_thread_leaves_the_socket_file() {

@@ -103,7 +103,7 @@ A Cargo workspace under `crates/`. Dependencies point downwards only.
 | `pathlamp-core` | `Session`: wires the libraries above into registered commands | all of the above, and ext (P69) |
 | `pathlamp-rpc` | Wire framing, socket server, client | command, platform |
 | `pathlamp-ext` | User commands as external programs, hooks, the editor table, the open-with rules, and the calls and templates of a send | command, text |
-| `pathlamp-term` | Capabilities, queries, style degradation, terminal lifecycle, clipboard and hyperlink output | theme, platform |
+| `pathlamp-term` | Capabilities, queries, style degradation, terminal lifecycle, clipboard and hyperlink output | theme, platform, text |
 | `pathlamp-tui` | The terminal front-end | core, keymap, term, layout, theme, nav, text (to sanitise what a pane draws itself, tui 12 pane-rows), platform (to start the program the reader configured for external URLs; P44) |
 | `pathlamp` | The binary: argument parsing and mode selection | everything |
 | `xtask` | Developer tasks (`cargo xtask ci`) | — |
@@ -357,6 +357,11 @@ Line   { runs: [Run { text, class, style?, link? }], source: Range, block: Block
 
 All terminal knowledge lives in `pathlamp-term`.
 
+- Panics: `pathlamp-term` owns the panic hook. A panic message is
+  sanitised like any text shown on one row; a panic on another thread
+  while the terminal is entered writes nothing then, and its message is
+  written after the terminal is left. Code that must run on a panic
+  registers with `lifecycle::on_panic` instead of chaining a hook.
 - One `Caps` struct: colour depth, italic, underline style,
   strikethrough, mouse, alternate screen, bracketed paste, OSC 52,
   OSC 8, unicode level, keyboard protocol, synchronised output.
