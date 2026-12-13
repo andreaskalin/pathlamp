@@ -25,18 +25,38 @@ fn runs(job: &Yaml) -> Vec<String> {
         .collect()
 }
 
+/// The suite runs once a day, on demand, on version tags and on pull
+/// requests; a push to `main` alone does not run it, since the suite
+/// has run on the developer's machine before (Andreas, 2026-12-13).
 #[test]
-fn it_runs_on_pushes_to_main_version_tags_and_pull_requests() {
+fn it_runs_daily_on_demand_on_version_tags_and_pull_requests_not_on_every_push() {
     let on = file()["on"].clone();
-    let branches: Vec<_> = on["push"]["branches"].as_vec().unwrap().to_vec();
-    assert_eq!(branches, [Yaml::String("main".into())]);
+    let keys: Vec<_> = on
+        .as_hash()
+        .unwrap()
+        .keys()
+        .map(|k| k.as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(
+        keys,
+        ["push", "pull_request", "schedule", "workflow_dispatch"]
+    );
+    assert!(
+        on["push"]["branches"].is_badvalue(),
+        "a push to main runs it"
+    );
     let tags: Vec<_> = on["push"]["tags"].as_vec().unwrap().to_vec();
     assert_eq!(tags, [Yaml::String("v*".into())]);
+    let schedule = on["schedule"].as_vec().unwrap();
+    assert_eq!(schedule.len(), 1, "once a day");
+    let cron = schedule[0]["cron"].as_str().unwrap();
+    let fields: Vec<_> = cron.split_whitespace().collect();
+    assert_eq!(fields.len(), 5, "{cron}");
     assert!(
-        on.as_hash()
-            .unwrap()
-            .contains_key(&Yaml::String("pull_request".into()))
+        fields[0].parse::<u8>().is_ok() && fields[1].parse::<u8>().is_ok(),
+        "one fixed time: {cron}"
     );
+    assert_eq!(fields[2..], ["*", "*", "*"], "every day: {cron}");
 }
 
 #[test]
