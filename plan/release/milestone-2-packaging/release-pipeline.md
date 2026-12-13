@@ -2,7 +2,7 @@
 
 As the maintainer
 I want a tag pipeline that builds every release artifact, smoke-tests
-each one on a runner that exists, and publishes them as a GitLab
+each one on a runner that exists, and publishes them as a GitHub
 release
 so that a release is a pushed tag, and a user downloads a checked
 file from a stable address.
@@ -11,6 +11,31 @@ Split from [Release builds](release-builds.md) on 2026-11-01 (its
 "Adjusted" section has the reasons and the open questions; this story
 takes the same answers). That story builds the artifacts on one
 machine with `cargo xtask release`; this one runs it in CI.
+
+## Adjusted for GitHub (2026-12-13)
+
+The repository and CI moved to GitHub (P93 in `docs/decisions.md`,
+[github-move](github-move.md)). The refinement below was written on
+2026-11-01 for the earlier CI and stays as written; the story is
+adjusted against the code again before dispatch, with these GitHub
+equivalents as the default:
+
+* The jobs go into `.github/workflows/ci.yml`. The manual button on
+  other runs is a `workflow_dispatch` trigger.
+* `release-build` runs on `ubuntu-latest` in `container: rust:1`, and
+  hands its output to the later jobs with `actions/upload-artifact`
+  and `actions/download-artifact`, pinned by commit as every action
+  in the workflow is.
+* `release-smoke-arm64` runs on `ubuntu-24.04-arm`, GitHub's hosted
+  Arm64 runner, free for public repositories.
+* `release-publish` creates the GitHub release for the tag with every
+  archive and `.sha256` as a release asset, with `permissions:
+  contents: write` on that job only and the job's own `GITHUB_TOKEN`:
+  no other secret, and no package registry.
+* macOS: hosted `macos-latest` runners exist, so a
+  `release-smoke-macos` job mirrors the arm64 one from the start.
+* `xtask ci-container` already leaves out the jobs without a
+  `container:`; it learns only the keys the new container jobs use.
 
 ## Refinement
 
@@ -64,34 +89,34 @@ machine with `cargo xtask release`; this one runs it in CI.
 ## Acceptance criteria
 
 - [ ] `release-build` runs `cargo xtask release` on tags `v*` and
-      behind a manual button on other pipelines, with zig at a pinned
+      on a manual run (`workflow_dispatch`), with zig at a pinned
       version checked against a sha256 and `cargo-zigbuild` installed
       `--locked`, keeps the artifacts, and has no `allow_failure`
       (facts in `xtask/tests/release.rs`); a run on a rehearsal tag
       is green.
-- [ ] `release-smoke-arm64` runs on `saas-linux-small-arm64` after
+- [ ] `release-smoke-arm64` runs on `ubuntu-24.04-arm` after
       `release-build`, and for each of the four aarch64 archives
       checks `--version`, the `sym.outline` source (`tree-sitter`
       against `scopes`), and for musl that `ldd` reports no dynamic
       executable; the glibc artifacts run in an image with an older
       glibc than the build image's. The rehearsal run is green.
-- [ ] `release-publish` runs on tags after both, uploads every archive
-      and checksum file to the generic package registry and creates
-      the GitLab release with one asset link per file; after the
-      rehearsal, `curl` of each link from a machine not logged in
+- [ ] `release-publish` runs on tags after both and creates the
+      GitHub release with every archive and checksum file as an asset;
+      after the rehearsal, `curl` of each link from a machine not logged in
       downloads the file and `sha256sum --check` passes.
 - [ ] `cargo xtask ci-container` runs the Linux check jobs as before,
-      skips the tagged, the tag-only and the manual jobs with a line
-      naming each, and fails on a key it does not know (tests).
+      leaves out the jobs without a container, skips the tag-only and
+      the manual jobs with a line naming each, and fails on a key it
+      does not know (tests).
 - [ ] `docs/releasing.md` covers the release part of the tag pipeline:
       what each job does, where the files are downloaded from, the
       rehearsal and its clean-up, the hand test on a Mac for the
-      first release, and the macOS job that waits for a runner.
+      first release, and the macOS smoke job.
 
 ## Execution notes
 
 * **Crates:** xtask (`container.rs`, `tests/release.rs`); files
-  `.gitlab-ci.yml`, `docs/releasing.md`.
+  `.github/workflows/ci.yml`, `docs/releasing.md`.
 * **Commands:** none.
 * **Depends on:** release-builds (the sub-command and its output
   layout). packages depends on this story for its download URLs.

@@ -258,6 +258,25 @@ publishes a GitLab release. Together 9 points (5 + 4) instead of 5.
       Apple's, under Apple's licence; what to do with it is not an
       implementer's call.]
 
+## Adjusted for GitHub (2026-12-13)
+
+The repository and CI moved to GitHub (P93 in `docs/decisions.md`,
+[github-move](github-move.md)). The section of 2026-11-01 above stays
+as written; what the move changes, for the adjustment before dispatch:
+
+* Where it names the earlier CI file, read `.github/workflows/ci.yml`.
+* Question 1 opens again: `cargo-dist`'s one CI provider is GitHub
+  Actions and its hosting GitHub Releases, which is now where the
+  project is. Options: (A) `cargo xtask release` driving
+  `cargo zigbuild`, called by a workflow job, as planned; (B)
+  `cargo-dist`.
+* Question 8: the default becomes a GitHub release with the archives
+  as assets (release-pipeline).
+* Question 10: hosted macOS runners (`macos-latest`, Apple silicon)
+  exist, so the macOS archives can be smoke-tested in CI, not only by
+  their header and a hand test.
+* The aarch64 smoke runs on GitHub's `ubuntu-24.04-arm` runner.
+
 ## Acceptance criteria
 
 - [ ] `cargo xtask release` builds the binary for the five targets

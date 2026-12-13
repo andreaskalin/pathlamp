@@ -1,0 +1,126 @@
+//! Facts about the hosted CI (`.github/workflows/ci.yml`) that must not
+//! drift: where it runs, what it may do, and what it trusts.
+
+use std::path::Path;
+
+use yaml_rust2::{Yaml, YamlLoader};
+
+const WORKFLOW: &str = ".github/workflows/ci.yml";
+
+fn text() -> String {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    std::fs::read_to_string(root.join(WORKFLOW)).unwrap()
+}
+
+fn file() -> Yaml {
+    YamlLoader::load_from_str(&text()).unwrap().remove(0)
+}
+
+fn runs(job: &Yaml) -> Vec<String> {
+    job["steps"]
+        .as_vec()
+        .unwrap()
+        .iter()
+        .filter_map(|step| step["run"].as_str().map(String::from))
+        .collect()
+}
+
+#[test]
+fn it_runs_on_pushes_to_main_version_tags_and_pull_requests() {
+    let on = file()["on"].clone();
+    let branches: Vec<_> = on["push"]["branches"].as_vec().unwrap().to_vec();
+    assert_eq!(branches, [Yaml::String("main".into())]);
+    let tags: Vec<_> = on["push"]["tags"].as_vec().unwrap().to_vec();
+    assert_eq!(tags, [Yaml::String("v*".into())]);
+    assert!(
+        on.as_hash()
+            .unwrap()
+            .contains_key(&Yaml::String("pull_request".into()))
+    );
+}
+
+#[test]
+fn the_workflow_may_only_read_the_repository() {
+    let permissions = file()["permissions"].clone();
+    let granted: Vec<_> = permissions
+        .as_hash()
+        .expect("top-level permissions")
+        .iter()
+        .map(|(k, v)| (k.as_str().unwrap(), v.as_str().unwrap()))
+        .collect();
+    assert_eq!(granted, [("contents", "read")]);
+}
+
+/// Every action is pinned by its full commit, with the version it is in
+/// a comment, so a moved tag cannot change what runs.
+#[test]
+fn every_action_is_pinned_by_a_full_commit_sha_with_a_version_comment() {
+    let mut seen = 0;
+    for line in text().lines() {
+        let Some((_, rest)) = line.split_once("uses: ") else {
+            continue;
+        };
+        seen += 1;
+        let (action, comment) = rest.split_once(" # ").unwrap_or((rest, ""));
+        let (_, sha) = action.split_once('@').unwrap_or_else(|| panic!("{line}"));
+        assert!(
+            sha.len() == 40 && sha.chars().all(|c| c.is_ascii_hexdigit()),
+            "not a full commit sha: {line}"
+        );
+        assert!(comment.starts_with('v'), "no version comment: {line}");
+    }
+    assert!(seen > 0);
+}
+
+#[test]
+fn the_native_jobs_run_the_full_suite_on_arm64_linux_macos_and_windows() {
+    let jobs = file()["jobs"].clone();
+    for (name, runner) in [
+        ("linux-arm64", "ubuntu-24.04-arm"),
+        ("macos", "macos-latest"),
+        ("windows", "windows-latest"),
+    ] {
+        let job = &jobs[name];
+        assert_eq!(job["runs-on"].as_str(), Some(runner), "{name}");
+        assert!(job["container"].is_badvalue(), "{name} runs natively");
+        assert!(job["continue-on-error"].is_badvalue(), "{name}");
+        let runs = runs(job);
+        assert_eq!(
+            runs.last().map(String::as_str),
+            Some("cargo xtask ci"),
+            "{name}"
+        );
+        assert!(
+            runs.iter().any(|r| r == "rustup toolchain install"),
+            "{name}"
+        );
+        assert!(runs.iter().any(|r| r.contains("cargo-deny")), "{name}");
+    }
+}
+
+/// The shared runners of the earlier CI ran out of disk (pipelines 9
+/// and 10).
+#[test]
+fn the_builds_keep_no_incremental_caches_and_line_tables_only() {
+    let env = file()["env"].clone();
+    assert_eq!(env["CARGO_INCREMENTAL"].as_str(), Some("0"));
+    assert_eq!(
+        env["CARGO_PROFILE_DEV_DEBUG"].as_str(),
+        Some("line-tables-only")
+    );
+}
+
+#[test]
+fn every_job_caches_its_build_except_the_tag_only_ones() {
+    let jobs = file()["jobs"].clone();
+    for (name, job) in jobs.as_hash().unwrap() {
+        let name = name.as_str().unwrap();
+        let cached = job["steps"].as_vec().unwrap().iter().any(|s| {
+            s["uses"]
+                .as_str()
+                .is_some_and(|u| u.starts_with("Swatinem/rust-cache@"))
+        });
+        let tags_only = job["if"].as_str().is_some_and(|c| c.contains("refs/tags/"));
+        assert_eq!(cached, !tags_only, "{name}");
+    }
+}

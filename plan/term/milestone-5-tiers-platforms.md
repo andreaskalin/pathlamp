@@ -14,10 +14,10 @@ TERM=dumb pathlamp README.md         # the same
 TERM=vt100 pathlamp README.md        # mono, ASCII glyphs, keyboard only
 ```
 
-⚠️ Andreas chooses how macOS and Windows are tested: a public mirror
-on GitHub under his private account, or GitLab's programme for open
-source projects (decision D3). There is no Mac for a runner of our
-own.
+How macOS and Windows are tested is decided (decision D3, answered by
+P93 on 2026-12-12): on GitHub's hosted runners, in the `macos` and
+`windows` jobs of `.github/workflows/ci.yml`, which release 2's
+github-move added. There is no Mac for a runner of our own.
 
 ⚠️ Windows is best-effort: it must build and pass a smoke test, not
 more.

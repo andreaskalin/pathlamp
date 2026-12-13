@@ -3,7 +3,8 @@
 //! real tmux and zellij sessions. It first checks that both programs are
 //! on `PATH` at the versions pinned here, the ones the CI job
 //! `multiplexer-smoke` installs: their behaviour is version-sensitive,
-//! so a bump is a visible change in this file and in `.gitlab-ci.yml`.
+//! so a bump is a visible change in this file and in
+//! `.github/workflows/ci.yml`.
 //! `--any-version` runs them with other versions, with a warning.
 
 use std::process::Command;
