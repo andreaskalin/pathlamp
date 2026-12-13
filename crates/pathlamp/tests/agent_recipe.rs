@@ -57,7 +57,11 @@ fn recipe(name: &str) -> String {
 }
 
 /// A private directory holding the runtime directory, the configuration,
-/// the stub `zellij`, what it saw, and a working directory.
+/// the stub `zellij`, what it saw, and a working directory. Its name is
+/// short because the server's socket lies under it, and macOS allows a
+/// socket path of 103 bytes at most: under `ci`'s private temp directory
+/// on a runner, `/private/var/folders/xx/<30>/T/xt-<8>/` is 68 bytes
+/// before this directory's name and `/run/pathlamp/ar1.sock` is 22 after.
 struct Scratch {
     root: PathBuf,
     _dir: tempfile::TempDir,
@@ -66,7 +70,8 @@ struct Scratch {
 impl Scratch {
     fn new() -> Scratch {
         let dir = tempfile::Builder::new()
-            .prefix("cl-rcp-")
+            .prefix("ar-")
+            .rand_bytes(4)
             .tempdir()
             .unwrap();
         for sub in ["run", "config", "bin", "calls", "work"] {
@@ -199,6 +204,7 @@ struct Server(Child);
 
 impl Server {
     fn start(scratch: &Scratch) -> Server {
+        let stderr = scratch.path("server.stderr");
         let child = scratch
             .pathlamp(&[
                 "serve",
@@ -210,6 +216,7 @@ impl Server {
             ])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
+            .stderr(fs::File::create(&stderr).unwrap())
             .spawn()
             .unwrap();
         let mut server = Server(child);
@@ -218,7 +225,14 @@ impl Server {
             .join("pathlamp")
             .join(format!("{SESSION}.sock"));
         until("the socket to accept connections", || {
-            assert!(server.0.try_wait().unwrap().is_none(), "exited early");
+            let status = server.0.try_wait().unwrap();
+            assert!(
+                status.is_none(),
+                "exited early ({status:?}); socket {} ({} bytes); stderr: {}",
+                socket.display(),
+                socket.as_os_str().len(),
+                fs::read_to_string(&stderr).unwrap_or_default()
+            );
             Stream::connect(&socket).ok()
         });
         server
