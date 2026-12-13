@@ -27,10 +27,10 @@ shows up as failing tests.
 
 ## Acceptance criteria
 
-- [ ] A clean `cargo xtask ci` in a fresh worktree: `target/` size
+- [x] A clean `cargo xtask ci` in a fresh worktree: `target/` size
       before and after, in "As built" (and the build time).
-- [ ] A test panic still shows file and line in its backtrace.
-- [ ] `cargo xtask red` and `cargo xtask stress` build without
+- [x] A test panic still shows file and line in its backtrace.
+- [x] `cargo xtask red` and `cargo xtask stress` build without
       incremental compilation; the edit-test loop keeps it.
 
 ## Execution notes
