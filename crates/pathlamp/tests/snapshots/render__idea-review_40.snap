@@ -2,7 +2,7 @@
 source: crates/pathlamp/tests/render.rs
 expression: stdout(&output)
 ---
-# pathlamp — idea review
+# codeless — idea review
 
 Reviewed 2026-07-23. Moderate-effort
 investigation: prior-art web sweep +
@@ -104,7 +104,7 @@ with four keybinding schemes.
   (you) with concrete, enumerable
   complaints — the markless friction
   list is effectively a v1 spec.
-• Good name. pathlamp = less for code;
+• Good name. codeless = less for code;
   pipes into the mental model instantly.
 
 

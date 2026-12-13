@@ -2,7 +2,7 @@
 source: crates/pathlamp/tests/render.rs
 expression: stdout(&output)
 ---
-# pathlamp — idea review
+# codeless — idea review
 
 Reviewed 2026-07-23. Moderate-effort investigation: prior-art web sweep + SWOT.
 
@@ -77,7 +77,7 @@ schemes.
   semantics); pager-like ergonomics (ctrl-z, exit fast, stdin-friendly) are natural rather than bolted on.
 • Clear taste target. One user persona (you) with concrete, enumerable complaints — the markless friction list is
   effectively a v1 spec.
-• Good name. pathlamp = less for code; pipes into the mental model instantly.
+• Good name. codeless = less for code; pipes into the mental model instantly.
 
 
 ### Weaknesses
