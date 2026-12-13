@@ -45,7 +45,7 @@ use crate::map::{Unit, push_unit};
 use crate::wrap::{Item, hard_wrap_items, wrap_items};
 use crate::{BlockId, CodeLayout, Glyphs, LayoutOptions, Line, Run, TableLayout};
 use pathlamp_model::SpanStyle;
-use pathlamp_text::{Range, TextStore, graphemes, next_tab_stop, sanitise, width_of};
+use pathlamp_text::{Pos, Range, TextStore, graphemes, next_tab_stop, sanitise, width_of};
 use std::collections::HashMap;
 
 /// Text at the start of a wrapped line that is not from the source.
@@ -157,6 +157,10 @@ pub(crate) struct Builder<'a> {
     /// What every line is drawn after: a mark that starts a line joins it
     /// into one grapheme cluster, so it adds less than it does alone.
     follows: &'static str,
+    /// The last position `range` resolved, as (offset, line, column): the
+    /// next one usually follows it on the same line, and counting from it
+    /// keeps a very long line linear instead of quadratic.
+    last_pos: std::cell::Cell<Option<(usize, usize, usize)>>,
 }
 
 impl<'a> Builder<'a> {
@@ -180,6 +184,7 @@ impl<'a> Builder<'a> {
             names: Names::default(),
             styles: Styles::default(),
             follows: "",
+            last_pos: std::cell::Cell::new(None),
         }
     }
 
@@ -624,14 +629,34 @@ impl<'a> Builder<'a> {
     }
 
     fn range(&self, start: usize, end: usize) -> Range {
-        let pos = |o| {
-            self.text
-                .offset_to_pos(o)
-                .expect("layout offsets are character boundaries in the store")
-        };
         Range {
-            start: pos(start),
-            end: pos(end),
+            start: self.pos(start),
+            end: self.pos(end),
         }
+    }
+
+    /// The position of offset `o`, counted from the last one resolved
+    /// when no line ends between the two.
+    fn pos(&self, o: usize) -> Pos {
+        let text = self.text.text();
+        if let Some((from, line, col)) = self.last_pos.get()
+            && from <= o
+            && let Some(between) = text.get(from..o)
+            && !between.contains(['\n', '\r'])
+        {
+            let col = col + between.chars().count();
+            self.last_pos.set(Some((o, line, col)));
+            return Pos {
+                offset: o,
+                line,
+                col,
+            };
+        }
+        let pos = self
+            .text
+            .offset_to_pos(o)
+            .expect("layout offsets are character boundaries in the store");
+        self.last_pos.set(Some((o, pos.line, pos.col)));
+        pos
     }
 }
