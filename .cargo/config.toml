@@ -1,2 +1,5 @@
 [alias]
-xtask = "run --package xtask --"
+# xtask has its own target directory: `cargo xtask ci` runs `cargo test
+# --workspace`, which rebuilds xtask, and Windows does not let a running
+# executable be replaced.
+xtask = "run --package xtask --target-dir target/xtask --"
