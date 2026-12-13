@@ -24,6 +24,7 @@
 //! * An unreachable or unconfigured command is an error in the message
 //!   line; nothing is spawned and nothing is copied.
 //! * `ask` answered yes does what `copy` does, never the command.
+#![cfg(unix)]
 
 mod common;
 

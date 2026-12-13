@@ -2,6 +2,7 @@
 //! keep holding. They are not red tests. The spies are the ones of
 //! `external_policy.rs`; the first test proves they would notice a spawn,
 //! so that "nothing was started" there is not vacuous.
+#![cfg(unix)]
 
 mod common;
 

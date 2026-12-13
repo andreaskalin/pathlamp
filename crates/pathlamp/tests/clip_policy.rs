@@ -1,6 +1,7 @@
 //! The clipboard policy, as a black box: the real binary, with the
 //! environment `auto` reads set by each test, never inherited. `clip.policy`
 //! reports and sets the policy; `clip.copy` uses exactly one mechanism.
+#![cfg(unix)]
 
 mod common;
 

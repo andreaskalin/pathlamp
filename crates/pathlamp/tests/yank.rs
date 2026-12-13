@@ -3,6 +3,7 @@
 //! standard input to a file. That file holds exactly the bytes handed
 //! over, with no terminal involved. The `command:` mechanism is started,
 //! not awaited, so every wait on the file has a timeout.
+#![cfg(unix)]
 
 mod common;
 

@@ -1,6 +1,7 @@
 //! `pathlamp FILE` on a terminal listens on a control socket: the
 //! real binary in a PTY, its socket in a private runtime directory,
 //! spoken to by a raw client.
+#![cfg(unix)]
 
 mod common;
 

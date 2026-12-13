@@ -2,6 +2,8 @@
 //! without an event of the pattern being published. The only test of
 //! its binary, because it counts the process's threads.
 
+#![cfg(unix)]
+
 mod forwarders_common;
 
 use forwarders_common::{Served, settled_count, thread_count_or_skip};

@@ -337,6 +337,7 @@ mod tests {
     use crossterm::event::{KeyCode, KeyModifiers};
 
     /// The pause state is the process's: the tests that pause take turns.
+    #[cfg(unix)]
     static PAUSING: Mutex<()> = Mutex::new(());
 
     #[test]
@@ -403,6 +404,7 @@ mod tests {
 
     /// The bytes of the next chunk the device thread sends, if one comes
     /// within `wait`.
+    #[cfg(unix)]
     fn next_bytes(chunks: &Receiver<Chunk>, wait: Duration) -> Option<Vec<u8>> {
         match chunks.recv_timeout(wait) {
             Ok(Chunk::Bytes(bytes)) => Some(bytes),
@@ -412,6 +414,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn while_paused_the_device_thread_reads_nothing_and_after_resume_it_reads_on() {
         use std::io::Write;
@@ -439,6 +442,7 @@ mod tests {
         assert_eq!(take(Token::Ignored), None);
     }
 
+    #[cfg(unix)]
     #[test]
     fn pause_waits_for_a_running_reader_to_acknowledge_and_not_for_one_that_is_not_running() {
         let _turn = PAUSING.lock().unwrap_or_else(|e| e.into_inner());
@@ -472,6 +476,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn pause_still_waits_for_a_running_reader_when_an_earlier_one_ends() {
         let _turn = PAUSING.lock().unwrap_or_else(|e| e.into_inner());

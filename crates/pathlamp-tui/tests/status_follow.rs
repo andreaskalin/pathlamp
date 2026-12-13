@@ -5,7 +5,7 @@
 mod mouse_common;
 
 use mouse_common::*;
-use pathlamp_tui::{EventLoop, Size, Viewing};
+use pathlamp_tui::{EventLoop, Size};
 use serde_json::json;
 
 fn viewer(width: u16, mouse: bool) -> (EventLoop, tempfile::TempDir) {
@@ -75,7 +75,9 @@ fn a_narrow_window_drops_the_indicator_before_it_touches_the_path() {
 
 /// A viewer whose config declares `[commands.follow]`: a program that
 /// leaves a marker file when it runs.
+#[cfg(unix)]
 fn declared() -> (EventLoop, tempfile::TempDir) {
+    use pathlamp_tui::Viewing;
     use std::os::unix::fs::PermissionsExt;
     let tmp = tempfile::Builder::new()
         .prefix("pathlamp-tui-declared-")
@@ -121,6 +123,7 @@ fn declared() -> (EventLoop, tempfile::TempDir) {
 /// command: a declared program never runs for it, and as the
 /// declaration replaced the built-in nothing follows, so the line says
 /// nothing about it.
+#[cfg(unix)]
 #[test]
 fn the_status_line_does_not_run_a_declared_follow_command() {
     let (mut view, tmp) = declared();

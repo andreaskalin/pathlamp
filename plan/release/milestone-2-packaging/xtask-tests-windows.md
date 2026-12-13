@@ -85,3 +85,44 @@ so that the Windows job reaches the tests.
   `xtask/tests/container.rs`, `xtask/src/tempguard.rs`,
   `xtask/src/hostile_home.rs`, `xtask/tests/red.rs`). They compile on
   Windows and fail only when run there.
+
+### Widened part (the other crates)
+
+* The Windows clippy command of the "Widened" bullet now passes, and
+  `cargo clippy --all-targets -- -D warnings` on Linux is unchanged.
+  Production code did not change; only test code and `#[cfg(test)]`
+  items.
+* **Whole file Unix-only (`#![cfg(unix)]` after the file's `//!` doc):**
+  in `crates/pathlamp/tests`: `clip_policy`, `external_policy`,
+  `external_policy_pin`, `mouse_select`, `mux_smoke`,
+  `socket_for_programs`, `viewer_socket`, `yank` (shell-script spies,
+  a PTY viewer and `Permissions::from_mode` throughout); in
+  `crates/pathlamp-rpc/tests`: `forwarders_teardown` and
+  `forwarders_unsubscribe` (the Windows `Stream` is still an
+  `Infallible` stub, so there is nothing to connect to; they also count
+  threads). 10 files.
+* **Single tests (`#[cfg(unix)]`):** `pathlamp-term/src/input/mod.rs`
+  3 tests that turn a pipe into a device with `std::os::fd`;
+  `pathlamp-rpc/tests/names.rs` 1 test (`UnixListener`);
+  `pathlamp-tui/tests/status_follow.rs` 1 test.
+* **Helpers and items that only those tests use (guarded the same, no
+  `allow`):** `PAUSING` and `next_bytes` in `pathlamp-term`;
+  `declared` in `status_follow.rs`; `stub_calls`, `callers_answer`,
+  `from_codegraph` in `sym_calls.rs`; `GRAPH_ANSWER`, `stub_calls`,
+  `run_with_path` in `sym_definition.rs`. 9 items.
+* **Imports moved into the one Unix test that uses them:** `Instant`
+  in `pathlamp-core/tests/changes_edges.rs`, `Viewing` in
+  `status_follow.rs`.
+* Not split: the files above have no platform-neutral test worth
+  keeping; the tests that already carried `#[cfg(unix)]` in
+  `sym_calls.rs`, `sym_definition.rs` and `changes_edges.rs` keep their
+  neutral siblings.
+* **Consider (running the Windows clippy inside `cargo xtask ci`):**
+  measured once here, cold (empty `--target-dir`, no default
+  features, 20 CPUs): 11 s wall, about 2 minutes of CPU, 1.8 GB of
+  disk; warm and unchanged it is a few seconds. That is small next to
+  the 100 GB worktree target. Recommended, when the
+  `x86_64-pc-windows-gnu` target is installed (skip with a message
+  otherwise, like other optional tools), with its own target directory
+  so it does not invalidate the host build. It would have caught all
+  of today's failures before the push. Not built; needs a decision.

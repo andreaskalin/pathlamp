@@ -317,6 +317,7 @@ fn run_sym_definition_flags_a_tags_candidate_whose_file_is_newer_than_the_tags_f
 /// What `codegraph query --json` prints, as a stub of these tests:
 /// the method `dispatch` on line 3 of `lib/graph.txt`, which tier 1 does
 /// not index.
+#[cfg(unix)]
 const GRAPH_ANSWER: &str = "[{\"node\": {\"id\": \"method:dispatch\", \"kind\": \"method\", \
     \"name\": \"dispatch\", \"qualifiedName\": \"Graph::dispatch\", \
     \"filePath\": \"lib/graph.txt\", \"language\": \"rust\", \"startLine\": 3, \
@@ -349,6 +350,7 @@ fn graph_stub(sandbox: &Sandbox) -> String {
     format!("{}:/usr/bin:/bin", stub.join("bin").display())
 }
 
+#[cfg(unix)]
 fn stub_calls(sandbox: &Sandbox) -> Vec<String> {
     fs::read_to_string(sandbox.root.join("stub/calls.log"))
         .unwrap_or_default()
@@ -357,6 +359,7 @@ fn stub_calls(sandbox: &Sandbox) -> Vec<String> {
         .collect()
 }
 
+#[cfg(unix)]
 fn run_with_path(sandbox: &Sandbox, path: &str, args: &[&str]) -> Value {
     let mut command = sandbox.pathlamp(&[&["run"], args].concat());
     let output = command.env("PATH", path).output().unwrap();

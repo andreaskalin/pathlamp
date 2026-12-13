@@ -137,6 +137,7 @@ impl Sandbox {
         format!("{}:/usr/bin:/bin", stub.join("bin").display())
     }
 
+    #[cfg(unix)]
     fn stub_calls(&self) -> Vec<String> {
         fs::read_to_string(self.root.join("stub/calls.log"))
             .unwrap_or_default()
@@ -148,6 +149,7 @@ impl Sandbox {
 
 /// What `codegraph callers --json` prints for the two callers of
 /// `bump`, `total` counted by the program.
+#[cfg(unix)]
 fn callers_answer(total: usize, truncated: bool) -> String {
     format!(
         "{{\"symbol\": \"bump\", \"targets\": [], \"ambiguous\": false, \"callers\": [\
@@ -162,6 +164,7 @@ fn callers_answer(total: usize, truncated: bool) -> String {
 /// What a codegraph answer gives on this fixture: with the tree-sitter
 /// source, the call lines the files have in the two callers codegraph
 /// names, else the callers' definitions; and its `source`.
+#[cfg(unix)]
 fn from_codegraph(sandbox: &Sandbox) -> (Vec<Option<String>>, &'static str) {
     if cfg!(feature = "tree-sitter") {
         (
