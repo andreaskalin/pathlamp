@@ -7,13 +7,13 @@ Tick each box here; failures go in the notes at the bottom.
 ## Build
 
 ```
-cd ~/devel/codeless        # on the machine you view from
-cargo build --release -p codeless
-alias cl=target/release/codeless
+cd ~/devel/pathlamp        # on the machine you view from
+cargo build --release -p pathlamp
+alias cl=target/release/pathlamp
 ```
 
 On a remote host reached through et, build there (or copy the binary;
-`cargo build --release --target x86_64-unknown-linux-musl -p codeless`
+`cargo build --release --target x86_64-unknown-linux-musl -p pathlamp`
 gives a static one).
 
 ## 1. Looks like markless (tui 1)
@@ -54,9 +54,9 @@ gives a static one).
 - [x] After `q`, after `kill -TERM <pid>` from another pane, the shell
       prompt behaves normally: echo on, cursor visible, no mouse
       reporting. (The forced-panic check needs a debug build:
-      `cargo run -p codeless -- --debug-panic`.)
+      `cargo run -p pathlamp -- --debug-panic`.)
 - [x] Running `cl` as the direct command of a zellij pane
-      (`zellij run -- …/codeless idea-review.md`), Ctrl-Z does nothing
+      (`zellij run -- …/pathlamp idea-review.md`), Ctrl-Z does nothing
       instead of freezing the pane (the refusal message arrives with
       milestone 2's messages). Inferred from research; this is its
       first check on a real zellij.

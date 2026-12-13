@@ -12,11 +12,11 @@ Depends on: core/milestone-2, nav/milestone-1, markdown/milestone-2.
 
 Demo:
 ```
-codeless ctl doc.open path=idea-review.md
-codeless ctl search.start pattern=markless case=smart
-codeless ctl search.next
-codeless ctl search.matches | jq '.matches | length'
-codeless ctl search.abort            # back where we started
+pathlamp ctl doc.open path=idea-review.md
+pathlamp ctl search.start pattern=markless case=smart
+pathlamp ctl search.next
+pathlamp ctl search.matches | jq '.matches | length'
+pathlamp ctl search.abort            # back where we started
 ```
 
 ## Design notes (apply to all stories)
@@ -38,13 +38,13 @@ codeless ctl search.abort            # back where we started
   result (`wrapped: true`), so a client can tell the reader.
 - `text.search` is the layer-1 primitive behind all of this: a pure
   query over one file with no session, usable directly from a script.
-- `codeless-search` may depend only on `text` and `fs` (never `model`
+- `pathlamp-search` may depend only on `text` and `fs` (never `model`
   or `nav`), per the crate dependency table in `docs/architecture.md`.
   Where a story needs `Document`/`Block`/`Link` types
   (`filter-lines`) or a navigation `Location` (`search-session`), that
   composition happens in the command handlers under
-  `codeless-core/src/commands/search.rs`, not inside the
-  `codeless-search` crate itself.
+  `pathlamp-core/src/commands/search.rs`, not inside the
+  `pathlamp-search` crate itself.
 
 ## Stories
 

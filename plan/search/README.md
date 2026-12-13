@@ -6,11 +6,11 @@ or across the files already visited. It covers plain and regular
 expression patterns, case sensitivity and whole-word matching,
 incremental search as a way of navigating, and fuzzy finding of files
 and headings by typing a few of their characters. The track owns one
-crate, `codeless-search`, and the `search` and `text` command
+crate, `pathlamp-search`, and the `search` and `text` command
 namespaces.
 
 Two ideas run through every story here. First, a match is a position
-in the source text, not a position on screen: `codeless-search`
+in the source text, not a position on screen: `pathlamp-search`
 returns ranges over the text the same way the rest of the model does,
 so the layout's position map turns them into highlighted cells at
 whatever width, and in whatever client, is looking. Second, project
@@ -49,7 +49,7 @@ Design stances:
   `docs/research/code-intelligence.md` section 7 recommends the
   `grep`, `grep-searcher`, `grep-regex` and `ignore` crates (Unlicense
   OR MIT) over shelling out to `rg`: Andreas's own machine has `rg`
-  installed, but a fresh remote host often does not, and codeless is a
+  installed, but a fresh remote host often does not, and pathlamp is a
   single static binary that should search the same way everywhere it
   runs.
 - **Project search is a job.** `docs/architecture.md`'s process model

@@ -20,7 +20,7 @@ Depends on: code/milestone-2.
 Demo:
 ```
 cargo build --release --features tree-sitter
-target/release/codeless run sym.outline path=crates/codeless-core/src/commands/doc.rs | jq '.source, [.symbols[] | select(.level > 1)] | length'
+target/release/pathlamp run sym.outline path=crates/pathlamp-core/src/commands/doc.rs | jq '.source, [.symbols[] | select(.level > 1)] | length'
 cargo build --release                                # no C compiler needed
 ```
 In the viewer, with the feature: the contents pane of a Python file
@@ -38,8 +38,8 @@ also ship a build without it is open. The pane shows no kind
 
 ## Design notes (apply to all stories)
 
-* **The feature is `tree-sitter`**, on `codeless-index`, forwarded by
-  `codeless-core` and the binary; off by default; on in the release
+* **The feature is `tree-sitter`**, on `pathlamp-index`, forwarded by
+  `pathlamp-core` and the binary; off by default; on in the release
   binaries the project ships (release 2's packaging passes it). A
   user who builds from source chooses; one who installs a release
   builds nothing.
@@ -48,12 +48,12 @@ also ship a build without it is open. The pane shows no kind
   every host that links Rust has, except a musl target without
   `musl-gcc` (`musl-tools`), which is why the default build does not
   need them.
-* **One source per language.** `codeless-index` holds the scope source
+* **One source per language.** `pathlamp-index` holds the scope source
   and, with the feature, the tree-sitter source; a chooser gives
   tree-sitter the languages its registry has and the scopes the rest.
   There is no merge and no upgrade between the two: one answers. The
   tier stays tier 1 (`docs/architecture.md`), and `sym.*` results say
-  which answered in `source`. Nothing above `codeless-index` changes
+  which answered in `source`. Nothing above `pathlamp-index` changes
   when the feature is on, except the answers.
 * **Kinds are the one vocabulary.** A `@definition.X` capture maps to
   it; a kind outside it is rejected. `name_range` is the location,

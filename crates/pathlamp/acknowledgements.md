@@ -24,14 +24,14 @@ SOFTWARE.
 
 # Third-party software
 
-Every crate that codeless depends on, directly or transitively, must be
+Every crate that pathlamp depends on, directly or transitively, must be
 listed here with its version and licence. `cargo xtask third-party`
 (part of `cargo xtask ci`) compares this table with `cargo metadata`
 and fails if a dependency is missing or a listed crate is no longer a
 dependency. The licence allow-list itself lives in `deny.toml`.
 
-`crates/codeless/acknowledgements.md`, which `codeless
---acknowledgements` prints, is generated from this file: codeless's
+`crates/pathlamp/acknowledgements.md`, which `pathlamp
+--acknowledgements` prints, is generated from this file: pathlamp's
 licence, this file, and the licence files of every dependency's package
 (identical texts once). `cargo xtask third-party` fails when it is out
 of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
@@ -290,8 +290,8 @@ themes are not.
 
 ## Tree-sitter grammars and queries
 
-The `tree-sitter` feature of `codeless-index` (on by default in the
-`codeless` binary crate, off in the library, D7) brings `cc`,
+The `tree-sitter` feature of `pathlamp-index` (on by default in the
+`pathlamp` binary crate, off in the library, D7) brings `cc`,
 `find-msvc-tools`, `shlex`, `streaming-iterator`, `tree-sitter`,
 `tree-sitter-language`, `tree-sitter-tags` and the ten grammar crates
 above; a build with `--no-default-features` has none of them. The grammars
@@ -301,8 +301,8 @@ are generated C, compiled into the binary.
   and Java are the grammar crates' own `tags.scm` (their `TAGS_QUERY`),
   MIT with the grammar. TypeScript's is JavaScript's followed by
   TypeScript's, as the grammar extends JavaScript's.
-* Written for codeless, MIT: the queries of shell
-  (`crates/codeless-index/queries/shell/tags.scm`, for tree-sitter-bash)
+* Written for pathlamp, MIT: the queries of shell
+  (`crates/pathlamp-index/queries/shell/tags.scm`, for tree-sitter-bash)
   and TOML (`queries/toml/tags.scm`, for tree-sitter-toml-ng), and the
   two patterns that make Rust's `impl` blocks definitions
   (`src/tree_sitter/registry.rs`). No line is taken from Helix's queries
@@ -431,7 +431,7 @@ Code copied or adapted from other projects, with its licence and origin.
   the first line and another for the others), from markless 0.9.29
   (`src/document/parser.rs`), https://github.com/jvanderberg/markless,
   MIT, Copyright (c) 2026 Josh V. Ported to
-  `crates/codeless-layout/src/wrap.rs` (`wrap_items`), with the notice
+  `crates/pathlamp-layout/src/wrap.rs` (`wrap_items`), with the notice
   in the module docs there. Changes: it wraps units (a rendered grapheme
   with its source range, class and link) instead of styled strings, so
   the position map stays exact; a word longer than the line is broken at
@@ -443,7 +443,7 @@ Code copied or adapted from other projects, with its licence and origin.
   backgrounds bright colours are scaled by 0.42), from markless 0.9.29
   (`src/highlight/mod.rs`), https://github.com/jvanderberg/markless,
   MIT, Copyright (c) 2026 Josh V. Ported to
-  `crates/codeless-theme/src/adjust.rs`, with the notice in a comment
+  `crates/pathlamp-theme/src/adjust.rs`, with the notice in a comment
   above the function. Changes: it takes and returns `Color` and adjusts
   only `Rgb` (named colours pass through) instead of markless's
   `InlineColor`.
@@ -451,7 +451,7 @@ Code copied or adapted from other projects, with its licence and origin.
   `│ code │`, `└───┘`), from markless 0.9.29
   (`src/document/parser.rs`), https://github.com/jvanderberg/markless,
   MIT, Copyright (c) 2026 Josh V. Ported to
-  `crates/codeless-layout/src/code.rs` (`frame_line`), with the notice
+  `crates/pathlamp-layout/src/code.rs` (`frame_line`), with the notice
   in its doc comment. Changes: the frame is exactly the layout width
   instead of the longest line plus three columns, long lines wrap inside
   it instead of being clipped, a label too long is cut, an ASCII glyph
@@ -462,7 +462,7 @@ Code copied or adapted from other projects, with its licence and origin.
   per-column alignment), from markless 0.9.29
   (`src/document/parser.rs`), https://github.com/jvanderberg/markless,
   MIT, Copyright (c) 2026 Josh V. Ported to
-  `crates/codeless-layout/src/table.rs`, with the notice in the module
+  `crates/pathlamp-layout/src/table.rs`, with the notice in the module
   docs. Changes: cells are laid out as units with source ranges, so the
   position map stays exact; column widths are display cells of the
   rendered cells; an ASCII glyph set (`|`, `-`, `+`).

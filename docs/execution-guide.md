@@ -54,7 +54,7 @@ has answered the open questions that block it.
    2. The command that exposes it, tested through
       `dispatch(method, params)`.
    3. Where the story says so, a black-box test over the socket or
-      through `codeless run`.
+      through `pathlamp run`.
    4. Only then the key binding or widget, tested with `keys.feed` and
       `view.render` on the virtual client, or a snapshot.
    The refactor step is part of the loop, not a luxury.
@@ -97,11 +97,11 @@ and test modules).
 |---|---|---|
 | Unit and property | `cargo test`, `proptest` | Pure crates |
 | Command | In-process `dispatch` | Every command; the main body of tests |
-| Black box | The real binary: `codeless run`, or `serve --headless` with `ctl` | Framing, discovery, exit codes, events, jobs |
+| Black box | The real binary: `pathlamp run`, or `serve --headless` with `ctl` | Framing, discovery, exit codes, events, jobs |
 | Script | `examples/scripts/*.sh` with expected output | Proof that bash is a first-class client |
 | Screen | `view.render` on the virtual client; ratatui `TestBackend`; `insta` snapshots | Layout and widgets |
-| Terminal | The PTY harness (`codeless-ptytest`) | Lifecycle, suspend, resize, queries, escape output |
-| Multiplexer | `cargo xtask mux-smoke`: the ignored tests of `crates/codeless/tests/mux_smoke.rs` in real tmux and zellij sessions, at pinned versions; the CI job `multiplexer-smoke` | The primary chain |
+| Terminal | The PTY harness (`pathlamp-ptytest`) | Lifecycle, suspend, resize, queries, escape output |
+| Multiplexer | `cargo xtask mux-smoke`: the ignored tests of `crates/pathlamp/tests/mux_smoke.rs` in real tmux and zellij sessions, at pinned versions; the CI job `multiplexer-smoke` | The primary chain |
 
 Test commands, not keys. A key binding gets one test that it maps to
 the right command; the behaviour is tested on the command.
@@ -115,9 +115,9 @@ Budgets: a test that times something asserts a bound loose enough for
 a debug build on a loaded machine, and runs in `cargo xtask ci` like
 any other. `cargo xtask bench` runs those tests on their own and
 prints what they measured: the search budget
-(`crates/codeless-core/tests/search_budget.rs`), then the start-up
-budget (`crates/codeless/tests/startup_budget.rs`) on a release build,
-where its bound is 200 ms (`CODELESS_BENCH_FIRST_FRAME_MS`), with the
+(`crates/pathlamp-core/tests/search_budget.rs`), then the start-up
+budget (`crates/pathlamp/tests/startup_budget.rs`) on a release build,
+where its bound is 200 ms (`PATHLAMP_BENCH_FIRST_FRAME_MS`), with the
 conditions it ran under. The targets are measured, not asserted.
 `cargo xtask gen-large --kind markdown|rust --bytes 102400` writes the
 start-up budget's files for a look by hand.
@@ -132,7 +132,7 @@ start-up budget's files for a look by hand.
   report up.
 * **Story order within a milestone is dependency order.** Do not
   parallelise stories that touch the same crate.
-* **Commands live in `codeless-core/src/commands/<namespace>.rs`**, one
+* **Commands live in `pathlamp-core/src/commands/<namespace>.rs`**, one
   file per namespace, owned by the track that owns the namespace. The
   registration list in `commands/mod.rs` is the only shared file; a
   one-line addition there is expected and is not a conflict.

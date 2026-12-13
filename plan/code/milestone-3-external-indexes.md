@@ -3,7 +3,7 @@
 Goal: use an index the project already has, instead of settling for
 Tier 1's name matching alone. This is Tier 2: read-only, auto-detected,
 never required, and never trusted blindly — an index can be stale, and
-this milestone is the first place codeless has to say so.
+this milestone is the first place pathlamp has to say so.
 
 Phase: 5
 Depends on: code/milestone-2. Milestone 5 (tree-sitter) is
@@ -11,7 +11,7 @@ independent: it changes which source answers inside tier 1, below the
 provider interface built here.
 
 Demo: in a project with a `.codegraph/` directory,
-`codeless ctl sym.callers name=dispatch --wait` lists the callers.
+`pathlamp ctl sym.callers name=dispatch --wait` lists the callers.
 
 ## Design notes (apply to all stories)
 

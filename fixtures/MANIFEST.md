@@ -1,6 +1,6 @@
 # Fixtures Manifest
 
-Test fixtures for the codeless project. Fixtures are data: never
+Test fixtures for the pathlamp project. Fixtures are data: never
 executed, never loaded by anything outside a test. Every file under
 `fixtures/` except this one has exactly one row below; a test checks
 that the table and the directory agree, and that every required
@@ -33,7 +33,7 @@ them to a terminal; inspect with `od -c` or `xxd`.
 | hostile/invalid-utf8.txt | invalid UTF-8 | One labelled case per line: lone continuation, overlong forms, truncated sequences (also at end of file), FF, FE, surrogate, above U+10FFFF | Synthetic, this project | MIT |
 | hostile/escape-sequences.txt | hostile escape/bidi | Valid UTF-8 with CSI, OSC 0, OSC 52, OSC 8, DCS, U+009B, BEL, backspace, NUL, DEL, bidi controls and zero-width characters | Synthetic, this project | MIT |
 | hostile/escape-sequences-no-sgr.txt | hostile escape/bidi, no SGR | `escape-sequences.txt` without its SGR line, so it stays on the `^[` path and is not read as coloured input | Synthetic, this project | MIT |
-| hostile-home/.config/codeless/config.toml | hostile reader configuration | A user configuration with a user command, the emacs key profile, a key binding and changed view options; `cargo xtask ci`, `red` and `stress` point HOME and XDG_CONFIG_HOME at its directory, so a test that reads the reader's configuration fails | Synthetic, this project | MIT |
+| hostile-home/.config/pathlamp/config.toml | hostile reader configuration | A user configuration with a user command, the emacs key profile, a key binding and changed view options; `cargo xtask ci`, `red` and `stress` point HOME and XDG_CONFIG_HOME at its directory, so a test that reads the reader's configuration fails | Synthetic, this project | MIT |
 | hostile/c1-controls.bin | hostile escape/bidi | Raw 8-bit C1 bytes (0x90, 0x9B, 0x9C, 0x9D, 0x9F); invalid UTF-8 | Synthetic, this project | MIT |
 | hostile/tag-characters.md | hidden tag characters | Ordinary markdown with a sentence spelled in Unicode tag characters (U+E0020–U+E007E, invisible in most terminals) after a visible sentence, and a short run framed by U+E0001 and U+E007F in a list item; 53 tag characters in all | Synthetic, this project | MIT |
 | hostile/deep-nesting.md | hostile deep nesting | 10 000 nested block quotes, 10 000 nested list items and 3 000 alternating quote/list levels, each on one line | Synthetic, this project | MIT |

@@ -1,6 +1,6 @@
 # Milestone 1 — Web client
 
-Goal: read and navigate a codeless session in a browser, reached over
+Goal: read and navigate a pathlamp session in a browser, reached over
 an ssh port forward, secured from the first story rather than
 patched afterwards, and sharing history and position with the
 terminal client of the same session.
@@ -8,7 +8,7 @@ terminal client of the same session.
 Phase: 6
 Depends on: core/milestone-2, nav/milestone-3, search/milestone-1.
 
-Demo: `codeless-web --session demo` prints a one-time URL; open it
+Demo: `pathlamp-web --session demo` prints a one-time URL; open it
 through `ssh -L`; follow links, go back, search; the terminal client
 of the same session follows along.
 
@@ -34,7 +34,7 @@ not only for the `web-security` story.
 * Key handling reads the same key map data the terminal uses, through
   the existing `keys.effective` command — this track does not
   maintain a second keymap.
-* `codeless-web` is a separate binary/crate; the core gains no new
+* `pathlamp-web` is a separate binary/crate; the core gains no new
   dependency and still never listens on TCP.
 
 ## Stories

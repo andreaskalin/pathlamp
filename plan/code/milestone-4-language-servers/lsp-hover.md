@@ -16,7 +16,7 @@ back.
   tier in an upgrade chain with nothing beneath it.
 * Sends `textDocument/hover` at a given location; the server's
   response (LSP's `MarkupContent`, typically markdown) is parsed as a
-  small markdown document using the same `codeless-markdown` pipeline
+  small markdown document using the same `pathlamp-markdown` pipeline
   every other markdown document goes through, per the milestone's
   design notes' reuse principle — this story does not write a second
   markdown renderer for hover text.
@@ -35,7 +35,7 @@ back.
 
 - [ ] Against a fixture server answering `textDocument/hover` with
       markdown content (a signature plus a doc comment),
-      `codeless ctl lsp.hover path=src/main.rs line=10 col=5 --wait`
+      `pathlamp ctl lsp.hover path=src/main.rs line=10 col=5 --wait`
       returns a parsed markdown document with a heading or code block
       matching the fixture's content.
 - [ ] Against a fixture server answering with plain text, the result
@@ -52,7 +52,7 @@ back.
 
 ## Execution notes
 
-* **Crates:** codeless-lsp, codeless-markdown.
+* **Crates:** pathlamp-lsp, pathlamp-markdown.
 * **Commands:** lsp.hover (new).
 * **Depends on:** lsp-lifecycle.
 * **Model:** sonnet.

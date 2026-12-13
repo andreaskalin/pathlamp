@@ -19,7 +19,7 @@ so that opening `build.js` from a repository I cloned never runs it.
   file is refused when its extension (case-insensitive) is in
   `PATHEXT` or in the fixed list above; a rule for the extension opens
   it as the rule says. A file with no extension is opened as now.
-* **Where.** The list and the check are `codeless-platform`'s (only it
+* **Where.** The list and the check are `pathlamp-platform`'s (only it
   knows the OS); `PATHEXT` is read there. The decision is a pure
   function of (extension, `PATHEXT` value, OS), tested on every
   platform. On Linux and macOS nothing changes.
@@ -49,14 +49,14 @@ so that opening `build.js` from a repository I cloned never runs it.
 
 ## Execution notes
 
-* **Crates:** codeless-platform (`spawn.rs`), codeless-core
+* **Crates:** pathlamp-platform (`spawn.rs`), pathlamp-core
   (`commands/open_with.rs`).
 * **Depends on:** windows-opener (merged).
 * **Model:** opus.
 
 ## As built
 
-* **Platform.** `codeless_platform::spawn::runs_as_program_on(os,
+* **Platform.** `pathlamp_platform::spawn::runs_as_program_on(os,
   name, pathext)` is the pure check: on Windows only, the file name's
   last extension as Windows sees the name (trailing dots and spaces
   dropped, a `:stream` suffix ignored, so `build.js.` and
@@ -79,11 +79,11 @@ so that opening `build.js` from a repository I cloned never runs it.
   open them in a program of your choice", and `path` in the error's
   data; no job is started. The check applies whatever the opener is.
 * **Tests.** The pure check in
-  `crates/codeless-platform/tests/spawn_opener.rs`; the command in
-  `crates/codeless-core/tests/open_with.rs` (refused with the shell's
+  `crates/pathlamp-platform/tests/spawn_opener.rs`; the command in
+  `crates/pathlamp-core/tests/open_with.rs` (refused with the shell's
   open a recording fake that must stay uncalled; a `[open_with.js]`
   rule runs; `Makefile` and `.md` open; off Windows `build.js` opens).
 * **Description.** `user.open_with`'s description names the refusal
   and the error; `docs/commands.md` regenerated.
 * **Windows check.** `cargo check --target x86_64-pc-windows-gnu -p
-  codeless-platform -p codeless-core` passes.
+  pathlamp-platform -p pathlamp-core` passes.

@@ -1,6 +1,6 @@
 # Milestone 2 — Packaging
 
-Goal: install codeless with one command on the owner's actual
+Goal: install pathlamp with one command on the owner's actual
 platforms — Ubuntu, Arch and macOS — and let it be dropped onto a
 fresh remote host as a single static binary with no dependencies to
 install first.
@@ -8,10 +8,10 @@ install first.
 Phase: 4
 Depends on: release/milestone-1.
 
-Demo: `cargo install codeless`; an Arch package; a Debian package; a
+Demo: `cargo install pathlamp`; an Arch package; a Debian package; a
 static binary copied to a fresh remote host runs.
 
-⚠️ Andreas: `codeless` and the nineteen `codeless-*` library crate
+⚠️ Andreas: `pathlamp` and the nineteen `pathlamp-*` library crate
 names were free on crates.io on 2026-10-13. There is no reservation:
 the names are taken by publishing the workspace, which needs his
 crates.io account (login is by GitHub account; the private one), a
@@ -60,8 +60,8 @@ Intel's diagnostic tool or OCCT, see
 [Test binaries that crash](milestone-2-packaging/test-crashes.md)).
 Socket start and event forwarders are split roles and can run beside
 each other; `job.wait` comes after event forwarders, since both edit
-codeless-rpc; shutdown wake comes last, after socket start (both edit
-`ipc.rs`) and after the two codeless-rpc stories.
+pathlamp-rpc; shutdown wake comes last, after socket start (both edit
+`ipc.rs`) and after the two pathlamp-rpc stories.
 
 From use (2026-10-25):
 
@@ -87,7 +87,7 @@ backlog items):
 * [x] [The editor without `$EDITOR`](milestone-2-packaging/editor-fallback.md) — 2 pts (found 2026-11-14, ext 2 demo; P84)
 * [ ] [The Windows opener runs what a file's type says](milestone-2-packaging/windows-open-executables.md) — 2 pts (found 2026-11-14; P85)
 * [x] [Property tests that fail once in a red run](milestone-2-packaging/window-property-flaky.md) — 3 pts (found 2026-11-15)
-* [x] [What codeless keeps is private to the reader](milestone-2-packaging/private-state-files.md) — 2 pts (found 2026-11-15, security review)
+* [x] [What pathlamp keeps is private to the reader](milestone-2-packaging/private-state-files.md) — 2 pts (found 2026-11-15, security review)
 * [x] [A huge file does not exhaust memory in a tree search](milestone-2-packaging/tree-search-file-size.md) — 3 pts (found 2026-11-15, security review; P86: stream, skip over 8 MiB)
 * [x] [One copy of the run sanitising and of the listing error](milestone-2-packaging/share-duplicates.md) — 1 pt (cleanup, 2026-11-15)
 * [x] [The flaky xtask docs test](milestone-2-packaging/docs-test-busy.md) — 1 pt (found 2026-11-15)
@@ -175,7 +175,7 @@ is `pathlamp`, P94, Andreas 2026-12-13):
 
 The crate stories come first: they depend on nothing else in the
 milestone, the source-based AUR package builds from the published
-crate, and Andreas wants `cargo install codeless` before the rest
+crate, and Andreas wants `cargo install pathlamp` before the rest
 (`plan/journal.md`, 2026-10-12). The old single story "Publishing the crate"
 (3 pts) was rewritten on 2026-10-13 against the workspace as built
 and split in two, since the internal crates must be published too.

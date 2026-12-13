@@ -108,7 +108,7 @@ No session. Each takes `path`.
 | `fs.stat` | `path` | one entry | nav 3, listing |
 | `fs.classify` | `path` | `text`, `document_kind` | nav 3, classify |
 | `fs.resolve` | `target`, `from` | `path`, `exists`, `anchor`, `pos`, `outside_root` | nav 2, resolve |
-| `fs.root` | `path?` (default the current document's file, else the working directory) | `root`: the project root of `path`, absolute and canonical where it exists, as `search.tree`, `sym.index` and links find it (the nearest ancestor with `.git`, else `CODELESS_ROOT`, else the working directory) | release 2, project-prompt-presets |
+| `fs.root` | `path?` (default the current document's file, else the working directory) | `root`: the project root of `path`, absolute and canonical where it exists, as `search.tree`, `sym.index` and links find it (the nearest ancestor with `.git`, else `PATHLAMP_ROOT`, else the working directory) | release 2, project-prompt-presets |
 
 `doc.outline`, `doc.links`, `doc.text` and `doc.blocks` are also
 usable in a session without `path`, on the current document (core 2,
@@ -121,7 +121,7 @@ session-state).
 | `session.info` | — | name, documents, current document, `root`: the project root of the current document, else of the working directory (as `fs.root`) | core 2, session-state; ext 3, session-names |
 | `session.list` | — | running sessions, each `name`, `socket`, and `root?` and `current?` (the current document's path, or null) asked of that session with `session.info`, all at once, waiting at most half a second for each; a session that does not answer in time gives `name` and `socket` only; answered by the client from the runtime directory, without a socket 1004 | core 2, ctl-client; ext 3, session-names |
 | `session.close` | — | — | core 2, serve-headless |
-| `session.rename` | `name` | `name`, `socket`: the session's socket file renamed, connected clients staying connected; programs started afterwards get the new `CODELESS_SESSION` and `CODELESS_SOCKET`; its own name changes nothing; 1001 `session.invalid_name` for a name that is not a plain file name or is too long for a socket path, 1003 `session.name_taken` for the name of another running session or of a file that is not a socket, 1004 `session.no_socket` in a session without a socket, 1000 `session.rename_failed` when the file system refuses the rename | ext 3, session-names |
+| `session.rename` | `name` | `name`, `socket`: the session's socket file renamed, connected clients staying connected; programs started afterwards get the new `PATHLAMP_SESSION` and `PATHLAMP_SOCKET`; its own name changes nothing; 1001 `session.invalid_name` for a name that is not a plain file name or is too long for a socket path, 1003 `session.name_taken` for the name of another running session or of a file that is not a socket, 1004 `session.no_socket` in a session without a socket, 1000 `session.rename_failed` when the file system refuses the rename | ext 3, session-names |
 | `session.register` | `name`, `schema?` | — | ext 5, client-commands |
 | `session.unregister` | `name` | — | ext 5, client-commands |
 | `doc.open` | `path` (`-` for standard input) | the document's info; a directory opens as a `directory` document (tui 8) | core 2, session-state; tui 8, open-directory |
@@ -184,7 +184,7 @@ session-state).
 | `events.subscribe` | `patterns` (on a socket connection only; elsewhere 1004) | — | core 2, events-over-socket |
 | `events.unsubscribe` | `patterns?` | — | core 2, events-over-socket |
 | `job.status`, `job.cancel` | `job` | state | core 2, jobs |
-| `job.wait` | `job`, `timeout_ms?` | the job's result; on a socket the connection thread waits, in `codeless run` the process does | core 2, jobs |
+| `job.wait` | `job`, `timeout_ms?` | the job's result; on a socket the connection thread waits, in `pathlamp run` the process does | core 2, jobs |
 | `job.list` | — | jobs | core 2, jobs |
 | `user.<name>` | as declared; a declaration named `open_editor` or `open_with` replaces the shipped command of that name | as declared | ext 1, user-commands |
 | `user.open_editor` | — | a job handle; the editor has exited when the command returns: the handle says `running`, as every handle does, but the job's result is settled, a `foreground` user command's (`exit`, empty `stdout` and `stderr`), and `job.wait` returns it at once. The program is `$VISUAL`, else `$EDITOR`, else the option `editor.command`, else the platform's default found on `PATH`: `editor` (Debian's alternative), else `vi`; `notepad` on Windows (P84). It is opened on the current document at the current line and column in that editor's form (`<config>/editors.toml` over the shipped table). When the file's size or modification time changed while the program ran, `doc.reload path=` runs before the command returns, so `doc.reloaded` comes before `user.finished`. 1004 `editor.none` when none of these is set or found, its message naming what was tried; 1001 `doc.no_current`; 1003 `doc.not_a_file`; 1004 `user.program_missing` as for any user command | ext 2, open-in-editor; return-and-reload; release 2, editor-fallback |

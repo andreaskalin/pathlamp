@@ -10,7 +10,7 @@ than reading the wire protocol from scratch.
 
 * Ships `scripts/plugins/toc-stats.py` (about thirty lines, matching
   the milestone's demo) and a TypeScript equivalent, each connecting to
-  `$CODELESS_SOCKET`, calling `session.register name="toc_stats"`, and
+  `$PATHLAMP_SOCKET`, calling `session.register name="toc_stats"`, and
   answering by counting the open document's headings (`doc.outline`)
   when invoked.
 * Client bindings are generated, not hand-written: a small generator
@@ -32,9 +32,9 @@ than reading the wire protocol from scratch.
 
 ## Acceptance criteria
 
-- [ ] The Python example, run against a live `codeless serve
+- [ ] The Python example, run against a live `pathlamp serve
       --headless` session, registers `user.toc_stats` and answers
-      `codeless ctl user.toc_stats` on a multi-heading fixture document
+      `pathlamp ctl user.toc_stats` on a multi-heading fixture document
       with the correct heading count.
 - [ ] The TypeScript example does the same against the same fixture,
       with the same expected count.
@@ -50,7 +50,7 @@ than reading the wire protocol from scratch.
 
 ## Execution notes
 
-* **Crates:** codeless-ext (the binding generator); scripts/plugins/
+* **Crates:** pathlamp-ext (the binding generator); scripts/plugins/
   for the examples themselves.
 * **Commands:** none new.
 * **Depends on:** client-commands, plugin-autostart.

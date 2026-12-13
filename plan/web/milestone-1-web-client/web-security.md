@@ -10,12 +10,12 @@ point in my setup.
 
 * Security-sensitive design: follows the execution guide's escalation
   policy (item 3) from the start, not as an afterthought.
-* Loopback only: `codeless-web` binds `127.0.0.1` and refuses any
+* Loopback only: `pathlamp-web` binds `127.0.0.1` and refuses any
   other bind address unless TLS is configured, the posture research
   section A3 credits to zellij ("makes this non-disableable").
 * A token is mandatory even on loopback, since — per the same section
   — "any local user can reach a loopback port." On launch,
-  `codeless-web` prints a one-time URL with a random token (the
+  `pathlamp-web` prints a one-time URL with a random token (the
   Jupyter pattern); the first request exchanges it for an `HttpOnly;
   SameSite=Strict` cookie, after which the token is removed from the
   URL and rejected if reused there. Only a hash of it persists, and it
@@ -54,7 +54,7 @@ point in my setup.
 
 ## Execution notes
 
-* **Crates:** codeless-web.
+* **Crates:** pathlamp-web.
 * **Commands:** none.
 * **Depends on:** web-server.
 * **Model:** opus.

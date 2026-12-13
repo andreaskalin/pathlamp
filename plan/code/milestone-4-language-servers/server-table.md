@@ -1,14 +1,14 @@
 # Server table and discovery
 
 As a reader
-I want codeless to know which language server to look for, for the
+I want pathlamp to know which language server to look for, for the
 language I am reading
 so that Tier 3 activates automatically when a server is already
 installed, with no configuration required to get the benefit.
 
 ## Refinement
 
-* A static table in `codeless-lsp`, of our own rather than adopted
+* A static table in `pathlamp-lsp`, of our own rather than adopted
   from Helix's `languages.toml` (MPL-2.0, file-level copyleft) — about
   25 entries, each: language, program name, command-line arguments,
   root markers (files or directories identifying a project root, e.g.
@@ -35,7 +35,7 @@ installed, with no configuration required to get the benefit.
 
 ## Acceptance criteria
 
-- [ ] `codeless run lsp.servers` on a fixture Rust project with a
+- [ ] `pathlamp run lsp.servers` on a fixture Rust project with a
       `Cargo.toml` and a stub `rust-analyzer` script on `$PATH`
       reports it found, with the project root resolved to the
       directory containing `Cargo.toml`.
@@ -49,12 +49,12 @@ installed, with no configuration required to get the benefit.
       minimum, each with a distinct program name and at least one root
       marker (checked by asserting these four languages' entries exist
       and differ).
-- [ ] `lsp.servers` is reachable through `codeless run` and returns
+- [ ] `lsp.servers` is reachable through `pathlamp run` and returns
       valid JSON with no running language server process required.
 
 ## Execution notes
 
-* **Crates:** codeless-lsp, codeless-core.
+* **Crates:** pathlamp-lsp, pathlamp-core.
 * **Commands:** lsp.servers (new).
 * **Depends on:** none.
 * **Model:** haiku.

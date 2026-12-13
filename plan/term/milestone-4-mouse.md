@@ -6,7 +6,7 @@ links, and can always be given back to the terminal or multiplexer.
 Phase: 3
 Depends on: term/milestone-1.
 
-Demo: click and scroll inside codeless in a zellij pane; toggle the
+Demo: click and scroll inside pathlamp in a zellij pane; toggle the
 mouse off and select text with zellij's own selection.
 
 ## Design notes (apply to all stories)

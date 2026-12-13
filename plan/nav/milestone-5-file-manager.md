@@ -13,9 +13,9 @@ Demo: step to the next file in the directory without opening the
 pane, bookmark a directory, and list the files visited in this
 project.
 ```
-codeless ctl dir.sibling direction=next
-codeless ctl bookmark.set name=here path=.
-codeless ctl nav.visited | jq -r '.entries[].path'
+pathlamp ctl dir.sibling direction=next
+pathlamp ctl bookmark.set name=here path=.
+pathlamp ctl nav.visited | jq -r '.entries[].path'
 ```
 
 ## Design notes (apply to all stories)

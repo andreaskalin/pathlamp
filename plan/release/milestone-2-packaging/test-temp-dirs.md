@@ -12,19 +12,19 @@ machine does not boot slowly.
   Andreas's machine: `/tmp` is on the root disk, systemd empties it at
   every boot, and that step grew from 1–2 s (4–5 December) to 65 s
   (6 December) and over 2 minutes (7 and 8 December), the rest of the
-  boot waiting. Counted the same day: **554 452** `codeless-*`
+  boot waiting. Counted the same day: **554 452** `pathlamp-*`
   directories directly in `/tmp`, of 1 478 name patterns, 282 source
-  files naming the temp directory. The biggest: `codeless-tui-mouse-nav`
-  (234 458), `codeless-core-ansi` (39 960), `codeless-tui-digits`
-  (35 757), `codeless-tui-selprop`, `-link-styles`, `-yank`, `-tokens`,
-  `-extpol`, `-help`, `codeless-dir-prop`; also `codeless-pager-*`,
-  `codeless-keysflag-*`, `codeless-render-*`, `codeless-fs-walk-*`
-  (`crates/codeless-fs/tests/walk.rs:11`). Most are made per generated
+  files naming the temp directory. The biggest: `pathlamp-tui-mouse-nav`
+  (234 458), `pathlamp-core-ansi` (39 960), `pathlamp-tui-digits`
+  (35 757), `pathlamp-tui-selprop`, `-link-styles`, `-yank`, `-tokens`,
+  `-extpol`, `-help`, `pathlamp-dir-prop`; also `pathlamp-pager-*`,
+  `pathlamp-keysflag-*`, `pathlamp-render-*`, `pathlamp-fs-walk-*`
+  (`crates/pathlamp-fs/tests/walk.rs:11`). Most are made per generated
   case of a property test, named `<pattern>-<pid>-<n>`, and never
   removed.
 * **Not covered by the earlier stories:** test-homes-removed swept only
-  `codeless-test-home-*` and `codeless-hostile-home-*` older than a
-  day; test-crashes named `codeless-source-outline-props-<pid>`. The
+  `pathlamp-test-home-*` and `pathlamp-hostile-home-*` older than a
+  day; test-crashes named `pathlamp-source-outline-props-<pid>`. The
   rest was never cleaned.
 * **The fix, one way for all:** a test's directory is removed when the
   test's handle for it is dropped, so a passing test and a failing one
@@ -37,22 +37,22 @@ machine does not boot slowly.
   after a failure, so nothing of a test lands directly in `/tmp`. One
   helper, used everywhere: no test builds a temp path by hand.
 * **A guard against a relapse:** a check in `cargo xtask ci` that
-  counts the `codeless-*` entries in the temp directory before and
+  counts the `pathlamp-*` entries in the temp directory before and
   after the test step, and fails when the run added any.
 * **The existing pile is the reader's to remove,** not the tests' (a
-  sweep of everything named `codeless-*` could take another user's or
+  sweep of everything named `pathlamp-*` could take another user's or
   another run's files). Removed on 2026-12-08 at the end of the
   session, with no test running, by
-  `find /tmp -maxdepth 1 -name 'codeless-*' ! -regex '/tmp/codeless-[0-9]+' -exec rm -rf {} +`:
-  `/tmp/codeless-<uid>` is the socket directory of running viewers
+  `find /tmp -maxdepth 1 -name 'pathlamp-*' ! -regex '/tmp/pathlamp-[0-9]+' -exec rm -rf {} +`:
+  `/tmp/pathlamp-<uid>` is the socket directory of running viewers
   when `XDG_RUNTIME_DIR` is not set, and must be kept. The new test
-  helper's names must therefore never be `codeless-<digits>`.
+  helper's names must therefore never be `pathlamp-<digits>`.
 * **Split roles:** none. **Points:** 5 (many files, one mechanical
   pattern; split by crate if it grows past 8). **Model:** sonnet.
 
 ## Acceptance criteria
 
-- [x] After `cargo xtask ci` on a clean temp directory, no `codeless-*`
+- [x] After `cargo xtask ci` on a clean temp directory, no `pathlamp-*`
       entry is left in it (the xtask check, which fails the run
       otherwise).
 - [x] A test that panics after making its directory leaves no
@@ -68,7 +68,7 @@ machine does not boot slowly.
 
 ## Execution notes
 
-* **Files:** the test support modules (`crates/codeless/tests/common`,
+* **Files:** the test support modules (`crates/pathlamp/tests/common`,
   the tui's and core's test helpers), every test that makes a temp
   directory, `xtask` (the check), `THIRD-PARTY.md` if `tempfile` is
   added.
@@ -84,11 +84,11 @@ by crate as its refinement foresaw. This file stays as the parent: the
 background and the measurements. The acceptance criteria above are
 carried by the five stories and are not ticked here.
 
-* [temp-dirs-core](temp-dirs-core.md) — 3 pts: `codeless-core`, about
+* [temp-dirs-core](temp-dirs-core.md) — 3 pts: `pathlamp-core`, about
   85 files. First: it adds `tempfile` to the workspace.
-* [temp-dirs-tui](temp-dirs-tui.md) — 3 pts: `codeless-tui`, about 84
+* [temp-dirs-tui](temp-dirs-tui.md) — 3 pts: `pathlamp-tui`, about 84
   files; carries the criterion on the mouse-navigation property test.
-* [temp-dirs-binary](temp-dirs-binary.md) — 3 pts: the `codeless`
+* [temp-dirs-binary](temp-dirs-binary.md) — 3 pts: the `pathlamp`
   binary crate, about 75 files.
 * [temp-dirs-rest](temp-dirs-rest.md) — 3 pts: eight smaller crates,
   about 45 files.
@@ -101,4 +101,4 @@ The convention they share (`tempfile::TempDir`, static fixtures under
 directories in tests (2026-12-09)". Two things changed from the
 refinement above: `tempfile` is chosen over a helper of our own, and
 the guard uses a private temp directory for the run instead of
-counting `codeless-*` entries in the shared one.
+counting `pathlamp-*` entries in the shared one.

@@ -20,7 +20,7 @@ search both improve without a new command to learn.
   typically covers symbols tier 1 never saw, such as
   ones from dependencies the server indexed.
 * Server-reported symbol kinds (LSP's `SymbolKind` enum) map onto the
-  one `kind` vocabulary of `codeless_model::Symbol`
+  one `kind` vocabulary of `pathlamp_model::Symbol`
   (`docs/architecture.md`, Symbols), so a caller sees one vocabulary
   regardless of which tier answered — this story defines that mapping.
 * Both requests can be answered before indexing is fully complete; a
@@ -53,7 +53,7 @@ search both improve without a new command to learn.
 
 ## Execution notes
 
-* **Crates:** codeless-lsp, codeless-index.
+* **Crates:** pathlamp-lsp, pathlamp-index.
 * **Commands:** sym.outline, sym.search (existing, upgraded via a new
   Tier 3 provider).
 * **Depends on:** lsp-lifecycle, lsp-navigation.

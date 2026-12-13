@@ -72,7 +72,7 @@ dropped without harming what exists. Review the plan after phase 1.
 ### 2. Behaviour that cannot be tested automatically
 
 The owner's everyday chain has three programs between the keyboard and
-codeless. Automated tests run in a pseudo-terminal and inside zellij and
+pathlamp. Automated tests run in a pseudo-terminal and inside zellij and
 tmux in CI, but not across Eternal Terminal and a real network.
 
 *Mitigation.* Short manual checklists at the milestones that change

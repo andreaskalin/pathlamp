@@ -2,16 +2,16 @@
 
 Goal: see who last changed each line of a file, and follow a line back
 through history by opening the commit behind it and then its parent.
-This is the first place `codeless-git` and the `git` namespace exist.
+This is the first place `pathlamp-git` and the `git` namespace exist.
 
 Phase: 5
 Depends on: code/milestone-1.
 
 Demo:
 ```
-codeless ctl git.blame path=src/main.rs --wait
-codeless ctl git.show id=<commit-id-from-blame-gutter> --wait
-codeless ctl git.show id=<parent-id-from-that-commit> --wait
+pathlamp ctl git.blame path=src/main.rs --wait
+pathlamp ctl git.show id=<commit-id-from-blame-gutter> --wait
+pathlamp ctl git.show id=<parent-id-from-that-commit> --wait
 ```
 
 (`--wait` on the `git.show` lines: every git command is a job, see

@@ -1,6 +1,6 @@
 # Terminal track
 
-Everything codeless knows about terminals lives here: what the
+Everything pathlamp knows about terminals lives here: what the
 terminal can do, how to enter and leave it safely, suspend and
 resume, resize, the clipboard, hyperlinks, the mouse, and the
 fallbacks for older terminals and other platforms. This track turns
@@ -8,17 +8,17 @@ fallbacks for older terminals and other platforms. This track turns
 facts, its pitfalls and its `[V]`/`[I]`/`[U]` markings carry through
 into the stories below.
 
-The track owns the `codeless-term` crate, the `signals`, `tty` and
-`clipboard` modules of `codeless-platform`, and the development-only
-`codeless-ptytest` crate. It owns
+The track owns the `pathlamp-term` crate, the `signals`, `tty` and
+`clipboard` modules of `pathlamp-platform`, and the development-only
+`pathlamp-ptytest` crate. It owns
 the `term` and `clip` command namespaces, and one story
 (`resize-and-redraw`) exposes the existing `view.redraw` command,
 whose behaviour under resize is a terminal-lifecycle concern even
 though the namespace belongs to the view layer.
 
-This is its own track, and not folded into `codeless-tui`, because
-only `codeless-term` is allowed to write escape sequences, and only
-`codeless-platform` to contain platform conditions (`CLAUDE.md`, hard
+This is its own track, and not folded into `pathlamp-tui`, because
+only `pathlamp-term` is allowed to write escape sequences, and only
+`pathlamp-platform` to contain platform conditions (`CLAUDE.md`, hard
 rules). Keeping that one place
 small and well tested is what lets every other track stay portable.
 The owner's everyday stack is kitty → Eternal Terminal → zellij →
@@ -37,8 +37,8 @@ macOS/Windows runners.
 
 Design stances:
 
-* **One place for terminal knowledge.** Only `codeless-term` writes
-  escape sequences, and only `codeless-platform` contains
+* **One place for terminal knowledge.** Only `pathlamp-term` writes
+  escape sequences, and only `pathlamp-platform` contains
   `cfg(unix)` or `cfg(windows)` (`CLAUDE.md` hard rule;
   `terminal-compatibility.md` design rule 12). Every other crate is
   agnostic to terminal and platform.
@@ -95,7 +95,7 @@ Design stances:
   Terminal queries that upgrade the capabilities detected from the
   environment, including through a multiplexer and over a slow link,
   plus glyph sets and background detection.
-  Demo: `codeless caps` shows what was detected and from where, and a
+  Demo: `pathlamp caps` shows what was detected and from where, and a
   forced `TERM=vt100` render degrades correctly.
 * [x] **Milestone 3 — Clipboard and hyperlinks** ([milestone-3-clipboard-hyperlinks.md](milestone-3-clipboard-hyperlinks.md)) — 21 pts
   Copying text from a remote host to the local clipboard over OSC 52,
@@ -106,12 +106,12 @@ Design stances:
 * [x] **Milestone 4 — Mouse** ([milestone-4-mouse.md](milestone-4-mouse.md)) — 8 pts
   Mouse input that works through zellij without flooding slow links,
   and a runtime toggle that gives the mouse back.
-  Demo: click and scroll inside codeless in a zellij pane, then toggle
+  Demo: click and scroll inside pathlamp in a zellij pane, then toggle
   the mouse off and select text with zellij's own selection.
 * [ ] **Milestone 5 — Tiers and platforms** ([milestone-5-tiers-platforms.md](milestone-5-tiers-platforms.md)) — 27 pts
   Plain output when there is no terminal, old-terminal support down to
   vt100, multiplexer smoke tests, and macOS and best-effort Windows.
-  Demo: `TERM=vt100 codeless README.md` renders mono, ASCII, keyboard
+  Demo: `TERM=vt100 pathlamp README.md` renders mono, ASCII, keyboard
   only.
 
 Total: 102 pts across 5 milestones.

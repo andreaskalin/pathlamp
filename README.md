@@ -1,4 +1,4 @@
-# codeless
+# pathlamp
 
 A read-only terminal viewer and navigator for markdown and source code:
 `less` for agentic coding, where the human mostly reads. Rust, single
@@ -14,11 +14,11 @@ version pinned in `rust-toolchain.toml`.
 cargo build --release
 ```
 
-The binary will be at `target/release/codeless`.
+The binary will be at `target/release/pathlamp`.
 
 The build has tree-sitter by default (the symbols of ten languages read
 by a grammar), whose grammars are generated C: building needs a C
-compiler (`cc`). `cargo install codeless` builds it the same way. To
+compiler (`cc`). `cargo install pathlamp` builds it the same way. To
 build without it, and with no C anywhere in the build:
 
 ```bash

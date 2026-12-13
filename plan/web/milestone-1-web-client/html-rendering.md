@@ -12,10 +12,10 @@ browser cannot deliver.
 * Server-side rendering: given an open document (blocks and spans from
   `docs/architecture.md`'s document model), produce HTML with classed
   spans — `<span class="token.keyword">`, `<span class="heading.1">`
-  — reusing the theme-class names `codeless-theme` already assigns.
+  — reusing the theme-class names `pathlamp-theme` already assigns.
   This story owns no new class names; it maps existing ones to markup.
 * A code block becomes a `<pre>` with one `<span>` per token, matching
-  `codeless-highlight`'s output. A table block becomes a real
+  `pathlamp-highlight`'s output. A table block becomes a real
   `<table>`; the wide-table cascade in `docs/architecture.md`
   (proportional shrink, horizontal scroll, record view) does not
   apply — an HTML table with `overflow-x: auto` is enough, since the
@@ -26,7 +26,7 @@ browser cannot deliver.
   and re-renders, not a normal browser navigation — the document's own
   navigation state stays authoritative in the core.
 * CSS ships as one small, static stylesheet mapping theme classes to
-  colours; it does not reimplement `codeless-theme`'s degradation
+  colours; it does not reimplement `pathlamp-theme`'s degradation
   logic, a terminal-capability concern that does not apply to a
   browser.
 * A small amount of vanilla JavaScript wires clicks and the initial
@@ -54,7 +54,7 @@ browser cannot deliver.
 
 ## Execution notes
 
-* **Crates:** codeless-web, codeless-model, codeless-theme.
+* **Crates:** pathlamp-web, pathlamp-model, pathlamp-theme.
 * **Commands:** none (consumes `doc.*` commands over the socket).
 * **Depends on:** web-server, web-security.
 * **Model:** sonnet.

@@ -3,7 +3,7 @@
 As a reader with several viewers and agents in one zellij session
 I want each viewer to show its session name in the terminal title
 so that I can see which viewer is which, and tell an agent the name of
-mine without asking codeless.
+mine without asking pathlamp.
 
 ## Refinement
 
@@ -12,11 +12,11 @@ mine without asking codeless.
   terminal title, "where it is most natural": zellij shows a pane's
   title in its frame, i3 a window's in its title bar, tmux in its
   status line when configured. `session.info` keeps giving it too.
-* **What is shown:** `codeless: <session name>`, and the current
-  document's file name after it (`codeless: review · lib.rs`), so the
+* **What is shown:** `pathlamp: <session name>`, and the current
+  document's file name after it (`pathlamp: review · lib.rs`), so the
   title says both which viewer and what it shows. It follows a
   `session.rename` (session-names) and a change of document at once.
-* **Only `codeless-term` writes escape sequences** (hard rule): the
+* **Only `pathlamp-term` writes escape sequences** (hard rule): the
   title is a new output of the terminal layer, OSC 2 (`ESC ] 2 ; text
   ST`), written when it changes, never every frame. The text is
   sanitised for it: a session name is already plain (letters, digits,
@@ -28,7 +28,7 @@ mine without asking codeless.
   on xterm's title stack at start (`CSI 22 ; 2 t`) and popped at exit
   (`CSI 23 ; 2 t`), on every way out the alternate screen is already
   left on (quit, suspend and resume, a panic, a signal). A terminal
-  that has no stack keeps codeless's last title; that is said in the
+  that has no stack keeps pathlamp's last title; that is said in the
   docs.
 * **Terminals that cannot:** the capability tiers of the term track
   decide. A terminal without title support (vt100, a dumb terminal, a
@@ -44,7 +44,7 @@ mine without asking codeless.
 ## Acceptance criteria
 
 - [ ] With a capable terminal, a session named `review` showing
-      `lib.rs` writes the title `codeless: review · lib.rs` once; a
+      `lib.rs` writes the title `pathlamp: review · lib.rs` once; a
       move within the document writes nothing; opening another
       document, and `session.rename name=other`, each write the new
       title once.
@@ -62,9 +62,9 @@ mine without asking codeless.
 
 ## Execution notes
 
-* **Crates:** codeless-term (the title output and the stack, the
-  sanitising), codeless-tui (when the title changes), codeless-config
-  (`view.title`), codeless-core only if `session.info` needs nothing
+* **Crates:** pathlamp-term (the title output and the stack, the
+  sanitising), pathlamp-tui (when the title changes), pathlamp-config
+  (`view.title`), pathlamp-core only if `session.info` needs nothing
   new (it has the name).
 * **Contract:** `docs/architecture.md`, the terminal layer's outputs
   (the title); the orchestrator edits it before dispatch.

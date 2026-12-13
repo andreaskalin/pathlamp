@@ -1,7 +1,7 @@
 # Milestone 1 — Key model
 
 Goal: keys, sequences, contexts and layers as a pure library, testable
-without a terminal. By the end of this milestone `codeless-keymap` can
+without a terminal. By the end of this milestone `pathlamp-keymap` can
 turn a stream of key notation into a resolved command string with a
 count and an origin, for any context, with nothing behind it but data
 supplied by the caller — no profile content yet, that is milestone 2.
@@ -11,7 +11,7 @@ Depends on: core/milestone-1.
 
 Demo:
 ```
-codeless run keys.effective context=document | jq -r '.bindings[] | "\(.keys)\t\(.command)\t\(.origin)"'
+pathlamp run keys.effective context=document | jq -r '.bindings[] | "\(.keys)\t\(.command)\t\(.origin)"'
 ```
 
 ## Design notes (apply to all stories)

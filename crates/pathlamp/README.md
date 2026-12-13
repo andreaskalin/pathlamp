@@ -1,4 +1,4 @@
-# codeless
+# pathlamp
 
 A read-only terminal viewer and navigator for markdown and source code:
 `less` for agentic coding, where the human mostly reads. Rust, single
@@ -8,16 +8,16 @@ through one command API.
 ## Install
 
 ```bash
-cargo install codeless
+cargo install pathlamp
 ```
 
-Requires Rust 1.88 or newer. Then `codeless README.md` or
-`codeless src/` to read.
+Requires Rust 1.88 or newer. Then `pathlamp README.md` or
+`pathlamp src/` to read.
 
-## The codeless-* crates
+## The pathlamp-* crates
 
-The `codeless-*` crates on crates.io are internal crates of this viewer:
-no stable API, they may change in any release. Install `codeless`
+The `pathlamp-*` crates on crates.io are internal crates of this viewer:
+no stable API, they may change in any release. Install `pathlamp`
 instead.
 
 ## Licence

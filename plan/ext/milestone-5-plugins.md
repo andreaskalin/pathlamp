@@ -13,7 +13,7 @@ Demo: a Python program of about thirty lines connects, registers
 
 ```
 $ python3 scripts/plugins/toc-stats.py &
-$ codeless ctl user.toc_stats
+$ pathlamp ctl user.toc_stats
 ```
 
 ## Design notes (apply to all stories)

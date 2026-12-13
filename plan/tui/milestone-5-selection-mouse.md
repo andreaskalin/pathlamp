@@ -45,7 +45,7 @@ toggles mouse reporting (P47, `mouse-release-ui`).
   line, the focused link's target, or the current location as
   `path:line` — useful for pasting a reference into another program,
   such as an agent's chat.
-* **The mouse is a convenience that can be released.** codeless
+* **The mouse is a convenience that can be released.** pathlamp
   requests only SGR modes 1000, 1002 and 1006, never 1003
   (`research/terminal-compatibility.md`, section 3: any-motion mode
   "floods slow links"), and a runtime toggle hands mouse reporting back

@@ -1,25 +1,25 @@
 # Terminal UI track
 
-This track builds the part of codeless the reader actually sees and
-touches. It owns one crate, `codeless-tui`: the event loop that wires
+This track builds the part of pathlamp the reader actually sees and
+touches. It owns one crate, `pathlamp-tui`: the event loop that wires
 the session and dispatcher into a terminal frontend, the widgets that
-draw what `codeless-markdown`, `codeless-layout` and `codeless-theme`
+draw what `pathlamp-markdown`, `pathlamp-layout` and `pathlamp-theme`
 compute, and the code that turns keys and mouse events into named
 commands (`view`, `pane`, `hints`, `prompt`, `sel`). It holds view
 state only — scroll position, panes, focus, the cursor line — nothing
 else. History, search state, marks and per-directory cursor memory
-live in `codeless-nav` and `codeless-search`, in the core, so a later
+live in `pathlamp-nav` and `pathlamp-search`, in the core, so a later
 web client gets the same navigation behaviour for free.
 
 It exists as its own track because everything visible has to stay
 swappable without disturbing the rest of the workspace. The crate
 dependency table confines ratatui and crossterm to this one crate
-(plus `codeless-term` for the parts that touch the terminal), so a
+(plus `pathlamp-term` for the parts that touch the terminal), so a
 ratatui breaking release — about one a year — touches one crate, not
 the whole tree (`docs/architecture.md`, "Crates"). The semantic
 document model and the one command API exist so that this crate can be
-thrown away and rebuilt as `codeless-web` later without changing
-`codeless-core` (`research/web-and-navigator-ux.md`, A4).
+thrown away and rebuilt as `pathlamp-web` later without changing
+`pathlamp-core` (`research/web-and-navigator-ux.md`, A4).
 
 Execution order: milestone 1 is phase 1, the first demonstrable
 product — open a file, read it, move through it, suspend, quit. It
@@ -43,8 +43,8 @@ Design stances:
   milestone 1 testable without a terminal: a key press and
   `dispatch("view.scroll", …)` take the same path.
 * **View state belongs to the client.** Scroll position, panes, focus
-  and the cursor line live in `codeless-tui`'s client state, never in
-  `codeless-core`'s `Session` (`docs/architecture.md`, "Views and
+  and the cursor line live in `pathlamp-tui`'s client state, never in
+  `pathlamp-core`'s `Session` (`docs/architecture.md`, "Views and
   clients": "the core never assumes rows and columns"). Navigation
   state — history, marks, per-directory cursor memory — stays in the
   core so a web client sees the same history stack this track does.
@@ -60,8 +60,8 @@ Design stances:
   first entry and loses your place when you go up
   (`prompt.md`: "left arrow/h in dir view does not focus on the dir we
   just left, but rather the 1st file"). Miller-column file managers
-  get this for free structurally; codeless keeps per-directory cursor
-  memory in `codeless-nav` and the dir pane simply reads it
+  get this for free structurally; pathlamp keeps per-directory cursor
+  memory in `pathlamp-nav` and the dir pane simply reads it
   (`research/web-and-navigator-ux.md`, B1).
 * **Link hints beyond nine.** markless truncates to 9 links with keys
   `'1'..='9'` (`research/markless.md`, section 4, verified against
@@ -89,7 +89,7 @@ Design stances:
 * **Only this crate depends on ratatui.** ratatui ships roughly one
   breaking 0.x release a year, with patch releases between
   (`research/terminal-compatibility.md`, section 1). Confining it to
-  `codeless-tui` (plus `codeless-term` for crossterm) means an upgrade
+  `pathlamp-tui` (plus `pathlamp-term` for crossterm) means an upgrade
   touches one crate, per the crate dependency table in
   `docs/architecture.md`.
 
@@ -99,7 +99,7 @@ Design stances:
   The first demonstrable product: open a markdown file, see it
   rendered as markless would, move through it by line, page,
   paragraph and heading, suspend and quit.
-  Demo: `codeless idea-review.md` in kitty → et → zellij; scroll,
+  Demo: `pathlamp idea-review.md` in kitty → et → zellij; scroll,
   jump to top, bottom and 50 %; `ctrl-z` and `fg`; `q`.
 * [x] **Milestone 2 — Navigation UI** ([milestone-2-navigation-ui.md](milestone-2-navigation-ui.md)) — 16 pts
   Follow links and come back from the keyboard, with hints beyond

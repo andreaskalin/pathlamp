@@ -4,14 +4,14 @@ What turns a working program into something installed with one
 command on Ubuntu, Arch and macOS, usable as `$PAGER`, and documented
 well enough that someone other than its author can start, extend and
 run it over their own multiplexer. This track owns no crate of its
-own: pager behaviour lives in the `codeless` binary crate and
-`codeless-term`, packaging is build tooling and CI, and documentation
+own: pager behaviour lives in the `pathlamp` binary crate and
+`pathlamp-term`, packaging is build tooling and CI, and documentation
 is generated output plus a handful of hand-written guides.
 
 The track exists separately because distribution and documentation are
 cross-cutting concerns that only make sense once the functionality
 they describe or ship is largely stable — but pager integration is the
-exception that proves the rule: it makes codeless usable as a daily
+exception that proves the rule: it makes pathlamp usable as a daily
 `$PAGER`/`git`/`man` replacement early, well before the rest of the
 project is finished, which is why it is scheduled as its own first
 milestone rather than folded into packaging.
@@ -48,7 +48,7 @@ Design stances:
 * **Acknowledgements are complete.** Embedded syntaxes and grammars
   carry their own licences, and `docs/research/code-intelligence.md`
   (section 9) is explicit that shipping `two-face` and bat's bundled
-  syntaxes obliges codeless to "ship an `--acknowledgements` output";
+  syntaxes obliges pathlamp to "ship an `--acknowledgements` output";
   this is a licence-compliance requirement, not a courtesy.
 
 ## Milestones
@@ -56,13 +56,13 @@ Design stances:
 * [x] **Milestone 1 — Pager integration** ([milestone-1-pager.md](milestone-1-pager.md)) — 18 pts
   `-F`, `-X`, `-R` and the less-style command-line conventions, with a
   start-up budget enforced in CI.
-  Demo: `git log --color | codeless`, `PAGER=codeless man ls`, and
-  `codeless -F short-file.md` printing and exiting when it fits on
+  Demo: `git log --color | pathlamp`, `PAGER=pathlamp man ls`, and
+  `pathlamp -F short-file.md` printing and exiting when it fits on
   one screen.
 * [ ] **Milestone 2 — Packaging** ([milestone-2-packaging.md](milestone-2-packaging.md)) — 252 pts
   Publishing the workspace to crates.io, release builds across every
   target platform, and distribution packages.
-  Demo: `cargo install codeless`; an Arch package; a Debian package; a
+  Demo: `cargo install pathlamp`; an Arch package; a Debian package; a
   static binary copied to a fresh remote host runs.
 * [ ] **Milestone 3 — Documentation** ([milestone-3-documentation.md](milestone-3-documentation.md)) — 21 pts
   A user guide, a scripting guide with a generated command reference,

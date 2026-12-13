@@ -4,11 +4,11 @@ Turns markdown files into the document model, lays that model out
 for a terminal, and makes the result look as good as markless —
 spacing, framed code blocks, borderless tables, the whole visual
 language the owner singled out as markless's strongest point. It
-owns four crates: `codeless-markdown` (markdown to model),
-`codeless-layout` (model to laid-out lines with a position map),
-`codeless-highlight` (token classes from source text) and
-`codeless-theme` (classes to abstract styles). This is the first
-track that turns codeless from a skeleton into something worth
+owns four crates: `pathlamp-markdown` (markdown to model),
+`pathlamp-layout` (model to laid-out lines with a position map),
+`pathlamp-highlight` (token classes from source text) and
+`pathlamp-theme` (classes to abstract styles). This is the first
+track that turns pathlamp from a skeleton into something worth
 opening: "just navigating text files goes a long way."
 
 The track is built fresh on the crates markless uses (comrak,
@@ -69,13 +69,13 @@ Design stances:
 * **Classes, not colours.** The highlighter emits token classes
   (`token.keyword`, `token.string`, …); themes map classes to
   abstract styles; degradation to what the terminal can actually
-  show happens exactly once, in `codeless-term`
+  show happens exactly once, in `pathlamp-term`
   (`docs/architecture.md`, "Terminal"). This also keeps the
   highlighter free of markless's global theme and background-mode
   state (`research/markless.md` section 3).
 * **comrak as parser.** It gives a CommonMark/GFM AST with source
   positions, which the flat markless model never exposed. It sits
-  behind the `codeless-markdown` crate boundary and is replaceable.
+  behind the `pathlamp-markdown` crate boundary and is replaceable.
   Pin the current release, not the 0.31 that markless pins 24 minor
   versions behind (`research/markless.md` section 2; current at
   research time was 0.55.0).
@@ -100,7 +100,7 @@ Design stances:
   Markdown files become documents in the model, with blocks, spans,
   links, GFM extras and a heading outline, reachable from the
   command line.
-  Demo: `codeless run doc.outline` and `doc.links` on a fixture,
+  Demo: `pathlamp run doc.outline` and `doc.links` on a fixture,
   piped through `jq`.
 
 * [x] **Milestone 2 — Layout** ([milestone-2-layout.md](milestone-2-layout.md)) — 34 pts
@@ -108,7 +108,7 @@ Design stances:
   code blocks laid out to look like markless, with a two-way
   position map, built-in dark and light themes, and plain-text
   rendering with no terminal UI involved.
-  Demo: `codeless render` a fixture at several widths and glyph
+  Demo: `pathlamp render` a fixture at several widths and glyph
   sets.
 
 * [x] **Milestone 3 — Tables** ([milestone-3-tables.md](milestone-3-tables.md)) — 18 pts
@@ -121,7 +121,7 @@ Design stances:
   Fenced code blocks highlighted with syntect and two-face,
   extending milestone 2's built-in themes with a token-class
   taxonomy, and coloured rendering that degrades cleanly.
-  Demo: `codeless render --color=always` piped through `less -R`,
+  Demo: `pathlamp render --color=always` piped through `less -R`,
   and the same file with `NO_COLOR=1`.
 
 * [x] **Milestone 5 — Live documents** ([milestone-5-live-documents.md](milestone-5-live-documents.md)) — 56 pts

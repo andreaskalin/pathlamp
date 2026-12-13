@@ -39,7 +39,7 @@ view for one row.
   `markdown/milestone-3`'s frozen-region metadata — the client draws
   those regions every frame regardless of the current horizontal
   offset, rather than scrolling the whole line uniformly.
-* **Never discard cell text.** Whatever `codeless-layout` decided —
+* **Never discard cell text.** Whatever `pathlamp-layout` decided —
   shrink-and-wrap, scroll, or record view — the reader can always
   reach the full text of every cell; this milestone's job is to make
   each of the cascade's stages reachable and legible, not to pick

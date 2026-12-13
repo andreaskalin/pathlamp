@@ -10,9 +10,9 @@ Depends on: search/milestone-1, nav/milestone-1, nav/milestone-3.
 
 Demo:
 ```
-codeless ctl search.tree pattern='fn main' scope=subtree path=crates --wait | jq '.files | length'
-codeless ctl search.tree pattern=TODO scope=types types='["rust","markdown"]' --wait
-codeless ctl search.tree pattern=zellij scope=visited --wait
+pathlamp ctl search.tree pattern='fn main' scope=subtree path=crates --wait | jq '.files | length'
+pathlamp ctl search.tree pattern=TODO scope=types types='["rust","markdown"]' --wait
+pathlamp ctl search.tree pattern=zellij scope=visited --wait
 ```
 
 ## Design notes (apply to all stories)
@@ -27,7 +27,7 @@ codeless ctl search.tree pattern=zellij scope=visited --wait
   which is deliberate; see the navigation track.
 - Binary files are skipped using the search library's own detection
   (the NUL-byte heuristic `grep-searcher` and `ignore` already use),
-  so `scope=text` agrees with the rest of codeless about what counts
+  so `scope=text` agrees with the rest of pathlamp about what counts
   as binary.
 - Results are capped, with a notice appended when the cap is reached;
   memory stays bounded whatever the size of the tree, because the walk
@@ -36,11 +36,11 @@ codeless ctl search.tree pattern=zellij scope=visited --wait
   files. `docs/research/code-intelligence.md` carries no measured
   figure for this; treat it as a target to measure in CI, not a
   verified fact.
-- `codeless-search`'s walker and matcher operate on plain path lists
-  and text; they never depend on `codeless-nav` or `codeless-model`
+- `pathlamp-search`'s walker and matcher operate on plain path lists
+  and text; they never depend on `pathlamp-nav` or `pathlamp-model`
   (crate dependency table, `docs/architecture.md`). Where a scope or a
   result needs nav's visited list or the model's `Document` type, the
-  `search.tree` command handler in `codeless-core` supplies or
+  `search.tree` command handler in `pathlamp-core` supplies or
   assembles it.
 
 ## Notes

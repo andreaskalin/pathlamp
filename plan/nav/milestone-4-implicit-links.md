@@ -2,17 +2,17 @@
 
 Goal: file names and `path:line` references in prose and inline code
 become links, as they do in an agent's output. This is what makes
-codeless useful for reading agent transcripts and commit messages
+pathlamp useful for reading agent transcripts and commit messages
 directly, not just hand-authored markdown with explicit links.
 
 Phase: 4
 Depends on: nav/milestone-2.
 
 Demo: a markdown file mentioning `docs/architecture.md:40` and
-`command-api.md`; `codeless run doc.links` lists both as
+`command-api.md`; `pathlamp run doc.links` lists both as
 `implicit-path` links, and a name that matches no file is not listed.
 ```
-codeless run doc.links path=notes.md | jq -r '.links[] | select(.kind == "implicit-path") | .target'
+pathlamp run doc.links path=notes.md | jq -r '.links[] | select(.kind == "implicit-path") | .target'
 ```
 
 ## Design notes (apply to all stories)
@@ -29,7 +29,7 @@ codeless run doc.links path=notes.md | jq -r '.links[] | select(.kind == "implic
 
 Adjusted 2026-10-14 against the code (each story has an "Adjusted"
 section): verification runs as a job, `doc.implicit_links`, in a
-session with a loop, and in the calling thread under `codeless run`,
+session with a loop, and in the calling thread under `pathlamp run`,
 so there is no per-frame budget and no viewport order; the found
 links are kept per document and revision, as symbols are; a bare
 name with several matches is a link, and following it opens the

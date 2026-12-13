@@ -11,9 +11,9 @@ Depends on: term/milestone-1.
 
 Demo:
 ```
-codeless caps                       # what was detected, and from where
-TERM=xterm-kitty COLORTERM= codeless caps | grep truecolor
-TERM=vt100 codeless render README.md --color=always
+pathlamp caps                       # what was detected, and from where
+TERM=xterm-kitty COLORTERM= pathlamp caps | grep truecolor
+TERM=vt100 pathlamp render README.md --color=always
 ```
 
 ## Design notes (apply to all stories)

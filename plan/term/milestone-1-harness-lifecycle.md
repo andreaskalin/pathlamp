@@ -3,14 +3,14 @@
 Goal: the real binary can take over a terminal and give it back
 correctly in every circumstance, and there is a harness of our own
 that proves it. Capabilities are known from the environment and style
-degradation exists, so the first frame codeless ever draws is already
+degradation exists, so the first frame pathlamp ever draws is already
 correctly styled and safely restorable. Suspend with Ctrl-Z works;
 markless has no suspend at all.
 
 Phase: 1
 Depends on: core/milestone-1.
 
-Demo: start codeless in kitty, press Ctrl-Z, run a shell command,
+Demo: start pathlamp in kitty, press Ctrl-Z, run a shell command,
 `fg`; the screen is redrawn correctly. Kill it with `kill -TERM`; the
 terminal is usable afterwards.
 
@@ -27,7 +27,7 @@ Manual acceptance checklist (on kitty → et → zellij → bash):
 - [x] Dropping and restoring the network (et reconnect) leaves a
       correct screen and no stray characters.
 - [x] After `q`, after `kill -TERM`, and after a forced panic
-      (`codeless --debug-panic`), the shell prompt behaves normally:
+      (`pathlamp --debug-panic`), the shell prompt behaves normally:
       echo on, cursor visible, no mouse reporting.
 
 ## Design notes (apply to all stories)
@@ -44,7 +44,7 @@ Manual acceptance checklist (on kitty → et → zellij → bash):
   stop the process group with SIGSTOP as Helix does.
 * SIGCONT can arrive without our own suspend. Resume must be
   idempotent.
-* When codeless is the direct command of a multiplexer pane there is
+* When pathlamp is the direct command of a multiplexer pane there is
   no shell to return to. Detect it (session leader, or parent is not a
   job-control shell) and refuse with a message. This detection is
   inferred in the research, not verified; verifying it is part of the

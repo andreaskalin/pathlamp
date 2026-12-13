@@ -12,8 +12,8 @@ Depends on: core/milestone-1.
 
 Demo:
 ```
-codeless run doc.outline path=idea-review.md | jq -r '.headings[] | "\(.level) \(.slug)"'
-codeless run doc.links path=idea-review.md | jq -r '.links[] | "\(.id) \(.kind) \(.target)"'
+pathlamp run doc.outline path=idea-review.md | jq -r '.headings[] | "\(.level) \(.slug)"'
+pathlamp run doc.links path=idea-review.md | jq -r '.links[] | "\(.id) \(.kind) \(.target)"'
 ```
 
 ## Design notes (apply to all stories)

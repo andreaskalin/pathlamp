@@ -33,7 +33,7 @@ to ration, and publishing runs from the same place.
     Linux jobs in local containers: **open question for Andreas**:
     teach it the workflow file, give it its own job list, or drop it.
   * `Cargo.toml` `repository`, the crates' README links,
-    `crates/codeless/acknowledgements.md`, `docs/releasing.md`
+    `crates/pathlamp/acknowledgements.md`, `docs/releasing.md`
     (trusted publishing from GitHub Actions instead of GitLab, the
     protected `v*` tags as a ruleset), `xtask/src/mux.rs`'s comment.
   * The `-o ci.skip` habit ends: pushes run CI.
@@ -63,7 +63,7 @@ to ration, and publishing runs from the same place.
 * **Files:** `.gitlab-ci.yml` → `.github/workflows/ci.yml`,
   `xtask/src/container.rs`, `xtask/tests/container.rs`,
   `xtask/src/mux.rs`, `Cargo.toml`, `docs/releasing.md`,
-  `crates/codeless/README.md`, `crates/codeless/acknowledgements.md`;
+  `crates/pathlamp/README.md`, `crates/pathlamp/acknowledgements.md`;
   the plan's stories that name GitLab as their future (release-builds,
   release-pipeline, crate-publish, term 5's macos and windows).
 * **Depends on:** the rename (same day; the rename first, so the

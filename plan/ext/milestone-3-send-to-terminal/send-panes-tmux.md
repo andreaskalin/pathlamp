@@ -1,6 +1,6 @@
 # The panes of my tmux session
 
-As a reader who runs codeless and an agent in tmux
+As a reader who runs pathlamp and an agent in tmux
 I want the same list of panes and the same check before a send as a
 zellij user has
 so that pairing a viewer with an agent works the same in the
@@ -11,7 +11,7 @@ multiplexer most people use.
 * **Background.** send-panes-zellij built the list
   (`user.send_panes`), the pairing that checks the pane and the check
   before each send, for zellij. Andreas does not use tmux, but
-  codeless is for the public and many do, so tmux follows directly
+  pathlamp is for the public and many do, so tmux follows directly
   (Andreas, 2026-12-08). Everything that is not tmux's own is reused:
   the `Pane` type, the order, the document, the verdict of the check,
   the step of `run_calls`.
@@ -98,9 +98,9 @@ multiplexer most people use.
 
 ## Execution notes
 
-* **Crates:** codeless-ext (`panes.rs`: the tmux format, marker and
+* **Crates:** pathlamp-ext (`panes.rs`: the tmux format, marker and
   parser; the marker's random digits are given to the pure function
-  by its caller), codeless-core (`commands/send.rs`: tmux in
+  by its caller), pathlamp-core (`commands/send.rs`: tmux in
   `user.send_panes`, in the job form of `user.send_pane` and in the
   check before a send).
 * **Commands:** none new; `user.send_panes`, `user.send_pane` and the

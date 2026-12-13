@@ -1,9 +1,9 @@
 # Milestone 3 — Send to terminal
 
 Goal: send a selection with an instruction to another terminal, for
-example one running Claude Code: "refactor this method". codeless
+example one running Claude Code: "refactor this method". pathlamp
 composes the text; the target terminal's own remote-control tool
-delivers it, because codeless does not implement a terminal, ssh or a
+delivers it, because pathlamp does not implement a terminal, ssh or a
 multiplexer.
 
 Phase: 5
@@ -30,7 +30,7 @@ Andreas tests the recipe against his own setup.
   (`wezterm cli send-text`).
 * The body is sent as a bracketed paste. Submitting is a separate step
   and is optional, so the reader can review before sending.
-* In the owner's setup codeless runs on the remote host inside zellij,
+* In the owner's setup pathlamp runs on the remote host inside zellij,
   and the agent may run in another zellij pane. The zellij adapter is
   therefore the first to get right.
 * The tmux flags named in the research (`-p`/`-d` on `paste-buffer`,

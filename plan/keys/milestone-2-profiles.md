@@ -7,12 +7,12 @@ bindings.
 
 Phase: 2
 Depends on: keys/milestone-1. The profiles are data embedded in
-`codeless-keymap` (decision P9); this milestone does not wait for
-`codeless-config` (core 3).
+`pathlamp-keymap` (decision P9); this milestone does not wait for
+`pathlamp-config` (core 3).
 
 Demo:
 ```
-codeless --profile emacs README.md
+pathlamp --profile emacs README.md
 ```
 run inside zellij, with zellij in its default mode: every navigation
 command must be reachable without unlocking it.
@@ -27,7 +27,7 @@ On kitty → et → zellij → bash:
 - [x] vi profile: scroll, search, follow a link, go back, open and
       close each pane, quit, all without unlocking zellij.
 - [x] emacs profile: the same.
-- [x] `codeless run keys.lint` reports no errors for either.
+- [x] `pathlamp run keys.lint` reports no errors for either.
 
 ## Design notes (apply to all stories)
 

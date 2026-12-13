@@ -14,11 +14,11 @@ there decides how a client shows what these commands change).
 
 Demo:
 ```
-codeless ctl doc.open path=README.md
-codeless ctl nav.goto path=docs/architecture.md line=40
-codeless ctl nav.back                # README.md, at the position left
-codeless ctl nav.forward             # architecture.md, line 40
-codeless ctl nav.history | jq -r '.entries[] | "\(.index) \(.location.path):\(.location.pos.line)"'
+pathlamp ctl doc.open path=README.md
+pathlamp ctl nav.goto path=docs/architecture.md line=40
+pathlamp ctl nav.back                # README.md, at the position left
+pathlamp ctl nav.forward             # architecture.md, line 40
+pathlamp ctl nav.history | jq -r '.entries[] | "\(.index) \(.location.path):\(.location.pos.line)"'
 ```
 
 ## Design notes (apply to all stories)
@@ -48,7 +48,7 @@ codeless ctl nav.history | jq -r '.entries[] | "\(.index) \(.location.path):\(.l
 * Marks follow `less` and vi: lower-case marks belong to a document,
   upper-case marks are global. `'` is the position before the last
   jump.
-* `Location` lives in `codeless-model` (P16); `codeless-nav` holds the
+* `Location` lives in `pathlamp-model` (P16); `pathlamp-nav` holds the
   logic.
 
 ## Stories

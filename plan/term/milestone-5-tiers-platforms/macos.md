@@ -1,7 +1,7 @@
 # macOS
 
 As a reader
-I want codeless to work correctly on macOS, including when its input
+I want pathlamp to work correctly on macOS, including when its input
 is piped
 so that the same binary is first-class on my Mac, not just on Linux.
 
@@ -10,7 +10,7 @@ so that the same binary is first-class on my Mac, not just on Linux.
 * macOS aarch64 is first-class per `architecture.md`'s platform table:
   tested in CI, not merely best-effort. This story adds the CI job and
   closes the macOS-specific gaps already flagged, rather than
-  introducing new platform code outside `codeless-platform`.
+  introducing new platform code outside `pathlamp-platform`.
 * Exercises the `tty-input` caveat on real macOS CI: `/dev/tty` cannot
   be polled with `kqueue` (crossterm #500, mio #1377, `[V]` issue
   titles), and `poll(Duration::ZERO)` can incorrectly return false
@@ -24,9 +24,9 @@ so that the same binary is first-class on my Mac, not just on Linux.
   correctly on macOS, since `native-clipboard`'s own tests only cover
   the Linux commands.
 * No new platform abstraction is introduced: any macOS-specific code
-  needed lives in `codeless-platform`'s `tty` and `clipboard` modules, consistent
+  needed lives in `pathlamp-platform`'s `tty` and `clipboard` modules, consistent
   with the isolation rule that all `cfg(unix)`/`cfg(windows)` code
-  stays inside `codeless-platform`.
+  stays inside `pathlamp-platform`.
 * This CI job depends on decision D3 (hosted macOS runners), noted as
   a milestone-level ⚠️; if D3 is not yet resolved when this story is
   picked up, that blocks the CI wiring specifically, not the
@@ -46,14 +46,14 @@ so that the same binary is first-class on my Mac, not just on Linux.
     linked. `Cargo.lock` holds the macOS dependencies already
     (`cargo metadata` resolves every platform; `THIRD-PARTY.md` lists
     them).
-  * The input reader does not poll: `codeless_term::input::Reader`
+  * The input reader does not poll: `pathlamp_term::input::Reader`
     reads `/dev/tty` with blocking reads on a thread (P35), so the
     crossterm #500 / mio #1377 caveat does not apply to the viewer;
     crossterm's `use-dev-tty` reader is only used by the debug hook
     `--debug-hold`. The workspace `Cargo.toml` comment says so and
     marks #839 unverified.
-  * The native-clipboard tests: `crates/codeless-platform/tests/clipboard_native.rs`
-    and `crates/codeless/tests/clip_native.rs` (`#![cfg(unix)]`), which
+  * The native-clipboard tests: `crates/pathlamp-platform/tests/clipboard_native.rs`
+    and `crates/pathlamp/tests/clip_native.rs` (`#![cfg(unix)]`), which
     substitute a script for the program found on `PATH`; the same
     substitution works for `pbcopy` on macOS, and the pure
     `candidates(Os::MacOs)` test runs everywhere already.
@@ -93,7 +93,7 @@ so that the same binary is first-class on my Mac, not just on Linux.
     Likewise `runtime_dir` on the runner: `$TMPDIR` is set and private
     on macOS; a socket path over 103 bytes is `PathTooLong`, so the
     harness's temporary homes must stay short.
-  * **The #839 criterion** verifies nothing codeless depends on any
+  * **The #839 criterion** verifies nothing pathlamp depends on any
     more; it becomes: the `Cargo.toml` comment is updated to say what
     the macOS run showed for the debug hook, or that the hook was not
     exercised.
@@ -104,9 +104,9 @@ so that the same binary is first-class on my Mac, not just on Linux.
 * **Files touched:** `.gitlab-ci.yml` (the cross-check step; the macOS
   job if GitLab) or `.github/workflows/platforms.yml` (new, if
   GitHub), `rust-toolchain.toml`, `xtask/src/container.rs` (skip
-  tagged jobs), `crates/codeless-platform/src/tty.rs` and
-  `crates/codeless-ptytest/src/lib.rs` if the PTY ioctls need the
-  slave, `Cargo.toml` (the comment), `crates/codeless-platform/tests/clipboard_native.rs`
+  tagged jobs), `crates/pathlamp-platform/src/tty.rs` and
+  `crates/pathlamp-ptytest/src/lib.rs` if the PTY ioctls need the
+  slave, `Cargo.toml` (the comment), `crates/pathlamp-platform/tests/clipboard_native.rs`
   (the `pbcopy` assertion), `docs/architecture.md`'s platform table
   only if Andreas downgrades macOS (his call, not the story's).
 * **Split roles:** none.
@@ -121,11 +121,11 @@ so that the same binary is first-class on my Mac, not just on Linux.
       aarch64-apple-darwin`, the target listed in
       `rust-toolchain.toml`; it passes.
 - [ ] A macOS aarch64 CI job (where Andreas decided, question 1) runs
-      `cargo xtask ci`, the whole suite with the `codeless-ptytest`
+      `cargo xtask ci`, the whole suite with the `pathlamp-ptytest`
       harness tests, and passes; no manual step beyond what the Linux
       job needs (`rustup toolchain install`, `cargo-deny`).
 - [ ] The macOS job includes the piped-stdin key test from `tty-input`
-      (`echo body | codeless -`, then a key), and it passes there.
+      (`echo body | pathlamp -`, then a key), and it passes there.
 - [ ] On macOS the native clipboard's chosen backend is `pbcopy` and
       `clip.copy` under policy `native` runs it with the text on its
       standard input, through the existing substituted-script tests,
@@ -139,7 +139,7 @@ so that the same binary is first-class on my Mac, not just on Linux.
 
 ## Execution notes
 
-* **Crates:** codeless-platform (tty, clipboard), codeless-ptytest
+* **Crates:** pathlamp-platform (tty, clipboard), pathlamp-ptytest
   (if the PTY ioctls need the slave), xtask (container.rs).
 * **Commands:** clip.copy (pbcopy backend).
 * **Depends on:** term/milestone-1 (tty-input), term/milestone-3

@@ -12,8 +12,8 @@ Depends on: markdown/milestone-2, term/milestone-1.
 
 Demo:
 ```
-codeless render README.md --color=always | less -R
-NO_COLOR=1 codeless render README.md        # strong bold, links underlined, emphasis italic
+pathlamp render README.md --color=always | less -R
+NO_COLOR=1 pathlamp render README.md        # strong bold, links underlined, emphasis italic
 ```
 
 ## Design notes (apply to all stories)

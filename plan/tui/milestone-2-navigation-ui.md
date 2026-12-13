@@ -4,7 +4,7 @@ Goal: follow links and come back to where you were, entirely from the
 keyboard, without markless's nine-link limit and without losing the
 screen position that "back" restores.
 
-This milestone turns `codeless-nav`'s history and link resolution
+This milestone turns `pathlamp-nav`'s history and link resolution
 (built in `nav/milestone-2`) into something a keyboard user actually
 touches: hints over every link, a step back and forward through the
 places already visited, and the chrome — breadcrumbs and a history

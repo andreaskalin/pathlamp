@@ -1,7 +1,7 @@
 # Configuration
 
-codeless needs no configuration. Every option has a default, and a
-missing file is not an error. A broken file never stops codeless from
+pathlamp needs no configuration. Every option has a default, and a
+missing file is not an error. A broken file never stops pathlamp from
 starting: the problem is reported with file and line, and every other
 source still applies.
 
@@ -13,12 +13,12 @@ Layers, later winning. The order is fixed.
 2. `base.toml` in the configuration directory.
 3. Named profiles, `profiles/NAME.toml`, in the order given.
 4. The user file, `config.toml`.
-5. The `CODELESS` environment variable.
+5. The `PATHLAMP` environment variable.
 6. The command line: `--set NAME=VALUE`, `--profile NAME`, `--keys NAME`.
 7. Runtime: `config.set` and `config.toggle`.
 
-The configuration directory is `$XDG_CONFIG_HOME/codeless`, or
-`~/.config/codeless`. `--config PATH` or `CODELESS_CONFIG` names a
+The configuration directory is `$XDG_CONFIG_HOME/pathlamp`, or
+`~/.config/pathlamp`. `--config PATH` or `PATHLAMP_CONFIG` names a
 different user file; the base file and the profiles are then read from
 that file's directory.
 
@@ -40,11 +40,11 @@ configuration profiles, files of options; the key profile is another
 thing, the option `keys.profile` (see Key bindings), and `--profile
 emacs` does not choose the emacs keys.
 
-What codeless keeps between sessions (the search history, bookmarks,
+What pathlamp keeps between sessions (the search history, bookmarks,
 visited files) and the symbol index's cache are private to you: on
 Unix the state and cache directories and their subdirectories are
-mode 0700 and the files codeless writes there 0600, and a directory or
-file left with wider permissions is tightened the next time codeless
+mode 0700 and the files pathlamp writes there 0600, and a directory or
+file left with wider permissions is tightened the next time pathlamp
 writes to it. On Windows the files inherit the permissions of your
 user profile.
 
@@ -57,7 +57,7 @@ the user file (`keys.profile = "emacs"`, or `profile = "emacs"` under
 and winning over it), or in a running session with `config.set` or
 `keys.profile name=emacs`. `config.reload` follows a changed file. A name
 that is not one of the three is reported with its file and line, and
-the layer below stays. `CODELESS` has no flag for it.
+the layer below stays. `PATHLAMP` has no flag for it.
 
 Your own key bindings go in the user file under `[keys.<context>]`, one
 `"key notation" = "command string"` entry each, over the key profile. The contexts are `document`, `toc`, `dir`, `results`,
@@ -95,10 +95,10 @@ reports it as information. In one context a key that is both bound and
 the start of a longer sequence still runs after the key timeout, 50 ms,
 if nothing follows.
 
-`codeless run keys.effective context=document` shows the
+`pathlamp run keys.effective context=document` shows the
 result, with `origin` `user` for yours; `format=markdown` gives the same
 map as a cheat sheet, a table per context. The bindings are read when the
-session starts, and again by `codeless ctl config.reload`, which
+session starts, and again by `pathlamp ctl config.reload`, which
 replaces the whole `user` layer: a binding removed from the file is gone,
 a problem in the keys is one of the reload's `failures`, and a key
 sequence half typed at that moment still completes against the bindings
@@ -160,10 +160,10 @@ prompt that is open (`/`, `:`, a finder) as if typed, as
 becomes a space, and control characters (tab among them), bidi
 controls and tag characters are left out.
 At most 64 KiB goes in; a longer paste, however long, is cut there
-(codeless keeps no more of it than that), and the status line says
+(pathlamp keeps no more of it than that), and the status line says
 `paste cut to 64 KiB`. With no prompt open a paste does nothing, except that it
 ends a key sequence you had half typed (`g`, a paste, `g` is not `g g`).
-This needs bracketed paste, which codeless turns on where the terminal
+This needs bracketed paste, which pathlamp turns on where the terminal
 is known to have it: in a terminal where it is off (the Linux
 console, a `vt` terminal, `TERM` unset), the terminal sends a paste as
 typed keys, so the keys in it run as bindings and a line break in it
@@ -171,10 +171,10 @@ is Enter.
 
 ## The environment
 
-`CODELESS` holds short flags in the manner of `LESS`: `CODELESS=-NS`.
-The same letters are flags of the command line (`codeless -NS FILE`, or
+`PATHLAMP` holds short flags in the manner of `LESS`: `PATHLAMP=-NS`.
+The same letters are flags of the command line (`pathlamp -NS FILE`, or
 `-N -S`, before or after the file), each standing for the assignment in
-the table; they are the command-line layer, so they win over `CODELESS`
+the table; they are the command-line layer, so they win over `PATHLAMP`
 and over a `--set` before them.
 
 | Flag | Sets |
@@ -183,8 +183,8 @@ and over a `--set` before them.
 | `-S` | `view.wrap = false` |
 | `-i` | `search.case = "smart"` |
 | `-R` | `view.raw_control = true` (accepted for `less`; coloured input is shown in colour whatever it is) |
-| `-F` | `term.quit_if_one_screen = true` (a file that fits one screen is printed and codeless exits) |
-| `-X` | `term.alternate_screen = false` (no alternate screen: the last screen stays on the terminal when codeless quits, without its status line, as with `less -X`; a terminal without an alternate screen, such as `vt100`, always works this way; the option is read when codeless starts, so a `config.set` during a session applies from the next start) |
+| `-F` | `term.quit_if_one_screen = true` (a file that fits one screen is printed and pathlamp exits) |
+| `-X` | `term.alternate_screen = false` (no alternate screen: the last screen stays on the terminal when pathlamp quits, without its status line, as with `less -X`; a terminal without an alternate screen, such as `vt100`, always works this way; the option is read when pathlamp starts, so a `config.set` during a session applies from the next start) |
 
 An unknown flag is reported once and skipped.
 
@@ -200,13 +200,13 @@ An unknown flag is reported once and skipped.
 | `none`, `16`, `256`, `rgb` | that depth | that depth |
 
 The detected depth comes from `NO_COLOR`, `COLORTERM` and `TERM`
-(`codeless caps` shows it and where it came from). `NO_COLOR` (any
+(`pathlamp caps` shows it and where it came from). `NO_COLOR` (any
 non-empty value) turns colour off but keeps the attributes: strong text
 stays bold and links stay underlined. `always` beats both `NO_COLOR` and
 a monochrome `TERM` such as `vt100`; `none` keeps the attributes without
-colour, even when piped. So `codeless render README.md --color=always |
+colour, even when piped. So `pathlamp render README.md --color=always |
 less -R` pages a coloured document, highlighted code included, and
-`codeless render src/main.rs --color=always` colours a source file's
+`pathlamp render src/main.rs --color=always` colours a source file's
 keywords, strings and comments. In the viewer, `always` is the detected depth and `never` is `none`.
 
 The viewer colours code as an editor does: the code of a markdown
@@ -327,8 +327,8 @@ whole session:
 term.mouse = "never"
 ```
 
-or `--mouse=never` for one run. `codeless ctl term.mouse` reports
-whether reporting is on; `codeless ctl term.mouse enabled=false` turns
+or `--mouse=never` for one run. `pathlamp ctl term.mouse` reports
+whether reporting is on; `pathlamp ctl term.mouse enabled=false` turns
 it off in a running viewer, and `toggle=true` flips it.
 
 The key `M` (the vi, emacs and less profiles) flips it, as `term.mouse
@@ -438,17 +438,17 @@ document. While the prompt, the link hints or a question
 (`copy <url>? y/n`) is open the mouse does nothing at all: a click
 never answers a question. While a selection is active the wheel moves
 it as `j` and `k` do. Shift, Alt and Ctrl make no difference to a
-click, a drag or the wheel that reaches codeless.
+click, a drag or the wheel that reaches pathlamp.
 
 **Shift-drag is the terminal's own selection.** Most terminals and
 multiplexers (kitty and zellij among them) keep a drag with Shift held
 for themselves and do not report it, so it selects what is on the
 screen, line numbers and frames included, and copies as the terminal
-does. codeless does nothing for it and nothing against it.
+does. pathlamp does nothing for it and nothing against it.
 
 ## Clipboard
 
-`codeless ctl clip.copy text=...` copies text to your clipboard with the
+`pathlamp ctl clip.copy text=...` copies text to your clipboard with the
 mechanism chosen by the option `clipboard`:
 
 | Value | What a copy does |
@@ -477,7 +477,7 @@ to the last one of its session, so a text you have since replaced in
 the clipboard does not come back by copying it again. Through tmux it
 needs `set -s set-clipboard on`.
 
-**The `native` programs.** codeless looks for these on `PATH`, in this
+**The `native` programs.** pathlamp looks for these on `PATH`, in this
 order, and starts the first one it finds:
 
 | Where | Program | Arguments |
@@ -491,7 +491,7 @@ order, and starts the first one it finds:
 The arguments make the tools write the clipboard, not the primary
 selection. `PATH` is searched without running anything, at each copy, and
 a relative or empty `PATH` entry is skipped, so nothing is run from the
-current directory. codeless starts the program and does not wait for it:
+current directory. pathlamp starts the program and does not wait for it:
 `xclip` and `wl-copy` stay alive to own the selection, and are never
 killed, so the copy returns at once and its exit status is not known.
 With none found the copy is refused with error 1004
@@ -535,7 +535,7 @@ either leg does. A leg that failed while the other went is named in the
 result's `failed` (`mechanism`, `kind`, `message`: the error that leg
 would have been alone), so a missing native program is no error here:
 OSC 52 still goes, and the result says `native` did not
-(`clip.native_missing`). Without a terminal, as in a headless session or under `codeless run`,
+(`clip.native_missing`). Without a terminal, as in a headless session or under `pathlamp run`,
 the native program carries the copy and `failed` names `osc52`
 (`term.no_terminal`). When both legs fail the error is the OSC 52 leg's
 (1006 `term.no_terminal` with no terminal entered, else 1004 `term.io`),
@@ -544,7 +544,7 @@ is written first, then the program is started; neither waits for the
 other.
 
 **`clip.policy`** reports the policy and the mechanism it resolves to
-now (`codeless ctl clip.policy` gives `policy` and `mechanism`), and with
+now (`pathlamp ctl clip.policy` gives `policy` and `mechanism`), and with
 `policy=osc52` (or any value of the option) sets it for the running
 session (it sets the option `clipboard`, as `config.set` does, and
 `config.set clipboard=…` takes effect the same way), so you can try
@@ -554,7 +554,7 @@ another mechanism without a restart.
 arguments, with no quoting and no shell, so the text can never reach a
 command line; it is only the program's standard input. The program is
 started, not awaited: `xclip` and `wl-copy` stay alive to own the
-selection, and codeless never waits for a program, so it cannot tell
+selection, and pathlamp never waits for a program, so it cannot tell
 whether the program succeeded. Only a program that cannot be started is
 an error (1004, `clip.command_missing` when it is not found). A program
 still running after ten seconds is stopped. For a pipeline or quoting,
@@ -564,7 +564,7 @@ One copy takes at most 74 994 bytes of text, with every mechanism; above
 that `clip.copy` is refused with error 1003 (`clip.too_large`) and nothing
 is sent. With `truncate=true` it cuts the text at a character boundary
 instead and reports the bytes it sent. A copy through `osc52` with no
-terminal, as under `codeless run` or in a headless session, is an error
+terminal, as under `pathlamp run` or in a headless session, is an error
 (1006, `term.no_terminal`): a copy that reports success has reached a
 terminal.
 
@@ -577,7 +577,7 @@ Terminals and multiplexers in between can swallow the sequence:
   `copy_command` is set in the zellij configuration on the remote host,
   zellij runs that command on the remote host instead, and the text
   never reaches your local clipboard. Remove `copy_command` there.
-  codeless cannot detect this, nor which client is attached to the
+  pathlamp cannot detect this, nor which client is attached to the
   session.
 * **xterm** may ship with OSC 52 off; its `allowWindowOps` setting
   controls it.
@@ -586,8 +586,8 @@ Terminals and multiplexers in between can swallow the sequence:
 
 In a markdown document the text of a link is also a terminal hyperlink
 (OSC 8), so the terminal's own way of opening links works on it:
-usually a click with a modifier key. This is beside codeless's link
-commands, not instead of them, and codeless itself opens nothing.
+usually a click with a modifier key. This is beside pathlamp's link
+commands, not instead of them, and pathlamp itself opens nothing.
 
 What becomes a hyperlink:
 
@@ -595,7 +595,7 @@ What becomes a hyperlink:
   `file://` address written out in the document;
 * a link to a file, relative to the document or absolute. It becomes
   `file://HOST/PATH`, where the path is absolute and percent-encoded
-  and `HOST` is the name of the machine codeless runs on. Over ssh, et
+  and `HOST` is the name of the machine pathlamp runs on. Over ssh, et
   or mosh that is the remote machine: your terminal is handed a file on
   another host, and most will not open it. A `#heading` after the file
   name is left out.
@@ -608,11 +608,11 @@ file. Links in directory listings, search results and the help are not
 hyperlinks either.
 
 Hyperlinks are written only when the terminal is known to take them:
-`codeless caps` shows this as `osc8`. Modern terminals (kitty, foot,
+`pathlamp caps` shows this as `osc8`. Modern terminals (kitty, foot,
 WezTerm, Alacritty, Ghostty) do; `vt100`, `linux` and `dumb` do not,
 and inside tmux they are off because it cannot be told whether tmux
 will pass them on. Without them a link is its text and nothing more.
-`codeless render` writes hyperlinks only together with colour, so piped
+`pathlamp render` writes hyperlinks only together with colour, so piped
 or `--color=never` output never contains one.
 
 ## External links
@@ -640,7 +640,7 @@ fixed arguments, with no quoting and no shell; the URL is appended as
 one argument, exactly as the link gives it, so nothing in a URL can
 become a second argument or be read as shell syntax. The program is
 started, not waited for, with nothing on its standard input and its
-output discarded, and it keeps running after codeless quits. When the
+output discarded, and it keeps running after pathlamp quits. When the
 option is empty, or the program cannot be started, the status line says
 so, and nothing is started or copied. For a pipeline or quoting, point
 it at a small script.
@@ -669,7 +669,7 @@ unanswered, when another document is shown. A script answers with
 when no question is open), which is also what the keys are bound to, so
 `[keys.ask]` can rebind them.
 
-`codeless ctl nav.follow` only reports an external URL (`kind` is
+`pathlamp ctl nav.follow` only reports an external URL (`kind` is
 `external`); the policy is the viewer's, applied by `view.follow`.
 
 ## Paths in prose
@@ -736,8 +736,8 @@ documents whose symbols are extracted. `doc.links` never starts
 `sym.index`: in a viewer the symbol links come once the project is
 indexed (`sym.index`, `g d` or `g r`), when `doc.links` looks again,
 once for each index, and says `complete: false` until it has finished.
-Under `codeless run` they come from the cache that an earlier
-`codeless run sym.index --wait` left, which is what a script wants to
+Under `pathlamp run` they come from the cache that an earlier
+`pathlamp run sym.index --wait` left, which is what a script wants to
 run first; with no cache there are none and `complete` is true.
 
 `nav.follow` on one is `sym.definition` with that name from the
@@ -820,7 +820,7 @@ tabs.width = 8
 
 or `--set tabs.width=8` for one run. `config.set name=tabs.width
 value=8` in a running viewer lays the document out again, on the line
-it showed. `codeless render` follows the option too. A file without
+it showed. `pathlamp render` follows the option too. A file without
 tabs is drawn the same whatever the width.
 
 The document keeps its tabs: a selection across a tab copies the tab,
@@ -830,7 +830,7 @@ drawn.
 ### `.editorconfig`
 
 A file is shown at the width its own project declares, when it declares
-one. codeless reads the `.editorconfig` files of the file being viewed,
+one. pathlamp reads the `.editorconfig` files of the file being viewed,
 as [EditorConfig](https://editorconfig.org) defines them: every
 `.editorconfig` from the file's directory upwards, as far as one with
 `root = true`; a nearer file wins over a farther one, and within a file
@@ -853,7 +853,7 @@ from them:
   not show as text.
 
 Every other key (`indent_style`, `end_of_line`, ...) is for editors and
-is ignored: codeless never writes. An `.editorconfig` that cannot be
+is ignored: pathlamp never writes. An `.editorconfig` that cannot be
 read or parsed is skipped without a message. Standard input, directory
 listings, search results and the help have no `.editorconfig`.
 
@@ -878,7 +878,7 @@ with `config.set` applies to the documents opened afterwards.
 ## Files that change
 
 An open file is reloaded when it changes on disk, in a viewer or a
-served session (`codeless serve --headless`). The reload is debounced:
+served session (`pathlamp serve --headless`). The reload is debounced:
 changes are collected for 100 ms after the first, so a save made of
 several writes, or an agent rewriting a file line by line, is one
 reload. There is no option for the window. The reload is a
@@ -909,26 +909,26 @@ the stage was `heading` or `line`: the text of the place was not found
 and the cursor may have moved. It says only `reloaded` for `exact` and
 `text`. A
 file that was deleted stays shown as it was, with no message, and is
-reloaded when it is created again. `codeless run` has no loop and watches nothing.
+reloaded when it is created again. `pathlamp run` has no loop and watches nothing.
 
 ## Rule files
 
 The outline of source code, the symbol index and go to definition
 find a language's definitions and references by its **rule file**: TOML
-that says which scopes of the syntax are names, and of what kind. codeless
+that says which scopes of the syntax are names, and of what kind. pathlamp
 ships a file for thirteen languages. Your own
 `rules/<language>.toml` in the configuration directory (beside the user
-file, so `~/.config/codeless/rules/rust.toml`) **replaces** the shipped
+file, so `~/.config/pathlamp/rules/rust.toml`) **replaces** the shipped
 file of that language whole, or gives a language that has none its first
 file. There is no merging: what is in effect is always one file you can
 read.
 
-`<language>` is a language id as `codeless run doc.parse` reports it for a
+`<language>` is a language id as `pathlamp run doc.parse` reports it for a
 file of that language: `rust`, `python`, `awk`, `kotlin`, `csharp`, `cpp`,
 `shell` and so on (the ids are those of the table in
-`crates/codeless-source/src/detect.rs`). A file named otherwise, `rs.toml`
+`crates/pathlamp-source/src/detect.rs`). A file named otherwise, `rs.toml`
 or `zzz.toml`, is reported as an unknown language and ignored. A language
-the table does not have needs a rebuild of codeless, whatever file you
+the table does not have needs a rebuild of pathlamp, whatever file you
 write.
 
 A file is `[[definition]]` and `[[reference]]` tables and one `[ignore]`
@@ -953,16 +953,16 @@ names = ["if", "for", "while", "switch", "return", "print", "printf", "getline"]
 `module`, `class`, `interface`, `type`, `function`, `method`, `constant`,
 `variable`, `macro` or `section`; `within`, `after` and `before` narrow a
 rule. The comment at the top of the shipped `rules/rust.toml` in
-`crates/codeless-highlight/` describes every key.
+`crates/pathlamp-highlight/` describes every key.
 
 To start from the shipped file:
 
 ```bash
-mkdir -p ~/.config/codeless/rules
-codeless run sym.rules language=rust | jq -r .rules > ~/.config/codeless/rules/rust.toml
-$EDITOR ~/.config/codeless/rules/rust.toml
-codeless run sym.outline path=src/main.rs     # the new rules, at once
-codeless ctl config.reload                     # a running session: read the files again
+mkdir -p ~/.config/pathlamp/rules
+pathlamp run sym.rules language=rust | jq -r .rules > ~/.config/pathlamp/rules/rust.toml
+$EDITOR ~/.config/pathlamp/rules/rust.toml
+pathlamp run sym.outline path=src/main.rs     # the new rules, at once
+pathlamp ctl config.reload                     # a running session: read the files again
 ```
 
 `sym.rules` returns the file in effect for a language (without
@@ -972,7 +972,7 @@ is error 1001, `sym.no_rules`.
 
 A file that does not parse is reported with its path and line, in the
 start-up message and in the `failures` of `config.reload`, and the shipped
-file stays in effect; codeless never fails to start over a rule file.
+file stays in effect; pathlamp never fails to start over a rule file.
 After `config.reload` with a rule file changed, the highlighting of each
 open source document starts again by itself: its outline is empty until
 that job has finished (`sym.upgraded`), and then has the new rules.
@@ -984,16 +984,16 @@ file does none of this.
 The default build (its `tree-sitter` feature is on by default) reads ten
 languages with a grammar and a **tags query** (`tags.scm`) instead of a rule file. Your own
 `queries/<language>/tags.scm` in the configuration directory (so
-`~/.config/codeless/queries/rust/tags.scm`, the path Helix and
+`~/.config/pathlamp/queries/rust/tags.scm`, the path Helix and
 nvim-treesitter users know) **replaces** the bundled query of that
 language whole, with the same rules as a rule file: no merging, `<language>`
 a language id (`queries/rs/tags.scm` is an unknown language and ignored),
 and `sym.rules` shows what is in effect:
 
 ```bash
-codeless run sym.rules language=rust | jq -r .query > ~/.config/codeless/queries/rust/tags.scm   # start from the bundled one
-$EDITOR ~/.config/codeless/queries/rust/tags.scm
-codeless ctl config.reload
+pathlamp run sym.rules language=rust | jq -r .query > ~/.config/pathlamp/queries/rust/tags.scm   # start from the bundled one
+$EDITOR ~/.config/pathlamp/queries/rust/tags.scm
+pathlamp ctl config.reload
 ```
 
 `sym.rules` gives `query` (the text), `query_source` (`builtin`, or the path
@@ -1003,7 +1003,7 @@ binary has; one written for another version may not compile. Captures are
 `@definition.<kind>` and `@reference.<kind>` with a `@name` inside, the
 kinds being those of rule files, and `@reference.call` and
 `@reference.implementation`. Rust's `@definition.impl` (a name for the
-type of an `impl` block) is codeless's own: it makes the block a class
+type of an `impl` block) is pathlamp's own: it makes the block a class
 labelled `impl Point` or `impl Display for Point`, and your query may use
 it too.
 
@@ -1011,12 +1011,12 @@ A query that does not compile, captures no `@name`, or captures a kind
 outside the vocabulary (`@definition.widget`), and a query for a language
 with no grammar (`julia`), are reported with the path and the reason, in
 the start-up message and in the `failures` of `config.reload`; the bundled
-query stays in effect, and codeless never fails to start over a query. A
+query stays in effect, and pathlamp never fails to start over a query. A
 reload with a query changed acts as for a rule file: the outline of each
 open source document follows its new highlighting job (`sym.upgraded`),
 and `sym.search` is not complete until `sym.index` has run again. A query
 you install has the licence it came with; that is your business, not
-codeless's.
+pathlamp's.
 
 **In a build without the feature** (`--no-default-features`) the `queries` directory is not read at all and
 nothing is reported about it; `sym.rules` has none of the three fields.
@@ -1028,14 +1028,14 @@ Nothing indexes a project unasked. `sym.index` does, as a job, and
 `sym.search` finds definitions by name in what it left:
 
 ```bash
-codeless run sym.index --wait             # the project of the working directory
-codeless run sym.search name=dispatch     # another process: answered from the cache
-codeless ctl sym.index --wait             # the same in a running session
+pathlamp run sym.index --wait             # the project of the working directory
+pathlamp run sym.search name=dispatch     # another process: answered from the cache
+pathlamp ctl sym.index --wait             # the same in a running session
 ```
 
 The index is cached as one JSON file per project under
-`$XDG_CACHE_HOME/codeless/index/`, or `~/.cache/codeless/index/`
-(`~/Library/Caches/codeless/index/` on macOS). The next `sym.index` of
+`$XDG_CACHE_HOME/pathlamp/index/`, or `~/.cache/pathlamp/index/`
+(`~/Library/Caches/pathlamp/index/` on macOS). The next `sym.index` of
 the project reads only the files whose modification time or size
 changed; `rebuild=true` reads them all. The files walked are the text
 files that `.gitignore` and `.ignore` do not exclude, hidden files left
@@ -1050,18 +1050,18 @@ working directory. `search.history` lists the searches, newest first;
 `search.recall index=N` runs one again with its stored parameters:
 
 ```bash
-codeless run search.tree pattern=TODO --wait
-codeless run search.history               # another process: the same list
-codeless run search.recall index=0 --wait
+pathlamp run search.tree pattern=TODO --wait
+pathlamp run search.history               # another process: the same list
+pathlamp run search.recall index=0 --wait
 ```
 
 A search that repeats the newest, recalled or typed, is one entry with
 the later time; the same pattern with another option is another entry.
 The history is kept as one JSON file per project under
-`$XDG_STATE_HOME/codeless/search-history/`, or
-`~/.local/state/codeless/search-history/`
-(`~/Library/Application Support/codeless/search-history/` on macOS,
-`%LOCALAPPDATA%\codeless\state\search-history\` on Windows). Without a
+`$XDG_STATE_HOME/pathlamp/search-history/`, or
+`~/.local/state/pathlamp/search-history/`
+(`~/Library/Application Support/pathlamp/search-history/` on macOS,
+`%LOCALAPPDATA%\pathlamp\state\search-history\` on Windows). Without a
 home directory in the environment nothing is written and the history
 lasts for the session. `search.history_size` (default 200, at least 1)
 is how many searches a project keeps, the oldest dropped first:
@@ -1081,16 +1081,16 @@ the directory of the current file) or a `path`; `bookmark.jump` opens it
 as a jump, so `nav.back` returns:
 
 ```bash
-codeless run bookmark.set name=docs path=docs
-codeless run bookmark.list                # another process: the same list
-codeless run bookmark.jump name=docs
+pathlamp run bookmark.set name=docs path=docs
+pathlamp run bookmark.list                # another process: the same list
+pathlamp run bookmark.jump name=docs
 ```
 
 A bookmark whose path has since gone is listed with `stale: true` and is
 kept until `bookmark.delete name=...` removes it; `bookmark.jump` on it
 is error 1001. Bookmarks are kept as one JSON file per project under
-`$XDG_STATE_HOME/codeless/bookmarks/`, or
-`~/.local/state/codeless/bookmarks/` (the state directory of the
+`$XDG_STATE_HOME/pathlamp/bookmarks/`, or
+`~/.local/state/pathlamp/bookmarks/` (the state directory of the
 search history, above). Without a home directory in the environment
 nothing is written and the bookmarks last for the session. Deleting the
 files forgets them, nothing else.
@@ -1101,7 +1101,7 @@ files forgets them, nothing else.
 the most recent first, each with `last_visited_at` (Unix seconds):
 
 ```bash
-codeless ctl nav.visited | jq -r '.entries[].path'
+pathlamp ctl nav.visited | jq -r '.entries[].path'
 ```
 
 A file counts when it becomes the current document by any command
@@ -1109,8 +1109,8 @@ A file counts when it becomes the current document by any command
 `bookmark.jump` and the rest); directories, result lists and moving
 within a file do not. A file seen again moves to the front, and the
 list keeps the last 1000. It is kept as one JSON file per project
-under `$XDG_STATE_HOME/codeless/visited/`, or
-`~/.local/state/codeless/visited/` (the state directory of the
+under `$XDG_STATE_HOME/pathlamp/visited/`, or
+`~/.local/state/pathlamp/visited/` (the state directory of the
 bookmarks, above), and a session in the same project starts from it.
 Without a state directory nothing is written and the list lasts for the
 session. A file deleted since is still listed.
@@ -1167,7 +1167,7 @@ leave it out; the second only the `sql` files. The prompt line says
 what is in force, for example `project (untracked, ignore off): `, so
 you see why the results differ from those of `g /`. A relative `path`
 is taken from the project root of the current document (`fs.root`),
-wherever codeless was started; an absolute one is used as it is. The
+wherever pathlamp was started; an absolute one is used as it is. The
 options are refused for any other `kind` (error 1002, naming them).
 
 A tip for the folder of your own notes: put it in a `.ignore` file at
@@ -1207,9 +1207,9 @@ key for following a link); going back returns to the list, and
 again to where you were.
 
 ```bash
-codeless ctl sym.definition                       # the name at the cursor
-codeless ctl sym.definition name=dispatch
-codeless run sym.definition path=src/main.rs line=10 col=5
+pathlamp ctl sym.definition                       # the name at the cursor
+pathlamp ctl sym.definition name=dispatch
+pathlamp run sym.definition path=src/main.rs line=10 col=5
 ```
 
 The first time in a session, the project is not indexed: the answer is
@@ -1232,7 +1232,7 @@ definition is followed also before the index is there, and the status
 line then says `not indexed yet: there may be more definitions`.
 
 Of a name with more than 200 definitions the first 200 are listed, and
-the last line counts the rest. `codeless run sym.definition` opens
+the last line counts the rest. `pathlamp run sym.definition` opens
 nothing: its result is the list.
 
 The name is the one the session's cursor is on: in the cursor mode
@@ -1254,8 +1254,8 @@ Follow one with `enter` (vi and emacs), going back returns to the list.
 The name is read as `g d` reads it, and a definition is not a use.
 
 ```bash
-codeless ctl sym.references                       # the name at the cursor
-codeless run sym.references name=dispatch
+pathlamp ctl sym.references                       # the name at the cursor
+pathlamp run sym.references name=dispatch
 ```
 
 Uses are found by name alone, from the scope rules, with no check of
@@ -1272,9 +1272,9 @@ counts the rest.
 
 A `tags` file in the project root, as `ctags` writes it, sharpens
 `sym.definition` and `sym.search` (`match=prefix`) with no setting and
-no tool of codeless's own: where the file has an entry for the name,
+no tool of pathlamp's own: where the file has an entry for the name,
 its entries are the answer, and `source` says `tags`. Where it has
-none, the index answers as before. Nothing is generated: codeless never
+none, the index answers as before. Nothing is generated: pathlamp never
 runs `ctags`, so the file is the one your project or your editor
 already keeps.
 
@@ -1298,16 +1298,16 @@ already keeps.
   interface, `t` type, `d` macro, `v` `l` variable, `e` `C` constant,
   `n` `p` `M` module); any other is a variable.
 * A tags file has definitions only: `sym.references` never uses it.
-* A file that is rebuilt while codeless runs is read again on the next
+* A file that is rebuilt while pathlamp runs is read again on the next
   question.
 * Each candidate says whether it is `stale`: its source file was
   modified after the `tags` file was. A stale entry is still listed
   and still outranks the files' own answer; in a list its line ends in
-  ` (stale)`. codeless never runs `ctags` to refresh it.
+  ` (stale)`. pathlamp never runs `ctags` to refresh it.
 
 ```bash
 ctags -R .                                        # Universal Ctags
-codeless run sym.definition name=dispatch
+pathlamp run sym.definition name=dispatch
 ```
 
 ## codegraph
@@ -1317,7 +1317,7 @@ A project that has a `.codegraph/` directory in its root, which the
 and `codegraph` on `PATH`, gets its definitions from codegraph as well:
 `sym.definition` asks it, and `source` says `codegraph` when it has the
 name. Where it has none, or is not there, or fails, the files' own
-answer stays. With no setting and nothing to install for codeless:
+answer stays. With no setting and nothing to install for pathlamp:
 neither the directory nor the program means no `codegraph` and no
 process started.
 
@@ -1329,15 +1329,15 @@ process started.
   only when it is an identifier (letters, digits and `_`); any other
   name is answered by the files alone. The program is found in the
   absolute directories of `PATH` only, never in the project, and has no
-  shell, no input and none of the `CODELESS_*` variables of a user
+  shell, no input and none of the `PATHLAMP_*` variables of a user
   command.
 * codegraph sends anonymous usage data unless it is switched off, so
-  codeless gives it `DO_NOT_TRACK=1`: reading a file here never causes
+  pathlamp gives it `DO_NOT_TRACK=1`: reading a file here never causes
   a network call you did not ask for.
 * The run takes longer than a frame, so in a viewer the files answer
   first and the codegraph answer follows as a job: `sym.upgraded` is
-  published and the list is asked again. Under `codeless run` the
-  answer is complete at once. `codeless ctl sym.definition name=... --wait`
+  published and the list is asked again. Under `pathlamp run` the
+  answer is complete at once. `pathlamp ctl sym.definition name=... --wait`
   prints the upgraded one. A run that takes more than 5 seconds is
   ended with everything it started; one that exits with an error, or
   prints what is not a list of nodes, gives no answer, and the reason
@@ -1346,7 +1346,7 @@ process started.
   the name asked for are definitions. Each is located in its file as
   every external index's answer is: the name must be on the line
   codegraph says, in a file inside the project.
-* codeless never writes in `.codegraph/` and starts no scan or update:
+* pathlamp never writes in `.codegraph/` and starts no scan or update:
   the index is as fresh as your own use of codegraph keeps it. codegraph
   itself keeps a write-ahead log there and, under an agent, a daemon
   (`daemon.pid`, `daemon.sock`, `daemon.log`).
@@ -1356,14 +1356,14 @@ process started.
   `lastIndexed` of `status --json`. When there is no time (the `status`
   run fails, or has none) the candidate has no `stale` field: unknown
   is not said to be stale. A stale answer is still listed, and in a list
-  its line ends in ` (stale)`. codeless never asks codegraph to scan.
+  its line ends in ` (stale)`. pathlamp never asks codegraph to scan.
 * On Windows npm installs the program as `codegraph.cmd`, which is not
   found: there is no `codegraph` provider, and the files answer.
 * `sym.references` and `sym.search` do not use it yet; `sym.callers`
   and `sym.callees` do (below).
 
 ```bash
-codeless run sym.definition name=dispatch
+pathlamp run sym.definition name=dispatch
 ```
 
 ## Callers and callees
@@ -1375,8 +1375,8 @@ the name is read as there: `name=`, or the identifier at a position.
 They have no key yet.
 
 ```bash
-codeless run sym.callers name=bump
-codeless ctl sym.callees name=run --wait
+pathlamp run sym.callers name=bump
+pathlamp ctl sym.callees name=run --wait
 ```
 
 * From the files alone, with the tree-sitter grammars (the default
@@ -1406,19 +1406,19 @@ codeless ctl sym.callees name=run --wait
 
 A program of your own becomes a command: declare it under
 `[commands.<name>]` and it is `user.<name>`, callable from the prompt,
-`codeless ctl`, `codeless run` and key bindings like any other command,
+`pathlamp ctl`, `pathlamp run` and key bindings like any other command,
 listed by `rpc.discover`.
 
 ```toml
 [commands.word_count]
-run     = "~/.config/codeless/bin/word-count.sh"
+run     = "~/.config/pathlamp/bin/word-count.sh"
 mode    = "async"
 stdin   = "none"
 stdout  = "ignore"
 timeout = "5s"
 ```
 
-**A user command runs with your own authority.** codeless does not
+**A user command runs with your own authority.** pathlamp does not
 sandbox it, check it or ask before starting it: it can do whatever you
 can do in a shell. Declare only programs you trust, as you would put a
 line in your shell's startup file. Only your configuration directory is
@@ -1428,12 +1428,12 @@ read cannot declare a command.
 | Field | Value |
 |---|---|
 | `run` | required. The program and its fixed arguments, split on whitespace: no shell, no quoting, nothing substituted. `~/` is your home directory, an absolute path is taken as written, and a bare name is looked up on `PATH`, never in the working directory or the project; a relative path such as `bin/tool` is never run. The program is looked up each time the command runs |
-| `mode` | `async` (the default), `filter` or `foreground`. `async` and `filter` run as a job: the command returns a handle at once and the program runs on a worker, so codeless keeps drawing and taking keys. A `filter` is the same job with a required `timeout`; a caller that wants the result waits with `--wait` (`codeless ctl`, `codeless run`). `foreground` hands the terminal to the program, for an editor or anything interactive: codeless gives the terminal back as it does on Ctrl-Z, stops reading keys, and waits, drawing nothing and answering no request, until the program exits; then it takes the terminal over again and redraws in full. Every key typed meanwhile is the program's, Ctrl-C and Ctrl-\\ reach the program and never end codeless, and the command returns a job handle whose job has already finished, with the exit status and empty `stdout` and `stderr`. Without a terminal (`codeless run`, `serve --headless`) the program runs on codeless's own standard streams. A `foreground` program that sends a request to its own session (`codeless ctl …`) waits until its `timeout`, or for ever without one, since the session answers nothing while the program runs: use `async` for such a program |
-| `stdin` | `selection`, `document` or `none`. `selection` is the text of the current selection, as `sel.get` reports it, and empty without one (or without a client); `document` is the open document's text, as `doc.text` reports it (not the file's bytes read again); `none`, and the default, is a closed input. The program never reads codeless's terminal, except a `foreground` program that declares no `stdin`: it reads the terminal (codeless's own standard input when there is none) |
+| `mode` | `async` (the default), `filter` or `foreground`. `async` and `filter` run as a job: the command returns a handle at once and the program runs on a worker, so pathlamp keeps drawing and taking keys. A `filter` is the same job with a required `timeout`; a caller that wants the result waits with `--wait` (`pathlamp ctl`, `pathlamp run`). `foreground` hands the terminal to the program, for an editor or anything interactive: pathlamp gives the terminal back as it does on Ctrl-Z, stops reading keys, and waits, drawing nothing and answering no request, until the program exits; then it takes the terminal over again and redraws in full. Every key typed meanwhile is the program's, Ctrl-C and Ctrl-\\ reach the program and never end pathlamp, and the command returns a job handle whose job has already finished, with the exit status and empty `stdout` and `stderr`. Without a terminal (`pathlamp run`, `serve --headless`) the program runs on pathlamp's own standard streams. A `foreground` program that sends a request to its own session (`pathlamp ctl …`) waits until its `timeout`, or for ever without one, since the session answers nothing while the program runs: use `async` for such a program |
+| `stdin` | `selection`, `document` or `none`. `selection` is the text of the current selection, as `sel.get` reports it, and empty without one (or without a client); `document` is the open document's text, as `doc.text` reports it (not the file's bytes read again); `none`, and the default, is a closed input. The program never reads pathlamp's terminal, except a `foreground` program that declares no `stdin`: it reads the terminal (pathlamp's own standard input when there is none) |
 | `stdout` | `commands`, `status` or `ignore` (the default): what the program's standard output does, below |
 | `timeout` | a duration in a string: a whole number above zero and a unit, `ms`, `s` or `m`, with no space (`"200ms"`, `"5s"`, `"1m"`). Required for `filter`; for the other modes optional, and without it the program may run as long as it likes. When it passes, the program and everything it started are ended (asked to stop, and after half a second made to; for `foreground`, the program alone), and the job fails with error 1005 (`user.timeout`, `data.timeout` the value written). `job.cancel` ends the program the same way. A `filter` without a `timeout`, or any `timeout` that is not in this format, is reported with its file and line and not registered |
 
-`codeless ctl user.word_count` returns a job handle,
+`pathlamp ctl user.word_count` returns a job handle,
 `{"job":"j3","state":"running"}`. `job.status`, `job.wait`, `job.list`
 and `--wait` follow it, and `user.finished` is published when it ends.
 Its result is `exit` (the exit code; `null` when a signal ended the
@@ -1451,35 +1451,35 @@ seven environment variables:
 
 | Variable | Value |
 |---|---|
-| `CODELESS_SOCKET` | the path of the session's control socket |
-| `CODELESS_SESSION` | the session's name (as `session.info` reports it) |
-| `CODELESS_FILE` | the absolute path of the current document |
-| `CODELESS_LINE`, `CODELESS_COL` | the current location, 1-based |
-| `CODELESS_LANG` | the current document's language, such as `rust` |
-| `CODELESS_ROOT` | the project root, as `fs.resolve` finds it; not the working directory |
+| `PATHLAMP_SOCKET` | the path of the session's control socket |
+| `PATHLAMP_SESSION` | the session's name (as `session.info` reports it) |
+| `PATHLAMP_FILE` | the absolute path of the current document |
+| `PATHLAMP_LINE`, `PATHLAMP_COL` | the current location, 1-based |
+| `PATHLAMP_LANG` | the current document's language, such as `rust` |
+| `PATHLAMP_ROOT` | the project root, as `fs.resolve` finds it; not the working directory |
 
 A variable whose value does not exist is **unset**, never empty: no
-`CODELESS_SOCKET` and `CODELESS_SESSION` in `codeless run`, which has no
-socket; no `CODELESS_FILE` when the current document is not a file on
+`PATHLAMP_SOCKET` and `PATHLAMP_SESSION` in `pathlamp run`, which has no
+socket; no `PATHLAMP_FILE` when the current document is not a file on
 disk (a directory, a list of results, the help, standard input); no
-`CODELESS_LANG` for a document without a language (markdown, plain
-text). A value codeless itself inherited under these names is never
+`PATHLAMP_LANG` for a document without a language (markdown, plain
+text). A value pathlamp itself inherited under these names is never
 passed on. Large data goes on the standard input (`stdin`), never in
-the environment. The program's working directory is codeless's own.
-The rest of codeless's environment (`PATH`, `HOME`, `EDITOR`) is
+the environment. The program's working directory is pathlamp's own.
+The rest of pathlamp's environment (`PATH`, `HOME`, `EDITOR`) is
 passed on.
 
 What the standard output does, once the program has ended:
 
 * `stdout = "commands"`: each line is a command, run in order: a
-  command string as a key binding or `codeless ctl` takes it
+  command string as a key binding or `pathlamp ctl` takes it
   (`nav.goto path=notes.md line=12`), or a JSON-RPC request object on
   one line (`{"jsonrpc":"2.0","method":"nav.back"}`), whose `id` is
   ignored. Blank lines are skipped. Each line is checked as a request
   on the socket is (the method, its parameters, at most 1 MiB). A line
   that is neither, or that fails, is reported and the next one still
   runs. The results are dropped, and nothing is answered: a script that
-  wants an answer calls `codeless ctl` itself. The result gains
+  wants an answer calls `pathlamp ctl` itself. The result gains
   `commands`: `ran`, how many lines ran, and `failed`, one
   `{line, text, error}` for each line that did not (its number from 1,
   its first 4 KiB, and why). The lines run even when the program exits
@@ -1502,7 +1502,7 @@ and bidirectional characters replaced, cut to the room like every
 message; the next key's command clears it. A result with nothing to say
 leaves the message as it was.
 
-**Output can steer codeless.** A `commands` script that prints text
+**Output can steer pathlamp.** A `commands` script that prints text
 from the document or the selection into a line
 (`echo "nav.goto path=$selected"`) lets that text choose what runs;
 quote it, or check it first.
@@ -1522,10 +1522,10 @@ replaces one of the same name in an earlier layer (base, profiles, user
 file). `config.reload` replaces the whole set: a command removed from
 the file is gone (-32601), and a key binding may name a command added.
 
-codeless ships two commands in this namespace too, `user.open_editor`
+pathlamp ships two commands in this namespace too, `user.open_editor`
 ([The editor](#the-editor)) and `user.open_with` ([Opening a file with
 another program](#opening-a-file-with-another-program)). A declaration
-named `open_editor` or `open_with` replaces the command codeless ships
+named `open_editor` or `open_with` replaces the command pathlamp ships
 under that name: it is then your program, with no parameters and its
 own mode, as any user command. Once the declaration is gone from the
 file, `config.reload` brings the shipped command back.
@@ -1540,7 +1540,7 @@ output. The event name has a dot, so it is written in quotes.
 
 ```toml
 [hooks."doc.opened"]
-run    = "~/.config/codeless/bin/on-open.sh"
+run    = "~/.config/pathlamp/bin/on-open.sh"
 stdout = "commands"
 
 [hooks]
@@ -1549,7 +1549,7 @@ rate_limit = 20
 
 **A hook runs with your own authority**, as a user command does, and
 on events anything that talks to the session can cause (a script that
-runs `codeless ctl doc.open`). Only your configuration directory
+runs `pathlamp ctl doc.open`). Only your configuration directory
 declares hooks; a repository you read cannot.
 
 A hook has no command name of its own: it cannot be called, only
@@ -1569,7 +1569,7 @@ The hook is kept, and runs once its program is there.
 
 The environment is the session's state when the event is handled,
 which is in the same turn as it was published: for `doc.opened`,
-`CODELESS_FILE` is the file just opened. `doc.opened` comes for every
+`PATHLAMP_FILE` is the file just opened. `doc.opened` comes for every
 open, however the document got there: `doc.open`, the directory pane,
 a link, the file finder, a results list, `nav.goto`, and going back to
 a document that was closed. Moving to a document that is open already
@@ -1604,12 +1604,12 @@ hook, never queued, so a hook cannot build a backlog. A change with
 
 `user.open_editor` opens the current document in your editor at the
 line and column you are reading, and gives it the terminal as a
-`foreground` user command does: codeless waits, drawing nothing, until
+`foreground` user command does: pathlamp waits, drawing nothing, until
 the editor exits, then takes the terminal over again. It returns a job
 handle whose job has already finished, with the editor's exit status,
 and `user.finished` carries it, so an editor that exits with an error
 shows `user.open_editor: exit <n>` in the status line. No key is bound
-to it; bind one in `[keys.document]`, or run it with `codeless ctl
+to it; bind one in `[keys.document]`, or run it with `pathlamp ctl
 user.open_editor`.
 
 The editor is the first of these that is set or found, each read
@@ -1643,13 +1643,13 @@ command = "hx"
 
 A GUI editor returns at once unless it is told to wait for the file to
 be closed: put its wait flag in the variable or the option yourself
-(`EDITOR="code --wait"`, `subl -w`). codeless never adds it. Without
+(`EDITOR="code --wait"`, `subl -w`). pathlamp never adds it. Without
 it the editor returns at once, before you have saved anything, so
 nothing is reloaded then: in a viewer the file watcher reloads the
-later save (see "Files that change"), and under `codeless run`, which
+later save (see "Files that change"), and under `pathlamp run`, which
 has no loop and watches nothing, nothing does.
 
-When the editor returns, codeless looks at the file's length and
+When the editor returns, pathlamp looks at the file's length and
 modification time, and if either differs from what it was before the
 editor started, reloads the document as a `doc.reload` does: one
 revision higher, `doc.reloaded` published, and your reading position
@@ -1664,7 +1664,7 @@ shown as it was. A rewrite that keeps the length and falls within the
 filesystem's modification-time resolution goes unnoticed by this
 check; in a viewer the watcher catches it.
 
-codeless adds the file and the position after your words, in the form
+pathlamp adds the file and the position after your words, in the form
 the editor understands, taken from a table of editors: the first word's
 file name, without a directory and without `.exe`, `.cmd` or `.bat`,
 picks the row. An editor the table does not know gets `+LINE` and the
@@ -1702,7 +1702,7 @@ effect. `config.reload` reads the file again.
 
 The shipped table:
 
-<!-- editors: generated from crates/codeless-ext/editors.toml -->
+<!-- editors: generated from crates/pathlamp-ext/editors.toml -->
 | Editor | Arguments added | Wait flag | Verified |
 |---|---|---|---|
 | `vi`, `vim`, `nvim` | `+call cursor({line},{col})` `{file}` | — | yes |
@@ -1723,7 +1723,7 @@ The shipped table:
 ## Opening a file with another program
 
 `user.open_with` opens a file in the program that suits it, for the
-files codeless cannot show: images, PDFs, anything a viewer of its own
+files pathlamp cannot show: images, PDFs, anything a viewer of its own
 reads better. Its parameter `path` is resolved as `nav.goto` resolves
 one; without it, the command opens the current document's file (1001
 `doc.no_current` with none open, 1003 `doc.not_a_file` for a directory,
@@ -1731,7 +1731,7 @@ a list of results, the help or standard input). A path that does not
 exist is 1001 (`fs.not_found`) and one that cannot be read 1003
 (`fs.unreadable`); nothing starts in either case. A directory is
 passed on, for a file manager to show. No key is bound to it; bind one
-in `[keys.document]`, or run it with `codeless ctl user.open_with
+in `[keys.document]`, or run it with `pathlamp ctl user.open_with
 path=FILE`.
 
 The program is the rule for the file's extension, else the platform's
@@ -1754,7 +1754,7 @@ mode = "foreground"
 ```
 
 `run` is required. `mode` is `async` unless the rule says otherwise, so
-that a viewer with a window does not hold codeless's terminal; a
+that a viewer with a window does not hold pathlamp's terminal; a
 program that wants the terminal, or that has to be waited for, is
 `foreground`, as for a user command. `stdin`, `stdout` and `timeout`
 work as they do there; the file is the program's last argument, never
@@ -1775,7 +1775,7 @@ platform's opener, with the file as its last argument:
 |---|---|
 | Linux and other Unixes | `xdg-open` |
 | macOS | `open` |
-| Windows | the shell's `open` (`ShellExecuteW`): no program is started by codeless and no command line is built, so nothing in a file name can run as a command; a failure is `exit` 1 with the reason in `stderr` |
+| Windows | the shell's `open` (`ShellExecuteW`): no program is started by pathlamp and no command line is built, so nothing in a file name can run as a command; a failure is `exit` 1 with the reason in `stderr` |
 
 The opener runs `async`, with its input closed and its output ignored.
 `xdg-open` returns at once, before the viewer has shown the file, and
@@ -1813,7 +1813,7 @@ session, such as the one where a coding agent runs, by the terminal's or
 multiplexer's own remote-control program. Their parameter is `text`:
 
 ```
-codeless ctl user.send_zellij text="Explain this function"
+pathlamp ctl user.send_zellij text="Explain this function"
 ```
 
 The text goes in as one bracketed paste, so the program in the pane
@@ -1834,7 +1834,7 @@ message names `user.send_pane`, and starts nothing.
 `user.send_pane` sets the pane of one tool for this running viewer:
 
 ```
-codeless ctl user.send_pane tool=zellij pane=terminal_3
+pathlamp ctl user.send_pane tool=zellij pane=terminal_3
 ```
 
 or `:user.send_pane tool=zellij pane=terminal_3` at the command prompt
@@ -1848,10 +1848,10 @@ send command takes `pane` instead, which changes nothing that
 `user.send_pane` set:
 
 ```
-codeless ctl user.send_zellij text="Explain this function" pane=terminal_5
+pathlamp ctl user.send_zellij text="Explain this function" pane=terminal_5
 ```
 
-The value may come from a command: a key, the prompt, `codeless ctl`
+The value may come from a command: a key, the prompt, `pathlamp ctl`
 or a hook of your own configuration; nothing a file being read holds
 reaches it. How a pane is named differs by tool. In zellij it is
 `terminal_N`, `plugin_N` or `N`, where N is the number that
@@ -1909,13 +1909,13 @@ The calls of one send are:
 | kitty | `kitten @ [--to ADDR] send-text --match MATCH --bracketed-paste enable --stdin` with the text as input |
 | wezterm | `wezterm cli send-text --pane-id N` with the text as input |
 
-`NAME` starts with `codeless-` and is new for each send, so two sends at
+`NAME` starts with `pathlamp-` and is new for each send, so two sends at
 once cannot paste each other's text; `paste-buffer -d` deletes the buffer,
-and when the paste fails codeless deletes it with `tmux delete-buffer`.
+and when the paste fails pathlamp deletes it with `tmux delete-buffer`.
 The tool runs with the context variables a user command gets
-([User commands](#user-commands)) over codeless's environment, so
+([User commands](#user-commands)) over pathlamp's environment, so
 `ZELLIJ_SESSION_NAME` and `TMUX` reach it: to reach a session that
-codeless was not started in, set them where codeless runs. A call that
+pathlamp was not started in, set them where pathlamp runs. A call that
 exits nonzero ends the send, and the job's result is that call's. The
 whole send has ten seconds; then the tool is ended with everything it
 started (1005, `user.timeout`), and `job.cancel` ends it too.
@@ -1928,7 +1928,7 @@ what is in the pane before it is run.
 A bracketed paste is text only to a program that asked for it. A pane
 whose program has not turned bracketed paste on (`ESC [ ? 2004 h`), such
 as a plain shell read-line without it, gets no markers: tmux's `-p` and
-zellij's `paste` mark the paste only for a pane that asked, and codeless
+zellij's `paste` mark the paste only for a pane that asked, and pathlamp
 cannot ask a pane. **There each line of the text is run as if you had
 typed it and pressed Enter.** In tested versions (tmux 3.8, zellij
 0.45.1) a pane that never turned the mode on read `line one`, then the
@@ -1940,16 +1940,16 @@ the mode on; coding agents' prompts do.
 
 * Remote control must be allowed in `kitty.conf`: `allow_remote_control
   yes` (or `socket-only`), or `remote_control_password` with a password
-  that allows `send-text` (codeless does not pass a password).
+  that allows `send-text` (pathlamp does not pass a password).
 * kitty must listen on a socket: `listen_on unix:/tmp/kitty` in
   `kitty.conf` (kitty adds its process id to the name), or `kitty
   --listen-on unix:/tmp/kitty`. Name it as `to` in `[send.kitty]`, or
-  set `KITTY_LISTEN_ON` where codeless runs; kitty sets it in the
-  windows it starts, so codeless started in a kitty window finds it
+  set `KITTY_LISTEN_ON` where pathlamp runs; kitty sets it in the
+  windows it starts, so pathlamp started in a kitty window finds it
   there, but then it names the window's own kitty.
 * With neither `to` nor `KITTY_LISTEN_ON`, the command is 1004
   (`send.kitty_no_socket`) and starts nothing: `kitten` would otherwise
-  talk to the terminal codeless draws on. A `to` that starts with `-` is
+  talk to the terminal pathlamp draws on. A `to` that starts with `-` is
   reported, and kitty is not sent through.
 * The text is marked as a paste whatever the window's program has asked
   for (`--bracketed-paste enable`), and is sent as is: not read for
@@ -1975,7 +1975,7 @@ back.
 ### Instruction templates
 
 A template is a named text with the selection, the file and the
-language filled in. Three ship with codeless, so sending works with no
+language filled in. Three ship with pathlamp, so sending works with no
 configuration:
 
 | Name | Text |
@@ -2027,7 +2027,7 @@ making it safe for a terminal is done once, when it is sent.
 sends the result through `user.send_<target>`:
 
 ```
-codeless ctl user.send target=tmux template=review
+pathlamp ctl user.send target=tmux template=review
 ```
 
 All its parameters are optional. `target` is one of `zellij`, `tmux`,
@@ -2061,7 +2061,7 @@ sending" in the agent's prompt may show nothing. To read exactly what a
 send would deliver, run it with `dry=true`:
 
 ```
-codeless ctl user.send dry=true target=tmux template=review
+pathlamp ctl user.send dry=true target=tmux template=review
 ```
 
 It returns the same fields and the `text`, the body as it would arrive,
@@ -2144,7 +2144,7 @@ Select some lines, press `g c`, and the instruction, the lines and their
 `path:line` arrive in Claude Code's prompt as one pasted input with its
 line breaks. Press Enter there to submit it. With no pane set the key
 does nothing but report 1004, `send.no_target`: no pane is an error,
-never a guess. To submit from codeless, set `submit = true`; then a
+never a guess. To submit from pathlamp, set `submit = true`; then a
 carriage return follows the paste within milliseconds, and Claude Code
 submits the prompt at once (checked with zellij 0.45.1 and Claude Code
 2.1.339). Claude Code shows a pasted text either in full or as a
@@ -2164,17 +2164,17 @@ For tmux, replace `zellij` with `tmux` in the recipe and in
 `user.send_pane tool=tmux`. kitty needs more before it works: `allow_remote_control yes` (or
 `remote_control_password`) in `kitty.conf`, and a socket, as `listen_on
 unix:/tmp/kitty` in `kitty.conf` or `--listen-on` when kitty starts,
-named as `to` in `[send.kitty]` when codeless does not run in the kitty
+named as `to` in `[send.kitty]` when pathlamp does not run in the kitty
 window it sends to ([above](#sending-to-a-terminal) has the details).
 The wezterm adapter has not been tried on a real wezterm.
 
 ## Following an agent
 
-An agent that edits files while you read can tell codeless where it
+An agent that edits files while you read can tell pathlamp where it
 edited, so that the viewer follows it. The recipe below is for Claude
 Code: a hook that runs after each file edit and calls `nav.goto`, an
-ordinary command, through `codeless ctl`. It needs no file watching and
-nothing else of codeless: the jump lands on the edited line.
+ordinary command, through `pathlamp ctl`. It needs no file watching and
+nothing else of pathlamp: the jump lands on the edited line.
 
 The script is `scripts/recipes/follow-claude-code.sh` in the
 repository. It is POSIX `sh` and needs [`jq`](https://jqlang.org/),
@@ -2184,22 +2184,22 @@ machine (this page shows it in full) and make it executable.
 ```sh
 #!/bin/sh
 # Claude Code PostToolUse hook: after an Edit or Write, tell the running
-# codeless session to go to the edited file and line.
+# pathlamp session to go to the edited file and line.
 #
 # Reads the hook's JSON payload on standard input and runs
-#   codeless ctl nav.goto --json '{"path": FILE, "line": LINE}'
+#   pathlamp ctl nav.goto --json '{"path": FILE, "line": LINE}'
 # Needs `jq`. The payload is untrusted text, so nothing from it is ever
 # a shell word that is split, a glob, an option or a KEY=VALUE: values
-# are read into variables, quoted at every use, and reach codeless as
+# are read into variables, quoted at every use, and reach pathlamp as
 # one JSON object built by jq.
 #
 # The hook never blocks the agent: whatever goes wrong (no jq, no
-# codeless, no session, a payload without a file, a file codeless
+# pathlamp, no session, a payload without a file, a file pathlamp
 # will not open) the exit status is 0.
 set -eu
 
 command -v jq >/dev/null 2>&1 || exit 0
-command -v codeless >/dev/null 2>&1 || exit 0
+command -v pathlamp >/dev/null 2>&1 || exit 0
 
 payload=$(cat) || exit 0
 
@@ -2256,7 +2256,7 @@ fi
 [ -n "$line" ] || line=1
 
 params=$(jq -n --arg path "$file" --argjson line "$line" '{path: $path, line: $line}') || exit 0
-codeless ctl nav.goto --json "$params" >/dev/null 2>&1 || true
+pathlamp ctl nav.goto --json "$params" >/dev/null 2>&1 || true
 exit 0
 ```
 
@@ -2279,26 +2279,26 @@ your copy:
 }
 ```
 
-**Which session.** The hook is run by Claude Code, not by codeless, so
-it has no `CODELESS_SESSION`. `codeless ctl` then uses the only session
+**Which session.** The hook is run by Claude Code, not by pathlamp, so
+it has no `PATHLAMP_SESSION`. `pathlamp ctl` then uses the only session
 that is running, wherever it runs: a pane beside the agent, another
-terminal, or a headless one (`codeless serve --headless`). When more
-than one session runs, name the one to follow: set `CODELESS_SOCKET` (or
-add `--session NAME` to the `codeless ctl` line in your copy).
+terminal, or a headless one (`pathlamp serve --headless`). When more
+than one session runs, name the one to follow: set `PATHLAMP_SOCKET` (or
+add `--session NAME` to the `pathlamp ctl` line in your copy).
 
 A viewer started without `--session` is named after its project
-folder: `codeless README.md` in `~/src/my project` is the session
+folder: `pathlamp README.md` in `~/src/my project` is the session
 `my-project`, and a second viewer there is `my-project-2`. Rename one
 while it runs to tell them apart, and give the agent that name:
 
 ```sh
-codeless ctl --session my-project-2 session.rename name=review
-codeless ctl session.list
+pathlamp ctl --session my-project-2 session.rename name=review
+pathlamp ctl session.list
 ```
 
 `session.list` shows each viewer's name, project root and current
-file. Programs that codeless starts after a rename get the new name; a
-hook or a shell that read the old `CODELESS_SOCKET` before the rename
+file. Programs that pathlamp starts after a rename get the new name; a
+hook or a shell that read the old `PATHLAMP_SOCKET` before the rename
 has a path that no longer exists. See the
 [scripting guide](scripting-guide.md#sessions) for how a name is made
 and how a session is found.
@@ -2326,18 +2326,18 @@ if their payload has these fields, or a copy that reads their own.
 **The payload is not trusted.** It holds file paths and text an agent
 wrote. The script never lets any of it become a shell word, a glob, an
 option or a `KEY=VALUE`: it reads each value into a quoted variable and
-gives codeless one JSON object that `jq` builds
-(`codeless ctl nav.goto --json '{"path": ..., "line": ...}'`). Keep
+gives pathlamp one JSON object that `jq` builds
+(`pathlamp ctl nav.goto --json '{"path": ..., "line": ...}'`). Keep
 that when you change a copy.
 
 **It never blocks the agent.** Whatever goes wrong (no `jq`, no
-`codeless`, no session, a file codeless cannot open) the script exits 0
+`pathlamp`, no session, a file pathlamp cannot open) the script exits 0
 and prints nothing, so that the agent shows no error because of the
 viewer.
 
 ### The change feed
 
-Without a hook, codeless can watch the project itself. `codeless ctl
+Without a hook, pathlamp can watch the project itself. `pathlamp ctl
 user.changes state=start` watches the project root of the current
 document (else of the working directory) and returns once the root is
 watched; the tree is walked in the background, and `scanning` in the
@@ -2358,7 +2358,7 @@ one change. A client follows along with `events.subscribe
 patterns=["user.changed"]`, and a `[hooks."user.changed"]` runs a
 program for each.
 
-`codeless ctl user.changes`, with no `state`, returns the changes, most
+`pathlamp ctl user.changes`, with no `state`, returns the changes, most
 recent first, and opens them as `results:user.changes`, one line per
 change linking to `path:line`; calling it again refreshes that list in
 place. The result also says `watching`, and `unwatched` with the reason
@@ -2379,7 +2379,7 @@ A declaration `[commands.changes]` replaces the command altogether
 
 ### Follow mode
 
-`codeless ctl user.follow state=start` makes the viewer jump to each
+`pathlamp ctl user.follow state=start` makes the viewer jump to each
 place an agent changes, as it changes. It starts the change feed as
 `user.changes state=start` does (a root that cannot be watched is 1004
 `changes.unwatchable`) and, for every change the feed publishes, moves
@@ -2399,7 +2399,7 @@ follows again from the next change, `state=pause` pauses by hand, and
 `state=stop` ends following (the feed keeps running; `user.changes
 state=stop` stops it). `pause` and `resume` while not following are
 1002 `follow.not_following`. Without a `state` the command only reports
-`following` and `paused`. A command sent with `codeless ctl` does not
+`following` and `paused`. A command sent with `pathlamp ctl` does not
 pause. A declaration `[commands.follow]` replaces the command.
 
 ## Git
@@ -2415,7 +2415,7 @@ classes `blame.id`, `blame.author` and `blame.date`, and the separator
 in `rule`.
 
 ```bash
-codeless run git.blame path=src/main.rs --wait
+pathlamp run git.blame path=src/main.rs --wait
 ```
 
 What it needs: a `git` program on `PATH` (without one the job ends with
@@ -2447,7 +2447,7 @@ a commit as the same kind of document; in its header the author and
 committer dates read `2026-12-10 14:56 +0100`, in the commit's own zone.
 
 ```bash
-codeless run git.diff path=src/main.rs --wait
+pathlamp run git.diff path=src/main.rs --wait
 ```
 
 A diff is drawn in the theme classes `diff.meta` (a header line, and
@@ -2483,7 +2483,7 @@ tree that is open, or opened later, gets its marks, and again after
 each reload. Nothing of this is remembered after the session.
 `git.marks = false` starts no job and draws no column.
 
-**What git runs.** codeless runs git only when you ask for it
+**What git runs.** pathlamp runs git only when you ask for it
 (`git.blame`, `git.diff`, `git.show`, `git.status`), never when it
 opens a file; that is the trust of typing `git blame` yourself. Once
 you have asked in a repository, the change marks above run `git status`
@@ -2499,13 +2499,13 @@ repository you do not trust.
 ## Inspecting
 
 ```bash
-codeless run config.list      # every option: default, value, description, schema
-codeless run config.sources   # where each value came from: layer, file, line
-codeless ctl config.reload    # re-read files and CODELESS in a running session
+pathlamp run config.list      # every option: default, value, description, schema
+pathlamp run config.sources   # where each value came from: layer, file, line
+pathlamp ctl config.reload    # re-read files and PATHLAMP in a running session
 ```
 
-`codeless run` prints configuration problems on standard error, one
-line each, as `codeless: FILE:LINE: message`. Problems found when a
+`pathlamp run` prints configuration problems on standard error, one
+line each, as `pathlamp: FILE:LINE: message`. Problems found when a
 session reloads come back from `config.reload` as `failures`.
 
 A name that is not an option is reported and skipped, and the rest of
@@ -2519,7 +2519,7 @@ close names, or none, there is no suggestion. The same goes for `--set`,
 `data.did_you_mean` names the option), for a field of a `[commands.NAME]`,
 `[open_with.EXT]` or `[send.TOOL]` table, and for a `[keys.CONTEXT]`
 table's context, key name or modifier. The suggestion comes from the
-names codeless knows, never from the text of the file. A setting turned
+names pathlamp knows, never from the text of the file. A setting turned
 off with a TOML comment (`# view.line_numbers = true`) is not reported.
 
 The option list itself is `config.list`; it is generated from the

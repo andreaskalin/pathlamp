@@ -1,11 +1,11 @@
-# codeless user guide
+# pathlamp user guide
 
-codeless is not an editor. It never writes to a file it shows: you read
+pathlamp is not an editor. It never writes to a file it shows: you read
 with it, and when you want to change something you hand the file to
 another program (see "Editing" below). So you can open any file, in any
 state, and nothing in it can be damaged.
 
-This guide takes you from a built codeless to finding your way around a
+This guide takes you from a built pathlamp to finding your way around a
 project. It is for a reader who has never used the program. Words that
 may be new are explained once, in "Words used" at the end. For the
 details of every option, see [the configuration reference](configuration.md).
@@ -18,11 +18,11 @@ Build it from the source with Rust 1.88 or newer:
 cargo build --release
 ```
 
-The program is then `target/release/codeless`. To put it on your `PATH`,
+The program is then `target/release/pathlamp`. To put it on your `PATH`,
 install it from a checkout:
 
 ```bash
-cargo install --path crates/codeless
+cargo install --path crates/pathlamp
 ```
 
 The README says more about the build, including the build without
@@ -31,13 +31,13 @@ tree-sitter. Other ways to install it are not written yet.
 ## Opening things
 
 ```bash
-codeless README.md              # a file
-codeless src/                   # a directory, shown as a list of its entries
-codeless a.md b.md c.md         # several files: the first is shown
-codeless +120 main.rs           # a file, at line 120
-codeless +/TODO main.rs         # a file, at the first match of TODO
-codeless main.rs:120            # a file, at line 120
-git log | codeless              # standard input
+pathlamp README.md              # a file
+pathlamp src/                   # a directory, shown as a list of its entries
+pathlamp a.md b.md c.md         # several files: the first is shown
+pathlamp +120 main.rs           # a file, at line 120
+pathlamp +/TODO main.rs         # a file, at the first match of TODO
+pathlamp main.rs:120            # a file, at line 120
+git log | pathlamp              # standard input
 ```
 
 With several files, the list of them is the document behind the first
@@ -46,8 +46,8 @@ one: `H` shows it, `tab` goes to a name and `enter` opens that file.
 is written `./+name`. A document that comes from standard input cannot
 be reloaded.
 
-When the output is not a terminal, for example in a pipe, codeless
-prints the file as text and exits, like `cat`: `codeless README.md | head`
+When the output is not a terminal, for example in a pipe, pathlamp
+prints the file as text and exits, like `cat`: `pathlamp README.md | head`
 works.
 
 ## Moving and searching
@@ -87,13 +87,13 @@ program.
 ## Keys are commands
 
 Every key runs a command, and the third column of the table shows which.
-The same command works from the `:` prompt, from a shell with `codeless
+The same command works from the `:` prompt, from a shell with `pathlamp
 run`, and from a script. That is the one idea of the program. For
 example, ask which key opens the table of contents:
 
 ```bash
 # examples/scripts/user-guide.sh
-codeless run keys.effective context=document | grep -o '"command":"pane.toggle name=toc"[^}]*"keys":"[^"]*"'
+pathlamp run keys.effective context=document | grep -o '"command":"pane.toggle name=toc"[^}]*"keys":"[^"]*"'
 "command":"pane.toggle name=toc","context":"document","group":"panes","keys":"t"
 ```
 
@@ -101,17 +101,17 @@ Or read the headings of a file, with no viewer at all:
 
 ```bash
 # examples/scripts/user-guide.sh
-codeless run doc.outline path=fixtures/markdown/outline.md | grep -o '"slug":"[^"]*"' | head -n 3
+pathlamp run doc.outline path=fixtures/markdown/outline.md | grep -o '"slug":"[^"]*"' | head -n 3
 "slug":"outline-fixture"
 "slug":"hello-world"
 "slug":"whats-new"
 ```
 
-And `codeless render` prints a file as the viewer would draw it:
+And `pathlamp render` prints a file as the viewer would draw it:
 
 ```bash
 # examples/scripts/user-guide.sh
-codeless render --width 40 fixtures/markdown/outline.md | head -n 6
+pathlamp render --width 40 fixtures/markdown/outline.md | head -n 6
 # Outline fixture
 
 Intro paragraph.
@@ -288,14 +288,14 @@ definitions are good for most of them, but without nesting. A file in a
 language with neither has no definitions to find. References are found
 by the name alone, with no check of scope or type, so a common name lists
 the uses of every definition that has it. The first time, the project is
-indexed in the background, and the status line says so. codeless built
+indexed in the background, and the status line says so. pathlamp built
 without tree-sitter uses the scope tier for all of them. The details
 are in `docs/configuration.md`, under "Symbols in prose", "Rule files",
 "Going to a definition" and "Finding references".
 
 ## When a file changes
 
-codeless watches the files you have open. When one changes on disk, for
+pathlamp watches the files you have open. When one changes on disk, for
 example because an agent is writing it, the document is read again,
 once the changes have settled (a tenth of a second). You stay at the
 same place: the position, the history and the marks are found again by
@@ -327,7 +327,7 @@ the selected part of each value, one per line.
 | `Y` | copy the cursor line | `sel.yank target=line` |
 | `g y` | copy the place, as `file:line` | `sel.yank target=location` |
 
-Where the copy goes is chosen for you: codeless looks at where it runs
+Where the copy goes is chosen for you: pathlamp looks at where it runs
 (on your own machine, over `ssh`, inside `tmux` or `zellij`) and picks a
 way that works there. For the cases where it cannot know, see [the
 terminal set-up guide](terminal-setup.md).
@@ -350,7 +350,7 @@ and `less`, which keeps the keys of the `less` program. Choose one for a
 single run with `--keys`, or for good in your configuration file:
 
 ```bash
-codeless --keys less README.md
+pathlamp --keys less README.md
 ```
 
 ```toml
@@ -373,30 +373,30 @@ apart.
 
 ## Editing
 
-codeless does not edit. It hands the file to a program that does, and
-that is a user command in `foreground` mode: codeless gives the terminal
+pathlamp does not edit. It hands the file to a program that does, and
+that is a user command in `foreground` mode: pathlamp gives the terminal
 to the program, waits until it ends, and then takes the screen back. The
 live reload (see "When a file changes") shows what you changed. Write a
-small script, say `~/.config/codeless/bin/edit.sh`, and make it
+small script, say `~/.config/pathlamp/bin/edit.sh`, and make it
 executable:
 
 ```bash
 #!/bin/sh
-exec "${EDITOR:-vi}" "+$CODELESS_LINE" "$CODELESS_FILE"
+exec "${EDITOR:-vi}" "+$PATHLAMP_LINE" "$PATHLAMP_FILE"
 ```
 
 Declare it in your configuration file, and bind it to a key you choose:
 
 ```toml
 [commands.edit]
-run  = "~/.config/codeless/bin/edit.sh"
+run  = "~/.config/pathlamp/bin/edit.sh"
 mode = "foreground"
 
 [keys.document]
 "e" = "user.edit"
 ```
 
-`CODELESS_FILE` and `CODELESS_LINE` tell the program which file and
+`PATHLAMP_FILE` and `PATHLAMP_LINE` tell the program which file and
 which line you were at. The program runs with your own authority, so
 declare only programs you trust. The fields of a user command, and the
 other variables, are in `docs/configuration.md` under "User commands".
@@ -405,7 +405,7 @@ A key for editing that is built in is planned and does not exist yet.
 ## Words used
 
 Each word is explained once, here. Words that only matter to people who
-work on codeless itself are not in this list; they are in the other
+work on pathlamp itself are not in this list; they are in the other
 documents of the `docs/` directory.
 
 - **Command**: one thing the program does, with a name such as
@@ -430,14 +430,14 @@ documents of the `docs/` directory.
   kept between sessions, one set for each project.
 - **History**: the list of the places you have jumped from. `H` goes back
   in it and `L` forward.
-- **Hook**: a program of your own that codeless starts when an event
+- **Hook**: a program of your own that pathlamp starts when an event
   happens, for example when a document is opened.
 - **User command**: a program of your own that you give a name in the
   configuration file, so that it is a command like the built-in ones.
 - **Job**: work that runs in the background and reports when it is done,
   so that the viewer never freezes. A project search and the symbol index
   are jobs.
-- **Watcher**: the part of codeless that notices that an open file has
+- **Watcher**: the part of pathlamp that notices that an open file has
   changed on disk and reads it again. This is the live reload.
 - **Status line**: the last row of the screen, with the path, the state,
   the position and short messages.

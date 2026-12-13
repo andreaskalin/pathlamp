@@ -13,12 +13,12 @@ core/milestone-2 session-state).
 
 Demo:
 ```
-codeless ctl dir.open path=.
-codeless ctl dir.find text=docs direction=next   # cursor jumps to docs/
-codeless ctl dir.enter                # into docs/
-codeless ctl dir.up                   # cursor is on docs/, not on the first entry
-codeless ctl dir.filter text=.md      # only markdown files remain
-codeless ctl nav.breadcrumbs
+pathlamp ctl dir.open path=.
+pathlamp ctl dir.find text=docs direction=next   # cursor jumps to docs/
+pathlamp ctl dir.enter                # into docs/
+pathlamp ctl dir.up                   # cursor is on docs/, not on the first entry
+pathlamp ctl dir.filter text=.md      # only markdown files remain
+pathlamp ctl nav.breadcrumbs
 ```
 
 ## Design notes (apply to all stories)

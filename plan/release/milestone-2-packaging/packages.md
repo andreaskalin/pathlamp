@@ -1,23 +1,23 @@
 # Packages
 
 As a reader
-I want to install codeless with my distribution's normal package
+I want to install pathlamp with my distribution's normal package
 manager
 so that I do not have to build from source or manage a binary by hand
 on Ubuntu, Arch or macOS.
 
 ## Refinement
 
-* Packages built: an AUR package `codeless` (builds from source) and
-  `codeless-bin` (installs the prebuilt binary), a Debian package
+* Packages built: an AUR package `pathlamp` (builds from source) and
+  `pathlamp-bin` (installs the prebuilt binary), a Debian package
   (`.deb`), an RPM package, and a Homebrew tap formula. No others.
 * Every package installs the single static binary from the
   `release-builds` story; none of them compile anything the release
   build did not already produce, except the source-based AUR
-  `codeless` package, which is expected to build from the published
+  `pathlamp` package, which is expected to build from the published
   crate.
 * Packaging metadata (description, licence field, dependencies)
-  states codeless's licence as MIT and lists no runtime
+  states pathlamp's licence as MIT and lists no runtime
   dependencies beyond what each packaging format requires as
   boilerplate — consistent with the no-C-dependency, single-binary
   design.
@@ -27,7 +27,7 @@ on Ubuntu, Arch or macOS.
   the moment those accounts are available — it does not block on
   having them to make progress.
 * The Debian and RPM packages are built and tested for installability
-  in CI (install into a fresh container image, run `codeless
+  in CI (install into a fresh container image, run `pathlamp
   --version`) even before any is uploaded to a public repository,
   since installability does not depend on the account gates.
 * Out of scope: a Nix flake or any packaging format not named above.
@@ -35,22 +35,22 @@ on Ubuntu, Arch or macOS.
 ## Acceptance criteria
 
 - [ ] The `.deb` package installs cleanly in a fresh container image
-      and `codeless --version` runs afterwards.
+      and `pathlamp --version` runs afterwards.
 - [ ] The RPM package installs cleanly in a fresh container image and
-      `codeless --version` runs afterwards.
-- [ ] The `codeless-bin` AUR `PKGBUILD` installs the correct prebuilt
+      `pathlamp --version` runs afterwards.
+- [ ] The `pathlamp-bin` AUR `PKGBUILD` installs the correct prebuilt
       binary for the build machine's architecture, verified in a
       containerised Arch build.
-- [ ] The `codeless` AUR `PKGBUILD` builds from source successfully in
+- [ ] The `pathlamp` AUR `PKGBUILD` builds from source successfully in
       a containerised Arch build.
 - [ ] The Homebrew tap formula installs on a macOS CI runner and
-      `codeless --version` runs afterwards.
+      `pathlamp --version` runs afterwards.
 - [ ] Every package's licence metadata field reads "MIT OR
       Apache-2.0".
 
 ## Execution notes
 
-* **Crates:** codeless.
+* **Crates:** pathlamp.
 * **Commands:** none.
 * **Depends on:** release-builds.
 * **Model:** sonnet.

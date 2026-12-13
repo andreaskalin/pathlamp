@@ -9,7 +9,7 @@ the file normally.
 Phase: 5
 Depends on: git/milestone-1.
 
-Demo: after an agent has worked, `codeless ctl git.status` lists the
+Demo: after an agent has worked, `pathlamp ctl git.status` lists the
 changed files; open one as a diff; step from hunk to hunk; open the
 same file as an ordinary document and see added, changed and removed
 lines marked in its gutter.
@@ -20,7 +20,7 @@ lines marked in its gutter.
   document of kind `diff` (named as a "later" kind in
   `docs/architecture.md`). Each hunk's added and context lines are
   highlighted with the file's own language, using the existing
-  `Highlighter` trait from `codeless-highlight` — this story does not
+  `Highlighter` trait from `pathlamp-highlight` — this story does not
   add a second highlighting path.
 * Change marks in the gutter of the *normal* file view (not the diff
   view) show which lines are added, changed or removed relative to
