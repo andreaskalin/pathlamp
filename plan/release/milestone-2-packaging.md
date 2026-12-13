@@ -163,7 +163,7 @@ backlog items):
 Packaging (the rename first, before anything is published; the name
 is `pathlamp`, P94, Andreas 2026-12-13):
 
-* [ ] [The project's new name](milestone-2-packaging/rename.md) — 3 pts (pathlamp, P94)
+* [x] [The project's new name](milestone-2-packaging/rename.md) — 3 pts (pathlamp, P94)
 * [ ] [The repository and CI on GitHub](milestone-2-packaging/github-move.md) — 5 pts (P93, Andreas 2026-12-12; with the rename, after it)
 * [x] [The version on the command line](milestone-2-packaging/version-flag.md) — 1 pt (Andreas, 2026-10-18)
 * [x] [Publishable workspace](milestone-2-packaging/publishable-workspace.md) — 5 pts
