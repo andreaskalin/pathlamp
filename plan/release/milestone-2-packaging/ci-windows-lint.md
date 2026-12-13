@@ -40,3 +40,26 @@ run a day later.
 * **Depends on:** none.
 * **Points:** 2.
 * **Model:** sonnet.
+
+## As built
+
+* New `ci` step `windows-lint` (also runnable alone: `cargo xtask
+  windows-lint`), right after `clippy`. It runs `cargo clippy
+  --keep-going --workspace --all-targets --no-default-features --target
+  x86_64-pc-windows-gnu --target-dir target/win -- -D warnings`.
+* It runs when `rustup target list --installed` lists the target (pure
+  function `windows_target_installed`, tested for present, absent and
+  look-alikes such as `-gnullvm` and `-msvc`); otherwise it prints
+  `xtask: windows-lint: skipped, the x86_64-pc-windows-gnu target is not
+  installed (rustup target add ...)` and passes (also when `rustup`
+  itself is missing).
+* The command is fixed: `--target`, `--features` and
+  `--no-default-features` of the `ci` run do not change it, so a musl or
+  feature run still lints Windows (the step is the same everywhere).
+* Failure shown: an unguarded `use std::os::unix::fs::PermissionsExt;
+  let _ = std::fs::Permissions::from_mode(0o644);` in a test of
+  `pathlamp-search` made `cargo xtask windows-lint` print `could not
+  compile pathlamp-search (lib test)` and `xtask: windows-lint failed`
+  (exit 1); reverted.
+* Time here: step cold inside the whole `ci` run was part of an 8.5 min
+  run; warm about 3 s alone (0.5 s with nothing changed).
