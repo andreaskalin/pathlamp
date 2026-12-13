@@ -12,6 +12,21 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-13.** Andreas chose the name: **pathlamp**, the full name
+everywhere (P94). He set up `gh` as `andreaskalin` and an SSH host
+alias `github-private` for his private key (plain `github.com` keeps
+his customer key). The plan check had been failing on stale point
+totals in the plan's READMEs and milestone files; recounted. He
+warned that the old rename script (untracked, 2026-10-18) might be
+out of date; checked against the tree and fixed (paths named codeless
+outside `crates/`, the plan's history kept, worktree check, `git add
+-u`, no GitLab step), dry-run in a scratch worktree, then run by a
+sonnet agent: release 2 **rename** merged (three script commits and a
+fix-up for the idea-review snapshots, which keep the fixture's
+"codeless"). Verified by the orchestrator: fmt, clippy, `cargo xtask
+ci`, `cargo deny check`, `plan/check.py`, `cargo xtask red
+--allow-none`.
+
 **2026-12-12.** Andreas said "continue". Merged, each verified by the
 orchestrator (fmt, both clippy runs, ci, `cargo xtask red`; stress where
 the story touches sockets, signals or dispatch): release 2

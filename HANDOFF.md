@@ -9,61 +9,49 @@ append to it. Keep it under 120 lines. What a session did goes to
 file. Progress bars come from `python3 plan/status.py`, never from
 here.
 
-Updated 2026-12-12, evening.
-
-## First thing on 2026-12-13: the rename and the move to GitHub
-
-**Remind Andreas of this section first, as he asked (2026-12-12).**
-
-* **Decided (P93, `docs/decisions.md`):** move to GitHub, his private
-  account `andreaskalin`, no mirror, with the rename (URLs change
-  once). Never `andreaskalin-rs` (only `~/win/git`).
-* **The name:** he named the repository `pathlamp`; confirm in the
-  morning (he felt ghostwalk was better, "kill your darlings"). Ask
-  whether the environment variables and the config directory take the
-  full name or a short prefix.
-* **Repository (empty):** `git@github.com:andreaskalin/pathlamp.git`. Before
-  any push or `gh` use, Andreas: `! gh auth login` as `andreaskalin`
-  (on 2026-12-12 `gh` had only `andreaskalin-rs`, active), `! gh auth
-  switch -u andreaskalin`, and `! ssh -T git@github.com` must greet
-  `andreaskalin`. Then set the topics (`gh repo edit … --add-topic`,
-  or the gear beside About): terminal, tui, pager, markdown,
-  markdown-viewer, code-viewer, rust, cli, ai-agents, agentic-coding.
-* **The rename touches:** 23 `codeless-*` crates, `CODELESS_*` env vars,
-  `~/.config/codeless`, the cache and runtime directories, the socket
-  path, xtask's CI volume names, README and CLAUDE.md (the tagline is
-  a pun on `less`), docs, the local folder and the worktree folder.
-  The move: `.gitlab-ci.yml` becomes a workflow (Linux, macOS, Windows,
-  arm64), release-pipeline and crate-publish follow. Plan it as
-  stories first; no branch is open now.
+Updated 2026-12-13.
 
 ## Now
 
-* Merged 2026-12-12 (journal), seventeen stories, nothing in flight,
-  no worktree. `main` is local since ff23e222 (GitLab, 2026-12-11).
+* **Renamed to pathlamp** (P94, release 2 rename, merged 2026-12-13):
+  crates, binary, `PATHLAMP_*`, `$XDG_*_HOME/pathlamp`. History keeps
+  "codeless" (decisions, research, journal, notes, done stories). The
+  local folder `~/devel/codeless` and `../codeless-wt` are not renamed
+  yet (Andreas's call; renaming the folder also moves Claude's memory
+  key for the project). His old `~/.config/codeless`, `~/.cache/codeless`
+  and `~/.local/state/codeless` are to be moved by hand (rename.md, "As
+  built"); the `ghostwalk`/`pathlamp` aliases in `~/.bash_aliases` run
+  the old binary path.
+* Nothing in flight, no story worktree. `main` is local only; nothing
+  pushed to GitHub yet.
 * **socket-lock-file** is merged but not ticked: AC1's macOS half is
   proved only by CI's macOS job (after the move).
 
-## Next (no answer from Andreas needed)
+## Next
 
-1. The rename and the move, once he has answered (above).
-2. release 2, after the rename: github-move (5, drafted; open: what
-   `cargo xtask ci-container` becomes, it reads `.gitlab-ci.yml`),
-   build-disk-size (2), parallel-test-binaries (3: the suite's 7
-   minutes run one executable at a time), panic-message-sanitised (3,
-   split roles), lock-file-edges (3).
+1. release 2 **github-move** (5): first push to
+   `git@github-private:andreaskalin/pathlamp.git` (SSH alias for his
+   private key; `gh` has `andreaskalin` active, checked 2026-12-13).
+   Open: what `cargo xtask ci-container` becomes (it reads
+   `.gitlab-ci.yml`); proposed: read the workflow file. Topics to set
+   on GitHub: terminal, tui, pager, markdown, markdown-viewer,
+   code-viewer, rust, cli, ai-agents, agentic-coding.
+2. release 2: build-disk-size (2), parallel-test-binaries (3: the
+   suite's 7 minutes run one executable at a time),
+   panic-message-sanitised (3, split roles), lock-file-edges (3).
 3. ext 3 in order: session-title (3, split roles), send-panes-zellij
    (5, split roles), send-panes-tmux (3, split roles); contract rows
    in ext 3's notes, written before each dispatch.
 
 ## Waiting on Andreas
 
-* **The name** and the GitHub repository (above).
+* **ci-container** for github-move, and whether to rename the local
+  folders (above).
 * **Defaults taken 2026-12-12, to reverse if he wants:** a selection
   in the record view is values only, one per line (labels would need
   multi-range selections); `j` after a drag in the record steps a row;
   the budget of one key in `/` is 50 ms release, 400 ms debug
-  (`crates/codeless-tui/tests/search_keystroke_budget.rs`); a record
+  (`crates/pathlamp-tui/tests/search_keystroke_budget.rs`); a record
   with no values refuses the column cursor (error 1002, kind
   `view.no_value`; built, record-cursor-empty-row);
   record-view-scroll's keys go to him in its plan.
@@ -103,7 +91,7 @@ Updated 2026-12-12, evening.
 * Agents log inside their worktree's `target/`, never fixed names in a
   shared directory; a wait loop uses `pgrep -f "^target/debug/xtask"`.
 * Tests hold a `tempfile::TempDir` (ci rejects `/tmp`, leftovers); a
-  binary test starts codeless through `crates/codeless/tests/common`.
+  binary test starts pathlamp through `crates/pathlamp/tests/common`.
 * Merge `main` into a story branch, never rebase; a changed command
   runs `xtask docs`; a new command joins the shipped lists (`run.rs`,
   `commands.rs`, `discover.rs`, both `user_commands.rs`,
