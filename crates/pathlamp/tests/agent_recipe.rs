@@ -199,6 +199,7 @@ struct Server(Child);
 
 impl Server {
     fn start(scratch: &Scratch) -> Server {
+        let stderr = scratch.path("server.stderr");
         let child = scratch
             .pathlamp(&[
                 "serve",
@@ -210,6 +211,7 @@ impl Server {
             ])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
+            .stderr(fs::File::create(&stderr).unwrap())
             .spawn()
             .unwrap();
         let mut server = Server(child);
@@ -218,7 +220,14 @@ impl Server {
             .join("pathlamp")
             .join(format!("{SESSION}.sock"));
         until("the socket to accept connections", || {
-            assert!(server.0.try_wait().unwrap().is_none(), "exited early");
+            let status = server.0.try_wait().unwrap();
+            assert!(
+                status.is_none(),
+                "exited early ({status:?}); socket {} ({} bytes); stderr: {}",
+                socket.display(),
+                socket.as_os_str().len(),
+                fs::read_to_string(&stderr).unwrap_or_default()
+            );
             Stream::connect(&socket).ok()
         });
         server
