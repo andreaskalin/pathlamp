@@ -9,7 +9,7 @@ append to it. Keep it under 120 lines. What a session did goes to
 file. Progress bars come from `python3 plan/status.py`, never from
 here.
 
-Updated 2026-12-13.
+Updated 2026-12-13, 19:50. Nothing in flight; no worktree; `main` pushed.
 
 ## Now
 
@@ -18,8 +18,10 @@ Updated 2026-12-13.
   `gitlab`). CI runs daily, on demand (`gh workflow run ci -R
   andreaskalin/pathlamp`) and on tags, not per push (P96); push at
   natural stopping points; never a `v*` tag without Andreas.
-* **GitHub state:** Linux passes (the no-tree-sitter job after
-  runner-cargo-race). macOS (32 failing executables, mostly the kqueue
+* **GitHub state:** Linux passed except `linux-no-tree-sitter`, broken
+  by parallel-test-binaries' race and fixed by runner-cargo-race
+  (merged 19:45, verified here with and without default features; not
+  yet run on GitHub: the next daily run shows it). macOS (32 failing executables, mostly the kqueue
   watcher) and Windows (109) run `continue-on-error`: plan them as term
   5's work (`plan/term/milestone-5-tiers-platforms.md`), not one story
   per run; the job comments name changes-on-macos and the Windows story
@@ -27,9 +29,11 @@ Updated 2026-12-13.
 * **To tick tomorrow:** windows-xtask-exe-lock (its test step runs on
   Windows: tick), parallel-test-binaries (after runner-cargo-race:
   `cargo xtask stress` on `main`, 10 of 10, daytime, ~2.5 h on CPU 0).
-* **He moves the project folder himself on the evening of 2026-12-13**:
-  then Claude's memory directory moves to the new path key, and any
-  worktree needs `git worktree repair` in the moved checkout.
+* **He moves the project folder himself on the evening of 2026-12-13**
+  (to `~/devel/pathlamp`): move Claude's memory directory
+  `~/.claude/projects/-home-andreas-devel-codeless` to
+  `-home-andreas-devel-pathlamp` if he has not; no worktree exists, so
+  no `git worktree repair` is needed.
 
 ## Next
 
@@ -40,6 +44,7 @@ Updated 2026-12-13.
 2. Stress for parallel-test-binaries (daytime).
 3. code 6 (formatted data): adjust its stories against the code,
    contract rows for `view.format`, then dispatch; release 2:
+   send-ui-temp-leftover (2, its second failure on 2026-12-13);
    changes-on-macos (after his choice), lock-file-edges (3, stress), the two
    Windows opener stories (P83, P85), record-view-scroll (keys his).
 4. ext 3 in order: session-title, send-panes-zellij, send-panes-tmux
