@@ -17,11 +17,17 @@
 
 name: ci
 
+# Not on every push: the suite runs on the developer's machine before a
+# push, so here it runs once a day (04:17 UTC), on demand (`gh workflow
+# run ci`, mostly for macOS and Windows), on version tags (the publish
+# job) and on pull requests (Andreas, 2026-12-13).
 on:
   push:
-    branches: [main]
     tags: ["v*"]
   pull_request:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
