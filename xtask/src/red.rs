@@ -241,13 +241,7 @@ fn check(root: &Path, sha: &str) -> Verdict {
     let target = std::env::var_os("CARGO_TARGET_DIR")
         .map_or_else(|| root.join("target"), |dir| root.join(dir));
     let cargo = |args: &[&str]| -> Option<Output> {
-        let mut command = Command::new(crate::cargo_program());
-        command
-            .current_dir(&worktree.path)
-            .env("CARGO_TARGET_DIR", &target)
-            .args(args);
-        crate::hostile_home::apply(&mut command);
-        command.output().ok()
+        cargo_command(&worktree.path, &target, args).output().ok()
     };
     match cargo(&["test", "--workspace", "--no-run"]) {
         Some(out) if out.status.success() => {}
@@ -278,6 +272,17 @@ fn check(root: &Path, sha: &str) -> Verdict {
         Err(why) => println!("xtask: red: {sha}: could not keep the output: {why}"),
     }
     Verdict::Red(failed)
+}
+
+/// The cargo command for one step of a check, run in `dir`.
+fn cargo_command(dir: &Path, target: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(crate::cargo_program());
+    command
+        .current_dir(dir)
+        .env("CARGO_TARGET_DIR", target)
+        .args(args);
+    crate::hostile_home::apply(&mut command);
+    command
 }
 
 /// Copies what the failing run printed, and the `proptest-regressions`
@@ -327,4 +332,19 @@ fn failed_tests(stdout: &str) -> Vec<String> {
                 .map(String::from)
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn red_builds_and_tests_without_incremental_compilation() {
+        let command = cargo_command(Path::new("."), Path::new("target"), &["test"]);
+        let value = command
+            .get_envs()
+            .find(|(k, _)| *k == "CARGO_INCREMENTAL")
+            .and_then(|(_, v)| v);
+        assert_eq!(value, Some(std::ffi::OsStr::new("0")));
+    }
 }

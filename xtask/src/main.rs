@@ -453,16 +453,35 @@ fn stress_test_args(options: &Options) -> Vec<String> {
     args
 }
 
+/// The `cargo test --no-run` that builds the stress tests.
+fn stress_build_command(options: &Options, test: &[String]) -> Command {
+    let mut build = Command::new(cargo_program());
+    build.current_dir(&options.root).args(test).arg("--no-run");
+    hostile_home::apply(&mut build);
+    build
+}
+
+/// One run of the stress tests, pinned to one CPU when `pinned`.
+fn stress_run_command(options: &Options, test: &[String], pinned: bool) -> Command {
+    let mut command = if pinned {
+        let mut taskset = Command::new("taskset");
+        taskset.args(["-c", "0"]).arg(cargo_program());
+        taskset
+    } else {
+        Command::new(cargo_program())
+    };
+    command.current_dir(&options.root).args(test);
+    hostile_home::apply(&mut command);
+    command
+}
+
 /// Builds the tests of the stress packages once, then runs them
 /// `options.runs` times, pinned to one CPU with `taskset` where it exists.
 /// Every run must pass.
 fn stress(options: &Options) -> Result<(), String> {
     println!("xtask: stress");
     let test = stress_test_args(options);
-    let mut build = Command::new(cargo_program());
-    build.current_dir(&options.root).args(&test).arg("--no-run");
-    hostile_home::apply(&mut build);
-    if !succeeded(&mut build) {
+    if !succeeded(&mut stress_build_command(options, &test)) {
         return Err("stress".into());
     }
     let pinned = succeeded(
@@ -472,15 +491,7 @@ fn stress(options: &Options) -> Result<(), String> {
     );
     let mut passed = 0;
     for _ in 0..options.runs {
-        let mut command = if pinned {
-            let mut taskset = Command::new("taskset");
-            taskset.args(["-c", "0"]).arg(cargo_program());
-            taskset
-        } else {
-            Command::new(cargo_program())
-        };
-        command.current_dir(&options.root).args(&test);
-        hostile_home::apply(&mut command);
+        let mut command = stress_run_command(options, &test, pinned);
         if succeeded(&mut command) {
             passed += 1;
         }
@@ -940,6 +951,32 @@ mod tests {
     #[test]
     fn the_no_c_check_is_in_ci() {
         assert!(CI_ORDER.contains(&"no-c"));
+    }
+
+    fn env_of(command: &Command, key: &str) -> Option<String> {
+        command
+            .get_envs()
+            .find(|(k, _)| *k == key)
+            .and_then(|(_, v)| v.map(|v| v.to_string_lossy().into_owned()))
+    }
+
+    #[test]
+    fn stress_builds_and_runs_without_incremental_compilation() {
+        let options = options();
+        let test = stress_test_args(&options);
+        for command in [
+            stress_build_command(&options, &test),
+            stress_run_command(&options, &test, true),
+            stress_run_command(&options, &test, false),
+        ] {
+            assert_eq!(env_of(&command, "CARGO_INCREMENTAL").as_deref(), Some("0"));
+        }
+    }
+
+    #[test]
+    fn the_edit_test_loop_keeps_incremental_compilation() {
+        let command = cargo_command(&options(), &["test"], true);
+        assert_eq!(env_of(&command, "CARGO_INCREMENTAL"), None);
     }
 
     #[test]
