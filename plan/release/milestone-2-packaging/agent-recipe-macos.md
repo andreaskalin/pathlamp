@@ -37,3 +37,26 @@ so that the macOS job tests every story's behaviour there.
 * **Depends on:** none.
 * **Points:** 2.
 * **Model:** sonnet.
+
+## As built
+
+* **Cause (by reading and computing; not yet run on macOS):** the socket
+  path was 104 bytes, one over the limit of 103 (`sun_path` of 104 less
+  the NUL; `pathlamp_platform::ipc::max_path_len`). `cargo xtask ci` runs
+  the tests with `TMPDIR` in `xt-<8 chars>`, made under the process's
+  temp directory; on a macOS runner without `TMPDIR` set that is
+  `/private/var/folders/xx/<30 chars>/T/` (the test canonicalises it).
+  Then `/private/var/folders/xx/<30>/T/` (56) + `/xt-12345678` (12) +
+  `/cl-rcp-123456` (14) + `/run` (4) + `/pathlamp` (9) + `/ar1.sock` (9) =
+  104. `ctl.rs` and the other server tests put the socket straight under
+  `<temp>/cl-ctl-<6>/pathlamp/`, 10 bytes shorter, so they pass. Linux
+  `/tmp` paths are far shorter. The program already says so clearly
+  (`pathlamp serve: socket path ... is 104 bytes, longer than the limit
+  of 103; use a shorter session name or runtime directory`), so there is
+  no behaviour gap; the test hid it by sending stderr to null.
+* **Fix:** the scratch directory is `ar-<4 chars>` (was `cl-rcp-<6>`),
+  giving 98 bytes. The test also keeps the server's stderr in
+  `server.stderr` and shows it, the status and the socket path with its
+  length in the "exited early" assertion, so a different cause would be
+  visible in the next run.
+* The tick of the criteria waits for a green `macos` job on GitHub.
