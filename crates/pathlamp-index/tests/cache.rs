@@ -27,7 +27,7 @@ impl Scratch {
     /// The cache directory, which does not exist until something is
     /// saved.
     fn cache(&self) -> PathBuf {
-        self.0.join("cache").join("codeless")
+        self.0.join("cache").join("pathlamp")
     }
 }
 

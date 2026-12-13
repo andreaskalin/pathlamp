@@ -1,6 +1,6 @@
-//! In place, with no alternate screen: `-X`, `CODELESS=-X` and
+//! In place, with no alternate screen: `-X`, `PATHLAMP=-X` and
 //! `--set term.alternate_screen=false` leave the last frame on the
-//! terminal's main screen when codeless quits, as `less -X` does; the
+//! terminal's main screen when pathlamp quits, as `less -X` does; the
 //! default and a terminal without an alternate screen are checked too.
 //! On the real binary in a PTY.
 
@@ -26,11 +26,11 @@ const RESTORED: Modes = Modes {
     bracketed_paste: false,
 };
 
-/// What the shell prints once codeless has exited: it lands where
-/// codeless left the cursor.
+/// What the shell prints once pathlamp has exited: it lands where
+/// pathlamp left the cursor.
 const MARK: &str = "MARK";
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -49,19 +49,19 @@ fn document(name: &str) -> PathBuf {
 fn options(term: &str) -> Options {
     Options {
         term: term.into(),
-        // `--no-query` goes to codeless, not to the shell.
+        // `--no-query` goes to pathlamp, not to the shell.
         no_query: false,
         ..Options::default()
     }
 }
 
-/// `env codeless --no-query ARGS FILE` under `sh -c`, which prints
-/// [`MARK`] after it and exits with codeless's status; once the document
+/// `env pathlamp --no-query ARGS FILE` under `sh -c`, which prints
+/// [`MARK`] after it and exits with pathlamp's status; once the document
 /// is on the screen.
 fn viewing(name: &str, env: &str, args: &str, term: &str) -> Harness {
     let script = format!(
         "{env} '{}' --no-query {args} '{}'; status=$?; printf {MARK}; exit $status",
-        codeless().display(),
+        pathlamp().display(),
         document(name).display()
     );
     let harness = Harness::spawn("/bin/sh", &["-c", &script], SIZE, options(term)).unwrap();
@@ -110,7 +110,7 @@ fn dash_x_leaves_the_last_frame_on_the_main_screen() {
 
 #[test]
 fn pathlamp_dash_x_in_the_environment_does_the_same() {
-    assert_in_place(&viewing("env", "CODELESS=-X", "", "xterm-256color"));
+    assert_in_place(&viewing("env", "PATHLAMP=-X", "", "xterm-256color"));
 }
 
 #[test]
@@ -180,7 +180,7 @@ fn ctrl_z_with_dash_x_gives_the_terminal_back_in_place_and_fg_redraws_in_place()
         &harness,
         &format!(
             "'{}' --no-query -X '{}'",
-            codeless().display(),
+            pathlamp().display(),
             document("ctrl-z").display()
         ),
     );
@@ -236,17 +236,17 @@ fn ctrl_z_with_dash_x_gives_the_terminal_back_in_place_and_fg_redraws_in_place()
     assert_eq!(harness.modes().unwrap(), RESTORED);
 }
 
-/// `codeless ARGS` with a home of its own and no `CODELESS`, without a
+/// `pathlamp ARGS` with a home of its own and no `PATHLAMP`, without a
 /// terminal; its standard output, after a 0 exit.
 fn run(name: &str, args: &[&str]) -> String {
     let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("alternate-screen-{name}"));
     fs::create_dir_all(&home).unwrap();
-    let output = common::command(codeless())
+    let output = common::command(pathlamp())
         .args(args)
         .env("HOME", &home)
         .env("XDG_CONFIG_HOME", home.join("xdg"))
-        .env_remove("CODELESS_CONFIG")
-        .env_remove("CODELESS")
+        .env_remove("PATHLAMP_CONFIG")
+        .env_remove("PATHLAMP")
         .stdin(std::process::Stdio::null())
         .output()
         .unwrap();

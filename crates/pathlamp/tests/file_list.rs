@@ -1,4 +1,4 @@
-//! `codeless a.txt b.txt` on the real binary: the viewer shows the first
+//! `pathlamp a.txt b.txt` on the real binary: the viewer shows the first
 //! file with the list of the names, a `results:args` document, behind it
 //! in the history (`nav.back` shows it, following an entry opens that
 //! file); where there is no terminal the renderings come one after the
@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 const TIMEOUT: Duration = Duration::from_secs(10);
 const SIZE: Size = Size { cols: 80, rows: 24 };
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -44,7 +44,7 @@ impl Scratch {
         let line = format!(
             "XDG_RUNTIME_DIR='{}' exec '{}' --no-query --session {session} {}",
             self.0.path().display(),
-            codeless().display(),
+            pathlamp().display(),
             quoted.join(" ")
         );
         let options = Options {
@@ -58,12 +58,12 @@ impl Scratch {
         harness
     }
 
-    /// `codeless ctl COMMAND PARAMS` in `session`, retried until the
+    /// `pathlamp ctl COMMAND PARAMS` in `session`, retried until the
     /// socket answers; the result.
     fn ctl(&self, session: &str, command: &str, params: &[&str]) -> Value {
         let give_up = Instant::now() + TIMEOUT;
         loop {
-            let output = common::command(codeless())
+            let output = common::command(pathlamp())
                 .args(["ctl", "--session", session, command])
                 .args(params)
                 .env("XDG_RUNTIME_DIR", self.0.path())
@@ -110,7 +110,7 @@ fn quit(harness: &Harness) {
 }
 
 fn piped(args: &[&str]) -> Output {
-    common::command(codeless()).args(args).output().unwrap()
+    common::command(pathlamp()).args(args).output().unwrap()
 }
 
 #[test]
@@ -214,7 +214,7 @@ fn a_missing_first_file_ends_the_run_with_status_1_and_the_terminal_untouched() 
     let scratch = Scratch::new();
     let (missing, b) = (scratch.path("absent.txt"), scratch.path("b.txt"));
     let harness = Harness::spawn(
-        codeless(),
+        pathlamp(),
         &["--no-socket", &missing, &b],
         SIZE,
         Options::default(),

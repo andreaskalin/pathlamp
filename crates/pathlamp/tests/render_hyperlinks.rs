@@ -1,4 +1,4 @@
-//! Hyperlinks in `codeless render`, as a black box on the bytes it
+//! Hyperlinks in `pathlamp render`, as a black box on the bytes it
 //! writes: OSC 8 around a link's text when `caps.osc8` is set (here by
 //! `TERM`), nothing at all when it is not (tier C, a multiplexer that
 //! drops it). Decisions the tests pin are listed in
@@ -13,10 +13,10 @@ fn repo_root() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
 }
 
-/// `codeless ARGS` with no configuration and no terminal variables
+/// `pathlamp ARGS` with no configuration and no terminal variables
 /// beyond `env`; its standard output.
-fn codeless(env: &[(&str, &str)], args: &[&str]) -> String {
-    let output = common::codeless()
+fn pathlamp(env: &[(&str, &str)], args: &[&str]) -> String {
+    let output = common::pathlamp()
         .args(args)
         .current_dir(repo_root())
         .env_clear()
@@ -46,7 +46,7 @@ fn fixture(name: &str, content: &str) -> (tempfile::TempDir, PathBuf) {
 fn render(env: &[(&str, &str)], file: &Path, extra: &[&str]) -> String {
     let mut args = vec!["render", file.to_str().unwrap(), "--color=always"];
     args.extend_from_slice(extra);
-    codeless(env, &args)
+    pathlamp(env, &args)
 }
 
 /// One hyperlink found in a byte stream.
@@ -176,7 +176,7 @@ fn a_link_is_wrapped_in_osc_8_when_the_terminal_supports_it() {
 fn osc_8_changes_no_visible_text() {
     let (_dir, file) = fixture("doc.md", DOC);
     let on = render(&KITTY, &file, &[]);
-    let plain = codeless(&[], &["render", file.to_str().unwrap()]);
+    let plain = pathlamp(&[], &["render", file.to_str().unwrap()]);
     assert_eq!(visible(&on), plain);
 }
 
@@ -222,12 +222,12 @@ fn a_link_that_wraps_is_closed_at_each_row_end_and_reopened() {
 
 #[test]
 fn readme_has_well_formed_hyperlinks_and_the_same_text() {
-    let out = codeless(&KITTY, &["render", "README.md", "--color=always"]);
+    let out = pathlamp(&KITTY, &["render", "README.md", "--color=always"]);
     hyperlinks(&out).unwrap_or_else(|e| panic!("{e}"));
     for line in out.lines() {
         hyperlinks(line).unwrap_or_else(|e| panic!("{e}: {line:?}"));
     }
-    let plain = codeless(&[], &["render", "README.md"]);
+    let plain = pathlamp(&[], &["render", "README.md"]);
     assert_eq!(visible(&out), plain);
 }
 
@@ -241,7 +241,7 @@ fn tier_c_never_emits_osc_8() {
         assert!(!has_osc8(&out), "{term}: {out:?}");
         assert!(visible(&out).contains("A docs link and mail."), "{term}");
     }
-    let readme = codeless(
+    let readme = pathlamp(
         &[("TERM", "vt100")],
         &["render", "README.md", "--color=always"],
     );
@@ -263,9 +263,9 @@ fn a_multiplexer_that_drops_osc_8_gets_none() {
 #[test]
 fn uncoloured_output_has_no_escape_sequence_even_on_a_kitty() {
     let (_dir, file) = fixture("doc.md", DOC);
-    let out = codeless(&KITTY, &["render", file.to_str().unwrap(), "--color=never"]);
+    let out = pathlamp(&KITTY, &["render", file.to_str().unwrap(), "--color=never"]);
     assert!(!out.contains('\x1b'), "{out:?}");
-    let piped = codeless(&KITTY, &["render", file.to_str().unwrap()]);
+    let piped = pathlamp(&KITTY, &["render", file.to_str().unwrap()]);
     assert_eq!(piped, out);
 }
 
@@ -327,7 +327,7 @@ fn link_targets_in_the_parsed_document_are_unchanged() {
         "targets.md",
         "[a](notes/b.md) [b](<d \u{e9}/f g.md>) <https://e.com/x> [c](#top) [d](mailto:m@e.com)\n",
     );
-    let out = common::codeless()
+    let out = common::pathlamp()
         .args([
             "run",
             "doc.parse",

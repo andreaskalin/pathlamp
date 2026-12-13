@@ -61,7 +61,7 @@ pub struct Templates {
 }
 
 impl Templates {
-    /// The templates codeless ships: `refactor`, `explain` and `fix`.
+    /// The templates pathlamp ships: `refactor`, `explain` and `fix`.
     pub fn shipped() -> Self {
         Self {
             by_name: SHIPPED

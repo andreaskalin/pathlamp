@@ -37,8 +37,8 @@ dir=$(dirname "$root")/stub
     printf 'ARGS'
     for arg in "$@"; do printf '\t%s' "$arg"; done
     printf '\n'
-    printf 'SOCKET=%s\n' "${CODELESS_SOCKET-unset}"
-    printf 'FILE=%s\n' "${CODELESS_FILE-unset}"
+    printf 'SOCKET=%s\n' "${PATHLAMP_SOCKET-unset}"
+    printf 'FILE=%s\n' "${PATHLAMP_FILE-unset}"
     printf 'DO_NOT_TRACK=%s\n' "${DO_NOT_TRACK-unset}"
 } >> "$dir/calls.log"
 exec /bin/sh "$dir/body.sh" "$@"

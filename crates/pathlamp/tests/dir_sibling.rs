@@ -1,5 +1,5 @@
-//! `dir.sibling` over `codeless ctl`, as a black box: the real binary
-//! against a real `codeless serve --headless`.
+//! `dir.sibling` over `pathlamp ctl`, as a black box: the real binary
+//! against a real `pathlamp serve --headless`.
 
 mod common;
 
@@ -43,24 +43,24 @@ impl RuntimeDir {
     fn socket(&self, session: &str) -> PathBuf {
         self.0
             .path()
-            .join("codeless")
+            .join("pathlamp")
             .join(format!("{session}.sock"))
     }
 
-    /// `codeless ARGS` with this runtime directory and no
-    /// `CODELESS_SOCKET`.
-    fn codeless(&self, args: &[&str]) -> Command {
-        let mut command = common::codeless();
+    /// `pathlamp ARGS` with this runtime directory and no
+    /// `PATHLAMP_SOCKET`.
+    fn pathlamp(&self, args: &[&str]) -> Command {
+        let mut command = common::pathlamp();
         command
             .args(args)
             .env("XDG_RUNTIME_DIR", self.0.path())
-            .env_remove("CODELESS_SOCKET")
+            .env_remove("PATHLAMP_SOCKET")
             .current_dir(repo_root());
         command
     }
 
     fn ctl(&self, args: &[&str]) -> Output {
-        let mut command = self.codeless(&[]);
+        let mut command = self.pathlamp(&[]);
         command.arg("ctl").args(args);
         command.output().unwrap()
     }
@@ -71,7 +71,7 @@ struct Server(Child);
 
 impl Server {
     fn start(runtime: &RuntimeDir, session: &str) -> Server {
-        let mut command = runtime.codeless(&[
+        let mut command = runtime.pathlamp(&[
             "serve",
             "--headless",
             "--session",

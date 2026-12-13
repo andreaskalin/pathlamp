@@ -1,5 +1,5 @@
-//! The motions on the real binary: `keys.feed` under `codeless run`
-//! reaches the view command, which needs a client, and `codeless FILE`
+//! The motions on the real binary: `keys.feed` under `pathlamp run`
+//! reaches the view command, which needs a client, and `pathlamp FILE`
 //! on a terminal moves on `space`, `G` and `g g`.
 
 mod common;
@@ -13,7 +13,7 @@ use serde_json::Value;
 const TIMEOUT: Duration = Duration::from_secs(10);
 const SIZE: Size = Size { cols: 80, rows: 24 };
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -25,8 +25,8 @@ fn fixture(name: &str) -> PathBuf {
 }
 
 #[test]
-fn keys_feed_g_g_under_codeless_run_dispatches_the_bound_view_command() {
-    let output = common::command(codeless())
+fn keys_feed_g_g_under_pathlamp_run_dispatches_the_bound_view_command() {
+    let output = common::command(pathlamp())
         .args(["run", "keys.feed", "keys=g g"])
         .output()
         .unwrap();
@@ -34,7 +34,7 @@ fn keys_feed_g_g_under_codeless_run_dispatches_the_bound_view_command() {
     let result: Value = serde_json::from_slice(&output.stdout).unwrap();
     let ran = &result["dispatched"][0];
     assert_eq!(ran["command"], "view.goto target=line value=1");
-    // `codeless run` has no client, so the view command has no view.
+    // `pathlamp run` has no client, so the view command has no view.
     assert_eq!(ran["error"]["code"], 1006);
     assert_eq!(ran["error"]["data"]["kind"], "view.no_client");
 }
@@ -43,7 +43,7 @@ fn keys_feed_g_g_under_codeless_run_dispatches_the_bound_view_command() {
 fn space_g_and_g_g_move_the_document_on_a_terminal() {
     let file = fixture("fixtures/markdown/prompt.md");
     let harness = Harness::spawn(
-        codeless(),
+        pathlamp(),
         &[file.to_str().unwrap()],
         SIZE,
         Options::default(),

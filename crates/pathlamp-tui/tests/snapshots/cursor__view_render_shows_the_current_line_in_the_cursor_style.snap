@@ -1,5 +1,5 @@
 ---
-source: crates/codeless-tui/tests/cursor.rs
+source: crates/pathlamp-tui/tests/cursor.rs
 expression: "bold_rows(&mut view).join(\"\\n\")"
 ---
  |Paragraph 1

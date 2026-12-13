@@ -28,7 +28,7 @@ fn document_is_openrpc_with_info_and_api_version() {
     let document = discover();
     assert_eq!(document["openrpc"], "1.3.2");
     assert_eq!(document["api_version"], API_VERSION);
-    assert_eq!(document["info"]["title"], "codeless");
+    assert_eq!(document["info"]["title"], "pathlamp");
     assert_eq!(document["info"]["version"], API_VERSION);
 }
 

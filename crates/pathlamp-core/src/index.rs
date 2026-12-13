@@ -206,7 +206,7 @@ impl Indexing {
     /// `threshold` ([`found_by`]). With `read_cache`, a session in
     /// which no `sym.index` has been started takes the cache of the
     /// tree, when there is one made by the same, as its index: what
-    /// `codeless run sym.search` answers from after another process
+    /// `pathlamp run sym.search` answers from after another process
     /// indexed. The cache is read here, in the calling thread, once
     /// per root; a caller in a session with a main loop does not ask
     /// for it.

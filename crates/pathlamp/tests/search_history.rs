@@ -1,4 +1,4 @@
-//! The search history across processes: `codeless run` twice with the
+//! The search history across processes: `pathlamp run` twice with the
 //! same `XDG_STATE_HOME` and project sees the earlier searches; another
 //! project, or a home with no state directory, does not; and the
 //! earlier search can be recalled by the later process.
@@ -34,10 +34,10 @@ impl Sandbox {
         }
     }
 
-    /// `codeless run ARGS` in `project`, whose state lies in `state`
+    /// `pathlamp run ARGS` in `project`, whose state lies in `state`
     /// when it is given; a job is waited for.
     fn run(&self, project: &str, state: Option<&str>, args: &[&str]) -> Value {
-        let mut command = common::codeless();
+        let mut command = common::pathlamp();
         command
             .arg("run")
             .args(args)
@@ -47,10 +47,10 @@ impl Sandbox {
             .env("XDG_RUNTIME_DIR", self.root.join("run"))
             .env("HOME", self.root.join("home"))
             .env_remove("XDG_STATE_HOME")
-            .env_remove("CODELESS")
-            .env_remove("CODELESS_ROOT")
-            .env_remove("CODELESS_CONFIG")
-            .env_remove("CODELESS_SOCKET")
+            .env_remove("PATHLAMP")
+            .env_remove("PATHLAMP_ROOT")
+            .env_remove("PATHLAMP_CONFIG")
+            .env_remove("PATHLAMP_SOCKET")
             .stdin(Stdio::null());
         if let Some(state) = state {
             command.env("XDG_STATE_HOME", self.root.join(state));

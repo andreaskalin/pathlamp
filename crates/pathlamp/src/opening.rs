@@ -1,4 +1,4 @@
-//! Where `codeless` opens a file: the `+N` and `+/PATTERN` arguments and
+//! Where `pathlamp` opens a file: the `+N` and `+/PATTERN` arguments and
 //! the `FILE:LINE[:COL]` form.
 
 use std::path::Path;

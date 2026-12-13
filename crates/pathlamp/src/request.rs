@@ -1,4 +1,4 @@
-//! Turning the command line of `codeless run` and `codeless ctl` into a
+//! Turning the command line of `pathlamp run` and `pathlamp ctl` into a
 //! request: the method and its parameter object.
 
 use pathlamp_command::parse_command_args;

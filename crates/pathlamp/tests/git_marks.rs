@@ -1,5 +1,5 @@
 //! The `git.marks` job as a black box, from the git processes it
-//! starts: `codeless ctl` against a headless session over its socket,
+//! starts: `pathlamp ctl` against a headless session over its socket,
 //! over a repository built with the real `git` (the core tests'
 //! `git_support`), with a home of its own and a fake `git` first on
 //! `PATH` that appends each call's arguments, one call a line, to a log
@@ -31,7 +31,7 @@ use serde_json::Value;
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 
-/// The options every git call of codeless starts with, before `-C`.
+/// The options every git call of pathlamp starts with, before `-C`.
 const GLOBAL: &str = "--no-pager -c core.quotePath=false -c core.fsmonitor=false -C ";
 
 /// A repository with `f.txt` committed and changed in the work tree,
@@ -63,11 +63,11 @@ impl Sandbox {
         self.repo.path("f.txt")
     }
 
-    /// `codeless ARGS` in `dir`, with the sandbox's home and runtime
+    /// `pathlamp ARGS` in `dir`, with the sandbox's home and runtime
     /// directory, `PATH` with the fake `git` first, and git's own
     /// variables cleared.
-    fn codeless(&self, dir: &Path, args: &[&str]) -> Command {
-        let mut command = common::codeless();
+    fn pathlamp(&self, dir: &Path, args: &[&str]) -> Command {
+        let mut command = common::pathlamp();
         clear_git_variables(&mut command);
         command
             .args(args)
@@ -77,22 +77,22 @@ impl Sandbox {
             .env("XDG_CACHE_HOME", self.base().join("cache"))
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("PATH", self.path_with_fakes())
-            .env_remove("CODELESS")
-            .env_remove("CODELESS_ROOT")
-            .env_remove("CODELESS_CONFIG")
-            .env_remove("CODELESS_SOCKET")
+            .env_remove("PATHLAMP")
+            .env_remove("PATHLAMP_ROOT")
+            .env_remove("PATHLAMP_CONFIG")
+            .env_remove("PATHLAMP_SOCKET")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         command
     }
 
-    /// `codeless ctl --session t1 ARGS`, from outside the repository.
+    /// `pathlamp ctl --session t1 ARGS`, from outside the repository.
     fn ctl(&self, args: &[&str]) -> Value {
         let mut all = vec!["ctl", "--session", "t1"];
         all.extend(args);
         let output = self
-            .codeless(&self.base().join("elsewhere"), &all)
+            .pathlamp(&self.base().join("elsewhere"), &all)
             .output()
             .unwrap();
         result(&output, args)
@@ -179,13 +179,13 @@ struct Server(Child);
 impl Server {
     /// Started outside the repository.
     fn start(sandbox: &Sandbox) -> Server {
-        let mut command = sandbox.codeless(
+        let mut command = sandbox.pathlamp(
             &sandbox.base().join("elsewhere"),
             &["serve", "--headless", "--session", "t1", "--size", "100x24"],
         );
         command.stdout(Stdio::null()).stderr(Stdio::null());
         let mut server = Server(command.spawn().unwrap());
-        let socket = sandbox.base().join("run/codeless/t1.sock");
+        let socket = sandbox.base().join("run/pathlamp/t1.sock");
         until("the socket to accept connections", || {
             assert!(
                 server.0.try_wait().unwrap().is_none(),

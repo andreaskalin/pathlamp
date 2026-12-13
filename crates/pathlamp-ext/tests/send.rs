@@ -1,5 +1,5 @@
 //! Sending to a terminal, the pure part: the body as it may leave
-//! codeless (`Body`), the calls of zellij, tmux, kitty and wezterm,
+//! pathlamp (`Body`), the calls of zellij, tmux, kitty and wezterm,
 //! the `[send.<tool>]` tables, which hold `submit` and kitty's `to` and
 //! no pane, and the check of a pane given as a string (ext 3,
 //! send-adapters, send-adapters-kitty-wezterm and send-pane).

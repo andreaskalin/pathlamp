@@ -1,9 +1,9 @@
 //! JSON-RPC 2.0 framing, one message per line, and the one function
-//! that turns any JSON codeless emits into text: [`encode`].
+//! that turns any JSON pathlamp emits into text: [`encode`].
 //!
 //! [`handle_line`] takes one request line (an object, or a batch array)
 //! and gives the response line, or `None` when there is nothing to
-//! answer (notifications). It does no I/O, so `codeless run --batch`
+//! answer (notifications). It does no I/O, so `pathlamp run --batch`
 //! and a socket server frame messages identically.
 
 use pathlamp_command::Error;
@@ -107,7 +107,7 @@ fn call(session: &mut Session, request: &mut Map<String, Value>) -> Result<Value
 /// above the BMP). Such characters can only occur inside
 /// JSON strings, so the escaping is lossless for a JSON reader.
 ///
-/// Every JSON codeless writes, results and errors alike, goes through
+/// Every JSON pathlamp writes, results and errors alike, goes through
 /// this function.
 pub fn encode<T: Serialize + ?Sized>(value: &T) -> String {
     let json = serde_json::to_string(value).expect("a JSON value always serialises");

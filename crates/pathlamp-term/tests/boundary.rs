@@ -23,7 +23,7 @@ fn files(dir: &Path, wanted: &dyn Fn(&Path) -> bool, found: &mut Vec<PathBuf>) {
 
 /// The files `wanted` accepts, in every crate that may not use
 /// crossterm, that mention it.
-fn mentions_crossterm_outside_codeless_term(wanted: &dyn Fn(&Path) -> bool) -> Vec<PathBuf> {
+fn mentions_crossterm_outside_pathlamp_term(wanted: &dyn Fn(&Path) -> bool) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for entry in fs::read_dir(crates_dir()).unwrap() {
         let krate = entry.unwrap().path();
@@ -42,7 +42,7 @@ fn mentions_crossterm_outside_codeless_term(wanted: &dyn Fn(&Path) -> bool) -> V
 #[test]
 fn no_other_crate_depends_on_crossterm() {
     assert_eq!(
-        mentions_crossterm_outside_codeless_term(&|p| p.ends_with("Cargo.toml")),
+        mentions_crossterm_outside_pathlamp_term(&|p| p.ends_with("Cargo.toml")),
         Vec::<PathBuf>::new()
     );
 }
@@ -50,7 +50,7 @@ fn no_other_crate_depends_on_crossterm() {
 #[test]
 fn no_other_crate_calls_crossterm() {
     assert_eq!(
-        mentions_crossterm_outside_codeless_term(&|p| { p.extension().is_some_and(|e| e == "rs") }),
+        mentions_crossterm_outside_pathlamp_term(&|p| { p.extension().is_some_and(|e| e == "rs") }),
         Vec::<PathBuf>::new()
     );
 }

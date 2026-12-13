@@ -81,7 +81,7 @@ fn first_difference(committed: &str, generated: &str) -> String {
     unreachable!()
 }
 
-/// The text of `crates/pathlamp/acknowledgements.md`: codeless's own
+/// The text of `crates/pathlamp/acknowledgements.md`: pathlamp's own
 /// licence, `THIRD-PARTY.md`, and the notices of the packages in
 /// `metadata`, identical texts once. Reads only files already on disk
 /// (the packages' sources in the cargo registry); nothing is fetched.

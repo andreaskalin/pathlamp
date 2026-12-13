@@ -1,5 +1,5 @@
 ---
-source: crates/codeless-tui/tests/file_finder.rs
+source: crates/pathlamp-tui/tests/file_finder.rs
 expression: "rows.join(\"\\n\")"
 ---
 RRRRRR....RRRRRRRRRRRRRRRRRRRRRRRRRRRRRR| docs/architecture.md

@@ -21,7 +21,7 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 
 const SIZE: Size = Size { cols: 80, rows: 24 };
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -63,8 +63,8 @@ impl Scratch {
         fs::write(
             &program,
             format!(
-                "#!/bin/sh\nprintf '%s\\t%s\\t%s\\n' \"$CODELESS_FILE\" \
-                 \"${{CODELESS_SOCKET--}}\" \"${{CODELESS_SESSION--}}\" >> '{}'\n",
+                "#!/bin/sh\nprintf '%s\\t%s\\t%s\\n' \"$PATHLAMP_FILE\" \
+                 \"${{PATHLAMP_SOCKET--}}\" \"${{PATHLAMP_SESSION--}}\" >> '{}'\n",
                 scratch.got().display()
             ),
         )
@@ -93,13 +93,13 @@ impl Scratch {
 
     fn socket(&self, session: &str) -> PathBuf {
         self.path("run")
-            .join("codeless")
+            .join("pathlamp")
             .join(format!("{session}.sock"))
     }
 
     /// The socket files left in the runtime directory.
     fn sockets(&self) -> Vec<PathBuf> {
-        fs::read_dir(self.path("run").join("codeless"))
+        fs::read_dir(self.path("run").join("pathlamp"))
             .map(|dir| {
                 dir.map(|entry| entry.unwrap().path())
                     .filter(|path| path.extension().is_some_and(|e| e == "sock"))
@@ -108,13 +108,13 @@ impl Scratch {
             .unwrap_or_default()
     }
 
-    /// `sh -c` running `before` then codeless with this configuration
+    /// `sh -c` running `before` then pathlamp with this configuration
     /// and runtime directory, `args` after it, in a PTY.
     fn spawn(&self, before: &str, args: &str) -> Harness {
         let line = format!(
             "{before}exec env PATH=/usr/bin:/bin XDG_RUNTIME_DIR='{}' '{}' --no-query --config '{}' {args}",
             self.path("run").display(),
-            codeless().display(),
+            pathlamp().display(),
             self.config().display(),
         );
         let options = Options {

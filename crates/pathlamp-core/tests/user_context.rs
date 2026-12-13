@@ -1,5 +1,5 @@
 //! What a user command's program is given as environment: the seven
-//! `CODELESS_*` variables, set from the session, and left unset when
+//! `PATHLAMP_*` variables, set from the session, and left unset when
 //! the fact they carry does not exist.
 
 #![cfg(unix)]
@@ -34,7 +34,7 @@ impl Scratch {
         fs::create_dir_all(dir.join("project/src")).unwrap();
         let dir = fs::canonicalize(dir).unwrap();
         let program = dir.join("bin/env.sh");
-        fs::write(&program, "#!/bin/sh\nenv | grep '^CODELESS_' | sort\n").unwrap();
+        fs::write(&program, "#!/bin/sh\nenv | grep '^PATHLAMP_' | sort\n").unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
         fs::write(
             dir.join("config.toml"),
@@ -102,7 +102,7 @@ fn all_seven_variables_have_the_values_of_a_session_with_a_socket_at_a_known_pla
     let scratch = Scratch::new("all");
     let file = scratch.file("src/main.rs", "fn main() {\n    let x = 1;\n}\n");
     let mut session = scratch.session();
-    session.set_socket(PathBuf::from("/run/codeless/work.sock"), "work".to_owned());
+    session.set_socket(PathBuf::from("/run/pathlamp/work.sock"), "work".to_owned());
     call(
         &mut session,
         "nav.goto",
@@ -111,13 +111,13 @@ fn all_seven_variables_have_the_values_of_a_session_with_a_socket_at_a_known_pla
     assert_eq!(
         printed(&mut session),
         [
-            "CODELESS_COL=9".to_owned(),
-            format!("CODELESS_FILE={file}"),
-            "CODELESS_LANG=rust".to_owned(),
-            "CODELESS_LINE=2".to_owned(),
-            format!("CODELESS_ROOT={}", scratch.root()),
-            "CODELESS_SESSION=work".to_owned(),
-            "CODELESS_SOCKET=/run/codeless/work.sock".to_owned(),
+            "PATHLAMP_COL=9".to_owned(),
+            format!("PATHLAMP_FILE={file}"),
+            "PATHLAMP_LANG=rust".to_owned(),
+            "PATHLAMP_LINE=2".to_owned(),
+            format!("PATHLAMP_ROOT={}", scratch.root()),
+            "PATHLAMP_SESSION=work".to_owned(),
+            "PATHLAMP_SOCKET=/run/pathlamp/work.sock".to_owned(),
         ]
     );
 }
@@ -132,11 +132,11 @@ fn without_a_socket_the_socket_and_session_are_unset_and_the_file_stays() {
     assert_eq!(
         names(&lines),
         [
-            "CODELESS_COL",
-            "CODELESS_FILE",
-            "CODELESS_LANG",
-            "CODELESS_LINE",
-            "CODELESS_ROOT"
+            "PATHLAMP_COL",
+            "PATHLAMP_FILE",
+            "PATHLAMP_LANG",
+            "PATHLAMP_LINE",
+            "PATHLAMP_ROOT"
         ]
     );
 }
@@ -145,7 +145,7 @@ fn without_a_socket_the_socket_and_session_are_unset_and_the_file_stays() {
 fn a_directory_document_has_no_file_and_a_root() {
     let scratch = Scratch::new("directory");
     let mut session = scratch.session();
-    session.set_socket(PathBuf::from("/run/codeless/s.sock"), "s".to_owned());
+    session.set_socket(PathBuf::from("/run/pathlamp/s.sock"), "s".to_owned());
     call(
         &mut session,
         "dir.open",
@@ -153,10 +153,10 @@ fn a_directory_document_has_no_file_and_a_root() {
     );
     let lines = printed(&mut session);
     let names = names(&lines);
-    assert!(!names.contains(&"CODELESS_FILE"), "{lines:?}");
-    assert!(!names.contains(&"CODELESS_LANG"), "{lines:?}");
+    assert!(!names.contains(&"PATHLAMP_FILE"), "{lines:?}");
+    assert!(!names.contains(&"PATHLAMP_LANG"), "{lines:?}");
     assert!(
-        lines.contains(&format!("CODELESS_ROOT={}", scratch.root())),
+        lines.contains(&format!("PATHLAMP_ROOT={}", scratch.root())),
         "{lines:?}"
     );
 }
@@ -170,9 +170,9 @@ fn a_results_document_has_no_file_and_a_root() {
     session.open_list("hits", &[("main".to_owned(), format!("{file}:1"))]);
     assert_eq!(call(&mut session, "doc.info", json!({}))["kind"], "results");
     let lines = printed(&mut session);
-    assert!(!names(&lines).contains(&"CODELESS_FILE"), "{lines:?}");
+    assert!(!names(&lines).contains(&"PATHLAMP_FILE"), "{lines:?}");
     // A list is in no directory: the root is that of the working directory.
-    assert!(names(&lines).contains(&"CODELESS_ROOT"), "{lines:?}");
+    assert!(names(&lines).contains(&"PATHLAMP_ROOT"), "{lines:?}");
 }
 
 #[test]
@@ -184,11 +184,11 @@ fn a_markdown_or_plain_text_file_has_no_language() {
         call(&mut session, "doc.open", json!({"path": file}));
         let lines = printed(&mut session);
         assert!(
-            !names(&lines).contains(&"CODELESS_LANG"),
+            !names(&lines).contains(&"PATHLAMP_LANG"),
             "{name}: {lines:?}"
         );
         assert!(
-            lines.contains(&format!("CODELESS_FILE={file}")),
+            lines.contains(&format!("PATHLAMP_FILE={file}")),
             "{lines:?}"
         );
     }
@@ -201,7 +201,7 @@ fn session_info_reports_the_socket_name_else_the_process_id() {
         call(&mut session, "session.info", json!({}))["name"],
         std::process::id().to_string()
     );
-    session.set_socket(PathBuf::from("/run/codeless/work.sock"), "work".to_owned());
+    session.set_socket(PathBuf::from("/run/pathlamp/work.sock"), "work".to_owned());
     assert_eq!(
         call(&mut session, "session.info", json!({}))["name"],
         "work"

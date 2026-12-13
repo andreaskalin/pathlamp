@@ -1,5 +1,5 @@
 ---
-source: crates/codeless/tests/render.rs
+source: crates/pathlamp/tests/render.rs
 expression: stdout(&output)
 ---
 We've discussed a tool for viewing files while doing agentic coding. Summary by fable here: @idea-review.md

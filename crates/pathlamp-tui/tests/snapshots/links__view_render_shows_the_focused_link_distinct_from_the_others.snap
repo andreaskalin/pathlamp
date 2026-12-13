@@ -1,5 +1,5 @@
 ---
-source: crates/codeless-tui/tests/links.rs
+source: crates/pathlamp-tui/tests/links.rs
 expression: "style_rows(&mut view).join(\"\\n\")"
 ---
 _|a

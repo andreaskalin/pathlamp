@@ -72,7 +72,7 @@ impl Default for SendTargets {
 }
 
 /// A pane as a parameter: a string, or a number, which is what
-/// `codeless ctl pane=7` gives for a wezterm pane or a bare zellij id.
+/// `pathlamp ctl pane=7` gives for a wezterm pane or a bare zellij id.
 #[derive(Deserialize, JsonSchema)]
 #[serde(untagged)]
 enum Pane {
@@ -470,7 +470,7 @@ fn send(
             "send.kitty_no_socket",
             format!(
                 "`{name}`: kitty is reached over a socket only; write `to` in `[send.kitty]` \
-                 or set `KITTY_LISTEN_ON` where codeless runs (`kitten` would otherwise talk to \
+                 or set `KITTY_LISTEN_ON` where pathlamp runs (`kitten` would otherwise talk to \
                  this terminal)"
             ),
         ));

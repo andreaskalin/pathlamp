@@ -1,11 +1,11 @@
 //! The agent-hook recipe `scripts/recipes/follow-claude-code.sh`: a
 //! `PostToolUse` payload on its standard input becomes one
-//! `codeless ctl nav.goto --json OBJECT` call. The payload is
+//! `pathlamp ctl nav.goto --json OBJECT` call. The payload is
 //! hostile input: nothing in it may be run, split or read as an option.
 //!
-//! Most tests put a fake `codeless` first on `PATH` that records its
+//! Most tests put a fake `pathlamp` first on `PATH` that records its
 //! arguments and standard input; the last ones run the script against
-//! a real `codeless serve --headless`. The script needs `jq`, and the
+//! a real `pathlamp serve --headless`. The script needs `jq`, and the
 //! tests fail (they do not skip) when it is missing.
 
 #![cfg(unix)]
@@ -52,7 +52,7 @@ fn until<T>(what: &str, mut condition: impl FnMut() -> Option<T>) -> T {
     }
 }
 
-/// A private directory with `bin` (the fake `codeless`), `calls` (what
+/// A private directory with `bin` (the fake `pathlamp`), `calls` (what
 /// it recorded), `run` (a runtime directory) and `work` (the script's
 /// working directory); removed on drop.
 struct Scratch {
@@ -79,11 +79,11 @@ impl Scratch {
         self.root.join(name)
     }
 
-    /// A `codeless` on `PATH` that writes its arguments, each ended by
+    /// A `pathlamp` on `PATH` that writes its arguments, each ended by
     /// a NUL byte, to `calls/call.PID`, and its standard input to
     /// `calls/stdin.PID`.
-    fn fake_codeless(&self) {
-        let path = self.path("bin").join("codeless");
+    fn fake_pathlamp(&self) {
+        let path = self.path("bin").join("pathlamp");
         let body = format!(
             "#!/bin/sh\nprintf '%s\\0' \"$@\" > '{calls}'/call.$$\ncat > '{calls}'/stdin.$$\n",
             calls = self.path("calls").display()
@@ -124,8 +124,8 @@ impl Scratch {
             .arg(script())
             .env("PATH", path_env)
             .env("XDG_RUNTIME_DIR", self.path("run"))
-            .env_remove("CODELESS_SOCKET")
-            .env_remove("CODELESS_SESSION")
+            .env_remove("PATHLAMP_SOCKET")
+            .env_remove("PATHLAMP_SESSION")
             .current_dir(self.path("work"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -141,9 +141,9 @@ impl Scratch {
         child.wait_with_output().unwrap()
     }
 
-    /// [`run`](Scratch::run) with the fake `codeless` first on `PATH`.
+    /// [`run`](Scratch::run) with the fake `pathlamp` first on `PATH`.
     fn run_fake(&self, payload: &Value) -> Output {
-        self.fake_codeless();
+        self.fake_pathlamp();
         let path_env = format!("{}:/usr/bin:/bin", self.path("bin").display());
         self.run(payload.to_string().as_bytes(), &path_env)
     }
@@ -531,7 +531,7 @@ fn nothing_to_go_to_exits_0_without_a_call() {
         assert_eq!(scratch.calls(), Vec::<Vec<String>>::new(), "{payload}");
     }
     for raw in [&b""[..], b"not json", b"{\"tool_input\": "] {
-        scratch.fake_codeless();
+        scratch.fake_pathlamp();
         let path_env = format!("{}:/usr/bin:/bin", scratch.path("bin").display());
         assert_exit_0(&scratch.run(raw, &path_env));
         assert_eq!(scratch.calls(), Vec::<Vec<String>>::new());
@@ -543,8 +543,8 @@ fn without_jq_the_script_exits_0_and_does_nothing() {
     require_jq();
     let scratch = Scratch::new();
     let file = scratch.write("f.txt", FILE_TEXT);
-    scratch.fake_codeless();
-    // A PATH holding the fake `codeless` and nothing else, so no `jq`.
+    scratch.fake_pathlamp();
+    // A PATH holding the fake `pathlamp` and nothing else, so no `jq`.
     let output = scratch.run(
         edit(&file, "two").to_string().as_bytes(),
         &scratch.path("bin").display().to_string(),
@@ -558,17 +558,17 @@ struct Server(Child);
 
 impl Server {
     fn start(scratch: &Scratch) -> Server {
-        let child = common::codeless()
+        let child = common::pathlamp()
             .args(["serve", "--headless", "--session", "s1", "--size", "100x30"])
             .env("XDG_RUNTIME_DIR", scratch.path("run"))
-            .env_remove("CODELESS_SOCKET")
+            .env_remove("PATHLAMP_SOCKET")
             .current_dir(scratch.path("work"))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .spawn()
             .unwrap();
         let mut server = Server(child);
-        let socket = scratch.path("run").join("codeless").join("s1.sock");
+        let socket = scratch.path("run").join("pathlamp").join("s1.sock");
         until("the socket to accept connections", || {
             assert!(server.0.try_wait().unwrap().is_none(), "exited early");
             Stream::connect(&socket).ok()
@@ -585,11 +585,11 @@ impl Drop for Server {
 }
 
 impl Scratch {
-    /// Runs the script with the real binary as `codeless` on `PATH`,
+    /// Runs the script with the real binary as `pathlamp` on `PATH`,
     /// finding the session as an agent's hook does: the only one
     /// running.
     fn run_real(&self, payload: &Value) -> Output {
-        let link = self.path("bin").join("codeless");
+        let link = self.path("bin").join("pathlamp");
         let _ = fs::remove_file(&link);
         std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_pathlamp"), &link).unwrap();
         let path_env = format!("{}:/usr/bin:/bin", self.path("bin").display());
@@ -597,10 +597,10 @@ impl Scratch {
     }
 
     fn history(&self) -> Value {
-        let output = common::codeless()
+        let output = common::pathlamp()
             .args(["ctl", "--session", "s1", "nav.history"])
             .env("XDG_RUNTIME_DIR", self.path("run"))
-            .env_remove("CODELESS_SOCKET")
+            .env_remove("PATHLAMP_SOCKET")
             .output()
             .unwrap();
         assert_exit_0(&output);

@@ -28,7 +28,7 @@ pub(super) struct Grammar {
 /// and no definition of `Point` (P80). Its name is the type, which the
 /// source widens to the label; before the crate's query, because of two
 /// patterns that tag one name tree-sitter-tags keeps the first, and the
-/// crate's tags an `impl`'s type as a reference. Written for codeless
+/// crate's tags an `impl`'s type as a reference. Written for pathlamp
 /// (MIT).
 const RUST_IMPLS: &str = "
 (impl_item
@@ -36,7 +36,7 @@ const RUST_IMPLS: &str = "
 ";
 
 /// TypeScript's type aliases, which neither its query nor
-/// JavaScript's has. Written for codeless (MIT).
+/// JavaScript's has. Written for pathlamp (MIT).
 const TYPESCRIPT_TYPES: &str = "
 (type_alias_declaration
     name: (type_identifier) @name) @definition.type
@@ -44,7 +44,7 @@ const TYPESCRIPT_TYPES: &str = "
 
 /// The grammars, in the order of D6. TypeScript's query adds to
 /// JavaScript's, as its grammar adds to JavaScript's grammar, and
-/// codeless's type aliases to both.
+/// pathlamp's type aliases to both.
 pub(super) const GRAMMARS: &[Grammar] = &[
     Grammar {
         language: "rust",

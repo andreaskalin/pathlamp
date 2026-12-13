@@ -72,7 +72,7 @@ fn scratch(name: &str) -> tempfile::TempDir {
         .prefix(&format!("pathlamp-guide-{name}-"))
         .tempdir()
         .unwrap();
-    fs::create_dir_all(dir.path().join("xdg/codeless")).unwrap();
+    fs::create_dir_all(dir.path().join("xdg/pathlamp")).unwrap();
     dir
 }
 
@@ -81,13 +81,13 @@ fn scratch(name: &str) -> tempfile::TempDir {
 fn effective(context: &str) -> HashSet<(String, String)> {
     let tmp = scratch(context);
     let dir = tmp.path();
-    let output = common::codeless()
+    let output = common::pathlamp()
         .args(["run", "keys.effective", &format!("context={context}")])
         .current_dir(repo_root())
         .env("HOME", dir)
         .env("XDG_CONFIG_HOME", dir.join("xdg"))
-        .env_remove("CODELESS_CONFIG")
-        .env_remove("CODELESS")
+        .env_remove("PATHLAMP_CONFIG")
+        .env_remove("PATHLAMP")
         .stdin(Stdio::null())
         .output()
         .unwrap();
@@ -175,7 +175,7 @@ fn getting_it_names_only_what_exists() {
     let body = section(&guide(), "Getting it");
     assert!(body.contains("cargo build --release"));
     assert!(body.contains("cargo install --path crates/pathlamp"));
-    assert!(!body.contains("cargo install codeless"));
+    assert!(!body.contains("cargo install pathlamp"));
     assert!(!body.contains("http"), "a download link");
     let lower = body.to_lowercase();
     for name in [
@@ -192,7 +192,7 @@ fn getting_it_names_only_what_exists() {
 }
 
 #[test]
-fn the_first_paragraph_says_codeless_never_writes() {
+fn the_first_paragraph_says_pathlamp_never_writes() {
     let text = guide();
     let mut lines = text.lines();
     assert!(lines.next().unwrap().starts_with("# "), "the title first");
@@ -316,7 +316,7 @@ fn words_used_defines_every_term() {
 const MARKER: &str = "# examples/scripts/user-guide.sh";
 
 /// The fenced blocks that start with the marker line: for each, the
-/// command lines (they start with `codeless `) and the output lines.
+/// command lines (they start with `pathlamp `) and the output lines.
 fn typed_blocks(text: &str) -> Vec<(Vec<String>, Vec<String>)> {
     let mut blocks = Vec::new();
     let mut current: Option<Vec<&str>> = None;
@@ -327,7 +327,7 @@ fn typed_blocks(text: &str) -> Vec<(Vec<String>, Vec<String>)> {
                     let (commands, output): (Vec<&str>, Vec<&str>) = block[1..]
                         .iter()
                         .filter(|l| !l.trim().is_empty())
-                        .partition(|l| l.starts_with("codeless "));
+                        .partition(|l| l.starts_with("pathlamp "));
                     blocks.push((
                         commands.iter().map(|s| (*s).to_owned()).collect(),
                         output.iter().map(|s| (*s).to_owned()).collect(),

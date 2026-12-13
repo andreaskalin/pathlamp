@@ -1,4 +1,4 @@
-//! `git.show` as a black box: `codeless run --wait`, and `codeless ctl`
+//! `git.show` as a black box: `pathlamp run --wait`, and `pathlamp ctl`
 //! against a headless session over its socket, over a fixture
 //! repository built with the real `git` (the core tests'
 //! `git_support`). Here the test sets the child's environment: a
@@ -54,11 +54,11 @@ impl Sandbox {
         self.base().join("home")
     }
 
-    /// `codeless ARGS` in `dir`, with the sandbox's home and runtime
+    /// `pathlamp ARGS` in `dir`, with the sandbox's home and runtime
     /// directory, and git's own variables cleared so that the home's
     /// `.gitconfig` is the one git reads.
-    fn codeless(&self, dir: &Path, args: &[&str]) -> Command {
-        let mut command = common::codeless();
+    fn pathlamp(&self, dir: &Path, args: &[&str]) -> Command {
+        let mut command = common::pathlamp();
         clear_git_variables(&mut command);
         command
             .args(args)
@@ -67,28 +67,28 @@ impl Sandbox {
             .env("XDG_RUNTIME_DIR", self.base().join("run"))
             .env("XDG_CACHE_HOME", self.base().join("cache"))
             .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env_remove("CODELESS")
-            .env_remove("CODELESS_ROOT")
-            .env_remove("CODELESS_CONFIG")
-            .env_remove("CODELESS_SOCKET")
+            .env_remove("PATHLAMP")
+            .env_remove("PATHLAMP_ROOT")
+            .env_remove("PATHLAMP_CONFIG")
+            .env_remove("PATHLAMP_SOCKET")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         command
     }
 
-    /// `codeless run ARGS` in the repository's work tree.
+    /// `pathlamp run ARGS` in the repository's work tree.
     fn run(&self, args: &[&str]) -> Output {
         let mut all = vec!["run"];
         all.extend(args);
-        self.codeless(&self.root(), &all).output().unwrap()
+        self.pathlamp(&self.root(), &all).output().unwrap()
     }
 
-    /// `codeless ctl --session t1 ARGS`.
+    /// `pathlamp ctl --session t1 ARGS`.
     fn ctl(&self, args: &[&str]) -> Output {
         let mut all = vec!["ctl", "--session", "t1"];
         all.extend(args);
-        self.codeless(&self.elsewhere(), &all).output().unwrap()
+        self.pathlamp(&self.elsewhere(), &all).output().unwrap()
     }
 
     /// The `HOME/.gitconfig` of a reader who wants colour, a pager, an
@@ -220,7 +220,7 @@ struct Server(Child);
 impl Server {
     /// Started in `dir`, with `PATH` set to `path` when given.
     fn start(sandbox: &Sandbox, dir: &Path, path: Option<&str>) -> Server {
-        let mut command = sandbox.codeless(
+        let mut command = sandbox.pathlamp(
             dir,
             &["serve", "--headless", "--session", "t1", "--size", "80x24"],
         );
@@ -229,7 +229,7 @@ impl Server {
             command.env("PATH", path);
         }
         let mut server = Server(command.spawn().unwrap());
-        let socket = sandbox.base().join("run/codeless/t1.sock");
+        let socket = sandbox.base().join("run/pathlamp/t1.sock");
         until("the socket to accept connections", || {
             assert!(
                 server.0.try_wait().unwrap().is_none(),
@@ -258,7 +258,7 @@ fn gone(pid: &str) -> bool {
     state.trim().is_empty() || state.trim().starts_with('Z')
 }
 
-// Criterion 1: `codeless run git.show id=<commit> --wait`, and the text
+// Criterion 1: `pathlamp run git.show id=<commit> --wait`, and the text
 // is git's own output whatever the reader's `~/.gitconfig` says. The
 // document is a `diff` document since git 2's diff-document.
 
@@ -285,7 +285,7 @@ fn with_a_hostile_gitconfig_the_text_is_still_what_git_show_raw_prints() {
             format!("git:show:{id}")
         );
         let text = result(&sandbox.ctl(&["doc.text", &format!("path=git:show:{id}")]));
-        // git's own output, but for the header dates, which codeless
+        // git's own output, but for the header dates, which pathlamp
         // shows readable: the fixture's commits are at 1700000000 and
         // 1700000100 seconds, UTC.
         let (epoch, readable) = if id == &sandbox.fixture.root {
@@ -315,7 +315,7 @@ fn git_is_run_without_a_pager_with_options_ended_and_a_read_only_environment() {
     let sandbox = Sandbox::new("bin-argv");
     sandbox.fake_git();
     let id = sandbox.fixture.second.clone();
-    let mut command = sandbox.codeless(
+    let mut command = sandbox.pathlamp(
         &sandbox.root(),
         &["run", "git.show", &format!("id={id}"), "--wait"],
     );
@@ -381,7 +381,7 @@ fn an_unknown_id_is_1001_unknown_commit() {
 fn outside_a_repository_it_is_1004_not_a_repository() {
     let sandbox = Sandbox::new("bin-outside");
     let output = sandbox
-        .codeless(
+        .pathlamp(
             &sandbox.elsewhere(),
             &["run", "git.show", "id=HEAD", "--wait"],
         )
@@ -409,7 +409,7 @@ fn with_no_git_on_path_it_is_1004_missing_and_a_git_in_the_working_directory_nev
     fs::set_permissions(&planted, fs::Permissions::from_mode(0o755)).unwrap();
     for path in ["", "."] {
         let mut command =
-            sandbox.codeless(&sandbox.root(), &["run", "git.show", "id=HEAD", "--wait"]);
+            sandbox.pathlamp(&sandbox.root(), &["run", "git.show", "id=HEAD", "--wait"]);
         command.env("PATH", path);
         let error = error(&command.output().unwrap());
         assert_eq!(error["code"], 1004, "PATH={path:?}: {error}");

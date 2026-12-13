@@ -1,6 +1,6 @@
 //! `user.open_editor` reloads the document after the editor returns,
 //! on the real binary under `serve --headless`: the editor is a stub
-//! that rewrites the file, `codeless ctl user.open_editor --wait` waits
+//! that rewrites the file, `pathlamp ctl user.open_editor --wait` waits
 //! for it, and a second connection subscribed to `doc.reloaded` sees
 //! the reload.
 
@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 const TIMEOUT: Duration = Duration::from_secs(20);
 const SESSION: &str = "edr1";
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -72,7 +72,7 @@ impl Scratch {
     }
 
     fn command(&self, args: &[&str]) -> Command {
-        let mut command = common::command(codeless());
+        let mut command = common::command(pathlamp());
         command
             .arg("--config")
             .arg(self.path("config.toml"))
@@ -81,9 +81,9 @@ impl Scratch {
             .env("HOME", &self.root)
             .env("EDITOR", self.path("rewrite"))
             .env_remove("VISUAL")
-            .env_remove("CODELESS_SOCKET")
-            .env_remove("CODELESS_SESSION")
-            .env_remove("CODELESS_CONFIG")
+            .env_remove("PATHLAMP_SOCKET")
+            .env_remove("PATHLAMP_SESSION")
+            .env_remove("PATHLAMP_CONFIG")
             .current_dir(&self.root);
         command
     }
@@ -121,7 +121,7 @@ impl Server {
         let mut server = Server(child);
         let socket = scratch
             .path("run")
-            .join("codeless")
+            .join("pathlamp")
             .join(format!("{SESSION}.sock"));
         until("the socket to accept", || {
             assert!(server.0.try_wait().unwrap().is_none(), "exited early");
@@ -138,7 +138,7 @@ impl Drop for Server {
     }
 }
 
-/// `codeless ctl --session edr1 ARGS`, which must succeed; its last
+/// `pathlamp ctl --session edr1 ARGS`, which must succeed; its last
 /// line as JSON.
 fn ctl(scratch: &Scratch, args: &[&str]) -> Value {
     let output = scratch

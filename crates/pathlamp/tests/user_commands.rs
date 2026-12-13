@@ -1,5 +1,5 @@
-//! User commands as a black box: `codeless ctl user.<name>` against a
-//! real `codeless serve --headless` whose configuration declares them,
+//! User commands as a black box: `pathlamp ctl user.<name>` against a
+//! real `pathlamp serve --headless` whose configuration declares them,
 //! each in a private runtime and configuration directory.
 
 #![cfg(unix)]
@@ -74,26 +74,26 @@ impl Scratch {
         path
     }
 
-    /// `codeless ARGS` in the working directory `work`, with this
+    /// `pathlamp ARGS` in the working directory `work`, with this
     /// runtime directory, `PATH` and environment `env` added.
-    fn codeless(&self, args: &[&str], path: &str, env: &[(&str, &str)]) -> Command {
-        let mut command = common::codeless();
+    fn pathlamp(&self, args: &[&str], path: &str, env: &[(&str, &str)]) -> Command {
+        let mut command = common::pathlamp();
         command
             .args(args)
             .env("XDG_RUNTIME_DIR", self.path("run"))
             .env("HOME", &self.root)
             .env("XDG_CONFIG_HOME", self.path("config"))
             .env("PATH", path)
-            .env_remove("CODELESS_SOCKET")
-            .env_remove("CODELESS_SESSION")
+            .env_remove("PATHLAMP_SOCKET")
+            .env_remove("PATHLAMP_SESSION")
             .envs(env.iter().copied())
             .current_dir(self.path("work"));
         command
     }
 
-    /// `codeless ctl --session u1 ARGS`.
+    /// `pathlamp ctl --session u1 ARGS`.
     fn ctl(&self, args: &[&str]) -> Output {
-        let mut command = self.codeless(&["ctl", "--session", SESSION], "/usr/bin:/bin", &[]);
+        let mut command = self.pathlamp(&["ctl", "--session", SESSION], "/usr/bin:/bin", &[]);
         command.args(args).output().unwrap()
     }
 
@@ -117,7 +117,7 @@ impl Scratch {
             .iter()
             .filter_map(|m| m["name"].as_str())
             .filter(|n| n.starts_with("user."))
-            // Shipped by codeless, not declared by these tests.
+            // Shipped by pathlamp, not declared by these tests.
             .filter(|n| {
                 !matches!(
                     *n,
@@ -170,7 +170,7 @@ impl Server {
     fn start_with(scratch: &Scratch, path: &str, env: &[(&str, &str)]) -> Server {
         let config = scratch.path("config").join("config.toml");
         let child = scratch
-            .codeless(
+            .pathlamp(
                 &[
                     "serve",
                     "--headless",
@@ -182,7 +182,7 @@ impl Server {
                 path,
                 env,
             )
-            .env("CODELESS_CONFIG", &config)
+            .env("PATHLAMP_CONFIG", &config)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .spawn()
@@ -190,7 +190,7 @@ impl Server {
         let mut server = Server(child);
         let socket = scratch
             .path("run")
-            .join("codeless")
+            .join("pathlamp")
             .join(format!("{SESSION}.sock"));
         until("the socket to accept connections", || {
             assert!(server.0.try_wait().unwrap().is_none(), "exited early");
@@ -329,18 +329,18 @@ fn a_missing_program_is_1004_at_dispatch_and_the_working_directory_is_not_search
 }
 
 #[test]
-fn the_program_gets_the_sessions_own_socket_and_name_not_those_of_codeless_own_environment() {
+fn the_program_gets_the_sessions_own_socket_and_name_not_those_of_pathlamp_own_environment() {
     let scratch = Scratch::new();
     let program = scratch.program(
         "p",
-        "printf '%s|%s' \"${CODELESS_SOCKET-unset}\" \"${CODELESS_SESSION-unset}\"",
+        "printf '%s|%s' \"${PATHLAMP_SOCKET-unset}\" \"${PATHLAMP_SESSION-unset}\"",
     );
     scratch.config(
         "config.toml",
         &format!("[commands.env]\nrun = \"{program}\"\n"),
     );
-    let _server = Server::start_with(&scratch, "/usr/bin:/bin", &[("CODELESS_SESSION", "outer")]);
-    let socket = scratch.path("run").join("codeless").join("u1.sock");
+    let _server = Server::start_with(&scratch, "/usr/bin:/bin", &[("PATHLAMP_SESSION", "outer")]);
+    let socket = scratch.path("run").join("pathlamp").join("u1.sock");
     assert_eq!(
         scratch.run_job("user.env")["stdout"],
         format!("{}|u1", socket.display())

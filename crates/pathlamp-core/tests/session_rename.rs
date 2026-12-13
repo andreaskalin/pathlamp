@@ -34,7 +34,7 @@ impl Scratch {
         let program = dir.join("env.sh");
         fs::write(
             &program,
-            "#!/bin/sh\nprintf '%s|%s' \"$CODELESS_SESSION\" \"$CODELESS_SOCKET\"\n",
+            "#!/bin/sh\nprintf '%s|%s' \"$PATHLAMP_SESSION\" \"$PATHLAMP_SOCKET\"\n",
         )
         .unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();

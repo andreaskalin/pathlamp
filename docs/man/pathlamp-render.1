@@ -1,10 +1,10 @@
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
-.TH codeless-render 1  "codeless-render " 
+.TH pathlamp-render 1  "pathlamp-render " 
 .SH NAME
-codeless\-render \- Print a file laid out as text, in colour only when `\-\-color` says so; no terminal UI
+pathlamp\-render \- Print a file laid out as text, in colour only when `\-\-color` says so; no terminal UI
 .SH SYNOPSIS
-\fBcodeless render\fR [\fB\-\-no\-query\fR] [\fB\-\-width\fR] [\fB\-\-query\-timeout\fR] [\fB\-\-color\fR] [\fB\-\-glyphs\fR] [\fB\-\-background\fR] [\fB\-\-config\fR] [\fB\-\-profile\fR] [\fB\-\-set\fR] [\fB\-\-keys\fR] [\fB\-\-mouse\fR] [\fB\-N \fR] [\fB\-S \fR] [\fB\-i \fR] [\fB\-R \fR] [\fB\-F \fR] [\fB\-X \fR] [\fB\-h\fR|\fB\-\-help\fR] [\fIFILE\fR] 
+\fBpathlamp render\fR [\fB\-\-no\-query\fR] [\fB\-\-width\fR] [\fB\-\-query\-timeout\fR] [\fB\-\-color\fR] [\fB\-\-glyphs\fR] [\fB\-\-background\fR] [\fB\-\-config\fR] [\fB\-\-profile\fR] [\fB\-\-set\fR] [\fB\-\-keys\fR] [\fB\-\-mouse\fR] [\fB\-N \fR] [\fB\-S \fR] [\fB\-i \fR] [\fB\-R \fR] [\fB\-F \fR] [\fB\-X \fR] [\fB\-h\fR|\fB\-\-help\fR] [\fIFILE\fR] 
 .SH DESCRIPTION
 Print a file laid out as text, in colour only when `\-\-color` says so; no terminal UI
 .SH OPTIONS
@@ -28,13 +28,13 @@ Use this glyph set whatever the locale and TERM say; `render` and a viewer that 
 Use the light or the dark theme, whatever the terminal says
 .TP
 \fB\-\-config\fR \fI<PATH>\fR
-Read configuration from PATH instead of the default location (`$CODELESS_CONFIG`, else `$XDG_CONFIG_HOME/codeless/config.toml`, else `~/.config/codeless/config.toml`)
+Read configuration from PATH instead of the default location (`$PATHLAMP_CONFIG`, else `$XDG_CONFIG_HOME/pathlamp/config.toml`, else `~/.config/pathlamp/config.toml`)
 .TP
 \fB\-\-profile\fR \fI<NAME>\fR
 Layer the configuration profile NAME (`profiles/NAME.toml` in the configuration directory) over the base file; repeat to layer several, later winning. Replaces the `profile` setting. This is not a key profile: for the key bindings use `\-\-keys`
 .TP
 \fB\-\-set\fR \fI<NAME=VALUE>\fR
-Set the option NAME to VALUE, over the file and `$CODELESS` layers; VALUE is JSON, or a plain string when it is not. Repeat for several
+Set the option NAME to VALUE, over the file and `$PATHLAMP` layers; VALUE is JSON, or a plain string when it is not. Repeat for several
 .TP
 \fB\-\-keys\fR \fI<NAME>\fR
 The key profile: vi, emacs or less (`keys.profile`)

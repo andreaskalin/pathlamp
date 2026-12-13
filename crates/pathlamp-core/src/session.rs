@@ -25,7 +25,7 @@ use crate::links::Links;
 use crate::state::StateDir;
 use crate::watch::Watch;
 
-/// A core instance. `codeless run` builds one per process and drops it
+/// A core instance. `pathlamp run` builds one per process and drops it
 /// on exit; nothing in it outlives the process.
 pub struct Session {
     registry: Registry,
@@ -114,7 +114,7 @@ impl Session {
 
     /// Tells the session the control socket it is served on:
     /// `session.info` reports `name`, and user commands get the two as
-    /// `CODELESS_SOCKET` and `CODELESS_SESSION`. Not a command.
+    /// `PATHLAMP_SOCKET` and `PATHLAMP_SESSION`. Not a command.
     pub fn set_socket(&mut self, path: PathBuf, name: String) {
         self.registry
             .state_mut::<SocketSlot>()
@@ -398,7 +398,7 @@ impl Session {
     /// `timeout` (`None`: no limit), and returns what `job.wait` would:
     /// its result, its error, or 1005 when it was cancelled or time ran
     /// out; 1001 for an unknown job. Only for an owner with no loop to
-    /// keep serving, such as `codeless run --wait`.
+    /// keep serving, such as `pathlamp run --wait`.
     pub fn wait_job(&mut self, job: &str, timeout: Option<Duration>) -> Result<Value, Error> {
         let deadline = timeout.map(|t| Instant::now() + t);
         let outcome = loop {

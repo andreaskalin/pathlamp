@@ -1,4 +1,4 @@
-//! Running a program whose standard streams codeless owns
+//! Running a program whose standard streams pathlamp owns
 //! (`spawn::run`), and finding the program (`spawn::resolve`): no shell,
 //! never the working directory.
 

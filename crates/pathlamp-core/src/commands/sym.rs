@@ -2,7 +2,7 @@
 //! Symbols; P50). An open `source` document is answered from what its
 //! highlighting job extracted, so no command parses it a second time
 //! on the main thread; a file that is not open is extracted in the
-//! calling thread, which is what `codeless run` wants.
+//! calling thread, which is what `pathlamp run` wants.
 //!
 //! `sym.index` is a job that indexes a whole project
 //! ([`index`](crate::index)); `sym.search` finds definitions by name in
@@ -800,7 +800,7 @@ fn checked(open: &Open, texts: &mut Texts, candidates: Vec<Symbol>) -> Vec<Check
 
 /// Has the project at the canonical `root` indexed, as `sym.index`
 /// does, unless a job is indexing it now. Only in a session with a
-/// main loop, which collects the job: under `codeless run` the
+/// main loop, which collects the job: under `pathlamp run` the
 /// process would end before the index is there.
 fn ensure_index(context: &mut Context<'_, Open>, root: &Path) {
     if !jobs(context).has_loop() {
@@ -1343,7 +1343,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              the working directory: `complete` is false while `sym.index` \
              runs or has not run for its root, and an index of another root \
              is not searched. \
-             Under `codeless run`, where it has not run in the process, the \
+             Under `pathlamp run`, where it has not run in the process, the \
              answer comes from the cache of the project root of the current \
              document, else of the working directory, when an earlier \
              `sym.index` left one; a served session reads the cache only in \
@@ -1378,12 +1378,12 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `results` document `results:sym.definition:<name>` with one \
              line per candidate, its path, line and text, each a link \
              `nav.follow` opens; `followed` is false. With no document \
-             open, as under `codeless run`, nothing is opened and the \
+             open, as under `pathlamp run`, nothing is opened and the \
              result is the answer. `complete` is false while the project \
              is not indexed: the first call in a served session with no \
              index of it starts `sym.index`, unless that is running, and \
              answers from the open documents; `sym.finished` is the \
-             signal to ask again. Under `codeless run` the cache of an \
+             signal to ask again. Under `pathlamp run` the cache of an \
              earlier `sym.index` answers and nothing is started. The \
              files of the first 200 candidates are read, for their lines \
              and to check what the index says: a candidate outside the \
@@ -1404,7 +1404,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              the same query asked next takes it without starting the \
              program again; the same query while the job runs gets its \
              handle, another one cancels it. A provider that fails leaves the answer as it was, the \
-             reason in the job's result as `failed`. Under `codeless \
+             reason in the job's result as `failed`. Under `pathlamp \
              run` the provider answers in the calling thread.",
         ),
         |context: &mut Context<'_, Open>, p: NameParams| definition(context, &p),
@@ -1428,7 +1428,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              line and text, each a link `nav.follow` opens, ranked as \
              `sym.definition` ranks, with two uses on one line two entries. \
              It becomes the current document, a jump, also when there is \
-             one use; with no document open, as under `codeless run`, \
+             one use; with no document open, as under `pathlamp run`, \
              nothing is opened and the result is the answer. No use is a \
              document with the one line `no references to <name>` and no \
              link, not an error. `complete` is false while the project is \
@@ -1436,7 +1436,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              index of it starts `sym.index`, unless that is running, and \
              answers from the open documents, with a last line \
              `(indexing: there may be more references)`; `sym.finished` is \
-             the signal to ask again. Under `codeless run` the cache of an \
+             the signal to ask again. Under `pathlamp run` the cache of an \
              earlier `sym.index` answers and nothing is started. What the \
              index says is checked as for `sym.definition`, and the first \
              200 uses are listed, the last line counting the rest. \
@@ -1453,7 +1453,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Returns the symbol rule file in effect for `language` (such \
              as `rust`; omitted: the language of the current document): \
              its `language`, its `source`, which is `builtin` for a file \
-             shipped with codeless and the path of the file for one the \
+             shipped with pathlamp and the path of the file for one the \
              user wrote in `<config>/rules/<language>.toml`, and its text \
              as `rules`. A user's file replaces the shipped one whole. A \
              language without a rule file anywhere is 1001, \

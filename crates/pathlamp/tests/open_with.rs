@@ -1,5 +1,5 @@
 //! `user.open_with` on the real binary, under `serve --headless` with
-//! `codeless ctl`: the platform's opener is a stub named as
+//! `pathlamp ctl`: the platform's opener is a stub named as
 //! `spawn::opener()` names it, first on the child's `PATH` (this
 //! process's own environment is never set); a rule's program is a stub
 //! by its absolute path. The stubs write their arguments to a file.
@@ -22,7 +22,7 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 
 const SESSION: &str = "ow1";
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -93,10 +93,10 @@ impl Scratch {
         fs::write(self.path("config.toml"), text).unwrap();
     }
 
-    /// `codeless ARGS` with this configuration and runtime directory,
+    /// `pathlamp ARGS` with this configuration and runtime directory,
     /// and `bin` first on `PATH`.
     fn command(&self, args: &[&str]) -> Command {
-        let mut command = common::command(codeless());
+        let mut command = common::command(pathlamp());
         command
             .arg("--config")
             .arg(self.path("config.toml"))
@@ -107,9 +107,9 @@ impl Scratch {
                 "PATH",
                 format!("{}:/usr/bin:/bin", self.path("bin").display()),
             )
-            .env_remove("CODELESS_SOCKET")
-            .env_remove("CODELESS_SESSION")
-            .env_remove("CODELESS_CONFIG")
+            .env_remove("PATHLAMP_SOCKET")
+            .env_remove("PATHLAMP_SESSION")
+            .env_remove("PATHLAMP_CONFIG")
             .current_dir(&self.root);
         command
     }
@@ -147,7 +147,7 @@ impl Server {
         let mut server = Server(child);
         let socket = scratch
             .path("run")
-            .join("codeless")
+            .join("pathlamp")
             .join(format!("{SESSION}.sock"));
         until("the socket to accept", || {
             assert!(server.0.try_wait().unwrap().is_none(), "exited early");
@@ -164,7 +164,7 @@ impl Drop for Server {
     }
 }
 
-/// `codeless ctl --session ow1 ARGS`, which must succeed; its last line
+/// `pathlamp ctl --session ow1 ARGS`, which must succeed; its last line
 /// as JSON.
 fn ctl(scratch: &Scratch, args: &[&str]) -> Value {
     let output = scratch

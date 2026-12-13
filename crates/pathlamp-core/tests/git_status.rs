@@ -1,7 +1,7 @@
 //! `git.status` through the dispatcher, over fixture repositories built
 //! with the real `git` (see `git_support`).
 //!
-//! A test inside the process cannot set `PATH` or `HOME`, so codeless's
+//! A test inside the process cannot set `PATH` or `HOME`, so pathlamp's
 //! git here reads whatever git configuration the reader has: these
 //! tests assert only what no ordinary configuration changes. A rename
 //! (which `status.renames` could switch off), a hostile `~/.gitconfig`,
@@ -10,7 +10,7 @@
 //!
 //! Git runs in the directory of the current document's file: each test
 //! first opens a committed file of its repository. The process's own
-//! working directory is in codeless's repository.
+//! working directory is in pathlamp's repository.
 //!
 //! What every test expects of the result: the info of the `results`
 //! document `results:git.status`, current afterwards, one line per

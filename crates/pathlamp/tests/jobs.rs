@@ -1,4 +1,4 @@
-//! `codeless ctl --wait`, as a black box: the real binary against a
+//! `pathlamp ctl --wait`, as a black box: the real binary against a
 //! session served in this test process, because the job it waits for is
 //! test-only, registered through `Session::with_extensions` and never
 //! shipped (P19). Also that the shipped binary has no such job.
@@ -99,7 +99,7 @@ impl Served {
             .prefix("cl-job-")
             .tempdir()
             .unwrap();
-        fs::create_dir_all(runtime_dir.path().join("codeless")).unwrap();
+        fs::create_dir_all(runtime_dir.path().join("pathlamp")).unwrap();
         let session = Session::with_extensions(&[gated]);
         let bus = session.registry().bus().clone();
         let (senders, sender) = mpsc::channel();
@@ -110,7 +110,7 @@ impl Served {
         });
         let sender: Sender<Event<()>> = sender.recv().unwrap();
         let sink = move |line, reply| sender.send(Event::Line { line, reply }).is_ok();
-        let path = runtime_dir.path().join("codeless").join("t1.sock");
+        let path = runtime_dir.path().join("pathlamp").join("t1.sock");
         let server = Server::bind_with_events(&path, sink, bus).unwrap();
         Served {
             runtime_dir,
@@ -119,12 +119,12 @@ impl Served {
     }
 
     fn ctl(&self, args: &[&str]) -> Command {
-        let mut command = common::codeless();
+        let mut command = common::pathlamp();
         command
             .arg("ctl")
             .args(args)
             .env("XDG_RUNTIME_DIR", self.runtime_dir.path())
-            .env_remove("CODELESS_SOCKET")
+            .env_remove("PATHLAMP_SOCKET")
             .stdin(Stdio::null());
         command
     }
@@ -221,7 +221,7 @@ fn ctl_wait_leaves_a_result_that_is_no_handle_alone() {
 
 #[test]
 fn the_shipped_binary_has_the_job_commands_and_no_test_job() {
-    let output = common::codeless()
+    let output = common::pathlamp()
         .args(["run", "rpc.discover"])
         .output()
         .unwrap();
@@ -236,7 +236,7 @@ fn the_shipped_binary_has_the_job_commands_and_no_test_job() {
         assert!(names.iter().any(|n| n == name), "{name}");
     }
     assert!(!names.iter().any(|n| n.starts_with("test.")), "{names:?}");
-    let output = common::codeless()
+    let output = common::pathlamp()
         .args(["run", "test.gated", "gate=x", "--wait"])
         .output()
         .unwrap();
@@ -246,13 +246,13 @@ fn the_shipped_binary_has_the_job_commands_and_no_test_job() {
 
 #[test]
 fn run_job_list_is_empty_and_wait_conflicts_with_batch() {
-    let output = common::codeless()
+    let output = common::pathlamp()
         .args(["run", "job.list", "--wait"])
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(json_of(&output.stdout), json!({"jobs": []}));
-    let output = common::codeless()
+    let output = common::pathlamp()
         .args(["run", "--batch", "--wait"])
         .stdin(Stdio::null())
         .output()

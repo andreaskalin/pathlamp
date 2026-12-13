@@ -1,8 +1,8 @@
-//! `CODELESS_SOCKET` and `CODELESS_SESSION` reach every program codeless
+//! `PATHLAMP_SOCKET` and `PATHLAMP_SESSION` reach every program pathlamp
 //! starts, not only user commands and hooks: the link opener of
 //! `nav.external_command` and the program `clip.copy` pipes to. The real
 //! binary, with spy programs that write their environment to a file. Every
-//! test hands codeless an outer `CODELESS_SOCKET` and `CODELESS_SESSION`
+//! test hands pathlamp an outer `PATHLAMP_SOCKET` and `PATHLAMP_SESSION`
 //! of the wrong value, so a program that sees them did not get the
 //! session's own, and with no socket neither may be seen.
 
@@ -24,11 +24,11 @@ const SIZE: Size = Size {
 const SIGNALS: [&str; 4] = ["SSH_CONNECTION", "SSH_TTY", "DISPLAY", "WAYLAND_DISPLAY"];
 /// What a program started without the session's own values would see.
 const OUTER: [(&str, &str); 2] = [
-    ("CODELESS_SOCKET", "/outer.sock"),
-    ("CODELESS_SESSION", "outer"),
+    ("PATHLAMP_SOCKET", "/outer.sock"),
+    ("PATHLAMP_SESSION", "outer"),
 ];
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -48,7 +48,7 @@ impl Rig {
     fn socket(&self, session: &str) -> PathBuf {
         self.0
             .path()
-            .join("codeless")
+            .join("pathlamp")
             .join(format!("{session}.sock"))
     }
 
@@ -59,7 +59,7 @@ impl Rig {
         let out = self.path("env");
         let body = format!(
             "#!/bin/sh\ncat > /dev/null < /dev/null\n\
-             printf '%s|%s' \"${{CODELESS_SOCKET-unset}}\" \"${{CODELESS_SESSION-unset}}\" > '{out}.tmp'\n\
+             printf '%s|%s' \"${{PATHLAMP_SOCKET-unset}}\" \"${{PATHLAMP_SESSION-unset}}\" > '{out}.tmp'\n\
              mv '{out}.tmp' '{out}'\n",
             out = out.display()
         );
@@ -82,7 +82,7 @@ impl Rig {
     }
 
     fn ctl(&self, session: &str, args: &[&str]) -> std::process::Output {
-        common::command(codeless())
+        common::command(pathlamp())
             .args(["ctl", "--session", session])
             .args(args)
             .env("XDG_RUNTIME_DIR", self.0.path())
@@ -106,7 +106,7 @@ fn viewer(rig: &Rig, args: &str) -> Harness {
         "XDG_RUNTIME_DIR='{dir}' exec env{unset}{outer} '{bin}' --no-query \
          --set nav.external_open=command --set 'nav.external_command={spy}' {args} '{doc}'",
         dir = rig.0.path().display(),
-        bin = codeless().display(),
+        bin = pathlamp().display(),
         spy = rig.spy().display(),
         doc = doc.display(),
     );
@@ -140,7 +140,7 @@ fn the_link_opener_gets_the_sessions_socket_and_name() {
 }
 
 #[test]
-fn the_link_opener_gets_neither_with_no_socket_not_even_those_codeless_inherited() {
+fn the_link_opener_gets_neither_with_no_socket_not_even_those_pathlamp_inherited() {
     let rig = Rig::new();
     let harness = viewer(&rig, "--no-socket");
     follow(&harness);
@@ -154,7 +154,7 @@ struct Headless(Child);
 impl Headless {
     fn start(rig: &Rig, session: &str) -> Headless {
         let policy = format!("clipboard=command:{}", rig.spy().display());
-        let mut command = common::command(codeless());
+        let mut command = common::command(pathlamp());
         command.args([
             "serve",
             "--headless",
@@ -202,10 +202,10 @@ fn the_clipboard_program_gets_the_sessions_socket_and_name() {
 }
 
 #[test]
-fn the_clipboard_program_gets_neither_with_no_socket_not_even_those_codeless_inherited() {
+fn the_clipboard_program_gets_neither_with_no_socket_not_even_those_pathlamp_inherited() {
     let rig = Rig::new();
     let policy = format!("clipboard=command:{}", rig.spy().display());
-    let output = common::command(codeless())
+    let output = common::command(pathlamp())
         .args(["run", "--set", &policy, "clip.copy", "text=hello"])
         .envs(OUTER)
         .output()

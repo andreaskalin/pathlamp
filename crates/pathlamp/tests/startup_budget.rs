@@ -11,11 +11,11 @@
 //!
 //! **Thresholds.** The tests fail above 2 s, which a debug build on a
 //! loaded machine stays well under, or above
-//! `CODELESS_BENCH_FIRST_FRAME_MS` when it is set: `cargo xtask bench`
+//! `PATHLAMP_BENCH_FIRST_FRAME_MS` when it is set: `cargo xtask bench`
 //! runs them on a release build with 200 ms. The target is 50 ms in
 //! release, measured and recorded, not asserted.
 //!
-//! Each test prints its figures on lines that begin with `codeless: `,
+//! Each test prints its figures on lines that begin with `pathlamp: `,
 //! which `cargo xtask bench` shows. The tests of this binary run one at
 //! a time, as they time whole processes.
 
@@ -41,7 +41,7 @@ const SIZE: Size = Size { cols: 80, rows: 24 };
 /// How many times each first frame is measured; the median counts.
 const RUNS: usize = 5;
 
-/// The threshold when `CODELESS_BENCH_FIRST_FRAME_MS` is not set.
+/// The threshold when `PATHLAMP_BENCH_FIRST_FRAME_MS` is not set.
 const DEFAULT_THRESHOLD: Duration = Duration::from_secs(2);
 
 /// How long a wait may take before it is a failure of its own, well
@@ -55,7 +55,7 @@ const ORDINARY: usize = 100 * 1024;
 /// for the highlighting: 2 MiB.
 const LARGE: usize = 2 * 1024 * 1024;
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -67,10 +67,10 @@ fn serial() -> MutexGuard<'static, ()> {
 
 /// The threshold every first frame is held to.
 fn threshold() -> Duration {
-    match std::env::var("CODELESS_BENCH_FIRST_FRAME_MS") {
+    match std::env::var("PATHLAMP_BENCH_FIRST_FRAME_MS") {
         Ok(ms) => Duration::from_millis(
             ms.parse()
-                .unwrap_or_else(|_| panic!("CODELESS_BENCH_FIRST_FRAME_MS is not a number: {ms}")),
+                .unwrap_or_else(|_| panic!("PATHLAMP_BENCH_FIRST_FRAME_MS is not a number: {ms}")),
         ),
         Err(_) => DEFAULT_THRESHOLD,
     }
@@ -123,10 +123,10 @@ impl Fixture {
         self.path.to_str().unwrap()
     }
 
-    /// The figure's line: `codeless: <what> after N ms, <kind>, ...`.
+    /// The figure's line: `pathlamp: <what> after N ms, <kind>, ...`.
     fn report(&self, what: &str, kind: &str, took: Duration) -> String {
         format!(
-            "codeless: {what} after {} ms, {kind}, {} bytes, {} lines, {}",
+            "pathlamp: {what} after {} ms, {kind}, {} bytes, {} lines, {}",
             took.as_millis(),
             self.bytes,
             self.lines,
@@ -150,9 +150,9 @@ impl Fixture {
 /// How the viewer is started on a fixture.
 #[derive(Clone, Copy)]
 enum Start {
-    /// `codeless FILE`.
+    /// `pathlamp FILE`.
     File,
-    /// `cat FILE | codeless`, through `sh -c`.
+    /// `cat FILE | pathlamp`, through `sh -c`.
     Pipe,
 }
 
@@ -160,12 +160,12 @@ enum Start {
 fn first_frame_once(fixture: &Fixture, start: Start) -> Duration {
     let started = Instant::now();
     let harness = match start {
-        Start::File => Harness::spawn(codeless(), &[fixture.path()], SIZE, Options::default()),
+        Start::File => Harness::spawn(pathlamp(), &[fixture.path()], SIZE, Options::default()),
         Start::Pipe => {
             let line = format!(
                 "cat '{}' | exec '{}' --no-query",
                 fixture.path(),
-                codeless().display()
+                pathlamp().display()
             );
             Harness::spawn(
                 Path::new("/bin/sh"),
@@ -251,7 +251,7 @@ fn the_conditions_are_printed_and_the_home_is_isolated() {
     );
     assert!(options.no_query);
     println!(
-        "codeless: conditions: {environment}, {}x{}, --no-query, an isolated HOME, {}, \
+        "pathlamp: conditions: {environment}, {}x{}, --no-query, an isolated HOME, {}, \
          threshold {} ms, median of {RUNS}",
         SIZE.cols,
         SIZE.rows,
@@ -285,7 +285,7 @@ fn a_markdown_file_on_a_pipe_shows_its_first_frame_within_the_threshold() {
 }
 
 /// A first frame that waited for the highlighting would grow with the
-/// file. `codeless render --color=always` waits for the whole job, so
+/// file. `pathlamp render --color=always` waits for the whole job, so
 /// it takes longer than the viewer's first frame of the same file.
 #[test]
 fn a_large_rust_file_shows_its_first_frame_before_its_highlighting_is_done() {
@@ -296,7 +296,7 @@ fn a_large_rust_file_shows_its_first_frame_before_its_highlighting_is_done() {
     let small = first_frame(&ordinary, Start::File);
     let took = measure(&large, Start::File, "rust");
     println!(
-        "codeless: first frame factor, {} bytes against {} bytes: {:.2} ({} ms against {} ms)",
+        "pathlamp: first frame factor, {} bytes against {} bytes: {:.2} ({} ms against {} ms)",
         large.bytes,
         ordinary.bytes,
         took.as_secs_f64() / small.as_secs_f64(),
@@ -318,18 +318,18 @@ fn a_large_rust_file_shows_its_first_frame_before_its_highlighting_is_done() {
     );
 }
 
-/// How long `codeless render --color=always` of the large file may run
+/// How long `pathlamp render --color=always` of the large file may run
 /// before it is stopped: a release build takes 3 to 6 s, a debug build
 /// half a minute, and once it has run this long it has taken longer
 /// than the first frame.
 const RENDER_LIMIT: Duration = Duration::from_secs(10);
 
-/// The time `codeless render --color=always` of `fixture` takes, and
+/// The time `pathlamp render --color=always` of `fixture` takes, and
 /// whether it was done within [`RENDER_LIMIT`]; if it was, its output
 /// is checked to be in colour.
 fn render_colored(fixture: &Fixture) -> (Duration, bool) {
     let started = Instant::now();
-    let mut child = common::command(codeless())
+    let mut child = common::command(pathlamp())
         .args(["render", "--color=always", "--width", "80", fixture.path()])
         .env_clear()
         .env("HOME", fixture.dir.path())

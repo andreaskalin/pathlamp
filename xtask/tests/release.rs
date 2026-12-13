@@ -151,7 +151,7 @@ fn documented_order() -> Vec<String> {
     block
         .lines()
         .map(str::trim)
-        .filter(|l| l.starts_with("codeless"))
+        .filter(|l| l.starts_with("pathlamp"))
         .map(String::from)
         .collect()
 }

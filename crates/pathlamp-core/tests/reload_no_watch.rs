@@ -1,5 +1,5 @@
 //! Without a poster nothing is watched, and no thread is started for it
-//! (`codeless run` and the unit tests have none). This file holds one
+//! (`pathlamp run` and the unit tests have none). This file holds one
 //! test, so no other test in the process starts threads while it counts.
 
 use std::fs;

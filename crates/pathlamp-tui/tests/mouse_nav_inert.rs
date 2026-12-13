@@ -17,12 +17,12 @@
 //!   nothing.
 //! * Any-motion input (mode 1003, button code 35 with no button held)
 //!   is never requested: `pathlamp_term::mouse` turns on 1000, 1002 and
-//!   1006 only (`codeless/tests/mouse.rs`,
+//!   1006 only (`pathlamp/tests/mouse.rs`,
 //!   `starting_turns_on_exactly_modes_1000_1002_and_1006_and_never_1003`),
 //!   and the aggregator has no event for a motion without a press
 //!   (`pathlamp-term/tests/mouse.rs`). The loop therefore has no event
 //!   for it; the end-to-end test of such input on a PTY is in
-//!   `codeless/tests/mouse_nav.rs`.
+//!   `pathlamp/tests/mouse_nav.rs`.
 
 mod mouse_common;
 

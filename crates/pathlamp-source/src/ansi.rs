@@ -1,7 +1,7 @@
 //! Coloured text to document model: SGR sequences become span styles,
 //! every other escape sequence is skipped.
 //!
-//! Coloured input (`git diff --color | codeless -`, a CI log) holds
+//! Coloured input (`git diff --color | pathlamp -`, a CI log) holds
 //! escape sequences. The document keeps them in its text, since the
 //! text is never discarded (`doc.text` gives them sanitised, `^[[31m`),
 //! and its `line` blocks' spans cover only the stretches between them:

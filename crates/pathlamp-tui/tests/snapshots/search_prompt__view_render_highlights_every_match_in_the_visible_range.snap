@@ -1,5 +1,5 @@
 ---
-source: crates/codeless-tui/tests/search_prompt.rs
+source: crates/pathlamp-tui/tests/search_prompt.rs
 expression: "rows.join(\"\\n\")"
 ---
 RRRR....................................|paragraph 1

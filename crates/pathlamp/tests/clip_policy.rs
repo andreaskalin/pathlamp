@@ -27,7 +27,7 @@ const SIGNALS: [&str; 7] = [
     "STY",
 ];
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -53,7 +53,7 @@ impl Scratch {
     }
 
     fn ctl(&self, session: &str, args: &[&str]) -> Output {
-        common::command(codeless())
+        common::command(pathlamp())
             .args(["ctl", "--session", session])
             .args(args)
             .env("XDG_RUNTIME_DIR", self.0.path())
@@ -87,7 +87,7 @@ struct Headless(Child);
 
 impl Headless {
     fn start(scratch: &Scratch, session: &str, env: &[(&str, &str)], set: &[&str]) -> Headless {
-        let mut command = common::command(codeless());
+        let mut command = common::command(pathlamp());
         command.args([
             "serve",
             "--headless",
@@ -135,7 +135,7 @@ fn view(scratch: &Scratch, session: &str, env: &[(&str, &str)], set: &[&str]) ->
     let line = format!(
         "XDG_RUNTIME_DIR='{}' exec env{unset}{vars} '{}' --no-query{sets} --session {session} '{}'",
         scratch.0.path().display(),
-        codeless().display(),
+        pathlamp().display(),
         fixture().display()
     );
     let options = Options {
@@ -334,9 +334,9 @@ fn the_option_is_set_with_the_set_flag_and_listed_by_config() {
 
 #[test]
 fn run_reports_the_policy_too() {
-    let output = common::command(codeless())
+    let output = common::command(pathlamp())
         .args(["run", "--set", "clipboard=off", "clip.policy"])
-        .env_remove("CODELESS")
+        .env_remove("PATHLAMP")
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(0), "{output:?}");

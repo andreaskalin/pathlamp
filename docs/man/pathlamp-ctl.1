@@ -1,10 +1,10 @@
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
-.TH codeless-ctl 1  "codeless-ctl " 
+.TH pathlamp-ctl 1  "pathlamp-ctl " 
 .SH NAME
-codeless\-ctl \- Run one command in a running session, through its socket, and exit
+pathlamp\-ctl \- Run one command in a running session, through its socket, and exit
 .SH SYNOPSIS
-\fBcodeless ctl\fR [\fB\-\-no\-query\fR] [\fB\-\-socket\fR] [\fB\-\-query\-timeout\fR] [\fB\-\-session\fR] [\fB\-\-color\fR] [\fB\-\-raw\fR] [\fB\-\-glyphs\fR] [\fB\-\-json\fR] [\fB\-\-background\fR] [\fB\-\-batch\fR] [\fB\-\-config\fR] [\fB\-\-stream\fR] [\fB\-\-profile\fR] [\fB\-\-wait\fR] [\fB\-\-set\fR] [\fB\-\-keys\fR] [\fB\-\-mouse\fR] [\fB\-N \fR] [\fB\-S \fR] [\fB\-i \fR] [\fB\-R \fR] [\fB\-F \fR] [\fB\-X \fR] [\fB\-h\fR|\fB\-\-help\fR] [\fICOMMAND\fR] [\fIKEY=VALUE\fR] 
+\fBpathlamp ctl\fR [\fB\-\-no\-query\fR] [\fB\-\-socket\fR] [\fB\-\-query\-timeout\fR] [\fB\-\-session\fR] [\fB\-\-color\fR] [\fB\-\-raw\fR] [\fB\-\-glyphs\fR] [\fB\-\-json\fR] [\fB\-\-background\fR] [\fB\-\-batch\fR] [\fB\-\-config\fR] [\fB\-\-stream\fR] [\fB\-\-profile\fR] [\fB\-\-wait\fR] [\fB\-\-set\fR] [\fB\-\-keys\fR] [\fB\-\-mouse\fR] [\fB\-N \fR] [\fB\-S \fR] [\fB\-i \fR] [\fB\-R \fR] [\fB\-F \fR] [\fB\-X \fR] [\fB\-h\fR|\fB\-\-help\fR] [\fICOMMAND\fR] [\fIKEY=VALUE\fR] 
 .SH DESCRIPTION
 Run one command in a running session, through its socket, and exit
 .SH OPTIONS
@@ -40,7 +40,7 @@ Use the light or the dark theme, whatever the terminal says
 Read JSON\-RPC 2.0 requests from stdin, one per line, and print one response per line
 .TP
 \fB\-\-config\fR \fI<PATH>\fR
-Read configuration from PATH instead of the default location (`$CODELESS_CONFIG`, else `$XDG_CONFIG_HOME/codeless/config.toml`, else `~/.config/codeless/config.toml`)
+Read configuration from PATH instead of the default location (`$PATHLAMP_CONFIG`, else `$XDG_CONFIG_HOME/pathlamp/config.toml`, else `~/.config/pathlamp/config.toml`)
 .TP
 \fB\-\-stream\fR
 Stay connected after the response, printing what the session sends
@@ -52,7 +52,7 @@ Layer the configuration profile NAME (`profiles/NAME.toml` in the configuration 
 When the result is a job handle, wait for the job and print its result instead
 .TP
 \fB\-\-set\fR \fI<NAME=VALUE>\fR
-Set the option NAME to VALUE, over the file and `$CODELESS` layers; VALUE is JSON, or a plain string when it is not. Repeat for several
+Set the option NAME to VALUE, over the file and `$PATHLAMP` layers; VALUE is JSON, or a plain string when it is not. Repeat for several
 .TP
 \fB\-\-keys\fR \fI<NAME>\fR
 The key profile: vi, emacs or less (`keys.profile`)
@@ -101,11 +101,11 @@ Parameters. VALUE is JSON when it is valid JSON, otherwise a string: count=3 is 
 .SH EXTRA
 Finding the session, first that applies:
   1. \-\-socket PATH
-  2. \-\-session NAME, at <runtime dir>/codeless/NAME.sock
-  3. the CODELESS_SOCKET environment variable
+  2. \-\-session NAME, at <runtime dir>/pathlamp/NAME.sock
+  3. the PATHLAMP_SOCKET environment variable
   4. the only running session
 
-Output is as for `codeless run`. With \-\-wait, a result that is a job
+Output is as for `pathlamp run`. With \-\-wait, a result that is a job
 handle ({"job":"j12","state":"running"}) is followed by job.wait on the
 same connection, and the job\*(Aqs result or error is printed instead. With
 \-\-stream, the connection stays open after the response and each line the

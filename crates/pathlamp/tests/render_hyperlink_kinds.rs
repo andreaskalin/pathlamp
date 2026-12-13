@@ -1,4 +1,4 @@
-//! Which documents have hyperlinks in `codeless render`: markdown only.
+//! Which documents have hyperlinks in `pathlamp render`: markdown only.
 //! In a document of another kind a link's target is not a URL or a path
 //! from the document's directory (a search hit is `path:line`, a
 //! directory entry a path of its own), so its links stay plain text.
@@ -25,7 +25,7 @@ fn directory() -> tempfile::TempDir {
 }
 
 fn render(path: &Path) -> String {
-    let output = common::codeless()
+    let output = common::pathlamp()
         .args(["render", path.to_str().unwrap(), "--color=always"])
         .current_dir(repo_root())
         .env_clear()

@@ -32,10 +32,10 @@ pub(crate) struct Closed(pub(crate) bool);
 pub struct SocketSlot(pub(crate) Option<SocketInfo>);
 
 impl SocketSlot {
-    /// The environment for a program codeless starts that is not a user
-    /// command: `CODELESS_SOCKET` and `CODELESS_SESSION` set to the
+    /// The environment for a program pathlamp starts that is not a user
+    /// command: `PATHLAMP_SOCKET` and `PATHLAMP_SESSION` set to the
     /// session's own, or both removed when there is no socket, so that
-    /// the program never sees those of an outer codeless. Pairs as
+    /// the program never sees those of an outer pathlamp. Pairs as
     /// [`RunSpec::env`](pathlamp_platform::spawn::RunSpec::env) takes them.
     pub fn environment(&self) -> Vec<(OsString, Option<OsString>)> {
         let facts = Facts {
@@ -47,7 +47,7 @@ impl SocketSlot {
         };
         environment(&facts)
             .into_iter()
-            .filter(|(name, _)| matches!(*name, "CODELESS_SOCKET" | "CODELESS_SESSION"))
+            .filter(|(name, _)| matches!(*name, "PATHLAMP_SOCKET" | "PATHLAMP_SESSION"))
             .map(|(name, value)| (OsString::from(name), value.map(OsString::from)))
             .collect()
     }
@@ -140,7 +140,7 @@ fn rename(slot: &mut SocketSlot, name: String) -> Result<RenameResult, Error> {
     let Some(socket) = slot.0.as_mut() else {
         return Err(Error::unavailable(
             "session.no_socket",
-            "this session has no socket to rename (--no-socket, or codeless run)",
+            "this session has no socket to rename (--no-socket, or pathlamp run)",
         ));
     };
     if name != socket.name {
@@ -213,9 +213,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Layer::Session,
             Stability::Unstable,
             "Renames the session to `name`: its socket file is renamed, so \
-             that `codeless ctl --session NAME` finds it at once, connected \
+             that `pathlamp ctl --session NAME` finds it at once, connected \
              clients stay connected, and programs started afterwards get the \
-             new `CODELESS_SESSION` and `CODELESS_SOCKET` (a program started \
+             new `PATHLAMP_SESSION` and `PATHLAMP_SOCKET` (a program started \
              before keeps the old path). Returns `name` and `socket`. The \
              session's own name changes nothing. A name that is not a plain \
              file name is 1001 (session.invalid_name), the name of another \
@@ -234,7 +234,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `root` and `current` as its `session.info` gives them; every \
              session is asked at once and given half a second, and one that \
              does not answer in time is listed with `name` and `socket` only. \
-             Answered by the client (`codeless ctl`), which enumerates the \
+             Answered by the client (`pathlamp ctl`), which enumerates the \
              directory; without a socket, 1004.",
         ),
         |_: NoParams| {

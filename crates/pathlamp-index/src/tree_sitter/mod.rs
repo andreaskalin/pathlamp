@@ -74,7 +74,7 @@ impl TreeSitterSource {
                     }
                     match outside_the_vocabulary(&config) {
                         Some(capture) => Err(format!(
-                            "captures `@{capture}`, which is not a kind codeless knows"
+                            "captures `@{capture}`, which is not a kind pathlamp knows"
                         )),
                         None => Ok(config),
                     }

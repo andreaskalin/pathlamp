@@ -1,4 +1,4 @@
-//! `sym.index` and `sym.search` as a black box: `codeless run` across
+//! `sym.index` and `sym.search` as a black box: `pathlamp run` across
 //! processes that share only the cache, and a headless session over
 //! its socket. Each test has a project, a cache directory and a home
 //! directory of its own.
@@ -52,25 +52,25 @@ impl Sandbox {
         fs::write(path, content).unwrap();
     }
 
-    /// `codeless ARGS` in the project, with the sandbox's cache, home
+    /// `pathlamp ARGS` in the project, with the sandbox's cache, home
     /// and runtime directories.
-    fn codeless(&self, args: &[&str]) -> Command {
-        let mut command = common::codeless();
+    fn pathlamp(&self, args: &[&str]) -> Command {
+        let mut command = common::pathlamp();
         command
             .args(args)
             .current_dir(self.root())
             .env("XDG_CACHE_HOME", self.root.join("xdg-cache"))
             .env("XDG_RUNTIME_DIR", self.root.join("run"))
             .env("HOME", self.root.join("home"))
-            .env_remove("CODELESS")
-            .env_remove("CODELESS_ROOT")
-            .env_remove("CODELESS_CONFIG")
-            .env_remove("CODELESS_SOCKET")
+            .env_remove("PATHLAMP")
+            .env_remove("PATHLAMP_ROOT")
+            .env_remove("PATHLAMP_CONFIG")
+            .env_remove("PATHLAMP_SOCKET")
             .stdin(Stdio::null());
         command
     }
 
-    /// The result `codeless ARGS` prints, which must succeed.
+    /// The result `pathlamp ARGS` prints, which must succeed.
     fn result(&self, command: &mut Command) -> Value {
         let output = command.output().unwrap();
         assert_eq!(
@@ -86,12 +86,12 @@ impl Sandbox {
     fn run(&self, args: &[&str]) -> Value {
         let mut all = vec!["run"];
         all.extend(args);
-        self.result(&mut self.codeless(&all))
+        self.result(&mut self.pathlamp(&all))
     }
 
     /// The cache files under the cache directory `cache`.
     fn cache_files(&self, cache: &str) -> Vec<PathBuf> {
-        fs::read_dir(self.root.join(cache).join("codeless/index"))
+        fs::read_dir(self.root.join(cache).join("pathlamp/index"))
             .map(|entries| entries.map(|entry| entry.unwrap().path()).collect())
             .unwrap_or_default()
     }
@@ -223,7 +223,7 @@ fn run_sym_index_rebuild_reads_every_file_again() {
 #[test]
 fn without_xdg_cache_home_the_cache_is_under_the_home_directory() {
     let sandbox = project();
-    let mut command = sandbox.codeless(&["run", "sym.index", "--wait"]);
+    let mut command = sandbox.pathlamp(&["run", "sym.index", "--wait"]);
     command.env_remove("XDG_CACHE_HOME");
     assert_eq!(sandbox.result(&mut command)["files"], 4);
     let under_home = if cfg!(target_os = "macos") {
@@ -256,11 +256,11 @@ struct Server {
 impl Server {
     fn start(sandbox: &Sandbox) -> Server {
         let child = sandbox
-            .codeless(&["serve", "--headless", "--session", "t1", "--size", "80x24"])
+            .pathlamp(&["serve", "--headless", "--session", "t1", "--size", "80x24"])
             .stdout(Stdio::null())
             .spawn()
             .unwrap();
-        let socket = sandbox.root.join("run/codeless/t1.sock");
+        let socket = sandbox.root.join("run/pathlamp/t1.sock");
         let mut server = Server { child, socket };
         let path = server.socket.clone();
         until("the socket to accept connections", || {
@@ -357,7 +357,7 @@ fn in_a_headless_session_sym_index_is_a_job_that_reports_progress_then_finishes(
     assert_eq!(found(&sandbox, &search), ["f07.rs:1 f07"]);
 
     let again =
-        sandbox.result(&mut sandbox.codeless(&["ctl", "--session", "t1", "sym.index", "--wait"]));
+        sandbox.result(&mut sandbox.pathlamp(&["ctl", "--session", "t1", "sym.index", "--wait"]));
     assert_eq!(again["files"], 60);
     assert_eq!(again["cached"], 60);
     assert_eq!(sandbox.cache_files("xdg-cache").len(), 1);
@@ -375,7 +375,7 @@ fn a_headless_session_leaves_the_cache_to_the_job_and_then_takes_every_file_from
         "the session's loop does not read the cache"
     );
     let indexed =
-        sandbox.result(&mut sandbox.codeless(&["ctl", "--session", "t1", "sym.index", "--wait"]));
+        sandbox.result(&mut sandbox.pathlamp(&["ctl", "--session", "t1", "sym.index", "--wait"]));
     assert_eq!(indexed["cached"], 4);
     let search = caller.result("sym.search", json!({"name": "dispatch"}));
     assert_eq!(search["complete"], true);

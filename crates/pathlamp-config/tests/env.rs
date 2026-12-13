@@ -1,4 +1,4 @@
-//! The `CODELESS` environment variable and `--set` assignments.
+//! The `PATHLAMP` environment variable and `--set` assignments.
 
 use pathlamp_config::{Options, Source};
 use proptest::prelude::*;

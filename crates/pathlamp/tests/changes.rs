@@ -1,5 +1,5 @@
-//! `user.changes` as a black box: `codeless serve --headless` in a
-//! throwaway project, driven by `codeless ctl`, with a second connection
+//! `user.changes` as a black box: `pathlamp serve --headless` in a
+//! throwaway project, driven by `pathlamp ctl`, with a second connection
 //! subscribed to `user.changed`. The system's tree watcher; nothing
 //! sleeps past a fixed time: each step waits on a predicate (the feed's
 //! `scanning`, an event for a path), the timeout only bounds a failure.
@@ -71,14 +71,14 @@ impl Scratch {
         self.project().join(file).to_string_lossy().into_owned()
     }
 
-    /// `codeless ctl ARGS` against this runtime directory; the result.
+    /// `pathlamp ctl ARGS` against this runtime directory; the result.
     fn ctl(&self, args: &[&str]) -> Value {
-        let output = common::codeless()
+        let output = common::pathlamp()
             .arg("ctl")
             .args(["--session", SESSION])
             .args(args)
             .env("XDG_RUNTIME_DIR", self.runtime())
-            .env_remove("CODELESS_SOCKET")
+            .env_remove("PATHLAMP_SOCKET")
             .current_dir(self.project())
             .output()
             .unwrap();
@@ -98,7 +98,7 @@ struct Server(Child);
 
 impl Server {
     fn start(scratch: &Scratch) -> Server {
-        let child = common::codeless()
+        let child = common::pathlamp()
             .args([
                 "serve",
                 "--headless",
@@ -137,7 +137,7 @@ impl Drop for Server {
 fn socket(scratch: &Scratch) -> PathBuf {
     scratch
         .runtime()
-        .join("codeless")
+        .join("pathlamp")
         .join(format!("{SESSION}.sock"))
 }
 

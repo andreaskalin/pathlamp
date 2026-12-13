@@ -5,13 +5,13 @@
 /// The context variables of the contract (`docs/command-api.md`,
 /// Extension), in the order [`environment`] lists them.
 pub const VARIABLES: [&str; 7] = [
-    "CODELESS_SOCKET",
-    "CODELESS_SESSION",
-    "CODELESS_FILE",
-    "CODELESS_LINE",
-    "CODELESS_COL",
-    "CODELESS_LANG",
-    "CODELESS_ROOT",
+    "PATHLAMP_SOCKET",
+    "PATHLAMP_SESSION",
+    "PATHLAMP_FILE",
+    "PATHLAMP_LINE",
+    "PATHLAMP_COL",
+    "PATHLAMP_LANG",
+    "PATHLAMP_ROOT",
 ];
 
 /// The control socket of the session.

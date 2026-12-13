@@ -25,11 +25,11 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 const SIZE: Size = Size { cols: 80, rows: 24 };
 const FOLDER: &str = "my project";
 /// How long `user.hold` holds a session's main loop: two seconds and
-/// more, so that a `codeless ctl session.list` spawned under load still
+/// more, so that a `pathlamp ctl session.list` spawned under load still
 /// runs while it is held.
 const HOLD: Duration = Duration::from_secs(4);
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -73,7 +73,7 @@ impl Rig {
     }
 
     fn sockets(&self) -> PathBuf {
-        self.root.join("run").join("codeless")
+        self.root.join("run").join("pathlamp")
     }
 
     fn socket(&self, name: &str) -> PathBuf {
@@ -116,8 +116,8 @@ impl Rig {
         let env = self.root.join("env.sh");
         fs::write(
             &env,
-            "#!/bin/sh\nif [ -S \"$CODELESS_SOCKET\" ]; then e=exists; else e=missing; fi\n\
-             printf '%s|%s|%s' \"$CODELESS_SESSION\" \"$CODELESS_SOCKET\" \"$e\"\n",
+            "#!/bin/sh\nif [ -S \"$PATHLAMP_SOCKET\" ]; then e=exists; else e=missing; fi\n\
+             printf '%s|%s|%s' \"$PATHLAMP_SESSION\" \"$PATHLAMP_SOCKET\" \"$e\"\n",
         )
         .unwrap();
         let hold = self.root.join("hold.sh");
@@ -145,18 +145,18 @@ impl Rig {
         .unwrap();
     }
 
-    /// `codeless ARGS` with this configuration and runtime directory,
+    /// `pathlamp ARGS` with this configuration and runtime directory,
     /// in `dir`.
     fn command(&self, dir: &Path, args: &[&str]) -> Command {
-        let mut command = common::codeless();
+        let mut command = common::pathlamp();
         command
             .arg("--config")
             .arg(self.root.join("config.toml"))
             .args(args)
             .env("XDG_RUNTIME_DIR", self.root.join("run"))
-            .env_remove("CODELESS_SOCKET")
-            .env_remove("CODELESS_SESSION")
-            .env_remove("CODELESS_ROOT")
+            .env_remove("PATHLAMP_SOCKET")
+            .env_remove("PATHLAMP_SESSION")
+            .env_remove("PATHLAMP_ROOT")
             .current_dir(dir);
         command
     }
@@ -190,18 +190,18 @@ impl Rig {
         self.serve_in(&self.project(), &[], expected)
     }
 
-    /// `codeless ctl ARGS`.
+    /// `pathlamp ctl ARGS`.
     fn ctl(&self, args: &[&str]) -> Output {
-        common::codeless()
+        common::pathlamp()
             .arg("ctl")
             .args(args)
             .env("XDG_RUNTIME_DIR", self.root.join("run"))
-            .env_remove("CODELESS_SOCKET")
+            .env_remove("PATHLAMP_SOCKET")
             .output()
             .unwrap()
     }
 
-    /// `codeless ctl --session NAME ARGS`, which must succeed; its result.
+    /// `pathlamp ctl --session NAME ARGS`, which must succeed; its result.
     fn ask(&self, name: &str, args: &[&str]) -> Value {
         let mut all = vec!["--session", name];
         all.extend_from_slice(args);
@@ -215,7 +215,7 @@ impl Rig {
         serde_json::from_slice(&output.stdout).unwrap()
     }
 
-    /// `codeless ctl --session NAME ARGS`, which must fail with status
+    /// `pathlamp ctl --session NAME ARGS`, which must fail with status
     /// 1; its error object.
     fn refused(&self, name: &str, args: &[&str]) -> Value {
         let mut all = vec!["--session", name];
@@ -233,11 +233,11 @@ impl Rig {
     /// The viewer on `file`, started in `dir`, once its first frame is up.
     fn view(&self, dir: &Path, file: &Path) -> Harness {
         let line = format!(
-            "cd '{dir}' && XDG_RUNTIME_DIR='{run}' exec env -u CODELESS_SOCKET -u CODELESS_SESSION \
-             -u CODELESS_ROOT '{bin}' --no-query --config '{config}' '{file}'",
+            "cd '{dir}' && XDG_RUNTIME_DIR='{run}' exec env -u PATHLAMP_SOCKET -u PATHLAMP_SESSION \
+             -u PATHLAMP_ROOT '{bin}' --no-query --config '{config}' '{file}'",
             dir = dir.display(),
             run = self.root.join("run").display(),
-            bin = codeless().display(),
+            bin = pathlamp().display(),
             config = self.root.join("config.toml").display(),
             file = file.display(),
         );
@@ -675,7 +675,7 @@ fn a_session_whose_main_loop_is_held_is_listed_with_name_and_socket_only_and_qui
     rig.declare_commands();
     let _held = rig.serve_in(&rig.project(), &["--session", "held"], "held");
     let _free = rig.serve_in(&rig.project(), &["--session", "free"], "free");
-    let mut hold = common::codeless()
+    let mut hold = common::pathlamp()
         .args(["ctl", "--session", "held", "user.hold"])
         .env("XDG_RUNTIME_DIR", rig.root.join("run"))
         .stdout(Stdio::null())
@@ -684,7 +684,7 @@ fn a_session_whose_main_loop_is_held_is_listed_with_name_and_socket_only_and_qui
         .unwrap();
     let marker = rig.root.join("held");
     until("the main loop to be held", || marker.exists().then_some(()));
-    // The listing itself, timed in this process: a spawned `codeless
+    // The listing itself, timed in this process: a spawned `pathlamp
     // ctl` would add its start-up, which a loaded machine stretches.
     let started = Instant::now();
     let direct = pathlamp_rpc::client::session_list_result(&rig.sockets());
@@ -692,7 +692,7 @@ fn a_session_whose_main_loop_is_held_is_listed_with_name_and_socket_only_and_qui
     let listed = rig.ask("free", &["session.list"]);
     let _ = hold.wait();
     assert!(took < Duration::from_millis(1500), "took {took:?}");
-    assert_eq!(direct, listed, "codeless ctl lists as the client does");
+    assert_eq!(direct, listed, "pathlamp ctl lists as the client does");
     assert_eq!(
         listed["sessions"][0],
         json!({"name": "free", "socket": rig.socket("free").to_string_lossy(),

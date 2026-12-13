@@ -1,7 +1,7 @@
 # Base layer: safe keys only (unmodified keys, arrows, paging).
 #
 # Schema (shared by every profile file and checked by the loader in
-# `codeless-keymap`): one array per key context, named after it
+# `pathlamp-keymap`): one array per key context, named after it
 # (`document`, `toc`, `dir`, `results`, `prompt`, `hints`, `ask`,
 # `select`, `help`, `cursor`, `record`).
 # Each row is `[keys, command]`: a key sequence in the notation of

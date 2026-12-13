@@ -12,7 +12,7 @@ use std::io;
 use std::path::PathBuf;
 
 /// The directory for this user's session sockets, created if missing:
-/// `$XDG_RUNTIME_DIR/codeless`; else, on macOS, `$TMPDIR/pathlamp-<uid>`;
+/// `$XDG_RUNTIME_DIR/pathlamp`; else, on macOS, `$TMPDIR/pathlamp-<uid>`;
 /// else `/tmp/pathlamp-<uid>`. Reads the process environment; see
 /// [`runtime_dir_in`].
 pub fn runtime_dir() -> io::Result<PathBuf> {
@@ -23,7 +23,7 @@ pub fn runtime_dir() -> io::Result<PathBuf> {
 ///
 /// A variable that is empty or not an absolute path counts as unset,
 /// as the XDG base directory specification asks. `$XDG_RUNTIME_DIR`
-/// itself must exist; its `codeless` subdirectory is created.
+/// itself must exist; its `pathlamp` subdirectory is created.
 pub fn runtime_dir_in(var: impl Fn(&str) -> Option<OsString>) -> io::Result<PathBuf> {
     let absolute = |name| {
         var(name)
@@ -31,7 +31,7 @@ pub fn runtime_dir_in(var: impl Fn(&str) -> Option<OsString>) -> io::Result<Path
             .filter(|path| path.is_absolute())
     };
     let dir = match absolute("XDG_RUNTIME_DIR") {
-        Some(runtime) => runtime.join("codeless"),
+        Some(runtime) => runtime.join("pathlamp"),
         None => {
             let base = imp::TEMP_DIR_FROM_ENV
                 .then(|| absolute("TMPDIR"))
@@ -45,8 +45,8 @@ pub fn runtime_dir_in(var: impl Fn(&str) -> Option<OsString>) -> io::Result<Path
 }
 
 /// The directory for this user's caches, which is not created:
-/// `$XDG_CACHE_HOME/codeless`; else `~/.cache/codeless`, on macOS
-/// `~/Library/Caches/codeless`, on Windows `%LOCALAPPDATA%\codeless`.
+/// `$XDG_CACHE_HOME/pathlamp`; else `~/.cache/pathlamp`, on macOS
+/// `~/Library/Caches/pathlamp`, on Windows `%LOCALAPPDATA%\pathlamp`.
 /// `None` when the environment names no such place. Reads the process
 /// environment; see [`cache_dir_in`].
 pub fn cache_dir() -> Option<PathBuf> {
@@ -69,13 +69,13 @@ pub fn cache_dir_in(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
                 .fold(absolute(variable)?, |dir, part| dir.join(part)),
         )
     })?;
-    Some(caches.join("codeless"))
+    Some(caches.join("pathlamp"))
 }
 
 /// The directory for this user's state, which is not created:
-/// `$XDG_STATE_HOME/codeless`; else `~/.local/state/codeless`, on macOS
-/// `~/Library/Application Support/codeless`, on Windows
-/// `%LOCALAPPDATA%\codeless\state`. `None` when the environment names
+/// `$XDG_STATE_HOME/pathlamp`; else `~/.local/state/pathlamp`, on macOS
+/// `~/Library/Application Support/pathlamp`, on Windows
+/// `%LOCALAPPDATA%\pathlamp\state`. `None` when the environment names
 /// no such place; then nothing is persisted and nothing fails. Reads the
 /// process environment; see [`state_dir_in`].
 pub fn state_dir() -> Option<PathBuf> {
@@ -91,7 +91,7 @@ pub fn state_dir_in(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
             .filter(|path| path.is_absolute())
     };
     absolute("XDG_STATE_HOME")
-        .map(|state| state.join("codeless"))
+        .map(|state| state.join("pathlamp"))
         .or_else(|| {
             let (variable, under) = imp::STATE;
             Some(
@@ -123,9 +123,9 @@ mod imp {
     /// Where the user's state is without `$XDG_STATE_HOME`: the
     /// variable naming a directory, and the path under it.
     pub const STATE: (&str, &[&str]) = if cfg!(target_os = "macos") {
-        ("HOME", &["Library", "Application Support", "codeless"])
+        ("HOME", &["Library", "Application Support", "pathlamp"])
     } else {
-        ("HOME", &[".local", "state", "codeless"])
+        ("HOME", &[".local", "state", "pathlamp"])
     };
 
     pub fn uid() -> io::Result<u32> {
@@ -175,7 +175,7 @@ mod imp {
 
     pub const CACHES: (&str, &[&str]) = ("LOCALAPPDATA", &[]);
 
-    pub const STATE: (&str, &[&str]) = ("LOCALAPPDATA", &["codeless", "state"]);
+    pub const STATE: (&str, &[&str]) = ("LOCALAPPDATA", &["pathlamp", "state"]);
 
     fn unsupported() -> io::Error {
         io::Error::new(
@@ -227,19 +227,19 @@ mod tests {
     /// Where the cache lies under the home directory on this system.
     fn cache_under(home: &Path) -> PathBuf {
         if cfg!(target_os = "macos") {
-            home.join("Library/Caches/codeless")
+            home.join("Library/Caches/pathlamp")
         } else {
-            home.join(".cache/codeless")
+            home.join(".cache/pathlamp")
         }
     }
 
     #[test]
-    fn under_xdg_cache_home_the_cache_is_its_codeless_subdirectory_and_is_not_created() {
+    fn under_xdg_cache_home_the_cache_is_its_pathlamp_subdirectory_and_is_not_created() {
         let (_cache_tmp, cache) = scratch("cache-xdg");
         let (_home_tmp, home) = scratch("cache-xdg-home");
         let dir = cache_dir_in(env(&[("XDG_CACHE_HOME", &cache), ("HOME", &home)]));
-        assert_eq!(dir, Some(cache.join("codeless")));
-        assert!(!cache.join("codeless").exists());
+        assert_eq!(dir, Some(cache.join("pathlamp")));
+        assert!(!cache.join("pathlamp").exists());
     }
 
     #[test]
@@ -272,19 +272,19 @@ mod tests {
     /// Where the state lies under the home directory on this system.
     fn state_under(home: &Path) -> PathBuf {
         if cfg!(target_os = "macos") {
-            home.join("Library/Application Support/codeless")
+            home.join("Library/Application Support/pathlamp")
         } else {
-            home.join(".local/state/codeless")
+            home.join(".local/state/pathlamp")
         }
     }
 
     #[test]
-    fn under_xdg_state_home_the_state_is_its_codeless_subdirectory_and_is_not_created() {
+    fn under_xdg_state_home_the_state_is_its_pathlamp_subdirectory_and_is_not_created() {
         let (_state_tmp, state) = scratch("state-xdg");
         let (_home_tmp, home) = scratch("state-xdg-home");
         let dir = state_dir_in(env(&[("XDG_STATE_HOME", &state), ("HOME", &home)]));
-        assert_eq!(dir, Some(state.join("codeless")));
-        assert!(!state.join("codeless").exists());
+        assert_eq!(dir, Some(state.join("pathlamp")));
+        assert!(!state.join("pathlamp").exists());
     }
 
     #[test]
@@ -316,15 +316,15 @@ mod tests {
     }
 
     #[test]
-    fn under_xdg_runtime_dir_the_directory_is_its_codeless_subdirectory_with_mode_0700() {
+    fn under_xdg_runtime_dir_the_directory_is_its_pathlamp_subdirectory_with_mode_0700() {
         let (_runtime_tmp, runtime) = scratch("xdg");
         let dir = runtime_dir_in(env(&[("XDG_RUNTIME_DIR", &runtime)])).unwrap();
-        assert_eq!(dir, runtime.join("codeless"));
+        assert_eq!(dir, runtime.join("pathlamp"));
         assert_eq!(mode(&dir), 0o700);
     }
 
     #[test]
-    fn without_xdg_runtime_dir_the_directory_is_tmp_codeless_uid_with_mode_0700() {
+    fn without_xdg_runtime_dir_the_directory_is_tmp_pathlamp_uid_with_mode_0700() {
         let dir = runtime_dir_in(|_| None).unwrap();
         let uid = unsafe { libc::getuid() };
         assert_eq!(dir, Path::new("/tmp").join(format!("pathlamp-{uid}")));
@@ -346,7 +346,7 @@ mod tests {
     #[test]
     fn an_existing_directory_with_a_wider_mode_is_narrowed_to_0700() {
         let (_runtime_tmp, runtime) = scratch("wide");
-        let dir = runtime.join("codeless");
+        let dir = runtime.join("pathlamp");
         fs::create_dir(&dir).unwrap();
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
         runtime_dir_in(env(&[("XDG_RUNTIME_DIR", &runtime)])).unwrap();
@@ -356,7 +356,7 @@ mod tests {
     #[test]
     fn a_file_where_the_directory_belongs_is_refused() {
         let (_runtime_tmp, runtime) = scratch("file");
-        fs::write(runtime.join("codeless"), "").unwrap();
+        fs::write(runtime.join("pathlamp"), "").unwrap();
         let error = runtime_dir_in(env(&[("XDG_RUNTIME_DIR", &runtime)])).unwrap_err();
         assert!(error.to_string().contains("not a directory"), "{error}");
     }
@@ -366,7 +366,7 @@ mod tests {
         let (_runtime_tmp, runtime) = scratch("link");
         let target = runtime.join("elsewhere");
         fs::create_dir(&target).unwrap();
-        std::os::unix::fs::symlink(&target, runtime.join("codeless")).unwrap();
+        std::os::unix::fs::symlink(&target, runtime.join("pathlamp")).unwrap();
         let error = runtime_dir_in(env(&[("XDG_RUNTIME_DIR", &runtime)])).unwrap_err();
         assert!(error.to_string().contains("not a directory"), "{error}");
     }

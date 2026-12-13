@@ -1,4 +1,4 @@
-//! `git.blame` as a black box: `codeless run --wait`, and `codeless ctl`
+//! `git.blame` as a black box: `pathlamp run --wait`, and `pathlamp ctl`
 //! against a headless session over its socket, over a fixture
 //! repository built with the real `git` (the core tests'
 //! `git_support`, [`BlameFixture`]). Here the test sets the child's
@@ -54,11 +54,11 @@ impl Sandbox {
         self.base().join("home")
     }
 
-    /// `codeless ARGS` in `dir`, with the sandbox's home and runtime
+    /// `pathlamp ARGS` in `dir`, with the sandbox's home and runtime
     /// directory, and git's own variables cleared so that the home's
     /// (empty) configuration is the one git reads.
-    fn codeless(&self, dir: &Path, args: &[&str]) -> Command {
-        let mut command = common::codeless();
+    fn pathlamp(&self, dir: &Path, args: &[&str]) -> Command {
+        let mut command = common::pathlamp();
         clear_git_variables(&mut command);
         command
             .args(args)
@@ -67,28 +67,28 @@ impl Sandbox {
             .env("XDG_RUNTIME_DIR", self.base().join("run"))
             .env("XDG_CACHE_HOME", self.base().join("cache"))
             .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env_remove("CODELESS")
-            .env_remove("CODELESS_ROOT")
-            .env_remove("CODELESS_CONFIG")
-            .env_remove("CODELESS_SOCKET")
+            .env_remove("PATHLAMP")
+            .env_remove("PATHLAMP_ROOT")
+            .env_remove("PATHLAMP_CONFIG")
+            .env_remove("PATHLAMP_SOCKET")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         command
     }
 
-    /// `codeless run ARGS` in the repository's work tree.
+    /// `pathlamp run ARGS` in the repository's work tree.
     fn run(&self, args: &[&str]) -> Output {
         let mut all = vec!["run"];
         all.extend(args);
-        self.codeless(&self.root(), &all).output().unwrap()
+        self.pathlamp(&self.root(), &all).output().unwrap()
     }
 
-    /// `codeless ctl --session t1 ARGS`.
+    /// `pathlamp ctl --session t1 ARGS`.
     fn ctl(&self, args: &[&str]) -> Output {
         let mut all = vec!["ctl", "--session", "t1"];
         all.extend(args);
-        self.codeless(&self.elsewhere(), &all).output().unwrap()
+        self.pathlamp(&self.elsewhere(), &all).output().unwrap()
     }
 
     /// A fake `bin/git` that records its arguments and then runs the
@@ -186,7 +186,7 @@ struct Server(Child);
 impl Server {
     /// Started in `dir`, with `PATH` set to `path` when given.
     fn start(sandbox: &Sandbox, dir: &Path, path: Option<&str>) -> Server {
-        let mut command = sandbox.codeless(
+        let mut command = sandbox.pathlamp(
             dir,
             &["serve", "--headless", "--session", "t1", "--size", "80x24"],
         );
@@ -195,7 +195,7 @@ impl Server {
             command.env("PATH", path);
         }
         let mut server = Server(command.spawn().unwrap());
-        let socket = sandbox.base().join("run/codeless/t1.sock");
+        let socket = sandbox.base().join("run/pathlamp/t1.sock");
         until("the socket to accept connections", || {
             assert!(
                 server.0.try_wait().unwrap().is_none(),
@@ -233,7 +233,7 @@ fn paths_of(list: &Value) -> Vec<String> {
         .collect()
 }
 
-// Criterion 1: `codeless run git.blame path=<fixture-file> --wait`.
+// Criterion 1: `pathlamp run git.blame path=<fixture-file> --wait`.
 
 #[test]
 fn run_wait_returns_the_info_of_the_blame_document() {
@@ -291,7 +291,7 @@ fn git_is_given_the_blame_call_in_the_file_s_directory_without_an_ignore_file() 
     let sandbox = Sandbox::new("bin-blame-argv");
     sandbox.fake_git();
     let file = sandbox.fixture.repo.path("src/main.rs");
-    let mut command = sandbox.codeless(
+    let mut command = sandbox.pathlamp(
         &sandbox.elsewhere(),
         &["run", "git.blame", &format!("path={file}"), "--wait"],
     );
@@ -324,7 +324,7 @@ fn git_is_given_the_ignore_file_at_the_root_by_its_absolute_path_when_it_exists(
     sandbox.fake_git();
     sandbox.fixture.ignore_format();
     let file = sandbox.fixture.repo.path("src/main.rs");
-    let mut command = sandbox.codeless(
+    let mut command = sandbox.pathlamp(
         &sandbox.elsewhere(),
         &["run", "git.blame", &format!("path={file}"), "--wait"],
     );
@@ -362,7 +362,7 @@ fn outside_a_repository_run_wait_prints_1004_not_a_repository() {
     let file = sandbox.elsewhere().join("notes.txt");
     fs::write(&file, "one\n").unwrap();
     let output = sandbox
-        .codeless(
+        .pathlamp(
             &sandbox.elsewhere(),
             &[
                 "run",
@@ -408,7 +408,7 @@ fn outside_a_repository_job_status_shows_the_error() {
 fn with_no_git_on_path_it_is_1004_missing() {
     let sandbox = Sandbox::new("bin-blame-missing");
     let file = sandbox.fixture.repo.path("src/main.rs");
-    let mut command = sandbox.codeless(
+    let mut command = sandbox.pathlamp(
         &sandbox.root(),
         &["run", "git.blame", &format!("path={file}"), "--wait"],
     );

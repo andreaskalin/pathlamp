@@ -1,6 +1,6 @@
 //! `sel.yank` on the virtual client, and the sanitised text of `sel.get`.
 //!
-//! `clip.copy` lives in the `codeless` binary crate, so these sessions
+//! `clip.copy` lives in the `pathlamp` binary crate, so these sessions
 //! register a stand-in under the same name that records the `text` it is
 //! given (and refuses above the real cap with 1003 `clip.too_large`).
 //! What was handed to `clip.copy` is what that stand-in recorded. The
@@ -45,7 +45,7 @@ struct Sent {
     truncated: bool,
 }
 
-/// A stand-in for the `clip.copy` of the `codeless` crate.
+/// A stand-in for the `clip.copy` of the `pathlamp` crate.
 fn stand_in_clip_copy(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.register(
         CommandSpec::new(

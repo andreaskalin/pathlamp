@@ -13,7 +13,7 @@
 //!
 //! Every style is degraded to `Caps` here, whatever the caller did
 //! already ([`degrade`] is idempotent), and set with one SGR sequence
-//! from the parameters [`crate::sgr`] builds for `codeless render`: a
+//! from the parameters [`crate::sgr`] builds for `pathlamp render`: a
 //! named colour is `30`–`37` or `90`–`97` at every depth, and only an
 //! indexed one is `38;5;N`. Every control character in
 //! the text is replaced by U+FFFD before it is written: the text is
@@ -147,7 +147,7 @@ pub fn draw_terminal(
 }
 
 /// One SGR sequence for `style`, built by [`sgr`]'s parameter builder,
-/// so the screen and `codeless render` set a style with the same bytes;
+/// so the screen and `pathlamp render` set a style with the same bytes;
 /// nothing for the plain style.
 fn set_style(mut out: &mut dyn Write, style: &Style) -> io::Result<()> {
     let parameters = sgr::parameters(style);

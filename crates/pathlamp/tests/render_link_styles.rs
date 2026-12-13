@@ -1,4 +1,4 @@
-//! `codeless render --color always`: a link's text is drawn as a link
+//! `pathlamp render --color always`: a link's text is drawn as a link
 //! whatever is inside it, and a link inside emphasis keeps the emphasis.
 
 mod common;
@@ -21,7 +21,7 @@ fn fixture(content: &str) -> (tempfile::TempDir, PathBuf) {
 
 fn render(content: &str) -> String {
     let (_dir, file) = fixture(content);
-    let output = common::codeless()
+    let output = common::pathlamp()
         .args(["render", "--color", "always"])
         .arg(file)
         .current_dir(repo_root())

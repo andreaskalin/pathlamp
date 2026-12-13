@@ -1,5 +1,5 @@
-//! `codeless run doc.parse` names the language of a source file, and
-//! `codeless render --color always` colours a language beyond the first
+//! `pathlamp run doc.parse` names the language of a source file, and
+//! `pathlamp render --color always` colours a language beyond the first
 //! eighteen, as a black box.
 
 mod common;
@@ -10,8 +10,8 @@ fn repo_root() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
 }
 
-fn codeless(args: &[&str]) -> String {
-    let output = common::codeless()
+fn pathlamp(args: &[&str]) -> String {
+    let output = common::pathlamp()
         .args(args)
         .current_dir(repo_root())
         .env_clear()
@@ -25,7 +25,7 @@ fn codeless(args: &[&str]) -> String {
 
 #[test]
 fn parse_of_a_julia_file_reports_the_language_julia() {
-    let out = codeless(&["run", "doc.parse", "path=fixtures/code/hello.jl"]);
+    let out = pathlamp(&["run", "doc.parse", "path=fixtures/code/hello.jl"]);
     let result: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert_eq!(result["document"]["kind"], "source");
     assert_eq!(result["document"]["language"], "julia");
@@ -33,7 +33,7 @@ fn parse_of_a_julia_file_reports_the_language_julia() {
 
 #[test]
 fn render_of_a_csharp_file_colours_its_keywords() {
-    let out = codeless(&[
+    let out = pathlamp(&[
         "render",
         "--no-query",
         "--width",

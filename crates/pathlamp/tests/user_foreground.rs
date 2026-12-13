@@ -1,7 +1,7 @@
 //! `foreground` user commands on the real binary: in the viewer, in a
 //! PTY, the program takes the terminal over and gives it back (modes,
-//! keys, redraw, timeout, Ctrl-C); without a terminal (`codeless run`,
-//! `serve --headless`) it runs on codeless's own standard streams.
+//! keys, redraw, timeout, Ctrl-C); without a terminal (`pathlamp run`,
+//! `serve --headless`) it runs on pathlamp's own standard streams.
 
 #![cfg(unix)]
 
@@ -26,7 +26,7 @@ const SIZE: Size = Size { cols: 80, rows: 24 };
 
 const SESSION: &str = "fg1";
 
-/// The modes codeless holds the terminal in.
+/// The modes pathlamp holds the terminal in.
 const ENTERED: Modes = Modes {
     raw: true,
     alternate_screen: true,
@@ -48,7 +48,7 @@ const PROMPT: &str = "QUOKKA>";
 /// The key bound to `user.fg`: unbound in every shipped profile.
 const KEY: &str = "z";
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -124,9 +124,9 @@ impl Scratch {
         self.path("got")
     }
 
-    /// `codeless ARGS` with this configuration and runtime directory.
+    /// `pathlamp ARGS` with this configuration and runtime directory.
     fn command(&self, args: &[&str]) -> Command {
-        let mut command = common::command(codeless());
+        let mut command = common::command(pathlamp());
         command
             .arg("--config")
             .arg(self.config())
@@ -134,9 +134,9 @@ impl Scratch {
             .env("XDG_RUNTIME_DIR", self.path("run"))
             .env("HOME", &self.root)
             .env("PATH", "/usr/bin:/bin")
-            .env_remove("CODELESS_SOCKET")
-            .env_remove("CODELESS_SESSION")
-            .env_remove("CODELESS_CONFIG")
+            .env_remove("PATHLAMP_SOCKET")
+            .env_remove("PATHLAMP_SESSION")
+            .env_remove("PATHLAMP_CONFIG")
             .current_dir(&self.root);
         command
     }
@@ -147,7 +147,7 @@ impl Scratch {
         let line = format!(
             "exec env XDG_RUNTIME_DIR='{}' '{}' --no-query --config '{}' --session {SESSION} '{}'",
             self.path("run").display(),
-            codeless().display(),
+            pathlamp().display(),
             self.config().display(),
             self.document().display()
         );
@@ -159,14 +159,14 @@ impl Scratch {
         harness.wait_for(at_the_top, TIMEOUT).unwrap();
         let socket = self
             .path("run")
-            .join("codeless")
+            .join("pathlamp")
             .join(format!("{SESSION}.sock"));
         until("the socket to accept", || Stream::connect(&socket).ok());
         assert_eq!(harness.modes().unwrap(), ENTERED);
         harness
     }
 
-    /// `codeless ctl --session fg1 --wait ARGS`, started.
+    /// `pathlamp ctl --session fg1 --wait ARGS`, started.
     fn ctl_wait(&self, args: &[&str]) -> Child {
         let mut command = self.command(&["ctl", "--session", SESSION, "--wait"]);
         command
@@ -221,7 +221,7 @@ fn numbered_at_the_top(screen: &Screen) -> bool {
 }
 
 #[test]
-fn the_program_reads_what_is_typed_and_codeless_takes_the_terminal_back_and_redraws() {
+fn the_program_reads_what_is_typed_and_pathlamp_takes_the_terminal_back_and_redraws() {
     let scratch = Scratch::new();
     scratch.declare_echo();
     let harness = scratch.viewer();
@@ -247,18 +247,18 @@ fn while_the_program_runs_the_terminal_is_in_the_modes_a_program_expects() {
 }
 
 #[test]
-fn keys_typed_while_the_program_runs_reach_it_and_never_codeless() {
+fn keys_typed_while_the_program_runs_reach_it_and_never_pathlamp() {
     let scratch = Scratch::new();
     scratch.declare_echo();
     let harness = scratch.viewer();
     harness.send_keys(KEY).unwrap();
     harness.wait_for(prompting, TIMEOUT).unwrap();
-    // `G` goes to the end and `#` shows line numbers, were codeless to
+    // `G` goes to the end and `#` shows line numbers, were pathlamp to
     // read them.
     harness.send_keys("G#\r").unwrap();
     harness.wait_for(at_the_top, TIMEOUT).unwrap();
     assert_eq!(fs::read_to_string(scratch.got()).unwrap(), "G#");
-    // A `#` now reaches codeless, after anything queued before it: had
+    // A `#` now reaches pathlamp, after anything queued before it: had
     // the `#` above reached it too, this one would hide the numbers
     // again, and had the `G`, the top row would not be the first.
     harness.send_keys("#").unwrap();
@@ -285,7 +285,7 @@ fn a_program_over_its_timeout_is_killed_with_1005_and_the_terminal_is_taken_back
 }
 
 #[test]
-fn ctrl_c_typed_to_the_program_ends_it_and_codeless_runs_on() {
+fn ctrl_c_typed_to_the_program_ends_it_and_pathlamp_runs_on() {
     let scratch = Scratch::new();
     scratch.declare_echo();
     let harness = scratch.viewer();
@@ -321,7 +321,7 @@ fn last_json(output: &Output) -> Value {
 }
 
 #[test]
-fn under_codeless_run_the_program_has_codeless_s_streams_and_the_result_its_exit_status() {
+fn under_pathlamp_run_the_program_has_pathlamp_s_streams_and_the_result_its_exit_status() {
     let scratch = Scratch::new();
     scratch.declare("echo out-of-the-program\nexit 7", "");
     let child = scratch
@@ -362,7 +362,7 @@ impl Server {
         let mut server = Server(child);
         let socket = scratch
             .path("run")
-            .join("codeless")
+            .join("pathlamp")
             .join(format!("{SESSION}.sock"));
         until("the socket to accept", || {
             assert!(server.0.try_wait().unwrap().is_none(), "exited early");

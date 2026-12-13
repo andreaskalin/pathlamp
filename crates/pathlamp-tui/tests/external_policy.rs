@@ -2,7 +2,7 @@
 //! `nav.external_command`): what the client does when `view.follow`
 //! reports `kind = "external"`, observed through the message line and
 //! through a test-only `clip.copy` that records the `text` it is given
-//! (`clip.copy` itself is registered by the `codeless` binary, so a
+//! (`clip.copy` itself is registered by the `pathlamp` binary, so a
 //! session of this crate has none of its own). Spawned programs are the
 //! black box tests' business (`crates/pathlamp/tests/external_policy.rs`).
 //!

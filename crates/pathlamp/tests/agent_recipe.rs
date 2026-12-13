@@ -1,6 +1,6 @@
 //! The recipe for Claude Code in `docs/configuration.md` ("Sending to
 //! Claude Code"), loaded from between its marker comments and run as a
-//! black box: `codeless ctl` against a real `serve --headless` whose
+//! black box: `pathlamp ctl` against a real `serve --headless` whose
 //! `PATH` starts with a stub `zellij` that records each call, one
 //! directory per call, in order. No real zellij runs here.
 
@@ -139,8 +139,8 @@ impl Scratch {
         })
     }
 
-    fn codeless(&self, args: &[&str]) -> Command {
-        let mut command = common::codeless();
+    fn pathlamp(&self, args: &[&str]) -> Command {
+        let mut command = common::pathlamp();
         command
             .args(args)
             .env("XDG_RUNTIME_DIR", self.path("run"))
@@ -150,9 +150,9 @@ impl Scratch {
                 "PATH",
                 format!("{}:/usr/bin:/bin", self.path("bin").display()),
             )
-            .env("CODELESS_CONFIG", self.config_file())
-            .env_remove("CODELESS_SOCKET")
-            .env_remove("CODELESS_SESSION")
+            .env("PATHLAMP_CONFIG", self.config_file())
+            .env_remove("PATHLAMP_SOCKET")
+            .env_remove("PATHLAMP_SESSION")
             .env_remove("TMUX")
             .env_remove("ZELLIJ")
             .env_remove("ZELLIJ_SESSION_NAME")
@@ -160,11 +160,11 @@ impl Scratch {
         command
     }
 
-    /// `codeless run ARGS` against the configuration: its result, and
+    /// `pathlamp run ARGS` against the configuration: its result, and
     /// what it said on standard error (the configuration's issues).
     fn run(&self, args: &[&str]) -> (Value, String) {
         let output = self
-            .codeless(&["run"])
+            .pathlamp(&["run"])
             .args(args)
             .stdin(Stdio::null())
             .output()
@@ -184,7 +184,7 @@ impl Scratch {
 
     fn call(&self, args: &[&str]) -> Value {
         let output = self
-            .codeless(&["ctl", "--session", SESSION])
+            .pathlamp(&["ctl", "--session", SESSION])
             .args(args)
             .stdin(Stdio::null())
             .output()
@@ -200,7 +200,7 @@ struct Server(Child);
 impl Server {
     fn start(scratch: &Scratch) -> Server {
         let child = scratch
-            .codeless(&[
+            .pathlamp(&[
                 "serve",
                 "--headless",
                 "--session",
@@ -215,7 +215,7 @@ impl Server {
         let mut server = Server(child);
         let socket = scratch
             .path("run")
-            .join("codeless")
+            .join("pathlamp")
             .join(format!("{SESSION}.sock"));
         until("the socket to accept connections", || {
             assert!(server.0.try_wait().unwrap().is_none(), "exited early");
@@ -360,7 +360,7 @@ fn without_user_send_pane_the_recipe_s_send_is_1004_and_the_stub_sees_nothing() 
     let _server = Server::start(&scratch);
     select(&scratch);
     let output = scratch
-        .codeless(&["ctl", "--session", SESSION])
+        .pathlamp(&["ctl", "--session", SESSION])
         .args(["user.send", "target=zellij", "template=refactor"])
         .stdin(Stdio::null())
         .output()

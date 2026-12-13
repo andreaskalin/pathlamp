@@ -524,7 +524,7 @@ mod environment_and_settings {
     }
 
     #[test]
-    fn an_unknown_flag_is_one_issue_naming_codeless_and_the_rest_applies() {
+    fn an_unknown_flag_is_one_issue_naming_pathlamp_and_the_rest_applies() {
         let mut s = session(ConfigSpec {
             environment: Some(fixed("-NZ -Z")),
             ..ConfigSpec::default()
@@ -533,7 +533,7 @@ mod environment_and_settings {
         assert_eq!(issues.len(), 1, "{issues:?}");
         assert_eq!(issues[0].line, None);
         assert!(
-            issues[0].to_string().starts_with("CODELESS: "),
+            issues[0].to_string().starts_with("PATHLAMP: "),
             "{}",
             issues[0]
         );
@@ -575,7 +575,7 @@ mod environment_and_settings {
         let reloaded = call(&mut s, "config.reload", json!({}));
         let failures = reloaded["failures"].as_array().unwrap();
         assert_eq!(failures.len(), 1, "{failures:?}");
-        assert_eq!(failures[0]["file"], "CODELESS");
+        assert_eq!(failures[0]["file"], "PATHLAMP");
         assert_eq!(get(&mut s, "view.line_numbers"), json!(false));
         assert_eq!(get(&mut s, "view.wrap"), json!(false));
     }

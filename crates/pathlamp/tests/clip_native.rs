@@ -30,7 +30,7 @@ const SIGNALS: [&str; 7] = [
     "STY",
 ];
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -52,7 +52,7 @@ impl Scratch {
     }
 
     fn ctl(&self, session: &str, args: &[&str]) -> Output {
-        common::command(codeless())
+        common::command(pathlamp())
             .args(["ctl", "--session", session])
             .args(args)
             .env("XDG_RUNTIME_DIR", self.root.path())
@@ -111,7 +111,7 @@ struct Headless(Child);
 
 impl Headless {
     fn start(scratch: &Scratch, session: &str, env: &[(&str, &str)], set: &[&str]) -> Headless {
-        let mut command = common::command(codeless());
+        let mut command = common::command(pathlamp());
         command.args([
             "serve",
             "--headless",
@@ -251,7 +251,7 @@ fn no_backend_found_is_1004_and_the_message_says_what_was_looked_for() {
 fn a_program_in_a_relative_path_entry_is_never_run() {
     let scratch = Scratch::new();
     scratch.fake("xclip", "");
-    let mut server = common::command(codeless());
+    let mut server = common::command(pathlamp());
     server
         .args([
             "serve",
@@ -380,7 +380,7 @@ fn auto_with_no_backend_does_not_fall_back_to_osc_52_and_says_so() {
 fn run_reaches_the_native_backend_too() {
     let scratch = Scratch::new();
     scratch.fake("xclip", "");
-    let output = common::command(codeless())
+    let output = common::command(pathlamp())
         .args([
             "run",
             "--set",
@@ -388,7 +388,7 @@ fn run_reaches_the_native_backend_too() {
             "clip.copy",
             "text=hello",
         ])
-        .env_remove("CODELESS")
+        .env_remove("PATHLAMP")
         .env_remove("WAYLAND_DISPLAY")
         .env("DISPLAY", ":0")
         .env("PATH", &scratch.bin)

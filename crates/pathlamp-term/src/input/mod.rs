@@ -17,7 +17,7 @@
 //! sequence that arrives afterwards is dropped too. A bracketed paste
 //! waits for its end, however long.
 //!
-//! While a program codeless hands the terminal to runs, [`pause`] stops
+//! While a program pathlamp hands the terminal to runs, [`pause`] stops
 //! the device thread from reading, so that every key reaches the
 //! program, and [`resume`] lets it read again; the thread waits for the
 //! device a slice at a time ([`pathlamp_platform::tty::wait_readable`])
@@ -28,7 +28,7 @@
 //! read and dropped here rather than echoed by the terminal once it is
 //! back in cooked mode; [`discard`] then throws away whatever the
 //! terminal sent that nobody has read, so that nothing reaches the
-//! shell after codeless exits.
+//! shell after pathlamp exits.
 
 mod decode;
 mod mouse;
@@ -306,7 +306,7 @@ pub fn quiesce() {
 
 /// Stops the [`Reader`]'s device thread from reading the terminal, and
 /// returns once it has stopped, so that keys typed from now on reach
-/// whoever else reads the terminal (a program codeless hands it to);
+/// whoever else reads the terminal (a program pathlamp hands it to);
 /// what was read before stays queued for [`Reader::read`]. Returns at
 /// once when no reader is reading. Undone by [`resume`].
 pub fn pause() {

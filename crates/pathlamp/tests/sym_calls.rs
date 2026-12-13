@@ -1,5 +1,5 @@
-//! `sym.callers` and `sym.callees` as a black box: under `codeless
-//! run`, and through `codeless ctl --wait` against a served session.
+//! `sym.callers` and `sym.callees` as a black box: under `pathlamp
+//! run`, and through `pathlamp ctl --wait` against a served session.
 //! The `codegraph` program is a stub of these tests, never the real
 //! one, and `PATH` holds nothing but the stub's directory and the
 //! system's.
@@ -70,8 +70,8 @@ impl Sandbox {
         fs::write(path, content).unwrap();
     }
 
-    fn codeless(&self, args: &[&str], path: Option<&str>) -> std::process::Command {
-        let mut command = common::codeless();
+    fn pathlamp(&self, args: &[&str], path: Option<&str>) -> std::process::Command {
+        let mut command = common::pathlamp();
         command
             .args(args)
             .current_dir(self.root())
@@ -79,10 +79,10 @@ impl Sandbox {
             .env("XDG_CONFIG_HOME", self.root.join("xdg-config"))
             .env("XDG_RUNTIME_DIR", self.root.join("run"))
             .env("HOME", self.root.join("home"))
-            .env_remove("CODELESS")
-            .env_remove("CODELESS_ROOT")
-            .env_remove("CODELESS_CONFIG")
-            .env_remove("CODELESS_SOCKET")
+            .env_remove("PATHLAMP")
+            .env_remove("PATHLAMP_ROOT")
+            .env_remove("PATHLAMP_CONFIG")
+            .env_remove("PATHLAMP_SOCKET")
             .stdin(Stdio::null());
         if let Some(path) = path {
             command.env("PATH", path);
@@ -90,10 +90,10 @@ impl Sandbox {
         command
     }
 
-    /// The result `codeless run ARGS` prints, which must succeed.
+    /// The result `pathlamp run ARGS` prints, which must succeed.
     fn run(&self, args: &[&str], path: Option<&str>) -> Value {
         let output = self
-            .codeless(&[&["run"], args].concat(), path)
+            .pathlamp(&[&["run"], args].concat(), path)
             .output()
             .unwrap();
         assert_eq!(
@@ -239,7 +239,7 @@ fn run_sym_callers_answers_from_codegraph_with_the_stub_on_path() {
     );
 }
 
-/// A running `codeless serve --headless`, killed on drop.
+/// A running `pathlamp serve --headless`, killed on drop.
 #[cfg(unix)]
 struct Served(std::process::Child);
 
@@ -259,13 +259,13 @@ fn ctl_sym_callers_wait_prints_the_codegraph_result_with_the_count_of_the_rest()
 
     let sandbox = Sandbox::new();
     let path = sandbox.stub(&callers_answer(5, true));
-    let mut serve = sandbox.codeless(
+    let mut serve = sandbox.pathlamp(
         &["serve", "--headless", "--session", "t1", "--size", "100x30"],
         Some(&path),
     );
     let child = serve.stdout(Stdio::null()).spawn().unwrap();
     let mut server = Served(child);
-    let socket = sandbox.root.join("run/codeless/t1.sock");
+    let socket = sandbox.root.join("run/pathlamp/t1.sock");
     let give_up = Instant::now() + Duration::from_secs(20);
     while UnixStream::connect(&socket).is_err() {
         assert!(server.0.try_wait().unwrap().is_none(), "exited early");
@@ -274,7 +274,7 @@ fn ctl_sym_callers_wait_prints_the_codegraph_result_with_the_count_of_the_rest()
     }
     let ctl = |args: &[&str]| {
         let output = sandbox
-            .codeless(&[&["ctl", "--session", "t1"], args].concat(), Some(&path))
+            .pathlamp(&[&["ctl", "--session", "t1"], args].concat(), Some(&path))
             .output()
             .unwrap();
         assert_eq!(

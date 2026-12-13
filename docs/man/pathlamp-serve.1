@@ -1,13 +1,16 @@
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
-.TH codeless-caps 1  "codeless-caps " 
+.TH pathlamp-serve 1  "pathlamp-serve " 
 .SH NAME
-codeless\-caps \- Show what the terminal can do and where each value came from: `codeless run term.caps`, printed one field per line
+pathlamp\-serve \- Run a session with no terminal attached, controlled through its socket
 .SH SYNOPSIS
-\fBcodeless caps\fR [\fB\-\-no\-query\fR] [\fB\-\-query\-timeout\fR] [\fB\-\-color\fR] [\fB\-\-glyphs\fR] [\fB\-\-background\fR] [\fB\-\-config\fR] [\fB\-\-profile\fR] [\fB\-\-set\fR] [\fB\-\-keys\fR] [\fB\-\-mouse\fR] [\fB\-N \fR] [\fB\-S \fR] [\fB\-i \fR] [\fB\-R \fR] [\fB\-F \fR] [\fB\-X \fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBpathlamp serve\fR [\fB\-\-no\-query\fR] [\fB\-\-query\-timeout\fR] [\fB\-\-session\fR] [\fB\-\-color\fR] [\fB\-\-glyphs\fR] [\fB\-\-background\fR] [\fB\-\-config\fR] [\fB\-\-profile\fR] [\fB\-\-set\fR] [\fB\-\-keys\fR] [\fB\-\-mouse\fR] [\fB\-N \fR] [\fB\-S \fR] [\fB\-i \fR] [\fB\-R \fR] [\fB\-F \fR] [\fB\-X \fR] [\fB\-h\fR|\fB\-\-help\fR] <\fB\-\-headless\fR> <\fB\-\-size\fR> 
 .SH DESCRIPTION
-Show what the terminal can do and where each value came from: `codeless run term.caps`, printed one field per line
+Run a session with no terminal attached, controlled through its socket
 .SH OPTIONS
+.TP
+\fB\-\-headless\fR
+Serve without a terminal: the session\*(Aqs client is virtual
 .TP
 \fB\-\-no\-query\fR
 Do not query the terminal; rely on the environment and overrides
@@ -15,8 +18,14 @@ Do not query the terminal; rely on the environment and overrides
 \fB\-\-query\-timeout\fR \fI<MS>\fR [default: 1000]
 How long to wait for the terminal\*(Aqs replies to queries, in milliseconds; what has not replied by then keeps the value the environment gave it
 .TP
+\fB\-\-session\fR \fI<NAME>\fR
+The session\*(Aqs name, which names its socket (`<runtime dir>/pathlamp/NAME.sock`). Default: the name of the project folder of the working directory, NAME\-2 when it is taken
+.TP
 \fB\-\-color\fR \fI<WHEN>\fR
 auto, always, never, or a depth: none, 16, 256, rgb
+.TP
+\fB\-\-size\fR \fI<WxH>\fR
+The virtual client\*(Aqs size in cells, as WIDTHxHEIGHT
 .TP
 \fB\-\-glyphs\fR \fI<SET>\fR
 Use this glyph set whatever the locale and TERM say; `render` and a viewer that is not on a terminal draw `unicode` unless it is given
@@ -25,13 +34,13 @@ Use this glyph set whatever the locale and TERM say; `render` and a viewer that 
 Use the light or the dark theme, whatever the terminal says
 .TP
 \fB\-\-config\fR \fI<PATH>\fR
-Read configuration from PATH instead of the default location (`$CODELESS_CONFIG`, else `$XDG_CONFIG_HOME/codeless/config.toml`, else `~/.config/codeless/config.toml`)
+Read configuration from PATH instead of the default location (`$PATHLAMP_CONFIG`, else `$XDG_CONFIG_HOME/pathlamp/config.toml`, else `~/.config/pathlamp/config.toml`)
 .TP
 \fB\-\-profile\fR \fI<NAME>\fR
 Layer the configuration profile NAME (`profiles/NAME.toml` in the configuration directory) over the base file; repeat to layer several, later winning. Replaces the `profile` setting. This is not a key profile: for the key bindings use `\-\-keys`
 .TP
 \fB\-\-set\fR \fI<NAME=VALUE>\fR
-Set the option NAME to VALUE, over the file and `$CODELESS` layers; VALUE is JSON, or a plain string when it is not. Repeat for several
+Set the option NAME to VALUE, over the file and `$PATHLAMP` layers; VALUE is JSON, or a plain string when it is not. Repeat for several
 .TP
 \fB\-\-keys\fR \fI<NAME>\fR
 The key profile: vi, emacs or less (`keys.profile`)

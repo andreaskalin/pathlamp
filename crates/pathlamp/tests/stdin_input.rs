@@ -14,12 +14,12 @@ fn repo_root() -> &'static Path {
 }
 
 fn pathlamp_with_stdin(args: &[&str], stdin: &str) -> Output {
-    let mut child = common::codeless()
+    let mut child = common::pathlamp()
         .args(args)
         .current_dir(repo_root())
         .env("XDG_CONFIG_HOME", repo_root().join("target/no-config"))
-        .env_remove("CODELESS_CONFIG")
-        .env_remove("CODELESS")
+        .env_remove("PATHLAMP_CONFIG")
+        .env_remove("PATHLAMP")
         .env_remove("COLUMNS")
         .env_remove("TERM")
         .stdin(Stdio::piped())
@@ -61,7 +61,7 @@ fn prose_without_markers_is_text_and_a_shebang_is_source() {
 }
 
 #[test]
-fn render_of_dash_renders_stdin_and_a_piped_codeless_dash_prints_the_same() {
+fn render_of_dash_renders_stdin_and_a_piped_pathlamp_dash_prints_the_same() {
     let rendered = pathlamp_with_stdin(&["render", "-"], MARKDOWN);
     assert_eq!(rendered.status.code(), Some(0), "{:?}", rendered.stderr);
     let text = stdout(&rendered);
@@ -122,7 +122,7 @@ mod terminal {
         let status = harness.wait_exit(TIMEOUT).unwrap();
         assert_eq!(status.exit_code(), 2, "{status:?}");
         let output = String::from_utf8_lossy(&harness.output()).into_owned();
-        assert!(output.contains("Usage: codeless"), "{output}");
+        assert!(output.contains("Usage: pathlamp"), "{output}");
         assert!(output.contains("--no-query"), "{output}");
     }
 

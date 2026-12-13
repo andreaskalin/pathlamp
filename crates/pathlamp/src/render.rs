@@ -1,4 +1,4 @@
-//! Rendering: `codeless render FILE`, and `codeless FILE` when there
+//! Rendering: `pathlamp render FILE`, and `pathlamp FILE` when there
 //! is no terminal to draw on; plain, or in colour with `--color`.
 //!
 //! **Colour and highlighting.** The coloured rendering opens the file in
@@ -52,7 +52,7 @@ pub fn layout_glyphs(set: GlyphSet) -> Glyphs {
 /// escape sequences, have no trailing whitespace and no newline. The
 /// errors are `doc.parse`'s: `1001 doc.not_found`, `1003 doc.unreadable`.
 ///
-/// This is the one call behind `codeless render`; the virtual client
+/// This is the one call behind `pathlamp render`; the virtual client
 /// makes the same one.
 pub fn render_file(
     session: &mut Session,

@@ -1,4 +1,4 @@
-//! `view.follow` in a results document as a black box: `codeless ctl`
+//! `view.follow` in a results document as a black box: `pathlamp ctl`
 //! against a headless session over its socket, in a throwaway project
 //! whose `crates/` holds two files with `fn main`. The results of
 //! `search.tree` are `crates/a/main.rs` (line 1), its match (line 2),
@@ -52,19 +52,19 @@ impl Sandbox {
         fs::write(path, content).unwrap();
     }
 
-    /// `codeless ARGS` in the project.
-    fn codeless(&self, args: &[&str]) -> Command {
-        let mut command = common::codeless();
+    /// `pathlamp ARGS` in the project.
+    fn pathlamp(&self, args: &[&str]) -> Command {
+        let mut command = common::pathlamp();
         command
             .args(args)
             .current_dir(self.root())
             .env("XDG_CACHE_HOME", self.root.join("xdg-cache"))
             .env("XDG_RUNTIME_DIR", self.root.join("run"))
             .env("HOME", self.root.join("home"))
-            .env_remove("CODELESS")
-            .env_remove("CODELESS_ROOT")
-            .env_remove("CODELESS_CONFIG")
-            .env_remove("CODELESS_SOCKET")
+            .env_remove("PATHLAMP")
+            .env_remove("PATHLAMP_ROOT")
+            .env_remove("PATHLAMP_CONFIG")
+            .env_remove("PATHLAMP_SOCKET")
             .stdin(Stdio::null());
         command
     }
@@ -77,12 +77,12 @@ struct Server(Child);
 impl Server {
     fn start(sandbox: &Sandbox) -> Server {
         let child = sandbox
-            .codeless(&["serve", "--headless", "--session", "t1", "--size", "80x24"])
+            .pathlamp(&["serve", "--headless", "--session", "t1", "--size", "80x24"])
             .stdout(Stdio::null())
             .spawn()
             .unwrap();
         let mut server = Server(child);
-        let socket = sandbox.root.join("run/codeless/t1.sock");
+        let socket = sandbox.root.join("run/pathlamp/t1.sock");
         let give_up = Instant::now() + TIMEOUT;
         while Stream::connect(&socket).is_err() {
             assert!(
@@ -104,11 +104,11 @@ impl Drop for Server {
 }
 
 impl Sandbox {
-    /// `codeless ctl --session t1 COMMAND PARAMS`, its result or its
+    /// `pathlamp ctl --session t1 COMMAND PARAMS`, its result or its
     /// error, whichever it printed.
     fn ctl(&self, command: &[&str]) -> Value {
         let output = self
-            .codeless(&["ctl", "--session", "t1"])
+            .pathlamp(&["ctl", "--session", "t1"])
             .args(command)
             .output()
             .unwrap();

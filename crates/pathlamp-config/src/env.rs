@@ -1,4 +1,4 @@
-//! The environment layer (`CODELESS`, in the manner of `LESS`) and the
+//! The environment layer (`PATHLAMP`, in the manner of `LESS`) and the
 //! command-line layer (`--set NAME=VALUE`). Pure: the text in, the
 //! options and the problems out; reading the environment belongs to the
 //! caller.
@@ -7,9 +7,9 @@ use serde_json::{Value, json};
 
 use crate::{Options, Source};
 
-/// The option a short flag of `CODELESS` sets, and the value it sets it
+/// The option a short flag of `PATHLAMP` sets, and the value it sets it
 /// to. `-i` is less's smart case: ignore case unless the pattern has an
-/// upper-case letter. The one table of the letters, for `CODELESS` and
+/// upper-case letter. The one table of the letters, for `PATHLAMP` and
 /// for the command line.
 pub fn flag(letter: char) -> Option<(&'static str, Value)> {
     Some(match letter {
@@ -24,7 +24,7 @@ pub fn flag(letter: char) -> Option<(&'static str, Value)> {
 }
 
 impl Options {
-    /// Applies the value of `CODELESS`: whitespace-separated words, each
+    /// Applies the value of `PATHLAMP`: whitespace-separated words, each
     /// a cluster of short flags (`-NS` is `-N -S`), as the environment
     /// layer. A word that is not such a cluster and a flag that is not
     /// mapped are reported, each distinct one once, and skipped while

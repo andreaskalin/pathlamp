@@ -5,7 +5,7 @@
 //! discovery document, so they are described like every other command.
 //! The view commands, `view.*`, are the terminal front-end's
 //! (`pathlamp_tui::register`); every session of the binary has them,
-//! so under `codeless run`, with no client attached, they are error
+//! so under `pathlamp run`, with no client attached, they are error
 //! 1006.
 
 use std::path::PathBuf;
@@ -65,8 +65,8 @@ pub fn set_set_flags(assignments: Vec<String>) {
 
 /// A session with core's commands, the terminal commands and the view
 /// commands, configured from the configuration file: `--config`, else
-/// `$CODELESS_CONFIG`, else the XDG location, with the base and profile
-/// files beside it and the `--profile` names, then `$CODELESS` and the
+/// `$PATHLAMP_CONFIG`, else the XDG location, with the base and profile
+/// files beside it and the `--profile` names, then `$PATHLAMP` and the
 /// `--set` assignments over them, and the user's state directory. A broken file does not
 /// stop the session; see [`Session::config_issues`].
 pub fn session() -> Session {
@@ -80,7 +80,7 @@ pub fn session() -> Session {
             file: path,
             profiles,
             environment: Some(Arc::new(|| {
-                std::env::var_os("CODELESS").map(|v| v.to_string_lossy().into_owned())
+                std::env::var_os("PATHLAMP").map(|v| v.to_string_lossy().into_owned())
             })),
             settings: SET_FLAGS.get().cloned().unwrap_or_default(),
         }),
@@ -89,7 +89,7 @@ pub fn session() -> Session {
     session
 }
 
-/// `term.suspend` returns an empty object once codeless is continued.
+/// `term.suspend` returns an empty object once pathlamp is continued.
 #[derive(Serialize, JsonSchema)]
 struct Continued {}
 
@@ -105,7 +105,7 @@ struct MouseParams {
 /// What `term.mouse` reports.
 #[derive(Serialize, JsonSchema)]
 struct MouseState {
-    /// Whether the terminal reports the mouse to codeless now.
+    /// Whether the terminal reports the mouse to pathlamp now.
     enabled: bool,
 }
 
@@ -129,11 +129,11 @@ fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "term.suspend",
             Layer::Primitive,
             Stability::Unstable,
-            "Suspends codeless to the shell, like Ctrl-Z: gives the terminal \
+            "Suspends pathlamp to the shell, like Ctrl-Z: gives the terminal \
              back, stops, and returns once continued (`fg`); the terminal is \
              then taken back and redrawn. Refused with 1004 \
              (term.no_job_control) when no job-control shell would continue \
-             codeless, such as when it is the command of a multiplexer pane, \
+             pathlamp, such as when it is the command of a multiplexer pane, \
              and with 1006 (term.no_terminal) when no terminal is entered.",
         ),
         |_: NoParams| {
@@ -147,7 +147,7 @@ fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "term.mouse",
             Layer::Primitive,
             Stability::Unstable,
-            "Reports whether the terminal reports the mouse to codeless \
+            "Reports whether the terminal reports the mouse to pathlamp \
              (`enabled`), and with `enabled` turns that on or off: clicks, \
              drags and the wheel (modes 1000, 1002 and 1006), never every \
              movement. `toggle=true` flips it instead, and is invalid \

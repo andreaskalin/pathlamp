@@ -1,4 +1,4 @@
-//! Files and directories private to the user: what codeless keeps in its
+//! Files and directories private to the user: what pathlamp keeps in its
 //! state and cache directories. On Unix a directory is 0700 and a file
 //! 0600; on Windows they inherit the user profile's access list, which
 //! is private already.

@@ -1,4 +1,4 @@
-//! `codeless --acknowledgements`, as a black box: what the binary
+//! `pathlamp --acknowledgements`, as a black box: what the binary
 //! prints about the licences of everything it bundles.
 
 mod common;
@@ -6,9 +6,9 @@ mod common;
 use std::process::{Output, Stdio};
 
 fn run(args: &[&str]) -> Output {
-    common::codeless()
+    common::pathlamp()
         .args(args)
-        .env_remove("CODELESS")
+        .env_remove("PATHLAMP")
         .stdin(Stdio::null())
         .output()
         .unwrap()
@@ -40,7 +40,7 @@ fn help_lists_the_flag() {
 }
 
 #[test]
-fn starts_with_codelesss_own_licence() {
+fn starts_with_pathlamps_own_licence() {
     let text = acknowledgements();
     assert!(
         text.starts_with(root_file("LICENSE").trim_end()),

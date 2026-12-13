@@ -171,7 +171,7 @@ pub const DEFAULT_NAME_MAX: usize = 32;
 /// stay, every other character (controls, bidi and format characters,
 /// spaces, symbols, marks without a base) becomes `-`, a leading `.` or
 /// `-` is dropped, at most [`DEFAULT_NAME_MAX`] characters are kept, and
-/// an empty result is `codeless`. A folder's name is text from outside,
+/// an empty result is `pathlamp`. A folder's name is text from outside,
 /// and the name becomes a file name and a word in lists an agent reads.
 pub fn default_name(folder: &str) -> String {
     let plain: String = folder
@@ -190,7 +190,7 @@ pub fn default_name(folder: &str) -> String {
         .take(DEFAULT_NAME_MAX)
         .collect();
     if name.is_empty() {
-        "codeless".to_owned()
+        "pathlamp".to_owned()
     } else {
         name
     }

@@ -1,4 +1,4 @@
-//! `git.status` as a black box: `codeless run --wait`, and `codeless
+//! `git.status` as a black box: `pathlamp run --wait`, and `pathlamp
 //! ctl` against a headless session over its socket, over repositories
 //! built with the real `git` (the core tests' `git_support`). Here the
 //! test sets the child's environment: a home of its own (so the
@@ -72,11 +72,11 @@ impl Sandbox {
         self.base().join("home")
     }
 
-    /// `codeless ARGS` in `dir`, with the sandbox's home and runtime
+    /// `pathlamp ARGS` in `dir`, with the sandbox's home and runtime
     /// directory, and git's own variables cleared so that the home's
     /// `.gitconfig` is the one git reads.
-    fn codeless(&self, dir: &Path, args: &[&str]) -> Command {
-        let mut command = common::codeless();
+    fn pathlamp(&self, dir: &Path, args: &[&str]) -> Command {
+        let mut command = common::pathlamp();
         clear_git_variables(&mut command);
         command
             .args(args)
@@ -85,28 +85,28 @@ impl Sandbox {
             .env("XDG_RUNTIME_DIR", self.base().join("run"))
             .env("XDG_CACHE_HOME", self.base().join("cache"))
             .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env_remove("CODELESS")
-            .env_remove("CODELESS_ROOT")
-            .env_remove("CODELESS_CONFIG")
-            .env_remove("CODELESS_SOCKET")
+            .env_remove("PATHLAMP")
+            .env_remove("PATHLAMP_ROOT")
+            .env_remove("PATHLAMP_CONFIG")
+            .env_remove("PATHLAMP_SOCKET")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         command
     }
 
-    /// `codeless run ARGS` in the repository's work tree.
+    /// `pathlamp run ARGS` in the repository's work tree.
     fn run(&self, args: &[&str]) -> Output {
         let mut all = vec!["run"];
         all.extend(args);
-        self.codeless(&self.root(), &all).output().unwrap()
+        self.pathlamp(&self.root(), &all).output().unwrap()
     }
 
-    /// `codeless ctl --session t1 ARGS`.
+    /// `pathlamp ctl --session t1 ARGS`.
     fn ctl(&self, args: &[&str]) -> Output {
         let mut all = vec!["ctl", "--session", "t1"];
         all.extend(args);
-        self.codeless(&self.elsewhere(), &all).output().unwrap()
+        self.pathlamp(&self.elsewhere(), &all).output().unwrap()
     }
 
     /// A fake `bin/git` that records its arguments and then runs the
@@ -203,13 +203,13 @@ struct Server(Child);
 impl Server {
     /// Started in the repository's work tree, 100 columns wide.
     fn start(sandbox: &Sandbox) -> Server {
-        let mut command = sandbox.codeless(
+        let mut command = sandbox.pathlamp(
             &sandbox.root(),
             &["serve", "--headless", "--session", "t1", "--size", "100x24"],
         );
         command.stdout(Stdio::null()).stderr(Stdio::null());
         let mut server = Server(command.spawn().unwrap());
-        let socket = sandbox.base().join("run/codeless/t1.sock");
+        let socket = sandbox.base().join("run/pathlamp/t1.sock");
         until("the socket to accept connections", || {
             assert!(
                 server.0.try_wait().unwrap().is_none(),
@@ -263,7 +263,7 @@ fn rendered(sandbox: &Sandbox) -> Vec<String> {
         .collect()
 }
 
-// Criterion 1: `codeless run git.status --wait` with one modified, one
+// Criterion 1: `pathlamp run git.status --wait` with one modified, one
 // staged and one untracked file.
 
 #[test]
@@ -365,7 +365,7 @@ fn git_is_given_the_status_call_and_paths_are_from_the_root_wherever_it_runs() {
     let sandbox = Sandbox::new("bin-argv");
     sandbox.repo.write("src/lib.rs", b"pub fn f() {}\n");
     sandbox.fake_git();
-    let mut command = sandbox.codeless(
+    let mut command = sandbox.pathlamp(
         &sandbox.root().join("src"),
         &["run", "git.status", "--wait"],
     );
@@ -406,7 +406,7 @@ fn a_reader_s_gitconfig_does_not_change_the_list() {
     .unwrap();
     sandbox.repo.write("d/e/f.txt", b"deep\n");
     sandbox.repo.write("é.txt", b"accent\n");
-    let mut command = sandbox.codeless(&sandbox.root().join("d"), &["run", "git.status", "--wait"]);
+    let mut command = sandbox.pathlamp(&sandbox.root().join("d"), &["run", "git.status", "--wait"]);
     let listed = result(&command.output().unwrap());
     let paths: Vec<&str> = listed["entries"]
         .as_array()
@@ -469,7 +469,7 @@ fn run_wait_on_a_clean_work_tree_is_the_notice_and_no_entries() {
 fn outside_a_repository_it_is_1004_not_a_repository() {
     let sandbox = Sandbox::new("bin-outside");
     let output = sandbox
-        .codeless(&sandbox.elsewhere(), &["run", "git.status", "--wait"])
+        .pathlamp(&sandbox.elsewhere(), &["run", "git.status", "--wait"])
         .output()
         .unwrap();
     let error = error(&output);
@@ -481,7 +481,7 @@ fn outside_a_repository_it_is_1004_not_a_repository() {
 #[test]
 fn with_no_git_on_path_it_is_1004_missing() {
     let sandbox = Sandbox::new("bin-missing");
-    let mut command = sandbox.codeless(&sandbox.root(), &["run", "git.status", "--wait"]);
+    let mut command = sandbox.pathlamp(&sandbox.root(), &["run", "git.status", "--wait"]);
     command.env("PATH", "");
     let error = error(&command.output().unwrap());
     assert_eq!(error["code"], 1004, "{error}");

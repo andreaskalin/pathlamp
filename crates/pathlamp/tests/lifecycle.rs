@@ -1,5 +1,5 @@
 //! Entering and leaving the terminal, on the real binary in a PTY: the
-//! terminal is given back in the modes a shell needs however codeless
+//! terminal is given back in the modes a shell needs however pathlamp
 //! ends. Uses the debug-only `--debug-hold` and `--debug-panic` hooks.
 #![cfg(debug_assertions)]
 
@@ -14,9 +14,9 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 
 const SIZE: Size = Size { cols: 80, rows: 24 };
 
-const HOLDING: &str = "codeless: holding, q to quit";
+const HOLDING: &str = "pathlamp: holding, q to quit";
 
-/// The modes a shell expects to find after codeless has exited.
+/// The modes a shell expects to find after pathlamp has exited.
 const RESTORED: Modes = Modes {
     raw: false,
     alternate_screen: false,
@@ -24,13 +24,13 @@ const RESTORED: Modes = Modes {
     bracketed_paste: false,
 };
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
-/// codeless in `--debug-hold`, once it has entered the terminal.
+/// pathlamp in `--debug-hold`, once it has entered the terminal.
 fn holding() -> Harness {
-    let harness = Harness::spawn(codeless(), &["--debug-hold"], SIZE, Options::default()).unwrap();
+    let harness = Harness::spawn(pathlamp(), &["--debug-hold"], SIZE, Options::default()).unwrap();
     harness.wait_for(|s| s.contains(HOLDING), TIMEOUT).unwrap();
     harness
 }
@@ -86,7 +86,7 @@ fn sighup_leaves_the_terminal_restored_and_exits_129() {
 
 #[test]
 fn a_panic_leaves_the_terminal_restored_and_its_message_reaches_stderr() {
-    let harness = Harness::spawn(codeless(), &["--debug-panic"], SIZE, Options::default()).unwrap();
+    let harness = Harness::spawn(pathlamp(), &["--debug-panic"], SIZE, Options::default()).unwrap();
     let status = harness.wait_exit(TIMEOUT).unwrap();
     assert_eq!(status.exit_code(), 101, "{status:?}");
     assert_eq!(harness.modes().unwrap(), RESTORED);
@@ -99,7 +99,7 @@ fn a_panic_leaves_the_terminal_restored_and_its_message_reaches_stderr() {
 
 #[test]
 fn the_debug_hooks_are_not_shown_in_help() {
-    let harness = Harness::spawn(codeless(), &["--help"], SIZE, Options::default()).unwrap();
+    let harness = Harness::spawn(pathlamp(), &["--help"], SIZE, Options::default()).unwrap();
     harness.wait_exit(TIMEOUT).unwrap();
     // The whole output: the help is longer than the screen.
     let help = String::from_utf8_lossy(&harness.output()).into_owned();
@@ -107,14 +107,14 @@ fn the_debug_hooks_are_not_shown_in_help() {
     assert!(!help.contains("--debug"), "{help}");
 }
 
-/// codeless in `--debug-hold` with `stdin` as a shell redirection or
+/// pathlamp in `--debug-hold` with `stdin` as a shell redirection or
 /// pipeline prefix, so that its standard input is not the terminal
-/// while its controlling terminal is the PTY. `after` runs once codeless
-/// has exited; the shell's exit status is codeless's.
+/// while its controlling terminal is the PTY. `after` runs once pathlamp
+/// has exited; the shell's exit status is pathlamp's.
 fn holding_with_stdin(before: &str, after: &str) -> Harness {
     let script = format!(
         "{before} '{}' --no-query --debug-hold; status=$?; {after}; exit $status",
-        codeless().display()
+        pathlamp().display()
     );
     let options = Options {
         no_query: false,
@@ -140,8 +140,8 @@ fn q_quits_when_standard_input_is_a_finished_pipe() {
 #[test]
 fn q_quits_when_standard_input_is_a_pipe_that_stays_open() {
     // A FIFO whose writer sleeps: standard input never has data and
-    // never reaches end of file while codeless runs. (A real pipeline
-    // would make the shell wait for the sleeper after codeless exits.)
+    // never reaches end of file while pathlamp runs. (A real pipeline
+    // would make the shell wait for the sleeper after pathlamp exits.)
     let harness = holding_with_stdin(
         "mkfifo in; /bin/sleep 30 >in & sleeper=$!; exec 0<in;",
         "kill $sleeper",

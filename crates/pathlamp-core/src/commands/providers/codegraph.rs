@@ -9,7 +9,7 @@
 //! name that is not an identifier, never looked for anywhere but the
 //! absolute directories of `PATH`, never run with the session's
 //! environment, and never left running past its time. The index is
-//! codegraph's own: codeless opens nothing in `.codegraph/`, writes
+//! codegraph's own: pathlamp opens nothing in `.codegraph/`, writes
 //! nothing there and starts no scan.
 //!
 //! A run takes longer than a frame, so the provider answers

@@ -1,4 +1,4 @@
-//! `codeless serve --headless`, as a black box: the real binary with
+//! `pathlamp serve --headless`, as a black box: the real binary with
 //! its socket in a private runtime directory, spoken to by a raw client.
 
 mod common;
@@ -45,7 +45,7 @@ impl RuntimeDir {
     fn socket(&self, session: &str) -> PathBuf {
         self.0
             .path()
-            .join("codeless")
+            .join("pathlamp")
             .join(format!("{session}.sock"))
     }
 }
@@ -102,7 +102,7 @@ impl Drop for Server {
 }
 
 fn command(runtime: &RuntimeDir, args: &[&str]) -> Command {
-    let mut command = common::codeless();
+    let mut command = common::pathlamp();
     command
         .arg("serve")
         .args(args)
@@ -311,8 +311,8 @@ fn view_render_shows_the_document_after_doc_open() {
 }
 
 #[test]
-fn view_resize_under_codeless_run_is_1006() {
-    let output = common::codeless()
+fn view_resize_under_pathlamp_run_is_1006() {
+    let output = common::pathlamp()
         .args(["run", "view.resize", "width=80", "height=24"])
         .output()
         .unwrap();
@@ -416,13 +416,13 @@ fn a_stalled_subscriber_does_not_make_the_server_queue_events_past_the_bound() {
     assert!(next > last + 1, "seq {next} follows {last} without a gap");
 }
 
-/// `codeless ctl ARGS` against this runtime directory.
+/// `pathlamp ctl ARGS` against this runtime directory.
 fn ctl(runtime: &RuntimeDir, args: &[&str]) -> Value {
-    let output = common::codeless()
+    let output = common::pathlamp()
         .arg("ctl")
         .args(args)
         .env("XDG_RUNTIME_DIR", runtime.0.path())
-        .env_remove("CODELESS_SOCKET")
+        .env_remove("PATHLAMP_SOCKET")
         .current_dir(repo_root())
         .output()
         .unwrap();
@@ -489,7 +489,7 @@ fn two_servers_started_at_once_from_a_stale_socket_end_with_one_serving_and_the_
 fn the_lock_file_beside_the_sockets_is_not_listed_as_a_session() {
     let runtime = RuntimeDir::new();
     let _server = Server::start(&runtime, "t1", "100x30");
-    let lock = runtime.0.path().join("codeless").join(".lock");
+    let lock = runtime.0.path().join("pathlamp").join(".lock");
     assert!(lock.is_file(), "{} is there", lock.display());
     let result = ctl(&runtime, &["--session", "t1", "session.list"]);
     let names: Vec<&str> = result["sessions"]

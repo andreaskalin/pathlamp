@@ -30,7 +30,7 @@ const SYNC: &[u8] = b"\x1b[?2026;2$y";
 const DARK_BACKGROUND: &[u8] = b"\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\";
 const LIGHT_BACKGROUND: &[u8] = b"\x1b]11;rgb:efef/f1f1/f5f5\x1b\\";
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -93,7 +93,7 @@ fn view_file(runtime: &RuntimeDir, args: &str, file: &Path) -> Harness {
     let line = format!(
         "XDG_RUNTIME_DIR='{}' exec '{}' {args} --session q '{}'",
         runtime.0.path().display(),
-        codeless().display(),
+        pathlamp().display(),
         file.display()
     );
     let harness = Harness::spawn(Path::new("/bin/sh"), &["-c", &line], SIZE, shell()).unwrap();
@@ -101,7 +101,7 @@ fn view_file(runtime: &RuntimeDir, args: &str, file: &Path) -> Harness {
     harness
 }
 
-/// `sh` is not codeless: it gets no `--no-query`.
+/// `sh` is not pathlamp: it gets no `--no-query`.
 fn shell() -> Options {
     Options {
         no_query: false,
@@ -127,7 +127,7 @@ struct Client {
 }
 
 fn connect(runtime: &RuntimeDir) -> Client {
-    let socket = runtime.0.path().join("codeless").join("q.sock");
+    let socket = runtime.0.path().join("pathlamp").join("q.sock");
     let stream = until("the socket", || Stream::connect(&socket).ok());
     Client {
         reader: BufReader::new(stream.try_clone().unwrap()),
@@ -156,10 +156,10 @@ impl Client {
     }
 }
 
-/// `term.caps` from `codeless run`, in the environment the harness
+/// `term.caps` from `pathlamp run`, in the environment the harness
 /// gives its child: the capabilities from the environment alone.
 fn caps_from_the_environment() -> Value {
-    let output = common::command(codeless())
+    let output = common::command(pathlamp())
         .args(["run", "term.caps"])
         .env_clear()
         .envs([
@@ -295,7 +295,7 @@ fn a_reply_after_the_deadline_is_discarded_and_never_a_key() {
 #[test]
 fn no_query_sends_no_query_bytes() {
     let harness = Harness::spawn(
-        codeless(),
+        pathlamp(),
         &["--no-socket", file().to_str().unwrap()],
         SIZE,
         Options::default(),
@@ -317,12 +317,12 @@ fn no_query_sends_no_query_bytes() {
     }
 }
 
-/// codeless on `prompt.md` with `args` under `sh`, which then reads one
-/// line and shows what it got: anything codeless left unread shows.
+/// pathlamp on `prompt.md` with `args` under `sh`, which then reads one
+/// line and shows what it got: anything pathlamp left unread shows.
 fn view_then_read_a_line(args: &str) -> Harness {
     let script = format!(
         "'{}' {args} --no-socket '{}'; printf 'after\\n'; IFS= read -r line; printf 'got[%s]\\n' \"$line\"",
-        codeless().display(),
+        pathlamp().display(),
         file().display()
     );
     let harness = Harness::spawn(Path::new("/bin/sh"), &["-c", &script], SIZE, shell()).unwrap();
@@ -374,7 +374,7 @@ fn the_linux_console_is_not_asked() {
         ..Options::default()
     };
     let harness = Harness::spawn(
-        codeless(),
+        pathlamp(),
         &["--no-socket", file().to_str().unwrap()],
         SIZE,
         options,
@@ -390,7 +390,7 @@ fn the_linux_console_is_not_asked() {
 #[test]
 fn a_reply_trickling_in_just_after_quit_is_swallowed_not_echoed() {
     // No batch to wait for: the reply is a late one from an earlier
-    // batch, still arriving over a slow link as codeless quits.
+    // batch, still arriving over a slow link as pathlamp quits.
     let harness = view_then_read_a_line("--no-query");
     harness.send_keys("q").unwrap();
     harness.send_bytewise(DA1).unwrap();
@@ -528,7 +528,7 @@ fn the_background_flag_beats_a_reply() {
 fn no_query_is_dark_and_asks_nothing() {
     let runtime = RuntimeDir::new();
     let harness = Harness::spawn(
-        codeless(),
+        pathlamp(),
         &["--no-socket", headed(&runtime).to_str().unwrap()],
         SIZE,
         Options::default(),

@@ -1,6 +1,6 @@
-//! The `codeless` binary: the viewer (`codeless FILE`), `codeless run`,
-//! which runs commands in a transient core and exits, `codeless caps`
-//! `codeless render` and `codeless serve --headless`.
+//! The `pathlamp` binary: the viewer (`pathlamp FILE`), `pathlamp run`,
+//! which runs commands in a transient core and exits, `pathlamp caps`
+//! `pathlamp render` and `pathlamp serve --headless`.
 
 use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
@@ -29,7 +29,7 @@ mod viewer;
 
 /// A read-only terminal viewer and navigator for markdown and source code.
 #[derive(Parser)]
-#[command(name = "codeless", version, subcommand_precedence_over_arg = true)]
+#[command(name = "pathlamp", version, subcommand_precedence_over_arg = true)]
 struct Cli {
     /// Do not query the terminal; rely on the environment and overrides.
     #[arg(long, global = true)]
@@ -51,8 +51,8 @@ struct Cli {
     #[arg(long, global = true, value_name = "MODE", value_parser = str::parse::<Background>)]
     background: Option<Background>,
     /// Read configuration from PATH instead of the default location
-    /// (`$CODELESS_CONFIG`, else `$XDG_CONFIG_HOME/codeless/config.toml`,
-    /// else `~/.config/codeless/config.toml`).
+    /// (`$PATHLAMP_CONFIG`, else `$XDG_CONFIG_HOME/pathlamp/config.toml`,
+    /// else `~/.config/pathlamp/config.toml`).
     #[arg(long, global = true, value_name = "PATH")]
     config: Option<std::path::PathBuf>,
 
@@ -62,7 +62,7 @@ struct Cli {
     /// not a key profile: for the key bindings use `--keys`.
     #[arg(long, global = true, value_name = "NAME")]
     profile: Vec<String>,
-    /// Set the option NAME to VALUE, over the file and `$CODELESS`
+    /// Set the option NAME to VALUE, over the file and `$PATHLAMP`
     /// layers; VALUE is JSON, or a plain string when it is not. Repeat
     /// for several.
     #[arg(long, global = true, value_name = "NAME=VALUE")]
@@ -97,7 +97,7 @@ struct Cli {
     /// No alternate screen, the last screen stays (`term.alternate_screen`)
     #[arg(short = 'X', global = true)]
     no_alternate_screen: bool,
-    /// Print the licences of everything codeless bundles, and exit.
+    /// Print the licences of everything pathlamp bundles, and exit.
     #[arg(long)]
     acknowledgements: bool,
     /// Open no control socket.
@@ -122,7 +122,7 @@ struct Cli {
     /// shown and the list of them is the document behind it (`nav.back`
     /// shows it, `tab` to a name and `enter` opens that file); the
     /// place is for the first. Where there is no terminal to draw on
-    /// (output piped or redirected, or TERM=dumb) this is `codeless
+    /// (output piped or redirected, or TERM=dumb) this is `pathlamp
     /// render FILE` for each FILE in turn, a file that fails reported
     /// on standard error and the status 1 at the end, and the place is
     /// ignored. `-` is the document on standard input, and so is no FILE
@@ -176,7 +176,7 @@ impl MouseWhen {
 }
 
 /// The `--set` assignment a short flag stands for, from the table
-/// `CODELESS` uses.
+/// `PATHLAMP` uses.
 fn flag_assignment(letter: char) -> Option<String> {
     pathlamp_config::flag(letter).map(|(name, value)| format!("{name}={value}"))
 }
@@ -188,7 +188,7 @@ enum Mode {
     #[command(after_help = RUN_HELP)]
     Run(RunArgs),
     /// Show what the terminal can do and where each value came from:
-    /// `codeless run term.caps`, printed one field per line.
+    /// `pathlamp run term.caps`, printed one field per line.
     Caps,
     /// Print a file laid out as text, in colour only when `--color`
     /// says so; no terminal UI.
@@ -209,7 +209,7 @@ struct ServeArgs {
     #[arg(long, required = true)]
     headless: bool,
     /// The session's name, which names its socket
-    /// (`<runtime dir>/codeless/NAME.sock`). Default: the name of the
+    /// (`<runtime dir>/pathlamp/NAME.sock`). Default: the name of the
     /// project folder of the working directory, NAME-2 when it is taken.
     #[arg(long, value_name = "NAME")]
     session: Option<String>,
@@ -327,7 +327,7 @@ fn refuse_viewer_options_before(matches: &clap::ArgMatches) -> Result<(), clap::
     );
     if is_session {
         message.push_str(
-            "; to choose a session, put it after the subcommand, e.g. `codeless ctl --session x …`",
+            "; to choose a session, put it after the subcommand, e.g. `pathlamp ctl --session x …`",
         );
     }
     Err(command.error(clap::error::ErrorKind::ArgumentConflict, message))
@@ -345,7 +345,7 @@ fn generate_file(kind: &str) -> ExitCode {
         generate::render(&command, kind)
     };
     let Some(text) = text else {
-        eprintln!("codeless: unknown --generate kind `{kind}`");
+        eprintln!("pathlamp: unknown --generate kind `{kind}`");
         return ExitCode::from(USAGE_ERROR as u8);
     };
     exit_code(io::stdout().write_all(&text).map(|()| 0))
@@ -450,7 +450,7 @@ fn main() -> ExitCode {
     })
 }
 
-/// `codeless render FILE`.
+/// `pathlamp render FILE`.
 fn render_command(args: RenderArgs, glyphs: Option<GlyphSet>, color: ColorMode) -> io::Result<i32> {
     let width = render::resolve_width(args.width.map(usize::from));
     let file = match args.file {
@@ -463,7 +463,7 @@ fn render_command(args: RenderArgs, glyphs: Option<GlyphSet>, color: ColorMode) 
     print_rendered(&file, width, requested_glyphs(glyphs), color)
 }
 
-/// `codeless FILE...`, with no subcommand: the viewer on a terminal, the
+/// `pathlamp FILE...`, with no subcommand: the viewer on a terminal, the
 /// renderings one after the other anywhere else. Several files are the
 /// viewer's first file with the list of them behind it; the place
 /// argument is for the first. `query` is the deadline for the
@@ -518,7 +518,7 @@ fn file_list(files: &[String]) -> Vec<(String, String)> {
 
 /// `-F` (`term.quit_if_one_screen`): a file whose rendering at the
 /// terminal's width is at most one line fewer than its rows is printed
-/// on the main screen, as `codeless render` prints it, without entering
+/// on the main screen, as `pathlamp render` prints it, without entering
 /// the terminal, so the shell prompt follows without scrolling the first
 /// line away (the rule of `less -F`). `None` when the option is off,
 /// when `path` is a directory or standard input, or when the rendering
@@ -552,7 +552,7 @@ fn requested_glyphs(glyphs: Option<GlyphSet>) -> Glyphs {
 
 /// Renders `path` to stdout, in colour when `color` says so for this
 /// output; a failure is the command's JSON error on stderr and exit
-/// status 1, as for `codeless run`.
+/// status 1, as for `pathlamp run`.
 fn print_rendered(path: &str, width: usize, glyphs: Glyphs, color: ColorMode) -> io::Result<i32> {
     let mut caps = term_commands::detected().caps;
     let depth = color.output_depth(caps.color, render::stdout_is_interactive());
@@ -609,7 +609,7 @@ fn run(args: RunArgs) -> io::Result<i32> {
     for issue in session.config_issues() {
         write_text(
             &mut io::stderr(),
-            &format!("codeless: {}\n", sanitise(&issue.to_string())),
+            &format!("pathlamp: {}\n", sanitise(&issue.to_string())),
         )?;
     }
     match call(&mut session, &method, params, args.wait) {
@@ -646,7 +646,7 @@ fn call(
     }
 }
 
-/// `codeless caps`: `term.caps`, one `field: value (source)` line each.
+/// `pathlamp caps`: `term.caps`, one `field: value (source)` line each.
 fn caps() -> io::Result<i32> {
     let result = term_commands::session()
         .dispatch("term.caps", Value::Null)
@@ -667,7 +667,7 @@ fn caps() -> io::Result<i32> {
     Ok(0)
 }
 
-/// A bare `codeless` with a terminal on standard input: the help, on
+/// A bare `pathlamp` with a terminal on standard input: the help, on
 /// standard error, and the usage error status.
 fn missing_file_help() -> io::Result<i32> {
     let help = Cli::command().render_help().to_string();
@@ -677,7 +677,7 @@ fn missing_file_help() -> io::Result<i32> {
 
 /// A usage error of the viewer, on stderr; status 2.
 fn usage_error(message: &str) -> io::Result<i32> {
-    let text = format!("codeless: {message}\nFor more information, try 'codeless --help'.\n");
+    let text = format!("pathlamp: {message}\nFor more information, try 'pathlamp --help'.\n");
     write_text(&mut io::stderr(), &sanitise(&text))?;
     Ok(USAGE_ERROR)
 }
@@ -689,7 +689,7 @@ fn usage(message: &str) -> io::Result<i32> {
 /// A usage error of the subcommand `mode`, on stderr; status 2.
 fn usage_for(mode: &str, message: &str) -> io::Result<i32> {
     let text = format!(
-        "codeless {mode}: {message}\nFor more information, try 'codeless {mode} --help'.\n"
+        "pathlamp {mode}: {message}\nFor more information, try 'pathlamp {mode} --help'.\n"
     );
     write_text(&mut io::stderr(), &sanitise(&text))?;
     Ok(USAGE_ERROR)
@@ -754,7 +754,7 @@ fn batch() -> io::Result<i32> {
     }
 }
 
-/// What `--acknowledgements` prints: codeless's licence, the crates'
+/// What `--acknowledgements` prints: pathlamp's licence, the crates'
 /// notices (generated into `acknowledgements.md` by `cargo xtask
 /// third-party`), then the licences of the syntax definitions from
 /// two-face's own listing.
@@ -807,7 +807,7 @@ mod debug_hooks {
                 allow_mouse();
                 // The panic hook `enter` installs restores the terminal.
                 if let Err(error) = lifecycle::enter() {
-                    eprintln!("codeless: {error}");
+                    eprintln!("pathlamp: {error}");
                     return Some(ExitCode::FAILURE);
                 }
                 panic!("forced by --debug-panic");
@@ -824,12 +824,12 @@ mod debug_hooks {
 
     fn hold() -> ExitCode {
         let held =
-            lifecycle::enter().and_then(|()| lifecycle::hold("codeless: holding, q to quit", 'q'));
+            lifecycle::enter().and_then(|()| lifecycle::hold("pathlamp: holding, q to quit", 'q'));
         let left = lifecycle::leave();
         match held.and(left) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("codeless: {error}");
+                eprintln!("pathlamp: {error}");
                 ExitCode::FAILURE
             }
         }
@@ -871,14 +871,14 @@ mod tests {
     #[test]
     fn no_query_is_a_global_flag_accepted_before_and_after_the_mode() {
         for argv in [
-            ["codeless", "--no-query", "run", "doc.lines"],
-            ["codeless", "run", "--no-query", "doc.lines"],
+            ["pathlamp", "--no-query", "run", "doc.lines"],
+            ["pathlamp", "run", "--no-query", "doc.lines"],
         ] {
             let cli = Cli::try_parse_from(argv).unwrap();
             assert!(cli.no_query, "{argv:?}");
         }
         assert!(
-            !Cli::try_parse_from(["codeless", "run", "doc.lines"])
+            !Cli::try_parse_from(["pathlamp", "run", "doc.lines"])
                 .unwrap()
                 .no_query
         );

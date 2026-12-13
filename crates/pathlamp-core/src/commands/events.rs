@@ -4,7 +4,7 @@
 //! `pathlamp-rpc` intercepts them on the connection thread, because only
 //! it knows the connection. They are registered here so that
 //! `rpc.discover` lists them with their schemas. A call that reaches the
-//! dispatcher came from somewhere without a socket (`codeless run`, a
+//! dispatcher came from somewhere without a socket (`pathlamp run`, a
 //! key binding), so it is `1004`.
 
 use pathlamp_command::{CommandSpec, Empty, Error, Layer, RegisterError, Registry, Stability};

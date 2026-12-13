@@ -1,5 +1,5 @@
 //! Sending text to another terminal: the `[send.<tool>]` tables, the
-//! body as it may leave codeless ([`Body`]), the check of a pane given
+//! body as it may leave pathlamp ([`Body`]), the check of a pane given
 //! as a string ([`check_pane`]) and the calls of each tool's own
 //! remote-control program ([`calls`]).
 //!

@@ -1,4 +1,4 @@
-//! `codeless run doc.outline` and `codeless run sym.outline` on a source
+//! `pathlamp run doc.outline` and `pathlamp run sym.outline` on a source
 //! file, as a black box: the Rust fixture's definitions, as headings and
 //! as symbols.
 
@@ -19,13 +19,13 @@ fn fixture() -> (String, String) {
     (path, text)
 }
 
-/// `codeless run <method> path=<path>`: its result.
+/// `pathlamp run <method> path=<path>`: its result.
 fn run(method: &str, path: &str) -> Value {
-    let output = common::codeless()
+    let output = common::pathlamp()
         .arg("run")
         .arg(method)
         .arg(format!("path={path}"))
-        .env_remove("CODELESS")
+        .env_remove("PATHLAMP")
         .output()
         .unwrap();
     assert_eq!(

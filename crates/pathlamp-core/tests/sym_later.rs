@@ -1,6 +1,6 @@
 //! Answers that arrive later: a provider that answers `Later` runs in
 //! a job in a session with a main loop, and its answer comes as the
-//! job's result and as `sym.upgraded`; under `codeless run` it runs in
+//! job's result and as `sym.upgraded`; under `pathlamp run` it runs in
 //! the calling thread. The provider here is a test double that a test
 //! holds; no external program is started.
 

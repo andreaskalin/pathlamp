@@ -1,5 +1,5 @@
 //! Styled text as a line of SGR escape sequences, for output that is
-//! not a screen: `codeless render` with colour. The screen
+//! not a screen: `pathlamp render` with colour. The screen
 //! ([`crate::frame`]) sets its styles with the same parameters.
 //!
 //! [`line`] writes each run in its theme style degraded to `Caps` by

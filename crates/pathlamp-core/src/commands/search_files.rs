@@ -12,7 +12,7 @@
 //! can wait on any of them. A list longer than [`SCORED_AT_ONCE`] is
 //! scored by a job of its own, so no answer keeps the loop longer than
 //! a frame: the answer is then that job's handle. With no loop
-//! (`codeless run`) the handler walks and scores in the calling thread
+//! (`pathlamp run`) the handler walks and scores in the calling thread
 //! and answers complete.
 
 use std::cell::RefCell;
@@ -481,7 +481,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `search.progressed`, at most every 50 ms or 500 paths: \
              `files` so far and the `batch` of paths since the last \
              report. Nothing watches the tree: `refresh=true` gets a fresh \
-             list. In a session with no loop (`codeless run`) the walk \
+             list. In a session with no loop (`pathlamp run`) the walk \
              runs at once and the answer is complete, with no job. A \
              `path` that does not exist is 1001 `search.root_not_found`, \
              one that is no directory 1003 `search.not_a_directory`.",

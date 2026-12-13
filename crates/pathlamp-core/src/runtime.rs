@@ -27,7 +27,7 @@
 //!
 //! So many events between two frames give one present. No event is
 //! handled by anything but the dispatcher: a key bound to
-//! `session.close` and `codeless ctl session.close` take the same path,
+//! `session.close` and `pathlamp ctl session.close` take the same path,
 //! and so does what a click stands for.
 //!
 //! The front end is the client's: drawing, sizes and anything a

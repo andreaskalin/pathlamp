@@ -174,21 +174,21 @@ impl Options {
 }
 
 /// The configuration file to read: `flag` (`--config`), else
-/// `$CODELESS_CONFIG`, else `$XDG_CONFIG_HOME/codeless/config.toml`
+/// `$PATHLAMP_CONFIG`, else `$XDG_CONFIG_HOME/pathlamp/config.toml`
 /// (an absolute `XDG_CONFIG_HOME` only), else
-/// `~/.config/codeless/config.toml`. `env` looks a variable up; empty
+/// `~/.config/pathlamp/config.toml`. `env` looks a variable up; empty
 /// values count as unset. `None` when there is nowhere to look.
 pub fn config_file(flag: Option<&Path>, env: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     let var = |name: &str| env(name).filter(|v| !v.is_empty()).map(PathBuf::from);
     if let Some(flag) = flag {
         return Some(flag.to_path_buf());
     }
-    if let Some(path) = var("CODELESS_CONFIG") {
+    if let Some(path) = var("PATHLAMP_CONFIG") {
         return Some(path);
     }
     let base = match var("XDG_CONFIG_HOME").filter(|p| p.is_absolute()) {
         Some(xdg) => xdg,
         None => var("HOME")?.join(".config"),
     };
-    Some(base.join("codeless").join("config.toml"))
+    Some(base.join("pathlamp").join("config.toml"))
 }

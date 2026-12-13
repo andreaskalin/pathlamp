@@ -1,11 +1,11 @@
 //! `git.diff` through the dispatcher, over fixture repositories built
 //! with the real `git` (see `git_support`).
 //!
-//! A test inside the process cannot set `PATH` or `HOME`, so codeless's
+//! A test inside the process cannot set `PATH` or `HOME`, so pathlamp's
 //! git here reads whatever git configuration the reader has: these
 //! tests assert only what no ordinary configuration changes (no `a/`
 //! and `b/` prefixes, no exact `@@` line of a whole diff). A hostile
-//! `~/.gitconfig`, the arguments git is given and `codeless run` are the
+//! `~/.gitconfig`, the arguments git is given and `pathlamp run` are the
 //! binary's tests (`crates/pathlamp/tests/git_diff.rs`); what is drawn
 //! on the virtual client is the tui's (`crates/pathlamp-tui/tests/
 //! git_diff.rs`).

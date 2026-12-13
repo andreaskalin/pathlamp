@@ -34,7 +34,7 @@ fn first_redraw(path: &std::path::Path) -> String {
 #[test]
 fn a_directory_listing_has_no_hyperlinks_and_a_markdown_file_in_it_has() {
     let tmp = tempfile::Builder::new()
-        .prefix("codeless hl kinds ")
+        .prefix("pathlamp hl kinds ")
         .tempdir()
         .unwrap();
     let dir = tmp.path();

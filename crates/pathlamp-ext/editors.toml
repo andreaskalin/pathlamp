@@ -6,7 +6,7 @@
 # `.exe`, `.cmd` or `.bat`, finds the entry; no entry is `[fallback]`.
 #
 # `wait` is documentation only: the flag a reader puts in `$EDITOR` so
-# that a GUI editor stays in the foreground; codeless never adds it.
+# that a GUI editor stays in the foreground; pathlamp never adds it.
 # `verified = false`: the form was not confirmed from the editor's own
 # help, manual or documentation.
 

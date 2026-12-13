@@ -86,7 +86,7 @@ pub fn build(registry: &Registry) -> Discovery {
     Discovery {
         openrpc: OPENRPC_VERSION.into(),
         info: Info {
-            title: "codeless".into(),
+            title: "pathlamp".into(),
             version: API_VERSION.into(),
         },
         api_version: API_VERSION.into(),

@@ -53,7 +53,7 @@ ignore = [
     # binary, never file content, configuration or anything read at run
     # time. Revisit when syntect ships a replacement (PR #694) and
     # two-face follows, when a vulnerability is filed against bincode
-    # 1.x, or if codeless ever loads syntaxes or dumps at run time.
+    # 1.x, or if pathlamp ever loads syntaxes or dumps at run time.
     # Decision P34 in docs/decisions.md (Andreas, 2026-10-05).
     { id = "RUSTSEC-2025-0141", reason = "bincode only decodes syntect dumps embedded at compile time; see the comment above" },
 ]

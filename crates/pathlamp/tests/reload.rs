@@ -59,22 +59,22 @@ impl RuntimeDir {
 
     fn socket(&self, session: &str) -> PathBuf {
         self.runtime
-            .join("codeless")
+            .join("pathlamp")
             .join(format!("{session}.sock"))
     }
 
-    fn codeless(&self, args: &[&str]) -> Command {
-        let mut command = common::codeless();
+    fn pathlamp(&self, args: &[&str]) -> Command {
+        let mut command = common::pathlamp();
         command
             .args(args)
             .env("XDG_RUNTIME_DIR", &self.runtime)
-            .env_remove("CODELESS_SOCKET")
+            .env_remove("PATHLAMP_SOCKET")
             .current_dir(repo_root());
         command
     }
 
     fn ctl(&self, args: &[&str]) -> Output {
-        let mut command = self.codeless(&["ctl", "--session", "t1"]);
+        let mut command = self.pathlamp(&["ctl", "--session", "t1"]);
         command.args(args);
         command.output().unwrap()
     }
@@ -111,7 +111,7 @@ struct Server(Child);
 impl Server {
     fn start(runtime: &RuntimeDir) -> Server {
         let child = runtime
-            .codeless(&["serve", "--headless", "--session", "t1", "--size", "100x30"])
+            .pathlamp(&["serve", "--headless", "--session", "t1", "--size", "100x30"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .spawn()
@@ -143,7 +143,7 @@ struct Events {
 impl Events {
     fn subscribe(runtime: &RuntimeDir) -> Events {
         let mut child = runtime
-            .codeless(&[
+            .pathlamp(&[
                 "ctl",
                 "--session",
                 "t1",

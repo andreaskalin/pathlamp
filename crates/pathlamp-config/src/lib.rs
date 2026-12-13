@@ -37,7 +37,7 @@ pub enum FileLayer {
 
 /// Where an option's effective value came from. The layers, later
 /// winning: built-in defaults, base, profile, user file, environment
-/// (`CODELESS`), command line, runtime (`config.set`).
+/// (`PATHLAMP`), command line, runtime (`config.set`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
     BuiltIn,
@@ -394,7 +394,7 @@ impl Options {
             "What following an external link (`http`, `https`, `mailto`, \
              `ftp`) does with its URL: `copy` copies it (`clip.copy`); \
              `command` starts the program of `nav.external_command` with \
-             it; `ask` asks first, and `y` copies it. codeless never opens \
+             it; `ask` asks first, and `y` copies it. pathlamp never opens \
              a browser by itself. A URL holding a control character is \
              refused, whatever the value.",
         );
@@ -446,7 +446,7 @@ impl Options {
             true,
             "Draw on the terminal's alternate screen, leaving the \
              scrollback as it was; false draws in place and leaves the \
-             last screen on the terminal when codeless quits (`-X`). A \
+             last screen on the terminal when pathlamp quits (`-X`). A \
              terminal without an alternate screen always draws in \
              place. Read when the viewer starts.",
         );

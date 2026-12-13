@@ -214,7 +214,7 @@ fn a_refusing_socket_without_a_lock_file_is_replaced_as_today() {
 fn a_socket_without_a_lock_file_that_accepts_is_live_as_today() {
     let (_tmp, dir) = scratch("older");
     let path = dir.join("s.sock");
-    // A session of an older codeless, which has no lock file.
+    // A session of an older pathlamp, which has no lock file.
     let older = UnixListener::bind(&path).unwrap();
     assert!(live(&path).unwrap());
     let error = Listener::bind(&path).err().map(|e| e.kind());

@@ -1,4 +1,4 @@
-//! `codeless render` expands tabs at the width the file's
+//! `pathlamp render` expands tabs at the width the file's
 //! `.editorconfig` gives it, else at the option `tabs.width`, and reads
 //! a file declared Latin-1 as such, as a black box. On
 //! `fixtures/editorconfig`, whose trees have `root = true` at their
@@ -13,10 +13,10 @@ fn repo_root() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
 }
 
-/// `codeless ARGS` in the repository root with no configuration and a
+/// `pathlamp ARGS` in the repository root with no configuration and a
 /// bare environment.
-fn codeless(args: &[&str]) -> Command {
-    let mut command = common::codeless();
+fn pathlamp(args: &[&str]) -> Command {
+    let mut command = common::pathlamp();
     command
         .args(args)
         .current_dir(repo_root())
@@ -26,10 +26,10 @@ fn codeless(args: &[&str]) -> Command {
     command
 }
 
-/// The lines `codeless BEFORE render --no-query --width 80 FILE AFTER`
+/// The lines `pathlamp BEFORE render --no-query --width 80 FILE AFTER`
 /// prints.
 fn render(before: &[&str], file: &Path, after: &[&str]) -> Vec<String> {
-    let output = codeless(before)
+    let output = pathlamp(before)
         .args(["render", "--no-query", "--width", "80"])
         .arg(file)
         .args(after)
@@ -90,13 +90,13 @@ fn the_option_sets_the_width_of_a_file_no_editorconfig_speaks_for() {
     assert_eq!(render(&set, &fixture("project/tabs.py"), &[]), PYTHON_AT_2);
 
     let dir = scratch("file");
-    std::fs::create_dir_all(dir.path().join("xdg/codeless")).unwrap();
+    std::fs::create_dir_all(dir.path().join("xdg/pathlamp")).unwrap();
     std::fs::write(
-        dir.path().join("xdg/codeless/config.toml"),
+        dir.path().join("xdg/pathlamp/config.toml"),
         "tabs.width = 2\n",
     )
     .unwrap();
-    let output = codeless(&["render", "--no-query", "--width", "80"])
+    let output = pathlamp(&["render", "--no-query", "--width", "80"])
         .arg(fixture("project/main.go"))
         .env("XDG_CONFIG_HOME", dir.path().join("xdg"))
         .output()
@@ -154,7 +154,7 @@ fn the_option_sets_the_width_in_a_markdown_code_block_and_a_text_file() {
 #[test]
 fn a_latin1_file_is_readable_and_its_c1_bytes_never_reach_the_output() {
     for colour in [&[][..], &["--color", "always"][..]] {
-        let output = codeless(&["render", "--no-query", "--width", "80"])
+        let output = pathlamp(&["render", "--no-query", "--width", "80"])
             .arg(fixture("project/latin1.txt"))
             .args(colour)
             .output()

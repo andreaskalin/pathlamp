@@ -1,6 +1,6 @@
 //! Tier C, old terminals (`TERM=vt100`, `linux`, `dumb`): the real
 //! binary in a PTY, with the criteria on the raw bytes it writes, since
-//! no hardware is at hand. Under the console class codeless writes no
+//! no hardware is at hand. Under the console class pathlamp writes no
 //! mode, colour or OSC sequence the terminal is not known to take.
 
 #![cfg(unix)]
@@ -22,7 +22,7 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 
 const SIZE: Size = Size { cols: 80, rows: 24 };
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -60,12 +60,12 @@ fn options(term: &str) -> Options {
     }
 }
 
-/// `codeless ARGS FILE` under `sh -c` on a terminal `term`, once `wait`
+/// `pathlamp ARGS FILE` under `sh -c` on a terminal `term`, once `wait`
 /// text is on the screen.
 fn viewing(term: &str, args: &str, file: &Path, wait: &str) -> Harness {
     let script = format!(
         "exec '{}' {args} '{}'",
-        codeless().display(),
+        pathlamp().display(),
         file.display()
     );
     let harness = Harness::spawn("/bin/sh", &["-c", &script], SIZE, options(term)).unwrap();
@@ -154,8 +154,8 @@ const RESTORED: Modes = Modes {
     bracketed_paste: false,
 };
 
-/// What the shell prints once codeless has exited: it lands where
-/// codeless left the cursor.
+/// What the shell prints once pathlamp has exited: it lands where
+/// pathlamp left the cursor.
 const MARK: &str = "MARK";
 
 /// Mouse reporting modes (X10, normal, button, any-event, focus, and the
@@ -178,7 +178,7 @@ fn a_vt100_gets_no_colour_osc_mouse_alternate_screen_or_bracketed_paste_and_keys
     // Queries on: no `--no-query`.
     let script = format!(
         "'{}' '{}'; status=$?; printf {MARK}; exit $status",
-        codeless().display(),
+        pathlamp().display(),
         file.display()
     );
     let harness = Harness::spawn("/bin/sh", &["-c", &script], SIZE, options("vt100")).unwrap();
@@ -243,7 +243,7 @@ fn the_linux_console_gets_the_heading_colour_as_a_16_colour_parameter_as_render_
     );
 
     let home = dir("render-home");
-    let output: Output = common::command(codeless())
+    let output: Output = common::command(pathlamp())
         .args(["render", "--color=16"])
         .arg(&file)
         .env_clear()
@@ -324,7 +324,7 @@ fn the_same_keys_leave_the_cursor_on_the_same_line_on_a_vt100_and_an_xterm() {
 #[test]
 fn term_caps_says_no_osc_52_and_no_osc_8_from_the_environment() {
     for term in ["vt100", "linux", "dumb"] {
-        let output = common::command(codeless())
+        let output = common::command(pathlamp())
             .arg("caps")
             .env_clear()
             .env("TERM", term)
@@ -367,10 +367,10 @@ impl Scratch {
         Scratch { root, bin }
     }
 
-    /// `codeless ctl ARGS` against `session`: its status and the JSON on
+    /// `pathlamp ctl ARGS` against `session`: its status and the JSON on
     /// standard output (success) or standard error (an error).
     fn ctl(&self, session: &str, args: &[&str]) -> (Option<i32>, Value) {
-        let output = common::command(codeless())
+        let output = common::command(pathlamp())
             .args(["ctl", "--session", session])
             .args(args)
             .env("XDG_RUNTIME_DIR", self.root.path())
@@ -393,7 +393,7 @@ impl Scratch {
             "XDG_RUNTIME_DIR='{}' DISPLAY=:0 PATH='{}' exec '{}' {args} --session {session} '{}'",
             self.root.path().display(),
             self.bin.display(),
-            codeless().display(),
+            pathlamp().display(),
             file.display()
         );
         let harness = Harness::spawn("/bin/sh", &["-c", &script], SIZE, options(term)).unwrap();

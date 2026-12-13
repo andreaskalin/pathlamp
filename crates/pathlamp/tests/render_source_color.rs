@@ -1,4 +1,4 @@
-//! `codeless render --color always` of a source file: the tokens of
+//! `pathlamp render --color always` of a source file: the tokens of
 //! its language are coloured by the same highlighting as a markdown
 //! code block's, and `--color never` is the plain text, as a black box.
 
@@ -10,10 +10,10 @@ fn repo_root() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
 }
 
-/// `codeless render --no-query FILE --color WHEN` with 16 colours, no
+/// `pathlamp render --no-query FILE --color WHEN` with 16 colours, no
 /// configuration, and its standard output.
 fn render(file: &Path, color: &str) -> String {
-    let output = common::codeless()
+    let output = common::pathlamp()
         .args(["render", "--no-query", "--width", "80", "--color", color])
         .arg(file)
         .current_dir(repo_root())

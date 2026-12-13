@@ -1,6 +1,6 @@
 //! `user.open_editor` reloads the document after the editor returns,
 //! when the file changed and only then: through `dispatch` on a session
-//! with no change poster (as `codeless run` is), the editor a stub that
+//! with no change poster (as `pathlamp run` is), the editor a stub that
 //! rewrites, deletes or leaves the fixture file.
 
 #![cfg(unix)]

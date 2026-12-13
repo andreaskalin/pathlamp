@@ -1,4 +1,4 @@
-//! The viewer: `codeless FILE` on a terminal.
+//! The viewer: `pathlamp FILE` on a terminal.
 //!
 //! 1. The capabilities come from the overrides and the environment;
 //!    the glyph set is theirs (`caps.glyphs`). They become the
@@ -13,7 +13,7 @@
 //!    Unless `--no-socket` was given, the control socket is bound
 //!    (`serve --headless` builds the same server) before the first file
 //!    is opened, so that the hooks of its `doc.opened` get
-//!    `CODELESS_SOCKET` and `CODELESS_SESSION`; requests from it wait
+//!    `PATHLAMP_SOCKET` and `PATHLAMP_SESSION`; requests from it wait
 //!    for the loop and run there beside the keys. A socket that cannot
 //!    be bound leaves the viewer running with a message in the status
 //!    line; a session name already in use, or not a plain file name, is
@@ -24,7 +24,7 @@
 //!    under the name `session.rename` last gave it.
 //!    The document is opened into the view before the terminal is
 //!    touched, so a file that cannot be read is reported on a terminal
-//!    left as it was, like `codeless render` reports it. A place given
+//!    left as it was, like `pathlamp render` reports it. A place given
 //!    on the command line (`+N`, `+/PATTERN`, `FILE:LINE`) is then
 //!    applied with the commands `view.goto` (a line, `+G`) and
 //!    `search.start` with `search.accept` (a pattern), and a
@@ -36,7 +36,7 @@
 //!    capabilities have no mouse or the option `term.mouse` (`--mouse`)
 //!    is `never`, and on the alternate screen unless the capabilities
 //!    have none or the option `term.alternate_screen` (`-X`) is false,
-//!    in which case codeless draws in place and leaves its last frame
+//!    in which case pathlamp draws in place and leaves its last frame
 //!    on the main screen, and with bracketed paste only when the
 //!    capabilities have it (`pathlamp_term::lifecycle::configure`); the
 //!    input thread started (a resize
@@ -160,7 +160,7 @@ pub fn run(
                 SocketError::AlreadyRunning { .. } | SocketError::InvalidName { .. }
             ) =>
         {
-            eprintln!("codeless: {error}");
+            eprintln!("pathlamp: {error}");
             return Ok(1);
         }
         Err(error) => Binding::Failed(format!("no control socket: {error}")),
@@ -204,7 +204,7 @@ pub fn run(
         && !bound.server.shutdown()
     {
         eprintln!(
-            "codeless: the socket at {} did not stop accepting; leaving it behind",
+            "pathlamp: the socket at {} did not stop accepting; leaving it behind",
             bound.server.path().display()
         );
     }
@@ -252,7 +252,7 @@ const PIPE_POLL: Duration = Duration::from_millis(100);
 /// bound as `less` does, until the stream has ended or its rendering
 /// is a screen (`rows` lines) or more, reading what has arrived with
 /// `doc.reload path=-` every `PIPE_POLL`. A stream that ended with at
-/// most `rows - 1` lines is printed as `codeless render` prints a file,
+/// most `rows - 1` lines is printed as `pathlamp render` prints a file,
 /// from the document the session holds (standard input is not read
 /// again) and the exit status is 0; `None` when the option is off, or
 /// the rendering is a screen or more, or cannot be made: the viewer
@@ -415,7 +415,7 @@ fn guard_removal(handle: &Handle) {
 /// caller, is `main`: a panic there unwinds out of the viewer. A panic
 /// in any other thread (a job, whose panic is caught and reported, or a
 /// watcher, which just ends) leaves the viewer running, and so its
-/// socket file in place for `codeless ctl`. A panic that aborts the
+/// socket file in place for `pathlamp ctl`. A panic that aborts the
 /// process instead leaves the file stale, and the next viewer to bind
 /// the name replaces it.
 fn remove_on_panic(socket: &Handle, main: ThreadId) {

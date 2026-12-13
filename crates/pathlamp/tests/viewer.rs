@@ -1,5 +1,5 @@
-//! `codeless FILE` on a terminal: the viewer, on the real binary in a
-//! PTY. It shows the document as `codeless render` lays it out, quits
+//! `pathlamp FILE` on a terminal: the viewer, on the real binary in a
+//! PTY. It shows the document as `pathlamp render` lays it out, quits
 //! on `q` with the terminal restored, suspends on `ctrl-z` under a
 //! job-control shell and redraws on `fg`, and never lets a file's escape
 //! sequences reach the terminal.
@@ -18,7 +18,7 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 
 const SIZE: Size = Size { cols: 80, rows: 24 };
 
-/// The modes codeless holds the terminal in.
+/// The modes pathlamp holds the terminal in.
 const ENTERED: Modes = Modes {
     raw: true,
     alternate_screen: true,
@@ -34,7 +34,7 @@ const RESTORED: Modes = Modes {
     bracketed_paste: false,
 };
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -45,16 +45,16 @@ fn fixture(name: &str) -> PathBuf {
         .unwrap()
 }
 
-/// Characters that are in `codeless render`'s text but not in the
+/// Characters that are in `pathlamp render`'s text but not in the
 /// modelled screen: a ratatui buffer drops zero-width characters that
 /// do not join a grapheme.
 const UNSEEN: [char; 3] = ['\u{200b}', '\u{2060}', '\u{feff}'];
 
 /// The screen the viewer should show for `file` at [`SIZE`]: the first
-/// rows of `codeless render` at its width, without [`UNSEEN`]
+/// rows of `pathlamp render` at its width, without [`UNSEEN`]
 /// characters, the rest blank.
 fn expected_screen(file: &Path) -> Vec<String> {
-    let output = common::command(codeless())
+    let output = common::command(pathlamp())
         .args(["render", "--width", "80"])
         .arg(file)
         .output()
@@ -81,11 +81,11 @@ fn document_rows(screen: &Screen) -> &[String] {
     &rows[1..rows.len() - 1]
 }
 
-/// codeless viewing `file` as the direct child of the harness, once the
+/// pathlamp viewing `file` as the direct child of the harness, once the
 /// document is on the screen.
 fn viewing(file: &Path) -> Harness {
     let harness = Harness::spawn(
-        codeless(),
+        pathlamp(),
         &[file.to_str().unwrap()],
         SIZE,
         Options::default(),
@@ -118,7 +118,7 @@ fn q_quits_with_the_terminal_restored_and_exit_status_0() {
 #[test]
 fn a_missing_file_is_doc_not_found_and_leaves_the_terminal_alone() {
     let harness =
-        Harness::spawn(codeless(), &["/no/such/file.md"], SIZE, Options::default()).unwrap();
+        Harness::spawn(pathlamp(), &["/no/such/file.md"], SIZE, Options::default()).unwrap();
     let status = harness.wait_exit(TIMEOUT).unwrap();
     assert_eq!(status.exit_code(), 1, "{}", harness.screen());
     let text = harness.screen().rows().concat();
@@ -192,7 +192,7 @@ fn ctrl_z_under_a_job_control_shell_suspends_and_fg_redraws() {
     let harness = job_control_shell();
     let line = format!(
         "'{}' --no-query '{}'\r",
-        codeless().display(),
+        pathlamp().display(),
         file.display()
     );
     harness.send_keys(&line).unwrap();
@@ -217,9 +217,9 @@ fn ctrl_z_under_a_job_control_shell_suspends_and_fg_redraws() {
 }
 
 #[test]
-fn view_commands_under_codeless_run_have_no_client() {
+fn view_commands_under_pathlamp_run_have_no_client() {
     for command in ["view.render", "view.info", "view.redraw"] {
-        let output = common::command(codeless())
+        let output = common::command(pathlamp())
             .args(["run", command])
             .output()
             .unwrap();
@@ -291,7 +291,7 @@ fn pathlamp_dir_shows_the_listing_and_enter_and_back_walk_it() {
     std::fs::write(dir.join("b.txt"), "bravo text\n").unwrap();
     let argument = format!("{}/", dir.display());
     let harness =
-        Harness::spawn(codeless(), &[argument.as_str()], SIZE, Options::default()).unwrap();
+        Harness::spawn(pathlamp(), &[argument.as_str()], SIZE, Options::default()).unwrap();
     // The status line is drawn after the rows: wait for both.
     harness
         .wait_for(
@@ -325,7 +325,7 @@ fn pathlamp_dir_shows_the_listing_and_enter_and_back_walk_it() {
 
 #[test]
 fn a_missing_directory_is_doc_not_found_in_the_viewer_too() {
-    let harness = Harness::spawn(codeless(), &["/no/such/dir/"], SIZE, Options::default()).unwrap();
+    let harness = Harness::spawn(pathlamp(), &["/no/such/dir/"], SIZE, Options::default()).unwrap();
     let status = harness.wait_exit(TIMEOUT).unwrap();
     assert_eq!(status.exit_code(), 1, "{}", harness.screen());
     let text = harness.screen().rows().concat();

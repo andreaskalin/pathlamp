@@ -33,7 +33,7 @@
 //! arrives unsolicited (after an external `SIGSTOP`, or a stray
 //! `kill -CONT`). It is idempotent: it takes over everything again
 //! rather than trusting what survived, because the shell sets its own
-//! terminal modes while codeless is stopped. When nothing is entered or
+//! terminal modes while pathlamp is stopped. When nothing is entered or
 //! suspended it does nothing.
 //!
 //! # The redraw request
@@ -79,7 +79,7 @@ pub fn set_redraw(redraw: Option<Redraw>) {
 #[derive(Debug)]
 pub enum SuspendError {
     /// No job-control shell would take the terminal back and continue
-    /// codeless later; stopping would freeze the terminal.
+    /// pathlamp later; stopping would freeze the terminal.
     NoJobControl(JobControl),
     /// The terminal is not entered: there is nothing to give back.
     NotEntered,
@@ -103,7 +103,7 @@ impl fmt::Display for SuspendError {
 
 impl std::error::Error for SuspendError {}
 
-/// Suspends codeless to the shell: gives the terminal back, stops the
+/// Suspends pathlamp to the shell: gives the terminal back, stops the
 /// job, and returns once it is continued. The terminal is taken back by
 /// [`resume`] on the signal thread, which may still be running when
 /// this returns.

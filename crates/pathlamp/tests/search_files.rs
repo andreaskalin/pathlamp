@@ -1,6 +1,6 @@
-//! `search.files` as a black box: `codeless ctl --wait` against a
+//! `search.files` as a black box: `pathlamp ctl --wait` against a
 //! headless session over its socket (the milestone demo), and
-//! `codeless run`, which has no loop, in a throwaway project holding
+//! `pathlamp run`, which has no loop, in a throwaway project holding
 //! `docs/architecture.md`, `docs/command-api.md` and `src/main.rs`.
 
 mod common;
@@ -51,26 +51,26 @@ impl Sandbox {
         fs::write(path, content).unwrap();
     }
 
-    /// `codeless ARGS` in the project.
-    fn codeless(&self, args: &[&str]) -> Command {
-        let mut command = common::codeless();
+    /// `pathlamp ARGS` in the project.
+    fn pathlamp(&self, args: &[&str]) -> Command {
+        let mut command = common::pathlamp();
         command
             .args(args)
             .current_dir(self.root())
             .env("XDG_CACHE_HOME", self.root.join("xdg-cache"))
             .env("XDG_RUNTIME_DIR", self.root.join("run"))
             .env("HOME", self.root.join("home"))
-            .env_remove("CODELESS")
-            .env_remove("CODELESS_ROOT")
-            .env_remove("CODELESS_CONFIG")
-            .env_remove("CODELESS_SOCKET")
+            .env_remove("PATHLAMP")
+            .env_remove("PATHLAMP_ROOT")
+            .env_remove("PATHLAMP_CONFIG")
+            .env_remove("PATHLAMP_SOCKET")
             .stdin(Stdio::null());
         command
     }
 
-    /// The result `codeless ARGS` prints, which must succeed.
+    /// The result `pathlamp ARGS` prints, which must succeed.
     fn result(&self, args: &[&str]) -> Value {
-        let output = self.codeless(args).output().unwrap();
+        let output = self.pathlamp(args).output().unwrap();
         assert_eq!(
             output.status.code(),
             Some(0),
@@ -89,12 +89,12 @@ struct Server(Child);
 impl Server {
     fn start(sandbox: &Sandbox) -> Server {
         let child = sandbox
-            .codeless(&["serve", "--headless", "--session", "f1", "--size", "80x24"])
+            .pathlamp(&["serve", "--headless", "--session", "f1", "--size", "80x24"])
             .stdout(Stdio::null())
             .spawn()
             .unwrap();
         let mut server = Server(child);
-        let socket = sandbox.root.join("run/codeless/f1.sock");
+        let socket = sandbox.root.join("run/pathlamp/f1.sock");
         let give_up = Instant::now() + TIMEOUT;
         while Stream::connect(&socket).is_err() {
             assert!(

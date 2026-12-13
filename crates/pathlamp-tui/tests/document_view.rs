@@ -79,7 +79,7 @@ fn render(event_loop: &mut EventLoop) -> Vec<String> {
     rows
 }
 
-/// What `codeless render` prints for `path`: `doc.parse`, then
+/// What `pathlamp render` prints for `path`: `doc.parse`, then
 /// `render_plain`, the one function behind it.
 fn plain(path: &str, width: usize, glyphs: Glyphs) -> Vec<String> {
     let mut session = Session::new();
@@ -110,7 +110,7 @@ fn view_render_of_the_blocks_fixture_matches_the_snapshot() {
 }
 
 #[test]
-fn view_render_equals_codeless_render_for_the_same_file_width_and_glyphs() {
+fn view_render_equals_pathlamp_render_for_the_same_file_width_and_glyphs() {
     let files = [
         "fixtures/markdown/blocks.md",
         "fixtures/markdown/gfm.md",
@@ -283,9 +283,9 @@ fn a_literal_escape_byte_never_reaches_the_rendered_text_or_the_frame() {
         for line in &lines {
             assert!(!line.chars().any(char::is_control), "{file}: {line:?}");
         }
-        // Only codeless's own sequences are in the frame: cursor moves,
+        // Only pathlamp's own sequences are in the frame: cursor moves,
         // SGR and the clear, never the file's. The file's `ESC [ 31 m` is
-        // known by the text before it: codeless draws the run it colours
+        // known by the text before it: pathlamp draws the run it colours
         // red with the same SGR, after a cursor move and a reset.
         let bytes = &event_loop.front_end().redraws()[0].bytes;
         for forbidden in [

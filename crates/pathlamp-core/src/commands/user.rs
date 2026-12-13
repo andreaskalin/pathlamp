@@ -57,7 +57,7 @@ pub type Handover = Box<dyn FnMut(&mut dyn FnMut()) -> io::Result<()> + Send>;
 
 /// The slot for the client's [`Handover`]. The core has no terminal:
 /// the viewer installs one; with none (a headless session,
-/// `codeless run`) a `foreground` program simply inherits codeless's
+/// `pathlamp run`) a `foreground` program simply inherits pathlamp's
 /// standard streams.
 #[derive(Default)]
 pub struct Handoff(Option<Handover>);
@@ -70,7 +70,7 @@ impl Handoff {
     }
 }
 
-/// The commands codeless ships in the `user` namespace, each with the
+/// The commands pathlamp ships in the `user` namespace, each with the
 /// function that registers it. A declaration of the same name replaces
 /// one, for as long as it is declared.
 const SHIPPED: &[(&str, Register)] = &[
@@ -421,10 +421,10 @@ fn wait_failed(error: io::Error) -> Error {
 /// Runs a `foreground` program while the dispatch holds the main loop:
 /// the one command that does, as `term.suspend` does (P69). The client's
 /// [`Handover`] gives the terminal away for the run and takes it back;
-/// without one the program has codeless's standard streams. Its stdin is
-/// the terminal (or codeless's own, without a handover) unless the
+/// without one the program has pathlamp's standard streams. Its stdin is
+/// the terminal (or pathlamp's own, without a handover) unless the
 /// declaration asks for the selection, the document or nothing. It stays
-/// in codeless's process group, the terminal's, and codeless ignores
+/// in pathlamp's process group, the terminal's, and pathlamp ignores
 /// `SIGINT` and `SIGQUIT` meanwhile. A `timeout` ends it by its process
 /// id. The result is a job that has finished: its exit status, nothing
 /// captured, and no `commands` run from what it wrote to the terminal.
@@ -460,7 +460,7 @@ fn foreground(registry: &mut Registry, run: &Run, command: &str) -> Result<Handl
         }
     };
     // Ignored before the terminal is given away, so that no Ctrl-C finds
-    // codeless in cooked mode unprotected; where signals do not exist
+    // pathlamp in cooked mode unprotected; where signals do not exist
     // there is nothing to ignore.
     let handed = {
         let _ignored = signals::ignore_interrupts().ok();

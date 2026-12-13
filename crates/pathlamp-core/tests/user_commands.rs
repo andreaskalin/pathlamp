@@ -95,7 +95,7 @@ fn user_methods(session: &mut Session) -> Vec<String> {
         .iter()
         .filter_map(|m| m["name"].as_str())
         .filter(|n| n.starts_with("user."))
-        // Shipped by codeless, not declared by these tests.
+        // Shipped by pathlamp, not declared by these tests.
         .filter(|n| {
             !matches!(
                 *n,
@@ -215,7 +215,7 @@ fn run_is_the_program_and_fixed_arguments_with_no_shell_and_stdin_closed() {
     let config = Config::new("argv");
     let program = config.program(
         "p",
-        "for a in \"$@\"; do printf '[%s]' \"$a\"; done; cat; printf '%s' \"${CODELESS_SOCKET-unset}\"",
+        "for a in \"$@\"; do printf '[%s]' \"$a\"; done; cat; printf '%s' \"${PATHLAMP_SOCKET-unset}\"",
     );
     config.write(
         "config.toml",

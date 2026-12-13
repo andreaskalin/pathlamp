@@ -1,6 +1,6 @@
 //! The core: a [`Session`] holding the command registry with every
 //! command registered, the JSON-RPC [`wire`] framing that clients and
-//! `codeless run --batch` speak to it, and the main loop
+//! `pathlamp run --batch` speak to it, and the main loop
 //! ([`runtime`]) that owns a session and a client's front end.
 //!
 //! This is where the pure crates meet I/O: commands read files here.

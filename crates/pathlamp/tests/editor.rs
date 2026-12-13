@@ -1,8 +1,8 @@
 //! `user.open_editor` on the real binary, with the real lookup of
 //! `EDITOR` in the child's environment and a bare editor name found on
-//! its `PATH`: under `codeless run --batch` (a fresh core, which has a
+//! its `PATH`: under `pathlamp run --batch` (a fresh core, which has a
 //! document only when a request opens one) and under `serve
-//! --headless` with `codeless ctl`. The editors are stubs that write
+//! --headless` with `pathlamp ctl`. The editors are stubs that write
 //! their arguments to a file; none takes the terminal.
 
 #![cfg(unix)]
@@ -24,7 +24,7 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 
 const SESSION: &str = "ed1";
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -87,11 +87,11 @@ impl Scratch {
             .collect()
     }
 
-    /// `codeless ARGS` with this configuration and runtime directory,
+    /// `pathlamp ARGS` with this configuration and runtime directory,
     /// `EDITOR` set to `editor`, no `VISUAL`, and the stubs first on
     /// `PATH`.
     fn command(&self, editor: &str, args: &[&str]) -> Command {
-        let mut command = common::command(codeless());
+        let mut command = common::command(pathlamp());
         command
             .arg("--config")
             .arg(self.path("config.toml"))
@@ -104,9 +104,9 @@ impl Scratch {
             )
             .env("EDITOR", editor)
             .env_remove("VISUAL")
-            .env_remove("CODELESS_SOCKET")
-            .env_remove("CODELESS_SESSION")
-            .env_remove("CODELESS_CONFIG")
+            .env_remove("PATHLAMP_SOCKET")
+            .env_remove("PATHLAMP_SESSION")
+            .env_remove("PATHLAMP_CONFIG")
             .current_dir(&self.root);
         command
     }
@@ -123,7 +123,7 @@ fn until<T>(what: &str, mut condition: impl FnMut() -> Option<T>) -> T {
     }
 }
 
-/// `codeless run --batch`, one request at a time.
+/// `pathlamp run --batch`, one request at a time.
 struct Batch {
     child: Child,
     out: BufReader<std::process::ChildStdout>,
@@ -193,7 +193,7 @@ fn open_in_batch(scratch: &Scratch, editor: &str) -> Value {
         .unwrap_or_else(|| panic!("{handle}"))
         .to_owned();
     // The editor has exited when the command returns, but its job is
-    // collected a moment later; `codeless run --batch` has no connection
+    // collected a moment later; `pathlamp run --batch` has no connection
     // for `job.wait` to wait on while it is still running.
     until("the editor's job to be collected", || {
         let response = batch.request("job.wait", json!({"job": job}));
@@ -206,7 +206,7 @@ fn open_in_batch(scratch: &Scratch, editor: &str) -> Value {
 }
 
 #[test]
-fn under_codeless_run_editor_vim_is_found_on_path_and_opened_at_line_and_column() {
+fn under_pathlamp_run_editor_vim_is_found_on_path_and_opened_at_line_and_column() {
     let scratch = Scratch::new();
     let result = open_in_batch(&scratch, "vim");
     assert_eq!(
@@ -272,7 +272,7 @@ impl Server {
         let mut server = Server(child);
         let socket = scratch
             .path("run")
-            .join("codeless")
+            .join("pathlamp")
             .join(format!("{SESSION}.sock"));
         until("the socket to accept", || {
             assert!(server.0.try_wait().unwrap().is_none(), "exited early");
@@ -289,7 +289,7 @@ impl Drop for Server {
     }
 }
 
-/// `codeless ctl --session ed1 ARGS`, which must succeed; its last line
+/// `pathlamp ctl --session ed1 ARGS`, which must succeed; its last line
 /// as JSON.
 fn ctl(scratch: &Scratch, args: &[&str]) -> Value {
     let output = scratch

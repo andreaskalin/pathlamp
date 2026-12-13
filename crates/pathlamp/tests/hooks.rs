@@ -1,6 +1,6 @@
 //! Hooks as a black box: a `[hooks."doc.opened"]` declaration in the
-//! configuration of a real `codeless serve --headless`, triggered by
-//! `codeless ctl doc.open`, its program's `commands` output acted on by
+//! configuration of a real `pathlamp serve --headless`, triggered by
+//! `pathlamp ctl doc.open`, its program's `commands` output acted on by
 //! the session's own loop.
 
 #![cfg(unix)]
@@ -66,25 +66,25 @@ impl Scratch {
         fs::write(self.path("config").join(name), text).unwrap();
     }
 
-    /// `codeless ARGS` in the working directory `work`, with this
+    /// `pathlamp ARGS` in the working directory `work`, with this
     /// runtime directory and a `PATH` of the system's own programs.
-    fn codeless(&self, args: &[&str]) -> Command {
-        let mut command = common::codeless();
+    fn pathlamp(&self, args: &[&str]) -> Command {
+        let mut command = common::pathlamp();
         command
             .args(args)
             .env("XDG_RUNTIME_DIR", self.path("run"))
             .env("HOME", &self.root)
             .env("XDG_CONFIG_HOME", self.path("config"))
             .env("PATH", "/usr/bin:/bin")
-            .env_remove("CODELESS_SOCKET")
-            .env_remove("CODELESS_SESSION")
+            .env_remove("PATHLAMP_SOCKET")
+            .env_remove("PATHLAMP_SESSION")
             .current_dir(self.path("work"));
         command
     }
 
-    /// `codeless ctl --session u1 ARGS`.
+    /// `pathlamp ctl --session u1 ARGS`.
     fn ctl(&self, args: &[&str]) -> Output {
-        let mut command = self.codeless(&["ctl", "--session", SESSION]);
+        let mut command = self.pathlamp(&["ctl", "--session", SESSION]);
         command.args(args).output().unwrap()
     }
 
@@ -113,7 +113,7 @@ impl Server {
     fn start(scratch: &Scratch) -> Server {
         let config = scratch.path("config").join("config.toml");
         let child = scratch
-            .codeless(&[
+            .pathlamp(&[
                 "serve",
                 "--headless",
                 "--session",
@@ -121,7 +121,7 @@ impl Server {
                 "--size",
                 "100x30",
             ])
-            .env("CODELESS_CONFIG", &config)
+            .env("PATHLAMP_CONFIG", &config)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .spawn()
@@ -129,7 +129,7 @@ impl Server {
         let mut server = Server(child);
         let socket = scratch
             .path("run")
-            .join("codeless")
+            .join("pathlamp")
             .join(format!("{SESSION}.sock"));
         until("the socket to accept connections", || {
             assert!(server.0.try_wait().unwrap().is_none(), "exited early");
@@ -151,7 +151,7 @@ fn a_doc_opened_hook_runs_in_the_server_s_loop_with_the_file_just_opened() {
     let scratch = Scratch::new();
     let program = scratch.program(
         "on-open",
-        "printf 'mark.set name=A path=%s line=2\\n' \"$CODELESS_FILE\"",
+        "printf 'mark.set name=A path=%s line=2\\n' \"$PATHLAMP_FILE\"",
     );
     scratch.config(
         "config.toml",

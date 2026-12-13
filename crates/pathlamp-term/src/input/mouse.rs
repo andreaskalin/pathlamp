@@ -21,7 +21,7 @@
 //! is complete before it is parsed.
 //!
 //! Coordinates. The terminal counts cells from 1, the top left cell
-//! being column 1, row 1. codeless counts lines and columns from 1 as
+//! being column 1, row 1. pathlamp counts lines and columns from 1 as
 //! well (`Pos` in `docs/architecture.md`), so the conversion is the
 //! identity and a [`Cell`] stays 1-based. A cell is a place on the
 //! screen, not in a document: the client maps it to a document

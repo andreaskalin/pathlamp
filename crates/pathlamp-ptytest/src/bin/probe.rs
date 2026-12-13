@@ -1,5 +1,5 @@
 //! `pathlamp-pty-probe`: a fixture for the harness's own tests, standing
-//! in for codeless where codeless cannot yet react to keys, resizes or
+//! in for pathlamp where pathlamp cannot yet react to keys, resizes or
 //! signals. It writes plain text only, one line per event:
 //!
 //! * `size COLSxROWS` at start and after every `SIGWINCH`;

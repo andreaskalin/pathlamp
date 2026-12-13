@@ -1,5 +1,5 @@
 //! The less flags on the command line: `-N -S -i -R -F -X`, each standing
-//! for the assignment its `CODELESS` letter stands for, as a black box.
+//! for the assignment its `PATHLAMP` letter stands for, as a black box.
 //! The user's real configuration is never read: HOME and
 //! XDG_CONFIG_HOME point into a scratch directory.
 
@@ -19,36 +19,36 @@ fn scratch(name: &str) -> tempfile::TempDir {
         .prefix(&format!("pathlamp-pager-{name}-"))
         .tempdir()
         .unwrap();
-    fs::create_dir_all(dir.path().join("xdg/codeless")).unwrap();
+    fs::create_dir_all(dir.path().join("xdg/pathlamp")).unwrap();
     dir
 }
 
-/// `codeless ARGS`, in `dir`, with `env` over a clean environment.
-fn codeless(dir: &Path, env: &[(&str, &str)], args: &[&str]) -> Output {
-    common::codeless()
+/// `pathlamp ARGS`, in `dir`, with `env` over a clean environment.
+fn pathlamp(dir: &Path, env: &[(&str, &str)], args: &[&str]) -> Output {
+    common::pathlamp()
         .args(args)
         .env("HOME", dir)
         .env("XDG_CONFIG_HOME", dir.join("xdg"))
-        .env_remove("CODELESS_CONFIG")
-        .env_remove("CODELESS")
+        .env_remove("PATHLAMP_CONFIG")
+        .env_remove("PATHLAMP")
         .envs(env.iter().copied())
         .stdin(Stdio::null())
         .output()
         .unwrap()
 }
 
-/// The value of the option `name` for `codeless ARGS... run config.get`.
+/// The value of the option `name` for `pathlamp ARGS... run config.get`.
 fn option(dir: &Path, env: &[(&str, &str)], flags: &[&str], name: &str) -> Value {
     let mut args = flags.to_vec();
     let name = format!("name={name}");
     args.extend(["run", "config.get", &name]);
-    let output = codeless(dir, env, &args);
+    let output = pathlamp(dir, env, &args);
     assert_eq!(output.status.code(), Some(0), "{flags:?}: {output:?}");
     serde_json::from_slice(&output.stdout).unwrap()
 }
 
 #[test]
-fn each_flag_sets_the_option_its_codeless_letter_sets() {
+fn each_flag_sets_the_option_its_pathlamp_letter_sets() {
     let tmp = scratch("each");
     let dir = tmp.path();
     for (flag, name, value) in [
@@ -82,7 +82,7 @@ fn a_cluster_is_split_into_its_flags() {
 fn a_flag_is_accepted_after_the_command_too() {
     let tmp = scratch("after");
     let dir = tmp.path();
-    let output = codeless(dir, &[], &["run", "config.get", "name=view.wrap", "-S"]);
+    let output = pathlamp(dir, &[], &["run", "config.get", "name=view.wrap", "-S"]);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     assert_eq!(
         serde_json::from_slice::<Value>(&output.stdout).unwrap(),
@@ -99,19 +99,19 @@ fn a_flag_is_accepted_before_and_after_a_file() {
     let file = file.to_str().unwrap();
     // Not on a terminal: the plain rendering, whatever the flags.
     for args in [["-N", file], [file, "-N"]] {
-        let output = codeless(dir, &[], &args);
+        let output = pathlamp(dir, &[], &args);
         assert_eq!(output.status.code(), Some(0), "{args:?}: {output:?}");
         assert_eq!(output.stdout, b"a\n", "{args:?}");
     }
 }
 
 #[test]
-fn a_flag_wins_over_codeless_and_over_set() {
+fn a_flag_wins_over_pathlamp_and_over_set() {
     let tmp = scratch("wins");
     let dir = tmp.path();
-    // The flags are the command-line layer: over CODELESS (which they
+    // The flags are the command-line layer: over PATHLAMP (which they
     // add to) and over a --set before them.
-    let env = [("CODELESS", "-N")];
+    let env = [("PATHLAMP", "-N")];
     assert_eq!(option(dir, &env, &["-S"], "view.line_numbers"), json!(true));
     assert_eq!(option(dir, &env, &["-S"], "view.wrap"), json!(false));
     assert_eq!(
@@ -124,7 +124,7 @@ fn a_flag_wins_over_codeless_and_over_set() {
 fn the_help_lists_each_flag_with_the_option_it_sets() {
     let tmp = scratch("help");
     let dir = tmp.path();
-    let output = codeless(dir, &[], &["--help"]);
+    let output = pathlamp(dir, &[], &["--help"]);
     assert_eq!(output.status.code(), Some(0));
     let help = String::from_utf8(output.stdout).unwrap();
     for (flag, name) in [
@@ -168,7 +168,7 @@ fn markdown(dir: &Path, name: &str, lines: usize) -> PathBuf {
     path
 }
 
-/// `codeless --no-query ARGS` in a PTY of 80x24, with `env` set, run
+/// `pathlamp --no-query ARGS` in a PTY of 80x24, with `env` set, run
 /// through `sh -c` as `open_at.rs` does.
 fn in_terminal(env: &str, args: &[&str]) -> Harness {
     let quoted: Vec<String> = args.iter().map(|a| format!("'{a}'")).collect();
@@ -189,9 +189,9 @@ fn in_terminal(env: &str, args: &[&str]) -> Harness {
     .unwrap()
 }
 
-/// `codeless render FILE --width 80`, the lines.
+/// `pathlamp render FILE --width 80`, the lines.
 fn rendered(dir: &Path, file: &Path) -> Vec<String> {
-    let output = codeless(
+    let output = pathlamp(
         dir,
         &[],
         &["render", file.to_str().unwrap(), "--width", "80"],
@@ -260,7 +260,7 @@ fn pathlamp_f_and_set_do_the_same() {
     let dir = tmp.path();
     let file = markdown(dir, "fits.md", 10);
     let path = file.to_str().unwrap();
-    assert_printed(&in_terminal("CODELESS=-F", &[path]), dir, &file);
+    assert_printed(&in_terminal("PATHLAMP=-F", &[path]), dir, &file);
     assert_printed(
         &in_terminal("", &["--set", "term.quit_if_one_screen=true", path]),
         dir,
@@ -287,13 +287,13 @@ fn f_shows_a_directory_in_the_viewer() {
 fn f_on_a_file_that_cannot_be_read_reports_it() {
     let tmp = scratch("f-missing");
     let dir = tmp.path();
-    let output = codeless(dir, &[], &["-F", "/no/such/file.md"]);
+    let output = pathlamp(dir, &[], &["-F", "/no/such/file.md"]);
     assert_eq!(output.status.code(), Some(1), "{output:?}");
 }
 
 // `-F` on a pipe.
 
-/// `codeless -F < FIFO` in a PTY of 80x24, and the write end of the
+/// `pathlamp -F < FIFO` in a PTY of 80x24, and the write end of the
 /// fifo, opened once the shell has opened the read end.
 fn on_a_fifo(dir: &Path) -> (Harness, fs::File) {
     let fifo = dir.join("producer.fifo");
@@ -392,7 +392,7 @@ fn f_on_an_open_pipe_runs_the_viewer_once_a_screenful_has_arrived() {
 // The option descriptions say what is in effect.
 
 fn description(dir: &Path, name: &str) -> String {
-    let output = codeless(dir, &[], &["run", "config.list"]);
+    let output = pathlamp(dir, &[], &["run", "config.list"]);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     let list: Value = serde_json::from_slice(&output.stdout).unwrap();
     list["options"]
@@ -500,11 +500,11 @@ fn coloured_input_parses_to_styled_lines_with_no_token_classes() {
     for flags in [&[][..], &["-R"]] {
         let mut args = flags.to_vec();
         args.extend(["run", "doc.parse", "path=-"]);
-        let output = common::codeless()
+        let output = common::pathlamp()
             .args(&args)
             .env("HOME", dir)
             .env("XDG_CONFIG_HOME", dir.join("xdg"))
-            .env_remove("CODELESS")
+            .env_remove("PATHLAMP")
             .stdin(fs::File::open(git_diff()).unwrap())
             .output()
             .unwrap();
@@ -540,7 +540,7 @@ fn wrap_is_no_longer_marked_not_in_effect() {
 fn the_help_of_s_does_not_say_it_is_not_in_effect() {
     let tmp = scratch("help-s");
     let dir = tmp.path();
-    let output = codeless(dir, &[], &["--help"]);
+    let output = pathlamp(dir, &[], &["--help"]);
     assert_eq!(output.status.code(), Some(0));
     let help = String::from_utf8(output.stdout).unwrap();
     let line = help

@@ -1,6 +1,6 @@
 //! A viewer on a PTY that is told where the mouse is with raw SGR
 //! reports (`ESC [ < b ; x ; y M` or `m`, 1-based cells), and asked what
-//! it did with `codeless ctl`.
+//! it did with `pathlamp ctl`.
 #![allow(dead_code)]
 
 #[path = "../common/mod.rs"]
@@ -17,7 +17,7 @@ use serde_json::Value;
 pub const TIMEOUT: Duration = Duration::from_secs(10);
 pub const SIZE: Size = Size { cols: 80, rows: 24 };
 
-pub fn codeless() -> &'static Path {
+pub fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -39,7 +39,7 @@ impl Scratch {
     }
 
     pub fn ctl(&self, session: &str, args: &[&str]) -> Output {
-        common::command(codeless())
+        common::command(pathlamp())
             .args(["ctl", "--session", session])
             .args(args)
             .env("XDG_RUNTIME_DIR", self.0.path())
@@ -58,7 +58,7 @@ impl Scratch {
         let line = format!(
             "XDG_RUNTIME_DIR='{}' exec '{}' --no-query --session {session} '{}'",
             self.0.path().display(),
-            codeless().display(),
+            pathlamp().display(),
             self.0.path().join(name).display()
         );
         let options = Options {

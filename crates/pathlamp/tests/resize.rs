@@ -22,7 +22,7 @@ const WIDE: Size = Size {
 /// not at 120.
 const HEADING: &str = "# Alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa q";
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -43,10 +43,10 @@ fn document() -> (tempfile::TempDir, PathBuf) {
     (dir, path)
 }
 
-/// The rows `codeless render` gives `file` at `size`, padded with blank
+/// The rows `pathlamp render` gives `file` at `size`, padded with blank
 /// rows to the document's height: the screen's, less the breadcrumbs bar and the status line.
 fn expected(file: &Path, size: Size) -> Vec<String> {
-    let output = common::command(codeless())
+    let output = common::command(pathlamp())
         .args(["render", "--width", &size.cols.to_string()])
         .arg(file)
         .output()
@@ -75,7 +75,7 @@ fn document_rows(screen: &Screen) -> &[String] {
 
 fn viewing(file: &Path) -> Harness {
     let harness = Harness::spawn(
-        codeless(),
+        pathlamp(),
         &[file.to_str().unwrap()],
         NARROW,
         Options::default(),

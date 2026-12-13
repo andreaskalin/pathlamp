@@ -15,17 +15,17 @@ fn scratch(name: &str) -> tempfile::TempDir {
         .prefix(&format!("pathlamp-keysflag-{name}-"))
         .tempdir()
         .unwrap();
-    fs::create_dir_all(dir.path().join("xdg/codeless")).unwrap();
+    fs::create_dir_all(dir.path().join("xdg/pathlamp")).unwrap();
     dir
 }
 
-fn codeless(dir: &Path, args: &[&str]) -> Output {
-    common::codeless()
+fn pathlamp(dir: &Path, args: &[&str]) -> Output {
+    common::pathlamp()
         .args(args)
         .env("HOME", dir)
         .env("XDG_CONFIG_HOME", dir.join("xdg"))
-        .env_remove("CODELESS_CONFIG")
-        .env_remove("CODELESS")
+        .env_remove("PATHLAMP_CONFIG")
+        .env_remove("PATHLAMP")
         .stdin(Stdio::null())
         .output()
         .unwrap()
@@ -35,12 +35,12 @@ fn codeless(dir: &Path, args: &[&str]) -> Output {
 fn profile_of(dir: &Path, pre: &[&str]) -> (String, Value) {
     let mut args = pre.to_vec();
     args.extend(["run", "--batch"]);
-    let mut child = common::codeless()
+    let mut child = common::pathlamp()
         .args(&args)
         .env("HOME", dir)
         .env("XDG_CONFIG_HOME", dir.join("xdg"))
-        .env_remove("CODELESS_CONFIG")
-        .env_remove("CODELESS")
+        .env_remove("PATHLAMP_CONFIG")
+        .env_remove("PATHLAMP")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -106,7 +106,7 @@ fn the_keys_flag_starts_on_that_profile_and_wins_over_set_and_the_file() {
         ("profile:emacs".to_owned(), "emacs".into())
     );
     fs::write(
-        dir.join("xdg/codeless/config.toml"),
+        dir.join("xdg/pathlamp/config.toml"),
         "keys.profile = \"less\"\n",
     )
     .unwrap();
@@ -120,7 +120,7 @@ fn the_keys_flag_starts_on_that_profile_and_wins_over_set_and_the_file() {
 fn the_keys_flag_takes_only_the_shipped_names() {
     let tmp = scratch("nano");
     let dir = tmp.path();
-    let output = codeless(dir, &["--keys", "nano", "run", "config.list"]);
+    let output = pathlamp(dir, &["--keys", "nano", "run", "config.list"]);
     assert_eq!(output.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(&output.stderr);
     for name in ["vi", "emacs", "less"] {
@@ -132,12 +132,12 @@ fn the_keys_flag_takes_only_the_shipped_names() {
 fn a_configuration_profile_with_a_key_profile_name_points_to_the_keys_flag() {
     let tmp = scratch("hint");
     let dir = tmp.path();
-    let output = codeless(dir, &["--profile", "emacs", "run", "config.list"]);
+    let output = pathlamp(dir, &["--profile", "emacs", "run", "config.list"]);
     assert_eq!(output.status.code(), Some(0));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("profile `emacs` not found"), "{stderr}");
     assert!(stderr.contains("--keys emacs"), "{stderr}");
-    let output = codeless(dir, &["--profile", "other", "run", "config.list"]);
+    let output = pathlamp(dir, &["--profile", "other", "run", "config.list"]);
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("profile `other` not found"), "{stderr}");
     assert!(!stderr.contains("--keys"), "{stderr}");
@@ -147,7 +147,7 @@ fn a_configuration_profile_with_a_key_profile_name_points_to_the_keys_flag() {
 fn the_help_lists_keys_and_calls_profile_a_configuration_profile() {
     let tmp = scratch("help");
     let dir = tmp.path();
-    let output = codeless(dir, &["--help"]);
+    let output = pathlamp(dir, &["--help"]);
     let help = String::from_utf8_lossy(&output.stdout).into_owned();
     assert!(help.contains("--keys"), "{help}");
     let flat = help.split_whitespace().collect::<Vec<_>>().join(" ");

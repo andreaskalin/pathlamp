@@ -1,4 +1,4 @@
-//! `codeless run`, as a black box: exit status, stdout and stderr.
+//! `pathlamp run`, as a black box: exit status, stdout and stderr.
 
 mod common;
 
@@ -13,11 +13,11 @@ fn repo_root() -> &'static Path {
 }
 
 fn run_with_stdin(args: &[&str], stdin: &str) -> Output {
-    let mut child = common::codeless()
+    let mut child = common::pathlamp()
         .arg("run")
         .args(args)
         .current_dir(repo_root())
-        .env_remove("CODELESS")
+        .env_remove("PATHLAMP")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -343,7 +343,7 @@ fn batch_answers_every_line_and_skips_blank_ones() {
 
 #[test]
 fn help_documents_the_raw_rules() {
-    let output = common::codeless().args(["run", "--help"]).output().unwrap();
+    let output = common::pathlamp().args(["run", "--help"]).output().unwrap();
     assert_eq!(output.status.code(), Some(0));
     let help = String::from_utf8(output.stdout).unwrap();
     assert!(help.contains("one per line"), "{help}");
@@ -623,7 +623,7 @@ fn keys_feed_g_g_through_run_reports_the_dispatched_command() {
     let dispatched = stdout_json(&output)["dispatched"].clone();
     assert_eq!(dispatched.as_array().unwrap().len(), 1);
     assert_eq!(dispatched[0]["command"], "view.goto target=line value=1");
-    // The command exists; `codeless run` has no client, so no view.
+    // The command exists; `pathlamp run` has no client, so no view.
     assert_eq!(dispatched[0]["error"]["code"], 1006);
 }
 
@@ -922,22 +922,22 @@ mod config_files {
             .prefix(&format!("pathlamp-run-cfg-{name}-"))
             .tempdir()
             .unwrap();
-        fs::create_dir_all(dir.path().join("xdg/codeless")).unwrap();
+        fs::create_dir_all(dir.path().join("xdg/pathlamp")).unwrap();
         dir
     }
 
-    /// `codeless [PRE...] run ARGS` with HOME and XDG_CONFIG_HOME inside
+    /// `pathlamp [PRE...] run ARGS` with HOME and XDG_CONFIG_HOME inside
     /// `dir`, so that the user's real configuration is never read.
     fn run_in(dir: &Path, pre: &[&str], env: &[(&str, &str)], args: &[&str]) -> Output {
-        let mut command = common::codeless();
+        let mut command = common::pathlamp();
         command
             .args(pre)
             .arg("run")
             .args(args)
             .env("HOME", dir)
             .env("XDG_CONFIG_HOME", dir.join("xdg"))
-            .env_remove("CODELESS_CONFIG")
-            .env_remove("CODELESS")
+            .env_remove("PATHLAMP_CONFIG")
+            .env_remove("PATHLAMP")
             .envs(env.iter().copied())
             .stdin(Stdio::null())
             .output()
@@ -969,7 +969,7 @@ mod config_files {
     fn the_xdg_file_is_read() {
         let tmp = scratch("xdg");
         let dir = tmp.path();
-        fs::write(dir.join("xdg/codeless/config.toml"), "view.wrap = false\n").unwrap();
+        fs::write(dir.join("xdg/pathlamp/config.toml"), "view.wrap = false\n").unwrap();
         assert_eq!(wrap(dir, &[], &[]), json!(false));
     }
 
@@ -977,7 +977,7 @@ mod config_files {
     fn a_broken_file_still_starts_and_names_file_and_line_on_stderr() {
         let tmp = scratch("broken");
         let dir = tmp.path();
-        let file = dir.join("xdg/codeless/config.toml");
+        let file = dir.join("xdg/pathlamp/config.toml");
         fs::write(&file, "view.wrap = false\nx = = 1\n").unwrap();
         let output = run_in(dir, &[], &[], &["config.get", "name=view.wrap"]);
         assert_eq!(output.status.code(), Some(0));
@@ -992,7 +992,7 @@ mod config_files {
         let tmp = scratch("userkeys");
         let dir = tmp.path();
         fs::write(
-            dir.join("xdg/codeless/config.toml"),
+            dir.join("xdg/pathlamp/config.toml"),
             "[keys.document]\n\"ctrl-j\" = \"view.scroll unit=line count=5\"\nj = \"\"\n",
         )
         .unwrap();
@@ -1015,7 +1015,7 @@ mod config_files {
         let tmp = scratch("badkeys");
         let dir = tmp.path();
         fs::write(
-            dir.join("xdg/codeless/config.toml"),
+            dir.join("xdg/pathlamp/config.toml"),
             "[keys.document]\nx = \"no.such.command\"\n",
         )
         .unwrap();
@@ -1033,7 +1033,7 @@ mod config_files {
         let (a, b) = (dir.join("a.toml"), dir.join("b.toml"));
         fs::write(&a, "view.wrap = false\n").unwrap();
         fs::write(&b, "view.wrap = true\n").unwrap();
-        fs::write(dir.join("xdg/codeless/config.toml"), "view.wrap = false\n").unwrap();
+        fs::write(dir.join("xdg/pathlamp/config.toml"), "view.wrap = false\n").unwrap();
         assert_eq!(
             wrap(dir, &["--config", a.to_str().unwrap()], &[]),
             json!(false)
@@ -1051,7 +1051,7 @@ mod config_files {
         let (a, b) = (dir.join("a.toml"), dir.join("b.toml"));
         fs::write(&a, "view.wrap = false\n").unwrap();
         fs::write(&b, "view.wrap = true\n").unwrap();
-        let env = [("CODELESS_CONFIG", a.to_str().unwrap())];
+        let env = [("PATHLAMP_CONFIG", a.to_str().unwrap())];
         assert_eq!(wrap(dir, &[], &env), json!(false));
         assert_eq!(
             wrap(dir, &["--config", b.to_str().unwrap()], &env),
@@ -1063,7 +1063,7 @@ mod config_files {
     fn a_profile_flag_layers_over_the_base_and_sources_name_every_file() {
         let tmp = scratch("profile");
         let dir = tmp.path();
-        let cfg = dir.join("xdg/codeless");
+        let cfg = dir.join("xdg/pathlamp");
         fs::create_dir_all(cfg.join("profiles")).unwrap();
         fs::write(cfg.join("base.toml"), "view.wrap = false\n").unwrap();
         fs::write(cfg.join("profiles/dark.toml"), "tui.breadcrumbs = false\n").unwrap();
@@ -1103,10 +1103,10 @@ mod config_files {
     fn pathlamp_flags_set_their_options() {
         let tmp = scratch("flags");
         let dir = tmp.path();
-        let env = [("CODELESS", "-N")];
+        let env = [("PATHLAMP", "-N")];
         assert_eq!(get(dir, &[], &env, "view.line_numbers"), json!(true));
         assert_eq!(get(dir, &[], &[], "view.line_numbers"), json!(false));
-        let env = [("CODELESS", "-NS")];
+        let env = [("PATHLAMP", "-NS")];
         assert_eq!(get(dir, &[], &env, "view.line_numbers"), json!(true));
         assert_eq!(get(dir, &[], &env, "view.wrap"), json!(false));
     }
@@ -1115,20 +1115,20 @@ mod config_files {
     fn an_unknown_flag_starts_anyway_and_is_reported_once() {
         let tmp = scratch("unknown");
         let dir = tmp.path();
-        let env = [("CODELESS", "-NZ")];
+        let env = [("PATHLAMP", "-NZ")];
         let output = run_in(dir, &[], &env, &["config.get", "name=view.line_numbers"]);
         assert_eq!(output.status.code(), Some(0));
         assert_eq!(stdout_json(&output), json!(true));
         let stderr = String::from_utf8(output.stderr).unwrap();
         assert_eq!(stderr.matches("-Z").count(), 1, "{stderr}");
-        assert!(stderr.starts_with("codeless: CODELESS: "), "{stderr}");
+        assert!(stderr.starts_with("pathlamp: PATHLAMP: "), "{stderr}");
     }
 
     #[test]
     fn the_command_line_overrides_the_environment() {
         let tmp = scratch("override");
         let dir = tmp.path();
-        let env = [("CODELESS", "-S")];
+        let env = [("PATHLAMP", "-S")];
         assert_eq!(get(dir, &[], &env, "view.wrap"), json!(false));
         let pre = ["--set", "view.wrap=true"];
         assert_eq!(get(dir, &pre, &env, "view.wrap"), json!(true));
@@ -1150,8 +1150,8 @@ mod config_files {
     fn sources_tell_the_environment_from_a_file() {
         let tmp = scratch("sources");
         let dir = tmp.path();
-        fs::write(dir.join("xdg/codeless/config.toml"), "view.wrap = false\n").unwrap();
-        let env = [("CODELESS", "-N")];
+        fs::write(dir.join("xdg/pathlamp/config.toml"), "view.wrap = false\n").unwrap();
+        let env = [("PATHLAMP", "-N")];
         let output = run_in(dir, &[], &env, &["config.sources"]);
         let sources = stdout_json(&output);
         let find = |name: &str| {
@@ -1181,7 +1181,7 @@ mod config_files {
         assert_eq!(output.status.code(), Some(0));
         assert_eq!(stdout_json(&output), json!(true));
         let stderr = String::from_utf8(output.stderr).unwrap();
-        assert!(stderr.starts_with("codeless: --set: "), "{stderr}");
+        assert!(stderr.starts_with("pathlamp: --set: "), "{stderr}");
     }
 
     #[test]
@@ -1190,7 +1190,7 @@ mod config_files {
         let dir = tmp.path();
         let fixture = repo_root().join("fixtures/hostile/escape-sequences.txt");
         let path = format!("path={}", fixture.display());
-        let env = [("CODELESS", "-R")];
+        let env = [("PATHLAMP", "-R")];
         assert_eq!(get(dir, &[], &env, "view.raw_control"), json!(true));
         for extra in [None, Some("--raw")] {
             let mut args = vec!["doc.text", path.as_str()];
@@ -1198,7 +1198,7 @@ mod config_files {
             let output = run_in(dir, &[], &env, &args);
             assert_eq!(output.status.code(), Some(0));
             assert!(!output.stdout.is_empty());
-            assert_terminal_safe(&output.stdout, "doc.text with CODELESS=-R");
+            assert_terminal_safe(&output.stdout, "doc.text with PATHLAMP=-R");
         }
     }
 }

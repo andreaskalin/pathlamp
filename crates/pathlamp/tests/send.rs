@@ -1,5 +1,5 @@
 //! `user.send_zellij` and `user.send_tmux` as a black box (ext 3,
-//! send-adapters): `codeless ctl` against a real `serve --headless`
+//! send-adapters): `pathlamp ctl` against a real `serve --headless`
 //! whose `PATH` starts with a private `bin` holding stubs named `zellij`
 //! and `tmux`. No real multiplexer runs here; each stub records its
 //! arguments and its input, one directory per call, in the order the
@@ -137,16 +137,16 @@ impl Scratch {
         fs::write(self.path("config").join("config.toml"), text).unwrap();
     }
 
-    fn codeless(&self, args: &[&str], path: &str) -> Command {
-        let mut command = common::codeless();
+    fn pathlamp(&self, args: &[&str], path: &str) -> Command {
+        let mut command = common::pathlamp();
         command
             .args(args)
             .env("XDG_RUNTIME_DIR", self.path("run"))
             .env("HOME", &self.root)
             .env("XDG_CONFIG_HOME", self.path("config"))
             .env("PATH", path)
-            .env_remove("CODELESS_SOCKET")
-            .env_remove("CODELESS_SESSION")
+            .env_remove("PATHLAMP_SOCKET")
+            .env_remove("PATHLAMP_SESSION")
             .env_remove("TMUX")
             .env_remove("ZELLIJ")
             .env_remove("ZELLIJ_SESSION_NAME")
@@ -155,9 +155,9 @@ impl Scratch {
         command
     }
 
-    /// `codeless ctl --session s1 ARGS`.
+    /// `pathlamp ctl --session s1 ARGS`.
     fn ctl(&self, args: &[&str]) -> Output {
-        self.codeless(&["ctl", "--session", SESSION], "/usr/bin:/bin")
+        self.pathlamp(&["ctl", "--session", SESSION], "/usr/bin:/bin")
             .args(args)
             .stdin(Stdio::null())
             .output()
@@ -251,7 +251,7 @@ impl Server {
             scratch.config("");
         }
         let child = scratch
-            .codeless(
+            .pathlamp(
                 &[
                     "serve",
                     "--headless",
@@ -262,7 +262,7 @@ impl Server {
                 ],
                 path,
             )
-            .env("CODELESS_CONFIG", &config)
+            .env("PATHLAMP_CONFIG", &config)
             .envs(env.iter().copied())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -271,7 +271,7 @@ impl Server {
         let mut server = Server(child);
         let socket = scratch
             .path("run")
-            .join("codeless")
+            .join("pathlamp")
             .join(format!("{session}.sock"));
         until("the socket to accept connections", || {
             assert!(server.0.try_wait().unwrap().is_none(), "exited early");
@@ -1089,7 +1089,7 @@ fn two_viewers_from_one_configuration_send_each_to_its_own_pane() {
     let _second = Server::start_session(&scratch, "s2", &path, &[]);
     for (session, pane) in [("s1", "terminal_3"), ("s2", "terminal_5")] {
         let output = scratch
-            .codeless(&["ctl", "--session", session], "/usr/bin:/bin")
+            .pathlamp(&["ctl", "--session", session], "/usr/bin:/bin")
             .args(["user.send_pane", "tool=zellij", &format!("pane={pane}")])
             .stdin(Stdio::null())
             .output()
@@ -1099,7 +1099,7 @@ fn two_viewers_from_one_configuration_send_each_to_its_own_pane() {
     for (session, pane) in [("s2", "terminal_5"), ("s1", "terminal_3")] {
         scratch.clear_seen();
         let output = scratch
-            .codeless(&["ctl", "--session", session], "/usr/bin:/bin")
+            .pathlamp(&["ctl", "--session", session], "/usr/bin:/bin")
             .args(["user.send_zellij", "text=hi", "--wait"])
             .stdin(Stdio::null())
             .output()

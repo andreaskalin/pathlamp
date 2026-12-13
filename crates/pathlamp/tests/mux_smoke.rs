@@ -1,4 +1,4 @@
-//! Smoke tests through real multiplexers: codeless runs in a tmux pane
+//! Smoke tests through real multiplexers: pathlamp runs in a tmux pane
 //! and in a zellij pane, is driven from outside the way a person's keys
 //! reach it, and the pane as the multiplexer holds it is compared with a
 //! snapshot. They catch what the PTY harness alone cannot see: keys the
@@ -33,7 +33,7 @@ const SMALLER: Size = Size { cols: 60, rows: 20 };
 /// The OSC 52 payload of `clip.copy text=hello`, without its terminator,
 /// which a multiplexer may change.
 const HELLO_52: &str = "\x1b]52;c;aGVsbG8=";
-/// The session codeless's control socket is named after.
+/// The session pathlamp's control socket is named after.
 const SESSION: &str = "smoke";
 
 /// The fenced block that follows the line `marker` in the terminal
@@ -56,7 +56,7 @@ fn guide_block(marker: &str) -> String {
     block.join("\n")
 }
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -119,7 +119,7 @@ fn bounded(command: &mut Command) -> Output {
 }
 
 /// A private, short directory (a socket path has a length limit) with
-/// the document, a runtime directory for codeless's control socket, and
+/// the document, a runtime directory for pathlamp's control socket, and
 /// a start script for the pane. Removed on drop.
 struct Scratch(tempfile::TempDir);
 
@@ -138,7 +138,7 @@ impl Scratch {
             "cd '{}' && XDG_RUNTIME_DIR='{}' exec '{}' --no-query --session {SESSION} < smoke.md",
             scratch.path("doc").display(),
             scratch.path("run").display(),
-            codeless().display()
+            pathlamp().display()
         );
         scratch.write_script("start.sh", &start);
         scratch
@@ -154,10 +154,10 @@ impl Scratch {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
-    /// `codeless ctl` against the viewer in the pane; its result on success.
+    /// `pathlamp ctl` against the viewer in the pane; its result on success.
     fn ctl(&self, args: &[&str]) -> String {
         let output = bounded(
-            common::command(codeless())
+            common::command(pathlamp())
                 .args(["ctl", "--session", SESSION])
                 .args(args)
                 .env_clear()
@@ -172,7 +172,7 @@ impl Scratch {
     fn wait_for_socket(&self) {
         poll("the viewer's control socket", || {
             let output = bounded(
-                common::command(codeless())
+                common::command(pathlamp())
                     .args(["ctl", "--session", SESSION, "session.info"])
                     .env_clear()
                     .env("XDG_RUNTIME_DIR", self.path("run"))
@@ -226,7 +226,7 @@ impl Tmux {
         let scratch = Scratch::new("tmux");
         // The guide's lines (`set-clipboard on` keeps an application's
         // OSC 52 in a paste buffer even with no outer terminal), then
-        // the test's own: `default-terminal` fixes the `TERM` codeless
+        // the test's own: `default-terminal` fixes the `TERM` pathlamp
         // sees, `status off` leaves the pane the whole terminal, and
         // `remain-on-exit` keeps the pane, so its exit status can be
         // read after `q`.
@@ -321,7 +321,7 @@ fn tmux_pane_shows_keys_resize_clipboard_and_quit() {
             other => Err(other.to_string()),
         }
     });
-    assert_eq!(status, "1 0", "codeless's exit status in the pane");
+    assert_eq!(status, "1 0", "pathlamp's exit status in the pane");
 }
 
 /// A private zellij session hosted by the PTY harness: its socket
@@ -490,7 +490,7 @@ fn zellij_pane_shows_keys_resize_clipboard_and_quit() {
         .expect("zellij ends with its only pane");
 }
 
-// Sending to a pane (ext 3, send-adapters): codeless runs headless
+// Sending to a pane (ext 3, send-adapters): pathlamp runs headless
 // beside the multiplexer, its `PATH` starting with a wrapper named after
 // the tool that reaches the private server, and `user.send_<tool>`
 // pastes into a pane whose program records what it reads. One pane
@@ -507,7 +507,7 @@ struct Headless(std::process::Child);
 impl Headless {
     fn start(scratch: &Scratch, config: &str) -> Headless {
         fs::write(scratch.path("config.toml"), config).unwrap();
-        let child = common::command(codeless())
+        let child = common::command(pathlamp())
             .args([
                 "serve",
                 "--headless",
@@ -524,7 +524,7 @@ impl Headless {
                 "PATH",
                 format!("{}:/usr/bin:/bin", scratch.path("bin").display()),
             )
-            .env("CODELESS_CONFIG", scratch.path("config.toml"))
+            .env("PATHLAMP_CONFIG", scratch.path("config.toml"))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -671,7 +671,7 @@ fn user_send_tmux_pastes_the_body_bracketed_into_a_pane_that_asked_for_it() {
             scratch.path("tmux.conf").display()
         ),
     );
-    let _codeless = Headless::start(scratch, "");
+    let _pathlamp = Headless::start(scratch, "");
     Headless::set_pane(scratch, "tmux", &first);
 
     let result = scratch.ctl(&["user.send_tmux", &format!("text={SENT}"), "--wait"]);
@@ -723,7 +723,7 @@ fn user_send_zellij_pastes_the_body_bracketed_into_a_pane_that_asked_for_it() {
             zellij.name
         ),
     );
-    let _codeless = Headless::start(scratch, "");
+    let _pathlamp = Headless::start(scratch, "");
     Headless::set_pane(scratch, "zellij", &format!("terminal_{first}"));
 
     let result = scratch.ctl(&["user.send_zellij", &format!("text={SENT}"), "--wait"]);

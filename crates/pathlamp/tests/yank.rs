@@ -19,7 +19,7 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 const SIZE: Size = Size { cols: 80, rows: 24 };
 const CAP: usize = 74_994;
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -47,7 +47,7 @@ impl Scratch {
     }
 
     fn ctl(&self, session: &str, method: &str, params: &Value) -> Output {
-        common::command(codeless())
+        common::command(pathlamp())
             .args(["ctl", "--session", session, method, "--json"])
             .arg(params.to_string())
             .env("XDG_RUNTIME_DIR", self.0.path())
@@ -113,7 +113,7 @@ fn view(scratch: &Scratch, session: &str, file: &Path, set: &[&str]) -> Harness 
     let line = format!(
         "XDG_RUNTIME_DIR='{}' exec '{}' --no-query --set '{policy}'{sets} --session {session} '{}'",
         scratch.0.path().display(),
-        codeless().display(),
+        pathlamp().display(),
         file.display()
     );
     let options = Options {

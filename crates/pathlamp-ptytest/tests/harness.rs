@@ -1,4 +1,4 @@
-//! The pseudo-terminal harness, driving the real `codeless` binary and
+//! The pseudo-terminal harness, driving the real `pathlamp` binary and
 //! the `pathlamp-pty-probe` fixture.
 
 use std::path::{Path, PathBuf};
@@ -18,9 +18,9 @@ fn probe() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp-pty-probe"))
 }
 
-/// The real `codeless` binary, built on first use into the same target
+/// The real `pathlamp` binary, built on first use into the same target
 /// directory and profile as this test.
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     static BIN: OnceLock<PathBuf> = OnceLock::new();
     BIN.get_or_init(|| {
         let profile_dir = std::env::current_exe()
@@ -31,7 +31,7 @@ fn codeless() -> &'static Path {
             .to_path_buf();
         let target_dir = Path::new(env!("CARGO_TARGET_TMPDIR")).parent().unwrap();
         let mut build = Command::new(env!("CARGO"));
-        build.args(["build", "--quiet", "-p", "codeless", "--bin", "codeless"]);
+        build.args(["build", "--quiet", "-p", "pathlamp", "--bin", "pathlamp"]);
         build.arg("--target-dir").arg(target_dir);
         if profile_dir
             .file_name()
@@ -48,9 +48,9 @@ fn codeless() -> &'static Path {
         }
         assert!(
             build.status().unwrap().success(),
-            "building codeless failed"
+            "building pathlamp failed"
         );
-        profile_dir.join(format!("codeless{}", std::env::consts::EXE_SUFFIX))
+        profile_dir.join(format!("pathlamp{}", std::env::consts::EXE_SUFFIX))
     })
 }
 
@@ -69,11 +69,11 @@ fn has_line(screen: &Screen, line: &str) -> bool {
 }
 
 #[test]
-fn spawn_runs_the_real_codeless_binary_and_shows_its_help() {
+fn spawn_runs_the_real_pathlamp_binary_and_shows_its_help() {
     // Tall enough that the whole help text fits and its first line stays
     // on the screen as subcommands are added.
     let size = Size { cols: 80, rows: 80 };
-    let harness = Harness::spawn(codeless(), &["--help"], size, Options::default()).unwrap();
+    let harness = Harness::spawn(pathlamp(), &["--help"], size, Options::default()).unwrap();
     // The help arrives in pieces: wait for the option checked too, or the
     // check races the child's output on a loaded machine.
     harness
@@ -86,7 +86,7 @@ fn spawn_runs_the_real_codeless_binary_and_shows_its_help() {
 
 #[test]
 fn the_child_sees_exactly_the_documented_environment() {
-    // `env` is not codeless, so it gets no --no-query.
+    // `env` is not pathlamp, so it gets no --no-query.
     let options = Options {
         no_query: false,
         ..Options::default()
@@ -164,7 +164,7 @@ fn resize_changes_the_size_the_child_sees() {
 fn a_wait_on_a_child_that_never_redraws_times_out_with_the_screen() {
     // `run --batch` waits on its input and draws nothing, resize or not.
     let harness =
-        Harness::spawn(codeless(), &["run", "--batch"], SIZE, Options::default()).unwrap();
+        Harness::spawn(pathlamp(), &["run", "--batch"], SIZE, Options::default()).unwrap();
     harness
         .resize(Size {
             cols: 100,
@@ -192,7 +192,7 @@ fn a_wait_on_a_child_that_never_redraws_times_out_with_the_screen() {
 
 #[test]
 fn a_wait_ends_with_an_error_when_the_child_exits_first() {
-    let harness = Harness::spawn(codeless(), &["--help"], SIZE, Options::default()).unwrap();
+    let harness = Harness::spawn(pathlamp(), &["--help"], SIZE, Options::default()).unwrap();
     let error = harness
         .wait_for(|s| s.contains("never drawn"), TIMEOUT)
         .unwrap_err();
@@ -394,7 +394,7 @@ fn the_line_discipline_can_be_reset_from_outside_as_a_shell_would() {
 /// Set in the copy of this test binary that
 /// [`harnesses_spawn_concurrently_when_the_test_process_has_no_shell`]
 /// starts, to make that copy do the spawning.
-const SPAWN_CONCURRENTLY: &str = "CODELESS_PTYTEST_SPAWN_CONCURRENTLY";
+const SPAWN_CONCURRENTLY: &str = "PATHLAMP_PTYTEST_SPAWN_CONCURRENTLY";
 
 /// A CI job usually has no `SHELL`, and then building a
 /// `portable-pty` command consults the password database, whose

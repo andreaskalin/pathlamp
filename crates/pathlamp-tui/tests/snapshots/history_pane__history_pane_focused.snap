@@ -1,5 +1,5 @@
 ---
-source: crates/codeless-tui/tests/history_pane.rs
+source: crates/pathlamp-tui/tests/history_pane.rs
 expression: "lines[..13].join(\"\\n\")"
 ---
 history                        │row 48

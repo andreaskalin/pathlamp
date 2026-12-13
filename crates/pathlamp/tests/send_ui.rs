@@ -1,4 +1,4 @@
-//! `user.send` as a black box (ext 3, send-ui): `codeless ctl` against a
+//! `user.send` as a black box (ext 3, send-ui): `pathlamp ctl` against a
 //! real `serve --headless` with a selection made by `sel.set`, whose
 //! `PATH` starts with a private `bin` holding stubs named `zellij` and
 //! `tmux`. No real multiplexer runs here; each stub records its
@@ -137,16 +137,16 @@ impl Scratch {
         fs::write(self.path("config").join("config.toml"), text).unwrap();
     }
 
-    fn codeless(&self, args: &[&str], path: &str) -> Command {
-        let mut command = common::codeless();
+    fn pathlamp(&self, args: &[&str], path: &str) -> Command {
+        let mut command = common::pathlamp();
         command
             .args(args)
             .env("XDG_RUNTIME_DIR", self.path("run"))
             .env("HOME", &self.root)
             .env("XDG_CONFIG_HOME", self.path("config"))
             .env("PATH", path)
-            .env_remove("CODELESS_SOCKET")
-            .env_remove("CODELESS_SESSION")
+            .env_remove("PATHLAMP_SOCKET")
+            .env_remove("PATHLAMP_SESSION")
             .env_remove("TMUX")
             .env_remove("ZELLIJ")
             .env_remove("ZELLIJ_SESSION_NAME")
@@ -154,9 +154,9 @@ impl Scratch {
         command
     }
 
-    /// `codeless ctl --session s1 ARGS`.
+    /// `pathlamp ctl --session s1 ARGS`.
     fn ctl(&self, args: &[&str]) -> Output {
-        self.codeless(&["ctl", "--session", SESSION], "/usr/bin:/bin")
+        self.pathlamp(&["ctl", "--session", SESSION], "/usr/bin:/bin")
             .args(args)
             .stdin(Stdio::null())
             .output()
@@ -234,9 +234,9 @@ impl Server {
             scratch.config("");
         }
         let child = scratch
-            .codeless(&["serve", "--headless", "--session", SESSION], path)
+            .pathlamp(&["serve", "--headless", "--session", SESSION], path)
             .args(size)
-            .env("CODELESS_CONFIG", &config)
+            .env("PATHLAMP_CONFIG", &config)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .spawn()
@@ -244,7 +244,7 @@ impl Server {
         let mut server = Server(child);
         let socket = scratch
             .path("run")
-            .join("codeless")
+            .join("pathlamp")
             .join(format!("{SESSION}.sock"));
         until("the socket to accept connections", || {
             assert!(server.0.try_wait().unwrap().is_none(), "exited early");

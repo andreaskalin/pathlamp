@@ -98,7 +98,7 @@ fn put_degrades_the_style_to_the_caps() {
     };
     let out = bytes(&caps, |f| f.put(0, 0, "x", &style));
     // #fa820a degrades to yellow at 16 colours (see `degrade`), written
-    // as the 16-colour parameter, as `codeless render` writes it.
+    // as the 16-colour parameter, as `pathlamp render` writes it.
     assert!(out.contains("\x1b[33m"), "{out:?}");
     assert!(!out.contains("38;5;"), "{out:?}");
     assert!(!out.contains("38;2;"), "{out:?}");
@@ -283,7 +283,7 @@ fn any_caps() -> impl Strategy<Value = Caps> {
 }
 
 proptest! {
-    /// The screen and `codeless render` have one SGR writer: after its
+    /// The screen and `pathlamp render` have one SGR writer: after its
     /// reset, a run on the screen starts with exactly the sequence
     /// `sgr::line` writes for it.
     #[test]

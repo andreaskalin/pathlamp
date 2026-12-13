@@ -57,7 +57,7 @@ const BROWSERS: [&str; 8] = [
     "cmd.exe",
 ];
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -139,7 +139,7 @@ impl Rig {
     }
 
     fn ctl(&self, session: &str, args: &[&str]) -> Output {
-        common::command(codeless())
+        common::command(pathlamp())
             .args(["ctl", "--session", session])
             .args(args)
             .env("XDG_RUNTIME_DIR", self.0.path())
@@ -214,7 +214,7 @@ fn viewer(rig: &Rig, session: &str, url: &str, set: &[&str]) -> Harness {
     let line = format!(
         "XDG_RUNTIME_DIR='{dir}' exec env{unset} PATH='{dir}/bin:/usr/bin:/bin' '{bin}' --no-query{sets} --session {session} '{doc}'",
         dir = rig.0.path().display(),
-        bin = codeless().display(),
+        bin = pathlamp().display(),
         doc = rig.document(url).display(),
     );
     let options = Options {

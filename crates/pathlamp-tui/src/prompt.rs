@@ -12,7 +12,7 @@
 //!
 //! `prompt.open kind=command` opens the `:` prompt, recording where the
 //! view is; `prompt.accept` parses the line as a command string
-//! (`method key=value ...`, as `codeless ctl` takes it) and runs it, a
+//! (`method key=value ...`, as `pathlamp ctl` takes it) and runs it, a
 //! failure staying on the status line with the prompt open and the line
 //! as typed; `prompt.abort` closes the prompt and puts the view back.
 //! `prompt.open kind=search`, `find`, `filter` and `project` open the
@@ -496,7 +496,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Layer::View,
             Stability::Unstable,
             "Closes the prompt and runs its line as a command string \
-             (`method key=value ...`, the grammar of `codeless ctl`). An \
+             (`method key=value ...`, the grammar of `pathlamp ctl`). An \
              empty line runs nothing. A line that does not parse (error \
              -32700) or a command that fails returns that error, shows its \
              message on the status line and leaves the prompt open with \

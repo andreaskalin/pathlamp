@@ -1,4 +1,4 @@
-//! `codeless run doc.parse` on delimited files, as a black box.
+//! `pathlamp run doc.parse` on delimited files, as a black box.
 
 mod common;
 
@@ -11,11 +11,11 @@ fn parse(name: &str, text: &str) -> Value {
         .unwrap();
     let path = dir.path().join(name);
     std::fs::write(&path, text).unwrap();
-    let output = common::codeless()
+    let output = common::pathlamp()
         .arg("run")
         .arg("doc.parse")
         .arg(format!("path={}", path.display()))
-        .env_remove("CODELESS")
+        .env_remove("PATHLAMP")
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(0));

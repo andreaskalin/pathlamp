@@ -134,7 +134,7 @@ fn env<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<OsString>
 #[test]
 fn the_flag_beats_the_environment_beats_xdg_beats_home() {
     let all = [
-        ("CODELESS_CONFIG", "/env.toml"),
+        ("PATHLAMP_CONFIG", "/env.toml"),
         ("XDG_CONFIG_HOME", "/xdg"),
         ("HOME", "/home/u"),
     ];
@@ -148,11 +148,11 @@ fn the_flag_beats_the_environment_beats_xdg_beats_home() {
     );
     assert_eq!(
         config_file(None, env(&all[1..])),
-        Some(PathBuf::from("/xdg/codeless/config.toml"))
+        Some(PathBuf::from("/xdg/pathlamp/config.toml"))
     );
     assert_eq!(
         config_file(None, env(&all[2..])),
-        Some(PathBuf::from("/home/u/.config/codeless/config.toml"))
+        Some(PathBuf::from("/home/u/.config/pathlamp/config.toml"))
     );
     assert_eq!(config_file(None, env(&[])), None);
 }
@@ -162,12 +162,12 @@ fn empty_and_relative_xdg_values_are_ignored() {
     let pairs = [("XDG_CONFIG_HOME", ""), ("HOME", "/home/u")];
     assert_eq!(
         config_file(None, env(&pairs)),
-        Some(PathBuf::from("/home/u/.config/codeless/config.toml"))
+        Some(PathBuf::from("/home/u/.config/pathlamp/config.toml"))
     );
     let pairs = [("XDG_CONFIG_HOME", "rel"), ("HOME", "/home/u")];
     assert_eq!(
         config_file(None, env(&pairs)),
-        Some(PathBuf::from("/home/u/.config/codeless/config.toml"))
+        Some(PathBuf::from("/home/u/.config/pathlamp/config.toml"))
     );
 }
 

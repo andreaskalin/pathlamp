@@ -1,4 +1,4 @@
-//! `xtask docs` against the real `codeless` binary, writing into a
+//! `xtask docs` against the real `pathlamp` binary, writing into a
 //! scratch root so the committed files are never touched.
 
 use std::collections::BTreeSet;
@@ -16,19 +16,19 @@ fn workspace() -> PathBuf {
         .to_path_buf()
 }
 
-/// The debug `codeless` binary next to the test executables, built once.
-fn codeless() -> &'static Path {
+/// The debug `pathlamp` binary next to the test executables, built once.
+fn pathlamp() -> &'static Path {
     static BIN: OnceLock<PathBuf> = OnceLock::new();
     BIN.get_or_init(|| {
         let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
         let built = Command::new(cargo)
-            .args(["build", "-p", "codeless"])
+            .args(["build", "-p", "pathlamp"])
             .current_dir(workspace())
             .status()
             .unwrap();
         assert!(built.success());
         let exe = std::env::current_exe().unwrap();
-        exe.parent().unwrap().parent().unwrap().join("codeless")
+        exe.parent().unwrap().parent().unwrap().join("pathlamp")
     })
 }
 
@@ -52,7 +52,7 @@ impl Scratch {
             .arg("--root")
             .arg(self.0.path())
             .arg("--bin")
-            .arg(codeless())
+            .arg(pathlamp())
             .output()
             .unwrap()
     }
@@ -63,7 +63,7 @@ impl Scratch {
 }
 
 /// Runs the binary the way the generator should: an empty configuration.
-fn run_codeless(args: &[&str]) -> String {
+fn run_pathlamp(args: &[&str]) -> String {
     let tmp = tempfile::Builder::new()
         .prefix("xtask-docs-cfg-")
         .tempdir()
@@ -71,14 +71,14 @@ fn run_codeless(args: &[&str]) -> String {
     let dir = tmp.path().to_path_buf();
     let config = dir.join("empty.toml");
     fs::write(&config, "").unwrap();
-    let out = Command::new(codeless())
+    let out = Command::new(pathlamp())
         .arg("--config")
         .arg(&config)
         .arg("run")
         .args(args)
-        .env_remove("CODELESS")
-        .env_remove("CODELESS_CONFIG")
-        .env_remove("CODELESS_SOCKET")
+        .env_remove("PATHLAMP")
+        .env_remove("PATHLAMP_CONFIG")
+        .env_remove("PATHLAMP_SOCKET")
         .output()
         .unwrap();
     assert!(out.status.success(), "{out:?}");
@@ -90,7 +90,7 @@ fn the_commands_file_lists_exactly_the_commands_rpc_discover_reports() {
     let scratch = Scratch::new("names");
     let out = scratch.xtask(&[]);
     assert!(out.status.success(), "{out:?}");
-    let discovery: Value = serde_json::from_str(&run_codeless(&["rpc.discover"])).unwrap();
+    let discovery: Value = serde_json::from_str(&run_pathlamp(&["rpc.discover"])).unwrap();
     let expected: BTreeSet<String> = discovery["methods"]
         .as_array()
         .unwrap()
@@ -111,7 +111,7 @@ fn the_commands_file_lists_exactly_the_commands_rpc_discover_reports() {
 fn the_keys_file_holds_the_table_keys_effective_returns() {
     let scratch = Scratch::new("keys");
     assert!(scratch.xtask(&[]).status.success());
-    let reply: Value = serde_json::from_str(&run_codeless(&[
+    let reply: Value = serde_json::from_str(&run_pathlamp(&[
         "keys.effective",
         "format=markdown",
         "context=toc",

@@ -756,7 +756,7 @@ fn document_lines(result: &Value) -> Vec<String> {
 }
 
 /// Asks `method` about `name` and, when the answer names a job, waits
-/// for it: what a reader gets from `codeless ctl ... --wait`. The
+/// for it: what a reader gets from `pathlamp ctl ... --wait`. The
 /// session's results document, read after, is the answer's own, and a
 /// complete answer has its whole list there.
 fn asked_and_waited(session: &mut Session, method: &str, name: &str) -> (Value, Vec<String>) {

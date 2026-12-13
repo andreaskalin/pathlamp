@@ -1,4 +1,4 @@
-//! `term.caps` and `codeless caps`, as black boxes with a controlled
+//! `term.caps` and `pathlamp caps`, as black boxes with a controlled
 //! environment.
 
 mod common;
@@ -7,8 +7,8 @@ use std::process::Output;
 
 use serde_json::Value;
 
-fn codeless(env: &[(&str, &str)], args: &[&str]) -> Output {
-    common::codeless()
+fn pathlamp(env: &[(&str, &str)], args: &[&str]) -> Output {
+    common::pathlamp()
         .args(args)
         .env_clear()
         .envs(env.iter().copied())
@@ -23,7 +23,7 @@ fn stdout(output: &Output) -> String {
 
 #[test]
 fn run_term_caps_returns_json_with_every_field_and_its_source() {
-    let output = codeless(&[("TERM", "xterm-256color")], &["run", "term.caps"]);
+    let output = pathlamp(&[("TERM", "xterm-256color")], &["run", "term.caps"]);
     let json: Value = serde_json::from_str(&stdout(&output)).unwrap();
     let fields = [
         "color",
@@ -54,7 +54,7 @@ fn run_term_caps_returns_json_with_every_field_and_its_source() {
 
 #[test]
 fn term_caps_is_in_the_result_schema_of_discovery() {
-    let output = codeless(&[], &["run", "rpc.discover"]);
+    let output = pathlamp(&[], &["run", "rpc.discover"]);
     let json: Value = serde_json::from_str(&stdout(&output)).unwrap();
     let method = json["methods"]
         .as_array()
@@ -71,7 +71,7 @@ fn term_caps_is_in_the_result_schema_of_discovery() {
 fn term_caps_works_in_a_batch() {
     use std::io::Write;
     use std::process::Stdio;
-    let mut child = common::codeless()
+    let mut child = common::pathlamp()
         .args(["run", "--batch"])
         .env_clear()
         .env("TERM", "linux")
@@ -92,14 +92,14 @@ fn term_caps_works_in_a_batch() {
 
 #[test]
 fn caps_on_kitty_without_colorterm_shows_rgb_from_env() {
-    let output = codeless(&[("TERM", "xterm-kitty"), ("COLORTERM", "")], &["caps"]);
+    let output = pathlamp(&[("TERM", "xterm-kitty"), ("COLORTERM", "")], &["caps"]);
     let text = stdout(&output);
     assert!(text.lines().any(|l| l == "color: rgb (env)"), "{text}");
 }
 
 #[test]
 fn caps_prints_one_line_per_field() {
-    let text = stdout(&codeless(&[("TERM", "dumb")], &["caps"]));
+    let text = stdout(&pathlamp(&[("TERM", "dumb")], &["caps"]));
     assert_eq!(text.lines().count(), 16, "{text}");
     assert!(text.lines().any(|l| l == "italic: false (env)"), "{text}");
     assert!(text.lines().any(|l| l == "locale:  (default)"), "{text}");
@@ -109,17 +109,17 @@ fn caps_prints_one_line_per_field() {
 fn the_color_flag_overrides_term_and_colorterm() {
     let env = [("TERM", "xterm-kitty"), ("COLORTERM", "truecolor")];
     for argv in [["--color=16", "caps"], ["caps", "--color=16"]] {
-        let text = stdout(&codeless(&env, &argv));
+        let text = stdout(&pathlamp(&env, &argv));
         assert!(text.lines().any(|l| l == "color: 16 (override)"), "{text}");
     }
-    let json = stdout(&codeless(&env, &["--color", "16", "run", "term.caps"]));
+    let json = stdout(&pathlamp(&env, &["--color", "16", "run", "term.caps"]));
     let json: Value = serde_json::from_str(&json).unwrap();
     assert_eq!(json["sources"]["color"], "override");
 }
 
 #[test]
 fn no_color_reports_none_whatever_the_term() {
-    let text = stdout(&codeless(
+    let text = stdout(&pathlamp(
         &[("NO_COLOR", "1"), ("TERM", "xterm-kitty")],
         &["caps"],
     ));
@@ -128,12 +128,12 @@ fn no_color_reports_none_whatever_the_term() {
 
 #[test]
 fn a_bad_color_value_is_a_usage_error() {
-    let output = codeless(&[], &["--color=8", "caps"]);
+    let output = pathlamp(&[], &["--color=8", "caps"]);
     assert_eq!(output.status.code(), Some(2));
 }
 
 fn glyphs_line(env: &[(&str, &str)], args: &[&str]) -> String {
-    let text = stdout(&codeless(env, args));
+    let text = stdout(&pathlamp(env, args));
     text.lines()
         .find(|l| l.starts_with("glyphs: "))
         .unwrap_or_else(|| panic!("no glyphs line in {text}"))
@@ -160,7 +160,7 @@ fn the_glyphs_flag_overrides_the_derivation() {
     for argv in [["--glyphs=basic", "caps"], ["caps", "--glyphs=basic"]] {
         assert_eq!(glyphs_line(&env, &argv), "glyphs: basic (override)");
     }
-    let json = stdout(&codeless(&env, &["--glyphs", "basic", "run", "term.caps"]));
+    let json = stdout(&pathlamp(&env, &["--glyphs", "basic", "run", "term.caps"]));
     let json: Value = serde_json::from_str(&json).unwrap();
     assert_eq!(json["caps"]["glyphs"], "basic");
     assert_eq!(json["sources"]["glyphs"], "override");
@@ -168,7 +168,7 @@ fn the_glyphs_flag_overrides_the_derivation() {
 
 #[test]
 fn a_bad_glyphs_value_is_a_usage_error() {
-    let output = codeless(&[], &["--glyphs=fancy", "caps"]);
+    let output = pathlamp(&[], &["--glyphs=fancy", "caps"]);
     assert_eq!(output.status.code(), Some(2));
 }
 
@@ -176,15 +176,15 @@ fn a_bad_glyphs_value_is_a_usage_error() {
 fn the_background_is_dark_by_default_and_the_flag_overrides_it() {
     let env = [("TERM", "xterm-256color")];
     let json: Value =
-        serde_json::from_str(&stdout(&codeless(&env, &["run", "term.caps"]))).unwrap();
+        serde_json::from_str(&stdout(&pathlamp(&env, &["run", "term.caps"]))).unwrap();
     assert_eq!(json["caps"]["background"], "dark");
     assert_eq!(json["sources"]["background"], "default");
 
     let args = ["--background=light", "run", "term.caps"];
-    let json: Value = serde_json::from_str(&stdout(&codeless(&env, &args))).unwrap();
+    let json: Value = serde_json::from_str(&stdout(&pathlamp(&env, &args))).unwrap();
     assert_eq!(json["caps"]["background"], "light");
     assert_eq!(json["sources"]["background"], "override");
 
-    let output = codeless(&env, &["--background=grey", "run", "term.caps"]);
+    let output = pathlamp(&env, &["--background=grey", "run", "term.caps"]);
     assert!(!output.status.success());
 }

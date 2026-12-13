@@ -1,4 +1,4 @@
-//! `sym.references` under `codeless run`, as a black box: a process
+//! `sym.references` under `pathlamp run`, as a black box: a process
 //! that shares only the cache an earlier `sym.index` left.
 
 mod common;
@@ -40,7 +40,7 @@ impl Sandbox {
     }
 
     fn run(&self, args: &[&str]) -> Value {
-        let output = common::codeless()
+        let output = common::pathlamp()
             .arg("run")
             .args(args)
             .current_dir(self.root())
@@ -48,10 +48,10 @@ impl Sandbox {
             .env("XDG_CONFIG_HOME", self.root.join("xdg-config"))
             .env("XDG_RUNTIME_DIR", self.root.join("run"))
             .env("HOME", self.root.join("home"))
-            .env_remove("CODELESS")
-            .env_remove("CODELESS_ROOT")
-            .env_remove("CODELESS_CONFIG")
-            .env_remove("CODELESS_SOCKET")
+            .env_remove("PATHLAMP")
+            .env_remove("PATHLAMP_ROOT")
+            .env_remove("PATHLAMP_CONFIG")
+            .env_remove("PATHLAMP_SOCKET")
             .stdin(Stdio::null())
             .output()
             .unwrap();

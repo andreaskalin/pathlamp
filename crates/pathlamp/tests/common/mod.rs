@@ -1,12 +1,12 @@
-//! What every test that starts the `codeless` binary shares: a
+//! What every test that starts the `pathlamp` binary shares: a
 //! [`Command`] whose environment is isolated from the reader's own, so
-//! that a `~/.config/codeless/config.toml`, the state or the cache of
+//! that a `~/.config/pathlamp/config.toml`, the state or the cache of
 //! the person running the tests can neither make a test pass nor fail.
 //!
 //! `HOME` is a fresh directory of its own (nothing in it until the
 //! binary writes there); `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and
 //! `XDG_CACHE_HOME` are removed, so that every directory follows from
-//! `HOME`; `CODELESS_CONFIG`, `CODELESS`, `VISUAL` and `EDITOR` are
+//! `HOME`; `PATHLAMP_CONFIG`, `PATHLAMP`, `VISUAL` and `EDITOR` are
 //! removed. A test that wants one of them sets it afterwards with
 //! `.env(..)`, which wins.
 #![allow(dead_code)]
@@ -62,8 +62,8 @@ const REMOVED: [&str; 6] = [
     "XDG_CONFIG_HOME",
     "XDG_STATE_HOME",
     "XDG_CACHE_HOME",
-    "CODELESS_CONFIG",
-    "CODELESS",
+    "PATHLAMP_CONFIG",
+    "PATHLAMP",
     "VISUAL",
 ];
 
@@ -92,8 +92,8 @@ pub fn isolate(command: &mut Command) -> &mut Command {
     command.env_remove("EDITOR").env("HOME", fresh_home())
 }
 
-/// The `codeless` binary, in an isolated environment.
-pub fn codeless() -> Command {
+/// The `pathlamp` binary, in an isolated environment.
+pub fn pathlamp() -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_pathlamp"));
     isolate(&mut command);
     command

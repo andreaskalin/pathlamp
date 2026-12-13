@@ -154,17 +154,17 @@ fn mark(session: &mut Session, name: &str) -> (String, u64) {
 }
 
 /// A `commands` hook on `doc.opened` that sets the global mark `A` at
-/// line 3 of `$CODELESS_FILE`.
+/// line 3 of `$PATHLAMP_FILE`.
 fn marking(config: &Config) -> String {
     let program = config.program(
         "mark-it",
-        "printf 'mark.set name=A path=%s line=3\\n' \"$CODELESS_FILE\"",
+        "printf 'mark.set name=A path=%s line=3\\n' \"$PATHLAMP_FILE\"",
     );
     hook("doc.opened", &program, "stdout = \"commands\"")
 }
 
 #[test]
-fn a_doc_opened_hook_runs_once_per_open_with_codeless_file_the_file_just_opened() {
+fn a_doc_opened_hook_runs_once_per_open_with_pathlamp_file_the_file_just_opened() {
     let config = Config::new("opened");
     let first = config.document("first.txt");
     let second = config.document("second.txt");

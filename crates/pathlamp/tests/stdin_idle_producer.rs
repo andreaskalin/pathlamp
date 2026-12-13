@@ -36,11 +36,11 @@ impl Rig {
     }
 
     fn command(&self, args: &[&str]) -> Command {
-        let mut command = common::codeless();
+        let mut command = common::pathlamp();
         command
             .args(args)
             .env("XDG_RUNTIME_DIR", self.runtime())
-            .env_remove("CODELESS_SOCKET")
+            .env_remove("PATHLAMP_SOCKET")
             .current_dir(repo_root());
         command
     }
@@ -101,7 +101,7 @@ fn rig() -> Rig {
         .spawn()
         .unwrap();
     rig.producer = rig.child.stdin.take();
-    let socket = rig.runtime().join("codeless").join("t1.sock");
+    let socket = rig.runtime().join("pathlamp").join("t1.sock");
     let give_up = Instant::now() + TIMEOUT;
     while Stream::connect(&socket).is_err() {
         assert!(Instant::now() < give_up, "the socket never accepted");

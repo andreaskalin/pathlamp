@@ -132,7 +132,7 @@ pub fn apply(command: &mut Command) {
     // Recorded once it is whole, so that a `finish` on another thread
     // never removes it half-made, to see it filled again afterwards.
     MADE.lock().unwrap_or_else(|e| e.into_inner()).push(scratch);
-    command.env_remove("CODELESS_CONFIG").env_remove("CODELESS");
+    command.env_remove("PATHLAMP_CONFIG").env_remove("PATHLAMP");
 }
 
 /// `finish` removes every home of the process, so the tests that
@@ -146,14 +146,14 @@ mod tests {
 
     #[test]
     fn the_hostile_configuration_declares_a_command_a_key_profile_and_options() {
-        let config = std::fs::read_to_string(home().join(".config/codeless/config.toml")).unwrap();
+        let config = std::fs::read_to_string(home().join(".config/pathlamp/config.toml")).unwrap();
         assert!(config.contains("[commands."));
         assert!(config.contains("keys.profile"));
         assert!(config.contains("view.wrap"));
     }
 
     #[test]
-    fn the_command_gets_home_and_the_xdg_directories_and_no_codeless_variables() {
+    fn the_command_gets_home_and_the_xdg_directories_and_no_pathlamp_variables() {
         let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
         let mut command = Command::new("true");
         apply(&mut command);
@@ -171,8 +171,8 @@ mod tests {
         ] {
             assert!(matches!(set(name), Some(Some(_))), "{name}");
         }
-        assert_eq!(set("CODELESS_CONFIG"), Some(None));
-        assert_eq!(set("CODELESS"), Some(None));
+        assert_eq!(set("PATHLAMP_CONFIG"), Some(None));
+        assert_eq!(set("PATHLAMP"), Some(None));
         finish();
     }
 

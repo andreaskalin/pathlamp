@@ -66,15 +66,15 @@ impl RuntimeDir {
     }
 
     fn socket(&self) -> PathBuf {
-        self.runtime.join("codeless").join("t1.sock")
+        self.runtime.join("pathlamp").join("t1.sock")
     }
 
-    fn codeless(&self, args: &[&str]) -> Command {
-        let mut command = common::codeless();
+    fn pathlamp(&self, args: &[&str]) -> Command {
+        let mut command = common::pathlamp();
         command
             .args(args)
             .env("XDG_RUNTIME_DIR", &self.runtime)
-            .env_remove("CODELESS_SOCKET")
+            .env_remove("PATHLAMP_SOCKET")
             .current_dir(repo_root());
         command
     }
@@ -83,7 +83,7 @@ impl RuntimeDir {
     /// the pipe to its end would never answer.
     fn ctl(&self, args: &[&str]) -> Output {
         let mut child = self
-            .codeless(&["ctl", "--session", "t1"])
+            .pathlamp(&["ctl", "--session", "t1"])
             .args(args)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -140,7 +140,7 @@ struct Server {
 impl Server {
     fn start(runtime: &RuntimeDir) -> Server {
         let mut child = runtime
-            .codeless(&["serve", "--headless", "--session", "t1", "--size", "100x30"])
+            .pathlamp(&["serve", "--headless", "--session", "t1", "--size", "100x30"])
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .spawn()
@@ -189,7 +189,7 @@ struct Events {
 impl Events {
     fn subscribe(runtime: &RuntimeDir) -> Events {
         let mut child = runtime
-            .codeless(&[
+            .pathlamp(&[
                 "ctl",
                 "--session",
                 "t1",
@@ -466,7 +466,7 @@ fn doc_reload_of_standard_input_without_a_stream_is_still_1003() {
 }
 
 #[test]
-fn under_codeless_run_doc_parse_of_dash_still_reads_to_the_end_of_the_stream() {
+fn under_pathlamp_run_doc_parse_of_dash_still_reads_to_the_end_of_the_stream() {
     // Far more than the first chunk of a streaming reader (64 KiB).
     let paragraphs = 4000;
     let input: String = std::iter::once(paragraph("# A long piped document"))
@@ -477,7 +477,7 @@ fn under_codeless_run_doc_parse_of_dash_still_reads_to_the_end_of_the_stream() {
         }))
         .collect();
     assert!(input.len() > 200 * 1024);
-    let mut child = common::codeless()
+    let mut child = common::pathlamp()
         .args(["run", "doc.parse", "path=-"])
         .current_dir(repo_root())
         .stdin(Stdio::piped())

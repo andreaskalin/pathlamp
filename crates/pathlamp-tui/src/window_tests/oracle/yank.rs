@@ -27,7 +27,7 @@
 //! selection, and with it the cursor mode: the column cursor goes off. The size cap and the clipboard policy are `clip.copy`'s:
 //! its result and its refusals are returned as they are. The message
 //! line says how much was copied, or why nothing was; the command sets
-//! it itself, since `keys.feed` and `codeless ctl` run it with no key,
+//! it itself, since `keys.feed` and `pathlamp ctl` run it with no key,
 //! and the front end sets it again after a key ([`message`]).
 
 use pathlamp_core::command::{

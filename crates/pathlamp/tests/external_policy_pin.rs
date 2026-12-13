@@ -24,7 +24,7 @@ const BROWSERS: [&str; 8] = [
     "cmd.exe",
 ];
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -70,7 +70,7 @@ impl Rig {
     }
 
     fn ctl(&self, args: &[&str]) -> Output {
-        common::command(codeless())
+        common::command(pathlamp())
             .args(["ctl", "--session", "pin"])
             .args(args)
             .env("XDG_RUNTIME_DIR", self.0.path())
@@ -145,7 +145,7 @@ fn nav_follow_on_an_external_url_reports_it_and_copies_and_spawns_nothing() {
     let doc = rig.0.path().join("d.md");
     fs::write(&doc, "[x](https://example.org/a)\n").unwrap();
     let policy = format!("clipboard=command:{} {}", sink.display(), clip.display());
-    let server = common::command(codeless())
+    let server = common::command(pathlamp())
         .args([
             "serve",
             "--headless",

@@ -13,7 +13,7 @@ const SHELLS: [(&str, Shell); 3] = [
 ];
 
 /// The command the pages are named after.
-const NAME: &str = "codeless";
+const NAME: &str = "pathlamp";
 
 /// A copy of `command` with the arguments `global` ones pass down to
 /// its subcommands already in place.
@@ -31,7 +31,7 @@ fn subcommands(command: &Command) -> impl Iterator<Item = &Command> {
 }
 
 /// The kinds `--generate` knows, one per generated file: `man` for the
-/// page of `codeless`, `man:NAME` for that of subcommand NAME, and the
+/// page of `pathlamp`, `man:NAME` for that of subcommand NAME, and the
 /// completion scripts `bash`, `zsh` and `fish`.
 pub fn kinds(command: &Command) -> Vec<String> {
     let command = built(command);
@@ -125,10 +125,10 @@ mod tests {
     }
 
     #[test]
-    fn the_page_of_codeless_lists_the_subcommands() {
+    fn the_page_of_pathlamp_lists_the_subcommands() {
         let page = man("man");
         for name in ["run", "caps", "render", "serve", "ctl"] {
-            assert!(page.contains(&format!("codeless\\-{name}")), "{name}");
+            assert!(page.contains(&format!("pathlamp\\-{name}")), "{name}");
         }
     }
 

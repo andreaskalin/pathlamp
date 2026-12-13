@@ -1,7 +1,7 @@
 //! `fuzzy_match` within its budget: 100 000 generated paths of about 50
 //! characters, the cap of `search.files`, scored for three patterns
 //! (none matches, a few match, every path matches), each timed and
-//! printed. With `CODELESS_BENCH_FUZZY_MS` set (as `cargo xtask bench`
+//! printed. With `PATHLAMP_BENCH_FUZZY_MS` set (as `cargo xtask bench`
 //! sets it on its release build) a pattern scored slower than that
 //! fails; without it the test only measures.
 
@@ -63,7 +63,7 @@ fn scoring_the_capped_list_stays_within_the_budget() {
     let paths = paths();
     let mean = paths.iter().map(String::len).sum::<usize>() / paths.len();
     assert!((40..=60).contains(&mean), "mean length {mean}");
-    let budget = std::env::var("CODELESS_BENCH_FUZZY_MS")
+    let budget = std::env::var("PATHLAMP_BENCH_FUZZY_MS")
         .ok()
         .map(|ms| Duration::from_millis(ms.parse().expect("a number of ms")));
     let build = if cfg!(debug_assertions) {

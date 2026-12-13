@@ -1,4 +1,4 @@
-//! `sym.definition` under `codeless run`, as a black box: processes
+//! `sym.definition` under `pathlamp run`, as a black box: processes
 //! that share only the cache, which the user can write by hand. Each
 //! test has a project, a cache directory and a home directory of its
 //! own.
@@ -47,8 +47,8 @@ impl Sandbox {
         fs::write(path, content).unwrap();
     }
 
-    fn codeless(&self, args: &[&str]) -> Command {
-        let mut command = common::codeless();
+    fn pathlamp(&self, args: &[&str]) -> Command {
+        let mut command = common::pathlamp();
         command
             .args(args)
             .current_dir(self.root())
@@ -56,22 +56,22 @@ impl Sandbox {
             .env("XDG_CONFIG_HOME", self.root.join("xdg-config"))
             .env("XDG_RUNTIME_DIR", self.root.join("run"))
             .env("HOME", self.root.join("home"))
-            .env_remove("CODELESS")
-            .env_remove("CODELESS_ROOT")
-            .env_remove("CODELESS_CONFIG")
-            .env_remove("CODELESS_SOCKET")
+            .env_remove("PATHLAMP")
+            .env_remove("PATHLAMP_ROOT")
+            .env_remove("PATHLAMP_CONFIG")
+            .env_remove("PATHLAMP_SOCKET")
             .stdin(Stdio::null());
         command
     }
 
-    /// The whole output of `codeless run ARGS`.
+    /// The whole output of `pathlamp run ARGS`.
     fn output(&self, args: &[&str]) -> Output {
         let mut all = vec!["run"];
         all.extend(args);
-        self.codeless(&all).output().unwrap()
+        self.pathlamp(&all).output().unwrap()
     }
 
-    /// The result `codeless run ARGS` prints, which must succeed.
+    /// The result `pathlamp run ARGS` prints, which must succeed.
     fn run(&self, args: &[&str]) -> Value {
         let output = self.output(args);
         assert_eq!(
@@ -86,7 +86,7 @@ impl Sandbox {
 
     /// The one cache file there is.
     fn cache_file(&self) -> PathBuf {
-        let mut files: Vec<PathBuf> = fs::read_dir(self.root.join("xdg-cache/codeless/index"))
+        let mut files: Vec<PathBuf> = fs::read_dir(self.root.join("xdg-cache/pathlamp/index"))
             .unwrap()
             .map(|entry| entry.unwrap().path())
             .collect();
@@ -358,7 +358,7 @@ fn stub_calls(sandbox: &Sandbox) -> Vec<String> {
 }
 
 fn run_with_path(sandbox: &Sandbox, path: &str, args: &[&str]) -> Value {
-    let mut command = sandbox.codeless(&[&["run"], args].concat());
+    let mut command = sandbox.pathlamp(&[&["run"], args].concat());
     let output = command.env("PATH", path).output().unwrap();
     assert_eq!(
         output.status.code(),
@@ -421,7 +421,7 @@ fn run_sym_definition_runs_no_codegraph_without_the_directory_or_without_the_pro
     );
 }
 
-/// A running `codeless serve --headless` with the stub first on its
+/// A running `pathlamp serve --headless` with the stub first on its
 /// `PATH`, killed on drop.
 #[cfg(unix)]
 struct Served(std::process::Child);
@@ -444,14 +444,14 @@ fn ctl_sym_definition_wait_prints_the_upgraded_result_of_a_served_session_with_t
     let path = graph_stub(&sandbox);
     fs::create_dir_all(sandbox.root().join(".codegraph")).unwrap();
     let mut serve =
-        sandbox.codeless(&["serve", "--headless", "--session", "t1", "--size", "100x30"]);
+        sandbox.pathlamp(&["serve", "--headless", "--session", "t1", "--size", "100x30"]);
     let child = serve
         .env("PATH", &path)
         .stdout(Stdio::null())
         .spawn()
         .unwrap();
     let mut server = Served(child);
-    let socket = sandbox.root.join("run/codeless/t1.sock");
+    let socket = sandbox.root.join("run/pathlamp/t1.sock");
     let give_up = Instant::now() + Duration::from_secs(20);
     while UnixStream::connect(&socket).is_err() {
         assert!(server.0.try_wait().unwrap().is_none(), "exited early");
@@ -459,7 +459,7 @@ fn ctl_sym_definition_wait_prints_the_upgraded_result_of_a_served_session_with_t
         std::thread::sleep(Duration::from_millis(20));
     }
     let ctl = |args: &[&str]| {
-        let mut command = sandbox.codeless(&[&["ctl", "--session", "t1"], args].concat());
+        let mut command = sandbox.pathlamp(&[&["ctl", "--session", "t1"], args].concat());
         let output = command.env("PATH", &path).output().unwrap();
         assert_eq!(
             output.status.code(),

@@ -1,5 +1,5 @@
-//! `search.headings` as a black box: `codeless ctl doc.open`, then
-//! `codeless ctl search.headings`, against a headless server.
+//! `search.headings` as a black box: `pathlamp ctl doc.open`, then
+//! `pathlamp ctl search.headings`, against a headless server.
 
 mod common;
 
@@ -22,11 +22,11 @@ impl Drop for Server {
 }
 
 fn ctl(runtime: &PathBuf, args: &[&str]) -> std::process::Output {
-    common::codeless()
+    common::pathlamp()
         .args(["ctl", "--session", "sh"])
         .args(args)
         .env("XDG_RUNTIME_DIR", runtime)
-        .env_remove("CODELESS_SOCKET")
+        .env_remove("PATHLAMP_SOCKET")
         .output()
         .unwrap()
 }
@@ -37,7 +37,7 @@ fn ctl_opens_a_document_and_lists_its_ranked_headings() {
     let runtime = dir.path().to_path_buf();
     let doc = runtime.join("doc.md");
     std::fs::write(&doc, "# Top\n\n## Refinement\n\n## Acceptance criteria\n").unwrap();
-    let child = common::codeless()
+    let child = common::pathlamp()
         .args(["serve", "--headless", "--session", "sh", "--size", "100x30"])
         .env("XDG_RUNTIME_DIR", &runtime)
         .stdin(Stdio::null())

@@ -3,7 +3,7 @@
 //! It shows what `nav.breadcrumbs` returns for the session's current
 //! document: the path segments from the project root, then the heading
 //! trail at the cursor (`docs/decisions.md`, P30), for example
-//! `codeless › docs › architecture.md  ·  Architecture › Process model`.
+//! `pathlamp › docs › architecture.md  ·  Architecture › Process model`.
 //! The bar is always shown in phase 2 (P12); it has no toggle and no key.
 //!
 //! The data is read by [`refresh`], which the loop calls after every

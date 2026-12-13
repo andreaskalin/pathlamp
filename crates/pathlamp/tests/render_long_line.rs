@@ -1,4 +1,4 @@
-//! `codeless render --color always` of a source file with a line longer
+//! `pathlamp render --color always` of a source file with a line longer
 //! than `source.long_line_threshold`: the line is plain text, the other
 //! lines are coloured, as a black box.
 
@@ -10,11 +10,11 @@ fn repo_root() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
 }
 
-/// `codeless render FILE --color always` at 80 columns with 16 colours
+/// `pathlamp render FILE --color always` at 80 columns with 16 colours
 /// and no configuration, under `--set source.long_line_threshold=N` when
 /// a threshold is given; its standard output.
 fn render(file: &Path, threshold: Option<u64>) -> String {
-    let mut command = common::codeless();
+    let mut command = common::pathlamp();
     if let Some(n) = threshold {
         command
             .arg("--set")

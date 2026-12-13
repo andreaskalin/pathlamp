@@ -20,7 +20,7 @@ use serde_json::json;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConfigIssue {
     /// The file; for a problem in the environment or on the command
-    /// line, the name of that origin instead: `CODELESS` or `--set`.
+    /// line, the name of that origin instead: `PATHLAMP` or `--set`.
     pub file: PathBuf,
     /// The 1-based line, when the problem is on one (not when the file
     /// could not be read).
@@ -38,7 +38,7 @@ impl std::fmt::Display for ConfigIssue {
     }
 }
 
-/// Looks up the value of `CODELESS`. It is called again on every
+/// Looks up the value of `PATHLAMP`. It is called again on every
 /// reload, so the environment layer follows the caller's environment.
 pub type Environment = Arc<dyn Fn() -> Option<String> + Send + Sync>;
 
@@ -50,7 +50,7 @@ pub struct ConfigSpec {
     pub file: Option<PathBuf>,
     /// Replaces the `profile` option when not empty.
     pub profiles: Vec<String>,
-    /// Where the value of `CODELESS` comes from, if anywhere.
+    /// Where the value of `PATHLAMP` comes from, if anywhere.
     pub environment: Option<Environment>,
     /// `--set` assignments, `NAME=VALUE`, applied last of the startup
     /// layers.
@@ -477,7 +477,7 @@ pub fn load(spec: ConfigSpec) -> ConfigLoad {
             options
                 .apply_env_flags(&value)
                 .into_iter()
-                .map(|message| origin_issue("CODELESS", message)),
+                .map(|message| origin_issue("PATHLAMP", message)),
         );
     }
     for assignment in &spec.settings {

@@ -8,13 +8,13 @@
 //!
 //! [`configure`] decides, before [`enter`], whether the alternate screen
 //! and bracketed paste are used, as [`crate::mouse::allow`] decides the
-//! mouse. Without the alternate screen codeless draws in place, as
+//! mouse. Without the alternate screen pathlamp draws in place, as
 //! `less -X` does: entering scrolls what the screen showed away (into
 //! the scrollback), so the frame is drawn on a blank screen from its top
 //! row, and leaving keeps what is drawn, puts the cursor at the start of
 //! the last row and erases that row (the status line) without a
 //! newline, so the shell's prompt starts on it, as after `less -X`.
-//! Every way codeless ends goes through the same restore routine:
+//! Every way pathlamp ends goes through the same restore routine:
 //!
 //! * a normal quit calls [`leave`];
 //! * a panic on the thread that first called [`enter`] runs the hook it
@@ -114,7 +114,7 @@ pub(crate) fn lock() -> MutexGuard<'static, State> {
 
 /// Decides, before the terminal is entered, whether entering uses the
 /// alternate screen and bracketed paste; both are used until this is
-/// called. Without the alternate screen codeless draws in place (see
+/// called. Without the alternate screen pathlamp draws in place (see
 /// the module documentation). Called while entered, it applies from
 /// the next take-over: the next [`enter`], or the resume after a
 /// suspend; leaving always undoes what was written.
@@ -157,7 +157,7 @@ pub fn enter() -> io::Result<()> {
 
 /// The one take-over routine, for [`enter`] and for resuming. It sets
 /// every mode even if it was set before: after a stop the shell has set
-/// its own, whatever codeless last set.
+/// its own, whatever pathlamp last set.
 pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
     // crossterm skips enabling raw mode while it believes raw mode is
     // on, so it is switched off (to the saved mode) first.
@@ -359,7 +359,7 @@ fn hold_keys(message: &str, quit: char) -> io::Result<()> {
             && key == 'z'
             && let Err(error) = suspend::suspend()
         {
-            draw(1, &format!("codeless: cannot suspend: {error}"))?;
+            draw(1, &format!("pathlamp: cannot suspend: {error}"))?;
         }
     }
 }

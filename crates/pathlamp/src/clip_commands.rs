@@ -156,7 +156,7 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              character boundary (`truncated` says whether it did). \
              `osc52` writes one OSC 52 sequence \
              (`ESC ] 52 ; c ; <base64> ESC \\`) to the terminal, and with no \
-             terminal entered, as in a headless session or under `codeless \
+             terminal entered, as in a headless session or under `pathlamp \
              run`, is refused with 1006 (term.no_terminal); on a terminal \
              the environment says has no OSC 52 (`term.caps` reports `osc52` \
              false from `env`: TERM linux, ansi, vt100 and the like, or \

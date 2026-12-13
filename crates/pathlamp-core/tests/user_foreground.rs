@@ -1,8 +1,8 @@
 //! `foreground` user commands through the session: the program runs
 //! while the dispatch holds, through the client's handover when one is
-//! installed and on codeless's own standard streams when none is; its
+//! installed and on pathlamp's own standard streams when none is; its
 //! result is its exit status alone; a timeout kills it (1005); and the
-//! interrupt keys meant for it do not end codeless.
+//! interrupt keys meant for it do not end pathlamp.
 
 #![cfg(unix)]
 
@@ -188,7 +188,7 @@ fn a_program_over_its_timeout_is_killed_the_result_is_1005_and_the_terminal_take
 }
 
 #[test]
-fn an_interrupt_meant_for_the_program_does_not_end_codeless() {
+fn an_interrupt_meant_for_the_program_does_not_end_pathlamp() {
     let config = Config::new("interrupt");
     // The program's parent is this test process: were SIGINT and
     // SIGQUIT not ignored while it runs, they would end the test.
@@ -246,16 +246,16 @@ fn a_foreground_program_that_is_there_but_cannot_start_is_1004_naming_the_progra
 }
 
 /// Set in the copy of this test run without a controlling terminal.
-const WITHOUT_TERMINAL: &str = "CODELESS_TEST_WITHOUT_TERMINAL";
+const WITHOUT_TERMINAL: &str = "PATHLAMP_TEST_WITHOUT_TERMINAL";
 
 #[test]
-fn under_a_handover_a_program_with_no_stdin_declared_reads_the_terminal_not_codelesss_stdin() {
+fn under_a_handover_a_program_with_no_stdin_declared_reads_the_terminal_not_pathlamps_stdin() {
     const NAME: &str =
-        "under_a_handover_a_program_with_no_stdin_declared_reads_the_terminal_not_codelesss_stdin";
+        "under_a_handover_a_program_with_no_stdin_declared_reads_the_terminal_not_pathlamps_stdin";
     if std::env::var_os(WITHOUT_TERMINAL).is_none() {
         // Run again with no controlling terminal (as the `term.suspend`
         // test does with `setsid`), where the terminal cannot be opened:
-        // were codeless's own stdin (here, null) used instead, the
+        // were pathlamp's own stdin (here, null) used instead, the
         // program would start.
         let output = std::process::Command::new("setsid")
             .arg("-w")

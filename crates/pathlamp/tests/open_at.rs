@@ -1,6 +1,6 @@
-//! `codeless +N FILE`, `codeless +/PATTERN FILE` and `codeless
+//! `pathlamp +N FILE`, `pathlamp +/PATTERN FILE` and `pathlamp
 //! FILE:LINE:COL` on the real binary: the viewer opens with the cursor
-//! on that line (`view.info`, asked through `codeless ctl`), and where
+//! on that line (`view.info`, asked through `pathlamp ctl`), and where
 //! there is no terminal the position is accepted and ignored.
 
 mod common;
@@ -16,7 +16,7 @@ use serde_json::Value;
 const TIMEOUT: Duration = Duration::from_secs(10);
 const SIZE: Size = Size { cols: 80, rows: 24 };
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -60,7 +60,7 @@ impl Scratch {
         let line = format!(
             "XDG_RUNTIME_DIR='{}' exec '{}' --no-query --session {session} {}",
             self.0.path().display(),
-            codeless().display(),
+            pathlamp().display(),
             quoted.join(" ")
         );
         let options = Options {
@@ -77,7 +77,7 @@ impl Scratch {
     fn info(&self, session: &str) -> Value {
         let give_up = Instant::now() + TIMEOUT;
         loop {
-            let output = common::command(codeless())
+            let output = common::command(pathlamp())
                 .args(["ctl", "--session", session, "view.info"])
                 .env("XDG_RUNTIME_DIR", self.0.path())
                 .output()
@@ -101,7 +101,7 @@ fn quit(harness: &Harness) {
 }
 
 fn piped(args: &[&str]) -> Output {
-    common::command(codeless()).args(args).output().unwrap()
+    common::command(pathlamp()).args(args).output().unwrap()
 }
 
 #[test]
@@ -225,7 +225,7 @@ fn a_malformed_argument_is_a_usage_error_on_a_terminal_too() {
     let scratch = Scratch::new();
     let file = scratch.path("fifty.txt");
     let harness = Harness::spawn(
-        codeless(),
+        pathlamp(),
         &["--no-socket", "+abc", &file],
         SIZE,
         Options::default(),
@@ -240,7 +240,7 @@ fn an_invalid_regular_expression_is_a_usage_error_with_status_2() {
     let scratch = Scratch::new();
     let file = scratch.path("fifty.txt");
     let harness = Harness::spawn(
-        codeless(),
+        pathlamp(),
         &["--no-socket", "+/(", &file],
         SIZE,
         Options::default(),

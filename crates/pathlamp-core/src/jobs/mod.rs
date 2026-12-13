@@ -15,7 +15,7 @@
 //! `<namespace>.finished` are published on the bus with the job's
 //! status, in that order, so a client that sees the event and asks
 //! `job.status` sees the job finished. `job.*` handlers collect too,
-//! so a session without a loop (`codeless run`) sees completions when
+//! so a session without a loop (`pathlamp run`) sees completions when
 //! it asks.
 //!
 //! **What a finished job changes in the session.** A job whose result
@@ -231,7 +231,7 @@ impl Jobs {
     }
 
     /// Whether a main loop serves this session: one has set the waker.
-    /// A session without (`codeless run`) answers one caller, who may
+    /// A session without (`pathlamp run`) answers one caller, who may
     /// wait; a command in a session with a loop may not hold it up.
     pub(crate) fn has_loop(&self) -> bool {
         self.waker
@@ -378,7 +378,7 @@ impl Jobs {
     /// what `job.wait` would. `None` when the job's result is in and its
     /// follow-up is to run: the caller runs [`follow_up`] and waits
     /// again. For a session with no loop and no socket
-    /// (`codeless run --wait`), whose process may block.
+    /// (`pathlamp run --wait`), whose process may block.
     pub(crate) fn wait(
         &mut self,
         job: &str,

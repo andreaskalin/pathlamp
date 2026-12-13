@@ -12,7 +12,7 @@ use super::open::Open;
 
 /// The environment variable that names the project root when the
 /// document is in no git work tree.
-const ROOT_VARIABLE: &str = "CODELESS_ROOT";
+const ROOT_VARIABLE: &str = "PATHLAMP_ROOT";
 
 #[derive(Deserialize, JsonSchema)]
 struct ResolveParams {
@@ -71,7 +71,7 @@ pub(crate) fn fallback_root() -> std::path::PathBuf {
 }
 
 /// Resolves `target` written in `from` against the project root as
-/// `fs.resolve` does: `CODELESS_ROOT`, else the working directory, is
+/// `fs.resolve` does: `PATHLAMP_ROOT`, else the working directory, is
 /// the root when `from` is in no git work tree.
 pub(super) fn resolve_target(target: &str, from: &Path) -> pathlamp_fs::Resolved {
     pathlamp_fs::resolve(target, from, &fallback_root())
@@ -106,7 +106,7 @@ pub(crate) fn document_base(open: &Open) -> Option<PathBuf> {
 /// then under its project root, then under the working directory, the
 /// first that exists. When none exists the result is the path beside the
 /// document, so that an error names a sensible path. With no document
-/// open the order is the root (`CODELESS_ROOT`, else the working
+/// open the order is the root (`PATHLAMP_ROOT`, else the working
 /// directory), then the working directory, and a path that exists
 /// nowhere stays as typed. `-` (standard input) stays as typed.
 ///
@@ -153,8 +153,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Resolves a link `target` written in the file `from` to a path. \
              A relative target is tried against the directory of `from` \
              first, then against the project root: the nearest ancestor of \
-             `from` containing `.git`, else `CODELESS_ROOT`, else the \
-             directory codeless was started in. A `#L<n>`, `:<line>` or \
+             `from` containing `.git`, else `PATHLAMP_ROOT`, else the \
+             directory pathlamp was started in. A `#L<n>`, `:<line>` or \
              `:<line>:<col>` suffix gives `pos`; another `#<slug>` suffix \
              gives `anchor`. `outside_root` is true when the path, with \
              symbolic links followed, is outside the project root; the \
@@ -200,7 +200,7 @@ fn register_root(registry: &mut Registry) -> Result<(), RegisterError> {
             Layer::Primitive,
             Stability::Unstable,
             "The project root of `path`: the nearest ancestor containing \
-             `.git`, else `CODELESS_ROOT`, else the directory codeless was \
+             `.git`, else `PATHLAMP_ROOT`, else the directory pathlamp was \
              started in, as `search.tree` and `sym.index` find it. Without \
              `path`, that of the current document, else of the working \
              directory. Returns `root`, absolute and canonical where it \

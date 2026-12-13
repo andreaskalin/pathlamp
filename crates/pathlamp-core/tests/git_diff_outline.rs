@@ -15,7 +15,7 @@
 //!
 //! The fixture repositories are built with the real `git` (see
 //! `git_support`). A test inside the process cannot set `PATH` or
-//! `HOME`, so codeless's git reads the reader's git configuration: the
+//! `HOME`, so pathlamp's git reads the reader's git configuration: the
 //! `@@` lines are taken from the diff document itself, never written
 //! out here, and the changes are far enough apart that no ordinary
 //! context setting joins two hunks.

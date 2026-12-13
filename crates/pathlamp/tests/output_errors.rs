@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 fn render() -> Command {
-    let mut command = common::codeless();
+    let mut command = common::pathlamp();
     command.arg("render").arg(
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../fixtures/markdown/blocks.md")

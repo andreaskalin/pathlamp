@@ -204,7 +204,7 @@ reverse = true
 reverse = true
 bold = true
 
-# Token classes: the fixed taxonomy of `codeless-model`.
+# Token classes: the fixed taxonomy of `pathlamp-model`.
 
 [classes."token.keyword"]
 fg = "magenta"

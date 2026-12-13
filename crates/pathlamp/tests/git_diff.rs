@@ -1,4 +1,4 @@
-//! `git.diff` as a black box: `codeless run --wait`, and `codeless ctl`
+//! `git.diff` as a black box: `pathlamp run --wait`, and `pathlamp ctl`
 //! against a headless session over its socket, over repositories built
 //! with the real `git` (the core tests' `git_support`). Here the test
 //! sets the child's environment: a home of its own (so the reader's
@@ -67,11 +67,11 @@ impl Sandbox {
         self.base().join("home")
     }
 
-    /// `codeless ARGS` in `dir`, with the sandbox's home and runtime
+    /// `pathlamp ARGS` in `dir`, with the sandbox's home and runtime
     /// directory, and git's own variables cleared so that the home's
     /// `.gitconfig` is the one git reads.
-    fn codeless(&self, dir: &Path, args: &[&str]) -> Command {
-        let mut command = common::codeless();
+    fn pathlamp(&self, dir: &Path, args: &[&str]) -> Command {
+        let mut command = common::pathlamp();
         clear_git_variables(&mut command);
         command
             .args(args)
@@ -80,28 +80,28 @@ impl Sandbox {
             .env("XDG_RUNTIME_DIR", self.base().join("run"))
             .env("XDG_CACHE_HOME", self.base().join("cache"))
             .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env_remove("CODELESS")
-            .env_remove("CODELESS_ROOT")
-            .env_remove("CODELESS_CONFIG")
-            .env_remove("CODELESS_SOCKET")
+            .env_remove("PATHLAMP")
+            .env_remove("PATHLAMP_ROOT")
+            .env_remove("PATHLAMP_CONFIG")
+            .env_remove("PATHLAMP_SOCKET")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         command
     }
 
-    /// `codeless run ARGS` in the repository's work tree.
+    /// `pathlamp run ARGS` in the repository's work tree.
     fn run(&self, args: &[&str]) -> Output {
         let mut all = vec!["run"];
         all.extend(args);
-        self.codeless(&self.root(), &all).output().unwrap()
+        self.pathlamp(&self.root(), &all).output().unwrap()
     }
 
-    /// `codeless ctl --session t1 ARGS`.
+    /// `pathlamp ctl --session t1 ARGS`.
     fn ctl(&self, args: &[&str]) -> Output {
         let mut all = vec!["ctl", "--session", "t1"];
         all.extend(args);
-        self.codeless(&self.elsewhere(), &all).output().unwrap()
+        self.pathlamp(&self.elsewhere(), &all).output().unwrap()
     }
 
     /// An executable `bin/<name>` that touches `<name>.ran` and prints
@@ -244,13 +244,13 @@ struct Server(Child);
 impl Server {
     /// Started in the repository's work tree, 100 columns wide.
     fn start(sandbox: &Sandbox) -> Server {
-        let mut command = sandbox.codeless(
+        let mut command = sandbox.pathlamp(
             &sandbox.root(),
             &["serve", "--headless", "--session", "t1", "--size", "100x24"],
         );
         command.stdout(Stdio::null()).stderr(Stdio::null());
         let mut server = Server(command.spawn().unwrap());
-        let socket = sandbox.base().join("run/codeless/t1.sock");
+        let socket = sandbox.base().join("run/pathlamp/t1.sock");
         until("the socket to accept connections", || {
             assert!(
                 server.0.try_wait().unwrap().is_none(),
@@ -316,8 +316,8 @@ fn code(sandbox: &Sandbox, class: &str) -> Vec<String> {
         .collect()
 }
 
-// Criterion 1: `codeless run git.diff path=<file> --wait`, and the
-// document through `codeless ctl`.
+// Criterion 1: `pathlamp run git.diff path=<file> --wait`, and the
+// document through `pathlamp ctl`.
 
 #[test]
 fn run_wait_returns_the_info_of_the_diff_document() {
@@ -454,7 +454,7 @@ fn a_rename_is_diffed_with_rename_detection_naming_the_old_path_then_the_new() {
     sandbox.repo.write("new.rs", new.as_bytes());
     sandbox.fake_git();
     let file = sandbox.repo.path("new.rs");
-    let mut command = sandbox.codeless(
+    let mut command = sandbox.pathlamp(
         &sandbox.root(),
         &["run", "git.diff", &format!("path={file}"), "--wait"],
     );
@@ -505,7 +505,7 @@ fn an_untracked_file_is_shown_added_without_a_diff_call() {
     sandbox.fake_git();
     let file = sandbox.repo.path("fresh.txt");
     let _server = {
-        let mut command = sandbox.codeless(
+        let mut command = sandbox.pathlamp(
             &sandbox.root(),
             &["serve", "--headless", "--session", "t1", "--size", "100x24"],
         );
@@ -514,7 +514,7 @@ fn an_untracked_file_is_shown_added_without_a_diff_call() {
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         let mut server = Server(command.spawn().unwrap());
-        let socket = sandbox.base().join("run/codeless/t1.sock");
+        let socket = sandbox.base().join("run/pathlamp/t1.sock");
         until("the socket to accept connections", || {
             assert!(server.0.try_wait().unwrap().is_none(), "exited early");
             Stream::connect(&socket).ok()
@@ -544,7 +544,7 @@ fn outside_a_repository_it_is_1004_not_a_repository() {
     let file = sandbox.elsewhere().join("loose.txt");
     fs::write(&file, "loose\n").unwrap();
     let output = sandbox
-        .codeless(
+        .pathlamp(
             &sandbox.elsewhere(),
             &["run", "git.diff", "path=loose.txt", "--wait"],
         )
@@ -560,7 +560,7 @@ fn outside_a_repository_it_is_1004_not_a_repository() {
 fn with_no_git_on_path_it_is_1004_missing() {
     let sandbox = Sandbox::new("bin-missing");
     sandbox.one_change();
-    let mut command = sandbox.codeless(
+    let mut command = sandbox.pathlamp(
         &sandbox.root(),
         &["run", "git.diff", "path=notes.txt", "--wait"],
     );
@@ -599,7 +599,7 @@ fn the_json_of_the_result_and_of_doc_text_has_no_esc_byte() {
     );
 }
 
-// hunk-navigation, its last criterion: `codeless ctl view.goto
+// hunk-navigation, its last criterion: `pathlamp ctl view.goto
 // target=hunk direction=next` against a running session with a diff
 // open moves the cursor to the next hunk's `@@` line.
 

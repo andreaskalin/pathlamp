@@ -1,5 +1,5 @@
-//! Rule files of the user's own, as a black box: `codeless run
-//! sym.outline` and `codeless run sym.rules` with a configuration
+//! Rule files of the user's own, as a black box: `pathlamp run
+//! sym.outline` and `pathlamp run sym.rules` with a configuration
 //! directory of the test's own.
 
 mod common;
@@ -13,7 +13,7 @@ use serde_json::Value;
 const FUNCTIONS_ONLY: &str =
     "[[definition]]\nscope = \"entity.name.function\"\nkind = \"function\"\n";
 
-/// A configuration directory, `$XDG_CONFIG_HOME/codeless`, removed when
+/// A configuration directory, `$XDG_CONFIG_HOME/pathlamp`, removed when
 /// dropped.
 struct Home {
     dir: tempfile::TempDir,
@@ -25,12 +25,12 @@ impl Home {
             .prefix(&format!("pathlamp-ur-{name}-"))
             .tempdir()
             .unwrap();
-        fs::create_dir_all(dir.path().join("config/codeless/rules")).unwrap();
+        fs::create_dir_all(dir.path().join("config/pathlamp/rules")).unwrap();
         Home { dir }
     }
 
     fn rules(&self, file: &str, text: &str) -> PathBuf {
-        let path = self.dir.path().join("config/codeless/rules").join(file);
+        let path = self.dir.path().join("config/pathlamp/rules").join(file);
         fs::write(&path, text).unwrap();
         path
     }
@@ -40,7 +40,7 @@ impl Home {
         let dir = self
             .dir
             .path()
-            .join("config/codeless/queries")
+            .join("config/pathlamp/queries")
             .join(language);
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("tags.scm");
@@ -49,7 +49,7 @@ impl Home {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        common::codeless()
+        common::pathlamp()
             .arg("run")
             .args(args)
             .env_clear()
@@ -61,7 +61,7 @@ impl Home {
             .unwrap()
     }
 
-    /// The result of `codeless run`, which must have succeeded.
+    /// The result of `pathlamp run`, which must have succeeded.
     fn result(&self, args: &[&str]) -> Value {
         let output = self.run(args);
         assert_eq!(output.status.code(), Some(0), "{args:?}: {output:?}");

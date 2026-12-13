@@ -185,7 +185,7 @@ pub enum KeyboardProtocol {
     Kitty,
 }
 
-/// A terminal multiplexer between codeless and the real terminal.
+/// A terminal multiplexer between pathlamp and the real terminal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Multiplexer {

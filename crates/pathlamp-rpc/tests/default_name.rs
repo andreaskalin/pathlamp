@@ -8,7 +8,7 @@ use proptest::prelude::*;
 #[test]
 fn a_folder_name_is_made_plain() {
     assert_eq!(default_name("my project"), "my-project");
-    assert_eq!(default_name("codeless"), "codeless");
+    assert_eq!(default_name("pathlamp"), "pathlamp");
     assert_eq!(default_name("a.b_c-d"), "a.b_c-d");
     assert_eq!(default_name(".hidden"), "hidden");
     assert_eq!(default_name("-.-x"), "x");
@@ -44,14 +44,14 @@ fn a_mark_without_a_base_and_control_bidi_and_format_characters_become_a_dash() 
 }
 
 #[test]
-fn an_empty_or_dotted_name_is_codeless() {
+fn an_empty_or_dotted_name_is_pathlamp() {
     for folder in ["", ".", "..", "---", " ", "\u{1b}[31m"] {
         let name = default_name(folder);
         assert!(!name.is_empty(), "{folder:?}");
         assert!(socket_path_in(Path::new("/r"), &name).is_ok(), "{folder:?}");
     }
-    assert_eq!(default_name(""), "codeless");
-    assert_eq!(default_name(".."), "codeless");
+    assert_eq!(default_name(""), "pathlamp");
+    assert_eq!(default_name(".."), "pathlamp");
 }
 
 #[test]
@@ -66,7 +66,7 @@ proptest! {
         folder in any::<String>()
     ) {
         let name = default_name(&folder);
-        prop_assert!(socket_path_in(Path::new("/run/codeless"), &name).is_ok(), "{name:?}");
+        prop_assert!(socket_path_in(Path::new("/run/pathlamp"), &name).is_ok(), "{name:?}");
         prop_assert!(
             name.chars().all(|c| c.is_alphanumeric() || matches!(c, '.' | '_' | '-')),
             "{name:?}"

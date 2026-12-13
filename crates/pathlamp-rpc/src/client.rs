@@ -1,7 +1,7 @@
 //! The client side of the control socket: finding a session, talking to
 //! it, and listing the sessions that run.
 //!
-//! This is what `codeless ctl` is made of. It reads the runtime directory
+//! This is what `pathlamp ctl` is made of. It reads the runtime directory
 //! and speaks newline-delimited JSON-RPC; it knows nothing of the core or
 //! the terminal.
 
@@ -116,7 +116,7 @@ pub struct Selection {
     pub socket: Option<PathBuf>,
     /// `--session NAME`.
     pub session: Option<String>,
-    /// `$CODELESS_SOCKET`.
+    /// `$PATHLAMP_SOCKET`.
     pub env_socket: Option<PathBuf>,
 }
 
@@ -149,7 +149,7 @@ impl fmt::Display for DiscoverError {
 impl std::error::Error for DiscoverError {}
 
 /// The socket to use: `--socket`, else `--session` in `dir`, else
-/// `$CODELESS_SOCKET`, else the only running session in `dir`.
+/// `$PATHLAMP_SOCKET`, else the only running session in `dir`.
 /// An explicit choice is not probed; connecting reports a dead one.
 pub fn discover(dir: &Path, selection: &Selection) -> Result<PathBuf, DiscoverError> {
     if let Some(socket) = &selection.socket {

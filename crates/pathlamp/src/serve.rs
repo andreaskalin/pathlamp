@@ -1,4 +1,4 @@
-//! `codeless serve --headless`: a session with no terminal attached.
+//! `pathlamp serve --headless`: a session with no terminal attached.
 //!
 //! The core's main loop runs over `term_commands::session()` with the
 //! virtual client as its front end, at the size given on the command
@@ -84,7 +84,7 @@ pub fn run(session_name: Option<String>, size: Size) -> io::Result<i32> {
     // responses owed are written.
     if !server.shutdown() {
         eprintln!(
-            "codeless serve: the socket at {} did not stop accepting; leaving it behind",
+            "pathlamp serve: the socket at {} did not stop accepting; leaving it behind",
             server.path().display()
         );
     }
@@ -153,7 +153,7 @@ fn renamer(handle: Handle) -> Renamer {
 }
 
 fn fail(error: &dyn std::fmt::Display) -> io::Result<i32> {
-    eprintln!("codeless serve: {error}");
+    eprintln!("pathlamp serve: {error}");
     Ok(1)
 }
 

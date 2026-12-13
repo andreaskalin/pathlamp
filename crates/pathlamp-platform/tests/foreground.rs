@@ -1,6 +1,6 @@
 //! What a program that holds the terminal needs of the platform: the
-//! interrupt keys ignored in codeless meanwhile and given back to the
-//! program, the program in codeless's own process group and killed by
+//! interrupt keys ignored in pathlamp meanwhile and given back to the
+//! program, the program in pathlamp's own process group and killed by
 //! its process id alone, and a wait for input that a reader can stop
 //! between.
 //!
@@ -51,7 +51,7 @@ impl Dir {
     }
 }
 
-/// `program` in codeless's group, its stdout captured.
+/// `program` in pathlamp's group, its stdout captured.
 fn in_our_group(program: &Path) -> RunSpec {
     RunSpec {
         program: program.to_path_buf(),
@@ -102,7 +102,7 @@ fn a_program_in_our_group_gets_the_default_interrupt_action_while_we_ignore_it()
 }
 
 #[test]
-fn a_program_not_given_its_own_group_is_in_codeless_s_group() {
+fn a_program_not_given_its_own_group_is_in_pathlamp_s_group() {
     let dir = Dir::new("group");
     let program = dir.script("p", "ps -o pgid= -p $$");
     let mut running = run(in_our_group(&program)).unwrap();

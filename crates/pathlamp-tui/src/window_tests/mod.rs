@@ -221,7 +221,7 @@ struct Copied {
     truncated: bool,
 }
 
-/// A stand-in for the `clip.copy` of the `codeless` crate, which this
+/// A stand-in for the `clip.copy` of the `pathlamp` crate, which this
 /// crate's sessions do not have: it records the text it is given
 /// ([`copied`]), whatever its size, and takes it all.
 fn clip_copy(registry: &mut Registry) -> Result<(), RegisterError> {

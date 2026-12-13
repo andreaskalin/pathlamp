@@ -146,13 +146,13 @@ fn stress_fails_and_counts_the_failed_runs() {
 }
 
 /// Adds a script and its expected output to the scratch workspace, plus a
-/// stand-in for the `codeless` binary so `scripts` skips the build.
+/// stand-in for the `pathlamp` binary so `scripts` skips the build.
 fn add_script(scratch: &Scratch, name: &str, body: &str, expected: &str) -> PathBuf {
     let dir = scratch.0.path().join("examples/scripts");
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join(format!("{name}.sh")), body).unwrap();
     fs::write(dir.join(format!("{name}.expected")), expected).unwrap();
-    let bin = scratch.0.path().join("bin/codeless");
+    let bin = scratch.0.path().join("bin/pathlamp");
     fs::create_dir_all(bin.parent().unwrap()).unwrap();
     fs::write(&bin, "").unwrap();
     bin
@@ -187,8 +187,8 @@ fn scripts_run_with_the_given_binary_first_on_the_path() {
     let bin = add_script(
         &scratch,
         "which",
-        "basename \"$(command -v codeless)\"\n",
-        "codeless\n",
+        "basename \"$(command -v pathlamp)\"\n",
+        "pathlamp\n",
     );
     let out = scripts(&scratch, &bin, &[]);
     assert!(out.status.success(), "{out:?}");
@@ -253,7 +253,7 @@ fn a_hung_script_fails_by_timeout_and_leaves_no_process_behind() {
 #[test]
 fn a_script_that_leaves_a_socket_behind_fails() {
     let scratch = Scratch::new(CLEAN);
-    let body = "mkdir -p \"$XDG_RUNTIME_DIR/codeless\"\n: > \"$XDG_RUNTIME_DIR/codeless/x.sock\"\n";
+    let body = "mkdir -p \"$XDG_RUNTIME_DIR/pathlamp\"\n: > \"$XDG_RUNTIME_DIR/pathlamp/x.sock\"\n";
     let bin = add_script(&scratch, "leaky", body, "");
     let out = scripts(&scratch, &bin, &[]);
     assert!(!out.status.success());

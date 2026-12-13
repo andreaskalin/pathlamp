@@ -26,7 +26,7 @@ const SIZE: Size = Size {
 };
 
 const README: &str = "\
-# codeless
+# pathlamp
 
 A read-only terminal viewer and navigator for markdown and source code:
 `less` for agentic coding, where the human mostly reads. Rust, single

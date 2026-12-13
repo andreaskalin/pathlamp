@@ -378,7 +378,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `results:sym.callers:<name>`: one line per caller, a link \
              `nav.follow` opens, ranked as `sym.definition` ranks, and it \
              becomes the current document, a jump; with no document open, \
-             as under `codeless run`, nothing is opened and the result is \
+             as under `pathlamp run`, nothing is opened and the result is \
              the answer. From the files (tier 1) a caller is a call of the \
              name, matched by name alone, inside a function or method \
              whose extent a tree-sitter grammar knows, so a common name \
@@ -401,7 +401,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              is; `waiting_for` says \
              what is awaited, and a provider that fails leaves the answer \
              as it was, the reason in the job's result as `failed`. Under \
-             `codeless run` it answers in the calling thread. No caller is \
+             `pathlamp run` it answers in the calling thread. No caller is \
              a document with the one line `no callers of <name>` and no \
              link, not an error. `complete` is false while the project is \
              not indexed, as for `sym.references`. `source` names the \

@@ -1,5 +1,5 @@
 ---
-source: crates/codeless-tui/tests/dir_pane.rs
+source: crates/pathlamp-tui/tests/dir_pane.rs
 expression: "rows[1..14].join(\"\\n\")"
 ---
 dir                            │# B

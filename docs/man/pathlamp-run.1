@@ -1,10 +1,10 @@
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
-.TH codeless-run 1  "codeless-run " 
+.TH pathlamp-run 1  "pathlamp-run " 
 .SH NAME
-codeless\-run \- Run one command (or one \-\-batch) in a fresh core, with no server, and exit
+pathlamp\-run \- Run one command (or one \-\-batch) in a fresh core, with no server, and exit
 .SH SYNOPSIS
-\fBcodeless run\fR [\fB\-\-no\-query\fR] [\fB\-\-raw\fR] [\fB\-\-json\fR] [\fB\-\-query\-timeout\fR] [\fB\-\-batch\fR] [\fB\-\-color\fR] [\fB\-\-glyphs\fR] [\fB\-\-wait\fR] [\fB\-\-background\fR] [\fB\-\-config\fR] [\fB\-\-profile\fR] [\fB\-\-set\fR] [\fB\-\-keys\fR] [\fB\-\-mouse\fR] [\fB\-N \fR] [\fB\-S \fR] [\fB\-i \fR] [\fB\-R \fR] [\fB\-F \fR] [\fB\-X \fR] [\fB\-h\fR|\fB\-\-help\fR] [\fICOMMAND\fR] [\fIKEY=VALUE\fR] 
+\fBpathlamp run\fR [\fB\-\-no\-query\fR] [\fB\-\-raw\fR] [\fB\-\-json\fR] [\fB\-\-query\-timeout\fR] [\fB\-\-batch\fR] [\fB\-\-color\fR] [\fB\-\-glyphs\fR] [\fB\-\-wait\fR] [\fB\-\-background\fR] [\fB\-\-config\fR] [\fB\-\-profile\fR] [\fB\-\-set\fR] [\fB\-\-keys\fR] [\fB\-\-mouse\fR] [\fB\-N \fR] [\fB\-S \fR] [\fB\-i \fR] [\fB\-R \fR] [\fB\-F \fR] [\fB\-X \fR] [\fB\-h\fR|\fB\-\-help\fR] [\fICOMMAND\fR] [\fIKEY=VALUE\fR] 
 .SH DESCRIPTION
 Run one command (or one \-\-batch) in a fresh core, with no server, and exit
 .SH OPTIONS
@@ -37,13 +37,13 @@ When the result is a job handle, wait for the job and print its result instead
 Use the light or the dark theme, whatever the terminal says
 .TP
 \fB\-\-config\fR \fI<PATH>\fR
-Read configuration from PATH instead of the default location (`$CODELESS_CONFIG`, else `$XDG_CONFIG_HOME/codeless/config.toml`, else `~/.config/codeless/config.toml`)
+Read configuration from PATH instead of the default location (`$PATHLAMP_CONFIG`, else `$XDG_CONFIG_HOME/pathlamp/config.toml`, else `~/.config/pathlamp/config.toml`)
 .TP
 \fB\-\-profile\fR \fI<NAME>\fR
 Layer the configuration profile NAME (`profiles/NAME.toml` in the configuration directory) over the base file; repeat to layer several, later winning. Replaces the `profile` setting. This is not a key profile: for the key bindings use `\-\-keys`
 .TP
 \fB\-\-set\fR \fI<NAME=VALUE>\fR
-Set the option NAME to VALUE, over the file and `$CODELESS` layers; VALUE is JSON, or a plain string when it is not. Repeat for several
+Set the option NAME to VALUE, over the file and `$PATHLAMP` layers; VALUE is JSON, or a plain string when it is not. Repeat for several
 .TP
 \fB\-\-keys\fR \fI<NAME>\fR
 The key profile: vi, emacs or less (`keys.profile`)

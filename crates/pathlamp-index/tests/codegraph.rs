@@ -13,7 +13,7 @@ use serde_json::json;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// One element of `codegraph query --json`, as 1.6.2 prints it, with
-/// the fields codeless does not read.
+/// the fields pathlamp does not read.
 fn node(name: &str, kind: &str, file: &str, line: u64) -> serde_json::Value {
     json!({
         "node": {

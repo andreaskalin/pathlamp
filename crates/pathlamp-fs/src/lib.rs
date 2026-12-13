@@ -1,4 +1,4 @@
-//! The filesystem side of codeless: what a link target string means on
+//! The filesystem side of pathlamp: what a link target string means on
 //! disk. [`resolve`] is the one function that turns a target into a path,
 //! an existence check and an optional anchor or line, so that following a
 //! link, checking links and detecting implicit links all agree.

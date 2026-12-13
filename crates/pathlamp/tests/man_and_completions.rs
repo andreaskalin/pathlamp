@@ -6,17 +6,17 @@ mod common;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-fn codeless(args: &[&str]) -> Output {
-    common::codeless()
+fn pathlamp(args: &[&str]) -> Output {
+    common::pathlamp()
         .args(args)
-        .env_remove("CODELESS")
+        .env_remove("PATHLAMP")
         .stdin(Stdio::null())
         .output()
         .unwrap()
 }
 
 fn generate(kind: &str) -> String {
-    let output = codeless(&["--generate", kind]);
+    let output = pathlamp(&["--generate", kind]);
     assert!(output.status.success(), "{kind}: {output:?}");
     String::from_utf8(output.stdout).unwrap()
 }
@@ -44,14 +44,14 @@ fn write(dir: &Path, name: &str, text: &str) -> PathBuf {
     path
 }
 
-/// What bash's completion function offers after `codeless WORDS...`,
+/// What bash's completion function offers after `pathlamp WORDS...`,
 /// the last word being the one being completed; it is called as bash
 /// calls it, with the command, that word and the one before it.
 fn bash_offers(script: &Path, words: &[&str]) -> Vec<String> {
     let list: Vec<String> = words.iter().map(|w| format!("'{w}'")).collect();
     let program = format!(
-        "source '{}'; COMP_WORDS=(codeless {}); COMP_CWORD={}; COMP_LINE=\"${{COMP_WORDS[*]}}\"; \
-         COMP_POINT=${{#COMP_LINE}}; _codeless codeless '{cur}' '{prev}'; printf '%s\\n' \"${{COMPREPLY[@]}}\"",
+        "source '{}'; COMP_WORDS=(pathlamp {}); COMP_CWORD={}; COMP_LINE=\"${{COMP_WORDS[*]}}\"; \
+         COMP_POINT=${{#COMP_LINE}}; _pathlamp pathlamp '{cur}' '{prev}'; printf '%s\\n' \"${{COMPREPLY[@]}}\"",
         script.display(),
         list.join(" "),
         words.len(),
@@ -59,7 +59,7 @@ fn bash_offers(script: &Path, words: &[&str]) -> Vec<String> {
         prev = words
             .len()
             .checked_sub(2)
-            .map_or("codeless", |at| words[at]),
+            .map_or("pathlamp", |at| words[at]),
     );
     let output = Command::new("bash")
         .args(["--norc", "--noprofile", "-c", &program])
@@ -75,7 +75,7 @@ fn bash_offers(script: &Path, words: &[&str]) -> Vec<String> {
 
 #[test]
 fn the_generating_option_is_not_in_the_help() {
-    let output = codeless(&["--help"]);
+    let output = pathlamp(&["--help"]);
     let help = String::from_utf8(output.stdout).unwrap();
     assert!(help.contains("--acknowledgements"), "{help}");
     assert!(!help.contains("--generate"), "{help}");
@@ -83,7 +83,7 @@ fn the_generating_option_is_not_in_the_help() {
 
 #[test]
 fn an_unknown_kind_is_a_usage_error() {
-    let output = codeless(&["--generate", "tcsh"]);
+    let output = pathlamp(&["--generate", "tcsh"]);
     assert_eq!(output.status.code(), Some(2), "{output:?}");
 }
 
@@ -91,7 +91,7 @@ fn an_unknown_kind_is_a_usage_error() {
 fn bash_offers_the_pager_flags() {
     let tmp = scratch("bash-flags");
     let dir = tmp.path();
-    let script = write(dir, "codeless.bash", &generate("bash"));
+    let script = write(dir, "pathlamp.bash", &generate("bash"));
     let offered = bash_offers(&script, &["-"]);
     for flag in ["-F", "-X", "-R", "--keys"] {
         assert!(offered.iter().any(|o| o == flag), "{flag}: {offered:?}");
@@ -102,7 +102,7 @@ fn bash_offers_the_pager_flags() {
 fn bash_offers_the_subcommands() {
     let tmp = scratch("bash-subcommands");
     let dir = tmp.path();
-    let script = write(dir, "codeless.bash", &generate("bash"));
+    let script = write(dir, "pathlamp.bash", &generate("bash"));
     let offered = bash_offers(&script, &[""]);
     for name in ["serve", "run", "ctl", "render"] {
         assert!(offered.iter().any(|o| o == name), "{name}: {offered:?}");
@@ -117,10 +117,10 @@ fn zsh_loads_the_completion_without_error() {
     }
     let tmp = scratch("zsh");
     let dir = tmp.path();
-    let script = write(dir, "_codeless", &generate("zsh"));
+    let script = write(dir, "_pathlamp", &generate("zsh"));
     let program = format!(
         "autoload -Uz compinit && compinit -u -d '{}/zcompdump' && source '{}' && \
-         print -r -- ${{_comps[codeless]}}",
+         print -r -- ${{_comps[pathlamp]}}",
         dir.display(),
         script.display()
     );
@@ -130,12 +130,12 @@ fn zsh_loads_the_completion_without_error() {
         .unwrap();
     assert!(output.status.success(), "{output:?}");
     assert!(output.stderr.is_empty(), "{output:?}");
-    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "_codeless");
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "_pathlamp");
 }
 
 #[test]
 fn fish_completes_the_command() {
-    assert!(generate("fish").contains("complete -c codeless"));
+    assert!(generate("fish").contains("complete -c pathlamp"));
 }
 
 #[test]
@@ -153,7 +153,7 @@ fn every_page_renders_with_man_and_no_warnings() {
             .map(|name| format!("man:{name}")),
     );
     for kind in pages {
-        let name = format!("codeless{}.1", kind.replace("man", "").replace(':', "-"));
+        let name = format!("pathlamp{}.1", kind.replace("man", "").replace(':', "-"));
         let page = write(dir, &name, &generate(&kind));
         let output = Command::new("man")
             .args(["--warnings", "-l"])
@@ -170,7 +170,7 @@ fn every_page_renders_with_man_and_no_warnings() {
             "{kind}: {stderr}"
         );
         let text = String::from_utf8_lossy(&output.stdout);
-        assert!(text.contains("codeless"), "{kind}: {text}");
+        assert!(text.contains("pathlamp"), "{kind}: {text}");
         if kind == "man" {
             assert!(text.contains("--no-query"), "{text}");
         }

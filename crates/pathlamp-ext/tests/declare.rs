@@ -18,7 +18,7 @@ fn declaration(name: &str, run: &str) -> Declaration {
 fn a_table_with_the_five_fields_is_one_declaration() {
     let parsed = parse(
         "[commands.word_count]\n\
-         run     = \"~/.config/codeless/bin/word-count.sh\"\n\
+         run     = \"~/.config/pathlamp/bin/word-count.sh\"\n\
          mode    = \"filter\"\n\
          stdin   = \"document\"\n\
          stdout  = \"status\"\n\
@@ -29,7 +29,7 @@ fn a_table_with_the_five_fields_is_one_declaration() {
         parsed.commands,
         [Declaration {
             name: "word_count".to_owned(),
-            run: "~/.config/codeless/bin/word-count.sh".to_owned(),
+            run: "~/.config/pathlamp/bin/word-count.sh".to_owned(),
             mode: Mode::Filter,
             stdin: Some(Stdin::Document),
             stdout: Stdout::Status,

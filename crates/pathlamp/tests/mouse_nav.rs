@@ -1,6 +1,6 @@
 //! Navigating with the mouse in the real viewer on a PTY: raw SGR
 //! mouse reports written to the terminal are read, turned into
-//! gestures and answered by commands. Verified through `codeless ctl`.
+//! gestures and answered by commands. Verified through `pathlamp ctl`.
 //!
 //! The behaviour in detail (cells to lines, links, panes, modal state)
 //! is `pathlamp-tui/tests/mouse_nav.rs`; these tests are the path from

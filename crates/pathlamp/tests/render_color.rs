@@ -1,4 +1,4 @@
-//! `codeless render` in colour: the global `--color` flag (decision
+//! `pathlamp render` in colour: the global `--color` flag (decision
 //! P41), `NO_COLOR`, and highlighted code, as a black box.
 
 mod common;
@@ -13,10 +13,10 @@ fn repo_root() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
 }
 
-/// `codeless ARGS` in the repository, with no configuration and no
+/// `pathlamp ARGS` in the repository, with no configuration and no
 /// terminal variables beyond `env`.
-fn codeless(env: &[(&str, &str)], args: &[&str]) -> Output {
-    let output = common::codeless()
+fn pathlamp(env: &[(&str, &str)], args: &[&str]) -> Output {
+    let output = common::pathlamp()
         .args(args)
         .current_dir(repo_root())
         .env_clear()
@@ -97,37 +97,37 @@ fn colour_codes(text: &str) -> Vec<String> {
 
 #[test]
 fn always_colours_the_heading_even_when_piped() {
-    let text = stdout(&codeless(&[], &["render", "README.md", "--color=always"]));
+    let text = stdout(&pathlamp(&[], &["render", "README.md", "--color=always"]));
     // heading.1 is cyan and bold (and underlined, but without TERM the
     // terminal is not trusted with underline); no TERM gives 16 colours.
-    assert!(text.contains("\x1b[1;36mcodeless\x1b[0m"), "{text:?}");
-    let plain = stdout(&codeless(&[], &["render", "README.md", "--color=never"]));
+    assert!(text.contains("\x1b[1;36mpathlamp\x1b[0m"), "{text:?}");
+    let plain = stdout(&pathlamp(&[], &["render", "README.md", "--color=never"]));
     assert_eq!(strip(&text), plain);
 }
 
 #[test]
 fn never_writes_no_escape_sequence_and_is_the_plain_rendering() {
     let env = [("TERM", "xterm-kitty"), ("COLORTERM", "truecolor")];
-    let never = codeless(&env, &["render", "README.md", "--color=never"]);
+    let never = pathlamp(&env, &["render", "README.md", "--color=never"]);
     assert!(!never.stdout.contains(&0x1b));
-    let plain = codeless(&[], &["render", "README.md"]);
+    let plain = pathlamp(&[], &["render", "README.md"]);
     assert_eq!(never.stdout, plain.stdout);
 }
 
 #[test]
 fn auto_piped_is_never() {
     let env = [("TERM", "xterm-kitty"), ("COLORTERM", "truecolor")];
-    let auto = codeless(&env, &["render", "README.md", "--color=auto"]);
-    let never = codeless(&env, &["render", "README.md", "--color=never"]);
+    let auto = pathlamp(&env, &["render", "README.md", "--color=auto"]);
+    let never = pathlamp(&env, &["render", "README.md", "--color=never"]);
     assert_eq!(auto.stdout, never.stdout);
-    let default = codeless(&env, &["render", "README.md"]);
+    let default = pathlamp(&env, &["render", "README.md"]);
     assert_eq!(default.stdout, never.stdout);
 }
 
 #[test]
 fn always_beats_a_monochrome_term_and_no_color_with_16_colours() {
     for env in [[("TERM", "vt100")], [("NO_COLOR", "1")]] {
-        let text = stdout(&codeless(&env, &["render", "README.md", "--color=always"]));
+        let text = stdout(&pathlamp(&env, &["render", "README.md", "--color=always"]));
         let codes = colour_codes(&text);
         assert!(!codes.is_empty(), "{env:?}: {text:?}");
         assert!(
@@ -141,27 +141,27 @@ fn always_beats_a_monochrome_term_and_no_color_with_16_colours() {
 fn a_depth_value_colours_piped_output_at_that_depth() {
     let env = [("TERM", "xterm-256color")];
     for depth in ["16", "256", "rgb"] {
-        let text = stdout(&codeless(
+        let text = stdout(&pathlamp(
             &env,
             &["render", "README.md", &format!("--color={depth}")],
         ));
         assert!(!colour_codes(&text).is_empty(), "--color={depth}: {text:?}");
     }
-    let none = stdout(&codeless(&env, &["render", "README.md", "--color=none"]));
+    let none = stdout(&pathlamp(&env, &["render", "README.md", "--color=none"]));
     assert!(colour_codes(&none).is_empty(), "{none:?}");
-    assert!(none.contains("\x1b[1;4mcodeless\x1b[0m"), "{none:?}");
-    let piped = stdout(&codeless(&env, &["render", "README.md", "--color=256"]));
-    assert!(piped.contains("\x1b[1;4;36mcodeless\x1b[0m"), "{piped:?}");
+    assert!(none.contains("\x1b[1;4mpathlamp\x1b[0m"), "{none:?}");
+    let piped = stdout(&pathlamp(&env, &["render", "README.md", "--color=256"]));
+    assert!(piped.contains("\x1b[1;4;36mpathlamp\x1b[0m"), "{piped:?}");
 }
 
 #[test]
 fn caps_reports_a_depth_value_as_an_override_and_always_as_detected() {
     let env = [("TERM", "xterm-256color")];
-    let caps = stdout(&codeless(&env, &["caps", "--color=256"]));
+    let caps = stdout(&pathlamp(&env, &["caps", "--color=256"]));
     assert!(caps.lines().any(|l| l == "color: 256 (override)"), "{caps}");
-    let caps = stdout(&codeless(&env, &["caps", "--color=always"]));
+    let caps = stdout(&pathlamp(&env, &["caps", "--color=always"]));
     assert!(caps.lines().any(|l| l == "color: 256 (env)"), "{caps}");
-    let caps = stdout(&codeless(&env, &["caps", "--color=never"]));
+    let caps = stdout(&pathlamp(&env, &["caps", "--color=never"]));
     assert!(
         caps.lines().any(|l| l == "color: none (override)"),
         "{caps}"
@@ -183,16 +183,16 @@ fn without_hyperlinks(text: &str) -> String {
     plain
 }
 
-/// `codeless render FILE` on a terminal (auto), with `NO_COLOR=1`, and
+/// `pathlamp render FILE` on a terminal (auto), with `NO_COLOR=1`, and
 /// what it wrote.
 fn render_on_a_terminal(file: &Path, no_color: bool) -> String {
-    let codeless = env!("CARGO_BIN_EXE_pathlamp");
+    let pathlamp = env!("CARGO_BIN_EXE_pathlamp");
     let file = file.to_str().unwrap();
     let mut args = vec![];
     if no_color {
         args.push("NO_COLOR=1");
     }
-    args.extend([codeless, "render", file, "--width", "70"]);
+    args.extend([pathlamp, "render", file, "--width", "70"]);
     let harness = Harness::spawn(
         "/usr/bin/env",
         &args,
@@ -245,9 +245,9 @@ fn no_color_on_a_terminal_keeps_bold_italic_and_underline_without_colour() {
 fn highlighted_code_is_well_formed_sgr_around_its_tokens() {
     let (_dir, file) = fixture("code.md", CODE);
     let file = file.to_str().unwrap();
-    let text = stdout(&codeless(&[], &["render", file, "--color=always"]));
+    let text = stdout(&pathlamp(&[], &["render", file, "--color=always"]));
     sgr_parameters(&text);
-    let plain = stdout(&codeless(&[], &["render", file, "--color=never"]));
+    let plain = stdout(&pathlamp(&[], &["render", file, "--color=never"]));
     assert_eq!(strip(&text), plain);
 
     let mut screen = vt100::Parser::new(24, 80, 0);
@@ -289,7 +289,7 @@ fn blocks_past_the_event_queue_bound_are_highlighted_like_the_first() {
         ));
     }
     let (_dir, file) = fixture("many-blocks.md", &text);
-    let output = codeless(
+    let output = pathlamp(
         &[],
         &[
             "render",
@@ -318,15 +318,15 @@ fn blocks_past_the_event_queue_bound_are_highlighted_like_the_first() {
     assert_eq!(line_of(BLOCKS - 1), first);
 }
 
-// Coloured input (P58): `git diff --color | codeless -`.
+// Coloured input (P58): `git diff --color | pathlamp -`.
 
 const GIT_DIFF: &[u8] = include_bytes!("../../../fixtures/ansi/git-diff.txt");
 
-/// `codeless ARGS` with `stdin` piped in, as `codeless` does it.
+/// `pathlamp ARGS` with `stdin` piped in, as `pathlamp` does it.
 fn pathlamp_piped(env: &[(&str, &str)], args: &[&str], stdin: &[u8]) -> Output {
     use std::io::Write;
     use std::process::Stdio;
-    let mut child = common::codeless()
+    let mut child = common::pathlamp()
         .args(args)
         .current_dir(repo_root())
         .env_clear()

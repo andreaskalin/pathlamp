@@ -16,7 +16,7 @@ fn value<'a>(set: &'a [(&'static str, Option<String>)], name: &str) -> Option<&'
 fn all_seven_variables_are_set_from_a_full_set_of_facts() {
     let set = environment(&Facts {
         socket: Some(Socket {
-            path: "/run/user/1000/codeless/work.sock",
+            path: "/run/user/1000/pathlamp/work.sock",
             name: "work",
         }),
         file: Some("/p/src/main.rs"),
@@ -28,15 +28,15 @@ fn all_seven_variables_are_set_from_a_full_set_of_facts() {
         set,
         [
             (
-                "CODELESS_SOCKET",
-                Some("/run/user/1000/codeless/work.sock".to_owned())
+                "PATHLAMP_SOCKET",
+                Some("/run/user/1000/pathlamp/work.sock".to_owned())
             ),
-            ("CODELESS_SESSION", Some("work".to_owned())),
-            ("CODELESS_FILE", Some("/p/src/main.rs".to_owned())),
-            ("CODELESS_LINE", Some("12".to_owned())),
-            ("CODELESS_COL", Some("5".to_owned())),
-            ("CODELESS_LANG", Some("rust".to_owned())),
-            ("CODELESS_ROOT", Some("/p".to_owned())),
+            ("PATHLAMP_SESSION", Some("work".to_owned())),
+            ("PATHLAMP_FILE", Some("/p/src/main.rs".to_owned())),
+            ("PATHLAMP_LINE", Some("12".to_owned())),
+            ("PATHLAMP_COL", Some("5".to_owned())),
+            ("PATHLAMP_LANG", Some("rust".to_owned())),
+            ("PATHLAMP_ROOT", Some("/p".to_owned())),
         ]
     );
 }
@@ -48,7 +48,7 @@ fn a_fact_that_does_not_exist_leaves_its_variable_unset() {
         ..Facts::default()
     });
     for name in VARIABLES {
-        let expected = (name == "CODELESS_ROOT").then_some("/p");
+        let expected = (name == "PATHLAMP_ROOT").then_some("/p");
         assert_eq!(value(&set, name), expected, "{name}");
     }
 }
@@ -112,22 +112,22 @@ proptest! {
         }
         let non_empty = |s: &Option<String>| s.clone().filter(|s| !s.is_empty());
         prop_assert_eq!(
-            value(&set, "CODELESS_SOCKET").map(str::to_owned),
+            value(&set, "PATHLAMP_SOCKET").map(str::to_owned),
             socket.as_ref().map(|(p, _)| p.clone()).filter(|p| !p.is_empty())
         );
         prop_assert_eq!(
-            value(&set, "CODELESS_SESSION").map(str::to_owned),
+            value(&set, "PATHLAMP_SESSION").map(str::to_owned),
             socket.as_ref().map(|(_, n)| n.clone()).filter(|n| !n.is_empty())
         );
-        prop_assert_eq!(value(&set, "CODELESS_FILE").map(str::to_owned), non_empty(&file));
-        prop_assert_eq!(value(&set, "CODELESS_LANG").map(str::to_owned), non_empty(&language));
-        prop_assert_eq!(value(&set, "CODELESS_ROOT").map(str::to_owned), non_empty(&root));
+        prop_assert_eq!(value(&set, "PATHLAMP_FILE").map(str::to_owned), non_empty(&file));
+        prop_assert_eq!(value(&set, "PATHLAMP_LANG").map(str::to_owned), non_empty(&language));
+        prop_assert_eq!(value(&set, "PATHLAMP_ROOT").map(str::to_owned), non_empty(&root));
         prop_assert_eq!(
-            value(&set, "CODELESS_LINE").map(str::to_owned),
+            value(&set, "PATHLAMP_LINE").map(str::to_owned),
             position.map(|(l, _)| l.to_string())
         );
         prop_assert_eq!(
-            value(&set, "CODELESS_COL").map(str::to_owned),
+            value(&set, "PATHLAMP_COL").map(str::to_owned),
             position.map(|(_, c)| c.to_string())
         );
     }

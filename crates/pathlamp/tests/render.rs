@@ -1,4 +1,4 @@
-//! `codeless render` and `codeless FILE`, as a black box: exit status,
+//! `pathlamp render` and `pathlamp FILE`, as a black box: exit status,
 //! stdout and stderr, and snapshots of every milestone-2 fixture.
 
 mod common;
@@ -14,23 +14,23 @@ fn repo_root() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
 }
 
-fn codeless(args: &[&str]) -> Command {
-    let mut command = common::codeless();
+fn pathlamp(args: &[&str]) -> Command {
+    let mut command = common::pathlamp();
     command
         .args(args)
         .current_dir(repo_root())
         // Never the user's configuration: `view.join_lines` and the
         // like change what is rendered.
         .env("XDG_CONFIG_HOME", repo_root().join("target/no-config"))
-        .env_remove("CODELESS_CONFIG")
-        .env_remove("CODELESS")
+        .env_remove("PATHLAMP_CONFIG")
+        .env_remove("PATHLAMP")
         .env_remove("COLUMNS")
         .env_remove("TERM");
     command
 }
 
 fn render(args: &[&str]) -> Output {
-    codeless(&[&["render"], args].concat()).output().unwrap()
+    pathlamp(&[&["render"], args].concat()).output().unwrap()
 }
 
 fn stdout(output: &Output) -> String {
@@ -113,7 +113,7 @@ fn a_missing_file_is_a_doc_not_found_error_on_stderr_and_exit_one() {
 fn width_comes_from_the_flag_then_columns_then_80() {
     let longest = |output: &Output| stdout(output).lines().map(|l| l.chars().count()).max();
     let by_env = |columns: &str, extra: &[&str]| {
-        codeless(&[&["render", "prompt.md"], extra].concat())
+        pathlamp(&[&["render", "prompt.md"], extra].concat())
             .env("COLUMNS", columns)
             .output()
             .unwrap()
@@ -127,10 +127,10 @@ fn width_comes_from_the_flag_then_columns_then_80() {
 }
 
 #[test]
-fn a_piped_codeless_file_equals_render_at_the_inherited_width() {
+fn a_piped_pathlamp_file_equals_render_at_the_inherited_width() {
     for file in ["prompt.md", "fixtures/markdown/gfm.md"] {
-        let piped = codeless(&[file]).env("COLUMNS", "60").output().unwrap();
-        let rendered = codeless(&["render", file])
+        let piped = pathlamp(&[file]).env("COLUMNS", "60").output().unwrap();
+        let rendered = pathlamp(&["render", file])
             .env("COLUMNS", "60")
             .output()
             .unwrap();
@@ -138,7 +138,7 @@ fn a_piped_codeless_file_equals_render_at_the_inherited_width() {
         assert_eq!(piped.stdout, rendered.stdout, "{file}");
         assert!(!piped.stdout.is_empty());
         // `-F` changes nothing where there is no terminal.
-        let quitting = codeless(&["-F", file])
+        let quitting = pathlamp(&["-F", file])
             .env("COLUMNS", "60")
             .output()
             .unwrap();
@@ -149,12 +149,12 @@ fn a_piped_codeless_file_equals_render_at_the_inherited_width() {
 
 #[test]
 fn term_dumb_takes_the_plain_path_too() {
-    let dumb = codeless(&["prompt.md"])
+    let dumb = pathlamp(&["prompt.md"])
         .env("COLUMNS", "60")
         .env("TERM", "dumb")
         .output()
         .unwrap();
-    let rendered = codeless(&["render", "prompt.md"])
+    let rendered = pathlamp(&["render", "prompt.md"])
         .env("COLUMNS", "60")
         .output()
         .unwrap();
@@ -201,7 +201,7 @@ fn term_dumb_on_a_tty_writes_no_escape_byte() {
         "an escape byte in {:?}",
         String::from_utf8_lossy(&output)
     );
-    let rendered = codeless(&["render", "prompt.md"])
+    let rendered = pathlamp(&["render", "prompt.md"])
         .env("COLUMNS", "70")
         .output()
         .unwrap();
@@ -210,7 +210,7 @@ fn term_dumb_on_a_tty_writes_no_escape_byte() {
 }
 
 #[test]
-fn a_reader_that_closes_the_pipe_early_ends_codeless_with_status_zero_and_a_quiet_stderr() {
+fn a_reader_that_closes_the_pipe_early_ends_pathlamp_with_status_zero_and_a_quiet_stderr() {
     use std::io::{BufRead, BufReader};
     use std::process::Stdio;
 
@@ -226,7 +226,7 @@ fn a_reader_that_closes_the_pipe_early_ends_codeless_with_status_zero_and_a_quie
         vec![big.to_str().unwrap()],
         vec!["render", big.to_str().unwrap()],
     ] {
-        let mut child = codeless(&args)
+        let mut child = pathlamp(&args)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -296,7 +296,7 @@ fn a_directory_renders_one_line_per_entry_with_or_without_a_trailing_slash() {
         assert_eq!(stdout(&output), "sub/\na.md\nb.txt\n", "{given}");
     }
     // Without a subcommand and without a terminal, the same listing.
-    let output = codeless(&[dir]).output().unwrap();
+    let output = pathlamp(&[dir]).output().unwrap();
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(stdout(&output), "sub/\na.md\nb.txt\n");
 }
@@ -332,19 +332,19 @@ mod join_lines {
             .prefix(&format!("pathlamp-render-join-{name}-"))
             .tempdir()
             .unwrap();
-        fs::create_dir_all(dir.path().join("xdg/codeless")).unwrap();
+        fs::create_dir_all(dir.path().join("xdg/pathlamp")).unwrap();
         fs::write(dir.path().join("p.md"), PARAGRAPH).unwrap();
         dir
     }
 
     fn render_in(dir: &Path, args: &[&str]) -> Vec<String> {
-        let output = common::codeless()
+        let output = common::pathlamp()
             .args(args)
             .arg(dir.join("p.md"))
             .env("HOME", dir)
             .env("XDG_CONFIG_HOME", dir.join("xdg"))
-            .env_remove("CODELESS_CONFIG")
-            .env_remove("CODELESS")
+            .env_remove("PATHLAMP_CONFIG")
+            .env_remove("PATHLAMP")
             .env_remove("COLUMNS")
             .output()
             .unwrap();
@@ -395,7 +395,7 @@ mod join_lines {
         let tmp = scratch("file");
         let dir = tmp.path();
         fs::write(
-            dir.join("xdg/codeless/config.toml"),
+            dir.join("xdg/pathlamp/config.toml"),
             "view.join_lines = false\n",
         )
         .unwrap();

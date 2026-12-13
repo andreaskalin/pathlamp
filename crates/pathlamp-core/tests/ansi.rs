@@ -172,7 +172,7 @@ fn doc_parse_skips_the_sequences_that_are_not_sgr() {
     );
 }
 
-// Criterion 3: what `codeless render --color=never` prints (`doc.parse`,
+// Criterion 3: what `pathlamp render --color=never` prints (`doc.parse`,
 // then `render_plain`, the one call behind it) holds no escape byte and
 // shows the text of coloured input alone.
 

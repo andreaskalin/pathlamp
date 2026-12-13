@@ -168,7 +168,7 @@ fn the_environment_given_reaches_the_program_set_and_removed() {
 }
 
 #[test]
-fn with_no_environment_given_the_program_gets_codeless_own() {
+fn with_no_environment_given_the_program_gets_pathlamp_own() {
     let dir = Dir::new("env-none");
     let out = dir.path("env");
     let program = dir.script(&format!(

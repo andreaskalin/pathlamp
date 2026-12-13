@@ -5,7 +5,7 @@
 //! never holds up the loop. Registered here so that `rpc.discover`
 //! lists it; a call that reaches the dispatcher answers at once: the
 //! outcome of a finished job, and 1004 for a running one, since only a
-//! connection thread or a process with no loop (`codeless run --wait`)
+//! connection thread or a process with no loop (`pathlamp run --wait`)
 //! may wait.
 
 use pathlamp_command::{CommandSpec, Error, Layer, NoParams, RegisterError, Registry, Stability};
@@ -118,7 +118,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              1005 if it was cancelled (`job.cancelled`) or `timeout_ms` ran \
              out (`job.timeout`). On a socket the connection waits, and the \
              session goes on serving everyone else. Elsewhere a running job \
-             is 1004: use `--wait` on `codeless run` or `codeless ctl`.",
+             is 1004: use `--wait` on `pathlamp run` or `pathlamp ctl`.",
         ),
         |jobs: &mut Jobs, p: WaitParams| {
             jobs.collect();

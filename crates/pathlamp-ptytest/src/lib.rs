@@ -1,5 +1,5 @@
 //! A pseudo-terminal test harness: run a binary (usually the real
-//! `codeless`) in a PTY of a fixed size, type at it, resize it, signal
+//! `pathlamp`) in a PTY of a fixed size, type at it, resize it, signal
 //! it, and inspect the screen it draws through a `vt100` model.
 //!
 //! Determinism is the harness's job, not the caller's:
@@ -14,7 +14,7 @@
 //!   `PATH` is not set: the binary is given by path, never looked up.
 //! * `--no-query` is the first argument unless [`Options::no_query`] is
 //!   false, for a test that wants query behaviour (and answers the
-//!   queries itself) or a binary that is not codeless.
+//!   queries itself) or a binary that is not pathlamp.
 //! * [`Harness::wait_for`] is the only way to synchronise with what the
 //!   child draws ([`Harness::wait_for_output`] with the bytes it writes,
 //!   for what draws nothing, such as a terminal query). There is no sleep-based helper; the one pause in the

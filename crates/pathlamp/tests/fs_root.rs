@@ -1,5 +1,5 @@
-//! `codeless run fs.root` as a black box: the project root of a path
-//! outside any git work tree is `CODELESS_ROOT`, else the working
+//! `pathlamp run fs.root` as a black box: the project root of a path
+//! outside any git work tree is `PATHLAMP_ROOT`, else the working
 //! directory. The variable is set on the child, as a test cannot change
 //! its own environment safely.
 
@@ -33,21 +33,21 @@ impl Sandbox {
         }
     }
 
-    /// The `root` `codeless run fs.root path=<path>` answers, run in
-    /// `work` with `CODELESS_ROOT` as given.
+    /// The `root` `pathlamp run fs.root path=<path>` answers, run in
+    /// `work` with `PATHLAMP_ROOT` as given.
     fn root(&self, path: &str, variable: Option<&str>) -> String {
-        let mut command = common::codeless();
+        let mut command = common::pathlamp();
         command
             .args(["run", "fs.root", &format!("path={path}")])
             .current_dir(self.base.join("work"))
             .env("XDG_RUNTIME_DIR", self.base.join("run"))
-            .env_remove("CODELESS")
-            .env_remove("CODELESS_ROOT")
-            .env_remove("CODELESS_CONFIG")
-            .env_remove("CODELESS_SOCKET")
+            .env_remove("PATHLAMP")
+            .env_remove("PATHLAMP_ROOT")
+            .env_remove("PATHLAMP_CONFIG")
+            .env_remove("PATHLAMP_SOCKET")
             .stdin(Stdio::null());
         if let Some(variable) = variable {
-            command.env("CODELESS_ROOT", variable);
+            command.env("PATHLAMP_ROOT", variable);
         }
         let output = command.output().unwrap();
         assert_eq!(
@@ -72,7 +72,7 @@ fn a_file_in_a_git_work_tree_has_that_work_tree_as_its_root() {
 }
 
 #[test]
-fn a_path_in_no_work_tree_has_codeless_root_as_its_root() {
+fn a_path_in_no_work_tree_has_pathlamp_root_as_its_root() {
     let sandbox = Sandbox::new("variable");
     let file = sandbox.base.join("elsewhere/notes.md");
     let wanted = sandbox.base.join("project");

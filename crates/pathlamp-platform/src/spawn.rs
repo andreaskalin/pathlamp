@@ -38,7 +38,7 @@ impl std::fmt::Display for StartError {
 impl std::error::Error for StartError {}
 
 /// Sets (`Some`) or removes (`None`) each variable of `env` in the
-/// environment `command` inherits from codeless.
+/// environment `command` inherits from pathlamp.
 pub(crate) fn apply_env(command: &mut std::process::Command, env: &[(OsString, Option<OsString>)]) {
     for (name, value) in env {
         match value {
@@ -287,11 +287,11 @@ pub enum Input {
     Closed,
     /// These bytes, then the end.
     Bytes(Vec<u8>),
-    /// codeless's own standard input.
+    /// pathlamp's own standard input.
     Inherit,
     /// The controlling terminal ([`tty::open_input`](crate::tty::open_input)),
     /// opened for reading: the keys, for a program that holds the
-    /// terminal while codeless's own standard input may be a pipe.
+    /// terminal while pathlamp's own standard input may be a pipe.
     Terminal,
 }
 
@@ -300,7 +300,7 @@ pub enum Input {
 pub enum Output {
     /// Into the [`Finished`] result, up to the limit.
     Capture,
-    /// codeless's own stream.
+    /// pathlamp's own stream.
     Inherit,
 }
 
@@ -312,7 +312,7 @@ pub struct RunSpec {
     /// Its arguments, one element each.
     pub args: Vec<String>,
     /// Variables to set (`Some`) or remove (`None`) in the environment
-    /// it inherits from codeless.
+    /// it inherits from pathlamp.
     pub env: Vec<(OsString, Option<OsString>)>,
     pub stdin: Input,
     pub stdout: Output,
@@ -320,8 +320,8 @@ pub struct RunSpec {
     /// The most bytes kept of each captured stream; the rest is read
     /// and dropped.
     pub limit: usize,
-    /// On a Unix, a process group of its own (`true`), or codeless's,
-    /// which is the terminal's foreground group when codeless holds
+    /// On a Unix, a process group of its own (`true`), or pathlamp's,
+    /// which is the terminal's foreground group when pathlamp holds
     /// the terminal (`false`): a program that is to read the terminal
     /// and get its signals stays there.
     pub own_group: bool,
@@ -388,7 +388,7 @@ impl Running {
     /// with a termination signal, and after `grace` insists. Returns
     /// once the program itself is gone.
     ///
-    /// The group is the program's own (see [`run`]), never codeless's.
+    /// The group is the program's own (see [`run`]), never pathlamp's.
     pub fn kill_group(&mut self, grace: Duration) -> io::Result<()> {
         #[cfg(unix)]
         {
@@ -419,7 +419,7 @@ impl Running {
 
     /// Ends it, and only it, by its process id: asks with a termination
     /// signal, and after `grace` insists. Returns once it is gone. For a
-    /// program in codeless's own process group, which
+    /// program in pathlamp's own process group, which
     /// [`kill_group`](Running::kill_group) must never signal.
     pub fn kill(&mut self, grace: Duration) -> io::Result<()> {
         #[cfg(unix)]
@@ -520,8 +520,8 @@ pub fn run(spec: RunSpec) -> Result<Running, StartError> {
     if spec.own_group {
         std::os::unix::process::CommandExt::process_group(&mut command, 0);
     } else {
-        // In codeless's group the program gets the terminal's interrupt
-        // keys, which codeless may be ignoring meanwhile
+        // In pathlamp's group the program gets the terminal's interrupt
+        // keys, which pathlamp may be ignoring meanwhile
         // ([`crate::signals::ignore_interrupts`]): an ignored signal
         // stays ignored across `exec`, so their default action is put
         // back in the child, as `system(3)` does.

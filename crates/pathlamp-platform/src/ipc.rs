@@ -24,7 +24,7 @@
 //! lock file held is live, whatever a connect says (on macOS and the
 //! BSDs a suspended session with a full queue refuses connections);
 //! its lock file free is stale. A socket file without a lock file (of
-//! an older codeless) is probed with a non-blocking connect
+//! an older pathlamp) is probed with a non-blocking connect
 //! ([`listening`]), so that a listener that does not accept never holds
 //! the lock up: only a refused connection makes it stale, and a probe
 //! that fails for another reason is returned and leaves the file alone.
@@ -391,7 +391,7 @@ mod imp {
     /// The state of a socket's lock file.
     #[derive(PartialEq)]
     enum Lock {
-        /// No lock file: a socket of an older codeless.
+        /// No lock file: a socket of an older pathlamp.
         Absent,
         /// Nobody holds it: its listener is gone.
         Free,

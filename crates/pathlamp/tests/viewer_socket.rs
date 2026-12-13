@@ -1,4 +1,4 @@
-//! `codeless FILE` on a terminal listens on a control socket: the
+//! `pathlamp FILE` on a terminal listens on a control socket: the
 //! real binary in a PTY, its socket in a private runtime directory,
 //! spoken to by a raw client.
 
@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 const TIMEOUT: Duration = Duration::from_secs(10);
 const SIZE: Size = Size { cols: 80, rows: 24 };
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -53,7 +53,7 @@ impl RuntimeDir {
     fn socket(&self, session: &str) -> PathBuf {
         self.0
             .path()
-            .join("codeless")
+            .join("pathlamp")
             .join(format!("{session}.sock"))
     }
 }
@@ -65,13 +65,13 @@ impl Drop for RuntimeDir {
     }
 }
 
-/// codeless as the direct child (`exec` under `sh`, which sets the
+/// pathlamp as the direct child (`exec` under `sh`, which sets the
 /// environment the harness does not), once the first frame is up.
 fn view(runtime: &RuntimeDir, args: &str, file: &Path) -> Harness {
     let line = format!(
         "XDG_RUNTIME_DIR='{}' exec '{}' --no-query {args} '{}'",
         runtime.0.path().display(),
-        codeless().display(),
+        pathlamp().display(),
         file.display()
     );
     let options = Options {
@@ -188,7 +188,7 @@ fn no_socket_leaves_no_socket_file() {
         &fixture("fixtures/markdown/blocks.md"),
     );
     assert!(!runtime.socket("n").exists());
-    let listed = fs::read_dir(runtime.0.path().join("codeless"))
+    let listed = fs::read_dir(runtime.0.path().join("pathlamp"))
         .map(|dir| dir.count())
         .unwrap_or(0);
     assert_eq!(listed, 0);
@@ -232,7 +232,7 @@ fn ctl_against_a_no_socket_viewer_exits_3() {
         "--no-socket",
         &fixture("fixtures/markdown/blocks.md"),
     );
-    let output = common::command(codeless())
+    let output = common::command(pathlamp())
         .args(["ctl", "--session", "n", "rpc.ping"])
         .env("XDG_RUNTIME_DIR", runtime.0.path())
         .output()
@@ -277,7 +277,7 @@ fn a_session_name_in_use_fails_before_the_terminal_is_entered() {
     let line = format!(
         "XDG_RUNTIME_DIR='{}' '{}' --no-query --session d '{}'",
         runtime.0.path().display(),
-        codeless().display(),
+        pathlamp().display(),
         fixture("fixtures/markdown/links.md").display()
     );
     let options = Options {
@@ -298,7 +298,7 @@ fn a_session_name_in_use_fails_before_the_terminal_is_entered() {
 #[test]
 fn output_that_is_not_a_terminal_opens_no_socket() {
     let runtime = RuntimeDir::new();
-    let output = common::command(codeless())
+    let output = common::command(pathlamp())
         .args(["--session", "p"])
         .arg(fixture("fixtures/markdown/blocks.md"))
         .env("XDG_RUNTIME_DIR", runtime.0.path())
@@ -307,5 +307,5 @@ fn output_that_is_not_a_terminal_opens_no_socket() {
         .unwrap();
     assert_eq!(output.status.code(), Some(0));
     assert!(!runtime.socket("p").exists());
-    assert!(!runtime.0.path().join("codeless").exists());
+    assert!(!runtime.0.path().join("pathlamp").exists());
 }

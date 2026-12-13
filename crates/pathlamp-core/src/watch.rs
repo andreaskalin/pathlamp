@@ -2,7 +2,7 @@
 //!
 //! The [`Watch`] slot holds the file watcher, which exists only once a
 //! change poster has been set ([`Session::set_change_poster`]): a session
-//! with no poster (`codeless run`, the unit tests) watches nothing and
+//! with no poster (`pathlamp run`, the unit tests) watches nothing and
 //! starts no thread. The watched files are kept equal to the file
 //! documents in the open set by [`Watch::sync`], which the session
 //! calls after every command, so a document is watched however it was

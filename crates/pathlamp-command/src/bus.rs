@@ -153,7 +153,7 @@ impl Bus {
     ///
     /// It exists for a consumer inside the process that the program
     /// itself guarantees to drain, and whose events must not be lost
-    /// (`codeless render` collects every `doc.progressed` of a job it
+    /// (`pathlamp render` collects every `doc.progressed` of a job it
     /// waits for). The bound protects the session from clients that stop
     /// reading; **nothing reachable from the control socket may use
     /// this**: a connection's subscription must be [`subscribe`](Bus::subscribe).

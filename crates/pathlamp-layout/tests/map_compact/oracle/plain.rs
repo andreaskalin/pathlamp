@@ -1,4 +1,4 @@
-//! A layout as plain text: the one call behind `codeless render`, which
+//! A layout as plain text: the one call behind `pathlamp render`, which
 //! a client without a screen (the virtual client) makes too.
 
 use pathlamp_model::Document;

@@ -16,7 +16,7 @@
 //!
 //! With a terminal entered the sequence is written to standard output,
 //! under the terminal lock so that it never lands inside a frame. With
-//! none (a headless session, `codeless run`) there is nowhere to send
+//! none (a headless session, `pathlamp run`) there is nowhere to send
 //! it and [`copy`] fails with [`ClipError::NotEntered`].
 
 use std::fmt;
@@ -141,7 +141,7 @@ pub fn fit(text: &str, truncate: bool) -> Result<&str, ClipError> {
 
 /// Sends `text` to the terminal, cut to fit when `truncate` is set;
 /// nothing is sent when it is refused, or when no terminal is entered
-/// (a headless session, `codeless run`): there is then nowhere for the
+/// (a headless session, `pathlamp run`): there is then nowhere for the
 /// sequence to go, and a copy that reports success must have reached a
 /// terminal.
 pub fn copy(text: &str, truncate: bool) -> Result<Copied, ClipError> {

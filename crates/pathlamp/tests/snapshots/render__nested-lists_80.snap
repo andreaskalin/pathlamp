@@ -1,5 +1,5 @@
 ---
-source: crates/codeless/tests/render.rs
+source: crates/pathlamp/tests/render.rs
 expression: stdout(&output)
 ---
 # Nested Lists

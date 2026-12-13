@@ -1,5 +1,5 @@
-//! `codeless ctl`, as a black box: the real binary against real
-//! `codeless serve --headless` children, each in a private runtime
+//! `pathlamp ctl`, as a black box: the real binary against real
+//! `pathlamp serve --headless` children, each in a private runtime
 //! directory.
 
 mod common;
@@ -45,24 +45,24 @@ impl RuntimeDir {
     fn socket(&self, session: &str) -> PathBuf {
         self.0
             .path()
-            .join("codeless")
+            .join("pathlamp")
             .join(format!("{session}.sock"))
     }
 
-    /// `codeless ARGS` with this runtime directory and no
-    /// `CODELESS_SOCKET`.
-    fn codeless(&self, args: &[&str]) -> Command {
-        let mut command = common::codeless();
+    /// `pathlamp ARGS` with this runtime directory and no
+    /// `PATHLAMP_SOCKET`.
+    fn pathlamp(&self, args: &[&str]) -> Command {
+        let mut command = common::pathlamp();
         command
             .args(args)
             .env("XDG_RUNTIME_DIR", self.0.path())
-            .env_remove("CODELESS_SOCKET")
+            .env_remove("PATHLAMP_SOCKET")
             .current_dir(repo_root());
         command
     }
 
     fn ctl(&self, args: &[&str]) -> Output {
-        let mut command = self.codeless(&[]);
+        let mut command = self.pathlamp(&[]);
         command.arg("ctl").args(args);
         command.output().unwrap()
     }
@@ -78,7 +78,7 @@ impl Server {
 
     /// Like [`start`](Server::start), reading `config` as the user file.
     fn start_with_config(runtime: &RuntimeDir, session: &str, config: Option<&Path>) -> Server {
-        let mut command = runtime.codeless(&[
+        let mut command = runtime.pathlamp(&[
             "serve",
             "--headless",
             "--session",
@@ -87,7 +87,7 @@ impl Server {
             "100x30",
         ]);
         if let Some(config) = config {
-            command.env("CODELESS_CONFIG", config);
+            command.env("PATHLAMP_CONFIG", config);
         }
         let child = command
             .stdin(Stdio::null())
@@ -138,8 +138,8 @@ fn pathlamp_socket_alone_finds_the_session() {
     let _server = Server::start(&runtime, "t1");
     let _other = Server::start(&runtime, "t2");
     let socket = runtime.socket("t1");
-    let mut command = runtime.codeless(&["ctl", "rpc.ping"]);
-    let output = command.env("CODELESS_SOCKET", &socket).output().unwrap();
+    let mut command = runtime.pathlamp(&["ctl", "rpc.ping"]);
+    let output = command.env("PATHLAMP_SOCKET", &socket).output().unwrap();
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
 }
 
@@ -148,9 +148,9 @@ fn the_socket_flag_beats_the_environment() {
     let runtime = RuntimeDir::new();
     let _server = Server::start(&runtime, "t1");
     let socket = runtime.socket("t1");
-    let mut command = runtime.codeless(&["ctl", "--socket", socket.to_str().unwrap(), "rpc.ping"]);
+    let mut command = runtime.pathlamp(&["ctl", "--socket", socket.to_str().unwrap(), "rpc.ping"]);
     let output = command
-        .env("CODELESS_SOCKET", "/nonexistent.sock")
+        .env("PATHLAMP_SOCKET", "/nonexistent.sock")
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
@@ -196,7 +196,7 @@ fn with_two_sessions_and_no_choice_ctl_lists_both_names() {
 }
 
 #[test]
-fn doc_text_raw_prints_what_codeless_run_prints() {
+fn doc_text_raw_prints_what_pathlamp_run_prints() {
     let runtime = RuntimeDir::new();
     let _server = Server::start(&runtime, "t1");
     let path = "fixtures/markdown/blocks.md";
@@ -208,7 +208,7 @@ fn doc_text_raw_prints_what_codeless_run_prints() {
         "--raw",
     ]);
     let run = runtime
-        .codeless(&["run", "doc.text", &format!("path={path}"), "--raw"])
+        .pathlamp(&["run", "doc.text", &format!("path={path}"), "--raw"])
         .output()
         .unwrap();
     assert_eq!(ctl.status.code(), Some(0), "{}", stderr(&ctl));
@@ -293,7 +293,7 @@ fn a_batched_ping_prints_one_response_with_the_matching_id() {
     let runtime = RuntimeDir::new();
     let _server = Server::start(&runtime, "t1");
     let mut child = runtime
-        .codeless(&["ctl", "--session", "t1", "--batch"])
+        .pathlamp(&["ctl", "--session", "t1", "--batch"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -341,8 +341,8 @@ fn session_list_with_nothing_running_is_an_empty_list() {
 }
 
 #[test]
-fn session_list_under_codeless_run_is_1004() {
-    let output = common::codeless()
+fn session_list_under_pathlamp_run_is_1004() {
+    let output = common::pathlamp()
         .args(["run", "session.list"])
         .output()
         .unwrap();
@@ -369,7 +369,7 @@ fn stream_prints_the_response_then_events_as_they_arrive() {
     let runtime = RuntimeDir::new();
     let _server = Server::start(&runtime, "t1");
     let mut child = runtime
-        .codeless(&[
+        .pathlamp(&[
             "ctl",
             "--session",
             "t1",
@@ -407,7 +407,7 @@ fn the_session_still_answers_after_streaming_clients_end_their_subscriptions() {
     let _server = Server::start(&runtime, "t1");
     for _ in 0..5 {
         let mut child = runtime
-            .codeless(&[
+            .pathlamp(&[
                 "ctl",
                 "--session",
                 "t1",

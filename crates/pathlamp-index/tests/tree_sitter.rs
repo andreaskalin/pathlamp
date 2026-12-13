@@ -295,7 +295,7 @@ fn the_shell_query_finds_functions_in_both_forms_and_calls() {
 /// fails this test and not the binary.
 #[test]
 fn a_code_point_after_a_brace_is_shell_text_like_any_other() {
-    const CHILD: &str = "CODELESS_TEST_BRACE_CHILD";
+    const CHILD: &str = "PATHLAMP_TEST_BRACE_CHILD";
     if std::env::var_os(CHILD).is_some() {
         let text: String = (0x100..=0x10_FFFF)
             .step_by(0x1000)

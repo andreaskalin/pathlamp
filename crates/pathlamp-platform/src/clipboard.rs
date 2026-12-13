@@ -5,7 +5,7 @@ use std::ffi::OsString;
 
 pub use crate::os::{Os, current_os};
 
-/// What the environment says about where codeless runs. Values are the
+/// What the environment says about where pathlamp runs. Values are the
 /// raw variables; empty counts as unset.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Signals {
@@ -181,7 +181,7 @@ pub fn spawn(
         let _ = stdin.write_all(&bytes);
         let _ = written.send(());
     });
-    // A process that exits right after the copy, as `codeless run` does,
+    // A process that exits right after the copy, as `pathlamp run` does,
     // would take the writer with it: give the write a moment, no more
     // than a frame, to land in the pipe. Text that fits the pipe does at
     // once, whatever the program does with it.

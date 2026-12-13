@@ -1,4 +1,4 @@
-//! `nav.goto path=~/…` as a black box: `HOME` is set on the `codeless
+//! `nav.goto path=~/…` as a black box: `HOME` is set on the `pathlamp
 //! run` child, since a test cannot change its own environment safely.
 
 mod common;
@@ -30,15 +30,15 @@ impl Sandbox {
     }
 
     fn run(&self, path: &str) -> std::process::Output {
-        common::codeless()
+        common::pathlamp()
             .args(["run", "nav.goto", path])
             .current_dir(self.root.join("work"))
             .env("HOME", self.root.join("home"))
             .env("XDG_RUNTIME_DIR", self.root.join("run"))
-            .env_remove("CODELESS")
-            .env_remove("CODELESS_ROOT")
-            .env_remove("CODELESS_CONFIG")
-            .env_remove("CODELESS_SOCKET")
+            .env_remove("PATHLAMP")
+            .env_remove("PATHLAMP_ROOT")
+            .env_remove("PATHLAMP_CONFIG")
+            .env_remove("PATHLAMP_SOCKET")
             .stdin(Stdio::null())
             .output()
             .unwrap()

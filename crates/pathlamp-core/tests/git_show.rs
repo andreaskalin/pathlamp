@@ -1,7 +1,7 @@
 //! `git.show` through the dispatcher, over a fixture repository built
 //! with the real `git` (see `git_support`).
 //!
-//! A test inside the process cannot set `PATH` or `HOME`, so codeless's
+//! A test inside the process cannot set `PATH` or `HOME`, so pathlamp's
 //! git here reads whatever git configuration the reader has: these
 //! tests assert only what no configuration changes (the parents, the
 //! message, a `+` line, the errors). The comparison with git's own
@@ -11,7 +11,7 @@
 //!
 //! Git runs in the directory of the current document's file: each test
 //! first opens `notes.txt` of the fixture. The process's own working
-//! directory is in codeless's repository, where no fixture commit
+//! directory is in pathlamp's repository, where no fixture commit
 //! exists.
 
 #![cfg(unix)]
@@ -198,7 +198,7 @@ impl Stubs {
     }
 
     /// An executable stub `bin/<name>` that writes its arguments to
-    /// `<name>.args` and, for `env`, the `CODELESS_*` variables it was
+    /// `<name>.args` and, for `env`, the `PATHLAMP_*` variables it was
     /// given to stdout; its absolute path.
     fn stub(&self, name: &str) -> String {
         let path = self.dir.join("bin").join(name);
@@ -206,7 +206,7 @@ impl Stubs {
             &path,
             format!(
                 "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done > '{}'\n\
-                 env | grep '^CODELESS_' | sort\n",
+                 env | grep '^PATHLAMP_' | sort\n",
                 self.captured_path(name).display()
             ),
         )
@@ -372,8 +372,8 @@ fn a_user_command_run_on_it_gets_no_file() {
         .lines()
         .map(|line| line.split('=').next().unwrap())
         .collect();
-    assert!(!names.contains(&"CODELESS_FILE"), "{stdout}");
-    assert!(!names.contains(&"CODELESS_LANG"), "{stdout}");
+    assert!(!names.contains(&"PATHLAMP_FILE"), "{stdout}");
+    assert!(!names.contains(&"PATHLAMP_LANG"), "{stdout}");
     assert!(!stdout.contains("git:show:"), "{stdout}");
 }
 

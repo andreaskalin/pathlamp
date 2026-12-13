@@ -1,4 +1,4 @@
-_codeless() {
+_pathlamp() {
     local i cur prev opts cmd
     COMPREPLY=()
     if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
@@ -14,43 +14,43 @@ _codeless() {
     do
         case "${cmd},${i}" in
             ",$1")
-                cmd="codeless"
+                cmd="pathlamp"
                 ;;
-            codeless,caps)
-                cmd="codeless__subcmd__caps"
+            pathlamp,caps)
+                cmd="pathlamp__subcmd__caps"
                 ;;
-            codeless,ctl)
-                cmd="codeless__subcmd__ctl"
+            pathlamp,ctl)
+                cmd="pathlamp__subcmd__ctl"
                 ;;
-            codeless,help)
-                cmd="codeless__subcmd__help"
+            pathlamp,help)
+                cmd="pathlamp__subcmd__help"
                 ;;
-            codeless,render)
-                cmd="codeless__subcmd__render"
+            pathlamp,render)
+                cmd="pathlamp__subcmd__render"
                 ;;
-            codeless,run)
-                cmd="codeless__subcmd__run"
+            pathlamp,run)
+                cmd="pathlamp__subcmd__run"
                 ;;
-            codeless,serve)
-                cmd="codeless__subcmd__serve"
+            pathlamp,serve)
+                cmd="pathlamp__subcmd__serve"
                 ;;
-            codeless__subcmd__help,caps)
-                cmd="codeless__subcmd__help__subcmd__caps"
+            pathlamp__subcmd__help,caps)
+                cmd="pathlamp__subcmd__help__subcmd__caps"
                 ;;
-            codeless__subcmd__help,ctl)
-                cmd="codeless__subcmd__help__subcmd__ctl"
+            pathlamp__subcmd__help,ctl)
+                cmd="pathlamp__subcmd__help__subcmd__ctl"
                 ;;
-            codeless__subcmd__help,help)
-                cmd="codeless__subcmd__help__subcmd__help"
+            pathlamp__subcmd__help,help)
+                cmd="pathlamp__subcmd__help__subcmd__help"
                 ;;
-            codeless__subcmd__help,render)
-                cmd="codeless__subcmd__help__subcmd__render"
+            pathlamp__subcmd__help,render)
+                cmd="pathlamp__subcmd__help__subcmd__render"
                 ;;
-            codeless__subcmd__help,run)
-                cmd="codeless__subcmd__help__subcmd__run"
+            pathlamp__subcmd__help,run)
+                cmd="pathlamp__subcmd__help__subcmd__run"
                 ;;
-            codeless__subcmd__help,serve)
-                cmd="codeless__subcmd__help__subcmd__serve"
+            pathlamp__subcmd__help,serve)
+                cmd="pathlamp__subcmd__help__subcmd__serve"
                 ;;
             *)
                 ;;
@@ -58,7 +58,7 @@ _codeless() {
     done
 
     case "${cmd}" in
-        codeless)
+        pathlamp)
             opts="-N -S -i -R -F -X -h -V --no-query --query-timeout --color --glyphs --background --config --profile --set --keys --mouse --acknowledgements --no-socket --session --generate --help --version run caps render serve ctl help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 1 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
@@ -116,7 +116,7 @@ _codeless() {
             COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
             return 0
             ;;
-        codeless__subcmd__caps)
+        pathlamp__subcmd__caps)
             opts="-N -S -i -R -F -X -h --no-query --query-timeout --color --glyphs --background --config --profile --set --keys --mouse --help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
@@ -166,7 +166,7 @@ _codeless() {
             COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
             return 0
             ;;
-        codeless__subcmd__ctl)
+        pathlamp__subcmd__ctl)
             opts="-N -S -i -R -F -X -h --socket --session --raw --json --batch --stream --wait --no-query --query-timeout --color --glyphs --background --config --profile --set --keys --mouse --help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
@@ -228,7 +228,7 @@ _codeless() {
             COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
             return 0
             ;;
-        codeless__subcmd__help)
+        pathlamp__subcmd__help)
             opts="run caps render serve ctl help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
@@ -242,7 +242,7 @@ _codeless() {
             COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
             return 0
             ;;
-        codeless__subcmd__help__subcmd__caps)
+        pathlamp__subcmd__help__subcmd__caps)
             opts=""
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
@@ -256,7 +256,7 @@ _codeless() {
             COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
             return 0
             ;;
-        codeless__subcmd__help__subcmd__ctl)
+        pathlamp__subcmd__help__subcmd__ctl)
             opts=""
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
@@ -270,7 +270,7 @@ _codeless() {
             COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
             return 0
             ;;
-        codeless__subcmd__help__subcmd__help)
+        pathlamp__subcmd__help__subcmd__help)
             opts=""
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
@@ -284,7 +284,7 @@ _codeless() {
             COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
             return 0
             ;;
-        codeless__subcmd__help__subcmd__render)
+        pathlamp__subcmd__help__subcmd__render)
             opts=""
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
@@ -298,7 +298,7 @@ _codeless() {
             COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
             return 0
             ;;
-        codeless__subcmd__help__subcmd__run)
+        pathlamp__subcmd__help__subcmd__run)
             opts=""
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
@@ -312,7 +312,7 @@ _codeless() {
             COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
             return 0
             ;;
-        codeless__subcmd__help__subcmd__serve)
+        pathlamp__subcmd__help__subcmd__serve)
             opts=""
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
@@ -326,7 +326,7 @@ _codeless() {
             COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
             return 0
             ;;
-        codeless__subcmd__render)
+        pathlamp__subcmd__render)
             opts="-N -S -i -R -F -X -h --width --no-query --query-timeout --color --glyphs --background --config --profile --set --keys --mouse --help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
@@ -380,7 +380,7 @@ _codeless() {
             COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
             return 0
             ;;
-        codeless__subcmd__run)
+        pathlamp__subcmd__run)
             opts="-N -S -i -R -F -X -h --raw --json --batch --wait --no-query --query-timeout --color --glyphs --background --config --profile --set --keys --mouse --help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
@@ -434,7 +434,7 @@ _codeless() {
             COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
             return 0
             ;;
-        codeless__subcmd__serve)
+        pathlamp__subcmd__serve)
             opts="-N -S -i -R -F -X -h --headless --session --size --no-query --query-timeout --color --glyphs --background --config --profile --set --keys --mouse --help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
@@ -496,7 +496,7 @@ _codeless() {
 }
 
 if [[ "${BASH_VERSINFO[0]}" -eq 4 && "${BASH_VERSINFO[1]}" -ge 4 || "${BASH_VERSINFO[0]}" -gt 4 ]]; then
-    complete -F _codeless -o nosort -o bashdefault -o default codeless
+    complete -F _pathlamp -o nosort -o bashdefault -o default pathlamp
 else
-    complete -F _codeless -o bashdefault -o default codeless
+    complete -F _pathlamp -o bashdefault -o default pathlamp
 fi

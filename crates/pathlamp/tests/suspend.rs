@@ -15,9 +15,9 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 
 const SIZE: Size = Size { cols: 80, rows: 24 };
 
-const HOLDING: &str = "codeless: holding, q to quit";
+const HOLDING: &str = "pathlamp: holding, q to quit";
 
-/// The modes codeless holds the terminal in.
+/// The modes pathlamp holds the terminal in.
 const ENTERED: Modes = Modes {
     raw: true,
     alternate_screen: true,
@@ -33,7 +33,7 @@ const RESTORED: Modes = Modes {
     bracketed_paste: false,
 };
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -54,11 +54,11 @@ fn prompt_last(screen: &Screen) -> bool {
         .is_some_and(|row| row.ends_with(['$', '#']))
 }
 
-/// codeless in `--debug-hold` as the direct child of the harness: the
+/// pathlamp in `--debug-hold` as the direct child of the harness: the
 /// session leader of its terminal, like the command of a multiplexer
 /// pane, with no shell to return to.
 fn holding_without_a_shell() -> Harness {
-    let harness = Harness::spawn(codeless(), &["--debug-hold"], SIZE, Options::default()).unwrap();
+    let harness = Harness::spawn(pathlamp(), &["--debug-hold"], SIZE, Options::default()).unwrap();
     harness.wait_for(|s| s.contains(HOLDING), TIMEOUT).unwrap();
     harness
 }
@@ -88,10 +88,10 @@ fn type_line(harness: &Harness, line: &str) {
 }
 
 fn pathlamp_line(args: &str) -> String {
-    format!("'{}' {args}", codeless().display())
+    format!("'{}' {args}", pathlamp().display())
 }
 
-/// codeless in `--debug-hold` as a job of an interactive shell.
+/// pathlamp in `--debug-hold` as a job of an interactive shell.
 fn holding_under_a_shell() -> Harness {
     let harness = job_control_shell();
     type_line(&harness, &pathlamp_line("--debug-hold"));
@@ -117,7 +117,7 @@ fn fg(harness: &Harness) {
         .unwrap();
 }
 
-/// `q`, then waits for the shell's prompt after codeless has exited.
+/// `q`, then waits for the shell's prompt after pathlamp has exited.
 fn quit(harness: &Harness) {
     harness.send_keys("q").unwrap();
     harness
@@ -132,7 +132,7 @@ fn sigtstp_under_a_job_control_shell_leaves_raw_mode_and_the_alternate_screen() 
     harness.signal_foreground(Signal::Tstp).unwrap();
     wait_stopped_at_prompt(&harness);
     // The shell reads in canonical mode but sets no mode itself: raw
-    // mode is off because codeless turned it off before stopping.
+    // mode is off because pathlamp turned it off before stopping.
     assert_eq!(harness.modes().unwrap(), RESTORED);
 }
 
@@ -185,7 +185,7 @@ fn sigcont_turns_raw_mode_on_again_after_someone_else_turned_it_off() {
 }
 
 #[test]
-fn ctrl_z_without_a_job_control_shell_is_refused_and_codeless_keeps_holding() {
+fn ctrl_z_without_a_job_control_shell_is_refused_and_pathlamp_keeps_holding() {
     let harness = holding_without_a_shell();
     harness.send_raw(&[0x1a]).unwrap();
     let screen = harness
@@ -202,7 +202,7 @@ fn ctrl_z_without_a_job_control_shell_is_refused_and_codeless_keeps_holding() {
 fn sigtstp_without_a_job_control_shell_is_ignored() {
     let harness = holding_without_a_shell();
     harness.signal(Signal::Tstp).unwrap();
-    // Quitting works, so codeless was not stopped; had it been, this
+    // Quitting works, so pathlamp was not stopped; had it been, this
     // wait would time out.
     harness.send_keys("q").unwrap();
     assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
@@ -217,11 +217,11 @@ fn joined(screen: &Screen) -> String {
 
 #[test]
 fn term_suspend_as_the_direct_command_of_a_terminal_returns_1006() {
-    // `codeless run` never enters the terminal: no terminal is the
+    // `pathlamp run` never enters the terminal: no terminal is the
     // answer, before the missing job-control shell. The entered viewer's
     // refusal (1004) is `ctrl_z_without_a_job_control_shell_is_refused…`.
     let harness = Harness::spawn(
-        codeless(),
+        pathlamp(),
         &["run", "term.suspend"],
         SIZE,
         Options::default(),

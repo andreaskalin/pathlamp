@@ -20,22 +20,22 @@ fn scratch(name: &str) -> tempfile::TempDir {
         .prefix(&format!("pathlamp-viewopts-{name}-"))
         .tempdir()
         .unwrap();
-    fs::create_dir_all(dir.path().join("xdg/codeless")).unwrap();
+    fs::create_dir_all(dir.path().join("xdg/pathlamp")).unwrap();
     fs::write(dir.path().join("doc.md"), "# Title\n\nSome text.\n").unwrap();
     dir
 }
 
-/// `codeless ARGS`, in `dir`, with a clean environment and no stdin. A
+/// `pathlamp ARGS`, in `dir`, with a clean environment and no stdin. A
 /// run that is still going after a while is killed and fails the test, so
 /// a viewer-only option that is wrongly accepted cannot hang the suite.
-fn codeless(dir: &Path, args: &[&str]) -> Output {
-    let mut child = common::codeless()
+fn pathlamp(dir: &Path, args: &[&str]) -> Output {
+    let mut child = common::pathlamp()
         .args(args)
         .current_dir(dir)
         .env("HOME", dir)
         .env("XDG_CONFIG_HOME", dir.join("xdg"))
-        .env_remove("CODELESS_CONFIG")
-        .env_remove("CODELESS")
+        .env_remove("PATHLAMP_CONFIG")
+        .env_remove("PATHLAMP")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -58,19 +58,19 @@ fn codeless(dir: &Path, args: &[&str]) -> Output {
 /// The refusal of a viewer-only option before a subcommand: status 2,
 /// nothing on standard output, a message on standard error.
 fn assert_refused(dir: &Path, args: &[&str], message: &str) {
-    let output = codeless(dir, args);
+    let output = pathlamp(dir, args);
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
     assert_eq!(output.status.code(), Some(2), "{args:?}: {stderr}");
     assert!(output.stdout.is_empty(), "{args:?} printed: {output:?}");
     assert!(stderr.contains(message), "{args:?}: {stderr}");
 }
 
-/// The value of the option `name` for `codeless ARGS... run config.get`.
+/// The value of the option `name` for `pathlamp ARGS... run config.get`.
 fn option_value(dir: &Path, flags: &[&str], name: &str) -> Value {
     let mut args = flags.to_vec();
     let name = format!("name={name}");
     args.extend(["run", "config.get", &name]);
-    let output = codeless(dir, &args);
+    let output = pathlamp(dir, &args);
     assert_eq!(output.status.code(), Some(0), "{flags:?}: {output:?}");
     serde_json::from_slice(&output.stdout).unwrap()
 }
@@ -84,9 +84,9 @@ fn session_before_a_subcommand_is_refused() {
         &["--session", "x", "ctl", "session.info"],
         "--session applies to the viewer only",
     );
-    let output = codeless(dir, &["--session", "x", "ctl", "session.info"]);
+    let output = pathlamp(dir, &["--session", "x", "ctl", "session.info"]);
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
-    assert!(stderr.contains("codeless ctl --session x"), "{stderr}");
+    assert!(stderr.contains("pathlamp ctl --session x"), "{stderr}");
 }
 
 #[test]
@@ -128,7 +128,7 @@ fn keys_and_mouse_are_assignments_accepted_before_a_subcommand() {
         option_value(dir, &["--mouse", "never"], "term.mouse"),
         json!("never")
     );
-    let output = codeless(dir, &["--keys", "vi", "render", "doc.md"]);
+    let output = pathlamp(dir, &["--keys", "vi", "render", "doc.md"]);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     assert!(!output.stdout.is_empty(), "{output:?}");
 }
@@ -146,7 +146,7 @@ fn global_options_are_still_accepted_before_a_subcommand() {
         json!(true)
     );
     assert_eq!(option_value(dir, &["-N"], "view.line_numbers"), json!(true));
-    let output = codeless(dir, &["--color", "never", "render", "doc.md"]);
+    let output = pathlamp(dir, &["--color", "never", "render", "doc.md"]);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     assert!(!output.stdout.is_empty(), "{output:?}");
 }
@@ -160,7 +160,7 @@ fn viewer_forms_still_render_a_file() {
         vec!["--no-socket", "doc.md"],
         vec!["--keys", "less", "doc.md"],
     ] {
-        let output = codeless(dir, &args);
+        let output = pathlamp(dir, &args);
         assert_eq!(output.status.code(), Some(0), "{args:?}: {output:?}");
         assert!(!output.stdout.is_empty(), "{args:?}: {output:?}");
     }
@@ -170,7 +170,7 @@ fn viewer_forms_still_render_a_file() {
 fn the_help_says_session_names_the_viewer_and_ctl_chooses_one() {
     let tmp = scratch("help");
     let dir = tmp.path();
-    let output = codeless(dir, &["--help"]);
+    let output = pathlamp(dir, &["--help"]);
     let help = String::from_utf8_lossy(&output.stdout).into_owned();
     let flat = help.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(flat.contains("viewer's own session"), "{help}");

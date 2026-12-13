@@ -9,7 +9,7 @@ fn the_state_directory_is_the_one_the_process_environment_names() {
     if let Some(dir) = expected {
         assert!(dir.is_absolute(), "{}", dir.display());
         assert!(
-            dir.ends_with("codeless") || dir.ends_with("state"),
+            dir.ends_with("pathlamp") || dir.ends_with("state"),
             "{}",
             dir.display()
         );

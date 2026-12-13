@@ -1,7 +1,7 @@
 //! `clip.copy` with the OSC 52 mechanism, as a black box: the real
 //! binary, with the policy `osc52` set whatever the environment says. In
 //! a viewer on a PTY the harness sees the OSC 52 bytes; in a headless
-//! session and under `codeless run` there is no terminal, and the copy
+//! session and under `pathlamp run` there is no terminal, and the copy
 //! is 1006 `term.no_terminal`.
 
 mod common;
@@ -19,7 +19,7 @@ const HELLO: &str = "\x1b]52;c;aGVsbG8=\x1b\\";
 /// The cap on text in one copy.
 const CAP: usize = 74_994;
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -45,7 +45,7 @@ impl Scratch {
     }
 
     fn ctl(&self, session: &str, args: &[&str]) -> Output {
-        common::command(codeless())
+        common::command(pathlamp())
             .args(["ctl", "--session", session])
             .args(args)
             .env("XDG_RUNTIME_DIR", self.0.path())
@@ -71,7 +71,7 @@ struct Headless(Child);
 
 impl Headless {
     fn start(scratch: &Scratch, session: &str) -> Headless {
-        let child = common::command(codeless())
+        let child = common::command(pathlamp())
             .args([
                 "serve",
                 "--headless",
@@ -109,7 +109,7 @@ fn view(scratch: &Scratch, session: &str) -> Harness {
     let line = format!(
         "XDG_RUNTIME_DIR='{}' exec '{}' --no-query --set clipboard=osc52 --session {session} '{}'",
         scratch.0.path().display(),
-        codeless().display(),
+        pathlamp().display(),
         fixture().display()
     );
     let options = Options {
@@ -222,7 +222,7 @@ fn ctl_clip_copy_against_a_headless_session_is_1006_and_the_cap_is_still_1003() 
 
 #[test]
 fn run_clip_copy_with_no_terminal_is_1006_and_writes_no_escape() {
-    let output = common::command(codeless())
+    let output = common::command(pathlamp())
         .args(["run", "--set", "clipboard=osc52", "clip.copy", "text=hello"])
         .output()
         .unwrap();

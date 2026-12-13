@@ -100,7 +100,7 @@ pub fn enabled() -> bool {
 /// What the mouse is doing, for a client to show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reporting {
-    /// The terminal reports the mouse to codeless.
+    /// The terminal reports the mouse to pathlamp.
     On,
     /// Released: the session uses the mouse, but reporting is off now.
     Off,

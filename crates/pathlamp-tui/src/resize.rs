@@ -32,7 +32,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Sets the attached client's size to `width` columns by `height` \
              rows, as a terminal resize would: the document is laid out \
              again at the new width and the screen is redrawn in full. \
-             For the virtual client of `codeless serve --headless`. Error \
+             For the virtual client of `pathlamp serve --headless`. Error \
              1005 (invalid params) for a size of zero; error 1006 \
              (view.no_client) when no client is attached.",
         ),

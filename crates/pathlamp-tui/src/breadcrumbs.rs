@@ -3,7 +3,7 @@
 //! It shows what `nav.breadcrumbs` returns for the session's current
 //! document: the path segments from the project root, then the heading
 //! trail at the cursor (`docs/decisions.md`, P30), for example
-//! `codeless › docs › architecture.md  ·  Architecture › Process model`.
+//! `pathlamp › docs › architecture.md  ·  Architecture › Process model`.
 //! The bar is always shown in phase 2 (P12); it has no toggle and no key.
 //!
 //! The data is read by [`refresh`], which the loop calls after every
@@ -129,11 +129,11 @@ mod tests {
 
     #[test]
     fn everything_is_shown_when_it_fits() {
-        let c = crumbs(&["codeless", "docs", "a.md"], &["Architecture", "Process"]);
+        let c = crumbs(&["pathlamp", "docs", "a.md"], &["Architecture", "Process"]);
         assert_eq!(
             fit(&c, Glyphs::Unicode, 80),
             (
-                "codeless \u{203a} docs \u{203a} a.md".into(),
+                "pathlamp \u{203a} docs \u{203a} a.md".into(),
                 "  \u{b7}  Architecture \u{203a} Process".into()
             )
         );
@@ -141,7 +141,7 @@ mod tests {
 
     #[test]
     fn leading_segments_give_way_first() {
-        let c = crumbs(&["codeless", "docs", "a.md"], &["Architecture"]);
+        let c = crumbs(&["pathlamp", "docs", "a.md"], &["Architecture"]);
         let (path, trail) = fit(&c, Glyphs::Ascii, 30);
         assert_eq!(path, "... > a.md");
         assert_eq!(trail, "  |  Architecture");

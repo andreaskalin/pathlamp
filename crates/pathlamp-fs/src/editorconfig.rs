@@ -11,7 +11,7 @@ use std::path::Path;
 use ec4rs::property::{Charset, IndentSize, TabWidth};
 use ec4rs::{ConfigFiles, Properties, PropertiesSource};
 
-/// The EditorConfig properties codeless reads for one file.
+/// The EditorConfig properties pathlamp reads for one file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct EditorConfig {
     /// The columns between tab stops, 1 to 16: `tab_width`, else

@@ -1,8 +1,8 @@
-//! `codeless ctl`: one command (or one `--batch`, or one `--stream`) in a
+//! `pathlamp ctl`: one command (or one `--batch`, or one `--stream`) in a
 //! running session, through its control socket.
 //!
 //! The session is found as `docs/command-api.md` says: `--socket`, then
-//! `--session`, then `$CODELESS_SOCKET`, then the only session running.
+//! `--session`, then `$PATHLAMP_SOCKET`, then the only session running.
 //! Apart from `--stream` the client sends its request, reads the
 //! response and exits at once. `session.list` is answered here, from the
 //! runtime directory, not by the session.
@@ -22,11 +22,11 @@ use crate::{raw_text, request, usage_for, write_text};
 pub const HELP: &str = "\
 Finding the session, first that applies:
   1. --socket PATH
-  2. --session NAME, at <runtime dir>/codeless/NAME.sock
-  3. the CODELESS_SOCKET environment variable
+  2. --session NAME, at <runtime dir>/pathlamp/NAME.sock
+  3. the PATHLAMP_SOCKET environment variable
   4. the only running session
 
-Output is as for `codeless run`. With --wait, a result that is a job
+Output is as for `pathlamp run`. With --wait, a result that is a job
 handle ({\"job\":\"j12\",\"state\":\"running\"}) is followed by job.wait on the
 same connection, and the job's result or error is printed instead. With
 --stream, the connection stays open after the response and each line the
@@ -103,7 +103,7 @@ pub fn run(args: CtlArgs) -> io::Result<i32> {
     let selection = Selection {
         socket: args.socket,
         session: args.session,
-        env_socket: std::env::var_os("CODELESS_SOCKET")
+        env_socket: std::env::var_os("PATHLAMP_SOCKET")
             .filter(|value| !value.is_empty())
             .map(PathBuf::from),
     };
@@ -185,7 +185,7 @@ fn usage(message: &str) -> io::Result<i32> {
 fn no_session(message: &str) -> io::Result<i32> {
     write_text(
         &mut io::stderr(),
-        &sanitise(&format!("codeless ctl: {message}\n")),
+        &sanitise(&format!("pathlamp ctl: {message}\n")),
     )?;
     Ok(NO_SESSION)
 }

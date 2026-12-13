@@ -28,11 +28,11 @@ impl Home {
     }
 
     fn socket(&self) -> PathBuf {
-        self.0.path().join("codeless").join("t1.sock")
+        self.0.path().join("pathlamp").join("t1.sock")
     }
 
-    fn codeless(&self, args: &[&str]) -> Command {
-        let mut command = common::codeless();
+    fn pathlamp(&self, args: &[&str]) -> Command {
+        let mut command = common::pathlamp();
         command
             .args(args)
             .env("HOME", self.0.path())
@@ -43,16 +43,16 @@ impl Home {
             .env("XDG_CACHE_HOME", self.0.path().join("cache"))
             .env("TERM", "xterm")
             .env("NO_COLOR", "1")
-            .env_remove("CODELESS")
-            .env_remove("CODELESS_SOCKET")
-            .env_remove("CODELESS_CONFIG")
+            .env_remove("PATHLAMP")
+            .env_remove("PATHLAMP_SOCKET")
+            .env_remove("PATHLAMP_CONFIG")
             .current_dir(self.0.path());
         command
     }
 
-    /// `codeless ctl --session t1 ARGS`: its result.
+    /// `pathlamp ctl --session t1 ARGS`: its result.
     fn ctl(&self, args: &[&str]) -> Value {
-        let mut command = self.codeless(&["ctl", "--session", "t1"]);
+        let mut command = self.pathlamp(&["ctl", "--session", "t1"]);
         let output = command.args(args).output().unwrap();
         assert_eq!(
             output.status.code(),
@@ -70,7 +70,7 @@ struct Server(Child);
 impl Server {
     fn start(home: &Home) -> Server {
         let child = home
-            .codeless(&["serve", "--headless", "--session", "t1", "--size", "100x30"])
+            .pathlamp(&["serve", "--headless", "--session", "t1", "--size", "100x30"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .spawn()

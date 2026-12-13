@@ -91,7 +91,7 @@ impl Scratch {
     /// A cache directory called `name`; nothing creates it but a cache
     /// being written.
     pub fn cache_named(&self, name: &str) -> PathBuf {
-        self.dir.join(name).join("codeless")
+        self.dir.join(name).join("pathlamp")
     }
 
     pub fn cache(&self) -> PathBuf {

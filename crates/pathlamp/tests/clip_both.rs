@@ -5,7 +5,7 @@
 //! records its standard input; the real clipboard is never written.
 //!
 //! In a viewer on a PTY the terminal is entered and the harness sees the
-//! OSC 52 bytes; in a headless session and under `codeless run` it is
+//! OSC 52 bytes; in a headless session and under `pathlamp run` it is
 //! not, and the OSC 52 leg is the one that cannot go.
 
 #![cfg(unix)]
@@ -43,7 +43,7 @@ const SIGNALS: [&str; 7] = [
 /// to run (`ExecutableFileBusy`).
 static FORK: Mutex<()> = Mutex::new(());
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -75,7 +75,7 @@ impl Scratch {
 
     fn ctl(&self, session: &str, args: &[&str]) -> Output {
         let _fork = FORK.lock().unwrap_or_else(|e| e.into_inner());
-        common::command(codeless())
+        common::command(pathlamp())
             .args(["ctl", "--session", session])
             .args(args)
             .env("XDG_RUNTIME_DIR", self.root.path())
@@ -127,7 +127,7 @@ struct Headless(Child);
 
 impl Headless {
     fn start(scratch: &Scratch, session: &str, env: &[(&str, &str)], set: &[&str]) -> Headless {
-        let mut command = common::command(codeless());
+        let mut command = common::command(pathlamp());
         command.args([
             "serve",
             "--headless",
@@ -182,7 +182,7 @@ fn view(scratch: &Scratch, session: &str, env: &[(&str, &str)], set: &[&str]) ->
          --session {session} '{}'",
         scratch.root.path().display(),
         scratch.bin.display(),
-        codeless().display(),
+        pathlamp().display(),
         fixture().display()
     );
     let options = Options {
@@ -305,7 +305,7 @@ fn headless_with_no_program_fails_as_osc_52_does_with_the_native_failure_in_data
 fn run_has_no_terminal_either_so_the_program_alone_carries_the_copy() {
     let scratch = Scratch::new();
     scratch.fake("xclip");
-    let mut command = common::command(codeless());
+    let mut command = common::command(pathlamp());
     command
         .args([
             "run",
@@ -314,7 +314,7 @@ fn run_has_no_terminal_either_so_the_program_alone_carries_the_copy() {
             "clip.copy",
             "text=hello",
         ])
-        .env_remove("CODELESS")
+        .env_remove("PATHLAMP")
         .env("DISPLAY", ":0")
         .env("PATH", &scratch.bin)
         .env("XDG_RUNTIME_DIR", scratch.root.path());

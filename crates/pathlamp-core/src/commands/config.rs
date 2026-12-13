@@ -289,9 +289,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "config.reload",
             Layer::Session,
             Stability::Unstable,
-            "Reads the base, profile and user files and `CODELESS` again; \
+            "Reads the base, profile and user files and `PATHLAMP` again; \
              values set with `config.set` are kept. Returns `failures`, one \
-             per problem found with `file` (for `CODELESS` or `--set`, that \
+             per problem found with `file` (for `PATHLAMP` or `--set`, that \
              name), `line` and `message`; a file that is broken falls \
              back to the layer below for the options it does not set \
              validly. The `[keys.<context>]` tables of the user file replace \

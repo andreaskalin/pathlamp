@@ -1,7 +1,7 @@
 //! What a user command's program is given: its environment and its
 //! standard input. The environment is the context variables
 //! ([`pathlamp_ext::context`]) from the session's facts, every one of
-//! them set or removed, so the program never sees one codeless's own
+//! them set or removed, so the program never sees one pathlamp's own
 //! environment holds that is not about this session; the standard input
 //! is the selection, the document, or closed.
 

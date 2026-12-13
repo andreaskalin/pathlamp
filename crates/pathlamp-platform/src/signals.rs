@@ -5,7 +5,7 @@
 
 use std::io;
 
-/// The signals codeless sends or handles, named without the `SIG`
+/// The signals pathlamp sends or handles, named without the `SIG`
 /// prefix and without leaking platform numbers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Signal {
@@ -93,7 +93,7 @@ pub fn stop_self() -> io::Result<()> {
 /// once this process is continued (`SIGCONT`).
 ///
 /// The whole group, not only this process: a program that started
-/// codeless and waits for it (`git commit` running an editor) is in the
+/// pathlamp and waits for it (`git commit` running an editor) is in the
 /// same job and must stop too, or the shell never learns that the job
 /// stopped and never takes the terminal back (signal-hook issue #132;
 /// Helix does the same). `SIGSTOP`, not `SIGTSTP`: a `SIGTSTP` raised
@@ -131,10 +131,10 @@ impl JobControl {
         match self {
             JobControl::Available => None,
             JobControl::SessionLeader => {
-                Some("no shell to return to: codeless leads its terminal session")
+                Some("no shell to return to: pathlamp leads its terminal session")
             }
             JobControl::LeadersGroup => {
-                Some("no shell to return to: codeless was started without job control")
+                Some("no shell to return to: pathlamp was started without job control")
             }
             JobControl::Unsupported => Some("no job control on this platform"),
         }
@@ -165,7 +165,7 @@ pub fn wait_until_stopped(pid: u32) -> io::Result<()> {
 /// Ignores `SIGINT` and `SIGQUIT` in this process until the guard is
 /// dropped, which puts back what they did before; as `system(3)` does
 /// while its child runs, so that Ctrl-C or Ctrl-\\ meant for a program
-/// holding the terminal does not end codeless too. A program started
+/// holding the terminal does not end pathlamp too. A program started
 /// meanwhile in this process's group gets their default action back
 /// ([`spawn::run`](crate::spawn::run)).
 pub fn ignore_interrupts() -> io::Result<Interrupts> {

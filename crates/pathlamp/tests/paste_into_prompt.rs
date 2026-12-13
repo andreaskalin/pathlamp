@@ -15,7 +15,7 @@ const SIZE: Size = Size { cols: 80, rows: 24 };
 const FIRST: &str = "The first paragraph of the document.";
 const TARGET: &str = "Here is the hello world line.";
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -45,7 +45,7 @@ fn last_row(screen: &Screen) -> String {
 
 /// The viewer on [`document`] with the `/` prompt open and empty.
 fn searching(path: &str) -> Harness {
-    let harness = Harness::spawn(codeless(), &[path], SIZE, Options::default()).unwrap();
+    let harness = Harness::spawn(pathlamp(), &[path], SIZE, Options::default()).unwrap();
     harness.wait_for(|s| s.contains(FIRST), TIMEOUT).unwrap();
     assert!(!harness.screen().contains(TARGET));
     harness.send_keys("/").unwrap();

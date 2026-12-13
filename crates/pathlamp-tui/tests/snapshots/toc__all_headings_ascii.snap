@@ -1,5 +1,5 @@
 ---
-source: crates/codeless-tui/tests/toc.rs
+source: crates/pathlamp-tui/tests/toc.rs
 expression: pane_text(&mut view)
 ---
 toc

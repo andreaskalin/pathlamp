@@ -1,5 +1,5 @@
 # Built-in `dark` theme: foreground colours and modifiers only.
-# Schema: see the crate docs of `codeless-theme`.
+# Schema: see the crate docs of `pathlamp-theme`.
 name = "dark"
 
 [classes."emphasis"]
@@ -203,7 +203,7 @@ reverse = true
 reverse = true
 bold = true
 
-# Token classes: the fixed taxonomy of `codeless-model`.
+# Token classes: the fixed taxonomy of `pathlamp-model`.
 
 [classes."token.keyword"]
 fg = "magenta"

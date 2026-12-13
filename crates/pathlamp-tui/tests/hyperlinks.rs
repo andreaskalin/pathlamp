@@ -40,7 +40,7 @@ fn caps(osc8: bool) -> Caps {
 /// its name.
 fn directory() -> tempfile::TempDir {
     tempfile::Builder::new()
-        .prefix("codeless hl \u{e5} ")
+        .prefix("pathlamp hl \u{e5} ")
         .tempdir()
         .unwrap()
 }

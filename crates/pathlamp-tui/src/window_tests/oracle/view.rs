@@ -5,7 +5,7 @@
 //! every other command, so the state lives in a registry slot of type
 //! [`ViewState`] that [`register`] inserts. It starts detached: until a
 //! client attaches with its size, every view command is error `1006`,
-//! kind `view.no_client` (as under `codeless run`).
+//! kind `view.no_client` (as under `pathlamp run`).
 //!
 //! The document area shows one document: its layout (`pathlamp-layout`)
 //! at the area's width, laid out again whenever the width changes, from

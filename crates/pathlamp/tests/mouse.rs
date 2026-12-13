@@ -1,8 +1,8 @@
 //! Mouse reporting in the viewer, on the real binary in a PTY: the three
 //! modes (1000, 1002, 1006, never 1003) are turned on at start and off
-//! however codeless ends, `--mouse=never` and the option `term.mouse`
-//! keep them off, and `codeless ctl term.mouse` reports and changes
-//! them. Verified on the bytes codeless writes.
+//! however pathlamp ends, `--mouse=never` and the option `term.mouse`
+//! keep them off, and `pathlamp ctl term.mouse` reports and changes
+//! them. Verified on the bytes pathlamp writes.
 
 mod common;
 
@@ -20,7 +20,7 @@ const SIZE: Size = Size { cols: 80, rows: 24 };
 const MOUSE_ON: &str = "\x1b[?1000h\x1b[?1002h\x1b[?1006h";
 const MOUSE_OFF: &str = "\x1b[?1006l\x1b[?1002l\x1b[?1000l";
 
-fn codeless() -> &'static Path {
+fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
@@ -46,10 +46,10 @@ impl Scratch {
         Scratch(dir)
     }
 
-    /// `codeless ctl --session NAME ARGS…` against this runtime
+    /// `pathlamp ctl --session NAME ARGS…` against this runtime
     /// directory.
     fn ctl(&self, session: &str, args: &[&str]) -> Output {
-        common::command(codeless())
+        common::command(pathlamp())
             .args(["ctl", "--session", session])
             .args(args)
             .env("XDG_RUNTIME_DIR", self.0.path())
@@ -75,7 +75,7 @@ fn view(scratch: &Scratch, args: &str) -> Harness {
     let line = format!(
         "XDG_RUNTIME_DIR='{}' exec '{}' --no-query {args} '{}'",
         scratch.0.path().display(),
-        codeless().display(),
+        pathlamp().display(),
         fixture().display()
     );
     let options = Options {
@@ -158,7 +158,7 @@ fn sighup_clears_the_three_modes() {
 #[cfg(debug_assertions)]
 #[test]
 fn a_panic_clears_the_three_modes() {
-    let harness = Harness::spawn(codeless(), &["--debug-panic"], SIZE, Options::default()).unwrap();
+    let harness = Harness::spawn(pathlamp(), &["--debug-panic"], SIZE, Options::default()).unwrap();
     assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 101);
     assert_on_then_off(&written(&harness));
 }
@@ -282,7 +282,7 @@ fn suspending_clears_the_modes_and_resuming_turns_them_on_again() {
     let harness = job_control_shell();
     let line = format!(
         "'{}' --no-query --no-socket '{}'\r",
-        codeless().display(),
+        pathlamp().display(),
         fixture().display()
     );
     harness.send_keys(&line).unwrap();
