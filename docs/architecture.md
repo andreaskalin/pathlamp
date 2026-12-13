@@ -357,6 +357,11 @@ Line   { runs: [Run { text, class, style?, link? }], source: Range, block: Block
 
 All terminal knowledge lives in `pathlamp-term`.
 
+- Panics: `pathlamp-term` owns the panic hook. A panic message is
+  sanitised like any text shown on one row; a panic on another thread
+  while the terminal is entered writes nothing then, and its message is
+  written after the terminal is left. Code that must run on a panic
+  registers with `lifecycle::on_panic` instead of chaining a hook.
 - One `Caps` struct: colour depth, italic, underline style,
   strikethrough, mouse, alternate screen, bracketed paste, OSC 52,
   OSC 8, unicode level, keyboard protocol, synchronised output.
