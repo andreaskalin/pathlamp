@@ -34,12 +34,12 @@ to the reader's own history.
 
 ## Acceptance criteria
 
-- [ ] A plain `cargo test` (no `xtask`) writes nothing under `$HOME`
+- [x] A plain `cargo test` (no `xtask`) writes nothing under `$HOME`
       or `$XDG_STATE_HOME`; a test proves it and failed before the fix
       (`red:` commit).
-- [ ] Every in-process session in the tests gets its state directory
+- [x] Every in-process session in the tests gets its state directory
       from one helper.
-- [ ] `cargo xtask ci` passes.
+- [x] `cargo xtask ci` passes.
 
 ## Execution notes
 
@@ -81,3 +81,10 @@ to the reader's own history.
   already existed. No test needed changing, so there is no per-test
   helper to adopt: a session in a test cannot reach the user's
   directories because it is given none.
+* **Orchestrator, 2026-12-13:** the second criterion is met by its
+  intent rather than its letter: no helper hands out a state directory,
+  because a new session has none (and now no cache directory either)
+  unless the binary gives it the user's; so no in-process test session
+  depends on the environment. The state files seen in the morning were
+  not reproduced on this code (they look like a hand run of the binary
+  in the rename worktree); the new test guards both directories.
