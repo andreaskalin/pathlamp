@@ -59,8 +59,9 @@ const PROGRESS_INTERVAL: usize = 50;
 /// job running now.
 #[derive(Default)]
 pub(crate) struct Indexing {
-    /// `None` until asked for or set: the user's cache directory.
-    cache_dir: Option<Option<PathBuf>>,
+    /// `None`, which a new session has: nowhere, so nothing is cached
+    /// until the owner of the session sets it.
+    cache_dir: Option<PathBuf>,
     source: Arc<OnceLock<Arc<dyn SymbolSource>>>,
     /// The symbol rules the chooser's scope tier reads with; `None`:
     /// the shipped.
@@ -91,7 +92,7 @@ struct Installed {
 impl Indexing {
     /// Sets where the cache is; `None` for nowhere.
     pub(crate) fn set_cache_dir(&mut self, cache_dir: Option<PathBuf>) {
-        self.cache_dir = Some(cache_dir);
+        self.cache_dir = cache_dir;
     }
 
     /// Sets the source that reads the files.
@@ -123,10 +124,8 @@ impl Indexing {
         move || load(rules.as_deref(), &queries)
     }
 
-    fn cache_dir(&mut self) -> Option<PathBuf> {
-        self.cache_dir
-            .get_or_insert_with(pathlamp_platform::dirs::cache_dir)
-            .clone()
+    fn cache_dir(&self) -> Option<PathBuf> {
+        self.cache_dir.clone()
     }
 
     fn installed(&self) -> Option<Installed> {

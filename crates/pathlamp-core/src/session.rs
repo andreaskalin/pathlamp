@@ -462,9 +462,10 @@ impl Session {
             .hold(hook);
     }
 
-    /// Sets where the symbol index is cached, in place of the user's
-    /// cache directory; `None` for nowhere. A test points it into a
-    /// directory of its own. Not part of the command API.
+    /// Sets where the symbol index is cached; `None`, which a new
+    /// session has, for nowhere: it is kept for the session only. The
+    /// owner of the session gives it the user's cache directory; a test,
+    /// a directory of its own. Not part of the command API.
     #[doc(hidden)]
     pub fn set_cache_dir(&mut self, cache_dir: Option<PathBuf>) {
         self.indexing().set_cache_dir(cache_dir);
