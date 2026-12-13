@@ -215,4 +215,8 @@ story if it still shows after that one.
   GitHub the same day: now the story search-budget-on-runners),
   `crates/pathlamp/tests/send_ui.rs` (its scratch directory `cl-sui-…`
   left in the temp directory: the temp check failed the
-  `linux-no-tree-sitter` job of GitHub run 49125717616, 2026-12-13).
+  `linux-no-tree-sitter` job of GitHub run 49125717616, 2026-12-13);
+  an unnamed leftover in the temp directory in the orchestrator's first
+  verification of build-disk-size, 2026-12-13 (its log was lost; the
+  rerun passed): if the temp check fails again, name the entry and make
+  it a bug story (send_ui's is the suspect).

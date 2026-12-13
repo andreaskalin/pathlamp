@@ -10,6 +10,15 @@ version = "0.1.0"
 repository = "https://github.com/andreaskalin/pathlamp"
 homepage = "https://github.com/andreaskalin/pathlamp"
 
+# Backtraces keep file and line; variables cannot be inspected in a
+# debugger. Full debug information was about 70 % of every test
+# executable, which made a worktree's target/ tens of gigabytes.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.test]
+debug = "line-tables-only"
+
 # Versions from the Stack table in docs/architecture.md. A crate opts in
 # with `name.workspace = true`; every resolved crate needs a line in
 # THIRD-PARTY.md.

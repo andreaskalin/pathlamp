@@ -163,7 +163,7 @@ backlog items):
 * [x] [`cargo xtask ci` lints for Windows when it can](milestone-2-packaging/ci-windows-lint.md) — 2 pts (proposed 2026-12-13 by xtask-tests-windows; default taken)
 * [ ] [Every test that starts a server runs on macOS](milestone-2-packaging/server-tests-macos.md) — 3 pts (found 2026-12-13, macOS job after bookmarks-state-macos)
 * [ ] [`cargo xtask ci` runs the tests on Windows](milestone-2-packaging/windows-xtask-exe-lock.md) — 2 pts (found 2026-12-13, Windows job after xtask-tests-windows)
-* [ ] [Builds take less disk](milestone-2-packaging/build-disk-size.md) — 2 pts (Andreas, 2026-12-12; after the rename)
+* [x] [Builds take less disk](milestone-2-packaging/build-disk-size.md) — 2 pts (Andreas, 2026-12-12; after the rename)
 * [ ] [The test executables run side by side](milestone-2-packaging/parallel-test-binaries.md) — 3 pts (measured 2026-12-12: tests run 7 min one after another, the build 52 s; after the rename)
 * [x] [The core's tests leave nothing in the temp directory](milestone-2-packaging/temp-dirs-core.md) — 3 pts (found 2026-12-08: 554 452 directories in /tmp, a slow boot; first of five split on 2026-12-09 from [test-temp-dirs](milestone-2-packaging/test-temp-dirs.md), 5 pts before, 15 together)
 * [x] [The tui's tests leave nothing in the temp directory](milestone-2-packaging/temp-dirs-tui.md) — 3 pts (split from test-temp-dirs, 2026-12-09)
