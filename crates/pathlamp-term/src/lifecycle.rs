@@ -18,14 +18,27 @@
 //!
 //! * a normal quit calls [`leave`];
 //! * a panic on the thread that first called [`enter`] runs the hook it
-//!   installs, which restores the terminal and then calls the previous
-//!   hook, so the message and any backtrace still reach standard error,
-//!   on the main screen. A panic on any other thread (a job, a watcher)
-//!   leaves the terminal as it is: the program survives it and goes on
-//!   drawing and reading keys;
+//!   installs, which restores the terminal and then writes the message
+//!   (and a backtrace, when `RUST_BACKTRACE` asks for one) to standard
+//!   error, on the main screen. A panic on any other thread (a job, a
+//!   watcher) leaves the terminal as it is: the program survives it and
+//!   goes on drawing and reading keys;
 //! * `SIGTERM` and `SIGHUP` are received on a thread [`enter`] starts,
 //!   which restores the terminal and exits with 128 plus the signal's
 //!   number, as if the signal had ended the process.
+//!
+//! # Panic messages
+//!
+//! The hook writes a panic's message itself, every line sanitised as one
+//! row of text, and never calls the hook it replaces: the default hook
+//! would write the payload raw, and a payload can quote file content.
+//! While the terminal is entered, a panic on another thread than the
+//! one that entered writes nothing at all: its message is kept, and the
+//! restore routine writes the kept messages, in order, to standard
+//! error once the terminal is given back (by [`leave`], the panic of the
+//! entering thread, a signal, or a suspend). Any other panic writes its
+//! message at once, after the kept ones. Code that must run on a panic
+//! registers it with [`on_panic`] instead of chaining a hook of its own.
 //!
 //! Suspending (Ctrl-Z) gives the terminal back through the same
 //! restore routine and takes it over again through the same sequence
@@ -44,7 +57,7 @@
 
 use std::io::{self, Write};
 use std::panic;
-use std::sync::{Mutex, MutexGuard, TryLockError};
+use std::sync::{Mutex, MutexGuard, Once, TryLockError};
 use std::thread::{self, ThreadId};
 
 use crossterm::cursor::{Hide, MoveTo, Show};
@@ -60,7 +73,7 @@ use crossterm::{execute, queue};
 use pathlamp_platform::signals::{self, Signal};
 use pathlamp_platform::tty;
 
-use crate::{mouse, suspend};
+use crate::{mouse, panics, suspend};
 
 /// Whether the terminal is entered, whether it was given back by a
 /// suspend and is to be taken back on resume, whether the session uses
@@ -211,6 +224,9 @@ pub(crate) fn restore(state: &mut State) -> io::Result<()> {
     let mouse = mouse::write(mouse::transition(state.mouse, false));
     let written = give_back_screen(state.taken);
     let cooked = disable_raw_mode();
+    // The messages of panics on other threads while entered, now that
+    // nothing is drawn over them.
+    panics::write_kept();
     mouse.and(written).and(cooked)
 }
 
@@ -245,7 +261,71 @@ pub fn on_signal_exit(cleanup: impl Fn() + Send + 'static) {
     *ON_SIGNAL_EXIT.lock().unwrap_or_else(|e| e.into_inner()) = Some(Box::new(cleanup));
 }
 
-/// Installs the chained panic hook and starts the signal thread.
+/// Code to run on every panic, after the terminal is restored (if this
+/// panic restores it) and before the message is written.
+type Cleanup = Box<dyn Fn() + Send>;
+static ON_PANIC: Mutex<Vec<Cleanup>> = Mutex::new(Vec::new());
+
+/// Registers `cleanup` to run on every panic, on the panicking thread,
+/// once the terminal is restored (when the panic restores it) and before
+/// the message is written; it can tell the threads apart itself. Every
+/// registered cleanup runs, in the order registered. It also installs
+/// the panic hook, if [`enter`] has not yet, so the cleanup runs before
+/// the terminal is first entered too.
+///
+/// This replaces a hook of one's own: a hook that chained to the one
+/// before it would end at the default hook, which writes the panic's
+/// message raw.
+pub fn on_panic(cleanup: impl Fn() + Send + 'static) {
+    install_panic_hook();
+    ON_PANIC
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(Box::new(cleanup));
+}
+
+/// Installs the panic hook, once per process. It replaces the hook
+/// before it, which is never called (see the module documentation).
+fn install_panic_hook() {
+    static INSTALLED: Once = Once::new();
+    INSTALLED.call_once(|| {
+        panic::set_hook(Box::new(on_panic_hook));
+    });
+}
+
+/// The panic hook: restores the terminal for a panic of the thread that
+/// entered it, runs the [`on_panic`] cleanups, then writes the message,
+/// or keeps it while the terminal stays entered.
+fn on_panic_hook(info: &panic::PanicHookInfo<'_>) {
+    // Not `leave`: this thread may be the one holding the lock, if the
+    // panic came from inside `enter` or `leave`. If another thread holds
+    // it, that thread is switching modes itself and finishes on its own;
+    // whether the terminal stays entered is then unknown, so the message
+    // is kept, the safe side.
+    let entered = match STATE.try_lock() {
+        Ok(mut state) => restore_on_panic(&mut state),
+        Err(TryLockError::Poisoned(poisoned)) => restore_on_panic(&mut poisoned.into_inner()),
+        Err(TryLockError::WouldBlock) => true,
+    };
+    // Not `lock().unwrap()`: a cleanup that panicked poisons it.
+    let cleanups = match ON_PANIC.try_lock() {
+        Ok(cleanups) => Some(cleanups),
+        Err(TryLockError::Poisoned(poisoned)) => Some(poisoned.into_inner()),
+        Err(TryLockError::WouldBlock) => None,
+    };
+    for cleanup in cleanups.iter().flat_map(|cleanups| cleanups.iter()) {
+        cleanup();
+    }
+    drop(cleanups);
+    let message = panics::message(info);
+    if entered {
+        panics::keep(message);
+    } else {
+        panics::write(&message);
+    }
+}
+
+/// Installs the panic hook and starts the signal thread.
 fn guard() -> io::Result<()> {
     let signals = [Signal::Term, Signal::Hup, Signal::Tstp, Signal::Cont];
     let listener = match signals::listen(&signals) {
@@ -281,31 +361,21 @@ fn guard() -> io::Result<()> {
                 }
             })?;
     }
-    let previous = panic::take_hook();
-    panic::set_hook(Box::new(move |info| {
-        // Not `leave`: this thread may be the one holding the lock, if
-        // the panic came from inside `enter` or `leave`. If another
-        // thread holds it, that thread is switching modes itself and
-        // finishes on its own.
-        let _ = match STATE.try_lock() {
-            Ok(mut state) => restore_on_panic(&mut state),
-            Err(TryLockError::Poisoned(poisoned)) => restore_on_panic(&mut poisoned.into_inner()),
-            Err(TryLockError::WouldBlock) => Ok(()),
-        };
-        previous(info);
-    }));
+    install_panic_hook();
     Ok(())
 }
 
 /// The panic hook's restore: only a panic on the thread that first entered
 /// ends the program; any other thread's panic is survived (a job's is
 /// caught, a watcher's thread just ends), so the terminal stays as the
-/// program set it.
-fn restore_on_panic(state: &mut State) -> io::Result<()> {
-    if state.owner != Some(thread::current().id()) {
-        return Ok(());
+/// program set it. Returns whether the terminal is still entered.
+fn restore_on_panic(state: &mut State) -> bool {
+    if state.owner == Some(thread::current().id()) {
+        // A failure to restore has nobody to be reported to; the flag
+        // is clear either way.
+        let _ = restore(state);
     }
-    restore(state)
+    state.entered
 }
 
 /// A test hook, until the viewer exists: shows `message` in the top
