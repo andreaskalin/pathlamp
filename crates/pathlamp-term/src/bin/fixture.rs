@@ -8,14 +8,36 @@
 //! line `before`, and `frame`, which draws `frame` on the second row and
 //! `status` on the last, `worker-panic`, which panics in a spawned
 //! thread and waits for it to end, and `panic`, which panics on the main
-//! thread; then prints `done` and exits.
+//! thread; `hostile-worker-panic` and `hostile-panic` do the same with a
+//! message that holds ESC, BEL and a C1 byte ([`HOSTILE`]), the worker
+//! on a thread named `hostile-worker` and numbered from 1 per run; then
+//! prints `done` and exits.
 //! It accepts `--no-query`, which the harness passes by default, and
 //! ignores it.
 
 use std::io::{self, Write};
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use pathlamp_term::{lifecycle, mouse};
+
+/// The hostile part of a panic message: an OSC that would set the
+/// window title (ESC, BEL) and a CSI introduced by the C1 byte U+009B.
+const HOSTILE: &str = "\x1b]0;pwned\x07\u{9b}31m";
+
+/// How many `hostile-worker-panic` steps have run.
+static HOSTILE_WORKERS: AtomicUsize = AtomicUsize::new(0);
+
+/// Panics on a thread named `hostile-worker` with the message
+/// `hostile worker N <HOSTILE> end`, and waits for it to end.
+fn hostile_worker_panic() {
+    let n = HOSTILE_WORKERS.fetch_add(1, Ordering::SeqCst) + 1;
+    let worker = std::thread::Builder::new()
+        .name("hostile-worker".into())
+        .spawn(move || panic!("hostile worker {n} {HOSTILE} end"))
+        .expect("the worker thread starts");
+    assert!(worker.join().is_err(), "the worker did not panic");
+}
 
 /// `frame` on the second row, `status` on the last.
 fn draw_frame() -> io::Result<()> {
@@ -59,11 +81,16 @@ fn main() -> ExitCode {
                 Ok(())
             }
             "panic" => panic!("the main thread panics"),
+            "hostile-worker-panic" => {
+                hostile_worker_panic();
+                Ok(())
+            }
+            "hostile-panic" => panic!("hostile main {HOSTILE} end"),
             "mouse-on" => mouse::set(true).map(drop).map_err(io::Error::other),
             "mouse-off" => mouse::set(false).map(drop).map_err(io::Error::other),
             _ => {
                 eprintln!(
-                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic]..."
+                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic]..."
                 );
                 return ExitCode::from(2);
             }
