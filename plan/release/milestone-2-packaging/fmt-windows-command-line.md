@@ -21,10 +21,10 @@ so that the Windows job reaches the tests.
 
 ## Acceptance criteria
 
-- [ ] `cargo xtask ci`'s fmt step passes on Windows (the `windows`
+- [x] `cargo xtask ci`'s fmt step passes on Windows (the `windows`
       job), and still fails on a misformatted file (test or a check run
       by hand, said in "As built").
-- [ ] The `windows` job passes, or its next failure has a story named
+- [x] The `windows` job passes, or its next failure has a story named
       in its `continue-on-error` comment.
 
 ## Execution notes

@@ -183,7 +183,7 @@ jobs:
 
   macos:
     runs-on: macos-latest
-    # Fails until plan/release/milestone-2-packaging/clippy-macos.md
+    # Fails until plan/release/milestone-2-packaging/agent-recipe-macos.md
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -197,7 +197,7 @@ jobs:
 
   windows:
     runs-on: windows-latest
-    # Fails until plan/release/milestone-2-packaging/fmt-windows-command-line.md
+    # Fails until plan/release/milestone-2-packaging/xtask-tests-windows.md
     continue-on-error: true
     steps:
       # The runner's git turns LF into CRLF on checkout; the tests compare
