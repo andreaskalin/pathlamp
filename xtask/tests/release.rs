@@ -118,6 +118,28 @@ fn the_publish_job_runs_after_publish_check_and_holds_no_secret() {
     }
 }
 
+/// Nothing is published before every check has run on the tagged
+/// commit: the publish job needs every job that is not itself tag-only
+/// (Andreas, 2026-12-13: all tests run before a publish).
+#[test]
+fn the_publish_job_waits_for_every_check_job() {
+    let needs = strings(&job("publish")["needs"]);
+    let file = YamlLoader::load_from_str(&workflow_text())
+        .unwrap()
+        .remove(0);
+    let jobs = file["jobs"].as_hash().unwrap();
+    for (name, job) in jobs {
+        let name = name.as_str().unwrap();
+        let tag_only = job["if"].as_str() == Some(ON_VERSION_TAGS);
+        if !tag_only {
+            assert!(
+                needs.contains(&name.to_string()),
+                "publish does not need {name}"
+            );
+        }
+    }
+}
+
 #[test]
 fn the_smoke_test_follows_the_publish_on_version_tags() {
     let job = job("install-smoke");
