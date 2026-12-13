@@ -36,3 +36,20 @@ so that the build with no C in it stays tested.
 * **Depends on:** none.
 * **Points:** 2.
 * **Model:** sonnet.
+
+## As built
+
+* **What failed:** only the two tests named above, in
+  `crates/pathlamp/tests/sym_calls.rs`. The rest of the suite passes
+  with `--no-default-features` (checked by running
+  `cargo xtask ci --no-default-features` to the end after the fix).
+* **Change:** both tests now check the answer the build without
+  tree-sitter gives: `source` is `"none"` and the document text is
+  "no callers of bump" / "no callees of run". With the feature they
+  check what they checked before. The program is unchanged.
+* **Developer-machine decision:** `cargo xtask ci` is left as it is
+  (default features only). Running the whole pipeline a second time
+  would double its length for every change. Proposal, not done: a
+  `cargo xtask ci --no-default-features` run before a release or
+  after a change to a feature-gated crate, which the GitHub job
+  `linux-no-tree-sitter` already does on every push.

@@ -195,8 +195,14 @@ fn run_sym_callers_lists_the_two_call_sites_from_extents() {
     sandbox.run(&["sym.index", "--wait"], Some(SYSTEM));
     let result = sandbox.run(&["sym.callers", "name=bump"], Some(SYSTEM));
     assert_eq!(result["name"], "bump");
-    assert_eq!(result["source"], "tree-sitter", "{result}");
     assert_eq!(result["document"]["kind"], "results");
+    if !cfg!(feature = "tree-sitter") {
+        // No extents without the tree-sitter source: nothing to list.
+        assert_eq!(result["source"], "none", "{result}");
+        assert_eq!(result["document"]["text"]["text"], "no callers of bump");
+        return;
+    }
+    assert_eq!(result["source"], "tree-sitter", "{result}");
     assert_eq!(
         targets(&result),
         [Some(sandbox.target(9, 14)), Some(sandbox.target(13, 13))]
@@ -208,6 +214,12 @@ fn run_sym_callees_lists_the_calls_inside_the_function_not_its_callers() {
     let sandbox = Sandbox::new();
     sandbox.run(&["sym.index", "--wait"], Some(SYSTEM));
     let result = sandbox.run(&["sym.callees", "name=run"], Some(SYSTEM));
+    if !cfg!(feature = "tree-sitter") {
+        // No extents without the tree-sitter source: nothing to list.
+        assert_eq!(result["source"], "none", "{result}");
+        assert_eq!(result["document"]["text"]["text"], "no callees of run");
+        return;
+    }
     assert_eq!(result["source"], "tree-sitter", "{result}");
     assert_eq!(
         targets(&result),
