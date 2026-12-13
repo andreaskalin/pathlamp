@@ -116,4 +116,4 @@ Updated 2026-12-13.
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   each milestone's `notes.md`. Decisions: `docs/decisions.md` (next
-  P96). History: `plan/journal.md`. Method: `docs/execution-guide.md`.
+  P97). History: `plan/journal.md`. Method: `docs/execution-guide.md`.
