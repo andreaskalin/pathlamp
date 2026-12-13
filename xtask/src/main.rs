@@ -313,6 +313,15 @@ fn fmt_packages(metadata: &str) -> Result<Vec<String>, String> {
         .collect()
 }
 
+/// The Windows target the `windows-lint` step checks against.
+const WINDOWS_TARGET: &str = "x86_64-pc-windows-gnu";
+
+/// Whether `installed` (the output of `rustup target list --installed`)
+/// lists the Windows target.
+fn windows_target_installed(_installed: &str) -> bool {
+    false
+}
+
 /// Runs cargo in the workspace root. The target flag goes before any `--`.
 fn cargo(options: &Options, args: &[&str], takes_target: bool) -> bool {
     succeeded(&mut cargo_command(options, args, takes_target))
@@ -863,6 +872,28 @@ mod tests {
                 .sum();
             assert!(line < 20_000, "{name}: {line} characters");
         }
+    }
+
+    #[test]
+    fn the_windows_target_is_found_in_the_installed_list() {
+        let list = "x86_64-pc-windows-gnu\nx86_64-unknown-linux-gnu\n";
+        assert!(windows_target_installed(list));
+        assert!(windows_target_installed("x86_64-pc-windows-gnu"));
+    }
+
+    #[test]
+    fn the_windows_target_is_not_found_when_absent_or_only_similar() {
+        assert!(!windows_target_installed(""));
+        assert!(!windows_target_installed("x86_64-unknown-linux-gnu\n"));
+        assert!(!windows_target_installed(
+            "x86_64-pc-windows-gnullvm\nx86_64-pc-windows-msvc\n"
+        ));
+    }
+
+    #[test]
+    fn the_windows_lint_runs_right_after_clippy() {
+        let at = |name| CI_ORDER.iter().position(|n| *n == name).unwrap();
+        assert_eq!(at("windows-lint"), at("clippy") + 1);
     }
 
     #[test]
