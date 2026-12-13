@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::Duration;
 
-const USAGE: &str = "usage: xtask <fmt|clippy|test|temp-grep|deny|no-c|third-party|publish-metadata|scripts|docs|ci> \
+const USAGE: &str = "usage: xtask <fmt|clippy|windows-lint|test|temp-grep|deny|no-c|third-party|publish-metadata|scripts|docs|ci> \
      [--target <triple>] [--features <name,...>] [--no-default-features] [--root <dir>] [--deny-checks <check,...>] \
      [--bin <pathlamp>] [--script-timeout <secs>] [--check (docs)]\n       \
      xtask stress [--runs <N>] [--packages <name,...>] [--features <name,...>] [--root <dir>]\n       \
@@ -54,9 +54,10 @@ const STRESS_PACKAGES: [&str; 7] = [
 ];
 
 /// Sub-tasks in the order `ci` runs them.
-const CI_ORDER: [&str; 10] = [
+const CI_ORDER: [&str; 11] = [
     "fmt",
     "clippy",
+    "windows-lint",
     "test",
     "temp-grep",
     "deny",
@@ -125,8 +126,8 @@ fn main() -> ExitCode {
         "bench" => bench(&options),
         "size" => size(&options),
         "mux-smoke" => mux::run(&options).then_some(()).ok_or_else(|| task.clone()),
-        "fmt" | "clippy" | "test" | "temp-grep" | "deny" | "no-c" | "third-party"
-        | "publish-metadata" | "scripts" | "docs" => run_named(&task, &options),
+        "fmt" | "clippy" | "windows-lint" | "test" | "temp-grep" | "deny" | "no-c"
+        | "third-party" | "publish-metadata" | "scripts" | "docs" => run_named(&task, &options),
         _ => {
             eprintln!("unknown sub-command `{task}`\n{USAGE}");
             return ExitCode::FAILURE;
@@ -226,6 +227,7 @@ fn run_named(name: &str, options: &Options) -> Result<(), String> {
             &["clippy", "--all-targets", "--", "-D", "warnings"],
             true,
         ),
+        "windows-lint" => windows_lint(options),
         // Fetch every platform's crates first: tests read the whole
         // dependency graph offline (`cargo metadata --offline`), which a
         // fresh checkout has only partly downloaded.
@@ -311,6 +313,54 @@ fn fmt_packages(metadata: &str) -> Result<Vec<String>, String> {
                 .ok_or_else(|| "a package in metadata has no name".to_string())
         })
         .collect()
+}
+
+/// The Windows target the `windows-lint` step checks against.
+const WINDOWS_TARGET: &str = "x86_64-pc-windows-gnu";
+
+/// Whether `installed` (the output of `rustup target list --installed`)
+/// lists the Windows target.
+fn windows_target_installed(installed: &str) -> bool {
+    installed.lines().any(|line| line.trim() == WINDOWS_TARGET)
+}
+
+/// Lints every target of the workspace for Windows, so that Windows-only
+/// compile errors (mostly in test code) show up here and not in a CI run.
+/// It runs in its own target directory, so the host build stays valid, and
+/// without default features, as the grammars need a mingw C compiler. The
+/// command is fixed: `--target` and `--features` of this run do not apply.
+/// Where the Windows target is not installed it says so and passes.
+fn windows_lint(options: &Options) -> bool {
+    let installed = Command::new("rustup")
+        .args(["target", "list", "--installed"])
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
+        .unwrap_or_default();
+    if !windows_target_installed(&installed) {
+        println!(
+            "xtask: windows-lint: skipped, the {WINDOWS_TARGET} target is not installed \
+             (rustup target add {WINDOWS_TARGET})"
+        );
+        return true;
+    }
+    let mut command = Command::new(cargo_program());
+    command.current_dir(&options.root).args([
+        "clippy",
+        "--keep-going",
+        "--workspace",
+        "--all-targets",
+        "--no-default-features",
+        "--target",
+        WINDOWS_TARGET,
+        "--target-dir",
+        "target/win",
+        "--",
+        "-D",
+        "warnings",
+    ]);
+    succeeded(&mut command)
 }
 
 /// Runs cargo in the workspace root. The target flag goes before any `--`.
@@ -863,6 +913,28 @@ mod tests {
                 .sum();
             assert!(line < 20_000, "{name}: {line} characters");
         }
+    }
+
+    #[test]
+    fn the_windows_target_is_found_in_the_installed_list() {
+        let list = "x86_64-pc-windows-gnu\nx86_64-unknown-linux-gnu\n";
+        assert!(windows_target_installed(list));
+        assert!(windows_target_installed("x86_64-pc-windows-gnu"));
+    }
+
+    #[test]
+    fn the_windows_target_is_not_found_when_absent_or_only_similar() {
+        assert!(!windows_target_installed(""));
+        assert!(!windows_target_installed("x86_64-unknown-linux-gnu\n"));
+        assert!(!windows_target_installed(
+            "x86_64-pc-windows-gnullvm\nx86_64-pc-windows-msvc\n"
+        ));
+    }
+
+    #[test]
+    fn the_windows_lint_runs_right_after_clippy() {
+        let at = |name| CI_ORDER.iter().position(|n| *n == name).unwrap();
+        assert_eq!(at("windows-lint"), at("clippy") + 1);
     }
 
     #[test]

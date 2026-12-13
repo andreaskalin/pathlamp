@@ -66,6 +66,7 @@ fn ci_on_clean_workspace_passes_and_names_every_sub_task() {
     let positions: Vec<_> = [
         "fmt",
         "clippy",
+        "windows-lint",
         "test",
         "temp-grep",
         "deny",
