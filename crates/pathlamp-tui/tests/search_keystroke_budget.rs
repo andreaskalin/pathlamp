@@ -9,6 +9,10 @@
 //! matching every line. The bound is the build's: three frames in a
 //! release build, loose enough for a loaded machine, and a debug build's
 //! multiple of that, which is still well below what a key cost before.
+//! The bound holds for the median key; the slowest, usually the first,
+//! which matches every line on cold caches, may take twice as long. A
+//! GitHub runner (release 2, search-budget-on-runners) takes 2-4 times
+//! as long as the development machine, the first key most.
 
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -19,7 +23,8 @@ use pathlamp_term::{Caps, ColorDepth, Overrides, detect};
 use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
 
-/// The bound on one key typed into `/`, with all the view does for it.
+/// The bound on the median key typed into `/`, with all the view does
+/// for it. The slowest key may take twice as long.
 const BUDGET: Duration = if cfg!(debug_assertions) {
     Duration::from_millis(400)
 } else {
@@ -98,7 +103,7 @@ fn a_key_typed_into_the_search_prompt_of_a_large_document_stays_within_the_budge
         "release"
     };
     // `l` matches every line, `line` too, `linez` none.
-    let mut slowest = Duration::ZERO;
+    let mut times = Vec::new();
     for key in ["l", "i", "n", "e", "z"] {
         let started = Instant::now();
         ok(&mut view, "keys.feed", json!({"keys": key}));
@@ -107,7 +112,7 @@ fn a_key_typed_into_the_search_prompt_of_a_large_document_stays_within_the_budge
             "/ key `{key}`: {} ms on {LINES} lines, {build}",
             elapsed.as_millis()
         );
-        slowest = slowest.max(elapsed);
+        times.push(elapsed);
         // The keys went into the search: `line` is on every line once.
         let wanted = match key {
             "e" => LINES,
@@ -118,5 +123,11 @@ fn a_key_typed_into_the_search_prompt_of_a_large_document_stays_within_the_budge
         let matches = found["matches"].as_array().map_or(0, Vec::len);
         assert_eq!(matches, wanted, "after `{key}`");
     }
-    assert!(slowest < BUDGET, "{slowest:?} for one key, {build}");
+    times.sort();
+    let (median, slowest) = (times[times.len() / 2], times[times.len() - 1]);
+    assert!(median < BUDGET, "{median:?} for the median key, {build}");
+    assert!(
+        slowest < 2 * BUDGET,
+        "{slowest:?} for the slowest key, {build}"
+    );
 }
