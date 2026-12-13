@@ -28,10 +28,10 @@ run a day later.
 
 ## Acceptance criteria
 
-- [ ] With the target installed, `cargo xtask ci` runs the Windows lint
+- [x] With the target installed, `cargo xtask ci` runs the Windows lint
       and fails on Windows-only compile errors (a test, or a check by
       hand that is reverted, described in "As built").
-- [ ] Without the target, `cargo xtask ci` says it skips the step and
+- [x] Without the target, `cargo xtask ci` says it skips the step and
       passes.
 
 ## Execution notes
