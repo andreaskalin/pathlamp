@@ -56,10 +56,15 @@ pub fn git_command() -> Command {
 }
 
 /// A fresh directory of its own in the temp directory, created and
-/// canonical; `name` is part of its name.
+/// canonical; the first three characters of `name` are part of its name.
+/// The name is short, `pg-xyz-` and four characters, because a test of
+/// the binary puts a socket under it, and macOS allows a socket path of
+/// 103 bytes at most.
 pub fn fresh_dir(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let tag: String = name.chars().take(3).collect();
     let temp = tempfile::Builder::new()
-        .prefix(&format!("pathlamp-git-{name}-"))
+        .prefix(&format!("pg-{tag}-"))
+        .rand_bytes(4)
         .tempdir()
         .unwrap();
     let dir = fs::canonicalize(temp.path()).unwrap();

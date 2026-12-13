@@ -81,10 +81,7 @@ impl Drop for Rig {
 }
 
 fn rig() -> Rig {
-    let dir = tempfile::Builder::new()
-        .prefix("cl-idl-")
-        .tempdir()
-        .unwrap();
+    let dir = common::scratch("cl-idl-", "/run/pathlamp/t1.sock");
     let base = fs::canonicalize(dir.path()).unwrap();
     fs::create_dir_all(base.join("run")).unwrap();
     let mut rig = Rig {

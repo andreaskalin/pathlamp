@@ -46,10 +46,7 @@ struct Scratch(tempfile::TempDir);
 
 impl Scratch {
     fn new() -> Scratch {
-        let dir = tempfile::Builder::new()
-            .prefix("cl-pol-")
-            .tempdir()
-            .unwrap();
+        let dir = common::scratch("cl-pol-", "/pathlamp/bad.sock");
         Scratch(dir)
     }
 

@@ -36,6 +36,7 @@ struct Sandbox {
 impl Sandbox {
     fn new(name: &str) -> Sandbox {
         let mut repo = Repo::new(name);
+        common::assert_fits(repo.base(), "/run/pathlamp/t1.sock");
         repo.write("notes.txt", NOTES);
         let old: String = (1..=10).map(|n| format!("fn f{n}() {{}}\n")).collect();
         repo.write("old.rs", old.as_bytes());
@@ -244,18 +245,18 @@ struct Server(Child);
 impl Server {
     /// Started in the repository's work tree, 100 columns wide.
     fn start(sandbox: &Sandbox) -> Server {
+        let stderr = sandbox.base().join("server.stderr");
         let mut command = sandbox.pathlamp(
             &sandbox.root(),
             &["serve", "--headless", "--session", "t1", "--size", "100x24"],
         );
-        command.stdout(Stdio::null()).stderr(Stdio::null());
+        command
+            .stdout(Stdio::null())
+            .stderr(common::stderr_to(&stderr));
         let mut server = Server(command.spawn().unwrap());
         let socket = sandbox.base().join("run/pathlamp/t1.sock");
         until("the socket to accept connections", || {
-            assert!(
-                server.0.try_wait().unwrap().is_none(),
-                "the server exited early"
-            );
+            common::assert_running(&mut server.0, &socket, &stderr);
             Stream::connect(&socket).ok()
         });
         server
@@ -505,6 +506,7 @@ fn an_untracked_file_is_shown_added_without_a_diff_call() {
     sandbox.fake_git();
     let file = sandbox.repo.path("fresh.txt");
     let _server = {
+        let stderr = sandbox.base().join("server.stderr");
         let mut command = sandbox.pathlamp(
             &sandbox.root(),
             &["serve", "--headless", "--session", "t1", "--size", "100x24"],
@@ -512,11 +514,11 @@ fn an_untracked_file_is_shown_added_without_a_diff_call() {
         command
             .env("PATH", sandbox.path_with_fakes())
             .stdout(Stdio::null())
-            .stderr(Stdio::null());
+            .stderr(common::stderr_to(&stderr));
         let mut server = Server(command.spawn().unwrap());
         let socket = sandbox.base().join("run/pathlamp/t1.sock");
         until("the socket to accept connections", || {
-            assert!(server.0.try_wait().unwrap().is_none(), "exited early");
+            common::assert_running(&mut server.0, &socket, &stderr);
             Stream::connect(&socket).ok()
         });
         server

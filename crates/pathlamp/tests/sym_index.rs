@@ -25,10 +25,7 @@ struct Sandbox {
 
 impl Sandbox {
     fn new() -> Sandbox {
-        let dir = tempfile::Builder::new()
-            .prefix("cl-sym-")
-            .tempdir()
-            .unwrap();
+        let dir = common::scratch("cl-sym-", "/run/pathlamp/t1.sock");
         for sub in ["project/.git", "home", "run"] {
             fs::create_dir_all(dir.path().join(sub)).unwrap();
         }
@@ -255,19 +252,18 @@ struct Server {
 
 impl Server {
     fn start(sandbox: &Sandbox) -> Server {
+        let stderr = sandbox.root.join("run/server.stderr");
         let child = sandbox
             .pathlamp(&["serve", "--headless", "--session", "t1", "--size", "80x24"])
             .stdout(Stdio::null())
+            .stderr(common::stderr_to(&stderr))
             .spawn()
             .unwrap();
         let socket = sandbox.root.join("run/pathlamp/t1.sock");
         let mut server = Server { child, socket };
         let path = server.socket.clone();
         until("the socket to accept connections", || {
-            assert!(
-                server.child.try_wait().unwrap().is_none(),
-                "the server exited early"
-            );
+            common::assert_running(&mut server.child, &path, &stderr);
             Stream::connect(&path).ok()
         });
         server

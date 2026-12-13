@@ -62,10 +62,7 @@ struct Scratch {
 
 impl Scratch {
     fn new() -> Scratch {
-        let dir = tempfile::Builder::new()
-            .prefix("cl-rcp-")
-            .tempdir()
-            .unwrap();
+        let dir = common::scratch("cl-rcp-", "/run/pathlamp/s1.sock");
         for sub in ["bin", "calls", "run", "work"] {
             fs::create_dir_all(dir.path().join(sub)).unwrap();
         }
@@ -558,6 +555,7 @@ struct Server(Child);
 
 impl Server {
     fn start(scratch: &Scratch) -> Server {
+        let stderr = scratch.path("server.stderr");
         let child = common::pathlamp()
             .args(["serve", "--headless", "--session", "s1", "--size", "100x30"])
             .env("XDG_RUNTIME_DIR", scratch.path("run"))
@@ -565,12 +563,13 @@ impl Server {
             .current_dir(scratch.path("work"))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
+            .stderr(common::stderr_to(&stderr))
             .spawn()
             .unwrap();
         let mut server = Server(child);
         let socket = scratch.path("run").join("pathlamp").join("s1.sock");
         until("the socket to accept connections", || {
-            assert!(server.0.try_wait().unwrap().is_none(), "exited early");
+            common::assert_running(&mut server.0, &socket, &stderr);
             Stream::connect(&socket).ok()
         });
         server

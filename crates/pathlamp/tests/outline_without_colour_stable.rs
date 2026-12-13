@@ -20,10 +20,7 @@ struct Home(tempfile::TempDir);
 
 impl Home {
     fn new() -> Home {
-        let dir = tempfile::Builder::new()
-            .prefix("cl-owc-")
-            .tempdir()
-            .unwrap();
+        let dir = common::scratch("cl-owc-", "/pathlamp/t1.sock");
         Home(dir)
     }
 
@@ -69,17 +66,19 @@ struct Server(Child);
 
 impl Server {
     fn start(home: &Home) -> Server {
+        let stderr = home.0.path().join("server.stderr");
         let child = home
             .pathlamp(&["serve", "--headless", "--session", "t1", "--size", "100x30"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
+            .stderr(common::stderr_to(&stderr))
             .spawn()
             .unwrap();
         let mut server = Server(child);
         let socket = home.socket();
         let give_up = Instant::now() + DEADLINE;
         while Stream::connect(Path::new(&socket)).is_err() {
-            assert!(server.0.try_wait().unwrap().is_none(), "exited early");
+            common::assert_running(&mut server.0, &socket, &stderr);
             assert!(Instant::now() < give_up, "the socket never came up");
             std::thread::sleep(Duration::from_millis(10));
         }

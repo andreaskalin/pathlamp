@@ -40,7 +40,7 @@ struct Scratch {
 
 impl Scratch {
     fn new() -> Scratch {
-        let dir = tempfile::Builder::new().prefix("cl-hk-").tempdir().unwrap();
+        let dir = common::scratch("cl-hk-", "/run/pathlamp/u1.sock");
         for sub in ["run", "config", "bin", "work"] {
             fs::create_dir_all(dir.path().join(sub)).unwrap();
         }
@@ -112,6 +112,7 @@ struct Server(Child);
 impl Server {
     fn start(scratch: &Scratch) -> Server {
         let config = scratch.path("config").join("config.toml");
+        let stderr = scratch.path("server.stderr");
         let child = scratch
             .pathlamp(&[
                 "serve",
@@ -124,6 +125,7 @@ impl Server {
             .env("PATHLAMP_CONFIG", &config)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
+            .stderr(common::stderr_to(&stderr))
             .spawn()
             .unwrap();
         let mut server = Server(child);
@@ -132,7 +134,7 @@ impl Server {
             .join("pathlamp")
             .join(format!("{SESSION}.sock"));
         until("the socket to accept connections", || {
-            assert!(server.0.try_wait().unwrap().is_none(), "exited early");
+            common::assert_running(&mut server.0, &socket, &stderr);
             Stream::connect(&socket).ok()
         });
         server

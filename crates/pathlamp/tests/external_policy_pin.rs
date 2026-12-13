@@ -33,10 +33,7 @@ struct Rig(tempfile::TempDir);
 
 impl Rig {
     fn new() -> Rig {
-        let dir = tempfile::Builder::new()
-            .prefix("cl-xpin-")
-            .tempdir()
-            .unwrap();
+        let dir = common::scratch("cl-xpin-", "/pathlamp/pin.sock");
         fs::create_dir_all(dir.path().join("bin")).unwrap();
         fs::create_dir_all(dir.path().join("marks")).unwrap();
         let rig = Rig(dir);
