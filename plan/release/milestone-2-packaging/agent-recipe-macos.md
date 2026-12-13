@@ -26,9 +26,9 @@ so that the macOS job tests every story's behaviour there.
 
 ## Acceptance criteria
 
-- [ ] The four tests pass in the `macos` job, with the cause in "As
+- [x] The four tests pass in the `macos` job, with the cause in "As
       built".
-- [ ] The `macos` job passes, or its next failure has a story named in
+- [x] The `macos` job passes, or its next failure has a story named in
       its `continue-on-error` comment.
 
 ## Execution notes

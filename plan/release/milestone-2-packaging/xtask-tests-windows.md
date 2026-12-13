@@ -1,7 +1,8 @@
-# xtask's tests build on Windows
+# The tests build on Windows
 
 As a maintainer
-I want `cargo xtask ci`'s clippy step to pass on Windows
+I want `cargo xtask ci`'s clippy step to pass on Windows, for every
+crate's tests
 so that the Windows job reaches the tests.
 
 ## Refinement
@@ -18,21 +19,54 @@ so that the Windows job reaches the tests.
   Unix permission bit runs only on Unix); production code keeps the
   hard rule (only pathlamp-platform holds `cfg(unix)`/`cfg(windows)`;
   xtask's own rule is to be read from its code).
+* **Widened 2026-12-13 (orchestrator)**, after the next run (49112849013)
+  failed on `crates/pathlamp/tests/yank.rs` the same way: instead of one
+  failure per GitHub run, every compile error for Windows was listed
+  here at once with `cargo clippy --keep-going --workspace --all-targets
+  --no-default-features --target x86_64-pc-windows-gnu -- -D warnings`
+  (without default features, since the grammars need a mingw C
+  compiler). 16 test targets in 6 crates, plus `pathlamp-term`'s library
+  tests, all test code using Unix-only APIs without a guard
+  (`std::os::unix`, `std::os::fd`, `Permissions::from_mode`), and the
+  dead code and unused imports that follow on Windows:
+  `crates/pathlamp-core/tests/changes_edges.rs`,
+  `crates/pathlamp-rpc/tests/forwarders_common/mod.rs`,
+  `crates/pathlamp-rpc/tests/names.rs`,
+  `crates/pathlamp-term/src/input/mod.rs`,
+  `crates/pathlamp-tui/tests/status_follow.rs`,
+  `crates/pathlamp/tests/clip_policy.rs`,
+  `crates/pathlamp/tests/external_policy.rs`,
+  `crates/pathlamp/tests/external_policy_pin.rs`,
+  `crates/pathlamp/tests/mouse_select.rs`,
+  `crates/pathlamp/tests/mux_smoke.rs`,
+  `crates/pathlamp/tests/socket_for_programs.rs`,
+  `crates/pathlamp/tests/sym_calls.rs`,
+  `crates/pathlamp/tests/sym_definition.rs`,
+  `crates/pathlamp/tests/viewer_socket.rs`,
+  `crates/pathlamp/tests/yank.rs`.
+  Guard each as the xtask fix did (the test or the item that is Unix-only
+  gets `#[cfg(unix)]`); a test that means something on Windows keeps its
+  Windows part. The command above passes when done.
+* Consider (say in "As built"; do not build without asking): `cargo
+  xtask ci` could run that Windows clippy when the target is installed,
+  so a push never finds these on GitHub.
 * Windows has never run the suite: the next failure gets its own
   story, named in the `windows` job's `continue-on-error` comment.
 
 ## Acceptance criteria
 
-- [ ] clippy passes in the `windows` job.
+- [ ] clippy passes in the `windows` job, and the command above passes
+      here.
 - [ ] The `windows` job passes, or its next failure has a story named
       in its `continue-on-error` comment.
 
 ## Execution notes
 
-* **Crates:** xtask.
+* **Crates:** xtask, pathlamp, pathlamp-core, pathlamp-rpc, pathlamp-term,
+  pathlamp-tui (tests).
 * **Depends on:** none.
-* **Points:** 1.
-* **Model:** haiku.
+* **Points:** 3 (1 before it was widened).
+* **Model:** sonnet.
 
 ## As built
 
