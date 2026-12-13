@@ -27,6 +27,27 @@ fix-up for the idea-review snapshots, which keep the fixture's
 ci`, `cargo deny check`, `plan/check.py`, `cargo xtask red
 --allow-none`.
 
+**2026-12-13, later.** Andreas's settings, cache and state moved to
+the pathlamp directories; the `pathlamp` alias now a function that
+finds the release build under either folder name; `../codeless-wt`
+emptied of old logs and renamed `../pathlamp-wt`. Found while moving
+the state: a plain `cargo test` writes the reader's state (release 2
+tests-write-user-state). Release 2 **github-move** merged and `main`
+pushed to GitHub (`origin`; GitLab kept as `gitlab`); P95: three-part
+versions, `0.N.0` when release 0.N is done, the first publish when
+Andreas says. The first GitHub runs failed every suite job; fixed in
+turn: git's ownership check in the containers (system-wide
+`safe.directory`, since xtask gives the tests their own HOME), zombies
+without an init process (`options: --init`, ci-container accepts it;
+red first), and three bug stories merged: **sym-tests-without-tree-
+sitter** (tests asserted tree-sitter's answer in the build without
+it), **layout-ceiling-arm64** (one long line laid out in quadratic
+time, 8 s for 5 MB; split roles after the fact: the fix set aside, a
+test writer's ratio test red at 9.2x, the fix on top), and
+**search-budget-on-runners** (the budget holds for the median key, the
+slowest twice; runners are 2-4x slower). clippy-macos and
+fmt-windows-command-line wait, their jobs `continue-on-error`.
+
 **2026-12-12.** Andreas said "continue". Merged, each verified by the
 orchestrator (fmt, both clippy runs, ci, `cargo xtask red`; stress where
 the story touches sockets, signals or dispatch): release 2

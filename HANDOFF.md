@@ -24,22 +24,25 @@ Updated 2026-12-13.
   Claude's memory directory for the project moves to the new path key,
   and any worktree in `../pathlamp-wt` needs `git worktree repair` (run
   in the moved checkout). Story worktrees go in `../pathlamp-wt`.
-* **github-move merged and pushed 2026-12-13, not ticked.** `origin`
-  is `git@github-private:andreaskalin/pathlamp.git`, the old GitLab
-  remote is `gitlab`; pushes run CI. The first run failed every
-  `cargo xtask ci` job: git's ownership check in the containers (fixed
-  in the workflow) and four bug stories (release 2): sym-tests-without-
-  tree-sitter and layout-ceiling-arm64 (Linux; in flight, worktrees in
-  `../pathlamp-wt`), clippy-macos and fmt-windows-command-line (their
-  jobs `continue-on-error`, naming the story). github-move is ticked
-  when the Linux jobs pass.
+* **github-move merged and pushed 2026-12-13, not ticked**: ticked
+  when the Linux jobs pass on GitHub. `origin` is
+  `git@github-private:andreaskalin/pathlamp.git` (GitLab kept as
+  `gitlab`); pushes run CI; never push a `v*` tag without Andreas.
+  After the fixes of the day, the last Linux failure was the search
+  budget test, fixed by search-budget-on-runners (merged; its run was
+  pending at the end of the session). macOS and Windows run
+  `continue-on-error`, naming clippy-macos and fmt-windows-command-line.
+  No worktree in flight.
 * **socket-lock-file** is merged but not ticked: AC1's macOS half is
   proved only by CI's macOS job (after the move).
 
 ## Next
 
-1. release 2 **github-move** (5): tick when the Linux jobs pass; then
-   clippy-macos (1) and fmt-windows-command-line (2).
+1. release 2 **github-move** (5): check the latest GitHub run
+   (`gh run list -R andreaskalin/pathlamp`); tick it and
+   search-budget-on-runners when glibc and musl pass. Then clippy-macos
+   (1) and fmt-windows-command-line (2), each removing its job's
+   `continue-on-error` when the job passes.
    `ci-container` reads the workflow file (default taken 2026-12-13). Topics to set
    on GitHub: terminal, tui, pager, markdown, markdown-viewer,
    code-viewer, rust, cli, ai-agents, agentic-coding.
