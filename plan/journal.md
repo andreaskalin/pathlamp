@@ -27,6 +27,24 @@ fix-up for the idea-review snapshots, which keep the fixture's
 ci`, `cargo deny check`, `plan/check.py`, `cargo xtask red
 --allow-none`.
 
+**2026-12-13, late evening.** Andreas let the worktrees be cleaned up
+and gave two more hours. Merged and ticked: **panic-message-sanitised**
+(split roles; while the terminal is entered a worker's panic writes
+nothing, its message is printed sanitised after leaving; pathlamp-term
+owns the panic hook and may use pathlamp-text, both contract changes by
+the orchestrator) and **window-test-underflow** (the orchestrator's own
+one-line fix: lines added to docs/architecture.md made a test count
+below line 1). The evening run (49141697471) showed the Windows test
+step running (windows-xtask-exe-lock works) and, with every failure
+visible at once, 109 failing executables on Windows and 32 on macOS:
+term 5's work, to be planned, not one story per run. It also showed a
+regression of parallel-test-binaries: two tests that build `pathlamp`
+with default features (xtask's docs test, the pty harness) raced the
+build without tree-sitter; fixed in runner-cargo-race (they run alone).
+New: code milestone 6, **formatted data** (JSON, XML; before 0.3;
+formatting on its own only for minified files; Andreas). His index
+cache cleared.
+
 **2026-12-13, evening.** CI cadence decided (P96): GitHub runs daily,
 on demand, on tags and pull requests, not on every push; the publish
 job needs every check job; CI per push may come back in maintenance.

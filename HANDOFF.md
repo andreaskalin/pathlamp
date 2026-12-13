@@ -18,28 +18,29 @@ Updated 2026-12-13.
   `gitlab`). CI runs daily, on demand (`gh workflow run ci -R
   andreaskalin/pathlamp`) and on tags, not per push (P96); push at
   natural stopping points; never a `v*` tag without Andreas.
-* **GitHub state:** every Linux job passes (one arm64 flake noted).
-  macOS and Windows run `continue-on-error`, the comment naming the
-  story that blocks them: changes-on-macos (⚠️ his choice) and, if the
-  evening run (49141697471) shows the test step working, the next
-  Windows failure; else windows-xtask-exe-lock is not done.
-* **To tick tomorrow:** windows-xtask-exe-lock (when the `windows` job
-  runs its tests), parallel-test-binaries (run `cargo xtask stress` on
-  `main`, 10 of 10, in the daytime: about 2.5 hours on CPU 0).
-* Worktree `../pathlamp-wt/tests-write-user-state` is merged but kept:
-  its `target/leak` was a refused delete; removing it waits for him.
-  The main checkout's `target/` (76 GB) predates build-disk-size.
+* **GitHub state:** Linux passes (the no-tree-sitter job after
+  runner-cargo-race). macOS (32 failing executables, mostly the kqueue
+  watcher) and Windows (109) run `continue-on-error`: plan them as term
+  5's work (`plan/term/milestone-5-tiers-platforms.md`), not one story
+  per run; the job comments name changes-on-macos and the Windows story
+  to be written.
+* **To tick tomorrow:** windows-xtask-exe-lock (its test step runs on
+  Windows: tick), parallel-test-binaries (after runner-cargo-race:
+  `cargo xtask stress` on `main`, 10 of 10, daytime, ~2.5 h on CPU 0).
 * **He moves the project folder himself on the evening of 2026-12-13**:
   then Claude's memory directory moves to the new path key, and any
   worktree needs `git worktree repair` in the moved checkout.
 
 ## Next
 
-1. The evening run's results; tick or file stories (one story per next
-   failure, named in the job's `continue-on-error` comment).
+1. Plan macOS and Windows as term 5 work from the evening run's lists
+   (run 49141697471: `xtask: test: … FAILED` lines per job); write the
+   Windows story the `windows` job's comment will name, then tick
+   windows-xtask-exe-lock.
 2. Stress for parallel-test-binaries (daytime).
-3. release 2: changes-on-macos (after his choice), panic-message-
-   sanitised (3, split roles), lock-file-edges (3, stress), the two
+3. code 6 (formatted data): adjust its stories against the code,
+   contract rows for `view.format`, then dispatch; release 2:
+   changes-on-macos (after his choice), lock-file-edges (3, stress), the two
    Windows opener stories (P83, P85), record-view-scroll (keys his).
 4. ext 3 in order: session-title, send-panes-zellij, send-panes-tmux
    (split roles; contract rows in ext 3's notes first).
@@ -48,8 +49,9 @@ Updated 2026-12-13.
 
 * **changes-on-macos:** FSEvents (recommended), kqueue per file, or
   `user.changes` off on macOS.
-* Clear the test-written index files in `~/.cache/pathlamp/index`?
-* Remove the tests-write-user-state worktree with its `target/leak`?
+* **code 6:** the key for `view.format`.
+* **Defaults taken 2026-12-13:** a worker's panic message is printed
+  after the terminal is left (panic-message-sanitised).
 * **Default taken:** parallel-test-binaries runs only the 12 budget
   tests alone, not every timing-sensitive package (430 of 620).
 * **Publishing 0.1.0** (crate-publish): when he says (P95).
