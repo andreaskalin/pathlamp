@@ -14,13 +14,10 @@ to ration, and publishing runs from the same place.
   [rename](rename.md), so that URLs change once. He created the empty
   repository `git@github.com:andreaskalin/pathlamp.git` the same day.
 * **Before the first push:** `gh auth status` shows `andreaskalin`
-  active (done 2026-12-13). Plain `github.com` in Andreas's SSH
-  configuration uses the `andreaskalin-rs` key (his customer
-  repositories need it), so the remote goes through the host alias
-  `github-private`, which uses his private key:
+  active (done 2026-12-13). The remote goes through Andreas's SSH host
+  alias `github-private`, which uses the key of his private account:
   `git@github-private:andreaskalin/pathlamp.git`; `ssh -T
-  git@github-private` greets `andreaskalin` (2026-12-13). Never
-  `andreaskalin-rs`.
+  git@github-private` greets `andreaskalin` (2026-12-13).
 * **What changes:**
   * `.gitlab-ci.yml` becomes `.github/workflows/ci.yml`: the jobs it
     has (linux-glibc, linux-musl, linux-no-tree-sitter, publish-check,
@@ -40,6 +37,25 @@ to ration, and publishing runs from the same place.
   * Settings Andreas sets on GitHub: topics (terminal, tui, pager,
     markdown, markdown-viewer, code-viewer, rust, cli, ai-agents,
     agentic-coding), the wiki and projects off if he wants.
+* **Adjusted against the code, 2026-12-13 (orchestrator):**
+  * `ci-container` reads the workflow file instead of `.gitlab-ci.yml`
+    (Andreas did not choose; the default proposed, so local and hosted
+    CI run the same Linux jobs; to reverse if he wants). The Linux jobs
+    run in the same images as now (`container: rust:1`,
+    `rust:1-trixie` for multiplexer-smoke), so `ci-container` can keep
+    running them locally.
+  * Windows has never run the suite natively, and macOS only through
+    reports. A first run that fails there for reasons other than the
+    move (a test or a feature, not the workflow) does not grow this
+    story: the job stays in the workflow, marked
+    `continue-on-error: true` with a comment naming the bug story, and
+    each failure becomes a release 2 bug story. The Linux jobs must
+    pass.
+  * The agent does not push; the orchestrator pushes `main` after the
+    merge, watches the runs and sends failures back.
+  * GitHub settings that are Andreas's: the `release` environment, a
+    ruleset protecting `v*` tags, crates.io's trusted publisher entry
+    (at crate-publish), topics.
 * **The GitLab project** stays as it is, archived by Andreas when he
   likes; no mirror.
 * **Points:** 5 (draft; adjust against the code before dispatch).
@@ -50,8 +66,10 @@ to ration, and publishing runs from the same place.
 - [ ] The history is on GitHub (`main`), pushed from `andreaskalin`.
 - [ ] A push runs the workflow: Linux glibc, musl, no tree-sitter,
       arm64, macOS and Windows, each `cargo xtask ci` (or its job's
-      xtask command), and they pass; macOS proves socket-lock-file's
-      AC1, which is then ticked.
+      xtask command). The Linux jobs pass; a macOS or Windows failure
+      that is not the workflow's is a bug story, and its job is marked
+      `continue-on-error` naming it. When macOS passes, it proves
+      socket-lock-file's AC1, which is then ticked.
 - [ ] The publish job runs only on `v*` tags, with crates.io trusted
       publishing from GitHub Actions, as `docs/releasing.md` says.
 - [ ] No tracked file names GitLab except history (decisions, the
