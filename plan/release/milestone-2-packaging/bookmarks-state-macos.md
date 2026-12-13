@@ -33,3 +33,18 @@ so that the macOS job reaches the rest of the suite.
 * **Depends on:** none.
 * **Points:** 1.
 * **Model:** haiku.
+
+## As built
+
+* `bookmarks.rs` test `without_a_state_directory_override_the_state_is_kept_under_the_home_directory`
+  now expects `home/Library/Application Support` on macOS
+  (`cfg!(target_os = "macos")`) and `home/.local/state` elsewhere.
+* Other tests checked for the same Linux assumption: none changed. The
+  `.config`/`.local/share` hits are explicit `XDG_*` settings, pure
+  config-path tests with injected environment, or literal strings.
+* Windows: the sandbox sets only `HOME`, so the test still expects
+  `home/.local/state` there and still fails; the Windows job is
+  `continue-on-error` under its own story.
+* Checks not run here: `cargo clippy` and `cargo xtask ci` were refused
+  by the permission system during the session, so they must be run by
+  the orchestrator before ticking.
