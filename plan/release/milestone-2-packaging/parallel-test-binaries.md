@@ -97,3 +97,11 @@ so that a check takes a few minutes, not most of an hour.
   printed, as before); the evidence file is every job's output.
 * Not done here: the 10-of-10 `cargo xtask stress` run of the timing
   tests (left to the orchestrator).
+* **A leak the parallel run showed:** one `ci` failed its temp directory
+  check on a hostile home left by the xtask unit tests. Three tests
+  (`stress_builds_and_runs_without_incremental_compilation`,
+  `the_edit_test_loop_keeps_incremental_compilation`, red's
+  `red_builds_and_tests_without_incremental_compilation`) made a home
+  and left it to a later test's `finish()`. They now remove it
+  (`hostile_home::finish_in_turn`). Three `ci` runs after that passed,
+  with the test step at 112-116 s under load averages of 3 to 8.
