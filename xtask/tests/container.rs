@@ -251,3 +251,21 @@ fn a_job_on_a_hosted_runner_is_not_a_container_job() {
     );
     assert!(err.contains(WORKFLOW), "{err}");
 }
+
+#[test]
+fn container_options_other_than_init_are_refused_naming_the_job() {
+    let scratch = Scratch::new("options", &[("boxed", &["true"])]);
+    let yaml = fs::read_to_string(scratch.dir.join(WORKFLOW)).unwrap();
+    let yaml = yaml.replace(
+        &format!("container: {IMAGE}\n"),
+        &format!("container:\n      image: {IMAGE}\n      options: --cpus 1\n"),
+    );
+    fs::write(scratch.dir.join(WORKFLOW), yaml).unwrap();
+    let out = scratch.xtask(&[]);
+    assert!(!out.status.success(), "{out:?}");
+    let err = text(&out.stderr);
+    assert!(
+        err.contains(scratch.job(0)) && err.contains("`options`") && err.contains("--init"),
+        "{err}"
+    );
+}

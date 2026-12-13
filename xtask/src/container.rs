@@ -631,6 +631,28 @@ mod tests {
     }
 
     #[test]
+    fn the_container_options_may_be_exactly_init() {
+        let yaml = workflow(
+            "  j:\n    runs-on: ubuntu-latest\n    container:\n      image: c:3\n      options: --init\n    steps:\n      - run: echo\n",
+        );
+        assert_eq!(parse_jobs(&yaml).unwrap()[0].image, "c:3");
+    }
+
+    #[test]
+    fn container_options_other_than_init_are_refused_naming_the_job_and_the_value() {
+        for options in ["--cpus 1", "--init --cpus 1", "''"] {
+            let yaml = workflow(&format!(
+                "  j:\n    runs-on: ubuntu-latest\n    container:\n      image: c:3\n      options: {options}\n    steps:\n      - run: echo\n"
+            ));
+            let err = parse_jobs(&yaml).unwrap_err();
+            assert!(
+                err.contains("`j`") && err.contains("`options`") && err.contains("--init"),
+                "{options}: {err}"
+            );
+        }
+    }
+
+    #[test]
     fn unsupported_keys_are_rejected_in_steps_containers_and_at_top_level() {
         let step = workflow(
             "  j:\n    runs-on: ubuntu-latest\n    container: rust:1\n    steps:\n      - run: echo\n        shell: sh\n",
@@ -641,7 +663,7 @@ mod tests {
             "  j:\n    runs-on: ubuntu-latest\n    container:\n      image: a\n      options: --cpus 1\n    steps:\n      - run: echo\n",
         );
         let err = parse_jobs(&container).unwrap_err();
-        assert!(err.contains("`options`"), "{err}");
+        assert!(err.contains("`j`") && err.contains("`options`"), "{err}");
         let top = format!(
             "concurrency: ci\n{}",
             workflow(

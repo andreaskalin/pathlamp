@@ -151,3 +151,22 @@ fn names_its_story(job: &str) -> bool {
     }
     false
 }
+
+#[test]
+fn every_container_job_runs_with_init_so_that_killed_processes_are_reaped() {
+    let file = file();
+    let mut seen = 0;
+    for (name, job) in file["jobs"].as_hash().unwrap() {
+        if job["container"].is_badvalue() {
+            continue;
+        }
+        seen += 1;
+        assert!(job["container"]["image"].as_str().is_some(), "{name:?}");
+        assert_eq!(
+            job["container"]["options"].as_str(),
+            Some("--init"),
+            "{name:?}"
+        );
+    }
+    assert_eq!(seen, 7);
+}
