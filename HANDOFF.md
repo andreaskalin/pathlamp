@@ -20,9 +20,9 @@ Updated 2026-12-13.
   `~/.bash_aliases` has a `pathlamp` function that runs the release
   build under `~/devel/pathlamp` or `~/devel/codeless` (backup
   `~/.bash_aliases.bak-2026-12-13`), `ghostwalk` removed. **He moves
-  the project folder himself on the evening of 2026-12-13**: then the
-  worktrees under `../codeless-wt` need `git worktree repair`, and
+  the project folder himself on the evening of 2026-12-13**: then
   Claude's memory directory for the project moves to the new path key.
+  Story worktrees now go in `../pathlamp-wt` (renamed 2026-12-13, empty).
 * **github-move merged 2026-12-13, not ticked:** `main` is pushed to
   GitHub (`origin` = `git@github-private:andreaskalin/pathlamp.git`;
   the old GitLab remote is `gitlab`). Waiting for the first workflow
