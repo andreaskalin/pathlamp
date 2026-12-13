@@ -211,4 +211,5 @@ story if it still shows after that one.
   `after_a_reload_the_old_revision_s_marks_are_never_drawn` (2026-12-08),
   `crates/pathlamp-tui/tests/search_keystroke_budget.rs` (440 ms against
   its debug budget at load average 22, in layout-ceiling-arm64's first
-  `cargo xtask ci`, 2026-12-13; passed on the rerun).
+  `cargo xtask ci`, 2026-12-13; passed on the rerun; failed again on
+  GitHub the same day: now the story search-budget-on-runners).
