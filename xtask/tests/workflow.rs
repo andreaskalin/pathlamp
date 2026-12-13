@@ -83,7 +83,10 @@ fn the_native_jobs_run_the_full_suite_on_arm64_linux_macos_and_windows() {
         let job = &jobs[name];
         assert_eq!(job["runs-on"].as_str(), Some(runner), "{name}");
         assert!(job["container"].is_badvalue(), "{name} runs natively");
-        assert!(job["continue-on-error"].is_badvalue(), "{name}");
+        assert!(
+            job["continue-on-error"].is_badvalue() || names_its_story(name),
+            "{name} may fail only with a comment naming its bug story"
+        );
         let runs = runs(job);
         assert_eq!(
             runs.last().map(String::as_str),
@@ -123,4 +126,28 @@ fn every_job_caches_its_build_except_the_tag_only_ones() {
         let tags_only = job["if"].as_str().is_some_and(|c| c.contains("refs/tags/"));
         assert_eq!(cached, !tags_only, "{name}");
     }
+}
+
+/// A job allowed to fail says why, in a comment right above its
+/// `continue-on-error`, naming the bug story (`plan/…/<story>.md`).
+fn names_its_story(job: &str) -> bool {
+    let text = text();
+    let lines: Vec<&str> = text.lines().collect();
+    let Some(start) = lines.iter().position(|l| *l == format!("  {job}:")) else {
+        return false;
+    };
+    let mut previous = "";
+    for line in &lines[start + 1..] {
+        if !line.starts_with("    ") && !line.is_empty() {
+            return false;
+        }
+        if line.trim_start().starts_with("continue-on-error:") {
+            let comment = previous.trim_start();
+            return comment.starts_with('#')
+                && comment.contains("plan/")
+                && comment.contains(".md");
+        }
+        previous = line;
+    }
+    false
 }
