@@ -85,12 +85,10 @@ Updated 2026-12-13, 19:50. Nothing in flight; no worktree; `main` pushed.
   5, now by GitHub runners); accounts (crates.io, AUR, Homebrew);
   bookmark keys (P87), the finder's several matches.
 
-## Known, not yet a story
-
-* Four, in release 2's notes ("Known, not yet a story"): a second
-  failure of any of them is a bug story.
-
 ## How to verify on this machine
+
+* Flaky tests seen once are in release 2's notes ("Known, not yet a
+  story"); a second failure makes a bug story.
 
 * Run cargo and tests as `nice -n 15 taskset -c 0-7,10-31`. CPUs 8
   and 9 are likely faulty. Brief every agent the same.
