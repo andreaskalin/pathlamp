@@ -23,18 +23,19 @@ Updated 2026-12-13.
   the project folder himself on the evening of 2026-12-13**: then the
   worktrees under `../codeless-wt` need `git worktree repair`, and
   Claude's memory directory for the project moves to the new path key.
-* **In flight:** release 2 github-move, worktree `../codeless-wt/github-move`
-  (opus agent). `main` is local only; nothing pushed to GitHub yet.
+* **github-move merged 2026-12-13, not ticked:** `main` is pushed to
+  GitHub (`origin` = `git@github-private:andreaskalin/pathlamp.git`;
+  the old GitLab remote is `gitlab`). Waiting for the first workflow
+  run; macOS or Windows failures that are not the workflow's become
+  bug stories, and their jobs `continue-on-error`. Pushes now run CI
+  (no more `-o ci.skip`).
 * **socket-lock-file** is merged but not ticked: AC1's macOS half is
   proved only by CI's macOS job (after the move).
 
 ## Next
 
-1. release 2 **github-move** (5): first push to
-   `git@github-private:andreaskalin/pathlamp.git` (SSH alias for his
-   private key; `gh` has `andreaskalin` active, checked 2026-12-13).
-   `ci-container` reads the workflow file (default taken 2026-12-13);
-   macOS/Windows failures become bug stories (story's adjustment). Topics to set
+1. release 2 **github-move** (5): watch the first runs, fix, tick.
+   `ci-container` reads the workflow file (default taken 2026-12-13). Topics to set
    on GitHub: terminal, tui, pager, markdown, markdown-viewer,
    code-viewer, rust, cli, ai-agents, agentic-coding.
 2. release 2: tests-write-user-state (3, found 2026-12-13: a plain
