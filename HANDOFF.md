@@ -21,20 +21,25 @@ Updated 2026-12-13.
   build under `~/devel/pathlamp` or `~/devel/codeless` (backup
   `~/.bash_aliases.bak-2026-12-13`), `ghostwalk` removed. **He moves
   the project folder himself on the evening of 2026-12-13**: then
-  Claude's memory directory for the project moves to the new path key.
-  Story worktrees now go in `../pathlamp-wt` (renamed 2026-12-13, empty).
-* **github-move merged 2026-12-13, not ticked:** `main` is pushed to
-  GitHub (`origin` = `git@github-private:andreaskalin/pathlamp.git`;
-  the old GitLab remote is `gitlab`). Waiting for the first workflow
-  run; macOS or Windows failures that are not the workflow's become
-  bug stories, and their jobs `continue-on-error`. Pushes now run CI
-  (no more `-o ci.skip`).
+  Claude's memory directory for the project moves to the new path key,
+  and any worktree in `../pathlamp-wt` needs `git worktree repair` (run
+  in the moved checkout). Story worktrees go in `../pathlamp-wt`.
+* **github-move merged and pushed 2026-12-13, not ticked.** `origin`
+  is `git@github-private:andreaskalin/pathlamp.git`, the old GitLab
+  remote is `gitlab`; pushes run CI. The first run failed every
+  `cargo xtask ci` job: git's ownership check in the containers (fixed
+  in the workflow) and four bug stories (release 2): sym-tests-without-
+  tree-sitter and layout-ceiling-arm64 (Linux; in flight, worktrees in
+  `../pathlamp-wt`), clippy-macos and fmt-windows-command-line (their
+  jobs `continue-on-error`, naming the story). github-move is ticked
+  when the Linux jobs pass.
 * **socket-lock-file** is merged but not ticked: AC1's macOS half is
   proved only by CI's macOS job (after the move).
 
 ## Next
 
-1. release 2 **github-move** (5): watch the first runs, fix, tick.
+1. release 2 **github-move** (5): tick when the Linux jobs pass; then
+   clippy-macos (1) and fmt-windows-command-line (2).
    `ci-container` reads the workflow file (default taken 2026-12-13). Topics to set
    on GitHub: terminal, tui, pager, markdown, markdown-viewer,
    code-viewer, rust, cli, ai-agents, agentic-coding.
