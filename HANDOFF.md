@@ -48,6 +48,7 @@ Updated 2026-12-13.
 
 ## Waiting on Andreas
 
+* **Publishing 0.1.0** (crate-publish): when he says (P95).
 * **Default taken 2026-12-13:** `ci-container` reads the GitHub
   workflow file (github-move).
 * **Defaults taken 2026-12-12, to reverse if he wants:** a selection
@@ -107,4 +108,4 @@ Updated 2026-12-13.
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   each milestone's `notes.md`. Decisions: `docs/decisions.md` (next
-  P95). History: `plan/journal.md`. Method: `docs/execution-guide.md`.
+  P96). History: `plan/journal.md`. Method: `docs/execution-guide.md`.
