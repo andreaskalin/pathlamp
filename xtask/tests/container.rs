@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 const IMAGE: &str = "rust:1";
+const WORKFLOW: &str = ".github/workflows/ci.yml";
 /// Podman has no unqualified-search registry by default.
 const QUALIFIED_IMAGE: &str = "docker.io/library/rust:1";
 
@@ -26,17 +27,23 @@ impl Scratch {
             .tempdir()
             .unwrap();
         let dir = tmp.path().to_path_buf();
-        let mut yaml = format!("default:\n  image: {IMAGE}\n");
+        let mut yaml = String::from("on:\n  push:\njobs:\n");
         let mut names = Vec::new();
         for (name, script) in jobs {
             let name = format!("xt{}-{name}", std::process::id());
-            yaml.push_str(&format!("{name}:\n  script:\n"));
+            yaml.push_str(&format!(
+                "  {name}:\n    runs-on: ubuntu-latest\n    container: {IMAGE}\n    steps:\n"
+            ));
+            yaml.push_str(
+                "      - uses: actions/checkout@0000000000000000000000000000000000000000\n",
+            );
             for line in *script {
-                yaml.push_str(&format!("    - '{line}'\n"));
+                yaml.push_str(&format!("      - run: '{line}'\n"));
             }
             names.push(name);
         }
-        fs::write(dir.join(".gitlab-ci.yml"), yaml).unwrap();
+        fs::create_dir_all(dir.join(".github/workflows")).unwrap();
+        fs::write(dir.join(WORKFLOW), yaml).unwrap();
         fs::write(dir.join("tracked.txt"), "content\n").unwrap();
         let git = |args: &[&str]| {
             Command::new("git")
@@ -213,13 +220,34 @@ fn a_passing_job_is_summarised_and_leaves_the_working_tree_unchanged() {
 #[test]
 fn an_unsupported_key_in_the_file_fails_the_command_naming_it() {
     let scratch = Scratch::new("key", &[("one", &["true"])]);
-    let yaml = fs::read_to_string(scratch.dir.join(".gitlab-ci.yml")).unwrap();
+    let yaml = fs::read_to_string(scratch.dir.join(WORKFLOW)).unwrap();
     fs::write(
-        scratch.dir.join(".gitlab-ci.yml"),
-        format!("{yaml}  retry: 2\n"),
+        scratch.dir.join(WORKFLOW),
+        format!("{yaml}    timeout-minutes: 2\n"),
     )
     .unwrap();
     let out = scratch.xtask(&[]);
     assert!(!out.status.success(), "{out:?}");
-    assert!(text(&out.stderr).contains("`retry`"), "{out:?}");
+    assert!(text(&out.stderr).contains("`timeout-minutes`"), "{out:?}");
+}
+
+#[test]
+fn a_job_on_a_hosted_runner_is_not_a_container_job() {
+    let scratch = Scratch::new("hosted", &[("boxed", &["true"])]);
+    let yaml = fs::read_to_string(scratch.dir.join(WORKFLOW)).unwrap();
+    fs::write(
+        scratch.dir.join(WORKFLOW),
+        format!(
+            "{yaml}  native:\n    runs-on: macos-latest\n    steps:\n      - run: cargo xtask ci\n"
+        ),
+    )
+    .unwrap();
+    let out = scratch.xtask(&["native"]);
+    assert!(!out.status.success(), "{out:?}");
+    let err = text(&out.stderr);
+    assert!(
+        err.contains("`native`") && err.contains(scratch.job(0)),
+        "{err}"
+    );
+    assert!(err.contains(WORKFLOW), "{err}");
 }

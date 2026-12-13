@@ -1,11 +1,15 @@
 //! Facts about the release set-up that must not drift: the tag-only
-//! `publish` job in `.gitlab-ci.yml` and the crate order in
+//! `publish` job in `.github/workflows/ci.yml` and the crate order in
 //! `docs/releasing.md`.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use yaml_rust2::{Yaml, YamlLoader};
+
+const WORKFLOW: &str = ".github/workflows/ci.yml";
+/// The condition of the tag-only jobs: a pushed tag `v*`.
+const ON_VERSION_TAGS: &str = "startsWith(github.ref, 'refs/tags/v')";
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -14,98 +18,112 @@ fn root() -> PathBuf {
         .to_path_buf()
 }
 
-fn ci_file() -> Yaml {
-    let text = std::fs::read_to_string(root().join(".gitlab-ci.yml")).unwrap();
-    YamlLoader::load_from_str(&text).unwrap().remove(0)
+fn workflow_text() -> String {
+    std::fs::read_to_string(root().join(WORKFLOW)).unwrap()
 }
 
-fn get<'a>(node: &'a Yaml, key: &str) -> &'a Yaml {
-    &node[key]
+fn job(name: &str) -> Yaml {
+    let file = YamlLoader::load_from_str(&workflow_text())
+        .unwrap()
+        .remove(0);
+    let job = file["jobs"][name].clone();
+    assert!(!job.is_badvalue(), "no job `{name}` in {WORKFLOW}");
+    job
 }
 
 fn strings(node: &Yaml) -> Vec<String> {
-    node.as_vec()
-        .map(|v| {
-            v.iter()
-                .filter_map(|s| s.as_str().map(String::from))
-                .collect()
-        })
-        .unwrap_or_default()
+    match node {
+        Yaml::String(s) => vec![s.clone()],
+        Yaml::Array(v) => v
+            .iter()
+            .filter_map(|s| s.as_str().map(String::from))
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
-fn stage_index(file: &Yaml, job: &str) -> usize {
-    let stage = get(get(file, job), "stage").as_str().unwrap();
-    strings(get(file, "stages"))
+/// The text of the job's `run` steps.
+fn runs(job: &Yaml) -> String {
+    job["steps"]
+        .as_vec()
+        .unwrap()
         .iter()
-        .position(|s| s == stage)
-        .unwrap_or_else(|| panic!("stage `{stage}` of `{job}` is not in `stages`"))
+        .filter_map(|step| step["run"].as_str())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[test]
 fn the_publish_job_runs_only_on_version_tags() {
-    let job = get(&ci_file(), "publish").clone();
-    let rules = job["rules"].as_vec().expect("publish has rules");
-    assert_eq!(rules.len(), 1, "one rule, no fallback that runs elsewhere");
-    let condition = rules[0]["if"].as_str().unwrap();
-    assert!(condition.contains("$CI_COMMIT_TAG =~ /^v"), "{condition}");
-    assert!(rules[0]["when"].is_badvalue(), "no `when` override");
+    assert_eq!(job("publish")["if"].as_str(), Some(ON_VERSION_TAGS));
 }
 
 #[test]
-fn the_publish_job_has_the_release_environment_and_a_crates_io_id_token() {
-    let job = get(&ci_file(), "publish").clone();
+fn the_publish_job_has_the_release_environment_and_may_ask_for_an_id_token() {
+    let job = job("publish");
     assert_eq!(job["environment"].as_str(), Some("release"));
-    let tokens = job["id_tokens"].as_hash().expect("id_tokens");
-    assert_eq!(tokens.len(), 1);
-    let (_, token) = tokens.iter().next().unwrap();
-    assert_eq!(token["aud"].as_str(), Some("crates.io"));
+    let permissions = job["permissions"].as_hash().expect("job permissions");
+    let granted: Vec<_> = permissions
+        .iter()
+        .map(|(k, v)| (k.as_str().unwrap(), v.as_str().unwrap()))
+        .collect();
+    assert_eq!(granted, [("contents", "read"), ("id-token", "write")]);
 }
 
+/// The token comes from crates.io's own action, which trades the job's
+/// id token for one that expires after 30 minutes, and goes only to the
+/// step that publishes.
 #[test]
 fn the_publish_job_runs_after_publish_check_and_holds_no_secret() {
-    let file = ci_file();
-    let job = get(&file, "publish");
+    let job = job("publish");
     assert!(strings(&job["needs"]).contains(&"publish-check".to_string()));
-    assert!(stage_index(&file, "publish") > stage_index(&file, "publish-check"));
-    assert!(job["variables"].is_badvalue(), "no job variables");
-    assert!(job["before_script"].is_badvalue());
-    let text = std::fs::read_to_string(root().join(".gitlab-ci.yml")).unwrap();
-    let lines: Vec<&str> = text
-        .lines()
-        .filter(|l| !l.trim_start().starts_with('#'))
-        .collect();
-    // A token is only ever made at run time, from the id token.
-    for line in &lines {
-        let t = line.trim_start();
+    assert!(job["env"].is_badvalue(), "no job env");
+    let steps = job["steps"].as_vec().unwrap();
+    let auth = steps
+        .iter()
+        .find(|s| {
+            s["uses"]
+                .as_str()
+                .is_some_and(|u| u.starts_with("rust-lang/crates-io-auth-action@"))
+        })
+        .expect("the crates.io auth action");
+    let id = auth["id"].as_str().expect("the auth step has an id");
+    let publish = steps
+        .iter()
+        .find(|s| {
+            s["run"]
+                .as_str()
+                .is_some_and(|r| r.contains("cargo publish --workspace --no-verify"))
+        })
+        .expect("a publish step");
+    assert_eq!(
+        publish["env"]["CARGO_REGISTRY_TOKEN"].as_str(),
+        Some(format!("${{{{ steps.{id}.outputs.token }}}}").as_str())
+    );
+    let text = workflow_text();
+    assert!(!text.contains("secrets."), "the workflow uses no secret");
+    for line in text.lines().filter(|l| !l.trim_start().starts_with('#')) {
         assert!(
-            !t.starts_with("CARGO_REGISTRY_TOKEN:"),
-            "a CI variable holds a token: {line}"
-        );
-        assert!(
-            !t.contains("$CARGO_REGISTRY_TOKEN") || !t.contains("echo"),
+            !line.contains("CARGO_REGISTRY_TOKEN") || !line.contains("echo"),
             "{line}"
         );
     }
-    let global = get(&file, "variables").as_hash().unwrap();
-    for (name, _) in global {
+    let file = YamlLoader::load_from_str(&text).unwrap().remove(0);
+    for (name, _) in file["env"].as_hash().unwrap() {
         let name = name.as_str().unwrap().to_uppercase();
         assert!(
             !name.contains("TOKEN") && !name.contains("SECRET"),
             "{name}"
         );
     }
-    let script = strings(&job["script"]).join("\n");
-    assert!(script.contains("cargo publish --workspace --no-verify"));
 }
 
 #[test]
-fn the_smoke_test_follows_the_publish_in_the_tag_pipeline() {
-    let file = ci_file();
-    let job = get(&file, "install-smoke");
+fn the_smoke_test_follows_the_publish_on_version_tags() {
+    let job = job("install-smoke");
     assert!(strings(&job["needs"]).contains(&"publish".to_string()));
-    assert!(stage_index(&file, "install-smoke") > stage_index(&file, "publish"));
-    let rule = job["rules"][0]["if"].as_str().unwrap();
-    assert!(rule.contains("$CI_COMMIT_TAG =~ /^v"), "{rule}");
+    assert_eq!(job["if"].as_str(), Some(ON_VERSION_TAGS));
+    assert!(runs(&job).contains("scripts/install-smoke.sh --registry"));
 }
 
 /// The published crates and what each depends on, from `cargo metadata`.

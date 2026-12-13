@@ -392,11 +392,11 @@ mod tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .unwrap();
-        std::fs::read_to_string(root.join(".gitlab-ci.yml")).unwrap()
+        std::fs::read_to_string(root.join(".github/workflows/ci.yml")).unwrap()
     }
 
     #[test]
-    fn real_file_yields_the_jobs_with_image_variables_and_script_in_order() {
+    fn real_file_yields_the_container_jobs_with_image_variables_and_script_in_order() {
         let jobs = parse_jobs(&real_file()).unwrap();
         let names: Vec<_> = jobs.iter().map(|j| j.name.as_str()).collect();
         assert_eq!(
@@ -423,7 +423,6 @@ mod tests {
             assert_eq!(
                 variables,
                 [
-                    ("CARGO_HOME", "$CI_PROJECT_DIR/.cargo-home"),
                     ("CARGO_INCREMENTAL", "0"),
                     ("CARGO_PROFILE_DEV_DEBUG", "line-tables-only"),
                 ]
@@ -447,6 +446,7 @@ mod tests {
             "cargo xtask ci --no-default-features"
         );
         assert_eq!(jobs[3].script.last().unwrap(), "cargo xtask publish-check");
+        assert_eq!(jobs[4].image, "rust:1-trixie");
     }
 
     /// The two check jobs are one job: the musl one differs in the
@@ -518,11 +518,19 @@ mod tests {
         assert!(!script.contains("cargo xtask ci"), "{script}");
     }
 
+    /// A small workflow: `jobs` is the text under `jobs:`, indented by two.
+    fn workflow(jobs: &str) -> String {
+        format!(
+            "name: ci\non:\n  push:\n    branches: [main]\nenv:\n  X: one\n  Y: two\njobs:\n{jobs}"
+        )
+    }
+
     #[test]
-    fn a_job_image_overrides_the_default_and_job_variables_override_global_ones() {
-        let yaml = "default:\n  image: a:1\nvariables:\n  X: one\n  Y: two\n\
-                    j:\n  image: b:2\n  variables:\n    X: three\n  script:\n    - echo\n";
-        let jobs = parse_jobs(yaml).unwrap();
+    fn a_job_env_overrides_the_workflow_env() {
+        let yaml = workflow(
+            "  j:\n    runs-on: ubuntu-latest\n    container: b:2\n    env:\n      X: three\n    steps:\n      - run: echo\n",
+        );
+        let jobs = parse_jobs(&yaml).unwrap();
         assert_eq!(jobs[0].image, "b:2");
         assert_eq!(
             jobs[0].variables,
@@ -534,46 +542,123 @@ mod tests {
     }
 
     #[test]
-    fn a_job_with_an_unsupported_key_is_rejected_naming_job_and_key() {
-        let yaml = "j:\n  script:\n    - echo\n  retry: 2\n";
-        let err = parse_jobs(yaml).unwrap_err();
-        assert!(err.contains("`j`") && err.contains("`retry`"), "{err}");
+    fn the_container_may_be_a_mapping_with_an_image() {
+        let yaml = workflow(
+            "  j:\n    runs-on: ubuntu-latest\n    container:\n      image: c:3\n    steps:\n      - run: echo\n",
+        );
+        assert_eq!(parse_jobs(&yaml).unwrap()[0].image, "c:3");
     }
 
     #[test]
-    fn unsupported_keys_are_rejected_in_default_and_at_top_level() {
-        let default = "default:\n  image: a\n  before_script: [x]\nj:\n  script: [x]\n";
-        let err = parse_jobs(default).unwrap_err();
+    fn a_job_without_a_container_is_left_out() {
+        let yaml = workflow(
+            "  hosted:\n    runs-on: macos-latest\n    strategy: {}\n    steps:\n      - run: cargo xtask ci\n\
+             \x20 boxed:\n    runs-on: ubuntu-latest\n    container: rust:1\n    steps:\n      - run: echo\n",
+        );
+        let names: Vec<_> = parse_jobs(&yaml)
+            .unwrap()
+            .into_iter()
+            .map(|j| j.name)
+            .collect();
+        assert_eq!(names, ["boxed"]);
+    }
+
+    #[test]
+    fn steps_that_use_an_action_add_nothing_and_run_steps_keep_their_order() {
+        let yaml = workflow(
+            "  j:\n    runs-on: ubuntu-latest\n    container: rust:1\n    steps:\n\
+             \x20     - uses: actions/checkout@0000000000000000000000000000000000000000\n\
+             \x20       with:\n          persist-credentials: false\n\
+             \x20     - name: First\n        run: echo one\n\
+             \x20     - id: auth\n        uses: some/action@1111111111111111111111111111111111111111\n\
+             \x20     - run: |\n          echo two\n          echo three\n",
+        );
+        assert_eq!(
+            parse_jobs(&yaml).unwrap()[0].script,
+            ["echo one", "echo two\necho three\n"]
+        );
+    }
+
+    #[test]
+    fn a_run_step_with_env_exports_it_in_a_subshell_of_its_own() {
+        let yaml = workflow(
+            "  j:\n    runs-on: ubuntu-latest\n    container: rust:1\n    steps:\n\
+             \x20     - run: echo \"$A\"\n        env:\n          A: x\"y\n",
+        );
+        assert_eq!(
+            parse_jobs(&yaml).unwrap()[0].script,
+            ["(\nexport A=\"x\\\"y\"\necho \"$A\"\n)"]
+        );
+    }
+
+    #[test]
+    fn a_job_with_an_unsupported_key_is_rejected_naming_job_and_key() {
+        let yaml = workflow(
+            "  j:\n    runs-on: ubuntu-latest\n    container: rust:1\n    timeout-minutes: 2\n    steps:\n      - run: echo\n",
+        );
+        let err = parse_jobs(&yaml).unwrap_err();
         assert!(
-            err.contains("`default`") && err.contains("`before_script`"),
+            err.contains("`j`") && err.contains("`timeout-minutes`"),
             "{err}"
         );
-        let top = "workflow:\n  rules: []\nj:\n  image: a\n  script: [x]\n";
-        assert!(parse_jobs(top).unwrap_err().contains("`workflow`"));
     }
 
     #[test]
-    fn a_job_is_tags_only_when_every_rule_tests_the_tag() {
-        let tags = "j:\n  image: a\n  script: [x]\n  rules:\n    - if: '$CI_COMMIT_TAG =~ /^v/'\n";
-        assert!(parse_jobs(tags).unwrap()[0].tags_only);
-        let mixed = "j:\n  image: a\n  script: [x]\n  rules:\n    - if: '$CI_COMMIT_TAG'\n    - when: always\n";
-        assert!(!parse_jobs(mixed).unwrap()[0].tags_only);
-        let none = "j:\n  image: a\n  script: [x]\n";
-        assert!(!parse_jobs(none).unwrap()[0].tags_only);
+    fn unsupported_keys_are_rejected_in_steps_containers_and_at_top_level() {
+        let step = workflow(
+            "  j:\n    runs-on: ubuntu-latest\n    container: rust:1\n    steps:\n      - run: echo\n        shell: sh\n",
+        );
+        let err = parse_jobs(&step).unwrap_err();
+        assert!(err.contains("`j`") && err.contains("`shell`"), "{err}");
+        let container = workflow(
+            "  j:\n    runs-on: ubuntu-latest\n    container:\n      image: a\n      options: --cpus 1\n    steps:\n      - run: echo\n",
+        );
+        let err = parse_jobs(&container).unwrap_err();
+        assert!(err.contains("`options`"), "{err}");
+        let top = format!(
+            "concurrency: ci\n{}",
+            workflow(
+                "  j:\n    runs-on: ubuntu-latest\n    container: a\n    steps:\n      - run: x\n"
+            )
+        );
+        assert!(parse_jobs(&top).unwrap_err().contains("`concurrency`"));
+    }
+
+    #[test]
+    fn a_job_is_tags_only_when_its_condition_tests_a_tag_ref() {
+        let job = |condition: &str| {
+            workflow(&format!(
+                "  j:\n    if: {condition}\n    runs-on: ubuntu-latest\n    container: a\n    steps:\n      - run: x\n"
+            ))
+        };
+        let tags = job("startsWith(github.ref, 'refs/tags/v')");
+        assert!(parse_jobs(&tags).unwrap()[0].tags_only);
+        let other = job("github.event_name == 'push'");
+        assert!(!parse_jobs(&other).unwrap()[0].tags_only);
+        let none = workflow(
+            "  j:\n    runs-on: ubuntu-latest\n    container: a\n    steps:\n      - run: x\n",
+        );
+        assert!(!parse_jobs(&none).unwrap()[0].tags_only);
     }
 
     #[test]
     fn the_supported_keys_are_accepted() {
-        let yaml = "default:\n  image: a\n  cache:\n    paths: [x]\nstages: [s]\n\
-                    j:\n  stage: s\n  image: a\n  variables: {A: b}\n  script: [x]\n";
-        assert!(parse_jobs(yaml).is_ok());
+        let yaml = format!(
+            "permissions:\n  contents: read\ndefaults:\n  run:\n    shell: bash\n{}",
+            workflow(
+                "  j:\n    if: always()\n    needs: [k]\n    runs-on: ubuntu-latest\n    container: a\n\
+                 \x20   environment: release\n    permissions:\n      id-token: write\n\
+                 \x20   env: {A: b}\n    steps:\n      - run: x\n"
+            )
+        );
+        assert!(parse_jobs(&yaml).is_ok(), "{:?}", parse_jobs(&yaml));
     }
 
     fn job() -> Job {
         Job {
             name: "linux-glibc".into(),
             image: "rust:1".into(),
-            variables: vec![("CARGO_HOME".into(), "$CI_PROJECT_DIR/.cargo-home".into())],
+            variables: vec![("CARGO_INCREMENTAL".into(), "0".into())],
             script: vec!["echo one".into(), "echo two".into()],
             tags_only: false,
         }
@@ -617,10 +702,10 @@ mod tests {
             text.find(needle)
                 .unwrap_or_else(|| panic!("{needle} in {text}"))
         };
-        assert!(at("/src") < at("export CARGO_HOME="));
-        assert!(at("export CARGO_HOME=") < at("echo one"));
+        assert!(at("/src") < at("export CARGO_INCREMENTAL="));
+        assert!(at("export CARGO_INCREMENTAL=") < at("echo one"));
         assert!(at("echo one") < at("echo two"));
-        assert!(text.contains("export CARGO_HOME=\"$CI_PROJECT_DIR/.cargo-home\""));
+        assert!(text.contains("export CARGO_INCREMENTAL=\"0\""));
     }
 
     #[test]
@@ -656,8 +741,12 @@ mod tests {
     }
 
     #[test]
-    fn a_job_cargo_home_is_seeded_with_the_toolchain_proxies_of_the_image() {
+    fn the_cargo_home_is_the_cached_volume_seeded_with_the_toolchain_proxies_of_the_image() {
         let text = script_text(&job());
+        assert!(
+            text.contains("export CARGO_HOME=\"/builds/project/.cargo-home\"\n"),
+            "{text}"
+        );
         let at = |needle: &str| {
             text.find(needle)
                 .unwrap_or_else(|| panic!("{needle} in {text}"))
@@ -667,6 +756,15 @@ mod tests {
             at("export CARGO_HOME=") < at("cp -an \"$image_cargo/bin/.\" \"$CARGO_HOME/bin/\"")
         );
         assert!(at("cp -an") < at("echo one"));
+        assert!(at("export CARGO_HOME=") < at("export CARGO_INCREMENTAL="));
+    }
+
+    #[test]
+    fn the_container_is_told_its_workspace_and_job_as_on_github() {
+        let args = run_args(&job(), Path::new("/w"));
+        for env in ["GITHUB_WORKSPACE=/builds/project", "GITHUB_JOB=linux-glibc"] {
+            assert!(args.contains(&env.to_string()), "{env} in {args:?}");
+        }
     }
 
     #[test]
