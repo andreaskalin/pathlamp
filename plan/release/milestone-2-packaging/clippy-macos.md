@@ -18,8 +18,8 @@ so that the macOS job tests the code rather than stopping at a lint.
 
 ## Acceptance criteria
 
-- [ ] clippy passes on macOS (the `macos` job's clippy step).
-- [ ] The `macos` job passes, or the next failure has its own story and
+- [x] clippy passes on macOS (the `macos` job's clippy step).
+- [x] The `macos` job passes, or the next failure has its own story and
       the job's `continue-on-error` comment names it.
 
 ## Execution notes
