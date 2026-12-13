@@ -42,7 +42,8 @@ jobs:
           persist-credentials: false
       # The checkout belongs to the runner's user, the container runs as
       # root: git refuses the repository ("dubious ownership") without this.
-      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      # System-wide, since `cargo xtask ci` gives the tests their own HOME.
+      - run: git config --system --add safe.directory "$GITHUB_WORKSPACE"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: apt-get update -qq && apt-get install -y -qq jq
@@ -61,7 +62,8 @@ jobs:
           persist-credentials: false
       # The checkout belongs to the runner's user, the container runs as
       # root: git refuses the repository ("dubious ownership") without this.
-      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      # System-wide, since `cargo xtask ci` gives the tests their own HOME.
+      - run: git config --system --add safe.directory "$GITHUB_WORKSPACE"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: apt-get update -qq && apt-get install -y -qq jq
@@ -80,7 +82,8 @@ jobs:
           persist-credentials: false
       # The checkout belongs to the runner's user, the container runs as
       # root: git refuses the repository ("dubious ownership") without this.
-      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      # System-wide, since `cargo xtask ci` gives the tests their own HOME.
+      - run: git config --system --add safe.directory "$GITHUB_WORKSPACE"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: apt-get update -qq && apt-get install -y -qq jq
@@ -96,7 +99,8 @@ jobs:
           persist-credentials: false
       # The checkout belongs to the runner's user, the container runs as
       # root: git refuses the repository ("dubious ownership") without this.
-      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      # System-wide, since `cargo xtask ci` gives the tests their own HOME.
+      - run: git config --system --add safe.directory "$GITHUB_WORKSPACE"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo xtask publish-check
@@ -123,7 +127,8 @@ jobs:
           persist-credentials: false
       # The checkout belongs to the runner's user, the container runs as
       # root: git refuses the repository ("dubious ownership") without this.
-      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      # System-wide, since `cargo xtask ci` gives the tests their own HOME.
+      - run: git config --system --add safe.directory "$GITHUB_WORKSPACE"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: apt-get update -qq && apt-get install -y -qq tmux
@@ -207,7 +212,8 @@ jobs:
           persist-credentials: false
       # The checkout belongs to the runner's user, the container runs as
       # root: git refuses the repository ("dubious ownership") without this.
-      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      # System-wide, since `cargo xtask ci` gives the tests their own HOME.
+      - run: git config --system --add safe.directory "$GITHUB_WORKSPACE"
       - run: rustup toolchain install
       - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         id: auth
@@ -226,5 +232,6 @@ jobs:
           persist-credentials: false
       # The checkout belongs to the runner's user, the container runs as
       # root: git refuses the repository ("dubious ownership") without this.
-      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      # System-wide, since `cargo xtask ci` gives the tests their own HOME.
+      - run: git config --system --add safe.directory "$GITHUB_WORKSPACE"
       - run: scripts/install-smoke.sh --registry
