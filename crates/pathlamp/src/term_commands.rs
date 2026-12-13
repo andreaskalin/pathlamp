@@ -67,7 +67,8 @@ pub fn set_set_flags(assignments: Vec<String>) {
 /// commands, configured from the configuration file: `--config`, else
 /// `$PATHLAMP_CONFIG`, else the XDG location, with the base and profile
 /// files beside it and the `--profile` names, then `$PATHLAMP` and the
-/// `--set` assignments over them, and the user's state directory. A broken file does not
+/// `--set` assignments over them, and the user's state and cache
+/// directories. A broken file does not
 /// stop the session; see [`Session::config_issues`].
 pub fn session() -> Session {
     let path = config_file(CONFIG_FLAG.get().map(PathBuf::as_path), |name| {
@@ -86,6 +87,7 @@ pub fn session() -> Session {
         }),
     );
     session.set_state_dir(pathlamp_platform::dirs::state_dir());
+    session.set_cache_dir(pathlamp_platform::dirs::cache_dir());
     session
 }
 
