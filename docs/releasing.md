@@ -188,7 +188,12 @@ and push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
 ### 7. Automated, then ⚠️: the tag run
 
 The `publish` job of `.github/workflows/ci.yml` runs only on tags `v*`,
-after `publish-check`, in the environment `release`. It holds no secret:
+after every check job of the same run (Linux glibc, musl, without
+tree-sitter, arm64, macOS, Windows, the multiplexer smoke test and
+`publish-check`), in the environment `release`: nothing is published
+before all tests have run on the tagged commit. A job marked
+`continue-on-error` counts as passed even when it fails, so no job
+may carry that mark when a release is tagged. It holds no secret:
 it may ask GitHub for a signed id token (`permissions: id-token: write`),
 crates.io's own action (`rust-lang/crates-io-auth-action`) trades that
 at crates.io for a token that expires after 30 minutes and is revoked
@@ -208,7 +213,8 @@ is disabled.
 
 ### 8. Next release
 
-Automated: bump the workspace version and the twenty-two `=<version>`
+Automated: check that no job in `.github/workflows/ci.yml` has
+`continue-on-error`, bump the workspace version and the twenty-two `=<version>`
 requirements, run `cargo xtask docs` (the manual pages carry the
 version; see below) and commit what it changes, merge. ⚠️ Push the tag. CI publishes. You see: twenty-two
 `Published` lines in one job.
