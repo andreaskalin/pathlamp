@@ -3,8 +3,14 @@
 //! cargo's JSON messages), runs them several at a time, each in its own
 //! process, then runs the timing tests one at a time, and the doc tests.
 
+use std::collections::HashSet;
+use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::sync::{Mutex, mpsc};
+use std::thread;
+
+use serde_json::Value;
 
 /// One test executable cargo built.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,26 +24,76 @@ pub struct TestExe {
     pub executable: PathBuf,
 }
 
-/// The test executables in cargo's `--message-format=json` output.
-pub fn executables(_json: &str) -> Vec<TestExe> {
-    Vec::new()
+/// The package name in a cargo package id: `name version (source)`, or
+/// `source#version` where the name is the source's last segment, or
+/// `source#name@version`.
+fn package_name(id: &str) -> Option<String> {
+    if id.contains(" (") {
+        return id.split(' ').next().map(String::from);
+    }
+    let (source, fragment) = id.rsplit_once('#')?;
+    match fragment.split_once('@') {
+        Some((name, _)) => Some(name.to_string()),
+        None => source.rsplit('/').next().map(String::from),
+    }
 }
+
+/// The test executables in cargo's `--message-format=json` output.
+pub fn executables(json: &str) -> Vec<TestExe> {
+    let mut seen = HashSet::new();
+    json.lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|m| m["reason"] == "compiler-artifact" && m["profile"]["test"] == true)
+        .filter_map(|m| {
+            Some(TestExe {
+                package: package_name(m["package_id"].as_str()?)?,
+                target: m["target"]["name"].as_str()?.to_string(),
+                kind: m["target"]["kind"][0].as_str()?.to_string(),
+                manifest_dir: Path::new(m["manifest_path"].as_str()?)
+                    .parent()?
+                    .to_path_buf(),
+                executable: PathBuf::from(m["executable"].as_str()?),
+            })
+        })
+        .filter(|exe| seen.insert(exe.executable.clone()))
+        .collect()
+}
+
+/// Timing tests whose name does not end in `_budget`: a wall-clock
+/// ceiling, and a ratio of times.
+const ALONE: [(&str, &str); 2] = [
+    ("pathlamp-layout", "map_compact"),
+    ("pathlamp-layout", "long_line_linear"),
+];
 
 /// Whether `exe` measures time and so runs alone, after the rest.
-pub fn runs_alone(_exe: &TestExe) -> bool {
-    false
+pub fn runs_alone(exe: &TestExe) -> bool {
+    exe.target.ends_with("_budget") || ALONE.contains(&(exe.package.as_str(), exe.target.as_str()))
 }
 
-/// How many executables run at once on `cpus` CPUs.
-pub fn job_count(_cpus: usize) -> usize {
-    1
+/// How many executables run at once on `cpus` CPUs: a quarter, since
+/// each runs its tests on several threads, but two where there are two.
+pub fn job_count(cpus: usize) -> usize {
+    (cpus / 4).max(2).min(cpus).max(1)
 }
 
 /// The command that runs `exe` as `cargo test` would: in its package's
 /// directory, with the package's variables, in the hostile home, and with
 /// the temp directory variables pointed at `temp` where one is given.
-pub fn exe_command(exe: &TestExe, _temp: Option<&Path>) -> Command {
-    Command::new(&exe.executable)
+pub fn exe_command(exe: &TestExe, temp: Option<&Path>) -> Command {
+    let mut command = Command::new(&exe.executable);
+    command
+        .current_dir(&exe.manifest_dir)
+        .env("CARGO", crate::cargo_program())
+        .env("CARGO_MANIFEST_DIR", &exe.manifest_dir)
+        .env("CARGO_MANIFEST_PATH", exe.manifest_dir.join("Cargo.toml"))
+        .env("CARGO_PKG_NAME", &exe.package)
+        .env("CARGO_CRATE_NAME", exe.target.replace('-', "_"));
+    crate::hostile_home::apply(&mut command);
+    if let Some(dir) = temp {
+        crate::tempguard::apply(&mut command, dir);
+    }
+    command
 }
 
 /// One process the runner runs.
@@ -54,21 +110,128 @@ pub struct Finished {
     pub output: String,
 }
 
+/// Runs one job to its end, its standard output and then its standard
+/// error kept as its output.
+fn execute(mut job: Job) -> Finished {
+    match job.command.stdin(Stdio::null()).output() {
+        Ok(out) => Finished {
+            name: job.name,
+            success: out.status.success(),
+            output: format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        },
+        Err(e) => Finished {
+            output: format!(
+                "cannot run {}: {e}\n",
+                Path::new(job.command.get_program()).display()
+            ),
+            name: job.name,
+            success: false,
+        },
+    }
+}
+
 /// Runs `parallel` `jobs` at a time, then `alone` one at a time, calling
 /// `done` as each ends.
 pub fn run(
-    _parallel: Vec<Job>,
-    _alone: Vec<Job>,
-    _jobs: usize,
-    _done: impl FnMut(&Finished),
+    parallel: Vec<Job>,
+    alone: Vec<Job>,
+    jobs: usize,
+    mut done: impl FnMut(&Finished),
 ) -> Vec<Finished> {
-    Vec::new()
+    let mut finished = Vec::new();
+    let mut record = |f: Finished| {
+        done(&f);
+        finished.push(f);
+    };
+    let queue = Mutex::new(parallel.into_iter());
+    let (sender, received) = mpsc::channel();
+    thread::scope(|scope| {
+        for _ in 0..jobs.max(1) {
+            let sender = sender.clone();
+            let queue = &queue;
+            scope.spawn(move || {
+                loop {
+                    let next = queue.lock().unwrap_or_else(|e| e.into_inner()).next();
+                    let Some(job) = next else { break };
+                    if sender.send(execute(job)).is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+        drop(sender);
+        received.into_iter().for_each(&mut record);
+    });
+    alone.into_iter().map(execute).for_each(&mut record);
+    finished
 }
 
 /// The closing report: `Ok` with a count when every job passed, `Err`
 /// listing each failed job with its output.
-pub fn summary(_finished: &[Finished]) -> Result<String, String> {
-    Ok(String::new())
+pub fn summary(finished: &[Finished]) -> Result<String, String> {
+    let failed: Vec<&Finished> = finished.iter().filter(|f| !f.success).collect();
+    if failed.is_empty() {
+        let n = finished.len();
+        return Ok(format!("xtask: test: {n} of {n} passed"));
+    }
+    let names: Vec<&str> = failed.iter().map(|f| f.name.as_str()).collect();
+    let mut text = format!(
+        "xtask: test: {} of {} failed: {}\n",
+        failed.len(),
+        finished.len(),
+        names.join(", ")
+    );
+    for f in &failed {
+        text.push_str(&format!("\n--- {} ---\n{}", f.name, f.output));
+    }
+    Err(text)
+}
+
+/// Builds every test executable with `build` (a `cargo test --no-run`
+/// with JSON messages), then runs them, each as [`exe_command`] makes it,
+/// and the doc tests (`doc`): the timing tests one at a time after the
+/// rest. `prepare` is applied to every command first. `Err` carries the
+/// build's standard error when the build fails.
+pub fn test_workspace(
+    mut build: Command,
+    mut doc: Command,
+    temp: Option<&Path>,
+    prepare: impl Fn(&mut Command),
+    done: impl FnMut(&Finished),
+) -> Result<Vec<Finished>, String> {
+    prepare(&mut build);
+    let out = build
+        .output()
+        .map_err(|e| format!("cannot run cargo: {e}"))?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).into_owned());
+    }
+    prepare(&mut doc);
+    // First, as it takes long.
+    let mut parallel = vec![Job {
+        name: "doc tests".into(),
+        command: doc,
+    }];
+    let mut alone = Vec::new();
+    for exe in executables(&String::from_utf8_lossy(&out.stdout)) {
+        let mut command = exe_command(&exe, temp);
+        prepare(&mut command);
+        let job = Job {
+            name: format!("{} {} ({})", exe.package, exe.target, exe.kind),
+            command,
+        };
+        if runs_alone(&exe) {
+            alone.push(job);
+        } else {
+            parallel.push(job);
+        }
+    }
+    let cpus = thread::available_parallelism().map_or(1, NonZeroUsize::get);
+    Ok(run(parallel, alone, job_count(cpus), done))
 }
 
 #[cfg(test)]

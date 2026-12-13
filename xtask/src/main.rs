@@ -232,10 +232,7 @@ fn run_named(name: &str, options: &Options) -> Result<(), String> {
         // Fetch every platform's crates first: tests read the whole
         // dependency graph offline (`cargo metadata --offline`), which a
         // fresh checkout has only partly downloaded.
-        "test" => {
-            cargo(options, &["fetch", "--locked"], false)
-                && cargo(options, &["test", "--workspace"], true)
-        }
+        "test" => cargo(options, &["fetch", "--locked"], false) && test(options),
         "temp-grep" => temp_grep(options),
         "deny" => deny(options),
         "no-c" => no_c(options),
@@ -395,12 +392,54 @@ fn cargo_command(options: &Options, args: &[&str], takes_target: bool) -> Comman
 /// The `cargo test --no-run` that builds every test executable of the
 /// workspace and names them in JSON on its standard output.
 fn test_build_command(options: &Options) -> Command {
-    cargo_command(options, &["test", "--workspace", "--no-run"], true)
+    cargo_command(
+        options,
+        &[
+            "test",
+            "--workspace",
+            "--no-run",
+            "--message-format=json-render-diagnostics",
+        ],
+        true,
+    )
 }
 
 /// The `cargo test --doc` that runs the workspace's doc tests.
 fn doc_test_command(options: &Options) -> Command {
-    cargo_command(options, &["test", "--workspace"], true)
+    cargo_command(options, &["test", "--workspace", "--doc"], true)
+}
+
+/// The test step: builds every test executable once, then runs them
+/// several at a time (see `runner`), printing each one's output whole
+/// as it ends and the failures at the end.
+fn test(options: &Options) -> bool {
+    let mut build = test_build_command(options);
+    build.stderr(Stdio::inherit());
+    let ran = runner::test_workspace(
+        build,
+        doc_test_command(options),
+        options.temp.as_deref(),
+        |_| {},
+        |finished| {
+            let verdict = if finished.success { "ok" } else { "FAILED" };
+            println!("xtask: test: {} {verdict}", finished.name);
+            print!("{}", finished.output);
+        },
+    );
+    let report = match ran {
+        Ok(finished) => runner::summary(&finished),
+        Err(build) => Err(build),
+    };
+    match report {
+        Ok(line) => {
+            println!("{line}");
+            true
+        }
+        Err(report) => {
+            println!("{report}");
+            false
+        }
+    }
 }
 
 /// `cargo deny check`, optionally restricted to the checks in `--deny-checks`.
