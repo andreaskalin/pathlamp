@@ -457,6 +457,7 @@ fn stress_test_args(options: &Options) -> Vec<String> {
 fn stress_build_command(options: &Options, test: &[String]) -> Command {
     let mut build = Command::new(cargo_program());
     build.current_dir(&options.root).args(test).arg("--no-run");
+    no_incremental(&mut build);
     hostile_home::apply(&mut build);
     build
 }
@@ -471,8 +472,16 @@ fn stress_run_command(options: &Options, test: &[String], pinned: bool) -> Comma
         Command::new(cargo_program())
     };
     command.current_dir(&options.root).args(test);
+    no_incremental(&mut command);
     hostile_home::apply(&mut command);
     command
+}
+
+/// Turns incremental compilation off for a build made once: `red` and
+/// `stress` never rebuild a little, so the incremental cache only costs
+/// disk. The edit-test loop keeps it.
+fn no_incremental(command: &mut Command) {
+    command.env("CARGO_INCREMENTAL", "0");
 }
 
 /// Builds the tests of the stress packages once, then runs them

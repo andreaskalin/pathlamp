@@ -281,6 +281,7 @@ fn cargo_command(dir: &Path, target: &Path, args: &[&str]) -> Command {
         .current_dir(dir)
         .env("CARGO_TARGET_DIR", target)
         .args(args);
+    crate::no_incremental(&mut command);
     crate::hostile_home::apply(&mut command);
     command
 }

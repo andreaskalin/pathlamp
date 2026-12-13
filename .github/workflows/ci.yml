@@ -38,9 +38,9 @@ defaults:
 
 env:
   # The shared runners of the earlier CI ran out of disk (pipelines 9
-  # and 10): no incremental caches, and line tables only in test binaries.
+  # and 10): no incremental caches. Line tables only is set for the dev
+  # and test profiles in the workspace Cargo.toml.
   CARGO_INCREMENTAL: "0"
-  CARGO_PROFILE_DEV_DEBUG: "line-tables-only"
 
 jobs:
   linux-glibc:
