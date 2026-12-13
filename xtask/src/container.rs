@@ -1,4 +1,5 @@
-//! `xtask ci-container`: runs the jobs of `.gitlab-ci.yml` in containers.
+//! `xtask ci-container`: runs the container jobs of the GitHub workflow
+//! (`.github/workflows/ci.yml`) in local containers.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
@@ -6,99 +7,105 @@ use std::time::Instant;
 
 use yaml_rust2::{Yaml, YamlLoader};
 
-/// Keys a job may have: `stage`, `needs`, `environment` and `id_tokens`
-/// are accepted and ignored, the jobs run in file order. `rules` only
-/// tells whether the job runs on tags alone (see `Job::tags_only`).
+/// Keys a container job may have: `runs-on`, `needs`, `environment` and
+/// `permissions` are accepted and ignored, the jobs run in file order.
+/// `if` only tells whether the job runs on tags alone (see
+/// `Job::tags_only`).
 const JOB_KEYS: [&str; 8] = [
-    "stage",
-    "image",
-    "variables",
-    "script",
-    "rules",
+    "runs-on",
+    "container",
+    "env",
+    "steps",
+    "if",
     "needs",
     "environment",
-    "id_tokens",
+    "permissions",
 ];
-/// Keys `default` may have. `cache` is replaced by the named volumes.
-const DEFAULT_KEYS: [&str; 2] = ["image", "cache"];
+/// Keys a step may have. A step that `uses` an action is skipped, with
+/// its `with`; `name` and `id` are ignored.
+const STEP_KEYS: [&str; 6] = ["name", "id", "run", "env", "uses", "with"];
+/// Keys a `container` mapping may have.
+const CONTAINER_KEYS: [&str; 1] = ["image"];
+/// Top-level keys; only `env` and `jobs` change what runs.
+const TOP_KEYS: [&str; 6] = ["name", "on", "permissions", "defaults", "env", "jobs"];
 
-/// Top-level keys that are not jobs.
-const RESERVED: [&str; 3] = ["default", "variables", "stages"];
-
-/// One job of `.gitlab-ci.yml`, with the defaults applied.
+/// One container job of the workflow, with the workflow `env` applied.
 #[derive(Debug, PartialEq)]
 pub struct Job {
     pub name: String,
     pub image: String,
     pub variables: Vec<(String, String)>,
+    /// The text of the job's `run` steps, in order.
     pub script: Vec<String>,
-    /// The job runs only in tag pipelines (a `rules` condition on
-    /// `$CI_COMMIT_TAG`). A run of all jobs skips it: it needs the
-    /// release environment, which a container does not have.
+    /// The job runs only on tags (its `if` tests a `refs/tags/` ref). A
+    /// run of all jobs skips it: it needs the release environment, which
+    /// a container does not have.
     pub tags_only: bool,
 }
 
-/// The jobs of a `.gitlab-ci.yml`, in file order.
+/// The jobs of a workflow that run in a container, in file order. Jobs
+/// on a hosted runner itself (no `container`) are left out.
 pub fn parse_jobs(yaml: &str) -> Result<Vec<Job>, String> {
     let docs = YamlLoader::load_from_str(yaml).map_err(|e| format!("invalid YAML: {e}"))?;
     let root = docs
         .first()
         .and_then(Yaml::as_hash)
         .ok_or("the file is not a mapping")?;
-    let default = root.get(&key("default"));
-    if let Some(default) = default.and_then(Yaml::as_hash) {
-        reject_other_keys("default", default, &DEFAULT_KEYS)?;
-    }
-    let default_image = default
-        .and_then(|d| d.as_hash())
-        .and_then(|d| d.get(&key("image")))
-        .and_then(Yaml::as_str);
-    let globals = variables(root.get(&key("variables")))?;
+    reject_other_keys("workflow", root, &TOP_KEYS)?;
+    let globals = variables(root.get(&key("env")))?;
+    let Some(all) = root.get(&key("jobs")) else {
+        return Ok(Vec::new());
+    };
+    let all = all.as_hash().ok_or("`jobs` is not a mapping")?;
     let mut jobs = Vec::new();
-    for (name, body) in root {
+    for (name, body) in all {
         let name = name.as_str().ok_or("a job name is not a string")?;
-        if RESERVED.contains(&name) {
-            continue;
-        }
         let body = body
             .as_hash()
             .ok_or_else(|| format!("job `{name}` is not a mapping"))?;
+        let Some(container) = body.get(&key("container")) else {
+            continue;
+        };
         reject_other_keys(name, body, &JOB_KEYS)?;
-        let image = body
-            .get(&key("image"))
-            .and_then(Yaml::as_str)
-            .or(default_image)
-            .ok_or_else(|| format!("job `{name}` has no image"))?;
+        let image = match container {
+            Yaml::String(image) => image.as_str(),
+            Yaml::Hash(map) => {
+                reject_other_keys(name, map, &CONTAINER_KEYS)?;
+                map.get(&key("image"))
+                    .and_then(Yaml::as_str)
+                    .ok_or_else(|| format!("job `{name}`: the container has no image"))?
+            }
+            _ => return Err(format!("job `{name}`: the container is not an image")),
+        };
         let mut vars = globals.clone();
-        for (k, v) in variables(body.get(&key("variables")))? {
+        for (k, v) in variables(body.get(&key("env")))? {
             match vars.iter_mut().find(|(have, _)| *have == k) {
                 Some(slot) => slot.1 = v,
                 None => vars.push((k, v)),
             }
         }
-        let script = body
-            .get(&key("script"))
+        let steps = body
+            .get(&key("steps"))
             .and_then(Yaml::as_vec)
-            .ok_or_else(|| format!("job `{name}` has no script list"))?
-            .iter()
-            .map(|line| {
-                line.as_str()
-                    .map(String::from)
-                    .ok_or_else(|| format!("job `{name}`: a script line is not a string"))
-            })
-            .collect::<Result<_, _>>()?;
+            .ok_or_else(|| format!("job `{name}` has no step list"))?;
+        let mut script = Vec::new();
+        for step in steps {
+            let step = step
+                .as_hash()
+                .ok_or_else(|| format!("job `{name}`: a step is not a mapping"))?;
+            reject_other_keys(name, step, &STEP_KEYS)?;
+            let Some(run) = step.get(&key("run")) else {
+                continue;
+            };
+            let run = run
+                .as_str()
+                .ok_or_else(|| format!("job `{name}`: a `run` is not a string"))?;
+            script.push(step_text(run, &variables(step.get(&key("env")))?));
+        }
         let tags_only = body
-            .get(&key("rules"))
-            .and_then(Yaml::as_vec)
-            .is_some_and(|rules| {
-                !rules.is_empty()
-                    && rules.iter().all(|rule| {
-                        rule.as_hash()
-                            .and_then(|r| r.get(&key("if")))
-                            .and_then(Yaml::as_str)
-                            .is_some_and(|c| c.contains("$CI_COMMIT_TAG"))
-                    })
-            });
+            .get(&key("if"))
+            .and_then(Yaml::as_str)
+            .is_some_and(|condition| condition.contains("refs/tags/"));
         jobs.push(Job {
             name: name.to_string(),
             image: image.to_string(),
@@ -108,6 +115,21 @@ pub fn parse_jobs(yaml: &str) -> Result<Vec<Job>, String> {
         });
     }
     Ok(jobs)
+}
+
+/// A `run` step's text; a step `env` is exported in a subshell, so that
+/// it holds for that step only, as on GitHub.
+fn step_text(run: &str, env: &[(String, String)]) -> String {
+    if env.is_empty() {
+        return run.to_string();
+    }
+    let mut text = String::from("(\n");
+    for (name, value) in env {
+        text.push_str(&format!("export {name}=\"{}\"\n", double_quoted(value)));
+    }
+    text.push_str(run.trim_end_matches('\n'));
+    text.push_str("\n)");
+    text
 }
 
 /// Where the job's checkout lives in the container.
@@ -130,7 +152,7 @@ pub fn run_args(job: &Job, root: &Path) -> Vec<String> {
     for mount in mounts.into_iter().chain(git_mounts) {
         args.extend(["-v".to_string(), mount]);
     }
-    for (name, value) in [("CI_PROJECT_DIR", PROJECT_DIR), ("CI_JOB_NAME", &job.name)] {
+    for (name, value) in [("GITHUB_WORKSPACE", PROJECT_DIR), ("GITHUB_JOB", &job.name)] {
         args.extend(["-e".to_string(), format!("{name}={value}")]);
     }
     args.extend(["-w".to_string(), PROJECT_DIR.to_string()]);
@@ -163,7 +185,8 @@ fn linked_git_dirs(root: &Path) -> Vec<PathBuf> {
 }
 
 /// The shell script the container runs: `set -e`, a copy of the mounted
-/// working tree, the variables, then the job's script lines.
+/// working tree, the cargo home on its cached volume, the variables, then
+/// the job's `run` steps.
 pub fn script_text(job: &Job) -> String {
     let mut text = String::from("set -e\n");
     // The copy is owned by the container's user, not the host's.
@@ -172,11 +195,14 @@ pub fn script_text(job: &Job) -> String {
         "tar -C {SOURCE_DIR} --exclude=./target --exclude=./.cargo-home -cf - . \\\n  | tar -C {PROJECT_DIR} -xf -\n"
     ));
     text.push_str("image_cargo=\"${CARGO_HOME:-}\"\n");
+    text.push_str(&format!(
+        "export CARGO_HOME=\"{PROJECT_DIR}/.cargo-home\"\n"
+    ));
     for (name, value) in &job.variables {
         let value = double_quoted(value);
         text.push_str(&format!("export {name}=\"{value}\"\n"));
     }
-    // A job CARGO_HOME hides the image's cargo and rustup proxies, which
+    // The volume's CARGO_HOME hides the image's cargo and rustup proxies, which
     // rustup then refuses to run from; seed it from the image's own.
     text.push_str(concat!(
         "if [ -n \"$image_cargo\" ] && [ \"$CARGO_HOME\" != \"$image_cargo\" ]",
@@ -202,7 +228,7 @@ fn qualified(image: &str) -> String {
     }
 }
 
-const CI_FILE: &str = ".gitlab-ci.yml";
+const CI_FILE: &str = ".github/workflows/ci.yml";
 const USAGE: &str =
     "usage: xtask ci-container [--engine <podman|docker>] [--fresh] [--root <dir>] [JOB...]";
 
@@ -269,7 +295,7 @@ fn run_jobs(args: impl Iterator<Item = String>) -> Result<bool, String> {
             let job = all.iter().find(|j| &j.name == name).ok_or_else(|| {
                 let known: Vec<_> = all.iter().map(|j| j.name.as_str()).collect();
                 format!(
-                    "unknown job `{name}`; the jobs in {CI_FILE} are: {}",
+                    "unknown job `{name}`; the container jobs in {CI_FILE} are: {}",
                     known.join(", ")
                 )
             })?;
@@ -335,7 +361,7 @@ fn detect_engine() -> Result<String, String> {
 }
 
 /// Escapes what a double-quoted shell string treats specially, leaving
-/// `$VAR` references to expand as GitLab does.
+/// `$VAR` references to expand as the runner's shell does.
 fn double_quoted(value: &str) -> String {
     let mut out = String::new();
     for c in value.chars() {
@@ -373,13 +399,13 @@ fn variables(node: Option<&Yaml>) -> Result<Vec<(String, String)>, String> {
     let Some(map) = node else {
         return Ok(Vec::new());
     };
-    let map = map.as_hash().ok_or("`variables` is not a mapping")?;
+    let map = map.as_hash().ok_or("`env` is not a mapping")?;
     map.iter()
         .map(|(k, v)| match (k.as_str(), v) {
             (Some(k), Yaml::String(v)) => Ok((k.to_string(), v.clone())),
             (Some(k), Yaml::Integer(v)) => Ok((k.to_string(), v.to_string())),
             (Some(k), Yaml::Boolean(v)) => Ok((k.to_string(), v.to_string())),
-            _ => Err("a variable must be a name with a string value".to_string()),
+            _ => Err("an `env` entry must be a name with a string value".to_string()),
         })
         .collect()
 }

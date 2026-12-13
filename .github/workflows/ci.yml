@@ -1,0 +1,205 @@
+# Every check lives in `cargo xtask ci`; these jobs only install tooling
+# and call it, so hosted CI cannot drift from what a contributor runs.
+# The metadata part of `publish-check` is inside `ci`; the dry run, which
+# packages and builds every published crate, is a job of its own, and so
+# is `multiplexer-smoke`, which needs tmux and zellij installed.
+#
+# The jobs with a `container:` run locally too, with
+# `cargo xtask ci-container` (xtask/src/container.rs), which reads this
+# file and runs their `run:` steps; it skips the steps that use an action.
+#
+# Every action is pinned by its full commit, with the release it is in a
+# comment.
+
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # The shared runners of the earlier CI ran out of disk (pipelines 9
+  # and 10): no incremental caches, and line tables only in test binaries.
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "line-tables-only"
+
+jobs:
+  linux-glibc:
+    runs-on: ubuntu-latest
+    container: rust:1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: apt-get update -qq && apt-get install -y -qq jq
+      - run: cargo install --locked cargo-deny
+      - run: cargo xtask ci
+
+  # The same checks as linux-glibc, on the static musl target, so every
+  # push builds the grammars (a default feature) on musl: their build
+  # scripts need `x86_64-linux-musl-gcc`, which musl-tools has.
+  linux-musl:
+    runs-on: ubuntu-latest
+    container: rust:1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: apt-get update -qq && apt-get install -y -qq jq
+      - run: apt-get update -qq && apt-get install -y -qq musl-tools
+      - run: cargo install --locked cargo-deny
+      - run: cargo xtask ci --target x86_64-unknown-linux-musl
+
+  # The suite without default features: no tree-sitter, and no C in the
+  # build (the no-C check of `ci` reads that graph in every job).
+  linux-no-tree-sitter:
+    runs-on: ubuntu-latest
+    container: rust:1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: apt-get update -qq && apt-get install -y -qq jq
+      - run: cargo install --locked cargo-deny
+      - run: cargo xtask ci --no-default-features
+
+  publish-check:
+    runs-on: ubuntu-latest
+    container: rust:1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo xtask publish-check
+
+  # pathlamp through real multiplexers (crates/pathlamp/tests/mux_smoke.rs).
+  # The versions are pinned, since their behaviour is version-sensitive:
+  # tmux is the one Debian 13 ships (hence `rust:1-trixie`, not `rust:1`),
+  # zellij, which is in no Debian suite, one release tarball checked against
+  # its sha256. `cargo xtask mux-smoke` fails when either is not the version
+  # it pins (xtask/src/mux.rs), so a bump changes both files. `cargo xtask
+  # ci` is not repeated here.
+  multiplexer-smoke:
+    runs-on: ubuntu-latest
+    container: rust:1-trixie
+    env:
+      ZELLIJ_VERSION: "0.45.1"
+      # The sha256 of zellij-x86_64-unknown-linux-musl.tar.gz of the release
+      # above, computed 2026-10-27; the zellij inside matches the release's
+      # published zellij-x86_64-unknown-linux-musl.sha256sum.
+      ZELLIJ_SHA256: "40bcc2e03f5d5ae8e054e39f676081fe12ab70871506996ba595834c3718eefc"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: apt-get update -qq && apt-get install -y -qq tmux
+      - run: curl --silent --show-error --fail --location --output /tmp/zellij.tar.gz "https://github.com/zellij-org/zellij/releases/download/v${ZELLIJ_VERSION}/zellij-x86_64-unknown-linux-musl.tar.gz"
+      - run: echo "${ZELLIJ_SHA256}  /tmp/zellij.tar.gz" | sha256sum --check --strict
+      - run: tar -xzf /tmp/zellij.tar.gz -C /usr/local/bin zellij
+      - run: tmux -V
+      - run: zellij --version
+      - run: cargo xtask mux-smoke
+
+  # The full suite on the other platforms the project claims, on the
+  # hosted runners themselves. They have rustup (the arm64 image is
+  # installed here when it has none) and jq, which the recipe tests use.
+  linux-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install rustup when the image has none
+        run: |
+          if ! command -v rustup >/dev/null; then
+            curl --proto '=https' --tlsv1.2 --silent --show-error --fail https://sh.rustup.rs \
+              | sh -s -- -y --profile minimal --default-toolchain none
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: command -v jq || { sudo apt-get update -qq && sudo apt-get install -y -qq jq; }
+      - run: cargo install --locked cargo-deny
+      - run: cargo xtask ci
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: command -v jq || brew install jq
+      - run: cargo install --locked cargo-deny
+      - run: cargo xtask ci
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      # The runner's git turns LF into CRLF on checkout; the tests compare
+      # files byte for byte, as they are in the repository.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: command -v jq || choco install jq --yes --no-progress
+      - run: cargo install --locked cargo-deny
+      - run: cargo xtask ci
+
+  # The two jobs below run on version tags only (`v*`; a repository
+  # ruleset lets only the maintainer push one). The publish job holds no
+  # secret: GitHub signs a short-lived OIDC token for it, which crates.io's
+  # own action trades for a token that expires after 30 minutes. The
+  # setup is in docs/releasing.md.
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: publish-check
+    runs-on: ubuntu-latest
+    container: rust:1
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        id: auth
+      - run: cargo publish --workspace --no-verify
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+
+  install-smoke:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: publish
+    runs-on: ubuntu-latest
+    container: rust:1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/install-smoke.sh --registry
