@@ -674,6 +674,8 @@ mod tests {
 
     /// A stand-in binary: `run` prints a document both generators
     /// accept, `--generate list` the kinds, `--generate KIND` its name.
+    /// It is a shell script with a Unix permission bit, so only Unix has it.
+    #[cfg(unix)]
     fn fake_binary(dir: &Path) -> PathBuf {
         use std::os::unix::fs::PermissionsExt;
         let bin = dir.join("pathlamp");
@@ -692,6 +694,7 @@ mod tests {
         bin
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_manual_pages_and_completions_are_generated_files_too() {
         let tmp = tempfile::Builder::new()
