@@ -217,9 +217,20 @@ jobs:
   # secret: GitHub signs a short-lived OIDC token for it, which crates.io's
   # own action trades for a token that expires after 30 minutes. The
   # setup is in docs/releasing.md.
+  # Nothing is published before every check has run on the tagged
+  # commit (Andreas, 2026-12-13). A job with `continue-on-error` counts
+  # as passed here even when it fails: remove that before a release.
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: publish-check
+    needs:
+      - linux-glibc
+      - linux-musl
+      - linux-no-tree-sitter
+      - publish-check
+      - multiplexer-smoke
+      - linux-arm64
+      - macos
+      - windows
     runs-on: ubuntu-latest
     container:
       image: rust:1
