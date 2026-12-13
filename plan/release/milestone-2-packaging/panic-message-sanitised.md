@@ -38,11 +38,11 @@ so that no file content reaches my terminal unsanitised.
 
 ## Acceptance criteria
 
-- [ ] A panic on a worker thread whose message holds ESC, BEL and C1
+- [x] A panic on a worker thread whose message holds ESC, BEL and C1
       bytes writes none of them to the terminal while it is entered
       (red before the fix).
-- [ ] Where the message goes instead is documented and tested.
-- [ ] A main-thread panic still restores the terminal and prints its
+- [x] Where the message goes instead is documented and tested.
+- [x] A main-thread panic still restores the terminal and prints its
       message after, as today.
 
 ## Execution notes
