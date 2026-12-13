@@ -22,9 +22,9 @@ so that the macOS job reaches the rest of the suite.
 
 ## Acceptance criteria
 
-- [ ] The test passes in the `macos` job; every test that assumed
+- [x] The test passes in the `macos` job; every test that assumed
       Linux's directories is fixed alike.
-- [ ] The `macos` job passes, or its next failure has a story named in
+- [x] The `macos` job passes, or its next failure has a story named in
       its `continue-on-error` comment.
 
 ## Execution notes
