@@ -13,49 +13,45 @@ Updated 2026-12-13.
 
 ## Now
 
-* **Renamed to pathlamp** (P94, release 2 rename, merged 2026-12-13):
-  crates, binary, `PATHLAMP_*`, `$XDG_*_HOME/pathlamp`. History keeps
-  "codeless", as Andreas agreed. His config, cache and state are moved
-  to the pathlamp directories (config.toml's user command path too);
-  `~/.bash_aliases` has a `pathlamp` function that runs the release
-  build under `~/devel/pathlamp` or `~/devel/codeless` (backup
-  `~/.bash_aliases.bak-2026-12-13`), `ghostwalk` removed. **He moves
-  the project folder himself on the evening of 2026-12-13**: then
-  Claude's memory directory for the project moves to the new path key,
-  and any worktree in `../pathlamp-wt` needs `git worktree repair` (run
-  in the moved checkout). Story worktrees go in `../pathlamp-wt`.
-* **github-move merged and pushed 2026-12-13, not ticked**: ticked
-  when the Linux jobs pass on GitHub. `origin` is
+* **Renamed to pathlamp** (P94) and **on GitHub** (P93): `origin` is
   `git@github-private:andreaskalin/pathlamp.git` (GitLab kept as
-  `gitlab`); pushes run CI; never push a `v*` tag without Andreas.
-  After the fixes of the day, the last Linux failure was the search
-  budget test, fixed by search-budget-on-runners (merged; its run was
-  pending at the end of the session). macOS and Windows run
-  `continue-on-error`, naming clippy-macos and fmt-windows-command-line.
-  No worktree in flight.
-* **socket-lock-file** is merged but not ticked: AC1's macOS half is
-  proved only by CI's macOS job (after the move).
+  `gitlab`). CI runs daily, on demand (`gh workflow run ci -R
+  andreaskalin/pathlamp`) and on tags, not per push (P96); push at
+  natural stopping points; never a `v*` tag without Andreas.
+* **GitHub state:** every Linux job passes (one arm64 flake noted).
+  macOS and Windows run `continue-on-error`, the comment naming the
+  story that blocks them: changes-on-macos (⚠️ his choice) and, if the
+  evening run (49141697471) shows the test step working, the next
+  Windows failure; else windows-xtask-exe-lock is not done.
+* **To tick tomorrow:** windows-xtask-exe-lock (when the `windows` job
+  runs its tests), parallel-test-binaries (run `cargo xtask stress` on
+  `main`, 10 of 10, in the daytime: about 2.5 hours on CPU 0).
+* Worktree `../pathlamp-wt/tests-write-user-state` is merged but kept:
+  its `target/leak` was a refused delete; removing it waits for him.
+  The main checkout's `target/` (76 GB) predates build-disk-size.
+* **He moves the project folder himself on the evening of 2026-12-13**:
+  then Claude's memory directory moves to the new path key, and any
+  worktree needs `git worktree repair` in the moved checkout.
 
 ## Next
 
-1. release 2 **github-move** (5): check the latest GitHub run
-   (`gh run list -R andreaskalin/pathlamp`); tick it and
-   search-budget-on-runners when glibc and musl pass. Then clippy-macos
-   (1) and fmt-windows-command-line (2), each removing its job's
-   `continue-on-error` when the job passes.
-   `ci-container` reads the workflow file (default taken 2026-12-13). Topics to set
-   on GitHub: terminal, tui, pager, markdown, markdown-viewer,
-   code-viewer, rust, cli, ai-agents, agentic-coding.
-2. release 2: tests-write-user-state (3, found 2026-12-13: a plain
-   `cargo test` writes the reader's state), build-disk-size (2), parallel-test-binaries (3: the
-   suite's 7 minutes run one executable at a time),
-   panic-message-sanitised (3, split roles), lock-file-edges (3).
-3. ext 3 in order: session-title (3, split roles), send-panes-zellij
-   (5, split roles), send-panes-tmux (3, split roles); contract rows
-   in ext 3's notes, written before each dispatch.
+1. The evening run's results; tick or file stories (one story per next
+   failure, named in the job's `continue-on-error` comment).
+2. Stress for parallel-test-binaries (daytime).
+3. release 2: changes-on-macos (after his choice), panic-message-
+   sanitised (3, split roles), lock-file-edges (3, stress), the two
+   Windows opener stories (P83, P85), record-view-scroll (keys his).
+4. ext 3 in order: session-title, send-panes-zellij, send-panes-tmux
+   (split roles; contract rows in ext 3's notes first).
 
 ## Waiting on Andreas
 
+* **changes-on-macos:** FSEvents (recommended), kqueue per file, or
+  `user.changes` off on macOS.
+* Clear the test-written index files in `~/.cache/pathlamp/index`?
+* Remove the tests-write-user-state worktree with its `target/leak`?
+* **Default taken:** parallel-test-binaries runs only the 12 budget
+  tests alone, not every timing-sensitive package (430 of 620).
 * **Publishing 0.1.0** (crate-publish): when he says (P95).
 * **Default taken 2026-12-13:** `ci-container` reads the GitHub
   workflow file (github-move).

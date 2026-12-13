@@ -27,6 +27,31 @@ fix-up for the idea-review snapshots, which keep the fixture's
 ci`, `cargo deny check`, `plan/check.py`, `cargo xtask red
 --allow-none`.
 
+**2026-12-13, evening.** CI cadence decided (P96): GitHub runs daily,
+on demand, on tags and pull requests, not on every push; the publish
+job needs every check job; CI per push may come back in maintenance.
+Routine checks (fmt, clippy, xtask ci, deny, plan check, xtask red) are
+pre-approved, even after an agent's run was refused (twice, haiku
+agents). Merged and ticked in release 2: **github-move**,
+**search-budget-on-runners**, **clippy-macos**,
+**fmt-windows-command-line**, **agent-recipe-macos** (socket path 104
+bytes against macOS's 103), **bookmarks-state-macos**,
+**xtask-tests-windows** (widened: every Windows compile error listed at
+once with `--keep-going`; 10 files, 5 tests, 9 helpers guarded),
+**ci-windows-lint** (`cargo xtask ci` lints for Windows when the target
+is installed), **tests-write-user-state** (the leak was the symbol
+index cache; a session caches nowhere unless the binary says),
+**build-disk-size** (a clean build's target/ 72 to 37 GB),
+**server-tests-macos** (24 of 36 server tests at or over the macOS
+socket limit). Merged, not ticked: **windows-xtask-exe-lock** (xtask
+builds into `target/xtask`; waits for the Windows job),
+**parallel-test-binaries** (test step 392 s to 112 s; waits for stress
+10 of 10, not run in the evening). The orchestrator once merged on an
+unread failing exit code (a temp leftover in build-disk-size's
+verification); undone, rerun green, the exit code is now read first.
+New: **changes-on-macos** (kqueue cannot watch a tree; ⚠️ Andreas
+chooses FSEvents, kqueue per file, or off).
+
 **2026-12-13, later.** Andreas's settings, cache and state moved to
 the pathlamp directories; the `pathlamp` alias now a function that
 finds the release build under either folder name; `../codeless-wt`
