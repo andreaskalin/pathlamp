@@ -15,15 +15,16 @@ Updated 2026-12-13.
 
 * **Renamed to pathlamp** (P94, release 2 rename, merged 2026-12-13):
   crates, binary, `PATHLAMP_*`, `$XDG_*_HOME/pathlamp`. History keeps
-  "codeless" (decisions, research, journal, notes, done stories). The
-  local folder `~/devel/codeless` and `../codeless-wt` are not renamed
-  yet (Andreas's call; renaming the folder also moves Claude's memory
-  key for the project). His old `~/.config/codeless`, `~/.cache/codeless`
-  and `~/.local/state/codeless` are to be moved by hand (rename.md, "As
-  built"); the `ghostwalk`/`pathlamp` aliases in `~/.bash_aliases` run
-  the old binary path.
-* Nothing in flight, no story worktree. `main` is local only; nothing
-  pushed to GitHub yet.
+  "codeless", as Andreas agreed. His config, cache and state are moved
+  to the pathlamp directories (config.toml's user command path too);
+  `~/.bash_aliases` has a `pathlamp` function that runs the release
+  build under `~/devel/pathlamp` or `~/devel/codeless` (backup
+  `~/.bash_aliases.bak-2026-12-13`), `ghostwalk` removed. **He moves
+  the project folder himself on the evening of 2026-12-13**: then the
+  worktrees under `../codeless-wt` need `git worktree repair`, and
+  Claude's memory directory for the project moves to the new path key.
+* **In flight:** release 2 github-move, worktree `../codeless-wt/github-move`
+  (opus agent). `main` is local only; nothing pushed to GitHub yet.
 * **socket-lock-file** is merged but not ticked: AC1's macOS half is
   proved only by CI's macOS job (after the move).
 
@@ -32,11 +33,12 @@ Updated 2026-12-13.
 1. release 2 **github-move** (5): first push to
    `git@github-private:andreaskalin/pathlamp.git` (SSH alias for his
    private key; `gh` has `andreaskalin` active, checked 2026-12-13).
-   Open: what `cargo xtask ci-container` becomes (it reads
-   `.gitlab-ci.yml`); proposed: read the workflow file. Topics to set
+   `ci-container` reads the workflow file (default taken 2026-12-13);
+   macOS/Windows failures become bug stories (story's adjustment). Topics to set
    on GitHub: terminal, tui, pager, markdown, markdown-viewer,
    code-viewer, rust, cli, ai-agents, agentic-coding.
-2. release 2: build-disk-size (2), parallel-test-binaries (3: the
+2. release 2: tests-write-user-state (3, found 2026-12-13: a plain
+   `cargo test` writes the reader's state), build-disk-size (2), parallel-test-binaries (3: the
    suite's 7 minutes run one executable at a time),
    panic-message-sanitised (3, split roles), lock-file-edges (3).
 3. ext 3 in order: session-title (3, split roles), send-panes-zellij
@@ -45,8 +47,8 @@ Updated 2026-12-13.
 
 ## Waiting on Andreas
 
-* **ci-container** for github-move, and whether to rename the local
-  folders (above).
+* **Default taken 2026-12-13:** `ci-container` reads the GitHub
+  workflow file (github-move).
 * **Defaults taken 2026-12-12, to reverse if he wants:** a selection
   in the record view is values only, one per line (labels would need
   multi-range selections); `j` after a drag in the record steps a row;
