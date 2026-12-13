@@ -35,12 +35,12 @@ so that the arm64 job fails only on a real slowdown.
 
 ## Acceptance criteria
 
-- [ ] A test fails on a layout that is quadratic in one line's length
+- [x] A test fails on a layout that is quadratic in one line's length
       and passes on a linear one, on this machine, in a debug build
       (`red:` commit), without a wall-clock limit that depends on the
       machine (for example a ratio of times at two lengths, or a count
       of the work done).
-- [ ] A property test: the positions of the wrapped rows of long lines
+- [x] A property test: the positions of the wrapped rows of long lines
       with `\n`, `\r\n` and lone `\r` endings, wide and combining
       characters, equal what the store's `offset_to_pos` gives.
 - [ ] The `linux-arm64` job passes `map_compact.rs`; the measurements
