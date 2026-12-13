@@ -25,7 +25,10 @@ const JOB_KEYS: [&str; 8] = [
 /// its `with`; `name` and `id` are ignored.
 const STEP_KEYS: [&str; 6] = ["name", "id", "run", "env", "uses", "with"];
 /// Keys a `container` mapping may have.
-const CONTAINER_KEYS: [&str; 1] = ["image"];
+const CONTAINER_KEYS: [&str; 2] = ["image", "options"];
+/// The only `options` a container may have: `ci-container` always runs
+/// with `--init`, as the hosted job must.
+const CONTAINER_OPTIONS: &str = "--init";
 /// Top-level keys; only `env` and `jobs` change what runs.
 const TOP_KEYS: [&str; 6] = ["name", "on", "permissions", "defaults", "env", "jobs"];
 
@@ -71,6 +74,13 @@ pub fn parse_jobs(yaml: &str) -> Result<Vec<Job>, String> {
             Yaml::String(image) => image.as_str(),
             Yaml::Hash(map) => {
                 reject_other_keys(name, map, &CONTAINER_KEYS)?;
+                if let Some(options) = map.get(&key("options"))
+                    && options.as_str() != Some(CONTAINER_OPTIONS)
+                {
+                    return Err(format!(
+                        "job `{name}`: the container `options` may only be exactly `{CONTAINER_OPTIONS}`"
+                    ));
+                }
                 map.get(&key("image"))
                     .and_then(Yaml::as_str)
                     .ok_or_else(|| format!("job `{name}`: the container has no image"))?
