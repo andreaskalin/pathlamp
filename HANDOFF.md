@@ -6,8 +6,7 @@ whole; it answers "status?".
 **Rules for this file.** Rewrite it at the end of every session; never
 append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
-file. Progress bars come from `python3 plan/status.py`, never from
-here.
+file. Progress bars: `python3 plan/status.py`, never here.
 
 Updated 2026-12-13, 19:50. Nothing in flight; no worktree; `main` pushed.
 
