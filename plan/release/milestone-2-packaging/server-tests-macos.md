@@ -28,10 +28,10 @@ so that the macOS job stops failing one test file per run.
 
 ## Acceptance criteria
 
-- [ ] Every server test's socket path on a macOS runner is computed
+- [x] Every server test's socket path on a macOS runner is computed
       under 103 bytes (a test of the helper, or a table in "As built"),
       and every "exited early" assertion shows the server's stderr.
-- [ ] The `macos` job passes the tests that start a server; it passes,
+- [x] The `macos` job passes the tests that start a server; it passes,
       or its next failure has a story named in its `continue-on-error`
       comment.
 
