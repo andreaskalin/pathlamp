@@ -80,6 +80,7 @@ fn a_freed_name_is_used_again() {
     assert_eq!(third.name(), "proj");
 }
 
+#[cfg(unix)]
 #[test]
 fn a_stale_socket_under_the_name_is_replaced() {
     let (_tmp, dir) = dir("stale");

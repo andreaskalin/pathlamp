@@ -3,6 +3,7 @@
 //! with `tui.copy_on_select` on, copy it on release, through the real `clip.copy` with a `command:`
 //! policy whose program writes its standard input to a file. Every wait
 //! has a timeout.
+#![cfg(unix)]
 
 mod common;
 

@@ -5,6 +5,7 @@
 //! test hands pathlamp an outer `PATHLAMP_SOCKET` and `PATHLAMP_SESSION`
 //! of the wrong value, so a program that sees them did not get the
 //! session's own, and with no socket neither may be seen.
+#![cfg(unix)]
 
 mod common;
 

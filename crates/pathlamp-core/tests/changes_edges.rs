@@ -13,7 +13,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use pathlamp_command::Event;
 use pathlamp_core::{Change, ChangeKind, ChangeSink, FileWatcher, Session, TreeWatch};
@@ -158,6 +158,7 @@ const WAIT: Duration = Duration::from_secs(10);
 #[test]
 fn the_system_watcher_says_which_directory_it_could_not_watch_and_a_whole_tree_says_nothing() {
     use std::os::unix::fs::PermissionsExt;
+    use std::time::Instant;
 
     let project = Project::new();
     let locked = project.root.join("locked");

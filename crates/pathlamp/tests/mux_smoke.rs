@@ -15,6 +15,7 @@
 //! starts from a cleared environment, so a session the person running
 //! the tests is sitting in (`TMUX`, `ZELLIJ`, `ZELLIJ_SESSION_NAME`) is
 //! never seen, attached to or killed.
+#![cfg(unix)]
 
 mod common;
 
