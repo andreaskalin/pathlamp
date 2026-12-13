@@ -35,3 +35,25 @@ so that the Windows job runs the suite.
 * **Depends on:** none.
 * **Points:** 2.
 * **Model:** sonnet.
+
+## As built
+
+* `.cargo/config.toml`: the alias is now `run --package xtask
+  --target-dir target/xtask --`. xtask is built and run from
+  `target/xtask`, so the workspace build in `target/debug` (the test
+  step's `cargo test --workspace`, clippy, `publish-check`) never
+  replaces the running `xtask.exe`. One change covers every step and
+  every platform; xtask's own tests still run in `cargo xtask ci`
+  everywhere.
+* Why this option: excluding xtask from the test step would drop its
+  tests from the step or need a second command per platform; running
+  from a copy needs code in xtask and a bootstrap. The alias is one line.
+  Cost: xtask and its dependencies are compiled twice (once in
+  `target/xtask`, once as the workspace's test build), a few crates.
+* Test (red first): `xtask/tests/alias.rs` reads the alias and asserts
+  `--target-dir target/xtask` before `--`.
+* Other places: `.github/workflows/ci.yml` and `ci-container` only call
+  `cargo xtask ...`, so they need no change (the cache covers `target/`).
+  `HANDOFF.md`'s wait loop now uses `pgrep -f "^target/xtask/debug/xtask"`.
+  `continue-on-error` is left as is; whether the `windows` job passes
+  is seen on the next push.

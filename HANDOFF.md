@@ -101,7 +101,7 @@ Updated 2026-12-13.
   story. `cargo xtask red` runs debug builds: a budget test must be
   red there too.
 * Agents log inside their worktree's `target/`, never fixed names in a
-  shared directory; a wait loop uses `pgrep -f "^target/debug/xtask"`.
+  shared directory; a wait loop uses `pgrep -f "^target/xtask/debug/xtask"`.
 * Tests hold a `tempfile::TempDir` (ci rejects `/tmp`, leftovers); a
   binary test starts pathlamp through `crates/pathlamp/tests/common`.
 * Merge `main` into a story branch, never rebase; a changed command
