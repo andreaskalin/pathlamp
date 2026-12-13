@@ -23,6 +23,17 @@ so that no file content reaches my terminal unsanitised.
   job's error, the status line through the job's result) and never to
   the terminal raw; or it is sanitised before it is written. Security
   first: the default is never raw.
+* **Settled 2026-12-13 (orchestrator's default, security first; to
+  reverse if Andreas wants):** while the terminal is entered, a panic on
+  a thread other than the one that entered it writes nothing to the
+  terminal. Its message (thread name, location, payload) is kept,
+  sanitised as a line of text by the project's one rule for text shown
+  on one row (sanitise-line: no C0/C1 controls, ESC, BEL, DEL, no tag
+  characters), and printed to stderr after the terminal is left, when
+  the viewer exits; if more than one, all of them, in order. A panic
+  outside an entered terminal, or on the thread that entered it, keeps
+  today's behaviour (restore, then the message), but the message is
+  sanitised too.
 * **Split roles: yes** (sanitising). **Points:** 3. **Model:** opus.
 
 ## Acceptance criteria
