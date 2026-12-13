@@ -27,8 +27,6 @@ Updated 2026-12-13, 21:10. Nothing in flight; no worktree; `main` pushed.
   to be written.
 * **To tick tomorrow:** parallel-test-binaries (after runner-cargo-race:
   `cargo xtask stress` on `main`, 10 of 10, daytime, ~2.5 h on CPU 0).
-* **Folder moved** to `~/devel/pathlamp` (2026-12-13, evening);
-  Claude's memory and session history moved with it.
 * **macOS and Windows failures planned** (run 49141697471): sorted by
   cause in term 5's notes (`plan/term/milestone-5-tiers-platforms/notes.md`).
   macOS: release 2's changes-on-macos (the watcher, his choice),
