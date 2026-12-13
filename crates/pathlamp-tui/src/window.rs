@@ -722,7 +722,10 @@ mod tests {
                 "view.goto",
                 json!({"target": "heading", "direction": "prev"}),
             ));
-            steps.push(("view.cursor", json!({"line": lines + 1 - line})));
+            steps.push((
+                "view.cursor",
+                json!({"line": (lines + 1).saturating_sub(line).max(1)}),
+            ));
             steps.push(("view.goto", json!({"target": "block", "direction": "next"})));
         }
         for percent in [0, 33, 50, 99, 100] {
