@@ -1,6 +1,6 @@
 # Milestone 3 — Documentation
 
-Goal: a reader can start using codeless from nothing, a script author
+Goal: a reader can start using pathlamp from nothing, a script author
 can extend it without reading source code, and a user behind a
 multiplexer can make clipboard and colour work on the first try
 instead of debugging it themselves.

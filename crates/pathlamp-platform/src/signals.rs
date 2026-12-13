@@ -1,0 +1,481 @@
+//! Signals: sending one to a process, and receiving them in this one.
+//!
+//! On Windows none of this exists; every function returns an
+//! [`io::ErrorKind::Unsupported`] error.
+
+use std::io;
+
+/// The signals pathlamp sends or handles, named without the `SIG`
+/// prefix and without leaking platform numbers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Signal {
+    /// `SIGHUP`: the terminal went away.
+    Hup,
+    /// `SIGINT`: interrupt.
+    Int,
+    /// `SIGTERM`: please terminate.
+    Term,
+    /// `SIGKILL`: end the process, which cannot refuse.
+    Kill,
+    /// `SIGTSTP`: stop request from the terminal (Ctrl-Z).
+    Tstp,
+    /// `SIGCONT`: continue after a stop.
+    Cont,
+    /// `SIGWINCH`: the terminal changed size.
+    Winch,
+}
+
+impl Signal {
+    /// The exit status a shell reports for a process this signal ended:
+    /// 128 plus the signal's number. A program that handles the signal
+    /// to clean up first exits with it, so its caller sees the same.
+    pub fn exit_status(self) -> i32 {
+        imp::exit_status(self)
+    }
+}
+
+/// Sends `signal` to the process `pid`.
+///
+/// `pid` 0 is refused: to `kill(2)` it means the caller's whole process
+/// group, never one process.
+pub fn send(pid: u32, signal: Signal) -> io::Result<()> {
+    if pid == 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "process id 0 names a process group, not a process",
+        ));
+    }
+    imp::send(pid, signal)
+}
+
+/// Sends `signal` to every process in the process group `group`.
+///
+/// Groups 0 and 1 are refused: to `kill(2)` a negated 0 is the caller's
+/// own group and a negated 1 is every process there is.
+pub fn send_to_group(group: u32, signal: Signal) -> io::Result<()> {
+    if group <= 1 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "process groups 0 and 1 are not single groups",
+        ));
+    }
+    imp::send_to_group(group, signal)
+}
+
+/// Starts receiving `signals` in this process. Until the listener is
+/// dropped they no longer have their default effect; they are queued
+/// for [`Listener`] instead.
+pub fn listen(signals: &[Signal]) -> io::Result<Listener> {
+    imp::listen(signals).map(Listener)
+}
+
+/// Signals received since [`listen`], in arrival order. Repeats of a
+/// signal that arrive before it is read may be merged into one.
+pub struct Listener(imp::Listener);
+
+impl Iterator for Listener {
+    type Item = Signal;
+
+    /// Blocks until the next signal arrives.
+    fn next(&mut self) -> Option<Signal> {
+        self.0.next()
+    }
+}
+
+/// Stops this process the way the default `SIGTSTP` action would, even
+/// while a [`Listener`] handles `SIGTSTP`. Returns once the process is
+/// continued (`SIGCONT`).
+pub fn stop_self() -> io::Result<()> {
+    imp::stop_self()
+}
+
+/// Stops this process's whole process group with `SIGSTOP`, and returns
+/// once this process is continued (`SIGCONT`).
+///
+/// The whole group, not only this process: a program that started
+/// pathlamp and waits for it (`git commit` running an editor) is in the
+/// same job and must stop too, or the shell never learns that the job
+/// stopped and never takes the terminal back (signal-hook issue #132;
+/// Helix does the same). `SIGSTOP`, not `SIGTSTP`: a `SIGTSTP` raised
+/// while a [`Listener`] handles it would only reach the listener again.
+///
+/// Check [`job_control`] first. `SIGSTOP` cannot be ignored: without a
+/// job-control shell to continue it, the process stays stopped.
+pub fn stop_process_group() -> io::Result<()> {
+    imp::stop_process_group()
+}
+
+/// Whether a job-control shell can take the terminal back if this
+/// process stops, and continue it later.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JobControl {
+    /// This process runs in a job of its own, below a session leader
+    /// that is not in that job: an interactive shell with job control.
+    Available,
+    /// This process leads its session: it was started directly in a new
+    /// terminal (the command of a multiplexer pane, `setsid`), and no
+    /// shell is there to return to.
+    SessionLeader,
+    /// This process is in its session leader's own process group: the
+    /// leader started it without job control (`sh -c`, a script), and
+    /// would wait for a stopped process forever.
+    LeadersGroup,
+    /// The platform has no job control.
+    Unsupported,
+}
+
+impl JobControl {
+    /// Why suspending is impossible, for a message; `None` when it is
+    /// possible.
+    pub fn refusal(self) -> Option<&'static str> {
+        match self {
+            JobControl::Available => None,
+            JobControl::SessionLeader => {
+                Some("no shell to return to: pathlamp leads its terminal session")
+            }
+            JobControl::LeadersGroup => {
+                Some("no shell to return to: pathlamp was started without job control")
+            }
+            JobControl::Unsupported => Some("no job control on this platform"),
+        }
+    }
+}
+
+/// Whether this process can be suspended to a shell.
+///
+/// The rule, from POSIX job control: a job-control shell leads its
+/// session and starts every job in a process group of its own. So when
+/// this process leads its session, or shares its process group with the
+/// session leader, nothing above it does job control. The rule was
+/// inferred, then verified in a pseudo-terminal for a direct child, a
+/// child of `sh -c` and a job of `sh -i`; it is not verified against a
+/// real multiplexer pane.
+pub fn job_control() -> JobControl {
+    imp::job_control()
+}
+
+/// Blocks until the child process `pid` is stopped (by `SIGSTOP`,
+/// `SIGTSTP` or [`stop_self`]). `pid` must be a child of this process.
+/// The stop is only observed, not consumed: waiting for the child's
+/// exit later works as usual.
+pub fn wait_until_stopped(pid: u32) -> io::Result<()> {
+    imp::wait_until_stopped(pid)
+}
+
+/// Ignores `SIGINT` and `SIGQUIT` in this process until the guard is
+/// dropped, which puts back what they did before; as `system(3)` does
+/// while its child runs, so that Ctrl-C or Ctrl-\\ meant for a program
+/// holding the terminal does not end pathlamp too. A program started
+/// meanwhile in this process's group gets their default action back
+/// ([`spawn::run`](crate::spawn::run)).
+pub fn ignore_interrupts() -> io::Result<Interrupts> {
+    imp::ignore_interrupts().map(|restore| Interrupts {
+        _restore_on_drop: restore,
+    })
+}
+
+/// `SIGINT` and `SIGQUIT` ignored, until dropped.
+pub struct Interrupts {
+    _restore_on_drop: imp::Interrupts,
+}
+
+/// The signal numbers [`ignore_interrupts`] ignores, for
+/// [`spawn::run`](crate::spawn::run) to give a child their default.
+#[cfg(unix)]
+pub(crate) use imp::INTERRUPTS as INTERRUPT_NUMBERS;
+
+#[cfg(unix)]
+mod imp {
+    use std::io;
+
+    use signal_hook::consts::signal::{
+        SIGCONT, SIGHUP, SIGINT, SIGKILL, SIGTERM, SIGTSTP, SIGWINCH,
+    };
+    use signal_hook::iterator::Signals;
+
+    use super::Signal;
+
+    fn number(signal: Signal) -> libc::c_int {
+        match signal {
+            Signal::Hup => SIGHUP,
+            Signal::Int => SIGINT,
+            Signal::Term => SIGTERM,
+            Signal::Kill => SIGKILL,
+            Signal::Tstp => SIGTSTP,
+            Signal::Cont => SIGCONT,
+            Signal::Winch => SIGWINCH,
+        }
+    }
+
+    fn signal(number: libc::c_int) -> Option<Signal> {
+        [
+            Signal::Hup,
+            Signal::Int,
+            Signal::Term,
+            Signal::Kill,
+            Signal::Tstp,
+            Signal::Cont,
+            Signal::Winch,
+        ]
+        .into_iter()
+        .find(|&s| self::number(s) == number)
+    }
+
+    pub fn exit_status(signal: Signal) -> i32 {
+        128 + number(signal)
+    }
+
+    pub fn send(pid: u32, signal: Signal) -> io::Result<()> {
+        let pid = libc::pid_t::try_from(pid)
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "process id out of range"))?;
+        // SAFETY: kill(2) has no memory-safety preconditions.
+        if unsafe { libc::kill(pid, number(signal)) } == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+
+    pub fn send_to_group(group: u32, signal: Signal) -> io::Result<()> {
+        let group = libc::pid_t::try_from(group).map_err(|_| {
+            io::Error::new(io::ErrorKind::InvalidInput, "process group out of range")
+        })?;
+        // SAFETY: kill(2) has no memory-safety preconditions.
+        if unsafe { libc::kill(-group, number(signal)) } == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+
+    pub fn stop_process_group() -> io::Result<()> {
+        // SAFETY: kill(2) has no memory-safety preconditions. The stop
+        // takes effect before the call returns to this thread.
+        if unsafe { libc::kill(0, libc::SIGSTOP) } == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+
+    pub fn job_control() -> super::JobControl {
+        // SAFETY: getpid, getsid and getpgrp have no preconditions, and
+        // getsid(0) cannot fail for the calling process.
+        let (pid, session, group) = unsafe { (libc::getpid(), libc::getsid(0), libc::getpgrp()) };
+        if session == pid {
+            super::JobControl::SessionLeader
+        } else if group == session {
+            super::JobControl::LeadersGroup
+        } else {
+            super::JobControl::Available
+        }
+    }
+
+    pub struct Listener(Signals);
+
+    pub fn listen(signals: &[Signal]) -> io::Result<Listener> {
+        Signals::new(signals.iter().map(|&s| number(s))).map(Listener)
+    }
+
+    impl Listener {
+        pub fn next(&mut self) -> Option<Signal> {
+            self.0.forever().find_map(signal)
+        }
+    }
+
+    pub fn stop_self() -> io::Result<()> {
+        signal_hook::low_level::emulate_default_handler(SIGTSTP)
+    }
+
+    /// The interrupt signals [`ignore_interrupts`] ignores.
+    pub const INTERRUPTS: [libc::c_int; 2] = [libc::SIGINT, libc::SIGQUIT];
+
+    /// What each of [`INTERRUPTS`] did before, in that order.
+    pub struct Interrupts([libc::sigaction; 2]);
+
+    fn sigaction(
+        signal: libc::c_int,
+        action: &libc::sigaction,
+        old: &mut libc::sigaction,
+    ) -> io::Result<()> {
+        // SAFETY: both pointers are to valid, initialised `sigaction`s.
+        if unsafe { libc::sigaction(signal, action, old) } == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+
+    pub fn ignore_interrupts() -> io::Result<Interrupts> {
+        // SAFETY: an all-zero `sigaction` is valid: no flags, an empty
+        // mask, and the handler set below.
+        let mut ignore: libc::sigaction = unsafe { std::mem::zeroed() };
+        ignore.sa_sigaction = libc::SIG_IGN;
+        // SAFETY: as above; these are overwritten by the old actions.
+        let mut saved: [libc::sigaction; 2] = unsafe { std::mem::zeroed() };
+        sigaction(INTERRUPTS[0], &ignore, &mut saved[0])?;
+        if let Err(error) = sigaction(INTERRUPTS[1], &ignore, &mut saved[1]) {
+            let mut unused = saved[0];
+            let _ = sigaction(INTERRUPTS[0], &saved[0], &mut unused);
+            return Err(error);
+        }
+        Ok(Interrupts(saved))
+    }
+
+    impl Drop for Interrupts {
+        fn drop(&mut self) {
+            for (signal, previous) in INTERRUPTS.into_iter().zip(self.0) {
+                let mut unused = previous;
+                // Nothing better to do while dropping than carry on.
+                let _ = sigaction(signal, &previous, &mut unused);
+            }
+        }
+    }
+
+    pub fn wait_until_stopped(pid: u32) -> io::Result<()> {
+        let pid = libc::id_t::try_from(pid)
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "process id out of range"))?;
+        loop {
+            let mut info = std::mem::MaybeUninit::<libc::siginfo_t>::zeroed();
+            // SAFETY: waitid writes one `siginfo_t` through the pointer.
+            // WNOWAIT leaves the child's state for a later wait.
+            let result = unsafe {
+                libc::waitid(
+                    libc::P_PID,
+                    pid,
+                    info.as_mut_ptr(),
+                    libc::WSTOPPED | libc::WNOWAIT,
+                )
+            };
+            if result == 0 {
+                return Ok(());
+            }
+            let error = io::Error::last_os_error();
+            if error.kind() != io::ErrorKind::Interrupted {
+                return Err(error);
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+mod imp {
+    use std::convert::Infallible;
+    use std::io;
+
+    use super::Signal;
+
+    fn unsupported() -> io::Error {
+        io::Error::new(
+            io::ErrorKind::Unsupported,
+            "signals are not supported on Windows",
+        )
+    }
+
+    /// Never reached: no signal arrives on Windows. A generic failure.
+    pub fn exit_status(_signal: Signal) -> i32 {
+        1
+    }
+
+    pub fn send(_pid: u32, _signal: Signal) -> io::Result<()> {
+        Err(unsupported())
+    }
+
+    pub struct Listener(Infallible);
+
+    pub fn listen(_signals: &[Signal]) -> io::Result<Listener> {
+        Err(unsupported())
+    }
+
+    impl Listener {
+        pub fn next(&mut self) -> Option<Signal> {
+            match self.0 {}
+        }
+    }
+
+    pub fn stop_self() -> io::Result<()> {
+        Err(unsupported())
+    }
+
+    pub fn send_to_group(_group: u32, _signal: Signal) -> io::Result<()> {
+        Err(unsupported())
+    }
+
+    pub fn stop_process_group() -> io::Result<()> {
+        Err(unsupported())
+    }
+
+    pub fn job_control() -> super::JobControl {
+        super::JobControl::Unsupported
+    }
+
+    pub fn wait_until_stopped(_pid: u32) -> io::Result<()> {
+        Err(unsupported())
+    }
+
+    pub struct Interrupts(Infallible);
+
+    pub fn ignore_interrupts() -> io::Result<Interrupts> {
+        Err(unsupported())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[cfg_attr(windows, ignore = "signals are unsupported on Windows")]
+    fn a_signal_sent_to_this_process_is_received_by_its_listener() {
+        let mut listener = listen(&[Signal::Winch]).unwrap();
+        send(std::process::id(), Signal::Winch).unwrap();
+        assert_eq!(listener.next(), Some(Signal::Winch));
+    }
+
+    #[test]
+    #[cfg_attr(windows, ignore = "signals are unsupported on Windows")]
+    fn the_exit_status_for_a_signal_is_128_plus_its_number() {
+        assert_eq!(Signal::Hup.exit_status(), 129);
+        assert_eq!(Signal::Int.exit_status(), 130);
+        assert_eq!(Signal::Term.exit_status(), 143);
+    }
+
+    #[test]
+    fn process_id_zero_is_refused_rather_than_signalling_the_whole_group() {
+        let error = send(0, Signal::Cont).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+    }
+
+    #[test]
+    fn process_groups_0_and_1_are_refused_rather_than_signalling_everything() {
+        for group in [0, 1] {
+            let error = send_to_group(group, Signal::Cont).unwrap_err();
+            assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput, "{group}");
+        }
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_signal_sent_to_a_process_group_reaches_its_members() {
+        use std::os::unix::process::{CommandExt, ExitStatusExt};
+        let mut child = std::process::Command::new("/bin/sh")
+            .args(["-c", "sleep 60 & wait"])
+            .process_group(0)
+            .spawn()
+            .unwrap();
+        send_to_group(child.id(), Signal::Term).unwrap();
+        assert_eq!(child.wait().unwrap().signal(), Some(libc::SIGTERM));
+    }
+
+    #[test]
+    #[cfg_attr(windows, ignore = "signals are unsupported on Windows")]
+    fn waiting_for_a_stopped_child_returns_and_leaves_it_to_be_reaped() {
+        let mut child = std::process::Command::new("/bin/sh")
+            .args(["-c", "kill -STOP $$; exit 7"])
+            .spawn()
+            .unwrap();
+        wait_until_stopped(child.id()).unwrap();
+        send(child.id(), Signal::Cont).unwrap();
+        assert_eq!(child.wait().unwrap().code(), Some(7));
+    }
+}

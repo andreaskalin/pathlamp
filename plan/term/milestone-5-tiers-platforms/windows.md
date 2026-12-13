@@ -1,9 +1,9 @@
 # Windows, best effort
 
 As a reader
-I want codeless to at least build and run on Windows Terminal, even
+I want pathlamp to at least build and run on Windows Terminal, even
 without suspend
-so that a Windows user isn't completely excluded, without codeless
+so that a Windows user isn't completely excluded, without pathlamp
 promising more than it can honestly deliver there.
 
 ## Refinement
@@ -16,15 +16,15 @@ promising more than it can honestly deliver there.
   1004 (unavailable) with a clear message on this platform, rather
   than attempting anything — matching `windows`'s row in the
   portability table ("make the key a no-op with a message"). This is
-  a platform branch entirely inside `codeless-platform`'s `signals` module;
+  a platform branch entirely inside `pathlamp-platform`'s `signals` module;
   the command itself (`term.suspend`) behaves the same everywhere,
   only its platform backend differs.
 * The control socket becomes a named pipe on Windows, per
   `command-api.md`'s wire protocol ("a Unix stream socket. On Windows,
   a named pipe"). The `interprocess` crate (0BSD OR Apache-2.0)
   abstracts both transports behind one interface, used from
-  `codeless-platform`'s `ipc` module and consumed by `codeless-rpc`, so
-  `codeless-rpc` itself stays free of `cfg(windows)`.
+  `pathlamp-platform`'s `ipc` module and consumed by `pathlamp-rpc`, so
+  `pathlamp-rpc` itself stays free of `cfg(windows)`.
 * Clipboard on Windows uses `clip.exe`, following the same external-
   command pattern `native-clipboard` already established (not a
   linked library), added as a Windows entry in that story's backend
@@ -34,7 +34,7 @@ promising more than it can honestly deliver there.
   apply to named pipes, but the equivalent Windows named-pipe naming
   constraints are checked, since `command-api.md`'s socket discovery
   path (`$XDG_RUNTIME_DIR`/`/tmp` based) does not make sense verbatim
-  on Windows; `codeless-platform`'s `dirs` module supplies the Windows
+  on Windows; `pathlamp-platform`'s `dirs` module supplies the Windows
   equivalent.
 * Out of scope: any Windows-specific UI polish, mouse support beyond
   what already works through crossterm, or fixing anything beyond
@@ -49,7 +49,7 @@ job and the smoke test of what works on Windows without a terminal of
 its own.
 
 * **What exists and is reused.**
-  * `codeless-platform` compiles on Windows by design: every module
+  * `pathlamp-platform` compiles on Windows by design: every module
     has a `cfg(windows)` `imp` (`signals.rs`, `tty.rs`, `dirs.rs`,
     `ipc.rs`, `host.rs`, `fs.rs`), most returning
     `io::ErrorKind::Unsupported`; `clipboard.rs` knows `Os::Windows`
@@ -58,26 +58,26 @@ its own.
     `cfg(unix)` dependencies. The rest of the workspace has no
     platform condition (checked: `cfg(unix)` outside the platform crate
     is in tests only, as `#![cfg(unix)]` or on single tests).
-  * `codeless_term::lifecycle::guard` already treats `Unsupported` from
+  * `pathlamp_term::lifecycle::guard` already treats `Unsupported` from
     `signals::listen` as "nothing to guard"; `suspend::suspend` answers
     `JobControl::Unsupported` ("no job control on this platform") with
     `SuspendError::NoJobControl`, which `term_commands::suspend_error`
     maps to 1004 `term.no_job_control`.
-  * Everything of tier D runs on Windows with std alone: `codeless
-    render`, `codeless FILE` when standard output is not a console
-    (`render::stdout_is_interactive` uses `IsTerminal`), `codeless
-    run`, `codeless caps`.
+  * Everything of tier D runs on Windows with std alone: `pathlamp
+    render`, `pathlamp FILE` when standard output is not a console
+    (`render::stdout_is_interactive` uses `IsTerminal`), `pathlamp
+    run`, `pathlamp caps`.
 * **What the story got wrong or left open.**
   * **There is no viewer on Windows, and the story must not pretend
-    one.** `viewer::run` calls `codeless_platform::tty::size()` first,
-    which is `Unsupported` on Windows, so `codeless FILE` on a Windows
+    one.** `viewer::run` calls `pathlamp_platform::tty::size()` first,
+    which is `Unsupported` on Windows, so `pathlamp FILE` on a Windows
     console exits 1 with no message (`main.rs::exit_code` swallows the
     error). Making the viewer run there needs console size, raw mode
     with `ENABLE_VIRTUAL_TERMINAL_INPUT`, byte input from `CONIN$`
     and a resize source other than `SIGWINCH`: too much for best
     effort, and nobody can run it. The story makes the refusal honest:
-    `codeless FILE` on a console prints one line naming `codeless
-    render FILE` and `codeless serve --headless`, status 1, keyed on
+    `pathlamp FILE` on a console prints one line naming `pathlamp
+    render FILE` and `pathlamp serve --headless`, status 1, keyed on
     the `Unsupported` error kind (no `cfg` outside the platform crate);
     the interactive viewer on Windows goes to the backlog (question 9).
     The architecture table's "Windows Terminal" row is then "best
@@ -85,7 +85,7 @@ its own.
     orchestrator may add "plain output and headless" to the cell.
   * **`term.suspend` is 1006 before it is 1004.** `suspend()` checks
     `state.entered` first; with no viewer, nothing is ever entered on
-    Windows, so `codeless run term.suspend` and a headless session
+    Windows, so `pathlamp run term.suspend` and a headless session
     answer 1006 `term.no_terminal`, as everywhere. The 1004 path is the
     platform's: the criterion tests `signals::job_control() ==
     JobControl::Unsupported` and its `refusal()` message on Windows, and
@@ -95,15 +95,15 @@ its own.
     (`Unsupported`), `/bin/sh`, signals; many tests are `#![cfg(unix)]`.
     The job runs `cargo build --workspace --all-targets` (everything
     compiles, tests included) and `cargo xtask smoke`, a new sub-task
-    that runs the built binary: `codeless render README.md`, `codeless
-    run doc.outline path=README.md`, `codeless caps`, and the refusal
+    that runs the built binary: `pathlamp render README.md`, `pathlamp
+    run doc.outline path=README.md`, `pathlamp caps`, and the refusal
     above; windows-pipe adds `serve --headless` and `ctl` to it
     (question 11). The sub-task is portable, so it also runs on Linux
     and macOS in `cargo xtask ci`'s place or beside it, the
     implementer's choice; it does not replace `ci`.
   * **`clip.exe` is on every Windows runner**, so the criterion needs
     no substituted script (a fake `clip.exe` would have to be a
-    compiled program): `codeless run clip.copy text=hi --set
+    compiled program): `pathlamp run clip.copy text=hi --set
     clipboard=native` exits 0 on the runner, whose clipboard is
     nobody's; the pure `candidates(Os::Windows) == [clip.exe]` test
     runs everywhere.
@@ -118,12 +118,12 @@ its own.
     job, the target in `rust-toolchain.toml` (question 2).
   * The "`sun_path` limit does not apply to named pipes" and the
     `dirs` note move to windows-pipe.
-* **Files touched:** `crates/codeless/src/main.rs` (the refusal
+* **Files touched:** `crates/pathlamp/src/main.rs` (the refusal
   message on `Unsupported`), `xtask/src/main.rs` and a new
   `xtask/src/smoke.rs`, `.gitlab-ci.yml` (the cross-check step; the
   Windows job if GitLab) or `.github/workflows/platforms.yml`,
-  `rust-toolchain.toml`, `crates/codeless-platform/src/signals.rs`
-  (a Windows-side test), `crates/codeless/tests/viewer.rs` or a new
+  `rust-toolchain.toml`, `crates/pathlamp-platform/src/signals.rs`
+  (a Windows-side test), `crates/pathlamp/tests/viewer.rs` or a new
   test for the refusal (runs on Linux by faking nothing: the message
   is tested through a unit of the mapping), `plan/backlog.md` (the
   Windows viewer).
@@ -143,27 +143,27 @@ its own.
       and passes, with no Windows-specific manual step beyond
       installing the Rust toolchain.
 - [ ] `cargo xtask smoke` runs the built binary without a terminal:
-      `codeless render README.md` prints the rendering, `codeless run
-      doc.outline path=README.md` prints the outline, `codeless caps`
+      `pathlamp render README.md` prints the rendering, `pathlamp run
+      doc.outline path=README.md` prints the outline, `pathlamp caps`
       prints the capabilities; each exits 0. It passes on Linux too.
-- [ ] `codeless FILE` on a Windows console exits 1 with one line on
-      standard error that names `codeless render FILE` and `codeless
-      serve --headless`, never silently; `codeless FILE | more` renders
+- [ ] `pathlamp FILE` on a Windows console exits 1 with one line on
+      standard error that names `pathlamp render FILE` and `pathlamp
+      serve --headless`, never silently; `pathlamp FILE | more` renders
       plain. The message is produced from the `Unsupported` error kind,
-      with no platform condition outside `codeless-platform`.
+      with no platform condition outside `pathlamp-platform`.
 - [ ] On Windows `signals::job_control()` is `JobControl::Unsupported`
       with the refusal "no job control on this platform", verified by a
       Windows-side test, and `term.suspend` with no terminal entered is
       1006 `term.no_terminal` there as everywhere (the 1004 mapping is
       unit-tested platform-free).
-- [ ] `codeless run clip.copy text=hi --set clipboard=native` on the
+- [ ] `pathlamp run clip.copy text=hi --set clipboard=native` on the
       Windows runner exits 0, having run `clip.exe`; the pure test that
       `candidates(Os::Windows)` is `clip.exe` alone runs on every
       platform.
 
 ## Execution notes
 
-* **Crates:** codeless (the refusal), codeless-platform (signals,
+* **Crates:** pathlamp (the refusal), pathlamp-platform (signals,
   clipboard), xtask (`smoke`).
 * **Commands:** term.suspend (Windows: 1006 with no terminal, 1004
   from the platform's job control), clip.copy (clip.exe backend, in

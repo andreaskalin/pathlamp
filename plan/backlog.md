@@ -42,10 +42,10 @@ then mathematics, then images, then the rest.
 * **Markdown editor.** The owner expects editing through an external
   program first, and possibly plugins. Editor handoff (ext 2) covers the
   first. A plugin that edits would be a client of the socket (ext 5)
-  that owns its own buffer; codeless itself stays read-only.
+  that owns its own buffer; pathlamp itself stays read-only.
 * **Small edits in place** (tick a task list item, fix a typo). Waits
   because it is the first step to becoming a worse Helix. If it is ever
-  done, it is a user command that rewrites the file and lets codeless
+  done, it is a user command that rewrites the file and lets pathlamp
   reload.
 
 ## Code
@@ -67,7 +67,7 @@ then mathematics, then images, then the rest.
   directory, so a language two-face lacks gets highlighting and, with
   a rule file, an outline without a rebuild. Waits because syntect
   loads YAML syntaxes through `yaml-rust`, unmaintained (P34: revisit
-  if codeless loads syntaxes at run time); the rule file alone covers
+  if pathlamp loads syntaxes at run time); the rule file alone covers
   every syntax two-face bundles (code 2, user-rules).
 * **Identifiers in code and in comments as links**: a verified call
   site or a name in a comment as an `implicit-symbol` link, so `f`
@@ -97,7 +97,7 @@ then mathematics, then images, then the rest.
 * **Windows as a first-class platform.**
 * **GNU screen.** Its behaviour is unverified in the research.
 * **A theme of one's own.** A colleague of Andreas's asked (2026-10-19)
-  for other colour palettes. `codeless-theme` already parses a theme
+  for other colour palettes. `pathlamp-theme` already parses a theme
   file (`Theme::from_toml`: a base, and per class `fg`, bold, italic,
   underline, strikethrough, reverse), but no option or command loads
   one; the viewer knows only `dark` and `light`. Mostly the wiring: an
@@ -131,16 +131,16 @@ then mathematics, then images, then the rest.
   The pieces exist: a `Location` carries `view` (`top_line`,
   `hscroll`) and an anchor for finding the place again in a file that
   changed, and history and marks are made of locations. What it needs
-  is a state file per project (or per directory codeless was started
+  is a state file per project (or per directory pathlamp was started
   in) under the state directory, written on quit and on a timer, and a
-  way back in: `codeless --resume` (or `codeless` with no file), and
+  way back in: `pathlamp --resume` (or `pathlamp` with no file), and
   perhaps a "reopen last" on the first screen. To decide then: what a
   session is keyed by, whether marks and the search history come
   along, and whether `q` on a session with history should ask or
   just be undoable this way. Waits only for its turn; nothing blocks
   it.
 * **The column of `FILE:LINE:COL`**: the command line parses the
-  column (`crates/codeless/src/opening.rs`, `Target::Line { col }`)
+  column (`crates/pathlamp/src/opening.rs`, `Target::Line { col }`)
   and the viewer opens at the line only. Andreas's idea (2026-10-13):
   mark that character, as a compiler's error location is marked,
   without entering the cursor mode. Waits for a way to show one place
@@ -185,7 +185,7 @@ then mathematics, then images, then the rest.
   source line on the first row that line starts, and blank otherwise.
   At least `#` should say why it does nothing until then.
 * **Copying a mouse selection with the terminal's copy key.** Andreas
-  (2026-10-17) wants codeless to keep the mouse, and might later want
+  (2026-10-17) wants pathlamp to keep the mouse, and might later want
   `ctrl+shift+c` to copy. kitty takes that chord for itself, so two
   ways: bind `ctrl+shift+c` to `sel.yank` as an alias and tell the
   user to let the chord through in the terminal's configuration; or an
@@ -198,15 +198,15 @@ then mathematics, then images, then the rest.
   copy on select; `ctrl-ins` could be an alias of `sel.yank` too, where
   the terminal passes it. Meanwhile kitty's own selection works with
   shift held while dragging (and kitty's `copy_on_select` option).
-  2026-11-04: Andreas reads with codeless only now (markless dropped)
+  2026-11-04: Andreas reads with pathlamp only now (markless dropped)
   and often presses the wrong copy key between kitty (`ctrl+shift+c`),
   Chrome (`ctrl+c`, where `ctrl+shift+c` opens the developer tools),
-  codeless (`y`) and terminals with `ctrl-ins`. "It may not hurt to
+  pathlamp (`y`) and terminals with `ctrl-ins`. "It may not hurt to
   support `ctrl+shift+c`": more aliases of `sel.yank` later.
 * **Finding the match a search moved to.** After `/`, it is hard to
   see where on the screen the match is (Andreas, 2026-10-28). Today
   every visible match is drawn reversed alike
-  (`crates/codeless-tui/src/search_marks.rs`), and the core knows
+  (`crates/pathlamp-tui/src/search_marks.rs`), and the core knows
   which one is current (`search.start` and `search.update` answer
   it as `match`). Ideas: a short flash on the
   current match after each jump; a marker in a side column on its
@@ -216,8 +216,8 @@ then mathematics, then images, then the rest.
   Not decided which.
 * **Search history across sessions**, as less keeps it in
   `~/.lesshst` (Andreas, 2026-10-28). The `/` and `?` prompt's history
-  ring (`crates/codeless-tui/src/prompt.rs`, tui 4) lives in memory
-  for the session, and it is gone when codeless quits. Project search
+  ring (`crates/pathlamp-tui/src/prompt.rs`, tui 4) lives in memory
+  for the session, and it is gone when pathlamp quits. Project search
   already keeps its queries on disk (`search.history`, search 2), in
   the state directory, per project. To decide: per project or one
   file for all, as less does; which prompt kinds are kept (search,
@@ -245,7 +245,7 @@ then mathematics, then images, then the rest.
 
 From an external review (Codex, 2026-10-06).
 
-* **Typed command facade.** The TUI and `codeless render` call commands
+* **Typed command facade.** The TUI and `pathlamp render` call commands
   by name with `json!` parameters and parse results by hand (a local
   `Parsed` struct in `render.rs`, `view.rs` reading `doc.parse`). A thin
   typed layer in core, such as `api::doc_parse(&mut session, path) ->
@@ -272,16 +272,16 @@ From an external review (Codex, 2026-10-06).
   raise both to the current stable, fix new clippy lints, and note
   the MSRV in `docs/releasing.md`. Before publishing; a cleanup story.
 * **Split the largest files** (refactoring review, 2026-12-05):
-  `codeless-tui/src/view.rs` (rendering, session sync and a batched
+  `pathlamp-tui/src/view.rs` (rendering, session sync and a batched
   `apply_config` instead of five relayouts on `config.reload`),
-  `codeless-core/src/commands/doc.rs` (file reading and named
+  `pathlamp-core/src/commands/doc.rs` (file reading and named
   handlers), the `Open` slot (documents, directories, search),
   `prompt.rs`, `selection.rs`, `sym.rs`'s candidate lookup; and one
-  reconciliation of the key-context stack in codeless-tui instead of
+  reconciliation of the key-context stack in pathlamp-tui instead of
   eight `*_applied` flags. Piecewise, by the story that next works in
   each file.
 * **One language and extension table** (refactoring review,
-  2026-12-05): codeless-source, codeless-highlight and codeless-fs keep
+  2026-12-05): pathlamp-source, pathlamp-highlight and pathlamp-fs keep
   separate lists that have drifted. One table, with a test that keeps
   fs's classification in step. Before the next language is added.
 * **Measured performance items** (refactoring review, 2026-12-05):
@@ -290,7 +290,7 @@ From an external review (Codex, 2026-10-06).
   `assemble` scans earlier tables per block; the keymap lint builds a
   trie per candidate; the built-in themes are parsed on every call.
   Measure first; a story for each that shows.
-* **The hooks' event list can drift.** `codeless_ext::hooks::PUBLISHED`
+* **The hooks' event list can drift.** `pathlamp_ext::hooks::PUBLISHED`
   lists the events published today by hand (ext 1 hooks); a test that
   compares it with what the code publishes would catch a new event
   that warns by mistake.
@@ -326,17 +326,17 @@ From an external review (Codex, 2026-10-06).
   one project `--exclude-dir=deploy2`. Covered without new code:
   `scope=types types=cs,sql` for the includes; `.gitignore`, or a
   `.ignore` file kept out of git with `.git/info/exclude`, for the
-  excludes; a PR's worktree is searched by opening codeless in it; an
+  excludes; a PR's worktree is searched by opening pathlamp in it; an
   ignored folder by `search.tree path=… ignore=false`, and by a key
   bound to a preset project prompt (release 2 project-prompt-presets).
   Filter words in the
   prompt line (`in:`, `type:`) were dropped: a literal search for them
   would break. Release 2 search-reading-place adds the ignored folder
   being read. Reopen only if these prove too blunt.
-* **User commands that run codeless's own commands.** Claude's idea
+* **User commands that run pathlamp's own commands.** Claude's idea
   (2026-11-15): it first offered this as working today, which it is
   not; Andreas: "might be nice, but not now". A `[commands.<name>]` entry can only run an
-  external program; it might also name codeless commands with preset
+  external program; it might also name pathlamp commands with preset
   parameters (an alias, or a short sequence), so that a search scope or
   a common view setting is one short command on the `:` line as well as
   a key. Today a key binding does that for one command, and release 2

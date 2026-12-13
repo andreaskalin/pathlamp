@@ -12,11 +12,11 @@ markdown/milestone-1.
 
 Demo:
 ```
-codeless ctl doc.open path=idea-review.md
-codeless ctl doc.links | jq -r '.links[0].id'
-codeless ctl nav.follow link=l1
-codeless ctl nav.back
-codeless run doc.links path=README.md check=true | jq '.links[] | select(.broken)'
+pathlamp ctl doc.open path=idea-review.md
+pathlamp ctl doc.links | jq -r '.links[0].id'
+pathlamp ctl nav.follow link=l1
+pathlamp ctl nav.back
+pathlamp run doc.links path=README.md check=true | jq '.links[] | select(.broken)'
 ```
 
 ## Design notes (apply to all stories)
@@ -24,7 +24,7 @@ codeless run doc.links path=README.md check=true | jq '.links[] | select(.broken
 * Resolution order for a relative target: relative to the document's
   directory, then relative to the project root.
 * The project root is the nearest ancestor containing `.git`, else
-  the directory codeless was started in.
+  the directory pathlamp was started in.
 * Anchors use the slugs from the markdown track. A target may carry a
   line: `file.md#L10`, `file.rs:12:5`.
 * Targets outside the project root are allowed but reported as such
@@ -34,7 +34,7 @@ codeless run doc.links path=README.md check=true | jq '.links[] | select(.broken
   (`docs/decisions.md`, P13). Copying it and the open policy
   (`copy | command | ask`) are term 3's story `external-url-policy`,
   since they need `clip.copy` and the `config` options. Emitting the
-  hyperlink escape sequence is `codeless-term`'s responsibility.
+  hyperlink escape sequence is `pathlamp-term`'s responsibility.
 * `nav.follow` returns `{ kind, location?, url? }` (P14): `kind` is
   `location` for a target that was opened, `external` for a URL;
   milestone 3 adds `directory`, `image`.

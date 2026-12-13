@@ -74,7 +74,7 @@ longer what I picked.
   program after the session was started again.
 * **The output is untrusted text.** Titles, commands and directories
   come from programs and file names. Every string from the list goes
-  through `codeless_text::sanitise` before it is in a result or a
+  through `pathlamp_text::sanitise` before it is in a result or a
   document, the title is cut after that, and an id that is not
   `terminal_N` drops its row. Output over 1 MiB, or not the JSON
   expected, is 1004 `send.panes_unreadable`. A field zellij does not
@@ -107,7 +107,7 @@ longer what I picked.
       `exited` true, or with the viewer's own id, is never returned.
 - [ ] Against a stub `zellij` that prints a recorded `list-panes
       --json --all` of five panes (two `claude`, a shell, a plugin,
-      the viewer's own): `codeless ctl user.send_panes` runs exactly
+      the viewer's own): `pathlamp ctl user.send_panes` runs exactly
       `action list-panes --json --all`, the job's `panes` are the two
       `claude` panes and then the shell, and `doc.text
       path=results:user.send_panes` shows them in that order under
@@ -147,10 +147,10 @@ longer what I picked.
 
 ## Execution notes
 
-* **Crates:** codeless-ext (`panes.rs`, new and pure: the `Pane`
+* **Crates:** pathlamp-ext (`panes.rs`, new and pure: the `Pane`
   type, the zellij parser, the order, the rows of the document, the
   check as a function from a list and a pairing to a verdict),
-  codeless-core (`commands/send.rs`: `user.send_panes`, the recorded
+  pathlamp-core (`commands/send.rs`: `user.send_panes`, the recorded
   command in the `SendTargets` slot, the job form of `user.send_pane`;
   `commands/user.rs`: a step of `run_calls` whose captured output is
   given to a check that lets the later calls start or ends the send).

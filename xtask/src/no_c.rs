@@ -239,7 +239,7 @@ mod tests {
     #[test]
     fn a_workspace_that_cargo_cannot_read_fails() {
         let tmp = tempfile::Builder::new()
-            .prefix("codeless-no-c-")
+            .prefix("pathlamp-no-c-")
             .tempdir()
             .unwrap();
         let missing = tmp.path().join("missing");

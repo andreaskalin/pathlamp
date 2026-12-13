@@ -52,7 +52,7 @@ the terminal.
 
 ## Execution notes
 
-* **Crates:** codeless-web.
+* **Crates:** pathlamp-web.
 * **Commands:** none (consumes `events.subscribe` and existing
   `nav.*`/`doc.*` commands).
 * **Depends on:** web-keys, web-panes.

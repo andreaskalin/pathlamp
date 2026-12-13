@@ -48,7 +48,7 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
-const PREFIX: &str = "codeless-hostile-home-";
+const PREFIX: &str = "pathlamp-hostile-home-";
 
 /// How old a directory must be before the sweep removes it. No run lasts
 /// a day, so an older one is never another process's, still running.
@@ -57,7 +57,7 @@ const STALE: Duration = Duration::from_secs(24 * 60 * 60);
 /// The directories this process made, for [`finish`].
 static MADE: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
-/// Removes the directories in `base` named `codeless-hostile-home-` and
+/// Removes the directories in `base` named `pathlamp-hostile-home-` and
 /// then digits and dashes that were last modified more than a day before
 /// `now`. Only real directories go (never a symlink); errors are ignored,
 /// since another process may sweep the same one.
@@ -117,7 +117,7 @@ pub fn apply(command: &mut Command) {
     SWEPT.call_once(|| sweep(&std::env::temp_dir(), SystemTime::now()));
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let scratch = std::env::temp_dir().join(format!(
-        "codeless-hostile-home-{}-{}",
+        "pathlamp-hostile-home-{}-{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
@@ -132,7 +132,7 @@ pub fn apply(command: &mut Command) {
     // Recorded once it is whole, so that a `finish` on another thread
     // never removes it half-made, to see it filled again afterwards.
     MADE.lock().unwrap_or_else(|e| e.into_inner()).push(scratch);
-    command.env_remove("CODELESS_CONFIG").env_remove("CODELESS");
+    command.env_remove("PATHLAMP_CONFIG").env_remove("PATHLAMP");
 }
 
 /// `finish` removes every home of the process, so the tests that
@@ -146,14 +146,14 @@ mod tests {
 
     #[test]
     fn the_hostile_configuration_declares_a_command_a_key_profile_and_options() {
-        let config = std::fs::read_to_string(home().join(".config/codeless/config.toml")).unwrap();
+        let config = std::fs::read_to_string(home().join(".config/pathlamp/config.toml")).unwrap();
         assert!(config.contains("[commands."));
         assert!(config.contains("keys.profile"));
         assert!(config.contains("view.wrap"));
     }
 
     #[test]
-    fn the_command_gets_home_and_the_xdg_directories_and_no_codeless_variables() {
+    fn the_command_gets_home_and_the_xdg_directories_and_no_pathlamp_variables() {
         let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
         let mut command = Command::new("true");
         apply(&mut command);
@@ -171,14 +171,14 @@ mod tests {
         ] {
             assert!(matches!(set(name), Some(Some(_))), "{name}");
         }
-        assert_eq!(set("CODELESS_CONFIG"), Some(None));
-        assert_eq!(set("CODELESS"), Some(None));
+        assert_eq!(set("PATHLAMP_CONFIG"), Some(None));
+        assert_eq!(set("PATHLAMP"), Some(None));
         finish();
     }
 
     fn scratch(name: &str) -> tempfile::TempDir {
         tempfile::Builder::new()
-            .prefix(&format!("codeless-xtask-sweep-{name}-"))
+            .prefix(&format!("pathlamp-xtask-sweep-{name}-"))
             .tempdir()
             .unwrap()
     }
@@ -198,9 +198,9 @@ mod tests {
         let tmp = scratch("old-fresh");
         let base = tmp.path();
         let day = Duration::from_secs(24 * 60 * 60);
-        let old = make(base, "codeless-hostile-home-111-0", day * 2);
-        let fresh = make(base, "codeless-hostile-home-222-0", Duration::from_secs(60));
-        let other = make(base, "codeless-hostile-homes-333", day * 2);
+        let old = make(base, "pathlamp-hostile-home-111-0", day * 2);
+        let fresh = make(base, "pathlamp-hostile-home-222-0", Duration::from_secs(60));
+        let other = make(base, "pathlamp-hostile-homes-333", day * 2);
         sweep(base, SystemTime::now());
         assert!(!old.exists());
         assert!(fresh.exists());

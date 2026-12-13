@@ -1,0 +1,181 @@
+//! The prompts that are not the command line: `search` (`/` and `?`),
+//! `find` and `filter` of a pane, and `project`.
+//!
+//! * `search` runs a search session of the core. Opening starts it
+//!   (`search.start`, after telling the session where the view is, so
+//!   that the location it returns to holds the view), every edit that
+//!   changes the line calls `search.update`, `prompt.accept` is
+//!   `search.accept` and `prompt.abort` is `search.abort`.
+//! * `filter` narrows the focused pane's list with `pane.filter` as the
+//!   line changes; accepting keeps the filter, aborting clears it.
+//! * `find` moves the pane to the next entry matching the line with
+//!   `pane.find` when it is accepted: a find that stepped on every
+//!   keystroke would run away from the entry the reader is typing
+//!   towards.
+//! * `project` starts a project search, `search.tree` with the line as
+//!   its pattern and the presets it was opened with, when it is accepted; nothing moves
+//!   before, so there is nothing to put back.
+
+use pathlamp_core::command::{Context, Error};
+use serde_json::{Value, json};
+
+use super::{Accepted, PromptKind, PromptState, close, mirror, refused};
+use crate::pane::target;
+use crate::view::ViewState;
+
+/// Opens a `search`, `find`, `filter` or `project` prompt; the line
+/// starts empty.
+/// A search prompt that is open and looks the same way starts its line
+/// again and keeps the session; any other open search is ended first.
+pub(super) fn open(
+    ctx: &mut Context<'_, PromptState>,
+    kind: PromptKind,
+    backward: bool,
+    preset: serde_json::Map<String, Value>,
+) -> Result<(), Error> {
+    let prompt = ctx.state_mut();
+    let restart = prompt.open && prompt.kind == PromptKind::Search;
+    let same = restart && kind == PromptKind::Search && prompt.backward == backward;
+    let pane = match kind {
+        PromptKind::Find | PromptKind::Filter => {
+            let view = ctx.other_state::<ViewState>().ok_or_else(|| {
+                Error::internal("prompt.no_view", "the view extension is missing")
+            })?;
+            Some(target(view, None)?)
+        }
+        _ => None,
+    };
+    if same {
+        // Back to where the search started, with nothing typed.
+        let _ = ctx.dispatch("search.update", json!({ "pattern": "" }));
+    } else {
+        if restart {
+            let _ = ctx.dispatch("search.abort", json!({}));
+        }
+        if kind == PromptKind::Search {
+            start(ctx, backward)?;
+        }
+    }
+    let prompt = ctx.state_mut();
+    prompt.origin = None;
+    prompt.backward = backward;
+    prompt.preset = preset;
+    prompt.pane = pane;
+    prompt.applied_text.clear();
+    prompt.open(kind);
+    prompt.candidates.clear();
+    prompt.open = true;
+    mirror(ctx);
+    Ok(())
+}
+
+/// Starts the session at the place the view shows: the session records
+/// it, with the view, for `search.abort`.
+fn start(ctx: &mut Context<'_, PromptState>, backward: bool) -> Result<(), Error> {
+    let position = ctx
+        .other_state::<ViewState>()
+        .and_then(|view| view.active().position());
+    if let Some(position) = position {
+        ctx.dispatch("nav.update", position.params())?;
+    }
+    let direction = if backward { "backward" } else { "forward" };
+    ctx.dispatch(
+        "search.start",
+        json!({ "pattern": "", "direction": direction }),
+    )?;
+    Ok(())
+}
+
+/// Hands a changed line to the open prompt's session or pane.
+pub(super) fn sync(ctx: &mut Context<'_, PromptState>) {
+    if ctx.state_mut().kind.is_finder() {
+        super::finder::sync(ctx);
+        return;
+    }
+    let prompt = ctx.state_mut();
+    if !prompt.open || prompt.text() == prompt.applied_text {
+        return;
+    }
+    let text = prompt.text().to_owned();
+    let kind = prompt.kind;
+    let pane = prompt.pane.clone();
+    prompt.applied_text.clone_from(&text);
+    // A pattern that does not compile, or no match, is the session's
+    // own business: the view stays where the last valid one put it.
+    let _ = match kind {
+        PromptKind::Search => ctx.dispatch("search.update", json!({ "pattern": text })),
+        PromptKind::Filter => ctx.dispatch("pane.filter", json!({ "text": text, "name": pane })),
+        _ => return,
+    };
+}
+
+/// `prompt.accept` of one of these prompts, whose line is `line`. A
+/// project prompt answers the job of its search (P75).
+pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<Accepted, Error> {
+    let kind = ctx.state_mut().kind;
+    let mut job = None;
+    if !line.is_empty() {
+        let pane = ctx.state_mut().pane.clone();
+        let done = match kind {
+            PromptKind::Search => ctx.dispatch("search.accept", json!({})),
+            PromptKind::Find => ctx.dispatch("pane.find", json!({ "text": line, "name": pane })),
+            PromptKind::Project => {
+                let mut params = ctx.state_mut().preset.clone();
+                resolve_path(ctx, &mut params);
+                params.insert("pattern".to_owned(), json!(line));
+                ctx.dispatch("search.tree", Value::Object(params))
+            }
+            _ => Ok(json!({})),
+        };
+        match done {
+            Ok(started) if kind == PromptKind::Project => {
+                job = started["job"].as_str().map(str::to_owned);
+            }
+            Ok(_) => {}
+            Err(error) => return Err(refused(ctx, error)),
+        }
+        ctx.state_mut().accept(line);
+        if kind == PromptKind::Search {
+            ctx.state_mut().searched = true;
+        }
+    } else if kind == PromptKind::Search {
+        let _ = ctx.dispatch("search.abort", json!({}));
+    }
+    ctx.state_mut().origin = None;
+    close(ctx);
+    Ok(Accepted { job })
+}
+
+/// Makes a relative preset `path` one under the project root of the
+/// current document (`fs.root`), not under the working directory; an
+/// absolute one stays as it is.
+fn resolve_path(ctx: &mut Context<'_, PromptState>, params: &mut serde_json::Map<String, Value>) {
+    let Some(path) = params.get("path").and_then(Value::as_str) else {
+        return;
+    };
+    if std::path::Path::new(path).is_absolute() {
+        return;
+    }
+    let Ok(answer) = ctx.dispatch("fs.root", json!({})) else {
+        return;
+    };
+    if let Some(root) = answer["root"].as_str() {
+        let joined = std::path::Path::new(root).join(path);
+        params.insert("path".to_owned(), json!(joined.to_string_lossy()));
+    }
+}
+
+/// `prompt.abort` of one of these prompts.
+pub(super) fn abort(ctx: &mut Context<'_, PromptState>) -> Option<Value> {
+    let prompt = ctx.state_mut();
+    let kind = prompt.kind;
+    let pane = prompt.pane.clone();
+    prompt.origin = None;
+    close(ctx);
+    match kind {
+        PromptKind::Search => ctx.dispatch("search.abort", json!({})),
+        PromptKind::Filter => ctx.dispatch("pane.filter", json!({ "text": "", "name": pane })),
+        _ => return None,
+    }
+    .ok()
+}

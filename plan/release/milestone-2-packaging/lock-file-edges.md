@@ -9,8 +9,8 @@ so that the lock file is as dependable as the socket it guards.
 
 * **Found 2026-12-12** by the review of the day's merges, in
   [socket-lock-file](socket-lock-file.md) (merged that day), all by
-  reading (`crates/codeless-platform/src/ipc.rs`):
-  * **A lister can make a binder fail:** a lister (`codeless list`,
+  reading (`crates/pathlamp-platform/src/ipc.rs`):
+  * **A lister can make a binder fail:** a lister (`pathlamp list`,
     `ctl`, no directory lock) that read the directory while a stale
     `x.sock` existed can hold `LOCK_SH` on the new `x.lock` between
     the binder's `open(O_CREAT)` and its `flock(LOCK_EX|LOCK_NB)`
@@ -27,8 +27,8 @@ so that the lock file is as dependable as the socket it guards.
     probe, or say so in the docs.
   * **Mixed versions:** a new session crashes and leaves a free
     `x.lock`; an old binary binds `x.sock` and leaves the lock alone;
-    a new codeless then takes the old binary's live socket as stale.
-    Before any release only Andreas runs codeless: noted, not fixed.
+    a new pathlamp then takes the old binary's live socket as stale.
+    Before any release only Andreas runs pathlamp: noted, not fixed.
   * **Library level only** (not reachable from the CLI, whose paths
     are always `runtime_dir/NAME.sock`): `clear` removes `NAME.lock`
     beside any path without checking it; an unrelated unlocked
@@ -48,6 +48,6 @@ so that the lock file is as dependable as the socket it guards.
 
 ## Execution notes
 
-* **Files:** `crates/codeless-platform/src/ipc.rs`; tests in
-  `crates/codeless-platform/tests/ipc_lock.rs`.
+* **Files:** `crates/pathlamp-platform/src/ipc.rs`; tests in
+  `crates/pathlamp-platform/tests/ipc_lock.rs`.
 * **Depends on:** socket-lock-file (merged).

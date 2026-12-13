@@ -58,12 +58,12 @@ fn find_scripts(dir: &Path) -> Vec<PathBuf> {
     scripts
 }
 
-/// The `codeless` binary: `--bin`, or a fresh debug build.
+/// The `pathlamp` binary: `--bin`, or a fresh debug build.
 pub(crate) fn binary(options: &Options) -> Option<PathBuf> {
     if let Some(bin) = &options.bin {
         return Some(bin.clone());
     }
-    if !cargo(options, &["build", "-p", "codeless"], true) {
+    if !cargo(options, &["build", "-p", "pathlamp"], true) {
         return None;
     }
     Some(built_binary(options, "debug"))
@@ -114,7 +114,7 @@ fn execute(
         .arg(script)
         .env("PATH", path)
         .env("XDG_RUNTIME_DIR", runtime)
-        .env_remove("CODELESS_SOCKET")
+        .env_remove("PATHLAMP_SOCKET")
         .stdin(Stdio::null())
         .stdout(stdout)
         .stderr(Stdio::inherit())
@@ -141,7 +141,7 @@ fn execute(
 
 /// The first socket file still under the runtime directory, if any.
 fn leftover_sockets(runtime: &Path) -> Option<String> {
-    let entries = fs::read_dir(runtime.join("codeless")).ok()?;
+    let entries = fs::read_dir(runtime.join("pathlamp")).ok()?;
     entries
         .filter_map(|e| e.ok())
         .map(|e| e.file_name().to_string_lossy().into_owned())

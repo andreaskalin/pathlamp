@@ -1,9 +1,9 @@
 # Core track
 
 The platform every other track builds on. This track owns the Cargo
-workspace itself, plus `codeless-text`, `codeless-model`,
-`codeless-command`, `codeless-core`, `codeless-rpc`, `codeless-config`
-and the `codeless` binary. It delivers text handling, the document
+workspace itself, plus `pathlamp-text`, `pathlamp-model`,
+`pathlamp-command`, `pathlamp-core`, `pathlamp-rpc`, `pathlamp-config`
+and the `pathlamp` binary. It delivers text handling, the document
 model, the command dispatcher, the command line, sessions, the control
 socket, events, jobs and configuration. It builds no terminal UI and
 no markdown support; those belong to the `tui` and `markdown` tracks
@@ -41,7 +41,7 @@ Design stances:
   shell, kak and script quoting, and the kak-tree-sitter author
   reports the design "shows its limit" once two integrations stream
   real data over it (`docs/research/external-scripting.md`, section
-  1). codeless answers with JSON in and JSON out, with `--raw` kept
+  1). pathlamp answers with JSON in and JSON out, with `--raw` kept
   as a convenience for shell pipelines, not as the wire format.
 * **The dispatcher is synchronous and single-threaded.** State lives
   on the main thread and commands execute one at a time, in arrival
@@ -52,7 +52,7 @@ Design stances:
 * **Self-describing.** `rpc.discover` is generated from the Rust
   types behind the registry, not hand-maintained. The research survey
   found no actively maintained Rust crate that already does this well
-  for a socket transport, which is why codeless generates its own
+  for a socket transport, which is why pathlamp generates its own
   OpenRPC document from `schemars` (`docs/research/external-scripting.md`,
   section 7). Documentation and any client bindings are generated
   from that document.
@@ -77,19 +77,19 @@ Design stances:
   moment a GPL-licensed crate is added to any `Cargo.toml`.
 * [x] **Milestone 1 — Text, model and commands** ([milestone-1-text-model-commands.md](milestone-1-text-model-commands.md)) — 29 pts
   The text store, the document model and the command dispatcher as
-  pure libraries, plus `codeless run` as the first client to reach
+  pure libraries, plus `pathlamp run` as the first client to reach
   them.
-  Demo: `codeless run doc.parse path=prompt.md | jq '.document.blocks | length'`.
+  Demo: `pathlamp run doc.parse path=prompt.md | jq '.document.blocks | length'`.
 * [x] **Milestone 2 — Sessions and sockets** ([milestone-2-sessions-sockets.md](milestone-2-sessions-sockets.md)) — 46 pts
   A long-lived session reachable over a control socket from any
   language, with events and jobs.
-  Demo: a headless `codeless serve`, driven end to end by `codeless
+  Demo: a headless `pathlamp serve`, driven end to end by `pathlamp
   ctl` from bash, including a live event subscription.
 * [x] **Milestone 3 — Configuration** ([milestone-3-configuration.md](milestone-3-configuration.md)) — 13 pts
   Typed, layered configuration that is never required and is always
   inspectable.
   Demo: start with no configuration file, add a profile, then run
-  `codeless run config.sources` to show where each value came from.
+  `pathlamp run config.sources` to show where each value came from.
 
 * [x] **Milestone 4 — Development tooling** ([milestone-4-dev-tooling.md](milestone-4-dev-tooling.md)) — 6 pts
   Hosted CI reproduced locally in its own image, and red commits

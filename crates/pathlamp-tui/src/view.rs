@@ -1,0 +1,2243 @@
+//! The view: what a client shows, and the `view.*` commands on it.
+//!
+//! View state belongs to the client (`docs/architecture.md`, "Views and
+//! clients"), but the view commands are dispatched by the session like
+//! every other command, so the state lives in a registry slot of type
+//! [`ViewState`] that [`register`] inserts. It starts detached: until a
+//! client attaches with its size, every view command is error `1006`,
+//! kind `view.no_client` (as under `pathlamp run`).
+//!
+//! The document area shows one document: its layout (`pathlamp-layout`)
+//! at the area's width, laid out again whenever the width changes, from
+//! a top line on. A `DocView` holds one document laid out at a width,
+//! with its top line and cursor; the view has two, the area's and the
+//! directory pane's, and the motions act on the one that shows the
+//! session's current document (`ViewState::active`). Each run is drawn in the style the view's theme resolves for
+//! its class; degrading that style to the terminal is the client's, in
+//! `pathlamp_term::frame`. Nothing here wraps, styles or sanitises text
+//! itself: runs arrive sanitised from the layout.
+//!
+//! A line wider than the document area is cut at its right edge until
+//! the view scrolls sideways (`view.hscroll`, [`crate::hscroll`]):
+//! then the cells from the offset on are drawn after the line's frozen
+//! cells, the first column of a table in the scroll stage or the frame
+//! and gutter of a numbered code block, which stay where they are.
+//!
+//! The first row of the screen is the breadcrumbs bar
+//! ([`crate::breadcrumbs`]) and the last the status line
+//! ([`crate::status`]); the rows between, `height - 2` of them, show
+//! the document. The view has
+//! a cursor line ([`crate::cursor`]) in the layout, separate from the
+//! top line, drawn with the `cursor.line` overlay of the theme: its
+//! modifiers are merged on top of the style each run of the line has.
+//! The column cursor ([`crate::column`]), while it is on, is drawn over
+//! the cells of one character of that line.
+//!
+//! [`render`] is the one renderer: the terminal client and the virtual
+//! client both draw its buffer, and `view.render` returns its text.
+//! The clients take it as a [`Screen`] ([`render_screen`]): the buffer,
+//! and for the cells of a link's runs the candidate URI of the link, so
+//! that `pathlamp-term` can write them as a hyperlink.
+
+use std::collections::HashMap;
+use std::path::Path;
+
+use pathlamp_core::Session;
+use pathlamp_core::command::{
+    CommandSpec, Error, Layer, NoParams, RegisterError, Registry, Stability,
+};
+use pathlamp_layout::{BlockMode, Glyphs, Layout, LayoutOptions, Line, Run, TableStage, layout};
+use pathlamp_term::Background;
+use pathlamp_term::mouse::Reporting;
+use pathlamp_theme::{Style, Theme};
+use ratatui::buffer::{Buffer, Cell, CellWidth};
+use ratatui::layout::Rect;
+use schemars::JsonSchema;
+use serde::Serialize;
+use serde_json::{Value, json};
+
+use crate::breadcrumbs::Crumbs;
+use crate::hints::{DEFAULT_ALPHABET, Hints};
+use crate::history::History;
+use crate::motion::percent_of_line;
+use crate::pane::{PaneInfo, Panes};
+use crate::record::{Landing, row_step};
+use crate::screen::Screen;
+use crate::style::{cell_style, overlaid};
+use crate::toc::Toc;
+
+/// A client's size in character cells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Size {
+    pub width: u16,
+    pub height: u16,
+}
+
+/// Lays a document out at a width in columns.
+type Relayout = Box<dyn Fn(usize, &LayoutOptions) -> Layout + Send>;
+
+/// Lays out the record view of the table row a line is on: the id of
+/// the line's block, the table row the line shows (the header being
+/// 0), the width in columns and the columns between tab stops. `None`
+/// when the block is not a table.
+type RecordLayout = Box<dyn Fn(&str, usize, usize, usize) -> Option<RecordRow> + Send>;
+
+/// The record view of one table row.
+pub(crate) struct RecordRow {
+    /// The table row, the header being 0.
+    pub(crate) row: usize,
+    pub(crate) layout: Layout,
+    /// The source of each field's value, in the order the record shows
+    /// them; `None` for an empty value.
+    pub(crate) values: Vec<Option<std::ops::Range<usize>>>,
+}
+
+/// What a record view is laid out for: the table's block id, the table
+/// row (the header being 0), the width in columns and the columns
+/// between tab stops.
+pub(crate) type RecordKey = (String, usize, usize, usize);
+
+/// Makes `$view` show `$document` (of `pathlamp-model`'s type, which the
+/// crate table does not let this crate name: it is inferred from the
+/// uses): how to lay it out, and how to lay out the record view of a
+/// table row of it. The row is the one the layout drew on the line
+/// (`Line::row`), not worked out from source lines: a markdown table's
+/// divider shows the header's record, a delimited file has no divider
+/// line and its records may span lines or be separated by blank ones.
+/// Each link of a markdown document that is not a footnote gets its
+/// candidate URI: the target itself when it has a scheme, the `file://`
+/// URI of the path it names otherwise, a relative one taken from the
+/// document's directory. In the other kinds of document a target is not
+/// written that way (a search hit is `path:line`), and no link has
+/// one.
+macro_rules! show_document {
+    ($view:expr, $document:expr, $glyphs:expr) => {{
+        let document = std::sync::Arc::new($document);
+        let glyphs = $glyphs;
+        let whole = std::sync::Arc::clone(&document);
+        #[cfg(test)]
+        let probe = $view.probe.clone();
+        $view.document = Some(Box::new(move |width, options: &LayoutOptions| {
+            let laid_out = layout(&whole, width, options, glyphs);
+            #[cfg(test)]
+            if let Some(probe) = &probe {
+                probe(0..whole.blocks.len());
+            }
+            laid_out
+        }));
+        let windowed = std::sync::Arc::clone(&document);
+        #[cfg(test)]
+        let probe = $view.probe.clone();
+        $view.window_layout = Some(Box::new(
+            move |width,
+                  options: &LayoutOptions,
+                  blocks: std::ops::Range<usize>,
+                  previous: Option<(&Layout, std::ops::Range<usize>)>| {
+                #[cfg(test)]
+                if let Some(probe) = &probe {
+                    let kept = previous.as_ref().map_or(0..0, |(_, kept)| kept.clone());
+                    for run in crate::window::fresh(blocks.clone(), kept) {
+                        probe(run);
+                    }
+                }
+                pathlamp_layout::layout_window(&windowed, width, options, glyphs, blocks, previous)
+            },
+        ));
+        let measured = std::sync::Arc::clone(&document);
+        #[cfg(test)]
+        let probe = $view.measure_probe.clone();
+        $view.measurer = Some(Box::new(
+            move |width, options: &LayoutOptions, blocks: std::ops::Range<usize>| {
+                #[cfg(test)]
+                if let Some(probe) = &probe {
+                    probe(blocks.clone());
+                }
+                pathlamp_layout::heights_range(&measured, width, options, glyphs, blocks)
+            },
+        ));
+        $view.block_lines = document
+            .blocks
+            .iter()
+            .map(|block| block.source.start.line)
+            .collect();
+        $view.block_offsets = document
+            .blocks
+            .iter()
+            .map(|block| block.source.start.offset)
+            .collect();
+        $view.aside.get_mut().clear();
+        $view.blocks = document.blocks.len();
+        $view.document_lines = document.text.line_count();
+        let kind = serde_json::to_value(document.kind).unwrap_or_default();
+        $view.own_tab_width = document.tab_width.map(usize::from);
+        $view.reach = None;
+        $view.source = kind == "source" || kind == "text" || kind == "blame";
+        $view.diff = kind == "diff";
+        $view.help = kind == "help";
+        $view.text = Some(crate::selection::Source::new(document.text.text()));
+        let directory = std::path::absolute(&document.path)
+            .ok()
+            .and_then(|path| path.parent().map(Path::to_path_buf))
+            .unwrap_or_default();
+        let host = pathlamp_term::hyperlink::hostname();
+        $view.uris = document
+            .links()
+            .filter(|link| {
+                let link = serde_json::to_value(link.kind).unwrap_or_default();
+                kind == "markdown"
+                    && (link == "explicit"
+                        || link == "reference"
+                        || link == "autolink"
+                        || link == "implicit-path")
+            })
+            .filter_map(|link| {
+                let uri = pathlamp_term::hyperlink::candidate(&link.target, &directory, host)?;
+                Some((link.id.clone(), uri))
+            })
+            .collect();
+        $view.shown = Some(std::sync::Arc::clone(&document));
+        $view.entries.clear();
+        if kind == "directory" {
+            let mut stack: Vec<_> = document.blocks.iter().collect();
+            while let Some(block) = stack.pop() {
+                if let Some(entry) = &block.entry {
+                    let folder =
+                        serde_json::to_value(entry.role).is_ok_and(|role| role == "directory");
+                    $view.entries.insert(
+                        block.id.clone(),
+                        crate::dir_pane::Item {
+                            depth: entry.depth,
+                            folder: folder.then_some(entry.expanded),
+                            error: entry.error.clone(),
+                            path: block
+                                .spans
+                                .iter()
+                                .find_map(|span| span.link.as_ref())
+                                .map(|link| std::path::PathBuf::from(&link.target)),
+                        },
+                    );
+                }
+                stack.extend(block.children.iter());
+            }
+        }
+        $view.record_layout = Some(Box::new(
+            move |block: &str, row: usize, width: usize, tab_width: usize| {
+                let mut stack: Vec<_> = document.blocks.iter().collect();
+                let table = loop {
+                    let found = stack.pop()?;
+                    if found.id == block {
+                        break found;
+                    }
+                    stack.extend(found.children.iter());
+                };
+                if table.rows.is_empty() {
+                    return None;
+                }
+                let layout = pathlamp_layout::layout_record(
+                    &document,
+                    block,
+                    row,
+                    width,
+                    &LayoutOptions {
+                        tab_width,
+                        ..LayoutOptions::default()
+                    },
+                    glyphs,
+                );
+                let columns = table.rows.iter().map(Vec::len).max().unwrap_or(0);
+                let cells = table.rows.get(row).map_or(&[][..], Vec::as_slice);
+                let values = (0..columns)
+                    .map(|c| {
+                        let spans = cells.get(c)?;
+                        Some(spans.first()?.source.start.offset..spans.last()?.source.end.offset)
+                    })
+                    .collect();
+                Some(RecordRow {
+                    row,
+                    layout,
+                    values,
+                })
+            },
+        ));
+        $view.record_cache.get_mut().take();
+        $view.record_line = None;
+    }};
+}
+
+/// What the tests are told of each run of consecutive top-level blocks
+/// the layout function lays out (indices into the document's blocks):
+/// a block in a run was laid out, not reused. Set on a [`DocView`]
+/// before a document is shown, it is called by every layout of every
+/// document the view shows after.
+#[cfg(test)]
+pub(crate) type Probe = std::sync::Arc<dyn Fn(std::ops::Range<usize>) + Send + Sync>;
+
+/// One document laid out at a width: what it is, its layout, and where
+/// the reader is in it. The client has two ([`ViewState`]): the
+/// document area's, and the directory pane's (`docs/decisions.md`,
+/// P29).
+#[derive(Default)]
+pub(crate) struct DocView {
+    /// The document, as the function that lays it out; `None` while
+    /// there is none.
+    pub(crate) document: Option<Relayout>,
+    /// The document's line count in its source text, known without
+    /// laying it out: what the gutter is measured for.
+    document_lines: usize,
+    /// The record view of a table row of the document, as the function
+    /// that lays it out; `None` while there is no document.
+    record_layout: Option<RecordLayout>,
+    /// The record view last laid out, and what for: the motions and the
+    /// painting of the column cursor ask for it often. Emptied when
+    /// another document is shown.
+    record_cache: std::cell::RefCell<Option<(RecordKey, std::sync::Arc<RecordRow>)>>,
+    /// The line of the record view the column cursor was last moved to,
+    /// and the record it is a line of ([`crate::record`]); `None` before
+    /// a motion in a record. A line of another record is not this one's.
+    pub(crate) record_line: Option<(RecordKey, usize)>,
+    /// Whether the record view is on: the table row under the cursor is
+    /// shown as field and value lines, while the cursor is in a table.
+    pub(crate) record: bool,
+    /// How the document is laid out apart from its width: the wrap or
+    /// scroll override of each table and code block (`view.wrap`),
+    /// kept while the same revision of the document is shown.
+    pub(crate) options: LayoutOptions,
+    /// The columns between tab stops that the document asks for itself
+    /// (its `tab_width`, from the file's `.editorconfig`); `None` when
+    /// it has none, and `options.tab_width` decides, which is the
+    /// option `tabs.width`.
+    own_tab_width: Option<usize>,
+    /// The widest line of the document chopped, for the layout width
+    /// and options (with `wrap_lines` off) it was measured for: what
+    /// `view.hscroll` may reach. Ends when another document is shown.
+    pub(crate) reach: Option<(usize, LayoutOptions, usize)>,
+    /// What the option `view.wrap` says; `None` until it is read, which
+    /// is wrapping. The document shown starts with it
+    /// (`options.wrap_lines`), and `view.wrap` outside a block changes
+    /// that for as long as the same revision is shown.
+    wrap_default: Option<bool>,
+    /// The columns the layout is made for, the gutter included; 0
+    /// without a client.
+    pub(crate) width: usize,
+    /// Whether the document is source code or plain text, a document of
+    /// line blocks: those have line numbers. (`doc.open` makes every file
+    /// that is not markdown `text` until `pathlamp-source` exists.)
+    pub(crate) source: bool,
+    /// Whether the document is a `diff`: its outline is its hunks, which
+    /// `view.goto` steps between. (Not `source`: that turns on the
+    /// line-number gutter, which would number the diff's own lines.)
+    pub(crate) diff: bool,
+    /// Whether the document is the generated help (kind `help`).
+    help: bool,
+    /// Whether line numbers are on (`view.line_numbers`).
+    pub(crate) numbered: bool,
+    /// The columns of the gutter the layout was made without: the mark
+    /// column's and the line numbers'; 0 unless the document has marks
+    /// or is source and numbered.
+    pub(crate) gutter: usize,
+    /// The columns of the mark column, the first of the gutter: 0 unless
+    /// [`DocView::marks`] are for the revision shown.
+    pub(crate) mark_width: usize,
+    /// The change marks to draw ([`crate::marks`]), for the path and
+    /// revision they were computed for.
+    pub(crate) marks: Option<crate::marks::FileMarks>,
+    /// The document as the session told it, `id` and `revision`;
+    /// `None` for one a client opened itself, or none.
+    identity: Option<(String, u64)>,
+    /// The document's layout at the view's width.
+    pub(crate) layout: Layout,
+    /// The document's line count in its source text, as
+    /// `pathlamp-text` counts it.
+    pub(crate) source_lines: usize,
+    /// The first layout line on screen, counted from 0. The motions of
+    /// [`crate::motion`] move it.
+    pub(crate) top: usize,
+    /// How many columns the over-wide lines are scrolled to the left;
+    /// `view.hscroll` moves it, and it stays at most
+    /// [`DocView::max_hscroll`].
+    pub(crate) hscroll: usize,
+    /// The current line, as a layout line counted from 0. The cursor
+    /// commands and the motions move it.
+    pub(crate) cursor: usize,
+    /// The column cursor, while it is on: the source offset it was last
+    /// placed at ([`crate::column`]).
+    pub(crate) column: Option<usize>,
+    /// The source offset the cursor was placed at (a goto, a search
+    /// match) and the global layout line it was placed on: the line of
+    /// that offset is the cursor's while it lies inside that row, which
+    /// shows more than one source line when lines are joined. A motion
+    /// that moves the row drops it.
+    pub(crate) placed: Option<(usize, usize)>,
+    /// The path the document was opened with, for the status line.
+    pub(crate) path: Option<String>,
+    /// The candidate URI of each of the document's links that has one,
+    /// by the link's id as `Run.link` carries it: what the link's cells
+    /// may be a hyperlink to (`pathlamp_term::hyperlink::candidate`).
+    /// Made once, when the document is shown.
+    pub(crate) uris: HashMap<String, String>,
+    /// The document shown, as it was laid out, the implicit links woven
+    /// in as they were then: a [`reweave`] to the same document lays
+    /// nothing out again.
+    shown: Option<std::sync::Arc<pathlamp_core::Document>>,
+    /// What each entry of a directory document is, by the id of its
+    /// `line` block ([`crate::dir_pane`] draws the listing from it);
+    /// empty for any other document.
+    pub(crate) entries: HashMap<String, crate::dir_pane::Item>,
+    /// The id of the focused link, as `Run.link` carries it; cleared
+    /// when the document is laid out again.
+    pub(crate) focus: Option<String>,
+    /// The link hints shown, if any; they end when the document is laid
+    /// out again.
+    pub(crate) hints: Option<Hints>,
+    /// The source text of the document, for the selection.
+    pub(crate) text: Option<crate::selection::Source>,
+    /// The selection, if any ([`crate::selection`]); it ends when the
+    /// view shows another document or revision.
+    pub(crate) selection: Option<crate::selection::Selection>,
+    /// Told of every run of blocks laid out ([`Probe`]); for tests.
+    #[cfg(test)]
+    pub(crate) probe: Option<Probe>,
+    /// Told of every run of blocks the height pass measures, from the
+    /// next time a document is shown on ([`Probe`]); for tests.
+    #[cfg(test)]
+    pub(crate) measure_probe: Option<Probe>,
+    /// The number of top-level blocks of the document shown.
+    pub(crate) blocks: usize,
+    /// The source line, from 1, each top-level block starts on, in
+    /// order: where a source line's block is found.
+    pub(crate) block_lines: Vec<usize>,
+    /// The source offset each top-level block starts at, in order: where
+    /// the block that holds an offset is found.
+    pub(crate) block_offsets: Vec<usize>,
+    /// Top-level blocks outside the window laid out alone, at the
+    /// layout's width and options, for what is asked about an offset
+    /// there ([`DocView::aside`]); emptied when the view is laid out
+    /// again.
+    pub(crate) aside: std::cell::RefCell<Vec<(usize, Layout)>>,
+    /// Lays out a window of the document's top-level blocks
+    /// ([`crate::window`]); `None` while there is no document.
+    pub(crate) window_layout: Option<crate::window::WindowLayout>,
+    /// Measures a range of the document's top-level blocks (the height
+    /// pass); `None` while there is no document.
+    pub(crate) measurer: Option<crate::window::Measurer>,
+    /// What the height pass has measured at the layout's width.
+    pub(crate) measure: crate::window::Measure,
+    /// Whether [`DocView::layout`] is a window of blocks; else it is the
+    /// whole document, and [`DocView::window`] every block.
+    pub(crate) windowed: bool,
+    /// The top-level blocks the layout holds, in order.
+    pub(crate) window: std::ops::Range<usize>,
+    /// The layout line of the whole document that the layout's first
+    /// line is: what `top` and `cursor` are counted from.
+    pub(crate) base: usize,
+    /// The rows the view is shown in, when it may lay out a window;
+    /// `None` for a view that always lays out the whole document.
+    pub(crate) rows: Option<usize>,
+    /// The columns of the text the layout was made at, the gutter left
+    /// out.
+    pub(crate) text_width: usize,
+}
+
+impl DocView {
+    /// Opens the document `doc.parse` returned (its whole result,
+    /// `{ document }`), to be laid out with `glyphs`, from the top. It
+    /// is laid out at the next [`DocView::lay_out`].
+    ///
+    /// # Errors
+    ///
+    /// `1000 view.bad_document` when `parsed` holds no document.
+    pub(crate) fn open(&mut self, parsed: Value, glyphs: Glyphs) -> Result<(), Error> {
+        let mut parsed = parsed;
+        let document = serde_json::from_value(parsed["document"].take()).map_err(|error| {
+            Error::internal(
+                "view.bad_document",
+                format!("not a document from doc.parse: {error}"),
+            )
+        })?;
+        show_document!(self, document, glyphs);
+        self.identity = None;
+        self.options.block_modes.clear();
+        self.options.wrap_lines = self.wrap_default();
+        self.column = None;
+        self.restart();
+        Ok(())
+    }
+
+    /// What the record view of the table row the cursor is on is laid
+    /// out for; `None` when the cursor's line is not on a table row.
+    pub(crate) fn record_key(&self) -> Option<RecordKey> {
+        let line = self.layout.lines.get(self.cursor)?;
+        Some((line.block.clone(), line.row?, self.width, self.tab_width()))
+    }
+
+    /// The record view of the table row the cursor is on; `None` when
+    /// the cursor's line is not in a table. Laid out once for a record,
+    /// a width and a tab width ([`DocView::record_cache`]).
+    fn record_row(&self) -> Option<std::sync::Arc<RecordRow>> {
+        let key = self.record_key()?;
+        if let Some((cached, record)) = self.record_cache.borrow().as_ref()
+            && *cached == key
+        {
+            return Some(std::sync::Arc::clone(record));
+        }
+        let (block, row, width, tab_width) = &key;
+        let record = std::sync::Arc::new((self.record_layout.as_ref()?)(
+            block, *row, *width, *tab_width,
+        )?);
+        *self.record_cache.borrow_mut() = Some((key, std::sync::Arc::clone(&record)));
+        Some(record)
+    }
+
+    /// Moves the cursor `count` table rows on, with the record view's
+    /// step ([`crate::record::row_step`]) over the lines of the layout,
+    /// and scrolls just far enough to keep it in `rows` rows with
+    /// `margin`. Whether it moved: not when the cursor is not on a table
+    /// row or `count` is 0.
+    pub(crate) fn step_record_row(&mut self, count: i64, rows: usize, margin: usize) -> bool {
+        let lines = &self.layout.lines;
+        let step = row_step(
+            lines.len(),
+            |at| (lines[at].block.as_str(), lines[at].row),
+            self.cursor,
+            count,
+            self.windowed && self.window.end < self.blocks,
+            self.windowed && self.base > 0,
+        );
+        let target = match step {
+            None => return false,
+            Some(Landing::Line(stepped)) => self.base + stepped.line,
+            Some(Landing::After) => self.base + lines.len(),
+            Some(Landing::Before) => self.base - 1,
+        };
+        let top = self.global_top();
+        self.reveal_at(top, target, rows, margin);
+        if self.column.is_some() {
+            self.column_to_first_value();
+        }
+        true
+    }
+
+    /// The table row the cursor's line shows, the header being 0; `None`
+    /// when the line is no table row.
+    pub(crate) fn cursor_row(&self) -> Option<usize> {
+        self.layout.lines.get(self.cursor)?.row
+    }
+
+    /// The record view, when it is on and the cursor is in a table: its
+    /// layout is what is drawn in place of the document.
+    pub(crate) fn record_view(&self) -> Option<std::sync::Arc<RecordRow>> {
+        self.record.then(|| self.record_row()).flatten()
+    }
+
+    /// Turns the record view on or off, or flips it without `enabled`;
+    /// returns whether it is on and the table row (the header being 0)
+    /// the cursor is in, `None` when it is not in a table. Turned off,
+    /// the column cursor stays on its character
+    /// ([`DocView::record_off_keeping_column`]).
+    ///
+    /// # Errors
+    ///
+    /// `1002 view.no_table` when asked to turn it on with the cursor
+    /// outside a table.
+    pub(crate) fn set_record(&mut self, enabled: Option<bool>) -> Result<Option<usize>, Error> {
+        let on = enabled.unwrap_or(!self.record);
+        let row = self.record_row().map(|record| record.row);
+        if on && row.is_none() {
+            return Err(Error::nothing_to_do(
+                "view.no_table",
+                "the cursor is not on a table row: there is no record to show",
+            ));
+        }
+        if !on && self.column.is_some() {
+            self.record_off_keeping_column();
+        } else {
+            self.record = on;
+        }
+        Ok(row)
+    }
+
+    /// The table or code block the cursor is in: its id, whether it is a
+    /// table and whether it is laid out wrapped (a table that does not
+    /// scroll, a code block that is not scrolled); `None` outside both.
+    pub(crate) fn wrap_target(&self) -> Option<(String, bool, bool)> {
+        let line = self.layout.lines.get(self.cursor)?;
+        let id = &line.block;
+        if let Some(table) = self.layout.tables.iter().find(|t| &t.block == id) {
+            return Some((id.clone(), true, table.stage != TableStage::Scroll));
+        }
+        let code = line
+            .runs
+            .iter()
+            .any(|r| matches!(r.class.as_str(), "code.block" | "code.frame" | "code.lang"));
+        code.then(|| {
+            let scrolled = self.options.block_modes.get(id) == Some(&BlockMode::Scroll);
+            (id.clone(), false, !scrolled)
+        })
+    }
+
+    /// Where the reader is and the source offset to come back to: the
+    /// column cursor's character, else where the cursor's layout line
+    /// starts.
+    fn cursor_place(&self) -> Option<(Position, usize)> {
+        let position = self.position()?;
+        let offset = position.offset.or_else(|| {
+            let line = self.layout.lines.get(self.cursor)?;
+            Some(line.source.start.offset)
+        })?;
+        Some((position, offset))
+    }
+
+    /// Whether the lines of the document wrap: the option's choice or
+    /// `view.wrap`'s, not whether the view is scrolled sideways.
+    pub(crate) fn wraps_lines(&self) -> bool {
+        self.options.wrap_lines
+    }
+
+    /// Whether the document is a directory whose names wrap: an entry
+    /// takes more than one row, so the cursor moves by entry.
+    pub(crate) fn lists_wrapped_entries(&self) -> bool {
+        self.options.wrap_lines && !self.entries.is_empty()
+    }
+
+    /// Shows the document from the top, with the record view off; it is
+    /// laid out at the next [`DocView::lay_out`]. [`show_document!`]
+    /// has set the document.
+    fn restart(&mut self) {
+        self.record = false;
+        self.base = 0;
+        self.top = 0;
+        self.hscroll = 0;
+        self.cursor = 0;
+        self.placed = None;
+    }
+
+    /// The id of the session's document shown, if any.
+    pub(crate) fn id(&self) -> Option<&str> {
+        self.identity.as_ref().map(|(id, _)| id.as_str())
+    }
+
+    /// The revision of the session's document shown, if any.
+    pub(crate) fn revision(&self) -> Option<u64> {
+        self.identity.as_ref().map(|(_, revision)| *revision)
+    }
+
+    /// Shows no document.
+    fn clear(&mut self) {
+        self.document = None;
+        self.document_lines = 0;
+        self.record_layout = None;
+        self.record_cache.get_mut().take();
+        self.record_line = None;
+        self.record = false;
+        self.source = false;
+        self.diff = false;
+        self.help = false;
+        self.own_tab_width = None;
+        self.reach = None;
+        self.options.block_modes.clear();
+        self.options.wrap_lines = self.wrap_default();
+        self.identity = None;
+        self.text = None;
+        self.selection = None;
+        self.column = None;
+        self.path = None;
+        self.marks = None;
+        self.uris.clear();
+        self.entries.clear();
+        self.window_layout = None;
+        self.measurer = None;
+        self.blocks = 0;
+        self.block_lines.clear();
+        self.block_offsets.clear();
+        self.aside.get_mut().clear();
+        self.base = 0;
+        self.top = 0;
+        self.hscroll = 0;
+        self.cursor = 0;
+        self.placed = None;
+    }
+
+    /// The change marks of the document shown, when they are for its
+    /// path and revision.
+    pub(crate) fn shown_marks(&self) -> Option<&crate::marks::FileMarks> {
+        self.marks
+            .as_ref()
+            .filter(|marks| Some(&marks.path) == self.path.as_ref())
+            .filter(|marks| Some(marks.revision) == self.revision())
+    }
+
+    /// The columns between tab stops the document is laid out with: its
+    /// own when it has one, else the option's.
+    pub(crate) fn tab_width(&self) -> usize {
+        self.own_tab_width.unwrap_or(self.options.tab_width)
+    }
+
+    /// Lays the document out at `width` columns; empty without a width
+    /// (no client) or a document. The focused link and the hints end.
+    /// The top and the cursor stay on the layout lines of the whole
+    /// document they were on, counted anew at the width: a view that may
+    /// lay out a window lays out the one around them
+    /// ([`crate::window`]), else the whole document.
+    pub(crate) fn lay_out(&mut self, width: Option<u16>) {
+        self.lay_out_keeping(width, None);
+    }
+
+    /// [`DocView::lay_out`], keeping the height pass `kept` of the text
+    /// shown before if it was measured at the same width and options
+    /// ([`DocView::kept`]).
+    fn lay_out_keeping(&mut self, width: Option<u16>, kept: Option<crate::window::Kept>) {
+        self.focus = None;
+        self.hints = None;
+        self.width = usize::from(width.unwrap_or(0));
+        let options = self.layout_options();
+        let (top, cursor) = (self.base + self.top, self.base + self.cursor);
+        self.gutter = 0;
+        self.mark_width = 0;
+        self.base = 0;
+        self.measure = crate::window::Measure::default();
+        self.aside.get_mut().clear();
+        self.windowed = false;
+        self.window = 0..0;
+        self.layout = Layout::default();
+        self.source_lines = 0;
+        if let (Some(document), Some(width)) = (&self.document, width) {
+            let numbered = self.numbered && self.source;
+            if self.shown_marks().is_some() {
+                self.mark_width = crate::marks::width(numbered);
+            }
+            self.gutter = self.mark_width;
+            if numbered {
+                self.gutter += crate::gutter::width(self.document_lines);
+            }
+            let text = usize::from(width).saturating_sub(self.gutter).max(1);
+            self.text_width = text;
+            self.source_lines = self.document_lines;
+            if self.wants_wide() {
+                self.layout = document(text, &options);
+                self.window = 0..self.blocks;
+            } else {
+                self.windowed = true;
+                if let Some(kept) = kept {
+                    self.keep(kept);
+                }
+                self.slide(top, cursor, true);
+            }
+        }
+        self.top = top.saturating_sub(self.base);
+        self.cursor = cursor.saturating_sub(self.base);
+    }
+
+    /// The options the document is laid out with: the view's, with the
+    /// document's own tab width.
+    pub(crate) fn layout_options(&self) -> LayoutOptions {
+        LayoutOptions {
+            tab_width: self.tab_width(),
+            wrap_lines: !self.chops(),
+            ..self.options.clone()
+        }
+    }
+
+    /// Whether the lines of a source or text document are laid out
+    /// chopped: wrapping is off, or the view is scrolled sideways, as
+    /// less shows a wrapping file once the reader scrolls right.
+    pub(crate) fn chops(&self) -> bool {
+        !self.options.wrap_lines || self.hscroll > 0
+    }
+
+    /// What the option `view.wrap` says, the wrapping a document starts
+    /// with.
+    pub(crate) fn wrap_default(&self) -> bool {
+        self.wrap_default.unwrap_or(true)
+    }
+
+    /// The columns at the start of `line` that stay in place when the
+    /// view scrolls sideways: the first column of a table laid out in
+    /// the scroll stage, or the frame and gutter of a numbered code
+    /// block; 0 for every other line.
+    pub(crate) fn frozen_width(&self, line: &Line) -> usize {
+        let table = self
+            .layout
+            .tables
+            .iter()
+            .filter(|table| table.block == line.block)
+            .find_map(|table| table.frozen)
+            .map(|frozen| frozen.first_column_width);
+        let code = || {
+            self.layout
+                .code_blocks
+                .iter()
+                .find(|code| code.block == line.block)
+                .map(|code| code.frozen_width)
+        };
+        table.or_else(code).unwrap_or(0)
+    }
+
+    /// Scrolls just far enough for the cursor to be `margin` lines from
+    /// the edges of `rows` rows, but not past the last full screen; a top
+    /// already past it (a heading near the end) is left where it is.
+    pub(crate) fn reveal_cursor(&mut self, rows: usize, margin: usize) {
+        let (top, cursor) = (self.global_top(), self.global_cursor());
+        self.reveal_at(top, cursor, rows, margin);
+    }
+
+    /// Brings the top and the cursor back inside the document and `rows`
+    /// rows, after the layout or the screen changed: the view never shows
+    /// past the end of the document.
+    pub(crate) fn settle(&mut self, rows: usize) {
+        if self.hscroll > 0 {
+            self.hscroll = self.hscroll.min(self.max_hscroll());
+        }
+        let (top, cursor) = (self.global_top(), self.global_cursor());
+        self.settle_at(top, cursor, rows);
+    }
+
+    /// Puts the top and the cursor on the first layout line that starts
+    /// at or after source line `line` (from 1), the top on `top_line`'s
+    /// when given, and settles in `rows` rows.
+    pub(crate) fn show_line(&mut self, line: usize, top_line: Option<usize>, rows: usize) {
+        let index = self.locate_from(line);
+        let top = top_line.map_or(index, |top_line| self.locate_from(top_line));
+        if self.hscroll > 0 {
+            self.hscroll = self.hscroll.min(self.max_hscroll());
+        }
+        self.settle_at(top, index, rows);
+    }
+
+    /// [`Self::show_line`] with the cursor on the layout line that holds
+    /// source `offset` of line `line`, not the first that starts at or
+    /// after the line, when there is an offset.
+    pub(crate) fn show_place(
+        &mut self,
+        line: usize,
+        offset: Option<usize>,
+        top_line: Option<usize>,
+        rows: usize,
+    ) {
+        let Some(offset) = offset else {
+            return self.show_line(line, top_line, rows);
+        };
+        let index = self.locate_holding(line, offset);
+        let top = top_line.map_or(index, |top_line| self.locate_from(top_line));
+        if self.hscroll > 0 {
+            self.hscroll = self.hscroll.min(self.max_hscroll());
+        }
+        self.settle_at(top, index, rows);
+        self.placed = Some((self.global_cursor(), offset));
+    }
+
+    /// Where the reader is, as `nav.update` takes it; `None` without a
+    /// document. With the column cursor on, the character it stands on
+    /// is part of it.
+    pub(crate) fn position(&self) -> Option<Position> {
+        Some(Position {
+            line: self.cursor_source_line()?,
+            offset: self.column_place().map(|place| place.offset),
+            top_line: self.top_source_line(),
+            hscroll: self.hscroll,
+        })
+    }
+
+    /// The source line the top layout line starts on, 1 without one.
+    pub(crate) fn top_source_line(&self) -> usize {
+        self.layout
+            .lines
+            .get(self.top)
+            .map_or(1, |line| line.source.start.line)
+    }
+
+    /// The window: the top-level blocks (indices into the document's
+    /// blocks, in order) whose lines [`DocView::layout`] holds, and
+    /// only theirs. Empty while nothing is laid out.
+    #[cfg(test)]
+    pub(crate) fn window(&self) -> std::ops::Range<usize> {
+        if self.layout.lines.is_empty() {
+            0..0
+        } else {
+            self.window.clone()
+        }
+    }
+
+    /// The source line, from 1, that the cursor's layout line starts on;
+    /// `None` while there is no document.
+    pub(crate) fn cursor_source_line(&self) -> Option<usize> {
+        let row = self.layout.lines.get(self.cursor)?;
+        let first = row.source.start.line;
+        if let Some(place) = self.column_place().filter(|place| place.drawn) {
+            return Some(place.line.clamp(first, row.source.end.line.max(first)));
+        }
+        let held = self.placed.filter(|&(global, offset)| {
+            global == self.global_cursor()
+                && (row.source.start.offset..=row.source.end.offset).contains(&offset)
+        });
+        let line = held.and_then(|(_, offset)| Some(self.text.as_ref()?.line_col(offset).0));
+        Some(line.map_or(first, |line| line.max(first)))
+    }
+
+    /// The cursor's position in the document in percent: what
+    /// `view.goto target=percent` would go back to; see
+    /// [`crate::motion::percent_of_line`]. 0 with no document.
+    pub(crate) fn percent(&self) -> u8 {
+        self.cursor_source_line()
+            .map_or(0, |line| percent_of_line(line, self.source_lines))
+    }
+}
+
+/// What a client reports of its view with `nav.update`: the cursor's
+/// source line, the top line's and the horizontal scroll, and with the
+/// column cursor on the source offset of its character, which is then
+/// the session's cursor (`sym.definition` reads the name there).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Position {
+    pub(crate) line: usize,
+    /// The column cursor's source offset; `None` while it is off.
+    pub(crate) offset: Option<usize>,
+    pub(crate) top_line: usize,
+    pub(crate) hscroll: usize,
+}
+
+impl Position {
+    /// The parameters of `nav.update`: the offset alone says where
+    /// the cursor is when there is one, since its line need not be the
+    /// one the cursor's layout line starts on.
+    pub(crate) fn params(self) -> Value {
+        match self.offset {
+            Some(offset) => {
+                json!({ "offset": offset, "top_line": self.top_line, "hscroll": self.hscroll })
+            }
+            None => {
+                json!({ "line": self.line, "top_line": self.top_line, "hscroll": self.hscroll })
+            }
+        }
+    }
+}
+
+/// The display width of a layout line in columns.
+pub(crate) fn line_width(line: &Line) -> usize {
+    line.runs.iter().map(run_width).sum()
+}
+
+/// The display width of a run in columns.
+pub(crate) fn run_width(run: &Run) -> usize {
+    ratatui::text::Span::raw(run.text.as_str()).width()
+}
+
+/// The rows of the screen that are not the document's: the breadcrumbs
+/// bar on top and the status line at the bottom.
+const CHROME_ROWS: usize = 2;
+
+/// The view of the client attached to the session.
+pub struct ViewState {
+    /// The attached client's size; `None` while no client is attached.
+    size: Option<Size>,
+    /// The document area's view, laid out at [`ViewState::document_width`].
+    area: DocView,
+    /// The directory pane's view, laid out at [`ViewState::dir_width`].
+    dir: DocView,
+    /// How many lines the cursor keeps from the top and the bottom of
+    /// the document rows, while the viewport can still scroll.
+    margin: usize,
+    pub(crate) glyphs: Glyphs,
+    /// The open side panes and which has focus.
+    pub(crate) panes: Panes,
+    /// The outline of the area's document, for the `toc` pane.
+    pub(crate) toc: Toc,
+    /// The entries of `nav.history`, for the `history` pane.
+    pub(crate) history: History,
+    /// What the breadcrumbs bar shows ([`crate::breadcrumbs`]).
+    pub(crate) crumbs: Crumbs,
+    /// The project root of the last directory document shown, for the
+    /// status line's path of the entry under the pane's cursor.
+    pub(crate) project_root: Option<std::path::PathBuf>,
+    /// The keys typed and not yet resolved, as the keymap shows them.
+    pub(crate) pending: String,
+    /// Whether the `hints` context is on the session's key stack.
+    pub(crate) hints_applied: bool,
+    /// Whether the `ask` context is on the session's key stack.
+    pub(crate) ask_applied: bool,
+    /// Whether the `select` context is on the session's key stack.
+    pub(crate) select_applied: bool,
+    /// Whether the `record` context is on the session's key stack: the
+    /// record view was on when the contexts were last synced.
+    pub(crate) record_applied: bool,
+    /// Whether the `cursor` context is on the session's key stack: the
+    /// cursor mode was in effect when the contexts were last synced.
+    pub(crate) cursor_applied: bool,
+    /// The search matches among the visible lines, as source ranges
+    /// ([`crate::search_marks`]).
+    pub(crate) marks: Vec<std::ops::Range<usize>>,
+    /// What the history was when the location last moved.
+    pub(crate) search: crate::search_mode::Moves,
+    /// The open prompt, as the status row draws it.
+    pub(crate) prompt: Option<crate::prompt::PromptLine>,
+    /// The keys hint labels are made of.
+    pub(crate) hint_alphabet: Vec<char>,
+    /// The message the status line shows: sanitised when it is set,
+    /// and again when drawn.
+    pub(crate) message: Option<String>,
+    /// The question of `nav.external_open = ask`, while it waits for
+    /// its answer ([`crate::external`]).
+    pub(crate) question: Option<crate::external::Question>,
+    /// What the mouse is doing, as the client last said; `None` until
+    /// it has.
+    pub(crate) mouse: Option<Reporting>,
+    pub(crate) theme: Theme,
+    /// The generation of the session's location the view last showed,
+    /// `None` to show it again; see [`follow`]. It starts at the
+    /// session's first, 0: a document a client opened itself is not
+    /// replaced until the session moves.
+    shown: Option<u64>,
+    /// Whether the session's current document is a directory, as
+    /// [`follow`] last saw it.
+    dir_current: bool,
+    /// Whether the session's current document is a results document, as
+    /// [`follow`] last saw it.
+    results_current: bool,
+    /// The position the session was last told of, or
+    /// found in the location it showed ([`DocView::position`]).
+    pub(crate) reported: Option<Position>,
+    /// Whether `view.resize` ran since the front end last looked; it
+    /// asks for a full redraw.
+    pub(crate) resized: bool,
+    /// A redraw or resize was met between two keys of one `keys.feed`
+    /// call: the call's last turn owes a full present.
+    pub(crate) owes_full: bool,
+    /// The help this client asked for last ([`crate::help`]).
+    pub(crate) help_asked: Option<crate::help::Asked>,
+    /// The token spans of the documents shown lately, for colouring
+    /// their code ([`crate::tokens`]).
+    pub(crate) tokens: crate::tokens::Tokens,
+    /// Whether a `sym.index` job runs ([`crate::indexing`]).
+    pub(crate) indexing: crate::indexing::Indexing,
+    /// Whether the session follows an agent ([`crate::following`]).
+    pub(crate) following: crate::following::Following,
+    /// The implicit links asked for ([`crate::implicit`]).
+    pub(crate) implicit: crate::implicit::Implicit,
+    /// The reloads to tell ([`crate::reload`]).
+    pub(crate) reload: crate::reload::Reload,
+    /// What finished user commands and hooks said ([`crate::user_output`]).
+    pub(crate) user_output: crate::user_output::UserOutput,
+    /// The change marks of the files shown ([`crate::marks`]).
+    pub(crate) change_marks: crate::marks::Marks,
+}
+
+/// How many lines a cursor keeps from the edges of the viewport unless
+/// a client says otherwise.
+pub const DEFAULT_MARGIN: usize = 2;
+
+impl Default for ViewState {
+    /// Detached, with no document, in the built-in `dark` theme.
+    fn default() -> Self {
+        ViewState {
+            size: None,
+            area: DocView::default(),
+            dir: {
+                let mut dir = DocView::default();
+                dir.options.entry_lead = usize::from(crate::dir_pane::NAME_COLUMN);
+                dir
+            },
+            margin: DEFAULT_MARGIN,
+            glyphs: Glyphs::default(),
+            panes: Panes::default(),
+            toc: Toc::default(),
+            history: History::default(),
+            crumbs: Crumbs::default(),
+            project_root: None,
+            pending: String::new(),
+            hints_applied: false,
+            ask_applied: false,
+            select_applied: false,
+            record_applied: false,
+            cursor_applied: false,
+            marks: Vec::new(),
+            search: crate::search_mode::Moves::default(),
+            prompt: None,
+            hint_alphabet: DEFAULT_ALPHABET.chars().collect(),
+            message: None,
+            question: None,
+            mouse: None,
+            theme: Theme::builtin("dark").expect("`dark` is a built-in theme"),
+            shown: Some(0),
+            dir_current: false,
+            results_current: false,
+            reported: None,
+            resized: false,
+            owes_full: false,
+            help_asked: None,
+            tokens: crate::tokens::Tokens::default(),
+            indexing: crate::indexing::Indexing::default(),
+            following: crate::following::Following::default(),
+            implicit: crate::implicit::Implicit::default(),
+            reload: crate::reload::Reload::default(),
+            user_output: crate::user_output::UserOutput::default(),
+            change_marks: crate::marks::Marks::default(),
+        }
+    }
+}
+
+impl ViewState {
+    /// The attached client's size, or `None` when there is no client.
+    pub fn size(&self) -> Option<Size> {
+        self.size
+    }
+
+    /// The view that shows the session's current document, which the
+    /// motions, the cursor, links, hints and the view report act on:
+    /// the directory pane's while it has focus and the current document
+    /// is a directory, else the document area's (P29).
+    pub(crate) fn active(&self) -> &DocView {
+        if self.dir_shown() {
+            &self.dir
+        } else {
+            &self.area
+        }
+    }
+
+    /// The view that shows the session's current document, to move in;
+    /// see [`ViewState::active`].
+    pub(crate) fn active_mut(&mut self) -> &mut DocView {
+        if self.dir_shown() {
+            &mut self.dir
+        } else {
+            &mut self.area
+        }
+    }
+
+    /// Whether the directory pane shows the session's current document:
+    /// the view commands then act on its listing, not on the area's
+    /// document.
+    pub(crate) fn dir_shown(&self) -> bool {
+        self.dir_current && self.panes.is_focused(crate::dir_pane::NAME)
+    }
+
+    /// The path of the entry under the directory pane's cursor, relative
+    /// to the project root, while the pane shows the directory.
+    pub(crate) fn dir_entry_path(&self) -> Option<String> {
+        if !self.dir_shown() {
+            return None;
+        }
+        let shown = self.dir();
+        let block = &shown.layout.lines.get(shown.cursor)?.block;
+        let path = shown.entries.get(block)?.path.as_deref()?;
+        let relative = self
+            .project_root
+            .as_deref()
+            .and_then(|root| path.strip_prefix(root).ok())
+            .unwrap_or(path);
+        Some(relative.to_string_lossy().into_owned())
+    }
+
+    /// The document area's view, whatever is current.
+    pub(crate) fn area(&self) -> &DocView {
+        &self.area
+    }
+
+    /// The document area's view, to change, whatever is current.
+    pub(crate) fn area_mut(&mut self) -> &mut DocView {
+        &mut self.area
+    }
+
+    /// The directory pane's view: the current directory while the pane
+    /// has focus, else the last one it showed.
+    pub(crate) fn dir(&self) -> &DocView {
+        &self.dir
+    }
+
+    /// Whether the document area shows the help document: its keys
+    /// resolve in the `help` context while it has focus (P43), which
+    /// `Panes::context` decides.
+    pub(crate) fn help_focused(&self) -> bool {
+        self.area.help
+    }
+
+    /// Whether the session's current document is a directory.
+    pub(crate) fn dir_current(&self) -> bool {
+        self.dir_current
+    }
+
+    /// Whether the session's current document is a results document.
+    pub(crate) fn results_current(&self) -> bool {
+        self.results_current
+    }
+
+    /// The file the document area shows, as the path and the position
+    /// in it; `None` when the area shows no document of the session's.
+    pub(crate) fn area_file(&self) -> Option<(String, Position)> {
+        self.area.id()?;
+        Some((self.area.path.clone()?, self.area.position()?))
+    }
+
+    /// Empties the document area: the directory it showed moves to the
+    /// directory pane at the next [`follow`].
+    pub(crate) fn clear_area(&mut self) {
+        self.area.clear();
+        self.refollow();
+    }
+
+    /// Makes the next [`follow`] lay the session's current document out
+    /// again in the active view, though the session has not moved.
+    pub(crate) fn refollow(&mut self) {
+        self.shown = None;
+    }
+
+    /// Attaches a client of `size`, or changes the size of the attached
+    /// one. A view whose width changed is laid out again.
+    pub fn attach(&mut self, size: Size) {
+        let old = self.size.map(|_| (self.document_width(), self.dir_width()));
+        self.size = Some(size);
+        self.area.rows = Some(usize::from(size.height).saturating_sub(CHROME_ROWS));
+        if old.map(|(area, _)| area) != Some(self.document_width()) {
+            self.area.lay_out(Some(self.document_width()));
+        }
+        if old.map(|(_, dir)| dir) != Some(self.dir_width()) {
+            self.dir.lay_out(self.dir_width());
+        }
+        self.settle();
+    }
+
+    /// The columns the document is laid out in: the client's width less
+    /// the open panes'; 0 while no client is attached.
+    pub(crate) fn document_width(&self) -> u16 {
+        self.size
+            .map_or(0, |size| self.panes.document_width(size.width))
+    }
+
+    /// The columns the directory pane's view is laid out in: the pane's
+    /// width less its divider; `None` while the pane is closed or no
+    /// client is attached.
+    pub(crate) fn dir_width(&self) -> Option<u16> {
+        let size = self.size?;
+        self.panes
+            .placed(size.width)
+            .into_iter()
+            .find(|(name, _, _)| *name == "dir")
+            .map(|(_, width, _)| width.saturating_sub(1))
+    }
+
+    /// Lays the documents out again after a pane opened, closed or
+    /// changed its width.
+    pub(crate) fn panes_changed(&mut self) {
+        if self.size.is_some() {
+            self.relayout();
+            self.settle();
+        }
+    }
+
+    /// Whether a resize was asked for by `view.resize` since the last
+    /// call; clears the flag.
+    pub(crate) fn take_resized(&mut self) -> bool {
+        std::mem::take(&mut self.resized)
+    }
+
+    /// Sets how many lines the cursor keeps from the top and the bottom
+    /// of the viewport (the client option `margin`, default
+    /// [`DEFAULT_MARGIN`]). A margin too big for the screen is kept
+    /// below half of its document rows.
+    pub fn set_margin(&mut self, margin: usize) {
+        self.margin = margin;
+    }
+
+    /// Sets the path the status line shows, or none. [`follow`] sets
+    /// the path it opened; a client that opens a document itself, with
+    /// [`ViewState::open`], says what to show.
+    pub fn set_path(&mut self, path: Option<String>) {
+        self.area.path = path;
+    }
+
+    /// Sets the message the status line shows, or clears it. One
+    /// message at a time. The text is sanitised here, so that the view
+    /// never holds a control character it was handed, and again when
+    /// drawn.
+    pub fn set_message(&mut self, message: Option<String>) {
+        self.message = message.as_deref().map(crate::status::clean);
+    }
+
+    /// Sets what the mouse is doing, which the status line shows.
+    pub(crate) fn set_mouse(&mut self, mouse: Reporting) {
+        self.mouse = Some(mouse);
+    }
+
+    /// The keys pending, as shown in the status line. The loop sets it
+    /// after every key and command.
+    /// Puts the active view back where `position` was, and has the
+    /// session told of it.
+    pub(crate) fn restore(&mut self, position: Position) {
+        if let Ok(rows) = self.active_rows() {
+            let shown = self.active_mut();
+            shown.hscroll = position.hscroll;
+            shown.show_line(position.line, Some(position.top_line), rows);
+        }
+        self.reported = None;
+    }
+
+    pub(crate) fn set_pending(&mut self, pending: String) {
+        self.pending = pending;
+    }
+
+    /// The rows the document has on the attached client's screen: all
+    /// but the breadcrumbs bar and the status line.
+    pub(crate) fn doc_rows(&self) -> Result<usize, Error> {
+        let height = usize::from(self.client_size()?.height);
+        Ok(height.saturating_sub(CHROME_ROWS))
+    }
+
+    /// The rows the active view has: the document rows, less the
+    /// directory pane's title while that pane shows the current
+    /// document.
+    pub(crate) fn active_rows(&self) -> Result<usize, Error> {
+        let rows = self.doc_rows()?;
+        Ok(if self.dir_shown() {
+            rows.saturating_sub(1)
+        } else {
+            rows
+        })
+    }
+
+    /// The margin in effect on `rows` rows of document.
+    pub(crate) fn effective_margin(&self, rows: usize) -> usize {
+        self.margin.min(rows.saturating_sub(1) / 2)
+    }
+
+    /// Brings both views back inside their documents and rows: the
+    /// area's in the document rows, the directory pane's in the rows
+    /// below the pane's title.
+    fn settle(&mut self) {
+        let Some(size) = self.size else { return };
+        let rows = usize::from(size.height).saturating_sub(CHROME_ROWS);
+        self.area.settle(rows);
+        self.dir.settle(rows.saturating_sub(1));
+    }
+
+    /// Opens the document `doc.parse` returned (its whole result,
+    /// `{ document }`) in the document area, to be laid out with
+    /// `glyphs`, and shows it from the top.
+    ///
+    /// This is the layout step of [`follow`], which opens what the
+    /// session's `doc.open` made current.
+    ///
+    /// # Errors
+    ///
+    /// `1000 view.bad_document` when `parsed` holds no document.
+    pub fn open(&mut self, parsed: Value, glyphs: Glyphs) -> Result<(), Error> {
+        self.area.open(parsed, glyphs)?;
+        self.glyphs = glyphs;
+        self.relayout();
+        self.settle();
+        Ok(())
+    }
+
+    /// Shows every class in `theme`'s styles from the next frame on.
+    pub fn set_theme(&mut self, theme: Theme) {
+        self.theme = theme;
+    }
+
+    /// Shows the built-in theme for a light or a dark terminal
+    /// background from the next frame on.
+    pub fn set_background(&mut self, background: Background) {
+        let name = match background {
+            Background::Dark => "dark",
+            Background::Light => "light",
+        };
+        self.set_theme(Theme::builtin(name).expect("`dark` and `light` are built-in themes"));
+    }
+
+    /// Lays both views out at the attached client's widths.
+    fn relayout(&mut self) {
+        self.relayout_keeping(None);
+    }
+
+    /// [`ViewState::relayout`], the area keeping the height pass `kept`
+    /// ([`DocView::kept`]).
+    fn relayout_keeping(&mut self, kept: Option<crate::window::Kept>) {
+        let width = self.size.map(|_| self.document_width());
+        self.area.lay_out_keeping(width, kept);
+        self.dir.lay_out(self.dir_width());
+    }
+
+    /// Lays the block `id` of the active view out in `mode` and puts the
+    /// view back on the source lines it showed, with the horizontal
+    /// scroll at 0.
+    pub(crate) fn set_block_mode(&mut self, id: String, mode: BlockMode) -> Result<(), Error> {
+        let rows = self.active_rows()?;
+        let shown = self.active_mut();
+        let position = shown.position();
+        shown.options.block_modes.insert(id, mode);
+        self.relayout();
+        let shown = self.active_mut();
+        shown.hscroll = 0;
+        if let Some(position) = position {
+            shown.show_line(position.line, Some(position.top_line), rows);
+        }
+        Ok(())
+    }
+
+    /// Makes the lines of the active document wrap or be chopped
+    /// (`view.wrap` outside a table or code block), with the horizontal
+    /// scroll at 0, and puts the view back on the source lines it
+    /// showed. Kept while the same revision is shown.
+    pub(crate) fn set_document_wrap(&mut self, enabled: bool) -> Result<(), Error> {
+        let rows = self.active_rows()?;
+        let place = self.active().cursor_place();
+        let shown = self.active_mut();
+        shown.options.wrap_lines = enabled;
+        shown.hscroll = 0;
+        self.relayout();
+        if let Some((position, offset)) = place {
+            self.active_mut().show_place(
+                position.line,
+                Some(offset),
+                Some(position.top_line),
+                rows,
+            );
+        }
+        Ok(())
+    }
+
+    /// Scrolls the active view sideways to `target` columns, or as far
+    /// as the lines reach; a wrapping document is laid out chopped
+    /// while the offset is above 0 and wrapped again at 0, the view
+    /// staying on the source lines it showed. Returns the offset.
+    pub(crate) fn scroll_sideways(&mut self, target: usize) -> usize {
+        let shown = self.active_mut();
+        let chopped = shown.chops();
+        // Nothing to measure for the way back to 0.
+        let offset = if target == 0 {
+            0
+        } else {
+            target.min(shown.max_hscroll())
+        };
+        if !shown.options.wrap_lines || (offset > 0) == chopped {
+            shown.hscroll = offset;
+            return offset;
+        }
+        let rows = self.active_rows().ok();
+        let shown = self.active_mut();
+        let place = shown.cursor_place();
+        shown.hscroll = offset;
+        self.relayout();
+        if let (Some(rows), Some((position, offset_of))) = (rows, place) {
+            self.active_mut().show_place(
+                position.line,
+                Some(offset_of),
+                Some(position.top_line),
+                rows,
+            );
+        }
+        self.active().hscroll
+    }
+
+    /// Lays both views out joining soft breaks or not
+    /// (`view.join_lines`), when that changes, and puts the active view
+    /// back on the source lines it showed.
+    pub(crate) fn set_join_lines(&mut self, join: bool) {
+        if self.area.options.join_lines == join {
+            return;
+        }
+        self.area.options.join_lines = join;
+        self.dir.options.join_lines = join;
+        self.relayout_in_place();
+    }
+
+    /// Lays both views out with tab stops every `width` columns
+    /// (`tabs.width`), when that changes, and puts the active view back
+    /// on the source lines it showed. A document that has a tab width
+    /// of its own keeps it.
+    pub(crate) fn set_tab_width(&mut self, width: usize) {
+        if self.area.options.tab_width == width {
+            return;
+        }
+        self.area.options.tab_width = width;
+        self.dir.options.tab_width = width;
+        self.relayout_in_place();
+    }
+
+    /// Lays the area out with the change marks `marks` (none: no mark
+    /// column), and puts the active view back on the source lines it
+    /// showed.
+    pub(crate) fn set_area_marks(&mut self, marks: Option<crate::marks::FileMarks>) {
+        self.area.marks = marks;
+        self.relayout_in_place();
+    }
+
+    /// Lays both views out with the line-number gutter on or off
+    /// (`view.line_numbers`), when that changes, and puts the active
+    /// view back on the source lines it showed.
+    pub(crate) fn set_line_numbers(&mut self, numbered: bool) {
+        if self.area.numbered == numbered {
+            return;
+        }
+        self.area.numbered = numbered;
+        self.dir.numbered = numbered;
+        self.relayout_in_place();
+    }
+
+    /// Lays both views out wrapping the lines of source and text
+    /// documents or not (`view.wrap`), when that changes, and puts the
+    /// active view back on the source lines it showed.
+    pub(crate) fn set_wrap_lines(&mut self, wrap: bool) {
+        if self.area.wrap_default() == wrap && self.dir.wrap_default() == wrap {
+            return;
+        }
+        for view in [&mut self.area, &mut self.dir] {
+            view.wrap_default = Some(wrap);
+            view.options.wrap_lines = wrap;
+        }
+        self.relayout_in_place();
+    }
+
+    /// Lays both views out with code blocks numbered or not
+    /// (`view.code_line_numbers`), when that changes, and puts the
+    /// active view back on the source lines it showed.
+    pub(crate) fn set_code_line_numbers(&mut self, numbered: bool) {
+        if self.area.options.code_line_numbers == numbered {
+            return;
+        }
+        self.area.options.code_line_numbers = numbered;
+        self.dir.options.code_line_numbers = numbered;
+        self.relayout_in_place();
+    }
+
+    /// Lays both views out again and puts the active view back on the
+    /// source lines it showed, scrolled sideways as far as it still can.
+    fn relayout_in_place(&mut self) {
+        let rows = self.active_rows().ok();
+        let position = self.active().position();
+        self.relayout();
+        if let (Some(rows), Some(position)) = (rows, position) {
+            let hscroll = self.active().hscroll;
+            let shown = self.active_mut();
+            shown.show_line(position.line, Some(position.top_line), rows);
+            if hscroll > 0 {
+                shown.hscroll = hscroll.min(shown.max_hscroll());
+            }
+        }
+    }
+
+    /// The attached client's size, or error `1006` for a view command.
+    pub(crate) fn client_size(&self) -> Result<Size, Error> {
+        self.size.ok_or_else(|| {
+            Error::no_client(
+                "view.no_client",
+                "no client is attached to this session: view commands need one",
+            )
+        })
+    }
+}
+
+/// What [`follow`] reads of the session's current document before it
+/// knows whether the document is to be laid out.
+struct Current {
+    id: String,
+    path: String,
+    revision: u64,
+    /// The kind as the protocol names it.
+    kind: String,
+}
+
+/// Brings the view up to date with the session's current location: if
+/// its generation (`Session::generation`) differs from the one the view last
+/// showed, the session's current document is laid out in the active view and its top and cursor are put at the location;
+/// with no current document the view is empty. Otherwise the view is
+/// untouched. The document itself belongs to the session (`doc.open`).
+/// A document the area shows already, at the same revision and with the
+/// same change marks, keeps its layout: only the top and the cursor move
+/// (and the link hints and focus end, as at a layout), so a search on a
+/// long document does not lay it out at every key.
+///
+/// While the directory pane is open, focus follows the document (P29):
+/// a directory made current while the area shows a file (`nav.back`
+/// into a listing) focuses the pane, and a file made current while the
+/// pane has focus (`dir.enter` on a file) returns focus to the
+/// document.
+///
+/// The document is the session's (`Session::current_document`): it is
+/// not read again, so a deleted file or standard input still shows.
+/// The outline for the `toc` pane is not read here but after the
+/// highlighting is started ([`crate::toc::refresh`]).
+///
+/// # Panics
+///
+/// When `session` was built without [`register`].
+pub fn follow(session: &mut Session) {
+    let generation = session.generation();
+    if view_state(session).shown == Some(generation) {
+        return;
+    }
+    if view_state(session).panes.is_open(crate::history::NAME) {
+        let list = session.dispatch("nav.history", json!({})).ok();
+        view_state(session).history.load(list.as_ref());
+    }
+    let moved = crate::search_mode::classify(session);
+    let current = session.current_plain().map(|d| Current {
+        id: d.id.clone(),
+        path: d.path.clone(),
+        revision: d.revision,
+        kind: serde_json::to_value(d.kind)
+            .ok()
+            .and_then(|kind| kind.as_str().map(str::to_owned))
+            .unwrap_or_default(),
+    });
+    let root = current
+        .as_ref()
+        .filter(|c| c.kind == "directory")
+        .and_then(|c| session.dispatch("fs.root", json!({ "path": c.path })).ok())
+        .and_then(|answer| answer["root"].as_str().map(std::path::PathBuf::from));
+    let location = session.current_location();
+    let line = location.map_or(1, |l| l.pos.line);
+    let offset = location.map(|l| l.pos.offset);
+    let top_line = location.and_then(|l| l.view.as_ref()).map(|v| v.top_line);
+    let hscroll = location
+        .and_then(|l| l.view.as_ref())
+        .map_or(0, |v| v.hscroll);
+    let at = location.map_or((1, 1), |l| (l.pos.line, l.pos.col));
+    let mut kept = None;
+    let mut placed = false;
+    let view = view_state(session);
+    view.shown = Some(generation);
+    if root.is_some() {
+        view.project_root = root;
+    }
+    let kind_is = |name: &str| current.as_ref().is_some_and(|c| c.kind == name);
+    view.dir_current = kind_is("directory");
+    view.results_current = kind_is("results");
+    if let Some(current) = &current {
+        crate::dir_pane::follow_focus(view, &current.id);
+    }
+    let marks = current
+        .as_ref()
+        .and_then(|c| view.change_marks.of(Some(&c.path), Some(c.revision)));
+    // A move within the document the area shows, at the revision it
+    // shows and with its change marks (a search as it is typed, `n`, a
+    // mark): the layout and its height pass stay, and only the place
+    // changes, after what a layout ends. Laying a long document out
+    // anew (and copying it to do so) at such a move cost each key typed
+    // into `/` most of a second.
+    let still = current.as_ref().is_some_and(|c| {
+        let shown = view.active();
+        !view.dir_shown()
+            && shown.id() == Some(c.id.as_str())
+            && shown.revision() == Some(c.revision)
+            && !shown.record
+            && shown.marks == marks
+    });
+    let document = if still {
+        None
+    } else {
+        session.current_document().map(std::borrow::Cow::into_owned)
+    };
+    let view = view_state(session);
+    match current {
+        Some(current) => {
+            let glyphs = view.glyphs;
+            let is_directory = view.dir_current;
+            let shown = view.active_mut();
+            // A reload is the same document at another revision.
+            let same = shown.id() == Some(current.id.as_str());
+            let revised = same && shown.revision() != Some(current.revision);
+            let another = !same;
+            if another {
+                shown.options.block_modes.clear();
+                // A directory document starts cut (one row to an entry),
+                // whatever the option `view.wrap` says.
+                shown.options.wrap_lines = shown.wrap_default() && !is_directory;
+            } else if revised {
+                // Block ids are index paths: a mode stays with its id
+                // for as long as the new text has a block of it.
+                let mut ids = std::collections::HashSet::new();
+                let blocks = document.as_ref().map_or(&[][..], |d| &d.blocks[..]);
+                let mut stack: Vec<_> = blocks.iter().collect();
+                while let Some(block) = stack.pop() {
+                    ids.insert(block.id.clone());
+                    stack.extend(block.children.iter());
+                }
+                shown.options.block_modes.retain(|id, _| ids.contains(id));
+                shown.selection = None;
+                placed = shown.column.is_some();
+            } else {
+                kept = shown.keep_for_search(moved);
+            }
+            // A jump leaves the cursor mode, and its selection with it;
+            // a search within the document, and a reload, do not.
+            if another || (!revised && shown.column.is_some() && kept.is_none()) {
+                shown.selection = None;
+                shown.column = None;
+            }
+            match document {
+                Some(document) => {
+                    show_document!(shown, document, glyphs);
+                    shown.restart();
+                    shown.identity = Some((current.id, current.revision));
+                    shown.path = Some(current.path);
+                    shown.marks = marks;
+                }
+                None => {
+                    shown.focus = None;
+                    shown.hints = None;
+                    shown.placed = None;
+                }
+            }
+            if another {
+                // A question is about a link of the document left.
+                view.question = None;
+            }
+        }
+        None => {
+            view.active_mut().clear();
+            view.question = None;
+        }
+    }
+    if still {
+        view.dir.lay_out(view.dir_width());
+    } else {
+        view.relayout();
+    }
+    if let Ok(rows) = view.active_rows() {
+        // A search that keeps the mode lands on rows of the layout it
+        // left, so the document is laid out in that shape first (chopped
+        // if the view was scrolled sideways) and scrolled to where the
+        // search wants it once it has landed.
+        let shape = kept
+            .as_ref()
+            .map_or(hscroll, crate::search_mode::Kept::hscroll);
+        view.scroll_sideways(shape);
+        view.active_mut().show_place(line, offset, top_line, rows);
+        if let Some(kept) = kept {
+            let wanted = view
+                .active_mut()
+                .land(kept, hscroll, at, top_line.is_some(), rows);
+            view.scroll_sideways(wanted);
+        }
+        if placed {
+            // The column cursor of a reloaded document stays on, at
+            // the place the old one was found again.
+            view.active_mut().place_column(at.0, at.1);
+            view.active_mut().settle(rows);
+        }
+    }
+    view.reported = view.active().position();
+}
+
+/// Lays the area's document out again from the session's current
+/// one, which has more links woven in ([`crate::implicit`]): the top
+/// line, the cursor line, the horizontal scroll, the column cursor, the
+/// selection and the focused link stay; the hints end.
+///
+/// # Panics
+///
+/// When `session` was built without [`register`].
+pub(crate) fn reweave(session: &mut Session) {
+    let shown = view_state(session).area.shown.clone();
+    let Some(current) = session.current_document() else {
+        return;
+    };
+    // The same document with the same links woven in lays out the same:
+    // laying out a large document again took seconds in a debug build.
+    if shown.as_deref() == Some(&*current) {
+        return;
+    }
+    let document = current.into_owned();
+    let view = view_state(session);
+    let glyphs = view.glyphs;
+    let rows = view.active_rows().ok();
+    let (top, cursor) = (view.area.global_top(), view.area.global_cursor());
+    // The layout lines down to the screen's last and the cursor's, which
+    // is what the view is put back on; a window measures them, never
+    // the whole of a large document. It is counted to the end of the
+    // block that holds `reach`, which is exact whatever the height pass
+    // measured past it: `lines_upto` is only some count past `reach`,
+    // which differed for no reason and slid the window twice.
+    let reach = top.max(cursor).saturating_add(rows.unwrap_or(0));
+    let before = view.area.lines_through(reach);
+    // The height pass stays, but for the blocks the links fall in:
+    // measuring every block above a reader far down again took seconds
+    // in a debug build.
+    let kept = shown
+        .as_deref()
+        .and_then(|old| view.area.kept(old, &document));
+    let hscroll = view.area.hscroll;
+    let position = view.area.position();
+    // The focused link stays if the document still has it, however far
+    // the view is from it: links come from the document, not the window.
+    let focus = view
+        .area
+        .focus
+        .clone()
+        .filter(|id| document.links().any(|link| &link.id == id));
+    show_document!(view.area, document, glyphs);
+    view.relayout_keeping(kept);
+    let shown = &mut view.area;
+    shown.focus = focus;
+    if shown.lines_through(reach) == before {
+        shown.place(top, cursor);
+    } else if let (Some(rows), Some(position)) = (rows, position) {
+        shown.show_line(position.line, Some(position.top_line), rows);
+    }
+    shown.hscroll = 0;
+    if hscroll > 0 {
+        shown.hscroll = hscroll.min(shown.max_hscroll());
+    }
+    view.reported = view.active().position();
+}
+
+/// Brings the view's layout options up to date with the session's
+/// configuration: `view.join_lines`, `view.line_numbers`,
+/// `view.code_line_numbers` and `tabs.width`, as they stand at start and
+/// after `config.set`, `config.toggle` or `config.reload`.
+///
+/// # Panics
+///
+/// When `session` was built without [`register`].
+pub(crate) fn follow_config(session: &mut Session) {
+    let join = session
+        .dispatch("config.get", json!({ "name": "view.join_lines" }))
+        .ok()
+        .and_then(|value| value.as_bool())
+        .unwrap_or(true);
+    view_state(session).set_join_lines(join);
+    let numbered = session
+        .dispatch("config.get", json!({ "name": "view.line_numbers" }))
+        .ok()
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false);
+    view_state(session).set_line_numbers(numbered);
+    let code = session
+        .dispatch("config.get", json!({ "name": "view.code_line_numbers" }))
+        .ok()
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false);
+    view_state(session).set_code_line_numbers(code);
+    let wrap = session
+        .dispatch("config.get", json!({ "name": "view.wrap" }))
+        .ok()
+        .and_then(|value| value.as_bool())
+        .unwrap_or(true);
+    view_state(session).set_wrap_lines(wrap);
+    let tab_width = session
+        .dispatch("config.get", json!({ "name": "tabs.width" }))
+        .ok()
+        .and_then(|value| value.as_u64())
+        .and_then(|width| usize::try_from(width).ok())
+        .unwrap_or(LayoutOptions::default().tab_width);
+    view_state(session).set_tab_width(tab_width);
+}
+
+fn view_state(session: &mut Session) -> &mut ViewState {
+    session
+        .state_mut::<ViewState>()
+        .expect("the session has the view extension (pathlamp_tui::register)")
+}
+
+/// Renders the view at `size`: the breadcrumbs bar on the first row, the
+/// layout lines from the top line on, one per row between it and the
+/// status line, each run in its class's style
+/// (the cursor line with the `cursor.line` overlay on top), and the
+/// status line on the last row. Pure: the same state gives the same
+/// buffer, whichever client draws it.
+pub fn render(view: &ViewState, size: Size) -> Buffer {
+    render_screen(view, size).buffer
+}
+
+/// The view at `size` as [`render`] renders it, with the cells of each
+/// link's runs marked with the link's candidate URI: what a client
+/// presents.
+pub fn render_screen(view: &ViewState, size: Size) -> Screen {
+    let mut screen = Screen::empty(Rect::new(0, 0, size.width, size.height));
+    if size.height > 0 {
+        crate::breadcrumbs::draw(view, &mut screen.buffer, 0);
+    }
+    let body = render_body(
+        view,
+        Size {
+            height: size.height.saturating_sub(1),
+            ..size
+        },
+    );
+    for (y, row) in (1..size.height).zip(0..body.buffer.area.height) {
+        for x in 0..size.width {
+            screen.buffer[(x, y)] = body.buffer[(x, row)].clone();
+            screen.copy_link(x, y, &body, (x, row));
+        }
+    }
+    screen
+}
+
+/// The screen below the breadcrumbs bar: the panes and the document on
+/// all rows but the last, the status line on the last.
+fn render_body(view: &ViewState, size: Size) -> Screen {
+    let mut screen = Screen::empty(Rect::new(0, 0, size.width, size.height));
+    let rows = size.height.saturating_sub(1);
+    let overlay = view.theme.resolve("cursor.line");
+    // The focused link is its `link` class, reversed.
+    let focused = Style {
+        reverse: true,
+        ..Style::default()
+    };
+    let area = view.area();
+    let record = area.record_view();
+    let (layout, top, hscroll) = match &record {
+        Some(record) => (&record.layout, 0, 0),
+        None => (&area.layout, area.top, area.hscroll),
+    };
+    let lines = layout.lines.iter().enumerate().skip(top);
+    let pane = size.width - view.panes.document_width(size.width);
+    let gutter = if record.is_none() { area.gutter } else { 0 };
+    let marks = area.shown_marks().filter(|_| record.is_none());
+    let mark_width = if marks.is_some() { area.mark_width } else { 0 };
+    let left = pane + u16::try_from(gutter).unwrap_or(0);
+    let hint_style = cell_style(&Style {
+        bold: true,
+        reverse: true,
+        ..Style::default()
+    });
+    let mut labelled: Vec<String> = Vec::new();
+    crate::pane::draw(view, &mut screen.buffer, rows);
+    let mut paint = |target: &mut Screen, x0: u16, y: u16, index: usize, line: &Line| {
+        let mut x = x0;
+        for run in &line.runs {
+            let mut style = view.theme.resolve_run(&run.class, run.link.is_some());
+            if let Some(span) = &run.style {
+                style = crate::style::with_span_style(style, span);
+            }
+            if record.is_none() && run.link.is_some() && run.link == area.focus {
+                style = overlaid(style, &focused);
+            }
+            if record.is_none() && index == area.cursor {
+                style = overlaid(style, &overlay);
+            }
+            let style = cell_style(&style);
+            let start = x;
+            (x, _) = target
+                .buffer
+                .set_stringn(x, y, &run.text, usize::MAX, style);
+            if let Some(uri) = run.link.as_ref().and_then(|id| area.uris.get(id)) {
+                target.link(start, y, x - start, uri);
+            }
+            let hint = run
+                .link
+                .as_deref()
+                .filter(|id| record.is_none() && !labelled.iter().any(|seen| seen == id))
+                .and_then(|id| Some((id, area.hints.as_ref()?.remaining(id)?)));
+            if let Some((id, label)) = hint {
+                labelled.push(id.to_owned());
+                target.buffer.set_string(start, y, label, hint_style);
+            }
+        }
+    };
+    let avail = usize::from(size.width - left);
+    for (y, (index, line)) in (0..rows).zip(lines) {
+        let previous = index.checked_sub(1).and_then(|i| layout.lines.get(i));
+        if let Some(marks) = marks {
+            let place = (pane, y);
+            crate::marks::draw(
+                &mut screen.buffer,
+                &view.theme,
+                place,
+                marks,
+                line,
+                previous,
+            );
+        }
+        if gutter > mark_width {
+            let x = pane + u16::try_from(mark_width).unwrap_or(0);
+            let place = (x, y, gutter - mark_width);
+            crate::gutter::draw(&mut screen.buffer, &view.theme, place, line, previous);
+        }
+        let width = line_width(line);
+        if hscroll == 0 || width <= avail {
+            paint(&mut screen, left, y, index, line);
+            continue;
+        }
+        let reach = u16::try_from(width).unwrap_or(u16::MAX);
+        let mut row = Screen::empty(Rect::new(0, 0, reach, 1));
+        paint(&mut row, 0, 0, index, line);
+        let frozen = area.frozen_width(line).min(avail);
+        copy_cells(&row, 0, &mut screen, left, y, frozen);
+        copy_cells(
+            &row,
+            frozen + hscroll,
+            &mut screen,
+            left + u16::try_from(frozen).unwrap_or(0),
+            y,
+            avail - frozen,
+        );
+    }
+    let buffer = &mut screen.buffer;
+    crate::tokens::paint(view, buffer, left, size.height.saturating_sub(1));
+    crate::search_marks::paint(view, buffer, left, size.height.saturating_sub(1));
+    crate::selection::paint(view, buffer, left, size.height.saturating_sub(1));
+    crate::column::paint(view, buffer, left, size.height.saturating_sub(1));
+    if size.height > 0 {
+        crate::status::draw(view, buffer, size.height - 1);
+        crate::external::draw(view, buffer, size.height - 1);
+        crate::prompt::draw(view, buffer, size.height - 1);
+    }
+    screen
+}
+
+/// Copies `count` cells of `row`'s only row, from column `from`, to
+/// row `y` of `target` from column `x`. A wide character cut by either
+/// end of the window is blanked: half of one is never drawn. Each cell
+/// keeps the link it had.
+fn copy_cells(row: &Screen, from: usize, target: &mut Screen, x: u16, y: u16, count: usize) {
+    for i in 0..count {
+        let Some((column, cell)) = u16::try_from(from + i)
+            .ok()
+            .and_then(|column| Some((column, row.buffer.cell((column, 0))?)))
+        else {
+            return;
+        };
+        // The cell after a wide character is blank already (ratatui
+        // resets it), so only the right edge can show half of one.
+        let cut = cell.cell_width() > 1 && i + 1 >= count;
+        let Some(at) = u16::try_from(i).ok().map(|i| x + i) else {
+            return;
+        };
+        target.copy_link(at, y, row, (column, 0));
+        let Some(to) = target.buffer.cell_mut((at, y)) else {
+            return;
+        };
+        *to = if cut {
+            let mut blank = Cell::default();
+            blank.set_style(cell.style());
+            blank
+        } else {
+            cell.clone()
+        };
+    }
+}
+
+/// The text of each row of `buffer`, trailing blanks trimmed. A wide
+/// character is taken once, not with the cells it covers.
+pub fn text_lines(buffer: &Buffer) -> Vec<String> {
+    let area = buffer.area;
+    (area.top()..area.bottom())
+        .map(|y| {
+            let mut line = String::new();
+            let mut x = area.left();
+            while x < area.right() {
+                let cell = &buffer[(x, y)];
+                line.push_str(cell.symbol());
+                x = x.saturating_add(cell.cell_width().max(1));
+            }
+            line.trim_end_matches(' ').to_owned()
+        })
+        .collect()
+}
+
+#[derive(Serialize, JsonSchema)]
+struct RenderResult {
+    /// The screen, one string per row from the top, trailing blanks
+    /// trimmed.
+    lines: Vec<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct InfoSize {
+    /// Columns.
+    cols: u16,
+    /// Rows.
+    rows: u16,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct InfoResult {
+    /// The attached client's size in cells.
+    size: InfoSize,
+    /// The first line of the document's layout on screen, counted from 0.
+    top: usize,
+    /// How many columns the over-wide lines are scrolled to the left;
+    /// see `view.hscroll`.
+    hscroll: usize,
+    /// The cursor line, the source line from 1: the one the cursor was
+    /// placed at while it lies inside the current layout line (a goto,
+    /// a search match, the column cursor's character), else the one the
+    /// layout line starts on; 1 in an open document with no lines, and null
+    /// while no document is open.
+    cursor: Option<usize>,
+    /// The cursor's position in percent of the document, as
+    /// `view.goto target=percent` would go back to it: 0 on the first
+    /// line, 100 on the last.
+    percent: u8,
+    /// The rows and columns the document is shown in: the screen less the
+    /// breadcrumbs bar, the status line and the open panes.
+    document: InfoSize,
+    /// The open panes, left to right, as `pane.list` reports them.
+    panes: Vec<PaneInfo>,
+}
+
+/// Inserts the detached [`ViewState`] and registers the view commands.
+/// A client passes this to `Session::with_extensions`.
+pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    registry.insert_state(ViewState::default())?;
+    crate::motion::register(registry)?;
+    crate::hscroll::register(registry)?;
+    crate::record::register(registry)?;
+    crate::wrap::register(registry)?;
+    crate::redraw::register(registry)?;
+    crate::cursor::register(registry)?;
+    crate::column::register(registry)?;
+    crate::selection::register(registry)?;
+    crate::yank::register(registry)?;
+    crate::link::register(registry)?;
+    crate::hints::register(registry)?;
+    crate::external::register(registry)?;
+    crate::resize::register(registry)?;
+    crate::pane::register(registry)?;
+    crate::toc::register(registry)?;
+    crate::prompt::register(registry)?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "view.render",
+            Layer::View,
+            Stability::Unstable,
+            "Returns the attached client's screen as text: one line per row, \
+             trailing blanks trimmed. Error 1006 (view.no_client) when no \
+             client is attached.",
+        ),
+        |view: &mut ViewState, _: NoParams| {
+            let size = view.client_size()?;
+            Ok::<_, Error>(RenderResult {
+                lines: text_lines(&render(view, size)),
+            })
+        },
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "view.info",
+            Layer::View,
+            Stability::Unstable,
+            "Returns the attached client's view: its size, the top line \
+             (counted from 0), the horizontal scroll (`hscroll`, in columns), the cursor's source line (from 1; null \
+             while no document is open; the line the cursor was placed at while it lies inside the cursor's row, \
+             else the first line the row shows), the cursor's position in percent \
+             (what `view.goto target=percent` goes back to), the rows and \
+             columns the document is shown in (`document`: less the breadcrumbs \
+             bar, the status line and the open panes), and the open panes (`panes`, as \
+             `pane.list` reports them). Error 1006 (view.no_client) when no client is \
+             attached.",
+        ),
+        |view: &mut ViewState, _: NoParams| {
+            let size = view.client_size()?;
+            Ok::<_, Error>(InfoResult {
+                size: InfoSize {
+                    cols: size.width,
+                    rows: size.height,
+                },
+                top: view.active().global_top(),
+                hscroll: view.active().hscroll,
+                cursor: view
+                    .active()
+                    .cursor_source_line()
+                    .or(view.active().document.is_some().then_some(1)),
+                percent: view.active().percent(),
+                document: InfoSize {
+                    cols: view.document_width(),
+                    rows: u16::try_from(view.doc_rows()?).unwrap_or(u16::MAX),
+                },
+                panes: view.pane_infos(),
+            })
+        },
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parsed(name: &str) -> Value {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/markdown");
+        Session::new()
+            .dispatch("doc.parse", json!({ "path": format!("{dir}/{name}") }))
+            .expect("the fixture parses")
+    }
+
+    fn state(view: &DocView) -> (Layout, usize, usize) {
+        (view.layout.clone(), view.top, view.cursor)
+    }
+
+    #[test]
+    fn a_second_view_at_a_pane_width_keeps_its_own_layout_top_and_cursor() {
+        let mut session = Session::with_extensions(&[register]);
+        let parsed = parsed("idea-review.md");
+        let view = view_state(&mut session);
+        view.attach(Size {
+            width: 100,
+            height: 20,
+        });
+        view.open(parsed.clone(), Glyphs::Unicode).unwrap();
+        view.dir.open(parsed, Glyphs::Unicode).unwrap();
+        session
+            .dispatch("pane.open", json!({"name": "dir", "focus": false}))
+            .unwrap();
+        let view = view_state(&mut session);
+        assert_eq!(view.dir_width(), Some(31), "the pane less its divider");
+        assert_eq!(view.document_width(), 68);
+        view.area.show_line(40, None, 19);
+        let area = state(&view.area);
+
+        view.dir.show_line(10, None, 18);
+        let dir = state(&view.dir);
+        assert!(
+            dir.0.lines.len() > area.0.lines.len(),
+            "the narrower wraps more"
+        );
+        assert_eq!(view.dir.top_source_line(), 10);
+        assert_eq!(state(&view.area), area);
+
+        view.area.show_line(1, None, 19);
+        assert_eq!(state(&view.dir), dir);
+        assert_eq!(view.active().top, 0, "the active view is the area's");
+    }
+
+    /// A view of the text fixture `name`, numbered or not, whose layout
+    /// function counts its calls in the returned counter.
+    fn counted_view(
+        name: &str,
+        numbered: bool,
+    ) -> (DocView, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/text");
+        let parsed = Session::new()
+            .dispatch("doc.parse", json!({ "path": format!("{dir}/{name}") }))
+            .expect("the fixture parses");
+        let mut view = DocView::default();
+        view.open(parsed, Glyphs::Unicode).unwrap();
+        assert!(view.source, "a text document has line numbers");
+        view.numbered = numbered;
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&calls);
+        let inner = view.document.take().expect("the document is shown");
+        view.document = Some(Box::new(move |width, options: &LayoutOptions| {
+            counter.fetch_add(1, Ordering::SeqCst);
+            inner(width, options)
+        }));
+        (view, calls)
+    }
+
+    #[test]
+    fn a_numbered_document_is_laid_out_once_per_lay_out() {
+        use std::sync::atomic::Ordering;
+        let (mut view, calls) = counted_view("cjk.txt", true);
+        view.lay_out(Some(80));
+        assert_eq!(calls.load(Ordering::SeqCst), 1, "laid out once, not twice");
+        assert_eq!(view.source_lines, 39, "the fixture's lines");
+        assert_eq!(view.gutter, crate::gutter::width(39));
+
+        // The same layout as the text column alone gets.
+        let (mut plain, _) = counted_view("cjk.txt", false);
+        plain.lay_out(Some(80 - 3));
+        assert_eq!(view.layout, plain.layout);
+
+        view.lay_out(Some(60));
+        assert_eq!(calls.load(Ordering::SeqCst), 2, "once more per lay_out");
+    }
+
+    #[test]
+    fn a_document_without_numbers_is_laid_out_once_per_lay_out() {
+        use std::sync::atomic::Ordering;
+        let (mut view, calls) = counted_view("cjk.txt", false);
+        view.lay_out(Some(80));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert_eq!(view.gutter, 0);
+    }
+}

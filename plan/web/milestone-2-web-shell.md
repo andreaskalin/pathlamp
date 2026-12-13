@@ -1,15 +1,15 @@
 # Milestone 2 — Web shell integration
 
-Goal: codeless as an app inside the owner's separate web shell
+Goal: pathlamp as an app inside the owner's separate web shell
 project, so that a markdown file or a piece of code surfaced by
-another app in that shell opens directly in codeless instead of a
+another app in that shell opens directly in pathlamp instead of a
 plain text view.
 
 Phase: 6
 Depends on: web/milestone-1.
 
 Demo: open a markdown file from another web shell app through an
-intent; it opens in the codeless app.
+intent; it opens in the pathlamp app.
 
 ⚠️ Depends on the web shell project's runtime API
 (`/home/andreas/devel/web-shell`), which is planned in its own
@@ -22,11 +22,11 @@ repository. Andreas says when it is ready.
   this milestone adapts it to also run under the real runtime, it
   does not build a second UI.
 * The web shell's product language is Swedish and its stack is
-  TypeScript. codeless's own UI text stays English, per this
+  TypeScript. pathlamp's own UI text stays English, per this
   project's language rule; only the thin integration layer in the web
   shell's own repository speaks the shell's conventions. This
-  milestone defines what codeless must offer that integration layer —
-  it does not itself contain TypeScript code, since codeless owns no
+  milestone defines what pathlamp must offer that integration layer —
+  it does not itself contain TypeScript code, since pathlamp owns no
   crate in that stack.
 
 ## Stories

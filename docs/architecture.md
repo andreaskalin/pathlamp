@@ -6,7 +6,7 @@ them; they do not extend them (see `execution-guide.md`).
 
 Evidence for the choices below is in `research/`.
 
-## What codeless is
+## What pathlamp is
 
 A read-only terminal viewer and navigator for markdown and source code:
 `less` for the age of agentic coding, where the human mostly reads.
@@ -40,11 +40,11 @@ IDE. It hands off to those.
 
 ## Process model
 
-One process. `codeless FILE` starts the core and the terminal UI
+One process. `pathlamp FILE` starts the core and the terminal UI
 together, and opens a control socket.
 
 ```
-            ┌──────────────────────── codeless process ───────────────────────┐
+            ┌──────────────────────── pathlamp process ───────────────────────┐
  keys  ───► │ input thread ─┐                                                 │
  socket ──► │ conn threads ─┤                       ┌────────────┐            │
  signals ─► │ signal thread ┼─► event channel ────► │ main loop  │            │
@@ -55,7 +55,7 @@ together, and opens a control socket.
 ```
 
 - The **main thread owns all state** (`Session`) and runs the
-  dispatcher. The main loop lives in `codeless-core`; the terminal UI
+  dispatcher. The main loop lives in `pathlamp-core`; the terminal UI
   and the virtual client plug into it as front ends. Commands execute one at a time, in arrival order.
   Behaviour is therefore deterministic and testable without locks.
 - Everything else is a thread that sends events into one channel:
@@ -72,12 +72,12 @@ Modes of the one binary:
 
 | Invocation | Core | UI | Socket |
 |---|---|---|---|
-| `codeless FILE` | yes | terminal UI | yes (unless `--no-socket`) |
-| `codeless serve --headless` | yes | virtual client | yes |
-| `codeless run CMD …` | yes, transient | none | no |
-| `codeless ctl CMD …` | no (client only) | none | connects |
-| `codeless render FILE` | yes, transient | none, writes to stdout | no |
-| `codeless caps` | no | none; prints what `term.caps` reports, readably | no |
+| `pathlamp FILE` | yes | terminal UI | yes (unless `--no-socket`) |
+| `pathlamp serve --headless` | yes | virtual client | yes |
+| `pathlamp run CMD …` | yes, transient | none | no |
+| `pathlamp ctl CMD …` | no (client only) | none | connects |
+| `pathlamp render FILE` | yes, transient | none, writes to stdout | no |
+| `pathlamp caps` | no | none; prints what `term.caps` reports, readably | no |
 | stdout is not a tty, or `TERM=dumb` | same as `render` | | |
 
 ## Crates
@@ -86,68 +86,68 @@ A Cargo workspace under `crates/`. Dependencies point downwards only.
 
 | Crate | Responsibility | May depend on |
 |---|---|---|
-| `codeless-platform` | Everything that differs between operating systems: signals, the controlling terminal, clipboard programs, the local IPC endpoint (Unix socket or named pipe), runtime and state directories, opening a file in its program (`xdg-open`, `open`; on Windows the shell's `open`, `ShellExecuteW`, with no command line) | — |
-| `codeless-text` | Text store: lossy UTF-8, line index, offset ↔ line/col, graphemes, display width, tab expansion, control-character sanitising | — |
-| `codeless-model` | Document model types: blocks, spans, links, anchors, token classes. Serialisable. No I/O. | text |
-| `codeless-markdown` | Markdown → model | model |
-| `codeless-source` | Source and plain text → model; language detection | model |
-| `codeless-highlight` | `Highlighter` trait and the syntect implementation; produces token classes, never colours. Symbols of a text from the highlighter's scopes, by rule files (the scope tier, P50): raw scopes never leave this crate | model |
-| `codeless-theme` | Element and token classes → abstract styles | model |
-| `codeless-layout` | Model + width + glyph set → laid-out lines with a position map; wrapping, lists, code frames, tables | model, text |
-| `codeless-fs` | Directory listing, file classification, ignore rules, watching, resolving a link target to a file and the project root | — |
-| `codeless-nav` | Locations, history, marks, link resolution, per-directory cursor memory, breadcrumbs | model, fs, text |
-| `codeless-search` | In-document matching, project search, fuzzy matching | text, fs, platform (to write its history privately) |
-| `codeless-command` | Command registry, dispatcher, parameter schemas, errors, event bus | — |
-| `codeless-config` | Options registry, TOML loading, profile layering | command |
-| `codeless-keymap` | Key notation, sequences, contexts, layered resolution | `codeless-command` (the nearest known name, for a misspelt context, key or modifier) |
-| `codeless-core` | `Session`: wires the libraries above into registered commands | all of the above, and ext (P69) |
-| `codeless-rpc` | Wire framing, socket server, client | command, platform |
-| `codeless-ext` | User commands as external programs, hooks, the editor table, the open-with rules, and the calls and templates of a send | command, text |
-| `codeless-term` | Capabilities, queries, style degradation, terminal lifecycle, clipboard and hyperlink output | theme, platform |
-| `codeless-tui` | The terminal front-end | core, keymap, term, layout, theme, nav, text (to sanitise what a pane draws itself, tui 12 pane-rows), platform (to start the program the reader configured for external URLs; P44) |
-| `codeless` | The binary: argument parsing and mode selection | everything |
+| `pathlamp-platform` | Everything that differs between operating systems: signals, the controlling terminal, clipboard programs, the local IPC endpoint (Unix socket or named pipe), runtime and state directories, opening a file in its program (`xdg-open`, `open`; on Windows the shell's `open`, `ShellExecuteW`, with no command line) | — |
+| `pathlamp-text` | Text store: lossy UTF-8, line index, offset ↔ line/col, graphemes, display width, tab expansion, control-character sanitising | — |
+| `pathlamp-model` | Document model types: blocks, spans, links, anchors, token classes. Serialisable. No I/O. | text |
+| `pathlamp-markdown` | Markdown → model | model |
+| `pathlamp-source` | Source and plain text → model; language detection | model |
+| `pathlamp-highlight` | `Highlighter` trait and the syntect implementation; produces token classes, never colours. Symbols of a text from the highlighter's scopes, by rule files (the scope tier, P50): raw scopes never leave this crate | model |
+| `pathlamp-theme` | Element and token classes → abstract styles | model |
+| `pathlamp-layout` | Model + width + glyph set → laid-out lines with a position map; wrapping, lists, code frames, tables | model, text |
+| `pathlamp-fs` | Directory listing, file classification, ignore rules, watching, resolving a link target to a file and the project root | — |
+| `pathlamp-nav` | Locations, history, marks, link resolution, per-directory cursor memory, breadcrumbs | model, fs, text |
+| `pathlamp-search` | In-document matching, project search, fuzzy matching | text, fs, platform (to write its history privately) |
+| `pathlamp-command` | Command registry, dispatcher, parameter schemas, errors, event bus | — |
+| `pathlamp-config` | Options registry, TOML loading, profile layering | command |
+| `pathlamp-keymap` | Key notation, sequences, contexts, layered resolution | `pathlamp-command` (the nearest known name, for a misspelt context, key or modifier) |
+| `pathlamp-core` | `Session`: wires the libraries above into registered commands | all of the above, and ext (P69) |
+| `pathlamp-rpc` | Wire framing, socket server, client | command, platform |
+| `pathlamp-ext` | User commands as external programs, hooks, the editor table, the open-with rules, and the calls and templates of a send | command, text |
+| `pathlamp-term` | Capabilities, queries, style degradation, terminal lifecycle, clipboard and hyperlink output | theme, platform |
+| `pathlamp-tui` | The terminal front-end | core, keymap, term, layout, theme, nav, text (to sanitise what a pane draws itself, tui 12 pane-rows), platform (to start the program the reader configured for external URLs; P44) |
+| `pathlamp` | The binary: argument parsing and mode selection | everything |
 | `xtask` | Developer tasks (`cargo xtask ci`) | — |
 
 Later tracks add four crates without changing the ones above:
 
 | Crate | Responsibility | May depend on |
 |---|---|---|
-| `codeless-index` | The symbol index and its cache; the symbol source interface (the scope tier through `codeless-highlight`; tree-sitter grammars and queries behind the cargo feature `tree-sitter`); ranking; the provider interface; readers for external indexes | model, text, fs, highlight, platform (to write its cache privately) |
-| `codeless-lsp` | The language server client, as one more symbol provider | index |
-| `codeless-git` | Parsing git's output into `blame` and `diff` documents, and the argument list of each git call as data. Pure: it starts no program; `codeless-core` runs git through `codeless-platform`'s spawn (P82) | model, text |
-| `codeless-web` | The web client: a separate program that talks to a session over the socket | rpc |
+| `pathlamp-index` | The symbol index and its cache; the symbol source interface (the scope tier through `pathlamp-highlight`; tree-sitter grammars and queries behind the cargo feature `tree-sitter`); ranking; the provider interface; readers for external indexes | model, text, fs, highlight, platform (to write its cache privately) |
+| `pathlamp-lsp` | The language server client, as one more symbol provider | index |
+| `pathlamp-git` | Parsing git's output into `blame` and `diff` documents, and the argument list of each git call as data. Pure: it starts no program; `pathlamp-core` runs git through `pathlamp-platform`'s spawn (P82) | model, text |
+| `pathlamp-web` | The web client: a separate program that talks to a session over the socket | rpc |
 
-`codeless-core` gains a dependency on index, lsp and git. It never
-depends on `codeless-web`, and `codeless-web` depends on nothing of the
+`pathlamp-core` gains a dependency on index, lsp and git. It never
+depends on `pathlamp-web`, and `pathlamp-web` depends on nothing of the
 core but the wire protocol.
 
 Rules:
 
 - **Client-side commands are registered by the client.** `term.*`
   (and later client-owned `view.*`) need the terminal crate, which
-  `codeless-core` may not depend on. The client registers them into
+  `pathlamp-core` may not depend on. The client registers them into
   the session through `Session::with_extensions`, before the
   self-description is built, so they are commands like any other.
-- **Socket traffic reaches the main loop as lines.** `codeless-rpc`
+- **Socket traffic reaches the main loop as lines.** `pathlamp-rpc`
   hands each received line, with a reply channel, to a sink the binary
   supplies; the main loop runs it through the core's wire layer. So
-  `codeless-rpc` depends on neither the core nor the terminal UI.
-- **Composition across domains happens in `codeless-core`.** A domain
+  `pathlamp-rpc` depends on neither the core nor the terminal UI.
+- **Composition across domains happens in `pathlamp-core`.** A domain
   crate never reaches into another domain. When search results must
   become a document, or a search scope needs the list of visited files,
-  the command handler in `codeless-core` fetches from one crate and
+  the command handler in `pathlamp-core` fetches from one crate and
   hands to the other. Domain crates exchange plain data: paths, text,
   ranges.
 - **Pure crates do no I/O**: text, model, markdown, source, highlight,
   theme, layout, keymap, git. They take data and return data.
-- **Only `codeless-term` writes escape sequences.**
-- **Only `codeless-platform` contains `cfg(unix)` / `cfg(windows)`.**
-  It is a separate crate so that `codeless ctl`, which needs the IPC
+- **Only `pathlamp-term` writes escape sequences.**
+- **Only `pathlamp-platform` contains `cfg(unix)` / `cfg(windows)`.**
+  It is a separate crate so that `pathlamp ctl`, which needs the IPC
   endpoint, does not pull in the terminal stack. Its modules have
   owners: `ipc` and `dirs` belong to the core track; `signals`, `tty`
   and `clipboard` to the terminal track.
-- **Only `codeless-tui` depends on ratatui**, and only `codeless-tui`
-  and `codeless-term` on crossterm. A ratatui breaking release touches one
+- **Only `pathlamp-tui` depends on ratatui**, and only `pathlamp-tui`
+  and `pathlamp-term` on crossterm. A ratatui breaking release touches one
   crate.
 - **No C dependencies** in the build without default features
   (`--no-default-features`), so a static musl binary stays trivial.
@@ -202,7 +202,7 @@ Document
   Colours exist only in themes, and in input that carried them: a
   span's `style` holds the SGR colours and attributes of coloured
   input, merged over its class's theme style by the client and
-  degraded by `codeless-term` like any other (P58).
+  degraded by `pathlamp-term` like any other (P58).
 - **A source file is not a fenced code block.** It is a document of
   `line` blocks with `token` spans, with line numbers as a layout
   option. A `line` block longer than the option
@@ -259,13 +259,13 @@ reload instead of trusted blindly.
 `view` records what the client showed, `{ top_line, hscroll }`, so
 "back" restores the screen and not just the cursor. `top_line` is a
 1-based source line, not a screen row, so a location survives a resize.
-`Location` lives in `codeless-model`.
+`Location` lives in `pathlamp-model`.
 
 ### Symbols
 
 A symbol is a named thing a source file defines or uses. Every symbol
 source (the scope tier, tree-sitter, an external index, a language
-server) produces the one type, in `codeless-model` (P50):
+server) produces the one type, in `pathlamp-model` (P50):
 
 ```
 Symbol { name, kind, role, location, extent?, level, stale? }
@@ -337,7 +337,7 @@ Symbol { name, kind, role, location, extent?, level, stale? }
 
 ## Layout
 
-`codeless-layout` is a pure function:
+`pathlamp-layout` is a pure function:
 
 ```
 layout(document, width, options, glyphs) -> Layout
@@ -355,7 +355,7 @@ Line   { runs: [Run { text, class, style?, link? }], source: Range, block: Block
 
 ## Terminal
 
-All terminal knowledge lives in `codeless-term`.
+All terminal knowledge lives in `pathlamp-term`.
 
 - One `Caps` struct: colour depth, italic, underline style,
   strikethrough, mouse, alternate screen, bracketed paste, OSC 52,
@@ -395,7 +395,7 @@ Platforms:
 ## Keys
 
 - A binding maps a key sequence, in a **context**, to a **command
-  string** in the same syntax `codeless ctl` accepts.
+  string** in the same syntax `pathlamp ctl` accepts.
 - Contexts: `document`, `toc`, `dir`, `results`, `prompt`, `hints`,
   `ask`, `select`, `help` (the document area showing the `help` document;
   falls through to `document`; P43), `cursor` (the column cursor is
@@ -413,7 +413,7 @@ Platforms:
   `cursor`, `f` begins `f <char>` and waits for the character; the
   `f` of `document` is not a candidate there.
 - Layers, later wins: `base` → profile (`vi`, `emacs`, `less`) → user.
-- Profiles are data: TOML files in `crates/codeless-keymap/profiles/`,
+- Profiles are data: TOML files in `crates/pathlamp-keymap/profiles/`,
   embedded in the binary.
 - A binding may end in the pseudo-key `<char>`, which matches any
   printable key; `{char}` in its command is replaced by that key
@@ -432,11 +432,11 @@ Platforms:
 
 - **User commands** are external programs declared in config. Context
   arrives in environment variables and on stdin; results return as
-  commands on stdout or through `codeless ctl`.
+  commands on stdout or through `pathlamp ctl`.
 - **Hooks** are user commands bound to events.
 - **Plugins** (later) are long-lived clients that register commands over
   the socket. Any language that can write JSON to a socket can extend
-  codeless.
+  pathlamp.
 - **Editing** is an extension: `$EDITOR` at the current line, then
   reload.
 
@@ -466,15 +466,15 @@ tier-1 outline (P50). Nothing is downloaded automatically.
 | Terminal UI | ratatui 0.30, crossterm 0.29 | MIT |
 | Markdown | comrak | BSD-2-Clause |
 | Highlighting | syntect (`default-fancy`) + two-face | MIT; MIT OR Apache-2.0 |
-| Symbols, scope tier | The highlighter's scopes and TOML rule files in `crates/codeless-highlight/rules/` | — |
+| Symbols, scope tier | The highlighter's scopes and TOML rule files in `crates/pathlamp-highlight/rules/` | — |
 | Symbols, tree-sitter (feature `tree-sitter`) | tree-sitter, tree-sitter-tags, the grammar crates of the covered languages and their `tags.scm`; queries of our own for Bash and TOML. Never Helix's queries (MPL-2.0, D2) | MIT |
 | Search | `regex`, `grep-*`, `ignore` | MIT OR Apache-2.0; Unlicense OR MIT |
-| Fuzzy matching | in-house (`codeless-search::fuzzy`, fzf-v1 style); frizbee the fallback | — |
+| Fuzzy matching | in-house (`pathlamp-search::fuzzy`, fzf-v1 style); frizbee the fallback | — |
 | Serialisation | serde, serde_json, schemars | MIT OR Apache-2.0; MIT |
 | Arguments | clap | MIT OR Apache-2.0 |
 | Config | toml | MIT OR Apache-2.0 |
 | Delimited files | csv-core | Unlicense OR MIT |
-| EditorConfig | ec4rs (in `codeless-fs`) | Apache-2.0 |
+| EditorConfig | ec4rs (in `pathlamp-fs`) | Apache-2.0 |
 | Signals | signal-hook | MIT OR Apache-2.0 |
 | File watching | notify | CC0-1.0 |
 | Width and graphemes | unicode-width, unicode-segmentation | MIT OR Apache-2.0 |
@@ -482,7 +482,7 @@ tier-1 outline (P50). Nothing is downloaded automatically.
 | PTY tests | portable-pty, vt100 | MIT |
 | Licence enforcement | cargo-deny | |
 
-codeless itself: **MIT** (decided 2026-09-27; see `decisions.md`).
+pathlamp itself: **MIT** (decided 2026-09-27; see `decisions.md`).
 
 Code ported from markless (MIT) keeps its copyright notice in
 `THIRD-PARTY.md` and in a comment at the top of the ported function.

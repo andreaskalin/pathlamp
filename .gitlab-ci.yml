@@ -60,7 +60,7 @@ publish-check:
     - rustup toolchain install
     - cargo xtask publish-check
 
-# codeless through real multiplexers (crates/codeless/tests/mux_smoke.rs).
+# pathlamp through real multiplexers (crates/pathlamp/tests/mux_smoke.rs).
 # The versions are pinned, since their behaviour is version-sensitive:
 # tmux is the one Debian 13 ships (hence `rust:1-trixie`, not `rust:1`),
 # zellij, which is in no Debian suite, one release tarball checked against

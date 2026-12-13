@@ -1,0 +1,532 @@
+//! The session: the registry and every command in it.
+
+use std::borrow::Cow;
+use std::ops::Range;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use pathlamp_command::{Error, Registry};
+use pathlamp_index::{Provider, SymbolSource};
+use serde_json::Value;
+
+use pathlamp_keymap::Key;
+
+use pathlamp_model::{Document, DocumentKind, Location};
+
+use crate::commands::{
+    self, Closed, KeyFeed, Open, Previews, Providers, Ran, Register, SocketInfo, SocketSlot,
+};
+use crate::config_files::{ConfigIssue, ConfigLoad};
+use crate::highlight;
+use crate::index::Indexing;
+use crate::jobs::{self, Handle, Jobs};
+use crate::links::Links;
+use crate::state::StateDir;
+use crate::watch::Watch;
+
+/// A core instance. `pathlamp run` builds one per process and drops it
+/// on exit; nothing in it outlives the process.
+pub struct Session {
+    registry: Registry,
+}
+
+/// The state slot of what the client does before and between the keys
+/// of one `keys.feed` call ([`Session::set_between_keys`]); a slot, so
+/// that a `keys.feed` dispatched from inside another command finds it.
+struct BetweenKeys(Option<fn(&mut Session)>);
+
+/// The client catches up before a key of a `keys.feed` call: the turn
+/// settles and the client's hook ([`Session::set_between_keys`]) runs,
+/// on a session lent `registry` for the purpose. Without a hook nothing
+/// happens. The registry goes back even when the hook panics.
+pub(crate) fn between_keys(registry: &mut Registry) {
+    let Some(between) = registry.state::<BetweenKeys>().and_then(|slot| slot.0) else {
+        return;
+    };
+    let mut lent = Lent {
+        session: Session {
+            registry: std::mem::take(registry),
+        },
+        home: registry,
+    };
+    lent.session.settle(true);
+    between(&mut lent.session);
+}
+
+/// A session lent a handler's registry, which it puts back when dropped.
+struct Lent<'r> {
+    session: Session,
+    home: &'r mut Registry,
+}
+
+impl Drop for Lent<'_> {
+    fn drop(&mut self) {
+        std::mem::swap(self.home, &mut self.session.registry);
+    }
+}
+
+impl Session {
+    /// A session with every core command registered.
+    pub fn new() -> Self {
+        Self::with_extensions(&[])
+    }
+
+    /// A session with every core command and the commands the
+    /// `extensions` register. Clients use this for commands that belong
+    /// below core in the crate table (`term.*`, which needs
+    /// `pathlamp-term`); the discovery document is built after them, so
+    /// they are described and checked like any other command.
+    pub fn with_extensions(extensions: &[Register]) -> Self {
+        let mut registry = Registry::new();
+        commands::register_all(&mut registry, extensions);
+        registry
+            .insert_state(BetweenKeys(None))
+            .expect("one between-keys slot");
+        Session { registry }
+    }
+
+    /// Like [`with_extensions`](Session::with_extensions), with the
+    /// options a startup [`load`](crate::config_files::load) produced.
+    pub fn with_config(extensions: &[Register], config: ConfigLoad) -> Self {
+        let mut session = Self::with_extensions(extensions);
+        *session
+            .registry
+            .state_mut::<ConfigLoad>()
+            .expect("the configuration slot is inserted at registration") = config;
+        commands::apply_user_commands(&mut session.registry);
+        commands::apply_hooks(&mut session.registry);
+        commands::apply_open_with(&mut session.registry);
+        commands::apply_user_keys(&mut session.registry);
+        commands::apply_rules(&mut session.registry);
+        session
+    }
+
+    /// What went wrong loading the configuration files, at startup or on
+    /// the last `config.reload`.
+    pub fn config_issues(&self) -> &[ConfigIssue] {
+        &self
+            .registry
+            .state::<ConfigLoad>()
+            .expect("the configuration slot is inserted at registration")
+            .issues
+    }
+
+    /// Tells the session the control socket it is served on:
+    /// `session.info` reports `name`, and user commands get the two as
+    /// `PATHLAMP_SOCKET` and `PATHLAMP_SESSION`. Not a command.
+    pub fn set_socket(&mut self, path: PathBuf, name: String) {
+        self.registry
+            .state_mut::<SocketSlot>()
+            .expect("the session slot is inserted at registration")
+            .0 = Some(SocketInfo {
+            path: path.to_string_lossy().into_owned(),
+            name,
+            renamer: None,
+        });
+    }
+
+    /// Gives the session what renames its socket file, for
+    /// `session.rename`; without a socket ([`Session::set_socket`]) it
+    /// is not kept. Not a command.
+    pub fn set_renamer(&mut self, renamer: commands::Renamer) {
+        if let Some(socket) = self
+            .registry
+            .state_mut::<SocketSlot>()
+            .expect("the session slot is inserted at registration")
+            .0
+            .as_mut()
+        {
+            socket.renamer = Some(renamer);
+        }
+    }
+
+    /// Runs one command; see [`Registry::dispatch`]. Then, as after
+    /// every key, job collection and wait, the turn settles.
+    pub fn dispatch(&mut self, method: &str, params: Value) -> Result<Value, Error> {
+        let result = self.registry.dispatch(method, params);
+        self.settle(true);
+        result
+    }
+
+    /// Sets what the client does before each key of a `keys.feed` call,
+    /// after the turn settled: it brings its key contexts up to date
+    /// with what the command or key before it did (the front end's
+    /// `between_keys`). So each key is read in the key context the key
+    /// before it left, as keys typed one by one are, also when the call
+    /// runs inside another command (a bound key, the `:` prompt). Without
+    /// it, the keys of a call are all read in the contexts the call began
+    /// with.
+    pub fn set_between_keys(&mut self, between: fn(&mut Session)) {
+        self.state_mut::<BetweenKeys>()
+            .expect("the between-keys slot is inserted at construction")
+            .0 = Some(between);
+    }
+
+    /// Makes the `results` document `id` current as a jump: one line per
+    /// `(text, target)` entry, each a link to its target, a path as
+    /// `nav.follow` reads it (`:LINE[:COL]` allowed). For a client with
+    /// a list of names to offer, such as the files on the command line.
+    /// Not a command.
+    pub fn open_list(&mut self, id: &str, entries: &[(String, String)]) {
+        let open = self
+            .registry
+            .state_mut::<Open>()
+            .expect("the session slot is inserted at registration");
+        commands::jump_list(open, id, entries);
+        commands::grow(&mut self.registry);
+    }
+
+    /// Whether `session.close` has run. The session's owner ends it
+    /// after the batch of commands in hand.
+    pub fn is_closed(&self) -> bool {
+        self.registry
+            .state::<Closed>()
+            .expect("the session slot is inserted at registration")
+            .0
+    }
+
+    /// Feeds one key, as typed, to the keymap `keys.feed` uses, and runs
+    /// what it resolves to. An event loop calls this for each key, arms
+    /// the returned `pending_timeout`, and calls [`key_timeout`] when it
+    /// elapses first.
+    ///
+    /// [`key_timeout`]: Session::key_timeout
+    pub fn feed_key(&mut self, key: Key) -> KeyFeed {
+        let fed = commands::feed_key(&mut self.registry, key);
+        self.settle(true);
+        fed
+    }
+
+    /// The pending-sequence timeout elapsed with no further key: runs
+    /// the pending binding, if the pending sequence is one.
+    pub fn key_timeout(&mut self) -> Vec<Ran> {
+        let ran = commands::key_timeout(&mut self.registry);
+        self.settle(true);
+        ran
+    }
+
+    /// The count and keys typed so far and not yet resolved, as the
+    /// keymap displays them (`2`, `2g`, `gg`); empty when nothing is
+    /// pending. What a status line shows.
+    pub fn pending_keys(&self) -> String {
+        commands::pending(&self.registry)
+    }
+
+    /// Drops the count and keys typed so far and not yet resolved: what
+    /// arrived meanwhile (a paste) was not a key, so the sequence is
+    /// over.
+    pub fn reset_keys(&mut self) {
+        commands::contexts_mut(&mut self.registry);
+    }
+
+    /// The current document, as `doc.open` holds it; `None` when no
+    /// document is open. What a client shows: it never reads the file
+    /// again.
+    ///
+    /// A markdown document comes with the implicit links found so far
+    /// (`doc.links`) woven in, unless the option `nav.implicit_links`
+    /// is off; the document as `doc.open` holds it is borrowed when
+    /// there are none.
+    pub fn current_document(&self) -> Option<Cow<'_, Document>> {
+        let document = self.open().current()?;
+        let enabled = self
+            .registry
+            .state::<ConfigLoad>()
+            .is_none_or(ConfigLoad::implicit_links);
+        let found = (enabled && document.kind == DocumentKind::Markdown)
+            .then(|| {
+                self.registry
+                    .state::<Links>()?
+                    .of(&document.path, document.revision)
+            })
+            .flatten()
+            .filter(|found| !found.is_empty());
+        Some(match found {
+            Some(found) => {
+                let mut document = document.clone();
+                pathlamp_nav::weave(&mut document, &found);
+                Cow::Owned(document)
+            }
+            None => Cow::Borrowed(document),
+        })
+    }
+
+    /// The current document as `doc.open` holds it, borrowed, without
+    /// the implicit links [`current_document`] weaves in; `None` when no
+    /// document is open. For what reads only its id, path, revision or
+    /// kind: weaving copies the whole document.
+    ///
+    /// [`current_document`]: Session::current_document
+    pub fn current_plain(&self) -> Option<&Document> {
+        self.open().current()
+    }
+
+    /// The current location, or `None` when no document is open.
+    pub fn current_location(&self) -> Option<&Location> {
+        self.open().location()
+    }
+
+    /// Raised each time a command moves the current location (the
+    /// `generation` of `session.info`); a client that sees it change
+    /// shows the current document at the location.
+    pub fn generation(&self) -> u64 {
+        self.open().generation()
+    }
+
+    fn open(&self) -> &Open {
+        self.registry
+            .state::<Open>()
+            .expect("the session slot is inserted at registration")
+    }
+
+    /// A client's own state slot, for changing between dispatches (the
+    /// view's size, say). `None` when no extension inserted it.
+    pub fn state_mut<S: 'static>(&mut self) -> Option<&mut S> {
+        self.registry.state_mut()
+    }
+
+    /// The active key contexts, innermost last, for the client to push
+    /// and pop (a focused pane's context, a prompt's). Keys resolve in
+    /// the innermost one. Taking it drops any half-typed key sequence, so
+    /// call it only when the context is about to change.
+    pub fn key_contexts_mut(&mut self) -> &mut pathlamp_keymap::ContextStack {
+        commands::contexts_mut(&mut self.registry)
+    }
+
+    /// Sets what a job's worker calls once it has finished: the main
+    /// loop posts itself an event and then calls
+    /// [`collect_jobs`](Session::collect_jobs). Workers call it from
+    /// their own threads.
+    pub fn set_job_waker(&mut self, waker: impl Fn() + Send + 'static) {
+        self.jobs().set_waker(Box::new(waker));
+    }
+
+    /// Sets what the file watcher calls, from its own thread, with the
+    /// path of an open document that changed on disk, or `-` when more of
+    /// standard input has arrived. Without one, nothing is watched and
+    /// standard input is read to its end.
+    pub fn set_change_poster(&mut self, poster: impl Fn(String) + Send + Sync + 'static) {
+        let poster: crate::stream::Poster = std::sync::Arc::new(poster);
+        self.registry
+            .state_mut::<crate::stream::Stream>()
+            .expect("the stream slot is inserted at registration")
+            .set_poster(std::sync::Arc::clone(&poster));
+        self.registry
+            .state_mut::<Watch>()
+            .expect("the watch slot is inserted at registration")
+            .set_poster(poster);
+        self.sync_watch();
+    }
+
+    /// Replaces what starts the file watcher, which is the system's
+    /// own by default: for a test that needs a watcher that fails, or
+    /// an embedder with a watcher of its own. Watching starts again
+    /// from the open files.
+    pub fn set_watcher_factory(&mut self, factory: crate::watch::WatcherFactory) {
+        self.registry
+            .state_mut::<Watch>()
+            .expect("the watch slot is inserted at registration")
+            .set_factory(factory);
+        self.sync_watch();
+    }
+
+    /// Replaces what starts the change feed's tree watcher, which is the
+    /// system's own by default: for a test that pushes changes itself,
+    /// or an embedder with a watcher of its own.
+    pub fn set_tree_watcher_factory(&mut self, factory: crate::TreeWatcherFactory) {
+        commands::set_tree_watcher_factory(&mut self.registry, factory);
+    }
+
+    /// Why the open file `path` is not watched for changes, as the
+    /// failed watch said it; `None` when it is watched, is not a file,
+    /// or nothing watches (no change poster). Retried after every
+    /// command.
+    pub fn watch_failure(&self, path: &str) -> Option<&str> {
+        self.registry.state::<Watch>()?.failure(path)
+    }
+
+    /// The after-steps that end a turn, whatever started it: the
+    /// follow-ups of the jobs whose results are in run, the change
+    /// feed publishes the changes its watcher queued, the documents
+    /// entered are published, the hooks of the events published run, the
+    /// results documents grow, and the open files get their change marks
+    /// asked for (`git.marks`). Then the watch follows the open
+    /// documents: always with `always_sync`, otherwise only when a
+    /// follow-up ran or the feed published (job collection that finished
+    /// nothing changed no document).
+    fn settle(&mut self, always_sync: bool) {
+        let followed = jobs::follow_up(&mut self.registry);
+        let drained = commands::drain_changes(&mut self.registry);
+        commands::publish_entered(&mut self.registry);
+        commands::run_hooks(&mut self.registry);
+        commands::grow(&mut self.registry);
+        commands::sync_marks(&mut self.registry);
+        if always_sync || followed || drained {
+            self.sync_watch();
+        }
+    }
+
+    /// Records the files that became current (`nav.visited`), and makes
+    /// the watched files those of the open file documents; done after
+    /// every command, so both hold however a document got in or out of
+    /// the open set.
+    fn sync_watch(&mut self) {
+        commands::record_visits(&mut self.registry);
+        if !self.registry.state::<Watch>().is_some_and(Watch::is_active) {
+            return;
+        }
+        let open: Vec<(String, DocumentKind)> = self
+            .open()
+            .documents()
+            .iter()
+            .map(|d| (d.path.clone(), d.kind))
+            .collect();
+        if let Some(watch) = self.registry.state_mut::<Watch>() {
+            watch.sync(&open);
+        }
+    }
+
+    /// Applies the outcomes of the jobs whose workers have finished,
+    /// runs their follow-ups, and publishes their `job.finished` events.
+    pub fn collect_jobs(&mut self) {
+        self.jobs().collect();
+        self.settle(false);
+    }
+
+    /// Waits on this thread until job `job` finishes, for at most
+    /// `timeout` (`None`: no limit), and returns what `job.wait` would:
+    /// its result, its error, or 1005 when it was cancelled or time ran
+    /// out; 1001 for an unknown job. Only for an owner with no loop to
+    /// keep serving, such as `pathlamp run --wait`.
+    pub fn wait_job(&mut self, job: &str, timeout: Option<Duration>) -> Result<Value, Error> {
+        let deadline = timeout.map(|t| Instant::now() + t);
+        let outcome = loop {
+            let waited = self.jobs().wait(job, deadline);
+            jobs::follow_up(&mut self.registry);
+            if let Some(outcome) = waited {
+                break outcome;
+            }
+        };
+        self.settle(true);
+        outcome
+    }
+
+    /// Starts highlighting the code of the open document `path`
+    /// (`None`: the current one) as a job, and returns its handle at
+    /// once. The chunks nearest `viewport`, 1-based document lines with
+    /// the end excluded, are highlighted first; each arrives as a
+    /// `doc.progressed` event with its token spans. A job already
+    /// highlighting the document is cancelled, as closing the document
+    /// cancels this one. 1001 when the document is not open.
+    pub fn highlight(
+        &mut self,
+        path: Option<&str>,
+        viewport: Option<Range<usize>>,
+    ) -> Result<Handle, Error> {
+        highlight::start(&mut self.registry, path, viewport)
+    }
+
+    /// Sets a hook that every highlighting job's worker calls once, on
+    /// its own thread, before it highlights anything. A test holds a
+    /// job with it: while the hook waits, the job is running and has
+    /// extracted nothing. Not part of the command API.
+    #[doc(hidden)]
+    pub fn hold_highlighting(&mut self, hook: impl Fn() + Send + Sync + 'static) {
+        self.registry
+            .state_mut::<highlight::Highlights>()
+            .expect("the highlighting slot is inserted at registration")
+            .hold(hook);
+    }
+
+    /// Sets a hook that every detection job's worker calls once, on its
+    /// own thread, before it reads anything. A test holds a job with
+    /// it. Not part of the command API.
+    #[doc(hidden)]
+    pub fn hold_implicit_links(&mut self, hook: impl Fn() + Send + Sync + 'static) {
+        self.registry
+            .state_mut::<Links>()
+            .expect("the detection slot is inserted at registration")
+            .hold(hook);
+    }
+
+    /// Sets a hook that every preview job's worker calls once, on its
+    /// own thread, in place of its `dir.preview_delay` wait, and then
+    /// looks whether it was cancelled. A test holds a job at its delay
+    /// with it. Not part of the command API.
+    #[doc(hidden)]
+    pub fn hold_preview(&mut self, hook: impl Fn() + Send + Sync + 'static) {
+        self.registry
+            .state_mut::<Previews>()
+            .expect("the previews slot is inserted at registration")
+            .hold(hook);
+    }
+
+    /// Sets where the symbol index is cached, in place of the user's
+    /// cache directory; `None` for nowhere. A test points it into a
+    /// directory of its own. Not part of the command API.
+    #[doc(hidden)]
+    pub fn set_cache_dir(&mut self, cache_dir: Option<PathBuf>) {
+        self.indexing().set_cache_dir(cache_dir);
+    }
+
+    /// Sets the directory where what a project keeps between runs (the
+    /// search history) is written; `None`, which a new session has, for
+    /// nowhere: it is kept for the session only. The owner of the session
+    /// gives it the user's state directory; a test, a directory of its
+    /// own. Not part of the command API.
+    #[doc(hidden)]
+    pub fn set_state_dir(&mut self, state_dir: Option<PathBuf>) {
+        self.registry
+            .state_mut::<StateDir>()
+            .expect("the state directory slot is inserted at registration")
+            .0 = state_dir;
+    }
+
+    /// Sets the symbol source `sym.index` reads files with, in place
+    /// of the scope tier. A test counts or holds the files read with
+    /// it. Not part of the command API.
+    #[doc(hidden)]
+    pub fn set_symbol_source(&mut self, source: Arc<dyn SymbolSource>) {
+        self.indexing().set_source(source);
+    }
+
+    /// Adds a symbol provider that every `sym.*` command asks beside
+    /// the files themselves, for every project: a test's double, or an
+    /// embedder's own index. Not a command.
+    pub fn add_symbol_provider(&mut self, provider: Arc<dyn Provider>) {
+        self.registry
+            .state_mut::<Providers>()
+            .expect("the providers slot is inserted at registration")
+            .add(provider);
+    }
+
+    fn indexing(&mut self) -> &mut Indexing {
+        self.registry
+            .state_mut::<Indexing>()
+            .expect("the indexing slot is inserted at registration")
+    }
+
+    fn jobs(&mut self) -> &mut Jobs {
+        self.registry
+            .state_mut::<Jobs>()
+            .expect("the jobs slot is inserted at registration")
+    }
+
+    /// Whether follow mode is on (`following`) and whether it is paused
+    /// (`paused`), read without running `user.follow`.
+    pub fn follow_state(&self) -> (bool, bool) {
+        crate::commands::follow_state(&self.registry)
+    }
+
+    /// The registry, for introspection.
+    pub fn registry(&self) -> &Registry {
+        &self.registry
+    }
+}
+
+impl Default for Session {
+    fn default() -> Self {
+        Self::new()
+    }
+}

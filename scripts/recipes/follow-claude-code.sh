@@ -1,21 +1,21 @@
 #!/bin/sh
 # Claude Code PostToolUse hook: after an Edit or Write, tell the running
-# codeless session to go to the edited file and line.
+# pathlamp session to go to the edited file and line.
 #
 # Reads the hook's JSON payload on standard input and runs
-#   codeless ctl nav.goto --json '{"path": FILE, "line": LINE}'
+#   pathlamp ctl nav.goto --json '{"path": FILE, "line": LINE}'
 # Needs `jq`. The payload is untrusted text, so nothing from it is ever
 # a shell word that is split, a glob, an option or a KEY=VALUE: values
-# are read into variables, quoted at every use, and reach codeless as
+# are read into variables, quoted at every use, and reach pathlamp as
 # one JSON object built by jq.
 #
 # The hook never blocks the agent: whatever goes wrong (no jq, no
-# codeless, no session, a payload without a file, a file codeless
+# pathlamp, no session, a payload without a file, a file pathlamp
 # will not open) the exit status is 0.
 set -eu
 
 command -v jq >/dev/null 2>&1 || exit 0
-command -v codeless >/dev/null 2>&1 || exit 0
+command -v pathlamp >/dev/null 2>&1 || exit 0
 
 payload=$(cat) || exit 0
 
@@ -72,5 +72,5 @@ fi
 [ -n "$line" ] || line=1
 
 params=$(jq -n --arg path "$file" --argjson line "$line" '{path: $path, line: $line}') || exit 0
-codeless ctl nav.goto --json "$params" >/dev/null 2>&1 || true
+pathlamp ctl nav.goto --json "$params" >/dev/null 2>&1 || true
 exit 0

@@ -8,7 +8,7 @@ so that a file name in a repository I cloned can never run a command.
 
 * **Found 2026-11-04** by the review of ext 2 open-with. On Windows
   `user.open_with` hands a file with no `[open_with.<ext>]` rule to
-  `cmd /c start "" <path>` (`codeless_platform::spawn::opener_for`).
+  `cmd /c start "" <path>` (`pathlamp_platform::spawn::opener_for`).
   `cmd.exe` parses its command line again: Rust quotes an argument
   only when it holds a space or a tab, so a path such as
   `C:\repo\a&calc` reaches cmd as `start "" C:\repo\a&calc`, and cmd
@@ -25,7 +25,7 @@ so that a file name in a repository I cloned can never run a command.
   (undocumented, reports success when nothing opens), refusing names
   with cmd's metacharacters (some files could not be opened), and
   `explorer.exe` (always exits 1).
-* **Where.** `codeless-platform` alone (hard rule: the one crate that
+* **Where.** `pathlamp-platform` alone (hard rule: the one crate that
   knows the operating system): a function that opens a path with the
   platform's default program, which is `ShellExecuteW` on Windows and
   starts `xdg-open` or `open` elsewhere as today. Core's
@@ -42,7 +42,7 @@ so that a file name in a repository I cloned can never run a command.
 * **Contract**: the orchestrator changes the `user.open_with` row in
   `docs/command-signatures.md` ("`cmd /c start ""`" becomes "the
   shell's `open` (`ShellExecuteW`) on Windows") and the
-  `codeless-platform` row in `docs/architecture.md` when the story
+  `pathlamp-platform` row in `docs/architecture.md` when the story
   merges; `THIRD-PARTY.md` records `windows-sys` as a direct
   dependency.
 * **Testing.** This machine has no Windows target installed and the
@@ -63,7 +63,7 @@ so that a file name in a repository I cloned can never run a command.
       return value above 32 and nonzero with the reason in `stderr`
       otherwise; tested as a pure function on every platform.
 - [x] Linux and macOS behave as before (the binary test of
-      `crates/codeless/tests/open_with.rs` passes unchanged).
+      `crates/pathlamp/tests/open_with.rs` passes unchanged).
 - [x] `cargo check --target x86_64-pc-windows-gnu` passes, or the
       story says why the target could not be added.
 - [ ] ⚠️ Andreas, on Windows: `user.open_with path=a&calc.txt` opens
@@ -71,7 +71,7 @@ so that a file name in a repository I cloned can never run a command.
 
 ## Execution notes
 
-* **Crates:** codeless-platform (the call), codeless-core
+* **Crates:** pathlamp-platform (the call), pathlamp-core
   (`commands/open_with.rs`, the result).
 * **Commands:** changes user.open_with's opener on Windows.
 * **Depends on:** ext 2 open-with (merged).
@@ -79,7 +79,7 @@ so that a file name in a repository I cloned can never run a command.
 
 ## As built
 
-* **Platform.** `codeless_platform::spawn::opener_for(Os::Windows)` is
+* **Platform.** `pathlamp_platform::spawn::opener_for(Os::Windows)` is
   empty: Windows has no opener program, and `cmd` is named nowhere.
   `spawn::shell_open(path)` opens a file there: on Windows
   `ShellExecuteW(null, "open", path, null, null, SW_SHOWNORMAL)` with
@@ -97,7 +97,7 @@ so that a file name in a repository I cloned can never run a command.
   time-out ("did not answer in time"), 29 DDE failed, 30 DDE busy, 31
   "no program is associated with this file", 32 DLL not found; any
   other value up to 32 (also negative) "the shell could not open the
-  file". Tested in `crates/codeless-platform/tests/spawn_opener.rs` on
+  file". Tested in `crates/pathlamp-platform/tests/spawn_opener.rs` on
   every platform.
 * **Core.** The `Opener` slot holds a program (`install(words)`) or a
   shell's open (`install_shell(fn)`); the default is the platform's
@@ -112,7 +112,7 @@ so that a file name in a repository I cloned can never run a command.
   is). The `user.open_with` contract is unchanged apart from the
   opener list in its description (`docs/commands.md` regenerated).
 * **Dependency.** `windows-sys` 0.61 (the version crossterm already
-  brings, so no second copy), Windows-only, in codeless-platform,
+  brings, so no second copy), Windows-only, in pathlamp-platform,
   features `Win32_System_Com`, `Win32_UI_Shell`,
   `Win32_UI_WindowsAndMessaging`; declared in the workspace's
   dependencies. `THIRD-PARTY.md` already listed `windows-sys 0.61.2`
@@ -120,8 +120,8 @@ so that a file name in a repository I cloned can never run a command.
   mark direct ones, so it is unchanged.
 * **Windows check.** `rustup target add x86_64-pc-windows-gnu` worked
   (no sudo). `cargo check --target x86_64-pc-windows-gnu -p
-  codeless-platform -p codeless-core` and `cargo clippy --target
-  x86_64-pc-windows-gnu -p codeless-platform --all-targets -- -D
+  pathlamp-platform -p pathlamp-core` and `cargo clippy --target
+  x86_64-pc-windows-gnu -p pathlamp-platform --all-targets -- -D
   warnings` pass; so does `cargo check --target x86_64-pc-windows-gnu
   --workspace --no-default-features`. The whole workspace with default
   features does not build here: the tree-sitter grammars' build
@@ -134,6 +134,6 @@ contract rows changed (`docs/command-signatures.md`,
 `docs/architecture.md`, `docs/configuration.md`). Merged with the last
 criterion open: it waits for Andreas on Windows. Found on the way, not
 this story's: `cargo clippy --target x86_64-pc-windows-gnu -p
-codeless-core` fails on `drop(ignored)` in `commands/user.rs`
+pathlamp-core` fails on `drop(ignored)` in `commands/user.rs`
 (`clippy::drop_non_drop`: `Interrupts` has no `Drop` on Windows); it
 fails the same on `main` and is for term 5's Windows stories.

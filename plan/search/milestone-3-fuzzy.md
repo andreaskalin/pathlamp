@@ -7,7 +7,7 @@ project search.
 Phase: 4
 Depends on: search/milestone-2.
 
-Demo: `codeless ctl search.files pattern=arch --wait` returns
+Demo: `pathlamp ctl search.files pattern=arch --wait` returns
 `docs/architecture.md` first (`.matches[0].path`).
 
 ## Design notes (apply to all stories)
@@ -20,9 +20,9 @@ Demo: `codeless ctl search.files pattern=arch --wait` returns
   project search (milestone 2), so the two features agree about
   ignore rules and binary detection.
 - The fuzzy branch of the directory and table-of-contents list filter
-  is composed in the `dir.filter` command handler in `codeless-core`,
-  not inside `codeless-nav`, since `codeless-nav`'s allowed
-  dependencies (`model`, `fs`) do not include `codeless-search`.
+  is composed in the `dir.filter` command handler in `pathlamp-core`,
+  not inside `pathlamp-nav`, since `pathlamp-nav`'s allowed
+  dependencies (`model`, `fs`) do not include `pathlamp-search`.
 
 ## Notes
 

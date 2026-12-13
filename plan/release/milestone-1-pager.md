@@ -1,6 +1,6 @@
 # Milestone 1 — Pager integration
 
-Goal: make codeless usable as `$PAGER`, `MANPAGER` and git's pager —
+Goal: make pathlamp usable as `$PAGER`, `MANPAGER` and git's pager —
 the everyday role a human reviewing agent output actually reaches for
 first — with the command-line conventions `less` users already know,
 and fast enough to start that using it never feels like a tax.
@@ -10,9 +10,9 @@ Depends on: markdown/milestone-5, term/milestone-5.
 
 Demo:
 ```
-git log --color | codeless
-PAGER=codeless man ls
-codeless -F short-file.md         # prints and exits when it fits on one screen
+git log --color | pathlamp
+PAGER=pathlamp man ls
+pathlamp -F short-file.md         # prints and exits when it fits on one screen
 ```
 
 ## Design notes (apply to all stories)
@@ -31,7 +31,7 @@ codeless -F short-file.md         # prints and exits when it fits on one screen
 * Several files on the command line behave like `less`'s `:n`/`:p`:
   next file and previous file, not one document containing all of
   them concatenated.
-* When stdout is not a tty, or `TERM=dumb`, codeless behaves like
+* When stdout is not a tty, or `TERM=dumb`, pathlamp behaves like
   `cat` (`docs/architecture.md`, terminal support tier D) — this
   applies here because a pager is frequently the end of a pipe.
 

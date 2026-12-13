@@ -48,7 +48,7 @@ rule table three times.
 Each format still needs a program that reads it. Where an existing
 tool prints something useful (`pdftotext`, `pandoc`, `readelf`,
 `sqlite3`, `dpkg`) the rule is three lines of configuration. Where
-none does, it is a script outside codeless, in any language.
+none does, it is a script outside pathlamp, in any language.
 
 ## Decisions for Andreas
 
@@ -94,7 +94,7 @@ From `docs/architecture.md`, `docs/command-api.md`,
 
 * **`open_with` rules**, `[open_with.<ext>]` (ext 2). They hand a
   file to an external program by extension. The reader leaves
-  codeless, so there is no history, search or navigation in the
+  pathlamp, so there is no history, search or navigation in the
   result. The backlog's entry "PDF text" points here.
 * **User commands** (ext 1): an external program declared in
   configuration, run as a job, with context in the environment and on
@@ -145,7 +145,7 @@ language = "sql"
 
 The integration is the same for every format:
 
-1. **A rule table**, parsed as `open_with` is, in `codeless-ext`.
+1. **A rule table**, parsed as `open_with` is, in `pathlamp-ext`.
 2. **A job** that runs the program with a timeout and a cap on the
    output, as the git commands do.
 3. **A document** made from the output, named `view:<path>`, of the
@@ -186,7 +186,7 @@ In rising cost.
      shared object, which it has resolved itself through the library
      search path.
 
-   Resolution belongs to the viewer, which knows its format. codeless
+   Resolution belongs to the viewer, which knows its format. pathlamp
    follows the link by running the viewer again. Back, forward,
    marks and search work because the result is an ordinary document.
 
@@ -242,7 +242,7 @@ Three ways in, by what the index answers:
 
 **Why the second way is cheap.** Paths in prose are links already, so
 the output of `dpkg -L`, `plocate` or `ldconfig -p` is followable
-without the tool knowing codeless. A tool that prints
+without the tool knowing pathlamp. A tool that prints
 `path:line:text`, as grep does, gets exact jumps the same way. That
 format is the natural protocol: almost every tool can print it.
 
@@ -264,7 +264,7 @@ Security goes before convenience in this project, and this feature
 runs programs on files an agent may have written.
 
 * **Parsers run with the reader's privileges.** `pdftotext` or
-  `readelf` on a hostile file is an attack surface codeless does not
+  `readelf` on a hostile file is an attack surface pathlamp does not
   have today. Ship the rules as commented examples, not as active
   defaults.
 * **No shell.** `run` is an argument list. The path, the input and a
@@ -286,11 +286,11 @@ runs programs on files an agent may have written.
   mechanism writes a file.
 * **Sanitising:** output is file content and takes the same path.
 * **No command blocks the main loop:** every run is a job.
-* **Platform code only in `codeless-platform`:** the tools differ per
+* **Platform code only in `pathlamp-platform`:** the tools differ per
   distribution, so they live in configuration, shipped as example
   sets (Debian, Arch, and so on), not in the core.
 * **No C dependencies, pure crates do no I/O:** all of it is in
-  `codeless-ext`; no format is parsed in-process.
+  `pathlamp-ext`; no format is parsed in-process.
 * **No embedded scripting language:** a viewer is an external
   program, a lookup is a named command.
 
@@ -352,7 +352,7 @@ are not cut.
 * What state a generated document needs to be reloaded and restored
   with a session.
 
-**Where it belongs.** The ext track: `codeless-ext` owns user
+**Where it belongs.** The ext track: `pathlamp-ext` owns user
 commands, hooks and `open_with`. Locators touch the navigation track
 (the resolver, `nav.follow`) and the core (session state), so that
 step needs their context packs too. `search.files` with a second

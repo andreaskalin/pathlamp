@@ -6,9 +6,9 @@ coding the second question is the one asked daily — a human reviewing
 what an agent just did needs to see the change, not the whole file
 again. This track answers both without ever writing to the repository.
 
-It owns one crate, `codeless-git`, and the commands in the `git`
+It owns one crate, `pathlamp-git`, and the commands in the `git`
 namespace, which `docs/command-api.md` already reserves for it
-(`Later: sym, lsp, git`). `codeless-git` wraps the `git` binary as a
+(`Later: sym, lsp, git`). `pathlamp-git` wraps the `git` binary as a
 subprocess and turns its output into the same document model every
 other track uses, so blame and diff read, scroll, search and select
 like any other file. It adds no new document machinery of its own:

@@ -2,7 +2,7 @@
 
 Goal: open the file being read in the reader's editor at the current
 line, and be at the same place after returning. Editing stays a
-handoff — codeless never writes a viewed file itself — but the handoff
+handoff — pathlamp never writes a viewed file itself — but the handoff
 should feel seamless: one key out, one quit back, no manual reload.
 
 Phase: 4
@@ -11,14 +11,14 @@ Depends on: ext/milestone-1, markdown/milestone-5
 Demo:
 
 ```
-$ codeless ctl doc.open path=README.md
-$ codeless ctl nav.goto path=README.md line=120
-$ codeless ctl user.open_editor
+$ pathlamp ctl doc.open path=README.md
+$ pathlamp ctl nav.goto path=README.md line=120
+$ pathlamp ctl user.open_editor
 ```
 
 `$EDITOR` (or `$VISUAL`, or the configured editor command) opens
 `README.md` at line 120. The reader changes a line above 120 and quits.
-codeless reloads the document and shows the new content at the same
+pathlamp reloads the document and shows the new content at the same
 text — the same key that opened the editor is what a later, key-bound
 version of this demo presses, per the milestone design.
 
@@ -44,14 +44,14 @@ version of this demo presses, per the milestone design.
   gets `+LINE`**, as less has passed to any editor for decades through
   `LESSEDIT`'s default; nearly every terminal editor accepts it, so the
   unknown case is positioned, not bare. Both the line and the column
-  come from `CODELESS_LINE` and `CODELESS_COL`; an editor whose form
+  come from `PATHLAMP_LINE` and `PATHLAMP_COL`; an editor whose form
   takes no column gets the line alone. On macOS since 13 `nano` is a
   symlink to pico, which takes `+LINE` but no column, so the `nano`
   row must work with pico behind the name. `notepad` takes no position
   at all and would read `+LINE` as a file name, so it has a row that
   says "no position": the one known exception to the `+LINE` fallback,
   and the reason the table can say so for an editor. (P54.)
-* **The table is data.** `crates/codeless-ext/editors.toml`, embedded,
+* **The table is data.** `crates/pathlamp-ext/editors.toml`, embedded,
   with a user file `<config>/editors.toml` that replaces entries by
   name, in the pattern of P50's rule files; the documentation's editor
   table is generated from the shipped file. The `open-in-editor` story

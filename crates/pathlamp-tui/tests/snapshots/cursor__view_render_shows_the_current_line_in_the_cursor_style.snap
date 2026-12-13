@@ -1,0 +1,13 @@
+---
+source: crates/pathlamp-tui/tests/cursor.rs
+expression: "bold_rows(&mut view).join(\"\\n\")"
+---
+ |Paragraph 1
+ |
+ |Paragraph 2
+ |
+B|Paragraph 3
+ |
+ |Paragraph 4
+ |
+ |Paragraph 5

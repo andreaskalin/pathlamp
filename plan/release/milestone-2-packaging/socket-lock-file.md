@@ -2,14 +2,14 @@
 
 As a reader who suspends a viewer (Ctrl-Z) on a Mac
 I want a new viewer never to take the suspended one's name
-so that `codeless ctl --session NAME` still reaches the viewer I
+so that `pathlamp ctl --session NAME` still reaches the viewer I
 mean when I bring it back.
 
 ## Refinement
 
 * **Found 2026-12-09** by the security review of session-names. A
   socket file is judged live or stale by a non-blocking connect
-  (`codeless_platform::ipc::listening`). On Linux a full accept queue
+  (`pathlamp_platform::ipc::listening`). On Linux a full accept queue
   answers `EAGAIN`, so a suspended viewer whose queue filled with
   probes counts as live. On macOS and the BSDs a full queue answers
   `ECONNREFUSED`, exactly as a socket nobody listens at, so a starting
@@ -24,7 +24,7 @@ mean when I bring it back.
   `session.rename` and is removed with the socket. A socket file whose
   lock file is held is live, whatever a connect says; one whose lock
   is free is stale. The connect probe stays as a second opinion for a
-  socket of an older codeless without a lock file. The directory's
+  socket of an older pathlamp without a lock file. The directory's
   `.lock` (one for the directory) is unchanged.
 * **Contract:** `docs/architecture.md` (the runtime directory: one
   lock file per session beside its socket) and P6/D5 in
@@ -34,7 +34,7 @@ mean when I bring it back.
   (Discovery, the socket path row), not in `docs/architecture.md` or
   D5; that row now has the per-session lock file. `session.list` does not
   list `.lock` files (it lists `.sock` files).
-* **All `cfg` stays in `codeless-platform`.** Windows: the endpoint is
+* **All `cfg` stays in `pathlamp-platform`.** Windows: the endpoint is
   not built yet; stubs as today.
 * **Split roles:** none by the guide's triggers; it touches the socket
   and its exits, so the model is opus. **Points:** 3. **Model:** opus.
@@ -56,13 +56,13 @@ mean when I bring it back.
 
 ## Execution notes
 
-* **Crates:** codeless-platform (`ipc.rs`), codeless-rpc (the server,
-  `bind_first`, rename), codeless (the exits).
+* **Crates:** pathlamp-platform (`ipc.rs`), pathlamp-rpc (the server,
+  `bind_first`, rename), pathlamp (the exits).
 * **Depends on:** session-names (merged).
 
 ## As built (2026-12-12)
 
-* **Design.** All in `crates/codeless-platform/src/ipc.rs` (Unix
+* **Design.** All in `crates/pathlamp-platform/src/ipc.rs` (Unix
   half): under the directory's `.lock`, a listener creates
   `NAME.lock` beside `NAME.sock` (mode 0600, `O_NOFOLLOW`), takes
   `flock(LOCK_EX|LOCK_NB)` on it, and only then binds; the file stays
@@ -77,10 +77,10 @@ mean when I bring it back.
   (`fs::rename`, so the lock stays held); `remove` deletes socket and
   lock file when each is still this listener's (device and inode),
   then closes the file, releasing the lock. Every exit already goes
-  through `Endpoint::remove`, so the codeless binary needed no change.
-  `list_sessions` (codeless-rpc) judges by `ipc::live` and still reads
+  through `Endpoint::remove`, so the pathlamp binary needed no change.
+  `list_sessions` (pathlamp-rpc) judges by `ipc::live` and still reads
   `.sock` files only. Windows: `live` is a stub like the rest.
-* **AC1.** Linux: `crates/codeless-platform/tests/ipc_lock.rs` (a
+* **AC1.** Linux: `crates/pathlamp-platform/tests/ipc_lock.rs` (a
   refusing socket with a held lock file is kept by bind, `bind_first`
   and rename) and `session_names.rs`
   `a_session_whose_socket_refuses_but_whose_lock_file_is_held_keeps_its_name`
@@ -98,7 +98,7 @@ mean when I bring it back.
   probed by connecting now.
 * **Edge, per the contract.** A socket whose lock file is free is
   stale even if something accepts at it (only possible when an older
-  codeless bound over the socket of a killed new one).
+  pathlamp bound over the socket of a killed new one).
 * **No race with a lister.** `ipc::live` tries a shared lock, so a
   lister and a starter probing the same stale lock file both find it
   free; the starter then removes it and locks a new one.

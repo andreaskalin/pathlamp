@@ -12,9 +12,9 @@ Depends on: core/milestone-0.
 
 Demo:
 ```
-codeless run doc.parse path=prompt.md | jq '.document.blocks | length'
-codeless run doc.text path=prompt.md range='{"start":{"line":1},"end":{"line":4}}' --raw
-codeless run rpc.discover | jq -r '.methods[].name'
+pathlamp run doc.parse path=prompt.md | jq '.document.blocks | length'
+pathlamp run doc.text path=prompt.md range='{"start":{"line":1},"end":{"line":4}}' --raw
+pathlamp run rpc.discover | jq -r '.methods[].name'
 ```
 
 ## Design notes (apply to all stories)
@@ -34,7 +34,7 @@ codeless run rpc.discover | jq -r '.methods[].name'
 * Command strings (`nav.back count=2`) are parsed and formatted by one
   function, used identically by the command line, key bindings and
   the command prompt, so all three stay in sync by construction.
-* `codeless run` executes in a transient core: it starts a `Session`
+* `pathlamp run` executes in a transient core: it starts a `Session`
   and dispatcher, runs one command (or one `--batch`), and exits. No
   server, no socket, no state kept between invocations.
 

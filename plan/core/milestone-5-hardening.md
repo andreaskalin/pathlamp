@@ -11,7 +11,7 @@ Depends on: core/milestone-2.
 
 Demo (rehearsed 2026-10-11; about a minute and a half):
 ```
-B=target/release/codeless; R=$PWD
+B=target/release/pathlamp; R=$PWD
 $B serve --headless --size 80x24 --session h5 & SP=$!
 sleep 1
 # a subscriber to everything that does not read for 75 seconds

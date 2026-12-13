@@ -3,7 +3,7 @@
 As the maintainer
 I want the twenty crates on crates.io, published once by hand and
 afterwards from GitLab CI without a long-lived secret
-so that `cargo install codeless` works, the names are ours, and the
+so that `cargo install pathlamp` works, the names are ours, and the
 next release is a tag.
 
 ## Refinement
@@ -27,13 +27,13 @@ this story does not start before it is merged.
   source `svelte/src/routes/policies/+page.svelte` in
   rust-lang/crates.io, since the page renders in the browser). For
   this workspace the last condition fails for every library crate the
-  moment `codeless` is published; so in practice: the first publish is
+  moment `pathlamp` is published; so in practice: the first publish is
   permanent, and 0.1.0 is a version number that is spent.
 * The same policy forbids a package that "exists only to reserve a
   name for a prolonged period of time". That is why D4 says publish
   the real workspace rather than placeholders: there is no reservation
   mechanism (the Cargo book's "first-come-first-serve" is the whole
-  rule), and an empty `codeless` could be removed by the crates.io
+  rule), and an empty `pathlamp` could be removed by the crates.io
   team.
 
 ### Rate limit, and what it does to the order
@@ -78,7 +78,7 @@ this story does not start before it is merged.
   the scopes `publish-new` and `publish-update`; crates.io tokens can
   be "limited to only work for specific crate names"
   (https://blog.rust-lang.org/2023/06/23/improved-api-tokens-for-crates-io/);
-  whether that field takes a pattern such as `codeless-*` is
+  whether that field takes a pattern such as `pathlamp-*` is
   unverified, so the runbook lists the twenty names if it does not.
   `cargo login` stores it in `~/.cargo/credentials.toml`; the token is
   revoked on crates.io when the publish is done, and never stored
@@ -88,7 +88,7 @@ this story does not start before it is merged.
   (https://blog.rust-lang.org/2026/01/21/crates-io-development-update),
   "GitLab.com only", "in public beta" (the docs page). The
   configuration is per crate, on each crate's Settings page under
-  Trusted Publishing: Namespace `andreas.kalin`, Project `codeless`,
+  Trusted Publishing: Namespace `andreas.kalin`, Project `pathlamp`,
   Workflow filepath `.gitlab-ci.yml`, Environment `release`. Twenty
   crates, twenty identical forms; Andreas's, since they are owner
   actions. The CI job then requests an OIDC token (`id_tokens:
@@ -131,26 +131,26 @@ return.
    authorise. Add and verify the email address under Account
    Settings. About 10 minutes.
 3. ⚠️ Andreas: https://crates.io/settings/tokens, New Token: name
-   `codeless first publish`, expiry one week, scopes `publish-new` and
+   `pathlamp first publish`, expiry one week, scopes `publish-new` and
    `publish-update`, crates: the twenty names if the field takes no
    pattern. Copy it once; the page will not show it again. Run `cargo
    login` and paste it. You see: "Login token for `crates-io` saved".
    Never paste it into a chat, a file or CI.
 4. ⚠️ Andreas, permanent: from a clean `main`, run the publish loop
    in `docs/releasing.md`: for each crate in cargo's order
-   (codeless-command, codeless-fs, codeless-keymap, codeless-platform,
-   codeless-text, codeless-config, codeless-model, codeless-search,
-   codeless-highlight, codeless-markdown, codeless-nav,
-   codeless-source, codeless-theme, codeless-index, codeless-layout,
-   codeless-term, codeless-core, codeless-rpc, codeless-tui,
-   codeless), `cargo publish -p <crate>`; on the rate-limit error
+   (pathlamp-command, pathlamp-fs, pathlamp-keymap, pathlamp-platform,
+   pathlamp-text, pathlamp-config, pathlamp-model, pathlamp-search,
+   pathlamp-highlight, pathlamp-markdown, pathlamp-nav,
+   pathlamp-source, pathlamp-theme, pathlamp-index, pathlamp-layout,
+   pathlamp-term, pathlamp-core, pathlamp-rpc, pathlamp-tui,
+   pathlamp), `cargo publish -p <crate>`; on the rate-limit error
    sleep until the time it names and retry the same crate. You see:
    five "Published" lines at once, then one every ten minutes; about
    two and a half hours, unattended after the start. The first
    `Published` is the moment 0.1.0 can no longer be reused.
 5. Agent or Andreas: on a machine or container without the
-   repository, `cargo install codeless` and `codeless --version`. You
-   see: twenty crates downloaded, one binary, `codeless 0.1.0`. Then
+   repository, `cargo install pathlamp` and `pathlamp --version`. You
+   see: twenty crates downloaded, one binary, `pathlamp 0.1.0`. Then
    tag `v0.1.0` on the published commit and push the tag.
 6. ⚠️ Andreas: revoke the token on crates.io (`cargo logout` locally).
    Then, for each of the twenty crates, Settings, Trusted Publishing,
@@ -182,8 +182,8 @@ Andreas's hands-on time: about 45 minutes, plus the waiting in step 4.
   `curl` and `jq` as in crates.io's GitLab documentation, `cargo
   publish --workspace --no-verify`, after `publish-check` in the same
   pipeline. The job never runs on a branch, and holds no secret.
-* The install smoke test as a script (`cargo install codeless` in a
-  clean container, `codeless --version`), run by hand after step 4
+* The install smoke test as a script (`cargo install pathlamp` in a
+  clean container, `pathlamp --version`), run by hand after step 4
   and in the tag pipeline from then on.
 * `HANDOFF.md` and `docs/decisions.md` D4 updated with the dates and
   the outcome; this story's ⚠️ criterion ticked only by the
@@ -194,7 +194,7 @@ Andreas's hands-on time: about 45 minutes, plus the waiting in step 4.
 * Binaries, packages, AUR and Homebrew: the other stories. The
   source-based AUR package of [Packages](packages.md) builds from the
   published crate and so waits for this story.
-* Publishing `codeless-ptytest` or `xtask`: no.
+* Publishing `pathlamp-ptytest` or `xtask`: no.
 * A changelog: dropped in the previous story.
 
 ### For Andreas
@@ -222,8 +222,8 @@ Andreas's hands-on time: about 45 minutes, plus the waiting in step 4.
       `id_tokens` entry with audience `crates.io`, contains no token
       and no variable that holds one, and runs after `publish-check`;
       a test in xtask parses the file and checks these facts.
-- [x] The install smoke test script runs `cargo install codeless` in
-      a container without the repository and asserts `codeless
+- [x] The install smoke test script runs `cargo install pathlamp` in
+      a container without the repository and asserts `pathlamp
       --version` prints the workspace version; before the publish it
       is exercised against a local registry stand-in or `cargo install
       --path`, and the tag pipeline runs it after the publish.
@@ -236,7 +236,7 @@ Andreas's hands-on time: about 45 minutes, plus the waiting in step 4.
       before the first publish (a crate's internal dependencies are
       not on crates.io yet; see As built).
 - [ ] ⚠️ Andreas has published 0.1.0 (step 4) and `cargo install
-      codeless` works from crates.io (step 5); the tag `v0.1.0`
+      pathlamp` works from crates.io (step 5); the tag `v0.1.0`
       exists; `docs/decisions.md` D4 and `HANDOFF.md` record the date.
 - [ ] ⚠️ Trusted publishing is configured for all twenty crates and a
       tag pipeline has exchanged a token successfully (step 7).
@@ -290,20 +290,20 @@ criteria 5 and 6 are Andreas's.
   runs it anyway.
 * `scripts/install-smoke.sh` (`--registry`, `--path <dir>`,
   `--container <engine>`, `--expect <version>`): installs into a
-  temporary `--root`, compares `codeless --version` with `codeless
+  temporary `--root`, compares `pathlamp --version` with `pathlamp
   <workspace version>`, retries the registry install for ten minutes
-  (index lag after a publish). The `--path crates/codeless` mode ran
-  here and printed `ok: codeless 0.1.0`; a wrong `--expect` fails. The
+  (index lag after a publish). The `--path crates/pathlamp` mode ran
+  here and printed `ok: pathlamp 0.1.0`; a wrong `--expect` fails. The
   `--registry` and `--container` modes cannot run before the publish.
 * Deviation, the rehearsal (criterion 4). `cargo publish --dry-run -p
   <crate>` over the twenty names does not exit 0 for all twenty: for
-  codeless-core it fails with "no matching package named
-  `codeless-command` found, location searched: crates.io index",
+  pathlamp-core it fails with "no matching package named
+  `pathlamp-command` found, location searched: crates.io index",
   because a single-crate dry run resolves internal dependencies from
   crates.io, where they are not yet. Only crates without internal
-  dependencies pass (codeless-fs did); `-p codeless-command -p
-  codeless-core` fails too, as the set is not closed under dependencies
-  (codeless-config is missing); `cargo publish --dry-run --workspace`
+  dependencies pass (pathlamp-fs did); `-p pathlamp-command -p
+  pathlamp-core` fails too, as the set is not closed under dependencies
+  (pathlamp-config is missing); `cargo publish --dry-run --workspace`
   passes, and that is `cargo xtask publish-check`, which is the
   rehearsal. The loop's own logic is rehearsed with the fake `cargo`
   above. The criterion text should be amended to say so.

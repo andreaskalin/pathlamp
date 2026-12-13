@@ -1,9 +1,0 @@
----
-source: crates/codeless-tui/tests/hints.rs
-expression: "document.join(\"\\n\")"
----
-aearl
-
-seta
-
-damma

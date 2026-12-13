@@ -1,0 +1,21 @@
+[package]
+name = "pathlamp-layout"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Wrapping and layout of documents for the pathlamp viewer, kept free of I/O. Internal crate of the pathlamp viewer: no stable API, may change in any release; install `pathlamp` instead."
+readme = false
+exclude = ["/tests", "/proptest-regressions"]
+
+# Pure crate: the model and text crates only (a test checks the source
+# for I/O modules).
+[dependencies]
+pathlamp-model.workspace = true
+pathlamp-text.workspace = true
+
+[dev-dependencies]
+pathlamp-markdown.workspace = true
+proptest.workspace = true

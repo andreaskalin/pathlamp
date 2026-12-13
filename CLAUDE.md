@@ -1,4 +1,4 @@
-# codeless
+# pathlamp
 
 A read-only terminal viewer and navigator for markdown and source code:
 `less` for agentic coding, where the human mostly reads. Rust, single
@@ -56,8 +56,8 @@ A story is done when all of the following hold:
 3. **Format and lint pass**: `cargo fmt --check` and
    `cargo clippy --all-targets -- -D warnings`, zero warnings.
 4. **Command exposure.** User-facing functionality is reachable as a
-   command through the dispatcher, and so through `codeless run` and
-   `codeless ctl`. It is tested at that level. Key bindings and widgets
+   command through the dispatcher, and so through `pathlamp run` and
+   `pathlamp ctl`. It is tested at that level. Key bindings and widgets
    come after, and only call commands.
 5. **Acceptance criteria** in the story file are all checked off.
 6. **Licences pass**: `cargo deny check`. Every new dependency is
@@ -75,10 +75,10 @@ A story is done when all of the following hold:
 These are architectural. Breaking one is a contract change, not a
 shortcut (see `docs/execution-guide.md`).
 
-* **Only `codeless-term` writes escape sequences.**
-* **Only `codeless-platform` contains `cfg(unix)` or `cfg(windows)`.**
-* **Only `codeless-tui` depends on ratatui**, and only `codeless-tui`
-  and `codeless-term` on crossterm.
+* **Only `pathlamp-term` writes escape sequences.**
+* **Only `pathlamp-platform` contains `cfg(unix)` or `cfg(windows)`.**
+* **Only `pathlamp-tui` depends on ratatui**, and only `pathlamp-tui`
+  and `pathlamp-term` on crossterm.
 * **Pure crates do no I/O**: text, model, markdown, source, highlight,
   theme, layout, keymap, git.
 * **No C dependencies** in the build without default features

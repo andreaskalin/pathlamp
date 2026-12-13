@@ -21,7 +21,7 @@ so that I do not read two rows as one.
 * **Build 1 and 3 behind an option and let Andreas choose the
   default by looking**: `view.table_rows = "mark" | "rule" | "none"`.
   A new option is not a contract change (`docs/configuration.md`).
-* Rules and marks are drawn by `codeless-layout` and map to no
+* Rules and marks are drawn by `pathlamp-layout` and map to no
   source position, like a frame.
 
 ## Acceptance criteria
@@ -39,8 +39,8 @@ so that I do not read two rows as one.
 
 ## Execution notes
 
-* **Crates:** codeless-layout (table.rs), codeless-core (the option),
-  codeless-tui.
+* **Crates:** pathlamp-layout (table.rs), pathlamp-core (the option),
+  pathlamp-tui.
 * **Commands:** none new; `config.set`, `config.toggle`.
 * **Depends on:** markdown/milestone-3 tables.
 * **Model:** sonnet (touches layout's source mapping: split roles).

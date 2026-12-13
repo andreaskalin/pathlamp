@@ -10,7 +10,7 @@ Phase: 3
 Depends on: keys/milestone-2, core/milestone-3.
 
 Demo: add `"ctrl-j" = "view.scroll unit=line count=5"` to the user
-config file under `[keys.document]`, run `codeless ctl config.reload`,
+config file under `[keys.document]`, run `pathlamp ctl config.reload`,
 press the key.
 
 ## Design notes (apply to all stories)

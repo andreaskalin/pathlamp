@@ -8,7 +8,7 @@ messages without each reimplementing framing and process management.
 
 ## Refinement
 
-* New crate `codeless-lsp` (this track's third owned crate). Spawns a
+* New crate `pathlamp-lsp` (this track's third owned crate). Spawns a
   language server as a child process and frames JSON-RPC over its
   stdin/stdout using the LSP wire format (`Content-Length` header,
   blank line, then the JSON body) — standard LSP protocol knowledge,
@@ -23,14 +23,14 @@ messages without each reimplementing framing and process management.
 * The client owns its own thread (`docs/architecture.md`, Process
   model). Whatever async runtime `async-lsp` needs runs entirely
   inside that thread; requests and responses cross to the main thread
-  only as plain channel messages, so the rest of codeless never
+  only as plain channel messages, so the rest of pathlamp never
   touches an async runtime.
 * Request/response correlation by JSON-RPC `id`; notifications (no
   `id`) are delivered separately, and a request that never gets a
   response times out rather than blocking forever.
 * Process lifecycle: the child is spawned with the project root as its
   working directory, stderr captured for diagnostics, and killed on
-  shutdown — no orphaned server process outlives its codeless session.
+  shutdown — no orphaned server process outlives its pathlamp session.
 * Out of scope: which servers exist or where to find one
   (`server-table`), and the `initialize` handshake and read-only
   obligations (`lsp-lifecycle`) — this story is the wire underneath
@@ -55,7 +55,7 @@ messages without each reimplementing framing and process management.
 
 ## Execution notes
 
-* **Crates:** codeless-lsp.
+* **Crates:** pathlamp-lsp.
 * **Commands:** none (internal transport, consumed by later stories).
 * **Depends on:** none.
 * **Model:** opus.

@@ -1,0 +1,17 @@
+---
+source: crates/pathlamp-tui/tests/history_pane.rs
+expression: "lines[..13].join(\"\\n\")"
+---
+history                        │row 48
+ f1.txt:10                     │row 49
+ f2.txt:20                     │row 50
+ f3.txt:30                     │row 51
+ f4.txt:40                     │row 52
+*f5.txt:50                     │row 53
+                               │row 54
+                               │row 55
+                               │row 56
+                               │row 57
+                               │row 58
+                               │row 59
+                               │row 60

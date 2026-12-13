@@ -8,7 +8,7 @@ so that no file content reaches my terminal unsanitised.
 
 * **Found 2026-12-12** by the review of the day's merges, in
   [panic-hook-terminal](panic-hook-terminal.md) (merged that day):
-  `restore_on_panic` (`crates/codeless-term/src/lifecycle.rs`) leaves
+  `restore_on_panic` (`crates/pathlamp-term/src/lifecycle.rs`) leaves
   the terminal entered for a panic on another thread, as that story
   wanted, but still calls the previous hook, and so does the viewer's
   `guard_removal`. The default hook writes "thread '…' panicked at …:
@@ -36,6 +36,6 @@ so that no file content reaches my terminal unsanitised.
 
 ## Execution notes
 
-* **Files:** `crates/codeless-term/src/lifecycle.rs`, the viewer's
-  panic hook in `crates/codeless`.
+* **Files:** `crates/pathlamp-term/src/lifecycle.rs`, the viewer's
+  panic hook in `crates/pathlamp`.
 * **Depends on:** panic-hook-terminal (merged).

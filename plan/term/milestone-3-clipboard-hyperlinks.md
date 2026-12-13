@@ -8,7 +8,7 @@ Phase: 3
 Depends on: term/milestone-2.
 
 Demo: on the remote host inside zellij,
-`codeless ctl clip.copy text="hello"`; paste locally in kitty.
+`pathlamp ctl clip.copy text="hello"`; paste locally in kitty.
 
 ⚠️ Andreas runs the checklist below on the real chain.
 
@@ -23,7 +23,7 @@ Manual acceptance checklist (on kitty → et → zellij → bash):
 - [x] The same through tmux with `set-clipboard on`, and through
       mosh.
 - [x] Inside et, `env | grep -E 'SSH|DISPLAY'`: does et set
-      `SSH_CONNECTION` or `SSH_TTY`? `codeless ctl clip.policy`
+      `SSH_CONNECTION` or `SSH_TTY`? `pathlamp ctl clip.policy`
       there reports `osc52` as the mechanism in effect
       (clipboard-policy).
 

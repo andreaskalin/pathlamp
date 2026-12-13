@@ -1,12 +1,12 @@
 # Scripting guide
 
-codeless has **no embedded scripting language**. Every feature is a
+pathlamp has **no embedded scripting language**. Every feature is a
 named command with JSON parameters and a JSON result. A key, the
 prompt (`:`) and a script all call the same command in the same way.
 So a script can do anything a key can, from bash, Python or any other
 language, and you never need to read the Rust source.
 
-This guide shows how to drive codeless from a script. It does not list
+This guide shows how to drive pathlamp from a script. It does not list
 the commands. The list is the generated command reference,
 [`commands.md`](commands.md): every command, its parameters, its
 result, its layer and its stability. The key sheet is
@@ -37,25 +37,25 @@ what the script prints.
 
 ## Words used
 
-* **command**: one named thing codeless can do, written as a
+* **command**: one named thing pathlamp can do, written as a
   namespace, a dot and a verb (`doc.open`, `nav.back`). It has named parameters
-  and a result. There is no other way to make codeless do something.
+  and a result. There is no other way to make pathlamp do something.
 * **namespace**: the first part of a command name, the group it
   belongs to (`doc`, `nav`, `search`, `view`, `job`). It is lower
   case. The part after the dot is the verb.
 * **the dispatcher**: the one place that receives a command by name,
   checks its parameters, runs it and returns the result. Keys, the
   prompt, tests and scripts all go through it.
-* **session**: one running codeless, with its open documents and its
+* **session**: one running pathlamp, with its open documents and its
   place in them. A session has a name: `--session NAME`, else one made
   from the project folder (see [Sessions](#sessions)).
 * **socket**: the file a session listens on, so that other programs
-  can talk to it: `<runtime dir>/codeless/NAME.sock`. Only you can
+  can talk to it: `<runtime dir>/pathlamp/NAME.sock`. Only you can
   open it. Nothing listens on the network.
-* **`codeless run`**: executes one
-  command in a fresh codeless that exists for that one command, with
+* **`pathlamp run`**: executes one
+  command in a fresh pathlamp that exists for that one command, with
   no server and nothing watched.
-* **`codeless ctl`**: sends the command to a session that is already
+* **`pathlamp ctl`**: sends the command to a session that is already
   running, through its socket. It looks like `run` and behaves
   differently: only `ctl` sees what you opened before.
 * **layer**: how coarse a command is. Layer 1 (primitives) are pure
@@ -65,14 +65,14 @@ what the script prints.
 * **stability**: how much a command may change: `stable`, `unstable`
   or `internal`. Before version 1.0, any release may change any
   command. The reference shows it for each one.
-* **job**: a command that may take long does not hold up codeless. It
+* **job**: a command that may take long does not hold up pathlamp. It
   starts work in the background and returns a job handle at once.
 * **job handle**: the answer a job gives at once, `{"job":"j1",
   "state":"running"}`. You ask the handle how it went (`job.status`),
   wait for it (`job.wait`, or `--wait` on the command line) or stop it
   (`job.cancel`).
 * **frame**: one redraw of the screen. It is a time budget, not a sync
-  with the terminal: it is how long codeless may be busy before it
+  with the terminal: it is how long pathlamp may be busy before it
   must draw and read keys again.
 * **why a long command is a job**: no command may hold the main loop
   longer than a frame. A search can take far longer, so it returns a
@@ -90,7 +90,7 @@ what the script prints.
 * **user command**: a command you define in your configuration. It
   runs an external program, and is then called `user.NAME` from keys,
   the prompt and scripts.
-* **hook**: a user command that codeless runs for you when an event
+* **hook**: a user command that pathlamp runs for you when an event
   happens. See [User commands and hooks](#user-commands-and-hooks).
 
 ## The three layers
@@ -103,15 +103,15 @@ you want what a user sees.
    no session. `doc.outline` gives the headings of a file:
 
    ```bash
-   codeless run doc.outline path=README.md
+   pathlamp run doc.outline path=README.md
    ```
 
 2. **Session commands** navigate and remember. `doc.open` opens a
    document in a session, and `nav.back` goes back to where you were:
 
    ```bash
-   codeless ctl doc.open path=docs/commands.md
-   codeless ctl nav.back
+   pathlamp ctl doc.open path=docs/commands.md
+   pathlamp ctl nav.back
    ```
 
 3. **View commands** are what a screen shows. `view.scroll` moves the
@@ -119,7 +119,7 @@ you want what a user sees.
    [The screen as text](#the-screen-as-text)):
 
    ```bash
-   codeless ctl view.scroll unit=line count=5
+   pathlamp ctl view.scroll unit=line count=5
    ```
 
 A higher layer calls the layers below, so you can always do the same
@@ -130,16 +130,16 @@ reference is made from it.
 ## Two ways to run a command: `run` and `ctl`
 
 ```
-codeless run  [--raw] [--json JSON] COMMAND [KEY=VALUE ...]
-codeless ctl  [--socket P | --session S] [--raw] [--json JSON] COMMAND [KEY=VALUE ...]
+pathlamp run  [--raw] [--json JSON] COMMAND [KEY=VALUE ...]
+pathlamp ctl  [--socket P | --session S] [--raw] [--json JSON] COMMAND [KEY=VALUE ...]
 ```
 
-* `codeless run` starts a fresh core for one command, and ends with
+* `pathlamp run` starts a fresh core for one command, and ends with
   it. There is no server and no state. Use it for queries on a file:
   `doc.outline`, `doc.parse`, `fs.list`, `text.search`.
-* `codeless ctl` talks to a running session through its socket. Use
+* `pathlamp ctl` talks to a running session through its socket. Use
   it for anything that remembers: what is open, where you are, the
-  history. Start a session with `codeless serve --headless --session
+  history. Start a session with `pathlamp serve --headless --session
   NAME --size WxH` (no terminal, the screen has that size) or just
   open the viewer, and give it a name with `--session`.
 
@@ -154,7 +154,7 @@ ctl doc.open path=fixtures/markdown/blocks.md >/dev/null
 ctl view.render --raw | sed -e '1 s/.*/<bar>/' -e '$ s/^ [^ ]* / <path> /'
 
 echo "--- without a server"
-codeless run doc.open path=fixtures/markdown/links.md | plain
+pathlamp run doc.open path=fixtures/markdown/links.md | plain
 ```
 
 The first document stays open in the session. The second is gone when
@@ -218,10 +218,10 @@ A script that needs a session should start its own and close it when
 it ends, so that it never touches the session you are reading in.
 `examples/scripts/lib/common.sh` is that pattern:
 
-* `start_server` runs `codeless serve --headless --session example
+* `start_server` runs `pathlamp serve --headless --session example
   --size 40x8` in the background and polls `rpc.ping` until it
   answers, a bounded number of times.
-* `ctl` is `codeless ctl --session example`.
+* `ctl` is `pathlamp ctl --session example`.
 * A `trap` on exit sends `session.close`, waits for the server and
   removes the private runtime directory.
 * The runtime directory is private (`XDG_RUNTIME_DIR`), so the socket
@@ -231,7 +231,7 @@ Source it first in a script of your own, and call `start_server`.
 
 ## Many commands at once: `--batch`
 
-`codeless ctl --batch` reads one JSON-RPC request per line on stdin
+`pathlamp ctl --batch` reads one JSON-RPC request per line on stdin
 and writes one response per line on stdout, matched by `id`. One
 connection serves them all. An unknown command is an error response,
 not a failure of the batch:
@@ -254,7 +254,7 @@ REQUESTS
 {"error":{"code":-32601,"data":{"kind":"rpc.unknown_method"},"message":"unknown command `no.such.command`"},"id":3,"jsonrpc":"2.0"}
 ```
 
-`codeless run --batch` does the same in a fresh core that lives for
+`pathlamp run --batch` does the same in a fresh core that lives for
 the whole batch. The error codes are in `command-api.md`.
 
 ## Events: `--stream`
@@ -324,7 +324,7 @@ files: 2
 
 The first call prints the handle. Three ways to follow it:
 
-* **`--wait`** on `codeless run` or `codeless ctl` waits for the job
+* **`--wait`** on `pathlamp run` or `pathlamp ctl` waits for the job
   and prints its final result instead of the handle. This is what a
   script normally wants, and the second call above does it.
 * **`job.status job=j1`** reports the job: its command, its state
@@ -355,7 +355,7 @@ above) masks them with `sed`. The rows between are the document.
 ## Sessions
 
 **Names.** A session started with `--session NAME` has that name, and
-if a running session already has it, codeless refuses to start.
+if a running session already has it, pathlamp refuses to start.
 Without `--session`, the name is made from the project folder: the
 last part of the project root of the first file on the command line
 (as `fs.root` finds it), else of the working directory. The name
@@ -375,19 +375,19 @@ directory.
 **Renaming.** `session.rename name=NAME` renames a running session:
 
 ```sh
-codeless ctl --session my-project session.rename name=review
-codeless ctl --session review session.info
+pathlamp ctl --session my-project session.rename name=review
+pathlamp ctl --session review session.info
 ```
 
 Connections that are open stay open, and `--session review` finds the
 session at once. The name of another running session is refused
 (error 1003), as is a name that is not a plain file
-name (1001). Programs that codeless starts afterwards get the new
-`CODELESS_SESSION` and `CODELESS_SOCKET`; a program started before
+name (1001). Programs that pathlamp starts afterwards get the new
+`PATHLAMP_SESSION` and `PATHLAMP_SOCKET`; a program started before
 keeps the old socket path, which no longer exists.
 
-**Finding a session.** `codeless ctl` finds its session in this order:
-`--socket`, `--session`, the environment variable `CODELESS_SOCKET`,
+**Finding a session.** `pathlamp ctl` finds its session in this order:
+`--socket`, `--session`, the environment variable `PATHLAMP_SOCKET`,
 then the only running session. If there are several and you named
 none, it fails with exit status `3` and lists their names.
 `session.list` lists the running sessions, each with its `name` and
@@ -396,16 +396,16 @@ path of its current document, or null). Every session is asked at
 once and given half a second to answer; one that is busy is listed
 with its name and socket only. `session.info` tells you the name, the
 project root, the open documents and the current place. Programs that
-codeless starts (user commands and hooks) get `CODELESS_SOCKET` and
-`CODELESS_SESSION`, so they can call back to the session that started
+pathlamp starts (user commands and hooks) get `PATHLAMP_SOCKET` and
+`PATHLAMP_SESSION`, so they can call back to the session that started
 them.
 
 **Telling an agent which viewer to look at.** A name is not a secret
 and not a permission: any program of yours can talk to any session.
 It only says which one. With several viewers open, tell the agent the
 name of the one you mean, for instance "my viewer is `review`; run
-`codeless ctl --session review sel.get` to see what I have selected".
-An agent that is not told can run `codeless ctl session.list` and
+`pathlamp ctl --session review sel.get` to see what I have selected".
+An agent that is not told can run `pathlamp ctl session.list` and
 pick the session by its `root` and `current`.
 
 ## User commands and hooks
@@ -416,13 +416,13 @@ prompt and scripts. A hook binds such a program to an event:
 
 ```toml
 [hooks."doc.opened"]
-run    = "~/.config/codeless/bin/on-open.sh"
+run    = "~/.config/pathlamp/bin/on-open.sh"
 stdout = "commands"
 ```
 
 So a script can be the other side of a hook. With `stdout =
 "commands"`, each line the program prints is a command string, or a
-JSON-RPC request, and codeless runs them in order. The program gets
+JSON-RPC request, and pathlamp runs them in order. The program gets
 the file, the line and the session in its environment, and large data
 on stdin. The full set of fields, the modes and the safety rules are
 in [`configuration.md`](configuration.md), "User commands" and
@@ -438,7 +438,7 @@ one JSON-RPC line and reads one line back.
 ```python
 import json, os, socket
 
-path = os.path.join(os.environ["XDG_RUNTIME_DIR"], "codeless", "main.sock")
+path = os.path.join(os.environ["XDG_RUNTIME_DIR"], "pathlamp", "main.sock")
 with socket.socket(socket.AF_UNIX) as s:
     s.connect(path)
     request = {"jsonrpc": "2.0", "id": 1, "method": "rpc.ping"}

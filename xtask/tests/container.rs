@@ -104,7 +104,7 @@ impl Drop for Scratch {
             for job in &self.jobs {
                 for kind in ["cargo", "target"] {
                     let _ = Command::new(engine)
-                        .args(["volume", "rm", "-f", &format!("codeless-ci-{job}-{kind}")])
+                        .args(["volume", "rm", "-f", &format!("pathlamp-ci-{job}-{kind}")])
                         .output();
                 }
             }

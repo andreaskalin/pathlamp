@@ -1,0 +1,212 @@
+//! The filesystem side of pathlamp: what a link target string means on
+//! disk. [`resolve`] is the one function that turns a target into a path,
+//! an existence check and an optional anchor or line, so that following a
+//! link, checking links and detecting implicit links all agree.
+//!
+//! This crate does I/O (it asks the filesystem whether paths exist) but
+//! reads no environment: the project root's fallback is an argument.
+
+mod classify;
+mod editorconfig;
+mod ignored;
+mod image;
+mod list;
+mod project_key;
+mod tree_watch;
+mod walk;
+mod watch;
+
+pub use classify::{Class, MARKDOWN_EXTENSIONS, classify};
+pub use editorconfig::{EditorConfig, editorconfig};
+pub use ignored::ignored_ancestor;
+pub use image::{HEADER_BYTES, image_size, image_size_of, is_image};
+
+pub use list::{Entry, EntryError, Kind, ListOptions, SortKey, list, natural_cmp, sort, stat};
+pub use project_key::project_key;
+pub use tree_watch::{Change, ChangeKind, TreeWatcher};
+pub use walk::{FileTypes, WalkOptions, walk, walk_typed_while, walk_while};
+pub use watch::{DEBOUNCE, Watcher, coalesce};
+
+use std::path::{Component, Path, PathBuf};
+
+/// A line and column, both 1-based. The column is 1 when the target gave
+/// only a line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LinePos {
+    pub line: usize,
+    pub col: usize,
+}
+
+/// What a link target resolved to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Resolved {
+    /// The target as resolved: joined to a directory, not canonicalised.
+    /// When nothing exists it is the candidate next to the document.
+    pub path: PathBuf,
+    pub exists: bool,
+    /// A heading slug (`#usage`); never set together with `pos`.
+    pub anchor: Option<String>,
+    /// A line (`#L10`, `:12`, `:12:5`).
+    pub pos: Option<LinePos>,
+    /// The resolved path, with symbolic links followed, is not inside the
+    /// project root.
+    pub outside_root: bool,
+}
+
+/// Resolves `target`, as written in the document `from`.
+///
+/// A relative target is tried against `from`'s directory first, then
+/// against the project root: the nearest ancestor of `from` that contains
+/// `.git`, else `fallback_root`. The target is percent-decoded, then a
+/// `#L<n>`, `#<slug>` or `:<line>[:<col>]` suffix is split off. A target
+/// that matches nothing is still returned, with `exists` false.
+pub fn resolve(target: &str, from: &Path, fallback_root: &Path) -> Resolved {
+    let decoded = percent_decode(target);
+    let (name, anchor, pos) = split_suffix(&decoded);
+
+    let from_abs = absolute(from);
+    let root = project_root(&from_abs).unwrap_or_else(|| absolute(fallback_root));
+    let from_dir = from.parent().unwrap_or(Path::new(""));
+
+    let path = if name.is_empty() {
+        from.to_path_buf()
+    } else if Path::new(name).is_absolute() {
+        PathBuf::from(name)
+    } else {
+        let beside = from_dir.join(name);
+        if beside.exists() {
+            beside
+        } else {
+            let under_root = root.join(name);
+            if under_root.exists() {
+                under_root
+            } else {
+                beside
+            }
+        }
+    };
+
+    let exists = path.exists();
+    let outside_root = !canonical_lossy(&path).starts_with(canonical_lossy(&root));
+    Resolved {
+        path,
+        exists,
+        anchor,
+        pos,
+        outside_root,
+    }
+}
+
+/// Splits `#L<digits>`, `#<text>` or `:<digits>[:<digits>]` off the end.
+fn split_suffix(target: &str) -> (&str, Option<String>, Option<LinePos>) {
+    if let Some((name, fragment)) = target.split_once('#') {
+        if let Some(digits) = fragment.strip_prefix('L')
+            && let Some(line) = number(digits)
+        {
+            return (name, None, Some(LinePos { line, col: 1 }));
+        }
+        if !fragment.is_empty() {
+            return (name, Some(fragment.to_owned()), None);
+        }
+        return (name, None, None);
+    }
+    if let Some((rest, col)) = target.rsplit_once(':')
+        && let Some(col) = number(col)
+    {
+        if let Some((name, line)) = rest.rsplit_once(':')
+            && let Some(line) = number(line)
+            && is_name(name)
+        {
+            return (name, None, Some(LinePos { line, col }));
+        }
+        if is_name(rest) {
+            return (rest, None, Some(LinePos { line: col, col: 1 }));
+        }
+    }
+    (target, None, None)
+}
+
+/// A decimal number, digits only.
+fn number(text: &str) -> Option<usize> {
+    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok()
+}
+
+/// A file name that a `:line` may follow: not empty and not just a
+/// Windows drive letter (`C:12`).
+fn is_name(name: &str) -> bool {
+    !name.is_empty() && !(name.len() == 1 && name.as_bytes()[0].is_ascii_alphabetic())
+}
+
+/// `%XX` sequences replaced by their bytes. If the result is not UTF-8
+/// the text is returned as it was.
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let (Some(hi), Some(lo)) = (hex(bytes[i + 1]), hex(bytes[i + 2]))
+        {
+            out.push(hi * 16 + lo);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).unwrap_or_else(|_| text.to_owned())
+}
+
+fn hex(byte: u8) -> Option<u8> {
+    (byte as char).to_digit(16).map(|d| d as u8)
+}
+
+/// The project root of `path`, as [`resolve`] takes it: the nearest
+/// ancestor of `path` that contains `.git` (`path` itself, when it is a
+/// directory that does), else `fallback_root`.
+pub fn project_root_of(path: &Path, fallback_root: &Path) -> PathBuf {
+    let path = absolute(path);
+    if path.is_dir() && path.join(".git").exists() {
+        return path;
+    }
+    project_root(&path).unwrap_or_else(|| absolute(fallback_root))
+}
+
+/// The nearest ancestor directory of `from` that contains `.git` (a
+/// directory, or a file as in worktrees and submodules).
+fn project_root(from: &Path) -> Option<PathBuf> {
+    from.ancestors()
+        .skip(1)
+        .find(|dir| dir.join(".git").exists())
+        .map(Path::to_path_buf)
+}
+
+fn absolute(path: &Path) -> PathBuf {
+    std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// An absolute path with symbolic links followed as far as the path
+/// exists and `..` applied; the rest, which does not exist, is kept as
+/// written.
+fn canonical_lossy(path: &Path) -> PathBuf {
+    let mut current = PathBuf::new();
+    for component in absolute(path).components() {
+        match component {
+            Component::ParentDir => {
+                current.pop();
+            }
+            Component::CurDir => {}
+            other => {
+                current.push(other);
+                if let Ok(real) = current.canonicalize() {
+                    current = real;
+                }
+            }
+        }
+    }
+    current
+}

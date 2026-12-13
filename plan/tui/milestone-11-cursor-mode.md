@@ -30,7 +30,7 @@ of tui 5's demo).
   from (a sticky column) and take the nearest unit on that row.
 * The cursor is painted by the client as a reversed cell over the
   unit (theme entry `cursor`); the terminal's own cursor stays
-  hidden, and `codeless-term` does not change.
+  hidden, and `pathlamp-term` does not change.
 * Not a vi clone: no operators, no counts beyond the motions' own, no
   marks. The document context loses no key.
 

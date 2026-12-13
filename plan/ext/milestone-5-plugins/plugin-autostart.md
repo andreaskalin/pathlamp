@@ -10,8 +10,8 @@ so that I don't have to remember to launch them by hand every time.
 * Config table `[plugins.<name>]` with a `run` field (and optionally
   `args`), analogous to `[commands.*]` but for a long-lived process
   rather than a one-shot external command; started once, right after
-  the session's socket is listening, so `CODELESS_SOCKET`/
-  `CODELESS_SESSION` are valid for it from the start.
+  the session's socket is listening, so `PATHLAMP_SOCKET`/
+  `PATHLAMP_SESSION` are valid for it from the start.
 * Declaration is intentionally minimal: this story does not add
   `mode`/`stdin`/`stdout`/`timeout`, which describe one-shot commands,
   not a long-lived connection. A plugin is expected to call
@@ -33,7 +33,7 @@ so that I don't have to remember to launch them by hand every time.
 
 - [ ] A configured `[plugins.demo] run = "..."` stub plugin that
       registers `user.demo_ping` on connect has that command available
-      in `rpc.discover` immediately after `codeless serve --headless`
+      in `rpc.discover` immediately after `pathlamp serve --headless`
       starts, with no manual registration step.
 - [ ] Sending SIGTERM to the session in a black-box test causes the
       autostarted plugin process to exit.
@@ -42,11 +42,11 @@ so that I don't have to remember to launch them by hand every time.
       the failing plugin.
 - [ ] A plugin that exits mid-session has its registered commands
       removed from `rpc.discover`, the same as any other client
-      disconnect, without codeless restarting it.
+      disconnect, without pathlamp restarting it.
 
 ## Execution notes
 
-* **Crates:** codeless-ext, codeless-core.
+* **Crates:** pathlamp-ext, pathlamp-core.
 * **Commands:** none new (uses session.register from client-commands;
   configuration only).
 * **Depends on:** client-commands.

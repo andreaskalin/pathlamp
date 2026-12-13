@@ -1,7 +1,7 @@
 # The user guide's install section
 
 As a reader
-I want the user guide to tell me every way to install codeless that
+I want the user guide to tell me every way to install pathlamp that
 really exists, on Ubuntu, Arch and macOS
 so that I pick the one for my machine and it works, with no method
 described that is not there yet.
@@ -56,8 +56,8 @@ Andreas has published (crate-publish's ⚠️ criteria).
 
 ## Execution notes
 
-* **Crates:** codeless (tests only). Files: `docs/user-guide.md`,
-  `crates/codeless/tests/user_guide.rs`.
+* **Crates:** pathlamp (tests only). Files: `docs/user-guide.md`,
+  `crates/pathlamp/tests/user_guide.rs`.
 * **Commands:** none.
 * **Depends on:** user-guide; release 2's crate-publish (published),
   release-builds, packages, man-and-completions.

@@ -1,19 +1,19 @@
 # Extension track
 
-codeless has no embedded scripting language; this track is what makes
-that credible. It builds `codeless-ext` — user commands as external
+pathlamp has no embedded scripting language; this track is what makes
+that credible. It builds `pathlamp-ext` — user commands as external
 programs, hooks that bind them to events, and the plugin mechanism for
 long-lived clients that register commands over the socket — plus the
 small library of shipped scripts under `scripts/` that ship with
-codeless itself (editor handoff, terminal-adapter scripts for sending
+pathlamp itself (editor handoff, terminal-adapter scripts for sending
 text to an agent's pane, and example plugins). It owns the `user`
 command namespace and the hook mechanism. The dispatch machinery
 itself — the registry, the socket, the sessions a plugin connects to —
-already exists in `codeless-command`, `codeless-core` and
-`codeless-rpc` before this track starts; this track calls into them,
+already exists in `pathlamp-command`, `pathlamp-core` and
+`pathlamp-rpc` before this track starts; this track calls into them,
 it does not rebuild them.
 
-Two features tie codeless directly to agentic coding, and both live
+Two features tie pathlamp directly to agentic coding, and both live
 here because both are extensions in the same sense as a reader's own
 script: sending a selection with an instruction to a terminal running
 an agent (milestone 3), and following the files an agent changes as it
@@ -30,7 +30,7 @@ they do not belong inside the general command API contract. Milestones
 reading experience exist to extend meaningfully. Milestones 3 and 4
 land in phase 5, alongside the terminal track's later work. Milestone
 5, plugins, is deliberately last, in phase 6: one-shot user commands
-already cover most needs, and a socket client that can cause codeless
+already cover most needs, and a socket client that can cause pathlamp
 to act on its behalf is the most security-sensitive piece in the
 track.
 
@@ -38,10 +38,10 @@ Design stances:
 
 * **lf is the model, with structure added.** lf's client/server design
   (a socket, a thin client, user commands as external programs with
-  mode prefixes `$ % ! & :`) is the shape codeless keeps, but lf's own
+  mode prefixes `$ % ! & :`) is the shape pathlamp keeps, but lf's own
   weakness is that everything crosses the socket as untyped text,
   leaving quoting problems unresolved
-  (`docs/research/external-scripting.md`, section 3). codeless keeps
+  (`docs/research/external-scripting.md`, section 3). pathlamp keeps
   lf's shape — a socket, user commands with distinct execution modes,
   hooks as commands with reserved names, environment variables for
   context — and replaces the untyped text with the JSON-RPC command
@@ -63,7 +63,7 @@ Design stances:
   what already works elsewhere: lf's `$f`/`$fx` are small path facts,
   and Kakoune's FIFOs exist specifically because its exported variables
   cannot carry buffer contents (same file, sections 1 and 3).
-* **Editing is a handoff.** codeless never writes to a viewed file
+* **Editing is a handoff.** pathlamp never writes to a viewed file
   (`docs/architecture.md`, Principles: "Read-only"); opening `$EDITOR`
   at the current line and reloading afterwards is this track's version
   of that principle, not an exception to it. The owner's own notes
@@ -76,12 +76,12 @@ Design stances:
   `kitten @ send-text`, `zellij action write-chars`, `tmux load-buffer`
   / `paste-buffer`, `wezterm cli send-text` — because each already
   solves addressing a pane and delivering text to it correctly
-  (`docs/research/external-scripting.md`, section 2); codeless only
+  (`docs/research/external-scripting.md`, section 2); pathlamp only
   composes the instruction text and picks the right tool.
 * **Shipped scripts are ordinary user commands.** The bundled editor
   handoff, terminal adapters and agent recipes are declared through the
   same `[commands.*]` / `[hooks.*]` mechanism a reader's own script
-  would use. There is no privileged, Rust-only path for codeless's own
+  would use. There is no privileged, Rust-only path for pathlamp's own
   examples, so they double as tested, working documentation of the
   public command API (`docs/architecture.md`, Extension).
 * **Plugins are clients.** A plugin is any program that can open the
@@ -114,7 +114,7 @@ Design stances:
 * [x] **Milestone 4 — Agent follow** ([milestone-4-agent-follow.md](milestone-4-agent-follow.md)) — 23 pts
   A live feed of the files an agent changes, and a follow mode that
   navigates to each change as it happens.
-  Demo: an agent edits files in one pane while codeless, in follow mode
+  Demo: an agent edits files in one pane while pathlamp, in follow mode
   in another, jumps to each change.
 * [ ] **Milestone 5 — Plugins** ([milestone-5-plugins.md](milestone-5-plugins.md)) — 16 pts
   Long-lived extensions in any language, registering commands over the

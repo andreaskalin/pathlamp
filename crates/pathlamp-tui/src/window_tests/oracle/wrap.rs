@@ -1,0 +1,80 @@
+//! `view.wrap`: wrap or scroll the table or code block under the cursor.
+//!
+//! The layout chooses on its own how a table or a code block is fitted
+//! to the width: a table shrinks and wraps its cells, or scrolls when it
+//! cannot; a code block wraps its long lines. This command overrides
+//! that for one block (`pathlamp_layout::BlockMode`): the override is
+//! kept per block id, for as long as the same revision of the document
+//! is shown, and leaves every other block as the layout made it.
+
+use pathlamp_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use pathlamp_layout::BlockMode;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::window_tests::oracle::view::ViewState;
+
+#[derive(Deserialize, JsonSchema)]
+struct WrapParams {
+    /// Whether the block wraps; false scrolls it sideways. Omitted:
+    /// flips what it does now.
+    enabled: Option<bool>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct WrapResult {
+    /// The id of the table or code block.
+    block: String,
+    /// `table` or `code`.
+    kind: &'static str,
+    /// Whether the block wraps now. A table whose columns cannot meet
+    /// their floors scrolls even when asked to wrap.
+    enabled: bool,
+}
+
+/// Registers `view.wrap`.
+pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    registry.register_with_state(
+        CommandSpec::new(
+            "view.wrap",
+            Layer::View,
+            Stability::Unstable,
+            "Makes the table or code block under the cursor wrap its \
+             contents with `enabled` true, or scroll sideways with false \
+             (see `view.hscroll`), or flips it without. The choice is \
+             remembered for that block only, while the same revision of the \
+             document is shown; other blocks keep the layout's own choice. \
+             Scrolling resets the horizontal offset to 0. Returns the \
+             `block` id, its `kind` (table or code) and whether it wraps now \
+             as `enabled`: a table whose columns cannot meet their minimum \
+             widths scrolls even when asked to wrap. Error 1002 \
+             (view.no_wrap_block) with the cursor outside a table or code \
+             block, error 1006 (view.no_client) when no client is attached.",
+        ),
+        |view: &mut ViewState, p: WrapParams| {
+            view.client_size()?;
+            let (block, table, wrapped) = view.active().wrap_target().ok_or_else(|| {
+                Error::nothing_to_do(
+                    "view.no_wrap_block",
+                    "the cursor is not in a table or a code block",
+                )
+            })?;
+            let enabled = p.enabled.unwrap_or(!wrapped);
+            let mode = if enabled {
+                BlockMode::Wrap
+            } else {
+                BlockMode::Scroll
+            };
+            view.set_block_mode(block.clone(), mode)?;
+            let enabled = view
+                .active()
+                .wrap_target()
+                .is_none_or(|(_, _, wrapped)| wrapped);
+            Ok::<_, Error>(WrapResult {
+                block,
+                kind: if table { "table" } else { "code" },
+                enabled,
+            })
+        },
+    )
+}

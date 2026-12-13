@@ -1,5 +1,0 @@
----
-source: crates/codeless-tui/tests/heading_finder.rs
-expression: "rows.join(\"\\n\")"
----
-RRRRRRRR.......RRRRRRRRRRRRRRR| Design stances

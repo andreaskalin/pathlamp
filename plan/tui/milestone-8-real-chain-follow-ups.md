@@ -13,7 +13,7 @@ Demo: in the vi profile, `g h`, `j`, `enter`, `g h` picks an earlier
 place and closes the history pane; `t`, `esc` leaves the table of
 contents open with focus on the document; `t` closes it; `f` and the
 label of a directory link, then `j` and `enter`, open an entry of that
-directory. `codeless plan/` opens the listing. A paragraph wrapped at
+directory. `pathlamp plan/` opens the listing. A paragraph wrapped at
 72 columns fills a wide terminal.
 
 ## Design notes (apply to all stories)

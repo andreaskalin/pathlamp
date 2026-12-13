@@ -1,0 +1,29 @@
+[package]
+name = "pathlamp-term"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Terminal input and output for the pathlamp viewer; also ships a test fixture binary that nobody should install. Internal crate of the pathlamp viewer: no stable API, may change in any release; install `pathlamp` instead."
+readme = false
+exclude = ["/tests", "/proptest-regressions"]
+
+[dependencies]
+pathlamp-platform.workspace = true
+pathlamp-theme.workspace = true
+crossterm.workspace = true
+schemars.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+pathlamp-ptytest.workspace = true
+proptest.workspace = true
+serde_json.workspace = true
+
+# A test fixture, not a product: runs enter and leave in the order given,
+# for the lifecycle tests.
+[[bin]]
+name = "pathlamp-term-fixture"
+path = "src/bin/fixture.rs"

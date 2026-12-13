@@ -192,13 +192,13 @@ fn real_workspace_third_party_file_is_complete() {
 /// Gives the scratch workspace the binary crate directory that opts it
 /// in to the acknowledgements check, and a `LICENSE`.
 fn with_binary_crate(scratch: &Scratch) -> PathBuf {
-    fs::create_dir_all(scratch.0.path().join("crates/codeless")).unwrap();
+    fs::create_dir_all(scratch.0.path().join("crates/pathlamp")).unwrap();
     fs::write(
         scratch.0.path().join("LICENSE"),
         "MIT License\n\nCopyright (c) Owner\n",
     )
     .unwrap();
-    scratch.0.path().join("crates/codeless/acknowledgements.md")
+    scratch.0.path().join("crates/pathlamp/acknowledgements.md")
 }
 
 fn bless(scratch: &Scratch) -> Output {

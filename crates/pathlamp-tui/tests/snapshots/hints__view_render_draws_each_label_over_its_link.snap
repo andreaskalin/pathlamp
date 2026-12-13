@@ -1,0 +1,9 @@
+---
+source: crates/pathlamp-tui/tests/hints.rs
+expression: "document.join(\"\\n\")"
+---
+aearl
+
+seta
+
+damma

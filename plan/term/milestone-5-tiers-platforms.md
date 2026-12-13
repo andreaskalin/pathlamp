@@ -9,9 +9,9 @@ Depends on: term/milestone-2, term/milestone-3, term/milestone-4.
 
 Demo:
 ```
-codeless README.md | head            # not a terminal: plain output
-TERM=dumb codeless README.md         # the same
-TERM=vt100 codeless README.md        # mono, ASCII glyphs, keyboard only
+pathlamp README.md | head            # not a terminal: plain output
+TERM=dumb pathlamp README.md         # the same
+TERM=vt100 pathlamp README.md        # mono, ASCII glyphs, keyboard only
 ```
 
 ⚠️ Andreas chooses how macOS and Windows are tested: a public mirror

@@ -11,9 +11,9 @@ Depends on: markdown/milestone-3, markdown/milestone-4, tui/milestone-6.
 
 Demo:
 ```
-codeless crates/codeless-text/src/lib.rs
-codeless +120 src/main.rs
-codeless src/main.rs:120:5
+pathlamp crates/pathlamp-text/src/lib.rs
+pathlamp +120 src/main.rs
+pathlamp src/main.rs:120:5
 ```
 
 ## Design notes (apply to all stories)
@@ -35,7 +35,7 @@ codeless src/main.rs:120:5
   main loop, which no command may block for longer than a frame
   (`docs/architecture.md`, Process model).
 * Highlighting is done by the `Highlighter` trait and its syntect
-  implementation from the markdown track's `codeless-highlight` crate
+  implementation from the markdown track's `pathlamp-highlight` crate
   (`docs/architecture.md`, Crates table); this track supplies the
   per-line token spans of a `source` document as its input and does
   not reimplement or fork it.

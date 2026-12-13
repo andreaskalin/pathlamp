@@ -60,7 +60,7 @@ while a project without one still gets Tier 1/2 answers where possible.
 
 ## Execution notes
 
-* **Crates:** codeless-lsp, codeless-index, codeless-core.
+* **Crates:** pathlamp-lsp, pathlamp-index, pathlamp-core.
 * **Commands:** sym.definition, sym.references (existing, upgraded via
   a new Tier 3 provider); sym.declaration, sym.type_definition,
   sym.implementation (new).

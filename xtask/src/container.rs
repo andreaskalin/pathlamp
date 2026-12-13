@@ -117,7 +117,7 @@ const SOURCE_DIR: &str = "/src";
 
 /// The arguments after `<engine>` that run `job` in a fresh container.
 pub fn run_args(job: &Job, root: &Path) -> Vec<String> {
-    let volume = |kind: &str| format!("codeless-ci-{}-{kind}", job.name);
+    let volume = |kind: &str| format!("pathlamp-ci-{}-{kind}", job.name);
     let mut args = vec!["run".to_string(), "--rm".to_string(), "--init".to_string()];
     let mounts = [
         format!("{}:{SOURCE_DIR}:ro", root.display()),
@@ -294,7 +294,7 @@ fn run_jobs(args: impl Iterator<Item = String>) -> Result<bool, String> {
                         "volume",
                         "rm",
                         "-f",
-                        &format!("codeless-ci-{}-{kind}", job.name),
+                        &format!("pathlamp-ci-{}-{kind}", job.name),
                     ])
                     .stdout(Stdio::null())
                     .status();
@@ -591,8 +591,8 @@ mod tests {
     fn caches_are_named_volumes_per_job_under_the_project_directory() {
         let args = run_args(&job(), Path::new("/w"));
         for volume in [
-            "codeless-ci-linux-glibc-cargo:/builds/project/.cargo-home",
-            "codeless-ci-linux-glibc-target:/builds/project/target",
+            "pathlamp-ci-linux-glibc-cargo:/builds/project/.cargo-home",
+            "pathlamp-ci-linux-glibc-target:/builds/project/target",
         ] {
             assert!(args.contains(&volume.to_string()), "{volume} in {args:?}");
         }

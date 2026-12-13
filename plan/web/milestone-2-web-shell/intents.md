@@ -1,9 +1,9 @@
 # File intents
 
 As an implementer of a later story
-I want codeless to accept an open-file request from another app in
+I want pathlamp to accept an open-file request from another app in
 the web shell
-so that following a file reference in one app opens it in codeless
+so that following a file reference in one app opens it in pathlamp
 instead of a generic text view.
 
 ## Refinement
@@ -11,9 +11,9 @@ instead of a generic text view.
 * Like `runtime-shim`, this story is bounded by an external unknown:
   the web shell's own intent-dispatch mechanism is planned in its own
   repository and not yet defined. This story specifies only what
-  codeless must accept once handed a file to open — an "intent" here
+  pathlamp must accept once handed a file to open — an "intent" here
   means, concretely, a request identifying a path (and optionally a
-  line/column or anchor) that codeless should open, however that
+  line/column or anchor) that pathlamp should open, however that
   request physically arrives from the host runtime.
 * Reuses `doc.open` and `nav.goto` (both already in the command
   catalogue) as the operations an intent resolves to; no new
@@ -25,7 +25,7 @@ instead of a generic text view.
   `web-security` story: a path from an intent is resolved against the
   session's project root with symlinks resolved first, and a path
   that escapes the root is refused, not opened.
-* If the target path is not open in any existing view, codeless opens
+* If the target path is not open in any existing view, pathlamp opens
   it as a new document in the running session, using the anchor
   (heading slug or text snippet, per `docs/architecture.md`'s
   `Location.anchor`) if one was given, so the intent can point at a
@@ -47,7 +47,7 @@ instead of a generic text view.
       opened.
 - [ ] A request for a path already open in the session re-focuses the
       existing view rather than opening a duplicate document.
-- [ ] `codeless run doc.open path=<fixture>` followed by `codeless run
+- [ ] `pathlamp run doc.open path=<fixture>` followed by `pathlamp run
       nav.goto path=<fixture> line=<line of the anchor>` from the
       command line produces the same resulting position as the
       equivalent intent, proving the intent path and the ordinary
@@ -55,7 +55,7 @@ instead of a generic text view.
 
 ## Execution notes
 
-* **Crates:** codeless-web.
+* **Crates:** pathlamp-web.
 * **Commands:** none (consumes existing `doc.open` and `nav.goto`).
 * **Depends on:** runtime-shim.
 * **Model:** sonnet.

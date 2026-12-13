@@ -14,7 +14,7 @@ bindings on top of a working frame.
 Phase: 1
 Depends on: markdown/milestone-2, term/milestone-1, keys/milestone-1.
 
-Demo: `codeless idea-review.md` in kitty → et → zellij. Scroll by
+Demo: `pathlamp idea-review.md` in kitty → et → zellij. Scroll by
 line, half page, page, paragraph and heading; jump to top, bottom and
 50 %; `ctrl-z` and `fg`; `q`.
 
@@ -38,7 +38,7 @@ line, half page, page, paragraph and heading; jump to top, bottom and
   redraw, not one per event. Output is bracketed with
   synchronised-output sequences where `Caps` reports support
   (`research/terminal-compatibility.md`, design rule 6 and section 9).
-  Only `codeless-term` ever writes the actual escape bytes.
+  Only `pathlamp-term` ever writes the actual escape bytes.
 * Motions are `view.*` commands, tested on the virtual client with
   `keys.feed` and `view.render`, never as raw key handlers.
 * Paragraph motion (`{` and `}`) moves by block in the document model,

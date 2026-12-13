@@ -1,5 +1,5 @@
 [workspace]
-members = ["xtask", "crates/codeless-platform", "crates/codeless-text", "crates/codeless-model", "crates/codeless-command", "crates/codeless-core", "crates/codeless", "crates/codeless-keymap", "crates/codeless-markdown", "crates/codeless-ptytest", "crates/codeless-term", "crates/codeless-layout", "crates/codeless-theme", "crates/codeless-tui", "crates/codeless-rpc", "crates/codeless-nav", "crates/codeless-fs", "crates/codeless-config", "crates/codeless-search", "crates/codeless-highlight", "crates/codeless-source", "crates/codeless-index", "crates/codeless-ext", "crates/codeless-git"]
+members = ["xtask", "crates/pathlamp-platform", "crates/pathlamp-text", "crates/pathlamp-model", "crates/pathlamp-command", "crates/pathlamp-core", "crates/pathlamp", "crates/pathlamp-keymap", "crates/pathlamp-markdown", "crates/pathlamp-ptytest", "crates/pathlamp-term", "crates/pathlamp-layout", "crates/pathlamp-theme", "crates/pathlamp-tui", "crates/pathlamp-rpc", "crates/pathlamp-nav", "crates/pathlamp-fs", "crates/pathlamp-config", "crates/pathlamp-search", "crates/pathlamp-highlight", "crates/pathlamp-source", "crates/pathlamp-index", "crates/pathlamp-ext", "crates/pathlamp-git"]
 resolver = "3"
 
 [workspace.package]
@@ -15,17 +15,17 @@ homepage = "https://gitlab.com/andreas.kalin/codeless"
 # THIRD-PARTY.md.
 [workspace.dependencies]
 clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions"] }
-# The viewer does not read keys through crossterm: codeless-term reads
+# The viewer does not read keys through crossterm: pathlamp-term reads
 # the controlling terminal (`/dev/tty`) itself and decodes the bytes,
 # because crossterm turns the terminal's replies to queries into
-# keystrokes (`codeless_term::input`). Its `events` feature is kept for
+# keystrokes (`pathlamp_term::input`). Its `events` feature is kept for
 # the key event types and the debug-only `--debug-hold` hook, which
 # still reads through crossterm; `use-dev-tty` makes that read
 # `/dev/tty` instead of polling file descriptor 0, so keys keep working
 # when standard input is a pipe carrying the document.
 # * crossterm #500 / mio #1377: `/dev/tty` cannot be polled with kqueue
 #   on macOS, so a poll-based reader silently loses keys when stdin is
-#   piped; codeless-term's reader does blocking reads on a thread and
+#   piped; pathlamp-term's reader does blocking reads on a thread and
 #   never polls.
 # * crossterm #839: on macOS `poll(Duration::ZERO)` can wrongly return
 #   false. UNVERIFIED (known from the issue title only); it only affects
@@ -47,9 +47,9 @@ regex = { version = "1", default-features = false, features = ["std", "unicode",
 regex-syntax = "0.8"
 proptest = { version = "1", default-features = false, features = ["std"] }
 # Only the buffer, widgets and diffing: no backend feature, since
-# ratatui's backends write escape sequences and only codeless-term may
-# (codeless-tui hands the buffer's changes to `codeless_term::frame`).
-# `std` because codeless runs on std only.
+# ratatui's backends write escape sequences and only pathlamp-term may
+# (pathlamp-tui hands the buffer's changes to `pathlamp_term::frame`).
+# `std` because pathlamp runs on std only.
 ratatui = { version = "0.30", default-features = false, features = ["std"] }
 schemars = "1"
 # Test temp directories that are removed on drop (notes of release 2, 2026-12-09).
@@ -66,7 +66,7 @@ toml = "1"
 # Line editing state for the prompts. No default features: those pull in
 # ratatui and crossterm backends; only its `Input` is used.
 tui-input = { version = "0.15.5", default-features = false }
-# Tree-sitter, behind codeless-index's `tree-sitter` feature only (D6,
+# Tree-sitter, behind pathlamp-index's `tree-sitter` feature only (D6,
 # D7): the runtime, the tags extractor, and the ten grammars, generated
 # C compiled by `cc`. The binary crate enables the feature by default;
 # the build without default features (`--no-default-features`) has no C.
@@ -87,29 +87,29 @@ unicode-normalization = { version = "0.1", default-features = false, features = 
 unicode-segmentation = "1"
 unicode-width = "0.2"
 vt100 = "0.16"
-# Windows only, in codeless-platform: the shell's `open` (`ShellExecuteW`)
+# Windows only, in pathlamp-platform: the shell's `open` (`ShellExecuteW`)
 # for `spawn::shell_open`, and COM initialised for it. Already in the
 # tree through crossterm; the same version, so there is no second copy.
 windows-sys = { version = "0.61", features = ["Win32_System_Com", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
-codeless-text = { path = "crates/codeless-text", version = "=0.1.0" }
-codeless-model = { path = "crates/codeless-model", version = "=0.1.0" }
-codeless-command = { path = "crates/codeless-command", version = "=0.1.0" }
-codeless-core = { path = "crates/codeless-core", version = "=0.1.0" }
-codeless-platform = { path = "crates/codeless-platform", version = "=0.1.0" }
-codeless-keymap = { path = "crates/codeless-keymap", version = "=0.1.0" }
-codeless-markdown = { path = "crates/codeless-markdown", version = "=0.1.0" }
-codeless-ptytest = { path = "crates/codeless-ptytest" }
-codeless-term = { path = "crates/codeless-term", version = "=0.1.0" }
-codeless-layout = { path = "crates/codeless-layout", version = "=0.1.0" }
-codeless-theme = { path = "crates/codeless-theme", version = "=0.1.0" }
-codeless-tui = { path = "crates/codeless-tui", version = "=0.1.0" }
-codeless-rpc = { path = "crates/codeless-rpc", version = "=0.1.0" }
-codeless-nav = { path = "crates/codeless-nav", version = "=0.1.0" }
-codeless-fs = { path = "crates/codeless-fs", version = "=0.1.0" }
-codeless-config = { path = "crates/codeless-config", version = "=0.1.0" }
-codeless-search = { path = "crates/codeless-search", version = "=0.1.0" }
-codeless-highlight = { path = "crates/codeless-highlight", version = "=0.1.0" }
-codeless-source = { path = "crates/codeless-source", version = "=0.1.0" }
-codeless-index = { path = "crates/codeless-index", version = "=0.1.0" }
-codeless-ext = { path = "crates/codeless-ext", version = "=0.1.0" }
-codeless-git = { path = "crates/codeless-git", version = "=0.1.0" }
+pathlamp-text = { path = "crates/pathlamp-text", version = "=0.1.0" }
+pathlamp-model = { path = "crates/pathlamp-model", version = "=0.1.0" }
+pathlamp-command = { path = "crates/pathlamp-command", version = "=0.1.0" }
+pathlamp-core = { path = "crates/pathlamp-core", version = "=0.1.0" }
+pathlamp-platform = { path = "crates/pathlamp-platform", version = "=0.1.0" }
+pathlamp-keymap = { path = "crates/pathlamp-keymap", version = "=0.1.0" }
+pathlamp-markdown = { path = "crates/pathlamp-markdown", version = "=0.1.0" }
+pathlamp-ptytest = { path = "crates/pathlamp-ptytest" }
+pathlamp-term = { path = "crates/pathlamp-term", version = "=0.1.0" }
+pathlamp-layout = { path = "crates/pathlamp-layout", version = "=0.1.0" }
+pathlamp-theme = { path = "crates/pathlamp-theme", version = "=0.1.0" }
+pathlamp-tui = { path = "crates/pathlamp-tui", version = "=0.1.0" }
+pathlamp-rpc = { path = "crates/pathlamp-rpc", version = "=0.1.0" }
+pathlamp-nav = { path = "crates/pathlamp-nav", version = "=0.1.0" }
+pathlamp-fs = { path = "crates/pathlamp-fs", version = "=0.1.0" }
+pathlamp-config = { path = "crates/pathlamp-config", version = "=0.1.0" }
+pathlamp-search = { path = "crates/pathlamp-search", version = "=0.1.0" }
+pathlamp-highlight = { path = "crates/pathlamp-highlight", version = "=0.1.0" }
+pathlamp-source = { path = "crates/pathlamp-source", version = "=0.1.0" }
+pathlamp-index = { path = "crates/pathlamp-index", version = "=0.1.0" }
+pathlamp-ext = { path = "crates/pathlamp-ext", version = "=0.1.0" }
+pathlamp-git = { path = "crates/pathlamp-git", version = "=0.1.0" }

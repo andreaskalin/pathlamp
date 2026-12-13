@@ -7,24 +7,24 @@ session — a phone, a machine without the right terminal emulator, or
 simply a second window benefit from the same navigable document
 without reimplementing it.
 
-It owns one crate and binary, `codeless-web`, which is a separate
+It owns one crate and binary, `pathlamp-web`, which is a separate
 program: it connects to a running session's control socket as an
 ordinary client and serves HTTP and one WebSocket. Nothing in the core
 changes for it. That the core already exposes a semantic model of
 blocks, spans and links — not a grid of characters — is what makes a
-second, structurally different client cheap: `codeless-web` turns the
+second, structurally different client cheap: `pathlamp-web` turns the
 same document the terminal renders into classed HTML instead of
 styled cells.
 
 The track stays separate from `tui` because it is optional in the same
-sense git support is: a host that never runs `codeless-web` pays
+sense git support is: a host that never runs `pathlamp-web` pays
 nothing for it, and the core's "no TCP listener, ever" rule
 (`docs/architecture.md`) means the feature cannot accidentally widen
 the core's attack surface even if this crate is never built into a
 given release.
 
 Execution order: both milestones are phase 6. Until they land,
-`ttyd codeless FILE` gives a browser view of the terminal UI at no
+`ttyd pathlamp FILE` gives a browser view of the terminal UI at no
 engineering cost, which the research (`docs/research/web-and-navigator-ux.md`,
 section A1) explicitly endorses as "acceptable as a zero-cost stopgap
 … not as the web interface."
@@ -37,9 +37,9 @@ Design stances:
   Ctrl-N from any page that tries to bind them. Research section A1
   names neovim's grid-based UI protocol, whose graphical clients "stay
   terminal-like," as the cautionary example this track deliberately
-  avoids: codeless-web renders semantic HTML, not a repainted grid.
+  avoids: pathlamp-web renders semantic HTML, not a repainted grid.
 * **A separate program.** The core never listens on TCP
-  (`docs/architecture.md`, hard rules); `codeless-web` is the only
+  (`docs/architecture.md`, hard rules); `pathlamp-web` is the only
   thing that does, and it does so by attaching to the existing Unix
   socket like any other client, the pattern research section A2
   recommends over embedding a web server in the core.
@@ -66,13 +66,13 @@ Design stances:
   A secured, server-rendered web client that reads and navigates a
   session over an ssh port forward, sharing the session with the
   terminal.
-  Demo: `codeless-web --session demo` prints a one-time URL; open it
+  Demo: `pathlamp-web --session demo` prints a one-time URL; open it
   through `ssh -L`; follow links, go back, search; the terminal client
   of the same session follows along.
 * [ ] **Milestone 2 — Web shell integration** ([milestone-2-web-shell.md](milestone-2-web-shell.md)) — 13 pts
-  codeless as an app inside the owner's separate web shell project,
+  pathlamp as an app inside the owner's separate web shell project,
   built on the standalone web client from milestone 1.
   Demo: open a markdown file from another web shell app through an
-  intent; it opens in the codeless app.
+  intent; it opens in the pathlamp app.
 
 Total: 42 pts across 2 milestones.

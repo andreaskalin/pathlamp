@@ -1,0 +1,104 @@
+//! Fallback for block kinds whose own layout story has not landed yet.
+//!
+//! Nothing is lost and nothing is decorated: no prefixes, markers,
+//! frames or spacing.
+//!
+//! * A `line` block of a directory document's entry is laid out by
+//!   the `directory` module.
+//! * A block with children lays out each child in turn (through the
+//!   block dispatch), each line carrying the child's own id.
+//! * A table lays out one line per non-empty cell, header row first.
+//! * A block with spans lays them out like a paragraph, except a
+//!   `line` block of `token` spans (a source document's), which is laid
+//!   out as its source text, and a `line` block of `text` spans
+//!   (coloured input's, P58), which [`line_spans`] lays out. A `line`
+//!   block is wrapped hard at the width unless the layout's
+//!   `wrap_lines` is off.
+//! * Any other block (`html`, `rule`, `line`) lays out its source text,
+//!   one line per source line, delimiters included, with class
+//!   `html.block` or `text`.
+
+use crate::builder::Builder;
+use crate::{directory, inline, lay_out_block, paragraph};
+use pathlamp_model::{Block, BlockKind, SpanKind};
+use pathlamp_text::graphemes;
+
+pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
+    if block.entry.is_some() && block.kind == BlockKind::Line {
+        directory::lay_out(b, text, block);
+    } else if !block.children.is_empty() {
+        for child in &block.children {
+            lay_out_block(b, text, child);
+        }
+    } else if !block.rows.is_empty() {
+        for cell in block.rows.iter().flatten() {
+            if let (Some(first), Some(last)) = (cell.first(), cell.last()) {
+                b.begin(&block.id, first.source.start.offset);
+                inline::spans(b, text, cell);
+                b.end(last.source.end.offset);
+            }
+        }
+    } else if is_text_line(block) {
+        b.set_hard_wrap(b.wraps_lines());
+        line_spans(b, text, block);
+        b.set_hard_wrap(false);
+    } else if !block.spans.is_empty() && !is_token_line(block) {
+        paragraph::lay_out(b, text, block);
+    } else {
+        let class = match block.kind {
+            BlockKind::Html => "html.block",
+            _ => "text",
+        };
+        b.set_hard_wrap(block.kind == BlockKind::Line && b.wraps_lines());
+        source_lines(b, text, block, class);
+        b.set_hard_wrap(false);
+    }
+}
+
+/// Whether `block` is a `line` of a source document: its spans are
+/// `token` spans, which carry no layout of their own.
+pub(crate) fn is_token_line(block: &Block) -> bool {
+    block.kind == BlockKind::Line && block.spans.iter().all(|s| s.kind == SpanKind::Token)
+}
+
+/// A `line` block of spans over the visible stretches of its line, as
+/// coloured input has (P58): one line of the spans' text in order, as a
+/// `text` line of that text is laid out (class `text`, tabs and
+/// whitespace as they are; wrapped hard at the width when the layout
+/// wraps lines), each grapheme in its span's style. What lies between
+/// the spans (the escape sequences) is not shown, and so maps to the
+/// text after it, as markup delimiters do. A span's own class (the
+/// gutter of a `blame` document) is the class of its runs.
+fn line_spans(b: &mut Builder<'_>, text: &str, block: &Block) {
+    b.begin(&block.id, block.source.start.offset);
+    for span in &block.spans {
+        let (start, end) = (span.source.start.offset, span.source.end.offset);
+        let class = span.class.as_deref().unwrap_or("text");
+        let mut at = start;
+        for g in graphemes(&text[start..end]) {
+            b.push_styled(g, at..at + g.len(), class, None, span.style.as_ref());
+            at += g.len();
+        }
+    }
+    b.end(block.source.end.offset);
+}
+
+/// Whether `block` is a `line` of coloured input: it has spans, and they
+/// are `text` spans over the visible stretches of the line.
+fn is_text_line(block: &Block) -> bool {
+    block.kind == BlockKind::Line
+        && !block.spans.is_empty()
+        && block.spans.iter().all(|s| s.kind == SpanKind::Text)
+}
+
+/// The block's source text, a line per source line.
+fn source_lines(b: &mut Builder<'_>, text: &str, block: &Block, class: &str) {
+    let (start, end) = (block.source.start.offset, block.source.end.offset);
+    b.begin(&block.id, start);
+    let mut at = start;
+    for g in graphemes(&text[start..end]) {
+        b.push(g, at..at + g.len(), class, None);
+        at += g.len();
+    }
+    b.end(end);
+}

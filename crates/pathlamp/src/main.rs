@@ -1,0 +1,910 @@
+//! The `pathlamp` binary: the viewer (`pathlamp FILE`), `pathlamp run`,
+//! which runs commands in a transient core and exits, `pathlamp caps`
+//! `pathlamp render` and `pathlamp serve --headless`.
+
+use std::io::{self, IsTerminal, Write};
+use std::process::ExitCode;
+use std::time::Duration;
+
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
+use pathlamp_command::MAX_REQUEST_LINE;
+use pathlamp_core::Session;
+use pathlamp_core::jobs::handle_job;
+use pathlamp_core::wire::{encode, handle_line};
+use pathlamp_layout::Glyphs;
+use pathlamp_rpc::lines::{Line, read_bounded_line, request_too_large_response};
+use pathlamp_term::{Background, ColorMode, GlyphSet, Overrides};
+use pathlamp_text::sanitise;
+use serde_json::{Value, json};
+
+mod clip_commands;
+mod ctl;
+mod generate;
+mod opening;
+mod render;
+mod request;
+mod serve;
+mod term_commands;
+mod viewer;
+
+/// A read-only terminal viewer and navigator for markdown and source code.
+#[derive(Parser)]
+#[command(name = "pathlamp", version, subcommand_precedence_over_arg = true)]
+struct Cli {
+    /// Do not query the terminal; rely on the environment and overrides.
+    #[arg(long, global = true)]
+    no_query: bool,
+    /// How long to wait for the terminal's replies to queries, in
+    /// milliseconds; what has not replied by then keeps the value the
+    /// environment gave it.
+    #[arg(long, global = true, value_name = "MS", default_value_t = 1000)]
+    query_timeout: u64,
+    /// auto, always, never, or a depth: none, 16, 256, rgb
+    #[arg(long, global = true, value_name = "WHEN", value_parser = str::parse::<ColorMode>)]
+    color: Option<ColorMode>,
+    /// Use this glyph set whatever the locale and TERM say; `render`
+    /// and a viewer that is not on a terminal draw `unicode` unless it
+    /// is given.
+    #[arg(long, global = true, value_name = "SET", value_parser = str::parse::<GlyphSet>)]
+    glyphs: Option<GlyphSet>,
+    /// Use the light or the dark theme, whatever the terminal says.
+    #[arg(long, global = true, value_name = "MODE", value_parser = str::parse::<Background>)]
+    background: Option<Background>,
+    /// Read configuration from PATH instead of the default location
+    /// (`$PATHLAMP_CONFIG`, else `$XDG_CONFIG_HOME/pathlamp/config.toml`,
+    /// else `~/.config/pathlamp/config.toml`).
+    #[arg(long, global = true, value_name = "PATH")]
+    config: Option<std::path::PathBuf>,
+
+    /// Layer the configuration profile NAME (`profiles/NAME.toml` in the
+    /// configuration directory) over the base file; repeat to layer
+    /// several, later winning. Replaces the `profile` setting. This is
+    /// not a key profile: for the key bindings use `--keys`.
+    #[arg(long, global = true, value_name = "NAME")]
+    profile: Vec<String>,
+    /// Set the option NAME to VALUE, over the file and `$PATHLAMP`
+    /// layers; VALUE is JSON, or a plain string when it is not. Repeat
+    /// for several.
+    #[arg(long, global = true, value_name = "NAME=VALUE")]
+    set: Vec<String>,
+    /// The key profile: vi, emacs or less (`keys.profile`)
+    #[arg(long, value_name = "NAME", value_enum, global = true)]
+    keys: Option<KeysProfile>,
+    /// Mouse reporting in the viewer: auto or never (`term.mouse`)
+    #[arg(
+        long,
+        value_name = "WHEN",
+        value_enum,
+        hide_possible_values = true,
+        global = true
+    )]
+    mouse: Option<MouseWhen>,
+    /// Line numbers (`view.line_numbers`)
+    #[arg(short = 'N', global = true)]
+    line_numbers: bool,
+    /// Chop long lines instead of wrapping them (`view.wrap`)
+    #[arg(short = 'S', global = true)]
+    chop: bool,
+    /// Smart-case search (`search.case`); not in effect yet
+    #[arg(short = 'i', global = true)]
+    smart_case: bool,
+    /// Accepted for `less`, no change (`view.raw_control`)
+    #[arg(short = 'R', global = true)]
+    raw_control: bool,
+    /// Quit if one screen (`term.quit_if_one_screen`)
+    #[arg(short = 'F', global = true)]
+    quit_if_one_screen: bool,
+    /// No alternate screen, the last screen stays (`term.alternate_screen`)
+    #[arg(short = 'X', global = true)]
+    no_alternate_screen: bool,
+    /// Print the licences of everything pathlamp bundles, and exit.
+    #[arg(long)]
+    acknowledgements: bool,
+    /// Open no control socket.
+    #[arg(long)]
+    no_socket: bool,
+    /// Name this viewer's own session (default: the project folder's
+    /// name, NAME-2 when it is taken; `session.rename` changes it). To
+    /// choose the session a `ctl` command talks to, use `ctl --session NAME`.
+    #[arg(long, value_name = "NAME", conflicts_with = "no_socket")]
+    session: Option<String>,
+    /// `list`, or the kind of one manual page or completion script to
+    /// print; used by `cargo xtask docs`, not part of the interface.
+    #[arg(long, hide = true, value_name = "KIND")]
+    generate: Option<String>,
+    #[command(subcommand)]
+    mode: Option<Mode>,
+    /// View FILE, or a directory as a listing, opened at a place:
+    /// `+LINE`, `+G` (the last line) or `+/PATTERN` (a regular
+    /// expression; the first match, which `n` and `N` continue) before
+    /// or after FILE, or `FILE:LINE[:COL]`. A name that starts with a
+    /// plus is given as `./+name`. With several FILEs the first is
+    /// shown and the list of them is the document behind it (`nav.back`
+    /// shows it, `tab` to a name and `enter` opens that file); the
+    /// place is for the first. Where there is no terminal to draw on
+    /// (output piped or redirected, or TERM=dumb) this is `pathlamp
+    /// render FILE` for each FILE in turn, a file that fails reported
+    /// on standard error and the status 1 at the end, and the place is
+    /// ignored. `-` is the document on standard input, and so is no FILE
+    /// with standard input not a terminal; a document from standard
+    /// input cannot be reloaded, and `-` cannot be one of several FILEs.
+    #[arg(value_name = "[+LINE | +G | +/PATTERN] FILE[:LINE[:COL]]...")]
+    file: Vec<String>,
+}
+
+/// The values of `--keys`, the names of the shipped key profiles, those
+/// of the option `keys.profile`. `--keys=NAME` is short for
+/// `--set keys.profile=NAME`, and wins over it.
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum KeysProfile {
+    Vi,
+    Emacs,
+    Less,
+}
+
+impl KeysProfile {
+    /// The `--set` assignment it stands for.
+    fn assignment(self) -> String {
+        let name = match self {
+            KeysProfile::Vi => "vi",
+            KeysProfile::Emacs => "emacs",
+            KeysProfile::Less => "less",
+        };
+        format!("keys.profile={name}")
+    }
+}
+
+/// The values of `--mouse`, those of the option `term.mouse`: auto
+/// (clicks, drags and the wheel, when the terminal supports it) or never
+/// (the mouse stays the terminal's). `--mouse=WHEN` is short for
+/// `--set term.mouse=WHEN`, and wins over it.
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum MouseWhen {
+    Auto,
+    Never,
+}
+
+impl MouseWhen {
+    /// The `--set` assignment it stands for.
+    fn assignment(self) -> String {
+        let when = match self {
+            MouseWhen::Auto => "auto",
+            MouseWhen::Never => "never",
+        };
+        format!("term.mouse={when}")
+    }
+}
+
+/// The `--set` assignment a short flag stands for, from the table
+/// `PATHLAMP` uses.
+fn flag_assignment(letter: char) -> Option<String> {
+    pathlamp_config::flag(letter).map(|(name, value)| format!("{name}={value}"))
+}
+
+#[derive(Subcommand)]
+enum Mode {
+    /// Run one command (or one --batch) in a fresh core, with no server,
+    /// and exit.
+    #[command(after_help = RUN_HELP)]
+    Run(RunArgs),
+    /// Show what the terminal can do and where each value came from:
+    /// `pathlamp run term.caps`, printed one field per line.
+    Caps,
+    /// Print a file laid out as text, in colour only when `--color`
+    /// says so; no terminal UI.
+    #[command(after_help = RENDER_HELP)]
+    Render(RenderArgs),
+    /// Run a session with no terminal attached, controlled through its
+    /// socket.
+    Serve(ServeArgs),
+    /// Run one command in a running session, through its socket, and
+    /// exit.
+    #[command(after_help = ctl::HELP)]
+    Ctl(ctl::CtlArgs),
+}
+
+#[derive(clap::Args)]
+struct ServeArgs {
+    /// Serve without a terminal: the session's client is virtual.
+    #[arg(long, required = true)]
+    headless: bool,
+    /// The session's name, which names its socket
+    /// (`<runtime dir>/pathlamp/NAME.sock`). Default: the name of the
+    /// project folder of the working directory, NAME-2 when it is taken.
+    #[arg(long, value_name = "NAME")]
+    session: Option<String>,
+    /// The virtual client's size in cells, as WIDTHxHEIGHT.
+    #[arg(long, required = true, value_name = "WxH")]
+    size: serve::SizeArg,
+}
+
+const RENDER_HELP: &str = "\
+Width, first that applies:
+  1. --width
+  2. the COLUMNS environment variable, when a positive integer
+  3. the width of the terminal on standard output, when it is one
+  4. 80
+
+Each line has its trailing whitespace removed and ends in a newline.
+
+Colour, by the global --color:
+  auto    (default) colour only when standard output is a terminal
+  always  colour even when piped, at least 16 colours, whatever NO_COLOR
+          and TERM say
+  never   no escape sequences at all
+  none, 16, 256, rgb
+          colour at that depth even when piped; none keeps bold, underline
+          and the other attributes
+Code in fenced blocks is highlighted. Without the escape sequences the
+lines are the plain ones.
+
+Exit status:
+  0  success
+  1  the file could not be read (the error object goes to stderr as JSON)
+  2  usage error";
+
+#[derive(clap::Args)]
+struct RenderArgs {
+    /// The file or directory to render; markdown is recognised as by
+    /// `doc.parse`, any other file is shown as text. `-`, or no FILE
+    /// with standard input not a terminal, is the document on standard
+    /// input.
+    file: Option<String>,
+    /// Columns to lay out for.
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u16).range(1..))]
+    width: Option<u16>,
+}
+
+const RUN_HELP: &str = "\
+Output:
+  The result is printed as one line of JSON. With --wait, a result that is
+  a job handle ({\"job\":\"j1\",\"state\":\"running\"}) is waited for in the
+  process, and the job's result or error is printed instead. With --raw, a string result
+  is printed without quotes and an array of strings one line per item (an
+  empty item is an empty line); an
+  object with exactly one field whose value is a string or an array of
+  strings is unwrapped the same way (so `doc.text ... --raw` prints the
+  text). Any other result is printed as JSON. Raw text is sanitised:
+  control and bidi characters are shown as visible stand-ins.
+
+Exit status:
+  0  success
+  1  the command returned an error (the error object goes to stderr as JSON)
+  2  usage error";
+
+#[derive(clap::Args)]
+struct RunArgs {
+    /// Print a string result unquoted, an array of strings one per line.
+    #[arg(long)]
+    raw: bool,
+    /// The whole parameter object, instead of KEY=VALUE pairs.
+    #[arg(long, value_name = "JSON")]
+    json: Option<String>,
+    /// Read JSON-RPC 2.0 requests from stdin, one per line, and print one
+    /// response per line.
+    #[arg(long)]
+    batch: bool,
+    /// When the result is a job handle, wait for the job and print its
+    /// result instead.
+    #[arg(long, conflicts_with = "batch")]
+    wait: bool,
+    /// The command: namespace.verb.
+    command: Option<String>,
+    /// Parameters. VALUE is JSON when it is valid JSON, otherwise a
+    /// string: count=3 is a number, path=a.md a string.
+    #[arg(value_name = "KEY=VALUE")]
+    params: Vec<String>,
+}
+
+const USAGE_ERROR: i32 = 2;
+
+/// A viewer-only option (one that is not `global`, and FILE) given before
+/// the subcommand is a usage error: it would otherwise be silently ignored.
+fn refuse_viewer_options_before(matches: &clap::ArgMatches) -> Result<(), clap::Error> {
+    let Some(subcommand) = matches.subcommand_name() else {
+        return Ok(());
+    };
+    let mut command = Cli::command();
+    let given = command
+        .get_arguments()
+        .filter(|arg| !arg.is_global_set())
+        .find(|arg| {
+            matches.value_source(arg.get_id().as_str())
+                == Some(clap::parser::ValueSource::CommandLine)
+        })
+        .map(|arg| {
+            let flag = match arg.get_long() {
+                Some(long) => format!("--{long}"),
+                None => "FILE".to_owned(),
+            };
+            (flag, arg.get_id().as_str() == "session")
+        });
+    let Some((flag, is_session)) = given else {
+        return Ok(());
+    };
+    let mut message = format!(
+        "{flag} applies to the viewer only; it cannot come before the subcommand `{subcommand}`"
+    );
+    if is_session {
+        message.push_str(
+            "; to choose a session, put it after the subcommand, e.g. `pathlamp ctl --session x …`",
+        );
+    }
+    Err(command.error(clap::error::ErrorKind::ArgumentConflict, message))
+}
+
+/// The hidden `--generate KIND`: `list`, or one generated file on
+/// standard output; an unknown KIND is a usage error.
+fn generate_file(kind: &str) -> ExitCode {
+    let command = Cli::command();
+    let text = if kind == "list" {
+        let mut list = generate::kinds(&command).join("\n").into_bytes();
+        list.push(b'\n');
+        Some(list)
+    } else {
+        generate::render(&command, kind)
+    };
+    let Some(text) = text else {
+        eprintln!("pathlamp: unknown --generate kind `{kind}`");
+        return ExitCode::from(USAGE_ERROR as u8);
+    };
+    exit_code(io::stdout().write_all(&text).map(|()| 0))
+}
+
+fn main() -> ExitCode {
+    #[cfg(debug_assertions)]
+    if let Some(code) = debug_hooks::run() {
+        return code;
+    }
+    let parsed = Cli::command().try_get_matches().and_then(|matches| {
+        refuse_viewer_options_before(&matches)?;
+        Cli::from_arg_matches(&matches)
+    });
+    let cli = match parsed {
+        Ok(cli) => cli,
+        Err(error) => {
+            let text = sanitise(&error.render().to_string()).into_owned();
+            let written = if error.use_stderr() {
+                write_text(&mut io::stderr(), &text)
+            } else {
+                write_text(&mut io::stdout(), &text)
+            };
+            return exit_code(written.map(|()| error.exit_code()));
+        }
+    };
+    let Cli {
+        no_query,
+        query_timeout,
+        color,
+        glyphs,
+        background,
+        config,
+        profile,
+        mut set,
+        keys,
+        mouse,
+        line_numbers,
+        chop,
+        smart_case,
+        raw_control,
+        quit_if_one_screen,
+        no_alternate_screen,
+        acknowledgements,
+        no_socket,
+        session,
+        generate,
+        mode,
+        file,
+    } = cli;
+    if let Some(kind) = generate {
+        return generate_file(&kind);
+    }
+    if acknowledgements {
+        return exit_code(print_acknowledgements().map(|()| 0));
+    }
+    set.extend(keys.map(KeysProfile::assignment));
+    set.extend(mouse.map(MouseWhen::assignment));
+    let letters = [
+        (line_numbers, 'N'),
+        (chop, 'S'),
+        (smart_case, 'i'),
+        (raw_control, 'R'),
+        (quit_if_one_screen, 'F'),
+        (no_alternate_screen, 'X'),
+    ];
+    set.extend(
+        letters
+            .into_iter()
+            .filter(|(given, _)| *given)
+            .filter_map(|(_, letter)| flag_assignment(letter)),
+    );
+    if let Some(config) = config {
+        term_commands::set_config_flag(config);
+    }
+    term_commands::set_profile_flags(profile);
+    term_commands::set_set_flags(set);
+    let color = color.unwrap_or_default();
+    term_commands::set_overrides(Overrides {
+        color: color.depth_override(),
+        glyphs,
+        background,
+        ..Overrides::default()
+    });
+    exit_code(match (mode, file) {
+        (Some(Mode::Run(args)), _) => run(args),
+        (Some(Mode::Caps), _) => caps(),
+        (Some(Mode::Render(args)), _) => render_command(args, glyphs, color),
+        (Some(Mode::Serve(args)), _) => serve::run(args.session, args.size.0),
+        (Some(Mode::Ctl(args)), _) => ctl::run(args),
+        (None, args) if args.is_empty() && io::stdin().is_terminal() => missing_file_help(),
+        (None, args) => match opening::parse(&args, io::stdin().is_terminal()) {
+            Ok(request) => view(
+                request,
+                viewer::Socket::new(no_socket, session),
+                glyphs,
+                color,
+                (!no_query).then_some(Duration::from_millis(query_timeout)),
+            ),
+            Err(message) => usage_error(&message),
+        },
+    })
+}
+
+/// `pathlamp render FILE`.
+fn render_command(args: RenderArgs, glyphs: Option<GlyphSet>, color: ColorMode) -> io::Result<i32> {
+    let width = render::resolve_width(args.width.map(usize::from));
+    let file = match args.file {
+        Some(file) => file,
+        None if io::stdin().is_terminal() => {
+            return usage_error("a FILE is required");
+        }
+        None => opening::STDIN.to_owned(),
+    };
+    print_rendered(&file, width, requested_glyphs(glyphs), color)
+}
+
+/// `pathlamp FILE...`, with no subcommand: the viewer on a terminal, the
+/// renderings one after the other anywhere else. Several files are the
+/// viewer's first file with the list of them behind it; the place
+/// argument is for the first. `query` is the deadline for the
+/// terminal's replies, `None` for `--no-query`.
+fn view(
+    request: opening::Request,
+    socket: viewer::Socket,
+    glyphs: Option<GlyphSet>,
+    color: ColorMode,
+    query: Option<Duration>,
+) -> io::Result<i32> {
+    let list = file_list(&request.files);
+    let mut openings = request.locate(&mut Session::new());
+    if render::stdout_is_interactive() {
+        let first = openings.swap_remove(0);
+        if list.is_empty()
+            && let Some(printed) = print_if_it_fits(&first.path, glyphs, color)
+        {
+            return printed;
+        }
+        return viewer::run(&first.path, first.target, &list, socket, query, color);
+    }
+    let mut status = 0;
+    for opening in &openings {
+        let printed = print_rendered(
+            &opening.path,
+            render::resolve_width(None),
+            requested_glyphs(glyphs),
+            color,
+        )?;
+        status = status.max(printed);
+    }
+    Ok(status)
+}
+
+/// The `(text, target)` entries of the list of `files`, empty for one
+/// file or none: each name as written, and where it leads from any
+/// directory.
+fn file_list(files: &[String]) -> Vec<(String, String)> {
+    if files.len() < 2 {
+        return Vec::new();
+    }
+    files
+        .iter()
+        .map(|file| {
+            let target = std::path::absolute(file)
+                .map_or_else(|_| file.clone(), |path| path.to_string_lossy().into_owned());
+            (file.clone(), target)
+        })
+        .collect()
+}
+
+/// `-F` (`term.quit_if_one_screen`): a file whose rendering at the
+/// terminal's width is at most one line fewer than its rows is printed
+/// on the main screen, as `pathlamp render` prints it, without entering
+/// the terminal, so the shell prompt follows without scrolling the first
+/// line away (the rule of `less -F`). `None` when the option is off,
+/// when `path` is a directory or standard input, or when the rendering
+/// does not fit or cannot be made: the viewer then runs and reports.
+fn print_if_it_fits(
+    path: &str,
+    glyphs: Option<GlyphSet>,
+    color: ColorMode,
+) -> Option<io::Result<i32>> {
+    if path == opening::STDIN || std::path::Path::new(path).is_dir() {
+        return None;
+    }
+    let mut session = term_commands::session();
+    let wanted = session
+        .dispatch("config.get", json!({ "name": "term.quit_if_one_screen" }))
+        .ok()?;
+    if wanted != json!(true) {
+        return None;
+    }
+    let size = pathlamp_platform::tty::size().ok()?;
+    let width = usize::from(size.cols);
+    let lines = render::render_file(&mut session, path, width, requested_glyphs(glyphs)).ok()?;
+    (lines.len() < usize::from(size.rows))
+        .then(|| print_rendered(path, width, requested_glyphs(glyphs), color))
+}
+
+/// The glyphs of `--glyphs`; plain rendering draws `unicode` without it.
+fn requested_glyphs(glyphs: Option<GlyphSet>) -> Glyphs {
+    glyphs.map_or_else(Glyphs::default, render::layout_glyphs)
+}
+
+/// Renders `path` to stdout, in colour when `color` says so for this
+/// output; a failure is the command's JSON error on stderr and exit
+/// status 1, as for `pathlamp run`.
+fn print_rendered(path: &str, width: usize, glyphs: Glyphs, color: ColorMode) -> io::Result<i32> {
+    let mut caps = term_commands::detected().caps;
+    let depth = color.output_depth(caps.color, render::stdout_is_interactive());
+    let mut session = term_commands::session();
+    let rendered = match depth {
+        None => render::render_file(&mut session, path, width, glyphs),
+        Some(depth) => {
+            caps.color = depth;
+            render::render_file_styled(&mut session, path, width, glyphs, &caps)
+        }
+    };
+    match rendered {
+        Ok(lines) => {
+            let mut text = String::new();
+            for line in &lines {
+                text.push_str(line);
+                text.push('\n');
+            }
+            write_text(&mut io::stdout(), &text)?;
+            Ok(0)
+        }
+        Err(error) => {
+            write_text(&mut io::stderr(), &(encode(&error) + "\n"))?;
+            Ok(1)
+        }
+    }
+}
+
+fn exit_code(result: io::Result<i32>) -> ExitCode {
+    // A closed stdout or stderr (`| head`) leaves nothing to report to,
+    // and is a normal end for a reader that stopped early (P71).
+    let code = match result {
+        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => 0,
+        other => other.unwrap_or(1),
+    };
+    ExitCode::from(u8::try_from(code).unwrap_or(1))
+}
+
+fn run(args: RunArgs) -> io::Result<i32> {
+    if args.batch {
+        if args.command.is_some() || args.json.is_some() || args.raw {
+            return usage("--batch takes no command, parameters, --json or --raw");
+        }
+        return batch();
+    }
+    let Some(command) = args.command else {
+        return usage("a command is required, or --batch");
+    };
+    let (method, params) = match request::parse(&command, args.json.as_deref(), &args.params) {
+        Ok(parsed) => parsed,
+        Err(message) => return usage(&message),
+    };
+    let mut session = term_commands::session();
+    for issue in session.config_issues() {
+        write_text(
+            &mut io::stderr(),
+            &format!("pathlamp: {}\n", sanitise(&issue.to_string())),
+        )?;
+    }
+    match call(&mut session, &method, params, args.wait) {
+        Ok(result) => {
+            let text = match args.raw.then(|| raw_text(&result)).flatten() {
+                Some(text) => text,
+                None => encode(&result) + "\n",
+            };
+            write_text(&mut io::stdout(), &text)?;
+            Ok(0)
+        }
+        Err(error) => {
+            write_text(&mut io::stderr(), &(encode(&error) + "\n"))?;
+            Ok(1)
+        }
+    }
+}
+
+/// Runs `method`; with `wait`, a job handle it returns is waited for
+/// here, in the process, which has no loop to keep serving.
+fn call(
+    session: &mut Session,
+    method: &str,
+    params: Value,
+    wait: bool,
+) -> Result<Value, pathlamp_command::Error> {
+    let result = session.dispatch(method, params)?;
+    match handle_job(&result) {
+        Some(job) if wait => {
+            let job = job.to_owned();
+            session.wait_job(&job, None)
+        }
+        _ => Ok(result),
+    }
+}
+
+/// `pathlamp caps`: `term.caps`, one `field: value (source)` line each.
+fn caps() -> io::Result<i32> {
+    let result = term_commands::session()
+        .dispatch("term.caps", Value::Null)
+        .expect("term.caps takes no parameters and cannot fail");
+    let mut text = String::new();
+    if let (Some(caps), Some(sources)) = (result["caps"].as_object(), result["sources"].as_object())
+    {
+        for (field, value) in caps {
+            let value = match value {
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            };
+            let source = sources[field].as_str().unwrap_or("default");
+            text.push_str(&format!("{field}: {value} ({source})\n"));
+        }
+    }
+    write_text(&mut io::stdout(), &sanitise(&text))?;
+    Ok(0)
+}
+
+/// A bare `pathlamp` with a terminal on standard input: the help, on
+/// standard error, and the usage error status.
+fn missing_file_help() -> io::Result<i32> {
+    let help = Cli::command().render_help().to_string();
+    write_text(&mut io::stderr(), &sanitise(&help))?;
+    Ok(USAGE_ERROR)
+}
+
+/// A usage error of the viewer, on stderr; status 2.
+fn usage_error(message: &str) -> io::Result<i32> {
+    let text = format!("pathlamp: {message}\nFor more information, try 'pathlamp --help'.\n");
+    write_text(&mut io::stderr(), &sanitise(&text))?;
+    Ok(USAGE_ERROR)
+}
+
+fn usage(message: &str) -> io::Result<i32> {
+    usage_for("run", message)
+}
+
+/// A usage error of the subcommand `mode`, on stderr; status 2.
+fn usage_for(mode: &str, message: &str) -> io::Result<i32> {
+    let text = format!(
+        "pathlamp {mode}: {message}\nFor more information, try 'pathlamp {mode} --help'.\n"
+    );
+    write_text(&mut io::stderr(), &sanitise(&text))?;
+    Ok(USAGE_ERROR)
+}
+
+/// The `--raw` form of a result, or `None` when it is printed as JSON.
+fn raw_text(result: &Value) -> Option<String> {
+    let value = match result {
+        Value::Object(fields) if fields.len() == 1 => fields.values().next()?,
+        other => other,
+    };
+    match value {
+        Value::String(text) => Some(raw_line(text)),
+        Value::Array(items) => items
+            .iter()
+            .map(|item| item.as_str().map(raw_item))
+            .collect(),
+        _ => None,
+    }
+}
+
+/// Sanitised text, ending in a newline unless it is empty or already
+/// ends in one.
+fn raw_line(text: &str) -> String {
+    let mut line = sanitise(text).into_owned();
+    if !line.is_empty() && !line.ends_with('\n') {
+        line.push('\n');
+    }
+    line
+}
+
+/// One item of an array: sanitised text and exactly one newline, so an
+/// empty item is an empty line.
+fn raw_item(text: &str) -> String {
+    let mut line = sanitise(text).into_owned();
+    line.push('\n');
+    line
+}
+
+fn batch() -> io::Result<i32> {
+    let mut session = term_commands::session();
+    let mut stdin = io::stdin().lock();
+    let mut stdout = io::stdout().lock();
+    let mut line = Vec::new();
+    loop {
+        match read_bounded_line(&mut stdin, &mut line, MAX_REQUEST_LINE)? {
+            Line::Eof => return Ok(0),
+            Line::TooLong => {
+                writeln!(stdout, "{}", request_too_large_response())?;
+                stdout.flush()?;
+                continue;
+            }
+            Line::Complete => {}
+        }
+        if line.iter().all(u8::is_ascii_whitespace) {
+            continue;
+        }
+        if let Some(response) = handle_line(&mut session, &line) {
+            writeln!(stdout, "{response}")?;
+            stdout.flush()?;
+        }
+    }
+}
+
+/// What `--acknowledgements` prints: pathlamp's licence, the crates'
+/// notices (generated into `acknowledgements.md` by `cargo xtask
+/// third-party`), then the licences of the syntax definitions from
+/// two-face's own listing.
+fn print_acknowledgements() -> io::Result<()> {
+    let mut stdout = io::stdout().lock();
+    write_text(&mut stdout, include_str!("../acknowledgements.md"))?;
+    write_text(
+        &mut stdout,
+        &format!(
+            "\n## Syntax definitions\n\n{}",
+            pathlamp_highlight::syntax_acknowledgements()
+        ),
+    )
+}
+
+fn write_text(out: &mut impl Write, text: &str) -> io::Result<()> {
+    out.write_all(text.as_bytes())?;
+    out.flush()
+}
+
+/// Test hooks for the terminal lifecycle, in debug builds only and not
+/// part of the command line clap knows, so never in `--help`:
+///
+/// * `--debug-hold` enters the terminal, shows one line, waits for `q`,
+///   leaves and exits 0;
+/// * `--debug-panic` enters the terminal and panics.
+///
+/// `--no-query` may come with either. The viewer (tui milestone 1)
+/// brings the real full-screen mode and may retire `--debug-hold`.
+#[cfg(debug_assertions)]
+mod debug_hooks {
+    use std::process::ExitCode;
+
+    use pathlamp_term::{lifecycle, mouse};
+
+    /// Runs the hook the arguments name, or returns `None` when they
+    /// name none.
+    pub fn run() -> Option<ExitCode> {
+        // `args_os`: an argument that is not UTF-8 is clap's to report.
+        let args: Vec<_> = std::env::args_os()
+            .skip(1)
+            .filter(|arg| arg != "--no-query")
+            .collect();
+        match args.as_slice() {
+            [flag] if flag == "--debug-hold" => {
+                allow_mouse();
+                Some(hold())
+            }
+            [flag] if flag == "--debug-panic" => {
+                allow_mouse();
+                // The panic hook `enter` installs restores the terminal.
+                if let Err(error) = lifecycle::enter() {
+                    eprintln!("pathlamp: {error}");
+                    return Some(ExitCode::FAILURE);
+                }
+                panic!("forced by --debug-panic");
+            }
+            _ => None,
+        }
+    }
+
+    /// The mouse as the viewer uses it by default: on where `TERM`
+    /// supports it.
+    fn allow_mouse() {
+        mouse::allow(crate::term_commands::detected().caps.mouse);
+    }
+
+    fn hold() -> ExitCode {
+        let held =
+            lifecycle::enter().and_then(|()| lifecycle::hold("pathlamp: holding, q to quit", 'q'));
+        let left = lifecycle::leave();
+        match held.and(left) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("pathlamp: {error}");
+                ExitCode::FAILURE
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pathlamp_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+    use serde_json::json;
+
+    #[derive(serde::Deserialize, schemars::JsonSchema)]
+    struct NoParams {}
+
+    /// `test.job`: a test-only job (never shipped, P19) whose worker
+    /// returns `{"worked": true}`.
+    fn test_job(registry: &mut Registry) -> Result<(), RegisterError> {
+        pathlamp_core::jobs::register(
+            registry,
+            CommandSpec::new("test.job", Layer::Primitive, Stability::Internal, "Works."),
+            |_: NoParams| {
+                Ok::<_, Error>(|_: &pathlamp_core::jobs::Worker| Ok(json!({"worked": true})))
+            },
+        )
+    }
+
+    #[test]
+    fn run_wait_waits_in_process_for_a_job_and_returns_its_result() {
+        let mut session = Session::with_extensions(&[test_job]);
+        let handle = call(&mut session, "test.job", json!({}), false).unwrap();
+        assert_eq!(handle, json!({"job": "j1", "state": "running"}));
+        let result = call(&mut session, "test.job", json!({}), true).unwrap();
+        assert_eq!(result, json!({"worked": true}));
+        let ping = call(&mut session, "rpc.ping", json!({}), true).unwrap();
+        assert_eq!(ping, json!({}));
+    }
+
+    #[test]
+    fn no_query_is_a_global_flag_accepted_before_and_after_the_mode() {
+        for argv in [
+            ["pathlamp", "--no-query", "run", "doc.lines"],
+            ["pathlamp", "run", "--no-query", "doc.lines"],
+        ] {
+            let cli = Cli::try_parse_from(argv).unwrap();
+            assert!(cli.no_query, "{argv:?}");
+        }
+        assert!(
+            !Cli::try_parse_from(["pathlamp", "run", "doc.lines"])
+                .unwrap()
+                .no_query
+        );
+    }
+
+    #[test]
+    fn raw_text_keeps_every_item_of_an_array_as_a_line() {
+        assert_eq!(
+            raw_text(&json!(["a", "", "b"])).as_deref(),
+            Some("a\n\nb\n")
+        );
+        assert_eq!(raw_text(&json!("a")).as_deref(), Some("a\n"));
+        assert_eq!(raw_text(&json!("a\n")).as_deref(), Some("a\n"));
+        assert_eq!(raw_text(&json!("")).as_deref(), Some(""));
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn raw_text_of_an_array_has_one_line_per_item(
+            items in proptest::collection::vec("[^\n]{0,12}", 0..8)
+        ) {
+            let text = raw_text(&json!(items)).unwrap();
+            let lines: Vec<&str> = text.lines().collect();
+            let expected: Vec<String> =
+                items.iter().map(|item| sanitise(item).into_owned()).collect();
+            proptest::prop_assert_eq!(lines, expected);
+        }
+    }
+}

@@ -14,8 +14,8 @@ Depends on: markdown/milestone-1.
 
 Demo:
 ```
-codeless render idea-review.md --width 80
-codeless render idea-review.md --width 40 --glyphs ascii
+pathlamp render idea-review.md --width 80
+pathlamp render idea-review.md --width 40 --glyphs ascii
 ```
 
 ## Design notes (apply to all stories)
@@ -36,7 +36,7 @@ codeless render idea-review.md --width 40 --glyphs ascii
   `THIRD-PARTY.md`.
 * markless's 113 parser tests are a behavioural reference. Port the
   cases as fixtures, not the code structure.
-* The `themes` story ships the `codeless-theme` crate's built-in
+* The `themes` story ships the `pathlamp-theme` crate's built-in
   themes for element classes only (`heading.1`, `code.block`,
   `link`, …). Token classes (`token.keyword`, …) do not exist yet;
   the `highlighter-trait` story, in milestone 4, defines that

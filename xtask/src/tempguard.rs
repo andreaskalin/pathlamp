@@ -13,7 +13,7 @@ pub struct PrivateTemp(tempfile::TempDir);
 impl PrivateTemp {
     /// Makes the directory in the temp directory of this process. The name
     /// is `xt-` and eight random characters, so it is short, of fixed
-    /// length, and never `codeless-<digits>` (the socket directory of a
+    /// length, and never `pathlamp-<digits>` (the socket directory of a
     /// running viewer).
     pub fn new() -> std::io::Result<Self> {
         tempfile::Builder::new()
@@ -139,7 +139,7 @@ mod tests {
         assert_eq!(name(&a).len(), name(&b).len());
         assert!(name(&a).starts_with("xt-"), "{}", name(&a));
         assert_eq!(name(&a).len(), 11, "{}", name(&a));
-        assert!(!name(&a).starts_with("codeless-"));
+        assert!(!name(&a).starts_with("pathlamp-"));
     }
 
     #[test]
@@ -147,7 +147,7 @@ mod tests {
         let made = std::sync::Mutex::new(None);
         let result = std::panic::catch_unwind(|| {
             let dir = tempfile::Builder::new()
-                .prefix("codeless-panic-")
+                .prefix("pathlamp-panic-")
                 .tempdir()
                 .unwrap();
             std::fs::write(dir.path().join("f"), "x").unwrap();

@@ -1,0 +1,20 @@
+[package]
+name = "pathlamp-nav"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Navigation history of the pathlamp viewer. Internal crate of the pathlamp viewer: no stable API, may change in any release; install `pathlamp` instead."
+readme = false
+exclude = ["/tests", "/proptest-regressions"]
+
+[dependencies]
+pathlamp-fs.workspace = true
+pathlamp-model.workspace = true
+pathlamp-text.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+pathlamp-markdown.workspace = true

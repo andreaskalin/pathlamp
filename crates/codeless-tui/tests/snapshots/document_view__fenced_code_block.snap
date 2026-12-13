@@ -1,9 +1,0 @@
----
-source: crates/codeless-tui/tests/document_view.rs
-assertion_line: 223
-expression: backend.to_string()
----
-"┌ rust ────────────────┐"
-"│ fn main() {}         │"
-"└──────────────────────┘"
-"                        "

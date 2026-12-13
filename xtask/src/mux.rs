@@ -1,5 +1,5 @@
 //! `xtask mux-smoke`: runs the ignored tests of
-//! `crates/codeless/tests/mux_smoke.rs`, which drive codeless through
+//! `crates/pathlamp/tests/mux_smoke.rs`, which drive pathlamp through
 //! real tmux and zellij sessions. It first checks that both programs are
 //! on `PATH` at the versions pinned here, the ones the CI job
 //! `multiplexer-smoke` installs: their behaviour is version-sensitive,
@@ -37,7 +37,7 @@ pub const PINS: [Pin; 2] = [
 pub const TEST_ARGS: &[&str] = &[
     "test",
     "-p",
-    "codeless",
+    "pathlamp",
     "--test",
     "mux_smoke",
     "--",
@@ -162,7 +162,7 @@ mod tests {
             [
                 "test",
                 "-p",
-                "codeless",
+                "pathlamp",
                 "--test",
                 "mux_smoke",
                 "--",

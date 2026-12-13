@@ -1,6 +1,6 @@
 # Releasing
 
-How a version of codeless gets to crates.io. Steps marked **⚠️** are
+How a version of pathlamp gets to crates.io. Steps marked **⚠️** are
 the maintainer's by hand: they log in to accounts, create tokens, or
 send something to crates.io that can never be taken back. Steps marked
 **automated** are done by a script, by CI, or by an agent working in
@@ -12,7 +12,7 @@ the repository.
   overwritten, and the code cannot be deleted. `cargo yank` only stops
   new dependents from picking the version.
 * Deleting a whole crate is allowed only while nothing depends on it.
-  Once `codeless` is published, every library crate has a dependent, so
+  Once `pathlamp` is published, every library crate has a dependent, so
   the first publish of 0.1.0 spends that version number for good.
 * There is no way to reserve a name. That is why the first publish is
   the real workspace and not placeholders.
@@ -39,38 +39,38 @@ published crate's dependencies are already up. A test
 of the workspace with dependencies first.
 
 ```
-codeless-command
-codeless-fs
-codeless-keymap
-codeless-platform
-codeless-text
-codeless-ext
-codeless-config
-codeless-model
-codeless-search
-codeless-highlight
-codeless-markdown
-codeless-source
-codeless-theme
-codeless-index
-codeless-layout
-codeless-nav
-codeless-git
-codeless-term
-codeless-core
-codeless-rpc
-codeless-tui
-codeless
+pathlamp-command
+pathlamp-fs
+pathlamp-keymap
+pathlamp-platform
+pathlamp-text
+pathlamp-ext
+pathlamp-config
+pathlamp-model
+pathlamp-search
+pathlamp-highlight
+pathlamp-markdown
+pathlamp-source
+pathlamp-theme
+pathlamp-index
+pathlamp-layout
+pathlamp-nav
+pathlamp-git
+pathlamp-term
+pathlamp-core
+pathlamp-rpc
+pathlamp-tui
+pathlamp
 ```
 
-`codeless-ptytest` and `xtask` are never published (`publish = false`).
+`pathlamp-ptytest` and `xtask` are never published (`publish = false`).
 
 ## The steps
 
 ### 1. Automated: the tree is ready
 
 On `main`, clean tree: `cargo xtask ci`, `cargo xtask publish-check`
-and `scripts/install-smoke.sh --path crates/codeless` pass; the
+and `scripts/install-smoke.sh --path crates/pathlamp` pass; the
 workspace version and the twenty-two `=<version>` requirements agree (the
 metadata check of `publish-check` proves it). You see: all green and
 `git status` empty.
@@ -78,8 +78,8 @@ metadata check of `publish-check` proves it). You see: all green and
 `publish-check` is the rehearsal. It runs `cargo publish --dry-run
 --workspace`, which packages and builds all twenty-two crates against each
 other. A dry run of one crate alone (`cargo publish --dry-run -p
-codeless-core`) fails before the first publish, with "no matching
-package named `codeless-command` found", because its dependencies are
+pathlamp-core`) fails before the first publish, with "no matching
+package named `pathlamp-command` found", because its dependencies are
 not on crates.io yet; only the workspace-wide dry run, or one with
 dependency-closed `-p` sets, can pass.
 
@@ -101,10 +101,10 @@ you log in with, so a wrong choice is not easily undone.
 The first publish of a crate needs an API token; trusted publishing
 cannot do it.
 
-1. https://crates.io/settings/tokens, New Token. Name `codeless first
+1. https://crates.io/settings/tokens, New Token. Name `pathlamp first
    publish`, expiry one week.
 2. Scopes: `publish-new` and `publish-update`, nothing else.
-3. Crates: if the field accepts a pattern, `codeless*`; otherwise the
+3. Crates: if the field accepts a pattern, `pathlamp*`; otherwise the
    twenty-two names above.
 4. Copy the token once; the page does not show it again. Run `cargo
    login` and paste it. You see: "Login token for `crates-io` saved".
@@ -118,7 +118,7 @@ crate order from the block above, so run it in the repository root.
 
 ```sh
 set -eu
-order=$(grep -E '^codeless[a-z-]*$' docs/releasing.md)
+order=$(grep -E '^pathlamp[a-z-]*$' docs/releasing.md)
 for crate in $order; do
     until out=$(cargo publish -p "$crate" 2>&1); do
         printf '%s\n' "$out" >&2
@@ -158,11 +158,11 @@ scripts/install-smoke.sh --container podman
 ```
 
 (or `--registry` on a machine that has cargo). It runs `cargo install
-codeless` into a temporary root and checks that `codeless --version`
-prints `codeless <workspace version>`. The install builds the default
+pathlamp` into a temporary root and checks that `pathlamp --version`
+prints `pathlamp <workspace version>`. The install builds the default
 features, tree-sitter among them, so the machine needs a C compiler;
 `--no-default-features` (a build without tree-sitter and without C) is
-not what `cargo install codeless` gives. Then tag the published commit
+not what `cargo install pathlamp` gives. Then tag the published commit
 and push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
 
 ### 6. ⚠️ Revoke the token, set up trusted publishing
@@ -175,7 +175,7 @@ and push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
    | Field | Value |
    |---|---|
    | Namespace | `andreas.kalin` |
-   | Project | `codeless` |
+   | Project | `pathlamp` |
    | Workflow filepath | `.gitlab-ci.yml` |
    | Environment | `release` |
 
@@ -220,15 +220,15 @@ package can use them without building anything:
 
 | File | Install as |
 |---|---|
-| `docs/man/codeless.1`, `docs/man/codeless-NAME.1` | `man1/` of the manual path, for example `/usr/share/man/man1/` |
-| `completions/codeless.bash` | `codeless` in `/usr/share/bash-completion/completions/` |
-| `completions/_codeless` | `_codeless` in a directory on zsh's `fpath`, for example `/usr/share/zsh/site-functions/` |
-| `completions/codeless.fish` | `/usr/share/fish/vendor_completions.d/` |
+| `docs/man/pathlamp.1`, `docs/man/pathlamp-NAME.1` | `man1/` of the manual path, for example `/usr/share/man/man1/` |
+| `completions/pathlamp.bash` | `pathlamp` in `/usr/share/bash-completion/completions/` |
+| `completions/_pathlamp` | `_pathlamp` in a directory on zsh's `fpath`, for example `/usr/share/zsh/site-functions/` |
+| `completions/pathlamp.fish` | `/usr/share/fish/vendor_completions.d/` |
 
-`cargo install codeless` installs only the binary, so these files are
+`cargo install pathlamp` installs only the binary, so these files are
 for distribution packages and for people who copy them. The binary
-produces them through a hidden option, `codeless --generate list` and
-`codeless --generate KIND`; it is not part of the interface and is not
+produces them through a hidden option, `pathlamp --generate list` and
+`pathlamp --generate KIND`; it is not part of the interface and is not
 in `--help`.
 
 ## Fallback: a token in CI

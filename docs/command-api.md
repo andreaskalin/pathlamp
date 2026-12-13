@@ -7,7 +7,7 @@ Evidence is in `research/external-scripting.md`.
 
 ## The idea
 
-codeless has no embedded scripting language. Everything it can do is a
+pathlamp has no embedded scripting language. Everything it can do is a
 **named command** with JSON parameters and a JSON result. Four callers
 use the same commands through the same dispatcher:
 
@@ -15,7 +15,7 @@ use the same commands through the same dispatcher:
 |---|---|
 | Key bindings and the command prompt | In-process |
 | Tests | In-process, and over the socket |
-| Scripts in bash, Python, TypeScript, anything | `codeless ctl`, `codeless run`, or the socket directly |
+| Scripts in bash, Python, TypeScript, anything | `pathlamp ctl`, `pathlamp run`, or the socket directly |
 | Other clients (web, plugins) | The socket |
 
 So a script can do anything a key can, and a feature can be tested
@@ -46,7 +46,7 @@ them.
   `events`, `job`, `session`, `term`, `rpc`, `sym`, `user`. Later:
   `lsp`, `git`.
 - `user.*` is reserved for commands defined in configuration or
-  registered by plugins, and for the commands codeless ships there
+  registered by plugins, and for the commands pathlamp ships there
   (`user.open_editor`, `user.open_with`, `user.changes`,
   `user.follow`, `user.send`, `user.send_pane`, `user.send_zellij`,
   `user.send_tmux`, `user.send_kitty`, `user.send_wezterm`), which a
@@ -60,7 +60,7 @@ them.
 - Transport: a Unix stream socket. On Windows, a named pipe.
 - No TCP listener, ever, in the core.
 - **A request line is at most 1 MiB** (1 048 576 bytes, the line
-  ending not counted), on the socket and in `codeless run --batch`. A
+  ending not counted), on the socket and in `pathlamp run --batch`. A
   longer line is answered with `rpc.request_too_large`; the rest of
   the line is discarded without being buffered, and the connection
   stays usable (core 5).
@@ -125,11 +125,11 @@ sanitised.
 
 | What | Where |
 |---|---|
-| Socket path | `$XDG_RUNTIME_DIR/codeless/<session>.sock`; else `$TMPDIR/codeless-<uid>/<session>.sock` (macOS); else `/tmp/codeless-<uid>/<session>.sock`. Directory mode 0700, socket mode 0600. A server starting takes an advisory lock on `.lock` in that directory (mode 0600, never removed). Each server also holds an exclusive lock on a lock file of its own beside its socket, `<session>.lock` (mode 0600), taken before it binds and held while the socket lives; it moves with `session.rename` and is removed with the socket. A socket whose lock file is held is live, whatever a connect says; one whose lock file is free is stale and replaced. A socket with no lock file (an older codeless) is replaced only if it refuses connections. `session.list` lists `.sock` files only. A path too long for a socket address is an error, never truncated. |
+| Socket path | `$XDG_RUNTIME_DIR/pathlamp/<session>.sock`; else `$TMPDIR/pathlamp-<uid>/<session>.sock` (macOS); else `/tmp/pathlamp-<uid>/<session>.sock`. Directory mode 0700, socket mode 0600. A server starting takes an advisory lock on `.lock` in that directory (mode 0600, never removed). Each server also holds an exclusive lock on a lock file of its own beside its socket, `<session>.lock` (mode 0600), taken before it binds and held while the socket lives; it moves with `session.rename` and is removed with the socket. A socket whose lock file is held is live, whatever a connect says; one whose lock file is free is stale and replaced. A socket with no lock file (an older pathlamp) is replaced only if it refuses connections. `session.list` lists `.sock` files only. A path too long for a socket address is an error, never truncated. |
 | Session name | `--session NAME`, else a name made from the project folder (`NAME`, `NAME-2`, …), else the process id |
-| For child processes | `CODELESS_SOCKET` and `CODELESS_SESSION` are exported to every program codeless starts |
-| For `codeless ctl` | `--socket`, then `--session`, then `$CODELESS_SOCKET`, then the only running session; otherwise an error listing the sessions |
-| Over ssh | `ssh host codeless ctl …`, or OpenSSH socket forwarding |
+| For child processes | `PATHLAMP_SOCKET` and `PATHLAMP_SESSION` are exported to every program pathlamp starts |
+| For `pathlamp ctl` | `--socket`, then `--session`, then `$PATHLAMP_SOCKET`, then the only running session; otherwise an error listing the sessions |
+| Over ssh | `ssh host pathlamp ctl …`, or OpenSSH socket forwarding |
 
 ## Self-description
 
@@ -148,10 +148,10 @@ sanitised.
 ## Command line
 
 ```
-codeless ctl  [--socket P | --session S] [--raw] [--json JSON] COMMAND [KEY=VALUE …]
-codeless run  [--raw] [--json JSON] COMMAND [KEY=VALUE …]
-codeless ctl  --batch        # requests on stdin, one per line; responses on stdout
-codeless ctl  --stream       # stay connected; for coprocesses and event subscriptions
+pathlamp ctl  [--socket P | --session S] [--raw] [--json JSON] COMMAND [KEY=VALUE …]
+pathlamp run  [--raw] [--json JSON] COMMAND [KEY=VALUE …]
+pathlamp ctl  --batch        # requests on stdin, one per line; responses on stdout
+pathlamp ctl  --stream       # stay connected; for coprocesses and event subscriptions
 ```
 
 - `ctl` talks to a running session. `run` executes in a fresh core that
@@ -221,7 +221,7 @@ Work that can take longer than a frame returns at once:
   (`search.progressed`, `search.finished`).
 - `job.status job=j12`, `job.cancel job=j12`, `job.wait job=j12
   timeout_ms=5000`.
-- `codeless run` and `codeless ctl` accept `--wait`, which waits for the
+- `pathlamp run` and `pathlamp ctl` accept `--wait`, which waits for the
   job and prints its final result. This is what scripts normally want.
 
 ## Extension
@@ -230,7 +230,7 @@ User commands are external programs:
 
 ```toml
 [commands.send_to_claude]
-run     = "~/.config/codeless/bin/send-to-claude"
+run     = "~/.config/pathlamp/bin/send-to-claude"
 mode    = "async"         # async | filter | foreground
 stdin   = "selection"     # selection | document | none
 stdout  = "commands"      # commands | status | ignore
@@ -241,11 +241,11 @@ timeout = "5s"
 |---|---|
 | `async` | Runs detached from the UI. Output is handled when it exits. |
 | `filter` | The caller (key, prompt or script) waits for the result, up to `timeout`. The main loop keeps running: the program is an ordinary job, and input typed meanwhile is queued. For quick transformations. |
-| `foreground` | codeless leaves the terminal to the program, then restores and redraws. For `$EDITOR`. |
+| `foreground` | pathlamp leaves the terminal to the program, then restores and redraws. For `$EDITOR`. |
 
-- Context is passed in the environment: `CODELESS_SOCKET`,
-  `CODELESS_SESSION`, `CODELESS_FILE`, `CODELESS_LINE`, `CODELESS_COL`,
-  `CODELESS_LANG`, `CODELESS_ROOT`.
+- Context is passed in the environment: `PATHLAMP_SOCKET`,
+  `PATHLAMP_SESSION`, `PATHLAMP_FILE`, `PATHLAMP_LINE`, `PATHLAMP_COL`,
+  `PATHLAMP_LANG`, `PATHLAMP_ROOT`.
 - Large data (selection, document text) goes on stdin, never in the
   environment.
 - `stdout = "commands"` means each output line is a command string or a
@@ -299,17 +299,17 @@ call commands directly.
 ## Example session
 
 ```bash
-codeless serve --headless --session t1 --size 100x30 &
-export CODELESS_SOCKET=$XDG_RUNTIME_DIR/codeless/t1.sock
+pathlamp serve --headless --session t1 --size 100x30 &
+export PATHLAMP_SOCKET=$XDG_RUNTIME_DIR/pathlamp/t1.sock
 
-codeless ctl doc.open path=README.md
-codeless ctl doc.outline | jq -r '.headings[] | "\(.level) \(.text)"'
-codeless ctl nav.follow link=l3
-codeless ctl nav.back || echo "nothing to go back to"
-codeless ctl view.render --raw            # the screen, as text
-codeless ctl events.subscribe patterns='["nav.*"]' --stream |
+pathlamp ctl doc.open path=README.md
+pathlamp ctl doc.outline | jq -r '.headings[] | "\(.level) \(.text)"'
+pathlamp ctl nav.follow link=l3
+pathlamp ctl nav.back || echo "nothing to go back to"
+pathlamp ctl view.render --raw            # the screen, as text
+pathlamp ctl events.subscribe patterns='["nav.*"]' --stream |
   while read -r event; do echo "$event" | jq -r .params.name; done
 
 # Without a server: one command, one process
-codeless run doc.links path=README.md | jq -r '.links[].target'
+pathlamp run doc.links path=README.md | jq -r '.links[].target'
 ```

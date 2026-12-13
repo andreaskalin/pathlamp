@@ -11,7 +11,7 @@ Phase: 6
 Depends on: code/milestone-3.
 
 Demo: in a Rust project with rust-analyzer on the path, go to
-definition (`codeless ctl sym.definition name=dispatch --wait`) shows
+definition (`pathlamp ctl sym.definition name=dispatch --wait`) shows
 the name-based Tier 1/2 answer at once and replaces it with the
 precise one, upgraded in place, once rust-analyzer has indexed.
 
@@ -41,7 +41,7 @@ precise one, upgraded in place, once rust-analyzer has indexed.
   arrives; it can own a runtime inside its own thread without changing
   this model"). If that thread needs an async runtime to drive
   `async-lsp` or similar, the runtime is confined to that thread; the
-  rest of codeless stays on synchronous threads and channels.
+  rest of pathlamp stays on synchronous threads and channels.
 * A table of our own, roughly 25 servers: language, program name,
   arguments, root markers, install hint. Not Helix's `languages.toml`
   (MPL-2.0, file-level copyleft) and not a derivative of it.

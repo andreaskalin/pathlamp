@@ -2,7 +2,7 @@
 
 Goal: tables that adjust instead of being cut off. This is one of
 the owner's main complaints about markless, where a request for
-horizontal scrolling was declined as too complex. codeless answers
+horizontal scrolling was declined as too complex. pathlamp answers
 it with a cascade: natural width, then proportional shrink with
 wrapped cells, then horizontal scroll with a frozen header and first
 column, then a transposed record view — never silently dropping a
@@ -11,7 +11,7 @@ cell's text.
 Phase: 3
 Depends on: markdown/milestone-2.
 
-Demo: `codeless render fixtures/wide-table.md --width 60` shows
+Demo: `pathlamp render fixtures/wide-table.md --width 60` shows
 every cell's text; the same file at width 200 shows natural widths.
 
 ## Design notes (apply to all stories)

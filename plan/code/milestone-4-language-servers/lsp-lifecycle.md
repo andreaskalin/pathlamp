@@ -16,7 +16,7 @@ after itself.
   document is no longer needed, `shutdown` then `exit` on session end.
 * Also answers the server's own unprompted requests:
   `workspace/configuration` (an empty or minimal object, since
-  codeless has no server-specific settings), `client/registerCapability`
+  pathlamp has no server-specific settings), `client/registerCapability`
   (acknowledged), and `window/workDoneProgress/create` (acknowledged,
   tracked for `progress-and-upgrade`). A server left unanswered can
   stall, so answering promptly matters even where no data is acted on.
@@ -26,7 +26,7 @@ after itself.
   follow-up for any gap found.
 * One client instance per running server process, one process per
   (language, project root) in use; whether it is reused across
-  codeless invocations (the warm-daemon idea) stays in the backlog —
+  pathlamp invocations (the warm-daemon idea) stays in the backlog —
   for now the server starts when first needed and stops at session end.
 * `didOpen` sends full text, never incremental sync — correctness over
   bandwidth for a read-only, single-reader tool, avoiding
@@ -55,7 +55,7 @@ after itself.
 
 ## Execution notes
 
-* **Crates:** codeless-lsp.
+* **Crates:** pathlamp-lsp.
 * **Commands:** none (internal session state, consumed by later
   stories).
 * **Depends on:** lsp-transport.

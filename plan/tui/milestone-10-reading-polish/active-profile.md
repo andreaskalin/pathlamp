@@ -34,7 +34,7 @@ so that I know why a key does what it does.
 
 ## Execution notes
 
-* **Crates:** codeless-core (configuration), codeless-tui (help).
+* **Crates:** pathlamp-core (configuration), pathlamp-tui (help).
 * **Commands:** config.get, config.list (values only).
 * **Depends on:** core/milestone-3, tui/milestone-9 help-readable,
   keys/milestone-3 key-profile-option.

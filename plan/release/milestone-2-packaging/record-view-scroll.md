@@ -7,7 +7,7 @@ so that a field below the screen's last line is never out of reach.
 ## Refinement
 
 * **Found 2026-12-12** by the plan of record-selection: the record
-  view is always drawn from its first line (`crates/codeless-tui/src/view.rs`
+  view is always drawn from its first line (`crates/pathlamp-tui/src/view.rs`
   around line 1800, `(record, 0, 0)`), so the part of a record
   taller than the document area can never be seen. A line step in the
   record view moves a row (record-row-step), so nothing scrolls it.
@@ -29,5 +29,5 @@ so that a field below the screen's last line is never out of reach.
 
 ## Execution notes
 
-* **Files:** `crates/codeless-tui/src/view.rs`, `record.rs`.
+* **Files:** `crates/pathlamp-tui/src/view.rs`, `record.rs`.
 * **Depends on:** record-selection.

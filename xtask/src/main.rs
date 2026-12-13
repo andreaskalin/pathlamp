@@ -7,7 +7,7 @@
 //! `cargo xtask size` builds the release binary without and with the
 //! default features (`tree-sitter`) and prints its size in bytes each time; it is
 //! run by hand, not by `ci` (P79).
-//! `cargo xtask mux-smoke` runs codeless through real tmux and zellij
+//! `cargo xtask mux-smoke` runs pathlamp through real tmux and zellij
 //! sessions; it is not part of `ci`, which passes without either.
 
 mod busy;
@@ -30,7 +30,7 @@ use std::time::Duration;
 
 const USAGE: &str = "usage: xtask <fmt|clippy|test|temp-grep|deny|no-c|third-party|publish-metadata|scripts|docs|ci> \
      [--target <triple>] [--features <name,...>] [--no-default-features] [--root <dir>] [--deny-checks <check,...>] \
-     [--bin <codeless>] [--script-timeout <secs>] [--check (docs)]\n       \
+     [--bin <pathlamp>] [--script-timeout <secs>] [--check (docs)]\n       \
      xtask stress [--runs <N>] [--packages <name,...>] [--features <name,...>] [--root <dir>]\n       \
      xtask bench [--target <triple>] [--features <name,...>] [--root <dir>]\n       \
      xtask size [--target <triple>] [--features <name,...>] [--root <dir>]\n       \
@@ -44,13 +44,13 @@ const USAGE: &str = "usage: xtask <fmt|clippy|test|temp-grep|deny|no-c|third-par
 /// sockets, the main loop, and the viewer's loop with its jobs and
 /// events (two races were found there on 2026-10-15, neither by stress).
 const STRESS_PACKAGES: [&str; 7] = [
-    "codeless",
-    "codeless-core",
-    "codeless-platform",
-    "codeless-ptytest",
-    "codeless-rpc",
-    "codeless-term",
-    "codeless-tui",
+    "pathlamp",
+    "pathlamp-core",
+    "pathlamp-platform",
+    "pathlamp-ptytest",
+    "pathlamp-rpc",
+    "pathlamp-term",
+    "pathlamp-tui",
 ];
 
 /// Sub-tasks in the order `ci` runs them.
@@ -78,7 +78,7 @@ struct Options {
     runs: usize,
     /// The packages `stress` tests.
     packages: Vec<String>,
-    /// A ready `codeless` binary for `scripts`; unset means build one.
+    /// A ready `pathlamp` binary for `scripts`; unset means build one.
     bin: Option<PathBuf>,
     /// How long one script may run before it is killed.
     script_timeout: Duration,
@@ -424,43 +424,43 @@ struct BenchStep {
     env: &'static [(&'static str, &'static str)],
 }
 
-/// The steps of `bench`, in order. `codeless-core`'s search budget
+/// The steps of `bench`, in order. `pathlamp-core`'s search budget
 /// tests generate a tree of 10 000 files and search it, and print the
 /// time to the first batch and the peak memory; they fail above their
 /// bounds (1 s, a memory ceiling, 200 ms to release a cancelled worker).
-/// `codeless`'s start-up budget tests generate files of an ordinary size
+/// `pathlamp`'s start-up budget tests generate files of an ordinary size
 /// and one of 2 MiB, and print the conditions and the time to the
 /// viewer's first frame of each; on the release build they fail above
 /// 200 ms (the target is 50 ms; in `ci`'s debug build, 2 s).
-/// `codeless-search`'s fuzzy budget scores 100 000 generated paths for
+/// `pathlamp-search`'s fuzzy budget scores 100 000 generated paths for
 /// three patterns and prints each time; on the release build it fails
-/// above 100 ms. `codeless-core`'s file-finder budget times each
+/// above 100 ms. `pathlamp-core`'s file-finder budget times each
 /// `search.files` call over a list of 100 000 paths in the debug build
 /// and fails above a frame (16 ms).
 const BENCH_STEPS: [BenchStep; 4] = [
     BenchStep {
-        package: "codeless-core",
+        package: "pathlamp-core",
         test: "search_budget",
         prefix: "search.tree: ",
         release: false,
         env: &[],
     },
     BenchStep {
-        package: "codeless",
+        package: "pathlamp",
         test: "startup_budget",
-        prefix: "codeless: ",
+        prefix: "pathlamp: ",
         release: true,
-        env: &[("CODELESS_BENCH_FIRST_FRAME_MS", "200")],
+        env: &[("PATHLAMP_BENCH_FIRST_FRAME_MS", "200")],
     },
     BenchStep {
-        package: "codeless-search",
+        package: "pathlamp-search",
         test: "fuzzy_budget",
         prefix: "text.fuzzy: ",
         release: true,
-        env: &[("CODELESS_BENCH_FUZZY_MS", "100")],
+        env: &[("PATHLAMP_BENCH_FUZZY_MS", "100")],
     },
     BenchStep {
-        package: "codeless-core",
+        package: "pathlamp-core",
         test: "files_budget",
         prefix: "search.files: ",
         release: false,
@@ -549,7 +549,7 @@ fn size(options: &Options) -> Result<(), String> {
     Ok(())
 }
 
-/// `cargo build --release` of the `codeless` binary, with the default
+/// `cargo build --release` of the `pathlamp` binary, with the default
 /// features where `defaults` is set and without them otherwise.
 fn size_command(options: &Options, defaults: bool) -> Command {
     let mut command = Command::new(cargo_program());
@@ -558,9 +558,9 @@ fn size_command(options: &Options, defaults: bool) -> Command {
         "--release",
         "--locked",
         "-p",
-        "codeless",
+        "pathlamp",
         "--bin",
-        "codeless",
+        "pathlamp",
     ]);
     command.args(feature_args_for(
         options,
@@ -573,10 +573,10 @@ fn size_command(options: &Options, defaults: bool) -> Command {
     command
 }
 
-/// Where `cargo build` puts the `codeless` binary for `profile` (`debug`
+/// Where `cargo build` puts the `pathlamp` binary for `profile` (`debug`
 /// or `release`): under `CARGO_TARGET_DIR` (relative to the root) or the
 /// root's `target`, then the target triple where one is given. The name
-/// is `codeless.exe` for a Windows target: the triple's, or the host's
+/// is `pathlamp.exe` for a Windows target: the triple's, or the host's
 /// when no triple is given.
 fn built_binary(options: &Options, profile: &str) -> PathBuf {
     let mut path = std::env::var_os("CARGO_TARGET_DIR")
@@ -589,7 +589,7 @@ fn built_binary(options: &Options, profile: &str) -> PathBuf {
         .target
         .as_deref()
         .map_or(cfg!(windows), |target| target.contains("windows"));
-    path.push(if windows { "codeless.exe" } else { "codeless" });
+    path.push(if windows { "pathlamp.exe" } else { "pathlamp" });
     path
 }
 
@@ -845,9 +845,9 @@ mod tests {
             "--release",
             "--locked",
             "-p",
-            "codeless",
+            "pathlamp",
             "--bin",
-            "codeless",
+            "pathlamp",
         ];
         assert_eq!(builds[1], release);
         let without: Vec<_> = release.iter().chain(&["--no-default-features"]).collect();
@@ -865,9 +865,9 @@ mod tests {
             "{args:?}"
         );
         let name = if cfg!(windows) {
-            "codeless.exe"
+            "pathlamp.exe"
         } else {
-            "codeless"
+            "pathlamp"
         };
         let path = built_binary(&options, "release");
         assert!(
@@ -877,13 +877,13 @@ mod tests {
     }
 
     #[test]
-    fn the_binary_is_codeless_exe_for_a_windows_target() {
+    fn the_binary_is_pathlamp_exe_for_a_windows_target() {
         let options =
             parse_options(["--target".to_string(), "x86_64-pc-windows-msvc".into()].into_iter())
                 .unwrap();
         let path = built_binary(&options, "debug");
         assert!(
-            path.ends_with(Path::new("x86_64-pc-windows-msvc/debug/codeless.exe")),
+            path.ends_with(Path::new("x86_64-pc-windows-msvc/debug/pathlamp.exe")),
             "{path:?}"
         );
     }
@@ -892,9 +892,9 @@ mod tests {
     fn size_measures_the_binary_in_the_release_directory() {
         let path = built_binary(&options(), "release");
         let name = if cfg!(windows) {
-            "codeless.exe"
+            "pathlamp.exe"
         } else {
-            "codeless"
+            "pathlamp"
         };
         assert!(path.ends_with(Path::new("release").join(name)), "{path:?}");
     }
@@ -924,7 +924,7 @@ mod tests {
         let first = &BENCH_STEPS[0];
         assert_eq!(
             (first.package, first.test),
-            ("codeless-core", "search_budget")
+            ("pathlamp-core", "search_budget")
         );
         let args = args(&bench_command(first, &options()));
         assert!(!args.contains(&"--release".to_string()), "{args:?}");
@@ -937,14 +937,14 @@ mod tests {
     #[test]
     fn bench_runs_the_startup_budget_on_a_release_build_with_200_ms() {
         let startup = step("startup_budget");
-        assert_eq!(startup.package, "codeless");
-        assert_eq!(startup.prefix, "codeless: ");
+        assert_eq!(startup.package, "pathlamp");
+        assert_eq!(startup.prefix, "pathlamp: ");
         let command = bench_command(startup, &options());
         let args = args(&command);
         for arg in [
             "test",
             "-p",
-            "codeless",
+            "pathlamp",
             "--test",
             "startup_budget",
             "--release",
@@ -957,7 +957,7 @@ mod tests {
         );
         let threshold = command
             .get_envs()
-            .find(|(name, _)| *name == "CODELESS_BENCH_FIRST_FRAME_MS")
+            .find(|(name, _)| *name == "PATHLAMP_BENCH_FIRST_FRAME_MS")
             .and_then(|(_, value)| value);
         assert_eq!(threshold, Some(std::ffi::OsStr::new("200")));
     }
@@ -965,29 +965,29 @@ mod tests {
     #[test]
     fn bench_scores_the_capped_file_list_on_a_release_build_within_100_ms() {
         let fuzzy = step("fuzzy_budget");
-        assert_eq!(fuzzy.package, "codeless-search");
+        assert_eq!(fuzzy.package, "pathlamp-search");
         assert_eq!(fuzzy.prefix, "text.fuzzy: ");
         assert!(fuzzy.release);
-        assert_eq!(fuzzy.env, [("CODELESS_BENCH_FUZZY_MS", "100")]);
+        assert_eq!(fuzzy.env, [("PATHLAMP_BENCH_FUZZY_MS", "100")]);
     }
 
     #[test]
     fn bench_times_search_files_dispatch_on_a_debug_build() {
         let files = step("files_budget");
-        assert_eq!(files.package, "codeless-core");
+        assert_eq!(files.package, "pathlamp-core");
         assert_eq!(files.prefix, "search.files: ");
         assert!(!files.release);
     }
 
     #[test]
     fn bench_shows_the_measured_lines_from_their_prefix_on() {
-        let stdout = "\nrunning 5 tests\n.codeless: first frame after 9 ms, markdown\n\
-                      codeless: conditions: TERM=xterm\ntest result: ok.\n";
+        let stdout = "\nrunning 5 tests\n.pathlamp: first frame after 9 ms, markdown\n\
+                      pathlamp: conditions: TERM=xterm\ntest result: ok.\n";
         assert_eq!(
-            measured_lines(stdout, "codeless: "),
+            measured_lines(stdout, "pathlamp: "),
             [
-                "codeless: first frame after 9 ms, markdown",
-                "codeless: conditions: TERM=xterm"
+                "pathlamp: first frame after 9 ms, markdown",
+                "pathlamp: conditions: TERM=xterm"
             ]
         );
     }

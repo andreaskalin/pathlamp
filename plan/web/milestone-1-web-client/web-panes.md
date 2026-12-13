@@ -48,7 +48,7 @@ I do in the terminal.
 
 ## Execution notes
 
-* **Crates:** codeless-web.
+* **Crates:** pathlamp-web.
 * **Commands:** none (consumes existing `pane.*` and `dir.*`
   commands).
 * **Depends on:** html-rendering, web-keys.

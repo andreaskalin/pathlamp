@@ -1,0 +1,30 @@
+---
+source: crates/pathlamp/tests/render.rs
+expression: stdout(&output)
+---
+# Links
+
+An explicit link and a link with
+emphasis and code in text.
+
+A full reference text, a collapsed ref
+and a shortcut ref all point to one
+definition.
+
+An angle autolink
+https://example.com/angle, a bare
+autolink https://example.com/bare and a
+www autolink www.example.com/www too.
+
+An inline image the alt text and a
+linked image badge.
+
+A footnote reference[^note] and an
+undefined [missing][nope] reference and
+an undefined footnote[^gone].
+
+• A link in a list: item
+
+│ A link in a quote: quoted
+
+The footnote body.

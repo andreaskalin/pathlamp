@@ -25,7 +25,7 @@ so that I can finish the sequence without opening help.
 
 ## Execution notes
 
-* **Crates:** codeless-tui (status.rs), codeless-core (the option).
+* **Crates:** pathlamp-tui (status.rs), pathlamp-core (the option).
 * **Commands:** none new.
 * **Depends on:** tui/milestone-9 key-labels.
 * **Model:** sonnet.

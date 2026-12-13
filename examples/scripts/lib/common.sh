@@ -16,24 +16,24 @@ if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
     OWN_RUNTIME=$XDG_RUNTIME_DIR
 fi
 export XDG_RUNTIME_DIR
-unset CODELESS_SOCKET
+unset PATHLAMP_SOCKET
 SESSION=example
 SERVER_PID=
 
 cleanup() {
-    codeless ctl --session "$SESSION" session.close >/dev/null 2>&1 || true
+    pathlamp ctl --session "$SESSION" session.close >/dev/null 2>&1 || true
     if [ -n "$SERVER_PID" ]; then wait "$SERVER_PID" 2>/dev/null || true; fi
     if [ -n "$OWN_RUNTIME" ]; then rm -rf "$OWN_RUNTIME"; fi
 }
 trap cleanup EXIT
 
-# ctl ARGS...: `codeless ctl` against this script's session.
-ctl() { codeless ctl --session "$SESSION" "$@"; }
+# ctl ARGS...: `pathlamp ctl` against this script's session.
+ctl() { pathlamp ctl --session "$SESSION" "$@"; }
 
 # start_server: serve a 40x8 headless session and wait until it answers,
 # polling `rpc.ping` a bounded number of times.
 start_server() {
-    codeless serve --headless --session "$SESSION" --size 40x8 &
+    pathlamp serve --headless --session "$SESSION" --size 40x8 &
     SERVER_PID=$!
     local tries=0
     until ctl rpc.ping >/dev/null 2>&1; do

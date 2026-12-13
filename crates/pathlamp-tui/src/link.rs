@@ -1,0 +1,162 @@
+//! Link focus: `view.goto target=link` and `view.follow`.
+//!
+//! Which link has focus is state of the view ([`DocView::focus`]), the
+//! id of a link as the layout's runs carry it (`Run.link`). Only links
+//! with a run on a visible layout line are candidates, in the order
+//! their first visible run appears; a link wrapped over several lines
+//! is one link. Focus stops at the last (or first) visible link, it
+//! does not wrap, and it is cleared when the document changes or is
+//! laid out again.
+//!
+//! `view.follow` reports the cursor, the top line and the horizontal scroll to the
+//! session with `nav.update`, so that going back restores them, and then calls
+//! `nav.follow` with the focused link's id. The view shows what the
+//! session then holds ([`crate::view::follow`]); an external URL is
+//! handed to the external URL policy ([`crate::external`]). A match
+//! followed from the results of a project search is kept for
+//! `view.goto target=result` ([`crate::results`]).
+
+use pathlamp_core::command::{
+    CommandSpec, Context, Error, Layer, NoParams, RegisterError, Registry, Stability,
+};
+use serde_json::{Value, json};
+
+use crate::motion::Direction;
+use crate::view::{DocView, ViewState};
+
+/// The links with a run on a visible layout line, each once, in the
+/// order of their first visible run, with the layout line of it.
+pub(crate) fn visible_links(view: &DocView, rows: usize) -> Vec<(&str, usize)> {
+    let mut links: Vec<(&str, usize)> = Vec::new();
+    for (index, line) in view
+        .layout
+        .lines
+        .iter()
+        .enumerate()
+        .skip(view.top)
+        .take(rows)
+    {
+        for id in line.runs.iter().filter_map(|run| run.link.as_deref()) {
+            if !links.iter().any(|(seen, _)| *seen == id) {
+                links.push((id, index));
+            }
+        }
+    }
+    links
+}
+
+/// Moves the focus one visible link on, or back. Without a focus on a
+/// visible link, `next` takes the first and `prev` the last; at the
+/// end nothing moves. Puts the cursor on the link's line.
+pub(crate) fn move_focus(view: &mut DocView, direction: Direction, rows: usize) {
+    let links = visible_links(view, rows);
+    let current = view
+        .focus
+        .as_deref()
+        .and_then(|focus| links.iter().position(|(id, _)| *id == focus));
+    let target = match (direction, current) {
+        (Direction::Next, None) => links.first(),
+        (Direction::Next, Some(at)) => links.get(at + 1).or(links.get(at)),
+        (Direction::Prev, None) => links.last(),
+        (Direction::Prev, Some(at)) => links.get(at.saturating_sub(1)),
+    };
+    if let Some(&(id, line)) = target {
+        let id = id.to_owned();
+        view.focus = Some(id);
+        view.cursor = line;
+    }
+}
+
+/// `view.follow` with no focused link in a directory document: reports
+/// the cursor and top line, then `dir.enter` opens the entry under it.
+fn enter_entry(context: &mut Context<'_, ViewState>) -> Result<Value, Error> {
+    let shown = context.state_mut().active();
+    let line = shown.cursor_source_line().unwrap_or(1);
+    let top_line = shown.top_source_line();
+    let update = json!({ "line": line, "top_line": top_line, "hscroll": shown.hscroll });
+    context.dispatch("nav.update", update)?;
+    context.dispatch("dir.enter", json!({}))
+}
+
+/// `view.follow` with no focused link in a results document: reports
+/// the cursor and top line, then `nav.follow` takes the first link on
+/// the cursor line. Error 1002 when the line has none.
+fn follow_cursor_line(context: &mut Context<'_, ViewState>) -> Result<Value, Error> {
+    let shown = context.state_mut().active();
+    let line = shown.cursor_source_line();
+    let link = shown
+        .layout
+        .lines
+        .get(shown.cursor)
+        .and_then(|layout_line| layout_line.runs.iter().find_map(|run| run.link.clone()));
+    let (Some(line), Some(link)) = (line, link) else {
+        return Err(no_link());
+    };
+    let top_line = shown.top_source_line();
+    let update = json!({ "line": line, "top_line": top_line, "hscroll": shown.hscroll });
+    context.dispatch("nav.update", update)?;
+    crate::results::note_followed(context, &link);
+    follow_link(context, &link)
+}
+
+fn no_link() -> Error {
+    Error::nothing_to_do(
+        "view.no_link",
+        "no link is focused: move to one with `view.goto target=link`",
+    )
+}
+
+/// Calls `nav.follow` with `link`; an external URL goes to the external
+/// URL policy.
+fn follow_link(context: &mut Context<'_, ViewState>, link: &str) -> Result<Value, Error> {
+    let result = context.dispatch("nav.follow", json!({ "link": link }))?;
+    if result["kind"] == "external" {
+        let url = result["url"].as_str().unwrap_or_default().to_owned();
+        crate::external::follow(context, &url);
+    }
+    Ok(result)
+}
+
+/// Registers `view.follow`.
+pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    registry.register_with_context(
+        CommandSpec::new(
+            "view.follow",
+            Layer::View,
+            Stability::Unstable,
+            "Follows the link focused in the view (`view.goto target=link`): \
+             reports the cursor and top line to the session (`nav.update`) \
+             and calls `nav.follow` with the link's id. Returns the result \
+             of `nav.follow`; an external URL is then copied, handed to \
+             the reader's program or asked about, as the option \
+             `nav.external_open` says, and the message line tells which. \
+             With no link focused in a directory \
+             document it calls `dir.enter` on the entry under the cursor \
+             instead; in a results document it follows the first link on \
+             the cursor line. Error 1002 (view.no_link) when no link is \
+             focused in any other document or the cursor line of a \
+             results document has none, error 1006 (view.no_client) when \
+             no client is attached.",
+        ),
+        |context: &mut Context<'_, ViewState>, _: NoParams| {
+            let view = context.state_mut();
+            view.client_size()?;
+            let shown = view.active();
+            let Some(link) = shown.focus.clone() else {
+                if view.dir_current() {
+                    return enter_entry(context);
+                }
+                if view.results_current() {
+                    return follow_cursor_line(context);
+                }
+                return Err(no_link());
+            };
+            let line = shown.cursor_source_line().unwrap_or(1);
+            let top_line = shown.top_source_line();
+            let update = json!({ "line": line, "top_line": top_line, "hscroll": shown.hscroll });
+            context.dispatch("nav.update", update)?;
+            crate::results::note_followed(context, &link);
+            follow_link(context, &link)
+        },
+    )
+}

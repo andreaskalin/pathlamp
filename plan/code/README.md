@@ -2,13 +2,13 @@
 
 Source code as a first-class kind of document, and navigation in it:
 outline, go to definition, find references, callers and callees. This
-track owns `codeless-source` (source and plain text into the document
-model, language detection), `codeless-index` (the symbol index and
+track owns `pathlamp-source` (source and plain text into the document
+model, language detection), `pathlamp-index` (the symbol index and
 its cache, the symbol sources, ranking, the provider interface,
-external index providers) and `codeless-lsp` (a read-only language
+external index providers) and `pathlamp-lsp` (a read-only language
 server client). It also owns the `sym` and `lsp` command namespaces
 reserved for it by `docs/command-api.md`, and the scope tier's rule
-files in `codeless-highlight`.
+files in `pathlamp-highlight`.
 
 The track is built in tiers, so the tool is useful the moment it opens
 a file on a fresh remote machine with nothing installed, and gets
@@ -38,7 +38,7 @@ Design stances:
   (`` format!("```{language}\n{content}\n```") ``), so a line that
   starts with a fence would end the block early, and there are no line
   numbers or source-range mapping at all
-  (`docs/research/markless.md`, section 3). codeless models a source
+  (`docs/research/markless.md`, section 3). pathlamp models a source
   file the way it models everything else: `line` blocks with `token`
   spans, each carrying its source range, so line numbers, highlighting
   and precise navigation all fall out of the same document model used
@@ -73,12 +73,12 @@ Design stances:
   tree-sitter's `tags.scm` and the scopes alike give go-to-definition
   with "no scope, import or type resolution", so multiple candidates
   are the normal case, not an error
-  (`docs/research/code-intelligence.md`, section 2). codeless ranks
+  (`docs/research/code-intelligence.md`, section 2). pathlamp ranks
   them and opens them as a `results` document rather than guessing.
 * **Nothing is downloaded.** Language servers are discovered on
   `$PATH` only. Zed was criticised for downloading binaries without
   consent and later added a worktree-trust mechanism
-  (`docs/research/code-intelligence.md`, section 5). codeless is
+  (`docs/research/code-intelligence.md`, section 5). pathlamp is
   routinely used on remote hosts reached over ssh, where an
   unannounced download is worse than an inconvenience.
 * **External indexes are read, never required.** A `tags` file or a
@@ -89,7 +89,7 @@ Design stances:
   GNU Global's licence is unverified in the research
   (`docs/research/code-intelligence.md`, sections 3 and 4). Running
   them as subprocesses and reading their output creates no licence
-  obligation on codeless; linking their code would.
+  obligation on pathlamp; linking their code would.
 * **Ten grammars, measured.** The research measured the twelve
   proposed grammars at 22.6 MB of binary, Julia and C# being 12 MB of
   it with no usable query, while their scope outlines were fine. The
@@ -108,20 +108,20 @@ Design stances:
 * [x] **Milestone 1 — Source viewing** ([milestone-1-source-viewing.md](milestone-1-source-viewing.md)) — 27 pts
   Source files as documents: highlighted, with line numbers, sane
   tabs, and long lines handled, on Tier 0/1 alone.
-  Demo: `codeless src/main.rs:120:5` opens the file at that line,
+  Demo: `pathlamp src/main.rs:120:5` opens the file at that line,
   highlighted, with tabs expanded per `.editorconfig`.
 * [x] **Milestone 2 — Code navigation** ([milestone-2-code-navigation.md](milestone-2-code-navigation.md)) — 49 pts
   Outline, go to definition, find references and a project index
   from the highlighter's scopes, for every bundled language, by rule
   files; the contents pane and `] ]` for code.
-  Demo: `t` on a Rust file lists its functions; `codeless ctl
+  Demo: `t` on a Rust file lists its functions; `pathlamp ctl
   sym.definition name=dispatch` returns ranked candidates with
   nothing installed.
 * [ ] **Milestone 3 — External indexes** ([milestone-3-external-indexes.md](milestone-3-external-indexes.md)) — 34 pts
   A provider interface that merges tier 1 with an index the project
   already has: `tags` or `.codegraph/`.
   Demo: in a project with a `.codegraph/` directory,
-  `codeless ctl sym.callers name=dispatch --wait` lists real callers.
+  `pathlamp ctl sym.callers name=dispatch --wait` lists real callers.
 * [ ] **Milestone 4 — Language servers** ([milestone-4-language-servers.md](milestone-4-language-servers.md)) — 34 pts
   A read-only LSP client that upgrades navigation answers in place
   once a server on `$PATH` has indexed, and adds hover.

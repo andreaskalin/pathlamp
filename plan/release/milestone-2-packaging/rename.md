@@ -59,13 +59,32 @@ new name.
 
 ## Acceptance criteria
 
-- [ ] `cargo build` produces `<name>`; no crate, binary, environment
+- [x] `cargo build` produces `<name>`; no crate, binary, environment
       variable or directory is named `codeless` (a `grep -ri codeless`
       over the tree finds only history: decisions, research, the plan's
       dated notes).
-- [ ] `cargo xtask ci`, `cargo deny check` and `python3 plan/check.py .`
+- [x] `cargo xtask ci`, `cargo deny check` and `python3 plan/check.py .`
       pass.
-- [ ] The example scripts and the command reference use the new name.
+- [x] The example scripts and the command reference use the new name.
+
+## As built
+
+* 2026-12-13, by a script run in three commits (crates and paths;
+  environment, directories, messages and every other tracked path named
+  codeless, such as completions, man pages and the hostile-home fixture;
+  docs and plan prose), plus one fix-up: the three render snapshots of
+  `fixtures/markdown/idea-review.md` keep "codeless", since the fixture
+  is data and stays as written.
+* History keeps the old name: `docs/decisions.md`, `docs/research/`,
+  `idea-review.md`, `prompt.md`, `plan/journal.md`, every `notes.md`
+  and the file of every done story (432 files). The GitLab URLs
+  (`Cargo.toml`, `crates/pathlamp/README.md`) wait for
+  [github-move](github-move.md).
+* No fallback reads the old directories. Move them by hand:
+  `~/.config/codeless` → `~/.config/pathlamp`, `~/.cache/codeless` →
+  `~/.cache/pathlamp`, `~/.local/state/codeless` →
+  `~/.local/state/pathlamp`. A running viewer's socket under the old
+  runtime directory is not found by the new binary: restart it.
 
 ## Execution notes
 

@@ -16,7 +16,7 @@ fails on a branch whose red commit already passes.
 ## Design notes (apply to all stories)
 
 * Development tooling lives in `xtask`; nothing here reaches the
-  `codeless` binary or its dependency tree.
+  `pathlamp` binary or its dependency tree.
 * Both commands run external programs (podman, git, cargo) and are
   tested against throwaway workspaces, as `xtask/tests/checks.rs`
   already does. A test that needs podman or network is skipped with a

@@ -1,10 +1,10 @@
 # Keys track
 
-This track owns `codeless-keymap`, the pure library that turns key
+This track owns `pathlamp-keymap`, the pure library that turns key
 events into command strings, and the shipped profile data files under
 `profiles/`. It does not own a terminal: the crate never reads a byte
 from a tty, and every behaviour it adds is provable with
-`codeless run` before a single key press is wired to it.
+`pathlamp run` before a single key press is wired to it.
 
 The track builds in three steps. Milestone 1 is the model: notation,
 sequences with counts, contexts and layered resolution, all pure and
@@ -20,7 +20,7 @@ every other track that adds a command also adds its default bindings
 here, in the same change, per `docs/execution-guide.md`'s "profiles are
 data" rule. Keeping the model and the shipped data in one track means
 that rule has one clear owner. Milestone 1 runs in phase 1, right after
-`codeless-core`'s own milestone 1, because the `tui` track's key
+`pathlamp-core`'s own milestone 1, because the `tui` track's key
 handling depends on this model existing first. Milestones 2 and 3
 follow in phases 2 and 3 as later tracks add the commands whose
 bindings they need.
@@ -28,7 +28,7 @@ bindings they need.
 Design stances:
 
 * **Bindings hold command strings.** A binding is `(sequence, context)
-  → command string`, the exact syntax `codeless ctl` accepts
+  → command string`, the exact syntax `pathlamp ctl` accepts
   (`docs/command-api.md`). There is nothing a key can do that a script
   cannot do first, which is what makes every key binding testable
   through `keys.feed` before it has a widget.
@@ -72,19 +72,19 @@ Design stances:
   library, with the runtime commands (`keys.effective`, `keys.bind`,
   `keys.unbind`, `keys.profile`, `keys.feed`) that expose it.
   Demo: print the effective document-context keymap with origins,
-  through `codeless run keys.effective`.
+  through `pathlamp run keys.effective`.
 * [x] **Milestone 2 — Profiles** ([milestone-2-profiles.md](milestone-2-profiles.md)) — 26 pts
   Three shipped profiles — vi, emacs, less — plus `keys.lint`, which
   fails the build if a shipped profile leaves a command without an
   unmodified-key path or depends on an unreliable chord as its only
   binding.
-  Demo: `codeless --profile emacs README.md` inside zellij, in its
+  Demo: `pathlamp --profile emacs README.md` inside zellij, in its
   default mode, with every navigation command reachable.
 * [x] **Milestone 3 — User keymaps** ([milestone-3-user-keymaps.md](milestone-3-user-keymaps.md)) — 11 pts
   The user's own bindings, stacked on a profile, reloadable without
   restarting, plus a cheat sheet generated from the effective map;
   and the profile itself as an option (2026-10-13).
-  Demo: add a binding to the config file, run `codeless ctl
+  Demo: add a binding to the config file, run `pathlamp ctl
   config.reload`, press the key.
 
 Total: 57 pts across 3 milestones.

@@ -22,7 +22,7 @@ so that I know where I am in the table when I leave it.
 
 ## Execution notes
 
-* **Crates:** codeless-tui (record.rs).
+* **Crates:** pathlamp-tui (record.rs).
 * **Commands:** view.record (result gains two fields; record in
   `docs/command-signatures.md` by the orchestrator).
 * **Depends on:** tui/milestone-6 record-view-ui.

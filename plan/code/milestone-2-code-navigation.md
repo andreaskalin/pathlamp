@@ -22,32 +22,32 @@ line-suffixes and basename-resolution, story 13 its detection-budget.
 
 Demo:
 ```
-codeless run doc.outline path=crates/codeless-core/src/commands/doc.rs | jq -r '.headings[] | "\(.kind) \(.text)"'
-codeless crates/codeless-core/src/commands/doc.rs    # t shows the functions; ] ] steps through them
-codeless ctl sym.index --wait | jq .symbols
-codeless ctl sym.definition name=dispatch | jq -r '.candidates[] | "\(.location.path):\(.location.pos.line)"'
+pathlamp run doc.outline path=crates/pathlamp-core/src/commands/doc.rs | jq -r '.headings[] | "\(.kind) \(.text)"'
+pathlamp crates/pathlamp-core/src/commands/doc.rs    # t shows the functions; ] ] steps through them
+pathlamp ctl sym.index --wait | jq .symbols
+pathlamp ctl sym.definition name=dispatch | jq -r '.candidates[] | "\(.location.path):\(.location.pos.line)"'
 ```
 
 ## Design notes (apply to all stories)
 
 * **One type, one vocabulary.** Every source produces
-  `codeless_model::Symbol` (`docs/architecture.md`, Symbols): `name`,
+  `pathlamp_model::Symbol` (`docs/architecture.md`, Symbols): `name`,
   `kind` from the closed list `module class interface type function
   method constant variable macro section`, `role` `definition` or
   `reference`, `location` at the name, `extent?`, `level`. The scope
   tier gives `level` 1 and no `extent`; nesting arrives with
   tree-sitter (milestone 5) and changes nothing here.
-* **The scope tier lives in `codeless-highlight`**, because raw
+* **The scope tier lives in `pathlamp-highlight`**, because raw
   syntect scopes never leave that crate (crate table). The extraction
   is driven by a TOML rule file per language in
-  `crates/codeless-highlight/rules/<language>.toml`, embedded with
+  `crates/pathlamp-highlight/rules/<language>.toml`, embedded with
   `include_str!` as the key profiles are, parsed in the pure crate.
-  The file name is the language id as `codeless_source::detect_language`
+  The file name is the language id as `pathlamp_source::detect_language`
   returns it (`rust`, `shell`, `cpp`, `csharp`). The format is fixed in
   `scope-symbols`; a user's file in `<config>/rules/<language>.toml`
   replaces the shipped one wholly (`user-rules`).
 * **The cost is paid once.** An open `source` document's symbols are
-  extracted in the highlighting job's pass (`crates/codeless-core/src/
+  extracted in the highlighting job's pass (`crates/pathlamp-core/src/
   highlight.rs`), never by a second parse; the worker hands them to
   the main loop, which stores them when it collects the job (the
   job's result carries only their number: a list of thousands in
@@ -55,7 +55,7 @@ codeless ctl sym.definition name=dispatch | jq -r '.candidates[] | "\(.location.
   `sym.upgraded` says so. Until then `doc.outline` and `sym.outline`
   answer `complete: false` and nothing. `sym.outline path=` on a file
   that is not open extracts in the calling thread, as `doc.parse`
-  parses: what `codeless run` wants, and not what the viewer does.
+  parses: what `pathlamp run` wants, and not what the viewer does.
   Measured by the research: 20 to 230 ms per real file for the scope
   extraction, the same parse the highlighter already pays.
 * **A symbol is the heading of code.** `doc.outline` on a `source`
@@ -74,7 +74,7 @@ codeless ctl sym.definition name=dispatch | jq -r '.candidates[] | "\(.location.
   position. There is no import resolution at this tier, so the old
   "files the current file imports" rank is dropped.
 * **The index is a job and a cache.** `sym.index` walks the project
-  with the ignore rules (`codeless_fs::walk`, added here and shared
+  with the ignore rules (`pathlamp_fs::walk`, added here and shared
   with search 2 whichever lands first), extracts every file with a
   rule file, and caches the result under the cache directory, keyed by
   root, invalidated per file by mtime and size and wholly by a change

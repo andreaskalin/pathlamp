@@ -1,0 +1,30 @@
+[package]
+name = "pathlamp-platform"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Platform abstraction of the pathlamp viewer: signals, terminal control, clipboard, local IPC and runtime directories. Internal crate of the pathlamp viewer: no stable API, may change in any release; install `pathlamp` instead."
+readme = false
+exclude = ["/tests", "/proptest-regressions"]
+
+[features]
+# Reading back the modes of a pseudo-terminal opened with portable-pty.
+# For the test harness (pathlamp-ptytest) only; the product never needs it.
+pty = ["dep:portable-pty"]
+
+[dependencies]
+portable-pty = { workspace = true, optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+signal-hook.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true

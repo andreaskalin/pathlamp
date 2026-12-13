@@ -37,7 +37,7 @@ confused by it, and I know when to expect a better one.
 ## Acceptance criteria
 
 - [ ] Against a fixture server sending a `$/progress` begin, two
-      report updates, then an end, `codeless ctl lsp.status --wait`
+      report updates, then an end, `pathlamp ctl lsp.status --wait`
       reflects `indexing` with the latest message mid-sequence, and
       `ready` after the end notification.
 - [ ] `sym.definition name=dispatch --wait` against a fixture server
@@ -56,7 +56,7 @@ confused by it, and I know when to expect a better one.
 
 ## Execution notes
 
-* **Crates:** codeless-lsp, codeless-index, codeless-core.
+* **Crates:** pathlamp-lsp, pathlamp-index, pathlamp-core.
 * **Commands:** lsp.status (new); sym.definition, sym.references,
   sym.outline, sym.search (existing, now observed upgrading via the
   new `sym.upgraded` event).

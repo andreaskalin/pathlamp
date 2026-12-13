@@ -1,7 +1,7 @@
 # Navigation track
 
-This track builds the thing codeless exists for. It owns
-`codeless-nav` and `codeless-fs`, and everything in the `nav`, `mark`,
+This track builds the thing pathlamp exists for. It owns
+`pathlamp-nav` and `pathlamp-fs`, and everything in the `nav`, `mark`,
 `dir` and `fs` command namespaces: browser-style back and forward
 through files and directories, vi-style marks, following any link to
 its target and returning, directory navigation that behaves like a
@@ -52,7 +52,7 @@ Design stances:
   first entry, which the owner named directly as a papercut ("left
   arrow/h in dir view does not focus on the dir we just left",
   `prompt.md`). Miller-column managers such as vifm and nnn get this
-  by construction; codeless gets it by storing the memory explicitly
+  by construction; pathlamp gets it by storing the memory explicitly
   (`docs/research/web-and-navigator-ux.md`, B1).
 * **Filter and find are different.** Filter narrows the list and
   stays. Find jumps to the next match. yazi separates them; so do we.
@@ -63,7 +63,7 @@ Design stances:
 * **Hidden files are a toggle**, not a policy. markless hides them
   unconditionally, with no way to see a dotfile in the directory pane
   at all (`docs/research/markless.md`, section 4, directory pane row).
-  codeless keeps the default (hidden) but makes it a per-session
+  pathlamp keeps the default (hidden) but makes it a per-session
   toggle, not a hard-coded rule.
 * **Only verified implicit links.** A file name in prose becomes a
   link only if the file exists. No guessing. This follows VS Code's
@@ -73,7 +73,7 @@ Design stances:
   (`docs/research/code-intelligence.md`, section 6).
 * **External URLs are never opened silently.** A viewer run on a
   remote machine cannot open a browser on the local one anyway, and
-  codeless's primary chain is exactly that: kitty over ssh, mosh or
+  pathlamp's primary chain is exactly that: kitty over ssh, mosh or
   Eternal Terminal (`prompt.md`; `docs/architecture.md`, support
   tiers). Copying the URL and showing it, with an OSC 8 terminal
   hyperlink for terminals that can open it locally, is the only

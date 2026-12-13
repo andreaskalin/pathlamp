@@ -53,9 +53,9 @@ publishes a GitLab release. Together 9 points (5 + 4) instead of 5.
     `cargo_command`, and `size` with `size_command` and
     `release_binary`. `size` already builds the binary twice, with
     the default features and with `--no-default-features`, `--release
-    --locked -p codeless --bin codeless` (P79). That pair of builds is
+    --locked -p pathlamp --bin pathlamp` (P79). That pair of builds is
     this story's pair, per target. `release_binary` writes the name
-    `codeless` into the path by hand.
+    `pathlamp` into the path by hand.
   * `rust-toolchain.toml` pins 1.98.1 with one extra target,
     `x86_64-unknown-linux-musl`.
   * `.gitlab-ci.yml`: the `linux-musl` job builds the grammars on
@@ -67,14 +67,14 @@ publishes a GitLab release. Together 9 points (5 + 4) instead of 5.
   * `xtask/src/container.rs` accepts a fixed key set per job (`stage`,
     `image`, `variables`, `script`, `rules`, `needs`, `environment`,
     `id_tokens`) and fails on any other; it skips tag-only jobs.
-  * `codeless run sym.outline path=<file>` answers `"source":
+  * `pathlamp run sym.outline path=<file>` answers `"source":
     "tree-sitter"` from the default build and `"scopes"` without it
-    (`crates/codeless/tests/run_outline.rs`), with no terminal. That
+    (`crates/pathlamp/tests/run_outline.rs`), with no terminal. That
     is the smoke test that proves grammars compiled by a cross
     compiler work on the target: `--version` alone proves only that
     the binary starts.
   * `scripts/install-smoke.sh` checks `--version` prints
-    `codeless <workspace version>`.
+    `pathlamp <workspace version>`.
   * There is no `[profile.release]` anywhere: `cargo build --release`
     and `cargo install` give unstripped binaries. The 24.6 MB and
     13.3 MB above were stripped by hand. A musl tarball was also made
@@ -136,7 +136,7 @@ publishes a GitLab release. Together 9 points (5 + 4) instead of 5.
     --target aarch64-apple-darwin` in the Linux job, P71 (2), decided)
     is not in `.gitlab-ci.yml` yet, and `rust-toolchain.toml` lists
     only the musl target. This story is the first time the workspace
-    compiles for macOS. A small compile error in `codeless-platform`
+    compiles for macOS. A small compile error in `pathlamp-platform`
     is fixed here if it is a line or two; anything larger stops the
     story and is reported (it belongs to term 5's macos story).
   * **The name is not final** ([The project's new name](rename.md) is
@@ -302,7 +302,7 @@ publishes a GitLab release. Together 9 points (5 + 4) instead of 5.
 
 ## Execution notes
 
-* **Crates:** codeless (`Cargo.toml` profile only), xtask.
+* **Crates:** pathlamp (`Cargo.toml` profile only), xtask.
 * **Commands:** none.
 * **Depends on:** none in code; rename, if the name arrives first.
 * **Model:** opus (see "Adjusted").

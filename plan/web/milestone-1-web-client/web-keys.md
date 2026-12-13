@@ -19,7 +19,7 @@ browser.
   keys, so no browser-specific fallback bindings are needed.
 * A keydown event in the document view is translated to a command
   string using the same key-notation parser the terminal and
-  `codeless ctl` use, sent over the WebSocket as a request; the result
+  `pathlamp ctl` use, sent over the WebSocket as a request; the result
   updates the rendered view in place, not a full page reload.
 * Key events inside a text input (the command prompt, a search box)
   are not intercepted as navigation keys — normal browser text-editing
@@ -46,13 +46,13 @@ browser.
       example `Ctrl-W`) is not relied on by any default web-client
       binding — a test asserts every default binding reachable in the
       web client is also reachable with an unmodified key.
-- [ ] `codeless ctl keys.feed` and the equivalent browser key press
+- [ ] `pathlamp ctl keys.feed` and the equivalent browser key press
       produce the same resulting navigation state for a fixture key
       sequence, proving both paths reach the same commands.
 
 ## Execution notes
 
-* **Crates:** codeless-web, codeless-keymap.
+* **Crates:** pathlamp-web, pathlamp-keymap.
 * **Commands:** none (consumes `keys.effective` and issues existing
   view/nav commands).
 * **Depends on:** html-rendering.

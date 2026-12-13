@@ -33,12 +33,12 @@ pub fn check_third_party(root: &Path) -> Result<(), String> {
     check_acknowledgements(root, &metadata)
 }
 
-/// The generated file `crates/codeless/acknowledgements.md`, in a
+/// The generated file `crates/pathlamp/acknowledgements.md`, in a
 /// workspace that has the binary crate: with `XTASK_BLESS=1` in the
 /// environment it is written, otherwise it must equal what is
 /// generated now.
 fn check_acknowledgements(root: &Path, metadata: &str) -> Result<(), String> {
-    if !root.join("crates/codeless").is_dir() {
+    if !root.join("crates/pathlamp").is_dir() {
         return Ok(());
     }
     let generated = generate_acknowledgements(root, metadata)?;
@@ -59,7 +59,7 @@ fn check_acknowledgements(root: &Path, metadata: &str) -> Result<(), String> {
 }
 
 /// The path, from the workspace root, of the generated notices.
-const ACKNOWLEDGEMENTS: &str = "crates/codeless/acknowledgements.md";
+const ACKNOWLEDGEMENTS: &str = "crates/pathlamp/acknowledgements.md";
 
 /// The first differing line of two texts, for the failure message.
 fn first_difference(committed: &str, generated: &str) -> String {
@@ -81,7 +81,7 @@ fn first_difference(committed: &str, generated: &str) -> String {
     unreachable!()
 }
 
-/// The text of `crates/codeless/acknowledgements.md`: codeless's own
+/// The text of `crates/pathlamp/acknowledgements.md`: pathlamp's own
 /// licence, `THIRD-PARTY.md`, and the notices of the packages in
 /// `metadata`, identical texts once. Reads only files already on disk
 /// (the packages' sources in the cargo registry); nothing is fetched.
