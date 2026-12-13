@@ -20,6 +20,7 @@ mod mux;
 mod no_c;
 mod publish;
 mod red;
+mod runner;
 mod scripts;
 mod temp_grep;
 mod tempguard;
@@ -389,6 +390,17 @@ fn cargo_command(options: &Options, args: &[&str], takes_target: bool) -> Comman
     }
     command.args(&args[split..]);
     command
+}
+
+/// The `cargo test --no-run` that builds every test executable of the
+/// workspace and names them in JSON on its standard output.
+fn test_build_command(options: &Options) -> Command {
+    cargo_command(options, &["test", "--workspace", "--no-run"], true)
+}
+
+/// The `cargo test --doc` that runs the workspace's doc tests.
+fn doc_test_command(options: &Options) -> Command {
+    cargo_command(options, &["test", "--workspace"], true)
 }
 
 /// `cargo deny check`, optionally restricted to the checks in `--deny-checks`.
@@ -869,6 +881,44 @@ mod tests {
         assert!(!options().check);
         let given = parse_options(["--check".to_string()].into_iter()).unwrap();
         assert!(given.check);
+    }
+
+    #[test]
+    fn the_tests_are_built_once_with_json_messages_the_features_and_the_target() {
+        let options = musl(&["tree-sitter"]);
+        assert_eq!(
+            args(&test_build_command(&options)),
+            [
+                "test",
+                "--workspace",
+                "--no-run",
+                "--message-format=json-render-diagnostics",
+                "--features",
+                "tree-sitter",
+                "--target",
+                "x86_64-unknown-linux-musl",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_doc_tests_run_with_the_features_the_target_and_the_private_temp_directory() {
+        let mut options = musl(&["tree-sitter"]);
+        options.temp = Some(std::env::temp_dir().join("xt-given"));
+        let command = doc_test_command(&options);
+        assert_eq!(
+            args(&command),
+            [
+                "test",
+                "--workspace",
+                "--doc",
+                "--features",
+                "tree-sitter",
+                "--target",
+                "x86_64-unknown-linux-musl",
+            ]
+        );
+        assert!(command.get_envs().any(|(n, _)| n == "TMPDIR"));
     }
 
     #[test]

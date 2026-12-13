@@ -146,6 +146,97 @@ fn stress_fails_and_counts_the_failed_runs() {
     assert!(stdout(&out).contains("0 of 2 runs passed"), "{out:?}");
 }
 
+/// An integration test of the scratch crate, in `tests/<name>.rs`. The
+/// lock file `test` asks for (`cargo fetch --locked`) is made too.
+fn add_test(scratch: &Scratch, name: &str, body: &str) {
+    lock(scratch);
+    let dir = scratch.0.path().join("tests");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join(format!("{name}.rs")), body).unwrap();
+}
+
+const WHERE_CARGO_RUNS_IT: &str = "#[test]\nfn runs_where_cargo_would() {\n    \
+    let dir = std::path::Path::new(env!(\"CARGO_MANIFEST_DIR\"));\n    \
+    assert_eq!(std::env::current_dir().unwrap(), dir);\n    \
+    assert_eq!(std::env::var(\"CARGO_MANIFEST_DIR\").unwrap(), dir.to_str().unwrap());\n    \
+    assert_eq!(std::env::var(\"CARGO_PKG_NAME\").unwrap(), \"scratch\");\n}\n";
+
+#[test]
+fn test_runs_every_executable_where_cargo_would_and_passes() {
+    let scratch = Scratch::new(&format!("{CLEAN}{PASSING_TEST}"));
+    add_test(&scratch, "where_run", WHERE_CARGO_RUNS_IT);
+    add_test(&scratch, "other_budget", PASSING_TEST);
+    let out = scratch.xtask(&["test"]);
+    assert!(out.status.success(), "{out:?}");
+    let text = stdout(&out);
+    for name in [
+        "scratch scratch (lib)",
+        "scratch where_run",
+        "scratch other_budget",
+        "doc tests",
+    ] {
+        assert!(text.contains(name), "{name}: {text}");
+    }
+    assert!(text.contains("runs_where_cargo_would ... ok"), "{text}");
+}
+
+#[test]
+fn a_failing_test_executable_fails_the_step_and_is_listed_at_the_end_with_its_output() {
+    let scratch = Scratch::new(&format!("{CLEAN}{PASSING_TEST}"));
+    add_test(&scratch, "broken", FAILING_TEST);
+    add_test(&scratch, "fine", PASSING_TEST);
+    let out = scratch.xtask(&["test"]);
+    assert!(!out.status.success(), "{out:?}");
+    let text = format!("{}{}", stdout(&out), stderr(&out));
+    let summary = text
+        .rfind("failed:")
+        .map(|at| &text[at..])
+        .unwrap_or_else(|| panic!("{text}"));
+    assert!(summary.contains("scratch broken"), "{summary}");
+    assert!(
+        summary.contains("assertion `left == right` failed"),
+        "{summary}"
+    );
+    assert!(!summary.contains("scratch fine"), "{summary}");
+}
+
+/// Makes the scratch crate's lock file, as `ci`'s clippy step would.
+fn lock(scratch: &Scratch) {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let out = Command::new(cargo)
+        .args(["generate-lockfile", "--offline"])
+        .current_dir(scratch.0.path())
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+}
+
+const FAILING_DOC_TEST: &str =
+    "/// ```\n/// assert_eq!(1 + 1, 3);\n/// ```\npub fn documented() {}\n";
+
+#[test]
+fn a_failing_doc_test_fails_the_step() {
+    let scratch = Scratch::new(&format!("{CLEAN}{FAILING_DOC_TEST}"));
+    lock(&scratch);
+    let out = scratch.xtask(&["test"]);
+    assert!(!out.status.success(), "{out:?}");
+    assert!(stdout(&out).contains("doc tests"), "{out:?}");
+}
+
+const LEAVES_A_FILE: &str = "#[test]\nfn leaves_a_file() {\n    \
+    let dir = std::path::PathBuf::from(std::env::var_os(\"TMPDIR\").unwrap());\n    \
+    std::fs::write(dir.join(\"left-by-a-test\"), \"x\").unwrap();\n}\n";
+
+#[test]
+fn ci_sees_what_a_test_executable_leaves_in_the_temp_directory() {
+    let scratch = Scratch::new(CLEAN);
+    add_test(&scratch, "litter", LEAVES_A_FILE);
+    add_test(&scratch, "other", PASSING_TEST);
+    let out = scratch.xtask(&["ci", "--deny-checks", "licenses,bans"]);
+    assert!(!out.status.success(), "{out:?}");
+    assert!(stderr(&out).contains("left-by-a-test"), "{out:?}");
+}
+
 /// Adds a script and its expected output to the scratch workspace, plus a
 /// stand-in for the `pathlamp` binary so `scripts` skips the build.
 fn add_script(scratch: &Scratch, name: &str, body: &str, expected: &str) -> PathBuf {
