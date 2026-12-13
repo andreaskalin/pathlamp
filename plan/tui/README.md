@@ -170,4 +170,4 @@ Design stances:
   Demo: the directory pane on `crates/` reads as a tree, not a page of
   links; the toc's arrows are visible and coloured by level.
 
-Total: 240 pts across 12 milestones.
+Total: 244 pts across 12 milestones.

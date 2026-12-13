@@ -14,8 +14,12 @@ to ration, and publishing runs from the same place.
   [rename](rename.md), so that URLs change once. He created the empty
   repository `git@github.com:andreaskalin/pathlamp.git` the same day.
 * **Before the first push:** `gh auth status` shows `andreaskalin`
-  active (on 2026-12-12 only `andreaskalin-rs` was logged in) and
-  `ssh -T git@github.com` greets `andreaskalin`. Never
+  active (done 2026-12-13). Plain `github.com` in Andreas's SSH
+  configuration uses the `andreaskalin-rs` key (his customer
+  repositories need it), so the remote goes through the host alias
+  `github-private`, which uses his private key:
+  `git@github-private:andreaskalin/pathlamp.git`; `ssh -T
+  git@github-private` greets `andreaskalin` (2026-12-13). Never
   `andreaskalin-rs`.
 * **What changes:**
   * `.gitlab-ci.yml` becomes `.github/workflows/ci.yml`: the jobs it

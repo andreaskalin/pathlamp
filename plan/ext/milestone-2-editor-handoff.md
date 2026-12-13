@@ -80,4 +80,4 @@ Adjustment reports, review findings and milestone-end results are in
 * [x] [Open with another program](milestone-2-editor-handoff/open-with.md) — 4 pts
 * [x] [ext 2's surviving mutants](milestone-2-editor-handoff/ext-2-mutants.md) — 1 pt (milestone-end mutants, 2026-11-14)
 
-Total: 13 pts
+Total: 14 pts (13 before the recount of 2026-12-13)

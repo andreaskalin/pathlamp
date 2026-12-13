@@ -20,8 +20,8 @@ so that its text never runs as key bindings.
   `0~`/`~` still start a paste. A lone ESC typed by the reader must
   still act after the timeout (Escape closes a prompt).
 * Touches the terminal input decoder: **split roles** (one agent writes
-  the `red:` tests, a second implements). **Points:** 2. **Model:**
-  opus.
+  the `red:` tests, a second implements). **Points:** 2.
+  **Model:** opus.
 
 ## Acceptance criteria
 

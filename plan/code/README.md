@@ -117,7 +117,7 @@ Design stances:
   Demo: `t` on a Rust file lists its functions; `codeless ctl
   sym.definition name=dispatch` returns ranked candidates with
   nothing installed.
-* [ ] **Milestone 3 — External indexes** ([milestone-3-external-indexes.md](milestone-3-external-indexes.md)) — 26 pts
+* [ ] **Milestone 3 — External indexes** ([milestone-3-external-indexes.md](milestone-3-external-indexes.md)) — 34 pts
   A provider interface that merges tier 1 with an index the project
   already has: `tags` or `.codegraph/`.
   Demo: in a project with a `.codegraph/` directory,
@@ -135,4 +135,4 @@ Design stances:
   pane of a Python file indents methods under their class; `cargo
   build --release` needs no C compiler.
 
-Total: 153 pts across 5 milestones.
+Total: 163 pts across 5 milestones.

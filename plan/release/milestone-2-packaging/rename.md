@@ -11,14 +11,12 @@ not chosen yet: probably `codemore` (other candidates were `onlook` and
 `kibitzer`); he sleeps on it. All were free on crates.io that day; a
 name is held only by publishing it.
 
-**⚠️ Waits for Andreas's choice of name.** 2026-12-12: he created the
-GitHub repository as `pathlamp` (he still felt ghostwalk was better);
-he confirms on 2026-12-13. Done the same day as the
-[move to GitHub](github-move.md), the rename first.
-
-**Open question for Andreas:** do the environment variables and the
+**Decided by Andreas on 2026-12-13 (P94 in `docs/decisions.md`):**
+the name is **`pathlamp`**, and the environment variables and the
 configuration directory take the full name (`PATHLAMP_*`,
-`~/.config/pathlamp`) or a short prefix?
+`~/.config/pathlamp`). Done before the
+[move to GitHub](github-move.md), so the first push already has the
+new name.
 
 ## Refinement
 

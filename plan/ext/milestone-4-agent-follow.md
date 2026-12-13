@@ -42,4 +42,4 @@ Adjustment reports, review findings and milestone-end results are in
 * [x] [Recipe: an agent hook that drives codeless](milestone-4-agent-follow/agent-hook-recipe.md) — 2 pts
 * [x] [ext 4's surviving mutants](milestone-4-agent-follow/ext-4-mutants.md) — 3 pts (milestone-end mutants, 2026-12-07)
 
-Total: 22 pts (19 before ext-4-mutants; 17 before tree-watch-overflow; 13 before 2026-11-15)
+Total: 23 pts (22 before the recount of 2026-12-13; 19 before ext-4-mutants; 17 before tree-watch-overflow; 13 before 2026-11-15)

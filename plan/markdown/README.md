@@ -131,4 +131,4 @@ Design stances:
   Demo: rewrite a file underneath an open view and watch it stay on
   the same section.
 
-Total: 147 pts across 5 milestones.
+Total: 151 pts across 5 milestones.

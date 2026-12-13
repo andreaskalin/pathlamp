@@ -101,17 +101,17 @@ Design stances:
   foreground execution modes, structured output handling and hooks.
   Demo: a shipped three-line script becomes `user.word_count` and
   shows a word count in the status line.
-* [x] **Milestone 2 — Editor handoff** ([milestone-2-editor-handoff.md](milestone-2-editor-handoff.md)) — 13 pts
+* [x] **Milestone 2 — Editor handoff** ([milestone-2-editor-handoff.md](milestone-2-editor-handoff.md)) — 14 pts
   Opening the file being read in the reader's own editor at the
   current line, and returning to the same place afterwards.
   Demo: open `$EDITOR` at line 120, edit a line above it, quit, and see
   the reloaded content at the same text.
-* [ ] **Milestone 3 — Send to terminal** ([milestone-3-send-to-terminal.md](milestone-3-send-to-terminal.md)) — 18 pts
+* [ ] **Milestone 3 — Send to terminal** ([milestone-3-send-to-terminal.md](milestone-3-send-to-terminal.md)) — 37 pts
   Sending a selection and an instruction template to another terminal,
   such as one running a coding agent.
   Demo: select a function, choose the "Refactor" template, and see it
   arrive in the agent's pane.
-* [x] **Milestone 4 — Agent follow** ([milestone-4-agent-follow.md](milestone-4-agent-follow.md)) — 22 pts
+* [x] **Milestone 4 — Agent follow** ([milestone-4-agent-follow.md](milestone-4-agent-follow.md)) — 23 pts
   A live feed of the files an agent changes, and a follow mode that
   navigates to each change as it happens.
   Demo: an agent edits files in one pane while codeless, in follow mode
@@ -122,4 +122,4 @@ Design stances:
   Demo: a thirty-line Python plugin registers `user.toc_stats` and
   answers it from the prompt.
 
-Total: 95 pts across 5 milestones.
+Total: 130 pts across 5 milestones.

@@ -59,7 +59,7 @@ Design stances:
 
 ## Milestones
 
-* [x] **Milestone 1 — Blame** ([milestone-1-blame.md](milestone-1-blame.md)) — 17 pts
+* [x] **Milestone 1 — Blame** ([milestone-1-blame.md](milestone-1-blame.md)) — 19 pts
   Parses `git blame --incremental`, shows it as a document with a
   gutter of commit, author and age, and opens the commit behind any
   line.
@@ -72,4 +72,4 @@ Design stances:
   Demo: after an agent has worked, list changed files, open one as a
   diff, and step from hunk to hunk.
 
-Total: 35 pts across 2 milestones.
+Total: 51 pts across 2 milestones.

@@ -117,4 +117,4 @@ asks the wrong repository, or counts commits nobody shows.
 * **Split roles: no.** Nothing new is drawn from git's output: the
   header is not shown, and the list's lines are changed-files's,
   already through the sanitising tests.
-* **Points 2. Model:** sonnet.
+* **Points:** 2. **Model:** sonnet.
