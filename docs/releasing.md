@@ -170,37 +170,39 @@ and push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
 1. Revoke the token at https://crates.io/settings/tokens and run `cargo
    logout`.
 2. For each of the twenty-two crates: its Settings page on crates.io,
-   Trusted Publishing, Add, GitLab, with exactly these four fields:
+   Trusted Publishing, Add, GitHub, with exactly these four fields:
 
    | Field | Value |
    |---|---|
-   | Namespace | `andreas.kalin` |
-   | Project | `pathlamp` |
-   | Workflow filepath | `.gitlab-ci.yml` |
+   | Repository owner | `andreaskalin` |
+   | Repository name | `pathlamp` |
+   | Workflow filename | `ci.yml` |
    | Environment | `release` |
 
-   Twenty-two identical forms. Trusted publishing is GitLab.com only and
-   in public beta.
-3. In the GitLab project settings: protect the tags `v*` so that only
-   the maintainer can push them, and protect the environment `release`.
+   Twenty-two identical forms.
+3. In the GitHub repository settings: a tag ruleset on `v*` that lets
+   only the maintainer create, update or delete those tags, and the
+   environment `release`, limited to tags `v*` (Deployment branches and
+   tags, the rule `v*` of type tag).
 
-### 7. Automated, then ⚠️: the tag pipeline
+### 7. Automated, then ⚠️: the tag run
 
-The `publish` job of `.gitlab-ci.yml` runs only on tags `v*`, after
-`publish-check`, in the environment `release`. It holds no secret:
-GitLab hands it a signed id token (`CRATES_IO_ID_TOKEN`, audience
-`crates.io`), the job trades that at crates.io for a token that expires
-after 30 minutes, and runs `cargo publish --workspace --no-verify` (the
-verifying dry run already ran in `publish-check`). Then the
-`install-smoke` job installs the published crate and checks its
-version.
+The `publish` job of `.github/workflows/ci.yml` runs only on tags `v*`,
+after `publish-check`, in the environment `release`. It holds no secret:
+it may ask GitHub for a signed id token (`permissions: id-token: write`),
+crates.io's own action (`rust-lang/crates-io-auth-action`) trades that
+at crates.io for a token that expires after 30 minutes and is revoked
+when the job ends, and the job runs `cargo publish --workspace
+--no-verify` with it (the verifying dry run already ran in
+`publish-check`). Then the `install-smoke` job installs the published
+crate and checks its version.
 
 Rehearsal without a new version: push the tag again for the same
 version, for instance as `v0.1.0-rehearsal`. `cargo publish
 --workspace` is expected to stop at "already exists"; what matters is
 that the token exchange succeeded.
 
-⚠️ After a tag pipeline has exchanged a token, switch on "Trusted
+⚠️ After a tag run has exchanged a token, switch on "Trusted
 Publishing Only" on each of the twenty-two crates, so that token publishing
 is disabled.
 
@@ -235,7 +237,8 @@ in `--help`.
 
 If trusted publishing does not work for this project, use a crates.io
 token scoped to `publish-update` and the twenty-two crate names, with an
-expiry, stored as a masked and protected GitLab CI variable named
-`CARGO_REGISTRY_TOKEN` (Settings, CI/CD, Variables; never in the
-repository). The `publish` job is the same without the token exchange.
+expiry, stored as a secret of the environment `release` named
+`CARGO_REGISTRY_TOKEN` (Settings, Environments, `release`, Environment
+secrets; never in the repository). The `publish` job is the same with
+`secrets.CARGO_REGISTRY_TOKEN` in place of the action's token.
 Revoke the token as soon as trusted publishing works.

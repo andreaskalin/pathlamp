@@ -2,14 +2,17 @@
 
 As the maintainer
 I want the twenty crates on crates.io, published once by hand and
-afterwards from GitLab CI without a long-lived secret
+afterwards from GitHub Actions without a long-lived secret
 so that `cargo install pathlamp` works, the names are ours, and the
 next release is a tag.
 
 ## Refinement
 
 Written 2026-10-13. Sources are named per fact; what could not be
-checked says so. The workspace side (metadata, versions, the check) is
+checked says so. Adjusted 2026-12-13 for the move of the repository and
+CI to GitHub ([github-move](github-move.md), P93): trusted publishing,
+the protected tags and the fallback are GitHub's now; the As built
+section and the ticked criteria stay as they were done. The workspace side (metadata, versions, the check) is
 the previous story, [Publishable workspace](publishable-workspace.md);
 this story does not start before it is merged.
 
@@ -83,33 +86,29 @@ this story does not start before it is merged.
   `cargo login` stores it in `~/.cargo/credentials.toml`; the token is
   revoked on crates.io when the publish is done, and never stored
   anywhere in the repository or in CI.
-* Later releases use trusted publishing from GitLab CI: "Trusted
-  Publishing now supports GitLab CI/CD alongside GitHub Actions"
-  (https://blog.rust-lang.org/2026/01/21/crates-io-development-update),
-  "GitLab.com only", "in public beta" (the docs page). The
-  configuration is per crate, on each crate's Settings page under
-  Trusted Publishing: Namespace `andreas.kalin`, Project `pathlamp`,
-  Workflow filepath `.gitlab-ci.yml`, Environment `release`. Twenty
-  crates, twenty identical forms; Andreas's, since they are owner
-  actions. The CI job then requests an OIDC token (`id_tokens:
-  CRATES_IO_ID_TOKEN: aud: crates.io`), exchanges it with `POST
-  https://crates.io/api/v1/trusted_publishing/tokens` for a crates.io
-  token that "automatically expire[s] after 30 minutes", and passes
-  it to `cargo publish` as `CARGO_REGISTRY_TOKEN` (the docs page;
-  GitLab's `id_tokens` keyword:
-  https://docs.gitlab.com/ci/secrets/id_token_authentication/).
-  Thirty minutes is short for twenty verify builds on a shared runner,
-  so the `publish-check` job of the tag pipeline does the verifying
-  dry run first, and the publish job runs `cargo publish --workspace
-  --no-verify` right after the exchange.
-* Fallback if the GitLab beta does not work for this project: a
+* Later releases use trusted publishing from GitHub Actions
+  (https://crates.io/docs/trusted-publishing). The configuration is
+  per crate, on each crate's Settings page under Trusted Publishing,
+  GitHub: Repository owner `andreaskalin`, Repository name `pathlamp`,
+  Workflow filename `ci.yml`, Environment `release`. Twenty crates,
+  twenty identical forms; Andreas's, since they are owner actions. The
+  publish job may ask GitHub for an OIDC token (`permissions:
+  id-token: write`); crates.io's own action
+  `rust-lang/crates-io-auth-action` exchanges it for a crates.io token
+  that "automatically expire[s] after 30 minutes", and the job passes
+  it to `cargo publish` as `CARGO_REGISTRY_TOKEN`. Thirty minutes is
+  short for twenty verify builds on a shared runner, so the
+  `publish-check` job of the tag run does the verifying dry run first,
+  and the publish job runs `cargo publish --workspace --no-verify`
+  right after the exchange.
+* Fallback if trusted publishing does not work for this project: a
   crates.io token scoped to `publish-update` and the twenty names,
-  with an expiry, as a masked and protected CI variable
-  `CARGO_REGISTRY_TOKEN` on GitLab, never in the repository. The job
-  is the same without the exchange.
-* The publish job runs only on tags `v*`, which are protected on
-  GitLab so that only Andreas can push them, under the protected
-  environment `release`. Nothing publishes from a branch.
+  with an expiry, as a secret `CARGO_REGISTRY_TOKEN` of the GitHub
+  environment `release`, never in the repository. The job is the same
+  without the exchange.
+* The publish job runs only on tags `v*`, which a repository ruleset
+  on GitHub lets only Andreas push, in the environment `release`.
+  Nothing publishes from a branch.
 * "Trusted Publishing Only" (crate setting that disables token
   publishing, same blog post) is switched on for all twenty crates
   once the first CI publish has worked. Until then a token must stay
@@ -154,13 +153,13 @@ return.
    tag `v0.1.0` on the published commit and push the tag.
 6. ⚠️ Andreas: revoke the token on crates.io (`cargo logout` locally).
    Then, for each of the twenty crates, Settings, Trusted Publishing,
-   Add, GitLab, the four fields above. About 20 minutes. Protect the
-   tags `v*` and the environment `release` in the GitLab project
-   settings.
-7. Agent: the `publish` job exists in `.gitlab-ci.yml` (the agent's
-   part, below) and the next tag pipeline runs `publish-check`, then
+   Add, GitHub, the four fields above. About 20 minutes. Protect the
+   tags `v*` with a ruleset and set up the environment `release` in
+   the GitHub repository settings.
+7. Agent: the `publish` job exists in `.github/workflows/ci.yml` (the
+   agent's part, below) and the next tag run runs `publish-check`, then
    `publish` with trusted publishing. Rehearsal without a new
-   version: a tag pipeline on `v0.1.0` itself, where `cargo publish
+   version: a tag run on `v0.1.0` itself, where `cargo publish
    --workspace` is expected to stop at "already exists"; what matters
    is that the token exchange succeeded. ⚠️ Andreas then enables
    Trusted Publishing Only on each crate.
@@ -238,8 +237,9 @@ Andreas's hands-on time: about 45 minutes, plus the waiting in step 4.
 - [ ] ⚠️ Andreas has published 0.1.0 (step 4) and `cargo install
       pathlamp` works from crates.io (step 5); the tag `v0.1.0`
       exists; `docs/decisions.md` D4 and `HANDOFF.md` record the date.
-- [ ] ⚠️ Trusted publishing is configured for all twenty crates and a
-      tag pipeline has exchanged a token successfully (step 7).
+- [ ] ⚠️ Trusted publishing (GitHub Actions) is configured for all
+      twenty crates and a tag run has exchanged a token successfully
+      (step 7).
 
 ## Execution notes
 

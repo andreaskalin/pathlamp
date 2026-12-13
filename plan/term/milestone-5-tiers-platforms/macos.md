@@ -114,13 +114,29 @@ so that the same binary is first-class on my Mac, not just on Linux.
   machine nobody can touch is not; every failure costs a pipeline.
 * **Model:** sonnet; opus if the harness needs the slave descriptor.
 
+## Adjusted for GitHub (2026-12-13)
+
+* The repository and CI moved to GitHub (P93 in `docs/decisions.md`,
+  release 2's [github-move](../../release/milestone-2-packaging/github-move.md)),
+  so question 1 is answered: the `macos` job of
+  `.github/workflows/ci.yml` runs `cargo xtask ci` on `macos-latest`
+  (Apple silicon) on every push, with `cargo-deny` installed. This
+  story makes that job pass (or takes over the bug stories its first
+  runs filed) instead of adding one.
+* The cross-check step goes into the workflow's `linux-glibc` job.
+  Where the section above names the earlier CI file or
+  `.github/workflows/platforms.yml`, read `.github/workflows/ci.yml`.
+* `xtask ci-container` needs no change: it reads the same workflow
+  and leaves out every job without a `container:`, the macOS job
+  among them.
+
 ## Acceptance criteria
 
 - [ ] The Linux CI job type-checks the workspace for macOS:
       `cargo check --workspace --all-targets --target
       aarch64-apple-darwin`, the target listed in
       `rust-toolchain.toml`; it passes.
-- [ ] A macOS aarch64 CI job (where Andreas decided, question 1) runs
+- [ ] The macOS aarch64 CI job (`macos` in `.github/workflows/ci.yml`) runs
       `cargo xtask ci`, the whole suite with the `pathlamp-ptytest`
       harness tests, and passes; no manual step beyond what the Linux
       job needs (`rustup toolchain install`, `cargo-deny`).
@@ -133,9 +149,8 @@ so that the same binary is first-class on my Mac, not just on Linux.
 - [ ] The crossterm #500/#839 comment in the workspace `Cargo.toml`
       states what the macOS run showed for the debug hook, or that it
       was not exercised, and that the viewer's reader never polls.
-- [ ] `xtask ci-container` still runs the Linux jobs and skips or
-      ignores whatever the platform jobs add (`tags`, or a file it does
-      not read), with a line saying so.
+- [ ] `xtask ci-container` still runs the Linux container jobs and
+      leaves out the macOS job, which has no `container:`.
 
 ## Execution notes
 
@@ -143,5 +158,5 @@ so that the same binary is first-class on my Mac, not just on Linux.
   (if the PTY ioctls need the slave), xtask (container.rs).
 * **Commands:** clip.copy (pbcopy backend).
 * **Depends on:** term/milestone-1 (tty-input), term/milestone-3
-  (native-clipboard); the CI job on question 1.
+  (native-clipboard); release 2's github-move (the macOS job).
 * **Model:** sonnet.

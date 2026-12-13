@@ -26,4 +26,4 @@ MIT.
 
 ## Repository
 
-https://gitlab.com/andreas.kalin/codeless
+https://github.com/andreaskalin/pathlamp

@@ -132,13 +132,28 @@ its own.
   sub-task came in.
 * **Model:** sonnet.
 
+## Adjusted for GitHub (2026-12-13)
+
+* The repository and CI moved to GitHub (P93 in `docs/decisions.md`,
+  release 2's [github-move](../../release/milestone-2-packaging/github-move.md)),
+  so question 1 is answered: the `windows` job of
+  `.github/workflows/ci.yml` runs on `windows-latest`, which has
+  rustup. github-move made it run the whole `cargo xtask ci`, as the
+  other platforms do; this story adds `cargo xtask smoke` to it, and
+  if the whole suite cannot be made to pass on Windows within the
+  points, the job runs the build and the smoke this story names
+  (decided at the adjustment before dispatch).
+* The cross-check step goes into the workflow's `linux-glibc` job.
+  Where the section above names the earlier CI file or
+  `.github/workflows/platforms.yml`, read `.github/workflows/ci.yml`.
+
 ## Acceptance criteria
 
 - [ ] The Linux CI job type-checks the workspace for Windows:
       `cargo check --workspace --all-targets --target
       x86_64-pc-windows-msvc`, the target listed in
       `rust-toolchain.toml`; it passes.
-- [ ] A Windows CI job (where Andreas decided, question 1) runs
+- [ ] The Windows CI job (`windows` in `.github/workflows/ci.yml`) runs
       `cargo build --workspace --all-targets` and `cargo xtask smoke`
       and passes, with no Windows-specific manual step beyond
       installing the Rust toolchain.
@@ -169,5 +184,5 @@ its own.
   from the platform's job control), clip.copy (clip.exe backend, in
   place since term 3).
 * **Depends on:** term/milestone-1 (lifecycle, suspend), term/milestone-3
-  (native-clipboard); the CI job on question 1.
+  (native-clipboard); release 2's github-move (the Windows job).
 * **Model:** sonnet.
