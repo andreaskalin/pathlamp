@@ -183,7 +183,9 @@ jobs:
 
   macos:
     runs-on: macos-latest
-    # Fails until plan/release/milestone-2-packaging/changes-on-macos.md
+    # Fails until plan/release/milestone-2-packaging/changes-on-macos.md,
+    # plan/term/milestone-5-tiers-platforms/macos-test-assumptions.md and
+    # plan/term/milestone-5-tiers-platforms/macos.md are done.
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -197,7 +199,9 @@ jobs:
 
   windows:
     runs-on: windows-latest
-    # Fails until plan/release/milestone-2-packaging/windows-xtask-exe-lock.md
+    # Fails until plan/term/milestone-5-tiers-platforms/windows.md makes
+    # this job a build and `cargo xtask smoke` (the whole suite is not
+    # meant to pass on Windows).
     continue-on-error: true
     steps:
       # The runner's git turns LF into CRLF on checkout; the tests compare

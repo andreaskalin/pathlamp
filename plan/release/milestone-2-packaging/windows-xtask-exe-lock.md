@@ -23,10 +23,10 @@ so that the Windows job runs the suite.
 
 ## Acceptance criteria
 
-- [ ] The `windows` job's test step runs (no "failed to remove
+- [x] The `windows` job's test step runs (no "failed to remove
       xtask.exe"), and Linux still runs xtask's tests in `cargo xtask
       ci`.
-- [ ] The `windows` job passes, or its next failure has a story named
+- [x] The `windows` job passes, or its next failure has a story named
       in its `continue-on-error` comment.
 
 ## Execution notes
@@ -57,3 +57,12 @@ so that the Windows job runs the suite.
   `HANDOFF.md`'s wait loop now uses `pgrep -f "^target/xtask/debug/xtask"`.
   `continue-on-error` is left as is; whether the `windows` job passes
   is seen on the next push.
+
+## Verified (2026-12-13)
+
+* GitHub run 49141697471, job `windows`: the test step ran every
+  executable (xtask's `alias` test passed), with no "failed to remove
+  xtask.exe". It still fails, with 108 executables, the known
+  Windows gaps. The job's `continue-on-error` comment now names term
+  5's windows story, which makes the job a build and `cargo xtask
+  smoke`.

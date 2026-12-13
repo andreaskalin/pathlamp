@@ -12,6 +12,18 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-13, night.** Andreas renamed the folder to
+`~/devel/pathlamp`; Claude's memory and session history were moved to
+the new project key. The macOS and Windows failures of GitHub run
+49141697471 were sorted by cause in term 5's notes. macOS: the watcher
+(release 2's changes-on-macos), `pbcopy` and the PTY harness (term 5's
+macos), and wrong Linux assumptions in the tests, a new story
+macos-test-assumptions (3 pts). Windows: the known gaps; term 5's
+windows already decided the job runs build + smoke (question 11), so
+no new story; the `continue-on-error` comments in
+`.github/workflows/ci.yml` name these stories. windows-xtask-exe-lock
+ticked (its test step ran on Windows).
+
 **2026-12-13.** Andreas chose the name: **pathlamp**, the full name
 everywhere (P94). He set up `gh` as `andreaskalin` and an SSH host
 alias `github-private` for his private key (plain `github.com` keeps

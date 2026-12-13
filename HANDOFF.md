@@ -8,7 +8,7 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-13, 19:50. Nothing in flight; no worktree; `main` pushed.
+Updated 2026-12-13, 21:10. Nothing in flight; no worktree; `main` pushed.
 
 ## Now
 
@@ -25,21 +25,24 @@ Updated 2026-12-13, 19:50. Nothing in flight; no worktree; `main` pushed.
   5's work (`plan/term/milestone-5-tiers-platforms.md`), not one story
   per run; the job comments name changes-on-macos and the Windows story
   to be written.
-* **To tick tomorrow:** windows-xtask-exe-lock (its test step runs on
-  Windows: tick), parallel-test-binaries (after runner-cargo-race:
+* **To tick tomorrow:** parallel-test-binaries (after runner-cargo-race:
   `cargo xtask stress` on `main`, 10 of 10, daytime, ~2.5 h on CPU 0).
-* **He moves the project folder himself on the evening of 2026-12-13**
-  (to `~/devel/pathlamp`): move Claude's memory directory
-  `~/.claude/projects/-home-andreas-devel-codeless` to
-  `-home-andreas-devel-pathlamp` if he has not; no worktree exists, so
-  no `git worktree repair` is needed.
+* **Folder moved** to `~/devel/pathlamp` (2026-12-13, evening);
+  Claude's memory and session history moved with it.
+* **macOS and Windows failures planned** (run 49141697471): sorted by
+  cause in term 5's notes (`plan/term/milestone-5-tiers-platforms/notes.md`).
+  macOS: release 2's changes-on-macos (the watcher, his choice),
+  term 5's new macos-test-assumptions (3 pts: `/private/var`,
+  `setsid`, `/bin/true`, BSD `man`, socket path length) and macos
+  (`pbcopy`, PTY harness). Windows: no new story; term 5's windows
+  switches the job to build + `cargo xtask smoke` (question 11).
+  windows-xtask-exe-lock ticked.
 
 ## Next
 
-1. Plan macOS and Windows as term 5 work from the evening run's lists
-   (run 49141697471: `xtask: test: … FAILED` lines per job); write the
-   Windows story the `windows` job's comment will name, then tick
-   windows-xtask-exe-lock.
+1. Term 5 platform work: macos-test-assumptions first (no decision
+   needed), then windows (job to build + smoke), then macos;
+   adjust each against the code before dispatch.
 2. Stress for parallel-test-binaries (daytime).
 3. code 6 (formatted data): adjust its stories against the code,
    contract rows for `view.format`, then dispatch; release 2:

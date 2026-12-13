@@ -1,0 +1,75 @@
+# The tests stop assuming Linux on macOS
+
+As a maintainer
+I want the tests to stop assuming Linux paths and programs
+so that the `macos` CI job shows real macOS bugs, not test mistakes.
+
+## Refinement
+
+* **Found 2026-12-13** in GitHub run 49141697471 (job `macos`). The
+  run's failures are sorted by cause in this milestone's
+  [notes](notes.md) ("GitHub run 49141697471"). This story takes the
+  causes that are wrong assumptions in the tests or in xtask, not in
+  pathlamp. The watcher goes to release 2's
+  [changes-on-macos](../../release/milestone-2-packaging/changes-on-macos.md).
+  `pbcopy` and the PTY harness go to [macos](macos.md).
+* **`/var` is a link to `/private/var`.** A temporary directory is
+  under `/var/folders/…`, but pathlamp reports the canonical path
+  (`/private/var/folders/…`). Tests that compare the two fail:
+  `crates/pathlamp/tests/file_list.rs` (3 tests),
+  `crates/pathlamp/tests/render_hyperlinks.rs` and
+  `crates/pathlamp-tui/tests/hyperlinks.rs` (the `file://` URI), the
+  `mouse_follow` test of pathlamp-tui, and xtask's `checks` test (a
+  linked worktree's `.git` file). The fix belongs in the tests:
+  canonicalise the temporary directory before building the expected
+  value. pathlamp stays as it is.
+* **`setsid` does not exist on macOS.** `cargo xtask scripts` cannot
+  start: "cannot start bash under setsid: No such file or directory".
+  This breaks the scripts tests of xtask and its own bin tests. Start
+  a new session another way on macOS (`setsid()` from the child
+  before exec, through the code xtask already has), or skip `setsid`
+  when it is missing. The implementer chooses and writes the choice
+  down here.
+* **`/bin/true` does not exist on macOS** (it is `/usr/bin/true`).
+  `crates/pathlamp-tui/tests/external_policy_results.rs` and
+  `suspend_without_a_terminal_is_1006_even_without_job_control` (exit
+  `NotFound`) name absolute paths. Look the program up on `PATH`, or
+  use `sh -c true`.
+* **BSD `man` has no `--` options.**
+  `every_page_renders_with_man_and_no_warnings`
+  (`crates/pathlamp/tests/man_and_completions.rs`) fails with "man:
+  /usr/bin/man: illegal option -- -". Use options that both `man`s
+  accept, or `mandoc -T lint` where available. Skipping the test on
+  macOS is acceptable if no portable form exists: say so here.
+* **Socket paths over 103 bytes.** A test in `pathlamp-rpc`'s `server`
+  tests (`shutdown_returns_when_the_socket_file_was_replaced…`) gets
+  `PathTooLong` under the runner's long `$TMPDIR`. Use a shorter
+  temporary root for that test, as server-tests-macos did for the
+  others.
+* **Out of scope:** anything that fails because pathlamp behaves
+  wrongly on macOS. If one of the causes above turns out to be that,
+  stop and report it as a bug story.
+
+## Acceptance criteria
+
+- [ ] The tests named above compare canonical paths, and pass on
+      macOS and Linux.
+- [ ] `cargo xtask scripts` runs its scripts on macOS, and its tests
+      pass there.
+- [ ] No test starts `/bin/true` or another program by a Linux-only
+      absolute path. A grep in the story's review shows this.
+- [ ] The man page test passes on macOS, or is skipped there with the
+      reason in a comment and here.
+- [ ] The `server` socket test passes on macOS.
+- [ ] `cargo xtask ci` still passes on Linux.
+
+## Execution notes
+
+* **Crates:** pathlamp (tests), pathlamp-tui (tests), pathlamp-rpc
+  (tests), xtask (scripts, tests).
+* **Depends on:** none. Can run before changes-on-macos and macos.
+* **Points:** 3.
+* **Model:** sonnet.
+* **How to check:** only the GitHub `macos` job can show it passes.
+  Start it on demand (`gh workflow run ci -R andreaskalin/pathlamp`)
+  after merging, and read that job's list of failed tests.

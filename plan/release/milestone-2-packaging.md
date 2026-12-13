@@ -162,7 +162,7 @@ backlog items):
 * [x] [The bookmark test knows where macOS keeps state](milestone-2-packaging/bookmarks-state-macos.md) — 1 pt (found 2026-12-13, macOS job after agent-recipe-macos)
 * [x] [`cargo xtask ci` lints for Windows when it can](milestone-2-packaging/ci-windows-lint.md) — 2 pts (proposed 2026-12-13 by xtask-tests-windows; default taken)
 * [x] [Every test that starts a server runs on macOS](milestone-2-packaging/server-tests-macos.md) — 3 pts (found 2026-12-13, macOS job after bookmarks-state-macos)
-* [ ] [`cargo xtask ci` runs the tests on Windows](milestone-2-packaging/windows-xtask-exe-lock.md) — 2 pts (found 2026-12-13, Windows job after xtask-tests-windows)
+* [x] [`cargo xtask ci` runs the tests on Windows](milestone-2-packaging/windows-xtask-exe-lock.md) — 2 pts (found 2026-12-13, Windows job after xtask-tests-windows)
 * [x] [The window test never counts below line 1](milestone-2-packaging/window-test-underflow.md) — 1 pt (found 2026-12-13 verifying panic-message-sanitised)
 * [ ] [send_ui's tests leave nothing in the temp directory](milestone-2-packaging/send-ui-temp-leftover.md) — 2 pts (found twice 2026-12-13)
 * [ ] [Following changes works on macOS](milestone-2-packaging/changes-on-macos.md) — 3 pts (found 2026-12-13, macOS job after server-tests-macos; ⚠️ the watcher choice is Andreas's)

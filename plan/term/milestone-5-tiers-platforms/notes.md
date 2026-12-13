@@ -162,3 +162,52 @@ Each story carries its own section. What applies to the milestone:
   status 1). No gap.
 * **Open:** macos, windows, windows-pipe wait on P71; the demo waits
   for Andreas.
+
+## GitHub run 49141697471 (2026-12-13): what fails on macOS and Windows
+
+The evening run after release 2's github-move fixes. The `macos` and
+`windows` jobs run `continue-on-error`. Below, their failures sorted
+by cause, and where each cause is planned.
+
+**macOS: 32 test executables failed, about 80 tests.**
+
+* **The watcher (most of them).** kqueue cannot watch a tree:
+  `changes`, `changes_edges`, `changes_watch`, `reload`,
+  `reload_watch`, `reload_watch_set`, `follow_mode`, `status_follow`,
+  the five `pathlamp-fs` watch executables, `user_commands`
+  (`user.changes`, `user.follow`). Error 1004
+  `changes.unwatchable`, or timeouts waiting for an event. Planned:
+  release 2's changes-on-macos (waits for Andreas's choice of
+  watcher).
+* **The native clipboard.** `clip_native`, `clip_both` and the
+  `run` tests that copy: `clip.native_missing`, "no native clipboard
+  program found on PATH (looked for pbcopy)". The tests' substitute
+  script is not found as `pbcopy`. Planned: [macos](macos.md), its
+  `pbcopy` criterion.
+* **The PTY harness.** Tests that wait for a screen time out after
+  20 s (`ctrl_c_typed_to_the_program_ends_it_and_pathlamp_runs_on`
+  and four others in `user_foreground`), `tier_c` cannot find its
+  session, and `the_child_sees_exactly_the_documented_environment`
+  sees a `HOME` that is not a directory. This is the risk macos.md's
+  adjustment names (the PTY ioctls on the master). Planned:
+  [macos](macos.md).
+* **Wrong assumptions in the tests:** `/var` versus `/private/var`,
+  `setsid`, `/bin/true`, BSD `man`, a socket path over 103 bytes.
+  Planned: [macos-test-assumptions](macos-test-assumptions.md) (new,
+  3 points).
+* `startup_budget` and
+  `ctl_wait_on_a_slow_filter_is_1005_user_timeout_within_a_second…`
+  also failed. They are probably timing on a slow runner. Look again
+  after the stories above; if they still fail, they become bug stories.
+
+**Windows: 108 test executables failed.** Almost everything that
+starts a server or a terminal fails. The causes are known gaps, not
+new bugs: `/bin/sh` is started by path (CreateProcessW), the PTY
+harness times out, "runtime directories are not supported" (no named
+pipe yet), and paths are compared without the `\\?\` prefix. Question
+11 in the adjustment above already decided this: the Windows job runs
+`cargo build --workspace --all-targets` and `cargo xtask smoke`, not
+the whole suite. Planned: [windows](windows.md), which switches the
+job, and [windows-pipe](windows-pipe.md). No new story. The
+`windows` job's comment in `.github/workflows/ci.yml` now names
+windows.md.

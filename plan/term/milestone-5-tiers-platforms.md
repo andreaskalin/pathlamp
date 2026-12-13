@@ -57,8 +57,9 @@ Adjustment reports, review findings and milestone-end results are in
 * [x] [Plain output when not a terminal](milestone-5-tiers-platforms/tier-d.md) — 2 pts
 * [x] [Old terminals](milestone-5-tiers-platforms/tier-c.md) — 6 pts
 * [x] [zellij and tmux smoke tests](milestone-5-tiers-platforms/multiplexer-smoke.md) — 6 pts
+* [ ] [The tests stop assuming Linux on macOS](milestone-5-tiers-platforms/macos-test-assumptions.md) — 3 pts (found 2026-12-13, GitHub run 49141697471)
 * [ ] [macOS](milestone-5-tiers-platforms/macos.md) — 5 pts
 * [ ] [Windows, best effort](milestone-5-tiers-platforms/windows.md) — 4 pts
 * [ ] [The control socket as a named pipe on Windows](milestone-5-tiers-platforms/windows-pipe.md) — 4 pts
 
-Total: 27 pts
+Total: 30 pts (27 before macos-test-assumptions)
