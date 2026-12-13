@@ -55,9 +55,9 @@ so that the Windows job reaches the tests.
 
 ## Acceptance criteria
 
-- [ ] clippy passes in the `windows` job, and the command above passes
+- [x] clippy passes in the `windows` job, and the command above passes
       here.
-- [ ] The `windows` job passes, or its next failure has a story named
+- [x] The `windows` job passes, or its next failure has a story named
       in its `continue-on-error` comment.
 
 ## Execution notes

@@ -212,4 +212,7 @@ story if it still shows after that one.
   `crates/pathlamp-tui/tests/search_keystroke_budget.rs` (440 ms against
   its debug budget at load average 22, in layout-ceiling-arm64's first
   `cargo xtask ci`, 2026-12-13; passed on the rerun; failed again on
-  GitHub the same day: now the story search-budget-on-runners).
+  GitHub the same day: now the story search-budget-on-runners),
+  `crates/pathlamp/tests/send_ui.rs` (its scratch directory `cl-sui-…`
+  left in the temp directory: the temp check failed the
+  `linux-no-tree-sitter` job of GitHub run 49125717616, 2026-12-13).
