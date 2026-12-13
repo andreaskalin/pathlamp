@@ -38,3 +38,33 @@ shows up as failing tests.
 * **Files:** `Cargo.toml` (profiles), `xtask/src/red.rs`,
   `xtask/src/main.rs` (stress).
 * **Depends on:** the rename (after it, so the two do not conflict).
+
+## As built
+
+* `Cargo.toml`: `[profile.dev]` and `[profile.test]` with
+  `debug = "line-tables-only"`.
+* `xtask`: `red` (`red::cargo_command`) and `stress`
+  (`stress_build_command`, `stress_run_command`) set
+  `CARGO_INCREMENTAL=0` through `no_incremental`; `ci` and the other
+  commands do not. Tests: one each for red and stress, and one that the
+  ordinary `cargo_command` leaves it unset.
+* **Measured**, clean `cargo xtask ci`, fresh worktree, 2026-12-13, with
+  `nice` and `taskset` on 30 CPUs, a sibling worktree building at the
+  same time:
+
+  | | before | after |
+  |---|---|---|
+  | `target/` | 72 GB | 37 GB |
+  | `target/debug/deps` | not recorded | 29 GB |
+  | `target/debug/incremental` | not recorded | 6.0 GB |
+  | wall time | 523 s | 502 s |
+
+  (The per-directory figures of the "before" run were lost to a
+  mistaken `du` call before `target/` was removed; the total was kept.)
+* **Backtrace:** a throwaway test indexing out of bounds, run with
+  `RUST_BACKTRACE=1`, still shows `at ./src/lib.rs:35:18` for the test
+  function and the panic message with file and line; reverted.
+* `.github/workflows/ci.yml` keeps `CARGO_PROFILE_DEV_DEBUG`: the
+  profile now makes it redundant, but the container-job test in
+  `xtask/src/container.rs` pins the variable list of the real file, so
+  removing it is a separate small change (test and file together).
