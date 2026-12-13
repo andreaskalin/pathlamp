@@ -1,0 +1,536 @@
+//! `user.changes`: the change feed. The files that change under the
+//! project root, collected and published as `user.changed`.
+//!
+//! The tree watcher (`pathlamp_fs::TreeWatcher`, or a test's fake,
+//! through [`TreeWatcherFactory`]) calls a [`ChangeSink`] from its own
+//! thread once per window. The sink only pushes the changes onto a
+//! queue and wakes the main loop through the job waker; everything
+//! else happens on the main thread, in [`drain`], which every turn of
+//! the loop runs (`Session::settle`). The event carries `line`, which
+//! is known only there.
+//!
+//! The line of a change to an open document is the one its reload
+//! found (`doc.reload`'s `line`), so the event comes after
+//! `doc.reloaded`, whichever of the change and the reload reached the
+//! session first. A reload is *noted* in the slot when it happens
+//! while the feed runs. A change to a document the file watcher
+//! watches waits for its reload (held); one whose file the file
+//! watcher does not watch, or whose reload has not come within
+//! [`HOLD`], is reloaded by the drain itself.
+//!
+//! Shipped in the `user` namespace (`user::SHIPPED`): a declaration
+//! `[commands.changes]` replaces it.
+
+use std::collections::{HashMap, VecDeque};
+use std::io;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
+use pathlamp_fs::{Change, ChangeKind, TreeWatcher};
+use pathlamp_model::INITIAL_REVISION;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+use super::fs::default_root;
+use super::open::Open;
+use super::search::{Entry, results_document};
+use crate::config_files::ConfigLoad;
+use crate::jobs::Jobs;
+use crate::watch::{Watch, has_file};
+
+const NAME: &str = "user.changes";
+
+/// The id of the results document the list opens.
+const DOCUMENT: &str = "results:user.changes";
+
+/// How long a change to a document the file watcher watches waits for
+/// its reload before the feed reloads it itself, and how far back a
+/// reload counts for a change that arrives after it.
+const HOLD: Duration = Duration::from_secs(1);
+
+/// What the tree watcher calls, from its own thread, once per window
+/// with the files that changed.
+pub type ChangeSink = Box<dyn Fn(Vec<Change>) + Send>;
+
+/// What the session needs of a tree watcher: the seam where a test
+/// replaces the system's watcher. Dropping it ends the watch.
+pub trait TreeWatch: Send {
+    /// True until the first walk of the tree has ended.
+    fn is_scanning(&self) -> bool;
+    /// Why part of the tree is not watched, if so.
+    fn unwatched(&self) -> Option<String>;
+}
+
+/// Starts a tree watcher on a root that calls the sink it is given, or
+/// says why the root cannot be watched.
+pub type TreeWatcherFactory =
+    Box<dyn FnMut(&Path, ChangeSink) -> io::Result<Box<dyn TreeWatch>> + Send>;
+
+impl TreeWatch for TreeWatcher {
+    fn is_scanning(&self) -> bool {
+        TreeWatcher::is_scanning(self)
+    }
+
+    fn unwatched(&self) -> Option<String> {
+        TreeWatcher::unwatched(self)
+    }
+}
+
+/// The system's tree watcher.
+fn system_watcher(root: &Path, sink: ChangeSink) -> io::Result<Box<dyn TreeWatch>> {
+    Ok(Box::new(TreeWatcher::new(root, sink)?))
+}
+
+/// A change as the watcher's thread handed it over.
+struct Pending {
+    change: Change,
+    arrived: Instant,
+}
+
+/// A reload seen while the feed ran: the line it found.
+struct Noted {
+    line: Option<usize>,
+    at: Instant,
+}
+
+/// A change that was published, as the list shows it.
+struct Recorded {
+    path: String,
+    kind: ChangeKind,
+    line: Option<usize>,
+}
+
+/// A change as it was published, for what acts on the feed's events
+/// the turn they come (follow mode).
+pub(super) struct Published {
+    pub(super) path: String,
+    pub(super) kind: ChangeKind,
+    pub(super) line: Option<usize>,
+}
+
+/// A feed that is watching.
+struct Running {
+    watcher: Box<dyn TreeWatch>,
+    /// Pushed by the watcher's thread, taken by the drain.
+    queue: Arc<Mutex<Vec<Pending>>>,
+    /// Cleared on stop, so that a window the thread had in hand does
+    /// not reach the queue or wake the loop.
+    active: Arc<AtomicBool>,
+    wake: Arc<dyn Fn() + Send + Sync>,
+}
+
+/// The feed's slot.
+pub(super) struct Changes {
+    factory: TreeWatcherFactory,
+    running: Option<Running>,
+    /// Newest first.
+    entries: VecDeque<Recorded>,
+    /// Changes whose event waits for a reload, in the order they came.
+    held: Vec<Pending>,
+    reloads: HashMap<String, Noted>,
+    /// A thread is about to wake the loop for the held changes.
+    timer: Arc<AtomicBool>,
+}
+
+impl Default for Changes {
+    fn default() -> Self {
+        Changes {
+            factory: Box::new(system_watcher),
+            running: None,
+            entries: VecDeque::new(),
+            held: Vec::new(),
+            reloads: HashMap::new(),
+            timer: Arc::default(),
+        }
+    }
+}
+
+impl Changes {
+    /// A reload of `path` found `line` as the first line that changed
+    /// (`None`: none, or the reload failed). Kept only while the feed
+    /// runs.
+    pub(super) fn note_reload(&mut self, path: &str, line: Option<usize>) {
+        if self.running.is_none() {
+            return;
+        }
+        let now = Instant::now();
+        self.reloads.retain(|_, noted| noted.at + HOLD * 2 > now);
+        self.reloads
+            .insert(path.to_owned(), Noted { line, at: now });
+    }
+
+    /// The reload noted for `path` that counts for a change that
+    /// arrived at `arrived`: noted since, or not long before. `None`
+    /// for `arrived`: any.
+    fn take_reload(&mut self, path: &str, arrived: Option<Instant>) -> Option<Noted> {
+        let counts = self
+            .reloads
+            .get(path)
+            .is_some_and(|noted| arrived.is_none_or(|arrived| noted.at + HOLD >= arrived));
+        if counts {
+            self.reloads.remove(path)
+        } else {
+            None
+        }
+    }
+
+    /// What the watcher's thread queued, now held; with no feed, what
+    /// was queued is dropped.
+    fn collect(&mut self) {
+        let Some(running) = &self.running else {
+            self.held.clear();
+            return;
+        };
+        let queued = std::mem::take(&mut *lock(&running.queue));
+        self.held.extend(queued);
+    }
+
+    /// Wakes the loop once the held changes have waited [`HOLD`], for
+    /// nothing else may.
+    fn arm_timer(&self) {
+        let Some(running) = &self.running else {
+            return;
+        };
+        if self.timer.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let (timer, wake) = (Arc::clone(&self.timer), Arc::clone(&running.wake));
+        std::thread::spawn(move || {
+            std::thread::sleep(HOLD);
+            timer.store(false, Ordering::SeqCst);
+            wake();
+        });
+    }
+
+    fn status(&self) -> ChangesResult {
+        ChangesResult {
+            watching: self.running.is_some(),
+            scanning: self
+                .running
+                .as_ref()
+                .is_some_and(|running| running.watcher.is_scanning()),
+            unwatched: self
+                .running
+                .as_ref()
+                .and_then(|running| running.watcher.unwatched()),
+            entries: self
+                .entries
+                .iter()
+                .map(|recorded| EntryResult {
+                    path: recorded.path.clone(),
+                    kind: kind_name(recorded.kind),
+                    line: recorded.line,
+                })
+                .collect(),
+        }
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn kind_name(kind: ChangeKind) -> &'static str {
+    match kind {
+        ChangeKind::Created => "created",
+        ChangeKind::Modified => "modified",
+        ChangeKind::Removed => "removed",
+    }
+}
+
+/// Replaces what starts the tree watcher.
+pub(crate) fn set_factory(registry: &mut Registry, factory: TreeWatcherFactory) {
+    if let Some(changes) = registry.state_mut::<Changes>() {
+        changes.factory = factory;
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum State {
+    Start,
+    Stop,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct Params {
+    /// `start` or `stop` the feed; omitted: list the entries and open
+    /// them as `results:user.changes`.
+    state: Option<State>,
+}
+
+/// One change in the feed.
+#[derive(Serialize, JsonSchema)]
+struct EntryResult {
+    path: String,
+    /// `created`, `modified` or `removed`.
+    kind: &'static str,
+    /// For an open document the line its reload found, else 1; absent
+    /// for `removed`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    line: Option<usize>,
+}
+
+/// What `user.changes` says.
+#[derive(Serialize, JsonSchema)]
+struct ChangesResult {
+    /// The feed is running.
+    watching: bool,
+    /// True until the tree has been walked once.
+    scanning: bool,
+    /// Why part of the tree is not watched, when the watcher says so.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unwatched: Option<String>,
+    /// The changes, most recent first.
+    entries: Vec<EntryResult>,
+}
+
+/// Registers `user.changes`, and the feed's slot the first time.
+/// Called again when a declaration of the same name is removed.
+pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    if registry.state::<Changes>().is_none() {
+        registry.insert_state(Changes::default())?;
+    }
+    registry.register_with_context(
+        CommandSpec::new(
+            NAME,
+            Layer::Session,
+            Stability::Unstable,
+            "The change feed. `state=start` starts watching the project root \
+             of the current document, else of the working directory, and \
+             returns once the root is watched; `state=stop` stops it and \
+             keeps the entries. Every call returns `watching`, `scanning` \
+             (true until the tree has been walked once), `unwatched` (why \
+             part of the tree is not watched, when the watcher says so) and \
+             `entries`, the changes most recent first: `path`, `kind` \
+             (`created`, `modified` or `removed`) and `line`, at most the \
+             option `changes.limit`, the oldest dropping off. With no \
+             `state` it also opens `results:user.changes` as the current \
+             document, one line per entry linking to `path:line`, refreshed \
+             in place when it is already current. While watching, each \
+             change is published as `user.changed` (`path`, `kind`, `line`: \
+             1 for a file that is not open, the line its reload found for \
+             an open document, published after that `doc.reloaded`; none \
+             for `removed`). Files the project's ignore rules match make no \
+             change. 1004 `changes.unwatchable` when the root cannot be \
+             watched. A declaration `[commands.changes]` replaces this \
+             command.",
+        ),
+        |context: &mut Context<'_, Open>, p: Params| -> Result<ChangesResult, Error> {
+            match p.state {
+                Some(State::Start) => start(context)?,
+                Some(State::Stop) => stop(context),
+                None => list(context),
+            }
+            Ok(feed(context).status())
+        },
+    )
+}
+
+fn feed<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Changes {
+    context
+        .other_state::<Changes>()
+        .expect("the feed's slot is inserted at registration")
+}
+
+/// `state=start`: watches the root, unless the feed already runs.
+fn start(context: &mut Context<'_, Open>) -> Result<(), Error> {
+    if feed(context).running.is_some() {
+        return Ok(());
+    }
+    let root = default_root(context.state_mut());
+    let wake = context.other_state::<Jobs>().map_or_else(
+        || Arc::new(|| {}) as Arc<dyn Fn() + Send + Sync>,
+        |jobs| jobs.waker(),
+    );
+    let queue: Arc<Mutex<Vec<Pending>>> = Arc::default();
+    let active = Arc::new(AtomicBool::new(true));
+    let sink: ChangeSink = {
+        let (queue, active, wake) = (Arc::clone(&queue), Arc::clone(&active), Arc::clone(&wake));
+        Box::new(move |changes| {
+            if !active.load(Ordering::SeqCst) {
+                return;
+            }
+            let arrived = Instant::now();
+            lock(&queue).extend(
+                changes
+                    .into_iter()
+                    .map(|change| Pending { change, arrived }),
+            );
+            wake();
+        })
+    };
+    let changes = feed(context);
+    let watcher = (changes.factory)(&root, sink).map_err(|error| {
+        Error::unavailable(
+            "changes.unwatchable",
+            format!("cannot watch {}: {error}", root.display()),
+        )
+    })?;
+    changes.running = Some(Running {
+        watcher,
+        queue,
+        active,
+        wake,
+    });
+    Ok(())
+}
+
+/// `state=stop`: ends the watch; the entries stay.
+fn stop(context: &mut Context<'_, Open>) {
+    let changes = feed(context);
+    if let Some(running) = changes.running.take() {
+        running.active.store(false, Ordering::SeqCst);
+    }
+    changes.held.clear();
+    changes.reloads.clear();
+}
+
+/// Opens the entries as `results:user.changes`, in place when it is
+/// the current document.
+fn list(context: &mut Context<'_, Open>) {
+    let entries: Vec<Entry> = feed(context)
+        .entries
+        .iter()
+        .map(|recorded| match recorded.line {
+            Some(line) => Entry {
+                text: format!("{}  {}:{line}", kind_name(recorded.kind), recorded.path),
+                target: Some(format!("{}:{line}", recorded.path)),
+            },
+            None => Entry {
+                text: format!("{}  {}", kind_name(recorded.kind), recorded.path),
+                target: None,
+            },
+        })
+        .collect();
+    let open = context.state_mut();
+    let mut document = results_document(DOCUMENT.to_owned(), &entries);
+    document.revision = open
+        .get(DOCUMENT)
+        .map_or(INITIAL_REVISION, |shown| shown.revision + 1);
+    if open.current().is_some_and(|shown| shown.path == DOCUMENT) {
+        open.replace_derived(document);
+    } else {
+        open.jump_derived(document);
+    }
+}
+
+/// What to do with a held change.
+enum Verdict {
+    /// Publish it, with this line.
+    Publish(Option<usize>),
+    /// It waits for the reload of its document.
+    Wait,
+}
+
+/// The drain: publishes `user.changed` for the changes the watcher's
+/// thread queued, once their line is known. Run by every turn of the
+/// main loop; returns what it published, in order (when it published
+/// anything the turn has opened documents to watch).
+pub(super) fn drain(registry: &mut Registry) -> Vec<Published> {
+    let Some(changes) = registry.state_mut::<Changes>() else {
+        return Vec::new();
+    };
+    changes.collect();
+    if changes.held.is_empty() {
+        return Vec::new();
+    }
+    let held = std::mem::take(&mut changes.held);
+    let limit = limit(registry.state::<ConfigLoad>());
+    let mut waiting: Vec<Pending> = Vec::new();
+    let mut published: Vec<Published> = Vec::new();
+    for pending in held {
+        let path = pending.change.path.to_string_lossy().into_owned();
+        // A path with a change waiting keeps its later changes in order.
+        let verdict = if waiting.iter().any(|w| w.change.path == pending.change.path) {
+            Verdict::Wait
+        } else {
+            decide(registry, &pending, &path)
+        };
+        match verdict {
+            Verdict::Wait => waiting.push(pending),
+            Verdict::Publish(line) => {
+                publish(registry, &path, pending.change.kind, line, limit);
+                published.push(Published {
+                    path,
+                    kind: pending.change.kind,
+                    line,
+                });
+            }
+        }
+    }
+    if let Some(changes) = registry.state_mut::<Changes>() {
+        changes.held = waiting;
+        if !changes.held.is_empty() {
+            changes.arm_timer();
+        }
+    }
+    published
+}
+
+fn decide(registry: &mut Registry, pending: &Pending, path: &str) -> Verdict {
+    if pending.change.kind == ChangeKind::Removed {
+        return Verdict::Publish(None);
+    }
+    let open_file = registry
+        .state::<Open>()
+        .and_then(|open| open.get(path))
+        .is_some_and(|document| has_file(path, document.kind));
+    if !open_file {
+        return Verdict::Publish(Some(1));
+    }
+    let Some(changes) = registry.state_mut::<Changes>() else {
+        return Verdict::Publish(Some(1));
+    };
+    if let Some(noted) = changes.take_reload(path, Some(pending.arrived)) {
+        return Verdict::Publish(Some(noted.line.unwrap_or(1)));
+    }
+    let watched = registry
+        .state::<Watch>()
+        .is_some_and(|watch| watch.is_watched(path));
+    if watched && pending.arrived.elapsed() < HOLD {
+        return Verdict::Wait;
+    }
+    // The reload notes its line, also when it fails.
+    let _ = registry.dispatch("doc.reload", json!({"path": path}));
+    let noted = registry
+        .state_mut::<Changes>()
+        .and_then(|changes| changes.take_reload(path, None));
+    Verdict::Publish(Some(noted.and_then(|noted| noted.line).unwrap_or(1)))
+}
+
+/// Records the change in the list and publishes it.
+fn publish(
+    registry: &mut Registry,
+    path: &str,
+    kind: ChangeKind,
+    line: Option<usize>,
+    limit: usize,
+) {
+    let mut data = json!({"path": path, "kind": kind_name(kind)});
+    if let Some(line) = line {
+        data["line"] = json!(line);
+    }
+    if let Some(changes) = registry.state_mut::<Changes>() {
+        changes.entries.push_front(Recorded {
+            path: path.to_owned(),
+            kind,
+            line,
+        });
+        changes.entries.truncate(limit);
+    }
+    registry.bus().publish("user.changed", data);
+}
+
+/// The option `changes.limit`.
+fn limit(config: Option<&ConfigLoad>) -> usize {
+    let limit = config
+        .and_then(|config| config.options.get("changes.limit").ok())
+        .and_then(|value| value.as_u64())
+        .unwrap_or(pathlamp_config::DEFAULT_CHANGES_LIMIT);
+    usize::try_from(limit.max(1)).unwrap_or(usize::MAX)
+}

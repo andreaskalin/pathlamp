@@ -1,7 +1,7 @@
 //! Files of an ordinary kind, generated: a markdown document and a Rust
 //! source file of an exact size, deterministic, about 51 bytes a line
 //! (100 KiB is 2 000 lines). `cargo xtask gen-large --kind` writes them;
-//! the start-up budget test (`crates/codeless/tests/startup_budget.rs`)
+//! the start-up budget test (`crates/pathlamp/tests/startup_budget.rs`)
 //! includes this file and makes the same ones at run time. It uses
 //! nothing beyond `std`, so that it compiles in both.
 //!

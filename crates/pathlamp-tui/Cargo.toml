@@ -1,0 +1,35 @@
+[package]
+name = "pathlamp-tui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "The terminal user interface of the pathlamp viewer. Internal crate of the pathlamp viewer: no stable API, may change in any release; install `pathlamp` instead."
+readme = false
+exclude = ["/tests", "/proptest-regressions"]
+
+[dependencies]
+pathlamp-core.workspace = true
+pathlamp-keymap.workspace = true
+pathlamp-layout.workspace = true
+pathlamp-nav.workspace = true
+pathlamp-platform.workspace = true
+pathlamp-term.workspace = true
+pathlamp-text.workspace = true
+pathlamp-theme.workspace = true
+crossterm.workspace = true
+ratatui.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tui-input.workspace = true
+unicode-segmentation.workspace = true
+
+[dev-dependencies]
+pathlamp-index.workspace = true
+pathlamp-model.workspace = true
+insta.workspace = true
+proptest.workspace = true
+tempfile.workspace = true

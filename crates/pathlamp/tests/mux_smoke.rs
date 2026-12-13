@@ -1,0 +1,738 @@
+//! Smoke tests through real multiplexers: codeless runs in a tmux pane
+//! and in a zellij pane, is driven from outside the way a person's keys
+//! reach it, and the pane as the multiplexer holds it is compared with a
+//! snapshot. They catch what the PTY harness alone cannot see: keys the
+//! multiplexer re-encodes, sequences it strips, reflow on a resize, and
+//! OSC 52 on its way out.
+//!
+//! The tests are ignored: `cargo xtask mux-smoke` runs them, after
+//! checking that tmux and zellij are on `PATH` at their pinned versions.
+//!
+//! Every multiplexer here is private to its test. tmux runs its own
+//! server on a socket in the test's scratch directory (`-S`), with its
+//! own configuration file (`-f`); zellij runs with `ZELLIJ_SOCKET_DIR`
+//! in the scratch directory and a scratch `HOME`. Every command they get
+//! starts from a cleared environment, so a session the person running
+//! the tests is sitting in (`TMUX`, `ZELLIJ`, `ZELLIJ_SESSION_NAME`) is
+//! never seen, attached to or killed.
+
+mod common;
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
+
+use pathlamp_ptytest::{Harness, Options, Size};
+
+const TIMEOUT: Duration = Duration::from_secs(20);
+const POLL: Duration = Duration::from_millis(50);
+const SIZE: Size = Size { cols: 80, rows: 24 };
+const SMALLER: Size = Size { cols: 60, rows: 20 };
+/// The OSC 52 payload of `clip.copy text=hello`, without its terminator,
+/// which a multiplexer may change.
+const HELLO_52: &str = "\x1b]52;c;aGVsbG8=";
+/// The session codeless's control socket is named after.
+const SESSION: &str = "smoke";
+
+/// The fenced block that follows the line `marker` in the terminal
+/// set-up guide, without its fences: the smoke tests run the lines the
+/// guide tells a reader to use, so a guide that breaks the clipboard
+/// fails them.
+fn guide_block(marker: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/terminal-setup.md");
+    let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let mut lines = text.lines().skip_while(|l| l.trim() != marker).skip(1);
+    let fence = lines
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or_else(|| panic!("nothing after {marker} in the guide"));
+    assert!(
+        fence.starts_with("```"),
+        "{marker} is not followed by a block"
+    );
+    let mut block: Vec<&str> = lines.take_while(|l| !l.starts_with("```")).collect();
+    block.push("");
+    block.join("\n")
+}
+
+fn codeless() -> &'static Path {
+    Path::new(env!("CARGO_BIN_EXE_pathlamp"))
+}
+
+/// `name` looked up on `PATH`, as an absolute path: the PTY harness sets
+/// no `PATH`, so a program it starts is named in full.
+fn program(name: &str) -> PathBuf {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path)
+        .map(|dir| dir.join(name))
+        .find(|candidate| {
+            fs::metadata(candidate)
+                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        })
+        .unwrap_or_else(|| panic!("{name} is not on PATH; `cargo xtask mux-smoke` checks this"))
+}
+
+/// The document every test shows: a heading and more lines than fit.
+fn document() -> String {
+    let mut text = String::from("# Smoke\n\nThrough a multiplexer.\n\n");
+    for n in 1..=40 {
+        text.push_str(&format!("Line {n} of the smoke document.\n\n"));
+    }
+    text
+}
+
+/// Calls `probe` until it answers, or panics with what it last saw.
+fn poll<T>(what: &str, mut probe: impl FnMut() -> Result<T, String>) -> T {
+    let give_up = Instant::now() + TIMEOUT;
+    loop {
+        match probe() {
+            Ok(value) => return value,
+            Err(last) if Instant::now() >= give_up => {
+                panic!("timed out waiting for {what}; last seen:\n{last}")
+            }
+            Err(_) => std::thread::sleep(POLL),
+        }
+    }
+}
+
+/// Runs `command` to its end, its output captured, and kills it if it
+/// takes longer than [`TIMEOUT`]: a multiplexer client that hangs fails
+/// the test instead of the job.
+fn bounded(command: &mut Command) -> Output {
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap_or_else(|e| panic!("cannot start {command:?}: {e}"));
+    let give_up = Instant::now() + TIMEOUT;
+    while child.try_wait().unwrap().is_none() {
+        if Instant::now() >= give_up {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("{command:?} did not end within {TIMEOUT:?}");
+        }
+        std::thread::sleep(POLL);
+    }
+    child.wait_with_output().unwrap()
+}
+
+/// A private, short directory (a socket path has a length limit) with
+/// the document, a runtime directory for codeless's control socket, and
+/// a start script for the pane. Removed on drop.
+struct Scratch(tempfile::TempDir);
+
+impl Scratch {
+    fn new(kind: &str) -> Scratch {
+        let dir = tempfile::Builder::new()
+            .prefix(&format!("cl-mux-{kind}-"))
+            .tempdir()
+            .unwrap();
+        for sub in ["doc", "run", "home"] {
+            fs::create_dir_all(dir.path().join(sub)).unwrap();
+        }
+        fs::write(dir.path().join("doc/smoke.md"), document()).unwrap();
+        let scratch = Scratch(dir);
+        let start = format!(
+            "cd '{}' && XDG_RUNTIME_DIR='{}' exec '{}' --no-query --session {SESSION} < smoke.md",
+            scratch.path("doc").display(),
+            scratch.path("run").display(),
+            codeless().display()
+        );
+        scratch.write_script("start.sh", &start);
+        scratch
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.0.path().join(name)
+    }
+
+    fn write_script(&self, name: &str, body: &str) {
+        let path = self.path(name);
+        fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// `codeless ctl` against the viewer in the pane; its result on success.
+    fn ctl(&self, args: &[&str]) -> String {
+        let output = bounded(
+            common::command(codeless())
+                .args(["ctl", "--session", SESSION])
+                .args(args)
+                .env_clear()
+                .env("XDG_RUNTIME_DIR", self.path("run"))
+                .env("HOME", self.path("home")),
+        );
+        assert!(output.status.success(), "ctl {args:?}: {output:?}");
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    }
+
+    /// Waits until the viewer's control socket answers.
+    fn wait_for_socket(&self) {
+        poll("the viewer's control socket", || {
+            let output = bounded(
+                common::command(codeless())
+                    .args(["ctl", "--session", SESSION, "session.info"])
+                    .env_clear()
+                    .env("XDG_RUNTIME_DIR", self.path("run"))
+                    .env("HOME", self.path("home")),
+            );
+            if output.status.success() {
+                Ok(())
+            } else {
+                Err(String::from_utf8_lossy(&output.stderr).into_owned())
+            }
+        });
+    }
+}
+
+/// A pane's text with trailing blanks removed from every line and
+/// trailing empty lines dropped, so the snapshot does not depend on how
+/// a multiplexer pads.
+fn trimmed(text: &str) -> String {
+    let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
+    let end = lines
+        .iter()
+        .rposition(|l| !l.is_empty())
+        .map_or(0, |i| i + 1);
+    lines[..end].join("\n")
+}
+
+/// Whether `pane` is a whole frame drawn at `size`: as many lines as
+/// rows, none wider, and at the bottom the status line of the document
+/// (standard input, named `-`) scrolled to `percent`.
+fn shows(pane: &str, size: Size, percent: &str) -> bool {
+    let lines: Vec<&str> = pane.lines().collect();
+    lines.len() == usize::from(size.rows)
+        && lines
+            .iter()
+            .all(|l| l.chars().count() <= usize::from(size.cols))
+        && lines
+            .last()
+            .is_some_and(|l| l.starts_with(" - ") && l.ends_with(&format!(" {percent}")))
+}
+
+/// A private tmux server: its own socket and configuration file in the
+/// scratch directory, a cleared environment. Dropping it kills that
+/// server and nothing else.
+struct Tmux {
+    program: PathBuf,
+    scratch: Scratch,
+}
+
+impl Tmux {
+    fn start() -> Tmux {
+        let scratch = Scratch::new("tmux");
+        // The guide's lines (`set-clipboard on` keeps an application's
+        // OSC 52 in a paste buffer even with no outer terminal), then
+        // the test's own: `default-terminal` fixes the `TERM` codeless
+        // sees, `status off` leaves the pane the whole terminal, and
+        // `remain-on-exit` keeps the pane, so its exit status can be
+        // read after `q`.
+        fs::write(
+            scratch.path("tmux.conf"),
+            guide_block("<!-- tmux.conf -->")
+                + "set -g default-terminal tmux-256color\n\
+                   set -g status off\n\
+                   set -g remain-on-exit on\n",
+        )
+        .unwrap();
+        let tmux = Tmux {
+            program: program("tmux"),
+            scratch,
+        };
+        let start = tmux.scratch.path("start.sh");
+        let start = start.to_str().unwrap();
+        tmux.ok(&["new-session", "-d", "-x", "80", "-y", "24", start]);
+        tmux
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        bounded(
+            Command::new(&self.program)
+                .arg("-S")
+                .arg(self.scratch.path("tmux.sock"))
+                .arg("-f")
+                .arg(self.scratch.path("tmux.conf"))
+                .args(args)
+                .env_clear()
+                .env("HOME", self.scratch.path("home"))
+                .env("LANG", "C.UTF-8")
+                .env("TZ", "UTC")
+                .env("TERM", "xterm-256color"),
+        )
+    }
+
+    fn ok(&self, args: &[&str]) -> String {
+        let output = self.run(args);
+        assert!(output.status.success(), "tmux {args:?}: {output:?}");
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    }
+
+    fn capture(&self) -> String {
+        trimmed(&self.ok(&["capture-pane", "-p"]))
+    }
+
+    /// Waits until the captured pane passes `check`, and returns it.
+    fn wait_for(&self, what: &str, check: impl Fn(&str) -> bool) -> String {
+        poll(&format!("the tmux pane: {what}"), || {
+            let pane = self.capture();
+            if check(&pane) { Ok(pane) } else { Err(pane) }
+        })
+    }
+}
+
+impl Drop for Tmux {
+    fn drop(&mut self) {
+        let _ = self.run(&["kill-server"]);
+    }
+}
+
+#[test]
+#[ignore = "needs tmux; run by `cargo xtask mux-smoke`"]
+fn tmux_pane_shows_keys_resize_clipboard_and_quit() {
+    let tmux = Tmux::start();
+    let start = tmux.wait_for("the document", |p| shows(p, SIZE, "0%"));
+    insta::assert_snapshot!("tmux_start", start);
+    tmux.scratch.wait_for_socket();
+
+    tmux.ok(&["send-keys", "G"]);
+    let end = tmux.wait_for("its end", |p| shows(p, SIZE, "99%"));
+    insta::assert_snapshot!("tmux_after_keys", end);
+
+    tmux.scratch.ctl(&["clip.copy", "text=hello"]);
+    let buffer = poll("tmux's paste buffer", || {
+        let output = tmux.run(&["show-buffer"]);
+        let text = String::from_utf8_lossy(&output.stdout).into_owned();
+        if text == "hello" { Ok(text) } else { Err(text) }
+    });
+    assert_eq!(buffer, "hello");
+
+    tmux.ok(&["resize-window", "-x", "60", "-y", "20"]);
+    let resized = tmux.wait_for("60x20", |p| shows(p, SMALLER, "94%"));
+    insta::assert_snapshot!("tmux_resized", resized);
+
+    tmux.ok(&["send-keys", "q"]);
+    let status = poll("the pane's command to exit", || {
+        let dead = tmux.ok(&["display-message", "-p", "#{pane_dead} #{pane_dead_status}"]);
+        match dead.trim() {
+            status if status.starts_with("1 ") => Ok(status.to_string()),
+            other => Err(other.to_string()),
+        }
+    });
+    assert_eq!(status, "1 0", "codeless's exit status in the pane");
+}
+
+/// A private zellij session hosted by the PTY harness: its socket
+/// directory and `HOME` are in the scratch directory, its configuration
+/// and layout are files there. Dropping it kills that session by name,
+/// in that socket directory, and nothing else.
+struct Zellij {
+    program: PathBuf,
+    name: String,
+    harness: Harness,
+    scratch: Scratch,
+}
+
+impl Zellij {
+    fn start() -> Zellij {
+        let scratch = Scratch::new("zj");
+        let panes = format!(
+            "    pane command=\"{}\" {{\n        close_on_exit true\n    }}\n",
+            scratch.path("start.sh").display()
+        );
+        Zellij::start_with(scratch, &panes)
+    }
+
+    /// A session in `scratch` whose layout holds `panes`, KDL `pane`
+    /// nodes.
+    fn start_with(scratch: Scratch, panes: &str) -> Zellij {
+        fs::create_dir_all(scratch.path("zsock")).unwrap();
+        // The configuration and the layout are in the configuration
+        // directory of the private `HOME`, the layout named: given by
+        // path, next to a `--config` file, zellij 0.45.1 started its
+        // default layout instead. No frames, no bars, no tips: the pane
+        // is the whole terminal.
+        let config_dir = scratch.path("home/.config/zellij");
+        fs::create_dir_all(config_dir.join("layouts")).unwrap();
+        fs::write(
+            config_dir.join("config.kdl"),
+            guide_block("<!-- config.kdl -->")
+                + "pane_frames false\n\
+                   show_startup_tips false\n\
+                   show_release_notes false\n\
+                   session_serialization false\n\
+                   mouse_mode false\n\
+                   copy_on_select false\n",
+        )
+        .unwrap();
+        fs::write(
+            config_dir.join("layouts/smoke.kdl"),
+            format!("layout {{\n{panes}}}\n"),
+        )
+        .unwrap();
+        let program = program("zellij");
+        let name = format!(
+            "pathlamp-smoke-{}",
+            scratch.0.path().file_name().unwrap().to_string_lossy()
+        );
+        let socket_dir = format!("ZELLIJ_SOCKET_DIR={}", scratch.path("zsock").display());
+        let home = format!("HOME={}", scratch.path("home").display());
+        // The harness clears the environment; `env` adds the private
+        // socket directory and home before zellij starts.
+        let harness = Harness::spawn(
+            "/usr/bin/env",
+            &[
+                &socket_dir,
+                &home,
+                program.to_str().unwrap(),
+                "--session",
+                &name,
+                "--new-session-with-layout",
+                "smoke",
+            ],
+            SIZE,
+            Options {
+                no_query: false,
+                ..Options::default()
+            },
+        )
+        .unwrap();
+        Zellij {
+            program,
+            name,
+            harness,
+            scratch,
+        }
+    }
+
+    /// `zellij <args>` in this session's socket directory, from a
+    /// cleared environment.
+    fn run(&self, args: &[&str]) -> Output {
+        bounded(
+            Command::new(&self.program)
+                .args(args)
+                .env_clear()
+                .env("ZELLIJ_SOCKET_DIR", self.scratch.path("zsock"))
+                .env("HOME", self.scratch.path("home"))
+                .env("LANG", "C.UTF-8")
+                .env("TZ", "UTC"),
+        )
+    }
+
+    /// `zellij --session <this> action <args>`.
+    fn action(&self, args: &[&str]) -> Output {
+        let mut all = vec!["--session", self.name.as_str(), "action"];
+        all.extend_from_slice(args);
+        self.run(&all)
+    }
+
+    fn dump(&self) -> Result<String, String> {
+        let output = self.action(&["dump-screen"]);
+        let text = String::from_utf8_lossy(&output.stdout);
+        if output.status.success() {
+            Ok(trimmed(&text))
+        } else {
+            Err(format!("{text}{}", String::from_utf8_lossy(&output.stderr)))
+        }
+    }
+
+    /// Waits until the dumped pane passes `check`, and returns it.
+    fn wait_for(&self, what: &str, check: impl Fn(&str) -> bool) -> String {
+        poll(&format!("the zellij pane: {what}"), || {
+            let pane = self.dump()?;
+            if check(&pane) { Ok(pane) } else { Err(pane) }
+        })
+    }
+
+    fn write_chars(&self, chars: &str) {
+        let output = self.action(&["write-chars", chars]);
+        assert!(output.status.success(), "write-chars {chars:?}: {output:?}");
+    }
+}
+
+impl Drop for Zellij {
+    fn drop(&mut self) {
+        let _ = self.run(&["kill-session", &self.name]);
+    }
+}
+
+#[test]
+#[ignore = "needs zellij; run by `cargo xtask mux-smoke`"]
+fn zellij_pane_shows_keys_resize_clipboard_and_quit() {
+    let zellij = Zellij::start();
+    let start = zellij.wait_for("the document", |p| shows(p, SIZE, "0%"));
+    insta::assert_snapshot!("zellij_start", start);
+    zellij.scratch.wait_for_socket();
+
+    zellij.write_chars("G");
+    let end = zellij.wait_for("its end", |p| shows(p, SIZE, "99%"));
+    insta::assert_snapshot!("zellij_after_keys", end);
+
+    zellij.scratch.ctl(&["clip.copy", "text=hello"]);
+    zellij
+        .harness
+        .wait_for_output(
+            |bytes| String::from_utf8_lossy(bytes).contains(HELLO_52),
+            TIMEOUT,
+        )
+        .expect("OSC 52 on the terminal outside zellij");
+
+    zellij.harness.resize(SMALLER).unwrap();
+    let resized = zellij.wait_for("60x20", |p| shows(p, SMALLER, "94%"));
+    insta::assert_snapshot!("zellij_resized", resized);
+
+    zellij.write_chars("q");
+    zellij
+        .harness
+        .wait_exit(TIMEOUT)
+        .expect("zellij ends with its only pane");
+}
+
+// Sending to a pane (ext 3, send-adapters): codeless runs headless
+// beside the multiplexer, its `PATH` starting with a wrapper named after
+// the tool that reaches the private server, and `user.send_<tool>`
+// pastes into a pane whose program records what it reads. One pane
+// turns bracketed paste on, the other never does.
+
+/// The text every send test sends.
+const SENT: &str = "line one\nline two";
+
+/// A `serve --headless` on [`SESSION`] in `scratch`, with
+/// `scratch/config.toml` as its configuration and `scratch/bin` first on
+/// its `PATH`, from a cleared environment. Killed on drop.
+struct Headless(std::process::Child);
+
+impl Headless {
+    fn start(scratch: &Scratch, config: &str) -> Headless {
+        fs::write(scratch.path("config.toml"), config).unwrap();
+        let child = common::command(codeless())
+            .args([
+                "serve",
+                "--headless",
+                "--session",
+                SESSION,
+                "--size",
+                "80x24",
+            ])
+            .env_clear()
+            .env("XDG_RUNTIME_DIR", scratch.path("run"))
+            .env("HOME", scratch.path("home"))
+            .env("LANG", "C.UTF-8")
+            .env(
+                "PATH",
+                format!("{}:/usr/bin:/bin", scratch.path("bin").display()),
+            )
+            .env("CODELESS_CONFIG", scratch.path("config.toml"))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let headless = Headless(child);
+        scratch.wait_for_socket();
+        headless
+    }
+
+    /// Sets the pane `tool` sends to in this viewer, replacing the one
+    /// before.
+    fn set_pane(scratch: &Scratch, tool: &str, pane: &str) {
+        scratch.ctl(&[
+            "user.send_pane",
+            &format!("tool={tool}"),
+            &format!("pane={pane}"),
+        ]);
+    }
+}
+
+impl Drop for Headless {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+impl Scratch {
+    /// A wrapper `bin/<name>` that runs `command` with its arguments.
+    fn wrapper(&self, name: &str, command: &str) {
+        fs::create_dir_all(self.path("bin")).unwrap();
+        let path = self.path("bin").join(name);
+        fs::write(&path, format!("#!/bin/sh\nexec {command} \"$@\"\n")).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// A pane script `<name>.sh`: the terminal raw and without echo,
+    /// bracketed paste turned on when `paste_mode`, then `<name>.ready`
+    /// written with the pane's zellij id (empty under tmux), and `cat -v`
+    /// recording what the pane reads in `<name>.out`.
+    fn pane_script(&self, name: &str, paste_mode: bool) -> PathBuf {
+        let mode = if paste_mode {
+            "printf '\\033[?2004h'\n"
+        } else {
+            ""
+        };
+        self.write_script(
+            &format!("{name}.sh"),
+            &format!(
+                "stty raw -echo\n{mode}printf '%s' \"$ZELLIJ_PANE_ID\" > '{ready}.tmp'\n\
+                 mv '{ready}.tmp' '{ready}'\nexec cat -v > '{out}'",
+                ready = self.path(&format!("{name}.ready")).display(),
+                out = self.path(&format!("{name}.out")).display(),
+            ),
+        );
+        self.path(&format!("{name}.sh"))
+    }
+
+    /// What `<name>.ready` says, once it is there.
+    fn ready(&self, name: &str) -> String {
+        poll(&format!("the pane {name} to be ready"), || {
+            fs::read_to_string(self.path(&format!("{name}.ready"))).map_err(|e| e.to_string())
+        })
+    }
+
+    /// What the pane `name` read, once `done` holds for it.
+    fn received(&self, name: &str, done: impl Fn(&str) -> bool) -> String {
+        poll(&format!("the pane {name} to read the send"), || {
+            let out = fs::read_to_string(self.path(&format!("{name}.out"))).unwrap_or_default();
+            if done(&out) { Ok(out) } else { Err(out) }
+        })
+    }
+}
+
+/// Checks that `out`, as `cat -v` wrote it, is [`SENT`] between the
+/// markers of a bracketed paste, a line break arriving as a carriage
+/// return (`^M`) or a line feed.
+fn assert_bracketed(tool: &str, out: &str) {
+    let inner = out
+        .strip_prefix("^[[200~")
+        .and_then(|rest| rest.strip_suffix("^[[201~"))
+        .unwrap_or_else(|| panic!("{tool}: not one bracketed paste: {out:?}"));
+    assert_eq!(inner.replace("^M", "\n"), SENT, "{tool}: {out:?}");
+}
+
+/// Checks that `result`, `ctl --wait`'s output, is a job's result with
+/// exit 0.
+fn assert_exit_0(result: &str) {
+    let value: serde_json::Value =
+        serde_json::from_str(result.trim()).unwrap_or_else(|e| panic!("{e}: {result}"));
+    assert_eq!(value["exit"], 0, "{result}");
+}
+
+/// The body's text arrived in `out`, however its line break came.
+fn has_body(out: &str) -> bool {
+    out.contains("line one") && out.contains("line two")
+}
+
+#[test]
+#[ignore = "needs tmux; run by `cargo xtask mux-smoke`"]
+fn user_send_tmux_pastes_the_body_bracketed_into_a_pane_that_asked_for_it() {
+    let scratch = Scratch::new("tsend");
+    fs::write(
+        scratch.path("tmux.conf"),
+        "set -g status off\nset -g remain-on-exit on\n",
+    )
+    .unwrap();
+    let tmux = Tmux {
+        program: program("tmux"),
+        scratch,
+    };
+    let scratch = &tmux.scratch;
+    let paste = scratch.pane_script("paste", true);
+    let plain = scratch.pane_script("plain", false);
+    let first = tmux.ok(&[
+        "new-session",
+        "-d",
+        "-x",
+        "80",
+        "-y",
+        "24",
+        "-P",
+        "-F",
+        "#{pane_id}",
+        paste.to_str().unwrap(),
+    ]);
+    let second = tmux.ok(&[
+        "split-window",
+        "-P",
+        "-F",
+        "#{pane_id}",
+        plain.to_str().unwrap(),
+    ]);
+    let (first, second) = (first.trim().to_owned(), second.trim().to_owned());
+    scratch.ready("paste");
+    scratch.ready("plain");
+    scratch.wrapper(
+        "tmux",
+        &format!(
+            "'{}' -S '{}' -f '{}'",
+            tmux.program.display(),
+            scratch.path("tmux.sock").display(),
+            scratch.path("tmux.conf").display()
+        ),
+    );
+    let _codeless = Headless::start(scratch, "");
+    Headless::set_pane(scratch, "tmux", &first);
+
+    let result = scratch.ctl(&["user.send_tmux", &format!("text={SENT}"), "--wait"]);
+    assert_exit_0(&result);
+    let out = scratch.received("paste", |out| out.contains("[201~"));
+    assert_bracketed("tmux", &out);
+    let buffers = tmux.ok(&["list-buffers"]);
+    assert!(
+        !buffers.contains("pathlamp-"),
+        "a buffer was left: {buffers}"
+    );
+
+    Headless::set_pane(scratch, "tmux", &second);
+    scratch.ctl(&["user.send_tmux", &format!("text={SENT}"), "--wait"]);
+    let out = scratch.received("plain", has_body);
+    eprintln!("tmux, a pane without bracketed paste read: {out:?}");
+    assert!(
+        !out.contains("[200~"),
+        "tmux marked a paste nobody asked for: {out:?}"
+    );
+}
+
+#[test]
+#[ignore = "needs zellij; run by `cargo xtask mux-smoke`"]
+fn user_send_zellij_pastes_the_body_bracketed_into_a_pane_that_asked_for_it() {
+    let scratch = Scratch::new("zsend");
+    let paste = scratch.pane_script("paste", true);
+    let plain = scratch.pane_script("plain", false);
+    let panes = format!(
+        "    pane command=\"{}\"\n    pane command=\"{}\"\n",
+        paste.display(),
+        plain.display()
+    );
+    let zellij = Zellij::start_with(scratch, &panes);
+    let scratch = &zellij.scratch;
+    let first = scratch.ready("paste");
+    let second = scratch.ready("plain");
+    assert!(
+        !first.is_empty() && !second.is_empty(),
+        "ZELLIJ_PANE_ID not set: {first:?} {second:?}"
+    );
+    scratch.wrapper(
+        "zellij",
+        &format!(
+            "env ZELLIJ_SOCKET_DIR='{}' HOME='{}' '{}' --session '{}'",
+            scratch.path("zsock").display(),
+            scratch.path("home").display(),
+            zellij.program.display(),
+            zellij.name
+        ),
+    );
+    let _codeless = Headless::start(scratch, "");
+    Headless::set_pane(scratch, "zellij", &format!("terminal_{first}"));
+
+    let result = scratch.ctl(&["user.send_zellij", &format!("text={SENT}"), "--wait"]);
+    assert_exit_0(&result);
+    let out = scratch.received("paste", |out| out.contains("[201~"));
+    assert_bracketed("zellij", &out);
+
+    Headless::set_pane(scratch, "zellij", &format!("terminal_{second}"));
+    scratch.ctl(&["user.send_zellij", &format!("text={SENT}"), "--wait"]);
+    let out = scratch.received("plain", has_body);
+    eprintln!("zellij, a pane without bracketed paste read: {out:?}");
+}

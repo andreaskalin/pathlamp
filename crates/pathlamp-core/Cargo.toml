@@ -1,0 +1,43 @@
+[package]
+name = "pathlamp-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "The session, command set and main loop of the pathlamp viewer. Internal crate of the pathlamp viewer: no stable API, may change in any release; install `pathlamp` instead."
+readme = false
+exclude = ["/tests", "/proptest-regressions"]
+
+[dependencies]
+pathlamp-command.workspace = true
+pathlamp-config.workspace = true
+pathlamp-ext.workspace = true
+pathlamp-highlight.workspace = true
+pathlamp-index.workspace = true
+pathlamp-keymap.workspace = true
+pathlamp-layout.workspace = true
+pathlamp-markdown.workspace = true
+pathlamp-model.workspace = true
+pathlamp-fs.workspace = true
+pathlamp-git.workspace = true
+pathlamp-nav.workspace = true
+pathlamp-platform.workspace = true
+pathlamp-search.workspace = true
+pathlamp-source.workspace = true
+pathlamp-text.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+unicode-segmentation.workspace = true
+
+[features]
+# The tree-sitter symbol source (pathlamp-index's feature). Off by
+# default in this library, so a user of the crate opts in; the binary
+# crate `pathlamp` enables it by default.
+tree-sitter = ["pathlamp-index/tree-sitter"]
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true

@@ -1,0 +1,542 @@
+//! Terminal queries, end to end: the real binary in a PTY, the test
+//! standing in for the terminal that answers (or does not), and
+//! `term.caps` read over the viewer's control socket.
+
+mod common;
+
+use std::fs;
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use pathlamp_platform::ipc::Stream;
+use pathlamp_ptytest::{Harness, Options, Screen, Size};
+use serde_json::{Value, json};
+
+const TIMEOUT: Duration = Duration::from_secs(10);
+const SIZE: Size = Size { cols: 80, rows: 24 };
+
+/// What the viewer sends after its first frame: DA2, XTVERSION, the
+/// kitty keyboard flags, DECRQM 2026, the background colour (OSC 11)
+/// and DA1 last.
+const BATCH: &[u8] = b"\x1b[>c\x1b[>0q\x1b[?u\x1b[?2026$p\x1b]11;?\x1b\\\x1b[c";
+
+/// The replies of a terminal with OSC 52 (DA1 52) and synchronised
+/// output (mode 2026 reset, so supported).
+const DA1: &[u8] = b"\x1b[?62;52c";
+const DA2: &[u8] = b"\x1b[>1;4000;29c";
+const VERSION: &[u8] = b"\x1bP>|kitty(0.35.2)\x1b\\";
+const SYNC: &[u8] = b"\x1b[?2026;2$y";
+const DARK_BACKGROUND: &[u8] = b"\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\";
+const LIGHT_BACKGROUND: &[u8] = b"\x1b]11;rgb:efef/f1f1/f5f5\x1b\\";
+
+fn codeless() -> &'static Path {
+    Path::new(env!("CARGO_BIN_EXE_pathlamp"))
+}
+
+fn file() -> PathBuf {
+    Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../prompt.md"))
+        .canonicalize()
+        .unwrap()
+}
+
+fn until<T>(what: &str, mut condition: impl FnMut() -> Option<T>) -> T {
+    let give_up = Instant::now() + TIMEOUT;
+    loop {
+        if let Some(found) = condition() {
+            return found;
+        }
+        assert!(Instant::now() < give_up, "timed out waiting for {what}");
+        std::thread::yield_now();
+    }
+}
+
+/// The version number in a version reply: `0.35.2` in `kitty(0.35.2)`.
+fn version_number(reply: &[u8]) -> &str {
+    let text = std::str::from_utf8(reply).unwrap();
+    let start = text.find('(').unwrap() + 1;
+    let end = text.find(')').unwrap();
+    &text[start..end]
+}
+
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    find(haystack, needle).is_some()
+}
+
+fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
+}
+
+/// A private runtime directory, removed on drop.
+struct RuntimeDir(tempfile::TempDir);
+
+impl RuntimeDir {
+    fn new() -> RuntimeDir {
+        let dir = tempfile::Builder::new()
+            .prefix("cl-qry-")
+            .tempdir()
+            .unwrap();
+        RuntimeDir(dir)
+    }
+}
+
+/// The viewer on `prompt.md` with `args`, listening as session `q`, as
+/// the direct child of the PTY (`exec` under `sh`, which sets the
+/// runtime directory the harness does not); once its first frame is up.
+fn view(runtime: &RuntimeDir, args: &str) -> Harness {
+    view_file(runtime, args, &file())
+}
+
+fn view_file(runtime: &RuntimeDir, args: &str, file: &Path) -> Harness {
+    let line = format!(
+        "XDG_RUNTIME_DIR='{}' exec '{}' {args} --session q '{}'",
+        runtime.0.path().display(),
+        codeless().display(),
+        file.display()
+    );
+    let harness = Harness::spawn(Path::new("/bin/sh"), &["-c", &line], SIZE, shell()).unwrap();
+    harness.wait_for(first_frame, TIMEOUT).unwrap();
+    harness
+}
+
+/// `sh` is not codeless: it gets no `--no-query`.
+fn shell() -> Options {
+    Options {
+        no_query: false,
+        ..Options::default()
+    }
+}
+
+fn first_frame(screen: &Screen) -> bool {
+    !screen.rows().last().unwrap().is_empty()
+}
+
+/// Waits for the query batch, as a terminal would receive it.
+fn wait_for_batch(harness: &Harness) {
+    harness
+        .wait_for_output(|bytes| contains(bytes, BATCH), TIMEOUT)
+        .unwrap();
+}
+
+/// A raw JSON-RPC client of the viewer's socket.
+struct Client {
+    reader: BufReader<Stream>,
+    writer: Stream,
+}
+
+fn connect(runtime: &RuntimeDir) -> Client {
+    let socket = runtime.0.path().join("codeless").join("q.sock");
+    let stream = until("the socket", || Stream::connect(&socket).ok());
+    Client {
+        reader: BufReader::new(stream.try_clone().unwrap()),
+        writer: stream,
+    }
+}
+
+impl Client {
+    fn call(&mut self, method: &str) -> Value {
+        let request = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": {}});
+        writeln!(self.writer, "{request}").unwrap();
+        self.writer.flush().unwrap();
+        let mut line = String::new();
+        self.reader.read_line(&mut line).unwrap();
+        let response: Value = serde_json::from_str(&line).unwrap();
+        assert!(response.get("error").is_none(), "{method}: {response}");
+        response["result"].clone()
+    }
+
+    /// `term.caps` once the batch is in `state`.
+    fn caps_when(&mut self, state: &str) -> Value {
+        until(&format!("the query state {state}"), || {
+            let caps = self.call("term.caps");
+            (caps["query"]["state"] == state).then_some(caps)
+        })
+    }
+}
+
+/// `term.caps` from `codeless run`, in the environment the harness
+/// gives its child: the capabilities from the environment alone.
+fn caps_from_the_environment() -> Value {
+    let output = common::command(codeless())
+        .args(["run", "term.caps"])
+        .env_clear()
+        .envs([
+            ("TERM", "xterm-256color"),
+            ("COLORTERM", "truecolor"),
+            ("LANG", "C.UTF-8"),
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+fn quit(harness: &Harness) {
+    harness.send_keys("q").unwrap();
+    assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
+}
+
+#[test]
+fn the_batch_goes_out_once_after_the_first_frame() {
+    let runtime = RuntimeDir::new();
+    let harness = view(&runtime, "");
+    let output = harness
+        .wait_for_output(|bytes| contains(bytes, BATCH), TIMEOUT)
+        .unwrap();
+    let batch = find(&output, BATCH).unwrap();
+    let frame = find(&output, b"\x1b[2J").unwrap();
+    assert!(frame < batch, "the first frame is drawn before the batch");
+    quit(&harness);
+    let output = harness.output();
+    assert_eq!(find(&output[batch + 1..], BATCH), None, "sent once");
+}
+
+#[test]
+fn the_reply_to_da1_upgrades_the_caps_before_the_deadline() {
+    let runtime = RuntimeDir::new();
+    // A deadline far off: the upgrade comes from the reply, not from
+    // the deadline, however loaded the machine.
+    let harness = view(&runtime, "--query-timeout 60000");
+    let mut client = connect(&runtime);
+    let before = client.call("term.caps");
+    assert_eq!(before["caps"]["osc52"], false);
+    wait_for_batch(&harness);
+
+    harness.send_raw(&[DA1, DARK_BACKGROUND].concat()).unwrap();
+    let after = client.caps_when("answered");
+    assert_eq!(after["caps"]["osc52"], true);
+    assert_eq!(after["sources"]["osc52"], "query");
+    assert_eq!(after["query"]["primary_attributes"], json!([62, 52]));
+    quit(&harness);
+}
+
+#[test]
+fn with_no_reply_the_caps_stay_as_the_environment_made_them() {
+    let runtime = RuntimeDir::new();
+    let harness = view(&runtime, "--query-timeout 200");
+    let mut client = connect(&runtime);
+    wait_for_batch(&harness);
+    let after = client.caps_when("timed_out");
+    let environment = caps_from_the_environment();
+    assert_eq!(after["caps"], environment["caps"]);
+    assert_eq!(after["sources"], environment["sources"]);
+    quit(&harness);
+}
+
+#[test]
+fn replies_fed_one_byte_at_a_time_are_parsed_whole() {
+    let runtime = RuntimeDir::new();
+    let harness = view(&runtime, "--query-timeout 60000");
+    let mut client = connect(&runtime);
+    let start = client.call("view.info");
+    wait_for_batch(&harness);
+
+    let replies = [DA2, VERSION, SYNC, LIGHT_BACKGROUND, DA1].concat();
+    harness.send_bytewise(&replies).unwrap();
+    let after = client.caps_when("answered");
+    assert_eq!(after["query"]["secondary_attributes"], json!([1, 4000, 29]));
+    assert_eq!(after["query"]["version"], "kitty(0.35.2)");
+    assert_eq!(after["query"]["modes"], json!({"2026": 2}));
+    assert_eq!(after["caps"]["synchronized_output"], true);
+    assert_eq!(after["sources"]["synchronized_output"], "query");
+    assert_eq!(after["caps"]["osc52"], true);
+    assert_eq!(after["caps"]["background"], "light");
+    assert_eq!(client.call("view.info"), start, "no reply was a key");
+    quit(&harness);
+}
+
+#[test]
+fn a_reply_after_the_deadline_is_discarded_and_never_a_key() {
+    let runtime = RuntimeDir::new();
+    let harness = view(&runtime, "--query-timeout 100");
+    let mut client = connect(&runtime);
+    wait_for_batch(&harness);
+    client.caps_when("timed_out");
+    // Away from the top, so that a `k` typed by a reply would show.
+    // (the first two lines only walk the cursor to the scroll margin)
+    harness.send_keys("jjjjjjj").unwrap();
+    let start = until("five lines down", || {
+        let info = client.call("view.info");
+        (info["top"] == 5).then_some(info)
+    });
+
+    // Late replies, and then one real key to know they were read: had
+    // any reply been typed (`k`, `i`, `t`, digits as a count...), the
+    // view would not be exactly one line further down.
+    for reply in [VERSION, DA1, DA2] {
+        harness.send_raw(reply).unwrap();
+    }
+    harness.send_keys("j").unwrap();
+    let moved = until("the j key", || {
+        let info = client.call("view.info");
+        (info != start).then_some(info)
+    });
+    assert_eq!(moved["top"], 6, "{moved}");
+    // The status row shows the path of the file, which depends on where
+    // the checkout is, so it is checked for the version number only the
+    // late reply holds, never for a word of the path.
+    let version = version_number(VERSION);
+    assert!(
+        !harness.screen().rows().last().unwrap().contains(version),
+        "{}",
+        harness.screen()
+    );
+
+    let caps = client.call("term.caps");
+    assert_eq!(caps["query"]["state"], "timed_out");
+    assert_eq!(caps["query"]["primary_attributes"], Value::Null);
+    assert_eq!(caps["query"]["version"], Value::Null);
+    assert_eq!(caps["caps"]["osc52"], false);
+    quit(&harness);
+}
+
+#[test]
+fn no_query_sends_no_query_bytes() {
+    let harness = Harness::spawn(
+        codeless(),
+        &["--no-socket", file().to_str().unwrap()],
+        SIZE,
+        Options::default(),
+    )
+    .unwrap();
+    harness.wait_for(first_frame, TIMEOUT).unwrap();
+    quit(&harness);
+    let output = harness.output();
+    for query in [
+        &b"\x1b[c"[..],
+        b"\x1b[>c",
+        b"\x1b[>0q",
+        b"\x1b[?u",
+        b"\x1b[?2026$p",
+        b"\x1b]10;?",
+        b"\x1b]11;?",
+    ] {
+        assert!(!contains(&output, query), "{query:?} in {output:?}");
+    }
+}
+
+/// codeless on `prompt.md` with `args` under `sh`, which then reads one
+/// line and shows what it got: anything codeless left unread shows.
+fn view_then_read_a_line(args: &str) -> Harness {
+    let script = format!(
+        "'{}' {args} --no-socket '{}'; printf 'after\\n'; IFS= read -r line; printf 'got[%s]\\n' \"$line\"",
+        codeless().display(),
+        file().display()
+    );
+    let harness = Harness::spawn(Path::new("/bin/sh"), &["-c", &script], SIZE, shell()).unwrap();
+    harness.wait_for(first_frame, TIMEOUT).unwrap();
+    harness
+}
+
+fn the_shell_read(harness: &Harness) -> String {
+    // A row that is the word alone: the viewer's status line may hold
+    // it too, in the path of a checkout such as `reask-after-indexing`.
+    harness
+        .wait_for(|s| s.rows().iter().any(|row| row == "after"), TIMEOUT)
+        .unwrap();
+    harness.send_keys("ok\r").unwrap();
+    let screen = harness.wait_for(|s| s.contains("got["), TIMEOUT).unwrap();
+    screen
+        .rows()
+        .iter()
+        .find(|row| row.contains("got["))
+        .unwrap()
+        .clone()
+}
+
+#[test]
+fn input_sent_just_before_quitting_never_reaches_the_shell() {
+    let harness = view_then_read_a_line("--no-query");
+    harness.send_keys("q").unwrap();
+    harness.send_keys("LEAK").unwrap();
+    assert_eq!(the_shell_read(&harness), "got[ok]");
+}
+
+#[test]
+fn a_reply_still_on_its_way_at_quit_is_waited_for_and_swallowed() {
+    let harness = view_then_read_a_line("--query-timeout 60000");
+    wait_for_batch(&harness);
+    harness.send_keys("q").unwrap();
+    // A slow link: the reply trickles in after the quit key.
+    harness
+        .send_bytewise(&[DA2, DARK_BACKGROUND, DA1].concat())
+        .unwrap();
+    assert_eq!(the_shell_read(&harness), "got[ok]");
+}
+
+#[test]
+fn the_linux_console_is_not_asked() {
+    let options = Options {
+        term: "linux".into(),
+        no_query: false,
+        ..Options::default()
+    };
+    let harness = Harness::spawn(
+        codeless(),
+        &["--no-socket", file().to_str().unwrap()],
+        SIZE,
+        options,
+    )
+    .unwrap();
+    harness.wait_for(first_frame, TIMEOUT).unwrap();
+    quit(&harness);
+    let output = harness.output();
+    assert!(!contains(&output, b"$p"), "{output:?}");
+    assert!(!contains(&output, b"\x1b[c"), "{output:?}");
+}
+
+#[test]
+fn a_reply_trickling_in_just_after_quit_is_swallowed_not_echoed() {
+    // No batch to wait for: the reply is a late one from an earlier
+    // batch, still arriving over a slow link as codeless quits.
+    let harness = view_then_read_a_line("--no-query");
+    harness.send_keys("q").unwrap();
+    harness.send_bytewise(DA1).unwrap();
+    assert_eq!(the_shell_read(&harness), "got[ok]");
+    assert!(!harness.screen().contains("62;52"), "{}", harness.screen());
+}
+
+/// A document whose heading is drawn in the theme's colour for it: cyan
+/// in the `dark` theme, blue in the `light` one.
+fn headed(runtime: &RuntimeDir) -> PathBuf {
+    let path = runtime.0.path().join("headed.md");
+    let text = "# Title\n\nSome text.\n".to_owned() + &"more\n\n".repeat(60);
+    fs::write(&path, text).unwrap();
+    path
+}
+
+/// The bytes the viewer wrote, as text.
+fn written(harness: &Harness) -> String {
+    String::from_utf8_lossy(&harness.output()).into_owned()
+}
+
+/// The SGR foreground of the first-level heading in each built-in
+/// theme (a named colour, written as `30`–`37`).
+struct Themes {
+    dark: &'static str,
+    light: &'static str,
+}
+
+const THEMES: Themes = Themes {
+    dark: "\x1b[1;4;36m",
+    light: "\x1b[1;4;34m",
+};
+
+/// Whether the viewer drew the heading `# Title` in the SGR colour
+/// `colour`: it is set within the few sequences before the text.
+fn title_drawn_in(output: &str, colour: &str) -> bool {
+    output.match_indices("# Title").any(|(at, _)| {
+        let start = at.saturating_sub(24);
+        output[..at]
+            .get(start..)
+            .is_some_and(|before| before.contains(colour))
+    })
+}
+
+#[test]
+fn a_dark_background_reply_selects_the_dark_theme() {
+    let runtime = RuntimeDir::new();
+    let harness = view_file(&runtime, "--query-timeout 60000", &headed(&runtime));
+    let mut client = connect(&runtime);
+    wait_for_batch(&harness);
+    harness.send_raw(&[DARK_BACKGROUND, DA1].concat()).unwrap();
+    let caps = client.caps_when("answered");
+    assert_eq!(caps["caps"]["background"], "dark");
+    assert_eq!(caps["sources"]["background"], "query");
+    assert!(title_drawn_in(&written(&harness), THEMES.dark));
+    assert!(!title_drawn_in(&written(&harness), THEMES.light));
+    quit(&harness);
+}
+
+#[test]
+fn a_light_background_reply_selects_the_light_theme() {
+    let runtime = RuntimeDir::new();
+    let harness = view_file(&runtime, "--query-timeout 60000", &headed(&runtime));
+    let mut client = connect(&runtime);
+    wait_for_batch(&harness);
+    harness.send_raw(&[LIGHT_BACKGROUND, DA1].concat()).unwrap();
+    let caps = client.caps_when("answered");
+    assert_eq!(caps["caps"]["background"], "light");
+    assert_eq!(caps["sources"]["background"], "query");
+    // The light theme is drawn after the reply, over the dark first frame.
+    harness
+        .wait_for_output(
+            |bytes| title_drawn_in(&String::from_utf8_lossy(bytes), THEMES.light),
+            TIMEOUT,
+        )
+        .unwrap();
+    quit(&harness);
+}
+
+#[test]
+fn no_background_reply_within_the_deadline_falls_back_to_dark() {
+    let runtime = RuntimeDir::new();
+    let harness = view_file(&runtime, "--query-timeout 200", &headed(&runtime));
+    let mut client = connect(&runtime);
+    wait_for_batch(&harness);
+    // DA1 is answered, OSC 11 never is: some terminals do not.
+    harness.send_raw(DA1).unwrap();
+    let caps = client.caps_when("timed_out");
+    assert_eq!(caps["caps"]["background"], "dark");
+    assert_eq!(caps["sources"]["background"], "default");
+    assert!(!title_drawn_in(&written(&harness), THEMES.light));
+    quit(&harness);
+}
+
+#[test]
+fn a_background_reply_after_the_deadline_changes_nothing() {
+    let runtime = RuntimeDir::new();
+    let harness = view_file(&runtime, "--query-timeout 100", &headed(&runtime));
+    let mut client = connect(&runtime);
+    wait_for_batch(&harness);
+    client.caps_when("timed_out");
+    harness.send_raw(LIGHT_BACKGROUND).unwrap();
+    harness.send_keys("jjj").unwrap();
+    until("the j key", || {
+        (client.call("view.info")["top"] == 1).then_some(())
+    });
+    assert_eq!(client.call("term.caps")["caps"]["background"], "dark");
+    assert!(!title_drawn_in(&written(&harness), THEMES.light));
+    quit(&harness);
+}
+
+#[test]
+fn the_background_flag_beats_a_reply() {
+    let runtime = RuntimeDir::new();
+    let harness = view_file(
+        &runtime,
+        "--background=light --query-timeout 60000",
+        &headed(&runtime),
+    );
+    let mut client = connect(&runtime);
+    assert_eq!(client.call("term.caps")["caps"]["background"], "light");
+    wait_for_batch(&harness);
+    harness.send_raw(&[DARK_BACKGROUND, DA1].concat()).unwrap();
+    let caps = client.caps_when("answered");
+    assert_eq!(caps["caps"]["background"], "light");
+    assert_eq!(caps["sources"]["background"], "override");
+    // Light from the first frame, and never dark.
+    let output = written(&harness);
+    assert!(title_drawn_in(&output, THEMES.light));
+    assert!(!title_drawn_in(&output, THEMES.dark));
+    quit(&harness);
+}
+
+#[test]
+fn no_query_is_dark_and_asks_nothing() {
+    let runtime = RuntimeDir::new();
+    let harness = Harness::spawn(
+        codeless(),
+        &["--no-socket", headed(&runtime).to_str().unwrap()],
+        SIZE,
+        Options::default(),
+    )
+    .unwrap();
+    harness.wait_for(first_frame, TIMEOUT).unwrap();
+    quit(&harness);
+    let output = written(&harness);
+    assert!(title_drawn_in(&output, THEMES.dark));
+    assert!(!contains(output.as_bytes(), b"\x1b]11;?"));
+}

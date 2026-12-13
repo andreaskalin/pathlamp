@@ -1,0 +1,20 @@
+[package]
+name = "pathlamp-model"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "The document model of the pathlamp viewer. Internal crate of the pathlamp viewer: no stable API, may change in any release; install `pathlamp` instead."
+readme = false
+exclude = ["/tests", "/proptest-regressions"]
+
+[dependencies]
+pathlamp-text.workspace = true
+serde.workspace = true
+schemars.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+serde_json.workspace = true

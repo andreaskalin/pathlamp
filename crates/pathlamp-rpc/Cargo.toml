@@ -1,0 +1,27 @@
+[package]
+name = "pathlamp-rpc"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "The JSON-RPC control socket of the pathlamp viewer. Internal crate of the pathlamp viewer: no stable API, may change in any release; install `pathlamp` instead."
+readme = false
+exclude = ["/tests", "/proptest-regressions"]
+
+[dependencies]
+pathlamp-command.workspace = true
+pathlamp-platform.workspace = true
+serde_json.workspace = true
+unicode-normalization.workspace = true
+
+[dev-dependencies]
+pathlamp-core.workspace = true
+proptest.workspace = true
+schemars.workspace = true
+serde.workspace = true
+tempfile.workspace = true
+
+[target.'cfg(unix)'.dev-dependencies]
+libc.workspace = true

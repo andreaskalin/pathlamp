@@ -1,0 +1,982 @@
+//! Lazy highlighting of an open document's code, as a job
+//! (`docs/command-api.md`, Jobs): the fenced code blocks of a markdown
+//! document, the whole of a `source` document in its language.
+//! [`start`] returns the job's handle at once; the worker highlights
+//! each block's code a chunk of
+//! [`CHECKPOINT_INTERVAL`] lines at a time, the chunks nearest the
+//! viewport first, and publishes each chunk's token spans as
+//! `doc.progressed`:
+//!
+//! ```json
+//! {"job":"j3","progress":{"path":"/a/README.md","revision":1,
+//!   "first_line":120,"last_line":160,
+//!   "tokens":[{"start":2051,"end":2053,"class":"token.keyword"}]}}
+//! ```
+//!
+//! Lines are the document's, 1-based and inclusive; `start` and `end`
+//! are byte offsets in its text. The job's result says how many code
+//! lines were highlighted. Its command, as `job.status` reports it, is
+//! `doc.highlight`, so it finishes with `doc.finished` too.
+//!
+//! **Where the highlighter lives.** Loading the syntax set costs a
+//! millisecond or two, so it is loaded once per session, not per job:
+//! the [`Highlights`] slot holds it, and the first worker to need it
+//! loads it, off the main thread. Nothing is process-global.
+//!
+//! **Cancellation.** A document's highlighting is cancelled when the
+//! document is closed or highlighted again (a new revision, a new
+//! viewport): the job is `cancelled` at once, and the worker publishes
+//! no further chunk. A worker publishes a chunk only while holding its
+//! job's `live` flag, which [`Highlights::stop`] clears under the same lock, so no
+//! chunk is published once `stop` returns.
+//!
+//! **Symbols.** The highlighter has the symbol rules in effect (the
+//! shipped files, and the user's over them; `config.reload` puts new
+//! ones in effect, dropping the stored symbols), so the pass that
+//! classes a `source` document's tokens finds its symbols too (`docs/architecture.md`, Symbols; P50). The worker gathers them
+//! chunk by chunk and sorts them into source order. The job's result
+//! says only how many there are, as `symbols`: it is copied for
+//! `job.status` and for each finished event, on the main thread, so it
+//! stays small. The session gets the symbols through a hook the job
+//! leaves with [`Jobs::when_done`]: on the main thread, when the job
+//! is collected, it moves them into the [`Symbols`] store and
+//! publishes `sym.upgraded` with the document's `sym.outline` result,
+//! which the worker built. A cancelled job stores and publishes
+//! nothing. [`Highlights::extract`] is the same extraction for a file
+//! that is not open, in the calling thread.
+//!
+//! **Who starts it.** A client that paints colour, with its viewport
+//! ([`Session::highlight`](crate::Session::highlight)); and the session
+//! itself when `doc.outline` or `sym.outline` is asked of an open
+//! `source` document in a language with symbol rules whose symbols are
+//! not stored and whose job is not running, so that a client without
+//! colour and a script get the outline too. That is done once for a
+//! document and revision ([`Highlights::first_ask`]): a job that was
+//! cancelled or failed is not started again by the next outline.
+
+use std::collections::HashMap;
+use std::ops::Range;
+use std::sync::{Arc, Mutex, OnceLock};
+
+use pathlamp_command::{Bus, Error, Registry};
+use pathlamp_highlight::{
+    CHECKPOINT_INTERVAL, Checkpointed, HighlightedLine, Highlighter, LanguageId, RuleSet,
+    SyntectHighlighter, chunk_lines, resolve_language, viewport_order,
+};
+use pathlamp_index::{QueryIssue, Sources, SymbolSource, UserQuery, located};
+use pathlamp_model::{Block, BlockKind, Document, DocumentKind, Location, Symbol};
+use serde_json::{Value, json};
+
+use crate::commands::Open;
+use crate::config_files::ConfigLoad;
+use crate::index::unguarded;
+use crate::jobs::{Done, Handle, Jobs, Work, Worker, number};
+use crate::symbols::{Outline, Source, Symbols};
+
+/// The command a highlighting job reports.
+const COMMAND: &str = "doc.highlight";
+
+/// The session's highlighting: its highlighter, loaded on first use,
+/// the job running for each document, and the symbols the finished
+/// jobs extracted.
+pub(crate) struct Highlights {
+    /// The symbol rules in effect, which the highlighter is built with.
+    rules: Arc<RuleSet>,
+    /// The user's tags queries in effect, and those of them refused.
+    queries: Vec<UserQuery>,
+    query_issues: Vec<QueryIssue>,
+    highlighter: Arc<OnceLock<SyntectHighlighter>>,
+    /// The chooser over the same rules: which source reads a document,
+    /// and with tree-sitter chosen, its symbols.
+    sources: Arc<Sources>,
+    running: HashMap<String, Running>,
+    /// Shared with the jobs' completion hooks, which run on the main
+    /// thread as every other user of it does: the lock is never
+    /// contended.
+    symbols: Arc<Mutex<Symbols>>,
+    /// The revision of each document an outline has started a job for
+    /// ([`first_ask`](Highlights::first_ask)).
+    asked: HashMap<String, u64>,
+    /// Called by every worker before it highlights anything
+    /// ([`Session::hold_highlighting`](crate::Session::hold_highlighting)).
+    hold: Option<Hold>,
+    /// Where a collected job's `sym.upgraded` is published.
+    bus: Bus,
+}
+
+/// What a test holds a highlighting job with.
+type Hold = Arc<dyn Fn() + Send + Sync>;
+
+/// A document's highlighting job.
+struct Running {
+    job: String,
+    /// Cleared by [`Highlights::stop`]; a chunk is published only while it is set.
+    live: Arc<Mutex<bool>>,
+}
+
+/// What a worker leaves for its job's completion hook.
+struct Extracted {
+    symbols: Vec<Symbol>,
+    /// The document's `sym.outline` result, for `sym.upgraded`.
+    outline: Value,
+}
+
+/// The highlighter of a session: syntect with the symbol rules in
+/// effect.
+fn load(rules: &RuleSet) -> SyntectHighlighter {
+    SyntectHighlighter::new().with_rules(rules.rules())
+}
+
+/// Starts highlighting the code of the open document `path`
+/// (`None`: the current one), nearest the 1-based document lines
+/// `viewport` first. A job already highlighting that document is
+/// cancelled first.
+pub(crate) fn start(
+    registry: &mut Registry,
+    path: Option<&str>,
+    viewport: Option<Range<usize>>,
+) -> Result<Handle, Error> {
+    let open = registry
+        .state::<Open>()
+        .expect("the session slot is inserted at registration");
+    let document = match path {
+        Some(path) => open.get(path).ok_or_else(|| {
+            Error::not_found("doc.not_open", format!("`{path}` is not open"))
+                .with_data("path", path.into())
+        })?,
+        None => open
+            .current()
+            .ok_or_else(|| Error::not_found("doc.no_current", "no document is open"))?,
+    }
+    .clone();
+    let threshold = registry
+        .state::<ConfigLoad>()
+        .map_or(ConfigLoad::DEFAULT_LONG_LINE_THRESHOLD, |config| {
+            config.long_line_threshold()
+        });
+    let plan = registry
+        .state_mut::<Highlights>()
+        .expect("the highlighting slot is inserted at registration")
+        .plan(document, threshold, viewport);
+    let (handle, started) = plan.spawn(
+        registry
+            .state_mut::<Jobs>()
+            .expect("the jobs slot is inserted at registration"),
+    );
+    registry
+        .state_mut::<Highlights>()
+        .expect("the highlighting slot is inserted at registration")
+        .started(started);
+    Ok(handle)
+}
+
+/// A highlighting job that [`Highlights::plan`] planned and nothing has
+/// started yet.
+pub(crate) struct Plan {
+    path: String,
+    /// The job that was highlighting the document, to cancel.
+    stopped: Option<u64>,
+    work: Work,
+    done: Option<Done>,
+    live: Arc<Mutex<bool>>,
+}
+
+/// A highlighting job that runs, for [`Highlights::started`].
+pub(crate) struct Started {
+    path: String,
+    running: Running,
+}
+
+impl Plan {
+    /// Starts the job in `jobs`, cancelling the one it replaces.
+    pub(crate) fn spawn(self, jobs: &mut Jobs) -> (Handle, Started) {
+        if let Some(n) = self.stopped {
+            jobs.cancel(n);
+        }
+        let handle = jobs.spawn(COMMAND, self.work);
+        if let (Some(done), Some(n)) = (self.done, number(&handle.job)) {
+            jobs.when_done(n, done);
+        }
+        let started = Started {
+            path: self.path,
+            running: Running {
+                job: handle.job.clone(),
+                live: self.live,
+            },
+        };
+        (handle, started)
+    }
+}
+
+impl Highlights {
+    /// The highlighting of a session that publishes on `bus`.
+    pub(crate) fn new(bus: Bus) -> Self {
+        Highlights {
+            rules: Arc::new(RuleSet::shipped()),
+            queries: Vec::new(),
+            query_issues: Vec::new(),
+            highlighter: Arc::default(),
+            sources: Arc::new(Sources::shipped()),
+            running: HashMap::new(),
+            symbols: Arc::default(),
+            asked: HashMap::new(),
+            hold: None,
+            bus,
+        }
+    }
+
+    /// The symbol rules in effect.
+    pub(crate) fn rules(&self) -> Arc<RuleSet> {
+        Arc::clone(&self.rules)
+    }
+
+    /// The user's queries the chooser refused, with the reason.
+    pub(crate) fn query_issues(&self) -> &[QueryIssue] {
+        &self.query_issues
+    }
+
+    /// The chooser of the rules in effect.
+    pub(crate) fn sources(&self) -> Arc<Sources> {
+        Arc::clone(&self.sources)
+    }
+
+    /// Puts `rules` and the user's tags `queries` in effect. The same
+    /// files and queries as those in effect change nothing but where
+    /// the files came from, and give
+    /// `None`. Otherwise the highlighter is built again with them when
+    /// next needed, the stored symbols and the record of what an
+    /// outline asked for are dropped, and the jobs running, which began
+    /// under the old rules, are stopped: `Some` of the documents they
+    /// were highlighting with their job numbers, for the caller to
+    /// cancel in [`Jobs`], which also drops what a finished one has not
+    /// yet handed over, and to start the highlighting of again.
+    pub(crate) fn set_rules(
+        &mut self,
+        rules: Arc<RuleSet>,
+        queries: &[UserQuery],
+    ) -> Option<Vec<(String, u64)>> {
+        let same = self.rules.files() == rules.files() && self.queries == queries;
+        self.rules = rules;
+        if same {
+            return None;
+        }
+        self.highlighter = Arc::default();
+        let (sources, issues) = Sources::with_queries(self.rules.as_ref().clone(), queries);
+        self.sources = Arc::new(sources);
+        self.queries = queries.to_vec();
+        self.query_issues = issues;
+        self.symbols().clear();
+        self.asked.clear();
+        let paths: Vec<String> = self.running.keys().cloned().collect();
+        Some(
+            paths
+                .into_iter()
+                .filter_map(|path| Some((path.clone(), self.stop(&path)?)))
+                .collect(),
+        )
+    }
+
+    /// Plans the highlighting of `document`, nearest the 1-based
+    /// document lines `viewport` first, and stops the job already
+    /// highlighting it. The caller starts the plan with [`Plan::spawn`]
+    /// and reports it with [`started`](Highlights::started): the jobs
+    /// are another slot of the session.
+    pub(crate) fn plan(
+        &mut self,
+        document: Document,
+        threshold: usize,
+        viewport: Option<Range<usize>>,
+    ) -> Plan {
+        let stopped = self.stop(&document.path);
+        let highlighter = Arc::clone(&self.highlighter);
+        let rules = Arc::clone(&self.rules);
+        let sources = Arc::clone(&self.sources);
+        let source = symbol_source(&document, &sources);
+        let hold = self.hold.clone();
+        let live = Arc::new(Mutex::new(true));
+        let path = document.path.clone();
+        // A `source` document's symbols go to the store when the job is
+        // collected; no other kind has any.
+        let extracted = (document.kind == DocumentKind::Source).then(|| Arc::new(Mutex::new(None)));
+        let done = extracted.clone().map(|extracted| {
+            let symbols = Arc::clone(&self.symbols);
+            let bus = self.bus.clone();
+            let path = path.clone();
+            let revision = document.revision;
+            let done: Done = Box::new(move || {
+                let extracted: Option<Extracted> =
+                    extracted.lock().unwrap_or_else(|e| e.into_inner()).take();
+                let Some(extracted) = extracted else {
+                    return;
+                };
+                symbols.lock().unwrap_or_else(|e| e.into_inner()).store(
+                    &path,
+                    revision,
+                    extracted.symbols,
+                );
+                bus.publish(
+                    "sym.upgraded",
+                    json!({
+                        "command": "sym.outline",
+                        "query": {"path": path},
+                        "result": extracted.outline,
+                    }),
+                );
+            });
+            done
+        });
+        let work = {
+            let live = Arc::clone(&live);
+            move |worker: &Worker| {
+                if let Some(hold) = hold {
+                    hold();
+                }
+                let highlighter = highlighter.get_or_init(|| load(&rules));
+                let tree_sitter = (source == Source::TreeSitter).then_some(sources.as_ref());
+                let (result, symbols) = run(
+                    highlighter,
+                    &document,
+                    threshold,
+                    viewport,
+                    tree_sitter,
+                    worker,
+                    &live,
+                )?;
+                if let Some(extracted) = extracted {
+                    let outline = Outline::complete(&symbols, source);
+                    *extracted.lock().unwrap_or_else(|e| e.into_inner()) = Some(Extracted {
+                        symbols,
+                        outline: serde_json::to_value(outline).expect("an outline serialises"),
+                    });
+                }
+                Ok(result)
+            }
+        };
+        Plan {
+            path,
+            stopped,
+            work: Box::new(work),
+            done,
+            live,
+        }
+    }
+
+    /// The job `started` runs is the one highlighting its document.
+    pub(crate) fn started(&mut self, started: Started) {
+        self.running.insert(started.path, started.running);
+    }
+
+    /// The number of the job last started for the document at `path`
+    /// and not stopped since; it may have finished.
+    pub(crate) fn job(&self, path: &str) -> Option<u64> {
+        number(&self.running.get(path)?.job)
+    }
+
+    /// Whether an outline of the document at `path` may start a job
+    /// for its `revision`: true once, so a job that was cancelled or
+    /// failed is not started again by every outline asked after it.
+    pub(crate) fn first_ask(&mut self, path: &str, revision: u64) -> bool {
+        self.asked.insert(path.to_owned(), revision) != Some(revision)
+    }
+
+    /// Stops the highlighting of the document at `path`, if any: its
+    /// worker publishes nothing more. Returns the job's number, for the
+    /// caller to cancel it in [`Jobs`].
+    pub(crate) fn stop(&mut self, path: &str) -> Option<u64> {
+        let running = self.running.remove(path)?;
+        *running.live.lock().unwrap_or_else(|e| e.into_inner()) = false;
+        number(&running.job)
+    }
+
+    /// The document at `path` was closed: stops its highlighting as
+    /// [`stop`](Highlights::stop) does, and drops its symbols.
+    pub(crate) fn close(&mut self, path: &str) -> Option<u64> {
+        self.symbols().forget(path);
+        self.asked.remove(path);
+        self.stop(path)
+    }
+
+    /// Sets what every worker calls before it highlights anything.
+    pub(crate) fn hold(&mut self, hook: impl Fn() + Send + Sync + 'static) {
+        self.hold = Some(Arc::new(hook));
+    }
+
+    fn symbols(&self) -> std::sync::MutexGuard<'_, Symbols> {
+        self.symbols.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The outline of the open `source` document at `path` as the
+    /// highlighting job of its `revision` extracted it; empty and not
+    /// complete until that job has been collected. A document no
+    /// symbol source reads has none to wait for: empty and complete.
+    pub(crate) fn outline(&self, path: &str, revision: u64, source: Source) -> Outline {
+        match self.symbols().of(path, revision) {
+            Some(symbols) => Outline::complete(symbols, source),
+            None if source == Source::None => Outline::complete(&[], source),
+            None => Outline::pending(source),
+        }
+    }
+
+    /// The symbols `keep` picks of the open document at `path`, as the
+    /// highlighting job of its `revision` extracted them, in source
+    /// order; `None` until that job has been collected.
+    pub(crate) fn symbols_where(
+        &self,
+        path: &str,
+        revision: u64,
+        keep: impl Fn(&Symbol) -> bool,
+    ) -> Option<Vec<Symbol>> {
+        let symbols = self.symbols();
+        let extracted = symbols.of(path, revision)?;
+        Some(extracted.iter().filter(|s| keep(s)).cloned().collect())
+    }
+
+    /// The outline of the `source` document `document`, which is not
+    /// open: extracted here, in the calling thread, in one pass over
+    /// the whole of it: with tree-sitter chosen, one parse, and no
+    /// highlighting, which nothing would see.
+    pub(crate) fn extract(&self, document: &Document, threshold: usize) -> Outline {
+        let source = symbol_source(document, &self.sources);
+        if source == Source::TreeSitter {
+            return Outline::complete(&parsed(&self.sources, document), source);
+        }
+        let highlighter = self.highlighter.get_or_init(|| load(&self.rules));
+        let mut symbols = Vec::new();
+        let extracted: Result<usize, Error> =
+            highlight_chunks(highlighter, document, threshold, None, |chunk| {
+                symbols.extend(chunk.symbols(document));
+                Ok(())
+            });
+        debug_assert!(extracted.is_ok(), "nothing cancels the pass");
+        Outline::complete(&symbols, source)
+    }
+}
+
+/// Which symbol source reads `document`, as the chooser `sources`
+/// picks it for a `source` document's language; none for a document
+/// of any other kind or in a language no source covers.
+pub(crate) fn symbol_source(document: &Document, sources: &Sources) -> Source {
+    match (document.kind, document.language.as_deref()) {
+        (DocumentKind::Source, Some(language)) => Source::from(sources.which(language)),
+        _ => Source::None,
+    }
+}
+
+/// The symbols of the `source` document `document` as the chooser
+/// `sources` reads its text, in source order: what a tree-sitter
+/// grammar finds, nested. A line too long to highlight is blank to
+/// it, as it is to the scopes and to the index.
+fn parsed(sources: &Sources, document: &Document) -> Vec<Symbol> {
+    let language = document.language.as_deref().unwrap_or_default();
+    let found = sources.symbols(&document.path, language, &unguarded(document));
+    found.map_or_else(Vec::new, |found| {
+        located(&document.path, &document.text, found)
+    })
+}
+
+/// A run of code to highlight, a fenced block or a whole source file:
+/// its language, and its code lines as byte
+/// ranges of the document text with the 0-based document line of each.
+struct Unit {
+    language: LanguageId,
+    lines: Vec<Range<usize>>,
+    /// Per line: too long to give to the highlighter, which sees an
+    /// empty line in its place.
+    guarded: Vec<bool>,
+    doc_lines: Vec<usize>,
+}
+
+/// A chunk of a unit, highlighted.
+struct Chunk<'a> {
+    /// Its 1-based document lines, the end excluded.
+    doc: Range<usize>,
+    unit: &'a Unit,
+    /// Its lines of the unit, and what the highlighter found in each.
+    lines: Range<usize>,
+    highlighted: Vec<HighlightedLine>,
+}
+
+impl Chunk<'_> {
+    /// The chunk's token spans, as `doc.progressed` gives them.
+    fn tokens(&self) -> Vec<Value> {
+        self.lines
+            .clone()
+            .zip(&self.highlighted)
+            .flat_map(|(line, highlighted)| {
+                let base = self.unit.lines[line].start;
+                highlighted.spans.iter().map(move |s| {
+                    json!({"start": base + s.range.start, "end": base + s.range.end, "class": s.class})
+                })
+            })
+            .collect()
+    }
+
+    /// The chunk's symbols, in the order of `document`'s text, each at
+    /// its name. The scope tier knows no extent and no nesting.
+    fn symbols<'a>(&'a self, document: &'a Document) -> impl Iterator<Item = Symbol> + 'a {
+        self.lines
+            .clone()
+            .zip(&self.highlighted)
+            .flat_map(move |(line, highlighted)| {
+                let base = self.unit.lines[line].start;
+                highlighted.symbols.iter().filter_map(move |s| {
+                    let pos = document.text.offset_to_pos(base + s.range.start).ok()?;
+                    Some(Symbol {
+                        name: s.name.clone(),
+                        kind: s.kind,
+                        role: s.role,
+                        location: Location::new(document.path.as_str(), pos),
+                        extent: None,
+                        level: 1,
+                        stale: None,
+                    })
+                })
+            })
+    }
+}
+
+/// The worker: highlights every chunk of every unit in viewport order,
+/// publishing each as it is done. Returns the job's result, and the
+/// symbols of a `source` document in source order: those the chunks'
+/// scopes found, or with `tree_sitter`, the chooser's with tree-sitter
+/// chosen, from one parse of the whole text after the last chunk, so
+/// that the colours of the viewport do not wait for it.
+fn run(
+    highlighter: &SyntectHighlighter,
+    document: &Document,
+    threshold: usize,
+    viewport: Option<Range<usize>>,
+    tree_sitter: Option<&Sources>,
+    worker: &Worker,
+    live: &Mutex<bool>,
+) -> Result<(Value, Vec<Symbol>), Error> {
+    let scopes = document.kind == DocumentKind::Source && tree_sitter.is_none();
+    let mut symbols = Vec::new();
+    let highlighted = highlight_chunks(highlighter, document, threshold, viewport, |chunk| {
+        let tokens = chunk.tokens();
+        if scopes {
+            symbols.extend(chunk.symbols(document));
+        }
+        let live = live.lock().unwrap_or_else(|e| e.into_inner());
+        if !*live || worker.is_cancelled() {
+            return Err(Error::cancelled(
+                "job.cancelled",
+                "highlighting was cancelled",
+            ));
+        }
+        worker.progress(json!({
+            "path": document.path,
+            "revision": document.revision,
+            "first_line": chunk.doc.start,
+            "last_line": chunk.doc.end - 1,
+            "tokens": tokens,
+        }));
+        Ok(())
+    })?;
+    if let Some(sources) = tree_sitter {
+        symbols = parsed(sources, document);
+        let live = live.lock().unwrap_or_else(|e| e.into_inner());
+        if !*live || worker.is_cancelled() {
+            return Err(Error::cancelled(
+                "job.cancelled",
+                "highlighting was cancelled",
+            ));
+        }
+    }
+    // The chunks came in viewport order.
+    symbols.sort_by_key(|symbol| symbol.location.pos.offset);
+    let result = json!({
+        "path": document.path,
+        "revision": document.revision,
+        "lines": highlighted,
+        "symbols": symbols.len(),
+    });
+    Ok((result, symbols))
+}
+
+/// Highlights every chunk of every unit of `document` in viewport order
+/// and hands `publish` each chunk as it is done; an error from
+/// `publish` ends the work. Returns how many lines were highlighted.
+fn highlight_chunks<H: Highlighter>(
+    highlighter: &H,
+    document: &Document,
+    threshold: usize,
+    viewport: Option<Range<usize>>,
+    mut publish: impl FnMut(Chunk<'_>) -> Result<(), Error>,
+) -> Result<usize, Error>
+where
+    H::State: Clone,
+{
+    let text = document.text.text();
+    let units = units(document, threshold);
+    let mut caches: Vec<Checkpointed<H::State>> = units
+        .iter()
+        .map(|u| Checkpointed::new(u.language))
+        .collect();
+    // Every chunk: its unit, its code lines, its 1-based document lines.
+    let chunks: Vec<(usize, Range<usize>, Range<usize>)> = units
+        .iter()
+        .enumerate()
+        .flat_map(|(i, unit)| {
+            chunk_lines(unit.lines.len(), CHECKPOINT_INTERVAL)
+                .into_iter()
+                .map(move |lines| {
+                    let first = unit.doc_lines[lines.start] + 1;
+                    let last = unit.doc_lines[lines.end - 1] + 1;
+                    (i, lines, first..last + 1)
+                })
+        })
+        .collect();
+    let spans: Vec<Range<usize>> = chunks.iter().map(|(_, _, d)| d.clone()).collect();
+    let code: Vec<Vec<&str>> = units
+        .iter()
+        .map(|u| {
+            u.lines
+                .iter()
+                .zip(&u.guarded)
+                .map(|(r, &guarded)| if guarded { "" } else { &text[r.clone()] })
+                .collect()
+        })
+        .collect();
+    let mut highlighted = 0;
+    for at in viewport_order(&spans, viewport.as_ref()) {
+        let (i, lines, doc) = &chunks[at];
+        publish(Chunk {
+            doc: doc.clone(),
+            unit: &units[*i],
+            lines: lines.clone(),
+            highlighted: caches[*i].highlight_lines(highlighter, &code[*i], lines.clone()),
+        })?;
+        highlighted += lines.len();
+    }
+    Ok(highlighted)
+}
+
+/// What `document` has to highlight: the whole of a `source` document
+/// as one unit, in its language when the highlighter knows it; the
+/// fenced code blocks of any other kind, in document order. A line of a
+/// fence longer than `threshold` bytes is guarded, as a `line` block of a
+/// `source` document is when the parser marks it.
+fn units(document: &Document, threshold: usize) -> Vec<Unit> {
+    if document.kind == DocumentKind::Source {
+        return source_unit(document).into_iter().collect();
+    }
+    if document.kind == DocumentKind::Blame {
+        return blame_unit(document, threshold).into_iter().collect();
+    }
+    if document.kind == DocumentKind::Diff {
+        return diff_units(document, threshold);
+    }
+    let mut blocks = Vec::new();
+    code_blocks(&document.blocks, &mut blocks);
+    let store = &document.text;
+    blocks
+        .into_iter()
+        .filter_map(|block| {
+            let BlockKind::Code {
+                lang: Some(lang), ..
+            } = &block.kind
+            else {
+                return None;
+            };
+            let language = resolve_language(lang)?;
+            let lines = pathlamp_layout::code_lines(store.text(), block);
+            let doc_lines = lines
+                .iter()
+                .map(|r| store.offset_to_pos(r.start).map_or(0, |p| p.line - 1))
+                .collect();
+            let guarded = lines.iter().map(|r| r.len() > threshold).collect();
+            Some(Unit {
+                language,
+                lines,
+                guarded,
+                doc_lines,
+            })
+        })
+        .filter(|unit| !unit.lines.is_empty())
+        .collect()
+}
+
+/// A `source` document's lines as one unit: each `line` block's text,
+/// without its terminator. `None` without a language the highlighter
+/// knows, as for a fence with an unknown info string.
+fn source_unit(document: &Document) -> Option<Unit> {
+    let language = resolve_language(document.language.as_deref()?)?;
+    let lines: Vec<Range<usize>> = document
+        .blocks
+        .iter()
+        .map(|block| block.source.start.offset..block.source.end.offset)
+        .collect();
+    (!lines.is_empty()).then(|| Unit {
+        language,
+        doc_lines: (0..lines.len()).collect(),
+        guarded: document.blocks.iter().map(|block| block.guarded).collect(),
+        lines,
+    })
+}
+
+/// A `blame` document's code as one unit in the file's language: the
+/// last span of each `line` block, which is the file's line without the
+/// gutter. `None` without a language the highlighter knows. A line
+/// longer than `threshold` bytes is guarded.
+fn blame_unit(document: &Document, threshold: usize) -> Option<Unit> {
+    let language = resolve_language(document.language.as_deref()?)?;
+    let lines: Vec<Range<usize>> = document
+        .blocks
+        .iter()
+        .map(|block| {
+            block.spans.last().map_or_else(
+                || block.source.end.offset..block.source.end.offset,
+                |span| span.source.start.offset..span.source.end.offset,
+            )
+        })
+        .collect();
+    (!lines.is_empty()).then(|| Unit {
+        language,
+        doc_lines: (0..lines.len()).collect(),
+        guarded: lines.iter().map(|r| r.len() > threshold).collect(),
+        lines,
+    })
+}
+
+/// The class and the text, without its terminator, of a `diff` line of
+/// one span: a header, a hunk header or a prelude line.
+fn diff_line<'t, 'b>(text: &'t str, block: &'b Block) -> Option<(&'b str, &'t str)> {
+    match block.spans.as_slice() {
+        [span] => Some((
+            span.class.as_deref()?,
+            text[block.source.start.offset..block.source.end.offset].trim_end_matches(['\r', '\n']),
+        )),
+        _ => None,
+    }
+}
+
+/// A `diff` document's hunks, each one unit in the language of its
+/// file: the code span (the last) of each added and context line, which
+/// are the new file's lines in order. A file's section starts at its
+/// `diff --git` line and its language comes from the path that line
+/// names; a document with no such line (`git.diff` of one file) has the
+/// language its own `language` says. A removed line is in no unit:
+/// mixed in, a line that opens a string or a comment would colour the
+/// new lines after it. No unit without a language the highlighter
+/// knows. A line longer than `threshold` bytes is guarded.
+fn diff_units(document: &Document, threshold: usize) -> Vec<Unit> {
+    let text = document.text.text();
+    let file_line = |block: &Block| {
+        diff_line(text, block)
+            .filter(|(class, line)| *class == "diff.meta" && line.starts_with("diff --git "))
+            .map(|(_, line)| line)
+    };
+    let mut language = document.language.as_deref().and_then(resolve_language);
+    let mut units: Vec<Unit> = Vec::new();
+    // Whether the hunk being read has a unit, the last one.
+    let mut in_unit = false;
+    for (i, block) in document.blocks.iter().enumerate() {
+        if let Some(line) = file_line(block) {
+            let after = document.blocks[i + 1..]
+                .iter()
+                .take_while(|b| file_line(b).is_none())
+                .map_while(|b| diff_line(text, b))
+                .take_while(|(class, _)| *class != "diff.hunk")
+                .map(|(_, line)| line);
+            let path = crate::commands::diff_file_path(line, after);
+            language = pathlamp_source::detect_language(&path, "").and_then(resolve_language);
+            in_unit = false;
+            continue;
+        }
+        let class = block.spans.last().and_then(|span| span.class.as_deref());
+        match (class, units.last_mut()) {
+            (Some("diff.hunk"), _) => {
+                in_unit = language.is_some();
+                if let Some(language) = language {
+                    units.push(Unit {
+                        language,
+                        lines: Vec::new(),
+                        guarded: Vec::new(),
+                        doc_lines: Vec::new(),
+                    });
+                }
+            }
+            // A line of a hunk: its code is its last span. `git show`'s
+            // message lines, classed `diff.context` too, come before
+            // the first hunk.
+            (Some("diff.added" | "diff.context"), Some(unit))
+                if in_unit && block.spans.len() == 2 =>
+            {
+                let code = &block.spans[1].source;
+                unit.doc_lines.push(code.start.line - 1);
+                unit.guarded
+                    .push(code.end.offset - code.start.offset > threshold);
+                unit.lines.push(code.start.offset..code.end.offset);
+            }
+            _ => {}
+        }
+    }
+    units.retain(|unit| !unit.lines.is_empty());
+    units
+}
+
+fn code_blocks<'a>(blocks: &'a [Block], out: &mut Vec<&'a Block>) {
+    for block in blocks {
+        if matches!(block.kind, BlockKind::Code { .. }) {
+            out.push(block);
+        }
+        code_blocks(&block.children, out);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use pathlamp_highlight::Highlighted;
+
+    use super::*;
+
+    /// A highlighter that classes nothing and counts the lines it is given.
+    #[derive(Default)]
+    struct Counting {
+        lines: Cell<usize>,
+    }
+
+    impl Highlighter for Counting {
+        type State = ();
+
+        fn highlight(&self, _: LanguageId, _: &str, _: Option<&()>) -> Highlighted<Self::State> {
+            self.lines.set(self.lines.get() + 1);
+            Highlighted {
+                spans: Vec::new(),
+                symbols: Vec::new(),
+                state: (),
+            }
+        }
+    }
+
+    const LINES: usize = 12_000;
+
+    fn source(lines: usize) -> Document {
+        let text: String = (0..lines).map(|i| format!("let x{i} = {i};\n")).collect();
+        pathlamp_source::parse(
+            "big.rs",
+            pathlamp_text::TextStore::from_bytes(text.as_bytes()),
+            20_000,
+        )
+    }
+
+    /// The chunk at the end, asked for first from cold, replays the
+    /// lines before it once; every later chunk, anywhere in the file,
+    /// starts from a checkpoint and replays nothing. Without
+    /// checkpoints each chunk would replay all the lines before it.
+    #[test]
+    fn a_chunk_far_down_a_large_source_file_starts_from_the_nearest_checkpoint() {
+        let document = source(LINES);
+        let counting = Counting::default();
+        let mut order = Vec::new();
+        let highlighted = highlight_chunks(
+            &counting,
+            &document,
+            20_000,
+            Some(LINES - 10..LINES),
+            |chunk| {
+                order.push(chunk.doc.start);
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(highlighted, LINES);
+        assert_eq!(
+            order[0],
+            LINES - CHECKPOINT_INTERVAL + 1,
+            "the viewport first"
+        );
+        assert_eq!(
+            counting.lines.get(),
+            LINES + (LINES - CHECKPOINT_INTERVAL),
+            "the cold start replays the lines before the viewport's chunk, once"
+        );
+    }
+
+    /// The diff document of one file with a `rust` language, as git
+    /// prints it; the code of its hunk lines is `a`, `bbbbb` and
+    /// `cccccc`, 1, 5 and 6 bytes.
+    fn rust_diff() -> Document {
+        let text = "diff --git a/f.rs b/f.rs\n--- a/f.rs\n+++ b/f.rs\n@@ -1,3 +1,4 @@\n a\n-gone\n+bbbbb\n+cccccc\n";
+        let hunks = pathlamp_git::diff::parse(text);
+        let mut document = pathlamp_git::diff::diff_document("f.rs", text, &hunks);
+        document.language = Some("rust".to_owned());
+        document
+    }
+
+    #[test]
+    fn a_hunk_s_lines_are_its_added_and_context_code_at_their_document_lines() {
+        let document = rust_diff();
+        let units = diff_units(&document, 5);
+        assert_eq!(units.len(), 1);
+        let text = document.text.text();
+        let code: Vec<&str> = units[0].lines.iter().map(|r| &text[r.clone()]).collect();
+        assert_eq!(
+            code,
+            ["a", "bbbbb", "cccccc"],
+            "the removed line is in none"
+        );
+        assert_eq!(units[0].doc_lines, [4, 6, 7]);
+    }
+
+    #[test]
+    fn a_line_is_guarded_when_its_code_is_longer_than_the_threshold_and_only_then() {
+        let document = rust_diff();
+        let units = diff_units(&document, 5);
+        assert_eq!(units[0].guarded, [false, false, true], "1, 5 and 6 bytes");
+    }
+
+    #[test]
+    fn a_line_with_one_span_is_in_no_unit_though_classed_added() {
+        let mut document = rust_diff();
+        let block = document
+            .blocks
+            .iter_mut()
+            .find(|b| b.spans.last().and_then(|s| s.class.as_deref()) == Some("diff.added"))
+            .unwrap();
+        block.spans.remove(0);
+        let units = diff_units(&document, 5);
+        let text = document.text.text();
+        let code: Vec<&str> = units[0].lines.iter().map(|r| &text[r.clone()]).collect();
+        assert_eq!(code, ["a", "cccccc"]);
+    }
+
+    /// A commit of `a.rs`, `b.py` and `c.xyz`, as `git show` prints it
+    /// (no language on the document): each hunk line's code is its
+    /// file's line.
+    fn commit_diff() -> Document {
+        let text = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1,2 +1,2 @@\n let a = 1;\n-gone\n+let b = 2;\ndiff --git a/b.py b/b.py\n--- a/b.py\n+++ b/b.py\n@@ -1 +1 @@\n-old\n+def f(): pass\ndiff --git a/c.xyz b/c.xyz\n--- a/c.xyz\n+++ b/c.xyz\n@@ -1 +1 @@\n-old\n+plain\n";
+        let hunks = pathlamp_git::diff::parse(text);
+        pathlamp_git::diff::diff_document("commit", text, &hunks)
+    }
+
+    #[test]
+    fn each_file_of_a_commit_is_a_unit_in_its_own_language() {
+        let document = commit_diff();
+        let units = diff_units(&document, 100);
+        let text = document.text.text();
+        let seen: Vec<(LanguageId, Vec<&str>)> = units
+            .iter()
+            .map(|u| {
+                (
+                    u.language,
+                    u.lines.iter().map(|r| &text[r.clone()]).collect(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                (
+                    resolve_language("rust").unwrap(),
+                    vec!["let a = 1;", "let b = 2;"]
+                ),
+                (resolve_language("python").unwrap(), vec!["def f(): pass"]),
+            ],
+            "the file of an unknown language has no unit"
+        );
+    }
+}

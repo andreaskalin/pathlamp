@@ -1,0 +1,51 @@
+[package]
+name = "pathlamp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "A read-only terminal viewer and navigator for markdown and source code: less for agentic coding."
+readme = "README.md"
+keywords = ["pager", "markdown", "viewer", "terminal", "tui"]
+categories = ["command-line-utilities", "text-processing"]
+exclude = ["/tests", "/proptest-regressions"]
+
+[[bin]]
+name = "pathlamp"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+clap_complete.workspace = true
+clap_mangen.workspace = true
+pathlamp-command.workspace = true
+pathlamp-config.workspace = true
+pathlamp-core.workspace = true
+pathlamp-highlight.workspace = true
+pathlamp-layout.workspace = true
+pathlamp-model.workspace = true
+pathlamp-platform.workspace = true
+pathlamp-rpc.workspace = true
+pathlamp-term.workspace = true
+pathlamp-text.workspace = true
+pathlamp-theme.workspace = true
+pathlamp-tui.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[features]
+# On by default (P81): `cargo install pathlamp` has the tree-sitter
+# symbols. `--no-default-features` builds without them, and without C.
+default = ["tree-sitter"]
+# The tree-sitter symbol source (pathlamp-index's feature).
+tree-sitter = ["pathlamp-core/tree-sitter"]
+
+[dev-dependencies]
+pathlamp-ptytest.workspace = true
+insta.workspace = true
+proptest.workspace = true
+tempfile.workspace = true
+vt100.workspace = true

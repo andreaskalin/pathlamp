@@ -1,0 +1,185 @@
+//! Delimited text to a `table` document.
+
+use csv_core::{ReadFieldResult, Reader, ReaderBuilder};
+use pathlamp_model::{Alignment, Block, BlockKind, Document, DocumentKind, INITIAL_REVISION};
+use pathlamp_model::{Span, SpanKind};
+use pathlamp_text::{Range, TextStore, WidthOptions, width_of};
+
+/// Bytes of a field's value read per call of the CSV reader.
+const CHUNK: usize = 4096;
+
+/// One field: where it is written, with its quotes, and its value.
+struct Field {
+    start: usize,
+    end: usize,
+    value: String,
+}
+
+/// The delimiter of a delimited file, by extension.
+fn delimiter(path: &str) -> Option<u8> {
+    let ext = std::path::Path::new(path).extension()?.to_str()?;
+    if ext.eq_ignore_ascii_case("csv") {
+        Some(b',')
+    } else if ext.eq_ignore_ascii_case("tsv") {
+        Some(b'\t')
+    } else {
+        None
+    }
+}
+
+/// Whether `path` names a delimited file, which opens as a `table`
+/// document: `.csv` or `.tsv`, in any case.
+pub fn is_table(path: &str) -> bool {
+    delimiter(path).is_some()
+}
+
+/// A document of kind `table` for the delimited `text`: one `table`
+/// block whose rows are the records, the first being the header. A cell
+/// is one `text` span over its field as written, quotes included, whose
+/// text is the field's value, line breaks shown as spaces; an empty cell
+/// has no span. Rows are padded to the widest record. An empty file has
+/// no block. The delimiter comes from the extension of `path`.
+pub fn parse_table(path: &str, text: TextStore) -> Document {
+    let delimiter = delimiter(path).unwrap_or(b',');
+    let records = records(text.text().as_bytes(), delimiter);
+    let columns = records.iter().map(Vec::len).max().unwrap_or(0);
+    let mut blocks = Vec::new();
+    if let (Some(first), Some(last)) = (
+        records.first().and_then(|r| r.first()),
+        records.last().and_then(|r| r.last()),
+    ) {
+        let pos = |offset| {
+            text.offset_to_pos(offset)
+                .expect("field bound is a boundary")
+        };
+        let source = Range {
+            start: pos(first.start),
+            end: pos(last.end),
+        };
+        let rows = records
+            .iter()
+            .map(|record| {
+                let mut row: Vec<Vec<Span>> = record
+                    .iter()
+                    .map(|field| {
+                        if field.value.is_empty() {
+                            return Vec::new();
+                        }
+                        let range = Range {
+                            start: pos(field.start),
+                            end: pos(field.end),
+                        };
+                        vec![Span::new(SpanKind::Text, range, field.value.clone())]
+                    })
+                    .collect();
+                row.resize(columns, Vec::new());
+                row
+            })
+            .collect();
+        let widths = (0..columns)
+            .map(|c| {
+                records
+                    .iter()
+                    .filter_map(|r| r.get(c))
+                    .map(|f| width_of(&f.value, WidthOptions::default()))
+                    .max()
+                    .unwrap_or(0)
+            })
+            .collect();
+        let mut block = Block::new(
+            BlockKind::Table {
+                alignments: vec![Alignment::None; columns],
+                widths,
+            },
+            source,
+        );
+        block.rows = rows;
+        blocks.push(block);
+    }
+    Document::new(
+        path,
+        DocumentKind::Table,
+        path,
+        INITIAL_REVISION,
+        text,
+        blocks,
+    )
+}
+
+/// The records of `bytes`; blank lines are not records.
+fn records(bytes: &[u8], delimiter: u8) -> Vec<Vec<Field>> {
+    let mut reader = ReaderBuilder::new().delimiter(delimiter).build();
+    let mut records = Vec::new();
+    let mut record = Vec::new();
+    let mut at = 0;
+    loop {
+        if record.is_empty() {
+            while matches!(bytes.get(at), Some(b'\r' | b'\n')) {
+                at += 1;
+            }
+            if at >= bytes.len() {
+                break;
+            }
+        }
+        let (field, next, record_end) = field(&mut reader, bytes, at);
+        at = next;
+        record.push(field);
+        if record_end {
+            records.push(std::mem::take(&mut record));
+        }
+    }
+    records
+}
+
+/// The field that starts at `start`, the offset after it and whether it
+/// ends its record.
+fn field(reader: &mut Reader, bytes: &[u8], start: usize) -> (Field, usize, bool) {
+    let mut at = start;
+    let mut value = Vec::new();
+    let mut chunk = [0; CHUNK];
+    loop {
+        let (result, consumed, written) = reader.read_field(&bytes[at..], &mut chunk);
+        value.extend_from_slice(&chunk[..written]);
+        at += consumed;
+        match result {
+            ReadFieldResult::OutputFull | ReadFieldResult::InputEmpty => {}
+            ReadFieldResult::Field { record_end } => {
+                // A field read from input that was cut off by the end of
+                // the text consumed no delimiter or terminator.
+                let end = if consumed > 0 { at - 1 } else { at };
+                let field = Field {
+                    start,
+                    end,
+                    value: one_line(&value),
+                };
+                return (field, at, record_end);
+            }
+            ReadFieldResult::End => {
+                let field = Field {
+                    start,
+                    end: at,
+                    value: one_line(&value),
+                };
+                return (field, at, true);
+            }
+        }
+    }
+}
+
+/// A field's value with each line break shown as one space.
+fn one_line(value: &[u8]) -> String {
+    let text = String::from_utf8_lossy(value);
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\r' => {
+                chars.next_if_eq(&'\n');
+                out.push(' ');
+            }
+            '\n' => out.push(' '),
+            c => out.push(c),
+        }
+    }
+    out
+}

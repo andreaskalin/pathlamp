@@ -45,12 +45,12 @@ const USAGE: &str = "usage: xtask <fmt|clippy|test|temp-grep|deny|no-c|third-par
 /// events (two races were found there on 2026-10-15, neither by stress).
 const STRESS_PACKAGES: [&str; 7] = [
     "codeless",
-    "codeless-core",
-    "codeless-platform",
-    "codeless-ptytest",
-    "codeless-rpc",
-    "codeless-term",
-    "codeless-tui",
+    "pathlamp-core",
+    "pathlamp-platform",
+    "pathlamp-ptytest",
+    "pathlamp-rpc",
+    "pathlamp-term",
+    "pathlamp-tui",
 ];
 
 /// Sub-tasks in the order `ci` runs them.
@@ -424,7 +424,7 @@ struct BenchStep {
     env: &'static [(&'static str, &'static str)],
 }
 
-/// The steps of `bench`, in order. `codeless-core`'s search budget
+/// The steps of `bench`, in order. `pathlamp-core`'s search budget
 /// tests generate a tree of 10 000 files and search it, and print the
 /// time to the first batch and the peak memory; they fail above their
 /// bounds (1 s, a memory ceiling, 200 ms to release a cancelled worker).
@@ -432,14 +432,14 @@ struct BenchStep {
 /// and one of 2 MiB, and print the conditions and the time to the
 /// viewer's first frame of each; on the release build they fail above
 /// 200 ms (the target is 50 ms; in `ci`'s debug build, 2 s).
-/// `codeless-search`'s fuzzy budget scores 100 000 generated paths for
+/// `pathlamp-search`'s fuzzy budget scores 100 000 generated paths for
 /// three patterns and prints each time; on the release build it fails
-/// above 100 ms. `codeless-core`'s file-finder budget times each
+/// above 100 ms. `pathlamp-core`'s file-finder budget times each
 /// `search.files` call over a list of 100 000 paths in the debug build
 /// and fails above a frame (16 ms).
 const BENCH_STEPS: [BenchStep; 4] = [
     BenchStep {
-        package: "codeless-core",
+        package: "pathlamp-core",
         test: "search_budget",
         prefix: "search.tree: ",
         release: false,
@@ -453,14 +453,14 @@ const BENCH_STEPS: [BenchStep; 4] = [
         env: &[("CODELESS_BENCH_FIRST_FRAME_MS", "200")],
     },
     BenchStep {
-        package: "codeless-search",
+        package: "pathlamp-search",
         test: "fuzzy_budget",
         prefix: "text.fuzzy: ",
         release: true,
         env: &[("CODELESS_BENCH_FUZZY_MS", "100")],
     },
     BenchStep {
-        package: "codeless-core",
+        package: "pathlamp-core",
         test: "files_budget",
         prefix: "search.files: ",
         release: false,
@@ -924,7 +924,7 @@ mod tests {
         let first = &BENCH_STEPS[0];
         assert_eq!(
             (first.package, first.test),
-            ("codeless-core", "search_budget")
+            ("pathlamp-core", "search_budget")
         );
         let args = args(&bench_command(first, &options()));
         assert!(!args.contains(&"--release".to_string()), "{args:?}");
@@ -965,7 +965,7 @@ mod tests {
     #[test]
     fn bench_scores_the_capped_file_list_on_a_release_build_within_100_ms() {
         let fuzzy = step("fuzzy_budget");
-        assert_eq!(fuzzy.package, "codeless-search");
+        assert_eq!(fuzzy.package, "pathlamp-search");
         assert_eq!(fuzzy.prefix, "text.fuzzy: ");
         assert!(fuzzy.release);
         assert_eq!(fuzzy.env, [("CODELESS_BENCH_FUZZY_MS", "100")]);
@@ -974,7 +974,7 @@ mod tests {
     #[test]
     fn bench_times_search_files_dispatch_on_a_debug_build() {
         let files = step("files_budget");
-        assert_eq!(files.package, "codeless-core");
+        assert_eq!(files.package, "pathlamp-core");
         assert_eq!(files.prefix, "search.files: ");
         assert!(!files.release);
     }

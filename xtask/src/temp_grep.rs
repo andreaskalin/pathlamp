@@ -9,7 +9,7 @@ use std::path::Path;
 /// Files that may name the temp directory, relative to the workspace root,
 /// each with its reason.
 pub const EXCEPTIONS: [(&str, &str); 1] = [(
-    "crates/codeless/tests/startup_budget.rs",
+    "crates/pathlamp/tests/startup_budget.rs",
     "asserts that the PTY harness's home lies in the temp directory; it only reads the path",
 )];
 
@@ -85,7 +85,7 @@ mod tests {
 
     fn tree(files: &[(&str, &str)]) -> tempfile::TempDir {
         let root = tempfile::Builder::new()
-            .prefix("codeless-temp-grep-")
+            .prefix("pathlamp-temp-grep-")
             .tempdir()
             .unwrap();
         for (path, text) in files {

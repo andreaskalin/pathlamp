@@ -1,0 +1,343 @@
+//! The position map: display cells to source offsets and back.
+//!
+//! # Cells
+//!
+//! A [`Cell`] is a 0-based line index into [`Layout::lines`] and a
+//! 0-based display column on that line. Columns count display cells, as
+//! `pathlamp_text` measures them: a grapheme is 0, 1 or 2 cells wide.
+//!
+//! # Units
+//!
+//! Each line is a sequence of *units*: rendered text covering zero or
+//! more cells, and the source byte range it came from. A unit is
+//!
+//! * one grapheme of text that appears unchanged in the source: a wide
+//!   grapheme is one unit of two cells;
+//! * one sanitised control or bidi character: its replacement (`^[`,
+//!   `U+FFFD`, …) is one unit whose cells all come from that character;
+//! * one expanded tab: all its spaces come from the tab;
+//! * one grapheme of text that differs from its source, aligned by the
+//!   inline layout (see the `inline` module): a resolved entity
+//!   (`&copy;` → `©`) is one unit covering the whole entity; an escaped
+//!   character (`\*`) is a unit covering only the `*`, and its backslash
+//!   renders nothing; where rendered text cannot be aligned with its
+//!   source at all, the rest of the span maps to where alignment
+//!   stopped.
+//!
+//! * a prefix (a list marker, a quote bar, hanging-indent spaces): one
+//!   unit whose cells are not from the source at all.
+//!
+//! # Wrapping
+//!
+//! Units are what wrapping moves: a wrapped line holds the units that
+//! fit, and whitespace dropped at a wrap point is in no unit, so it
+//! renders nothing and its offsets map to the text that follows.
+//!
+//! # Directions
+//!
+//! * **Cell → source** ([`PositionMap::to_source`]): every cell of a unit
+//!   maps to the start of the unit's source range. A cell outside every
+//!   unit (past the end of a line, on an empty line, or on a line that
+//!   does not exist), and a cell of a prefix, map to nothing. Source text that renders nothing
+//!   (markup delimiters such as `**`, backticks, backslashes of escapes,
+//!   link destinations, break syntax) is never the result.
+//! * **Source → cell** ([`PositionMap::to_cell`]): an offset inside a
+//!   unit's source range maps to the unit's first cell, so any offset
+//!   inside a grapheme, entity or replaced character maps to its first
+//!   cell. An offset that renders nothing maps to the first cell of the
+//!   next unit in source order, the text that follows it (`**b**` maps
+//!   its opening `**` to `b`, a break to the start of the next line);
+//!   after every unit it maps to the end of the last line. It is `None`
+//!   only for an empty layout. A unit with an empty source range (a span
+//!   the parser gave text but no source) contains its own start offset.
+//!
+//! Round trip: for the start offset `o` of every unit at least one cell
+//! wide, `to_source(to_cell(o)) == Some(o)`. Every cell `c` with a source
+//! maps back to the first cell of its unit: `to_cell(to_source(c))` is
+//! `c` or a cell to its left on the same line. A zero-width unit (a lone
+//! zero-width character) has no cell of its own; its offset maps to the
+//! cell after it.
+//!
+//! [`Layout::lines`]: crate::Layout::lines
+
+use std::ops::Range;
+
+/// A display cell: a line of the layout and a column on it, both 0-based.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Cell {
+    pub line: usize,
+    pub col: usize,
+}
+
+/// A unit of a layout line as [`PositionMap::units`] reports it: where it
+/// starts and how wide it is in display cells, and the start of its
+/// source range.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LineUnit {
+    /// First display column.
+    pub col: usize,
+    /// Display cells covered; may be 0.
+    pub width: usize,
+    /// Start of the source byte range the unit shows.
+    pub offset: usize,
+}
+
+/// Rendered text on a line that came from one source range, or, when
+/// `linear`, a stretch of such units that map linearly.
+///
+/// A linear unit stands for `width` consecutive units of one cell and one
+/// byte of source each, in order: its cell `col + i` shows the source
+/// byte `start + i`. It is how plain ASCII text is stored, as one unit
+/// per stretch instead of one per grapheme; every answer of the map is
+/// the one its graphemes as units of their own would give.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Unit {
+    /// First display column.
+    pub col: usize,
+    /// Display cells covered; may be 0.
+    pub width: usize,
+    /// Source byte range; `None` for a prefix, text that is not from the
+    /// source.
+    pub source: Option<Range<usize>>,
+    /// Whether the unit is a stretch of graphemes that map linearly:
+    /// then `source` is `width` bytes long.
+    pub linear: bool,
+}
+
+impl Unit {
+    /// A unit that is one grapheme, a replaced character, a tab, an
+    /// entity or a prefix: not a linear stretch.
+    pub fn single(col: usize, width: usize, source: Option<Range<usize>>) -> Self {
+        Unit {
+            col,
+            width,
+            source,
+            linear: false,
+        }
+    }
+
+    /// Whether the unit is one cell from one byte of source, so that it
+    /// can be part of a linear stretch.
+    fn is_linear(&self) -> bool {
+        self.width == 1 && self.source.as_ref().is_some_and(|s| s.len() == 1)
+    }
+
+    /// Whether `next`, the unit after this one on its line, continues it
+    /// as a linear stretch: both map linearly and `next` starts where
+    /// this one ends, in cells and in source.
+    fn continued_by(&self, next: &Unit) -> bool {
+        (self.linear || self.is_linear())
+            && next.is_linear()
+            && self.col + self.width == next.col
+            && self.source.as_ref().map(|s| s.end) == next.source.as_ref().map(|s| s.start)
+    }
+}
+
+/// Add `unit` to the units of a line, at its end: a unit that continues
+/// a linear stretch joins it.
+pub(crate) fn push_unit(units: &mut Vec<Unit>, unit: Unit) {
+    if let Some(last) = units.last_mut()
+        && last.continued_by(&unit)
+    {
+        last.width += 1;
+        if let (Some(source), Some(next)) = (last.source.as_mut(), unit.source) {
+            source.end = next.end;
+        }
+        last.linear = true;
+        return;
+    }
+    units.push(unit);
+}
+
+/// One entry of the source-ordered index: a unit with a source, or one
+/// grapheme of a linear unit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Entry {
+    start: usize,
+    line: usize,
+    col: usize,
+    end: usize,
+}
+
+impl Entry {
+    fn cell(&self) -> Cell {
+        Cell {
+            line: self.line,
+            col: self.col,
+        }
+    }
+
+    /// The grapheme of the linear entry `self` that starts at `at`.
+    fn grapheme_at(&self, at: usize) -> Entry {
+        Entry {
+            start: at,
+            line: self.line,
+            col: self.col + (at - self.start),
+            end: at + 1,
+        }
+    }
+}
+
+/// Both directions between display cells and source offsets; see the
+/// module docs for the rules.
+///
+/// The index has the units with a source in two arrays sorted by source
+/// start: the linear stretches, and every other unit. A lookup takes the
+/// few entries that can decide it from each, a linear stretch as the
+/// graphemes it stands for, and decides as one sorted array of units of
+/// a grapheme each would.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PositionMap {
+    /// Units per line, in column order.
+    lines: Vec<Vec<Unit>>,
+    /// The units that are not linear, sorted by source start, then by
+    /// cell.
+    index: Vec<Entry>,
+    /// The linear units, sorted by source start, then by cell.
+    linear: Vec<Entry>,
+    /// For each linear entry, the furthest end of it and every entry
+    /// before it.
+    reach: Vec<usize>,
+}
+
+impl PositionMap {
+    /// Build the map from the units of each line.
+    pub(crate) fn new(lines: Vec<Vec<Unit>>) -> Self {
+        let mut index = Vec::new();
+        let mut linear = Vec::new();
+        for (line, units) in lines.iter().enumerate() {
+            for u in units {
+                let Some(source) = &u.source else { continue };
+                let entry = Entry {
+                    start: source.start,
+                    line,
+                    col: u.col,
+                    end: source.end,
+                };
+                if u.linear {
+                    linear.push(entry);
+                } else {
+                    index.push(entry);
+                }
+            }
+        }
+        index.sort_unstable();
+        linear.sort_unstable();
+        let reach = linear
+            .iter()
+            .scan(0, |far, e: &Entry| {
+                *far = e.end.max(*far);
+                Some(*far)
+            })
+            .collect();
+        PositionMap {
+            lines,
+            index,
+            linear,
+            reach,
+        }
+    }
+
+    /// The units of line `line`.
+    pub(crate) fn line(&self, line: usize) -> &[Unit] {
+        &self.lines[line]
+    }
+
+    /// How many units the map stores: a measure of its size, in which a
+    /// stretch of graphemes that map linearly counts as one unit.
+    pub fn unit_count(&self) -> usize {
+        self.lines.iter().map(Vec::len).sum()
+    }
+
+    /// The units of line `line` that show source, in column order; a
+    /// prefix, which shows none, is left out, and so is every line that
+    /// does not exist. A linear stretch is reported as its graphemes.
+    pub fn units(&self, line: usize) -> impl Iterator<Item = LineUnit> + '_ {
+        self.lines
+            .get(line)
+            .into_iter()
+            .flatten()
+            .filter_map(|u| Some((u, u.source.as_ref()?.start)))
+            .flat_map(|(u, start)| {
+                let (count, width) = if u.linear { (u.width, 1) } else { (1, u.width) };
+                (0..count).map(move |i| LineUnit {
+                    col: u.col + i,
+                    width,
+                    offset: start + i,
+                })
+            })
+    }
+
+    /// The entries that decide where `offset` is shown, a linear one as
+    /// the graphemes it stands for, sorted: those that start at the last
+    /// start at or before `offset`, and those that start at the first
+    /// after it.
+    fn candidates(&self, offset: usize) -> Vec<Entry> {
+        let mut out = Vec::new();
+        let idx = self.index.partition_point(|e| e.start <= offset);
+        let mut floor = idx.checked_sub(1).map(|i| self.index[i].start);
+        if let Some(start) = floor {
+            let group = self.index.partition_point(|e| e.start < start);
+            out.extend_from_slice(&self.index[group..idx]);
+        }
+        if let Some(next) = self.index.get(idx) {
+            let to = self.index.partition_point(|e| e.start <= next.start);
+            out.extend_from_slice(&self.index[idx..to]);
+        }
+        let idx = self.linear.partition_point(|e| e.start <= offset);
+        for i in (0..idx).rev() {
+            // No entry from here back ends after the best start so far,
+            // so none has a grapheme there or later.
+            if floor.is_some_and(|f| self.reach[i] <= f) {
+                break;
+            }
+            let e = self.linear[i];
+            let last = offset.min(e.end - 1);
+            out.push(e.grapheme_at(last));
+            floor = Some(floor.map_or(last, |f| f.max(last)));
+        }
+        if let Some(next) = self.linear.get(idx) {
+            let to = self.linear.partition_point(|e| e.start <= next.start);
+            out.extend(self.linear[idx..to].iter().map(|e| e.grapheme_at(e.start)));
+        }
+        out.sort_unstable();
+        out
+    }
+
+    /// The cell where source offset `offset` is shown, or where the text
+    /// after it starts if it renders nothing.
+    pub fn to_cell(&self, offset: usize) -> Option<Cell> {
+        let index = self.candidates(offset);
+        let idx = index.partition_point(|e| e.start <= offset);
+        if idx > 0 {
+            let start = index[idx - 1].start;
+            let group = index.partition_point(|e| e.start < start);
+            if let Some(e) = index[group..idx]
+                .iter()
+                .find(|e| offset < e.end || e.start == e.end)
+            {
+                return Some(e.cell());
+            }
+        }
+        if let Some(e) = index.get(idx) {
+            return Some(e.cell());
+        }
+        let line = self.lines.len().checked_sub(1)?;
+        let col = self.lines[line].last().map_or(0, |u| u.col + u.width);
+        Some(Cell { line, col })
+    }
+
+    /// The source offset shown at `cell`, or `None` if nothing from the
+    /// source is shown there.
+    pub fn to_source(&self, cell: Cell) -> Option<usize> {
+        let units = self.lines.get(cell.line)?;
+        let i = units.partition_point(|u| u.col + u.width <= cell.col);
+        let u = units.get(i).filter(|u| u.col <= cell.col)?;
+        let start = u.source.as_ref()?.start;
+        Some(if u.linear {
+            start + (cell.col - u.col)
+        } else {
+            start
+        })
+    }
+}

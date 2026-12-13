@@ -1,0 +1,749 @@
+//! `nav.*`: moving the session's current location, and the history of
+//! those moves. The history itself is `pathlamp_nav::HistoryStack`,
+//! held in the session's [`Open`] state next to the location it records.
+
+use pathlamp_command::{
+    CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
+};
+use pathlamp_model::{Document, DocumentKind, Link, LinkKind, Location};
+use pathlamp_text::{Pos, PosSpec, TextStore};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use super::doc::{load, long_line_threshold, markdown_of, parse, stored_links, woven};
+use super::fs::{project_root, resolve_path, resolve_target};
+use super::open::{Open, Resolution};
+use super::search::{Entry, flat, results_document};
+
+#[derive(Deserialize, JsonSchema)]
+struct GotoParams {
+    /// The file to go to; opened if it is not open.
+    path: String,
+    /// 1-based line. Omitted, with `offset` omitted too: the start.
+    #[serde(default)]
+    line: Option<usize>,
+    /// 1-based column in Unicode scalar values; needs `line`. Default 1.
+    #[serde(default)]
+    col: Option<usize>,
+    /// Byte offset; must agree with `line` and `col` when both are given.
+    #[serde(default)]
+    offset: Option<usize>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct StepParams {
+    /// How many entries to move; a negative count goes the other way.
+    /// Default 1.
+    #[serde(default)]
+    count: Option<i64>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct UpdateParams {
+    /// The cursor's 1-based line.
+    #[serde(default)]
+    line: Option<usize>,
+    /// The cursor's 1-based column; needs `line`. Default 1.
+    #[serde(default)]
+    col: Option<usize>,
+    /// The cursor's byte offset, exact on a wrapped row; must agree with
+    /// `line` and `col` when both are given.
+    #[serde(default)]
+    offset: Option<usize>,
+    /// The 1-based source line at the top of the view.
+    #[serde(default)]
+    top_line: Option<usize>,
+    /// The view's horizontal scroll, in columns.
+    #[serde(default)]
+    hscroll: Option<usize>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct JumpParams {
+    /// The history entry to move to, from `nav.history`.
+    index: usize,
+}
+
+/// One history entry, as `nav.history` lists it.
+#[derive(Serialize, JsonSchema)]
+struct HistoryEntry {
+    index: usize,
+    location: Location,
+}
+
+/// `nav.history` returns the whole stack, oldest first.
+#[derive(Serialize, JsonSchema)]
+struct HistoryList {
+    entries: Vec<HistoryEntry>,
+    /// The entry the session is at; 0 when the history is empty.
+    index: usize,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct FollowParams {
+    /// The link to follow, by id (`l1`), from `doc.links` of the current
+    /// document.
+    link: String,
+}
+
+/// What `nav.follow` did, by `kind` (P14).
+#[derive(Serialize, JsonSchema)]
+struct FollowResult {
+    /// `location`: the target was opened; `directory`: the target is a
+    /// directory, opened as a directory document; `image`: the target is
+    /// an image, reported and not opened; `external`: the target is a URL,
+    /// returned and not opened.
+    kind: &'static str,
+    /// The new current location, for `kind = location` and `directory`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    location: Option<Location>,
+    /// The URL, for `kind = external`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    url: Option<String>,
+    /// The image file, for `kind = image`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    path: Option<String>,
+    /// The image's pixel width, for `kind = image`, when its header says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    width: Option<u32>,
+    /// The image's pixel height, for `kind = image`, when its header says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    height: Option<u32>,
+}
+
+impl FollowResult {
+    fn new(kind: &'static str) -> Self {
+        FollowResult {
+            kind,
+            location: None,
+            url: None,
+            path: None,
+            width: None,
+            height: None,
+        }
+    }
+}
+
+/// One step of the path from the project root, as `nav.breadcrumbs`
+/// lists it.
+#[derive(Serialize, JsonSchema)]
+struct PathSegment {
+    name: String,
+    path: String,
+}
+
+/// One enclosing heading, as `nav.breadcrumbs` lists it.
+#[derive(Serialize, JsonSchema)]
+struct TrailHeading {
+    /// 1 to 6.
+    level: u8,
+    text: String,
+    slug: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Breadcrumbs {
+    /// The project root first, the current document or directory last.
+    segments: Vec<PathSegment>,
+    /// The headings enclosing the cursor, outermost first.
+    heading_trail: Vec<TrailHeading>,
+}
+
+pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    registry
+        .state_mut::<Open>()
+        .expect("doc registers the Open slot before nav")
+        .set_link_resolver(Box::new(resolve_link));
+    registry.register_with_context(
+        CommandSpec::new(
+            "nav.goto",
+            Layer::Session,
+            Stability::Unstable,
+            "Jumps to a position in a file: opens the file if it is not open, \
+             makes it the current document at that position, and records the \
+             jump in the history. The location left keeps the cursor and view \
+             last reported with `nav.update`. A jump made after `nav.back` \
+             discards the entries ahead; a jump to the place the history is \
+             at (same path and line) adds no entry. Returns the location.",
+        ),
+        |context: &mut Context<'_, Open>, p: GotoParams| {
+            let threshold = long_line_threshold(context);
+            let open = context.state_mut();
+            let typed = resolve_path(open, &p.path);
+            let document = load(open, threshold, &typed.to_string_lossy())?;
+            let pos = position(&document.text, p.offset, p.line, p.col)?.unwrap_or(START);
+            Ok::<Location, Error>(open.jump(document, pos).clone())
+        },
+    )?;
+    registry.register_with_context(
+        CommandSpec::new(
+            "nav.follow",
+            Layer::Session,
+            Stability::Unstable,
+            "Follows the link `link` (an id from `doc.links`) of the current \
+             document: resolves its target as `fs.resolve` does, opens the \
+             file if it is not open, and jumps there as `nav.goto` does, \
+             recording the jump in the history. A `#slug` becomes the \
+             heading's position, `#L10` or `:12:5` a line and column; a \
+             target in the current document moves within it without \
+             reloading. An id not in the current document, a target that \
+             does not exist, or a slug with no such heading: error 1001 \
+             (`nav.no_anchor` for the slug). By what the target is: a \
+             directory is opened as a directory document (as `dir.enter` \
+             does) and returns `kind` `directory` and the `location`; an \
+             image (by extension) is not opened and returns `kind` `image`, \
+             its `path`, and `width` and `height` in pixels when its \
+             header (PNG, JPEG or GIF; only a bounded prefix is read) \
+             gives them, else omitted; a binary file is refused, error \
+             1003 `fs.binary_file`, with `path`, `text` and \
+             `document_kind` in the error data; any other file returns \
+             `kind` `location` and the `location`. An `implicit-path` link whose \
+             name matches several files of the project opens the `results` \
+             document `results:nav.follow:<name>` of them as a jump (one \
+             line per file, each a link to it) and returns `kind` \
+             `location`. An `implicit-symbol` link is `sym.definition` of the \
+             last segment of its identifier, from the current document: one \
+             definition is followed, several open the `results` document \
+             `results:sym.definition:<name>` as a jump, and the result is \
+             `kind` `location` either way; a definition gone since the link \
+             was made is error 1001 `sym.not_found`.",
+        ),
+        |context: &mut Context<'_, Open>, p: FollowParams| {
+            let threshold = long_line_threshold(context);
+            let found = stored_links(context);
+            if let Some(name) = symbol_named(context.state_mut(), &p.link, &found)? {
+                super::sym::definition_of_name(context, &name)?;
+                let location = context.state_mut().location().cloned();
+                return Ok(FollowResult {
+                    location,
+                    ..FollowResult::new("location")
+                });
+            }
+            follow(context.state_mut(), threshold, &p.link, &found)
+        },
+    )?;
+    registry.register_with_context(
+        CommandSpec::new(
+            "nav.back",
+            Layer::Session,
+            Stability::Unstable,
+            "Goes back `count` entries in the history, restoring the cursor \
+             and view recorded there; the location left is recorded first, \
+             so `nav.forward` returns to it. Fewer than `count` entries back: \
+             nothing moves, error 1002. Returns the location.",
+        ),
+        |context: &mut Context<'_, Open>, p: StepParams| {
+            let threshold = long_line_threshold(context);
+            step(
+                context.state_mut(),
+                threshold,
+                p.count.unwrap_or(1).saturating_neg(),
+            )
+        },
+    )?;
+    registry.register_with_context(
+        CommandSpec::new(
+            "nav.forward",
+            Layer::Session,
+            Stability::Unstable,
+            "Goes forward `count` entries in the history, undoing `nav.back`. \
+             Fewer than `count` entries ahead: nothing moves, error 1002. \
+             Returns the location.",
+        ),
+        |context: &mut Context<'_, Open>, p: StepParams| {
+            let threshold = long_line_threshold(context);
+            step(context.state_mut(), threshold, p.count.unwrap_or(1))
+        },
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "nav.history",
+            Layer::Session,
+            Stability::Unstable,
+            "Lists the whole history, the oldest entry first, the current \
+             entry included: `entries`, each with its `index` and \
+             `location`, and `index`, the entry the session is at.",
+        ),
+        |open: &mut Open, _: NoParams| {
+            let history = open.history();
+            Ok::<HistoryList, Error>(HistoryList {
+                entries: history
+                    .entries()
+                    .iter()
+                    .enumerate()
+                    .map(|(index, location)| HistoryEntry {
+                        index,
+                        location: location.clone(),
+                    })
+                    .collect(),
+                index: history.index().unwrap_or(0),
+            })
+        },
+    )?;
+    registry.register_with_context(
+        CommandSpec::new(
+            "nav.jump",
+            Layer::Session,
+            Stability::Unstable,
+            "Moves to the history entry at `index` (see `nav.history`), \
+             restoring the cursor and view recorded there. Adds and removes \
+             no entry; the location left is recorded first. An `index` \
+             outside the history: error 1001, nothing moves. Returns the \
+             location.",
+        ),
+        |context: &mut Context<'_, Open>, p: JumpParams| {
+            let threshold = long_line_threshold(context);
+            let open = context.state_mut();
+            let Some(entry) = open.history().entries().get(p.index) else {
+                return Err(Error::not_found(
+                    "nav.no_such_index",
+                    format!("the history has no entry {}", p.index),
+                ));
+            };
+            let document = load(open, threshold, &entry.path.clone())?;
+            Ok(open
+                .jump_to(p.index, document)
+                .expect("the entry was there a moment ago")
+                .clone())
+        },
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "nav.breadcrumbs",
+            Layer::Session,
+            Stability::Unstable,
+            "Where the cursor is, as a path and a heading trail. `segments` \
+             runs from the project root (as `fs.resolve` defines it) down to \
+             the current document or directory, one per path component, each \
+             with its `name` and `path`; a document outside the project \
+             root runs from the filesystem root instead. `heading_trail` is \
+             the chain of headings enclosing the cursor as last reported \
+             with `nav.update`, outermost first, each with `level`, `text` \
+             and `slug`; it is empty for a directory, a source document, or \
+             a cursor above the first heading. With no document open, error \
+             1001.",
+        ),
+        |open: &mut Open, _: NoParams| breadcrumbs(open),
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "nav.update",
+            Layer::Session,
+            Stability::Unstable,
+            "The client reports where its cursor and view are in the current \
+             document. Stores them in the current location, keeping what is \
+             not given; adds no history entry and does not change the \
+             generation. With no document open, error 1001.",
+        ),
+        |open: &mut Open, p: UpdateParams| {
+            let document = open
+                .current()
+                .ok_or_else(|| Error::not_found("nav.no_document", "no document is open"))?;
+            let pos = position(&document.text, p.offset, p.line, p.col)?;
+            if p.top_line == Some(0) {
+                return Err(Error::invalid_params(
+                    "nav.invalid_view",
+                    "top_line is 1-based",
+                ));
+            }
+            open.update(pos, p.top_line, p.hscroll);
+            Ok(Empty {})
+        },
+    )
+}
+
+/// The link resolver navigation registers (`doc.links check=true`): a
+/// target exists when `fs.resolve` finds it and, for a `#slug`, when
+/// the target markdown document has such a heading. External URLs are
+/// never looked up, and a footnote's target is an id, not a path.
+fn resolve_link(link: &Link, document: &Document) -> Resolution {
+    // An implicit link was verified when it was made.
+    if matches!(
+        link.kind,
+        LinkKind::Footnote | LinkKind::ImplicitPath | LinkKind::ImplicitSymbol
+    ) || pathlamp_nav::is_external_url(&link.target)
+    {
+        return Resolution { exists: true };
+    }
+    let resolved = resolve_target(&link.target, std::path::Path::new(&document.path));
+    let exists = (resolved.exists || in_document(&resolved, &document.path))
+        && resolved
+            .anchor
+            .as_ref()
+            .is_none_or(|slug| has_heading(&resolved.path, document, slug));
+    Resolution { exists }
+}
+
+/// Whether `resolved` is the document at `path` itself: such a target
+/// exists whatever the document is, a file or not.
+fn in_document(resolved: &pathlamp_fs::Resolved, path: &str) -> bool {
+    resolved.path == std::path::Path::new(path)
+}
+
+/// Whether the markdown document at `path` has a heading with `slug`.
+/// `current` stands for itself, as parsed as markdown; any other target
+/// that is not markdown (or cannot be read) has no headings to miss.
+fn has_heading(path: &std::path::Path, current: &Document, slug: &str) -> bool {
+    let headings_of = |document: &Document| {
+        pathlamp_markdown::outline(document)
+            .iter()
+            .any(|h| h.slug == slug)
+    };
+    if path == std::path::Path::new(&current.path) {
+        return headings_of(current);
+    }
+    // Only the kind and the headings matter here, so no line is guarded.
+    match parse(&path.to_string_lossy(), usize::MAX) {
+        Ok(target) if target.kind == DocumentKind::Markdown => headings_of(&target),
+        _ => true,
+    }
+}
+
+/// `nav.breadcrumbs`: the path to the current document and the headings
+/// enclosing the cursor.
+fn breadcrumbs(open: &Open) -> Result<Breadcrumbs, Error> {
+    let document = open
+        .current()
+        .ok_or_else(|| Error::not_found("nav.no_document", "no document is open"))?;
+    let path = std::path::absolute(&document.path).unwrap_or_else(|_| document.path.clone().into());
+    let segments = pathlamp_nav::segments(&project_root(&path), &path)
+        .into_iter()
+        .map(|s| PathSegment {
+            name: s.name,
+            path: s.path.to_string_lossy().into_owned(),
+        })
+        .collect();
+    let cursor = open.location().map_or(0, |l| l.pos.offset);
+    let mut heading_trail: Vec<TrailHeading> = Vec::new();
+    // A markdown or help document is held as parsed, so its headings
+    // are read from it, not from the text parsed again: that took a
+    // long document most of a second at every cursor line.
+    if matches!(document.kind, DocumentKind::Markdown | DocumentKind::Help) {
+        for heading in pathlamp_markdown::outline(document)
+            .into_iter()
+            .take_while(|h| h.pos.offset <= cursor)
+        {
+            while heading_trail
+                .last()
+                .is_some_and(|t| t.level >= heading.level)
+            {
+                heading_trail.pop();
+            }
+            heading_trail.push(TrailHeading {
+                level: heading.level,
+                text: heading.text,
+                slug: heading.slug,
+            });
+        }
+    }
+    Ok(Breadcrumbs {
+        segments,
+        heading_trail,
+    })
+}
+
+/// The name to look up when the link `id` of the current document is
+/// an `implicit-symbol` link: the last segment of its target, which is
+/// `sym:` and the identifier as written.
+fn symbol_named(
+    open: &mut Open,
+    id: &str,
+    found: &[pathlamp_nav::Found],
+) -> Result<Option<String>, Error> {
+    if !found.iter().any(|f| f.kind == LinkKind::ImplicitSymbol) {
+        return Ok(None);
+    }
+    let current = woven(markdown_of(open, None)?, found);
+    Ok(current
+        .links()
+        .find(|l| l.id == id && l.kind == LinkKind::ImplicitSymbol)
+        .and_then(|l| l.target.strip_prefix("sym:"))
+        .and_then(|text| text.rsplit(['.', ':']).next())
+        .map(str::to_owned))
+}
+
+/// `nav.follow`: opens the target of the current document's link `id`.
+fn follow(
+    open: &mut Open,
+    threshold: usize,
+    id: &str,
+    found: &[pathlamp_nav::Found],
+) -> Result<FollowResult, Error> {
+    let current = woven(markdown_of(open, None)?, found);
+    let link = current.links().find(|l| l.id == id).ok_or_else(|| {
+        Error::not_found(
+            "nav.no_link",
+            format!("the current document has no link `{id}`"),
+        )
+    })?;
+    if pathlamp_nav::is_external_url(&link.target) {
+        return Ok(FollowResult {
+            url: Some(link.target.clone()),
+            ..FollowResult::new("external")
+        });
+    }
+    if let Some(listed) = several(open, &current, link, found) {
+        return Ok(listed);
+    }
+    let resolved = resolve_target(&link.target, std::path::Path::new(&current.path));
+    let path = resolved.path.to_string_lossy().into_owned();
+    let document = if in_document(&resolved, &current.path) {
+        open.current()
+            .expect("the link was found in the current document")
+            .clone()
+    } else {
+        if !resolved.exists {
+            return Err(Error::not_found(
+                "nav.no_target",
+                format!("the target `{}` does not exist", link.target),
+            ));
+        }
+        if resolved.path.is_dir() {
+            let directory = std::fs::canonicalize(&resolved.path)
+                .map_or(path, |p| p.to_string_lossy().into_owned());
+            return Ok(FollowResult {
+                location: Some(super::dir::go(open, &directory, None)?),
+                ..FollowResult::new("directory")
+            });
+        }
+        match readable_file(open, threshold, &resolved.path, &path)? {
+            Readable::Image { width, height } => {
+                return Ok(FollowResult {
+                    path: Some(path),
+                    width,
+                    height,
+                    ..FollowResult::new("image")
+                });
+            }
+            Readable::Document(document) => *document,
+        }
+    };
+    let pos = match (&resolved.anchor, resolved.pos) {
+        (Some(slug), _) => {
+            let headings = pathlamp_markdown::outline(&pathlamp_markdown::parse(
+                &document.path,
+                document.text.clone(),
+            ));
+            let heading = headings.into_iter().find(|h| &h.slug == slug);
+            heading.map(|h| h.pos).ok_or_else(|| {
+                Error::not_found(
+                    "nav.no_anchor",
+                    format!("`{}` has no heading `#{slug}`", document.path),
+                )
+            })?
+        }
+        (None, Some(p)) => {
+            position(&document.text, None, Some(p.line), Some(p.col))?.expect("a line was given")
+        }
+        (None, None) => START,
+    };
+    Ok(FollowResult {
+        location: Some(open.jump(document, pos).clone()),
+        ..FollowResult::new("location")
+    })
+}
+
+/// An implicit link whose name matches several files of the project
+/// (`basename-resolution`) opens a `results` document of them as a
+/// jump, one line per file with a link to it: the path relative to the
+/// root, the file's name never trusted. `None` for any other link.
+fn several(
+    open: &mut Open,
+    current: &Document,
+    link: &Link,
+    found: &[pathlamp_nav::Found],
+) -> Option<FollowResult> {
+    if link.kind != LinkKind::ImplicitPath {
+        return None;
+    }
+    let candidates = &found
+        .iter()
+        .find(|f| f.target == link.target && !f.candidates.is_empty())?
+        .candidates;
+    let (name, position) = pathlamp_nav::split_position(&link.target);
+    let root = project_root(&std::path::absolute(&current.path).ok()?);
+    let entries: Vec<Entry> = candidates
+        .iter()
+        .map(|relative| {
+            let file = root.join(relative);
+            Entry {
+                text: relative.clone(),
+                target: Some(format!(
+                    "{}{position}",
+                    pathlamp_nav::encode_path(&file.to_string_lossy())
+                )),
+            }
+        })
+        .collect();
+    let id = format!("results:nav.follow:{}", flat(name));
+    let location = open.jump_derived(results_document(id, &entries)).clone();
+    Some(FollowResult {
+        location: Some(location),
+        ..FollowResult::new("location")
+    })
+}
+
+/// Makes the `results` document `id` current as a jump: one line per
+/// `(text, target)` entry, each a link to its target, a path as
+/// `nav.follow` reads it (`:LINE[:COL]` allowed). For a client that has
+/// a list of names to offer, such as the files on the command line; not
+/// a command.
+pub(crate) fn jump_list(open: &mut Open, id: &str, entries: &[(String, String)]) {
+    let entries: Vec<Entry> = entries
+        .iter()
+        .map(|(text, target)| Entry {
+            text: text.clone(),
+            target: Some(pathlamp_nav::encode_path(target)),
+        })
+        .collect();
+    open.jump_derived(results_document(id.to_owned(), &entries));
+}
+
+/// What a local file is, for opening it.
+pub(super) enum Readable {
+    /// An image (by extension), not opened; its size when the header says.
+    Image {
+        width: Option<u32>,
+        height: Option<u32>,
+    },
+    /// A text file, loaded.
+    Document(Box<Document>),
+}
+
+/// The file at `file` (shown as `path`) ready to open: an image is
+/// reported, a binary file refused (error 1003 `fs.binary_file`), any
+/// other file loaded. Shared by `nav.follow` and `dir.enter`.
+pub(super) fn readable_file(
+    open: &Open,
+    threshold: usize,
+    file: &std::path::Path,
+    path: &str,
+) -> Result<Readable, Error> {
+    if pathlamp_fs::is_image(file) {
+        let size = pathlamp_fs::image_size_of(file).ok().flatten();
+        return Ok(Readable::Image {
+            width: size.map(|s| s.0),
+            height: size.map(|s| s.1),
+        });
+    }
+    refuse_binary(file, path)?;
+    load(open, threshold, path).map(|d| Readable::Document(Box::new(d)))
+}
+
+/// Error 1003 `fs.binary_file` when the file at `path` classifies as
+/// binary; its classification, as `fs.classify` reports it, is in `data`.
+fn refuse_binary(file: &std::path::Path, path: &str) -> Result<(), Error> {
+    match pathlamp_fs::classify(file) {
+        Ok(class) if class.is_text() => Ok(()),
+        Ok(_) => Err(
+            Error::not_permitted("fs.binary_file", format!("`{path}` is a binary file"))
+                .with_data("path", path.into())
+                .with_data("text", false.into())
+                .with_data("document_kind", "binary".into()),
+        ),
+        // Unreadable: loading the file reports it as the document would.
+        Err(_) => Ok(()),
+    }
+}
+
+/// `nav.back` and `nav.forward`: move `delta` entries (negative: back),
+/// reading the document of the entry reached again if it was closed.
+fn step(open: &mut Open, threshold: usize, delta: i64) -> Result<Location, Error> {
+    let Some(entry) = open.history_entry(delta) else {
+        let count = delta.unsigned_abs();
+        let direction = if delta < 0 { "back" } else { "forward" };
+        let message = if count == 1 {
+            format!("nothing to go {direction} to")
+        } else {
+            format!("the history has fewer than {count} entries {direction}")
+        };
+        return Err(Error::nothing_to_do("nav.no_history", message));
+    };
+    let document = load(open, threshold, &entry.path)?;
+    Ok(open
+        .step(delta, document)
+        .expect("the entry was there a moment ago")
+        .clone())
+}
+
+/// The start of a document.
+pub(super) const START: Pos = Pos {
+    offset: 0,
+    line: 1,
+    col: 1,
+};
+
+/// The position the parameters give in `text`, as `PosSpec` resolves
+/// it; `None` when none is given. One that does not resolve (out of
+/// range, or `offset` and `line` disagreeing) is `-32602`.
+pub(super) fn position(
+    text: &TextStore,
+    offset: Option<usize>,
+    line: Option<usize>,
+    col: Option<usize>,
+) -> Result<Option<Pos>, Error> {
+    if offset.is_none() && line.is_none() && col.is_none() {
+        return Ok(None);
+    }
+    text.resolve(&PosSpec { offset, line, col })
+        .map(Some)
+        .map_err(|e| {
+            Error::invalid_params("nav.invalid_position", format!("invalid position: {e}"))
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A generated document of `kind` whose first line links to `target`
+    /// and which has three lines, open and current.
+    fn generated(kind: DocumentKind, target: &str) -> Open {
+        let path = "generated:test";
+        let text = TextStore::from_bytes(b"first\nsecond\nthird");
+        let mut blocks = Document::from_text(path, text.clone()).blocks;
+        let source = blocks[0].source;
+        blocks[0].spans.push(
+            pathlamp_model::Span::new(pathlamp_model::SpanKind::Link, source, "first")
+                .with_link(Link::new(target, LinkKind::Explicit)),
+        );
+        let document = Document::new(
+            path,
+            kind,
+            path,
+            pathlamp_model::INITIAL_REVISION,
+            text,
+            blocks,
+        );
+        let mut open = Open::default();
+        open.open(document);
+        open
+    }
+
+    #[test]
+    fn a_line_link_in_a_generated_document_moves_within_it_and_back_returns() {
+        for kind in [DocumentKind::Directory, DocumentKind::Results] {
+            let mut open = generated(kind, "#L3");
+            let followed = follow(&mut open, usize::MAX, "l1", &[]).unwrap();
+            let location = followed.location.expect("a location");
+            assert_eq!(
+                (location.path.as_str(), location.pos.line),
+                ("generated:test", 3)
+            );
+            let left = open
+                .history_entry(-1)
+                .expect("the place left is in the history");
+            assert_eq!((left.path.as_str(), left.pos.line), ("generated:test", 1));
+        }
+    }
+
+    #[test]
+    fn a_link_to_the_current_generated_document_is_not_broken() {
+        for kind in [DocumentKind::Directory, DocumentKind::Results] {
+            let open = generated(kind, "#L3");
+            let document = open.current().unwrap();
+            let link = document.links().next().unwrap();
+            assert!(resolve_link(link, document).exists);
+        }
+    }
+}

@@ -1,5 +1,5 @@
 //! `xtask docs`: writes `docs/commands.md`, `docs/keys.md`, the manual
-//! pages (`docs/man/codeless.1` and one `codeless-NAME.1` per
+//! pages (`docs/man/codeless.1` and one `pathlamp-NAME.1` per
 //! subcommand) and the shell completions (`completions/`) from the
 //! built binary, or with `--check` fails, with a diff, when a committed
 //! file differs from the regenerated one. The binary lists and prints
@@ -316,7 +316,7 @@ fn generated_path(kind: &str) -> Option<PathBuf> {
         "bash" => return Some(PathBuf::from("completions/codeless.bash")),
         "zsh" => return Some(PathBuf::from("completions/_codeless")),
         "fish" => return Some(PathBuf::from("completions/codeless.fish")),
-        _ => format!("codeless-{}.1", kind.strip_prefix("man:")?),
+        _ => format!("pathlamp-{}.1", kind.strip_prefix("man:")?),
     };
     Some(Path::new("docs/man").join(page))
 }
@@ -708,7 +708,7 @@ mod tests {
         assert!(get("docs/commands.md").is_some());
         assert!(get("docs/keys.md").is_some());
         assert_eq!(get("docs/man/codeless.1"), Some("generated man\n"));
-        assert_eq!(get("docs/man/codeless-run.1"), Some("generated man:run\n"));
+        assert_eq!(get("docs/man/pathlamp-run.1"), Some("generated man:run\n"));
         assert_eq!(get("completions/codeless.bash"), Some("generated bash\n"));
         assert_eq!(get("completions/_codeless"), Some("generated zsh\n"));
         assert_eq!(get("completions/codeless.fish"), Some("generated fish\n"));

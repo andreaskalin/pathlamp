@@ -213,334 +213,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "codeless"
-version = "0.1.0"
-dependencies = [
- "clap",
- "clap_complete",
- "clap_mangen",
- "codeless-command",
- "codeless-config",
- "codeless-core",
- "codeless-highlight",
- "codeless-layout",
- "codeless-model",
- "codeless-platform",
- "codeless-ptytest",
- "codeless-rpc",
- "codeless-term",
- "codeless-text",
- "codeless-theme",
- "codeless-tui",
- "insta",
- "proptest",
- "schemars",
- "serde",
- "serde_json",
- "tempfile",
- "vt100",
-]
-
-[[package]]
-name = "codeless-command"
-version = "0.1.0"
-dependencies = [
- "proptest",
- "schemars",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "codeless-config"
-version = "0.1.0"
-dependencies = [
- "codeless-command",
- "proptest",
- "schemars",
- "serde",
- "serde_json",
- "toml",
-]
-
-[[package]]
-name = "codeless-core"
-version = "0.1.0"
-dependencies = [
- "codeless-command",
- "codeless-config",
- "codeless-ext",
- "codeless-fs",
- "codeless-git",
- "codeless-highlight",
- "codeless-index",
- "codeless-keymap",
- "codeless-layout",
- "codeless-markdown",
- "codeless-model",
- "codeless-nav",
- "codeless-platform",
- "codeless-search",
- "codeless-source",
- "codeless-text",
- "proptest",
- "schemars",
- "serde",
- "serde_json",
- "tempfile",
- "unicode-segmentation",
-]
-
-[[package]]
-name = "codeless-ext"
-version = "0.1.0"
-dependencies = [
- "codeless-command",
- "codeless-text",
- "proptest",
- "serde_json",
- "toml",
-]
-
-[[package]]
-name = "codeless-fs"
-version = "0.1.0"
-dependencies = [
- "ec4rs",
- "ignore",
- "notify",
- "proptest",
- "tempfile",
-]
-
-[[package]]
-name = "codeless-git"
-version = "0.1.0"
-dependencies = [
- "codeless-model",
- "codeless-text",
- "proptest",
-]
-
-[[package]]
-name = "codeless-highlight"
-version = "0.1.0"
-dependencies = [
- "codeless-model",
- "proptest",
- "syntect",
- "toml",
- "two-face",
-]
-
-[[package]]
-name = "codeless-index"
-version = "0.1.0"
-dependencies = [
- "codeless-highlight",
- "codeless-model",
- "codeless-platform",
- "codeless-text",
- "proptest",
- "serde",
- "serde_json",
- "tempfile",
- "tree-sitter",
- "tree-sitter-bash",
- "tree-sitter-c",
- "tree-sitter-cpp",
- "tree-sitter-go",
- "tree-sitter-java",
- "tree-sitter-javascript",
- "tree-sitter-language",
- "tree-sitter-python",
- "tree-sitter-rust",
- "tree-sitter-tags",
- "tree-sitter-toml-ng",
- "tree-sitter-typescript",
-]
-
-[[package]]
-name = "codeless-keymap"
-version = "0.1.0"
-dependencies = [
- "codeless-command",
- "proptest",
- "schemars",
- "serde",
- "serde_json",
- "toml",
-]
-
-[[package]]
-name = "codeless-layout"
-version = "0.1.0"
-dependencies = [
- "codeless-markdown",
- "codeless-model",
- "codeless-text",
- "proptest",
-]
-
-[[package]]
-name = "codeless-markdown"
-version = "0.1.0"
-dependencies = [
- "codeless-model",
- "codeless-text",
- "comrak",
- "proptest",
-]
-
-[[package]]
-name = "codeless-model"
-version = "0.1.0"
-dependencies = [
- "codeless-text",
- "proptest",
- "schemars",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "codeless-nav"
-version = "0.1.0"
-dependencies = [
- "codeless-fs",
- "codeless-markdown",
- "codeless-model",
- "codeless-text",
- "proptest",
-]
-
-[[package]]
-name = "codeless-platform"
-version = "0.1.0"
-dependencies = [
- "libc",
- "portable-pty",
- "proptest",
- "signal-hook",
- "tempfile",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "codeless-ptytest"
-version = "0.1.0"
-dependencies = [
- "codeless-platform",
- "portable-pty",
- "tempfile",
- "vt100",
-]
-
-[[package]]
-name = "codeless-rpc"
-version = "0.1.0"
-dependencies = [
- "codeless-command",
- "codeless-core",
- "codeless-platform",
- "libc",
- "proptest",
- "schemars",
- "serde",
- "serde_json",
- "tempfile",
- "unicode-normalization",
-]
-
-[[package]]
-name = "codeless-search"
-version = "0.1.0"
-dependencies = [
- "codeless-fs",
- "codeless-platform",
- "codeless-text",
- "proptest",
- "regex",
- "regex-syntax",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "codeless-source"
-version = "0.1.0"
-dependencies = [
- "codeless-model",
- "codeless-text",
- "csv-core",
- "proptest",
- "serde_json",
-]
-
-[[package]]
-name = "codeless-term"
-version = "0.1.0"
-dependencies = [
- "codeless-platform",
- "codeless-ptytest",
- "codeless-theme",
- "crossterm",
- "proptest",
- "schemars",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "codeless-text"
-version = "0.1.0"
-dependencies = [
- "proptest",
- "schemars",
- "serde",
- "serde_json",
- "unicode-segmentation",
- "unicode-width",
-]
-
-[[package]]
-name = "codeless-theme"
-version = "0.1.0"
-dependencies = [
- "codeless-model",
- "proptest",
- "serde",
- "toml",
-]
-
-[[package]]
-name = "codeless-tui"
-version = "0.1.0"
-dependencies = [
- "codeless-core",
- "codeless-index",
- "codeless-keymap",
- "codeless-layout",
- "codeless-model",
- "codeless-nav",
- "codeless-platform",
- "codeless-term",
- "codeless-text",
- "codeless-theme",
- "crossterm",
- "insta",
- "proptest",
- "ratatui",
- "schemars",
- "serde",
- "serde_json",
- "tempfile",
- "tui-input",
- "unicode-segmentation",
-]
-
-[[package]]
 name = "compact_str"
 version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1238,6 +910,334 @@ dependencies = [
  "redox_syscall",
  "smallvec",
  "windows-link",
+]
+
+[[package]]
+name = "pathlamp"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "clap_complete",
+ "clap_mangen",
+ "insta",
+ "pathlamp-command",
+ "pathlamp-config",
+ "pathlamp-core",
+ "pathlamp-highlight",
+ "pathlamp-layout",
+ "pathlamp-model",
+ "pathlamp-platform",
+ "pathlamp-ptytest",
+ "pathlamp-rpc",
+ "pathlamp-term",
+ "pathlamp-text",
+ "pathlamp-theme",
+ "pathlamp-tui",
+ "proptest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "vt100",
+]
+
+[[package]]
+name = "pathlamp-command"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "pathlamp-config"
+version = "0.1.0"
+dependencies = [
+ "pathlamp-command",
+ "proptest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
+name = "pathlamp-core"
+version = "0.1.0"
+dependencies = [
+ "pathlamp-command",
+ "pathlamp-config",
+ "pathlamp-ext",
+ "pathlamp-fs",
+ "pathlamp-git",
+ "pathlamp-highlight",
+ "pathlamp-index",
+ "pathlamp-keymap",
+ "pathlamp-layout",
+ "pathlamp-markdown",
+ "pathlamp-model",
+ "pathlamp-nav",
+ "pathlamp-platform",
+ "pathlamp-search",
+ "pathlamp-source",
+ "pathlamp-text",
+ "proptest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "pathlamp-ext"
+version = "0.1.0"
+dependencies = [
+ "pathlamp-command",
+ "pathlamp-text",
+ "proptest",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
+name = "pathlamp-fs"
+version = "0.1.0"
+dependencies = [
+ "ec4rs",
+ "ignore",
+ "notify",
+ "proptest",
+ "tempfile",
+]
+
+[[package]]
+name = "pathlamp-git"
+version = "0.1.0"
+dependencies = [
+ "pathlamp-model",
+ "pathlamp-text",
+ "proptest",
+]
+
+[[package]]
+name = "pathlamp-highlight"
+version = "0.1.0"
+dependencies = [
+ "pathlamp-model",
+ "proptest",
+ "syntect",
+ "toml",
+ "two-face",
+]
+
+[[package]]
+name = "pathlamp-index"
+version = "0.1.0"
+dependencies = [
+ "pathlamp-highlight",
+ "pathlamp-model",
+ "pathlamp-platform",
+ "pathlamp-text",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tree-sitter",
+ "tree-sitter-bash",
+ "tree-sitter-c",
+ "tree-sitter-cpp",
+ "tree-sitter-go",
+ "tree-sitter-java",
+ "tree-sitter-javascript",
+ "tree-sitter-language",
+ "tree-sitter-python",
+ "tree-sitter-rust",
+ "tree-sitter-tags",
+ "tree-sitter-toml-ng",
+ "tree-sitter-typescript",
+]
+
+[[package]]
+name = "pathlamp-keymap"
+version = "0.1.0"
+dependencies = [
+ "pathlamp-command",
+ "proptest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
+name = "pathlamp-layout"
+version = "0.1.0"
+dependencies = [
+ "pathlamp-markdown",
+ "pathlamp-model",
+ "pathlamp-text",
+ "proptest",
+]
+
+[[package]]
+name = "pathlamp-markdown"
+version = "0.1.0"
+dependencies = [
+ "comrak",
+ "pathlamp-model",
+ "pathlamp-text",
+ "proptest",
+]
+
+[[package]]
+name = "pathlamp-model"
+version = "0.1.0"
+dependencies = [
+ "pathlamp-text",
+ "proptest",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "pathlamp-nav"
+version = "0.1.0"
+dependencies = [
+ "pathlamp-fs",
+ "pathlamp-markdown",
+ "pathlamp-model",
+ "pathlamp-text",
+ "proptest",
+]
+
+[[package]]
+name = "pathlamp-platform"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "portable-pty",
+ "proptest",
+ "signal-hook",
+ "tempfile",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "pathlamp-ptytest"
+version = "0.1.0"
+dependencies = [
+ "pathlamp-platform",
+ "portable-pty",
+ "tempfile",
+ "vt100",
+]
+
+[[package]]
+name = "pathlamp-rpc"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "pathlamp-command",
+ "pathlamp-core",
+ "pathlamp-platform",
+ "proptest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "pathlamp-search"
+version = "0.1.0"
+dependencies = [
+ "pathlamp-fs",
+ "pathlamp-platform",
+ "pathlamp-text",
+ "proptest",
+ "regex",
+ "regex-syntax",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "pathlamp-source"
+version = "0.1.0"
+dependencies = [
+ "csv-core",
+ "pathlamp-model",
+ "pathlamp-text",
+ "proptest",
+ "serde_json",
+]
+
+[[package]]
+name = "pathlamp-term"
+version = "0.1.0"
+dependencies = [
+ "crossterm",
+ "pathlamp-platform",
+ "pathlamp-ptytest",
+ "pathlamp-theme",
+ "proptest",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "pathlamp-text"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "unicode-segmentation",
+ "unicode-width",
+]
+
+[[package]]
+name = "pathlamp-theme"
+version = "0.1.0"
+dependencies = [
+ "pathlamp-model",
+ "proptest",
+ "serde",
+ "toml",
+]
+
+[[package]]
+name = "pathlamp-tui"
+version = "0.1.0"
+dependencies = [
+ "crossterm",
+ "insta",
+ "pathlamp-core",
+ "pathlamp-index",
+ "pathlamp-keymap",
+ "pathlamp-layout",
+ "pathlamp-model",
+ "pathlamp-nav",
+ "pathlamp-platform",
+ "pathlamp-term",
+ "pathlamp-text",
+ "pathlamp-theme",
+ "proptest",
+ "ratatui",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tui-input",
+ "unicode-segmentation",
 ]
 
 [[package]]

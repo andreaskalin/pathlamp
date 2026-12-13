@@ -1,0 +1,489 @@
+//! A pseudo-terminal test harness: run a binary (usually the real
+//! `codeless`) in a PTY of a fixed size, type at it, resize it, signal
+//! it, and inspect the screen it draws through a `vt100` model.
+//!
+//! Determinism is the harness's job, not the caller's:
+//!
+//! * The size is fixed at [`Harness::spawn`] and changes only through
+//!   [`Harness::resize`].
+//! * The child's environment is exactly `TERM`, `COLORTERM`,
+//!   `LANG=C.UTF-8`, `TZ=UTC` and `HOME` (a fresh temporary directory,
+//!   also the working directory), plus `SHELL=/bin/sh`, which
+//!   `portable-pty` always sets and which is pinned here so that it
+//!   does not come from the password database. Nothing is inherited.
+//!   `PATH` is not set: the binary is given by path, never looked up.
+//! * `--no-query` is the first argument unless [`Options::no_query`] is
+//!   false, for a test that wants query behaviour (and answers the
+//!   queries itself) or a binary that is not codeless.
+//! * [`Harness::wait_for`] is the only way to synchronise with what the
+//!   child draws ([`Harness::wait_for_output`] with the bytes it writes,
+//!   for what draws nothing, such as a terminal query). There is no sleep-based helper; the one pause in the
+//!   harness is between the bytes of [`Harness::send_bytewise`].
+
+mod screen;
+
+use std::io::{self, Read, Write};
+use std::path::Path;
+use std::sync::mpsc;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+pub use pathlamp_platform::signals::Signal;
+pub use pathlamp_platform::tty::Size;
+pub use portable_pty::ExitStatus;
+use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
+pub use screen::Screen;
+
+/// The pause between bytes in [`Harness::send_bytewise`], long enough
+/// that the child reads each byte on its own.
+const BYTE_DELAY: Duration = Duration::from_millis(5);
+
+/// How the child is started, beyond its path, arguments and size.
+#[derive(Debug, Clone)]
+pub struct Options {
+    /// `TERM` for the child.
+    pub term: String,
+    /// `COLORTERM` for the child.
+    pub colorterm: String,
+    /// Pass `--no-query` as the first argument.
+    pub no_query: bool,
+}
+
+impl Default for Options {
+    /// `TERM=xterm-256color`, `COLORTERM=truecolor`, `--no-query`.
+    fn default() -> Self {
+        Self {
+            term: "xterm-256color".into(),
+            colorterm: "truecolor".into(),
+            no_query: true,
+        }
+    }
+}
+
+/// The terminal modes the child has set, as far as a shell after it
+/// would notice them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Modes {
+    /// The line discipline is not the one a shell needs: canonical
+    /// input, echo or signal keys is off. Read from the PTY itself (see
+    /// [`pathlamp_platform::tty::pty_line_discipline`]), not from the
+    /// output.
+    pub raw: bool,
+    /// The alternate screen is shown.
+    pub alternate_screen: bool,
+    /// The cursor is visible.
+    pub cursor_visible: bool,
+    /// Bracketed paste is on.
+    pub bracketed_paste: bool,
+}
+
+/// Why a harness operation failed. The screen at the time of failure
+/// is part of the message, for debugging.
+#[derive(Debug)]
+pub enum Error {
+    /// The condition did not hold within `waited`.
+    Timeout { waited: Duration, screen: Screen },
+    /// The child closed the terminal before the condition held.
+    Exited { screen: Screen },
+    /// Spawning or talking to the child failed.
+    Io(io::Error),
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Error::Timeout { waited, screen } => {
+                write!(f, "timed out after {waited:?}; screen:\n{screen}")
+            }
+            Error::Exited { screen } => write!(f, "the child exited first; screen:\n{screen}"),
+            Error::Io(error) => write!(f, "{error}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<io::Error> for Error {
+    fn from(error: io::Error) -> Self {
+        Error::Io(error)
+    }
+}
+
+fn pty_error(error: impl std::fmt::Display) -> Error {
+    Error::Io(io::Error::other(error.to_string()))
+}
+
+/// A child process in a pseudo-terminal, and the screen it has drawn.
+/// Dropping the harness kills and reaps the child and removes its
+/// temporary home.
+pub struct Harness {
+    child: Mutex<Box<dyn Child + Send + Sync>>,
+    pid: u32,
+    master: Box<dyn MasterPty + Send>,
+    writer: Mutex<Box<dyn Write + Send>>,
+    output: Arc<Output>,
+    home: tempfile::TempDir,
+}
+
+/// Everything the child has written, as a modelled screen.
+struct Output {
+    state: Mutex<State>,
+    changed: Condvar,
+}
+
+struct State {
+    parser: vt100::Parser,
+    /// The first bytes of a U+FFFD that a read ended in the middle of,
+    /// held back until the rest arrives.
+    pending: Vec<u8>,
+    /// Every byte the child has written.
+    bytes: Vec<u8>,
+    closed: bool,
+}
+
+impl Output {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Waits for a change, or gives the guard back as `Err` once
+    /// `deadline` has passed.
+    fn wait<'a>(
+        &self,
+        state: MutexGuard<'a, State>,
+        deadline: Instant,
+    ) -> Result<MutexGuard<'a, State>, MutexGuard<'a, State>> {
+        let now = Instant::now();
+        if now >= deadline {
+            return Err(state);
+        }
+        Ok(self
+            .changed
+            .wait_timeout(state, deadline - now)
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .0)
+    }
+}
+
+impl Harness {
+    /// Starts `bin` with `args` in a new pseudo-terminal of `size`.
+    pub fn spawn(
+        bin: impl AsRef<Path>,
+        args: &[&str],
+        size: Size,
+        options: Options,
+    ) -> Result<Self, Error> {
+        let home = tempfile::Builder::new()
+            .prefix("pathlamp-ptytest-")
+            .tempdir()?;
+        let pair = native_pty_system()
+            .openpty(pty_size(size))
+            .map_err(pty_error)?;
+        // `portable-pty` reads the password database (`getpwuid`) while
+        // building a command when this process has no `SHELL`, as in a
+        // CI job. musl's lookup shares unlocked static buffers, so two
+        // harnesses spawning at once can corrupt the heap: build and
+        // spawn one command at a time.
+        static SPAWN: Mutex<()> = Mutex::new(());
+        let spawning = SPAWN
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut command = CommandBuilder::new(bin.as_ref());
+        if options.no_query {
+            command.arg("--no-query");
+        }
+        command.args(args);
+        command.env_clear();
+        for (name, value) in [
+            ("TERM", options.term.as_str()),
+            ("COLORTERM", options.colorterm.as_str()),
+            ("LANG", "C.UTF-8"),
+            ("TZ", "UTC"),
+            ("SHELL", "/bin/sh"),
+        ] {
+            command.env(name, value);
+        }
+        command.env("HOME", home.path());
+        command.cwd(home.path());
+        let child = pair.slave.spawn_command(command).map_err(pty_error)?;
+        drop(spawning);
+        // Only the child holds the slave now, so the master reads end
+        // of file once the child is gone.
+        drop(pair.slave);
+        let pid = child
+            .process_id()
+            .ok_or_else(|| io::Error::other("the child has no process id"))?;
+        let reader = pair.master.try_clone_reader().map_err(pty_error)?;
+        let writer = pair.master.take_writer().map_err(pty_error)?;
+        let output = Arc::new(Output {
+            state: Mutex::new(State {
+                parser: vt100::Parser::new(size.rows, size.cols, 0),
+                pending: Vec::new(),
+                bytes: Vec::new(),
+                closed: false,
+            }),
+            changed: Condvar::new(),
+        });
+        let drain = Arc::clone(&output);
+        std::thread::spawn(move || read_until_closed(reader, &drain));
+        Ok(Self {
+            child: Mutex::new(child),
+            pid,
+            master: pair.master,
+            writer: Mutex::new(writer),
+            output,
+            home,
+        })
+    }
+
+    /// The child's process id.
+    pub fn pid(&self) -> u32 {
+        self.pid
+    }
+
+    /// The child's temporary `HOME` and working directory.
+    pub fn home(&self) -> &Path {
+        self.home.path()
+    }
+
+    /// Types `text` at the child.
+    pub fn send_keys(&self, text: &str) -> Result<(), Error> {
+        self.send_raw(text.as_bytes())
+    }
+
+    /// Writes `bytes` to the terminal in one write.
+    pub fn send_raw(&self, bytes: &[u8]) -> Result<(), Error> {
+        let mut writer = self
+            .writer
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        writer.write_all(bytes)?;
+        writer.flush()?;
+        Ok(())
+    }
+
+    /// Writes `bytes` one at a time with a short pause after each, so
+    /// the child receives an escape sequence in fragments.
+    pub fn send_bytewise(&self, bytes: &[u8]) -> Result<(), Error> {
+        for byte in bytes {
+            self.send_raw(std::slice::from_ref(byte))?;
+            std::thread::sleep(BYTE_DELAY);
+        }
+        Ok(())
+    }
+
+    /// Resizes the terminal; the child receives `SIGWINCH`. The model
+    /// takes the new size first, so everything drawn afterwards lands
+    /// on a screen of that size.
+    pub fn resize(&self, size: Size) -> Result<(), Error> {
+        self.output
+            .lock()
+            .parser
+            .screen_mut()
+            .set_size(size.rows, size.cols);
+        self.master.resize(pty_size(size)).map_err(pty_error)
+    }
+
+    /// Sends `signal` to the child process.
+    pub fn signal(&self, signal: Signal) -> Result<(), Error> {
+        Ok(pathlamp_platform::signals::send(self.pid, signal)?)
+    }
+
+    /// Sends `signal` to the terminal's foreground process group, as
+    /// the terminal itself does for Ctrl-Z or Ctrl-C: the job a shell
+    /// in the harness runs in the foreground, or the child when no
+    /// shell has handed the terminal on.
+    pub fn signal_foreground(&self, signal: Signal) -> Result<(), Error> {
+        let group = pathlamp_platform::tty::pty_foreground_process_group(self.master.as_ref())?;
+        Ok(pathlamp_platform::signals::send_to_group(group, signal)?)
+    }
+
+    /// Switches canonical input, echo and signal keys back on, as a
+    /// job-control shell does when it takes the terminal back from a
+    /// stopped job. What the child set is lost; it must set it again.
+    pub fn set_cooked(&self) -> Result<(), Error> {
+        let cooked = pathlamp_platform::tty::LineDiscipline {
+            canonical: true,
+            echo: true,
+            signals: true,
+        };
+        Ok(pathlamp_platform::tty::set_pty_line_discipline(
+            self.master.as_ref(),
+            cooked,
+        )?)
+    }
+
+    /// The screen as drawn so far.
+    pub fn screen(&self) -> Screen {
+        Screen::of(self.output.lock().parser.screen())
+    }
+
+    /// The modes the terminal is in now. The screen modes come from the
+    /// output modelled so far, so wait for the child to draw (or exit)
+    /// first. Still readable after the child has exited.
+    pub fn modes(&self) -> Result<Modes, Error> {
+        let line = pathlamp_platform::tty::pty_line_discipline(self.master.as_ref())?;
+        let state = self.output.lock();
+        let screen = state.parser.screen();
+        Ok(Modes {
+            raw: !(line.canonical && line.echo && line.signals),
+            alternate_screen: screen.alternate_screen(),
+            cursor_visible: !screen.hide_cursor(),
+            bracketed_paste: screen.bracketed_paste(),
+        })
+    }
+
+    /// Waits until `predicate` holds for the screen, and returns that
+    /// screen. Fails as soon as the timeout elapses or the child closes
+    /// the terminal without the predicate holding.
+    pub fn wait_for(
+        &self,
+        predicate: impl Fn(&Screen) -> bool,
+        timeout: Duration,
+    ) -> Result<Screen, Error> {
+        let deadline = Instant::now() + timeout;
+        let mut state = self.output.lock();
+        loop {
+            let screen = Screen::of(state.parser.screen());
+            if predicate(&screen) {
+                return Ok(screen);
+            }
+            if state.closed {
+                return Err(Error::Exited { screen });
+            }
+            state = self
+                .output
+                .wait(state, deadline)
+                .map_err(|_| Error::Timeout {
+                    waited: timeout,
+                    screen,
+                })?;
+        }
+    }
+
+    /// Every byte the child has written so far, escape sequences and
+    /// all, whether or not the screen model shows it.
+    pub fn output(&self) -> Vec<u8> {
+        self.output.lock().bytes.clone()
+    }
+
+    /// Waits until `predicate` holds for every byte the child has
+    /// written so far, and returns them. Fails as [`Harness::wait_for`]
+    /// does.
+    pub fn wait_for_output(
+        &self,
+        predicate: impl Fn(&[u8]) -> bool,
+        timeout: Duration,
+    ) -> Result<Vec<u8>, Error> {
+        let deadline = Instant::now() + timeout;
+        let mut state = self.output.lock();
+        loop {
+            if predicate(&state.bytes) {
+                return Ok(state.bytes.clone());
+            }
+            if state.closed {
+                return Err(Error::Exited {
+                    screen: Screen::of(state.parser.screen()),
+                });
+            }
+            state = self
+                .output
+                .wait(state, deadline)
+                .map_err(|state| Error::Timeout {
+                    waited: timeout,
+                    screen: Screen::of(state.parser.screen()),
+                })?;
+        }
+    }
+
+    /// Waits until the child process is stopped (by `SIGTSTP`,
+    /// `SIGSTOP` or its own suspend), without consuming that state.
+    pub fn wait_stopped(&self, timeout: Duration) -> Result<(), Error> {
+        let (sender, receiver) = mpsc::channel();
+        let pid = self.pid;
+        // Blocks until the child stops, or is reaped when the harness
+        // is dropped; a wait that times out leaves it to end then.
+        std::thread::spawn(move || {
+            let _ = sender.send(pathlamp_platform::signals::wait_until_stopped(pid));
+        });
+        match receiver.recv_timeout(timeout) {
+            Ok(result) => Ok(result?),
+            Err(_) => Err(Error::Timeout {
+                waited: timeout,
+                screen: self.screen(),
+            }),
+        }
+    }
+
+    /// Waits until the child closes the terminal, then reaps it and
+    /// returns its exit status.
+    pub fn wait_exit(&self, timeout: Duration) -> Result<ExitStatus, Error> {
+        let deadline = Instant::now() + timeout;
+        let mut state = self.output.lock();
+        while !state.closed {
+            state = self
+                .output
+                .wait(state, deadline)
+                .map_err(|state| Error::Timeout {
+                    waited: timeout,
+                    screen: Screen::of(state.parser.screen()),
+                })?;
+        }
+        drop(state);
+        Ok(self.lock_child().wait()?)
+    }
+
+    fn lock_child(&self) -> MutexGuard<'_, Box<dyn Child + Send + Sync>> {
+        self.child
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+impl Drop for Harness {
+    fn drop(&mut self) {
+        let mut child = self.lock_child();
+        // Both fail harmlessly when the child has already been reaped.
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
+fn pty_size(size: Size) -> PtySize {
+    PtySize {
+        rows: size.rows,
+        cols: size.cols,
+        pixel_width: 0,
+        pixel_height: 0,
+    }
+}
+
+/// Feeds everything the child writes into the model until the terminal
+/// closes, waking every waiter after each read.
+fn read_until_closed(mut reader: Box<dyn Read + Send>, output: &Output) {
+    let mut buffer = [0; 4096];
+    loop {
+        let read = match reader.read(&mut buffer) {
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            read => read,
+        };
+        let mut state = output.lock();
+        match read {
+            Ok(n) if n > 0 => {
+                let State {
+                    parser, pending, ..
+                } = &mut *state;
+                parser.process(&screen::give_replacement_a_column(pending, &buffer[..n]));
+                state.bytes.extend_from_slice(&buffer[..n]);
+            }
+            // End of file, or EIO once the child's side is closed.
+            _ => state.closed = true,
+        }
+        output.changed.notify_all();
+        if state.closed {
+            return;
+        }
+    }
+}

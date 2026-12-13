@@ -1,0 +1,1673 @@
+//! `doc.*`: queries on one file, given by `path` or, without one, the
+//! session's current document; and the open documents themselves.
+
+use std::collections::HashMap;
+use std::io;
+use std::path::Path;
+use std::sync::Arc;
+
+use pathlamp_command::{
+    CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
+};
+use pathlamp_model::{Block, Document, DocumentKind, Link, LinkKind, Span, SymbolKind};
+use pathlamp_text::{Pos, Range, RangeSpec, TextStore, sanitise};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+use pathlamp_nav::{Found, Heading};
+
+use super::changes::Changes;
+use super::fallback_root;
+use super::open::Open;
+use super::sym::{Asked, asked};
+use crate::config_files::ConfigLoad;
+use crate::highlight::{Highlights, symbol_source};
+use crate::jobs::{Jobs, State};
+use crate::links::{self, Known, Links};
+use crate::stream::{Stream, Taken};
+use crate::symbols::Outline;
+use crate::watch::{self, Watch};
+
+#[derive(Deserialize, JsonSchema)]
+struct ParseParams {
+    /// The file to parse.
+    path: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct ParseResult {
+    document: Document,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct OpenParams {
+    /// The file to open; `-` reads standard input.
+    path: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct OptionalPath {
+    /// An open document. Omitted: the current document.
+    #[serde(default)]
+    path: Option<String>,
+}
+
+/// What `doc.open`, `doc.info`, `doc.list` and `session.info` say about
+/// an open document.
+#[derive(Serialize, JsonSchema)]
+pub(super) struct DocInfo {
+    /// The resolved absolute path, which identifies the document.
+    path: String,
+    kind: DocumentKind,
+    revision: u64,
+    /// The number of top-level blocks.
+    blocks: usize,
+}
+
+impl DocInfo {
+    pub(super) fn of(document: &Document) -> Self {
+        DocInfo {
+            path: document.path.clone(),
+            kind: document.kind,
+            revision: document.revision,
+            blocks: document.blocks.len(),
+        }
+    }
+}
+
+/// What `doc.reload` says: the document's info, and the stage that found
+/// the current location again.
+#[derive(Serialize, JsonSchema)]
+struct ReloadInfo {
+    #[serde(flatten)]
+    info: DocInfo,
+    /// `exact`, `text`, `heading` or `line`: how the current location
+    /// was found again in the new text. Absent when the reloaded
+    /// document is not the current one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stage: Option<&'static str>,
+    /// The first line of the new text that differs from the revision
+    /// before (the shorter text's end when one is a prefix of the
+    /// other). Absent when no line differs, and for standard input.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    line: Option<usize>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct ListResult {
+    /// The open documents, the most recently opened last.
+    documents: Vec<DocInfo>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct BlocksResult {
+    /// The document's top-level blocks, as in `doc.parse`.
+    blocks: Vec<Block>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct OutlineParams {
+    /// The file. Omitted: the current document.
+    #[serde(default)]
+    path: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct OutlineResult {
+    /// The document's headings in order, whatever their nesting; of a
+    /// `source` document, its definitions.
+    headings: Vec<OutlineHeading>,
+    /// False while an open `source` document's symbols are still being
+    /// extracted: `headings` is empty until they are.
+    complete: bool,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct OutlineHeading {
+    /// 1 to 6; a definition's level.
+    level: u8,
+    /// The GitHub-style anchor, unique within the document; of a
+    /// definition, its name made unique the same way.
+    slug: String,
+    /// The heading's plain text; a definition's name.
+    text: String,
+    /// Where the heading starts; of a definition, its name.
+    location: HeadingLocation,
+    /// What a definition is; absent for a heading.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kind: Option<SymbolKind>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct HeadingLocation {
+    path: String,
+    pos: Pos,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct TextParams {
+    /// The file to read. Omitted: the current document.
+    #[serde(default)]
+    path: Option<String>,
+    /// The range to return, by `offset` or `line`/`col` bounds; `end` is
+    /// exclusive. Omitted: the whole file.
+    #[serde(default)]
+    range: Option<RangeSpec>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct TextResult {
+    /// The text in the range, sanitised: control and bidi characters are
+    /// replaced by visible stand-ins.
+    text: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct LinksParams {
+    /// The markdown file whose links to list. Omitted: the current
+    /// document. Parsed as markdown whatever the extension. `range` is
+    /// not implemented yet and is rejected as an unknown parameter.
+    #[serde(default)]
+    path: Option<String>,
+    /// Ask the link resolver whether each link's target exists, and
+    /// report `broken` on every link. Default false.
+    #[serde(default)]
+    check: bool,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct LinksResult {
+    /// Every link, image and footnote reference, and every file name
+    /// written in prose that names a file (`implicit-path`), and every
+    /// identifier in inline code that the project defines
+    /// (`implicit-symbol`), in document order. A written link keeps its id; the implicit ones are
+    /// numbered after the written ones.
+    links: Vec<LinkEntry>,
+    /// False while the document's `doc.implicit_links` job runs or has
+    /// not been collected: `links` has the written ones until it has.
+    complete: bool,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct LinkEntry {
+    /// Stable id of the link within this parse: `l1`, `l2`, ...
+    id: String,
+    kind: LinkKind,
+    /// The destination: a URL or path, or a footnote id. For an image, its
+    /// source.
+    target: String,
+    /// The link's title; for an image its alt text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
+    /// Where the link is written in the file.
+    source: Range,
+    /// Whether the target does not exist; present only under `check`.
+    /// Never true for an external URL, which is not looked up.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    broken: Option<bool>,
+}
+
+pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
+    let bus = registry.bus().clone();
+    registry.insert_state(Open::default())?;
+    registry.insert_state(Highlights::new(bus.clone()))?;
+    registry.insert_state(Links::default())?;
+    registry.insert_state(Watch::default())?;
+    registry.insert_state(Stream::default())?;
+    registry.register_with_context(
+        CommandSpec::new(
+            "doc.parse",
+            Layer::Primitive,
+            Stability::Unstable,
+            "Parses a file into a document: its text and a tree of blocks. \
+             Markdown files (by extension, or by content when the file has \
+             no extension) get kind `markdown` and their block tree; any \
+             other file is kind `text` and gets one `line` block per line. \
+             The path `-` is standard input, read to its end once and \
+             sniffed by content, as a file with no extension is; it \
+             cannot be reloaded. A character or block device is refused \
+             with `1003 doc.unreadable`; a FIFO is read as a file is.",
+        ),
+        |context: &mut Context<'_, Open>, p: ParseParams| {
+            let threshold = long_line_threshold(context);
+            Ok(ParseResult {
+                document: parse(&p.path, threshold)?,
+            })
+        },
+    )?;
+    registry.register_with_context(
+        CommandSpec::new(
+            "doc.blocks",
+            Layer::Primitive,
+            Stability::Unstable,
+            "Returns just the block list of `doc.parse` for a file, or for \
+             the current document when `path` is omitted: the same blocks, \
+             without the text and metadata. A file that is open gives the \
+             open document's blocks, as loaded or last reloaded, not what \
+             the file holds now. The current document's blocks \
+             also have the implicit links found so far (see `doc.links`) on \
+             spans of their own.",
+        ),
+        |context: &mut Context<'_, Open>, p: OptionalPath| {
+            let threshold = long_line_threshold(context);
+            let blocks = match p.path {
+                Some(path) => match open_document(context.state_mut(), &path) {
+                    Some(open_already) => open_already.blocks.clone(),
+                    None => parse(&path, threshold)?.blocks,
+                },
+                None => {
+                    let found = stored_links(context);
+                    let document = current(context.state_mut())?;
+                    if found.is_empty() {
+                        document.blocks.clone()
+                    } else {
+                        woven(document.clone(), &found).blocks
+                    }
+                }
+            };
+            Ok(BlocksResult { blocks })
+        },
+    )?;
+    registry.register_with_context(
+        CommandSpec::new(
+            "doc.links",
+            Layer::Primitive,
+            Stability::Unstable,
+            "Lists every link of a markdown file, or of the current document \
+             when `path` is omitted, or of the open `results` document \
+             `path` names by its id, in document order: explicit, reference \
+             and autolinks, images and footnote references, each with its \
+             id, kind, target and source range; and the file names written \
+             in the prose or the inline code that name a file that exists, \
+             as kind `implicit-path` with the name as written, punctuation \
+             stripped, as target; a name that does not resolve as written but \
+             ends a path of the project (ignore rules honoured) has that \
+             path as target, or, with several, stays the target and \
+             `nav.follow` lists them; and the identifiers written in inline \
+             code that the project defines (the session's index or an open \
+             source document; the last segment of `Point::new` is looked \
+             up), as kind `implicit-symbol` with target `sym:` and the text \
+             as written, none while there is no index, and this never starts \
+             one. Their ids are numbered after the written \
+             links', which never move. For the current document in a \
+             session with a loop they are found by a job, \
+             `doc.implicit_links`, which this starts when nothing is stored \
+             for the revision and none runs: until it is collected the \
+             result has the written links and `complete` false, and \
+             `doc.finished` says when it is done. Otherwise (a `path`, a \
+             session with no loop, the option `nav.implicit_links` off) \
+             `complete` is true at once. A job looks again, once, when the session's \
+             index of the project is there or another. With `check`, each link also has \
+             `broken`, from the registered link resolver: true when its \
+             target file, or the heading its `#slug` names, does not exist. \
+             External URLs are never looked up and are never broken. Without \
+             a link resolver, `check` is error 1004.",
+        ),
+        |context: &mut Context<'_, Open>, p: LinksParams| {
+            let (document, complete) = with_implicit_links(context, p.path.as_deref())?;
+            let open = context.state_mut();
+            let resolver = if p.check {
+                Some(open.link_resolver().ok_or_else(|| {
+                    Error::unavailable(
+                        "doc.no_link_resolver",
+                        "no link resolver is registered, so links cannot be checked",
+                    )
+                })?)
+            } else {
+                None
+            };
+            let mut links = Vec::new();
+            let in_document = &document;
+            let check = resolver.map(|r| move |link: &Link| !r(link, in_document).exists);
+            collect_blocks(
+                &document.blocks,
+                check.as_ref().map(|c| c as &dyn Fn(&Link) -> bool),
+                &mut links,
+            );
+            Ok(LinksResult { links, complete })
+        },
+    )?;
+    registry.register_with_context(
+        CommandSpec::new(
+            "doc.outline",
+            Layer::Primitive,
+            Stability::Unstable,
+            "Returns the headings of a file, or of the current document when \
+             `path` is omitted, in order (a `path` that is open, a file or \
+             the id of a generated document, gives the open document's, as \
+             loaded or last reloaded; one that is not open is parsed from \
+             disk): level, GitHub-style slug, plain \
+             text and location. A source file's headings are its \
+             definitions, as `sym.outline` gives them: `text` is the name, \
+             `slug` the name made unique as heading slugs are, and `kind` \
+             says what is defined. A diff document's headings are its `@@` \
+             lines (level 1), or, when it has several files, each file's \
+             path (level 1) with its `@@` lines under it (level 2). A text \
+             or table file has no headings. \
+             `complete` is false, with no headings, while an open source \
+             document's symbols are still being extracted; `sym.upgraded` \
+             says when they are. Asking starts that, as `sym.outline` does.",
+        ),
+        |context: &mut Context<'_, Open>, p: OutlineParams| {
+            let document = match asked(context, p.path.as_deref())? {
+                Asked::Source(outline) => return Ok(definitions_as_headings(outline)),
+                Asked::Other(Some(document)) if document.kind == DocumentKind::Markdown => {
+                    *document
+                }
+                Asked::Other(Some(document)) if document.kind == DocumentKind::Diff => {
+                    return Ok(diff_headings(&document));
+                }
+                Asked::Other(Some(document)) if has_no_outline(document.kind) => {
+                    return Ok(no_headings());
+                }
+                Asked::Other(Some(document)) => {
+                    pathlamp_markdown::parse(&document.path, document.text)
+                }
+                Asked::Other(None) => {
+                    let current = current(context.state_mut())?;
+                    if current.kind == DocumentKind::Diff {
+                        return Ok(diff_headings(current));
+                    }
+                    if has_no_outline(current.kind) {
+                        return Ok(no_headings());
+                    }
+                    markdown_of(context.state_mut(), None)?
+                }
+            };
+            let headings = pathlamp_markdown::outline(&document)
+                .into_iter()
+                .map(|h| OutlineHeading {
+                    level: h.level,
+                    slug: h.slug,
+                    text: h.text,
+                    location: HeadingLocation {
+                        path: document.path.clone(),
+                        pos: h.pos,
+                    },
+                    kind: None,
+                })
+                .collect();
+            Ok(OutlineResult {
+                headings,
+                complete: true,
+            })
+        },
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "doc.text",
+            Layer::Primitive,
+            Stability::Unstable,
+            "Returns the sanitised text of a file, or of the current document \
+             when `path` is omitted, in a range, or all of it. A `path` \
+             that is open (a file, or the id of a `results` document) gives \
+             the open document's text, as loaded or last reloaded.",
+        ),
+        |open: &mut Open, p: TextParams| {
+            let store = match p.path {
+                Some(path) => match open_document(open, &path) {
+                    Some(open_already) => open_already.text.clone(),
+                    None => read(&path)?,
+                },
+                None => current(open)?.text.clone(),
+            };
+            let text = match p.range {
+                None => store.text(),
+                Some(spec) => {
+                    let range = store.resolve_range(&spec).map_err(|e| {
+                        Error::invalid_params("doc.invalid_range", format!("invalid range: {e}"))
+                    })?;
+                    &store.text()[range.start.offset..range.end.offset]
+                }
+            };
+            Ok(TextResult {
+                text: sanitise(text).into_owned(),
+            })
+        },
+    )?;
+    registry.register_with_context(
+        CommandSpec::new(
+            "doc.open",
+            Layer::Session,
+            Stability::Unstable,
+            "Opens a file and makes it the current document, moving the \
+             current location to its start. Opening is not a jump: it adds \
+             no history entry, except that an empty history gets the new \
+             location as its first. A path that is open already \
+             keeps its document. The path is resolved to an absolute one, \
+             which identifies the document; `-` reads standard input: to its \
+             end, or, in a session with a change poster (the viewer, \
+             `serve`), what a reader thread has read within 100 ms (up to \
+             64 KiB, possibly nothing: the one wait of `doc.open`, once \
+             per stream), the rest as it arrives (see `doc.reload`). A \
+             directory opens as a `directory` document, as `dir.open` \
+             makes it. Publishes `doc.opened` with the path.",
+        ),
+        {
+            let bus = bus.clone();
+            move |context: &mut Context<'_, Open>, p: OpenParams| {
+                let threshold = long_line_threshold(context);
+                let streamed = if p.path == STDIN && context.state_mut().get(STDIN).is_none() {
+                    stream_document(context, threshold)
+                } else {
+                    None
+                };
+                let open = context.state_mut();
+                if p.path != STDIN && std::path::Path::new(&p.path).is_dir() {
+                    let document = super::dir::open_path(open, &bus, &p.path)?;
+                    return Ok(DocInfo::of(&document));
+                }
+                let document = match streamed {
+                    Some(document) => document,
+                    None => load(open, threshold, &p.path)?,
+                };
+                let info = DocInfo::of(open.open(document));
+                open.seed_history();
+                open.take_entered();
+                bus.publish("doc.opened", json!({"path": info.path}));
+                Ok(info)
+            }
+        },
+    )?;
+    registry.register_with_context(
+        CommandSpec::new(
+            "doc.reload",
+            Layer::Session,
+            Stability::Unstable,
+            "Reads an open document's file again and replaces the document \
+             with the result, one revision higher; without `path`, the \
+             current one. The kind and the tab width are detected again. \
+             Every location in it, the current one, the history entries \
+             and the marks, is found again in the new text: by its offset \
+             when the text around it is unchanged, else by the text of its \
+             line when that occurs once, else by its heading, else by its \
+             line number (the last line when the file got shorter). Returns the document's info with \
+             `stage` (`exact`, `text`, `heading` or `line`: how the current \
+             location was found again, absent when the document is not the \
+             current one) and `line` (the first line of the new text that \
+             differs from the revision before, the shorter text's end when \
+             one is a prefix of the other; absent when no line differs and \
+             for standard input), and publishes `doc.reloaded` with the \
+             path, the new revision, the stage and the line. A file that \
+             cannot be read leaves the document as it was and reports the \
+             error of `doc.open`. `-`, and a directory, results or help \
+             document, have no file: 1003 `doc.not_a_file`. `-` is standard \
+             input: while a stream of it is open (`doc.open` of `-` in a \
+             session that reads it as it arrives) this takes what has \
+             arrived since, and does nothing, publishes nothing, when \
+             nothing has; with no stream open it is 1003 `doc.not_a_file`. \
+             The file watcher posts this command when an open file \
+             changes, and the reader of standard input when more of it \
+             has arrived.",
+        ),
+        {
+            let bus = bus.clone();
+            move |context: &mut Context<'_, Open>, p: OptionalPath| {
+                let threshold = long_line_threshold(context);
+                if p.path.as_deref() == Some(STDIN) {
+                    return reload_stdin(context, threshold, &bus);
+                }
+                let open = context.state_mut();
+                let path = match p.path {
+                    Some(path) => resolve_lenient(&path),
+                    None => current(open)?.path.clone(),
+                };
+                let kind = open.get(&path).ok_or_else(|| not_open(&path))?.kind;
+                if !watch::has_file(&path, kind) {
+                    return Err(not_a_file(&path));
+                }
+                let document = match parse(&path, threshold) {
+                    Ok(document) => document,
+                    Err(error) => {
+                        if let Some(changes) = context.other_state::<Changes>() {
+                            changes.note_reload(&path, None);
+                        }
+                        return Err(error);
+                    }
+                };
+                replace(context, &bus, document)
+            }
+        },
+    )?;
+    registry.register_with_context(
+        CommandSpec::new(
+            "doc.close",
+            Layer::Session,
+            Stability::Unstable,
+            "Closes an open document; without `path`, the current one. If it \
+             was current, the most recently opened remaining document becomes \
+             current, or none. Its highlighting, its detection of implicit \
+             links and its `dir.preview`, if running, are cancelled. \
+             Publishes `doc.closed` with the path.",
+        ),
+        move |context: &mut Context<'_, Open>, p: OptionalPath| {
+            let open = context.state_mut();
+            let path = match p.path {
+                Some(path) => resolve_lenient(&path),
+                None => current(open)?.path.clone(),
+            };
+            if open.close(&path) {
+                cancel_highlighting(context, &path);
+                cancel_detection(context, &path);
+                super::preview::cancel(context, &path);
+                bus.publish("doc.closed", json!({"path": path}));
+                Ok(Empty {})
+            } else {
+                Err(not_open(&path))
+            }
+        },
+    )?;
+    registry.register_with_state(
+        CommandSpec::new(
+            "doc.list",
+            Layer::Session,
+            Stability::Unstable,
+            "Lists the open documents, the most recently opened last.",
+        ),
+        |open: &mut Open, _: NoParams| {
+            Ok(ListResult {
+                documents: open.documents().iter().map(DocInfo::of).collect(),
+            })
+        },
+    )?;
+    registry.register_with_context(
+        CommandSpec::new(
+            "doc.info",
+            Layer::Session,
+            Stability::Unstable,
+            "Returns the path, kind, revision and block count of an open \
+             document; without `path`, the current one. For standard input \
+             (`-`) also `complete`: false until the stream has ended.",
+        ),
+        |context: &mut Context<'_, Open>, p: OptionalPath| {
+            let open = context.state_mut();
+            let document = match p.path {
+                Some(path) => {
+                    let path = resolve_lenient(&path);
+                    open.get(&path).ok_or_else(|| not_open(&path))?
+                }
+                None => current(open)?,
+            };
+            let info = DocInfo::of(document);
+            let complete = if info.path == STDIN {
+                context
+                    .other_state::<Stream>()
+                    .and_then(|stream| stream.is_complete())
+            } else {
+                None
+            };
+            let unwatched = context
+                .other_state::<Watch>()
+                .and_then(|watch| watch.failure(&info.path).map(str::to_owned));
+            Ok(StreamInfo {
+                info,
+                complete,
+                unwatched,
+            })
+        },
+    )
+}
+
+/// What `doc.info` says: the info, and for standard input whether the
+/// stream has ended.
+#[derive(Serialize, JsonSchema)]
+struct StreamInfo {
+    #[serde(flatten)]
+    info: DocInfo,
+    /// Standard input only: false until the stream has ended.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    complete: Option<bool>,
+    /// Why the file is not watched for changes, so that it is shown
+    /// without live reload (`inotify watch limit reached`, or the
+    /// system's own text). Absent when it is watched, and for what is
+    /// no file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unwatched: Option<String>,
+}
+
+/// The path standing for standard input.
+pub(super) const STDIN: &str = "-";
+
+/// Replaces the open document of `document`'s path by it, one revision
+/// higher, re-anchoring what points into it, and publishes
+/// `doc.reloaded`.
+fn replace(
+    context: &mut Context<'_, Open>,
+    bus: &pathlamp_command::Bus,
+    document: Document,
+) -> Result<ReloadInfo, Error> {
+    let path = document.path.clone();
+    let line = if path == STDIN {
+        None
+    } else {
+        context
+            .state_mut()
+            .get(&path)
+            .and_then(|old| pathlamp_nav::first_differing_line(&old.text, &document.text))
+    };
+    let old_headings = old_headings(context, &path);
+    let new_headings = markdown_headings(&document);
+    let (document, stage) = context
+        .state_mut()
+        .reload(document, &old_headings, &new_headings)
+        .ok_or_else(|| not_open(&path))?;
+    let info = ReloadInfo {
+        info: DocInfo::of(document),
+        stage: stage.map(pathlamp_nav::Stage::name),
+        line,
+    };
+    let mut data = json!({"path": info.info.path, "revision": info.info.revision});
+    if let Some(stage) = info.stage {
+        data["stage"] = json!(stage);
+    }
+    if let Some(line) = line {
+        data["line"] = json!(line);
+    }
+    if let Some(changes) = context.other_state::<Changes>() {
+        changes.note_reload(&info.info.path, line);
+    }
+    bus.publish("doc.reloaded", data);
+    Ok(info)
+}
+
+/// The document of standard input for `doc.open path=-` in a session
+/// with a change poster: the first chunk of a new stream, or what an
+/// open stream shows now. `None` when the session reads to the end.
+fn stream_document(context: &mut Context<'_, Open>, threshold: usize) -> Option<Document> {
+    let stream = context.other_state::<Stream>()?;
+    let taken = if stream.should_start() {
+        Taken {
+            text: stream.start(),
+            kind: None,
+        }
+    } else {
+        stream.shown()?
+    };
+    Some(stream_parse(context, taken, threshold))
+}
+
+/// Parses what a stream gave as the kind found on its first non-empty
+/// text, which this finds, once, when `taken` has none yet.
+fn stream_parse(context: &mut Context<'_, Open>, taken: Taken, threshold: usize) -> Document {
+    if let Some(kind) = taken.kind {
+        return parse_as(kind, STDIN, taken.text, threshold);
+    }
+    let found = !taken.text.text().is_empty();
+    let document = parse_text(STDIN, taken.text, threshold);
+    if let (true, Some(stream)) = (found, context.other_state::<Stream>()) {
+        stream.set_kind(document.kind);
+    }
+    document
+}
+
+/// `doc.reload path=-`: takes what has arrived on an open stream.
+fn reload_stdin(
+    context: &mut Context<'_, Open>,
+    threshold: usize,
+    bus: &pathlamp_command::Bus,
+) -> Result<ReloadInfo, Error> {
+    if !context
+        .other_state::<Stream>()
+        .is_some_and(|stream| stream.is_open())
+    {
+        return Err(not_a_file(STDIN));
+    }
+    if context.state_mut().get(STDIN).is_none() {
+        return Err(not_open(STDIN));
+    }
+    let taken = context
+        .other_state::<Stream>()
+        .and_then(|stream| stream.take());
+    match taken {
+        Some(taken) => {
+            let document = stream_parse(context, taken, threshold);
+            replace(context, bus, document)
+        }
+        None => context
+            .state_mut()
+            .get(STDIN)
+            .map(|document| ReloadInfo {
+                info: DocInfo::of(document),
+                stage: None,
+                line: None,
+            })
+            .ok_or_else(|| not_open(STDIN)),
+    }
+}
+
+/// The document `path` names, as `doc.open` keys it: the open one if
+/// its resolved path is open, else read from disk (or standard input
+/// for `-`) and parsed. Does not open it. The errors are those of
+/// [`read`].
+pub(super) fn load(open: &Open, threshold: usize, path: &str) -> Result<Document, Error> {
+    if let Some(open_already) = open.get(path) {
+        return Ok(open_already.clone());
+    }
+    let key = if path == STDIN {
+        STDIN.to_string()
+    } else {
+        resolve(path)?
+    };
+    match open.get(&key) {
+        Some(existing) => Ok(existing.clone()),
+        None => parse(&key, threshold),
+    }
+}
+
+/// Whether a document of `kind` has no headings: plain text, a table
+/// and a results document are not parsed as markdown to look for them
+/// (P62).
+fn has_no_outline(kind: DocumentKind) -> bool {
+    matches!(
+        kind,
+        DocumentKind::Text | DocumentKind::Table | DocumentKind::Blame | DocumentKind::Results
+    )
+}
+
+/// A `diff` document's outline: its `@@` lines are headings, level 1
+/// in a diff of one file; in a diff of several, each file's
+/// `diff --git` line is a level-1 heading whose text is the file's
+/// path and its `@@` lines are level 2. Slugs are made as a markdown
+/// document's are, one table for all of them.
+fn diff_headings(document: &Document) -> OutlineResult {
+    let text = document.text.text();
+    let lines: Vec<(&str, &str, Pos)> = document
+        .blocks
+        .iter()
+        .filter_map(|block| {
+            let class = match block.spans.as_slice() {
+                [span] => span.class.as_deref()?,
+                _ => return None,
+            };
+            let line = &text[block.source.start.offset..block.source.end.offset];
+            Some((
+                class,
+                line.trim_end_matches(['\r', '\n']),
+                block.source.start,
+            ))
+        })
+        .collect();
+    let is_file = |(class, line, _): &(&str, &str, Pos)| {
+        *class == "diff.meta" && line.starts_with("diff --git ")
+    };
+    let many = lines.iter().filter(|l| is_file(l)).count() > 1;
+    let mut slugger = pathlamp_markdown::Slugger::default();
+    let mut headings = Vec::new();
+    let mut push = |level: u8, heading: &str, pos: Pos| {
+        headings.push(OutlineHeading {
+            level,
+            slug: slugger.slug(heading),
+            text: heading.to_owned(),
+            location: HeadingLocation {
+                path: document.path.clone(),
+                pos,
+            },
+            kind: None,
+        });
+    };
+    for (i, entry) in lines.iter().enumerate() {
+        let (class, line, pos) = *entry;
+        if is_file(entry) {
+            if many {
+                let after = lines[i + 1..]
+                    .iter()
+                    .take_while(|l| !is_file(l) && l.0 != "diff.hunk")
+                    .map(|l| l.1);
+                push(1, &diff_file_path(line, after), pos);
+            }
+        } else if class == "diff.hunk" {
+            push(if many { 2 } else { 1 }, line, pos);
+        }
+    }
+    OutlineResult {
+        headings,
+        complete: true,
+    }
+}
+
+/// The repository-relative path a `diff --git` line is about: the new
+/// one for a rename; the line's own `a/X b/X` when nothing else says.
+pub(crate) fn diff_file_path<'a>(line: &'a str, after: impl Iterator<Item = &'a str>) -> String {
+    let mut path = None;
+    for next in after {
+        if let Some(to) = next.strip_prefix("rename to ") {
+            return to.to_owned();
+        }
+        if let Some(new) = next.strip_prefix("+++ b/") {
+            return new.to_owned();
+        }
+        if let Some(old) = next.strip_prefix("--- a/") {
+            path = Some(old.to_owned());
+        }
+    }
+    if let Some(path) = path {
+        return path;
+    }
+    let both = line.strip_prefix("diff --git ").unwrap_or(line);
+    let name_len = both.len().saturating_sub(5) / 2;
+    match both.get(2..2 + name_len) {
+        Some(name) if both.starts_with("a/") && !name.is_empty() => name.to_owned(),
+        _ => both.to_owned(),
+    }
+}
+
+fn no_headings() -> OutlineResult {
+    OutlineResult {
+        headings: Vec::new(),
+        complete: true,
+    }
+}
+
+/// The headings a reload re-anchors by in the open document at `path`,
+/// before it is replaced: a markdown document's, or the definitions a
+/// `source` document's highlighting job has extracted, named as
+/// `doc.outline` names them; none while that job has not run, and none
+/// for any other kind.
+fn old_headings(context: &mut Context<'_, Open>, path: &str) -> Vec<Heading> {
+    let sources = context.other_state::<Highlights>().map(|h| h.sources());
+    let Some(document) = context.state_mut().get(path) else {
+        return Vec::new();
+    };
+    let (Some(sources), DocumentKind::Source) = (sources, document.kind) else {
+        return markdown_headings(document);
+    };
+    let (revision, source) = (document.revision, symbol_source(document, &sources));
+    let Some(highlights) = context.other_state::<Highlights>() else {
+        return Vec::new();
+    };
+    definitions_as_headings(highlights.outline(path, revision, source))
+        .headings
+        .into_iter()
+        .map(|h| Heading {
+            slug: h.slug,
+            offset: h.location.pos.offset,
+        })
+        .collect()
+}
+
+/// The headings of a markdown document as re-anchoring takes them;
+/// none for any other kind. A new `source` revision has no definitions
+/// yet: its highlighting job has not run.
+fn markdown_headings(document: &Document) -> Vec<Heading> {
+    if document.kind != DocumentKind::Markdown {
+        return Vec::new();
+    }
+    pathlamp_markdown::outline(document)
+        .into_iter()
+        .map(|h| Heading {
+            slug: h.slug,
+            offset: h.pos.offset,
+        })
+        .collect()
+}
+
+/// Stops the highlighting of the closed document at `path` and
+/// cancels its job, if one is running; its symbols are dropped.
+fn cancel_highlighting(context: &mut Context<'_, Open>, path: &str) {
+    let stopped = context
+        .other_state::<Highlights>()
+        .and_then(|highlights| highlights.close(path));
+    if let (Some(n), Some(jobs)) = (stopped, context.other_state::<Jobs>()) {
+        jobs.cancel(n);
+    }
+}
+
+/// Stops the detection of implicit links in the closed document at
+/// `path` and cancels its job, if one is running; what it found is
+/// dropped.
+fn cancel_detection(context: &mut Context<'_, Open>, path: &str) {
+    let stopped = context
+        .other_state::<Links>()
+        .and_then(|links| links.close(path));
+    if let (Some(n), Some(jobs)) = (stopped, context.other_state::<Jobs>()) {
+        jobs.cancel(n);
+    }
+}
+
+/// A source document's outline in the shape of headings: each
+/// definition's name is its text, and its slug once made unique as
+/// github-slugger makes a heading's (`pathlamp_markdown::outline`): a
+/// slug already handed out gets the first free suffix `-1`, `-2`, …
+fn definitions_as_headings(outline: Outline) -> OutlineResult {
+    let mut occurrences: HashMap<String, usize> = HashMap::new();
+    let headings = outline
+        .symbols
+        .into_iter()
+        .map(|definition| {
+            let mut slug = definition.name.clone();
+            while occurrences.contains_key(&slug) {
+                let n = occurrences.entry(definition.name.clone()).or_insert(0);
+                *n += 1;
+                slug = format!("{}-{n}", definition.name);
+            }
+            occurrences.insert(slug.clone(), 0);
+            OutlineHeading {
+                level: definition.level,
+                slug,
+                text: definition.name,
+                location: HeadingLocation {
+                    path: definition.location.path,
+                    pos: definition.location.pos,
+                },
+                kind: Some(definition.kind),
+            }
+        })
+        .collect();
+    OutlineResult {
+        headings,
+        complete: outline.complete,
+    }
+}
+
+/// The current document, or `1001 doc.no_current`.
+pub(super) fn current(open: &Open) -> Result<&Document, Error> {
+    open.current()
+        .ok_or_else(|| Error::not_found("doc.no_current", "no document is open"))
+}
+
+pub(super) fn not_a_file(path: &str) -> Error {
+    Error::not_permitted("doc.not_a_file", format!("`{path}` is not a file on disk"))
+        .with_data("path", path.into())
+}
+
+fn not_open(path: &str) -> Error {
+    Error::not_found("doc.not_open", format!("`{path}` is not open")).with_data("path", path.into())
+}
+
+/// The document of `path` read from disk as markdown, or the current
+/// document as markdown when there is no path. A directory document is
+/// returned as it is: its links are its own, not parsed from its text.
+/// So is a markdown document, which is held parsed already, without its
+/// implicit links: parsing 3.5 MiB again took half a second in a debug
+/// build.
+pub(super) fn markdown_of(open: &Open, path: Option<&str>) -> Result<Document, Error> {
+    match path {
+        Some(path) => read_markdown(path),
+        None => {
+            let document = current(open)?;
+            if matches!(
+                document.kind,
+                DocumentKind::Markdown
+                    | DocumentKind::Directory
+                    | DocumentKind::Results
+                    | DocumentKind::Blame
+                    | DocumentKind::Diff
+            ) {
+                return Ok(document.clone());
+            }
+            Ok(pathlamp_markdown::parse(
+                &document.path,
+                document.text.clone(),
+            ))
+        }
+    }
+}
+
+/// `document` with the `found` implicit links woven in.
+pub(super) fn woven(mut document: Document, found: &[Found]) -> Document {
+    pathlamp_nav::weave(&mut document, found);
+    document
+}
+
+fn links_of<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Links {
+    context
+        .other_state::<Links>()
+        .expect("the detection slot is inserted at registration")
+}
+
+fn jobs_of<'a>(context: &'a mut Context<'_, Open>) -> &'a mut Jobs {
+    context
+        .other_state::<Jobs>()
+        .expect("the jobs slot is inserted at registration")
+}
+
+/// Whether the option `nav.implicit_links` is on.
+fn implicit_links_on(context: &mut Context<'_, Open>) -> bool {
+    context
+        .other_state::<ConfigLoad>()
+        .is_none_or(|config| config.implicit_links())
+}
+
+/// The implicit links stored for the current document as it is now:
+/// none while the option is off, for a document that is not markdown,
+/// and until its job was collected.
+pub(super) fn stored_links(context: &mut Context<'_, Open>) -> Vec<Found> {
+    if !implicit_links_on(context) {
+        return Vec::new();
+    }
+    let Some((path, revision)) = context
+        .state_mut()
+        .current()
+        .filter(|d| d.kind == DocumentKind::Markdown)
+        .map(|d| (d.path.clone(), d.revision))
+    else {
+        return Vec::new();
+    };
+    links_of(context).of(&path, revision).unwrap_or_default()
+}
+
+/// The document `doc.links` lists, as [`markdown_of`] gives it with
+/// the implicit links woven in, and whether they are all there. A
+/// `path` is read and its links found here, in the calling thread. The
+/// current document's are found by a job when the session has a loop,
+/// and here, and kept, when it has none; the job is started once for a
+/// document and revision.
+fn with_implicit_links(
+    context: &mut Context<'_, Open>,
+    path: Option<&str>,
+) -> Result<(Document, bool), Error> {
+    let enabled = implicit_links_on(context);
+    let Some(path) = path else {
+        return current_with_implicit_links(context, enabled);
+    };
+    // A `results` document is the session's alone: its id names no file.
+    if let Some(open_already) = context
+        .state_mut()
+        .get(&resolve_lenient(path))
+        .filter(|d| d.kind == DocumentKind::Results)
+    {
+        return Ok((open_already.clone(), true));
+    }
+    let document = markdown_of(context.state_mut(), Some(path))?;
+    if !enabled {
+        return Ok((document, true));
+    }
+    let known = super::sym::known(context, &document.path);
+    let found = links::extract(&document, &fallback_root(), &known);
+    Ok((woven(document, &found), true))
+}
+
+fn current_with_implicit_links(
+    context: &mut Context<'_, Open>,
+    enabled: bool,
+) -> Result<(Document, bool), Error> {
+    let open = context.state_mut();
+    let document = markdown_of(open, None)?;
+    let key = open
+        .current()
+        .filter(|d| enabled && d.kind == DocumentKind::Markdown)
+        .map(|d| (d.path.clone(), d.revision));
+    let Some((path, revision)) = key else {
+        return Ok((document, true));
+    };
+    let known = super::sym::known(context, &path);
+    let stored = links_of(context).entry(&path, revision);
+    if let Some((found, with)) = &stored
+        && known
+            .index
+            .as_ref()
+            .is_none_or(|index| with.as_ref().is_some_and(|with| Arc::ptr_eq(with, index)))
+    {
+        return Ok((woven(document, found), true));
+    }
+    if jobs_of(context).has_loop() {
+        // What was found stands until the job that looks again at the
+        // identifiers is collected.
+        let paths = stored.as_ref().map(|(found, _)| paths_of(found));
+        start_detection(context, &path, revision, known, paths);
+        let shown = match stored {
+            Some((found, _)) => woven(document, &found),
+            None => document,
+        };
+        return Ok((shown, false));
+    }
+    let found = links::extract(&document, &fallback_root(), &known);
+    links_of(context).store(&path, revision, found.clone(), known.index);
+    Ok((woven(document, &found), true))
+}
+
+/// The links of `found` that name a file: what a job that only looks
+/// at the identifiers again keeps.
+fn paths_of(found: &[Found]) -> Vec<Found> {
+    found
+        .iter()
+        .filter(|f| f.kind == LinkKind::ImplicitPath)
+        .cloned()
+        .collect()
+}
+
+/// Starts the detection job of the open document at `path`, unless one
+/// is running or one was started for this `revision` and the index in
+/// `known` before: a job that was cancelled or failed is not started
+/// again by every ask. With `paths`, the job checks the identifiers
+/// only.
+fn start_detection(
+    context: &mut Context<'_, Open>,
+    path: &str,
+    revision: u64,
+    known: Known,
+    paths: Option<Vec<Found>>,
+) {
+    let running = links_of(context).job(path);
+    if running.is_some_and(|job| jobs_of(context).table().state(job) == Some(State::Running)) {
+        return;
+    }
+    if !links_of(context).first_ask(path, revision, known.index.as_ref()) {
+        return;
+    }
+    let Some(document) = context.state_mut().get(path).cloned() else {
+        return;
+    };
+    let plan = links_of(context).plan(document, fallback_root(), known, paths);
+    let (_, started) = plan.spawn(jobs_of(context));
+    links_of(context).started(started);
+}
+
+/// The absolute path of an existing file, symlinks resolved. Errors as
+/// [`read`] does.
+pub(super) fn resolve(path: &str) -> Result<String, Error> {
+    std::fs::canonicalize(path)
+        .map(|p| p.to_string_lossy().into_owned())
+        .map_err(|e| io_error(path, &e))
+}
+
+/// The absolute path of a file that may no longer exist: what
+/// [`resolve`] gives for one that exists; for one that does not, its
+/// directory resolved and its name kept. The error is [`resolve`]'s
+/// when the directory cannot be resolved either.
+pub(super) fn resolve_gone(path: &str) -> Result<String, Error> {
+    resolve(path).or_else(|error| {
+        let path = Path::new(path);
+        let Some(name) = path.file_name() else {
+            return Err(error);
+        };
+        let dir = match path.parent() {
+            Some(dir) if !dir.as_os_str().is_empty() => dir,
+            _ => Path::new("."),
+        };
+        std::fs::canonicalize(dir)
+            .map(|dir| dir.join(name).to_string_lossy().into_owned())
+            .map_err(|_| error)
+    })
+}
+
+/// Like [`resolve`], but a path that cannot be resolved stays as given:
+/// for naming a document that is open, whatever became of its file.
+/// The open document a path or an id names, if there is one.
+fn open_document<'a>(open: &'a Open, path: &str) -> Option<&'a Document> {
+    open.get(&resolve_lenient(path))
+}
+
+pub(super) fn resolve_lenient(path: &str) -> String {
+    resolve(path).unwrap_or_else(|_| path.to_string())
+}
+
+/// Reads and decodes a file, or standard input for `-`. Missing is
+/// `1001 doc.not_found`; present but unreadable (a directory, no
+/// permission, a device) is `1003 doc.unreadable`.
+pub(super) fn read(path: &str) -> Result<TextStore, Error> {
+    read_as_declared(path).map(|(text, _)| text)
+}
+
+/// Reads a file and decodes it as its `.editorconfig` declares it:
+/// ISO 8859-1 under `charset = latin1`, lossy UTF-8 otherwise. Also
+/// returns the tab width the `.editorconfig` gives the file. The
+/// `.editorconfig` files are read again on every call. The errors are
+/// those of [`read`]. Standard input is read to its end, once: a
+/// second read finds it empty, as `cat -` does; no `.editorconfig`
+/// applies to it.
+fn read_as_declared(path: &str) -> Result<(TextStore, Option<u8>), Error> {
+    if path == STDIN {
+        let mut bytes = Vec::new();
+        io::Read::read_to_end(&mut io::stdin(), &mut bytes).map_err(|e| {
+            Error::not_permitted("doc.unreadable", format!("cannot read stdin: {e}"))
+                .with_data("path", path.into())
+        })?;
+        return Ok((TextStore::from_bytes(&bytes), None));
+    }
+    refuse_device(path)?;
+    let bytes = std::fs::read(path).map_err(|e| io_error(path, &e))?;
+    Ok(decode(path, &bytes))
+}
+
+/// Reads at most `cap` bytes of the file `path` and decodes them as
+/// [`read_as_declared`] does, and says whether the file has more. A
+/// prefix cut short ends at its last line ending; with none, at the
+/// cap.
+pub(super) fn read_prefix(path: &str, cap: usize) -> Result<(TextStore, Option<u8>, bool), Error> {
+    refuse_device(path)?;
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|file| {
+            io::Read::read_to_end(&mut io::Read::take(file, cap as u64 + 1), &mut bytes)
+        })
+        .map_err(|e| io_error(path, &e))?;
+    let more = bytes.len() > cap;
+    if more {
+        bytes.truncate(cap);
+        if let Some(newline) = bytes.iter().rposition(|&b| b == b'\n') {
+            bytes.truncate(newline + 1);
+        }
+    }
+    let (text, tab_width) = decode(path, &bytes);
+    Ok((text, tab_width, more))
+}
+
+/// `bytes` of the file `path` as text: Latin-1 when its
+/// `.editorconfig` says so, else UTF-8; and the tab width it gives.
+fn decode(path: &str, bytes: &[u8]) -> (TextStore, Option<u8>) {
+    let declared = pathlamp_fs::editorconfig(std::path::Path::new(path));
+    let text = if declared.latin1 {
+        TextStore::from_latin1(bytes)
+    } else {
+        TextStore::from_bytes(bytes)
+    };
+    (text, declared.tab_width)
+}
+
+/// `1003 doc.unreadable` if `path`, symlinks followed, is a character
+/// or a block device: reading it may never end. A path that cannot be
+/// examined is left to the read, which reports it.
+fn refuse_device(path: &str) -> Result<(), Error> {
+    match std::fs::metadata(path) {
+        Ok(metadata) if pathlamp_platform::fs::is_device(&metadata) => Err(Error::not_permitted(
+            "doc.unreadable",
+            format!("cannot read `{path}`: is a device"),
+        )
+        .with_data("path", path.into())),
+        _ => Ok(()),
+    }
+}
+
+fn io_error(path: &str, e: &io::Error) -> Error {
+    let message = format!("cannot read `{path}`: {e}");
+    let error = if e.kind() == io::ErrorKind::NotFound {
+        Error::not_found("doc.not_found", message)
+    } else {
+        Error::not_permitted("doc.unreadable", message)
+    };
+    error.with_data("path", path.into())
+}
+
+/// The value of the option `source.long_line_threshold`, in bytes.
+pub(super) fn long_line_threshold<S: 'static>(context: &mut Context<'_, S>) -> usize {
+    context
+        .other_state::<ConfigLoad>()
+        .map_or(ConfigLoad::DEFAULT_LONG_LINE_THRESHOLD, |config| {
+            config.long_line_threshold()
+        })
+}
+
+/// Reads a file and parses it by its detected kind: table (`.csv`,
+/// `.tsv`), markdown, coloured text (SGR sequences in its first 4 096
+/// bytes), source or text. A line of a source file longer
+/// than `threshold` bytes is guarded. The document has the tab width
+/// the file's `.editorconfig` gives it.
+pub(super) fn parse(path: &str, threshold: usize) -> Result<Document, Error> {
+    let (text, tab_width) = read_as_declared(path)?;
+    let mut document = parse_text(path, text, threshold);
+    document.tab_width = tab_width;
+    Ok(document)
+}
+
+/// Parses `text` as a document of `kind`, which was found already.
+/// Coloured input has no kind of its own (it is text), so a text
+/// document is parsed as coloured again when its text has SGR (P58).
+fn parse_as(kind: DocumentKind, path: &str, text: TextStore, threshold: usize) -> Document {
+    match kind {
+        DocumentKind::Markdown => pathlamp_markdown::parse(path, text),
+        DocumentKind::Source => pathlamp_source::parse(path, text, threshold),
+        _ if pathlamp_source::has_sgr(text.text()) => pathlamp_source::parse_ansi(path, text),
+        _ => Document::from_text(path, text),
+    }
+}
+
+pub(super) fn parse_text(path: &str, text: TextStore, threshold: usize) -> Document {
+    if pathlamp_source::is_table(path) {
+        pathlamp_source::parse_table(path, text)
+    } else if is_markdown(path, text.text()) {
+        pathlamp_markdown::parse(path, text)
+    } else if pathlamp_source::has_sgr(text.text()) {
+        // Coloured input (P58): its SGR colours become span styles,
+        // whatever the file's extension says.
+        pathlamp_source::parse_ansi(path, text)
+    } else if pathlamp_source::is_source(path, text.text()) {
+        pathlamp_source::parse(path, text, threshold)
+    } else {
+        Document::from_text(path, text)
+    }
+}
+
+/// Bytes of an extensionless file's text that are looked at when sniffing.
+const SNIFF_BYTES: usize = 4096;
+
+/// Whether a file is markdown. A known extension decides (case-insensitive);
+/// any other extension means text, for now. Only a file with no extension is
+/// sniffed: it is markdown if its text starts with a `---` front matter line,
+/// or its first non-blank line is an ATX heading (one to six `#`, then a
+/// space or tab). Only the first [`SNIFF_BYTES`] bytes are looked at.
+fn is_markdown(path: &str, text: &str) -> bool {
+    match std::path::Path::new(path).extension() {
+        Some(ext) => {
+            let ext = ext.to_string_lossy().to_lowercase();
+            pathlamp_fs::MARKDOWN_EXTENSIONS.contains(&ext.as_str())
+        }
+        None => sniff_markdown(text),
+    }
+}
+
+fn sniff_markdown(text: &str) -> bool {
+    let mut end = text.len().min(SNIFF_BYTES);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    let prefix = &text[..end];
+    let starts_with_front_matter = prefix.lines().next().is_some_and(|l| l.trim_end() == "---");
+    starts_with_front_matter
+        || prefix
+            .lines()
+            .find(|l| !l.trim().is_empty())
+            .is_some_and(is_atx_heading)
+}
+
+fn is_atx_heading(line: &str) -> bool {
+    let rest = line.trim_start_matches('#');
+    let hashes = line.len() - rest.len();
+    (1..=6).contains(&hashes) && rest.starts_with([' ', '\t'])
+}
+
+/// Reads a file and parses it as markdown, whatever its extension. The
+/// errors are those of [`read`].
+pub(crate) fn read_markdown(path: &str) -> Result<Document, Error> {
+    Ok(pathlamp_markdown::parse(path, read(path)?))
+}
+
+/// The links of `blocks` with their spans' ranges, in the order of
+/// [`Document::links`].
+fn collect_blocks(
+    blocks: &[Block],
+    broken: Option<&dyn Fn(&Link) -> bool>,
+    out: &mut Vec<LinkEntry>,
+) {
+    for b in blocks {
+        collect_spans(&b.spans, broken, out);
+        for cell in b.rows.iter().flatten() {
+            collect_spans(cell, broken, out);
+        }
+        collect_blocks(&b.children, broken, out);
+    }
+}
+
+fn collect_spans(spans: &[Span], broken: Option<&dyn Fn(&Link) -> bool>, out: &mut Vec<LinkEntry>) {
+    for s in spans {
+        if let Some(link) = &s.link {
+            out.push(LinkEntry {
+                id: link.id.clone(),
+                kind: link.kind,
+                target: link.target.clone(),
+                title: link.title.clone(),
+                source: s.source,
+                broken: broken.map(|b| b(link)),
+            });
+        }
+        collect_spans(&s.children, broken, out);
+    }
+}
+
+/// Publishes `doc.opened` for each file or directory that entered the
+/// open set since the last call, whichever command put it there; the
+/// session calls this after every command, before the hooks run (and
+/// `hooks` after a hook's own follow-up, so that it is attributed).
+/// `doc.open` and `dir.open` publish their own and take theirs.
+pub(crate) fn publish_entered(registry: &mut Registry) {
+    let Some(paths) = registry.state_mut::<Open>().map(Open::take_entered) else {
+        return;
+    };
+    for path in paths {
+        registry.bus().publish("doc.opened", json!({"path": path}));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_gone_file_named_without_a_directory_is_in_the_working_directory() {
+        let name = "pathlamp-resolve-gone-no-such-file.txt";
+        let want = std::fs::canonicalize(".").unwrap().join(name);
+        assert_eq!(resolve_gone(name).unwrap(), want.to_string_lossy());
+    }
+
+    #[test]
+    fn a_file_with_no_header_lines_is_named_by_its_diff_git_line() {
+        let named = |line| diff_file_path(line, std::iter::empty());
+        assert_eq!(named("diff --git a/empty b/empty"), "empty");
+        assert_eq!(named("diff --git a/dir/f.txt b/dir/f.txt"), "dir/f.txt");
+    }
+
+    #[test]
+    fn a_diff_git_line_without_the_a_prefix_is_its_own_name() {
+        let named = |line| diff_file_path(line, std::iter::empty());
+        assert_eq!(named("diff --git x/f y/f"), "x/f y/f");
+        assert_eq!(named("diff --git a/ b/"), "a/ b/");
+    }
+
+    #[test]
+    fn sniff_ignores_text_past_the_prefix() {
+        let late = format!("{}\n# late\n", "x".repeat(SNIFF_BYTES));
+        assert!(!sniff_markdown(&late));
+        assert!(!sniff_markdown(""));
+        assert!(!sniff_markdown("#nospace\n"));
+    }
+
+    #[test]
+    fn sniff_survives_a_multibyte_char_at_the_cut() {
+        let text = format!("{}\u{e9}\u{e9}", "x".repeat(SNIFF_BYTES - 1));
+        assert!(!sniff_markdown(&text));
+    }
+
+    /// A stream's kind is found once, on its first text; later text is
+    /// parsed as that kind. Plain text stays plain (no spans), and only
+    /// text with SGR is parsed as coloured.
+    #[test]
+    fn parse_as_text_is_coloured_only_when_the_text_has_sgr() {
+        let plain = parse_as(
+            DocumentKind::Text,
+            "-",
+            TextStore::from_bytes(b"a\nb\n"),
+            1000,
+        );
+        assert_eq!(plain.kind, DocumentKind::Text);
+        assert!(plain.blocks.iter().all(|b| b.spans.is_empty()));
+
+        let coloured = parse_as(
+            DocumentKind::Text,
+            "-",
+            TextStore::from_bytes(b"\x1b[31mred\x1b[0m\n"),
+            1000,
+        );
+        assert_eq!(coloured.kind, DocumentKind::Text);
+        assert!(coloured.blocks[0].spans.iter().any(|s| s.style.is_some()));
+    }
+
+    fn definition(name: &str) -> crate::symbols::Definition {
+        crate::symbols::Definition {
+            name: name.to_owned(),
+            kind: SymbolKind::Function,
+            level: 1,
+            location: pathlamp_model::Location::new(
+                "/x.sh",
+                Pos {
+                    offset: 0,
+                    line: 1,
+                    col: 1,
+                },
+            ),
+            extent: None,
+            stale: None,
+        }
+    }
+
+    /// As github-slugger does it: a slug made unique is checked against
+    /// the slugs handed out so far, so it never repeats a name that is
+    /// written that way.
+    #[test]
+    fn a_slug_made_unique_never_repeats_a_name_written_with_the_suffix() {
+        let outline = Outline {
+            symbols: ["run", "run-1", "run", "run", "run-1"]
+                .map(definition)
+                .into(),
+            source: crate::symbols::Source::Scopes,
+            complete: true,
+        };
+        let slugs: Vec<String> = definitions_as_headings(outline)
+            .headings
+            .into_iter()
+            .map(|h| h.slug)
+            .collect();
+        assert_eq!(slugs, ["run", "run-1", "run-2", "run-3", "run-1-1"]);
+    }
+
+    fn registry_with_resolver(resolver: Option<super::super::open::LinkResolver>) -> Registry {
+        let mut registry = Registry::new();
+        register(&mut registry).unwrap();
+        if let Some(resolver) = resolver {
+            registry
+                .state_mut::<Open>()
+                .unwrap()
+                .set_link_resolver(resolver);
+        }
+        registry
+    }
+
+    /// A file with two links, in a directory of its own: the directory
+    /// (removed when dropped) and the file's path.
+    fn links_file(name: &str) -> (tempfile::TempDir, String) {
+        let temp = tempfile::Builder::new()
+            .prefix(&format!("pathlamp-doc-{name}-"))
+            .tempdir()
+            .unwrap();
+        let path = temp.path().join("links.md");
+        std::fs::write(&path, "[a](a.md) [b](b.md)\n").unwrap();
+        (temp, path.to_string_lossy().into_owned())
+    }
+
+    #[test]
+    fn check_without_a_registered_resolver_is_1004() {
+        let mut registry = registry_with_resolver(None);
+        let (_dir, path) = links_file("none");
+        let error = registry
+            .dispatch("doc.links", json!({"path": path, "check": true}))
+            .unwrap_err();
+        assert_eq!(error.code(), 1004);
+        assert_eq!(error.kind(), "doc.no_link_resolver");
+    }
+
+    #[test]
+    fn without_check_the_resolver_is_not_asked() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counter = calls.clone();
+        let mut registry = registry_with_resolver(Some(Box::new(move |_, _| {
+            counter.fetch_add(1, Ordering::SeqCst);
+            super::super::open::Resolution { exists: false }
+        })));
+        let (_dir, path) = links_file("count");
+        for params in [json!({"path": path}), json!({"path": path, "check": false})] {
+            let result = registry.dispatch("doc.links", params).unwrap();
+            assert!(result["links"][0].get("broken").is_none());
+        }
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        let result = registry
+            .dispatch("doc.links", json!({"path": path, "check": true}))
+            .unwrap();
+        assert_eq!(result["links"][1]["broken"], true);
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+    }
+
+    /// One detection job per document at a time: a document of a new
+    /// revision is not detected again while its job runs, and is once
+    /// that job is done. Closing a document cancels its own job only.
+    #[test]
+    fn a_new_revision_starts_a_job_only_when_the_documents_job_is_done() {
+        use std::sync::mpsc;
+        use std::sync::{Arc, Mutex};
+
+        let temp = tempfile::Builder::new()
+            .prefix("pathlamp-doc-detect-")
+            .tempdir()
+            .unwrap();
+        let file = |name: &str| {
+            let path = temp.path().join(name);
+            std::fs::write(&path, "See a.md here.\n").unwrap();
+            path.to_string_lossy().into_owned()
+        };
+        let (a, b, c) = (file("a.md"), file("b.md"), file("c.md"));
+
+        let mut session = crate::Session::new();
+        let (wake, woken) = mpsc::channel();
+        session.set_job_waker(move || {
+            let _ = wake.send(());
+        });
+        let (gate, gated) = mpsc::channel::<()>();
+        let gated = Mutex::new(gated);
+        session.hold_implicit_links(move || {
+            let _ = gated.lock().unwrap_or_else(|e| e.into_inner()).recv();
+        });
+        let gate = Arc::new(Mutex::new(Some(gate)));
+
+        let states = |session: &mut crate::Session| -> Vec<String> {
+            let jobs = session.dispatch("job.list", json!({})).unwrap();
+            jobs["jobs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|j| j["command"] == "doc.implicit_links")
+                .map(|j| j["state"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        let new_revision = |session: &mut crate::Session| {
+            let mut document = session.current_document().unwrap().into_owned();
+            document.revision += 1;
+            session
+                .state_mut::<Open>()
+                .unwrap()
+                .replace_derived(document);
+        };
+
+        session.dispatch("doc.open", json!({"path": a})).unwrap();
+        session.dispatch("doc.links", json!({})).unwrap();
+        session.dispatch("doc.open", json!({"path": b})).unwrap();
+        session.dispatch("doc.links", json!({})).unwrap();
+        assert_eq!(states(&mut session), ["running", "running"]);
+
+        session.dispatch("doc.open", json!({"path": c})).unwrap();
+        session.dispatch("doc.close", json!({})).unwrap();
+        assert_eq!(
+            states(&mut session),
+            ["running", "running"],
+            "closing a document that has no job cancels no job"
+        );
+
+        session.dispatch("doc.close", json!({"path": a})).unwrap();
+        assert_eq!(states(&mut session), ["cancelled", "running"]);
+
+        new_revision(&mut session);
+        session.dispatch("doc.links", json!({})).unwrap();
+        assert_eq!(
+            states(&mut session),
+            ["cancelled", "running"],
+            "no second job while the first runs"
+        );
+
+        gate.lock().unwrap().take();
+        for _ in 0..2 {
+            woken
+                .recv_timeout(std::time::Duration::from_secs(20))
+                .unwrap();
+        }
+        session.collect_jobs();
+        assert_eq!(states(&mut session), ["cancelled", "done"]);
+
+        new_revision(&mut session);
+        session.dispatch("doc.links", json!({})).unwrap();
+        assert_eq!(
+            states(&mut session).len(),
+            3,
+            "a job for the new revision once the last one is done"
+        );
+    }
+}

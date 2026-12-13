@@ -1,0 +1,494 @@
+//! Tables: the cascade of stages that fit a table to the layout width.
+//!
+//! 1. **Natural width**: every column as wide as its widest cell, if the
+//!    table fits the width its containers leave.
+//! 2. **Shrink and wrap**: otherwise, columns shrink in proportion to
+//!    their natural widths, each down to its floor, and cell text wraps
+//!    inside its column.
+//!
+//! 3. **Horizontal scroll**: a table that cannot meet every column's
+//!    floor, or whose wrapped rows are too tall, keeps its natural
+//!    widths and is laid out in lines wider than the layout width, with
+//!    its frozen regions in the metadata.
+//!
+//! Every table with a column has an entry in
+//! [`Layout::tables`](crate::oracle::Layout::tables); only a table without
+//! cells goes to the fallback.
+//!
+//! # Natural width
+//!
+//! The look is markless's borderless table (`render_table`,
+//! `render_table_row` and `render_table_inner_divider`, markless 0.9.29,
+//! `src/document/parser.rs`, https://github.com/jvanderberg/markless, MIT,
+//! Copyright (c) 2026 Josh V. Ported here, see `THIRD-PARTY.md`): no
+//! outer border, every cell padded with one space either side, columns
+//! separated by `│`, and one divider line of `─` and `┼` under the
+//! header row only. Under `Ascii` glyphs these are `|`, `-` and `+`.
+//!
+//! * A column is as wide as its widest rendered cell, measured in
+//!   display cells. A row with fewer cells than the table has columns
+//!   gets empty ones.
+//! * A cell's text is padded to its column by the column's alignment:
+//!   left and none on the right, right on the left, centre on both with
+//!   the odd cell on the right.
+//! * Cells are laid out by the inline machinery, so emphasis, code and
+//!   links keep their classes and their source mapping. A cell that
+//!   holds a line ending shows its lines joined by a space.
+//! * Separators, padding and the divider have class `table.border` or
+//!   `text` and map to no source. The divider line's source is the gap
+//!   between the header row and the first row after it.
+//!
+//! # Shrink and wrap
+//!
+//! The same look, with narrower columns and rows of more than one line.
+//!
+//! * A column's *floor* is [`FLOOR`] cells, or its longest word (a run of
+//!   non-whitespace, as the wrapper splits words) if that is longer, but
+//!   at most [`FLOOR_CAP`] cells, and never more than its natural width.
+//!   A table whose floors and separators do not fit the width is not
+//!   shrunk. Each column's floor holds on its own, so a short column
+//!   never collapses beside a sibling with a long unbreakable word
+//!   (glow issue 941).
+//! * The room the separators leave is shared out in proportion to the
+//!   natural widths. A column whose share is below its floor gets its
+//!   floor, and the rest is shared again among the others; the cells
+//!   left over by rounding go one each to the largest remainders, the
+//!   leftmost first.
+//! * Each cell is wrapped by the greedy word wrap at its column's width
+//!   (see the `wrap` module): a word longer than the column breaks at
+//!   grapheme boundaries, and a line ending in a cell starts a new line.
+//!   Only whitespace at wrap points is dropped, never a cell's text.
+//! * A row is as tall as its tallest cell; shorter cells are padded with
+//!   empty lines below. Every line of a cell is aligned on its own.
+//! * A row's first line has the row's source; its other lines have the
+//!   empty range at the row's end.
+//!
+//! The proportional shape was studied from termimad's `TblFit` (MIT).
+//!
+//! # Horizontal scroll
+//!
+//! Layout does not scroll: scrolling is a property of the client's view.
+//! This stage produces the natural look (one line per row, see above)
+//! at the natural width, which is wider than the layout width, and
+//! records in [`FrozenRegion`](crate::oracle::FrozenRegion) what a client keeps
+//! in place while it scrolls the rest.
+//!
+//! * The stage applies when the floors and separators do not fit the
+//!   width, or when shrinking would leave a row taller than
+//!   [`TALL_ROW`] lines, even if every column meets its floor.
+//! * The frozen header is the table's first [`header_lines`] lines: the
+//!   header row and its divider. The frozen first column is the first
+//!   [`first_column_width`] cells of every line: the first column with
+//!   its padding and the separator after it. Lines of the divider and
+//!   of body rows alike are as wide as the whole table.
+//! * No cell text is dropped or wrapped.
+//!
+//! # Record view
+//!
+//! Not a cascade stage: [`lay_out_record`] renders one row the client
+//! picks as one field per line, in the spirit of `psql`'s `\x`. Each
+//! field is its column's header cell, then `│` (`|` under `Ascii`), then
+//! the row's cell, so the columns of a row read down the screen. Labels
+//! are padded to the widest header, which is at most half the width; a
+//! label or value that does not fit wraps like a paragraph, so nothing
+//! is truncated. Values keep their inline classes and source mapping
+//! and are left-aligned. A line's source is its cell's, the first line
+//! of a field from the cell's start and the others at its end. The
+//! layout has no [`TableLayout`] entry.
+//!
+//! [`header_lines`]: crate::oracle::FrozenRegion::header_lines
+//! [`first_column_width`]: crate::oracle::FrozenRegion::first_column_width
+
+use crate::oracle::builder::Builder;
+use crate::oracle::map::Unit;
+use crate::oracle::wrap::is_space;
+use crate::oracle::{BlockMode, FrozenRegion, Glyphs, TableLayout, TableStage, fallback, inline};
+use pathlamp_model::{Alignment, Block, BlockKind, Span};
+
+/// One rendered cell: runs and units from column 0.
+#[derive(Default)]
+struct Rendered {
+    runs: Vec<crate::oracle::Run>,
+    units: Vec<Unit>,
+    width: usize,
+}
+
+/// The characters of the separators and the divider.
+struct Glyph {
+    bar: &'static str,
+    dash: &'static str,
+    cross: &'static str,
+}
+
+fn glyph(glyphs: Glyphs) -> Glyph {
+    match glyphs {
+        Glyphs::Unicode | Glyphs::Basic => Glyph {
+            bar: "│",
+            dash: "─",
+            cross: "┼",
+        },
+        Glyphs::Ascii => Glyph {
+            bar: "|",
+            dash: "-",
+            cross: "+",
+        },
+    }
+}
+
+/// The narrowest a column shrinks to, if its longest word is shorter.
+const FLOOR: usize = 8;
+
+/// The widest a column's floor gets, however long its longest word.
+const FLOOR_CAP: usize = 20;
+
+/// The tallest a wrapped row may get before the table scrolls instead:
+/// a row of more than this many lines is too tall to read.
+pub const TALL_ROW: usize = 6;
+
+pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
+    let alignments = match &block.kind {
+        BlockKind::Table { alignments, .. } => alignments.as_slice(),
+        _ => &[],
+    };
+    let columns = block
+        .rows
+        .iter()
+        .map(Vec::len)
+        .max()
+        .unwrap_or(0)
+        .max(alignments.len());
+    let rows: Vec<Vec<Rendered>> = block
+        .rows
+        .iter()
+        .map(|row| {
+            (0..columns)
+                .map(|c| render_cell(b, text, &block.id, cell(row, c)))
+                .collect()
+        })
+        .collect();
+    let natural: Vec<usize> = (0..columns)
+        .map(|c| rows.iter().map(|r| r[c].width).max().unwrap_or(0))
+        .collect();
+    let room = b
+        .width()
+        .saturating_sub(b.context_width())
+        .checked_sub((3 * columns).saturating_sub(1))
+        .filter(|_| columns > 0);
+    let mode = b.block_mode(&block.id);
+    let fit = room.and_then(|room| {
+        if mode == Some(BlockMode::Scroll) {
+            return None;
+        }
+        if natural.iter().sum::<usize>() <= room {
+            return Some((TableStage::Natural, natural.clone()));
+        }
+        let floors: Vec<usize> = (0..columns)
+            .map(|c| {
+                let word = rows.iter().map(|r| longest_word(b, &r[c])).max();
+                let word = word.unwrap_or(0).clamp(FLOOR, FLOOR_CAP);
+                natural[c].min(word)
+            })
+            .collect();
+        shrink(&natural, &floors, room).map(|widths| (TableStage::ShrinkWrap, widths))
+    });
+    if columns == 0 {
+        fallback::lay_out(b, text, block);
+        return;
+    }
+    let wrapped = |b: &Builder<'_>, widths: &[usize]| -> Vec<Vec<Vec<Rendered>>> {
+        block
+            .rows
+            .iter()
+            .map(|row| {
+                (0..columns)
+                    .map(|c| wrap_cell(b, text, &block.id, cell(row, c), widths[c]))
+                    .collect()
+            })
+            .collect()
+    };
+    let (stage, widths, cells) = match fit {
+        Some((TableStage::ShrinkWrap, widths)) => {
+            let cells = wrapped(b, &widths);
+            let tall = cells
+                .iter()
+                .any(|row| row.iter().any(|c| c.len() > TALL_ROW));
+            if tall && mode != Some(BlockMode::Wrap) {
+                (TableStage::Scroll, natural, None)
+            } else {
+                (TableStage::ShrinkWrap, widths, Some(cells))
+            }
+        }
+        Some((stage, widths)) => (stage, widths, None),
+        None => (TableStage::Scroll, natural, None),
+    };
+    let frozen = (stage == TableStage::Scroll).then(|| FrozenRegion {
+        header_lines: 2.min(block.rows.len() * 2),
+        first_column_width: widths[0] + 2 + usize::from(columns > 1),
+    });
+    b.tables.push(TableLayout {
+        block: block.id.clone(),
+        stage,
+        frozen,
+    });
+    let rows: Vec<Vec<Vec<Rendered>>> = cells.unwrap_or_else(|| {
+        rows.into_iter()
+            .map(|row| row.into_iter().map(|c| vec![c]).collect())
+            .collect()
+    });
+    let g = glyph(b.glyphs());
+    let id = block.id.as_str();
+    let mut at = block.source.start.offset;
+    for (i, row) in block.rows.iter().enumerate() {
+        let (start, end) = cells_source(row, at);
+        let height = rows[i].iter().map(Vec::len).max().unwrap_or(1);
+        for k in 0..height {
+            let mut line = Row::default();
+            for (c, cell) in rows[i].iter().enumerate() {
+                if c > 0 {
+                    line.text(g.bar, "table.border");
+                }
+                let empty = Rendered::default();
+                let cell = cell.get(k).unwrap_or(&empty);
+                let align = alignments.get(c).copied().unwrap_or(Alignment::None);
+                let (left, right) = padding(align, widths[c].saturating_sub(cell.width));
+                line.text(&" ".repeat(1 + left), "text");
+                line.cell(cell);
+                line.text(&" ".repeat(1 + right), "text");
+            }
+            let from = if k == 0 { start } else { end };
+            b.table_line(id, i, line.runs, line.units, from, end);
+        }
+        at = end;
+        if i == 0 {
+            let next = block
+                .rows
+                .get(1)
+                .map_or(block.source.end.offset, |r| cells_source(r, end).0);
+            let divider = widths
+                .iter()
+                .map(|w| g.dash.repeat(w + 2))
+                .collect::<Vec<_>>()
+                .join(g.cross);
+            let mut line = Row::default();
+            line.text(&divider, "table.border");
+            b.table_line(id, 0, line.runs, line.units, end, next.max(end));
+        }
+    }
+}
+
+/// Lay out row `row` of the table `block` (an index into its rows, the
+/// header row being 0) as field and value lines. Nothing is laid out if
+/// there is no such row or the table has no columns.
+pub(crate) fn lay_out_record(b: &mut Builder<'_>, text: &str, block: &Block, row: usize) {
+    let (Some(values), Some(headers)) = (block.rows.get(row), block.rows.first()) else {
+        return;
+    };
+    let columns = block.rows.iter().map(Vec::len).max().unwrap_or(0);
+    if columns == 0 {
+        return;
+    }
+    let labels: Vec<Rendered> = (0..columns)
+        .map(|c| render_cell(b, text, &block.id, cell(headers, c)))
+        .collect();
+    let widest = labels.iter().map(|l| l.width).max().unwrap_or(0);
+    let label_width = widest.clamp(1, (b.width() / 2).max(1));
+    let value_width = b.width().saturating_sub(label_width + 3).max(1);
+    let g = glyph(b.glyphs());
+    let id = block.id.as_str();
+    for c in 0..columns {
+        let label = wrap_cell(b, text, id, cell(headers, c), label_width);
+        let value = wrap_cell(b, text, id, cell(values, c), value_width);
+        let (start, end) = match (cell(values, c).first(), cell(values, c).last()) {
+            (Some(first), Some(last)) => (first.source.start.offset, last.source.end.offset),
+            _ => {
+                let at = cells_source(values, block.source.end.offset).1;
+                (at, at)
+            }
+        };
+        let empty = Rendered::default();
+        for k in 0..label.len().max(value.len()) {
+            let (l, v) = (
+                label.get(k).unwrap_or(&empty),
+                value.get(k).unwrap_or(&empty),
+            );
+            let mut line = Row::default();
+            line.cell(l);
+            line.text(&" ".repeat(label_width - l.width), "text");
+            line.text(" ", "text");
+            line.text(g.bar, "table.border");
+            line.text(" ", "text");
+            line.cell(v);
+            let from = if k == 0 { start } else { end };
+            b.line(id, line.runs, line.units, from, end);
+        }
+    }
+}
+
+/// Column widths that share `room` in proportion to the `natural`
+/// widths, none below its floor; `None` if the floors do not fit. Only
+/// called when the natural widths do not fit, so no column grows.
+fn shrink(natural: &[usize], floors: &[usize], room: usize) -> Option<Vec<usize>> {
+    if floors.iter().sum::<usize>() > room {
+        return None;
+    }
+    let mut fixed = vec![false; natural.len()];
+    loop {
+        let budget = room
+            - (0..natural.len())
+                .filter(|&c| fixed[c])
+                .map(|c| floors[c])
+                .sum::<usize>();
+        let total: usize = (0..natural.len())
+            .filter(|&c| !fixed[c])
+            .map(|c| natural[c])
+            .sum();
+        let share = |c: usize| (budget * natural[c]).checked_div(total).unwrap_or(0);
+        let below: Vec<usize> = (0..natural.len())
+            .filter(|&c| !fixed[c] && share(c) < floors[c])
+            .collect();
+        if below.is_empty() {
+            let mut widths: Vec<usize> = (0..natural.len())
+                .map(|c| if fixed[c] { floors[c] } else { share(c) })
+                .collect();
+            let shared: usize = (0..natural.len())
+                .filter(|&c| !fixed[c])
+                .map(|c| widths[c])
+                .sum();
+            let mut free: Vec<usize> = (0..natural.len())
+                .filter(|&c| !fixed[c] && widths[c] < natural[c])
+                .collect();
+            free.sort_by_key(|&c| std::cmp::Reverse((budget * natural[c]) % total));
+            for &c in free.iter().take(budget - shared) {
+                widths[c] += 1;
+            }
+            return Some(widths);
+        }
+        for c in below {
+            fixed[c] = true;
+        }
+    }
+}
+
+/// The display width of the longest word of a rendered cell.
+fn longest_word(b: &Builder<'_>, cell: &Rendered) -> usize {
+    let text: String = cell.runs.iter().map(|r| r.text.as_str()).collect();
+    let (mut longest, mut word) = (0, 0);
+    for (g, width) in b.scratch(0).cells(&text) {
+        word = if is_space(&g) { 0 } else { word + width };
+        longest = longest.max(word);
+    }
+    longest
+}
+
+/// The spans of column `c` of `row`; none past the row's end.
+fn cell(row: &[Vec<Span>], c: usize) -> &[Span] {
+    row.get(c).map_or(&[], Vec::as_slice)
+}
+
+/// Padding left and right of a cell's text, `extra` cells in all.
+fn padding(align: Alignment, extra: usize) -> (usize, usize) {
+    match align {
+        Alignment::Right => (extra, 0),
+        Alignment::Center => (extra / 2, extra - extra / 2),
+        Alignment::Left | Alignment::None => (0, extra),
+    }
+}
+
+/// The source range of a row's cells; `at` if it has no text.
+fn cells_source(row: &[Vec<Span>], at: usize) -> (usize, usize) {
+    let spans = || row.iter().flatten();
+    match (spans().next(), spans().last()) {
+        (Some(first), Some(last)) => (first.source.start.offset, last.source.end.offset),
+        _ => (at, at),
+    }
+}
+
+/// A cell's spans as runs and units, laid out like a paragraph that
+/// never wraps.
+fn render_cell(b: &Builder<'_>, text: &str, id: &str, spans: &[Span]) -> Rendered {
+    let mut row = Row::default();
+    for (i, line) in cell_lines(b.scratch(usize::MAX), text, id, spans)
+        .into_iter()
+        .enumerate()
+    {
+        if i > 0 {
+            row.text(" ", "text");
+        }
+        row.cell(&line);
+    }
+    Rendered {
+        width: row.col,
+        runs: row.runs,
+        units: row.units,
+    }
+}
+
+/// A cell's spans wrapped at `width`, a [`Rendered`] per line; one empty
+/// line for an empty cell.
+fn wrap_cell(b: &Builder<'_>, text: &str, id: &str, spans: &[Span], width: usize) -> Vec<Rendered> {
+    let mut sb = b.scratch(width);
+    sb.set_wrap(&[], &[]);
+    let lines = cell_lines(sb, text, id, spans);
+    if lines.is_empty() {
+        vec![Rendered::default()]
+    } else {
+        lines
+    }
+}
+
+/// The lines `sb` lays a cell's spans out in, as [`Rendered`]s.
+fn cell_lines(mut sb: Builder<'_>, text: &str, id: &str, spans: &[Span]) -> Vec<Rendered> {
+    let (Some(first), Some(last)) = (spans.first(), spans.last()) else {
+        return Vec::new();
+    };
+    sb.begin(id, first.source.start.offset);
+    inline::spans(&mut sb, text, spans);
+    sb.end(last.source.end.offset);
+    sb.lines
+        .into_iter()
+        .zip(sb.units)
+        .map(|(line, units)| Rendered {
+            width: units.last().map_or(0, |u| u.col + u.width),
+            runs: line.runs,
+            units,
+        })
+        .collect()
+}
+
+/// A line being put together from cells and unmapped text.
+#[derive(Default)]
+struct Row {
+    runs: Vec<crate::oracle::Run>,
+    units: Vec<Unit>,
+    col: usize,
+}
+
+impl Row {
+    /// Text that is not from the source.
+    fn text(&mut self, text: &str, class: &str) {
+        let width = pathlamp_text::width_of(text, Default::default());
+        if width == 0 {
+            return;
+        }
+        self.runs.push(crate::oracle::Run {
+            text: text.to_string(),
+            class: class.to_string(),
+            link: None,
+        });
+        self.units.push(Unit {
+            col: self.col,
+            width,
+            source: None,
+        });
+        self.col += width;
+    }
+
+    fn cell(&mut self, cell: &Rendered) {
+        self.runs.extend(cell.runs.iter().cloned());
+        self.units.extend(cell.units.iter().map(|u| Unit {
+            col: u.col + self.col,
+            ..u.clone()
+        }));
+        self.col += cell.width;
+    }
+}

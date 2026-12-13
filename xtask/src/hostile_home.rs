@@ -48,7 +48,7 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
-const PREFIX: &str = "codeless-hostile-home-";
+const PREFIX: &str = "pathlamp-hostile-home-";
 
 /// How old a directory must be before the sweep removes it. No run lasts
 /// a day, so an older one is never another process's, still running.
@@ -57,7 +57,7 @@ const STALE: Duration = Duration::from_secs(24 * 60 * 60);
 /// The directories this process made, for [`finish`].
 static MADE: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
-/// Removes the directories in `base` named `codeless-hostile-home-` and
+/// Removes the directories in `base` named `pathlamp-hostile-home-` and
 /// then digits and dashes that were last modified more than a day before
 /// `now`. Only real directories go (never a symlink); errors are ignored,
 /// since another process may sweep the same one.
@@ -117,7 +117,7 @@ pub fn apply(command: &mut Command) {
     SWEPT.call_once(|| sweep(&std::env::temp_dir(), SystemTime::now()));
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let scratch = std::env::temp_dir().join(format!(
-        "codeless-hostile-home-{}-{}",
+        "pathlamp-hostile-home-{}-{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
@@ -178,7 +178,7 @@ mod tests {
 
     fn scratch(name: &str) -> tempfile::TempDir {
         tempfile::Builder::new()
-            .prefix(&format!("codeless-xtask-sweep-{name}-"))
+            .prefix(&format!("pathlamp-xtask-sweep-{name}-"))
             .tempdir()
             .unwrap()
     }
@@ -198,9 +198,9 @@ mod tests {
         let tmp = scratch("old-fresh");
         let base = tmp.path();
         let day = Duration::from_secs(24 * 60 * 60);
-        let old = make(base, "codeless-hostile-home-111-0", day * 2);
-        let fresh = make(base, "codeless-hostile-home-222-0", Duration::from_secs(60));
-        let other = make(base, "codeless-hostile-homes-333", day * 2);
+        let old = make(base, "pathlamp-hostile-home-111-0", day * 2);
+        let fresh = make(base, "pathlamp-hostile-home-222-0", Duration::from_secs(60));
+        let other = make(base, "pathlamp-hostile-homes-333", day * 2);
         sweep(base, SystemTime::now());
         assert!(!old.exists());
         assert!(fresh.exists());

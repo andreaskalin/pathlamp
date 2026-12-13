@@ -1,0 +1,372 @@
+//! Entering and leaving the terminal: the one place that switches the
+//! terminal's modes, and the one routine that gives them back.
+//!
+//! [`enter`] turns on raw mode, the alternate screen, a hidden cursor,
+//! bracketed paste and, when the session uses the mouse
+//! ([`crate::mouse`]), mouse reporting. [`leave`] undoes them in the
+//! exact reverse order, ending with raw mode off and the cursor shown.
+//!
+//! [`configure`] decides, before [`enter`], whether the alternate screen
+//! and bracketed paste are used, as [`crate::mouse::allow`] decides the
+//! mouse. Without the alternate screen codeless draws in place, as
+//! `less -X` does: entering scrolls what the screen showed away (into
+//! the scrollback), so the frame is drawn on a blank screen from its top
+//! row, and leaving keeps what is drawn, puts the cursor at the start of
+//! the last row and erases that row (the status line) without a
+//! newline, so the shell's prompt starts on it, as after `less -X`.
+//! Every way codeless ends goes through the same restore routine:
+//!
+//! * a normal quit calls [`leave`];
+//! * a panic on the thread that first called [`enter`] runs the hook it
+//!   installs, which restores the terminal and then calls the previous
+//!   hook, so the message and any backtrace still reach standard error,
+//!   on the main screen. A panic on any other thread (a job, a watcher)
+//!   leaves the terminal as it is: the program survives it and goes on
+//!   drawing and reading keys;
+//! * `SIGTERM` and `SIGHUP` are received on a thread [`enter`] starts,
+//!   which restores the terminal and exits with 128 plus the signal's
+//!   number, as if the signal had ended the process.
+//!
+//! Suspending (Ctrl-Z) gives the terminal back through the same
+//! restore routine and takes it over again through the same sequence
+//! as [`enter`]; see [`crate::suspend`]. The signal thread also receives
+//! `SIGTSTP` and `SIGCONT` for it.
+//!
+//! # One writer at a time
+//!
+//! Whether the terminal is entered is one flag behind one mutex, and the
+//! modes are only switched while holding it. The signal thread and the
+//! main thread can therefore never restore at the same time: whichever
+//! comes second finds the flag clear and writes nothing. Locking is safe
+//! on the signal thread because it is an ordinary thread: the actual
+//! signal handler (in `pathlamp-platform`, through `signal-hook`) only
+//! queues the signal, and the thread receives it from that queue.
+
+use std::io::{self, Write};
+use std::panic;
+use std::sync::{Mutex, MutexGuard, TryLockError};
+use std::thread::{self, ThreadId};
+
+use crossterm::cursor::{Hide, MoveTo, Show};
+use crossterm::event::{
+    self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyCode, KeyEvent, KeyEventKind,
+    KeyModifiers,
+};
+use crossterm::style::{Attribute, Print, SetAttribute};
+use crossterm::terminal::{
+    Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
+};
+use crossterm::{execute, queue};
+use pathlamp_platform::signals::{self, Signal};
+use pathlamp_platform::tty;
+
+use crate::{mouse, suspend};
+
+/// Whether the terminal is entered, whether it was given back by a
+/// suspend and is to be taken back on resume, whether the session uses
+/// the mouse and whether reporting is wanted now (see [`crate::mouse`]),
+/// which modes [`configure`] wants and which the last take-over wrote
+/// (restoring undoes those), which thread first called [`enter`] (only
+/// its panic restores the terminal), and whether the panic hook and the
+/// signal thread exist yet (they are set up once, by the first
+/// [`enter`], and stay for the life of the process).
+pub(crate) struct State {
+    pub(crate) entered: bool,
+    pub(crate) suspended: bool,
+    pub(crate) mouse_allowed: bool,
+    pub(crate) mouse: bool,
+    wanted: Screen,
+    taken: Screen,
+    owner: Option<ThreadId>,
+    guarded: bool,
+}
+
+/// The screen modes [`configure`] switches.
+#[derive(Clone, Copy)]
+struct Screen {
+    alternate_screen: bool,
+    bracketed_paste: bool,
+}
+
+const FULL: Screen = Screen {
+    alternate_screen: true,
+    bracketed_paste: true,
+};
+
+static STATE: Mutex<State> = Mutex::new(State {
+    entered: false,
+    suspended: false,
+    mouse_allowed: false,
+    mouse: false,
+    wanted: FULL,
+    taken: FULL,
+    owner: None,
+    guarded: false,
+});
+
+/// The flag stays meaningful after a panic elsewhere, so a poisoned
+/// lock is used as it is.
+pub(crate) fn lock() -> MutexGuard<'static, State> {
+    STATE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Decides, before the terminal is entered, whether entering uses the
+/// alternate screen and bracketed paste; both are used until this is
+/// called. Without the alternate screen codeless draws in place (see
+/// the module documentation). Called while entered, it applies from
+/// the next take-over: the next [`enter`], or the resume after a
+/// suspend; leaving always undoes what was written.
+pub fn configure(alternate_screen: bool, bracketed_paste: bool) {
+    lock().wanted = Screen {
+        alternate_screen,
+        bracketed_paste,
+    };
+}
+
+/// Whether the terminal is entered now: taken over and not suspended or
+/// given back.
+pub fn entered() -> bool {
+    lock().entered
+}
+
+/// Takes over the terminal on standard output: raw mode, the alternate
+/// screen, a hidden cursor, bracketed paste, and mouse reporting when
+/// [`crate::mouse::allow`] said so. The first call also
+/// installs the panic hook and starts the signal thread that restore
+/// the terminal whenever the process ends early.
+///
+/// The thread of the first call is the one whose panic restores the
+/// terminal; a panic on any other thread leaves it entered.
+///
+/// Calling it while already entered does nothing. If it fails part way,
+/// [`leave`] still undoes what was done.
+pub fn enter() -> io::Result<()> {
+    let mut state = lock();
+    if !state.guarded {
+        guard()?;
+        state.guarded = true;
+        state.owner = Some(thread::current().id());
+    }
+    if state.entered {
+        return Ok(());
+    }
+    take_over(&mut state)
+}
+
+/// The one take-over routine, for [`enter`] and for resuming. It sets
+/// every mode even if it was set before: after a stop the shell has set
+/// its own, whatever codeless last set.
+pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
+    // crossterm skips enabling raw mode while it believes raw mode is
+    // on, so it is switched off (to the saved mode) first.
+    disable_raw_mode()?;
+    enable_raw_mode()?;
+    state.entered = true;
+    state.taken = state.wanted;
+    let mut stdout = io::stdout();
+    if state.taken.alternate_screen {
+        queue!(stdout, EnterAlternateScreen)?;
+    } else {
+        // From wherever the cursor is, one newline per row scrolls every
+        // row up to the cursor's into the scrollback and leaves the
+        // screen blank.
+        let rows = tty::size()?.rows;
+        queue!(
+            stdout,
+            Print("\r\n".repeat(usize::from(rows))),
+            MoveTo(0, 0)
+        )?;
+    }
+    queue!(stdout, Hide)?;
+    if state.taken.bracketed_paste {
+        queue!(stdout, EnableBracketedPaste)?;
+    }
+    stdout.flush()?;
+    mouse::write(mouse::transition(false, state.mouse))
+}
+
+/// Gives the terminal back: mouse reporting off, bracketed paste off,
+/// attributes reset, the main screen (in place: the cursor at the start
+/// of the last row, which is erased), the cursor shown, then raw mode off,
+/// everything flushed. Calling it when not entered does nothing,
+/// so calling it twice is harmless.
+pub fn leave() -> io::Result<()> {
+    let mut state = lock();
+    state.suspended = false;
+    restore(&mut state)
+}
+
+/// The one restore routine. Every exit path, and suspending, reaches it
+/// holding the lock.
+pub(crate) fn restore(state: &mut State) -> io::Result<()> {
+    if !state.entered {
+        return Ok(());
+    }
+    state.entered = false;
+    // `execute!` flushes. Raw mode goes last, and goes even if writing
+    // failed: a line discipline left raw is the worst outcome. Mouse
+    // reporting stays wanted, for a resume or another `enter`.
+    let mouse = mouse::write(mouse::transition(state.mouse, false));
+    let written = give_back_screen(state.taken);
+    let cooked = disable_raw_mode();
+    mouse.and(written).and(cooked)
+}
+
+/// The screen half of [`restore`]: undoes the modes `taken` names.
+fn give_back_screen(taken: Screen) -> io::Result<()> {
+    let mut stdout = io::stdout();
+    if taken.bracketed_paste {
+        queue!(stdout, DisableBracketedPaste)?;
+    }
+    queue!(stdout, SetAttribute(Attribute::Reset))?;
+    if taken.alternate_screen {
+        queue!(stdout, LeaveAlternateScreen)?;
+    } else {
+        // Without a size, a row past the end: terminals put the cursor
+        // on the last row.
+        let last = tty::size().map_or(u16::MAX, |size| size.rows.saturating_sub(1));
+        queue!(stdout, MoveTo(0, last), Clear(ClearType::CurrentLine))?;
+    }
+    queue!(stdout, Show)?;
+    stdout.flush()
+}
+
+/// Cleanup to run when `SIGTERM` or `SIGHUP` ends the process.
+static ON_SIGNAL_EXIT: Mutex<Option<Box<dyn Fn() + Send>>> = Mutex::new(None);
+
+/// Registers `cleanup` to run on the signal thread once the terminal is
+/// restored and before the process exits for `SIGTERM` or `SIGHUP`, so
+/// that what a normal exit removes (a socket file) is removed on this
+/// path too and not left to a race with another thread. One cleanup at
+/// a time; a later call replaces the earlier.
+pub fn on_signal_exit(cleanup: impl Fn() + Send + 'static) {
+    *ON_SIGNAL_EXIT.lock().unwrap_or_else(|e| e.into_inner()) = Some(Box::new(cleanup));
+}
+
+/// Installs the chained panic hook and starts the signal thread.
+fn guard() -> io::Result<()> {
+    let signals = [Signal::Term, Signal::Hup, Signal::Tstp, Signal::Cont];
+    let listener = match signals::listen(&signals) {
+        Ok(listener) => Some(listener),
+        // No such signals on this platform: nothing to guard against.
+        Err(error) if error.kind() == io::ErrorKind::Unsupported => None,
+        Err(error) => return Err(error),
+    };
+    if let Some(listener) = listener {
+        std::thread::Builder::new()
+            .name("pathlamp-term-signals".into())
+            .spawn(move || {
+                for signal in listener {
+                    match signal {
+                        Signal::Tstp => suspend::on_tstp(),
+                        // Nobody to report a failure to; the next
+                        // SIGCONT or key tries again.
+                        Signal::Cont => {
+                            let _ = suspend::resume();
+                        }
+                        _ => {
+                            let _ = leave();
+                            if let Some(cleanup) = ON_SIGNAL_EXIT
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .as_ref()
+                            {
+                                cleanup();
+                            }
+                            std::process::exit(signal.exit_status());
+                        }
+                    }
+                }
+            })?;
+    }
+    let previous = panic::take_hook();
+    panic::set_hook(Box::new(move |info| {
+        // Not `leave`: this thread may be the one holding the lock, if
+        // the panic came from inside `enter` or `leave`. If another
+        // thread holds it, that thread is switching modes itself and
+        // finishes on its own.
+        let _ = match STATE.try_lock() {
+            Ok(mut state) => restore_on_panic(&mut state),
+            Err(TryLockError::Poisoned(poisoned)) => restore_on_panic(&mut poisoned.into_inner()),
+            Err(TryLockError::WouldBlock) => Ok(()),
+        };
+        previous(info);
+    }));
+    Ok(())
+}
+
+/// The panic hook's restore: only a panic on the thread that first entered
+/// ends the program; any other thread's panic is survived (a job's is
+/// caught, a watcher's thread just ends), so the terminal stays as the
+/// program set it.
+fn restore_on_panic(state: &mut State) -> io::Result<()> {
+    if state.owner != Some(thread::current().id()) {
+        return Ok(());
+    }
+    restore(state)
+}
+
+/// A test hook, until the viewer exists: shows `message` in the top
+/// left corner and reads keys until `quit` is pressed. Call it between
+/// [`enter`] and [`leave`]. `message` must be plain text; control
+/// characters are refused. The tui track's event loop replaces it.
+///
+/// Keys come from the controlling terminal
+/// ([`pathlamp_platform::tty::input_device`]), never from standard
+/// input, because crossterm's `use-dev-tty` feature is enabled in the
+/// workspace `Cargo.toml` (see the note there on crossterm #500 and the
+/// unverified #839). A piped standard input therefore does not affect it.
+///
+/// Ctrl-Z suspends through [`suspend::suspend`]; a refusal is shown on
+/// the second line. After every resume the message is drawn again with
+/// ` (resumed N)` appended, so a test can tell a redraw happened.
+pub fn hold(message: &str, quit: char) -> io::Result<()> {
+    if message.chars().any(char::is_control) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "the message contains a control character",
+        ));
+    }
+    let line = message.to_owned();
+    let mut resumes = 0;
+    suspend::set_redraw(Some(Box::new(move |_size| {
+        resumes += 1;
+        draw(0, &format!("{line} (resumed {resumes})"))
+    })));
+    let held = hold_keys(message, quit);
+    suspend::set_redraw(None);
+    held
+}
+
+fn hold_keys(message: &str, quit: char) -> io::Result<()> {
+    draw(0, message)?;
+    loop {
+        let Event::Key(KeyEvent {
+            code: KeyCode::Char(key),
+            modifiers,
+            kind: KeyEventKind::Press,
+            ..
+        }) = event::read()?
+        else {
+            continue;
+        };
+        if modifiers == KeyModifiers::NONE && key == quit {
+            return Ok(());
+        }
+        if modifiers == KeyModifiers::CONTROL
+            && key == 'z'
+            && let Err(error) = suspend::suspend()
+        {
+            draw(1, &format!("codeless: cannot suspend: {error}"))?;
+        }
+    }
+}
+
+/// Writes `text` at the start of `row`.
+fn draw(row: u16, text: &str) -> io::Result<()> {
+    let mut stdout = io::stdout();
+    execute!(stdout, MoveTo(0, row), Print(text))?;
+    stdout.flush()
+}

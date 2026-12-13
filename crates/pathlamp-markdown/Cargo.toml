@@ -1,0 +1,19 @@
+[package]
+name = "pathlamp-markdown"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Markdown parsing into the document model of the pathlamp viewer. Internal crate of the pathlamp viewer: no stable API, may change in any release; install `pathlamp` instead."
+readme = false
+exclude = ["/tests", "/proptest-regressions"]
+
+[dependencies]
+pathlamp-model.workspace = true
+pathlamp-text.workspace = true
+comrak.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
