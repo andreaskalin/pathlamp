@@ -105,3 +105,93 @@ pub fn command(program: impl AsRef<Path>) -> Command {
     isolate(&mut command);
     command
 }
+
+/// The temp directory of a macOS runner: `/private/var/folders/xx/` and
+/// 30 characters, then `/T`. 56 bytes.
+pub const MACOS_TEMP: &str = "/private/var/folders/xx/012345678901234567890123456789/T";
+
+/// The directory `cargo xtask ci` points `TMPDIR` at, below the temp
+/// directory: `xt-` and 8 characters. 11 bytes.
+pub const XTASK_TEMP: &str = "xt-12345678";
+
+/// The longest path of a socket that macOS accepts: `sun_path` is 104
+/// bytes with its NUL. The program refuses a longer one with
+/// `Error::PathTooLong`; a test that starts a server must stay under it.
+pub const SOCKET_LIMIT: usize = 103;
+
+/// The random characters [`scratch`] puts after the prefix.
+const RANDOM: usize = 4;
+
+/// The length of a socket path on a macOS runner, for a scratch directory
+/// whose name is `dir_name_len` bytes and a socket `below` it, written as
+/// `/run/pathlamp/t1.sock`.
+pub fn macos_socket_len(dir_name_len: usize, below: &str) -> usize {
+    MACOS_TEMP.len() + 1 + XTASK_TEMP.len() + 1 + dir_name_len + below.len()
+}
+
+/// Panics unless a socket `below` the directory `dir` (the longest the
+/// test makes, such as `/run/pathlamp/t1.sock`) would be shorter than
+/// [`SOCKET_LIMIT`] on a macOS runner. It judges by the name of `dir`
+/// alone, so it fails on Linux, where the paths are short, as well.
+pub fn assert_fits(dir: &Path, below: &str) {
+    let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+    let len = macos_socket_len(name.len(), below);
+    assert!(
+        len < SOCKET_LIMIT,
+        "on a macOS runner the socket {MACOS_TEMP}/{XTASK_TEMP}/{name}{below} would be {len} \
+         bytes, not under {SOCKET_LIMIT}: use a shorter prefix"
+    );
+}
+
+/// A scratch directory named `prefix` and four random characters, in
+/// which a server's socket `below` it (such as `/run/pathlamp/t1.sock`)
+/// stays under [`SOCKET_LIMIT`] on a macOS runner.
+pub fn scratch(prefix: &str, below: &str) -> tempfile::TempDir {
+    let dir = tempfile::Builder::new()
+        .prefix(prefix)
+        .rand_bytes(RANDOM)
+        .tempdir()
+        .unwrap();
+    assert_fits(dir.path(), below);
+    dir
+}
+
+/// Creates `path`, a file for a server's standard error, and gives its
+/// writing end as the `Stdio` for `Command::stderr`. Pass the same path
+/// to [`assert_running`].
+pub fn stderr_to(path: &Path) -> std::process::Stdio {
+    std::fs::File::create(path).unwrap().into()
+}
+
+/// Panics, with the exit status, the socket path with its length and what
+/// the server wrote to `stderr` (the file given to [`stderr_to`]), if
+/// `child` has exited. A server that cannot make its socket exits at once,
+/// and the reason is on its standard error.
+pub fn assert_running(child: &mut std::process::Child, socket: &Path, stderr: &Path) {
+    let status = child.try_wait().unwrap();
+    assert!(
+        status.is_none(),
+        "the server exited early ({status:?}); socket {} ({} bytes); stderr: {}",
+        socket.display(),
+        socket.as_os_str().len(),
+        std::fs::read_to_string(stderr).unwrap_or_default()
+    );
+}
+
+/// [`assert_running`] for a server whose standard error is a pipe
+/// (`Stdio::piped()`): the message holds what it wrote before it exited.
+pub fn assert_running_piped(child: &mut std::process::Child, socket: &Path) {
+    use std::io::Read;
+    let status = child.try_wait().unwrap();
+    if status.is_some() {
+        let mut stderr = String::new();
+        if let Some(mut pipe) = child.stderr.take() {
+            let _ = pipe.read_to_string(&mut stderr);
+        }
+        panic!(
+            "the server exited early ({status:?}); socket {} ({} bytes); stderr: {stderr}",
+            socket.display(),
+            socket.as_os_str().len(),
+        );
+    }
+}

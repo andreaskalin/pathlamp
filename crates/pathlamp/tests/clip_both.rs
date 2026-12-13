@@ -64,10 +64,7 @@ struct Scratch {
 
 impl Scratch {
     fn new() -> Scratch {
-        let root = tempfile::Builder::new()
-            .prefix("cl-both-")
-            .tempdir()
-            .unwrap();
+        let root = common::scratch("cl-both-", "/pathlamp/bad.sock");
         let bin = root.path().join("bin");
         fs::create_dir_all(&bin).unwrap();
         Scratch { root, bin }

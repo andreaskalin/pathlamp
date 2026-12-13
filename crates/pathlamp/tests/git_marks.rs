@@ -44,6 +44,7 @@ struct Sandbox {
 impl Sandbox {
     fn new(name: &str) -> Sandbox {
         let mut repo = Repo::new(name);
+        common::assert_fits(repo.base(), "/run/pathlamp/t1.sock");
         repo.write("f.txt", b"one\ntwo\nthree\n");
         repo.commit("Add f");
         repo.write("f.txt", b"one\nTWO\nthree\n");
@@ -179,18 +180,18 @@ struct Server(Child);
 impl Server {
     /// Started outside the repository.
     fn start(sandbox: &Sandbox) -> Server {
+        let stderr = sandbox.base().join("server.stderr");
         let mut command = sandbox.pathlamp(
             &sandbox.base().join("elsewhere"),
             &["serve", "--headless", "--session", "t1", "--size", "100x24"],
         );
-        command.stdout(Stdio::null()).stderr(Stdio::null());
+        command
+            .stdout(Stdio::null())
+            .stderr(common::stderr_to(&stderr));
         let mut server = Server(command.spawn().unwrap());
         let socket = sandbox.base().join("run/pathlamp/t1.sock");
         until("the socket to accept connections", || {
-            assert!(
-                server.0.try_wait().unwrap().is_none(),
-                "the server exited early"
-            );
+            common::assert_running(&mut server.0, &socket, &stderr);
             Stream::connect(&socket).ok()
         });
         server

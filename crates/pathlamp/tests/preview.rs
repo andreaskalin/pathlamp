@@ -23,7 +23,7 @@ struct Sandbox {
 
 impl Sandbox {
     fn new() -> Sandbox {
-        let dir = tempfile::Builder::new().prefix("cl-pv-").tempdir().unwrap();
+        let dir = common::scratch("cl-pv-", "/run/pathlamp/t1.sock");
         for sub in ["listed", "home", "run"] {
             fs::create_dir_all(dir.path().join(sub)).unwrap();
         }
@@ -82,19 +82,18 @@ struct Server(Child);
 
 impl Server {
     fn start(sandbox: &Sandbox) -> Server {
+        let stderr = sandbox.root.join("run/server.stderr");
         let child = sandbox
             .pathlamp(&["serve", "--headless", "--session", "t1", "--size", "80x24"])
             .stdout(Stdio::null())
+            .stderr(common::stderr_to(&stderr))
             .spawn()
             .unwrap();
         let mut server = Server(child);
         let socket = sandbox.root.join("run/pathlamp/t1.sock");
         let give_up = Instant::now() + TIMEOUT;
         while Stream::connect(&socket).is_err() {
-            assert!(
-                server.0.try_wait().unwrap().is_none(),
-                "the server exited early"
-            );
+            common::assert_running(&mut server.0, &socket, &stderr);
             assert!(Instant::now() < give_up, "the server did not come up");
             std::thread::yield_now();
         }

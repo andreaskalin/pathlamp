@@ -35,7 +35,7 @@ const SMALLER: Size = Size { cols: 60, rows: 20 };
 /// which a multiplexer may change.
 const HELLO_52: &str = "\x1b]52;c;aGVsbG8=";
 /// The session pathlamp's control socket is named after.
-const SESSION: &str = "smoke";
+const SESSION: &str = "sm";
 
 /// The fenced block that follows the line `marker` in the terminal
 /// set-up guide, without its fences: the smoke tests run the lines the
@@ -126,10 +126,7 @@ struct Scratch(tempfile::TempDir);
 
 impl Scratch {
     fn new(kind: &str) -> Scratch {
-        let dir = tempfile::Builder::new()
-            .prefix(&format!("cl-mux-{kind}-"))
-            .tempdir()
-            .unwrap();
+        let dir = common::scratch(&format!("mx-{kind}-"), "/run/pathlamp/sm.sock");
         for sub in ["doc", "run", "home"] {
             fs::create_dir_all(dir.path().join(sub)).unwrap();
         }
@@ -224,7 +221,7 @@ struct Tmux {
 
 impl Tmux {
     fn start() -> Tmux {
-        let scratch = Scratch::new("tmux");
+        let scratch = Scratch::new("tm");
         // The guide's lines (`set-clipboard on` keeps an application's
         // OSC 52 in a paste buffer even with no outer terminal), then
         // the test's own: `default-terminal` fixes the `TERM` pathlamp
@@ -628,7 +625,7 @@ fn has_body(out: &str) -> bool {
 #[test]
 #[ignore = "needs tmux; run by `cargo xtask mux-smoke`"]
 fn user_send_tmux_pastes_the_body_bracketed_into_a_pane_that_asked_for_it() {
-    let scratch = Scratch::new("tsend");
+    let scratch = Scratch::new("ts");
     fs::write(
         scratch.path("tmux.conf"),
         "set -g status off\nset -g remain-on-exit on\n",
@@ -698,7 +695,7 @@ fn user_send_tmux_pastes_the_body_bracketed_into_a_pane_that_asked_for_it() {
 #[test]
 #[ignore = "needs zellij; run by `cargo xtask mux-smoke`"]
 fn user_send_zellij_pastes_the_body_bracketed_into_a_pane_that_asked_for_it() {
-    let scratch = Scratch::new("zsend");
+    let scratch = Scratch::new("zs");
     let paste = scratch.pane_script("paste", true);
     let plain = scratch.pane_script("plain", false);
     let panes = format!(

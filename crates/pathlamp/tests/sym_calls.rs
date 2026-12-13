@@ -45,10 +45,7 @@ struct Sandbox {
 
 impl Sandbox {
     fn new() -> Sandbox {
-        let dir = tempfile::Builder::new()
-            .prefix("cl-cal-")
-            .tempdir()
-            .unwrap();
+        let dir = common::scratch("cl-cal-", "/run/pathlamp/t1.sock");
         for sub in ["project/.git", "home", "run"] {
             fs::create_dir_all(dir.path().join(sub)).unwrap();
         }
@@ -274,16 +271,21 @@ fn ctl_sym_callers_wait_prints_the_codegraph_result_with_the_count_of_the_rest()
 
     let sandbox = Sandbox::new();
     let path = sandbox.stub(&callers_answer(5, true));
+    let stderr = sandbox.root.join("run/server.stderr");
     let mut serve = sandbox.pathlamp(
         &["serve", "--headless", "--session", "t1", "--size", "100x30"],
         Some(&path),
     );
-    let child = serve.stdout(Stdio::null()).spawn().unwrap();
+    let child = serve
+        .stdout(Stdio::null())
+        .stderr(common::stderr_to(&stderr))
+        .spawn()
+        .unwrap();
     let mut server = Served(child);
     let socket = sandbox.root.join("run/pathlamp/t1.sock");
     let give_up = Instant::now() + Duration::from_secs(20);
     while UnixStream::connect(&socket).is_err() {
-        assert!(server.0.try_wait().unwrap().is_none(), "exited early");
+        common::assert_running(&mut server.0, &socket, &stderr);
         assert!(Instant::now() < give_up, "timed out waiting for the socket");
         std::thread::sleep(Duration::from_millis(20));
     }

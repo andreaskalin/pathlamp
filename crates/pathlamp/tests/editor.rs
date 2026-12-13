@@ -37,7 +37,7 @@ struct Scratch {
 
 impl Scratch {
     fn new() -> Scratch {
-        let dir = tempfile::Builder::new().prefix("cl-ed-").tempdir().unwrap();
+        let dir = common::scratch("cl-ed-", "/run/pathlamp/ed1.sock");
         fs::create_dir_all(dir.path().join("run")).unwrap();
         fs::create_dir_all(dir.path().join("bin")).unwrap();
         let scratch = Scratch {
@@ -253,6 +253,7 @@ struct Server(Child);
 
 impl Server {
     fn start(scratch: &Scratch) -> Server {
+        let stderr = scratch.path("server.stderr");
         let child = scratch
             .command(
                 "vim",
@@ -267,6 +268,7 @@ impl Server {
             )
             .stdin(Stdio::null())
             .stdout(Stdio::null())
+            .stderr(common::stderr_to(&stderr))
             .spawn()
             .unwrap();
         let mut server = Server(child);
@@ -275,7 +277,7 @@ impl Server {
             .join("pathlamp")
             .join(format!("{SESSION}.sock"));
         until("the socket to accept", || {
-            assert!(server.0.try_wait().unwrap().is_none(), "exited early");
+            common::assert_running(&mut server.0, &socket, &stderr);
             Stream::connect(&socket).ok()
         });
         server

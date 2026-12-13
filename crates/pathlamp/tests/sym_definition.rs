@@ -20,10 +20,7 @@ struct Sandbox {
 
 impl Sandbox {
     fn new() -> Sandbox {
-        let dir = tempfile::Builder::new()
-            .prefix("cl-def-")
-            .tempdir()
-            .unwrap();
+        let dir = common::scratch("cl-def-", "/run/pathlamp/t1.sock");
         for sub in ["project/.git", "outside", "home", "run"] {
             fs::create_dir_all(dir.path().join(sub)).unwrap();
         }
@@ -446,18 +443,20 @@ fn ctl_sym_definition_wait_prints_the_upgraded_result_of_a_served_session_with_t
     let sandbox = project();
     let path = graph_stub(&sandbox);
     fs::create_dir_all(sandbox.root().join(".codegraph")).unwrap();
+    let stderr = sandbox.root.join("run/server.stderr");
     let mut serve =
         sandbox.pathlamp(&["serve", "--headless", "--session", "t1", "--size", "100x30"]);
     let child = serve
         .env("PATH", &path)
         .stdout(Stdio::null())
+        .stderr(common::stderr_to(&stderr))
         .spawn()
         .unwrap();
     let mut server = Served(child);
     let socket = sandbox.root.join("run/pathlamp/t1.sock");
     let give_up = Instant::now() + Duration::from_secs(20);
     while UnixStream::connect(&socket).is_err() {
-        assert!(server.0.try_wait().unwrap().is_none(), "exited early");
+        common::assert_running(&mut server.0, &socket, &stderr);
         assert!(Instant::now() < give_up, "timed out waiting for the socket");
         std::thread::sleep(Duration::from_millis(20));
     }

@@ -44,7 +44,7 @@ struct RuntimeDir {
 
 impl RuntimeDir {
     fn new() -> RuntimeDir {
-        let dir = tempfile::Builder::new().prefix("cl-rl-").tempdir().unwrap();
+        let dir = common::scratch("cl-rl-", "/run/pathlamp/t1.sock");
         let base = fs::canonicalize(dir.path()).unwrap();
         let runtime = base.join("run");
         let files = base.join("files");
@@ -110,16 +110,18 @@ struct Server(Child);
 
 impl Server {
     fn start(runtime: &RuntimeDir) -> Server {
+        let stderr = runtime.runtime.join("server.stderr");
         let child = runtime
             .pathlamp(&["serve", "--headless", "--session", "t1", "--size", "100x30"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
+            .stderr(common::stderr_to(&stderr))
             .spawn()
             .unwrap();
         let mut server = Server(child);
         let path = runtime.socket("t1");
         until("the socket to accept connections", || {
-            assert!(server.0.try_wait().unwrap().is_none(), "exited early");
+            common::assert_running(&mut server.0, &path, &stderr);
             Stream::connect(&path).ok()
         });
         server

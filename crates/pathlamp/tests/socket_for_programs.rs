@@ -38,7 +38,7 @@ struct Rig(tempfile::TempDir);
 
 impl Rig {
     fn new() -> Rig {
-        let dir = tempfile::Builder::new().prefix("cl-sp-").tempdir().unwrap();
+        let dir = common::scratch("cl-sp-", "/pathlamp/l1.sock");
         Rig(dir)
     }
 

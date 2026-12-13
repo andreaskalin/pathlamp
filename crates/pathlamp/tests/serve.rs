@@ -35,10 +35,7 @@ struct RuntimeDir(tempfile::TempDir);
 
 impl RuntimeDir {
     fn new() -> RuntimeDir {
-        let dir = tempfile::Builder::new()
-            .prefix("cl-srv-")
-            .tempdir()
-            .unwrap();
+        let dir = common::scratch("cl-srv-", "/pathlamp/t1.sock");
         RuntimeDir(dir)
     }
 
@@ -58,21 +55,20 @@ struct Server {
 
 impl Server {
     fn start(runtime: &RuntimeDir, session: &str, size: &str) -> Server {
+        let stderr = runtime.0.path().join(format!("{session}.stderr"));
         let child = command(
             runtime,
             &["--headless", "--session", session, "--size", size],
         )
         .stdin(Stdio::null())
+        .stderr(common::stderr_to(&stderr))
         .spawn()
         .unwrap();
         let socket = runtime.socket(session);
         let mut server = Server { child, socket };
         let path = server.socket.clone();
         until("the socket to accept connections", || {
-            assert!(
-                server.child.try_wait().unwrap().is_none(),
-                "the server exited early"
-            );
+            common::assert_running(&mut server.child, &path, &stderr);
             Stream::connect(&path).ok()
         });
         server

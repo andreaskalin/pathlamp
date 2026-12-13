@@ -33,7 +33,7 @@ fn ctl(runtime: &PathBuf, args: &[&str]) -> std::process::Output {
 
 #[test]
 fn ctl_opens_a_document_and_lists_its_ranked_headings() {
-    let dir = tempfile::Builder::new().prefix("cl-hd-").tempdir().unwrap();
+    let dir = common::scratch("cl-hd-", "/pathlamp/sh.sock");
     let runtime = dir.path().to_path_buf();
     let doc = runtime.join("doc.md");
     std::fs::write(&doc, "# Top\n\n## Refinement\n\n## Acceptance criteria\n").unwrap();

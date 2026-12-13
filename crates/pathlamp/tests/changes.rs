@@ -17,7 +17,7 @@ use pathlamp_platform::ipc::Stream;
 use serde_json::{Value, json};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
-const SESSION: &str = "changes";
+const SESSION: &str = "chg";
 
 fn until<T>(what: &str, mut condition: impl FnMut() -> Option<T>) -> T {
     let give_up = Instant::now() + TIMEOUT;
@@ -40,10 +40,7 @@ struct Scratch {
 
 impl Scratch {
     fn new() -> Scratch {
-        let dir = tempfile::Builder::new()
-            .prefix("cl-chg-")
-            .tempdir()
-            .unwrap();
+        let dir = common::scratch("cg-", "/run/pathlamp/chg.sock");
         fs::create_dir_all(dir.path().join("run")).unwrap();
         fs::create_dir_all(dir.path().join("project/.git")).unwrap();
         let scratch = Scratch {
@@ -98,6 +95,7 @@ struct Server(Child);
 
 impl Server {
     fn start(scratch: &Scratch) -> Server {
+        let stderr = scratch.root.join("server.stderr");
         let child = common::pathlamp()
             .args([
                 "serve",
@@ -111,16 +109,13 @@ impl Server {
             .current_dir(scratch.project())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(common::stderr_to(&stderr))
             .spawn()
             .unwrap();
         let mut server = Server(child);
         let socket = socket(scratch);
         until("the socket to accept connections", || {
-            assert!(
-                server.0.try_wait().unwrap().is_none(),
-                "the server exited early"
-            );
+            common::assert_running(&mut server.0, &socket, &stderr);
             Stream::connect(&socket).ok()
         });
         server

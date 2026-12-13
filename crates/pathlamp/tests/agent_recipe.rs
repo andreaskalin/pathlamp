@@ -69,11 +69,7 @@ struct Scratch {
 
 impl Scratch {
     fn new() -> Scratch {
-        let dir = tempfile::Builder::new()
-            .prefix("ar-")
-            .rand_bytes(4)
-            .tempdir()
-            .unwrap();
+        let dir = common::scratch("ar-", "/run/pathlamp/ar1.sock");
         for sub in ["run", "config", "bin", "calls", "work"] {
             fs::create_dir_all(dir.path().join(sub)).unwrap();
         }

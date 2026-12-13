@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 const SIZE: Size = Size { cols: 80, rows: 24 };
-const FOLDER: &str = "my project";
+const FOLDER: &str = "a b";
 /// How long `user.hold` holds a session's main loop: two seconds and
 /// more, so that a `pathlamp ctl session.list` spawned under load still
 /// runs while it is held.
@@ -45,7 +45,7 @@ fn until<T>(what: &str, mut condition: impl FnMut() -> Option<T>) -> T {
 }
 
 /// A private directory: the runtime directory (`run`), a configuration
-/// (`config.toml`) and the project folder `my project` (a git work
+/// (`config.toml`) and the project folder `a b` (a git work
 /// tree with a `README.md`).
 struct Rig {
     root: PathBuf,
@@ -54,7 +54,7 @@ struct Rig {
 
 impl Rig {
     fn new() -> Rig {
-        let dir = tempfile::Builder::new().prefix("cl-sn-").tempdir().unwrap();
+        let dir = common::scratch("sn-", "/run/pathlamp/a-b-20.sock");
         let root = fs::canonicalize(dir.path()).unwrap();
         fs::create_dir_all(root.join("run")).unwrap();
         fs::create_dir_all(root.join(FOLDER).join(".git")).unwrap();
@@ -176,10 +176,7 @@ impl Rig {
         let mut served = Served(child);
         let socket = self.socket(expected);
         until(&format!("the session {expected}"), || {
-            assert!(
-                served.0.try_wait().unwrap().is_none(),
-                "the server exited early"
-            );
+            common::assert_running_piped(&mut served.0, &socket);
             Stream::connect(&socket).ok()
         });
         served
@@ -306,12 +303,9 @@ impl Connection {
 fn a_viewer_started_in_a_project_folder_is_named_after_it() {
     let rig = Rig::new();
     let harness = rig.view(&rig.project(), &rig.file("README.md"));
-    let socket = rig.socket("my-project");
+    let socket = rig.socket("a-b");
     until("the socket", || Stream::connect(&socket).ok());
-    assert_eq!(
-        rig.ask("my-project", &["session.info"])["name"],
-        "my-project"
-    );
+    assert_eq!(rig.ask("a-b", &["session.info"])["name"], "a-b");
     harness.send_keys("q").unwrap();
     harness.wait_exit(TIMEOUT).unwrap();
 }
@@ -322,9 +316,9 @@ fn a_viewer_is_named_after_the_project_of_its_file_not_the_working_directory() {
     let elsewhere = rig.root.join("else where");
     fs::create_dir_all(&elsewhere).unwrap();
     let harness = rig.view(&elsewhere, &rig.file("README.md"));
-    let socket = rig.socket("my-project");
+    let socket = rig.socket("a-b");
     until("the socket", || Stream::connect(&socket).ok());
-    assert_eq!(rig.socket_files(), ["my-project.sock"]);
+    assert_eq!(rig.socket_files(), ["a-b.sock"]);
     harness.send_keys("q").unwrap();
     harness.wait_exit(TIMEOUT).unwrap();
 }
@@ -332,23 +326,14 @@ fn a_viewer_is_named_after_the_project_of_its_file_not_the_working_directory() {
 #[test]
 fn serve_names_the_second_session_name_2_and_a_freed_name_is_used_again() {
     let rig = Rig::new();
-    let first = rig.serve("my-project");
-    let _second = rig.serve("my-project-2");
-    assert_eq!(
-        rig.ask("my-project-2", &["session.info"])["name"],
-        "my-project-2"
-    );
-    assert_eq!(
-        rig.ask("my-project", &["session.info"])["name"],
-        "my-project"
-    );
-    first.close(&rig, "my-project");
-    let _third = rig.serve("my-project");
-    assert_eq!(
-        rig.ask("my-project", &["session.info"])["name"],
-        "my-project"
-    );
-    assert_eq!(rig.socket_files(), ["my-project-2.sock", "my-project.sock"]);
+    let first = rig.serve("a-b");
+    let _second = rig.serve("a-b-2");
+    assert_eq!(rig.ask("a-b-2", &["session.info"])["name"], "a-b-2");
+    assert_eq!(rig.ask("a-b", &["session.info"])["name"], "a-b");
+    first.close(&rig, "a-b");
+    let _third = rig.serve("a-b");
+    assert_eq!(rig.ask("a-b", &["session.info"])["name"], "a-b");
+    assert_eq!(rig.socket_files(), ["a-b-2.sock", "a-b.sock"]);
 }
 
 #[test]
@@ -376,11 +361,8 @@ fn twenty_sessions_started_at_once_in_one_folder_have_twenty_names() {
         until("the session to accept", || Stream::connect(&socket).ok());
         assert_eq!(rig.ask(name, &["session.info"])["name"], name);
     }
-    assert!(names.contains(&"my-project.sock".to_owned()), "{names:?}");
-    assert!(
-        names.contains(&"my-project-20.sock".to_owned()),
-        "{names:?}"
-    );
+    assert!(names.contains(&"a-b.sock".to_owned()), "{names:?}");
+    assert!(names.contains(&"a-b-20.sock".to_owned()), "{names:?}");
     drop(children);
 }
 
@@ -412,7 +394,7 @@ fn a_session_name_given_and_taken_fails_and_names_no_other_session() {
 
 /// A session whose socket refuses connections, as a suspended viewer's
 /// with a full accept queue does on macOS: a listener that holds its
-/// lock file, `my-project.lock`, its socket file replaced by one nobody
+/// lock file, `a-b.lock`, its socket file replaced by one nobody
 /// listens at. A new session neither takes its name by default nor
 /// when asked for it.
 #[test]
@@ -420,23 +402,16 @@ fn a_session_whose_socket_refuses_but_whose_lock_file_is_held_keeps_its_name() {
     let rig = Rig::new();
     fs::create_dir_all(rig.sockets()).unwrap();
     fs::set_permissions(rig.sockets(), fs::Permissions::from_mode(0o700)).unwrap();
-    let socket = rig.socket("my-project");
+    let socket = rig.socket("a-b");
     let suspended = Listener::bind(&socket).unwrap();
     fs::remove_file(&socket).unwrap();
     drop(UnixListener::bind(&socket).unwrap());
 
-    let _second = rig.serve("my-project-2");
+    let _second = rig.serve("a-b-2");
     let mut asking = Served(
         rig.command(
             &rig.project(),
-            &[
-                "serve",
-                "--headless",
-                "--size",
-                "80x24",
-                "--session",
-                "my-project",
-            ],
+            &["serve", "--headless", "--size", "80x24", "--session", "a-b"],
         )
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -461,8 +436,8 @@ fn a_session_whose_socket_refuses_but_whose_lock_file_is_held_keeps_its_name() {
 fn a_rename_moves_the_session_to_the_new_name_and_keeps_the_connection() {
     let rig = Rig::new();
     rig.declare_commands();
-    let _served = rig.serve("my-project");
-    let mut connection = Connection::open(&rig.socket("my-project"));
+    let _served = rig.serve("a-b");
+    let mut connection = Connection::open(&rig.socket("a-b"));
     let renamed = connection.call("session.rename", json!({"name": "review"}));
     assert_eq!(
         renamed,
@@ -471,9 +446,7 @@ fn a_rename_moves_the_session_to_the_new_name_and_keeps_the_connection() {
     assert_eq!(connection.call("rpc.ping", json!({})), json!({}));
     assert_eq!(rig.ask("review", &["session.info"])["name"], "review");
     assert_eq!(
-        rig.ctl(&["--session", "my-project", "session.info"])
-            .status
-            .code(),
+        rig.ctl(&["--session", "a-b", "session.info"]).status.code(),
         Some(3)
     );
     assert_eq!(rig.socket_files(), ["review.sock"]);
@@ -488,47 +461,41 @@ fn a_rename_moves_the_session_to_the_new_name_and_keeps_the_connection() {
 #[test]
 fn a_rename_to_a_running_session_is_1003_and_both_keep_their_names() {
     let rig = Rig::new();
-    let _mine = rig.serve("my-project");
+    let _mine = rig.serve("a-b");
     let _other = rig.serve_in(&rig.project(), &["--session", "other"], "other");
-    let error = rig.refused("my-project", &["session.rename", "name=other"]);
+    let error = rig.refused("a-b", &["session.rename", "name=other"]);
     assert_eq!(error["code"], 1003, "{error}");
     assert_eq!(error["data"]["kind"], "session.name_taken", "{error}");
-    assert_eq!(
-        rig.ask("my-project", &["session.info"])["name"],
-        "my-project"
-    );
+    assert_eq!(rig.ask("a-b", &["session.info"])["name"], "a-b");
     assert_eq!(rig.ask("other", &["session.info"])["name"], "other");
 }
 
 #[test]
 fn a_rename_to_a_name_whose_socket_path_holds_a_stray_file_is_1003() {
     let rig = Rig::new();
-    let _mine = rig.serve("my-project");
+    let _mine = rig.serve("a-b");
     fs::write(rig.socket("stray"), "keep").unwrap();
-    let error = rig.refused("my-project", &["session.rename", "name=stray"]);
+    let error = rig.refused("a-b", &["session.rename", "name=stray"]);
     assert_eq!(error["code"], 1003, "{error}");
     assert_eq!(error["data"]["kind"], "session.name_taken", "{error}");
     assert_eq!(fs::read_to_string(rig.socket("stray")).unwrap(), "keep");
-    assert_eq!(
-        rig.ask("my-project", &["session.info"])["name"],
-        "my-project"
-    );
+    assert_eq!(rig.ask("a-b", &["session.info"])["name"], "a-b");
 }
 
 #[test]
 fn a_rename_to_a_name_that_is_not_a_plain_file_name_is_1001_and_the_own_name_changes_nothing() {
     let rig = Rig::new();
-    let _mine = rig.serve("my-project");
+    let _mine = rig.serve("a-b");
     for name in ["name=a/b", "name=..", "name="] {
-        let error = rig.refused("my-project", &["session.rename", name]);
+        let error = rig.refused("a-b", &["session.rename", name]);
         assert_eq!(error["code"], 1001, "{name}: {error}");
     }
-    let same = rig.ask("my-project", &["session.rename", "name=my-project"]);
+    let same = rig.ask("a-b", &["session.rename", "name=a-b"]);
     assert_eq!(
         same,
-        json!({"name": "my-project", "socket": rig.socket("my-project").to_string_lossy()})
+        json!({"name": "a-b", "socket": rig.socket("a-b").to_string_lossy()})
     );
-    assert_eq!(rig.socket_files(), ["my-project.sock"]);
+    assert_eq!(rig.socket_files(), ["a-b.sock"]);
 }
 
 #[test]
@@ -548,9 +515,9 @@ fn a_rename_without_a_socket_is_1004() {
 /// A viewer in the project folder renamed to `renamed`.
 fn renamed_viewer(rig: &Rig) -> Harness {
     let harness = rig.view(&rig.project(), &rig.file("README.md"));
-    let socket = rig.socket("my-project");
+    let socket = rig.socket("a-b");
     until("the socket", || Stream::connect(&socket).ok());
-    rig.ask("my-project", &["session.rename", "name=renamed"]);
+    rig.ask("a-b", &["session.rename", "name=renamed"]);
     assert_eq!(rig.socket_files(), ["renamed.sock"]);
     assert_eq!(rig.lock_files(), ["renamed.lock"]);
     harness
@@ -560,22 +527,19 @@ fn renamed_viewer(rig: &Rig) -> Harness {
 fn quitting_a_renamed_viewer_removes_its_socket_and_leaves_one_bound_since_under_the_old_name() {
     let rig = Rig::new();
     let harness = renamed_viewer(&rig);
-    let _since = rig.serve_in(&rig.project(), &["--session", "my-project"], "my-project");
+    let _since = rig.serve_in(&rig.project(), &["--session", "a-b"], "a-b");
     harness.send_keys("q").unwrap();
     assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
-    assert_eq!(rig.socket_files(), ["my-project.sock"]);
-    assert_eq!(rig.lock_files(), ["my-project.lock"]);
-    assert_eq!(
-        rig.ask("my-project", &["session.info"])["name"],
-        "my-project"
-    );
+    assert_eq!(rig.socket_files(), ["a-b.sock"]);
+    assert_eq!(rig.lock_files(), ["a-b.lock"]);
+    assert_eq!(rig.ask("a-b", &["session.info"])["name"], "a-b");
 }
 
 #[test]
 fn session_close_on_a_renamed_session_removes_its_socket() {
     let rig = Rig::new();
-    let served = rig.serve("my-project");
-    rig.ask("my-project", &["session.rename", "name=renamed"]);
+    let served = rig.serve("a-b");
+    rig.ask("a-b", &["session.rename", "name=renamed"]);
     assert_eq!(rig.lock_files(), ["renamed.lock"]);
     served.close(&rig, "renamed");
     assert!(rig.socket_files().is_empty(), "{:?}", rig.socket_files());
@@ -605,8 +569,8 @@ fn sighup_on_a_renamed_viewer_removes_its_socket() {
 #[test]
 fn sigterm_on_a_renamed_headless_session_removes_its_socket() {
     let rig = Rig::new();
-    let mut served = rig.serve("my-project");
-    rig.ask("my-project", &["session.rename", "name=renamed"]);
+    let mut served = rig.serve("a-b");
+    rig.ask("a-b", &["session.rename", "name=renamed"]);
     assert_eq!(rig.lock_files(), ["renamed.lock"]);
     signals::send(served.0.id(), Signal::Term).unwrap();
     until("the server to exit", || served.0.try_wait().unwrap());
@@ -637,33 +601,24 @@ fn session_info_has_the_root_of_the_current_document() {
 #[test]
 fn session_list_says_what_each_of_three_sessions_shows() {
     let rig = Rig::new();
-    let _a = rig.serve("my-project");
-    let _b = rig.serve("my-project-2");
-    let _c = rig.serve("my-project-3");
-    assert_eq!(
-        rig.lock_files(),
-        ["my-project-2.lock", "my-project-3.lock", "my-project.lock"]
-    );
+    let _a = rig.serve("a-b");
+    let _b = rig.serve("a-b-2");
+    let _c = rig.serve("a-b-3");
+    assert_eq!(rig.lock_files(), ["a-b-2.lock", "a-b-3.lock", "a-b.lock"]);
     let readme = rig.file("README.md");
     let notes = rig.file("NOTES.md");
-    rig.ask(
-        "my-project",
-        &["doc.open", &format!("path={}", readme.display())],
-    );
-    rig.ask(
-        "my-project-2",
-        &["doc.open", &format!("path={}", notes.display())],
-    );
-    let listed = rig.ask("my-project", &["session.list"]);
+    rig.ask("a-b", &["doc.open", &format!("path={}", readme.display())]);
+    rig.ask("a-b-2", &["doc.open", &format!("path={}", notes.display())]);
+    let listed = rig.ask("a-b", &["session.list"]);
     let root = rig.project().display().to_string();
     assert_eq!(
         listed,
         json!({"sessions": [
-            {"name": "my-project", "socket": rig.socket("my-project").to_string_lossy(),
+            {"name": "a-b", "socket": rig.socket("a-b").to_string_lossy(),
              "root": root, "current": readme.display().to_string()},
-            {"name": "my-project-2", "socket": rig.socket("my-project-2").to_string_lossy(),
+            {"name": "a-b-2", "socket": rig.socket("a-b-2").to_string_lossy(),
              "root": root, "current": notes.display().to_string()},
-            {"name": "my-project-3", "socket": rig.socket("my-project-3").to_string_lossy(),
+            {"name": "a-b-3", "socket": rig.socket("a-b-3").to_string_lossy(),
              "root": root, "current": null},
         ]})
     );

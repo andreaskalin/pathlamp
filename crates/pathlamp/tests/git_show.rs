@@ -32,6 +32,7 @@ struct Sandbox {
 impl Sandbox {
     fn new(name: &str) -> Sandbox {
         let fixture = Fixture::new(name);
+        common::assert_fits(fixture.repo.base(), "/run/pathlamp/t1.sock");
         for sub in ["home", "run", "elsewhere", "bin"] {
             fs::create_dir_all(fixture.repo.base().join(sub)).unwrap();
         }
@@ -220,21 +221,21 @@ struct Server(Child);
 impl Server {
     /// Started in `dir`, with `PATH` set to `path` when given.
     fn start(sandbox: &Sandbox, dir: &Path, path: Option<&str>) -> Server {
+        let stderr = sandbox.base().join("server.stderr");
         let mut command = sandbox.pathlamp(
             dir,
             &["serve", "--headless", "--session", "t1", "--size", "80x24"],
         );
-        command.stdout(Stdio::null()).stderr(Stdio::null());
+        command
+            .stdout(Stdio::null())
+            .stderr(common::stderr_to(&stderr));
         if let Some(path) = path {
             command.env("PATH", path);
         }
         let mut server = Server(command.spawn().unwrap());
         let socket = sandbox.base().join("run/pathlamp/t1.sock");
         until("the socket to accept connections", || {
-            assert!(
-                server.0.try_wait().unwrap().is_none(),
-                "the server exited early"
-            );
+            common::assert_running(&mut server.0, &socket, &stderr);
             Stream::connect(&socket).ok()
         });
         server
