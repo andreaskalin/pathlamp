@@ -27,7 +27,7 @@ so that the build with no C in it stays tested.
 
 ## Acceptance criteria
 
-- [ ] `cargo xtask ci --no-default-features` passes; the
+- [x] `cargo xtask ci --no-default-features` passes; the
       `linux-no-tree-sitter` job passes.
 
 ## Execution notes
