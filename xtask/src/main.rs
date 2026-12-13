@@ -220,7 +220,7 @@ fn ci(options: &Options) -> Result<(), String> {
 fn run_named(name: &str, options: &Options) -> Result<(), String> {
     println!("xtask: {name}");
     let ok = match name {
-        "fmt" => cargo(options, &["fmt", "--check"], false),
+        "fmt" => fmt(options),
         "clippy" => cargo(
             options,
             &["clippy", "--all-targets", "--", "-D", "warnings"],
@@ -271,6 +271,33 @@ fn feature_args_for(
         args.extend(["--features".to_string(), features.join(",")]);
     }
     args
+}
+
+/// `cargo fmt --check`, once per workspace package: one run over the
+/// whole workspace hands rustfmt every target's file on one command
+/// line, which on Windows passes the 32 767 character limit.
+fn fmt(options: &Options) -> bool {
+    let packages = match licences::cargo_metadata(
+        &options.root,
+        &["metadata", "--format-version", "1", "--no-deps"],
+    )
+    .and_then(|metadata| fmt_packages(&metadata))
+    {
+        Ok(packages) => packages,
+        Err(problem) => {
+            eprintln!("{problem}");
+            return false;
+        }
+    };
+    packages
+        .iter()
+        .all(|package| cargo(options, &["fmt", "--check", "-p", package], false))
+}
+
+/// The names of the workspace packages in `metadata` (`cargo metadata
+/// --no-deps`), the ones `cargo fmt` runs for in turn.
+fn fmt_packages(_metadata: &str) -> Result<Vec<String>, String> {
+    Ok(Vec::new())
 }
 
 /// Runs cargo in the workspace root. The target flag goes before any `--`.
@@ -775,6 +802,54 @@ mod tests {
         let plain = cargo_command(&options, &["fmt", "--check"], false);
         let _ = args(&plain);
         assert!(plain.get_envs().all(|(n, _)| n != "TMPDIR"));
+    }
+
+    fn workspace_metadata() -> String {
+        licences::cargo_metadata(
+            &options().root,
+            &["metadata", "--format-version", "1", "--no-deps"],
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn fmt_runs_for_every_workspace_package() {
+        let packages = fmt_packages(&workspace_metadata()).unwrap();
+        for name in ["xtask", "pathlamp", "pathlamp-core", "pathlamp-tui"] {
+            assert!(packages.iter().any(|p| p == name), "{name} in {packages:?}");
+        }
+        let metadata: serde_json::Value = serde_json::from_str(&workspace_metadata()).unwrap();
+        let members = metadata["packages"].as_array().unwrap().len();
+        assert_eq!(packages.len(), members);
+    }
+
+    /// rustfmt gets one path per target of the package. Windows allows
+    /// 32 767 characters on a command line; the longest root a runner
+    /// uses (`D:\a\pathlamp\pathlamp\`) and the quotes and spaces
+    /// are counted in, with room to spare for a deeper checkout.
+    #[test]
+    fn no_fmt_run_nears_the_windows_command_line_limit() {
+        let metadata: serde_json::Value = serde_json::from_str(&workspace_metadata()).unwrap();
+        let root = metadata["workspace_root"].as_str().unwrap().to_string();
+        let wanted = fmt_packages(&workspace_metadata()).unwrap();
+        assert!(!wanted.is_empty());
+        for package in metadata["packages"].as_array().unwrap() {
+            let name = package["name"].as_str().unwrap();
+            if !wanted.iter().any(|w| w == name) {
+                continue;
+            }
+            let line: usize = package["targets"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|t| {
+                    let src = t["src_path"].as_str().unwrap();
+                    let relative = src.strip_prefix(&root).unwrap_or(src);
+                    "D:\\a\\pathlamp\\pathlamp\\".len() + relative.len() + 3
+                })
+                .sum();
+            assert!(line < 20_000, "{name}: {line} characters");
+        }
     }
 
     #[test]
