@@ -25,7 +25,10 @@ const JOB_KEYS: [&str; 8] = [
 /// its `with`; `name` and `id` are ignored.
 const STEP_KEYS: [&str; 6] = ["name", "id", "run", "env", "uses", "with"];
 /// Keys a `container` mapping may have.
-const CONTAINER_KEYS: [&str; 1] = ["image"];
+const CONTAINER_KEYS: [&str; 2] = ["image", "options"];
+/// The only `options` a container may have: `ci-container` always runs
+/// with `--init`, as the hosted job must.
+const CONTAINER_OPTIONS: &str = "--init";
 /// Top-level keys; only `env` and `jobs` change what runs.
 const TOP_KEYS: [&str; 6] = ["name", "on", "permissions", "defaults", "env", "jobs"];
 
@@ -71,6 +74,13 @@ pub fn parse_jobs(yaml: &str) -> Result<Vec<Job>, String> {
             Yaml::String(image) => image.as_str(),
             Yaml::Hash(map) => {
                 reject_other_keys(name, map, &CONTAINER_KEYS)?;
+                if let Some(options) = map.get(&key("options"))
+                    && options.as_str() != Some(CONTAINER_OPTIONS)
+                {
+                    return Err(format!(
+                        "job `{name}`: the container `options` may only be exactly `{CONTAINER_OPTIONS}`"
+                    ));
+                }
                 map.get(&key("image"))
                     .and_then(Yaml::as_str)
                     .ok_or_else(|| format!("job `{name}`: the container has no image"))?
@@ -631,6 +641,28 @@ mod tests {
     }
 
     #[test]
+    fn the_container_options_may_be_exactly_init() {
+        let yaml = workflow(
+            "  j:\n    runs-on: ubuntu-latest\n    container:\n      image: c:3\n      options: --init\n    steps:\n      - run: echo\n",
+        );
+        assert_eq!(parse_jobs(&yaml).unwrap()[0].image, "c:3");
+    }
+
+    #[test]
+    fn container_options_other_than_init_are_refused_naming_the_job_and_the_value() {
+        for options in ["--cpus 1", "--init --cpus 1", "''"] {
+            let yaml = workflow(&format!(
+                "  j:\n    runs-on: ubuntu-latest\n    container:\n      image: c:3\n      options: {options}\n    steps:\n      - run: echo\n"
+            ));
+            let err = parse_jobs(&yaml).unwrap_err();
+            assert!(
+                err.contains("`j`") && err.contains("`options`") && err.contains("--init"),
+                "{options}: {err}"
+            );
+        }
+    }
+
+    #[test]
     fn unsupported_keys_are_rejected_in_steps_containers_and_at_top_level() {
         let step = workflow(
             "  j:\n    runs-on: ubuntu-latest\n    container: rust:1\n    steps:\n      - run: echo\n        shell: sh\n",
@@ -641,7 +673,7 @@ mod tests {
             "  j:\n    runs-on: ubuntu-latest\n    container:\n      image: a\n      options: --cpus 1\n    steps:\n      - run: echo\n",
         );
         let err = parse_jobs(&container).unwrap_err();
-        assert!(err.contains("`options`"), "{err}");
+        assert!(err.contains("`j`") && err.contains("`options`"), "{err}");
         let top = format!(
             "concurrency: ci\n{}",
             workflow(
