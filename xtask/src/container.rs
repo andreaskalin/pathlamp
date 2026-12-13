@@ -457,7 +457,7 @@ mod tests {
         assert_eq!(
             jobs[0].script,
             [
-                "git config --global --add safe.directory \"$GITHUB_WORKSPACE\"",
+                "git config --system --add safe.directory \"$GITHUB_WORKSPACE\"",
                 "rustup toolchain install",
                 "apt-get update -qq && apt-get install -y -qq jq",
                 "cargo install --locked cargo-deny",

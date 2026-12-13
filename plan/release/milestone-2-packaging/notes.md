@@ -208,4 +208,7 @@ story if it still shows after that one.
   `crates/codeless/tests/serve.rs`
   `sigterm_ends_the_server_whose_socket_file_was_replaced_and_leaves_the_replacement`
   (2026-12-07), `crates/codeless-tui/tests/git_marks.rs`
-  `after_a_reload_the_old_revision_s_marks_are_never_drawn` (2026-12-08).
+  `after_a_reload_the_old_revision_s_marks_are_never_drawn` (2026-12-08),
+  `crates/pathlamp-tui/tests/search_keystroke_budget.rs` (440 ms against
+  its debug budget at load average 22, in layout-ceiling-arm64's first
+  `cargo xtask ci`, 2026-12-13; passed on the rerun).
