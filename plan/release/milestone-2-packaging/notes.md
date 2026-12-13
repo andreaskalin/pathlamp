@@ -219,4 +219,8 @@ story if it still shows after that one.
   an unnamed leftover in the temp directory in the orchestrator's first
   verification of build-disk-size, 2026-12-13 (its log was lost; the
   rerun passed): if the temp check fails again, name the entry and make
-  it a bug story (send_ui's is the suspect).
+  it a bug story (send_ui's is the suspect);
+  `crates/pathlamp-core/tests/search_headings.rs` `smart_case_applies`
+  (line 103: `notes` did not find the heading `Notes`; job
+  `linux-arm64`, GitHub run 49135560690, 2026-12-13; passed on arm64
+  in every earlier run).
