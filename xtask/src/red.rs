@@ -343,6 +343,7 @@ mod tests {
     #[test]
     fn red_builds_and_tests_without_incremental_compilation() {
         let command = cargo_command(Path::new("."), Path::new("target"), &["test"]);
+        crate::hostile_home::finish_in_turn();
         let value = command
             .get_envs()
             .find(|(k, _)| *k == "CARGO_INCREMENTAL")

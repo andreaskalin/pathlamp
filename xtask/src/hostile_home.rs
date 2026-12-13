@@ -140,6 +140,15 @@ pub fn apply(command: &mut Command) {
 #[cfg(test)]
 pub(crate) static TURN: Mutex<()> = Mutex::new(());
 
+/// Removes the homes of this process in its turn. A test that only reads
+/// a command `apply` made calls it, so that no home is left in the temp
+/// directory whatever order the tests run in.
+#[cfg(test)]
+pub(crate) fn finish_in_turn() {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    finish();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

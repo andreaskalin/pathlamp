@@ -779,12 +779,7 @@ mod tests {
     /// The arguments of `command`. The tests only read them, so the
     /// hostile homes `cargo_command` made for it are removed here.
     fn args(command: &Command) -> Vec<String> {
-        {
-            let _turn = crate::hostile_home::TURN
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
-            crate::hostile_home::finish();
-        }
+        crate::hostile_home::finish_in_turn();
         command
             .get_args()
             .map(|arg| arg.to_string_lossy().into_owned())
@@ -1051,7 +1046,10 @@ mod tests {
         assert!(CI_ORDER.contains(&"no-c"));
     }
 
+    /// The value of `key` in `command`; the hostile homes made for it
+    /// are removed, as in [`args`].
     fn env_of(command: &Command, key: &str) -> Option<String> {
+        crate::hostile_home::finish_in_turn();
         command
             .get_envs()
             .find(|(k, _)| *k == key)
