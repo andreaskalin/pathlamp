@@ -14,7 +14,7 @@
 //! `target/xtask-red-evidence/<short sha>/` before the worktree goes.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode, Output};
+use std::process::{Command, ExitCode};
 
 const USAGE: &str = "usage: xtask red <range> [--allow-none] [--root <dir>]";
 
@@ -240,31 +240,42 @@ fn check(root: &Path, sha: &str) -> Verdict {
     };
     let target = std::env::var_os("CARGO_TARGET_DIR")
         .map_or_else(|| root.join("target"), |dir| root.join(dir));
-    let cargo = |args: &[&str]| -> Option<Output> {
-        cargo_command(&worktree.path, &target, args).output().ok()
+    let build = cargo_command(
+        &worktree.path,
+        &target,
+        &[
+            "test",
+            "--workspace",
+            "--no-run",
+            "--message-format=json-render-diagnostics",
+        ],
+    );
+    let doc = cargo_command(&worktree.path, &target, &["test", "--workspace", "--doc"]);
+    // Tests that run cargo themselves build into the same directory.
+    let prepare = |command: &mut Command| {
+        command.env("CARGO_TARGET_DIR", &target);
+        crate::no_incremental(command);
     };
-    match cargo(&["test", "--workspace", "--no-run"]) {
-        Some(out) if out.status.success() => {}
-        Some(out) => {
-            let stderr = String::from_utf8_lossy(&out.stderr);
+    let finished = match crate::runner::test_workspace(build, doc, None, prepare, |_| {}) {
+        Ok(finished) => finished,
+        Err(stderr) => {
             let tail: Vec<_> = stderr.lines().rev().take(15).collect();
             let tail: Vec<_> = tail.into_iter().rev().collect();
             return Verdict::Bad(format!("does not compile\n{}", tail.join("\n")));
         }
-        None => return Verdict::Bad("does not compile: cannot run cargo".into()),
-    }
-    let Some(out) = cargo(&["test", "--workspace", "--no-fail-fast"]) else {
-        return Verdict::Bad("cannot run cargo test".into());
     };
-    if out.status.success() {
+    if finished.iter().all(|f| f.success) {
         return Verdict::Bad("the tests pass, so this is not a red step".into());
     }
-    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stdout: String = finished
+        .iter()
+        .map(|f| format!("--- {} ---\n{}", f.name, f.output))
+        .collect();
     let failed = failed_tests(&stdout);
     if failed.is_empty() {
         return Verdict::Bad("cargo test failed but no test is reported as failed".into());
     }
-    match keep_evidence(root, &worktree.path, sha, &stdout, &out.stderr) {
+    match keep_evidence(root, &worktree.path, sha, &stdout) {
         Ok(dir) => println!(
             "xtask: red: {sha}: output and regression files kept in {}",
             dir.display()
@@ -289,20 +300,10 @@ fn cargo_command(dir: &Path, target: &Path, args: &[&str]) -> Command {
 /// Copies what the failing run printed, and the `proptest-regressions`
 /// files it wrote or changed, to `target/xtask-red-evidence/<sha>/`,
 /// before the worktree is removed.
-fn keep_evidence(
-    root: &Path,
-    worktree: &Path,
-    sha: &str,
-    stdout: &str,
-    stderr: &[u8],
-) -> Result<PathBuf, String> {
+fn keep_evidence(root: &Path, worktree: &Path, sha: &str, output: &str) -> Result<PathBuf, String> {
     let dir = root.join("target").join("xtask-red-evidence").join(sha);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let output = format!(
-        "{stdout}\n--- stderr ---\n{}",
-        String::from_utf8_lossy(stderr)
-    );
     std::fs::write(dir.join("output.txt"), output).map_err(|e| e.to_string())?;
     let status = Command::new("git")
         .current_dir(worktree)
@@ -342,6 +343,7 @@ mod tests {
     #[test]
     fn red_builds_and_tests_without_incremental_compilation() {
         let command = cargo_command(Path::new("."), Path::new("target"), &["test"]);
+        crate::hostile_home::finish_in_turn();
         let value = command
             .get_envs()
             .find(|(k, _)| *k == "CARGO_INCREMENTAL")

@@ -46,3 +46,62 @@ so that a check takes a few minutes, not most of an hour.
 * **Files:** `xtask/src/main.rs` (the `test` step), `xtask/src/red.rs`,
   `xtask/tests/`.
 * **Depends on:** the rename (after it).
+
+## As built
+
+* **Measured 2026-12-13**, 30 CPUs, `nice -n 15 taskset -c 0-7,10-31`,
+  load average 2-4 from other work, warm `target/` (build 0.3-3 s):
+
+  | `cargo xtask ci` | before | after |
+  |---|---|---|
+  | test step | 392 s | 116 s (3.4x) |
+  | whole run | 398 s | 122 s |
+
+  After: the parallel set (and the doc tests) takes about 84 s, the
+  slowest executables (`source_outline_props`, `symbol_properties`,
+  `props`) ending it; the timing tests alone take 32 s. A cold
+  `target/` adds about 33 s of build to both.
+* **Runner** (`xtask/src/runner.rs`): `cargo test --workspace --no-run
+  --message-format=json-render-diagnostics` (with the run's features
+  and target; compiler errors still go to the terminal), the test
+  executables read from its `compiler-artifact` messages
+  (`profile.test`, with an `executable`). Each executable runs in its
+  own process, as cargo runs it: its package directory as working
+  directory, `CARGO`, `CARGO_MANIFEST_DIR`, `CARGO_MANIFEST_PATH`,
+  `CARGO_PKG_NAME`, `CARGO_CRATE_NAME`, standard input closed, a hostile
+  home of its own (`hostile_home::apply` for each executable), and
+  `TMPDIR`/`TMP`/`TEMP` pointed at the private temp directory of `ci`,
+  so the temp directory check sees every executable's leftovers.
+  `CARGO_BIN_EXE_*` is a compile-time variable and needs nothing at run
+  time. Each executable's output is printed whole when it ends
+  (`xtask: test: <package> <target> (<kind>) ok|FAILED`), then a summary:
+  `N of N passed`, or the failed ones named and each one's output again.
+* **Job count:** a quarter of `std::thread::available_parallelism()`
+  (which respects `taskset`), at least two where there are two CPUs: 7
+  on this machine.
+* **Alone, after the rest, one at a time:** every test target whose name
+  ends in `_budget` (10 today), plus `pathlamp-layout`'s `map_compact`
+  (a wall-clock ceiling) and `long_line_linear` (a ratio of times).
+  **Not** the whole of the packages `stress` treats as timing-sensitive:
+  those are 430 of the 620 executables, so running them alone would keep
+  most of today's time. Their races are what `stress` hunts by pinning
+  them to *one* CPU, which is harsher than sharing the machine with six
+  other executables; their waits are generous timeouts on a predicate,
+  not budgets. The documentation of budgets
+  (`docs/execution-guide.md`) now says how a new timing test is named
+  or listed.
+* **Doc tests:** `cargo test --workspace --doc` (features, target, temp
+  directory, hostile home as the build), one job first in the parallel
+  queue; the same 22 doc test runs as before.
+* **`cargo xtask red`** runs the same runner (output captured, not
+  printed, as before); the evidence file is every job's output.
+* Not done here: the 10-of-10 `cargo xtask stress` run of the timing
+  tests (left to the orchestrator).
+* **A leak the parallel run showed:** one `ci` failed its temp directory
+  check on a hostile home left by the xtask unit tests. Three tests
+  (`stress_builds_and_runs_without_incremental_compilation`,
+  `the_edit_test_loop_keeps_incremental_compilation`, red's
+  `red_builds_and_tests_without_incremental_compilation`) made a home
+  and left it to a later test's `finish()`. They now remove it
+  (`hostile_home::finish_in_turn`). Three `ci` runs after that passed,
+  with the test step at 112-116 s under load averages of 3 to 8.

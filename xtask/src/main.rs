@@ -20,6 +20,7 @@ mod mux;
 mod no_c;
 mod publish;
 mod red;
+mod runner;
 mod scripts;
 mod temp_grep;
 mod tempguard;
@@ -231,10 +232,7 @@ fn run_named(name: &str, options: &Options) -> Result<(), String> {
         // Fetch every platform's crates first: tests read the whole
         // dependency graph offline (`cargo metadata --offline`), which a
         // fresh checkout has only partly downloaded.
-        "test" => {
-            cargo(options, &["fetch", "--locked"], false)
-                && cargo(options, &["test", "--workspace"], true)
-        }
+        "test" => cargo(options, &["fetch", "--locked"], false) && test(options),
         "temp-grep" => temp_grep(options),
         "deny" => deny(options),
         "no-c" => no_c(options),
@@ -389,6 +387,59 @@ fn cargo_command(options: &Options, args: &[&str], takes_target: bool) -> Comman
     }
     command.args(&args[split..]);
     command
+}
+
+/// The `cargo test --no-run` that builds every test executable of the
+/// workspace and names them in JSON on its standard output.
+fn test_build_command(options: &Options) -> Command {
+    cargo_command(
+        options,
+        &[
+            "test",
+            "--workspace",
+            "--no-run",
+            "--message-format=json-render-diagnostics",
+        ],
+        true,
+    )
+}
+
+/// The `cargo test --doc` that runs the workspace's doc tests.
+fn doc_test_command(options: &Options) -> Command {
+    cargo_command(options, &["test", "--workspace", "--doc"], true)
+}
+
+/// The test step: builds every test executable once, then runs them
+/// several at a time (see `runner`), printing each one's output whole
+/// as it ends and the failures at the end.
+fn test(options: &Options) -> bool {
+    let mut build = test_build_command(options);
+    build.stderr(Stdio::inherit());
+    let ran = runner::test_workspace(
+        build,
+        doc_test_command(options),
+        options.temp.as_deref(),
+        |_| {},
+        |finished| {
+            let verdict = if finished.success { "ok" } else { "FAILED" };
+            println!("xtask: test: {} {verdict}", finished.name);
+            print!("{}", finished.output);
+        },
+    );
+    let report = match ran {
+        Ok(finished) => runner::summary(&finished),
+        Err(build) => Err(build),
+    };
+    match report {
+        Ok(line) => {
+            println!("{line}");
+            true
+        }
+        Err(report) => {
+            println!("{report}");
+            false
+        }
+    }
 }
 
 /// `cargo deny check`, optionally restricted to the checks in `--deny-checks`.
@@ -728,12 +779,7 @@ mod tests {
     /// The arguments of `command`. The tests only read them, so the
     /// hostile homes `cargo_command` made for it are removed here.
     fn args(command: &Command) -> Vec<String> {
-        {
-            let _turn = crate::hostile_home::TURN
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
-            crate::hostile_home::finish();
-        }
+        crate::hostile_home::finish_in_turn();
         command
             .get_args()
             .map(|arg| arg.to_string_lossy().into_owned())
@@ -872,6 +918,44 @@ mod tests {
     }
 
     #[test]
+    fn the_tests_are_built_once_with_json_messages_the_features_and_the_target() {
+        let options = musl(&["tree-sitter"]);
+        assert_eq!(
+            args(&test_build_command(&options)),
+            [
+                "test",
+                "--workspace",
+                "--no-run",
+                "--message-format=json-render-diagnostics",
+                "--features",
+                "tree-sitter",
+                "--target",
+                "x86_64-unknown-linux-musl",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_doc_tests_run_with_the_features_the_target_and_the_private_temp_directory() {
+        let mut options = musl(&["tree-sitter"]);
+        options.temp = Some(std::env::temp_dir().join("xt-given"));
+        let command = doc_test_command(&options);
+        assert_eq!(
+            args(&command),
+            [
+                "test",
+                "--workspace",
+                "--doc",
+                "--features",
+                "tree-sitter",
+                "--target",
+                "x86_64-unknown-linux-musl",
+            ]
+        );
+        assert!(command.get_envs().any(|(n, _)| n == "TMPDIR"));
+    }
+
+    #[test]
     fn the_test_command_gets_the_private_temp_directory_where_one_is_set() {
         let dir = std::env::temp_dir().join("xt-given");
         let mut options = options();
@@ -962,7 +1046,10 @@ mod tests {
         assert!(CI_ORDER.contains(&"no-c"));
     }
 
+    /// The value of `key` in `command`; the hostile homes made for it
+    /// are removed, as in [`args`].
     fn env_of(command: &Command, key: &str) -> Option<String> {
+        crate::hostile_home::finish_in_turn();
         command
             .get_envs()
             .find(|(k, _)| *k == key)
