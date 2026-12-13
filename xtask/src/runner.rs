@@ -395,6 +395,7 @@ mod tests {
             ("pathlamp-search", "fuzzy_budget"),
             ("pathlamp-layout", "map_compact"),
             ("pathlamp-layout", "long_line_linear"),
+            ("xtask", "docs"),
         ] {
             assert!(
                 runs_alone(&exe(package, target, "test")),
