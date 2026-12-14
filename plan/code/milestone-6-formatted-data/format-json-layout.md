@@ -102,34 +102,34 @@ view-format-command's.
 
 ## Acceptance criteria
 
-- [ ] A one-line JSON document laid out with its plan gives one value
+- [x] A one-line JSON document laid out with its plan gives one value
       per row, indented two spaces per depth; `{}` and `[]` stay on
       their row; a snapshot of a small document at width 80.
-- [ ] **Every row maps to the part of the file it shows** (property
+- [x] **Every row maps to the part of the file it shows** (property
       test, red first): for a generated JSON text, each cell with a
       source shows the character at that offset (`to_source`), cells
       of the indent and of the space after a colon map to nothing,
       every byte of every piece is shown exactly once and in source
       order over the whole layout, and `to_cell(to_source(c))` is `c`
       or a cell to its left on the same line.
-- [ ] **Formatting changes no value** (property test): the text of
+- [x] **Formatting changes no value** (property test): the text of
       the layout's lines at a very large width parses to the same
       value as the source.
-- [ ] At a narrow width a row wider than the width is broken at the
+- [x] At a narrow width a row wider than the width is broken at the
       width and its continuation rows start at the row's indent; with
       `wrap_lines` off it is one line.
-- [ ] `heights` and `heights_range` give, for every block, the number
+- [x] `heights` and `heights_range` give, for every block, the number
       of lines `layout` gives it, at several widths, wrapped and
       chopped (property test); `layout_window` over a range equals
       that range of the full layout.
-- [ ] A control character and a tab inside a JSON string are drawn as
+- [x] A control character and a tab inside a JSON string are drawn as
       in an unformatted line (sanitised, expanded), and the map
       accounts for them.
-- [ ] A formatted row's string, number and literal runs have the
+- [x] A formatted row's string, number and literal runs have the
       `token.*` classes the highlighter gives them on a short line.
-- [ ] JSON Lines: each line's rows, one blank row between records, a
+- [x] JSON Lines: each line's rows, one blank row between records, a
       broken line as written behind `!`.
-- [ ] With `LayoutOptions::format` at `None` every existing layout
+- [x] With `LayoutOptions::format` at `None` every existing layout
       test passes unchanged.
 
 ## Execution notes
