@@ -317,6 +317,13 @@ pub(crate) struct DocView {
     /// Why a document that was asked for formatted is not: the message
     /// line's words, for an invalid text.
     pub(crate) format_invalid: Option<String>,
+    /// Why, as `view.format` says it (`invalid`, `too_long`): the words
+    /// of `reason` while the rows are not shown; `pending` is the job's.
+    pub(crate) format_reason: Option<&'static str>,
+    /// The job making the plan of a large document, while it runs; the
+    /// view shows the file as written until it is done
+    /// ([`crate::format::refresh`]).
+    pub(crate) format_pending: Option<String>,
     /// The widest line of the document chopped, for the layout width
     /// and options (with `wrap_lines` off) it was measured for: what
     /// `view.hscroll` may reach. Ends when another document is shown.
@@ -608,8 +615,15 @@ impl DocView {
     pub(crate) fn reset_format(&mut self) {
         self.format_asked = false;
         self.format_chosen = false;
-        self.format_invalid = None;
+        self.clear_format();
+    }
+
+    /// The rows are not shown, and nothing says why.
+    fn clear_format(&mut self) {
         self.options.format = None;
+        self.format_invalid = None;
+        self.format_reason = None;
+        self.format_pending = None;
     }
 
     /// Starts the document as `format.auto` decided: formatted, or
@@ -641,14 +655,31 @@ impl DocView {
         if !self.format_asked {
             return;
         }
-        self.options.format = None;
-        self.format_invalid = None;
+        if matches!(made, pathlamp_core::Format::NotData) {
+            self.format_asked = false;
+        }
+        self.take_format(made);
+    }
+
+    /// Holds what the session made of the document: the plan to lay it
+    /// out with, the job making it, or why it is shown as written.
+    pub(crate) fn take_format(&mut self, made: &pathlamp_core::Format) {
+        use pathlamp_core::Format;
+        self.clear_format();
         match made {
-            pathlamp_core::Format::Ready(plan) => self.options.format = Some(plan.clone()),
-            pathlamp_core::Format::Invalid { .. } => {
-                self.format_invalid = Some(crate::format::invalid_message(made));
+            Format::Ready(plan) => self.options.format = Some(plan.clone()),
+            Format::Pending { job, .. } => {
+                self.format_pending = Some(job.clone());
+                self.format_reason = Some("pending");
             }
-            pathlamp_core::Format::NotData => self.format_asked = false,
+            Format::TooLong { .. } => {
+                self.format_invalid = Some(crate::format::invalid_message(made));
+                self.format_reason = Some("too_long");
+            }
+            Format::Invalid { .. } | Format::NotData => {
+                self.format_invalid = Some(crate::format::invalid_message(made));
+                self.format_reason = Some("invalid");
+            }
         }
     }
 
@@ -1513,15 +1544,10 @@ impl ViewState {
         let place = self.area.cursor_place();
         self.area.format_asked = asked;
         self.area.format_chosen = true;
-        self.area.options.format = None;
-        self.area.format_invalid = None;
         if asked {
-            match made {
-                pathlamp_core::Format::Ready(plan) => {
-                    self.area.options.format = Some(plan.clone());
-                }
-                _ => self.area.format_invalid = Some(crate::format::invalid_message(made)),
-            }
+            self.area.take_format(made);
+        } else {
+            self.area.clear_format();
         }
         self.area.hscroll = 0;
         self.relayout();
@@ -1881,7 +1907,10 @@ pub fn follow(session: &mut Session) {
             view.active_mut().settle(rows);
         }
     }
-    if let Some(Some(made @ pathlamp_core::Format::Invalid { .. })) = &auto {
+    if let Some(Some(
+        made @ (pathlamp_core::Format::Invalid { .. } | pathlamp_core::Format::TooLong { .. }),
+    )) = &auto
+    {
         view.set_message(Some(crate::format::invalid_message(made)));
     }
     view.reported = view.active().position();

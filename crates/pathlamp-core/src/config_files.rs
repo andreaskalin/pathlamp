@@ -110,6 +110,17 @@ impl ConfigLoad {
             })
     }
 
+    /// The value of `format.max_line`, in bytes.
+    pub(crate) fn max_line(&self) -> usize {
+        self.options
+            .get("format.max_line")
+            .ok()
+            .and_then(serde_json::Value::as_u64)
+            .map_or(crate::format::DEFAULT_MAX_LINE, |value| {
+                usize::try_from(value).unwrap_or(usize::MAX)
+            })
+    }
+
     /// The value of `search.history_size`.
     pub(crate) fn history_size(&self) -> usize {
         self.options

@@ -39,9 +39,15 @@ pub(crate) struct FormatInfo {
     /// Whether the view shows the rows now.
     formatted: bool,
     /// Why formatting was asked for and the view does not show it:
-    /// `invalid`, the text is not valid. Absent otherwise.
+    /// `invalid`, the text is not valid; `pending`, the plan is being
+    /// made by a job and the view switches when it is done; `too_long`,
+    /// a line is longer than `format.max_line`. Absent otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     reason: Option<&'static str>,
+    /// The job making the plan while `reason` is `pending`; only
+    /// `view.format` says it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    job: Option<String>,
 }
 
 fn kind_name(kind: Kind) -> &'static str {
@@ -68,6 +74,9 @@ pub(crate) fn invalid_message(made: &Format) -> String {
             };
             format!("not formatted: invalid {name} at {line}:{col}: {message}")
         }
+        Format::TooLong { bytes } => {
+            format!("not formatted: a line of {bytes} bytes is longer than format.max_line")
+        }
         _ => "not formatted: not JSON or XML".to_owned(),
     }
 }
@@ -81,8 +90,12 @@ pub(crate) fn info(area: &DocView) -> Option<FormatInfo> {
         kind: kind_name(kind),
         enabled: area.format_asked,
         formatted,
-        reason: (area.format_asked && !formatted && area.format_invalid.is_some())
-            .then_some("invalid"),
+        reason: if area.format_asked && !formatted {
+            area.format_reason
+        } else {
+            None
+        },
+        job: None,
     })
 }
 
@@ -94,30 +107,53 @@ fn claimed(path: &str, language: Option<&str>) -> bool {
         || language.is_some_and(|l| l.eq_ignore_ascii_case("json"))
 }
 
-/// What `format.auto` decides for the current document: `Some` with its
-/// plan, or the invalid text to say so about, when it opens formatted;
-/// `None` when it opens as written. A minified file is one with a line
-/// longer than `format.auto_min_line` that formatting splits into rows.
-pub(crate) fn auto(session: &mut Session) -> Option<Format> {
-    let option = |session: &mut Session, name: &str| {
-        session
-            .dispatch("config.get", serde_json::json!({ "name": name }))
-            .ok()
-    };
+/// The value of the option `name`.
+fn option(session: &mut Session, name: &str) -> Option<serde_json::Value> {
+    session
+        .dispatch("config.get", serde_json::json!({ "name": name }))
+        .ok()
+}
+
+/// `format.auto`: `None` for `never`, else whether it is `always`.
+fn auto_mode(session: &mut Session) -> Option<bool> {
     let mode = option(session, "format.auto")?;
-    let mode = mode.as_str().unwrap_or("minified").to_owned();
-    if mode == "never" {
-        return None;
+    match mode.as_str().unwrap_or("minified") {
+        "never" => None,
+        mode => Some(mode == "always"),
     }
-    let always = mode == "always";
+}
+
+/// `format.auto_min_line`, in bytes.
+fn min_line(session: &mut Session) -> usize {
+    option(session, "format.auto_min_line")
+        .and_then(|v| v.as_u64())
+        .and_then(|v| usize::try_from(v).ok())
+        .unwrap_or(200)
+}
+
+/// What `format.auto` decides for the current document: `Some` with its
+/// plan, the job making it, or the text to say why it is not formatted,
+/// when it opens formatted; `None` when it opens as written. A minified
+/// file is one with a line longer than `format.auto_min_line` that
+/// formatting splits into rows.
+pub(crate) fn auto(session: &mut Session) -> Option<Format> {
+    let always = auto_mode(session)?;
     let made = session.format();
+    decide(session, made, always)
+}
+
+/// [`auto`] for what the session made of the current document.
+fn decide(session: &mut Session, made: Format, always: bool) -> Option<Format> {
     match &made {
         Format::NotData => None,
+        // A line over the cap is said, as an invalid text is.
+        Format::TooLong { .. } => Some(made),
+        // The plan is not there to ask how the lines split: a long line
+        // starts the job, and the plan decides when it is done
+        // ([`refresh`]).
+        Format::Pending { longest, .. } => (always || *longest > min_line(session)).then_some(made),
         Format::Ready(plan) => {
-            let threshold = option(session, "format.auto_min_line")
-                .and_then(|v| v.as_u64())
-                .and_then(|v| usize::try_from(v).ok())
-                .unwrap_or(200);
+            let threshold = min_line(session);
             (always || plan.longest_split_line() > threshold).then_some(made)
         }
         Format::Invalid { .. } => {
@@ -127,12 +163,48 @@ pub(crate) fn auto(session: &mut Session) -> Option<Format> {
     }
 }
 
+/// After a job made the plan the view waits for: the view switches to
+/// the rows, on the place it showed, or stays as written when the plan
+/// says the file is not minified, or is not valid, as `format.auto`
+/// decides for a file the reader has not chosen for.
+pub(crate) fn refresh(session: &mut Session) {
+    let current = session.current_plain().map(|d| d.id.clone());
+    let area = crate::view::view_state(session).area();
+    let Some(job) = area.format_pending.clone() else {
+        return;
+    };
+    if area.document_shown().map(|d| d.id.clone()) != current {
+        return;
+    }
+    let made = session.format();
+    if let Format::Pending { job: now, .. } = &made {
+        if *now != job {
+            crate::view::view_state(session).area_mut().format_pending = Some(now.clone());
+        }
+        return;
+    }
+    let chosen = crate::view::view_state(session).area().format_chosen;
+    let (asked, made) = if chosen {
+        (true, made)
+    } else {
+        let decided = auto_mode(session).and_then(|always| decide(session, made, always));
+        (decided.is_some(), decided.unwrap_or(Format::NotData))
+    };
+    let view = crate::view::view_state(session);
+    if view.set_document_format(asked, &made).is_ok() {
+        view.area_mut().format_chosen = chosen;
+        let message = view.area().format_invalid.clone();
+        view.set_message(message);
+    }
+}
+
 /// After an option changed: the document shown, if the reader has not
 /// chosen for it, is formatted or not as `format.auto` now says.
 pub(crate) fn follow_auto(session: &mut Session) {
     let current = session.current_plain().map(|d| d.id.clone());
     let area = crate::view::view_state(session).area();
     let unchosen = !area.format_chosen
+        && area.format_pending.is_none()
         && current.is_some()
         && area.document_shown().map(|d| d.id.clone()) == current;
     if !unchosen {
@@ -173,7 +245,12 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              is `enabled` and whether the view shows the rows now \
              (`formatted`). A text that is not valid is shown as written: \
              `formatted` is false, `reason` is `invalid` and the message \
-             line names the line and column where the check stopped. Error \
+             line names the line and column where the check stopped. A \
+             large document's plan is made by a job (`doc.format`): `reason` \
+             is `pending`, `job` is its id, the view shows the file as \
+             written, and switches on the place it showed when the job is \
+             done. A document with a line longer than `format.max_line` \
+             has `reason` `too_long`. Error \
              1002 (view.not_data) for a document that is not JSON, JSON \
              Lines or XML; 1006 (view.no_client) when no client is attached.",
         ),
@@ -184,9 +261,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let document = view.area().document_shown().ok_or_else(not_data)?;
             let asked = p.enabled.unwrap_or(!view.area().format_asked);
             let made = if asked {
-                let made = context
-                    .other_state::<Formats>()
-                    .map_or(Format::NotData, |formats| formats.of(&document));
+                let made = Formats::make(context.registry_mut(), &document);
                 if matches!(made, Format::NotData) {
                     return Err(not_data());
                 }
@@ -198,12 +273,15 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             view.set_document_format(asked, &made)?;
             let message = view.area().format_invalid.clone();
             view.set_message(message);
-            Ok::<_, Error>(info(view.area()).unwrap_or(FormatInfo {
+            let mut info = info(view.area()).unwrap_or(FormatInfo {
                 kind: kind_name(kind),
                 enabled: asked,
                 formatted: false,
                 reason: None,
-            }))
+                job: None,
+            });
+            info.job = view.area().format_pending.clone();
+            Ok::<_, Error>(info)
         },
     )
 }

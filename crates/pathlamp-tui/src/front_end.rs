@@ -217,6 +217,7 @@ fn catch_up(session: &mut Session, coloured: Option<bool>) {
     crate::help::fit(session);
     view::follow(session);
     view::follow_config(session);
+    crate::format::refresh(session);
     crate::implicit::refresh(session);
     crate::marks::refresh(session);
     crate::reload::refresh(session);

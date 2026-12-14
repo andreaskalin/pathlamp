@@ -264,25 +264,11 @@ impl Session {
     }
 
     /// The current document as formatted data (`view.format`): made
-    /// once for its revision, and again after a reload. [`Format::NotData`]
-    /// when no document is open.
+    /// once for its revision, and again after a reload; [`Format::Pending`]
+    /// while a large document's job runs. [`Format::NotData`] when no
+    /// document is open.
     pub fn format(&mut self) -> Format {
-        // The slot is taken out while the document is borrowed: both are
-        // slots of the same registry.
-        let mut formats = std::mem::take(
-            self.registry
-                .state_mut::<Formats>()
-                .expect("the format slot is inserted at registration"),
-        );
-        let format = self
-            .open()
-            .current()
-            .map_or(Format::NotData, |document| formats.of(document));
-        *self
-            .registry
-            .state_mut::<Formats>()
-            .expect("the format slot is inserted at registration") = formats;
-        format
+        Formats::make_current(&mut self.registry)
     }
 
     /// The current location, or `None` when no document is open.
@@ -459,6 +445,17 @@ impl Session {
         self.registry
             .state_mut::<highlight::Highlights>()
             .expect("the highlighting slot is inserted at registration")
+            .hold(hook);
+    }
+
+    /// Sets a hook that every formatting job's worker calls once, on its
+    /// own thread, before it makes the plan. A test holds a job with
+    /// it. Not part of the command API.
+    #[doc(hidden)]
+    pub fn hold_formatting(&mut self, hook: impl Fn() + Send + Sync + 'static) {
+        self.registry
+            .state_mut::<Formats>()
+            .expect("the format slot is inserted at registration")
             .hold(hook);
     }
 

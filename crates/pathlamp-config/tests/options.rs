@@ -389,7 +389,7 @@ fn the_five_format_options_exist_with_their_defaults() {
         ("format.auto", json!("minified")),
         ("format.auto_min_line", json!(200)),
         ("format.copy", json!("source")),
-        ("format.max_line", json!(1_048_576)),
+        ("format.max_line", json!(65_536)),
         ("format.outline_depth", json!(3)),
     ] {
         assert_eq!(options.get(name).unwrap(), &default, "{name}");

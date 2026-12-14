@@ -381,3 +381,33 @@ Each story carries its own section. What applies to the milestone:
 * The XML check is lenient (no entity check, `<` accepted inside an
   attribute value, `--` inside comments, repeated attribute names), as
   the story's "valid" allows; a red test needs the `<` case.
+
+## Measured by format-large-job (2026-12-14)
+
+One-line JSON of records `{"id":N,"name":"item N","tags":["a","b"],
+"ok":true,"score":1.5}`, 100 columns by 30 rows, virtual client, an
+otherwise idle machine; times are one run each.
+
+* **The plan** (`pathlamp_data::plan`, one pass): 1 MiB one line
+  32 ms debug, 3.5 ms release; 20 MB of JSON Lines 27 ms debug, 11 ms
+  release (it stores nothing per line). An indented 24 MiB file: the
+  turn that starts the job costs 107 ms debug, 11 ms release (it copies
+  the text for the worker and finds the longest line), the slowest turn
+  while the job runs and when the view switches 2.4 ms debug, 0.5 ms
+  release. `INLINE_BYTES` = 256 KiB (plan about 8 ms debug).
+* **The layout of one formatted line** (the turn `view.format` takes
+  with no job, or the turn that switches after one), by size of the
+  line, debug / release: 64 KiB 76 / 15 ms; 256 KiB 300 / 61 ms;
+  512 KiB 600 / 112 ms; 1 MiB 1196 / 223 ms. Linear. A scroll
+  afterwards is 1 ms / 0.13 ms. **The default cap of 1 MiB therefore
+  breaks a frame, in release too**; about 128 KiB gives 150 ms debug /
+  28 ms release (the budget test's cap). The default is unchanged
+  (contract); question for Andreas below.
+* **The same line as written, wrapped (the possible existing bug):**
+  open of a one-line file, debug / release: 64 KiB 33 / 11 ms; 256 KiB
+  118 / 28 ms; 1 MiB 467 / 109 ms; 4 MiB 1.9 s / 0.46 s; 16 MiB 7.9 s /
+  1.9 s. Turning wrap on or off costs the same again. A scroll is 1.7 ms.
+  So a file with a line of 1 MiB or more breaks the frame budget as
+  written, formatted or not: a bug story for release 2.
+* JSON Lines of 20 MiB: `view.format` 47 ms debug / 12 ms release,
+  scroll 1-2 ms.

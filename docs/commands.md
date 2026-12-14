@@ -1796,13 +1796,13 @@ Result: any
 
 Layer: view · Stability: unstable
 
-Shows the JSON, JSON Lines or XML document as rows, one value or element to a row and indented by depth, with `enabled` true, or as written with false, or flips it without. The view stays on the place it showed, and every position stays a position in the file, which is never changed. The choice is kept while the same document is shown, a reload included, and ends when another is shown. Returns the `kind` (`json`, `jsonl` or `xml`), whether it is `enabled` and whether the view shows the rows now (`formatted`). A text that is not valid is shown as written: `formatted` is false, `reason` is `invalid` and the message line names the line and column where the check stopped. Error 1002 (view.not_data) for a document that is not JSON, JSON Lines or XML; 1006 (view.no_client) when no client is attached.
+Shows the JSON, JSON Lines or XML document as rows, one value or element to a row and indented by depth, with `enabled` true, or as written with false, or flips it without. The view stays on the place it showed, and every position stays a position in the file, which is never changed. The choice is kept while the same document is shown, a reload included, and ends when another is shown. Returns the `kind` (`json`, `jsonl` or `xml`), whether it is `enabled` and whether the view shows the rows now (`formatted`). A text that is not valid is shown as written: `formatted` is false, `reason` is `invalid` and the message line names the line and column where the check stopped. A large document's plan is made by a job (`doc.format`): `reason` is `pending`, `job` is its id, the view shows the file as written, and switches on the place it showed when the job is done. A document with a line longer than `format.max_line` has `reason` `too_long`. Error 1002 (view.not_data) for a document that is not JSON, JSON Lines or XML; 1006 (view.no_client) when no client is attached.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `enabled` | no | boolean | - | Whether the document is shown formatted. Omitted: flips what it does now. |
 
-Result: object {enabled, formatted, kind, reason}
+Result: object {enabled, formatted, job, kind, reason}
 
 ### `view.goto`
 

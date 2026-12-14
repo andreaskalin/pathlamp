@@ -116,3 +116,53 @@ so that a large log never freezes the screen.
 * **Points:** 5.
 * **Split roles:** no.
 * **Model:** sonnet.
+
+## As built
+
+* `crates/pathlamp-core/src/format.rs`: `Formats::make(registry,
+  document)` (public, for the client's `view.format`) and
+  `Formats::make_current` (for `Session::format`, which does not copy
+  the document when the answer is known). `Format` gains `Pending {
+  job, longest }` and `TooLong { bytes }`. A document with a line over
+  `format.max_line` is `TooLong` (the longest line is found from the
+  text store's line table, once per revision and cap). Above
+  `INLINE_BYTES` (256 KiB) the plan is a job, command name `doc.format`
+  (ends with `doc.finished`, not dispatchable); the worker makes the
+  plan, and a `Jobs::when_done` hook stores it. JSON Lines never gets a
+  job. `Session::hold_formatting` (hidden, as `hold_highlighting`) lets a
+  test hold the worker.
+* Close (`doc.close`) and reload (`replace` in `commands/doc.rs`) call
+  `cancel_formatting`: the job is cancelled and what was made dropped;
+  a job cancelled by `job.cancel` is noticed (the table says not
+  running) and started again on the next ask.
+* `crates/pathlamp-tui`: `DocView` has `format_pending` (the job) and
+  `format_reason`; `take_format` holds what the session made. `refresh`
+  (in `catch_up`, after `follow_config`) asks `Session::format()` while
+  pending and switches with `set_document_format`, the step
+  `view.format` uses, so the place is kept by source offset. A document
+  opened by `format.auto` and not chosen for is decided again on the
+  plan when the job is done (an indented file with a long string
+  stays as written). `view.format` returns `reason` `pending` with
+  `job`, or `too_long`; `view.info.format` has the reason without `job`.
+* Tests: `crates/pathlamp-core/tests/format_job.rs`,
+  `crates/pathlamp-tui/tests/format_large_job.rs`,
+  `crates/pathlamp-tui/tests/format_budget.rs`. The tui tests poll
+  `job.status` (`job.wait` needs a socket); the core test uses
+  `wait_job`.
+* **The default cap of 1 MiB does not fit a frame** (measurements in
+  [notes.md](notes.md)): the contract default is unchanged here and the
+  budget test sets `format.max_line` to 128 KiB for the one-line case.
+  Deciding the default is the orchestrator's.
+* **Existing slowness, not fixed:** a one-line file that wraps, as
+  written, is as heavy (above).
+* Docs: `docs/configuration.md`, `docs/user-guide.md`,
+  `docs/commands.md` (generated); "Not yet in effect." is off
+  `format.max_line`.
+
+**Default lowered by the orchestrator (2026-12-14):** `format.max_line`
+is 65 536 bytes (64 KiB), not 1 MiB. The layout of one formatted line
+is not a job and costs about 15 ms per 64 KiB in a release build
+(76 ms debug), so 64 KiB is the largest measured size within a frame.
+P97's question 4 said "lowered if the budget test says so". A longer
+minified line shows as written with `reason` `too_long`; raising the
+cap needs the line's layout to stop being one block (a later story).

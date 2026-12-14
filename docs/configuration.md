@@ -894,15 +894,25 @@ has:
 | `format.auto` | `minified` | Whether a data document opens formatted: `minified`, `always` or `never`. |
 | `format.auto_min_line` | `200` | The length in bytes above which a line counts as minified. At least 1. |
 | `format.copy` | `source` | What a selection copies from a formatted view: `source`, the file's text, or `shown`, the rows as shown. |
-| `format.max_line` | `1048576` | The longest line in bytes that is formatted. At least 1. |
+| `format.max_line` | `65536` | The longest line in bytes that is formatted; a document with a longer line is shown as written. At least 1. |
 | `format.outline_depth` | `3` | How deep the outline of a data document goes, 1 to 16. |
 
 These are registered and can be read and set (`config.get`,
-`config.set`). `view.format` and the two `format.auto` options are in
-effect so far: the descriptions that `config.list` gives of the others
-say "Not yet in effect." until they are. A change of `format.auto` or
+`config.set`). `view.format`, the two `format.auto` options and
+`format.max_line` are in effect so far: the descriptions that
+`config.list` gives of the others say "Not yet in effect." until they
+are. A change of `format.auto` or
 `format.auto_min_line` applies to the documents shown afterwards, and to
 the one shown if you have not used `view.format` on it.
+
+A line is laid out whole, as one block, and a line of a megabyte gives
+tens of thousands of rows, so a document with a line longer than
+`format.max_line` is not formatted: it is shown as written, `view.format`
+says `reason: "too_long"` and the message line says `not formatted: a
+line of N bytes is longer than format.max_line`. Raise the option to
+format longer lines at the price of a pause at each change of width.
+The plan of a document larger than 256 KiB is made by a job, so the
+screen does not freeze (see the user guide).
 
 A file counts as minified when one of its lines is longer than
 `format.auto_min_line` and formatting splits that line into two or more
