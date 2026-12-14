@@ -679,8 +679,11 @@ fn missing_file_help() -> io::Result<i32> {
 /// A usage error of the viewer, on stderr; status 2.
 /// The one line `pathlamp FILE` prints where there is no viewer.
 fn no_viewer_message(file: &str) -> String {
-    let _ = file;
-    String::new()
+    sanitise(&format!(
+        "pathlamp: there is no interactive viewer on this platform; \
+         use `pathlamp render {file}` or `pathlamp serve --headless`\n"
+    ))
+    .into_owned()
 }
 
 /// Where the viewer cannot start because the platform does not support
@@ -692,8 +695,11 @@ fn refuse_unsupported_viewer(
     file: &str,
     err: &mut impl Write,
 ) -> io::Result<i32> {
-    let _ = (file, err);
-    Err(error)
+    if error.kind() != io::ErrorKind::Unsupported {
+        return Err(error);
+    }
+    write_text(err, &no_viewer_message(file))?;
+    Ok(1)
 }
 
 fn usage_error(message: &str) -> io::Result<i32> {
