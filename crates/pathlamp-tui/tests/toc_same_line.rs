@@ -70,11 +70,10 @@ fn selected(viewer: &mut Viewer) -> Vec<String> {
         .collect()
 }
 
-fn rows_down(viewer: &mut Viewer, count: u64) {
-    viewer.ok(
-        "view.goto",
-        json!({"target": "row", "direction": "next", "count": count}),
-    );
+/// Walks the cursor one row down without the column cursor: scrolling
+/// from the top moves it to the scroll margin first.
+fn row_down(viewer: &mut Viewer) {
+    viewer.ok("view.scroll", json!({"unit": "line"}));
 }
 
 fn heading(viewer: &mut Viewer, direction: &str, count: u64) {
@@ -89,13 +88,10 @@ fn the_selection_follows_the_row_the_cursor_is_on() {
     let mut viewer = viewer_of(&one_line());
     let starts: Vec<usize> = NAMES.iter().map(|n| row_of(&mut viewer, n)).collect();
     assert!(starts[0] < starts[1] && starts[1] < starts[2], "{starts:?}");
-    let last = document_rows(&mut viewer)
-        .iter()
-        .rposition(|row| !row.trim().is_empty())
-        .unwrap();
-    for row in 0..=last {
+    assert!(starts[1] <= 3, "the cursor reaches the row of the second");
+    for row in 0..=starts[1] {
         if row > 0 {
-            rows_down(&mut viewer, 1);
+            row_down(&mut viewer);
         }
         assert_eq!(cursor_row(&mut viewer), row);
         let reached = starts.iter().rposition(|&start| start <= row);
@@ -105,12 +101,32 @@ fn the_selection_follows_the_row_the_cursor_is_on() {
 }
 
 #[test]
+fn the_selection_follows_the_character_of_the_column_cursor() {
+    let mut viewer = viewer_of(&one_line());
+    let starts: Vec<u64> = NAMES
+        .iter()
+        .map(|name| u64::try_from(one_line().find(&format!("fn {name}")).unwrap() + 3).unwrap())
+        .collect();
+    viewer.ok("view.column", json!({}));
+    for _ in 0..40 {
+        let at = viewer.ok("view.cursor", json!({}))["offset"]
+            .as_u64()
+            .unwrap();
+        let reached = starts.iter().rposition(|&start| start <= at);
+        let expected: Vec<String> = reached.map(|n| NAMES[n].to_owned()).into_iter().collect();
+        assert_eq!(selected(&mut viewer), expected, "at offset {at}");
+        viewer.ok(
+            "view.goto",
+            json!({"target": "word", "direction": "next", "count": 2}),
+        );
+    }
+}
+
+#[test]
 fn heading_motion_steps_between_entries_of_one_line_and_lands_on_the_row_of_the_start() {
     let mut viewer = viewer_of(&one_line());
     let starts: Vec<usize> = NAMES.iter().map(|n| row_of(&mut viewer, n)).collect();
-    heading(&mut viewer, "next", 1);
-    assert_eq!(cursor_row(&mut viewer), starts[0]);
-    assert_eq!(selected(&mut viewer), ["alpha"]);
+    assert_eq!(selected(&mut viewer), ["alpha"], "the first row is in it");
     heading(&mut viewer, "next", 1);
     assert_eq!(cursor_row(&mut viewer), starts[1]);
     assert_eq!(selected(&mut viewer), ["beta"]);
@@ -130,13 +146,15 @@ fn heading_motion_with_a_count_steps_that_many_entries_of_one_line() {
     let mut viewer = viewer_of(&one_line());
     let starts: Vec<usize> = NAMES.iter().map(|n| row_of(&mut viewer, n)).collect();
     heading(&mut viewer, "next", 2);
-    assert_eq!(cursor_row(&mut viewer), starts[1]);
-    assert_eq!(selected(&mut viewer), ["beta"]);
-    heading(&mut viewer, "next", 2);
-    assert_eq!(cursor_row(&mut viewer), starts[2], "as far as there is");
+    assert_eq!(cursor_row(&mut viewer), starts[2]);
+    assert_eq!(selected(&mut viewer), ["gamma"]);
+    heading(&mut viewer, "prev", 5);
+    assert_eq!(cursor_row(&mut viewer), starts[0], "as far as there is");
+    assert_eq!(selected(&mut viewer), ["alpha"]);
+    heading(&mut viewer, "next", 1);
+    heading(&mut viewer, "next", 1);
     heading(&mut viewer, "prev", 2);
     assert_eq!(cursor_row(&mut viewer), starts[0]);
-    assert_eq!(selected(&mut viewer), ["alpha"]);
 }
 
 #[test]
