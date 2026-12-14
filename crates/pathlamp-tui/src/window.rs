@@ -51,7 +51,7 @@ use std::ops::Range;
 
 use pathlamp_layout::{BlockHeight, Layout, LayoutOptions, line_width};
 
-use crate::motion::{block_starts, first_layout_line, heading_starts, stepped};
+use crate::motion::{block_starts, first_layout_line, heading_starts, last_layout_line, stepped};
 use crate::view::DocView;
 
 /// Lays out a window of top-level blocks at a width in columns, reusing
@@ -485,6 +485,13 @@ impl DocView {
     pub(crate) fn locate(&mut self, line: usize) -> usize {
         self.hold_line(line, 2);
         self.base + first_layout_line(&self.layout, line)
+    }
+
+    /// The global layout line of the last row of source line `line`, as
+    /// [`last_layout_line`] finds it; the window slides to hold it.
+    pub(crate) fn locate_last(&mut self, line: usize) -> usize {
+        self.hold_line(line, 2);
+        self.base + last_layout_line(&self.layout, line)
     }
 
     /// The first global layout line that starts at or after source line

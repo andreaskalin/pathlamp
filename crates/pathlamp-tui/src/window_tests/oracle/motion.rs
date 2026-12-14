@@ -288,11 +288,16 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     view.cursor = first_layout_line(&view.layout, view.source_lines.max(1));
                 }
                 Target::Line => {
-                    let line = match p.position()? {
-                        Some(line) => clamp_to(line, 1, view.source_lines.max(1)),
-                        None => view.source_lines.max(1),
+                    let target = match p.position()? {
+                        Some(line) => first_layout_line(
+                            &view.layout,
+                            clamp_to(line, 1, view.source_lines.max(1)),
+                        ),
+                        None => crate::motion::last_layout_line(
+                            &view.layout,
+                            view.source_lines.max(1),
+                        ),
                     };
-                    let target = first_layout_line(&view.layout, line);
                     view.top = target.min(last_top);
                     view.cursor = target;
                 }

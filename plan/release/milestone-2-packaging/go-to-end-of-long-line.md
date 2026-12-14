@@ -34,3 +34,24 @@ so that "go to the end" does not jump to the top.
 * **Crates:** pathlamp-tui.
 * **Points:** 2.
 * **Model:** sonnet.
+
+## As built
+
+* `G` is `view.goto target=line` with no value (the three shipped
+  profiles). That case now calls `go_to_end` in
+  `crates/pathlamp-tui/src/motion.rs`: the cursor goes to the last row
+  of the last source line (`last_layout_line`, new, found from
+  `first_layout_line` by walking the rows that show the same source
+  line; `DocView::locate_last` holds the window there), and the top is
+  clamped to the last full screen. `value=N` still uses `go_to_line`,
+  the first row of the line. No contract change: the row in
+  `docs/command-signatures.md` says "the last line", which stays true.
+* `target=bottom` is unchanged (it still puts the cursor on the first
+  row of the last line); it is not bound to `G`.
+* The window-equivalence oracle (`window_tests/oracle/motion.rs`) uses
+  the same `last_layout_line` for the end case.
+* Tests: `crates/pathlamp-tui/tests/goto_end_long_line.rs` (command and
+  key level on the virtual client; wrapped one-line text, formatted
+  one-line JSON, short lines, line numbers). The red commit holds three
+  failing tests (the two wrapped-text ones and the JSON one); the
+  others pin what must stay.
