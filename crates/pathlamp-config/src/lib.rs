@@ -345,7 +345,7 @@ impl Options {
         );
         options.register(
             "format.max_line",
-            NonZeroU64::new(1_048_576).expect("the default is not zero"),
+            NonZeroU64::new(65_536).expect("the default is not zero"),
             "The length in bytes of the longest line that is formatted; a \
              longer line is shown as written. At least 1.",
         );

@@ -41,7 +41,7 @@ const COMMAND: &str = "doc.format";
 pub const INLINE_BYTES: usize = 256 * 1024;
 
 /// The default of `format.max_line`, in bytes.
-pub(crate) const DEFAULT_MAX_LINE: usize = 1_048_576;
+pub(crate) const DEFAULT_MAX_LINE: usize = 65_536;
 
 /// What a worker calls before it makes a plan; a test holds it.
 type Hold = Arc<dyn Fn() + Send + Sync>;

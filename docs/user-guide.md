@@ -366,7 +366,7 @@ rows are shown.
 A large file is formatted by a job: the file shows as written until it
 is done, `view.format` answers with `reason: "pending"` and the job (so a
 script can `job.wait` on it), and the view then switches on the place it
-was on. A line longer than `format.max_line` (1 MiB) is never formatted.
+was on. A line longer than `format.max_line` (64 KiB) is never formatted.
 A JSON Lines file of any size is formatted at once.
 
 Your choice holds while the same file is shown, also when the file is

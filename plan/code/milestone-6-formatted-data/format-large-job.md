@@ -158,3 +158,11 @@ so that a large log never freezes the screen.
 * Docs: `docs/configuration.md`, `docs/user-guide.md`,
   `docs/commands.md` (generated); "Not yet in effect." is off
   `format.max_line`.
+
+**Default lowered by the orchestrator (2026-12-14):** `format.max_line`
+is 65 536 bytes (64 KiB), not 1 MiB. The layout of one formatted line
+is not a job and costs about 15 ms per 64 KiB in a release build
+(76 ms debug), so 64 KiB is the largest measured size within a frame.
+P97's question 4 said "lowered if the budget test says so". A longer
+minified line shows as written with `reason` `too_long`; raising the
+cap needs the line's layout to stop being one block (a later story).

@@ -886,7 +886,7 @@ has:
 | `format.auto` | `minified` | Whether a data document opens formatted: `minified`, `always` or `never`. |
 | `format.auto_min_line` | `200` | The length in bytes above which a line counts as minified. At least 1. |
 | `format.copy` | `source` | What a selection copies from a formatted view: `source`, the file's text, or `shown`, the rows as shown. |
-| `format.max_line` | `1048576` | The longest line in bytes that is formatted; a document with a longer line is shown as written. At least 1. |
+| `format.max_line` | `65536` | The longest line in bytes that is formatted; a document with a longer line is shown as written. At least 1. |
 | `format.outline_depth` | `3` | How deep the outline of a data document goes, 1 to 16. |
 
 These are registered and can be read and set (`config.get`,
