@@ -47,8 +47,9 @@ red passed; `cargo xtask stress` on CPU 0 since 17:57; merge if 10/10.
 * **Remind him (2026-12-14):** say in the README that pathlamp is made
   with AI, and Claude for the code (his wish; not written yet). Decide
   the copyright holder (himself or Ctrlmeta AB, which he owns
-  wholly) before the first publish, and re-read the Region Stockholm
-  contract to confirm it claims only debited time.
+  wholly) before the first publish. The Region Stockholm contract
+  (K 2025-8610, section 21) claims only the results of the service:
+  checked 2026-12-14, no claim on pathlamp, no exclusivity clause.
 * **changes-on-macos:** FSEvents (recommended), kqueue per file, or
   `user.changes` off on macOS.
 * **code 6, defaults taken 2026-12-14 (P97, questions 3-13 in its
