@@ -12,9 +12,8 @@ impl Kind {
     /// language (`json`), or, with neither, the first character of `text`.
     pub fn of(path: &str, language: Option<&str>, text: &str) -> Option<Kind> {
         let extension = path.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
-        match extension.as_deref() {
-            Some("jsonl" | "ndjson") => return Some(Kind::JsonLines),
-            _ => {}
+        if matches!(extension.as_deref(), Some("jsonl" | "ndjson")) {
+            return Some(Kind::JsonLines);
         }
         if let Some(language) = language {
             return language.eq_ignore_ascii_case("json").then_some(Kind::Json);

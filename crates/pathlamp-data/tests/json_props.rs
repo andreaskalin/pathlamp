@@ -13,7 +13,9 @@ fn value() -> impl Strategy<Value = Value> {
     let leaf = prop_oneof![
         Just(Value::Null),
         any::<bool>().prop_map(Value::Bool),
-        any::<i64>().prop_map(|n| Value::from(n)),
+        // Small, so that one inserted `e` never makes an exponent that
+        // serde_json rejects as out of range (we accept any exponent).
+        (-999i64..1000).prop_map(Value::from),
         (-1000i32..1000).prop_map(|n| Value::from(f64::from(n) / 8.0)),
         text_strategy().prop_map(Value::String),
     ];

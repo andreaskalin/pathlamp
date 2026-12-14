@@ -21,7 +21,11 @@ pub fn lines(text: &str) -> Vec<Range<usize>> {
             }
             b'\r' => {
                 out.push(start..i);
-                i += if bytes.get(i + 1) == Some(&b'\n') { 2 } else { 1 };
+                i += if bytes.get(i + 1) == Some(&b'\n') {
+                    2
+                } else {
+                    1
+                };
                 start = i;
             }
             _ => i += 1,
