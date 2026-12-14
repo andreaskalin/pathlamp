@@ -223,6 +223,8 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo build --workspace --all-targets
+      # The one test that can only run here: Windows has no job control.
+      - run: cargo test -p pathlamp-platform --lib windows_has_no_job_control
       - run: cargo xtask smoke
 
   # The two jobs below run on version tags only (`v*`; a repository
