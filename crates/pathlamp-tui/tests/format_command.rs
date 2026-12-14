@@ -132,7 +132,15 @@ fn view_info_reports_format_for_json_and_none_for_markdown() {
 #[test]
 fn invalid_json_answers_not_formatted_and_names_the_line_and_column() {
     let text = "{\n  \"a\": 1,\n  oops\n}\n";
-    let (mut view, _tmp) = viewing_json("bad.json", text);
+    let (mut view, _tmp) = viewing_file(
+        "bad.json",
+        text,
+        Size {
+            width: 200,
+            height: H,
+        },
+        false,
+    );
     let answer = ok(&mut view, "view.format", json!({}));
     assert_eq!(answer["kind"], json!("json"));
     assert_eq!(answer["formatted"], json!(false), "{answer}");

@@ -21,6 +21,7 @@ use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::highlight;
 use crate::index::Indexing;
 use crate::jobs::{self, Handle, Jobs};
+use crate::format::{Format, Formats};
 use crate::links::Links;
 use crate::state::StateDir;
 use crate::watch::Watch;
@@ -260,6 +261,28 @@ impl Session {
     /// [`current_document`]: Session::current_document
     pub fn current_plain(&self) -> Option<&Document> {
         self.open().current()
+    }
+
+    /// The current document as formatted data (`view.format`): made
+    /// once for its revision, and again after a reload. [`Format::NotData`]
+    /// when no document is open.
+    pub fn format(&mut self) -> Format {
+        // The slot is taken out while the document is borrowed: both are
+        // slots of the same registry.
+        let mut formats = std::mem::take(
+            self.registry
+                .state_mut::<Formats>()
+                .expect("the format slot is inserted at registration"),
+        );
+        let format = self
+            .open()
+            .current()
+            .map_or(Format::NotData, |document| formats.of(document));
+        *self
+            .registry
+            .state_mut::<Formats>()
+            .expect("the format slot is inserted at registration") = formats;
+        format
     }
 
     /// The current location, or `None` when no document is open.

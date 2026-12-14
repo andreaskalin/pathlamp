@@ -969,6 +969,7 @@ version = "0.1.0"
 dependencies = [
  "pathlamp-command",
  "pathlamp-config",
+ "pathlamp-data",
  "pathlamp-ext",
  "pathlamp-fs",
  "pathlamp-git",
@@ -1232,6 +1233,7 @@ dependencies = [
  "crossterm",
  "insta",
  "pathlamp-core",
+ "pathlamp-data",
  "pathlamp-index",
  "pathlamp-keymap",
  "pathlamp-layout",

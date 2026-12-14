@@ -61,6 +61,7 @@ mod cursor;
 mod dir_pane;
 mod external;
 mod following;
+mod format;
 pub mod front_end;
 mod gutter;
 mod help;
