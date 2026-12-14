@@ -114,3 +114,46 @@ so that I can read its structure.
 * **Points:** 6.
 * **Split roles:** yes (layout's source mapping).
 * **Model:** opus.
+
+## As built
+
+* `crates/pathlamp-data/src/xml.rs` (new, no dependency): two parts.
+  * `validate`: one iterative pass (open elements on a heap stack) that
+    checks the tokens, matching end-tag names and one root, and returns
+    the elements **kept as written**, outermost only, in text order:
+    text that is not white space (a CDATA section counts) among the
+    content, `xml:space="preserve"`, or no content at all (`<a></a>`).
+    An element with only white space and no children is laid out as
+    element-only (two rows). Messages are our own words and never quote
+    the text. Lenient where formatting does not care: entities are not
+    checked, `--` in a comment and `<` in an attribute value are
+    accepted (the tests use the latter), attribute names are not checked
+    for repeats.
+  * `scan`: the rows of one line from a `LineStart` (the open depth,
+    whether the line starts inside a tag, quoted value, comment, PI,
+    CDATA or DOCTYPE, and the end of the kept element it is inside).
+    Outside a token or kept element, every token starts a row (an end
+    tag one level out) and white space between tags is dropped; a line
+    that starts inside one starts with a depth-0 row showing the line as
+    written up to where it ends. White space inside a tag is a piece
+    (from the file), never `space_before`.
+* `plan.rs`: for XML the plan keeps the kept list and one `LineStart`
+  per line, made by running `scan` over the whole text once; `rows`
+  and `row_count` scan the one line. `Class` gains `Tag`, `Attribute`,
+  `Comment`, `Text`.
+* **The layout is unchanged** but for the class table: `Tag`
+  `token.keyword`, `Attribute` `token.attribute`, `Comment`
+  `token.comment`, `Text` `text`; quoted values are `String`
+  (`token.string`). Rows after the first inside a token or kept
+  element have depth 0, so they get no indent.
+* `Kind::of`: language `xml`; `.xml`, `.svg`, `.xsd`, `.xsl`, `.xslt`,
+  `.plist`, `.rss`, `.atom`; with neither, a first `<`; `.html`,
+  `.htm`, `.xhtml` never.
+* `view.format`'s invalid message names the kind (`invalid XML at
+  <line>:<col>: ...`). `format.auto`'s `claimed` stays JSON-only, as
+  the test through `view.format` expects (an invalid `.xml` file opens as
+  written without a message; `view.format` then shows it). Whether an
+  invalid `.xml` should open with the message, as an invalid `.json`
+  does, is left open for the orchestrator.
+* Linear: both passes and each line's scan go through the text once;
+  a start tag looks itself up in the kept list by binary search.

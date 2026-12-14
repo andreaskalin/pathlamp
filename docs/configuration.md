@@ -877,7 +877,7 @@ with `config.set` applies to the documents opened afterwards.
 
 ## Formatted data
 
-`view.format` shows a JSON or JSON Lines document as rows (see the user
+`view.format` shows a JSON, JSON Lines or XML document as rows (see the user
 guide). Five options belong to it; the defaults are what a new session
 has:
 

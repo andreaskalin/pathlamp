@@ -62,7 +62,7 @@ fn expected(d: &Document, l: &Layout, options: &LayoutOptions) -> Vec<BlockHeigh
 fn row_lines(p: &Plan, d: &Document) -> usize {
     let rows = rows_by_block(p, d).len();
     match p.kind() {
-        Kind::Json => rows,
+        Kind::Json | Kind::Xml => rows,
         Kind::JsonLines => rows + d.blocks.len().saturating_sub(1),
     }
 }

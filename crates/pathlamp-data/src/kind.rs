@@ -5,24 +5,48 @@ pub enum Kind {
     Json,
     /// One JSON value per line.
     JsonLines,
+    /// One XML document.
+    Xml,
 }
 
+/// Extensions of XML files that no language names.
+const XML_EXTENSIONS: &[&str] = &["xml", "svg", "xsd", "xsl", "xslt", "plist", "rss", "atom"];
+
 impl Kind {
-    /// By the extension (`.jsonl`, `.ndjson`, `.json`), by the detected
-    /// language (`json`), or, with neither, the first character of `text`.
+    /// By the extension (`.jsonl`, `.ndjson`, `.json`, `.xml`, `.svg`,
+    /// `.xsd`, `.xsl`, `.xslt`, `.plist`, `.rss`, `.atom`), by the
+    /// detected language (`json`, `xml`), or, with neither, the first
+    /// character of `text` (`{` or `[` for JSON, `<` for XML). HTML is
+    /// never data.
     pub fn of(path: &str, language: Option<&str>, text: &str) -> Option<Kind> {
         let extension = path.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
-        if matches!(extension.as_deref(), Some("jsonl" | "ndjson")) {
+        let extension = extension.as_deref();
+        if matches!(extension, Some("jsonl" | "ndjson")) {
             return Some(Kind::JsonLines);
         }
         if let Some(language) = language {
-            return language.eq_ignore_ascii_case("json").then_some(Kind::Json);
+            return if language.eq_ignore_ascii_case("json") {
+                Some(Kind::Json)
+            } else if language.eq_ignore_ascii_case("xml") {
+                Some(Kind::Xml)
+            } else {
+                None
+            };
         }
-        if extension.as_deref() == Some("json") {
-            return Some(Kind::Json);
+        match extension {
+            Some("json") => return Some(Kind::Json),
+            Some(e) if XML_EXTENSIONS.contains(&e) => return Some(Kind::Xml),
+            Some("html" | "htm" | "xhtml") => return None,
+            _ => {}
         }
         let first = text.trim_start_matches(|c: char| c == '\u{feff}' || is_white_space(c));
-        first.starts_with(['{', '[']).then_some(Kind::Json)
+        if first.starts_with(['{', '[']) {
+            Some(Kind::Json)
+        } else if first.starts_with('<') {
+            Some(Kind::Xml)
+        } else {
+            None
+        }
     }
 }
 

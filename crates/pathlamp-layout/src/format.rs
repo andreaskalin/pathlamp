@@ -1,5 +1,5 @@
 //! Formatted data: a `line` block of a source or text document laid
-//! out as the rows of its [`Plan`] (JSON, JSON Lines) instead of as its
+//! out as the rows of its [`Plan`] (JSON, JSON Lines, XML) instead of as its
 //! source text.
 //!
 //! * Each row of the plan is a logical line of the block: its indent
@@ -12,8 +12,9 @@
 //!   it: a cell of class `text` that maps to nothing.
 //! * A piece's class is the `token.*` class the highlighter gives the
 //!   same text on a short line (keys and strings `token.string`, numbers
-//!   `token.number`, `true`, `false` and `null` `token.constant`);
-//!   punctuation is `text`. A minified line is too long to highlight,
+//!   `token.number`, `true`, `false` and `null` `token.constant`; XML
+//!   tag names `token.keyword`, attribute names `token.attribute`,
+//!   comments `token.comment`); punctuation and XML text are `text`. A minified line is too long to highlight,
 //!   so the rows colour themselves.
 //! * A row wider than the width is broken hard, as a source line is,
 //!   and its continuation lines hang at its indent; with
@@ -48,7 +49,10 @@ fn class_name(class: Class) -> &'static str {
         Class::Key | Class::String => "token.string",
         Class::Number => "token.number",
         Class::Constant => "token.constant",
-        Class::Punctuation | Class::Plain => "text",
+        Class::Tag => "token.keyword",
+        Class::Attribute => "token.attribute",
+        Class::Comment => "token.comment",
+        Class::Punctuation | Class::Plain | Class::Text => "text",
     }
 }
 

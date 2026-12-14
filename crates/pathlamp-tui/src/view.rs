@@ -621,7 +621,7 @@ impl DocView {
     }
 
     /// What kind of data the document is, if it is a `source` or `text`
-    /// document that looks like JSON or JSON Lines.
+    /// document that looks like JSON, JSON Lines or XML.
     pub(crate) fn data_kind(&self) -> Option<pathlamp_data::Kind> {
         let document = self.shown.as_deref()?;
         let kind = serde_json::to_value(document.kind).ok()?;
@@ -2234,7 +2234,7 @@ struct InfoResult {
     document: InfoSize,
     /// The open panes, left to right, as `pane.list` reports them.
     panes: Vec<PaneInfo>,
-    /// For a document of JSON or JSON Lines, what `view.format` returns:
+    /// For a document of JSON, JSON Lines or XML, what `view.format` returns:
     /// its `kind`, whether it is `enabled`, whether the view shows the
     /// rows (`formatted`), and `reason` it does not when it was asked
     /// for. Absent for any other document.
@@ -2291,7 +2291,7 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              (what `view.goto target=percent` goes back to), the rows and \
              columns the document is shown in (`document`: less the breadcrumbs \
              bar, the status line and the open panes), and the open panes (`panes`, as \
-             `pane.list` reports them), and, for a document of JSON or JSON Lines, \
+             `pane.list` reports them), and, for a document of JSON, JSON Lines or XML, \
              `format` (what `view.format` returns). Error 1006 (view.no_client) when \
              no client is attached.",
         ),
