@@ -112,7 +112,8 @@ fn the_selection_follows_the_character_of_the_column_cursor() {
         let at = viewer.ok("view.cursor", json!({}))["offset"]
             .as_u64()
             .unwrap();
-        let reached = starts.iter().rposition(|&start| start <= at);
+        // Before the first entry on the line, the line has reached it.
+        let reached = starts.iter().rposition(|&start| start <= at).or(Some(0));
         let expected: Vec<String> = reached.map(|n| NAMES[n].to_owned()).into_iter().collect();
         assert_eq!(selected(&mut viewer), expected, "at offset {at}");
         viewer.ok(
