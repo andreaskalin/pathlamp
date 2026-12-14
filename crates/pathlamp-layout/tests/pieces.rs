@@ -15,13 +15,13 @@ mod pieces_common;
 
 use pathlamp_data::{Kind, plan};
 use pathlamp_layout::{
-    Glyphs, Layout, LayoutOptions, PIECE_BYTES, Piece, heights, heights_pieces, layout,
-    layout_pieces, pieces,
+    BlockHeight, Cell, Glyphs, Layout, LayoutOptions, PIECE_BYTES, Piece, heights, heights_pieces,
+    layout, layout_pieces, pieces,
 };
 use pathlamp_markdown::parse;
 use pathlamp_model::{DirEntry, Document, EntryRole};
 use pathlamp_text::{Pos, TextStore};
-use pieces_common::{all_pieces, span_line_doc, text, text_doc, token_doc};
+use pieces_common::{all_pieces, span_line_doc, text, text_doc, texts, token_doc};
 use std::sync::Arc;
 
 fn wrapping(wrap: bool) -> LayoutOptions {
@@ -48,6 +48,14 @@ fn piece(block: usize, bytes: std::ops::Range<usize>, start: Pos, first: bool) -
 fn ranges(d: &Document) -> Vec<std::ops::Range<usize>> {
     let p = pieces(d, &LayoutOptions::default());
     all_pieces(d, &p).into_iter().map(|p| p.bytes).collect()
+}
+
+/// The source offsets each row of `l` starts and ends at.
+fn sources(l: &Layout) -> Vec<(usize, usize)> {
+    l.lines
+        .iter()
+        .map(|line| (line.source.start.offset, line.source.end.offset))
+        .collect()
 }
 
 /// The length in bytes of each row's text.
@@ -203,6 +211,235 @@ fn an_empty_line_is_one_empty_piece() {
     let d = text_doc("");
     let p = pieces(&d, &LayoutOptions::default());
     assert_eq!(all_pieces(&d, &p), [piece(0, 0..0, pos(0, 1, 1), true)]);
+}
+
+// ---------------------------------------------------------------------
+// Criterion 2: laying out and measuring pieces.
+// ---------------------------------------------------------------------
+
+#[test]
+fn with_wrapping_off_a_long_line_is_one_row_per_piece() {
+    let d = text_doc(&"a".repeat(40000));
+    let l = layout(&d, 80, &wrapping(false), Glyphs::Unicode);
+    assert_eq!(lengths(&l), [16384, 16384, 7232]);
+    assert_eq!(sources(&l), [(0, 16384), (16384, 32768), (32768, 40000)]);
+    let ids: Vec<&str> = l.lines.iter().map(|line| line.block.as_str()).collect();
+    assert_eq!(ids, ["b1", "b1", "b1"], "every row has the block's id");
+}
+
+#[test]
+fn wrapped_each_piece_wraps_on_its_own_with_a_short_row_at_each_seam() {
+    let d = text_doc(&"a".repeat(40000));
+    let l = layout(&d, 1000, &wrapping(true), Glyphs::Unicode);
+    let mut want = Vec::new();
+    for (rows, last) in [(16, 384), (16, 384), (7, 232)] {
+        want.extend(std::iter::repeat_n(1000, rows));
+        want.push(last);
+    }
+    assert_eq!(lengths(&l), want);
+    assert_eq!(l.lines[16].source.end.offset, 16384);
+    assert_eq!(l.lines[17].source.start.offset, 16384);
+}
+
+#[test]
+fn a_tab_after_a_cut_counts_its_stop_from_the_cut() {
+    // `日` (two cells) and 16 381 letters: the tab is at byte 16 384,
+    // the first of the second piece, at column 0 of its row.
+    let text = format!("日{}\tz", "a".repeat(16381));
+    let d = text_doc(&text);
+    let options = LayoutOptions {
+        tab_width: 4,
+        wrap_lines: false,
+        ..LayoutOptions::default()
+    };
+    let l = layout(&d, 80, &options, Glyphs::Unicode);
+    assert_eq!(
+        texts(&l),
+        [format!("日{}", "a".repeat(16381)), "    z".to_string()]
+    );
+}
+
+/// "short", a line of 40 000 letters (bytes 6 to 40 006: pieces at 6,
+/// 16 390 and 32 774), "end".
+fn three_lines() -> Document {
+    text_doc(&format!("short\n{}\nend", "a".repeat(40000)))
+}
+
+#[test]
+fn layout_pieces_lays_out_a_range_of_pieces_as_the_full_layout_has_them() {
+    let d = three_lines();
+    let options = wrapping(false);
+    let p = pieces(&d, &options);
+    assert_eq!(p.len(), 5);
+    let full = layout(&d, 80, &options, Glyphs::Unicode);
+    let one = layout_pieces(&d, &p, 80, &options, Glyphs::Unicode, 2..3, None);
+    assert_eq!(lengths(&one), [16384]);
+    assert_eq!(sources(&one), [(16390, 32774)]);
+    assert_eq!(one.lines[0].block, "b2");
+    let middle = layout_pieces(&d, &p, 80, &options, Glyphs::Unicode, 1..4, None);
+    assert_eq!(middle.lines, full.lines[1..4]);
+    let all = layout_pieces(&d, &p, 80, &options, Glyphs::Unicode, 0..p.len(), None);
+    assert_eq!(all, full);
+    let past = layout_pieces(&d, &p, 80, &options, Glyphs::Unicode, 4..9, None);
+    assert_eq!(
+        texts(&past),
+        ["end"],
+        "a range past the last piece is cut at it"
+    );
+}
+
+#[test]
+fn a_window_of_pieces_reuses_the_pieces_it_kept_from_the_previous_one() {
+    let d = three_lines();
+    for wrap in [false, true] {
+        let options = wrapping(wrap);
+        let p = pieces(&d, &options);
+        let fresh = |range| layout_pieces(&d, &p, 50, &options, Glyphs::Unicode, range, None);
+        // Kept inside the line: the previous window holds pieces 1 and
+        // 2 of the line's three, the new one pieces 2 to 4.
+        let previous = fresh(1..3);
+        let next = layout_pieces(
+            &d,
+            &p,
+            50,
+            &options,
+            Glyphs::Unicode,
+            2..5,
+            Some((&previous, 1..3)),
+        );
+        assert_eq!(next, fresh(2..5), "wrap {wrap}");
+        // And back.
+        let back = layout_pieces(
+            &d,
+            &p,
+            50,
+            &options,
+            Glyphs::Unicode,
+            0..2,
+            Some((&next, 2..5)),
+        );
+        assert_eq!(back, fresh(0..2), "wrap {wrap}");
+    }
+    let options = wrapping(false);
+    let p = pieces(&d, &options);
+    let rows = layout_pieces(&d, &p, 50, &options, Glyphs::Unicode, 2..5, None);
+    assert_eq!(lengths(&rows), [16384, 7232, 3]);
+}
+
+#[test]
+fn heights_pieces_measures_each_piece() {
+    let d = text_doc(&"a".repeat(40000));
+    let p = pieces(&d, &LayoutOptions::default());
+    let measure =
+        |wrap: bool, range| heights_pieces(&d, &p, 1000, &wrapping(wrap), Glyphs::Unicode, range);
+    let height = |height, first_text, widest| BlockHeight {
+        height,
+        first_text,
+        heading_starts: Vec::new(),
+        widest,
+    };
+    assert_eq!(
+        measure(true, 0..3),
+        [
+            height(17, Some(0), 1000),
+            height(17, None, 1000),
+            height(8, None, 1000),
+        ]
+    );
+    assert_eq!(
+        measure(false, 0..3),
+        [
+            height(1, Some(0), 16384),
+            height(1, None, 16384),
+            height(1, None, 7232),
+        ]
+    );
+    assert_eq!(measure(false, 1..2), [height(1, None, 16384)]);
+    assert_eq!(measure(false, 2..9), [height(1, None, 7232)]);
+}
+
+#[test]
+fn heights_pieces_measures_a_piece_that_is_not_printable_ascii() {
+    let d = text_doc(&format!("日{}\tz", "a".repeat(16381)));
+    let options = LayoutOptions {
+        tab_width: 4,
+        wrap_lines: false,
+        ..LayoutOptions::default()
+    };
+    let p = pieces(&d, &options);
+    let measured = heights_pieces(&d, &p, 80, &options, Glyphs::Unicode, 0..p.len());
+    let widest: Vec<usize> = measured.iter().map(|h| h.widest).collect();
+    assert_eq!(widest, [16383, 5]);
+    let first: Vec<Option<usize>> = measured.iter().map(|h| h.first_text).collect();
+    assert_eq!(first, [Some(0), None]);
+}
+
+// ---------------------------------------------------------------------
+// Criterion 3: positions and the map in a window inside a line.
+// ---------------------------------------------------------------------
+
+#[test]
+fn the_rows_of_a_piece_have_the_positions_the_store_gives() {
+    // Line 2 is bytes 6 to 18 006: the cut is at 6 + 16 386, after the
+    // 5462nd character of the line.
+    let d = text_doc(&format!("short\n{}", "日".repeat(6000)));
+    let options = wrapping(false);
+    let p = pieces(&d, &options);
+    assert_eq!(p.len(), 3);
+    let l = layout_pieces(&d, &p, 80, &options, Glyphs::Unicode, 2..3, None);
+    assert_eq!(l.lines.len(), 1);
+    assert_eq!(l.lines[0].source.start, pos(16392, 2, 5463));
+    assert_eq!(l.lines[0].source.end, pos(18006, 2, 6001));
+    let wrapped = layout_pieces(&d, &p, 7, &wrapping(true), Glyphs::Unicode, 2..3, None);
+    // Three characters, six cells, a row.
+    assert_eq!(wrapped.lines[1].source.start, pos(16401, 2, 5466));
+}
+
+#[test]
+fn a_window_that_starts_and_ends_inside_a_line_maps_both_ways() {
+    let d = text_doc(&"a".repeat(40000));
+    let options = wrapping(false);
+    let p = pieces(&d, &options);
+    let l = layout_pieces(&d, &p, 80, &options, Glyphs::Unicode, 1..2, None);
+    assert_eq!(l.map.to_cell(16384), Some(Cell { line: 0, col: 0 }));
+    assert_eq!(l.map.to_cell(16484), Some(Cell { line: 0, col: 100 }));
+    assert_eq!(l.map.to_source(Cell { line: 0, col: 5 }), Some(16389));
+    assert_eq!(
+        l.map.to_source(Cell {
+            line: 0,
+            col: 16383
+        }),
+        Some(32767)
+    );
+    assert_eq!(
+        l.map.to_source(Cell {
+            line: 0,
+            col: 16384
+        }),
+        None
+    );
+}
+
+// ---------------------------------------------------------------------
+// Criterion 4: sanitising.
+// ---------------------------------------------------------------------
+
+#[test]
+fn a_piece_that_starts_with_an_escape_sequence_shows_it_sanitised() {
+    let d = text_doc(&format!(
+        "{}\x1b[31mred\0\u{202e}\u{85}x",
+        "a".repeat(16384)
+    ));
+    let options = wrapping(false);
+    let p = pieces(&d, &options);
+    let l = layout_pieces(&d, &p, 80, &options, Glyphs::Unicode, 1..2, None);
+    assert_eq!(l.lines.len(), 1);
+    let shown = text(&l.lines[0]);
+    assert!(shown.contains("[31mred"), "{shown:?}");
+    assert!(!shown.chars().any(char::is_control), "{shown:?}");
+    assert!(!shown.contains('\u{202e}'), "{shown:?}");
+    assert_eq!(pathlamp_text::sanitise(&shown), shown);
+    assert_eq!(l.map.to_source(Cell { line: 0, col: 0 }), Some(16384));
 }
 
 // ---------------------------------------------------------------------
