@@ -76,7 +76,7 @@ pub fn plan(text: &str, kind: Kind) -> Result<Plan, Stopped> {
 /// The lines of `text` without their terminators: `\n`, `\r\n` and a
 /// lone `\r` end a line, and a terminator at the very end starts no new
 /// line (as the text store counts them).
-fn line_ranges(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
+pub(crate) fn line_ranges(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
     let b = text.as_bytes();
     let mut start = 0;
     let mut i = 0;

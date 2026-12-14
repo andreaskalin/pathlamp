@@ -92,3 +92,42 @@ so that what I paste is what the file holds.
 * **Points:** 3.
 * **Split roles:** no.
 * **Model:** sonnet.
+
+## As built
+
+* **`pathlamp_data::shown(text, plan, range) -> String`**
+  (`crates/pathlamp-data/src/shown.rs`): walks the text's lines, asks
+  the plan for each touched line's rows, and cuts every piece to the
+  range. A row whose first piece starts in the range has its indent
+  (two spaces a level, at most 64 levels, as the layout has it); a row
+  the range starts inside has none. The space after a colon is there
+  when the piece before it is in the range too. A broken JSON Lines row
+  is the line as written, with no `! ` marker, and no blank line is put
+  between JSON Lines records. An empty source line inside the range is
+  an empty row. Tests: `crates/pathlamp-data/tests/shown.rs`, with the
+  property that a whole value's copy parses to the same value (compact
+  and indented), and that the whole text is the plan's rows at their
+  indents.
+* **`sel.yank`** (`crates/pathlamp-tui/src/yank.rs`): `selection` and
+  `line` ask the view for `DocView::formatted_text` (`view.rs`), which
+  runs `shown` and then `pathlamp_text::sanitise`, the function
+  `doc.text` uses; the sanitiser is unchanged. It is used only while
+  the view is formatted and `format.copy` is `shown` (read with
+  `config.get`); otherwise the old path runs, so `source` is what
+  `doc.text` returns and `sel.get` is untouched. `line` in a formatted
+  view takes the row the cursor is on (`DocView::cursor_row_source`:
+  the layout line's source range), as the file's text or as shown; an
+  unformatted view is unchanged. The final `checked` gate still runs on
+  every text.
+* **No contract change.** `docs/command-signatures.md` already had
+  both sentences; the `sel.yank` command text and `format.copy`'s
+  option text changed (`docs/commands.md` regenerated, "Not yet in
+  effect." removed).
+* Tests of the commands: `crates/pathlamp-tui/tests/format_copy.rs`.
+  The sanitising tests (bidi, C1, DEL in a JSON string; an escape in a
+  JSON Lines line that is not data, with `source` and `shown`) are the
+  first commit. Two expectations in `shown.rs` started a selection at a
+  row's start, which has its indent, so they were corrected after the
+  red commit.
+* An escape character cannot sit inside a valid JSON string, so the
+  escape case is tested through a JSON Lines line that is not data.

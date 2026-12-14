@@ -11,6 +11,10 @@
 //!   its terminator, so it has no gutter, line number or frame. In the
 //!   record view the selection's text is the selected part of each
 //!   value, one per line ([`crate::selection::selection_text`]).
+//!   In a formatted view (`view.format`) with `format.copy = shown`
+//!   the text of both is the rows as the view shows them
+//!   ([`DocView::formatted_text`]), sanitised the same way; `line` is
+//!   then the cursor's row, with `source` the row's source range.
 //! * **`link`** is the focused link's target, not followed: an external
 //!   URL as it is written, else the path `nav.follow` would open, with
 //!   `:LINE` when the link names a line. A target that does not exist
@@ -85,13 +89,26 @@ fn active(view: &mut ViewState) -> Result<&DocView, Error> {
 fn resolve(context: &mut Context<'_, ViewState>, target: Target) -> Result<Resolved, Error> {
     match target {
         Target::Selection => {
-            let range = shown(context.state_mut())?.selected().ok_or_else(none)?;
-            let text = selection_text(context, &range)?;
+            let area = shown(context.state_mut())?;
+            let range = area.selected().ok_or_else(none)?;
+            let as_shown = area.formatted_text(&range);
+            let text = match as_shown {
+                Some(rows) if copies_shown(context) => rows,
+                _ => selection_text(context, &range)?,
+            };
             Ok(Resolved { text, lines: true })
         }
         Target::Line => {
             let view = active(context.state_mut())?;
             let source = view.text.as_ref().expect("active checked");
+            if let Some(row) = view.cursor_row_source() {
+                let as_shown = view.formatted_text(&row);
+                let text = match as_shown {
+                    Some(rows) if copies_shown(context) => rows,
+                    _ => range_text(context, Shown::Active, &row)?,
+                };
+                return Ok(Resolved { text, lines: true });
+            }
             let range = view
                 .cursor_source_line()
                 .and_then(|line| source.line_text(line))
@@ -113,6 +130,15 @@ fn resolve(context: &mut Context<'_, ViewState>, target: Target) -> Result<Resol
             })
         }
     }
+}
+
+/// Whether `format.copy` is `shown`: a selection or a line of a
+/// formatted view is copied as the rows are shown, not as the file
+/// holds it.
+fn copies_shown(context: &mut Context<'_, ViewState>) -> bool {
+    context
+        .dispatch("config.get", json!({ "name": "format.copy" }))
+        .is_ok_and(|value| value == "shown")
 }
 
 /// The focused link's target as text: the URL of an external link, else
@@ -235,7 +261,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              was copied. `selection`: the text `sel.get` returns, after \
              which the selection ends and the column cursor goes off \
              (`view.column`); error 1002 (sel.none) without one. \
-             `line`: the cursor's source line without its line end, \
+             `line`: the cursor's source line without its line end (in a formatted \
+             view the row the cursor is on), \
              sanitised as `doc.text` returns it, with no gutter, line \
              number or frame. `link`: the focused link's target, not \
              followed: an external URL as written, else the path \

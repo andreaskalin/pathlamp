@@ -939,6 +939,25 @@ impl DocView {
         Some(line.map_or(first, |line| line.max(first)))
     }
 
+    /// The source range of the layout line the cursor is on, while the
+    /// document is shown formatted (`view.format`); `None` otherwise.
+    pub(crate) fn cursor_row_source(&self) -> Option<std::ops::Range<usize>> {
+        self.options.format.as_ref()?;
+        let row = self.layout.lines.get(self.cursor)?;
+        Some(row.source.start.offset..row.source.end.offset)
+    }
+
+    /// The rows of the formatted document that `range` touches, as the
+    /// view shows them and sanitised as `doc.text` sanitises text
+    /// (`format.copy = shown`); `None` while the document is not shown
+    /// formatted.
+    pub(crate) fn formatted_text(&self, range: &std::ops::Range<usize>) -> Option<String> {
+        let plan = self.options.format.as_ref()?;
+        let text = self.text.as_ref()?.text();
+        let rows = pathlamp_data::shown(text, plan, range.clone());
+        Some(pathlamp_text::sanitise(&rows).into_owned())
+    }
+
     /// Where the cursor is for the outline: its source line and the
     /// source offset it has reached. That is the column cursor's
     /// character, or the offset it was placed at while that lies in
