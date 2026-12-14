@@ -42,13 +42,13 @@ so that I need not type a command.
 
 ## Acceptance criteria
 
-- [ ] The key runs `view.format` in the `document` context of the
+- [x] The key runs `view.format` in the `document` context of the
       base, vi, emacs and less profiles (`keys.effective` for each;
       one test that it maps to the command, the behaviour being
       tested on the command).
-- [ ] The key lint passes, and the key sheet (`keys.effective
+- [x] The key lint passes, and the key sheet (`keys.effective
       format=markdown`) lists it under `view` as "toggle format".
-- [ ] `docs/keys.md` is regenerated (`cargo xtask docs --check`).
+- [x] `docs/keys.md` is regenerated (`cargo xtask docs --check`).
 
 ## Execution notes
 

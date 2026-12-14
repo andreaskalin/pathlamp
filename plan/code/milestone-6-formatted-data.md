@@ -54,7 +54,7 @@ follow, the waves, the contract rows and the open questions are in
 * [x] [`view.format`: turn formatting on and off](milestone-6-formatted-data/view-format-command.md) — 5 pts
 * [x] [A minified file opens formatted](milestone-6-formatted-data/format-auto.md) — 3 pts
 * [ ] [XML formatted, with every line mapped to the file](milestone-6-formatted-data/format-xml-layout.md) — 6 pts (split roles)
-* [ ] [A key for `view.format`](milestone-6-formatted-data/format-key.md) — 1 pt (⚠️ the key is Andreas's)
+* [x] [A key for `view.format`](milestone-6-formatted-data/format-key.md) — 1 pt (`=`, P97)
 * [ ] [A large file is formatted as a job](milestone-6-formatted-data/format-large-job.md) — 5 pts
 * [ ] [A selection in a formatted view copies the original text](milestone-6-formatted-data/format-copy-source.md) — 3 pts
 * [ ] [The outline of a JSON or XML file: its keys and elements](milestone-6-formatted-data/format-outline.md) — 3 pts
