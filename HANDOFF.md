@@ -8,22 +8,17 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-14, 19:00. `main` is **not pushed** (GitHub blocked,
-below). In flight: code 6 format-large-job, worktree
-`../pathlamp-wt/format-large-job`: ci and red passed; `cargo xtask
-stress` running on CPU 0 (started 17:57); merge and tick if 10 of 10.
+Updated 2026-12-14, 19:40. `main` pushed (05a83b16). In flight: code
+6 format-large-job, worktree `../pathlamp-wt/format-large-job`: ci and
+red passed; `cargo xtask stress` on CPU 0 since 17:57; merge if 10/10.
 
 ## Now
 
-* **GitHub blocked (2026-12-14).** `gh`'s active account switches to
-  `andreaskalin-rs` while Andreas works his day job on this machine,
-  and the `github-private` SSH key (`~/.ssh/id_ed25519-github`,
-  `SHA256:kYkE…`) is refused by GitHub. He is setting up LXC
-  containers to keep the two apart, in another session. Until he says
-  it works: no push, no `gh`. Then check `gh api user -q .login` is
-  `andreaskalin` right before each `gh` call, push `main`, run CI.
-* **Merged, waiting for GitHub to tick:** term 5's
-  macos-test-assumptions and windows.
+* **`gh` may switch to `andreaskalin-rs`** (his day job, same machine;
+  LXC containers planned). Check `gh api user -q .login` is
+  `andreaskalin` right before each `gh` call; stop if not.
+* **Merged, waiting for GitHub run 49359144239 to tick:** term 5's
+  macos-test-assumptions and windows. SSH key fixed; `gh` may switch.
 * **code 6: 8 of 11 ticked** (P97). Left: format-large-job (stress),
   then wave 6, format-outline and format-jsonl. Its `format.max_line`
   default is 64 KiB (a formatted line is laid out whole; 15 ms per
@@ -35,9 +30,8 @@ stress` running on CPU 0 (started 17:57); merge and tick if 10 of 10.
   Open: long-line-layout-cost (the viewer half, 8 pts, opus; after
   long-line-pieces), lock-file-edges (needs stress), the Windows opener
   stories (his Windows test), record-view-scroll (keys his).
-* Andreas's `pathlamp` is a bash function running `main`'s
-  `target/release/pathlamp`: rebuild it after `cargo clean` and after
-  merging something he may try (rebuilt 18:57).
+* His `pathlamp` runs `main`'s `target/release/pathlamp`: rebuild
+  after `cargo clean` or a merge he may try (rebuilt 18:57).
 
 ## Next
 
@@ -45,11 +39,16 @@ stress` running on CPU 0 (started 17:57); merge and tick if 10 of 10.
 2. code 6 wave 6: format-outline and format-jsonl, in parallel; then
    the milestone end (mutants on code 6's changed code, the demo).
 3. long-line-layout-cost (viewer half), opus, after code 6.
-4. When GitHub works: push, CI, tick the two term 5 stories.
+4. Read run 49359144239; tick the two term 5 stories if they pass.
 5. Term 5 macos (after GitHub); ext 3 after code 6.
 
 ## Waiting on Andreas
 
+* **Remind him (2026-12-14):** say in the README that pathlamp is made
+  with AI, and Claude for the code (his wish; not written yet). Decide
+  the copyright holder (himself or Ctrlmeta AB, which he owns
+  wholly) before the first publish, and re-read the Region Stockholm
+  contract to confirm it claims only debited time.
 * **changes-on-macos:** FSEvents (recommended), kqueue per file, or
   `user.changes` off on macOS.
 * **code 6, defaults taken 2026-12-14 (P97, questions 3-13 in its
