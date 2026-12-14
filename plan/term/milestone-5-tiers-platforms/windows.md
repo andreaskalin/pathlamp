@@ -212,3 +212,43 @@ its own.
 * **Depends on:** term/milestone-1 (lifecycle, suspend), term/milestone-3
   (native-clipboard); release 2's github-move (the Windows job).
 * **Model:** sonnet.
+
+## As built
+
+* **The cross-check is `cargo check --workspace --all-targets
+  --no-default-features --target x86_64-pc-windows-msvc`**, a step of
+  the `linux-glibc` job (after `cargo xtask ci`). With the default
+  features it fails locally in the grammars' build scripts
+  (`cc-rs: failed to find tool "lib.exe"`), as the adjustment foresaw;
+  without them it passes (7.8 s). No C toolchain is added. The target is
+  in `rust-toolchain.toml`. `cargo xtask ci` already has `windows-lint`
+  (clippy for `x86_64-pc-windows-gnu`, also without default features,
+  skipped where that target is not installed); the new step is the
+  `msvc` target the story names, which is what the Windows runner builds.
+* **`cargo xtask smoke`** (`xtask/src/smoke.rs`) runs the binary
+  (`--bin`, or a fresh debug build) in the repository root with no
+  terminal on standard input: `render README.md`, `run doc.outline
+  path=README.md`, `caps`, each exit 0 with a word of its output. On
+  Windows it adds `run clip.copy text=hi --set clipboard=native` (exit
+  0, running `clip.exe`) and `run term.suspend` (exit 1, 1006). It is
+  not in `ci`'s order. Besides the Windows job it runs in `linux-glibc`
+  after `ci` (so the portable sub-task passes on Linux in CI); the two
+  extra steps made `container.rs`'s tests for that job change.
+* **The Windows job** builds `cargo build --workspace --all-targets`
+  (default features, MSVC on the runner compiles the grammars), runs
+  `cargo test -p pathlamp-platform --lib windows_has_no_job_control`
+  (the Windows-side signals test) and ends with `cargo xtask smoke`.
+  `jq` and `cargo-deny` steps are gone. `continue-on-error` stays, its
+  comment saying until it has passed on GitHub.
+* **The refusal**: `refuse_unsupported_viewer` in
+  `crates/pathlamp/src/main.rs` turns an `Unsupported` error from
+  `viewer::run` into one line on stderr and status 1; no `cfg`.
+  `pathlamp FILE | more` already rendered plain.
+* **Not provable on Linux**: the Windows job passing, `clip.exe`
+  running, and `windows_has_no_job_control` (it is `#[cfg(windows)]`;
+  type-checked with the `msvc` cross-check). The pure test that
+  `candidates(Os::Windows)` is `clip.exe` alone already existed
+  (`crates/pathlamp-platform/tests/clipboard_native.rs`).
+* **Contracts**: none changed. The architecture table's Windows cell
+  could say "plain output and headless" (the story allows the
+  orchestrator to add it).
