@@ -8,11 +8,10 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-14, afternoon. `main` is **not pushed** (GitHub
-blocked, below). In flight: code 6 format-json-layout, worktree
-`../pathlamp-wt/format-json-layout`, split roles: red tests by one
-agent (3 of 3 red, checked), an opus implementer now; it may not touch
-the tests (`git diff cfabe4d2..HEAD -- '*/tests/*'`).
+Updated 2026-12-14, 19:00. `main` is **not pushed** (GitHub blocked,
+below). In flight: code 6 format-large-job, worktree
+`../pathlamp-wt/format-large-job`: ci and red passed; `cargo xtask
+stress` running on CPU 0 (started 17:57); merge and tick if 10 of 10.
 
 ## Now
 
@@ -24,38 +23,40 @@ the tests (`git diff cfabe4d2..HEAD -- '*/tests/*'`).
   it works: no push, no `gh`. Then check `gh api user -q .login` is
   `andreaskalin` right before each `gh` call, push `main`, run CI.
 * **Merged, waiting for GitHub to tick:** term 5's
-  macos-test-assumptions (the `macos` job must show its tests gone)
-  and windows (the `windows` job must pass: build, the job-control
-  test, `cargo xtask smoke`; then drop its `continue-on-error`).
-* **Ticked today:** release 2 parallel-test-binaries; code 6
-  format-json-plan (crate `pathlamp-data`) and outline-by-offset.
-* **code 6 contracts written** (P97: crate `pathlamp-data`, key `=`,
-  questions 3-13 as recommended): `view.format`, `view.info.format`,
-  `doc.outline` and `sel.yank` rows, the crate table. Waves in
-  `plan/code/milestone-6-formatted-data/notes.md`.
-* `main`'s `target/` was stale since the rename and was cleaned
-  (168 GB); `cargo xtask ci` on `main` passes after the merges.
+  macos-test-assumptions and windows.
+* **code 6: 8 of 11 ticked** (P97). Left: format-large-job (stress),
+  then wave 6, format-outline and format-jsonl. Its `format.max_line`
+  default is 64 KiB (a formatted line is laid out whole; 15 ms per
+  64 KiB in release). Question 14 in its notes is open.
+* **Release 2 today:** ticked parallel-test-binaries,
+  config-issues-in-line-order, go-to-end-of-long-line,
+  send-ui-temp-leftover (leftover never reproduced; reopen if seen),
+  long-line-pieces (P98), help-wraps (Andreas: `--help` wraps).
+  Open: long-line-layout-cost (the viewer half, 8 pts, opus; after
+  long-line-pieces), lock-file-edges (needs stress), the Windows opener
+  stories (his Windows test), record-view-scroll (keys his).
+* Andreas's `pathlamp` is a bash function running `main`'s
+  `target/release/pathlamp`: rebuild it after `cargo clean` and after
+  merging something he may try (rebuilt 18:57).
 
 ## Next
 
-1. Verify and merge format-json-layout (`xtask ci`, the tests-unchanged
-   diff, review); then wave 3, view-format-command, alone.
-2. Wave 4: format-auto, format-xml-layout (split roles), format-key
-   (`=`); then waves 5 and 6 (notes).
-3. When GitHub works: push, CI, tick the two term 5 stories.
-4. Possible bugs from code 6's adjustment, not yet stories: `G` in a
-   wrapped one-line file goes to the top (question 3); a very large
-   one-line file may be slow wrapped (format-large-job measures).
-5. Term 5 macos (after GitHub); release 2: send-ui-temp-leftover,
-   changes-on-macos (his choice), lock-file-edges, the Windows opener
-   stories, record-view-scroll. ext 3 after code 6.
+1. format-large-job: stress result, merge, tick, rebuild release.
+2. code 6 wave 6: format-outline and format-jsonl, in parallel; then
+   the milestone end (mutants on code 6's changed code, the demo).
+3. long-line-layout-cost (viewer half), opus, after code 6.
+4. When GitHub works: push, CI, tick the two term 5 stories.
+5. Term 5 macos (after GitHub); ext 3 after code 6.
 
 ## Waiting on Andreas
 
 * **changes-on-macos:** FSEvents (recommended), kqueue per file, or
   `user.changes` off on macOS.
 * **code 6, defaults taken 2026-12-14 (P97, questions 3-13 in its
-  notes):** to reverse if he wants.
+  notes):** to reverse if he wants; question 14 (an invalid `.xml`
+  opens silently, unlike `.json`) open, default: make XML like JSON.
+* **Default taken 2026-12-14:** `format.max_line` 64 KiB (P97's
+  question 4 allowed lowering it).
 * **Defaults taken 2026-12-13:** a worker's panic message is printed
   after the terminal is left (panic-message-sanitised).
 * **Default taken:** parallel-test-binaries runs only the 12 budget

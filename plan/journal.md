@@ -12,6 +12,26 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-14, afternoon and evening.** Term 5's windows merged (job =
+build + smoke; cross-check without default features, the grammars
+being C); its tick waits for GitHub. `main`'s stale `target/` (from
+before the rename) was cleaned, 168 GB; that also removed the release
+binary Andreas's `pathlamp` shell function runs, rebuilt since. code 6
+adjusted (24 -> 42 pts, 11 stories), P97: crate `pathlamp-data`, key
+`=`, questions 3-13 as recommended; contracts written. Ticked:
+format-json-plan, outline-by-offset, format-json-layout (split roles),
+view-format-command, format-auto (checked against 400 real JSON
+files), format-xml-layout (split roles; question 14 opened),
+format-key, format-copy-source. format-large-job measured a formatted
+line at 15 ms per 64 KiB in release: `format.max_line` lowered to
+64 KiB; its tests then set their own cap; stress running at 19:00.
+Release 2: config-issues-in-line-order (red shown with the crate
+alone; `xtask red` builds the workspace, where the bug cannot show),
+go-to-end-of-long-line, send-ui-temp-leftover, long-line-pieces (P98:
+seams accepted, one row per piece unwrapped) and help-wraps (Andreas
+found the help unwrapped) ticked; long-line-layout-cost adjusted and
+split. A viewer panic test failed once under load (release 2 notes).
+
 **2026-12-14, morning.** `cargo xtask stress` on `main` passed 10 of
 10: parallel-test-binaries ticked. Term 5's macos-test-assumptions was
 adjusted, built by a sonnet agent and merged (ci, fmt, clippy, red 3 of
