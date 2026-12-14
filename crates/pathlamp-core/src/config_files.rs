@@ -121,6 +121,16 @@ impl ConfigLoad {
             })
     }
 
+    /// The value of `format.outline_depth`.
+    pub(crate) fn outline_depth(&self) -> u8 {
+        self.options
+            .get("format.outline_depth")
+            .ok()
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|value| u8::try_from(value).ok())
+            .unwrap_or(crate::data_outline::DEFAULT_DEPTH)
+    }
+
     /// The value of `search.history_size`.
     pub(crate) fn history_size(&self) -> usize {
         self.options

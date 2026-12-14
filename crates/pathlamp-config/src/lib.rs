@@ -353,7 +353,7 @@ impl Options {
             "format.outline_depth",
             OutlineDepth(3),
             "How deep the outline of a JSON or XML document goes, from 1 to \
-             16. Not yet in effect.",
+             16.",
         );
         options.register(
             "search.case",

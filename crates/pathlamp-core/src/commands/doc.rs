@@ -1,7 +1,6 @@
 //! `doc.*`: queries on one file, given by `path` or, without one, the
 //! session's current document; and the open documents themselves.
 
-use std::collections::HashMap;
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
@@ -9,6 +8,7 @@ use std::sync::Arc;
 use pathlamp_command::{
     CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
+use pathlamp_data::Kind;
 use pathlamp_model::{Block, Document, DocumentKind, Link, LinkKind, Span, SymbolKind};
 use pathlamp_text::{Pos, Range, RangeSpec, TextStore, sanitise};
 use schemars::JsonSchema;
@@ -20,9 +20,12 @@ use pathlamp_nav::{Found, Heading};
 use super::changes::Changes;
 use super::fallback_root;
 use super::open::Open;
-use super::sym::{Asked, asked};
+use super::sym::{Asked, Data, asked};
 use crate::config_files::ConfigLoad;
-use crate::format::Formats;
+use crate::data_outline::{
+    DEFAULT_DEPTH, DataOutlines, Item, Outlined, Slugs, data_kind, items_of,
+};
+use crate::format::{Formats, INLINE_BYTES};
 use crate::highlight::{Highlights, symbol_source};
 use crate::jobs::{Jobs, State};
 use crate::links::{self, Known, Links};
@@ -215,6 +218,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(Highlights::new(bus.clone()))?;
     registry.insert_state(Links::default())?;
     registry.insert_state(Formats::default())?;
+    registry.insert_state(DataOutlines::new(bus.clone()))?;
     registry.insert_state(Watch::default())?;
     registry.insert_state(Stream::default())?;
     registry.register_with_context(
@@ -345,15 +349,24 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `slug` the name made unique as heading slugs are, and `kind` \
              says what is defined. A diff document's headings are its `@@` \
              lines (level 1), or, when it has several files, each file's \
-             path (level 1) with its `@@` lines under it (level 2). A text \
-             or table file has no headings. \
+             path (level 1) with its `@@` lines under it (level 2). A JSON \
+             document's headings are its keys, and an XML document's its \
+             elements, down to the option `format.outline_depth` (`level` \
+             the depth, `text` the key or the element's name, `[0]`, `[1]`, \
+             … for an object or array that is an element of an array, \
+             `kind` `section`), at most 2000 of them and then one that \
+             counts the rest; whether a view shows it formatted makes no \
+             difference, and they are not symbols. JSON Lines, text and \
+             table files have no headings. \
              `complete` is false, with no headings, while an open source \
-             document's symbols are still being extracted; `sym.upgraded` \
-             says when they are. Asking starts that, as `sym.outline` does.",
+             document's symbols, or a large data document's keys or \
+             elements, are still being extracted; `sym.upgraded` says when \
+             they are. Asking starts that, as `sym.outline` does.",
         ),
         |context: &mut Context<'_, Open>, p: OutlineParams| {
             let document = match asked(context, p.path.as_deref())? {
                 Asked::Source(outline) => return Ok(definitions_as_headings(outline)),
+                Asked::Data(data) => return data_headings(context, data),
                 Asked::Other(Some(document)) if document.kind == DocumentKind::Markdown => {
                     *document
                 }
@@ -650,7 +663,7 @@ fn replace(
             .and_then(|old| pathlamp_nav::first_differing_line(&old.text, &document.text))
     };
     let old_headings = old_headings(context, &path);
-    let new_headings = markdown_headings(&document);
+    let new_headings = new_headings(context, &document);
     let (document, stage) = context
         .state_mut()
         .reload(document, &old_headings, &new_headings)
@@ -870,9 +883,15 @@ fn no_headings() -> OutlineResult {
 /// for any other kind.
 fn old_headings(context: &mut Context<'_, Open>, path: &str) -> Vec<Heading> {
     let sources = context.other_state::<Highlights>().map(|h| h.sources());
+    let depth = outline_depth(context);
+    let outlines = context.other_state::<DataOutlines>().cloned();
     let Some(document) = context.state_mut().get(path) else {
         return Vec::new();
     };
+    if let (Some(kind), Some(outlines)) = (data_kind(document), outlines) {
+        let (revision, text) = (document.revision, document.text.clone());
+        return data_anchors(context, &outlines, (path, revision), &text, kind, depth);
+    }
     let (Some(sources), DocumentKind::Source) = (sources, document.kind) else {
         return markdown_headings(document);
     };
@@ -886,6 +905,62 @@ fn old_headings(context: &mut Context<'_, Open>, path: &str) -> Vec<Heading> {
         .map(|h| Heading {
             slug: h.slug,
             offset: h.location.pos.offset,
+        })
+        .collect()
+}
+
+/// The depth of `format.outline_depth`.
+fn outline_depth(context: &mut Context<'_, Open>) -> u8 {
+    context
+        .other_state::<ConfigLoad>()
+        .map_or(DEFAULT_DEPTH, |c| c.outline_depth())
+}
+
+/// The keys or elements of a data document as re-anchoring takes them:
+/// what was made, or made now when the text is small; none for a large
+/// one that has no outline yet.
+fn data_anchors(
+    context: &mut Context<'_, Open>,
+    outlines: &DataOutlines,
+    (path, revision): (&str, u64),
+    text: &TextStore,
+    kind: Kind,
+    depth: u8,
+) -> Vec<Heading> {
+    let known = context
+        .other_state::<Jobs>()
+        .and_then(|jobs| outlines.known(jobs, path, revision, depth));
+    let items = match known {
+        Some(Outlined::Ready(items)) => items,
+        Some(Outlined::Pending) => return Vec::new(),
+        None if text.text().len() <= INLINE_BYTES => Arc::new(items_of(text, kind, depth)),
+        None => return Vec::new(),
+    };
+    items
+        .iter()
+        .map(|item| Heading {
+            slug: item.slug.clone(),
+            offset: item.pos.offset,
+        })
+        .collect()
+}
+
+/// The headings of the new revision of a reloaded document as
+/// re-anchoring takes them: a markdown document's, or a small data
+/// document's keys or elements.
+fn new_headings(context: &mut Context<'_, Open>, document: &Document) -> Vec<Heading> {
+    let (Some(kind), true) = (
+        data_kind(document),
+        document.text.text().len() <= INLINE_BYTES,
+    ) else {
+        return markdown_headings(document);
+    };
+    let depth = outline_depth(context);
+    items_of(&document.text, kind, depth)
+        .iter()
+        .map(|item| Heading {
+            slug: item.slug.clone(),
+            offset: item.pos.offset,
         })
         .collect()
 }
@@ -916,6 +991,12 @@ fn cancel_formatting(context: &mut Context<'_, Open>, path: &str) {
     if let (Some(n), Some(jobs)) = (stopped, context.other_state::<Jobs>()) {
         jobs.cancel(n);
     }
+    let stopped = context
+        .other_state::<DataOutlines>()
+        .and_then(|outlines| outlines.close(path));
+    if let (Some(n), Some(jobs)) = (stopped, context.other_state::<Jobs>()) {
+        jobs.cancel(n);
+    }
 }
 
 /// Stops the highlighting of the closed document at `path` and
@@ -941,23 +1022,86 @@ fn cancel_detection(context: &mut Context<'_, Open>, path: &str) {
     }
 }
 
+/// The headings of a document of data: its keys or elements down to
+/// `format.outline_depth`. A large open document's are made by a job
+/// ([`DataOutlines`]) and not there until `sym.upgraded`; a file that is
+/// not open is made in the calling thread.
+fn data_headings(context: &mut Context<'_, Open>, data: Data) -> Result<OutlineResult, Error> {
+    let depth = context
+        .other_state::<ConfigLoad>()
+        .map_or(DEFAULT_DEPTH, |c| c.outline_depth());
+    let (path, revision, kind) = match data {
+        Data::Parsed(document, kind) => {
+            let items = items_of(&document.text, kind, depth);
+            return Ok(items_as_headings(&document.path, &items));
+        }
+        Data::Open(path, revision, kind) => (path, revision, kind),
+    };
+    let outlines = context
+        .other_state::<DataOutlines>()
+        .map(|outlines| outlines.clone())
+        .expect("the data outline slot is inserted at registration");
+    let known = {
+        let jobs = context
+            .other_state::<Jobs>()
+            .expect("the job slot is inserted at registration");
+        outlines.known(jobs, &path, revision, depth)
+    };
+    let outlined = match known {
+        Some(known) => known,
+        None => {
+            let text = context
+                .state_mut()
+                .get(&path)
+                .map(|document| document.text.clone())
+                .ok_or_else(|| not_open(&path))?;
+            let jobs = context
+                .other_state::<Jobs>()
+                .expect("the job slot is inserted at registration");
+            outlines.ask(jobs, (&path, revision), &text, kind, depth)
+        }
+    };
+    Ok(match outlined {
+        Outlined::Ready(items) => items_as_headings(&path, &items),
+        Outlined::Pending => OutlineResult {
+            headings: Vec::new(),
+            complete: false,
+        },
+    })
+}
+
+/// A data document's headings in the shape of `doc.outline`'s.
+fn items_as_headings(path: &str, items: &[Item]) -> OutlineResult {
+    let headings = items
+        .iter()
+        .map(|item| OutlineHeading {
+            level: item.level,
+            slug: item.slug.clone(),
+            text: item.text.clone(),
+            location: HeadingLocation {
+                path: path.to_owned(),
+                pos: item.pos,
+            },
+            kind: Some(SymbolKind::Section),
+        })
+        .collect();
+    OutlineResult {
+        headings,
+        complete: true,
+    }
+}
+
 /// A source document's outline in the shape of headings: each
 /// definition's name is its text, and its slug once made unique as
 /// github-slugger makes a heading's (`pathlamp_markdown::outline`): a
 /// slug already handed out gets the first free suffix `-1`, `-2`, …
 fn definitions_as_headings(outline: Outline) -> OutlineResult {
-    let mut occurrences: HashMap<String, usize> = HashMap::new();
+    let mut slugs = Slugs::default();
     let headings = outline
         .symbols
         .into_iter()
         .map(|definition| {
-            let mut slug = definition.name.clone();
-            while occurrences.contains_key(&slug) {
-                let n = occurrences.entry(definition.name.clone()).or_insert(0);
-                *n += 1;
-                slug = format!("{}-{n}", definition.name);
-            }
-            occurrences.insert(slug.clone(), 0);
+            let slug = slugs.make(&definition.name);
             OutlineHeading {
                 level: definition.level,
                 slug,

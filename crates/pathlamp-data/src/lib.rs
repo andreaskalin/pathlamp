@@ -8,10 +8,12 @@
 
 mod json;
 mod kind;
+mod outline;
 mod plan;
 mod shown;
 mod xml;
 
 pub use kind::Kind;
+pub use outline::{Entry, outline};
 pub use plan::{Class, Piece, Plan, Row, Stopped, plan};
 pub use shown::shown;

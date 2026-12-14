@@ -107,3 +107,46 @@ so that I jump to the part I need.
 * **Points:** 3.
 * **Split roles:** no.
 * **Model:** sonnet.
+
+## As built
+
+* `crates/pathlamp-data/src/outline.rs`: `outline(text, kind, depth) ->
+  Vec<Entry { level, name, offset }>`; a key's offset is its opening
+  quote, an array element's its `{` or `[`, an XML element's its `<`.
+  The text is checked first (`json::validate`, `xml::validate`), then
+  walked once (`xml::elements` in `xml.rs`); 2 000 entries, then `… N
+  more` at the first one left out. Tests: `tests/outline.rs` (with a
+  property test: indenting changes no name, offsets ascend).
+* `crates/pathlamp-core/src/data_outline.rs` (new): `DataOutlines`, a
+  slot of the registry, **not** inside `Formats` as the adjusted text
+  said: the plan is never made for a document with a line over
+  `format.max_line` (`TooLong`), and a minified file is exactly that,
+  so an outline kept beside the plan would be missing for it. It has
+  its own job, `doc.data_outline` (not dispatchable), above
+  `INLINE_BYTES`; the job's done hook stores the outline and publishes
+  `sym.upgraded` (`command` `doc.outline`, `query.path`, `result` the
+  full `doc.outline` result). Slugs are made by `Slugs`, which
+  `definitions_as_headings` now uses too. `Session::hold_outlining`
+  (hidden) holds the worker for tests.
+* `doc.outline` (`commands/doc.rs`, `Asked::Data` in `commands/sym.rs`):
+  a data document (`data_kind`: `source` or `text` that `Kind::of`
+  takes for data) answers before the symbol path; a file that is not
+  open is made in the calling thread, whatever its size. `sym.outline`
+  gives no symbols for it (`Asked::Data` is `source` `none`).
+  `format.outline_depth` is read by `ConfigLoad::outline_depth`; "Not
+  yet in effect." is off it and `docs/configuration.md` says the five
+  `format.*` options are in effect.
+* Re-anchoring on reload: `old_headings` and the new revision's headings
+  (`new_headings`) include a data document's keys when its text is up
+  to `INLINE_BYTES` (a large one has them only once its job is done).
+  A place is the start of a line, so a reload lands on the key whose
+  line the place was on or the last key before it.
+* The contents pane needed no change (outline-by-offset). Tests:
+  `crates/pathlamp-core/tests/data_outline.rs`,
+  `crates/pathlamp-tui/tests/format_outline.rs`.
+* **For the orchestrator.** The contract text of `sym.upgraded`
+  (`docs/command-signatures.md`) does not yet say that it also carries a
+  data document's `doc.outline` (`command` `doc.outline`, not
+  `sym.outline`); not edited here. The `doc.outline` row there says
+  nothing of the 2 000 cap or of `[n]` names beyond what is written;
+  the command text (generated `docs/commands.md`) does.

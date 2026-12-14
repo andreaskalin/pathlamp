@@ -897,13 +897,15 @@ has:
 | `format.max_line` | `65536` | The longest line in bytes that is formatted; a document with a longer line is shown as written. At least 1. |
 | `format.outline_depth` | `3` | How deep the outline of a data document goes, 1 to 16. |
 
-These are registered and can be read and set (`config.get`,
-`config.set`). `view.format`, the two `format.auto` options and
-`format.max_line` are in effect so far: the descriptions that
-`config.list` gives of the others say "Not yet in effect." until they
-are. A change of `format.auto` or
+All five are in effect. `format.outline_depth` is how deep `doc.outline`
+(the contents pane, `t`) lists the keys of a JSON document and the
+elements of an XML document: `1` lists the top ones only, and a depth
+of 16 every level; at most 2000 entries are listed, and a last entry
+`… N more` counts the rest. A change of `format.auto` or
 `format.auto_min_line` applies to the documents shown afterwards, and to
-the one shown if you have not used `view.format` on it.
+the one shown if you have not used `view.format` on it. The outline of a
+document larger than 256 KiB is made by a job, as its plan is: the pane
+is empty until it is done.
 
 A line is laid out whole, as one block, and a line of a megabyte gives
 tens of thousands of rows, so a document with a line longer than
