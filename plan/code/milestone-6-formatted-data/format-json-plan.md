@@ -110,27 +110,27 @@ row came from.
 
 ## Acceptance criteria
 
-- [ ] `plan` accepts exactly what `serde_json` accepts as one JSON
+- [x] `plan` accepts exactly what `serde_json` accepts as one JSON
       value (property test over generated values, written compact and
       indented, with white space and line ends put between tokens),
       and for invalid text stops at an offset inside the text with a
       message (unit tests: truncated, a stray byte, a trailing comma,
       two values).
-- [ ] The rows of a text, their pieces joined (a space where
+- [x] The rows of a text, their pieces joined (a space where
       `space_before`), parse to the same value as the text (property
       test, red first).
-- [ ] Every byte of the text that is not white space between tokens is
+- [x] Every byte of the text that is not white space between tokens is
       in exactly one piece, pieces are in source order, and no row
       holds bytes of two source lines (property test, red first).
-- [ ] `row_count` equals `rows(..).len()` for every line (property
+- [x] `row_count` equals `rows(..).len()` for every line (property
       test).
-- [ ] A text of 100 000 nested `[` and their `]` gets a plan without
+- [x] A text of 100 000 nested `[` and their `]` gets a plan without
       a stack overflow.
-- [ ] JSON Lines: a broken line is one `broken` row over the whole
+- [x] JSON Lines: a broken line is one `broken` row over the whole
       line, the lines around it are formatted, and `plan` is `Ok`.
-- [ ] `Kind::of`: `json` by language; `.jsonl` and `.ndjson`; with no
+- [x] `Kind::of`: `json` by language; `.jsonl` and `.ndjson`; with no
       language, by the first character that is not white space.
-- [ ] The crate does no I/O (the purity test).
+- [x] The crate does no I/O (the purity test).
 
 ## Execution notes
 
