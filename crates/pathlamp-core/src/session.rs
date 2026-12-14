@@ -459,6 +459,14 @@ impl Session {
             .hold(hook);
     }
 
+    /// Sets a hook that every job making the outline of a data document
+    /// calls once, on its own thread, before it starts. A test holds a
+    /// job with it. Not part of the command API.
+    #[doc(hidden)]
+    pub fn hold_outlining(&mut self, hook: impl Fn() + Send + Sync + 'static) {
+        let _ = hook;
+    }
+
     /// Sets a hook that every detection job's worker calls once, on its
     /// own thread, before it reads anything. A test holds a job with
     /// it. Not part of the command API.
