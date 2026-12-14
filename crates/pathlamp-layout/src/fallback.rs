@@ -14,14 +14,20 @@
 //!   (coloured input's, P58), which [`line_spans`] lays out. A `line`
 //!   block is wrapped hard at the width unless the layout's
 //!   `wrap_lines` is off.
+//! * With a plan of formatted data in the options
+//!   ([`crate::LayoutOptions::format`]), a `line` block that would be
+//!   laid out as its source text (a source or text document's) is laid
+//!   out as the plan's rows by the `format` module instead.
 //! * Any other block (`html`, `rule`, `line`) lays out its source text,
 //!   one line per source line, delimiters included, with class
 //!   `html.block` or `text`.
 
 use crate::builder::Builder;
-use crate::{directory, inline, lay_out_block, paragraph};
+use crate::{directory, format, inline, lay_out_block, paragraph};
+use pathlamp_data::Plan;
 use pathlamp_model::{Block, BlockKind, SpanKind};
 use pathlamp_text::graphemes;
+use std::sync::Arc;
 
 pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
     if block.entry.is_some() && block.kind == BlockKind::Line {
@@ -45,6 +51,10 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
     } else if !block.spans.is_empty() && !is_token_line(block) {
         paragraph::lay_out(b, text, block);
     } else {
+        if let Some(plan) = formatted(b, block) {
+            format::lay_out(b, text, block, &plan);
+            return;
+        }
         let class = match block.kind {
             BlockKind::Html => "html.block",
             _ => "text",
@@ -53,6 +63,24 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
         source_lines(b, text, block, class);
         b.set_hard_wrap(false);
     }
+}
+
+/// The plan `block` is laid out with: the options' plan when `block` is
+/// formattable ([`is_formatted`]).
+fn formatted(b: &Builder<'_>, block: &Block) -> Option<Arc<Plan>> {
+    let plan = b.format()?;
+    is_formatted(block).then(|| plan.clone())
+}
+
+/// Whether `block` is laid out as a plan's rows when the options have a
+/// plan: a `line` of a source or text document (its spans, if any,
+/// `token` spans; not a directory's entry).
+pub(crate) fn is_formatted(block: &Block) -> bool {
+    block.kind == BlockKind::Line
+        && block.entry.is_none()
+        && block.children.is_empty()
+        && block.rows.is_empty()
+        && is_token_line(block)
 }
 
 /// Whether `block` is a `line` of a source document: its spans are

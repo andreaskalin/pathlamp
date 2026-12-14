@@ -39,7 +39,7 @@ pub struct Row {
 }
 
 /// The result of one pass over a whole text.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
     kind: Kind,
     /// The depth at which each line starts, line 1 first. Empty for JSON

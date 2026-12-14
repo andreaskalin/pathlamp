@@ -1084,10 +1084,12 @@ dependencies = [
 name = "pathlamp-layout"
 version = "0.1.0"
 dependencies = [
+ "pathlamp-data",
  "pathlamp-markdown",
  "pathlamp-model",
  "pathlamp-text",
  "proptest",
+ "serde_json",
 ]
 
 [[package]]

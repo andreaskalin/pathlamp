@@ -138,3 +138,47 @@ view-format-command's.
 * **Points:** 6.
 * **Split roles:** yes (layout's source mapping).
 * **Model:** opus.
+
+## As built
+
+* **`format.rs`** (new, `crates/pathlamp-layout/src/`): `lay_out`
+  draws a `line` block as `Plan::rows`. Each row is one logical line of
+  the builder; every grapheme of a piece goes through `Builder::push`
+  (sanitised, tabs expanded, mapped). The indent is a `Prefix` of
+  `2 * min(depth, 64)` spaces, class `prefix`, on the first line and on
+  every continuation line. A broken JSON Lines row has `! ` (class
+  `format.broken`) on its first line and two spaces (class `prefix`) on
+  its continuation lines. A row without pieces is `begin`/`end` over the
+  block's source, the empty line it is today.
+* **The space after a colon** is drawn only for a piece that is not the
+  first of its row (`k > 0 && space_before`): a line that starts after a
+  colon in an indented file has no leading space.
+* **JSON Lines blank row**: it goes *above* every line after the first
+  and belongs to that line's block (as `spacing::blank_lines` makes
+  blank lines above blocks), with an empty source at the line's start.
+  So "no blank after the last record" needs no look ahead, and a window
+  or height of one block is self-contained.
+* **Builder** (`builder.rs`): `Wrapping` has a `Breaking` (`Soft`,
+  `Hard`, `Never`); `set_hanging(first, next, wrap)` breaks hard behind
+  prefixes (`Hard`), or not at all (`Never`, chopped, one line behind
+  `first`); `end` uses `hard_wrap_items` for both. `push_unmapped(g, at,
+  class)` adds an item with `mapped: false` and source `at..at` (the
+  offset of what follows, where a continuation line it starts starts).
+  `Builder::format()` gives the options' plan.
+* **Fallback** (`fallback.rs`): `is_formatted(block)` (a `line` block,
+  no entry, children or rows, spans none or all `token`); with a plan
+  such a block goes to `format::lay_out` in the branch that lays out
+  source text.
+* **Heights** (`heights.rs`): with a plan and a formattable block,
+  `format::measure` counts lines from the rows when the line is printable
+  ASCII (cells = piece bytes + spaces; per row `ceil(cells / room)`,
+  room = `max(width - prefix, 1)`, as `hard_wrap_items` fills it); any
+  other line is laid out by the builder and summarised. A unit test in
+  `format.rs` checks the fast count against the builder at widths 0..12,
+  where the indent fills or passes the width.
+* **Complexity**: layout and height of a formatted line are linear in
+  its bytes (one `Plan::rows` pass, one push per grapheme, one hard-wrap
+  pass per row; `Builder::pos` resolves increasing offsets from the
+  last one). Rows are still built whole per block, as the notes'
+  "one row-rich block" says.
+* Nothing changed in `pathlamp-data`; no contract changed.
