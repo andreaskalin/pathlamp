@@ -20,10 +20,13 @@
 //!   out as the plan's rows by the `format` module instead.
 //! * Any other block (`html`, `rule`, `line`) lays out its source text,
 //!   one line per source line, delimiters included, with class
-//!   `html.block` or `text`.
+//!   `html.block` or `text`. A `line` block longer than
+//!   [`PIECE_BYTES`](crate::PIECE_BYTES) is laid out piece by piece
+//!   (see the `pieces` module): each piece is a line of its own,
+//!   wrapped on its own.
 
 use crate::builder::Builder;
-use crate::{directory, format, inline, lay_out_block, paragraph};
+use crate::{directory, format, inline, lay_out_block, paragraph, pieces};
 use pathlamp_data::Plan;
 use pathlamp_model::{Block, BlockKind, SpanKind};
 use pathlamp_text::graphemes;
@@ -55,14 +58,35 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
             format::lay_out(b, text, block, &plan);
             return;
         }
-        let class = match block.kind {
-            BlockKind::Html => "html.block",
-            _ => "text",
-        };
-        b.set_hard_wrap(block.kind == BlockKind::Line && b.wraps_lines());
-        source_lines(b, text, block, class);
-        b.set_hard_wrap(false);
+        let (start, end) = (block.source.start.offset, block.source.end.offset);
+        if block.kind == BlockKind::Line {
+            let starts = pieces::cut_starts(&text[start..end]);
+            let ends = starts.iter().skip(1).map(|&at| start + at).chain([end]);
+            for (from, to) in starts.iter().map(|&at| start + at).zip(ends) {
+                source_piece(b, text, block, from..to);
+            }
+        } else {
+            let class = match block.kind {
+                BlockKind::Html => "html.block",
+                _ => "text",
+            };
+            source_lines(b, text, &block.id, start..end, class);
+        }
     }
+}
+
+/// A piece of the `line` block `block`, the bytes `bytes` of its source
+/// (see the `pieces` module): its text, wrapped hard at the width on its
+/// own when the layout wraps lines, one line when it does not.
+pub(crate) fn source_piece(
+    b: &mut Builder<'_>,
+    text: &str,
+    block: &Block,
+    bytes: std::ops::Range<usize>,
+) {
+    b.set_hard_wrap(b.wraps_lines());
+    source_lines(b, text, &block.id, bytes, "text");
+    b.set_hard_wrap(false);
 }
 
 /// The plan `block` is laid out with: the options' plan when `block` is
@@ -119,10 +143,16 @@ fn is_text_line(block: &Block) -> bool {
         && block.spans.iter().all(|s| s.kind == SpanKind::Text)
 }
 
-/// The block's source text, a line per source line.
-fn source_lines(b: &mut Builder<'_>, text: &str, block: &Block, class: &str) {
-    let (start, end) = (block.source.start.offset, block.source.end.offset);
-    b.begin(&block.id, start);
+/// The source text `bytes` of the block `id`, a line per source line.
+fn source_lines(
+    b: &mut Builder<'_>,
+    text: &str,
+    id: &str,
+    bytes: std::ops::Range<usize>,
+    class: &str,
+) {
+    let (start, end) = (bytes.start, bytes.end);
+    b.begin(id, start);
     let mut at = start;
     for g in graphemes(&text[start..end]) {
         b.push(g, at..at + g.len(), class, None);

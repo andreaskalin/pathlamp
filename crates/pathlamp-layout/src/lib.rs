@@ -94,6 +94,16 @@
 //! was made from the same document text with the same width, options and
 //! glyph set; the caller lists every block that changed.
 //!
+//! A source line longer than [`PIECE_BYTES`] is laid out in pieces:
+//! [`pieces`] makes the table of a document's top-level blocks with
+//! such lines cut at grapheme boundaries every 16 KiB, and
+//! [`layout_pieces`] and [`heights_pieces`] lay out and measure a range
+//! of pieces, so that a window inside a long line costs what one piece
+//! does, whatever the line's length. Each piece is laid out on its own
+//! (wrapped on its own, or one row with wrapping off; P98), and the
+//! functions above lay a cut block out as all its pieces in order. See
+//! the `pieces` module.
+//!
 //! A table or code block can be laid out in a mode of its own, by block
 //! id: see [`LayoutOptions::block_modes`]. The modes are part of the
 //! options, so what the previous paragraph says about reuse covers them.
@@ -112,6 +122,7 @@ mod inline;
 mod list;
 mod map;
 mod paragraph;
+mod pieces;
 mod plain;
 mod quote;
 pub mod spacing;
@@ -124,6 +135,7 @@ pub use heights::{BlockHeight, Heights, heights, heights_blocks, heights_range};
 pub use map::{Cell, LineUnit, PositionMap};
 /// A run's [`Run::style`], the model's span style.
 pub use pathlamp_model::SpanStyle;
+pub use pieces::{PIECE_BYTES, Piece, Pieces, heights_pieces, layout_pieces, pieces};
 pub use plain::{plain_lines, render_plain};
 pub use table::TALL_ROW;
 pub use tokens::{TokenSpan, apply_tokens};
@@ -295,7 +307,10 @@ pub struct LayoutOptions {
     /// is: hard, at grapheme boundaries, whitespace kept, the
     /// continuation rows mapping to the pieces of the line they show.
     /// False lays every such line out on one line, however wide (it is
-    /// chopped and scrolled sideways by the client). The `view.wrap`
+    /// chopped and scrolled sideways by the client), but for a line
+    /// longer than [`PIECE_BYTES`], which is one line per piece. Wrapped
+    /// or not, each piece of such a line is laid out on its own (see
+    /// [`pieces`]). The `view.wrap`
     /// option. Part of what makes a layout reusable.
     pub wrap_lines: bool,
     /// The columns a client draws before a directory entry's indent

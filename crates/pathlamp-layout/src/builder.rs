@@ -331,6 +331,13 @@ impl<'a> Builder<'a> {
         }
     }
 
+    /// Count the positions of the lines that follow from `pos`, which
+    /// the store gives: the start of a piece of a long line, so that its
+    /// rows' positions are not counted from the start of the line.
+    pub fn set_position(&self, pos: Pos) {
+        self.last_pos.set(Some((pos.offset, pos.line, pos.col)));
+    }
+
     /// The layout width.
     pub fn width(&self) -> usize {
         self.width
