@@ -52,18 +52,18 @@ so that a log of events reads as a list of objects.
 
 ## Acceptance criteria
 
-- [ ] `events.jsonl` with long records opens with each record
+- [x] `events.jsonl` with long records opens with each record
       indented and one blank row between records (`view.render`
       snapshot); `view.info`'s `format.kind` is `jsonl`.
-- [ ] A line that does not parse is shown as written behind `!`, and
+- [x] A line that does not parse is shown as written behind `!`, and
       the records around it are formatted.
-- [ ] Each record maps to its line: a search match in the third
+- [x] Each record maps to its line: a search match in the third
       record puts the cursor on the row that shows it, and
       `view.info`'s `cursor` is 3; `view.goto target=line value=3`
       goes to the third record's first row.
-- [ ] After a line is appended and the document reloaded, the view is
+- [x] After a line is appended and the document reloaded, the view is
       still formatted and shows the new record.
-- [ ] Standard input holding two JSON values on two lines is taken as
+- [x] Standard input holding two JSON values on two lines is taken as
       JSON Lines; a `.txt` file of prose that starts with `{` is not.
 
 ## Execution notes

@@ -58,6 +58,6 @@ follow, the waves, the contract rows and the open questions are in
 * [x] [A large file is formatted as a job](milestone-6-formatted-data/format-large-job.md) — 5 pts
 * [x] [A selection in a formatted view copies the original text](milestone-6-formatted-data/format-copy-source.md) — 3 pts
 * [x] [The outline of a JSON or XML file: its keys and elements](milestone-6-formatted-data/format-outline.md) — 3 pts
-* [ ] [JSON Lines, one record at a time](milestone-6-formatted-data/format-jsonl.md) — 2 pts
+* [x] [JSON Lines, one record at a time](milestone-6-formatted-data/format-jsonl.md) — 2 pts
 
 Total: 42 pts
