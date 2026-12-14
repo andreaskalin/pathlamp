@@ -332,10 +332,10 @@ Where the copy goes is chosen for you: pathlamp looks at where it runs
 way that works there. For the cases where it cannot know, see [the
 terminal set-up guide](terminal-setup.md).
 
-## Formatted JSON
+## Formatted JSON and XML
 
-A JSON document is often one long line: an agent's answer, a lock file,
-a compact API reply. Such a file, one with a line over 200 bytes that
+A JSON or XML document is often one long line: an agent's answer, a
+lock file, a compact API reply, an SVG. Such a file, one with a line over 200 bytes that
 splits into rows, opens formatted by itself; an indented file opens as
 written. The option `format.auto` (`minified`, `always`, `never`) and
 `format.auto_min_line` decide it. `view.format` shows a document as rows, one
@@ -349,9 +349,18 @@ file: the cursor, the search matches, the selection and the line you
 open in your editor are where they were. The view stays on the place it
 showed when you switch. A JSON Lines file (`.jsonl`, `.ndjson`) shows
 each line as its own rows; a line that is not one value is shown as
-written behind a `!`. A text that is not valid JSON stays as written,
-and the message line says where the check stopped: `not formatted:
-invalid JSON at 3:3: ...`. The status line says `formatted` while the
+written behind a `!`. A text that is not valid stays as written, and
+the message line says where the check stopped: `not formatted: invalid
+JSON at 3:3: ...`.
+
+XML (`.xml`, `.svg`, `.xsd`, `.xsl`, `.xslt`, `.plist`, `.rss`,
+`.atom`, or a file without a known type that starts with `<`; never
+HTML) is shown one element per row. An element with text, or with text
+beside child elements, or with `xml:space="preserve"`, is shown as
+written on one row, its white space included; so are comments, CDATA
+sections, processing instructions and the DOCTYPE. A tag, comment or
+such element that spans lines in the file keeps those lines: the later
+ones are shown as written, without indent. The status line says `formatted` while the
 rows are shown.
 
 Your choice holds while the same file is shown, also when the file is
@@ -365,7 +374,8 @@ Known limits:
 - A fenced `json` block inside a markdown file is not formatted.
 - A `.jsonc` file with comments is not valid JSON, so it stays as
   written.
-- XML is not formatted yet.
+- XML entities are not resolved and no DTD is read: `&amp;` is shown
+  as written.
 
 ## The status line
 
