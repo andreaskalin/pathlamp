@@ -248,6 +248,22 @@ fn a_foreground_program_that_is_there_but_cannot_start_is_1004_naming_the_progra
 /// Set in the copy of this test run without a controlling terminal.
 const WITHOUT_TERMINAL: &str = "PATHLAMP_TEST_WITHOUT_TERMINAL";
 
+/// A command that runs `program` in a new session, with no controlling
+/// terminal: under `setsid`, or through perl where there is none (macOS).
+fn in_a_new_session(program: &std::path::Path) -> std::process::Command {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    if std::env::split_paths(&path).any(|dir| dir.join("setsid").is_file()) {
+        let mut command = std::process::Command::new("setsid");
+        command.arg(program);
+        return command;
+    }
+    let mut command = std::process::Command::new("perl");
+    command
+        .args(["-MPOSIX", "-e", "POSIX::setsid(); exec @ARGV"])
+        .arg(program);
+    command
+}
+
 #[test]
 fn under_a_handover_a_program_with_no_stdin_declared_reads_the_terminal_not_pathlamps_stdin() {
     const NAME: &str =
@@ -257,9 +273,7 @@ fn under_a_handover_a_program_with_no_stdin_declared_reads_the_terminal_not_path
         // test does with `setsid`), where the terminal cannot be opened:
         // were pathlamp's own stdin (here, null) used instead, the
         // program would start.
-        let output = std::process::Command::new("setsid")
-            .arg("-w")
-            .arg(std::env::current_exe().unwrap())
+        let output = in_a_new_session(&std::env::current_exe().unwrap())
             .args(["--exact", NAME, "--nocapture", "--test-threads=1"])
             .env(WITHOUT_TERMINAL, "1")
             .stdin(std::process::Stdio::null())
