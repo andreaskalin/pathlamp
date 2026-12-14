@@ -23,21 +23,90 @@ pub struct Step {
 /// ones its criteria name (`clip.exe` is on every runner; with no
 /// terminal entered `term.suspend` is 1006 there as everywhere).
 pub fn steps(windows: bool) -> Vec<Step> {
-    let _ = windows;
-    Vec::new()
+    let mut steps = vec![
+        Step {
+            args: &["render", "README.md"],
+            status: 0,
+            contains: "pathlamp",
+        },
+        Step {
+            args: &["run", "doc.outline", "path=README.md"],
+            status: 0,
+            contains: "\"headings\"",
+        },
+        Step {
+            args: &["caps"],
+            status: 0,
+            contains: "color:",
+        },
+    ];
+    if windows {
+        steps.extend([
+            Step {
+                args: &["run", "clip.copy", "text=hi", "--set", "clipboard=native"],
+                status: 0,
+                contains: "",
+            },
+            Step {
+                args: &["run", "term.suspend"],
+                status: 1,
+                contains: "1006",
+            },
+        ]);
+    }
+    steps
 }
 
-/// Whether `step` passed, from its exit `status` and its `output`; the
-/// `Err` says what was wrong.
+/// Whether `step` passed, from its exit `status` (`None`: ended by a
+/// signal) and its `output`; the `Err` says what was wrong.
 pub fn check(step: &Step, status: Option<i32>, output: &str) -> Result<(), String> {
-    let _ = (step, status, output);
-    Ok(())
+    match status {
+        Some(code) if code == step.status => {}
+        Some(code) => {
+            return Err(format!("exit status {code}, expected {}", step.status));
+        }
+        None => return Err("ended by a signal, no exit status".to_string()),
+    }
+    if output.contains(step.contains) {
+        Ok(())
+    } else {
+        Err(format!("the output has no {:?}: {output}", step.contains))
+    }
 }
 
+/// Runs every step of this platform against the binary (`--bin`, or a
+/// fresh debug build), in the root, with no terminal on standard input.
 pub fn run(options: &Options) -> bool {
-    let _ = (options, Path::new(""), Command::new(""), Stdio::null());
-    let _ = scripts::binary;
-    false
+    let Some(bin) = scripts::binary(options) else {
+        return false;
+    };
+    let mut failed = 0;
+    for step in steps(cfg!(windows)) {
+        let label = step.args.join(" ");
+        match execute(&bin, &options.root, &step) {
+            Ok(()) => println!("xtask: smoke: {label} passed"),
+            Err(why) => {
+                failed += 1;
+                println!("xtask: smoke: {label} FAILED: {why}");
+            }
+        }
+    }
+    failed == 0
+}
+
+fn execute(bin: &Path, root: &Path, step: &Step) -> Result<(), String> {
+    let output = Command::new(bin)
+        .args(step.args)
+        .current_dir(root)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("cannot run {}: {e}", bin.display()))?;
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    check(step, output.status.code(), &text)
 }
 
 #[cfg(test)]
