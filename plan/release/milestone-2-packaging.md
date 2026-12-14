@@ -166,7 +166,7 @@ backlog items):
 * [x] [The window test never counts below line 1](milestone-2-packaging/window-test-underflow.md) — 1 pt (found 2026-12-13 verifying panic-message-sanitised)
 * [x] [send_ui's tests leave nothing in the temp directory](milestone-2-packaging/send-ui-temp-leftover.md) — 2 pts (found twice 2026-12-13)
 * [x] [`G` goes to the last row of a wrapped long line](milestone-2-packaging/go-to-end-of-long-line.md) — 2 pts (found 2026-12-14 adjusting code 6, question 3)
-* [ ] [A long line is laid out in pieces](milestone-2-packaging/long-line-pieces.md) — 5 pts (split 2026-12-14 from long-line-layout-cost: the layout half, first)
+* [x] [A long line is laid out in pieces](milestone-2-packaging/long-line-pieces.md) — 5 pts (split 2026-12-14 from long-line-layout-cost: the layout half, first)
 * [ ] [`--help` wraps to the terminal's width](milestone-2-packaging/help-wraps.md) — 1 pt (Andreas, 2026-12-14)
 * [ ] [A very long line does not stall the viewer](milestone-2-packaging/long-line-layout-cost.md) — 8 pts (found 2026-12-14 by code 6's format-large-job: a 16 MiB one-line file takes 1.9 s in release; adjusted 2026-12-14: the viewer half, after long-line-pieces)
 * [x] [A config file's problems are reported in line order](milestone-2-packaging/config-issues-in-line-order.md) — 1 pt (found 2026-12-14 by code 6's view-format-command; `pathlamp-config` tested alone)

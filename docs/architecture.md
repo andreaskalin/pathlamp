@@ -351,6 +351,9 @@ Line   { runs: [Run { text, class, style?, link? }], source: Range, block: Block
   (`LayoutOptions::format`, made by `pathlamp-data`): one value to a
   row, indented by depth, each row mapping to the part of the line it
   shows; a row never spans two source lines (code 6).
+- A source line longer than 16 KiB is cut into pieces at grapheme
+  boundaries (P98); a piece is laid out on its own, so a window inside
+  a very long line costs what one piece does.
 - The look matches markless (see `research/markless.md`, section 5):
   heading prefixes and colours, framed code blocks, borderless tables.
 - **Wide tables** use a cascade: natural widths → proportional shrink

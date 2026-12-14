@@ -78,38 +78,38 @@ A new module `crates/pathlamp-layout/src/pieces.rs`, public from
 
 ## Acceptance criteria
 
-- [ ] A property test: for documents with lines longer than
+- [x] A property test: for documents with lines longer than
       `PIECE_BYTES` (ASCII, wide and combining characters, tabs,
       control characters, `\n`, `\r\n` and lone `\r` endings; short
       lines between them), wrapped and not, the pieces of every block
       cover its source exactly and in order, none is empty, every cut
       is a grapheme boundary of the line, and a document with no such
       line has one piece per block.
-- [ ] A property test: on such documents `layout` equals the layouts
+- [x] A property test: on such documents `layout` equals the layouts
       of `layout_pieces` over any split of the pieces into ranges,
       put together (lines and position map), with and without a
       previous window to reuse; and `heights_pieces` gives each
       piece's count of lines, its widest line, and `first_text` only
       for a piece that starts its block.
-- [ ] The layout's map properties hold on such documents
+- [x] The layout's map properties hold on such documents
       (`crates/pathlamp-layout/tests/props.rs`, `source_wrap.rs`,
       `position_map.rs`: every cell maps to a source offset and back),
       for the whole layout and for a window of pieces that starts and
       ends inside a line; every row's `source` positions (line and
       column) equal what the store's `offset_to_pos` gives.
-- [ ] Run text is sanitised in every piece (the existing sanitising
+- [x] Run text is sanitised in every piece (the existing sanitising
       property, on such documents).
-- [ ] A cost test with no wall-clock limit that depends on the machine
+- [x] A cost test with no wall-clock limit that depends on the machine
       (a ratio of times or a count of work, as
       `crates/pathlamp-layout/tests/long_line_linear.rs` does): laying
       out and measuring one piece near the end of a line costs the
       same for a line of 1 MiB and of 8 MiB.
-- [ ] A line of up to `PIECE_BYTES` bytes, a formatted line, a line of
+- [x] A line of up to `PIECE_BYTES` bytes, a formatted line, a line of
       `text` spans, a directory entry and every markdown block are
       laid out as before (the existing suite passes unchanged, apart
       from tests of a single line longer than `PIECE_BYTES`, whose
       expected rows change as question 1 says).
-- [ ] Docs: the module documentation of `pathlamp-layout` (`lib.rs`,
+- [x] Docs: the module documentation of `pathlamp-layout` (`lib.rs`,
       `heights.rs`, `fallback.rs`) describes pieces; the sentence on
       `view.wrap` in `docs/configuration.md` and the user guide's
       section on long lines say what a line longer than 16 KiB looks
