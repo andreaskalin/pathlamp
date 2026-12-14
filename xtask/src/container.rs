@@ -837,7 +837,8 @@ mod tests {
         // `/private/var` on macOS.
         std::fs::create_dir(tmp.path().join("real")).unwrap();
         std::os::unix::fs::symlink(tmp.path().join("real"), tmp.path().join("via")).unwrap();
-        let base = tmp.path().join("via");
+        // The mounts are canonical paths; so is the expected value.
+        let base = tmp.path().join("via").canonicalize().unwrap();
         let (common, gitdir, tree) = (
             base.join("main/.git"),
             base.join("main/.git/worktrees/w"),

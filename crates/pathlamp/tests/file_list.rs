@@ -49,7 +49,9 @@ impl Scratch {
     }
 
     fn path(&self, name: &str) -> String {
-        self.0.path().join("via").join(name).display().to_string()
+        // pathlamp reports canonical paths; so does the expected value.
+        let root = self.0.path().join("via").canonicalize().unwrap();
+        root.join(name).display().to_string()
     }
 
     /// The viewer started with `args`, once its first frame is up.

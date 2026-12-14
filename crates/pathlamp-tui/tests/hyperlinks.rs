@@ -56,7 +56,9 @@ fn viewing_file(
     // `/private/var` on macOS.
     std::fs::create_dir(tmp.path().join("files")).unwrap();
     link(&tmp.path().join("files"), &tmp.path().join("via"));
-    let (view, path) = viewing_in(&tmp.path().join("via"), name, text, width, osc8);
+    // The viewer reports canonical paths; so does the expected value.
+    let via = tmp.path().join("via").canonicalize().unwrap();
+    let (view, path) = viewing_in(&via, name, text, width, osc8);
     (view, path, tmp)
 }
 

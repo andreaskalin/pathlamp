@@ -43,7 +43,8 @@ fn fixture(name: &str, content: &str) -> (tempfile::TempDir, PathBuf) {
     std::fs::create_dir(dir.path().join("files")).unwrap();
     link(&dir.path().join("files"), &dir.path().join("via"));
     std::fs::write(dir.path().join("files").join(name), content).unwrap();
-    let path = dir.path().join("via").join(name);
+    // pathlamp reports canonical paths; so does the expected value.
+    let path = dir.path().join("via").join(name).canonicalize().unwrap();
     (dir, path)
 }
 
