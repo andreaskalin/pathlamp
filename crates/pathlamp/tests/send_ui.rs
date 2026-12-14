@@ -311,6 +311,27 @@ fn assert_refused(scratch: &Scratch, args: &[&str], code: i64, kind: &str) -> Va
     error
 }
 
+// A stub the server started must not outlive the server: it writes into
+// the scratch directory, and a write while the directory is being
+// removed leaves the directory behind.
+
+#[test]
+fn a_stub_still_running_when_the_server_is_dropped_is_ended_with_it() {
+    let scratch = Scratch::new();
+    scratch.stub("zellij", "sleep 1; mkdir \"$d/late\"");
+    let server = Server::start(&scratch);
+    scratch.pane("zellij", "terminal_3");
+    select(&scratch);
+    scratch.call(&["user.send", "target=zellij", "template=refactor"]);
+    scratch.seen_n(1);
+    drop(server);
+    std::thread::sleep(Duration::from_millis(1500));
+    assert!(
+        !scratch.path("calls").join("late").exists(),
+        "the stub outlived the server and wrote into the scratch directory"
+    );
+}
+
 // Criterion 1: the body is what the template renders.
 
 #[test]
