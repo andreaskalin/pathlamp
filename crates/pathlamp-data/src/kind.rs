@@ -5,6 +5,8 @@ pub enum Kind {
     Json,
     /// One JSON value per line.
     JsonLines,
+    /// One XML document.
+    Xml,
 }
 
 impl Kind {

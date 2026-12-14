@@ -165,6 +165,9 @@ impl Plan {
                     .get(line.wrapping_sub(1))
                     .map_or(0, |d| *d as usize),
             ),
+            // Red stub (format-xml-layout): not reached, `rows` and
+            // `row_count` answer XML before asking.
+            Kind::Xml => Some(0),
             Kind::JsonLines => {
                 let slice = text.get(range.clone())?;
                 let blank = slice.bytes().all(is_white_space);
@@ -177,6 +180,14 @@ impl Plan {
     /// terminator is `text[range]`. A line gives at least one row, and
     /// a row never spans two lines.
     pub fn rows(&self, text: &str, line: usize, range: Range<usize>) -> Vec<Row> {
+        // Red stub (format-xml-layout): XML has no rows yet.
+        if self.kind == Kind::Xml {
+            return vec![Row {
+                depth: 0,
+                pieces: Vec::new(),
+                broken: false,
+            }];
+        }
         let Some(depth) = self.start_depth(text, line, &range) else {
             return vec![Row {
                 depth: 0,
@@ -206,6 +217,10 @@ impl Plan {
 
     /// How many rows `rows` would give, without building them.
     pub fn row_count(&self, text: &str, line: usize, range: Range<usize>) -> usize {
+        // Red stub (format-xml-layout): XML has no rows yet.
+        if self.kind == Kind::Xml {
+            return 1;
+        }
         let Some(depth) = self.start_depth(text, line, &range) else {
             return 1;
         };

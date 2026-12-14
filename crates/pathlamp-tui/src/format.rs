@@ -48,6 +48,7 @@ fn kind_name(kind: Kind) -> &'static str {
     match kind {
         Kind::Json => "json",
         Kind::JsonLines => "jsonl",
+        Kind::Xml => "xml",
     }
 }
 
