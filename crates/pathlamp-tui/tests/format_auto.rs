@@ -23,16 +23,17 @@ fn fixture(name: &str) -> PathBuf {
 
 /// A viewer on `path`, the options set before it opens.
 fn opened(path: &Path, options: &[(&str, Value)]) -> EventLoop {
+    opened_at(path, options, 60)
+}
+
+fn opened_at(path: &Path, options: &[(&str, Value)], width: u16) -> EventLoop {
     let mut session = Session::with_extensions(&[pathlamp_tui::register]);
     for (name, value) in options {
         session
             .dispatch("config.set", json!({"name": name, "value": value}))
             .unwrap();
     }
-    let size = Size {
-        width: 60,
-        height: 20,
-    };
+    let size = Size { width, height: 20 };
     let mut view = EventLoop::new(session, Client::new_virtual(caps(false)), size);
     view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
     view.draw().unwrap();
@@ -165,7 +166,7 @@ fn turning_formatting_off_holds_across_a_reload() {
 #[test]
 fn an_invalid_one_line_json_file_opens_as_written_with_the_message() {
     let (_tmp, path) = file("bad.json", &format!("{{\"a\":{} oops}}\n", "1".repeat(300)));
-    let mut view = opened(&path, &[]);
+    let mut view = opened_at(&path, &[], 120);
     assert_eq!(formatted(&mut view), json!(false));
     let last = status(&mut view);
     assert!(last.contains("not formatted: invalid JSON at 1:"), "{last}");

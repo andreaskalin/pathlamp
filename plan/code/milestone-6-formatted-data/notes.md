@@ -340,6 +340,21 @@ Each story carries its own section. What applies to the milestone:
       a compact API answer, GeoJSON with coordinate arrays) and writes
       what it found here.] Not blocking before format-auto.
 
+  **Measured by format-auto (2026-12-14), at the default 200 bytes**
+  (`fixtures/data/`, longest line in bytes; every one of these lines
+  splits into 2+ rows, so the measure is the longest line):
+  `package-lock.json` (indented) 117, left as written; `long-string.json`
+  (indented, one string line) 416, left as written (the line does not
+  split); `api-answer.json` (compact) 359, formatted; `long-log.jsonl`
+  255, formatted; `mid-log.jsonl` 173, left as written; `short-log.jsonl`
+  22, left as written; `route.geojson` (indented, one coordinate line)
+  811, formatted. Findings: 200 separates lock-file lines (about 120)
+  from compact one-line files; a JSON Lines log with records of 150 to
+  200 bytes is left as written, as is a compact one-line file shorter
+  than 200 bytes (readable on two rows of a terminal); GeoJSON with a
+  long coordinate line in an indented file is formatted, which no
+  threshold can avoid. The default is kept.
+
   Only 1 blocks the first dispatch; 2 blocks format-key. The rest are
   defaults the orchestrator can dispatch on; 4, 8, 9 and 13 each
   matter to one story (format-large-job, format-copy-source,
