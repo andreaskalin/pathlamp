@@ -28,6 +28,10 @@ platform it claims.
      and file: works, but hits the open-files limit on large trees.
   3. Leave `user.changes` unavailable on macOS and say so in the docs.
   Recommended: 1.
+* **Also the watcher's (found 2026-12-14 by macos-test-assumptions):**
+  `crates/pathlamp-tui/tests/mouse_follow.rs` fails on macOS because
+  `user.follow state=start` needs a tree watch (1004
+  `changes.unwatchable`), not because of `/private/var`.
 * After the decision, the `macos` job's next failure gets its own story,
   named in its `continue-on-error` comment.
 
