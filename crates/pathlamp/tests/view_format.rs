@@ -189,3 +189,23 @@ fn render_of_a_one_line_json_file_prints_it_as_written() {
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     assert_eq!(String::from_utf8(output.stdout).unwrap(), text);
 }
+
+#[test]
+fn a_json_lines_file_opens_formatted_in_the_real_binary() {
+    let runtime = RuntimeDir::new();
+    let _server = Server::start(&runtime);
+    let file = repo_root().join("fixtures/data/events.jsonl");
+    runtime.ctl(&["doc.open", &format!("path={}", file.display())]);
+    let info = runtime.ctl_json(&["view.info"]);
+    assert_eq!(
+        info["format"],
+        json!({"kind": "jsonl", "enabled": true, "formatted": true})
+    );
+    let shown = lines(&runtime.ctl_json(&["view.render"]));
+    assert!(
+        shown
+            .iter()
+            .any(|l| l.contains("\"event\": \"order placed\"")),
+        "{shown:?}"
+    );
+}
