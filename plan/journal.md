@@ -12,6 +12,17 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-14, morning.** `cargo xtask stress` on `main` passed 10 of
+10: parallel-test-binaries ticked. Term 5's macos-test-assumptions was
+adjusted, built by a sonnet agent and merged (ci, fmt, clippy, red 3 of
+3); its tick waits for the GitHub `macos` job. `main` had been red
+since e72b554f (the windows job's comment lost its plan file); fixed.
+`mouse_follow`'s macOS failure went to changes-on-macos. The push and
+the CI run were stopped: `gh` had switched to `andreaskalin-rs` (his
+day job; one refused dispatch and two read-only lookups went out under
+it) and GitHub refused the private SSH key. Andreas will separate the
+accounts with LXC containers in another session.
+
 **2026-12-13, night.** Andreas renamed the folder to
 `~/devel/pathlamp`; Claude's memory and session history were moved to
 the new project key. The macOS and Windows failures of GitHub run

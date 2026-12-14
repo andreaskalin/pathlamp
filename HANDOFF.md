@@ -8,47 +8,49 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-13, 21:10. Nothing in flight; no worktree; `main` pushed.
+Updated 2026-12-14, 09:45. Nothing in flight; no worktree. `main` is
+**7 commits ahead of `origin`, not pushed**: GitHub is blocked.
 
 ## Now
 
-* **Renamed to pathlamp** (P94) and **on GitHub** (P93): `origin` is
-  `git@github-private:andreaskalin/pathlamp.git` (GitLab kept as
-  `gitlab`). CI runs daily, on demand (`gh workflow run ci -R
-  andreaskalin/pathlamp`) and on tags, not per push (P96); push at
-  natural stopping points; never a `v*` tag without Andreas.
-* **GitHub state:** Linux passed except `linux-no-tree-sitter`, broken
-  by parallel-test-binaries' race and fixed by runner-cargo-race
-  (merged 19:45, verified here with and without default features; not
-  yet run on GitHub: the next daily run shows it). macOS (32 failing executables, mostly the kqueue
-  watcher) and Windows (109) run `continue-on-error`: plan them as term
-  5's work (`plan/term/milestone-5-tiers-platforms.md`), not one story
-  per run; the job comments name changes-on-macos and the Windows story
-  to be written.
-* **To tick tomorrow:** parallel-test-binaries (after runner-cargo-race:
-  `cargo xtask stress` on `main`, 10 of 10, daytime, ~2.5 h on CPU 0).
-* **macOS and Windows failures planned** (run 49141697471): sorted by
-  cause in term 5's notes (`plan/term/milestone-5-tiers-platforms/notes.md`).
-  macOS: release 2's changes-on-macos (the watcher, his choice),
-  term 5's new macos-test-assumptions (3 pts: `/private/var`,
-  `setsid`, `/bin/true`, BSD `man`, socket path length) and macos
-  (`pbcopy`, PTY harness). Windows: no new story; term 5's windows
-  switches the job to build + `cargo xtask smoke` (question 11).
-  windows-xtask-exe-lock ticked.
+* **GitHub blocked (2026-12-14).** `gh`'s active account switches to
+  `andreaskalin-rs` while Andreas works his day job on this machine,
+  and the `github-private` SSH key (`~/.ssh/id_ed25519-github`,
+  `SHA256:kYkE…`) is refused by GitHub. He is setting up LXC containers
+  to keep the two apart, in another session. Until he says it works: no
+  push, no `gh`. When it does, check `gh api user -q .login` is
+  `andreaskalin` right before each `gh` call, then push `main` and start
+  CI (`gh workflow run ci -R andreaskalin/pathlamp`).
+* **macos-test-assumptions merged, not ticked**: `xtask ci`, fmt,
+  clippy and `xtask red` (3 of 3) pass here; the tick waits for the
+  GitHub `macos` job to show its tests gone from the failure list.
+  Choices in the story: perl `POSIX::setsid` where `setsid` is missing,
+  the man test skips without man-db, `true` from `PATH`.
+  `mouse_follow` is the watcher's (noted in changes-on-macos).
+* **parallel-test-binaries ticked** (stress 10 of 10 on `main`).
+* **`main` was red** from e72b554f (the windows job's comment no longer
+  named its plan file); fixed in 5a031e6a.
+* **`main`'s own `target/` is stale since the rename**: some test
+  binaries still read `/home/andreas/devel/codeless`, so a bare `cargo
+  test` in `main` can fail on paths. `cargo xtask` and worktrees build
+  their own. `cargo clean` in `main` fixes it (a full rebuild).
+* **Older GitHub state** (run 49141697471): Linux passed but
+  `linux-no-tree-sitter` (fixed by runner-cargo-race, not yet run on
+  GitHub); macOS and Windows `continue-on-error`, sorted in term 5's
+  notes (`plan/term/milestone-5-tiers-platforms/notes.md`).
 
 ## Next
 
-1. Term 5 platform work: macos-test-assumptions first (no decision
-   needed), then windows (job to build + smoke), then macos;
-   adjust each against the code before dispatch.
-2. Stress for parallel-test-binaries (daytime).
-3. code 6 (formatted data): adjust its stories against the code,
-   contract rows for `view.format`, then dispatch; release 2:
-   send-ui-temp-leftover (2, its second failure on 2026-12-13);
-   changes-on-macos (after his choice), lock-file-edges (3, stress), the two
-   Windows opener stories (P83, P85), record-view-scroll (keys his).
-4. ext 3 in order: session-title, send-panes-zellij, send-panes-tmux
-   (split roles; contract rows in ext 3's notes first).
+1. When GitHub works again: push, run CI, tick macos-test-assumptions
+   if its tests are gone from the `macos` failures.
+2. Term 5: windows (job to build + `cargo xtask smoke`), then macos;
+   adjust each against the code before dispatch. Neither needs GitHub
+   to be written, only to be proven.
+3. code 6 (formatted data): adjust its stories, contract rows for
+   `view.format`, then dispatch; release 2: send-ui-temp-leftover (2),
+   changes-on-macos (after his choice), lock-file-edges (3, stress),
+   the two Windows opener stories (P83, P85), record-view-scroll.
+4. ext 3 in order: session-title, send-panes-zellij, send-panes-tmux.
 
 ## Waiting on Andreas
 
@@ -60,8 +62,6 @@ Updated 2026-12-13, 21:10. Nothing in flight; no worktree; `main` pushed.
 * **Default taken:** parallel-test-binaries runs only the 12 budget
   tests alone, not every timing-sensitive package (430 of 620).
 * **Publishing 0.1.0** (crate-publish): when he says (P95).
-* **Default taken 2026-12-13:** `ci-container` reads the GitHub
-  workflow file (github-move).
 * **Defaults taken 2026-12-12, to reverse if he wants:** a selection
   in the record view is values only, one per line (labels would need
   multi-range selections); `j` after a drag in the record steps a row;
@@ -89,7 +89,6 @@ Updated 2026-12-13, 21:10. Nothing in flight; no worktree; `main` pushed.
 
 * Flaky tests seen once are in release 2's notes ("Known, not yet a
   story"); a second failure makes a bug story.
-
 * Run cargo and tests as `nice -n 15 taskset -c 0-7,10-31`. CPUs 8
   and 9 are likely faulty. Brief every agent the same.
 * At most two story worktrees (each `target/` reaches 100-160 GB);
