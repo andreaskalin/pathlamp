@@ -111,6 +111,7 @@ links = "Links & history"
 
 # view
 "view.wrap" = ["view", "toggle wrap"]
+"view.format" = ["view", "toggle format"]
 "view.redraw" = ["view", "redraw"]
 "config.toggle name=view.line_numbers" = ["view", "line numbers"]
 "term.mouse toggle=true" = ["view", "mouse on/off"]

@@ -42,13 +42,13 @@ so that I need not type a command.
 
 ## Acceptance criteria
 
-- [ ] The key runs `view.format` in the `document` context of the
+- [x] The key runs `view.format` in the `document` context of the
       base, vi, emacs and less profiles (`keys.effective` for each;
       one test that it maps to the command, the behaviour being
       tested on the command).
-- [ ] The key lint passes, and the key sheet (`keys.effective
+- [x] The key lint passes, and the key sheet (`keys.effective
       format=markdown`) lists it under `view` as "toggle format".
-- [ ] `docs/keys.md` is regenerated (`cargo xtask docs --check`).
+- [x] `docs/keys.md` is regenerated (`cargo xtask docs --check`).
 
 ## Execution notes
 
@@ -56,3 +56,24 @@ so that I need not type a command.
 * **Points:** 1.
 * **Split roles:** no.
 * **Model:** haiku.
+
+## As built
+
+* The key is `=`, bound to `view.format` in `base.toml`'s `document`
+  context, so every profile has it. Its label is "toggle format" in
+  the `view` group (`profiles/labels.toml`).
+* Conflict check: `=` was unbound as a first key in the `document`
+  context of all four profiles and in the `cursor` context of every
+  profile, so nothing was shadowed.
+* The red test is `equals_toggles_the_format_in_the_document_context_of_every_profile`
+  in `crates/pathlamp-core/tests/keys.rs`.
+* The new row is one entry more in the vi key sheet (56, was 55). The
+  tests that pin the sheet's shape were updated in the same story: the
+  View list and the three-column line count in
+  `crates/pathlamp-core/tests/help.rs`, the entry count in
+  `crates/pathlamp/tests/run.rs`, and in
+  `crates/pathlamp-tui/tests/help.rs` the 80x24 and 80x26 screens
+  (`#` moves below the first screen at 80x24, `M` at 80x26) and the
+  80x24 character-for-character fixture.
+* `docs/keys.md` regenerated with `cargo xtask docs`; the formatted-JSON
+  section of `docs/user-guide.md` names the key.

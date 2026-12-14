@@ -340,9 +340,9 @@ splits into rows, opens formatted by itself; an indented file opens as
 written. The option `format.auto` (`minified`, `always`, `never`) and
 `format.auto_min_line` decide it. `view.format` shows a document as rows, one
 value to a row, indented by two spaces for each level, and shows it as
-written again when you ask a second time. There is no key for it yet;
-run it from the `:` prompt, or with `pathlamp ctl view.format` against a
-running session.
+written again when you ask a second time. The key `=` runs it in every
+profile; it is also a command, so you can run `view.format` from the `:`
+prompt, or with `pathlamp ctl view.format` against a running session.
 
 The file is never changed, and every position stays a position in the
 file: the cursor, the search matches, the selection and the line you

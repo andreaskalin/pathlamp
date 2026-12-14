@@ -9,7 +9,9 @@
 mod json;
 mod kind;
 mod plan;
+mod shown;
 mod xml;
 
 pub use kind::Kind;
 pub use plan::{Class, Piece, Plan, Row, Stopped, plan};
+pub use shown::shown;

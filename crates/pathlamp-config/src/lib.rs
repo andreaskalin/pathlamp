@@ -341,7 +341,7 @@ impl Options {
             FormatCopy::Source,
             "What a selection in a formatted view copies: `source`, the \
              file's text of the range, or `shown`, the rows as shown, \
-             indent included. Not yet in effect.",
+             indent included.",
         );
         options.register(
             "format.max_line",
