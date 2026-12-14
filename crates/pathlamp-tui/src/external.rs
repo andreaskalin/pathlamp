@@ -324,6 +324,18 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_tag_character_url_is_refused_and_agrees_with_the_property() {
+        let url = "\u{e0000}";
+        match vet(url) {
+            Ok(_) => panic!("a tag character was usable"),
+            Err(shown) => {
+                assert!(url.chars().any(unsafe_char));
+                assert!(!shown.chars().any(unsafe_char));
+            }
+        }
+    }
+
     proptest! {
         #[test]
         fn nothing_unsafe_is_ever_usable_or_shown(
@@ -332,7 +344,7 @@ mod tests {
                     any::<char>(),
                     prop::sample::select(vec![
                         '\u{1b}', '\u{7}', '\n', '\u{7f}', '\u{9b}', '\u{61c}', '\u{200f}',
-                        '\u{202e}', '\u{2066}',
+                        '\u{202e}', '\u{2066}', '\u{e0041}',
                     ]),
                 ],
                 0..12,
