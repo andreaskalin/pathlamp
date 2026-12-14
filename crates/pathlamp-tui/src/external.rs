@@ -285,7 +285,15 @@ mod tests {
 
     fn unsafe_char(c: char) -> bool {
         c.is_control()
-            || matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+            || matches!(
+                c,
+                '\u{61c}'
+                    | '\u{200e}'
+                    | '\u{200f}'
+                    | '\u{202a}'..='\u{202e}'
+                    | '\u{2066}'..='\u{2069}'
+                    | '\u{e0000}'..='\u{e007f}'
+            )
     }
 
     fn usable(url: &str) -> Usable<'_> {
