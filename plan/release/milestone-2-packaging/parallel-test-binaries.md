@@ -33,12 +33,12 @@ so that a check takes a few minutes, not most of an hour.
 
 ## Acceptance criteria
 
-- [ ] `cargo xtask ci` on a quiet machine, before and after, in "As
+- [x] `cargo xtask ci` on a quiet machine, before and after, in "As
       built"; the test step at least three times faster.
-- [ ] A failing test in one executable is reported with its output,
+- [x] A failing test in one executable is reported with its output,
       and the step fails, as today; the temp-directory check still
       sees every executable's leftovers.
-- [ ] The timing tests run alone, after the rest; they pass 10 of 10
+- [x] The timing tests run alone, after the rest; they pass 10 of 10
       under `cargo xtask stress` as before.
 
 ## Execution notes
