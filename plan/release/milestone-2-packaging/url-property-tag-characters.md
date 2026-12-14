@@ -21,9 +21,9 @@ so that it never fails at random.
 
 ## Acceptance criteria
 
-- [ ] The property passes with the minimal input above as a fixed case
+- [x] The property passes with the minimal input above as a fixed case
       (a unit test or a proptest regression entry).
-- [ ] `cargo xtask ci` passes.
+- [x] `cargo xtask ci` passes.
 
 ## Execution notes
 
