@@ -22,6 +22,7 @@ mod publish;
 mod red;
 mod runner;
 mod scripts;
+mod smoke;
 mod temp_grep;
 mod tempguard;
 
@@ -36,6 +37,7 @@ const USAGE: &str = "usage: xtask <fmt|clippy|windows-lint|test|temp-grep|deny|n
      xtask bench [--target <triple>] [--features <name,...>] [--root <dir>]\n       \
      xtask size [--target <triple>] [--features <name,...>] [--root <dir>]\n       \
      xtask mux-smoke [--any-version] [--target <triple>] [--root <dir>]\n       \
+     xtask smoke [--bin <pathlamp>] [--target <triple>] [--root <dir>]\n       \
      xtask gen-large --bytes <N> [--kind <text|markdown|rust>] [--out <path>]\n       \
      xtask red <range> [--allow-none]\n       \
      xtask publish-check [--metadata-only] [--root <dir>]\n       \
@@ -126,6 +128,9 @@ fn main() -> ExitCode {
         "stress" => stress(&options),
         "bench" => bench(&options),
         "size" => size(&options),
+        "smoke" => smoke::run(&options)
+            .then_some(())
+            .ok_or_else(|| task.clone()),
         "mux-smoke" => mux::run(&options).then_some(()).ok_or_else(|| task.clone()),
         "fmt" | "clippy" | "windows-lint" | "test" | "temp-grep" | "deny" | "no-c"
         | "third-party" | "publish-metadata" | "scripts" | "docs" => run_named(&task, &options),
@@ -1203,6 +1208,12 @@ mod tests {
     #[test]
     fn ci_does_not_run_the_multiplexer_smoke_tests() {
         assert!(!CI_ORDER.contains(&"mux-smoke"));
+    }
+
+    #[test]
+    fn ci_does_not_run_the_smoke_which_the_windows_job_runs_instead_of_it() {
+        assert!(!CI_ORDER.contains(&"smoke"));
+        assert!(USAGE.contains("xtask smoke"));
     }
 
     #[test]

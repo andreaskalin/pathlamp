@@ -484,7 +484,8 @@ fn view(
         {
             return printed;
         }
-        return viewer::run(&first.path, first.target, &list, socket, query, color);
+        return viewer::run(&first.path, first.target, &list, socket, query, color)
+            .or_else(|error| refuse_unsupported_viewer(error, &first.path, &mut io::stderr()));
     }
     let mut status = 0;
     for opening in &openings {
@@ -675,6 +676,31 @@ fn missing_file_help() -> io::Result<i32> {
     Ok(USAGE_ERROR)
 }
 
+/// The one line `pathlamp FILE` prints where there is no viewer.
+fn no_viewer_message(file: &str) -> String {
+    sanitise(&format!(
+        "pathlamp: there is no interactive viewer on this platform; \
+         use `pathlamp render {file}` or `pathlamp serve --headless`\n"
+    ))
+    .into_owned()
+}
+
+/// Where the viewer cannot start because the platform does not support
+/// it (the `Unsupported` error kind, which `pathlamp-platform` gives
+/// where it has nothing to offer), says so on `err` and ends with status
+/// 1; any other error is the caller's to report.
+fn refuse_unsupported_viewer(
+    error: io::Error,
+    file: &str,
+    err: &mut impl Write,
+) -> io::Result<i32> {
+    if error.kind() != io::ErrorKind::Unsupported {
+        return Err(error);
+    }
+    write_text(err, &no_viewer_message(file))?;
+    Ok(1)
+}
+
 /// A usage error of the viewer, on stderr; status 2.
 fn usage_error(message: &str) -> io::Result<i32> {
     let text = format!("pathlamp: {message}\nFor more information, try 'pathlamp --help'.\n");
@@ -855,6 +881,49 @@ mod tests {
                 Ok::<_, Error>(|_: &pathlamp_core::jobs::Worker| Ok(json!({"worked": true})))
             },
         )
+    }
+
+    #[test]
+    fn the_refusal_is_one_line_naming_the_render_of_the_file_and_the_headless_server() {
+        let message = no_viewer_message("docs/a b.md");
+        assert_eq!(message.lines().count(), 1, "{message:?}");
+        assert!(message.ends_with('\n'), "{message:?}");
+        assert!(message.starts_with("pathlamp: "), "{message:?}");
+        assert!(message.contains("pathlamp render docs/a b.md"), "{message}");
+        assert!(message.contains("pathlamp serve --headless"), "{message}");
+    }
+
+    #[test]
+    fn an_unsupported_viewer_is_refused_on_stderr_with_status_1() {
+        let mut err = Vec::new();
+        let status = refuse_unsupported_viewer(
+            io::Error::from(io::ErrorKind::Unsupported),
+            "README.md",
+            &mut err,
+        );
+        assert_eq!(status.unwrap(), 1);
+        assert_eq!(
+            String::from_utf8(err).unwrap(),
+            no_viewer_message("README.md")
+        );
+    }
+
+    #[test]
+    fn any_other_viewer_error_is_left_to_the_caller_and_nothing_is_written() {
+        let mut err = Vec::new();
+        let status = refuse_unsupported_viewer(
+            io::Error::from(io::ErrorKind::PermissionDenied),
+            "README.md",
+            &mut err,
+        );
+        assert_eq!(status.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+        assert!(err.is_empty());
+    }
+
+    #[test]
+    fn the_refusal_cannot_carry_an_escape_sequence_from_the_file_name() {
+        let message = no_viewer_message("a\x1b[31mb.md");
+        assert!(!message.contains('\x1b'), "{message:?}");
     }
 
     #[test]

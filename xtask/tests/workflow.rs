@@ -93,12 +93,11 @@ fn every_action_is_pinned_by_a_full_commit_sha_with_a_version_comment() {
 }
 
 #[test]
-fn the_native_jobs_run_the_full_suite_on_arm64_linux_macos_and_windows() {
+fn the_native_jobs_run_the_full_suite_on_arm64_linux_and_macos() {
     let jobs = file()["jobs"].clone();
     for (name, runner) in [
         ("linux-arm64", "ubuntu-24.04-arm"),
         ("macos", "macos-latest"),
-        ("windows", "windows-latest"),
     ] {
         let job = &jobs[name];
         assert_eq!(job["runs-on"].as_str(), Some(runner), "{name}");
@@ -119,6 +118,88 @@ fn the_native_jobs_run_the_full_suite_on_arm64_linux_macos_and_windows() {
         );
         assert!(runs.iter().any(|r| r.contains("cargo-deny")), "{name}");
     }
+}
+
+/// Windows is best effort (architecture.md's platform table): the job
+/// builds every target and runs `cargo xtask smoke`, not the suite,
+/// most of which needs a Unix. It may fail only with a comment naming
+/// its story, which says it stays until the job has passed on GitHub.
+#[test]
+fn the_windows_job_builds_every_target_and_runs_the_smoke_not_the_suite() {
+    let job = file()["jobs"]["windows"].clone();
+    assert_eq!(job["runs-on"].as_str(), Some("windows-latest"));
+    assert!(job["container"].is_badvalue(), "windows runs natively");
+    assert!(
+        job["continue-on-error"].is_badvalue() || names_its_story("windows"),
+        "windows may fail only with a comment naming its story"
+    );
+    let runs = runs(&job);
+    assert_eq!(
+        runs.last().map(String::as_str),
+        Some("cargo xtask smoke"),
+        "{runs:?}"
+    );
+    assert!(
+        runs.iter()
+            .any(|r| r == "cargo build --workspace --all-targets"),
+        "{runs:?}"
+    );
+    assert!(runs.iter().any(|r| r == "rustup toolchain install"));
+    // The one test that can only run on Windows (the platform's signals).
+    assert!(
+        runs.iter()
+            .any(|r| r == "cargo test -p pathlamp-platform --lib windows_has_no_job_control"),
+        "{runs:?}"
+    );
+    for tool in ["cargo xtask ci", "cargo-deny", "jq"] {
+        assert!(
+            !runs.iter().any(|r| r.contains(tool)),
+            "{tool} is for `cargo xtask ci`, which this job does not run"
+        );
+    }
+    let reason = text()
+        .lines()
+        .skip_while(|l| *l != "  windows:")
+        .take_while(|l| !l.trim_start().starts_with("continue-on-error:"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        reason.contains("until it has passed on GitHub"),
+        "the comment says when continue-on-error goes: {reason}"
+    );
+}
+
+/// The Linux job type-checks the workspace for Windows (without the
+/// default features: the grammars are C and need a Windows C compiler),
+/// against the target `rust-toolchain.toml` lists.
+#[test]
+fn linux_glibc_type_checks_the_workspace_for_windows() {
+    let runs = runs(&file()["jobs"]["linux-glibc"]);
+    let check = "cargo check --workspace --all-targets --no-default-features \
+                 --target x86_64-pc-windows-msvc";
+    assert!(
+        runs.iter()
+            .any(|r| r.split_whitespace().eq(check.split_whitespace())),
+        "{runs:?}"
+    );
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let toolchain = std::fs::read_to_string(root.join("rust-toolchain.toml")).unwrap();
+    assert!(
+        toolchain.contains("\"x86_64-pc-windows-msvc\""),
+        "{toolchain}"
+    );
+}
+
+/// The smoke is portable, so the Linux job runs it too, after `ci`
+/// has built the binary: it passes on Linux, not only on Windows.
+#[test]
+fn linux_glibc_runs_the_smoke_after_the_suite() {
+    let runs = runs(&file()["jobs"]["linux-glibc"]);
+    assert_eq!(
+        runs.last().map(String::as_str),
+        Some("cargo xtask smoke"),
+        "{runs:?}"
+    );
 }
 
 /// The shared runners of the earlier CI ran out of disk (pipelines 9

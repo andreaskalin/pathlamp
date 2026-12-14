@@ -441,6 +441,27 @@ mod tests {
     }
 
     #[test]
+    fn no_job_control_has_the_refusal_the_windows_suspend_gives() {
+        assert_eq!(
+            JobControl::Unsupported.refusal(),
+            Some("no job control on this platform")
+        );
+    }
+
+    /// Runs on Windows only (the `windows` job of the CI runs it by this
+    /// name): there is no `SIGTSTP` there, so `term.suspend` has nothing
+    /// to do and says why.
+    #[test]
+    #[cfg(windows)]
+    fn windows_has_no_job_control() {
+        assert_eq!(job_control(), JobControl::Unsupported);
+        assert_eq!(
+            job_control().refusal(),
+            Some("no job control on this platform")
+        );
+    }
+
+    #[test]
     fn process_id_zero_is_refused_rather_than_signalling_the_whole_group() {
         let error = send(0, Signal::Cont).unwrap_err();
         assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
