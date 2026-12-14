@@ -30,3 +30,16 @@ so that it never fails at random.
 * **Crates:** pathlamp-tui.
 * **Points:** 1.
 * **Model:** haiku.
+
+## As built
+
+* The fixed case is the unit test
+  `a_tag_character_url_is_refused_and_agrees_with_the_property`
+  (`crates/pathlamp-tui/src/external.rs`), on the URL `"\u{e0000}"`.
+  No proptest regression entry was kept.
+* The property's `select` list gained `'\u{e0041}'`.
+* `unsafe_char` (the test oracle) counts `'\u{e0000}'..='\u{e007f}'`
+  as unsafe, as an explicit range, not via the sanitiser's
+  `is_unsafe_in_url`. The product (`vet`, the sanitiser) is unchanged.
+* Red commit `2b37edee`, fix commit `9401fec3`. `cargo fmt --check`,
+  `cargo clippy --all-targets -- -D warnings` and `cargo xtask ci` pass.
