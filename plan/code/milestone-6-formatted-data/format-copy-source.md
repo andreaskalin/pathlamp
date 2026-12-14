@@ -67,23 +67,23 @@ so that what I paste is what the file holds.
 
 ## Acceptance criteria
 
-- [ ] In a formatted view, a selection over several rows copied with
+- [x] In a formatted view, a selection over several rows copied with
       `sel.yank` gives the file's text of that range, compact, byte
       for byte what `doc.text` gives for it (the clipboard text is
       read from the test's clipboard command).
-- [ ] With `format.copy = shown` the same selection gives the rows
+- [x] With `format.copy = shown` the same selection gives the rows
       as shown, indented, one per line; pasting it parses to the same
       value when the selection is a whole value (property test on
       `shown` in `pathlamp-data`).
-- [ ] **A control character and a bidi character inside a selected
+- [x] **A control character and a bidi character inside a selected
       string are replaced in the copy as `doc.text` replaces them,
       with `source` and with `shown`** (red first).
-- [ ] `sel.yank target=line` in a formatted view copies the cursor's
+- [x] `sel.yank target=line` in a formatted view copies the cursor's
       row; in the same file unformatted it copies the source line as
       before.
-- [ ] A line-mode selection of three formatted rows copies those
+- [x] A line-mode selection of three formatted rows copies those
       rows' text and nothing of the rows around them.
-- [ ] `sel.get` returns the source range and the file's text with
+- [x] `sel.get` returns the source range and the file's text with
       either value of the option.
 
 ## Execution notes
