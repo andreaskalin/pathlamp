@@ -8,55 +8,54 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-14, 09:45. Nothing in flight; no worktree. `main` is
-**7 commits ahead of `origin`, not pushed**: GitHub is blocked.
+Updated 2026-12-14, afternoon. `main` is **not pushed** (GitHub
+blocked, below). In flight: code 6 format-json-layout, worktree
+`../pathlamp-wt/format-json-layout`, split roles: red tests by one
+agent (3 of 3 red, checked), an opus implementer now; it may not touch
+the tests (`git diff cfabe4d2..HEAD -- '*/tests/*'`).
 
 ## Now
 
 * **GitHub blocked (2026-12-14).** `gh`'s active account switches to
   `andreaskalin-rs` while Andreas works his day job on this machine,
   and the `github-private` SSH key (`~/.ssh/id_ed25519-github`,
-  `SHA256:kYkE…`) is refused by GitHub. He is setting up LXC containers
-  to keep the two apart, in another session. Until he says it works: no
-  push, no `gh`. When it does, check `gh api user -q .login` is
-  `andreaskalin` right before each `gh` call, then push `main` and start
-  CI (`gh workflow run ci -R andreaskalin/pathlamp`).
-* **macos-test-assumptions merged, not ticked**: `xtask ci`, fmt,
-  clippy and `xtask red` (3 of 3) pass here; the tick waits for the
-  GitHub `macos` job to show its tests gone from the failure list.
-  Choices in the story: perl `POSIX::setsid` where `setsid` is missing,
-  the man test skips without man-db, `true` from `PATH`.
-  `mouse_follow` is the watcher's (noted in changes-on-macos).
-* **parallel-test-binaries ticked** (stress 10 of 10 on `main`).
-* **`main` was red** from e72b554f (the windows job's comment no longer
-  named its plan file); fixed in 5a031e6a.
-* **`main`'s own `target/` is stale since the rename**: some test
-  binaries still read `/home/andreas/devel/codeless`, so a bare `cargo
-  test` in `main` can fail on paths. `cargo xtask` and worktrees build
-  their own. `cargo clean` in `main` fixes it (a full rebuild).
-* **Older GitHub state** (run 49141697471): Linux passed but
-  `linux-no-tree-sitter` (fixed by runner-cargo-race, not yet run on
-  GitHub); macOS and Windows `continue-on-error`, sorted in term 5's
-  notes (`plan/term/milestone-5-tiers-platforms/notes.md`).
+  `SHA256:kYkE…`) is refused by GitHub. He is setting up LXC
+  containers to keep the two apart, in another session. Until he says
+  it works: no push, no `gh`. Then check `gh api user -q .login` is
+  `andreaskalin` right before each `gh` call, push `main`, run CI.
+* **Merged, waiting for GitHub to tick:** term 5's
+  macos-test-assumptions (the `macos` job must show its tests gone)
+  and windows (the `windows` job must pass: build, the job-control
+  test, `cargo xtask smoke`; then drop its `continue-on-error`).
+* **Ticked today:** release 2 parallel-test-binaries; code 6
+  format-json-plan (crate `pathlamp-data`) and outline-by-offset.
+* **code 6 contracts written** (P97: crate `pathlamp-data`, key `=`,
+  questions 3-13 as recommended): `view.format`, `view.info.format`,
+  `doc.outline` and `sel.yank` rows, the crate table. Waves in
+  `plan/code/milestone-6-formatted-data/notes.md`.
+* `main`'s `target/` was stale since the rename and was cleaned
+  (168 GB); `cargo xtask ci` on `main` passes after the merges.
 
 ## Next
 
-1. When GitHub works again: push, run CI, tick macos-test-assumptions
-   if its tests are gone from the `macos` failures.
-2. Term 5: windows (job to build + `cargo xtask smoke`), then macos;
-   adjust each against the code before dispatch. Neither needs GitHub
-   to be written, only to be proven.
-3. code 6 (formatted data): adjust its stories, contract rows for
-   `view.format`, then dispatch; release 2: send-ui-temp-leftover (2),
-   changes-on-macos (after his choice), lock-file-edges (3, stress),
-   the two Windows opener stories (P83, P85), record-view-scroll.
-4. ext 3 in order: session-title, send-panes-zellij, send-panes-tmux.
+1. Verify and merge format-json-layout (`xtask ci`, the tests-unchanged
+   diff, review); then wave 3, view-format-command, alone.
+2. Wave 4: format-auto, format-xml-layout (split roles), format-key
+   (`=`); then waves 5 and 6 (notes).
+3. When GitHub works: push, CI, tick the two term 5 stories.
+4. Possible bugs from code 6's adjustment, not yet stories: `G` in a
+   wrapped one-line file goes to the top (question 3); a very large
+   one-line file may be slow wrapped (format-large-job measures).
+5. Term 5 macos (after GitHub); release 2: send-ui-temp-leftover,
+   changes-on-macos (his choice), lock-file-edges, the Windows opener
+   stories, record-view-scroll. ext 3 after code 6.
 
 ## Waiting on Andreas
 
 * **changes-on-macos:** FSEvents (recommended), kqueue per file, or
   `user.changes` off on macOS.
-* **code 6:** the key for `view.format`.
+* **code 6, defaults taken 2026-12-14 (P97, questions 3-13 in its
+  notes):** to reverse if he wants.
 * **Defaults taken 2026-12-13:** a worker's panic message is printed
   after the terminal is left (panic-message-sanitised).
 * **Default taken:** parallel-test-binaries runs only the 12 budget
