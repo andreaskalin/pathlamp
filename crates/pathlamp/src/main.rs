@@ -676,7 +676,6 @@ fn missing_file_help() -> io::Result<i32> {
     Ok(USAGE_ERROR)
 }
 
-/// A usage error of the viewer, on stderr; status 2.
 /// The one line `pathlamp FILE` prints where there is no viewer.
 fn no_viewer_message(file: &str) -> String {
     sanitise(&format!(
@@ -702,6 +701,7 @@ fn refuse_unsupported_viewer(
     Ok(1)
 }
 
+/// A usage error of the viewer, on stderr; status 2.
 fn usage_error(message: &str) -> io::Result<i32> {
     let text = format!("pathlamp: {message}\nFor more information, try 'pathlamp --help'.\n");
     write_text(&mut io::stderr(), &sanitise(&text))?;
