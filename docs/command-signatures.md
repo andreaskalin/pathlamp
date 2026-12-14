@@ -100,7 +100,7 @@ No session. Each takes `path`.
 | `doc.parse` | `path` | `document` | core 1, run-cli; kinds added by markdown 1 and code 1 |
 | `doc.blocks` | `path` | `blocks[]` | markdown 1, parse-command |
 | `doc.text` | `path`, `range?` (whole file when absent) | `text`, sanitised. A `path` that is open (a file, or the id of a `results` document) gives the open document's text, as loaded or last reloaded; otherwise the file is read from disk | core 1, run-cli; release 2, doc-text-results-id |
-| `doc.outline` | `path?` | `headings[]`: `level`, `slug`, `text`, `location`, and for a `source` document `kind`; `complete` (false while a `source` document's symbols are still being extracted, P50). A `path` that is open (a file, or the id of a generated document such as a `diff` or `results` one) gives the open document's headings, as loaded or last reloaded, as `doc.text` does; a path that is not open is parsed from disk. A JSON document's headings are its keys, and an XML document's its elements, down to the option `format.outline_depth`: `level` the depth, `text` the key or the element's name, `kind` `section`; whether a view shows it formatted makes no difference; they are not symbols, and `sym.*` does not list them | markdown 1, outline; code 2, source-outline; code 6, format-outline |
+| `doc.outline` | `path?` | `headings[]`: `level`, `slug`, `text`, `location`, and for a `source` document `kind`; `complete` (false while a `source` document's symbols are still being extracted, P50). A `path` that is open (a file, or the id of a generated document such as a `diff` or `results` one) gives the open document's headings, as loaded or last reloaded, as `doc.text` does; a path that is not open is parsed from disk. A JSON document's headings are its keys, and an XML document's its elements, down to the option `format.outline_depth`: `level` the depth, `text` the key or the element's name, `kind` `section`; whether a view shows it formatted makes no difference; an array's elements are named `[0]`, `[1]`, …; at most 2 000 headings, then one `… N more`; a large document answers `complete: false` at once and its full outline comes in `sym.upgraded`; they are not symbols, and `sym.*` does not list them | markdown 1, outline; code 2, source-outline; code 6, format-outline |
 | `doc.links` | `path?`, `check=false`, `range?` | `links[]`: `id`, `kind`, `target`, `broken?`; `complete` (false while the document's `doc.implicit_links` job runs or has not been collected; implicit links come when it ends, P57); `path=` of an open `results` document (its id, as `results:search.tree`) answers from the session | markdown 1, links; nav 4; tui 7, results-view |
 | `text.search` | `path`, `pattern`, `mode=plain\|regex`, `case=smart\|sensitive\|insensitive`, `word=false` | `ranges[]` | search 1, matcher |
 | `text.fuzzy` | `pattern`, `candidates[]` | `matches[] {index, score, positions}`, best first, ties in input order; smart case; an empty pattern gives every candidate with score 0 | search 3, fuzzy-matcher |
@@ -293,8 +293,10 @@ name, `location` its location, and `kind` its kind. `complete` is
 Event `sym.upgraded`: a better answer to a `sym.*` query than the one
 already given, from a higher tier, or from the scope tier after the
 tier-0 answer (an open `source` document's outline, once its
-highlighting job has extracted the symbols). It carries `command` (the
-command whose answer improved, `sym.outline` first), `query` (its
+highlighting job has extracted the symbols), or the outline of a large
+JSON or XML document once its job has read it (`doc.outline`, code 6).
+It carries `command` (the command whose answer improved, `sym.outline`
+or `doc.outline`), `query` (its
 parameters, `path` resolved) and `result` (the full new result, as the
 command would return it now).
 

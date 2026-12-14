@@ -79,25 +79,25 @@ so that I jump to the part I need.
 
 ## Acceptance criteria
 
-- [ ] `doc.outline` of a JSON document lists its keys by depth down
+- [x] `doc.outline` of a JSON document lists its keys by depth down
       to `format.outline_depth`, each with the location of the key in
       the file; the same for a one-line file and its indented twin,
       formatted view or not (tested through the dispatcher and
       `pathlamp run doc.outline path=…`).
-- [ ] Array elements that are objects are listed as `[0]`, `[1]`, …;
+- [x] Array elements that are objects are listed as `[0]`, `[1]`, …;
       a file with more than 2 000 entries ends with `… N more`.
-- [ ] `doc.outline` of an XML document lists its elements by name and
+- [x] `doc.outline` of an XML document lists its elements by name and
       depth.
-- [ ] Invalid JSON, JSON Lines and a text file give no headings and
+- [x] Invalid JSON, JSON Lines and a text file give no headings and
       `complete: true`.
-- [ ] `sym.outline`, `sym.definition` and the project index hold no
+- [x] `sym.outline`, `sym.definition` and the project index hold no
       JSON key (a test with a project that has a `package.json`).
-- [ ] A document above `INLINE_BYTES` answers `complete: false` at
+- [x] A document above `INLINE_BYTES` answers `complete: false` at
       once, and `sym.upgraded` then carries its outline.
-- [ ] In the viewer, the contents pane of a formatted one-line JSON
+- [x] In the viewer, the contents pane of a formatted one-line JSON
       file lists the keys, follows the cursor, and `view.goto
       target=heading direction=next` goes to the next key's row.
-- [ ] After a reload that inserted a key above, the view is still on
+- [x] After a reload that inserted a key above, the view is still on
       the key it was on.
 
 ## Execution notes
