@@ -88,6 +88,21 @@ fn a_misspelt_option_is_reported_with_its_line_and_the_one_meant() {
 }
 
 #[test]
+fn a_file_with_problems_on_several_lines_reports_them_in_line_order() {
+    let mut options = Options::builtin();
+    let issues = options.apply_toml(
+        "[search]\nwrapp = true\n\n\nCase = \"smart\"\n\n\n\nzzz = 2\n",
+        FileLayer::User,
+        Path::new("c.toml"),
+    );
+    assert_eq!(
+        issues.iter().map(|i| i.line).collect::<Vec<_>>(),
+        [2, 5, 9],
+        "{issues:?}"
+    );
+}
+
+#[test]
 fn an_option_given_without_its_table_is_reported_with_the_one_meant() {
     let mut options = Options::builtin();
     let issues = options.apply_toml(

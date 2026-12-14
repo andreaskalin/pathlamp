@@ -323,15 +323,18 @@ impl Options {
             "Whether a JSON, JSON Lines or XML document is shown formatted \
              when it opens: `minified` when one of its lines is longer than \
              `format.auto_min_line` and would be split into rows; `always`; \
-             `never`. `view.format` flips it for the document shown. Not yet \
-             in effect.",
+             `never`. `view.format` flips it for the document shown, and the \
+             reader's choice then holds. A change applies to a document \
+             the reader has not flipped.",
         );
         options.register(
             "format.auto_min_line",
             NonZeroU64::new(200).expect("the default is not zero"),
             "The length in bytes above which a line of a data document \
-             counts as minified, for `format.auto`. At least 1. Not yet in \
-             effect.",
+             counts as minified, for `format.auto`. At least 1. The default \
+             is about two rows of a 100-column terminal: an indented \
+             lock file's longest line is under 120 bytes, a compact API \
+             answer's one line is far over 200.",
         );
         options.register(
             "format.copy",

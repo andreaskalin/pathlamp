@@ -890,9 +890,19 @@ has:
 | `format.outline_depth` | `3` | How deep the outline of a data document goes, 1 to 16. |
 
 These are registered and can be read and set (`config.get`,
-`config.set`), but only `view.format` itself is in effect so far: the
-descriptions that `config.list` gives say "Not yet in effect." until an
-option is.
+`config.set`). `view.format` and the two `format.auto` options are in
+effect so far: the descriptions that `config.list` gives of the others
+say "Not yet in effect." until they are. A change of `format.auto` or
+`format.auto_min_line` applies to the documents shown afterwards, and to
+the one shown if you have not used `view.format` on it.
+
+A file counts as minified when one of its lines is longer than
+`format.auto_min_line` and formatting splits that line into two or more
+rows. A long line that is one string does not count, so an indented file
+with a long description is left as written. A GeoJSON file whose
+coordinate list is one long line in an indented file does count, as no
+rule on lengths can tell it from a minified file; turn it off for that
+document with `view.format`, or set `format.auto = "never"`.
 
 ## Files that change
 

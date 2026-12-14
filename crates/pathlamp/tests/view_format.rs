@@ -122,6 +122,9 @@ fn lines(render: &Value) -> Vec<String> {
 fn ctl_view_format_formats_the_document_and_back() {
     let runtime = RuntimeDir::new();
     let _server = Server::start(&runtime);
+    // The test starts from a document as written; `format.auto` has its
+    // own tests.
+    runtime.ctl(&["config.set", "name=format.auto", "value=never"]);
     let dir = tempfile::Builder::new()
         .prefix("cl-fmt-file-")
         .tempdir()

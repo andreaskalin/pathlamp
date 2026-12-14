@@ -311,6 +311,9 @@ pub(crate) struct DocView {
     /// (`view.format`); `options.format` holds the plan while it is.
     /// Kept while the same document is shown, a reload included.
     pub(crate) format_asked: bool,
+    /// Whether the reader chose (`view.format`) for this document, so
+    /// that `format.auto` no longer decides it.
+    pub(crate) format_chosen: bool,
     /// Why a document that was asked for formatted is not: the message
     /// line's words, for an invalid text.
     pub(crate) format_invalid: Option<String>,
@@ -604,8 +607,17 @@ impl DocView {
     /// otherwise.
     pub(crate) fn reset_format(&mut self) {
         self.format_asked = false;
+        self.format_chosen = false;
         self.format_invalid = None;
         self.options.format = None;
+    }
+
+    /// Starts the document as `format.auto` decided: formatted, or
+    /// as written with the message of an invalid text. The reader has
+    /// not chosen.
+    pub(crate) fn start_format(&mut self, made: &pathlamp_core::Format) {
+        self.format_asked = true;
+        self.renew_format(made);
     }
 
     /// What kind of data the document is, if it is a `source` or `text`
@@ -1481,6 +1493,7 @@ impl ViewState {
         let rows = self.doc_rows()?;
         let place = self.area.cursor_place();
         self.area.format_asked = asked;
+        self.area.format_chosen = true;
         self.area.options.format = None;
         self.area.format_invalid = None;
         if asked {
@@ -1746,6 +1759,13 @@ pub fn follow(session: &mut Session) {
                 && shown.revision() != Some(c.revision)
         })
         .map(|_| session.format());
+    // A document that is not the one shown starts as `format.auto` says.
+    let auto = current
+        .as_ref()
+        .filter(|c| {
+            c.kind != "directory" && view_state(session).active().id() != Some(c.id.as_str())
+        })
+        .map(|_| crate::format::auto(session));
     let view = view_state(session);
     match current {
         Some(current) => {
@@ -1762,6 +1782,9 @@ pub fn follow(session: &mut Session) {
                 // whatever the option `view.wrap` says.
                 shown.options.wrap_lines = shown.wrap_default() && !is_directory;
                 shown.reset_format();
+                if let Some(Some(made)) = &auto {
+                    shown.start_format(made);
+                }
             } else if revised {
                 if let Some(made) = &renewed {
                     shown.renew_format(made);
@@ -1838,6 +1861,9 @@ pub fn follow(session: &mut Session) {
             view.active_mut().place_column(at.0, at.1);
             view.active_mut().settle(rows);
         }
+    }
+    if let Some(Some(made @ pathlamp_core::Format::Invalid { .. })) = &auto {
+        view.set_message(Some(crate::format::invalid_message(made)));
     }
     view.reported = view.active().position();
 }
@@ -1937,6 +1963,7 @@ pub(crate) fn follow_config(session: &mut Session) {
         .and_then(|value| value.as_bool())
         .unwrap_or(true);
     view_state(session).set_wrap_lines(wrap);
+    crate::format::follow_auto(session);
     let tab_width = session
         .dispatch("config.get", json!({ "name": "tabs.width" }))
         .ok()
@@ -1946,7 +1973,7 @@ pub(crate) fn follow_config(session: &mut Session) {
     view_state(session).set_tab_width(tab_width);
 }
 
-fn view_state(session: &mut Session) -> &mut ViewState {
+pub(crate) fn view_state(session: &mut Session) -> &mut ViewState {
     session
         .state_mut::<ViewState>()
         .expect("the session has the view extension (pathlamp_tui::register)")

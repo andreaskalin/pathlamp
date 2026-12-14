@@ -24,15 +24,35 @@ so that the first message is the first problem, on every build.
 
 ## Acceptance criteria
 
-- [ ] `cargo test -p pathlamp-config` run alone passes, and the
+- [x] `cargo test -p pathlamp-config` run alone passes, and the
       issues of a file with problems on several lines come in line
       order (a test with three misspelt keys on lines 5, 2 and 9 of
       one table, written so that a hash order would put them out of
       line order).
-- [ ] `cargo xtask ci` passes.
+- [x] `cargo xtask ci` passes.
 
 ## Execution notes
 
 * **Crates:** pathlamp-config.
 * **Points:** 1.
 * **Model:** haiku.
+
+## As built
+
+* **Cause:** `Options::apply_toml` in `crates/pathlamp-config/src/file.rs`
+  pushed its issues in the order `apply_table` walked the parsed table.
+  That order is alphabetical, not file order, unless `toml`'s
+  order-preserving feature is on somewhere in the workspace.
+* **Fix:** `apply_toml` sorts the issues by line before returning them
+  (`sort_by_key`, which is stable, so issues of one line keep their
+  order).
+* **Test:** `a_file_with_problems_on_several_lines_reports_them_in_line_order`
+  in `crates/pathlamp-config/tests/toml.rs`. It has three unknown keys on
+  lines 2, 5 and 9 of the `[search]` table; the alphabetical walk gives
+  5, 2, 9, so the test fails without the fix.
+
+**Red, checked by the orchestrator (2026-12-14):** `cargo xtask red`
+builds the workspace, where the order-preserving feature is on, so it
+finds the red commit passing ("0 of 1"). Checked out alone instead:
+at 031d5322 `cargo test -p pathlamp-config --test toml` fails both
+order tests; after the fix the crate's tests pass alone.

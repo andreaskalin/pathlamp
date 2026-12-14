@@ -15,7 +15,7 @@
 use pathlamp_core::command::{
     CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
 };
-use pathlamp_core::{Format, Formats};
+use pathlamp_core::{Format, Formats, Session};
 use pathlamp_data::Kind;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -74,6 +74,72 @@ pub(crate) fn info(area: &DocView) -> Option<FormatInfo> {
         reason: (area.format_asked && !formatted && area.format_invalid.is_some())
             .then_some("invalid"),
     })
+}
+
+/// Whether the file says it is JSON: by extension or by language, not
+/// merely by starting with `{` or `[`.
+fn claimed(path: &str, language: Option<&str>) -> bool {
+    let extension = path.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
+    matches!(extension.as_deref(), Some("json" | "jsonl" | "ndjson"))
+        || language.is_some_and(|l| l.eq_ignore_ascii_case("json"))
+}
+
+/// What `format.auto` decides for the current document: `Some` with its
+/// plan, or the invalid text to say so about, when it opens formatted;
+/// `None` when it opens as written. A minified file is one with a line
+/// longer than `format.auto_min_line` that formatting splits into rows.
+pub(crate) fn auto(session: &mut Session) -> Option<Format> {
+    let option = |session: &mut Session, name: &str| {
+        session
+            .dispatch("config.get", serde_json::json!({ "name": name }))
+            .ok()
+    };
+    let mode = option(session, "format.auto")?;
+    let mode = mode.as_str().unwrap_or("minified").to_owned();
+    if mode == "never" {
+        return None;
+    }
+    let always = mode == "always";
+    let made = session.format();
+    match &made {
+        Format::NotData => None,
+        Format::Ready(plan) => {
+            let threshold = option(session, "format.auto_min_line")
+                .and_then(|v| v.as_u64())
+                .and_then(|v| usize::try_from(v).ok())
+                .unwrap_or(200);
+            (always || plan.longest_split_line() > threshold).then_some(made)
+        }
+        Format::Invalid { .. } => {
+            let document = session.current_plain()?;
+            (always || claimed(&document.path, document.language.as_deref())).then_some(made)
+        }
+    }
+}
+
+/// After an option changed: the document shown, if the reader has not
+/// chosen for it, is formatted or not as `format.auto` now says.
+pub(crate) fn follow_auto(session: &mut Session) {
+    let current = session.current_plain().map(|d| d.id.clone());
+    let area = crate::view::view_state(session).area();
+    let unchosen = !area.format_chosen
+        && current.is_some()
+        && area.document_shown().map(|d| d.id.clone()) == current;
+    if !unchosen {
+        return;
+    }
+    let decided = auto(session);
+    let view = crate::view::view_state(session);
+    if decided.is_some() == view.area().format_asked {
+        return;
+    }
+    let asked = decided.is_some();
+    let made = decided.unwrap_or(Format::NotData);
+    if view.set_document_format(asked, &made).is_ok() {
+        view.area_mut().format_chosen = false;
+        let message = view.area().format_invalid.clone();
+        view.set_message(message);
+    }
 }
 
 fn not_data() -> Error {
