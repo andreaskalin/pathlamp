@@ -871,6 +871,28 @@ mod tests {
     #[derive(serde::Deserialize, schemars::JsonSchema)]
     struct NoParams {}
 
+    /// The help of the top level and of every subcommand, rendered at
+    /// a set width, has no line longer than that width.
+    #[test]
+    fn help_lines_fit_the_terminal_width() {
+        const WIDTH: usize = 80;
+        let top = Cli::command().term_width(WIDTH);
+        let mut helps = vec![top.clone().render_long_help().to_string()];
+        for sub in top.get_subcommands() {
+            let mut sub = sub.clone().term_width(WIDTH);
+            helps.push(sub.render_long_help().to_string());
+        }
+        for help in &helps {
+            for line in help.lines() {
+                assert!(
+                    line.chars().count() <= WIDTH,
+                    "{} columns: {line:?}",
+                    line.chars().count()
+                );
+            }
+        }
+    }
+
     /// `test.job`: a test-only job (never shipped, P19) whose worker
     /// returns `{"worked": true}`.
     fn test_job(registry: &mut Registry) -> Result<(), RegisterError> {
