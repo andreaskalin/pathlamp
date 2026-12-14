@@ -25,6 +25,7 @@ document = [
     [".", "view.hscroll count=8"],
     ["x", "view.record"],
     ["W", "view.wrap"],
+    ["=", "view.format"],
     ["f1", "help.open"],
     ["q", "session.close"],
 ]

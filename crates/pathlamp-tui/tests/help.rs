@@ -652,17 +652,17 @@ fn below_the_screen<'a>(
         .collect()
 }
 
-/// The vi sheet has 55 entries, more than 80x24 holds: the
+/// The vi sheet has 56 entries, more than 80x24 holds: the
 /// Session group is wholly below the first screen with `[ [`, `}`, `{`,
-/// `g d`, `g r`, `f`, `H`, `L`, the marks keys, `M` and `x`, sixteen
-/// entries in all (P56: 80x24 does not constrain it).
+/// `g d`, `g r`, `f`, `H`, `L`, the marks keys, `M`, `x` and `#`,
+/// seventeen entries in all (P56: 80x24 does not constrain it).
 #[test]
-fn at_80x24_in_the_vi_profile_six_groups_and_all_but_sixteen_entries_are_on_the_first_screen() {
+fn at_80x24_in_the_vi_profile_six_groups_and_all_but_seventeen_entries_are_on_the_first_screen() {
     let (mut view, _tmp) = viewing_sized(80, 24);
     key(&mut view, "f1");
     let (entries, pairs) = sheet(&mut view);
     assert_eq!(pairs, 3);
-    assert_eq!(entries.len(), 55 + 7);
+    assert_eq!(entries.len(), 56 + 7);
     assert_eq!(ok(&mut view, "view.info", json!({}))["top"], 0);
     let shown = rows(&mut view);
     assert_eq!(shown[0], TITLE, "{shown:#?}");
@@ -680,8 +680,8 @@ fn at_80x24_in_the_vi_profile_six_groups_and_all_but_sixteen_entries_are_on_the_
     assert_eq!(
         below_the_screen(&entries, &screen),
         [
-            "[ [", "}", "{", "g d", "g r", "f", "H", "L", "m <char>", "' <char>", "M", "x", ":",
-            "ctrl-z", "q", "f1"
+            "[ [", "}", "{", "g d", "g r", "f", "H", "L", "m <char>", "' <char>", "#", "M", "x",
+            ":", "ctrl-z", "q", "f1"
         ],
         "{shown:#?}"
     );
@@ -690,10 +690,10 @@ fn at_80x24_in_the_vi_profile_six_groups_and_all_but_sixteen_entries_are_on_the_
 }
 
 /// At 80x26 six groups are on the first screen, and the Session group
-/// and nine entries of the others (`}`, `{`, `g r`, `f`, `H`, `L`, the two
-/// marks keys and `x`) are below it.
+/// and ten entries of the others (`}`, `{`, `g r`, `f`, `H`, `L`, the two
+/// marks keys, `M` and `x`) are below it.
 #[test]
-fn at_80x26_in_the_vi_profile_six_groups_and_all_but_thirteen_entries_are_on_the_first_screen() {
+fn at_80x26_in_the_vi_profile_six_groups_and_all_but_fourteen_entries_are_on_the_first_screen() {
     let (mut view, _tmp) = viewing_sized(80, 26);
     key(&mut view, "f1");
     let (entries, pairs) = sheet(&mut view);
@@ -710,7 +710,8 @@ fn at_80x26_in_the_vi_profile_six_groups_and_all_but_thirteen_entries_are_on_the
     assert_eq!(
         below_the_screen(&entries, &screen),
         [
-            "}", "{", "g r", "f", "H", "L", "m <char>", "' <char>", "x", ":", "ctrl-z", "q", "f1"
+            "}", "{", "g r", "f", "H", "L", "m <char>", "' <char>", "M", "x", ":", "ctrl-z", "q",
+            "f1"
         ],
         "{shown:#?}"
     );
@@ -1094,8 +1095,8 @@ const VI_SHEET_AT_80X24: [&str; 22] = [
     " G     │ go to line      │          │ Links &        │        │ View",
     "       │                 │          │ history        │        │",
     " g g   │ first line      │ tab      │ next link      │ W      │ toggle wrap",
-    " %     │ go to percent   │ F        │ previous link  │ r      │ redraw",
-    " ] ]   │ next heading    │ enter    │ follow link    │ #      │ line numbers",
+    " %     │ go to percent   │ F        │ previous link  │ =      │ toggle format",
+    " ] ]   │ next heading    │ enter    │ follow link    │ r      │ redraw",
 ];
 
 #[test]

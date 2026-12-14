@@ -749,3 +749,19 @@ fn keys_lint_reports_the_hidden_outer_bindings_as_information_not_errors() {
         "{info:?}"
     );
 }
+
+#[test]
+fn equals_toggles_the_format_in_the_document_context_of_every_profile() {
+    let mut session = Session::new();
+    for profile in [None, Some("vi"), Some("emacs"), Some("less")] {
+        if let Some(name) = profile {
+            dispatch(&mut session, "keys.profile", json!({ "name": name }));
+        }
+        let name = profile.unwrap_or("base");
+        let b = binding(&bindings(&mut session, "document"), "=");
+        assert_eq!(b["command"], "view.format", "{name}");
+        assert_eq!(b["context"], "document", "{name}");
+        assert_eq!(b["label"], "toggle format", "{name}");
+        assert_eq!(b["group"], "view", "{name}");
+    }
+}

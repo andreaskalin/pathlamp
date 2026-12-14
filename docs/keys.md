@@ -18,6 +18,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `.`, `shift-right` | `view.hscroll count=8` | base |
 | `/` | `prompt.open kind=search direction=forward` | profile:vi |
 | `:` | `prompt.open kind=command` | profile:vi |
+| `=` | `view.format` | base |
 | `?` | `prompt.open kind=search direction=backward` | profile:vi |
 | `F`, `shift-tab` | `view.goto target=link direction=prev` | profile:vi |
 | `G` | `view.goto target=line` | profile:vi |
@@ -78,6 +79,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `.`, `shift-right` | `view.hscroll count=8` | base |
 | `/` | `prompt.open kind=find` | profile:vi |
 | `:` | `prompt.open kind=command` | profile:vi |
+| `=` | `view.format` | base |
 | `?` | `prompt.open kind=search direction=backward` | profile:vi |
 | `F`, `shift-tab` | `view.goto target=link direction=prev` | profile:vi |
 | `G` | `view.goto target=line` | profile:vi |
@@ -139,6 +141,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `.`, `shift-right` | `view.hscroll count=8` | base |
 | `/` | `prompt.open kind=find` | profile:vi |
 | `:` | `prompt.open kind=command` | profile:vi |
+| `=` | `view.format` | base |
 | `?` | `prompt.open kind=search direction=backward` | profile:vi |
 | `F`, `shift-tab` | `view.goto target=link direction=prev` | profile:vi |
 | `G` | `view.goto target=line` | profile:vi |
@@ -200,6 +203,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `.`, `shift-right` | `view.hscroll count=8` | base |
 | `/` | `prompt.open kind=find` | profile:vi |
 | `:` | `prompt.open kind=command` | profile:vi |
+| `=` | `view.format` | base |
 | `?` | `prompt.open kind=search direction=backward` | profile:vi |
 | `F`, `shift-tab` | `view.goto target=link direction=prev` | profile:vi |
 | `G` | `view.goto target=line` | profile:vi |
@@ -324,6 +328,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `.`, `shift-right` | `view.hscroll count=8` | base |
 | `/` | `prompt.open kind=search direction=forward` | profile:vi |
 | `:` | `prompt.open kind=command` | profile:vi |
+| `=` | `view.format` | base |
 | `?` | `prompt.open kind=search direction=backward` | profile:vi |
 | `F`, `shift-tab` | `view.goto target=link direction=prev` | profile:vi |
 | `G` | `view.goto target=line` | profile:vi |
@@ -385,6 +390,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `.`, `shift-right` | `view.hscroll count=8` | base |
 | `/` | `prompt.open kind=search direction=forward` | profile:vi |
 | `:` | `prompt.open kind=command` | profile:vi |
+| `=` | `view.format` | base |
 | `?` | `prompt.open kind=search direction=backward` | profile:vi |
 | `F`, `shift-tab` | `view.goto target=link direction=prev` | profile:vi |
 | `G` | `view.goto target=line` | profile:vi |
@@ -446,6 +452,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `/` | `prompt.open kind=search direction=forward` | profile:vi |
 | `0` | `view.goto target=line_start` | profile:vi |
 | `:` | `prompt.open kind=command` | profile:vi |
+| `=` | `view.format` | base |
 | `?` | `prompt.open kind=search direction=backward` | profile:vi |
 | `F <char>` | `view.goto target=find value={char} direction=prev` | profile:vi |
 | `G` | `view.goto target=line` | profile:vi |
@@ -512,6 +519,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `.`, `shift-right` | `view.hscroll count=8` | base |
 | `/` | `prompt.open kind=search direction=forward` | profile:vi |
 | `:` | `prompt.open kind=command` | profile:vi |
+| `=` | `view.format` | base |
 | `?` | `prompt.open kind=search direction=backward` | profile:vi |
 | `F`, `shift-tab` | `view.goto target=link direction=prev` | profile:vi |
 | `G` | `view.goto target=line` | profile:vi |
@@ -575,6 +583,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `/` | `prompt.open kind=search direction=forward` | profile:emacs |
 | `:`, `alt-x` | `prompt.open kind=command` | profile:emacs |
 | `<`, `alt-<`, `home` | `view.goto target=top` | profile:emacs, base |
+| `=` | `view.format` | base |
 | `>`, `alt->`, `end` | `view.goto target=bottom` | profile:emacs, base |
 | `?` | `prompt.open kind=search direction=backward` | profile:emacs |
 | `D`, `alt-.` | `sym.definition` | profile:emacs |
@@ -634,6 +643,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `/` | `prompt.open kind=find` | profile:emacs |
 | `:`, `alt-x` | `prompt.open kind=command` | profile:emacs |
 | `<`, `alt-<`, `home` | `view.goto target=top` | profile:emacs, base |
+| `=` | `view.format` | base |
 | `>`, `alt->`, `end` | `view.goto target=bottom` | profile:emacs, base |
 | `?` | `prompt.open kind=search direction=backward` | profile:emacs |
 | `D`, `alt-.` | `sym.definition` | profile:emacs |
@@ -694,6 +704,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `/` | `prompt.open kind=find` | profile:emacs |
 | `:`, `alt-x` | `prompt.open kind=command` | profile:emacs |
 | `<`, `alt-<`, `home` | `view.goto target=top` | profile:emacs, base |
+| `=` | `view.format` | base |
 | `>`, `alt->`, `end` | `view.goto target=bottom` | profile:emacs, base |
 | `?` | `prompt.open kind=search direction=backward` | profile:emacs |
 | `D`, `alt-.` | `sym.definition` | profile:emacs |
@@ -754,6 +765,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `/` | `prompt.open kind=find` | profile:emacs |
 | `:`, `alt-x` | `prompt.open kind=command` | profile:emacs |
 | `<`, `alt-<` | `view.goto target=top` | profile:emacs |
+| `=` | `view.format` | base |
 | `>`, `alt->` | `view.goto target=bottom` | profile:emacs |
 | `?` | `prompt.open kind=search direction=backward` | profile:emacs |
 | `D`, `alt-.` | `sym.definition` | profile:emacs |
@@ -882,6 +894,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `/` | `prompt.open kind=search direction=forward` | profile:emacs |
 | `:`, `alt-x` | `prompt.open kind=command` | profile:emacs |
 | `<`, `alt-<`, `home` | `view.goto target=top` | profile:emacs, base |
+| `=` | `view.format` | base |
 | `>`, `alt->`, `end` | `view.goto target=bottom` | profile:emacs, base |
 | `?` | `prompt.open kind=search direction=backward` | profile:emacs |
 | `D`, `alt-.` | `sym.definition` | profile:emacs |
@@ -942,6 +955,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `/` | `prompt.open kind=search direction=forward` | profile:emacs |
 | `:`, `alt-x` | `prompt.open kind=command` | profile:emacs |
 | `<`, `alt-<`, `home` | `view.goto target=top` | profile:emacs, base |
+| `=` | `view.format` | base |
 | `>`, `alt->`, `end` | `view.goto target=bottom` | profile:emacs, base |
 | `?` | `prompt.open kind=search direction=backward` | profile:emacs |
 | `D`, `alt-.` | `sym.definition` | profile:emacs |
@@ -1001,6 +1015,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `0`, `ctrl-a` | `view.goto target=line_start` | profile:emacs |
 | `:`, `alt-x` | `prompt.open kind=command` | profile:emacs |
 | `<`, `alt-<`, `home` | `view.goto target=top` | profile:emacs, base |
+| `=` | `view.format` | base |
 | `>`, `alt->`, `end` | `view.goto target=bottom` | profile:emacs, base |
 | `?` | `prompt.open kind=search direction=backward` | profile:emacs |
 | `D`, `alt-.` | `sym.definition` | profile:emacs |
@@ -1066,6 +1081,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `/` | `prompt.open kind=search direction=forward` | profile:emacs |
 | `:`, `alt-x` | `prompt.open kind=command` | profile:emacs |
 | `<`, `alt-<`, `home` | `view.goto target=top` | profile:emacs, base |
+| `=` | `view.format` | base |
 | `>`, `alt->`, `end` | `view.goto target=bottom` | profile:emacs, base |
 | `?` | `prompt.open kind=search direction=backward` | profile:emacs |
 | `D`, `alt-.` | `sym.definition` | profile:emacs |
@@ -1126,6 +1142,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `.`, `shift-right` | `view.hscroll count=8` | base |
 | `/` | `prompt.open kind=search direction=forward` | profile:less |
 | `:` | `prompt.open kind=command` | profile:less |
+| `=` | `view.format` | base |
 | `?` | `prompt.open kind=search direction=backward` | profile:less |
 | `G` | `view.goto target=line` | profile:less |
 | `H`, `f1`, `h` | `help.open` | profile:less, base |
@@ -1171,6 +1188,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `.`, `shift-right` | `view.hscroll count=8` | base |
 | `/` | `prompt.open kind=search direction=forward` | profile:less |
 | `:` | `prompt.open kind=command` | profile:less |
+| `=` | `view.format` | base |
 | `?` | `prompt.open kind=search direction=backward` | profile:less |
 | `G` | `view.goto target=line` | profile:less |
 | `H`, `f1`, `h` | `help.open` | profile:less, base |
@@ -1217,6 +1235,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `.`, `shift-right` | `view.hscroll count=8` | base |
 | `/` | `prompt.open kind=search direction=forward` | profile:less |
 | `:` | `prompt.open kind=command` | profile:less |
+| `=` | `view.format` | base |
 | `?` | `prompt.open kind=search direction=backward` | profile:less |
 | `G` | `view.goto target=line` | profile:less |
 | `H`, `f1` | `help.open` | profile:less, base |
@@ -1256,6 +1275,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `.`, `shift-right` | `view.hscroll count=8` | base |
 | `/` | `prompt.open kind=search direction=forward` | profile:less |
 | `:` | `prompt.open kind=command` | profile:less |
+| `=` | `view.format` | base |
 | `?` | `prompt.open kind=search direction=backward` | profile:less |
 | `G` | `view.goto target=line` | profile:less |
 | `H`, `f1`, `h` | `help.open` | profile:less, base |
@@ -1365,6 +1385,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `.`, `shift-right` | `view.hscroll count=8` | base |
 | `/` | `prompt.open kind=search direction=forward` | profile:less |
 | `:` | `prompt.open kind=command` | profile:less |
+| `=` | `view.format` | base |
 | `?` | `prompt.open kind=search direction=backward` | profile:less |
 | `G` | `view.goto target=line` | profile:less |
 | `H`, `f1`, `h` | `help.open` | profile:less, base |
@@ -1410,6 +1431,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `.`, `shift-right` | `view.hscroll count=8` | base |
 | `/` | `prompt.open kind=search direction=forward` | profile:less |
 | `:` | `prompt.open kind=command` | profile:less |
+| `=` | `view.format` | base |
 | `?` | `prompt.open kind=search direction=backward` | profile:less |
 | `G` | `view.goto target=line` | profile:less |
 | `H`, `f1`, `h`, `left`, `q` | `nav.back` | profile:less, base |
@@ -1455,6 +1477,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `/` | `prompt.open kind=search direction=forward` | profile:less |
 | `0` | `view.goto target=line_start` | profile:less |
 | `:` | `prompt.open kind=command` | profile:less |
+| `=` | `view.format` | base |
 | `?` | `prompt.open kind=search direction=backward` | profile:less |
 | `F <char>` | `view.goto target=find value={char} direction=prev` | profile:less |
 | `G` | `view.goto target=line` | profile:less |
@@ -1503,6 +1526,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `.`, `shift-right` | `view.hscroll count=8` | base |
 | `/` | `prompt.open kind=search direction=forward` | profile:less |
 | `:` | `prompt.open kind=command` | profile:less |
+| `=` | `view.format` | base |
 | `?` | `prompt.open kind=search direction=backward` | profile:less |
 | `G` | `view.goto target=line` | profile:less |
 | `H`, `f1`, `h` | `help.open` | profile:less, base |
