@@ -179,6 +179,7 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | syn | 3.0.6 | MIT OR Apache-2.0 |
 | syntect | 5.3.0 | MIT |
 | tempfile | 3.27.0 | MIT OR Apache-2.0 |
+| terminal_size | 0.4.4 | MIT OR Apache-2.0 |
 | thiserror | 1.0.69 | MIT OR Apache-2.0 |
 | thiserror | 2.0.21 | MIT OR Apache-2.0 |
 | thiserror-impl | 1.0.69 | MIT OR Apache-2.0 |
