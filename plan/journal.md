@@ -12,6 +12,17 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-14, late evening.** Andreas fixed GitHub: `gh` back on
+`andreaskalin`, the SSH key added; he pushed `main`. Run 49359144239:
+windows passed (its `continue-on-error` removed), macOS down from 32
+failing executables to 23; term 5's windows and
+macos-test-assumptions ticked; two bugs filed from the run
+(macos-tests-second-pass; url-property-tag-characters, fixed). code 6
+finished its stories: format-large-job (stress 10/10), format-outline
+(own slot and job; contract rows written), format-jsonl. A budget test
+failed once at load 26 and now measures at the 64 KiB default. The
+Region Stockholm contract was checked: no claim on pathlamp.
+
 **2026-12-14, afternoon and evening.** Term 5's windows merged (job =
 build + smoke; cross-check without default features, the grammars
 being C); its tick waits for GitHub. `main`'s stale `target/` (from

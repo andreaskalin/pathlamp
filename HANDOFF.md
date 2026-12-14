@@ -8,21 +8,20 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-14, 19:40. `main` pushed (05a83b16). In flight: code
-6 format-large-job, worktree `../pathlamp-wt/format-large-job`: ci and
-red passed; `cargo xtask stress` on CPU 0 since 17:57; merge if 10/10.
+Updated 2026-12-14, 20:45. Nothing in flight; no worktree. `main` is
+ahead of `origin` since 05a83b16 (pushed by Andreas at 19:20).
 
 ## Now
 
 * **`gh` may switch to `andreaskalin-rs`** (his day job, same machine;
   LXC containers planned). Check `gh api user -q .login` is
   `andreaskalin` right before each `gh` call; stop if not.
-* **Merged, waiting for GitHub run 49359144239 to tick:** term 5's
-  macos-test-assumptions and windows. SSH key fixed; `gh` may switch.
-* **code 6: 8 of 11 ticked** (P97). Left: format-large-job (stress),
-  then wave 6, format-outline and format-jsonl. Its `format.max_line`
-  default is 64 KiB (a formatted line is laid out whole; 15 ms per
-  64 KiB in release). Question 14 in its notes is open.
+* **code 6: all 11 stories ticked**; the milestone itself waits for
+  its end: `cargo-mutants` on its changed code (morning, an hour or
+  more) and Andreas's demo, `untracked/demos-2026-12-14.md` (tried
+  headless). `format.max_line` is 64 KiB. Question 14 open.
+* **Term 5 windows and macos-test-assumptions ticked** (run
+  49359144239); the windows job may no longer fail.
 * **Release 2 today:** ticked parallel-test-binaries,
   config-issues-in-line-order, go-to-end-of-long-line,
   send-ui-temp-leftover (leftover never reproduced; reopen if seen),
@@ -35,12 +34,13 @@ red passed; `cargo xtask stress` on CPU 0 since 17:57; merge if 10/10.
 
 ## Next
 
-1. format-large-job: stress result, merge, tick, rebuild release.
-2. code 6 wave 6: format-outline and format-jsonl, in parallel; then
-   the milestone end (mutants on code 6's changed code, the demo).
-3. long-line-layout-cost (viewer half), opus, after code 6.
-4. Read run 49359144239; tick the two term 5 stories if they pass.
-5. Term 5 macos (after GitHub); ext 3 after code 6.
+1. code 6's end: mutants on its changed code (daytime), read the
+   survivors, then his demo; tick the milestone in `plan/code/README.md`.
+2. Release 2: macos-tests-second-pass (2), long-line-layout-cost (the
+   viewer half, 8, opus), lock-file-edges (3, stress).
+3. Push at a natural stop (his push or `gh` as `andreaskalin`), then
+   CI on demand.
+4. Term 5 macos; ext 3 (session-title first).
 
 ## Waiting on Andreas
 
