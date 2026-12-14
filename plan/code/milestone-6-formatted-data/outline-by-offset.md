@@ -73,3 +73,31 @@ so that the outline works in a file a program wrote on one line.
 * **Points:** 3.
 * **Split roles:** no.
 * **Model:** sonnet.
+
+## As built
+
+* `Entry` keeps `offset` (0 when the outline gives none). `Toc::reached`
+  names the entry a place `(line, offset)` is at: among the entries on
+  the cursor's line the last that starts at or before the offset, the
+  first when it is before all of them; with none on the line, the last
+  on an earlier line. Distinct lines therefore select exactly what the
+  line comparison did (property test
+  `with_distinct_lines_following_by_offset_selects_what_following_by_line_does`).
+* `DocView::outline_place` (view.rs) gives the place: the column
+  cursor's character, else the offset a goto placed the cursor at while
+  it lies in the row, else the last offset the cursor's row shows (so a
+  row that shows an entry's start is in that entry).
+* `Toc::step(place, count)` returns a `Target`: the entry's line, and
+  its offset only when another entry shares the line. Entries on the
+  cursor's line step by index from the reached one; with none there it
+  steps by line as `stepped` did. `outline_target` shows an offset
+  target with `show_place`; a line-only target goes through `locate` as
+  before, so files with one entry per line move exactly as today.
+* A consequence worth knowing: with the cursor on the first row of a
+  one-line file, alpha is already selected, so the first `next` goes to
+  beta (as `next` on a line that holds a definition goes past it today).
+* `step` now takes a `(line, offset)` place and returns a target, so
+  the existing property test's calls changed to match; its assertions
+  are the same. `pane.find` follows by place too but still goes to the
+  entry's line (unchanged, out of scope).
+* No contract changed.

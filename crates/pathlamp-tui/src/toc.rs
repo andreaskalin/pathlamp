@@ -18,7 +18,10 @@
 //!
 //! * **Following.** The selected entry is the last heading that starts
 //!   at or before the cursor's source line, or, when that heading is
-//!   hidden by a collapsed ancestor, the ancestor. Nothing is stored:
+//!   hidden by a collapsed ancestor, the ancestor. Where several
+//!   headings start on the cursor's line, the cursor's source offset
+//!   tells them apart ([`Place`]): the last that starts at or before
+//!   it, the first when it is before them all. Nothing is stored:
 //!   moving the cursor (any command, `view.goto` included) is all it
 //!   takes.
 //! * **Moving in the pane** is moving the document: in the `toc`
@@ -51,7 +54,20 @@ struct Entry {
     text: String,
     /// The source line, from 1, the heading starts on.
     line: usize,
+    /// The byte offset of the start of the heading; 0 for an outline
+    /// that gives none.
+    offset: usize,
 }
+
+/// Where the reader is in the document: the source line and the source
+/// offset of the cursor (see `DocView::cursor_reach`). The offset only
+/// matters among entries on one line.
+pub(crate) type Place = (usize, usize);
+
+/// Where a step of [`Toc::step`] goes: the source line, and for an
+/// entry that shares its line with another, its source offset, so that
+/// the row that shows it can be found.
+pub(crate) type Target = (usize, Option<usize>);
 
 /// The outline of the open document and what is collapsed in it.
 #[derive(Debug, Default)]
@@ -91,6 +107,10 @@ impl Toc {
                             slug: h["slug"].as_str()?.to_owned(),
                             text: h["text"].as_str()?.to_owned(),
                             line: usize::try_from(h["location"]["pos"]["line"].as_u64()?).ok()?,
+                            offset: h["location"]["pos"]["offset"]
+                                .as_u64()
+                                .and_then(|o| usize::try_from(o).ok())
+                                .unwrap_or(0),
                         })
                     })
                     .collect()
@@ -145,9 +165,22 @@ impl Toc {
     /// The entry the reading position at source line `line` is under:
     /// the nearest heading at or before it, or the collapsed ancestor
     /// that hides it. `None` before the first heading.
-    fn selected(&self, line: usize) -> Option<usize> {
-        let at = self.entries.iter().rposition(|e| e.line <= line)?;
+    fn selected(&self, place: Place) -> Option<usize> {
+        let at = self.reached(place)?;
         self.visible().into_iter().rfind(|&index| index <= at)
+    }
+
+    /// The nearest entry at or before `place`: of those on its line the
+    /// last that starts at or before its offset, else the first of
+    /// them; with none on the line, the last on an earlier one.
+    fn reached(&self, (line, offset): Place) -> Option<usize> {
+        let first = self.entries.iter().position(|e| e.line == line);
+        let Some(first) = first else {
+            return self.entries.iter().rposition(|e| e.line < line);
+        };
+        let on_line = self.entries[first..].iter().take_while(|e| e.line == line);
+        let before = on_line.filter(|e| e.offset <= offset).count();
+        Some(first + before.saturating_sub(1))
     }
 
     /// The heading texts, in document order: what a fuzzy filter ranks.
@@ -169,7 +202,7 @@ impl Toc {
     /// the position is above every listed heading.
     pub(crate) fn find(
         &self,
-        line: usize,
+        place: Place,
         text: &str,
         direction: pathlamp_nav::Direction,
     ) -> Option<usize> {
@@ -178,7 +211,7 @@ impl Toc {
             .iter()
             .map(|&i| self.entries[i].text.as_str())
             .collect();
-        let from = match (self.selected(line), direction) {
+        let from = match (self.selected(place), direction) {
             (Some(s), _) => visible.iter().position(|&i| i == s)?,
             (None, pathlamp_nav::Direction::Next) => texts.len().checked_sub(1)?,
             (None, pathlamp_nav::Direction::Prev) => 0,
@@ -187,11 +220,45 @@ impl Toc {
         Some(self.entries[visible[hit]].line)
     }
 
-    /// The source line `count` entries on from the one at `line` (back
-    /// if negative): the line itself where there is no entry that far.
-    pub(crate) fn step(&self, line: usize, count: i64) -> usize {
-        let lines: Vec<usize> = self.entries.iter().map(|e| e.line).collect();
-        crate::motion::stepped(&lines, line, count)
+    /// Where `count` entries on from the reading position at `place`
+    /// is (back if negative): the entry's line, and its offset when
+    /// another entry shares the line. As far as there are entries that
+    /// way; the cursor's own line, without an offset, where there is
+    /// none at all. Entries on the cursor's line are stepped by offset
+    /// from the one [`Self::reached`] names; with none, by line.
+    pub(crate) fn step(&self, place: Place, count: i64) -> Target {
+        let line = place.0;
+        let stay = (line, None);
+        let steps = usize::try_from(count.unsigned_abs()).unwrap_or(usize::MAX);
+        if steps == 0 || self.entries.is_empty() {
+            return stay;
+        }
+        let at = self
+            .reached(place)
+            .filter(|&at| self.entries[at].line == line);
+        let last = self.entries.len() - 1;
+        let to = match at {
+            Some(at) if count > 0 => at.saturating_add(steps).min(last),
+            Some(at) => at.saturating_sub(steps),
+            None if count > 0 => {
+                let Some(first) = self.entries.iter().position(|e| e.line > line) else {
+                    return stay;
+                };
+                first.saturating_add(steps - 1).min(last)
+            }
+            None => {
+                let Some(before) = self.entries.iter().rposition(|e| e.line < line) else {
+                    return stay;
+                };
+                before.saturating_sub(steps - 1)
+            }
+        };
+        if at == Some(to) {
+            return stay;
+        }
+        let entry = &self.entries[to];
+        let shared = self.entries.iter().filter(|e| e.line == entry.line).count() > 1;
+        (entry.line, shared.then_some(entry.offset))
     }
 
     /// The source line, from 1, of each `@@` line of a `diff` document's
@@ -293,10 +360,12 @@ fn change(view: &mut ViewState, slug: Option<String>, collapse: bool) -> Result<
             slug
         }
         None => {
-            let line = view.area().cursor_source_line().unwrap_or(1);
-            let selected = view.toc.selected(line).ok_or_else(|| {
-                Error::nothing_to_do("toc.no_heading", "no heading is selected in the outline")
-            })?;
+            let selected = view
+                .toc
+                .selected(view.area().outline_place().unwrap_or((1, 0)))
+                .ok_or_else(|| {
+                    Error::nothing_to_do("toc.no_heading", "no heading is selected in the outline")
+                })?;
             view.toc.entries[selected].slug.clone()
         }
     };
@@ -350,8 +419,8 @@ fn listed(view: &ViewState, body: usize) -> Listed {
     let visible = toc.visible();
     let selected = view
         .area()
-        .cursor_source_line()
-        .and_then(|line| toc.selected(line));
+        .outline_place()
+        .and_then(|place| toc.selected(place));
     let at = selected.and_then(|s| visible.iter().position(|&i| i == s));
     let first = at
         .map_or(0, |at| at.saturating_sub(body / 2))
@@ -440,7 +509,7 @@ mod tests {
                     "level": 1,
                     "slug": format!("f{n}"),
                     "text": format!("f{n}"),
-                    "location": {"pos": {"line": line}},
+                    "location": {"pos": {"line": line, "offset": line * 40 + 3}},
                 })
             })
             .collect();
@@ -461,9 +530,21 @@ mod tests {
             let lines: Vec<usize> = lines.into_iter().collect();
             let toc = outline_of(&lines);
             let count = i64::try_from(n).unwrap();
-            let down = toc.step(lines[0], count);
-            prop_assert_eq!(down, lines[n.min(lines.len() - 1)]);
-            prop_assert_eq!(toc.step(down, -count), lines[0]);
+            let down = toc.step((lines[0], 0), count);
+            prop_assert_eq!(down, (lines[n.min(lines.len() - 1)], None));
+            prop_assert_eq!(toc.step((down.0, 0), -count), (lines[0], None));
+        }
+
+        #[test]
+        fn with_distinct_lines_following_by_offset_selects_what_following_by_line_does(
+            lines in proptest::collection::btree_set(1_usize..500, 1..40),
+            line in 1_usize..520,
+            offset in 0_usize..30_000,
+        ) {
+            let lines: Vec<usize> = lines.into_iter().collect();
+            let toc = outline_of(&lines);
+            let by_line = lines.iter().rposition(|&l| l <= line);
+            prop_assert_eq!(toc.selected((line, offset)), by_line);
         }
     }
 }

@@ -146,10 +146,10 @@ fn find(context: &mut Context<'_, ViewState>, p: FindParams) -> Result<Value, Er
             context.dispatch("dir.find", json!({ "text": p.text, "direction": way }))
         }
         "toc" => {
-            let line = view.area().cursor_source_line().unwrap_or(1);
+            let place = view.area().outline_place().unwrap_or((1, 0));
             let to = view
                 .toc
-                .find(line, &p.text, direction)
+                .find(place, &p.text, direction)
                 .ok_or_else(|| no_match(&p.text))?;
             context.dispatch("view.goto", json!({ "target": "line", "value": to }))
         }
