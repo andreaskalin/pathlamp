@@ -164,7 +164,7 @@ backlog items):
 * [x] [Every test that starts a server runs on macOS](milestone-2-packaging/server-tests-macos.md) — 3 pts (found 2026-12-13, macOS job after bookmarks-state-macos)
 * [x] [`cargo xtask ci` runs the tests on Windows](milestone-2-packaging/windows-xtask-exe-lock.md) — 2 pts (found 2026-12-13, Windows job after xtask-tests-windows)
 * [x] [The window test never counts below line 1](milestone-2-packaging/window-test-underflow.md) — 1 pt (found 2026-12-13 verifying panic-message-sanitised)
-* [ ] [send_ui's tests leave nothing in the temp directory](milestone-2-packaging/send-ui-temp-leftover.md) — 2 pts (found twice 2026-12-13)
+* [x] [send_ui's tests leave nothing in the temp directory](milestone-2-packaging/send-ui-temp-leftover.md) — 2 pts (found twice 2026-12-13)
 * [x] [`G` goes to the last row of a wrapped long line](milestone-2-packaging/go-to-end-of-long-line.md) — 2 pts (found 2026-12-14 adjusting code 6, question 3)
 * [ ] [A very long line does not stall the viewer](milestone-2-packaging/long-line-layout-cost.md) — 5 pts (found 2026-12-14 by code 6's format-large-job: a 16 MiB one-line file takes 1.9 s in release)
 * [x] [A config file's problems are reported in line order](milestone-2-packaging/config-issues-in-line-order.md) — 1 pt (found 2026-12-14 by code 6's view-format-command; `pathlamp-config` tested alone)

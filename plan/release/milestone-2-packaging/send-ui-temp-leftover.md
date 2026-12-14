@@ -24,7 +24,7 @@ so that the temp-directory check never fails a run that passed.
 
 ## Acceptance criteria
 
-- [ ] The cause is named in "As built"; `send_ui.rs` run 50 times under
+- [x] The cause is named in "As built"; `send_ui.rs` run 50 times under
       the parallel runner's load leaves nothing in the temp directory.
 
 ## Execution notes
@@ -59,3 +59,9 @@ so that the temp-directory check never fails a run that passed.
   nothing; after the fix 100 runs (batches of 10) left nothing. The race
   is a window of microseconds, so the red test shows the cause (the stub
   outliving the server) rather than the leftover.
+
+**Orchestrator's note (2026-12-14):** the leftover itself could not be
+reproduced (0 in 250 runs before the fix, 0 in 100 after), so the fix
+is of the cause found by reading, shown red by a test that a stub
+outlives the server. If a `cl-sui-…` leftover is seen again, this
+cause was not the whole story: reopen as a new bug story.
