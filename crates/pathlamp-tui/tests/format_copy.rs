@@ -200,3 +200,124 @@ fn a_source_copy_of_a_line_that_is_not_data_replaces_its_escape_as_doc_text_does
     assert_eq!(copied(), doc_text(&mut view, 0, LINES.len() - 1));
     assert_eq!(copied(), "{\"a\":1}\nnot json ^[[31m red \u{fffd}");
 }
+
+// The selection over rows, and the rows themselves.
+
+/// One line; formatted it is `{`, `"a": [`, `1,`, `2,`, `3,`, `4`, `],`,
+/// `"b": "x"` and `}`.
+const SMALL: &str = "{\"a\":[1,2,3,4],\"b\":\"x\"}\n";
+
+fn at(needle: &str) -> usize {
+    SMALL.find(needle).unwrap()
+}
+
+/// Puts the cursor on the row that shows the byte at `offset`.
+fn cursor_at(view: &mut EventLoop, offset: usize) {
+    ok(view, "view.cursor", json!({"line": 1, "col": offset + 1}));
+}
+
+fn sel_get(view: &mut EventLoop) -> Value {
+    ok(view, "sel.get", json!({}))
+}
+
+#[test]
+fn a_source_copy_of_a_selection_over_rows_is_the_files_text_of_the_range() {
+    let (mut view, _tmp) = formatted("data.json", SMALL);
+    option(&mut view, "source");
+    let (start, end) = (at("\"a\""), at("\"b\""));
+    select(&mut view, start, end);
+    yank(&mut view, "selection");
+    assert_eq!(copied(), "\"a\":[1,2,3,4],");
+    assert_eq!(copied(), doc_text(&mut view, start, end));
+}
+
+#[test]
+fn a_shown_copy_of_a_selection_over_rows_is_the_rows_indented_one_per_line() {
+    let (mut view, _tmp) = formatted("data.json", SMALL);
+    option(&mut view, "shown");
+    select(&mut view, at("\"a\""), at("\"b\""));
+    yank(&mut view, "selection");
+    assert_eq!(copied(), "  \"a\": [\n    1,\n    2,\n    3,\n    4\n  ],");
+}
+
+#[test]
+fn a_shown_copy_of_the_whole_value_is_the_formatted_text() {
+    let (mut view, _tmp) = formatted("data.json", SMALL);
+    option(&mut view, "shown");
+    select(&mut view, 0, SMALL.len() - 1);
+    yank(&mut view, "selection");
+    let text = copied();
+    assert_eq!(
+        text,
+        "{\n  \"a\": [\n    1,\n    2,\n    3,\n    4\n  ],\n  \"b\": \"x\"\n}"
+    );
+    let back: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(back, serde_json::from_str::<Value>(SMALL).unwrap());
+}
+
+#[test]
+fn sel_get_returns_the_source_range_and_the_files_text_with_either_option() {
+    let (mut view, _tmp) = formatted("data.json", SMALL);
+    select(&mut view, at("\"a\""), at("\"b\""));
+    option(&mut view, "source");
+    let with_source = sel_get(&mut view);
+    option(&mut view, "shown");
+    let with_shown = sel_get(&mut view);
+    assert_eq!(with_source, with_shown);
+    assert_eq!(with_shown["text"], json!("\"a\":[1,2,3,4],"));
+    assert_eq!(
+        with_shown["range"]["start"]["offset"],
+        json!(at("\"a\"")),
+        "{with_shown}"
+    );
+}
+
+#[test]
+fn yanking_the_line_in_a_formatted_view_copies_the_cursors_row() {
+    let (mut view, _tmp) = formatted("data.json", SMALL);
+    option(&mut view, "source");
+    cursor_at(&mut view, at("2"));
+    yank(&mut view, "line");
+    assert_eq!(copied(), "2,");
+}
+
+#[test]
+fn yanking_the_line_in_a_formatted_view_copies_the_row_as_shown_with_shown() {
+    let (mut view, _tmp) = formatted("data.json", SMALL);
+    option(&mut view, "shown");
+    cursor_at(&mut view, at("2"));
+    yank(&mut view, "line");
+    assert_eq!(copied(), "    2,");
+}
+
+#[test]
+fn yanking_the_line_of_the_same_file_unformatted_copies_the_source_line() {
+    let (mut view, _tmp) = formatted("data.json", SMALL);
+    ok(&mut view, "view.format", json!({"enabled": false}));
+    yank(&mut view, "line");
+    assert_eq!(copied(), SMALL.trim_end());
+}
+
+#[test]
+fn a_line_mode_selection_of_three_rows_copies_those_rows_and_no_others() {
+    let (mut view, _tmp) = formatted("data.json", SMALL);
+    option(&mut view, "shown");
+    cursor_at(&mut view, at("1"));
+    ok(&mut view, "sel.start", json!({"mode": "line"}));
+    ok(&mut view, "keys.feed", json!({"keys": "j"}));
+    ok(&mut view, "keys.feed", json!({"keys": "j"}));
+    yank(&mut view, "selection");
+    assert_eq!(copied(), "    1,\n    2,\n    3,");
+}
+
+#[test]
+fn a_line_mode_selection_of_three_rows_is_their_source_with_the_source_option() {
+    let (mut view, _tmp) = formatted("data.json", SMALL);
+    option(&mut view, "source");
+    cursor_at(&mut view, at("1"));
+    ok(&mut view, "sel.start", json!({"mode": "line"}));
+    ok(&mut view, "keys.feed", json!({"keys": "j"}));
+    ok(&mut view, "keys.feed", json!({"keys": "j"}));
+    yank(&mut view, "selection");
+    assert_eq!(copied(), "1,2,3,");
+}
