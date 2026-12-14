@@ -145,6 +145,12 @@ fn the_windows_job_builds_every_target_and_runs_the_smoke_not_the_suite() {
         "{runs:?}"
     );
     assert!(runs.iter().any(|r| r == "rustup toolchain install"));
+    // The one test that can only run on Windows (the platform's signals).
+    assert!(
+        runs.iter()
+            .any(|r| r == "cargo test -p pathlamp-platform --lib windows_has_no_job_control"),
+        "{runs:?}"
+    );
     for tool in ["cargo xtask ci", "cargo-deny", "jq"] {
         assert!(
             !runs.iter().any(|r| r.contains(tool)),
