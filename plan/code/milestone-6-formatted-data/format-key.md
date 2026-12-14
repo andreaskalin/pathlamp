@@ -38,6 +38,8 @@ so that I need not type a command.
   section view-format-command wrote).
 * **Split roles:** no.
 
+* **Decided 2026-12-14 (P97): the key is `=`.**
+
 ## Acceptance criteria
 
 - [ ] The key runs `view.format` in the `document` context of the
