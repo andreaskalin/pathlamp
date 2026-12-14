@@ -61,6 +61,14 @@ jobs:
       - run: apt-get update -qq && apt-get install -y -qq jq
       - run: cargo install --locked cargo-deny
       - run: cargo xtask ci
+      # Windows is checked from here as well: every target of the workspace
+      # type-checks for it. Without the default features, since the
+      # grammars are C and their build scripts need a Windows C compiler
+      # (the Windows job builds them on its own runner). The target is
+      # listed in rust-toolchain.toml.
+      - run: cargo check --workspace --all-targets --no-default-features --target x86_64-pc-windows-msvc
+      # The smoke the Windows job runs, here against the binary `ci` built.
+      - run: cargo xtask smoke
 
   # The same checks as linux-glibc, on the static musl target, so every
   # push builds the grammars (a default feature) on musl: their build
@@ -197,24 +205,25 @@ jobs:
       - run: cargo install --locked cargo-deny
       - run: cargo xtask ci
 
+  # Windows is best effort (architecture.md's platform table): it builds
+  # every target and passes `cargo xtask smoke`, not the whole suite, most
+  # of which needs a Unix.
   windows:
     runs-on: windows-latest
-    # The whole suite is not meant to pass on Windows. This job fails
-    # until it is a build and `cargo xtask smoke`, as
-    # plan/term/milestone-5-tiers-platforms/windows.md makes it.
+    # Stays until it has passed on GitHub, as
+    # plan/term/milestone-5-tiers-platforms/windows.md says.
     continue-on-error: true
     steps:
-      # The runner's git turns LF into CRLF on checkout; the tests compare
-      # files byte for byte, as they are in the repository.
+      # The runner's git turns LF into CRLF on checkout; the files should
+      # be as they are in the repository.
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: command -v jq || choco install jq --yes --no-progress
-      - run: cargo install --locked cargo-deny
-      - run: cargo xtask ci
+      - run: cargo build --workspace --all-targets
+      - run: cargo xtask smoke
 
   # The two jobs below run on version tags only (`v*`; a repository
   # ruleset lets only the maintainer push one). The publish job holds no
