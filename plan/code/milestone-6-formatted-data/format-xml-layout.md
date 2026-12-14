@@ -83,28 +83,28 @@ so that I can read its structure.
 
 ## Acceptance criteria
 
-- [ ] One-line XML lays out with one element per row, indented two
+- [x] One-line XML lays out with one element per row, indented two
       spaces per depth; a snapshot at width 80, and one of the screen
       after `view.format` on a one-line `.xml` file.
-- [ ] **Every row maps to the part of the file it shows** (property
+- [x] **Every row maps to the part of the file it shows** (property
       test over generated well-formed XML, red first): each cell with
       a source shows the character at that offset, the indent maps to
       nothing, every byte that is not white space between tags is
       shown exactly once and in source order.
-- [ ] **Formatting changes no content** (property test): the tokens
+- [x] **Formatting changes no content** (property test): the tokens
       of the formatted text, read again by the tokenizer, are the
       tokens of the source, and the text of every element with text
       is byte for byte the same.
-- [ ] Mixed content, an `xml:space="preserve"` subtree, a comment, a
+- [x] Mixed content, an `xml:space="preserve"` subtree, a comment, a
       CDATA section and a processing instruction are shown as
       written; a comment over three source lines is three rows.
-- [ ] Invalid XML (an unclosed tag, mismatched names, two roots, text
+- [x] Invalid XML (an unclosed tag, mismatched names, two roots, text
       cut in the middle of a tag) gives `Stopped` with an offset
       inside the text; the view then shows the original and the
       message (one test through `view.format`).
-- [ ] A document of 100 000 nested elements gets a plan without a
+- [x] A document of 100 000 nested elements gets a plan without a
       stack overflow.
-- [ ] `Kind::of` names XML by language, by the listed extensions and
+- [x] `Kind::of` names XML by language, by the listed extensions and
       by a first `<`; an `.html` file is not data.
 
 ## Execution notes

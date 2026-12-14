@@ -364,3 +364,20 @@ Each story carries its own section. What applies to the milestone:
   typed as the formatted view shows it (`"a": 1`) does not match
   `"a":1`; a fenced `json` block inside a markdown file is not
   formatted; `.jsonc` comments (question 6).
+
+## Open after format-xml-layout (2026-12-14)
+
+* **Question 14 for Andreas: an invalid `.xml` file opens silently.**
+  An invalid `.json` file opens with `view.format` on and the message
+  "not formatted: invalid JSON at L:C" (format-auto's `claimed` rule in
+  `crates/pathlamp-tui/src/format.rs`: the file says by its name or
+  language that it is data). An invalid `.xml` file opens as written
+  with no message, until the reader presses `=`; then the message
+  shows. The XML test `invalid_xml_is_shown_as_written_with_the_message`
+  (`crates/pathlamp-tui/tests/format_xml.rs`, written in the split-role
+  red step) pins this, so the implementer kept `claimed` JSON-only.
+  [Make XML behave as JSON: change that test and extend `claimed`, a
+  small cleanup story.]
+* The XML check is lenient (no entity check, `<` accepted inside an
+  attribute value, `--` inside comments, repeated attribute names), as
+  the story's "valid" allows; a red test needs the `<` case.
