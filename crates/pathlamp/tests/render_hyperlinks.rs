@@ -38,9 +38,23 @@ fn fixture(name: &str, content: &str) -> (tempfile::TempDir, PathBuf) {
         .prefix("pathlamp-render hl \u{e5} ")
         .tempdir()
         .unwrap();
-    let path = dir.path().join(name);
-    std::fs::write(&path, content).unwrap();
+    // The file is reached through a link, as `/var` is a link to
+    // `/private/var` on macOS.
+    std::fs::create_dir(dir.path().join("files")).unwrap();
+    link(&dir.path().join("files"), &dir.path().join("via"));
+    std::fs::write(dir.path().join("files").join(name), content).unwrap();
+    let path = dir.path().join("via").join(name);
     (dir, path)
+}
+
+#[cfg(unix)]
+fn link(target: &Path, at: &Path) {
+    std::os::unix::fs::symlink(target, at).unwrap();
+}
+
+#[cfg(not(unix))]
+fn link(target: &Path, at: &Path) {
+    let _ = (target, at);
 }
 
 fn render(env: &[(&str, &str)], file: &Path, extra: &[&str]) -> String {

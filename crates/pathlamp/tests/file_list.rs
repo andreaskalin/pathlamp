@@ -21,21 +21,35 @@ fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
 
+#[cfg(unix)]
+fn link(target: &Path, at: &Path) {
+    std::os::unix::fs::symlink(target, at).unwrap();
+}
+
+#[cfg(not(unix))]
+fn link(target: &Path, at: &Path) {
+    let _ = (target, at);
+}
+
 /// A private directory with the files of the tests, removed on drop.
 struct Scratch(tempfile::TempDir);
 
 impl Scratch {
     fn new() -> Scratch {
         let dir = tempfile::Builder::new().prefix("cl-fl-").tempdir().unwrap();
+        fs::create_dir(dir.path().join("files")).unwrap();
         for name in ["a", "b", "c"] {
             let body: String = (1..=30).map(|n| format!("{name} line {n}\n")).collect();
-            fs::write(dir.path().join(format!("{name}.txt")), body).unwrap();
+            fs::write(dir.path().join("files").join(format!("{name}.txt")), body).unwrap();
         }
+        // The files are reached through a link, as `/var` is a link to
+        // `/private/var` on macOS.
+        link(&dir.path().join("files"), &dir.path().join("via"));
         Scratch(dir)
     }
 
     fn path(&self, name: &str) -> String {
-        self.0.path().join(name).display().to_string()
+        self.0.path().join("via").join(name).display().to_string()
     }
 
     /// The viewer started with `args`, once its first frame is up.

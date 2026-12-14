@@ -52,8 +52,22 @@ fn viewing_file(
     osc8: bool,
 ) -> (EventLoop, PathBuf, tempfile::TempDir) {
     let tmp = directory();
-    let (view, path) = viewing_in(tmp.path(), name, text, width, osc8);
+    // The directory is reached through a link, as `/var` is a link to
+    // `/private/var` on macOS.
+    std::fs::create_dir(tmp.path().join("files")).unwrap();
+    link(&tmp.path().join("files"), &tmp.path().join("via"));
+    let (view, path) = viewing_in(&tmp.path().join("via"), name, text, width, osc8);
     (view, path, tmp)
+}
+
+#[cfg(unix)]
+fn link(target: &Path, at: &Path) {
+    std::os::unix::fs::symlink(target, at).unwrap();
+}
+
+#[cfg(not(unix))]
+fn link(target: &Path, at: &Path) {
+    let _ = (target, at);
 }
 
 fn viewing_in(dir: &Path, name: &str, text: &str, width: u16, osc8: bool) -> (EventLoop, PathBuf) {

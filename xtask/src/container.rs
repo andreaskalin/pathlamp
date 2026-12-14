@@ -827,12 +827,17 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn a_linked_worktree_mounts_its_git_directories_read_only_at_the_same_path() {
         let tmp = tempfile::Builder::new()
             .prefix("xtask-linked-")
             .tempdir()
             .unwrap();
-        let base = tmp.path().to_path_buf();
+        // The checkout is reached through a link, as `/var` is a link to
+        // `/private/var` on macOS.
+        std::fs::create_dir(tmp.path().join("real")).unwrap();
+        std::os::unix::fs::symlink(tmp.path().join("real"), tmp.path().join("via")).unwrap();
+        let base = tmp.path().join("via");
         let (common, gitdir, tree) = (
             base.join("main/.git"),
             base.join("main/.git/worktrees/w"),
