@@ -660,3 +660,44 @@ mod tests {
         );
     }
 }
+
+/// Calls `found` with the depth (from 1), name and start offset of
+/// every start tag and empty-element tag of the valid `text`, in order.
+pub(crate) fn elements(text: &str, mut found: impl FnMut(usize, &str, usize)) {
+    let b = text.as_bytes();
+    let mut i = if text.starts_with(BOM) { BOM.len() } else { 0 };
+    let mut depth = 0usize;
+    while i < b.len() {
+        if b[i] != b'<' {
+            i = text[i..].find('<').map_or(b.len(), |k| i + k);
+            continue;
+        }
+        let rest = &b[i..];
+        let next = if rest.starts_with(b"<!--") {
+            find(text, i + 4, "-->")
+        } else if rest.starts_with(b"<![CDATA[") {
+            find(text, i + 9, "]]>")
+        } else if rest.starts_with(b"<?") {
+            find(text, i + 2, "?>")
+        } else if rest.starts_with(b"<!DOCTYPE") {
+            doctype_end(b, i + 9)
+        } else if rest.starts_with(b"</") {
+            depth = depth.saturating_sub(1);
+            find(text, i + 2, ">")
+        } else {
+            let Ok((end, open)) = start_tag(text, i) else {
+                return;
+            };
+            let name_stop = name_end(b, i + 1).unwrap_or(i + 1);
+            found(depth + 1, &text[i + 1..name_stop], i);
+            if open.is_some() {
+                depth += 1;
+            }
+            Some(end)
+        };
+        let Some(next) = next else {
+            return;
+        };
+        i = next;
+    }
+}

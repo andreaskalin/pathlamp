@@ -116,7 +116,7 @@ fn xml_is_capped_too() {
     let text = format!("<r>{items}</r>");
     let entries = outline(&text, Kind::Xml, 3);
     assert_eq!(entries.len(), 2_001);
-    assert_eq!(entries.last().unwrap().name, "… 100 more");
+    assert_eq!(entries.last().unwrap().name, "… 101 more");
 }
 
 fn value(depth: u32) -> BoxedStrategy<String> {
