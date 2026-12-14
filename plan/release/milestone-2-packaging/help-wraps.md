@@ -22,12 +22,12 @@ so that I can read them without scrolling sideways.
 
 ## Acceptance criteria
 
-- [ ] `pathlamp --help` and `pathlamp help <command>` wrap at the
+- [x] `pathlamp --help` and `pathlamp help <command>` wrap at the
       terminal's width, at most 100 columns (a test of the rendered
       help at a set width: no line longer than the width).
-- [ ] `THIRD-PARTY.md` lists the new crates; `cargo deny check` and the
+- [x] `THIRD-PARTY.md` lists the new crates; `cargo deny check` and the
       no-C check pass.
-- [ ] `cargo xtask ci` passes.
+- [x] `cargo xtask ci` passes.
 
 ## Execution notes
 
