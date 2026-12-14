@@ -34,3 +34,26 @@ so that I can read them without scrolling sideways.
 * **Crates:** pathlamp (the CLI), workspace `Cargo.toml`.
 * **Points:** 1.
 * **Model:** haiku.
+
+## As built
+
+* `clap` gains the `wrap_help` feature (workspace `Cargo.toml`); the
+  command caps the width with `max_term_width(100)` (`cli_command()`
+  in `main.rs`, used at every runtime call site, not by the man-page
+  generator). Clap's width is `COLUMNS`, else the terminal, else 100,
+  then the cap.
+* New crate: `terminal_size` 0.4.4, MIT OR Apache-2.0, pure Rust over
+  `rustix` (already in the tree). Recorded in `THIRD-PARTY.md`; the
+  acknowledgements file regenerated. `cargo deny check` passes.
+* clap does not wrap the usage line, which was 86 columns. It is now
+  written by `override_usage` in two lines that fit 80 columns. This
+  also changes the man page's SYNOPSIS (regenerated; the options stay
+  in its OPTIONS section).
+* Tests: `help_lines_fit_the_terminal_width` (unit, `term_width(80)`,
+  top level and every subcommand) in the red commit; `tests/help_width.rs`
+  sets `COLUMNS` for the cap (at most 100 on a wide terminal, and the
+  help does use more than 80 there) and the 80-column case through the
+  binary.
+* Checks: `cargo xtask docs` regenerated the man page; fmt, clippy,
+  deny and `cargo xtask ci` passed (log in the worktree's
+  `target/ci-help-wraps.log`).
