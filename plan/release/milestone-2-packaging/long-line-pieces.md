@@ -137,3 +137,41 @@ A new module `crates/pathlamp-layout/src/pieces.rs`, public from
   the failing properties and the cost test, the orchestrator checks
   them red, a second agent implements without editing them.
 * **Model:** opus.
+
+## As built
+
+* `pieces.rs`: `Pieces` stores the number of blocks and, for each cut
+  block only, the index of its first piece and the offset and column
+  of each piece's start; `piece`, `of_block` and `of_offset` are
+  binary searches over the cut blocks. `cut_starts` takes a mark as the
+  cut when the bytes on both sides are printable ASCII and otherwise
+  walks the graphemes from the previous piece's start, so making the
+  table is one pass over each cut line (the columns by `chars().count()`
+  between starts). A block is cut when `fallback::is_formatted` holds
+  and the options have no plan (`is_source_line`): the last arm of the
+  fallback, as the story says.
+* `fallback.rs`: the last arm lays a `line` block out piece by piece
+  (`source_piece`, one hard-wrapped logical line per piece), so
+  `layout`, `layout_window` and the other whole-block functions give
+  the rows `layout_pieces` gives, with no second code path.
+* `builder.rs`: `Builder::set_position` seeds the position cache with a
+  piece's start, so a piece never counts columns from the start of its
+  line.
+* `heights.rs`: a printable ASCII line longer than `PIECE_BYTES` is
+  measured piece by piece from its length (`plain_measure`);
+  `heights_pieces` measures a piece of a cut line from its own bytes,
+  or lays that piece alone out, and drops `first_text` for a piece that
+  does not start its block.
+* `layout_pieces` reuses the lines of a kept piece from the previous
+  window by their top-level block and the piece their source starts in
+  (`Pieces::in_block`); tables and code blocks of an uncut block come
+  with its one piece.
+* Measured (release build, a line of 8 MiB of a 64-byte pattern, width
+  100): `pieces()` 0.3 ms for ASCII and 16 ms for a line with wide and
+  combining characters (the column count); one piece near the end laid
+  out in 1 to 2 ms and measured in 4 µs (ASCII) or 1.5 ms; the whole
+  line laid out in 0.5 to 0.8 s, as before.
+* Docs: the module docs of `lib.rs`, `heights.rs`, `fallback.rs` and
+  `pieces.rs`, the `wrap_lines` option, and a paragraph under "Long
+  lines" in `docs/configuration.md`. The user guide has no section on
+  long lines to update.

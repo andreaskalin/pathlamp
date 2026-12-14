@@ -774,6 +774,14 @@ highlights treat the rows as one source line. With it false the lines
 are chopped at the right edge and `view.hscroll` (`,` `.`) scrolls them
 sideways.
 
+A line longer than 16 KiB (a log or a minified file on one line) is
+laid out in pieces of 16 KiB, each cut at a grapheme boundary, so that
+only the part of it near the screen has to be laid out. Wrapped, each
+piece wraps on its own: such a line has a short row every 16 KiB, and a
+tab just after a cut counts its stop from the cut. With `view.wrap`
+false, each piece is one row of its own, scrolled sideways; no text is
+hidden. Every row of the pieces is still the same source line.
+
 As in less, scrolling sideways in a document that wraps chops: with an
 offset above 0 every line is one row, shifted by that many columns, and
 back at offset 0 the lines wrap again, the cursor staying on its
