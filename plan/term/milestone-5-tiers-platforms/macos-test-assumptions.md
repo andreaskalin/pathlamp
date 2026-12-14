@@ -50,6 +50,23 @@ so that the `macos` CI job shows real macOS bugs, not test mistakes.
   wrongly on macOS. If one of the causes above turns out to be that,
   stop and report it as a bug story.
 
+## Adjusted (2026-12-14, against the code)
+
+* The named places exist as described: `xtask/src/scripts.rs:112`
+  starts `setsid` by name; `man_and_completions.rs:159` passes
+  `--warnings -l`; the rpc test uses `runtime_dir("replaced")`.
+* `/bin/sh` is started by absolute path in many tests. It exists on
+  macOS, so it stays; only Linux-only paths (`/bin/true`, `/bin/mv`,
+  `/bin/cat` where macOS has them elsewhere, `/usr/bin/…` that macOS
+  lacks) are in scope. `pathlamp-ext`'s `declare` tests only parse the
+  string `/bin/true` and never start it: out of scope.
+* `setsid` is also started by name in `crates/pathlamp/tests/run.rs`
+  (around line 791) and `crates/pathlamp-core/tests/user_foreground.rs`
+  (around line 260). Run 49141697471 did not list them; check whether
+  they skip without `setsid`, and treat them like the xtask case if not.
+* No contract changes, no split roles. Files: the tests named above,
+  `xtask/src/scripts.rs`, the xtask tests.
+
 ## Acceptance criteria
 
 - [ ] The tests named above compare canonical paths, and pass on
