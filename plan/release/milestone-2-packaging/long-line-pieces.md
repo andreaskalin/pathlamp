@@ -72,6 +72,10 @@ A new module `crates/pathlamp-layout/src/pieces.rs`, public from
   `pathlamp render` work unchanged on this story alone (at today's
   cost) and show what the viewer half will show.
 
+* **Decided 2026-12-14 (P98):** seams accepted when a long line wraps;
+  with wrapping off, one row per piece. Questions 3 and 4 as
+  recommended.
+
 ## Acceptance criteria
 
 - [ ] A property test: for documents with lines longer than

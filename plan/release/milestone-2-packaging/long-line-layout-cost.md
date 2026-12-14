@@ -202,6 +202,10 @@ up as its own bug story, not fixed here.
    *recommended default:* file it in code 6 (formatted data) once
    these two are merged, and keep the cap at 64 KiB until then.
 
+* **Decided 2026-12-14 (P98):** seams accepted when a long line wraps;
+  with wrapping off, one row per piece. Questions 3 and 4 as
+  recommended.
+
 ## Acceptance criteria
 
 - [ ] A budget test (`crates/pathlamp-tui/tests/`, the virtual client,
