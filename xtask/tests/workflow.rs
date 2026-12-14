@@ -184,6 +184,18 @@ fn linux_glibc_type_checks_the_workspace_for_windows() {
     );
 }
 
+/// The smoke is portable, so the Linux job runs it too, after `ci`
+/// has built the binary: it passes on Linux, not only on Windows.
+#[test]
+fn linux_glibc_runs_the_smoke_after_the_suite() {
+    let runs = runs(&file()["jobs"]["linux-glibc"]);
+    assert_eq!(
+        runs.last().map(String::as_str),
+        Some("cargo xtask smoke"),
+        "{runs:?}"
+    );
+}
+
 /// The shared runners of the earlier CI ran out of disk (pipelines 9
 /// and 10).
 #[test]
