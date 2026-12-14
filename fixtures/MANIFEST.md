@@ -75,6 +75,7 @@ them to a terminal; inspect with `od -c` or `xxd`.
 | data/short-log.jsonl | JSON Lines | Five records of 22 bytes; format.auto leaves it as written | Synthetic, this project | MIT |
 | data/mid-log.jsonl | JSON Lines | Five records of 173 bytes, under the default threshold; format.auto leaves it as written | Synthetic, this project | MIT |
 | data/long-log.jsonl | JSON Lines | Five records of 255 bytes; format.auto opens it formatted | Synthetic, this project | MIT |
+| data/events.jsonl | JSON Lines | Four order events of 242 bytes, each with nested objects and an array; opens formatted, one blank row between records | Synthetic, this project | MIT |
 
 ## Notes
 
