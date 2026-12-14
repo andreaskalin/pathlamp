@@ -95,9 +95,13 @@ pub fn outline(text: &str, kind: Kind, depth: u8) -> Vec<Entry> {
 
 /// What a container of the valid JSON text is.
 enum Frame {
-    Object { expect_key: bool },
+    Object {
+        expect_key: bool,
+    },
     /// The index the next element gets.
-    Array { next: usize },
+    Array {
+        next: usize,
+    },
 }
 
 /// Walks the valid JSON `text`.

@@ -41,7 +41,11 @@ fn pane_rows(view: &mut EventLoop) -> Vec<String> {
 fn selected(view: &mut EventLoop) -> Vec<String> {
     pane_rows(view)
         .iter()
-        .filter_map(|row| row.strip_prefix('>').map(|name| name.trim().to_owned()))
+        .filter_map(|row| row.strip_prefix('>'))
+        .map(|name| {
+            name.trim_start_matches(|c: char| !c.is_alphanumeric())
+                .to_owned()
+        })
         .collect()
 }
 

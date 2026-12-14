@@ -30,6 +30,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
+use pathlamp_data::Kind;
 use pathlamp_highlight::resolve_language;
 use pathlamp_index::codegraph::Direction;
 use pathlamp_index::{
@@ -48,6 +49,7 @@ use super::open::Open;
 use super::providers::{Hints, Providers, Ran, Said, Texts, locate, run_later};
 use super::search::{Entry, flat, results_document};
 use crate::config_files::ConfigLoad;
+use crate::data_outline::data_kind;
 use crate::highlight::{Highlights, symbol_source};
 use crate::index::Indexing;
 use crate::jobs::{Handle, Jobs, State, id, number};
@@ -63,10 +65,21 @@ struct OutlineParams {
     path: Option<String>,
 }
 
+/// A document of data an outline was asked of.
+pub(super) enum Data {
+    /// An open document, by path and revision.
+    Open(String, u64, Kind),
+    /// A file that is not open, parsed.
+    Parsed(Box<Document>, Kind),
+}
+
 /// What an outline was asked of.
 pub(super) enum Asked {
     /// A `source` document, open or not: its outline.
     Source(Outline),
+    /// A JSON, JSON Lines or XML document: its outline is its keys or
+    /// elements, not symbols.
+    Data(Data),
     /// Anything else. The open document `path` named, or else the file
     /// it named, parsed by its kind; `None` when no path was given, for
     /// the current document.
@@ -88,6 +101,15 @@ pub(super) fn asked(context: &mut Context<'_, Open>, path: Option<&str>) -> Resu
         None => Some(current(open)?),
         Some(path) => open.get(path).or_else(|| open.get(&resolve_lenient(path))),
     };
+    if let Some(document) = named
+        && let Some(kind) = data_kind(document)
+    {
+        return Ok(Asked::Data(Data::Open(
+            document.path.clone(),
+            document.revision,
+            kind,
+        )));
+    }
     if let (Some(document), Some(_)) = (named, path)
         && document.kind != DocumentKind::Source
     {
@@ -113,7 +135,9 @@ pub(super) fn asked(context: &mut Context<'_, Open>, path: Option<&str>) -> Resu
         (None, None) => Asked::Other(None),
         (None, Some(path)) => {
             let document = parse(path, threshold)?;
-            if document.kind == DocumentKind::Source {
+            if let Some(kind) = data_kind(&document) {
+                Asked::Data(Data::Parsed(Box::new(document), kind))
+            } else if document.kind == DocumentKind::Source {
                 Asked::Source(highlights(context).extract(&document, threshold))
             } else {
                 Asked::Other(Some(Box::new(document)))
@@ -1472,8 +1496,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              it. `source` says which symbol source found them: \
              `tree-sitter` (in a build with the feature, for the languages \
              of its grammars), `scopes`, or `none` for a language with \
-             neither and for a document that is no source code, which have \
-             no symbols. An open document is answered from what its \
+             neither and for a document that is no source code, a JSON or \
+             XML one included, which have no symbols. An open document is answered from what its \
              highlighting job extracted: `complete` is false, with no \
              symbols, until that job has finished, and `sym.upgraded` then \
              carries the result. Asking starts the job when none is \
@@ -1483,7 +1507,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |context: &mut Context<'_, Open>, p: OutlineParams| {
             Ok(match asked(context, p.path.as_deref())? {
                 Asked::Source(outline) => outline,
-                Asked::Other(_) => Outline::complete(&[], Source::None),
+                Asked::Other(_) | Asked::Data(_) => Outline::complete(&[], Source::None),
             })
         },
     )?;

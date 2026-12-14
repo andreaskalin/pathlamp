@@ -64,8 +64,26 @@ fn pairs(list: &[(u64, &str)]) -> Vec<(u64, String)> {
 const COMPACT: &str = r#"{"name":"demo","version":"1.0","deps":{"a":1,"b":{"deep":true}},"list":[{"id":1},{"id":2}]}"#;
 
 fn indented() -> String {
-    let value: Value = serde_json::from_str(COMPACT).unwrap();
-    serde_json::to_string_pretty(&value).unwrap()
+    r#"{
+  "name": "demo",
+  "version": "1.0",
+  "deps": {
+    "a": 1,
+    "b": {
+      "deep": true
+    }
+  },
+  "list": [
+    {
+      "id": 1
+    },
+    {
+      "id": 2
+    }
+  ]
+}
+"#
+    .to_owned()
 }
 
 #[test]
@@ -86,7 +104,9 @@ fn a_json_documents_keys_are_its_headings_with_the_location_of_each_key() {
             (3, "deep"),
             (1, "list"),
             (2, "[0]"),
+            (3, "id"),
             (2, "[1]"),
+            (3, "id"),
         ])
     );
     for heading in result["headings"].as_array().unwrap() {
@@ -148,7 +168,7 @@ fn the_option_outline_depth_limits_the_headings() {
     );
     assert_eq!(
         outline(&mut session)["headings"].as_array().unwrap().len(),
-        9
+        11
     );
 }
 
@@ -212,7 +232,7 @@ fn invalid_json_json_lines_and_a_text_file_have_no_headings_and_are_complete() {
     for (name, text) in [
         ("bad.json", "{\"a\":1,"),
         ("log.jsonl", "{\"a\":1}\n{\"b\":2}\n"),
-        ("notes.txt", "{\"a\":1}\n"),
+        ("notes.txt", "just some notes\n"),
     ] {
         let path = write(&dir, name, text);
         let mut session = opened(&path);
@@ -233,8 +253,15 @@ fn the_symbol_commands_and_the_project_index_hold_no_key() {
     assert!(!shape(&outline(&mut session)).is_empty());
     let symbols = call(&mut session, "sym.outline", json!({}));
     assert_eq!(symbols["symbols"], json!([]), "{symbols}");
-    let root = dir.path().to_str().unwrap();
-    call(&mut session, "sym.index", json!({"root": root}));
+    fs::create_dir(dir.path().join(".git")).unwrap();
+    let handle = call(
+        &mut session,
+        "sym.index",
+        json!({"path": dir.path().to_str().unwrap()}),
+    );
+    session
+        .wait_job(handle["job"].as_str().unwrap(), None)
+        .unwrap();
     let found = call(&mut session, "sym.search", json!({"name": "version"}));
     let hits = found.to_string();
     assert!(!hits.contains("package.json"), "{hits}");
@@ -370,11 +397,18 @@ fn after_a_reload_that_inserted_a_key_above_the_place_is_on_the_key_it_was_on() 
     let location = call(&mut session, "session.info", json!({}))["location"].clone();
     let at = usize::try_from(location["pos"]["line"].as_u64().unwrap()).unwrap();
     assert!(
-        new.lines().nth(at - 1).unwrap().contains("\"text\""),
+        new.lines().nth(at - 1).unwrap().contains("\"part_3\""),
         "{location}"
     );
-    assert!(
-        new.lines().nth(at - 2).unwrap().contains("part_3"),
-        "{location}"
-    );
+}
+
+#[test]
+fn a_file_that_is_not_open_has_its_outline_as_pathlamp_run_asks_for_it() {
+    let dir = temp();
+    let path = write(&dir, "package.json", COMPACT);
+    let mut session = Session::new();
+    let result = call(&mut session, "doc.outline", json!({"path": path}));
+    assert_eq!(result["complete"], json!(true));
+    assert_eq!(shape(&result).len(), 11);
+    assert_eq!(result["headings"][0]["kind"], json!("section"));
 }

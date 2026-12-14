@@ -7,6 +7,7 @@
 
 mod commands;
 pub mod config_files;
+mod data_outline;
 pub mod discovery;
 mod format;
 pub mod help;

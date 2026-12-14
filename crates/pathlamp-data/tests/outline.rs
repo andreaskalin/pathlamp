@@ -53,7 +53,10 @@ fn objects_and_arrays_in_an_array_are_listed_by_position() {
 #[test]
 fn a_key_is_as_written_and_a_bracket_in_a_string_is_no_structure() {
     let text = r#"{"a\"b":"{\"no\":1}","é":[]}"#;
-    assert_eq!(names(&outline(text, Kind::Json, 3)), [(1, r#"a\"b"#), (1, "é")]);
+    assert_eq!(
+        names(&outline(text, Kind::Json, 3)),
+        [(1, r#"a\"b"#), (1, "é")]
+    );
 }
 
 #[test]

@@ -18,6 +18,7 @@ use crate::commands::{
     self, Closed, KeyFeed, Open, Previews, Providers, Ran, Register, SocketInfo, SocketSlot,
 };
 use crate::config_files::{ConfigIssue, ConfigLoad};
+use crate::data_outline::DataOutlines;
 use crate::format::{Format, Formats};
 use crate::highlight;
 use crate::index::Indexing;
@@ -464,7 +465,10 @@ impl Session {
     /// job with it. Not part of the command API.
     #[doc(hidden)]
     pub fn hold_outlining(&mut self, hook: impl Fn() + Send + Sync + 'static) {
-        let _ = hook;
+        self.registry
+            .state_mut::<DataOutlines>()
+            .expect("the data outline slot is inserted at registration")
+            .hold(hook);
     }
 
     /// Sets a hook that every detection job's worker calls once, on its
