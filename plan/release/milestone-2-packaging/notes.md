@@ -223,4 +223,9 @@ story if it still shows after that one.
   `crates/pathlamp-core/tests/search_headings.rs` `smart_case_applies`
   (line 103: `notes` did not find the heading `Notes`; job
   `linux-arm64`, GitHub run 49135560690, 2026-12-13; passed on arm64
-  in every earlier run).
+  in every earlier run);
+  `crates/pathlamp/src/viewer.rs`
+  `viewer::tests::a_panic_on_the_main_thread_removes_the_socket_file`
+  (an agent's `cargo xtask ci` in code 6's outline-by-offset worktree,
+  2026-12-14, with another `xtask ci` running beside it; passed on the
+  rerun).
