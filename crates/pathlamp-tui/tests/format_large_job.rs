@@ -53,6 +53,15 @@ fn viewing(text: &str, options: &[(&str, Value)]) -> (EventLoop, Gate, tempfile:
     let gate = Gate::default();
     let at = gate.clone();
     session.hold_formatting(move || at.wait());
+    // The cap these tests were written for: the default (64 KiB) is
+    // below the size that needs a job, so a large one-line file would
+    // only ever be `too_long`. A test of the cap sets its own.
+    session
+        .dispatch(
+            "config.set",
+            json!({"name": "format.max_line", "value": 1_048_576}),
+        )
+        .unwrap();
     for (name, value) in options {
         session
             .dispatch("config.set", json!({"name": name, "value": value}))

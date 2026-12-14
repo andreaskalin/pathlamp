@@ -58,8 +58,23 @@ fn write(name: &str, text: &str) -> (tempfile::TempDir, String) {
     (temp, path)
 }
 
+/// The cap these tests were written for: a one-line file over
+/// `INLINE_BYTES` needs a job only if its line may be formatted at all,
+/// and the default cap (64 KiB) is below `INLINE_BYTES`.
+const MAX_LINE: u64 = 1_048_576;
+
+fn capped(session: &mut Session) {
+    session
+        .dispatch(
+            "config.set",
+            json!({"name": "format.max_line", "value": MAX_LINE}),
+        )
+        .unwrap();
+}
+
 fn opened(path: &str) -> Session {
     let mut session = Session::new();
+    capped(&mut session);
     session.dispatch("doc.open", json!({"path": path})).unwrap();
     session
 }
@@ -69,6 +84,7 @@ fn held(path: &str) -> (Session, Gate) {
     let gate = Gate::default();
     let at = gate.clone();
     session.hold_formatting(move || at.wait());
+    capped(&mut session);
     session.dispatch("doc.open", json!({"path": path})).unwrap();
     (session, gate)
 }
