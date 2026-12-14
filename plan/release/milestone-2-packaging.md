@@ -165,7 +165,7 @@ backlog items):
 * [x] [`cargo xtask ci` runs the tests on Windows](milestone-2-packaging/windows-xtask-exe-lock.md) — 2 pts (found 2026-12-13, Windows job after xtask-tests-windows)
 * [x] [The window test never counts below line 1](milestone-2-packaging/window-test-underflow.md) — 1 pt (found 2026-12-13 verifying panic-message-sanitised)
 * [ ] [send_ui's tests leave nothing in the temp directory](milestone-2-packaging/send-ui-temp-leftover.md) — 2 pts (found twice 2026-12-13)
-* [ ] [A config file's problems are reported in line order](milestone-2-packaging/config-issues-in-line-order.md) — 1 pt (found 2026-12-14 by code 6's view-format-command; `pathlamp-config` tested alone)
+* [x] [A config file's problems are reported in line order](milestone-2-packaging/config-issues-in-line-order.md) — 1 pt (found 2026-12-14 by code 6's view-format-command; `pathlamp-config` tested alone)
 * [ ] [Following changes works on macOS](milestone-2-packaging/changes-on-macos.md) — 3 pts (found 2026-12-13, macOS job after server-tests-macos; ⚠️ the watcher choice is Andreas's)
 * [x] [Builds take less disk](milestone-2-packaging/build-disk-size.md) — 2 pts (Andreas, 2026-12-12; after the rename)
 * [x] [The test executables run side by side](milestone-2-packaging/parallel-test-binaries.md) — 3 pts (measured 2026-12-12: tests run 7 min one after another, the build 52 s; after the rename)
