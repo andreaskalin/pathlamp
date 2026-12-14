@@ -381,3 +381,42 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn the_five_format_options_exist_with_their_defaults() {
+    let mut options = Options::builtin();
+    for (name, default) in [
+        ("format.auto", json!("minified")),
+        ("format.auto_min_line", json!(200)),
+        ("format.copy", json!("source")),
+        ("format.max_line", json!(1_048_576)),
+        ("format.outline_depth", json!(3)),
+    ] {
+        assert_eq!(options.get(name).unwrap(), &default, "{name}");
+        let info = options
+            .list()
+            .into_iter()
+            .find(|o| o.name == name)
+            .unwrap();
+        assert!(!info.description.is_empty(), "{name}");
+    }
+    for ok in ["minified", "always", "never"] {
+        options.set("format.auto", json!(ok)).unwrap();
+    }
+    for ok in ["source", "shown"] {
+        options.set("format.copy", json!(ok)).unwrap();
+    }
+    for (name, bad) in [
+        ("format.auto", json!("sometimes")),
+        ("format.copy", json!(true)),
+        ("format.auto_min_line", json!(0)),
+        ("format.max_line", json!(0)),
+        ("format.outline_depth", json!(0)),
+        ("format.outline_depth", json!(17)),
+    ] {
+        let error = options.set(name, bad.clone()).unwrap_err();
+        assert_eq!(error.kind(), "config.invalid_value", "{name} {bad}");
+    }
+    options.set("format.outline_depth", json!(16)).unwrap();
+    options.set("format.outline_depth", json!(1)).unwrap();
+}
