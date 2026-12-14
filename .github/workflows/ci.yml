@@ -199,9 +199,9 @@ jobs:
 
   windows:
     runs-on: windows-latest
-    # Fails until plan/term/milestone-5-tiers-platforms/windows.md makes
-    # this job a build and `cargo xtask smoke` (the whole suite is not
-    # meant to pass on Windows).
+    # The whole suite is not meant to pass on Windows. This job fails
+    # until it is a build and `cargo xtask smoke`, as
+    # plan/term/milestone-5-tiers-platforms/windows.md makes it.
     continue-on-error: true
     steps:
       # The runner's git turns LF into CRLF on checkout; the tests compare
