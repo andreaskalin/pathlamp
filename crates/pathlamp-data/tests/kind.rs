@@ -82,3 +82,43 @@ fn an_html_file_is_not_data() {
     assert_eq!(Kind::of("page.html", None, "<html></html>"), None);
     assert_eq!(Kind::of("dir/PAGE.HTML", None, "<p>x</p>"), None);
 }
+
+// ---------------------------------------------------------------------
+// JSON Lines by content (code 6, format-jsonl).
+// ---------------------------------------------------------------------
+
+#[test]
+fn with_no_language_two_values_on_two_lines_are_json_lines() {
+    assert_eq!(
+        Kind::of("x", None, "{\"a\":1}\n{\"b\":2}\n"),
+        Some(Kind::JsonLines)
+    );
+    assert_eq!(
+        Kind::of("x", None, "{\"a\":1}\n\n[1,2]\r\n{}"),
+        Some(Kind::JsonLines)
+    );
+}
+
+#[test]
+fn a_file_of_which_a_line_is_not_json_is_not_json_lines() {
+    assert_eq!(
+        Kind::of("x.txt", None, "{\"a\":1}\nprose\n"),
+        Some(Kind::Json)
+    );
+    assert_eq!(
+        Kind::of("x.txt", None, "{ prose\nmore prose\n"),
+        Some(Kind::Json)
+    );
+}
+
+#[test]
+fn one_value_over_several_lines_stays_json() {
+    assert_eq!(Kind::of("x", None, "{\n  \"a\": 1\n}\n"), Some(Kind::Json));
+    assert_eq!(Kind::of("x", None, "[1,\n2]\n"), Some(Kind::Json));
+}
+
+#[test]
+fn a_named_json_file_with_two_values_stays_json() {
+    assert_eq!(Kind::of("a.json", None, "{}\n{}\n"), Some(Kind::Json));
+    assert_eq!(Kind::of("a", Some("json"), "{}\n{}\n"), Some(Kind::Json));
+}

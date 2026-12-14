@@ -353,6 +353,15 @@ written behind a `!`. A text that is not valid stays as written, and
 the message line says where the check stopped: `not formatted: invalid
 JSON at 3:3: ...`.
 
+A record is a source line, so a JSON Lines log reads as a list of
+objects with one blank row between them: `:120` goes to record 120, the
+gutter numbers the records, and the status line counts them. A log
+piped in on standard input, or a file with no known type, is taken as
+JSON Lines when it starts with `{` or `[` and every line that is not
+blank is one JSON value. A log that grows keeps its formatting when it
+is reloaded (with `user.follow`, as it grows), and the new records are
+formatted.
+
 XML (`.xml`, `.svg`, `.xsd`, `.xsl`, `.xslt`, `.plist`, `.rss`,
 `.atom`, or a file without a known type that starts with `<`; never
 HTML) is shown one element per row. An element with text, or with text

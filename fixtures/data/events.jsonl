@@ -1,0 +1,4 @@
+{"ts":"2026-12-14T09:01:00Z","level":"info","event":"order placed","order":{"id":101,"customer":"c-1","items":[{"sku":"A-1","qty":2},{"sku":"B-7","qty":1}],"total":{"amount":20.50,"currency":"SEK"}},"trace":"4bf92f3577b34da6a3ce929d0e0e4701"}
+{"ts":"2026-12-14T09:02:00Z","level":"info","event":"order placed","order":{"id":102,"customer":"c-2","items":[{"sku":"A-1","qty":2},{"sku":"B-7","qty":1}],"total":{"amount":40.50,"currency":"SEK"}},"trace":"4bf92f3577b34da6a3ce929d0e0e4702"}
+{"ts":"2026-12-14T09:03:00Z","level":"info","event":"order placed","order":{"id":103,"customer":"c-3","items":[{"sku":"A-1","qty":2},{"sku":"B-7","qty":1}],"total":{"amount":60.50,"currency":"SEK"}},"trace":"4bf92f3577b34da6a3ce929d0e0e4703"}
+{"ts":"2026-12-14T09:04:00Z","level":"info","event":"order placed","order":{"id":104,"customer":"c-4","items":[{"sku":"A-1","qty":2},{"sku":"B-7","qty":1}],"total":{"amount":80.50,"currency":"SEK"}},"trace":"4bf92f3577b34da6a3ce929d0e0e4704"}

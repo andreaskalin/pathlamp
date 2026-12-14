@@ -72,3 +72,34 @@ so that a log of events reads as a list of objects.
 * **Points:** 2.
 * **Split roles:** no.
 * **Model:** sonnet.
+
+## As built
+
+* **Red commit** (one, all criteria): `red: JSON Lines proofs and
+  standard-input detection tests`: `crates/pathlamp-tui/tests/format_jsonl.rs`,
+  new tests in `crates/pathlamp-data/tests/kind.rs`, and the fixture
+  `fixtures/data/events.jsonl` (four records of 242 bytes, in
+  `fixtures/MANIFEST.md`). Only the standard-input criterion was red; the
+  other four (formatted records with a blank row between, `!` for a broken
+  line, record to line mapping, reload of an appended line) already held
+  and their tests are guards, as the story expected ("proof from outside").
+* **The one fix**: `Kind::of` (`crates/pathlamp-data/src/kind.rs`), in the
+  step that takes the first character `{` or `[` for JSON: when the text
+  has two or more lines that are not blank and each is one JSON value
+  (`is_json_lines`, stops at the first line that is not), it is
+  `JsonLines`. A file named `.json` or of the language `json` stays JSON.
+  A `.txt` file of prose starting with `{` stays JSON (then invalid, with
+  no message, as format-auto has it). The check costs one pass over a
+  multi-value text and stops at the first bad line, so an indented JSON
+  file (first line `{`) and a minified one (one line) cost almost nothing.
+* Black-box: `a_json_lines_file_opens_formatted_in_the_real_binary` in
+  `crates/pathlamp/tests/view_format.rs` (`doc.open` of the fixture in
+  `serve --headless`, `view.info`, `view.render`).
+* Standard input is tested as a file with no extension and no name
+  (`stdin`), as format-auto does; a test cannot hold the real standard input.
+* **Colours**: `.jsonl` and `.ndjson` are not added to
+  `crates/pathlamp-source/src/detect.rs`: the formatted rows get colours
+  from the formatter's own classes, and the view as written is left
+  uncoloured, as it was. Not tried against the highlighter's JSON syntax.
+* `docs/user-guide.md`: a paragraph on records, positions, standard input
+  and a growing log. No contract changed.
