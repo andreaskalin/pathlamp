@@ -783,13 +783,28 @@ fn outline_of_idea_review_lists_headings_with_levels_in_order() {
     assert_eq!(levels, expected);
 }
 
+/// A command that runs `program` in a new session, with no controlling
+/// terminal: under `setsid`, or through perl where there is none (macOS).
+fn in_a_new_session(program: &Path) -> Command {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    if std::env::split_paths(&path).any(|dir| dir.join("setsid").is_file()) {
+        let mut command = Command::new("setsid");
+        command.arg(program);
+        return command;
+    }
+    let mut command = Command::new("perl");
+    command
+        .args(["-MPOSIX", "-e", "POSIX::setsid(); exec @ARGV"])
+        .arg(program);
+    command
+}
+
 #[test]
 fn suspend_without_a_terminal_is_1006_even_without_job_control() {
-    // `setsid` leaves the process with no controlling terminal and no
+    // A new session leaves the process with no controlling terminal and no
     // job-control shell, as on a CI runner: having no terminal is the
     // more basic answer.
-    let output = Command::new("setsid")
-        .arg(env!("CARGO_BIN_EXE_pathlamp"))
+    let output = in_a_new_session(Path::new(env!("CARGO_BIN_EXE_pathlamp")))
         .args(["run", "term.suspend"])
         .current_dir(repo_root())
         .stdin(Stdio::null())

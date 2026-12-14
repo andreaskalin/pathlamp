@@ -34,9 +34,23 @@ fn xdg(dir: &Path) -> impl Fn(&str) -> Option<OsString> + '_ {
     move |name| (name == "XDG_RUNTIME_DIR").then(|| dir.as_os_str().to_owned())
 }
 
-/// The socket path for `session` with `XDG_RUNTIME_DIR` set to `dir`.
+/// The length of a macOS runner's temporary directory, as `cargo xtask
+/// ci` makes it: `/var/folders/xx/<29>/T` (47 bytes, `TMPDIR` is not
+/// resolved) and `/xt-<8>` (12 bytes), rounded up. A socket path must
+/// fit under it: macOS allows 103 bytes.
+const MACOS_TEMP_LEN: usize = 60;
+
+/// The socket path for `session` with `XDG_RUNTIME_DIR` set to `dir`,
+/// which must be short enough for a socket path on a macOS runner.
 fn socket(dir: &Path, session: &str) -> PathBuf {
-    socket_path_in(&dirs::runtime_dir_in(xdg(dir)).unwrap(), session).unwrap()
+    let path = socket_path_in(&dirs::runtime_dir_in(xdg(dir)).unwrap(), session).unwrap();
+    let own = path.as_os_str().len() - dir.parent().unwrap().as_os_str().len();
+    assert!(
+        MACOS_TEMP_LEN + own <= 103,
+        "{path:?} is too long for a socket on macOS: {} bytes",
+        MACOS_TEMP_LEN + own
+    );
+    path
 }
 
 /// Answers every line with `echo:` and the line.
@@ -346,8 +360,9 @@ fn a_normal_shutdown_returns_true_and_removes_the_socket_file() {
 
 #[test]
 fn shutdown_returns_when_the_socket_file_was_replaced_and_leaves_the_replacement_alone() {
-    let (_tmp, dir) = runtime_dir("replaced");
-    let path = socket(&dir, "replaced");
+    // Named short: the longest socket path of these tests.
+    let (_tmp, dir) = runtime_dir("rep");
+    let path = socket(&dir, "rep");
     let mut server = Server::bind(&path, echo).unwrap();
     // The file is renamed away and another listener binds the path.
     fs::rename(&path, dir.join("moved.sock")).unwrap();

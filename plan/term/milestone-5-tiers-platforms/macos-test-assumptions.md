@@ -67,6 +67,26 @@ so that the `macos` CI job shows real macOS bugs, not test mistakes.
 * No contract changes, no split roles. Files: the tests named above,
   `xtask/src/scripts.rs`, the xtask tests.
 
+## Choices (implementation, 2026-12-14)
+
+* **`setsid`:** where `setsid` is not on `PATH` (macOS), perl starts
+  the program in a new session (`perl -MPOSIX -e 'POSIX::setsid();
+  exec @ARGV'`; perl ships with macOS). A test crate cannot call
+  `setsid(2)` without `cfg(unix)` or a libc dependency. Used by xtask's
+  `scripts` (`session_starter`) and by the two tests that run without a
+  controlling terminal (`run.rs`, `user_foreground.rs`); they no longer
+  skip. Checked on Linux with `setsid` hidden from `PATH`.
+* **`man`:** `--warnings` and `-l` are man-db's and BSD `man` has no
+  equivalent, so the test skips (with a message) where `man --version`
+  fails. No red test is possible on Linux.
+* **`/var`:** tests now reach their files through a symbolic link, as
+  `/var` is one on macOS, and compare canonical paths. The `mouse_follow`
+  test of pathlamp-tui has no path comparison: it fails on macOS because
+  `user.follow start` needs the watcher (1004 `changes.unwatchable`), so
+  it belongs to changes-on-macos.
+* **Socket path:** `server.rs`'s `socket()` helper asserts the path fits
+  under a macOS-length temporary directory (60 bytes).
+
 ## Acceptance criteria
 
 - [ ] The tests named above compare canonical paths, and pass on

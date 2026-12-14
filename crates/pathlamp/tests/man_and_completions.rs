@@ -144,6 +144,17 @@ fn every_page_renders_with_man_and_no_warnings() {
         eprintln!("SKIPPED: man is not on PATH");
         return;
     }
+    // `--warnings` and `-l` are man-db's: BSD `man` (macOS) has no long
+    // options and shows a page by its path, with no flag for it. No form
+    // is portable, so the test skips where `man --version` fails.
+    if !Command::new("man")
+        .arg("--version")
+        .output()
+        .is_ok_and(|o| o.status.success())
+    {
+        eprintln!("SKIPPED: man is not man-db (no --warnings, no -l)");
+        return;
+    }
     let tmp = scratch("man");
     let dir = tmp.path();
     let mut pages = vec!["man".to_string()];

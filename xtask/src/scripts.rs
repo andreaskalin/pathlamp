@@ -5,6 +5,7 @@
 //! a length limit), its own process group so a timeout can kill the
 //! server too, and is failed if it leaves a socket behind.
 
+use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -96,7 +97,7 @@ fn run_script(script: &Path, bin_dir: &Path, timeout: Duration, n: usize) -> Res
     }
 }
 
-/// Runs the script in its own session (`setsid`), so the whole process
+/// Runs the script in its own session, so the whole process
 /// group can be killed on a timeout. Stdout goes to `out_path`.
 fn execute(
     script: &Path,
@@ -109,8 +110,9 @@ fn execute(
     let paths = std::iter::once(bin_dir.to_path_buf()).chain(std::env::split_paths(&path));
     let path = std::env::join_paths(paths).map_err(|e| e.to_string())?;
     let stdout = File::create(out_path).map_err(|e| e.to_string())?;
-    let mut child = Command::new("setsid")
-        .arg("bash")
+    let mut starter = session_starter(&path);
+    let mut child = Command::new(starter.remove(0))
+        .args(starter)
         .arg(script)
         .env("PATH", path)
         .env("XDG_RUNTIME_DIR", runtime)
@@ -119,7 +121,7 @@ fn execute(
         .stdout(stdout)
         .stderr(Stdio::inherit())
         .spawn()
-        .map_err(|e| format!("cannot start bash under setsid: {e}"))?;
+        .map_err(|e| format!("cannot start bash in a new session: {e}"))?;
     let give_up = Instant::now() + timeout;
     loop {
         match child.try_wait().map_err(|e| e.to_string())? {
@@ -136,6 +138,26 @@ fn execute(
             }
             None => std::thread::sleep(Duration::from_millis(20)),
         }
+    }
+}
+
+/// The program and arguments that start `bash` in a new session (the
+/// script follows). `setsid` where `path` has one; macOS has none, and
+/// there perl (part of the system) calls `setsid(2)` and runs bash.
+fn session_starter(path: &OsStr) -> Vec<String> {
+    let has_setsid = std::env::split_paths(path).any(|dir| dir.join("setsid").is_file());
+    if has_setsid {
+        vec!["setsid".into(), "bash".into()]
+    } else {
+        [
+            "perl",
+            "-MPOSIX",
+            "-e",
+            "POSIX::setsid(); exec @ARGV",
+            "bash",
+        ]
+        .map(String::from)
+        .into()
     }
 }
 
@@ -163,4 +185,26 @@ pub(crate) fn diff(expected: &str, actual: &str) -> String {
     };
     let _ = fs::remove_dir_all(&dir);
     shown.unwrap_or_else(|| format!("expected:\n{expected}\nactual:\n{actual}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_path_with_setsid_starts_bash_under_it() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("setsid"), "").unwrap();
+        let starter = session_starter(dir.path().as_os_str());
+        assert_eq!(starter, ["setsid", "bash"]);
+    }
+
+    #[test]
+    fn a_path_without_setsid_starts_bash_through_perl_in_a_new_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let starter = session_starter(dir.path().as_os_str());
+        assert_eq!(starter[0], "perl");
+        assert!(starter.iter().any(|a| a.contains("POSIX::setsid")));
+        assert_eq!(starter.last().unwrap(), "bash");
+    }
 }
