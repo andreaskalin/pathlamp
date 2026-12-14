@@ -22,14 +22,18 @@
 //! that many cells, with text unless it is empty, or, when the layout
 //! wraps lines, as many rows of the width as the cells fill. That is
 //! read off the source bytes, without the builder; it is the common
-//! case of a large file. Every other block is laid out by the block
-//! builder, as the layout does, and only its lines' counts and widths
-//! are kept: the runs, the units and the position map are dropped with
-//! the builder.
+//! case of a large file. With a plan of formatted data in the options
+//! ([`LayoutOptions::format`]) such a line is laid out as the plan's
+//! rows, so its height is counted from them instead: each row's cells
+//! (indent, pieces, the space after a key's colon) over the room its
+//! indent leaves (see the `format` module). Every other block is laid
+//! out by the block builder, as the layout does, and only its lines'
+//! counts and widths are kept: the runs, the units and the position map
+//! are dropped with the builder.
 
 use std::ops::Range;
 
-use crate::{BlockId, Glyphs, LayoutOptions, Line, build_block, fallback, line_width};
+use crate::{BlockId, Glyphs, LayoutOptions, Line, build_block, fallback, format, line_width};
 use pathlamp_model::{BlockKind, Document};
 
 /// What the height pass measures of one top-level block. Line indices
@@ -124,7 +128,15 @@ fn measure(
     options: &LayoutOptions,
     glyphs: Glyphs,
 ) -> BlockHeight {
-    if let Some(cells) = plain_line(document, index) {
+    let block = &document.blocks[index];
+    if let Some(plan) = &options.format
+        && fallback::is_formatted(block)
+    {
+        let text = document.text.text();
+        if let Some(measured) = format::measure(plan, text, block, width, options.wrap_lines) {
+            return measured;
+        }
+    } else if let Some(cells) = plain_line(document, index) {
         let room = if options.wrap_lines {
             width.max(1)
         } else {

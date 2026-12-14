@@ -44,6 +44,8 @@
 //! | `alert.<kind>.title` | an alert's label line |
 //! | `rule` | the run of a horizontal rule |
 //! | `table.border` | a table's column separators and header divider (see `table.rs`) |
+//! | `token.string`, `token.number`, `token.constant` | a formatted row's keys and strings, numbers, and `true`, `false`, `null`: the classes the highlighter gives them (see `format.rs`) |
+//! | `format.broken` | the `! ` before a JSON Lines line that is not one value (see `format.rs`) |
 //!
 //! Later stories add theirs.
 //!
@@ -103,6 +105,7 @@ mod builder;
 mod code;
 mod directory;
 mod fallback;
+mod format;
 mod heading;
 mod heights;
 mod inline;

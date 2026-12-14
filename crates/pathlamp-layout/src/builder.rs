@@ -40,6 +40,11 @@
 //! own class, is counted in the width, and is one unit whose source is
 //! `None`: its cells map to no source offset. Tabs are expanded by column
 //! from the start of the text, after the prefix.
+//!
+//! Lines are broken softly (at words, see [`Builder::set_wrap`]) or
+//! hard (at units, keeping whitespace, see [`Builder::set_hard_wrap`]);
+//! [`Builder::set_hanging`] breaks hard behind prefixes, as a formatted
+//! row's continuation lines hang at its indent.
 
 use crate::map::{Unit, push_unit};
 use crate::wrap::{Item, hard_wrap_items, wrap_items};
@@ -111,10 +116,22 @@ fn printable_ascii(s: &str) -> bool {
     matches!(s.as_bytes(), [b' '..=b'~'])
 }
 
-/// The prefixes of the block being laid out.
+/// How the lines of the block being laid out are broken.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Breaking {
+    /// At word boundaries, dropping whitespace at a break.
+    Soft,
+    /// Hard at the width, at unit boundaries, keeping whitespace.
+    Hard,
+    /// Never: a logical line is one line.
+    Never,
+}
+
+/// The prefixes of the block being laid out, and how it is broken.
 struct Wrapping {
     first: Vec<Prefix>,
     next: Vec<Prefix>,
+    breaking: Breaking,
 }
 
 /// A logical line being built.
@@ -208,6 +225,12 @@ impl<'a> Builder<'a> {
     /// ([`crate::LayoutOptions::wrap_lines`]).
     pub fn wraps_lines(&self) -> bool {
         self.options.wrap_lines
+    }
+
+    /// The plan of formatted data the options give
+    /// ([`crate::LayoutOptions::format`]).
+    pub fn format(&self) -> Option<&std::sync::Arc<pathlamp_data::Plan>> {
+        self.options.format.as_ref()
     }
 
     /// The columns a client draws before a directory entry
@@ -326,6 +349,26 @@ impl<'a> Builder<'a> {
         self.wrapping = Some(Wrapping {
             first: first.to_vec(),
             next: next.to_vec(),
+            breaking: Breaking::Soft,
+        });
+    }
+
+    /// Break the lines of the blocks that follow hard at the layout
+    /// width, as [`Builder::set_hard_wrap`] does, with `first` at the
+    /// start of each logical line and `next` at the start of its
+    /// continuation lines (a hanging indent); with `wrap` off, a logical
+    /// line is one line behind `first`. Between lines only; ended by
+    /// [`Builder::clear_wrap`].
+    pub fn set_hanging(&mut self, first: &[Prefix], next: &[Prefix], wrap: bool) {
+        debug_assert!(self.open.is_none(), "a line is open");
+        self.wrapping = Some(Wrapping {
+            first: first.to_vec(),
+            next: next.to_vec(),
+            breaking: if wrap {
+                Breaking::Hard
+            } else {
+                Breaking::Never
+            },
         });
     }
 
@@ -363,11 +406,17 @@ impl<'a> Builder<'a> {
     /// End the open line; its source ends at `end`.
     pub fn end(&mut self, end: usize) {
         let open = self.open.take().expect("a line is open");
-        let hard = self.wrapping.is_none() && self.hard_wrap;
-        let (width, first, next) = match &self.wrapping {
-            Some(w) => (self.width, w.first.clone(), w.next.clone()),
-            None if hard => (self.width, Vec::new(), Vec::new()),
-            None => (usize::MAX, Vec::new(), Vec::new()),
+        let (width, first, next, hard) = match &self.wrapping {
+            Some(w) => {
+                let (width, hard) = match w.breaking {
+                    Breaking::Soft => (self.width, false),
+                    Breaking::Hard => (self.width, true),
+                    Breaking::Never => (usize::MAX, true),
+                };
+                (width, w.first.clone(), w.next.clone(), hard)
+            }
+            None if self.hard_wrap => (self.width, Vec::new(), Vec::new(), true),
+            None => (usize::MAX, Vec::new(), Vec::new(), false),
         };
         let first = if open.first { first } else { next.clone() };
         let with = |mut base: Vec<Prefix>, own: Vec<Prefix>| {
@@ -427,6 +476,26 @@ impl<'a> Builder<'a> {
         link: Option<&str>,
         style: Option<&SpanStyle>,
     ) {
+        self.push_item(g, source, class, link, style, true);
+    }
+
+    /// Add one grapheme `g` that is shown but is no text of the source,
+    /// styled `class`, inside a line (the space after a key's colon in
+    /// formatted data): its cells map to no source offset. `at` is the
+    /// source offset of what follows it, where a line it starts starts.
+    pub fn push_unmapped(&mut self, g: &str, at: usize, class: &str) {
+        self.push_item(g, at..at, class, None, None, false);
+    }
+
+    fn push_item(
+        &mut self,
+        g: &str,
+        source: std::ops::Range<usize>,
+        class: &str,
+        link: Option<&str>,
+        style: Option<&SpanStyle>,
+        mapped: bool,
+    ) {
         if g == "\n" || g == "\r\n" {
             self.break_line(source.start, source.end);
             return;
@@ -454,7 +523,7 @@ impl<'a> Builder<'a> {
             class,
             link,
             style,
-            mapped: true,
+            mapped,
         });
         open.col += width;
     }
