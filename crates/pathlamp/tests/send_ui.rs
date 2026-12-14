@@ -210,8 +210,13 @@ impl Scratch {
 }
 
 /// A running `serve --headless` reading `config/config.toml`, with
-/// `bin` first on its `PATH`; killed on drop.
-struct Server(Child);
+/// `bin` first on its `PATH`; on drop its running jobs are cancelled (a
+/// job leads its own process group, so killing the server does not end
+/// the stub a send started), then it is killed.
+struct Server {
+    child: Child,
+    scratch: PathBuf,
+}
 
 impl Server {
     fn start(scratch: &Scratch) -> Server {
@@ -240,23 +245,82 @@ impl Server {
             .stderr(common::stderr_to(&stderr))
             .spawn()
             .unwrap();
-        let mut server = Server(child);
+        let mut server = Server {
+            child,
+            scratch: scratch.root.clone(),
+        };
         let socket = scratch
             .path("run")
             .join("pathlamp")
             .join(format!("{SESSION}.sock"));
         until("the socket to accept connections", || {
-            common::assert_running(&mut server.0, &socket, &stderr);
+            common::assert_running(&mut server.child, &socket, &stderr);
             Stream::connect(&socket).ok()
         });
         server
     }
 }
 
+impl Server {
+    /// Cancels the jobs still running, so that no stub outlives the
+    /// test and writes into the scratch directory while it is removed.
+    fn cancel_running_jobs(&self) {
+        let ctl = |args: &[&str]| {
+            let mut command = common::pathlamp();
+            command
+                .args(["ctl", "--session", SESSION])
+                .args(args)
+                .env("XDG_RUNTIME_DIR", self.scratch.join("run"))
+                .env("HOME", &self.scratch)
+                .env("XDG_CONFIG_HOME", self.scratch.join("config"))
+                .env("PATH", "/usr/bin:/bin")
+                .env_remove("PATHLAMP_SOCKET")
+                .env_remove("PATHLAMP_SESSION")
+                .current_dir(self.scratch.join("work"))
+                .stdin(Stdio::null())
+                .output()
+        };
+        let running = || -> Vec<String> {
+            let Ok(listed) = ctl(&["job.list"]) else {
+                return Vec::new();
+            };
+            let listed = serde_json::from_slice::<Value>(&listed.stdout).unwrap_or(Value::Null);
+            listed["jobs"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|job| job["state"] == "running")
+                .filter_map(|job| job["job"].as_str().map(str::to_owned))
+                .collect()
+        };
+        let give_up = Instant::now() + Duration::from_secs(5);
+        let mut jobs = running();
+        while !jobs.is_empty() && Instant::now() < give_up {
+            for id in &jobs {
+                let _ = ctl(&["job.cancel", &format!("job={id}")]);
+            }
+            std::thread::sleep(Duration::from_millis(10));
+            jobs = running();
+        }
+        // A cancelled job ends its program a slice later: wait until the
+        // server has no child left.
+        while Instant::now() < give_up
+            && Command::new("pgrep")
+                .args(["-P", &self.child.id().to_string()])
+                .stdout(Stdio::null())
+                .status()
+                .is_ok_and(|status| status.success())
+        {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
+
 impl Drop for Server {
     fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        self.cancel_running_jobs();
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 }
 
@@ -309,6 +373,27 @@ fn assert_refused(scratch: &Scratch, args: &[&str], code: i64, kind: &str) -> Va
     assert_eq!(scratch.jobs(), json!([]), "{args:?}");
     assert_eq!(scratch.seen(), [], "{args:?}");
     error
+}
+
+// A stub the server started must not outlive the server: it writes into
+// the scratch directory, and a write while the directory is being
+// removed leaves the directory behind.
+
+#[test]
+fn a_stub_still_running_when_the_server_is_dropped_is_ended_with_it() {
+    let scratch = Scratch::new();
+    scratch.stub("zellij", "sleep 1; mkdir \"$d/late\"");
+    let server = Server::start(&scratch);
+    scratch.pane("zellij", "terminal_3");
+    select(&scratch);
+    scratch.call(&["user.send", "target=zellij", "template=refactor"]);
+    scratch.seen_n(1);
+    drop(server);
+    std::thread::sleep(Duration::from_millis(1500));
+    assert!(
+        !scratch.path("calls").join("late").exists(),
+        "the stub outlived the server and wrote into the scratch directory"
+    );
 }
 
 // Criterion 1: the body is what the template renders.
@@ -527,6 +612,7 @@ fn a_dry_run_does_not_change_what_the_next_send_uses() {
     let result = scratch.call(&["user.send"]);
     assert_eq!(result["target"], "tmux", "{result}");
     assert_eq!(result["template"], "fix", "{result}");
+    scratch.seen_n(2);
 }
 
 // Criterion 7: made safe by the adapter, only there.
