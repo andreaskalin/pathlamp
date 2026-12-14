@@ -1,7 +1,7 @@
 //! The crate is pure. Rust has no test double that fails on file-system
 //! or network calls, so purity is checked structurally: the source names
-//! no I/O module, and the manifest depends only on the pure model and
-//! text crates.
+//! no I/O module, and the manifest depends only on the pure model, text
+//! and data crates.
 
 use std::path::Path;
 
@@ -37,7 +37,7 @@ fn the_source_uses_no_io_module() {
 }
 
 #[test]
-fn the_crate_depends_only_on_the_model_and_text_crates() {
+fn the_crate_depends_only_on_the_model_text_and_data_crates() {
     let manifest =
         std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml")).unwrap();
     let deps = manifest
@@ -53,5 +53,8 @@ fn the_crate_depends_only_on_the_model_and_text_crates() {
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
         .map(|l| l.split(['.', '=', ' ']).next().unwrap())
         .collect();
-    assert_eq!(names, vec!["pathlamp-model", "pathlamp-text"]);
+    assert_eq!(
+        names,
+        vec!["pathlamp-model", "pathlamp-text", "pathlamp-data"]
+    );
 }

@@ -10,12 +10,14 @@ description = "Wrapping and layout of documents for the pathlamp viewer, kept fr
 readme = false
 exclude = ["/tests", "/proptest-regressions"]
 
-# Pure crate: the model and text crates only (a test checks the source
-# for I/O modules).
+# Pure crate: the model, text and data crates only (a test checks the
+# source for I/O modules).
 [dependencies]
 pathlamp-model.workspace = true
 pathlamp-text.workspace = true
+pathlamp-data.workspace = true
 
 [dev-dependencies]
 pathlamp-markdown.workspace = true
 proptest.workspace = true
+serde_json.workspace = true

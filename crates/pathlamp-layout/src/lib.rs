@@ -129,6 +129,7 @@ use builder::Builder;
 use pathlamp_model::{Block, BlockKind, Document};
 use pathlamp_text::{Range, WidthOptions};
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
 
 /// A block id, as the model assigns it: `b3`, `b3.1.1`.
 pub type BlockId = String;
@@ -299,6 +300,13 @@ pub struct LayoutOptions {
     /// name is wrapped at the width less these and its own indent.
     /// 0 by default.
     pub entry_lead: usize,
+    /// The plan of formatted data (JSON, JSON Lines) of the document's
+    /// text: with one, a `line` block of a source or text document is
+    /// laid out as the plan's rows, one value to a row, indented by
+    /// depth, each row mapping to the part of the line it shows. `None`
+    /// (the default) lays such a block out as its source text. Part of
+    /// what makes a layout reusable.
+    pub format: Option<Arc<pathlamp_data::Plan>>,
 }
 
 impl Default for LayoutOptions {
@@ -313,6 +321,7 @@ impl Default for LayoutOptions {
             code_line_numbers: false,
             wrap_lines: true,
             entry_lead: 0,
+            format: None,
         }
     }
 }
