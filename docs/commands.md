@@ -1792,6 +1792,18 @@ No parameters.
 
 Result: any
 
+### `view.format`
+
+Layer: view · Stability: unstable
+
+Shows the JSON or JSON Lines document as rows, one value to a row and indented by depth, with `enabled` true, or as written with false, or flips it without. The view stays on the place it showed, and every position stays a position in the file, which is never changed. The choice is kept while the same document is shown, a reload included, and ends when another is shown. Returns the `kind` (`json` or `jsonl`), whether it is `enabled` and whether the view shows the rows now (`formatted`). A text that is not valid is shown as written: `formatted` is false, `reason` is `invalid` and the message line names the line and column where the check stopped. Error 1002 (view.not_data) for a document that is not JSON or JSON Lines; 1006 (view.no_client) when no client is attached.
+
+| Parameter | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `enabled` | no | boolean | - | Whether the document is shown formatted. Omitted: flips what it does now. |
+
+Result: object {enabled, formatted, kind, reason}
+
 ### `view.goto`
 
 Layer: view · Stability: unstable
@@ -1824,11 +1836,11 @@ Result: object {offset}
 
 Layer: view · Stability: unstable
 
-Returns the attached client's view: its size, the top line (counted from 0), the horizontal scroll (`hscroll`, in columns), the cursor's source line (from 1; null while no document is open; the line the cursor was placed at while it lies inside the cursor's row, else the first line the row shows), the cursor's position in percent (what `view.goto target=percent` goes back to), the rows and columns the document is shown in (`document`: less the breadcrumbs bar, the status line and the open panes), and the open panes (`panes`, as `pane.list` reports them). Error 1006 (view.no_client) when no client is attached.
+Returns the attached client's view: its size, the top line (counted from 0), the horizontal scroll (`hscroll`, in columns), the cursor's source line (from 1; null while no document is open; the line the cursor was placed at while it lies inside the cursor's row, else the first line the row shows), the cursor's position in percent (what `view.goto target=percent` goes back to), the rows and columns the document is shown in (`document`: less the breadcrumbs bar, the status line and the open panes), and the open panes (`panes`, as `pane.list` reports them), and, for a document of JSON or JSON Lines, `format` (what `view.format` returns). Error 1006 (view.no_client) when no client is attached.
 
 No parameters.
 
-Result: object {cursor, document, hscroll, panes, percent, size, top}
+Result: object {cursor, document, format, hscroll, panes, percent, size, top}
 
 ### `view.record`
 

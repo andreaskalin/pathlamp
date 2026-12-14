@@ -12,6 +12,7 @@ exclude = ["/tests", "/proptest-regressions"]
 
 [dependencies]
 pathlamp-core.workspace = true
+pathlamp-data.workspace = true
 pathlamp-keymap.workspace = true
 pathlamp-layout.workspace = true
 pathlamp-nav.workspace = true

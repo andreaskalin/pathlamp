@@ -875,6 +875,25 @@ source.long_line_threshold = 200000
 or `--set source.long_line_threshold=200000` for one run. A change made
 with `config.set` applies to the documents opened afterwards.
 
+## Formatted data
+
+`view.format` shows a JSON or JSON Lines document as rows (see the user
+guide). Five options belong to it; the defaults are what a new session
+has:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `format.auto` | `minified` | Whether a data document opens formatted: `minified`, `always` or `never`. |
+| `format.auto_min_line` | `200` | The length in bytes above which a line counts as minified. At least 1. |
+| `format.copy` | `source` | What a selection copies from a formatted view: `source`, the file's text, or `shown`, the rows as shown. |
+| `format.max_line` | `1048576` | The longest line in bytes that is formatted. At least 1. |
+| `format.outline_depth` | `3` | How deep the outline of a data document goes, 1 to 16. |
+
+These are registered and can be read and set (`config.get`,
+`config.set`), but only `view.format` itself is in effect so far: the
+descriptions that `config.list` gives say "Not yet in effect." until an
+option is.
+
 ## Files that change
 
 An open file is reloaded when it changes on disk, in a viewer or a

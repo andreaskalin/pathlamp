@@ -307,6 +307,13 @@ pub(crate) struct DocView {
     /// it has none, and `options.tab_width` decides, which is the
     /// option `tabs.width`.
     own_tab_width: Option<usize>,
+    /// Whether the reader asked for the document to be shown formatted
+    /// (`view.format`); `options.format` holds the plan while it is.
+    /// Kept while the same document is shown, a reload included.
+    pub(crate) format_asked: bool,
+    /// Why a document that was asked for formatted is not: the message
+    /// line's words, for an invalid text.
+    pub(crate) format_invalid: Option<String>,
     /// The widest line of the document chopped, for the layout width
     /// and options (with `wrap_lines` off) it was measured for: what
     /// `view.hscroll` may reach. Ends when another document is shown.
@@ -458,6 +465,7 @@ impl DocView {
         self.identity = None;
         self.options.block_modes.clear();
         self.options.wrap_lines = self.wrap_default();
+        self.reset_format();
         self.column = None;
         self.restart();
         Ok(())
@@ -587,6 +595,51 @@ impl DocView {
         Some((position, offset))
     }
 
+    /// The document shown, as it was laid out.
+    pub(crate) fn document_shown(&self) -> Option<std::sync::Arc<pathlamp_core::Document>> {
+        self.shown.clone()
+    }
+
+    /// The document is shown as written, and the reader has not asked
+    /// otherwise.
+    pub(crate) fn reset_format(&mut self) {
+        self.format_asked = false;
+        self.format_invalid = None;
+        self.options.format = None;
+    }
+
+    /// What kind of data the document is, if it is a `source` or `text`
+    /// document that looks like JSON or JSON Lines.
+    pub(crate) fn data_kind(&self) -> Option<pathlamp_data::Kind> {
+        let document = self.shown.as_deref()?;
+        let kind = serde_json::to_value(document.kind).ok()?;
+        if kind != "source" && kind != "text" {
+            return None;
+        }
+        pathlamp_data::Kind::of(
+            &document.path,
+            document.language.as_deref(),
+            document.text.text(),
+        )
+    }
+
+    /// Takes what the session made of the document (a new revision, say)
+    /// as the rows to show, when they were asked for.
+    pub(crate) fn renew_format(&mut self, made: &pathlamp_core::Format) {
+        if !self.format_asked {
+            return;
+        }
+        self.options.format = None;
+        self.format_invalid = None;
+        match made {
+            pathlamp_core::Format::Ready(plan) => self.options.format = Some(plan.clone()),
+            pathlamp_core::Format::Invalid { .. } => {
+                self.format_invalid = Some(crate::format::invalid_message(made));
+            }
+            pathlamp_core::Format::NotData => self.format_asked = false,
+        }
+    }
+
     /// Whether the lines of the document wrap: the option's choice or
     /// `view.wrap`'s, not whether the view is scrolled sideways.
     pub(crate) fn wraps_lines(&self) -> bool {
@@ -636,6 +689,7 @@ impl DocView {
         self.reach = None;
         self.options.block_modes.clear();
         self.options.wrap_lines = self.wrap_default();
+        self.reset_format();
         self.identity = None;
         self.text = None;
         self.selection = None;
@@ -1416,6 +1470,40 @@ impl ViewState {
         Ok(())
     }
 
+    /// Shows the document area formatted (`view.format`) or as written,
+    /// as `made` says it can be, and puts the view back on the place it
+    /// showed. Returns what the area shows now.
+    pub(crate) fn set_document_format(
+        &mut self,
+        asked: bool,
+        made: &pathlamp_core::Format,
+    ) -> Result<(), Error> {
+        let rows = self.doc_rows()?;
+        let place = self.area.cursor_place();
+        self.area.format_asked = asked;
+        self.area.options.format = None;
+        self.area.format_invalid = None;
+        if asked {
+            match made {
+                pathlamp_core::Format::Ready(plan) => {
+                    self.area.options.format = Some(plan.clone());
+                }
+                _ => self.area.format_invalid = Some(crate::format::invalid_message(made)),
+            }
+        }
+        self.area.hscroll = 0;
+        self.relayout();
+        if let Some((position, offset)) = place {
+            // The top of a source line the cursor is on is not the place
+            // to keep when the line gives many rows (or fewer): the
+            // cursor's row is.
+            let top_line = (position.top_line != position.line).then_some(position.top_line);
+            self.area
+                .show_place(position.line, Some(offset), top_line, rows);
+        }
+        Ok(())
+    }
+
     /// Scrolls the active view sideways to `target` columns, or as far
     /// as the lines reach; a wrapping document is laid out chopped
     /// while the offset is above 0 and wrapped again at 0, the view
@@ -1648,6 +1736,16 @@ pub fn follow(session: &mut Session) {
     } else {
         session.current_document().map(std::borrow::Cow::into_owned)
     };
+    // A reload of a document shown formatted has its plan made again.
+    let renewed = current
+        .as_ref()
+        .filter(|c| {
+            let shown = view_state(session).active();
+            shown.format_asked
+                && shown.id() == Some(c.id.as_str())
+                && shown.revision() != Some(c.revision)
+        })
+        .map(|_| session.format());
     let view = view_state(session);
     match current {
         Some(current) => {
@@ -1663,7 +1761,11 @@ pub fn follow(session: &mut Session) {
                 // A directory document starts cut (one row to an entry),
                 // whatever the option `view.wrap` says.
                 shown.options.wrap_lines = shown.wrap_default() && !is_directory;
+                shown.reset_format();
             } else if revised {
+                if let Some(made) = &renewed {
+                    shown.renew_format(made);
+                }
                 // Block ids are index paths: a mode stays with its id
                 // for as long as the new text has a block of it.
                 let mut ids = std::collections::HashSet::new();
@@ -2086,6 +2188,12 @@ struct InfoResult {
     document: InfoSize,
     /// The open panes, left to right, as `pane.list` reports them.
     panes: Vec<PaneInfo>,
+    /// For a document of JSON or JSON Lines, what `view.format` returns:
+    /// its `kind`, whether it is `enabled`, whether the view shows the
+    /// rows (`formatted`), and `reason` it does not when it was asked
+    /// for. Absent for any other document.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    format: Option<crate::format::FormatInfo>,
 }
 
 /// Inserts the detached [`ViewState`] and registers the view commands.
@@ -2096,6 +2204,7 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     crate::hscroll::register(registry)?;
     crate::record::register(registry)?;
     crate::wrap::register(registry)?;
+    crate::format::register(registry)?;
     crate::redraw::register(registry)?;
     crate::cursor::register(registry)?;
     crate::column::register(registry)?;
@@ -2136,8 +2245,9 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              (what `view.goto target=percent` goes back to), the rows and \
              columns the document is shown in (`document`: less the breadcrumbs \
              bar, the status line and the open panes), and the open panes (`panes`, as \
-             `pane.list` reports them). Error 1006 (view.no_client) when no client is \
-             attached.",
+             `pane.list` reports them), and, for a document of JSON or JSON Lines, \
+             `format` (what `view.format` returns). Error 1006 (view.no_client) when \
+             no client is attached.",
         ),
         |view: &mut ViewState, _: NoParams| {
             let size = view.client_size()?;
@@ -2158,6 +2268,7 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     rows: u16::try_from(view.doc_rows()?).unwrap_or(u16::MAX),
                 },
                 panes: view.pane_infos(),
+                format: crate::format::info(&view.area),
             })
         },
     )

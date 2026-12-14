@@ -22,6 +22,7 @@ use super::fallback_root;
 use super::open::Open;
 use super::sym::{Asked, asked};
 use crate::config_files::ConfigLoad;
+use crate::format::Formats;
 use crate::highlight::{Highlights, symbol_source};
 use crate::jobs::{Jobs, State};
 use crate::links::{self, Known, Links};
@@ -213,6 +214,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(Open::default())?;
     registry.insert_state(Highlights::new(bus.clone()))?;
     registry.insert_state(Links::default())?;
+    registry.insert_state(Formats::default())?;
     registry.insert_state(Watch::default())?;
     registry.insert_state(Stream::default())?;
     registry.register_with_context(
@@ -550,6 +552,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             if open.close(&path) {
                 cancel_highlighting(context, &path);
                 cancel_detection(context, &path);
+                if let Some(formats) = context.other_state::<Formats>() {
+                    formats.close(&path);
+                }
                 super::preview::cancel(context, &path);
                 bus.publish("doc.closed", json!({"path": path}));
                 Ok(Empty {})

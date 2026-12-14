@@ -34,6 +34,9 @@
 //! goes after the mouse state and before the mode's word.
 //! `follow` (`follow paused` while paused) comes after `indexing…`,
 //! when `user.follow` is on ([`crate::following`]), and goes with it.
+//! `formatted` comes after `follow` while the document area shows a
+//! document as the rows of formatted data (`view.format`), and goes
+//! before the mouse state's turn comes.
 //! The path and the message come from outside: control characters and
 //! the like are replaced before they are drawn.
 
@@ -110,6 +113,7 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
         mode(view),
         indexing.as_deref(),
         view.following.word(),
+        view.area().options.format.is_some().then_some("formatted"),
         view.mouse.map(indicator),
     ]
     .into_iter()

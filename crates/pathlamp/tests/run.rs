@@ -510,6 +510,7 @@ fn discover_lists_every_command_and_doc_parse_requires_path() {
             "view.column",
             "view.cursor",
             "view.follow",
+            "view.format",
             "view.goto",
             "view.hscroll",
             "view.info",

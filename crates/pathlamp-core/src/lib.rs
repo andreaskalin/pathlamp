@@ -8,6 +8,7 @@
 mod commands;
 pub mod config_files;
 pub mod discovery;
+mod format;
 pub mod help;
 mod highlight;
 mod index;
@@ -26,6 +27,7 @@ pub use commands::{
     SendEnv, SocketSlot, TreeWatch, TreeWatcherFactory,
 };
 pub use config_files::{ConfigIssue, ConfigLoad};
+pub use format::{Format, Formats};
 pub use pathlamp_command as command;
 pub use pathlamp_fs::{Change, ChangeKind};
 pub use pathlamp_model::Document;
