@@ -229,3 +229,8 @@ story if it still shows after that one.
   (an agent's `cargo xtask ci` in code 6's outline-by-offset worktree,
   2026-12-14, with another `xtask ci` running beside it; passed on the
   rerun).
+* `crates/pathlamp-tui/tests/format_budget.rs`
+  `formatting_a_one_line_file_at_the_cap_stays_within_the_budget`:
+  400.3 ms against its 400 ms debug bound at load average 26 (an
+  agent's `xtask ci` beside `main`'s, 2026-12-14); passed on the rerun.
+  It measured at a 128 KiB cap; it now measures at the default, 64 KiB.

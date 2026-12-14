@@ -85,27 +85,27 @@ so that a large log never freezes the screen.
 
 ## Acceptance criteria
 
-- [ ] A JSON document larger than `INLINE_BYTES` gets its plan from a
+- [x] A JSON document larger than `INLINE_BYTES` gets its plan from a
       job: `view.format` returns at once with `reason: "pending"` and
       the job's id; `job.wait` on it returns; then `view.info` says
       `formatted: true` (tested through the dispatcher and through
       `pathlamp ctl … --wait` or `job.wait`).
-- [ ] Until the job is done the view shows the file as written; when
+- [x] Until the job is done the view shows the file as written; when
       it is done the view switches, and the source offset the cursor
       was on is on screen.
-- [ ] **Budget test (`format_budget.rs`, red first):** the turn that
+- [x] **Budget test (`format_budget.rs`, red first):** the turn that
       opens a 1 MiB one-line JSON file, the turn that starts
       formatting it, and the turn that switches the view each stay
       within the bound.
-- [ ] A document with a line longer than `format.max_line` is shown
+- [x] A document with a line longer than `format.max_line` is shown
       as written; `view.format` says `reason: "too_long"` and the
       message line says why.
-- [ ] Closing or reloading the document while the job runs cancels
+- [x] Closing or reloading the document while the job runs cancels
       it (`job.status` says `cancelled`), and no plan of the old
       revision is used.
-- [ ] A 20 MB JSON Lines file opens formatted with no job, and
+- [x] A 20 MB JSON Lines file opens formatted with no job, and
       scrolling it stays within the budget.
-- [ ] The measured numbers (plan time, layout time at the cap, the
+- [x] The measured numbers (plan time, layout time at the cap, the
       chosen `INLINE_BYTES` and default cap) are in
       [notes.md](notes.md); `cargo xtask stress` passes.
 

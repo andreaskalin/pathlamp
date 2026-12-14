@@ -8,8 +8,8 @@
 //! The plan of a large file is made by a job, so the turn that starts
 //! it only starts it. The layout of a one-line file is not a job: the
 //! line is one block, laid out whole on the main thread, and what
-//! `format.max_line` caps. It is measured here at a cap of 128 KiB; the
-//! numbers for the cap of 1 MiB are in the story's notes.
+//! `format.max_line` caps. It is measured here at the default cap,
+//! 64 KiB; the numbers for larger caps are in the story's notes.
 //!
 //! Nothing is waited for by time: the loop is turned, by commands,
 //! until the job is done.
@@ -44,7 +44,8 @@ const BUILD: &str = if cfg!(debug_assertions) {
 };
 
 /// The cap the one-line test sets, in bytes.
-const CAP: usize = 128 * 1024;
+/// The default of `format.max_line` (64 KiB): the cap a reader gets.
+const CAP: usize = 64 * 1024;
 
 /// One line of JSON, a little over `bytes` long: an array of records.
 fn one_line(bytes: usize) -> String {
