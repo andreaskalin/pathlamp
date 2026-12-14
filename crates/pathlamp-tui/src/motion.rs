@@ -57,6 +57,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::column_motion::{ColumnMotion, Steps};
+use crate::toc;
 use crate::view::{DocView, ViewState};
 
 /// How far `view.scroll` moves for one count.
@@ -345,7 +346,11 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     };
                     let from = view.global_cursor();
                     let target = match outlined {
-                        Some(line) => view.locate(line),
+                        Some((line, Some(offset))) => {
+                            view.show_place(line, Some(offset), None, height);
+                            return Ok(GotoResult::Moved(result(view)));
+                        }
+                        Some((line, None)) => view.locate(line),
                         None => {
                             let headings = !matches!(p.target, Target::Block);
                             view.step_starts(headings, from, signed(p.count, direction))
@@ -418,18 +423,19 @@ fn signed(count: Option<i64>, direction: Direction) -> i64 {
     }
 }
 
-/// For heading motion in a `source` document, the source line the
-/// outline the client holds steps to from the cursor's line, which is
-/// the cursor's own where there is nowhere to go; `None` for any other
-/// motion or document, which find their targets in the layout.
-fn outline_target(view: &ViewState, p: &GotoParams) -> Option<usize> {
+/// For heading motion in a `source` document, where the outline the
+/// client holds steps to from the cursor's place: the source line, and
+/// the source offset when the entry shares its line with another. The
+/// cursor's own line where there is nowhere to go; `None` for any
+/// other motion or document, which find their targets in the layout.
+fn outline_target(view: &ViewState, p: &GotoParams) -> Option<toc::Target> {
     let direction = p.direction?;
     let outlined = view.active().source || view.active().diff;
     if !matches!(p.target, Target::Heading) || !outlined {
         return None;
     }
-    let line = view.active().cursor_source_line()?;
-    Some(view.toc.step(line, signed(p.count, direction)))
+    let place = view.active().outline_place()?;
+    Some(view.toc.step(place, signed(p.count, direction)))
 }
 
 /// The rows from the cursor at `cursor` (a global layout line) to the

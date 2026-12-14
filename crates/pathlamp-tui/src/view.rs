@@ -873,6 +873,30 @@ impl DocView {
         Some(line.map_or(first, |line| line.max(first)))
     }
 
+    /// Where the cursor is for the outline: its source line and the
+    /// source offset it has reached. That is the column cursor's
+    /// character, or the offset it was placed at while that lies in
+    /// the cursor's row, else the last offset its row shows, so that a
+    /// row that shows the start of an entry is in it. `None` while
+    /// there is no document.
+    pub(crate) fn outline_place(&self) -> Option<(usize, usize)> {
+        let line = self.cursor_source_line()?;
+        let row = self.layout.lines.get(self.cursor)?;
+        let held = self.placed.filter(|&(global, offset)| {
+            global == self.global_cursor()
+                && (row.source.start.offset..=row.source.end.offset).contains(&offset)
+        });
+        let offset = self
+            .column_place()
+            .map(|place| place.offset)
+            .or(held.map(|(_, offset)| offset))
+            .unwrap_or_else(|| {
+                let (start, end) = (row.source.start.offset, row.source.end.offset);
+                end.saturating_sub(1).max(start)
+            });
+        Some((line, offset))
+    }
+
     /// The cursor's position in the document in percent: what
     /// `view.goto target=percent` would go back to; see
     /// [`crate::motion::percent_of_line`]. 0 with no document.
