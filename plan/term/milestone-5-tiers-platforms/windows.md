@@ -147,6 +147,32 @@ its own.
   Where the section above names the earlier CI file or
   `.github/workflows/platforms.yml`, read `.github/workflows/ci.yml`.
 
+## Adjusted (2026-12-14, against the code)
+
+* **Decided at this adjustment** (question 11): the `windows` job runs
+  `cargo build --workspace --all-targets` and `cargo xtask smoke`, not
+  `cargo xtask ci`; its `continue-on-error` goes once both pass there.
+  GitHub's run of 2026-12-13 (108 failing executables, sorted in
+  [notes](notes.md)) shows the whole suite is far outside 4 points.
+* **Nothing of the story exists yet**: no cross-check step, no
+  `smoke` sub-task (`xtask/src/main.rs` has `mux-smoke` only), no
+  refusal in `crates/pathlamp/src/main.rs`.
+* `xtask/tests/workflow.rs`'s
+  `the_native_jobs_run_the_full_suite_on_arm64_linux_macos_and_windows`
+  requires the windows job to end in `cargo xtask ci`: the story
+  changes that test (a red step: the windows job ends in `cargo xtask
+  smoke` and builds all targets; linux-glibc has the cross-check).
+* **The cross-check and C:** the default build compiles the
+  tree-sitter grammars (C, `cc`); `cargo check --target
+  x86_64-pc-windows-msvc` runs their build scripts and may need a
+  Windows C compiler. If so, the cross-check uses
+  `--no-default-features` and says why in the workflow comment; do not
+  add a C toolchain. The target in `rust-toolchain.toml` makes rustup
+  download that target's standard library (a development tool, not
+  pathlamp downloading anything).
+* The `windows` job's `jq` and `cargo-deny` steps were for
+  `cargo xtask ci`; drop the ones `build` and `smoke` do not need.
+
 ## Acceptance criteria
 
 - [ ] The Linux CI job type-checks the workspace for Windows:
