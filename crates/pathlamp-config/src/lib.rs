@@ -116,6 +116,40 @@ enum KeyProfile {
     Less,
 }
 
+/// The value of `format.auto`: when a data document opens formatted.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum FormatAuto {
+    Minified,
+    Always,
+    Never,
+}
+
+/// The value of `format.copy`: what a selection of a formatted view copies.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum FormatCopy {
+    Source,
+    Shown,
+}
+
+/// The value of `format.outline_depth`: how deep the outline of a data
+/// document goes.
+#[derive(Serialize, JsonSchema)]
+#[serde(transparent)]
+struct OutlineDepth(#[schemars(range(min = 1, max = 16))] u8);
+
+impl<'de> Deserialize<'de> for OutlineDepth {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let depth = u8::deserialize(deserializer)?;
+        if (1..=16).contains(&depth) {
+            Ok(OutlineDepth(depth))
+        } else {
+            Err(serde::de::Error::custom("an outline depth is from 1 to 16"))
+        }
+    }
+}
+
 /// The value of `tabs.width`: the columns between tab stops.
 #[derive(Serialize, JsonSchema)]
 #[serde(transparent)]
@@ -282,6 +316,42 @@ impl Options {
              whatever this is; every other escape sequence is skipped. It \
              never bypasses sanitising: a viewed file cannot emit an \
              escape sequence whatever this is.",
+        );
+        options.register(
+            "format.auto",
+            FormatAuto::Minified,
+            "Whether a JSON, JSON Lines or XML document is shown formatted \
+             when it opens: `minified` when one of its lines is longer than \
+             `format.auto_min_line` and would be split into rows; `always`; \
+             `never`. `view.format` flips it for the document shown. Not yet \
+             in effect.",
+        );
+        options.register(
+            "format.auto_min_line",
+            NonZeroU64::new(200).expect("the default is not zero"),
+            "The length in bytes above which a line of a data document \
+             counts as minified, for `format.auto`. At least 1. Not yet in \
+             effect.",
+        );
+        options.register(
+            "format.copy",
+            FormatCopy::Source,
+            "What a selection in a formatted view copies: `source`, the \
+             file's text of the range, or `shown`, the rows as shown, \
+             indent included. Not yet in effect.",
+        );
+        options.register(
+            "format.max_line",
+            NonZeroU64::new(1_048_576).expect("the default is not zero"),
+            "The length in bytes of the longest line that is formatted; a \
+             longer line is shown as written. At least 1. Not yet in \
+             effect.",
+        );
+        options.register(
+            "format.outline_depth",
+            OutlineDepth(3),
+            "How deep the outline of a JSON or XML document goes, from 1 to \
+             16. Not yet in effect.",
         );
         options.register(
             "search.case",
