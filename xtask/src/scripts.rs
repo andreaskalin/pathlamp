@@ -97,7 +97,7 @@ fn run_script(script: &Path, bin_dir: &Path, timeout: Duration, n: usize) -> Res
     }
 }
 
-/// Runs the script in its own session (`setsid`), so the whole process
+/// Runs the script in its own session, so the whole process
 /// group can be killed on a timeout. Stdout goes to `out_path`.
 fn execute(
     script: &Path,
@@ -142,10 +142,23 @@ fn execute(
 }
 
 /// The program and arguments that start `bash` in a new session (the
-/// script follows). `setsid` where `path` has one; macOS has none.
+/// script follows). `setsid` where `path` has one; macOS has none, and
+/// there perl (part of the system) calls `setsid(2)` and runs bash.
 fn session_starter(path: &OsStr) -> Vec<String> {
-    let _ = path;
-    vec!["setsid".into(), "bash".into()]
+    let has_setsid = std::env::split_paths(path).any(|dir| dir.join("setsid").is_file());
+    if has_setsid {
+        vec!["setsid".into(), "bash".into()]
+    } else {
+        [
+            "perl",
+            "-MPOSIX",
+            "-e",
+            "POSIX::setsid(); exec @ARGV",
+            "bash",
+        ]
+        .map(String::from)
+        .into()
+    }
 }
 
 /// The first socket file still under the runtime directory, if any.
