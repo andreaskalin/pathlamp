@@ -360,8 +360,9 @@ fn a_normal_shutdown_returns_true_and_removes_the_socket_file() {
 
 #[test]
 fn shutdown_returns_when_the_socket_file_was_replaced_and_leaves_the_replacement_alone() {
-    let (_tmp, dir) = runtime_dir("replaced");
-    let path = socket(&dir, "replaced");
+    // Named short: the longest socket path of these tests.
+    let (_tmp, dir) = runtime_dir("rep");
+    let path = socket(&dir, "rep");
     let mut server = Server::bind(&path, echo).unwrap();
     // The file is renamed away and another listener binds the path.
     fs::rename(&path, dir.join("moved.sock")).unwrap();
