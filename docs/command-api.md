@@ -274,7 +274,7 @@ generated reference is authoritative once code exists.
 | `search` | `start`, `update`, `accept`, `abort`, `next`, `prev`, `matches`, `clear`, `filter_lines`, `tree`, `history`, `recall`, `files`, `headings` |
 | `sel` | `start`, `extend`, `get`, `set`, `clear`, `yank` |
 | `clip` | `copy`, `policy` |
-| `view` | `scroll`, `goto`, `follow`, `cursor`, `resize`, `redraw`, `render`, `info`, `wrap`, `hscroll`, `record` |
+| `view` | `scroll`, `goto`, `follow`, `cursor`, `resize`, `redraw`, `render`, `info`, `wrap`, `hscroll`, `record`, `format` |
 | `pane` | `toggle`, `open`, `close`, `focus`, `list`, `resize`, `filter`, `find` |
 | `hints` | `show`, `type`, `cancel` |
 | `prompt` | `open`, `edit`, `complete`, `accept`, `abort` |

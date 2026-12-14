@@ -80,7 +80,7 @@ shortcut (see `docs/execution-guide.md`).
 * **Only `pathlamp-tui` depends on ratatui**, and only `pathlamp-tui`
   and `pathlamp-term` on crossterm.
 * **Pure crates do no I/O**: text, model, markdown, source, highlight,
-  theme, layout, keymap, git.
+  theme, layout, keymap, git, data.
 * **No C dependencies** in the build without default features
   (`--no-default-features`). The default build has the `tree-sitter`
   feature, whose grammars are generated C (D7, P81).

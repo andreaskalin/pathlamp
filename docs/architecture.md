@@ -93,7 +93,8 @@ A Cargo workspace under `crates/`. Dependencies point downwards only.
 | `pathlamp-source` | Source and plain text → model; language detection | model |
 | `pathlamp-highlight` | `Highlighter` trait and the syntect implementation; produces token classes, never colours. Symbols of a text from the highlighter's scopes, by rule files (the scope tier, P50): raw scopes never leave this crate | model |
 | `pathlamp-theme` | Element and token classes → abstract styles | model |
-| `pathlamp-layout` | Model + width + glyph set → laid-out lines with a position map; wrapping, lists, code frames, tables | model, text |
+| `pathlamp-data` | Formatted data: JSON, JSON Lines and XML text into rows that each show a range of the text, the nesting depth of every line, and the keys and elements for an outline. Pure: no I/O, no model, no width (code 6, P97) | — |
+| `pathlamp-layout` | Model + width + glyph set → laid-out lines with a position map; wrapping, lists, code frames, tables, formatted data | model, text, data |
 | `pathlamp-fs` | Directory listing, file classification, ignore rules, watching, resolving a link target to a file and the project root | — |
 | `pathlamp-nav` | Locations, history, marks, link resolution, per-directory cursor memory, breadcrumbs | model, fs, text |
 | `pathlamp-search` | In-document matching, project search, fuzzy matching | text, fs, platform (to write its history privately) |
@@ -104,7 +105,7 @@ A Cargo workspace under `crates/`. Dependencies point downwards only.
 | `pathlamp-rpc` | Wire framing, socket server, client | command, platform |
 | `pathlamp-ext` | User commands as external programs, hooks, the editor table, the open-with rules, and the calls and templates of a send | command, text |
 | `pathlamp-term` | Capabilities, queries, style degradation, terminal lifecycle, clipboard and hyperlink output | theme, platform, text |
-| `pathlamp-tui` | The terminal front-end | core, keymap, term, layout, theme, nav, text (to sanitise what a pane draws itself, tui 12 pane-rows), platform (to start the program the reader configured for external URLs; P44) |
+| `pathlamp-tui` | The terminal front-end | core, keymap, term, layout, theme, nav, text (to sanitise what a pane draws itself, tui 12 pane-rows), data (the text a copy of a formatted view shows, code 6), platform (to start the program the reader configured for external URLs; P44) |
 | `pathlamp` | The binary: argument parsing and mode selection | everything |
 | `xtask` | Developer tasks (`cargo xtask ci`) | — |
 
@@ -139,7 +140,7 @@ Rules:
   hands to the other. Domain crates exchange plain data: paths, text,
   ranges.
 - **Pure crates do no I/O**: text, model, markdown, source, highlight,
-  theme, layout, keymap, git. They take data and return data.
+  theme, layout, keymap, git, data. They take data and return data.
 - **Only `pathlamp-term` writes escape sequences.**
 - **Only `pathlamp-platform` contains `cfg(unix)` / `cfg(windows)`.**
   It is a separate crate so that `pathlamp ctl`, which needs the IPC
@@ -345,6 +346,11 @@ Layout { lines: [Line], map: PositionMap }
 Line   { runs: [Run { text, class, style?, link? }], source: Range, block: BlockId }
 ```
 
+- A `line` block of a source or text document is laid out as the rows
+  of formatted data when the options carry a plan
+  (`LayoutOptions::format`, made by `pathlamp-data`): one value to a
+  row, indented by depth, each row mapping to the part of the line it
+  shows; a row never spans two source lines (code 6).
 - The look matches markless (see `research/markless.md`, section 5):
   heading prefixes and colours, framed code blocks, borderless tables.
 - **Wide tables** use a cascade: natural widths → proportional shrink

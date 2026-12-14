@@ -101,6 +101,13 @@ row came from.
 * **Split roles:** no. The crate is new and pure; the source mapping
   of the layout is format-json-layout's.
 
+* **Contracts written 2026-12-14 (P97)**: the crate table row of
+  `pathlamp-data` and the pure-crate lists in `docs/architecture.md`
+  and `CLAUDE.md`. Left to this story, because `xtask/tests/release.rs`
+  checks the list against the workspace: `pathlamp-data` in
+  `docs/releasing.md`'s list of published crates, before
+  `pathlamp-layout`.
+
 ## Acceptance criteria
 
 - [ ] `plan` accepts exactly what `serde_json` accepts as one JSON
