@@ -93,6 +93,9 @@ impl Options {
         let mut issues = Vec::new();
         let origin = Origin { layer, path };
         self.apply_table(text, &origin, "", table.get_ref(), &mut issues);
+        // The table's order is not the file's order unless a dependency
+        // turns on `toml`'s order-preserving feature, so sort here.
+        issues.sort_by_key(|issue| issue.line);
         issues
     }
 
