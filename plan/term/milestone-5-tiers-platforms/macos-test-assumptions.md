@@ -89,16 +89,16 @@ so that the `macos` CI job shows real macOS bugs, not test mistakes.
 
 ## Acceptance criteria
 
-- [ ] The tests named above compare canonical paths, and pass on
+- [x] The tests named above compare canonical paths, and pass on
       macOS and Linux.
-- [ ] `cargo xtask scripts` runs its scripts on macOS, and its tests
+- [x] `cargo xtask scripts` runs its scripts on macOS, and its tests
       pass there.
-- [ ] No test starts `/bin/true` or another program by a Linux-only
+- [x] No test starts `/bin/true` or another program by a Linux-only
       absolute path. A grep in the story's review shows this.
-- [ ] The man page test passes on macOS, or is skipped there with the
+- [x] The man page test passes on macOS, or is skipped there with the
       reason in a comment and here.
-- [ ] The `server` socket test passes on macOS.
-- [ ] `cargo xtask ci` still passes on Linux.
+- [x] The `server` socket test passes on macOS.
+- [x] `cargo xtask ci` still passes on Linux.
 
 ## Execution notes
 
@@ -110,3 +110,10 @@ so that the `macos` CI job shows real macOS bugs, not test mistakes.
 * **How to check:** only the GitHub `macos` job can show it passes.
   Start it on demand (`gh workflow run ci -R andreaskalin/pathlamp`)
   after merging, and read that job's list of failed tests.
+
+**On GitHub (run 49359144239, 2026-12-14):** the `macos` job went from
+32 failing executables to 23. Gone: the hyperlink tests, xtask's
+`checks` and scripts, the policy tests, the man page test, the socket
+test, the `run` suspend test. Left of this story's list: `mouse_follow`
+(the watcher, changes-on-macos) and one `file_list` test of another
+cause. Found by the same run, new: macos-tests-second-pass in release 2.

@@ -157,15 +157,11 @@ fn the_windows_job_builds_every_target_and_runs_the_smoke_not_the_suite() {
             "{tool} is for `cargo xtask ci`, which this job does not run"
         );
     }
-    let reason = text()
-        .lines()
-        .skip_while(|l| *l != "  windows:")
-        .take_while(|l| !l.trim_start().starts_with("continue-on-error:"))
-        .collect::<Vec<_>>()
-        .join(" ");
+    // It passed on GitHub (run 49359144239, 2026-12-14): it may fail no
+    // longer.
     assert!(
-        reason.contains("until it has passed on GitHub"),
-        "the comment says when continue-on-error goes: {reason}"
+        file()["jobs"]["windows"]["continue-on-error"].is_badvalue(),
+        "the windows job must pass"
     );
 }
 

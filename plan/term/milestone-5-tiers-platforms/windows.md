@@ -175,29 +175,29 @@ its own.
 
 ## Acceptance criteria
 
-- [ ] The Linux CI job type-checks the workspace for Windows:
+- [x] The Linux CI job type-checks the workspace for Windows:
       `cargo check --workspace --all-targets --target
       x86_64-pc-windows-msvc`, the target listed in
       `rust-toolchain.toml`; it passes.
-- [ ] The Windows CI job (`windows` in `.github/workflows/ci.yml`) runs
+- [x] The Windows CI job (`windows` in `.github/workflows/ci.yml`) runs
       `cargo build --workspace --all-targets` and `cargo xtask smoke`
       and passes, with no Windows-specific manual step beyond
       installing the Rust toolchain.
-- [ ] `cargo xtask smoke` runs the built binary without a terminal:
+- [x] `cargo xtask smoke` runs the built binary without a terminal:
       `pathlamp render README.md` prints the rendering, `pathlamp run
       doc.outline path=README.md` prints the outline, `pathlamp caps`
       prints the capabilities; each exits 0. It passes on Linux too.
-- [ ] `pathlamp FILE` on a Windows console exits 1 with one line on
+- [x] `pathlamp FILE` on a Windows console exits 1 with one line on
       standard error that names `pathlamp render FILE` and `pathlamp
       serve --headless`, never silently; `pathlamp FILE | more` renders
       plain. The message is produced from the `Unsupported` error kind,
       with no platform condition outside `pathlamp-platform`.
-- [ ] On Windows `signals::job_control()` is `JobControl::Unsupported`
+- [x] On Windows `signals::job_control()` is `JobControl::Unsupported`
       with the refusal "no job control on this platform", verified by a
       Windows-side test, and `term.suspend` with no terminal entered is
       1006 `term.no_terminal` there as everywhere (the 1004 mapping is
       unit-tested platform-free).
-- [ ] `pathlamp run clip.copy text=hi --set clipboard=native` on the
+- [x] `pathlamp run clip.copy text=hi --set clipboard=native` on the
       Windows runner exits 0, having run `clip.exe`; the pure test that
       `candidates(Os::Windows)` is `clip.exe` alone runs on every
       platform.
@@ -252,3 +252,8 @@ its own.
 * **Contracts**: none changed. The architecture table's Windows cell
   could say "plain output and headless" (the story allows the
   orchestrator to add it).
+
+**Passed on GitHub (run 49359144239, 2026-12-14):** the `windows` job
+(build, the job-control test, `cargo xtask smoke` with `clip.exe` and
+`term.suspend`) passed; its `continue-on-error` is removed, and
+`xtask/tests/workflow.rs` now requires that.

@@ -210,9 +210,6 @@ jobs:
   # of which needs a Unix.
   windows:
     runs-on: windows-latest
-    # Stays until it has passed on GitHub, as
-    # plan/term/milestone-5-tiers-platforms/windows.md says.
-    continue-on-error: true
     steps:
       # The runner's git turns LF into CRLF on checkout; the files should
       # be as they are in the repository.
