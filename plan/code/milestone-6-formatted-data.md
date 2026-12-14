@@ -49,7 +49,7 @@ follow, the waves, the contract rows and the open questions are in
 [notes.md](milestone-6-formatted-data/notes.md).
 
 * [x] [JSON into rows: the tokenizer and the plan](milestone-6-formatted-data/format-json-plan.md) — 5 pts
-* [ ] [The contents pane follows by position, not by line](milestone-6-formatted-data/outline-by-offset.md) — 3 pts
+* [x] [The contents pane follows by position, not by line](milestone-6-formatted-data/outline-by-offset.md) — 3 pts
 * [ ] [JSON formatted, with every line mapped to the file](milestone-6-formatted-data/format-json-layout.md) — 6 pts (split roles)
 * [ ] [`view.format`: turn formatting on and off](milestone-6-formatted-data/view-format-command.md) — 5 pts
 * [ ] [A minified file opens formatted](milestone-6-formatted-data/format-auto.md) — 3 pts

@@ -53,19 +53,19 @@ so that the outline works in a file a program wrote on one line.
 
 ## Acceptance criteria
 
-- [ ] In a source document with three outline entries on one long
+- [x] In a source document with three outline entries on one long
       wrapped line, the contents pane selects the entry the cursor's
       row is in or after, and moving the cursor down a row past the
       next entry's start selects the next (tested on the virtual
       client with a stubbed outline, as `toc.rs`'s tests load one).
-- [ ] `view.goto target=heading direction=next` and `prev` step
+- [x] `view.goto target=heading direction=next` and `prev` step
       between those three entries, and the cursor lands on the row
       that shows the entry's start, also with `count=2`.
-- [ ] In a file with one entry per line, and in a markdown file, the
+- [x] In a file with one entry per line, and in a markdown file, the
       selection and the steps are unchanged (the existing tests pass
       untouched; one property test: for outlines with distinct lines,
       following by offset and by line select the same entry).
-- [ ] A cursor above the first entry selects none.
+- [x] A cursor above the first entry selects none.
 
 ## Execution notes
 
