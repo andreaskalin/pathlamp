@@ -1,5 +1,5 @@
 [workspace]
-members = ["xtask", "crates/pathlamp-platform", "crates/pathlamp-text", "crates/pathlamp-model", "crates/pathlamp-command", "crates/pathlamp-core", "crates/pathlamp", "crates/pathlamp-keymap", "crates/pathlamp-markdown", "crates/pathlamp-ptytest", "crates/pathlamp-term", "crates/pathlamp-layout", "crates/pathlamp-theme", "crates/pathlamp-tui", "crates/pathlamp-rpc", "crates/pathlamp-nav", "crates/pathlamp-fs", "crates/pathlamp-config", "crates/pathlamp-search", "crates/pathlamp-highlight", "crates/pathlamp-source", "crates/pathlamp-index", "crates/pathlamp-ext", "crates/pathlamp-git"]
+members = ["xtask", "crates/pathlamp-platform", "crates/pathlamp-text", "crates/pathlamp-model", "crates/pathlamp-command", "crates/pathlamp-core", "crates/pathlamp", "crates/pathlamp-keymap", "crates/pathlamp-markdown", "crates/pathlamp-ptytest", "crates/pathlamp-term", "crates/pathlamp-layout", "crates/pathlamp-theme", "crates/pathlamp-tui", "crates/pathlamp-rpc", "crates/pathlamp-nav", "crates/pathlamp-fs", "crates/pathlamp-config", "crates/pathlamp-search", "crates/pathlamp-highlight", "crates/pathlamp-source", "crates/pathlamp-index", "crates/pathlamp-ext", "crates/pathlamp-git", "crates/pathlamp-data"]
 resolver = "3"
 
 [workspace.package]
@@ -122,3 +122,4 @@ pathlamp-source = { path = "crates/pathlamp-source", version = "=0.1.0" }
 pathlamp-index = { path = "crates/pathlamp-index", version = "=0.1.0" }
 pathlamp-ext = { path = "crates/pathlamp-ext", version = "=0.1.0" }
 pathlamp-git = { path = "crates/pathlamp-git", version = "=0.1.0" }
+pathlamp-data = { path = "crates/pathlamp-data", version = "=0.1.0" }

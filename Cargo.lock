@@ -992,6 +992,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pathlamp-data"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "serde_json",
+]
+
+[[package]]
 name = "pathlamp-ext"
 version = "0.1.0"
 dependencies = [

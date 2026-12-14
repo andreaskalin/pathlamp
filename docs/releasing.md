@@ -53,6 +53,7 @@ pathlamp-markdown
 pathlamp-source
 pathlamp-theme
 pathlamp-index
+pathlamp-data
 pathlamp-layout
 pathlamp-nav
 pathlamp-git

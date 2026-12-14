@@ -1,0 +1,17 @@
+[package]
+name = "pathlamp-data"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Formatted data for the pathlamp viewer: JSON and JSON Lines text into rows that each show a range of the text. Internal crate of the pathlamp viewer: no stable API, may change in any release; install `pathlamp` instead."
+readme = false
+exclude = ["/tests", "/proptest-regressions"]
+
+[dependencies]
+
+[dev-dependencies]
+proptest.workspace = true
+serde_json.workspace = true
