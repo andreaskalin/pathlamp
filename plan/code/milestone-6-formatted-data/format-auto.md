@@ -65,20 +65,20 @@ its author wrote it.
 
 ## Acceptance criteria
 
-- [ ] A one-line JSON file longer than `format.auto_min_line` opens
+- [x] A one-line JSON file longer than `format.auto_min_line` opens
       formatted (`view.info`'s `format.formatted` is true with no
       command given); an indented JSON file opens as written.
-- [ ] An indented file with one line longer than the threshold that
+- [x] An indented file with one line longer than the threshold that
       is a single string opens as written.
-- [ ] `format.auto = never` opens the one-line file as written;
+- [x] `format.auto = never` opens the one-line file as written;
       `always` opens the indented file formatted; a short one-line
       file opens as written under `minified`.
-- [ ] `view.format enabled=false` on an automatically formatted file
+- [x] `view.format enabled=false` on an automatically formatted file
       shows the original, and it stays so after `doc.reload`.
-- [ ] An invalid one-line `.json` file opens as written with the
+- [x] An invalid one-line `.json` file opens as written with the
       message; a text file from standard input that starts with `{`
       and is not JSON opens with none.
-- [ ] The measured lengths of the fixture files and the chosen default
+- [x] The measured lengths of the fixture files and the chosen default
       are in [notes.md](notes.md).
 
 ## Execution notes
@@ -122,3 +122,10 @@ its author wrote it.
 * Not tested black-box through `pathlamp`: the story asks for none; a
   text from standard input is tested as a file with no extension that
   starts with `{`, since a test cannot hold the real standard input.
+
+**Orchestrator's check against real files (2026-12-14):** 400 JSON
+and JSON Lines files under `~/devel` (no `node_modules`, `target`,
+`.git`): 275 are one to three lines, nearly all over 200 bytes
+(minified, formatted on opening); of the indented ones, the sampled
+lines over 200 bytes were each one long value (a dependency string, a
+permission list), which gives one row, so those files open as written.
