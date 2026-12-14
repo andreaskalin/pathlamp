@@ -79,14 +79,7 @@ impl Server {
     fn start(runtime: &RuntimeDir) -> Server {
         let stderr = runtime.0.path().join("t1.stderr");
         let child = runtime
-            .pathlamp(&[
-                "serve",
-                "--headless",
-                "--session",
-                "t1",
-                "--size",
-                "100x30",
-            ])
+            .pathlamp(&["serve", "--headless", "--session", "t1", "--size", "100x30"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(common::stderr_to(&stderr))
@@ -137,7 +130,10 @@ fn ctl_view_format_formats_the_document_and_back() {
     fs::write(&file, minified()).unwrap();
     runtime.ctl(&["doc.open", &format!("path={}", file.display())]);
     let before = lines(&runtime.ctl_json(&["view.render"]));
-    assert!(before.iter().any(|l| l.starts_with("[{\"id\":0")), "{before:?}");
+    assert!(
+        before.iter().any(|l| l.starts_with("[{\"id\":0")),
+        "{before:?}"
+    );
     let on = runtime.ctl_json(&["view.format"]);
     assert_eq!(
         on,
@@ -145,7 +141,9 @@ fn ctl_view_format_formats_the_document_and_back() {
     );
     let formatted = lines(&runtime.ctl_json(&["view.render"]));
     assert!(
-        formatted.iter().any(|l| l.contains("\"label\": \"item 3\"")),
+        formatted
+            .iter()
+            .any(|l| l.contains("\"label\": \"item 3\"")),
         "{formatted:?}"
     );
     let info = runtime.ctl_json(&["view.info"]);

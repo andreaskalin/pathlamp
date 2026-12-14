@@ -2245,8 +2245,9 @@ pub fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              (what `view.goto target=percent` goes back to), the rows and \
              columns the document is shown in (`document`: less the breadcrumbs \
              bar, the status line and the open panes), and the open panes (`panes`, as \
-             `pane.list` reports them). Error 1006 (view.no_client) when no client is \
-             attached.",
+             `pane.list` reports them), and, for a document of JSON or JSON Lines, \
+             `format` (what `view.format` returns). Error 1006 (view.no_client) when \
+             no client is attached.",
         ),
         |view: &mut ViewState, _: NoParams| {
             let size = view.client_size()?;

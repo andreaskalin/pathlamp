@@ -18,10 +18,10 @@ use crate::commands::{
     self, Closed, KeyFeed, Open, Previews, Providers, Ran, Register, SocketInfo, SocketSlot,
 };
 use crate::config_files::{ConfigIssue, ConfigLoad};
+use crate::format::{Format, Formats};
 use crate::highlight;
 use crate::index::Indexing;
 use crate::jobs::{self, Handle, Jobs};
-use crate::format::{Format, Formats};
 use crate::links::Links;
 use crate::state::StateDir;
 use crate::watch::Watch;

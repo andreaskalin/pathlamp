@@ -129,3 +129,38 @@ plan's place in the session, and what the view says about it.
 * **Points:** 5.
 * **Split roles:** no.
 * **Model:** sonnet.
+
+## As built
+
+* `crates/pathlamp-core/src/format.rs`: `Format` (`NotData`, `Ready`,
+  `Invalid`, which also carries the `kind`) and the slot `Formats`,
+  public so that a client command can reach it with `other_state`
+  (`view.format` runs in a command context with no `Session`).
+  `Formats::of(&Document)` makes the plan once per path and revision;
+  `Session::format()` is the same for the current document, used by
+  `follow` after a reload. `doc.close` drops the entry. `pathlamp-core`
+  and `pathlamp-tui` now depend on `pathlamp-data` (the contract table
+  already allows it).
+* `crates/pathlamp-tui/src/format.rs`: the command and `FormatInfo`
+  (also `view.info.format`). `DocView` has `format_asked` and
+  `format_invalid`; `options.format` holds the plan while it is shown.
+  `view.info` and the 1002 test use `Kind::of` only, so neither
+  validates the text; only turning formatting on does, on the main loop.
+  Large files are format-large-job's.
+* `follow` (`view.rs`): another document resets the choice; a new
+  revision keeps it and asks `Session::format()` again.
+* The status word `formatted` comes after `follow`, before the mouse
+  state, so it goes after the mouse word on a narrow line.
+* After a switch the view keeps the cursor's row (by source offset) at
+  the top when the cursor is on the line the top row shows, since the
+  top of a one-line file is not a place to keep.
+* The five `format.*` options are registered with "Not yet in effect."
+  (all but their own story's), in `pathlamp-config`.
+* A message line with the "not formatted" text clears when the next
+  `view.format` succeeds; the message is our own words and two numbers.
+* Docs: user guide section "Formatted JSON" (XML is said not to be
+  formatted yet, as it is not), `docs/configuration.md` "Formatted data",
+  `docs/commands.md` generated.
+* The only list of shipped commands that needed the new name was
+  `crates/pathlamp/tests/run.rs`; the others the brief names did not
+  list any `view.*` command.

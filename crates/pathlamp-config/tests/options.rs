@@ -393,11 +393,7 @@ fn the_five_format_options_exist_with_their_defaults() {
         ("format.outline_depth", json!(3)),
     ] {
         assert_eq!(options.get(name).unwrap(), &default, "{name}");
-        let info = options
-            .list()
-            .into_iter()
-            .find(|o| o.name == name)
-            .unwrap();
+        let info = options.list().into_iter().find(|o| o.name == name).unwrap();
         assert!(!info.description.is_empty(), "{name}");
     }
     for ok in ["minified", "always", "never"] {

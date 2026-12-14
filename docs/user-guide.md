@@ -332,6 +332,38 @@ Where the copy goes is chosen for you: pathlamp looks at where it runs
 way that works there. For the cases where it cannot know, see [the
 terminal set-up guide](terminal-setup.md).
 
+## Formatted JSON
+
+A JSON document is often one long line: an agent's answer, a lock file,
+a compact API reply. `view.format` shows such a document as rows, one
+value to a row, indented by two spaces for each level, and shows it as
+written again when you ask a second time. There is no key for it yet;
+run it from the `:` prompt, or with `pathlamp ctl view.format` against a
+running session.
+
+The file is never changed, and every position stays a position in the
+file: the cursor, the search matches, the selection and the line you
+open in your editor are where they were. The view stays on the place it
+showed when you switch. A JSON Lines file (`.jsonl`, `.ndjson`) shows
+each line as its own rows; a line that is not one value is shown as
+written behind a `!`. A text that is not valid JSON stays as written,
+and the message line says where the check stopped: `not formatted:
+invalid JSON at 3:3: ...`. The status line says `formatted` while the
+rows are shown.
+
+Your choice holds while the same file is shown, also when the file is
+reloaded because it changed; showing another file starts again with
+that file as written. Nothing is remembered between sessions. `pathlamp render` and a pipe print the file as written.
+
+Known limits:
+
+- Search runs on the file's text, so a pattern typed as the formatted
+  view shows it (`"a": 1`) does not match `"a":1`.
+- A fenced `json` block inside a markdown file is not formatted.
+- A `.jsonc` file with comments is not valid JSON, so it stays as
+  written.
+- XML is not formatted yet.
+
 ## The status line
 
 The last row of the screen is the status line. From the left it shows the

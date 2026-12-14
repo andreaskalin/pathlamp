@@ -26,7 +26,15 @@ fn minified() -> String {
 }
 
 fn viewing_json(name: &str, text: &str) -> (EventLoop, tempfile::TempDir) {
-    viewing_file(name, text, Size { width: W, height: H }, false)
+    viewing_file(
+        name,
+        text,
+        Size {
+            width: W,
+            height: H,
+        },
+        false,
+    )
 }
 
 /// The screen's rows, trailing blanks off.
@@ -122,7 +130,10 @@ fn view_info_reports_format_for_json_and_none_for_markdown() {
     let (mut markdown, _tmp) = viewing_file(
         "doc.md",
         "# Title\n\ntext\n",
-        Size { width: W, height: H },
+        Size {
+            width: W,
+            height: H,
+        },
         false,
     );
     let info = ok(&mut markdown, "view.info", json!({}));
@@ -150,10 +161,7 @@ fn invalid_json_answers_not_formatted_and_names_the_line_and_column() {
     assert_eq!(shown[2], "  \"a\": 1,", "{shown:?}");
     assert_eq!(shown[3], "  oops", "{shown:?}");
     let last = status(&mut view);
-    assert!(
-        last.contains("not formatted: invalid JSON at 3:"),
-        "{last}"
-    );
+    assert!(last.contains("not formatted: invalid JSON at 3:"), "{last}");
     assert_eq!(
         info_format(&mut view),
         json!({"kind": "json", "enabled": true, "formatted": false, "reason": "invalid"})
@@ -168,19 +176,28 @@ fn a_document_that_is_not_data_is_error_1002_and_no_client_is_1006() {
     let (mut markdown, _tmp) = viewing_file(
         "doc.md",
         "# Title\n\ntext\n",
-        Size { width: W, height: H },
+        Size {
+            width: W,
+            height: H,
+        },
         false,
     );
     let error = dispatch(&mut markdown, "view.format", json!({})).unwrap_err();
     assert_eq!(error["code"], json!(1002), "{error}");
     assert!(
-        error["message"].as_str().unwrap().contains("not JSON or XML"),
+        error["message"]
+            .as_str()
+            .unwrap()
+            .contains("not JSON or XML"),
         "{error}"
     );
     let (mut code, _tmp) = viewing_file(
         "main.rs",
         "fn main() {}\n",
-        Size { width: W, height: H },
+        Size {
+            width: W,
+            height: H,
+        },
         false,
     );
     let error = dispatch(&mut code, "view.format", json!({})).unwrap_err();
@@ -217,7 +234,11 @@ fn the_status_line_says_formatted_while_the_rows_are_shown() {
     let (mut view, _tmp) = viewing_json("data.json", &minified());
     assert!(!status(&mut view).contains("formatted"));
     ok(&mut view, "view.format", json!({"enabled": true}));
-    assert!(status(&mut view).contains("formatted"), "{}", status(&mut view));
+    assert!(
+        status(&mut view).contains("formatted"),
+        "{}",
+        status(&mut view)
+    );
     ok(&mut view, "view.format", json!({"enabled": false}));
     assert!(!status(&mut view).contains("formatted"));
 }
