@@ -2,6 +2,7 @@ use std::ops::Range;
 
 use crate::Kind;
 use crate::json::{Tok, is_white_space, tokens, validate};
+use crate::xml::{self, LineStart};
 
 /// Why a text is not valid data: the byte offset of the first offending
 /// byte and a message in our own words (it never quotes the text).
@@ -20,6 +21,14 @@ pub enum Class {
     Constant,
     Punctuation,
     Plain,
+    /// An XML tag's name, a processing instruction or a DOCTYPE.
+    Tag,
+    /// An XML attribute's name.
+    Attribute,
+    /// An XML comment.
+    Comment,
+    /// XML text, references and CDATA sections included.
+    Text,
 }
 
 /// A range of the text and what it is.
@@ -45,6 +54,11 @@ pub struct Plan {
     /// The depth at which each line starts, line 1 first. Empty for JSON
     /// Lines, where every line starts at depth 0.
     depths: Vec<u32>,
+    /// XML: the state of the document where each line starts, line 1
+    /// first. Empty for JSON and JSON Lines.
+    starts: Vec<LineStart>,
+    /// XML: the elements kept as written, outermost only, in order.
+    kept: Vec<Range<usize>>,
     longest_split_line: usize,
 }
 
@@ -55,12 +69,21 @@ pub struct Plan {
 /// is) and stores nothing per line.
 pub fn plan(text: &str, kind: Kind) -> Result<Plan, Stopped> {
     let mut depths = Vec::new();
-    if kind == Kind::Json {
-        validate(text, true, Some(&mut depths))?;
+    let mut starts = Vec::new();
+    let mut kept = Vec::new();
+    match kind {
+        Kind::Json => validate(text, true, Some(&mut depths))?,
+        Kind::Xml => {
+            kept = xml::validate(text)?;
+            starts = xml::line_starts(text, &kept, line_ranges(text));
+        }
+        Kind::JsonLines => {}
     }
     let mut plan = Plan {
         kind,
         depths,
+        starts,
+        kept,
         longest_split_line: 0,
     };
     let mut longest = 0;
@@ -76,7 +99,7 @@ pub fn plan(text: &str, kind: Kind) -> Result<Plan, Stopped> {
 /// The lines of `text` without their terminators: `\n`, `\r\n` and a
 /// lone `\r` end a line, and a terminator at the very end starts no new
 /// line (as the text store counts them).
-fn line_ranges(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
+pub(crate) fn line_ranges(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
     let b = text.as_bytes();
     let mut start = 0;
     let mut i = 0;
@@ -105,7 +128,7 @@ fn line_ranges(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
 }
 
 /// What `layout` reports: a row starts, or a piece joins the row.
-enum Event {
+pub(crate) enum Event {
     Row { depth: usize },
     Piece(Piece),
 }
@@ -165,8 +188,7 @@ impl Plan {
                     .get(line.wrapping_sub(1))
                     .map_or(0, |d| *d as usize),
             ),
-            // Red stub (format-xml-layout): not reached, `rows` and
-            // `row_count` answer XML before asking.
+            // Not asked: `rows` and `row_count` scan XML themselves.
             Kind::Xml => Some(0),
             Kind::JsonLines => {
                 let slice = text.get(range.clone())?;
@@ -180,13 +202,22 @@ impl Plan {
     /// terminator is `text[range]`. A line gives at least one row, and
     /// a row never spans two lines.
     pub fn rows(&self, text: &str, line: usize, range: Range<usize>) -> Vec<Row> {
-        // Red stub (format-xml-layout): XML has no rows yet.
-        if self.kind == Kind::Xml {
-            return vec![Row {
-                depth: 0,
+        let mut rows: Vec<Row> = Vec::new();
+        let mut push = |event| match event {
+            Event::Row { depth } => rows.push(Row {
+                depth,
                 pieces: Vec::new(),
                 broken: false,
-            }];
+            }),
+            Event::Piece(piece) => {
+                if let Some(row) = rows.last_mut() {
+                    row.pieces.push(piece);
+                }
+            }
+        };
+        if self.kind == Kind::Xml {
+            self.scan_xml(text, line, range, &mut push);
+            return rows;
         }
         let Some(depth) = self.start_depth(text, line, &range) else {
             return vec![Row {
@@ -199,38 +230,37 @@ impl Plan {
                 broken: true,
             }];
         };
-        let mut rows: Vec<Row> = Vec::new();
-        layout(text, range, depth, |event| match event {
-            Event::Row { depth } => rows.push(Row {
-                depth,
-                pieces: Vec::new(),
-                broken: false,
-            }),
-            Event::Piece(piece) => {
-                if let Some(row) = rows.last_mut() {
-                    row.pieces.push(piece);
-                }
-            }
-        });
+        layout(text, range, depth, push);
         rows
     }
 
     /// How many rows `rows` would give, without building them.
     pub fn row_count(&self, text: &str, line: usize, range: Range<usize>) -> usize {
-        // Red stub (format-xml-layout): XML has no rows yet.
+        let mut count = 0;
+        let mut counting = |event| {
+            if matches!(event, Event::Row { .. }) {
+                count += 1;
+            }
+        };
         if self.kind == Kind::Xml {
-            return 1;
+            self.scan_xml(text, line, range, &mut counting);
+            return count;
         }
         let Some(depth) = self.start_depth(text, line, &range) else {
             return 1;
         };
-        let mut count = 0;
-        layout(text, range, depth, |event| {
-            if matches!(event, Event::Row { .. }) {
-                count += 1;
-            }
-        });
+        layout(text, range, depth, counting);
         count
+    }
+
+    /// Reports the rows of XML line `line` from the state it starts in.
+    fn scan_xml(&self, text: &str, line: usize, range: Range<usize>, emit: &mut impl FnMut(Event)) {
+        let mut state = self
+            .starts
+            .get(line.wrapping_sub(1))
+            .copied()
+            .unwrap_or_default();
+        xml::scan(text, &self.kept, range, &mut state, emit);
     }
 
     /// The bytes of the longest line that splits into 2+ rows; 0 when

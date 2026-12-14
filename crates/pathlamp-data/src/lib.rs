@@ -1,4 +1,4 @@
-//! Formatted data: JSON and JSON Lines text into rows that each show a
+//! Formatted data: JSON, JSON Lines and XML text into rows that each show a
 //! range of the text, and the nesting depth of every line.
 //!
 //! This is a pure crate that performs no I/O. It knows nothing of the
@@ -9,6 +9,7 @@
 mod json;
 mod kind;
 mod plan;
+mod xml;
 
 pub use kind::Kind;
 pub use plan::{Class, Piece, Plan, Row, Stopped, plan};

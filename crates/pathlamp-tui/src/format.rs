@@ -1,5 +1,5 @@
-//! `view.format`: show the JSON or JSON Lines document as rows, one
-//! value to a row, or as written.
+//! `view.format`: show the JSON, JSON Lines or XML document as rows,
+//! one value or element to a row, or as written.
 //!
 //! The rows come from a plan the core makes once for a document and
 //! revision ([`pathlamp_core::Formats`]); the layout lays a `line` block
@@ -32,7 +32,7 @@ struct FormatParams {
 /// What `view.format` returns, and `view.info` as `format`.
 #[derive(Serialize, JsonSchema)]
 pub(crate) struct FormatInfo {
-    /// `json` or `jsonl`.
+    /// `json`, `jsonl` or `xml`.
     kind: &'static str,
     /// Whether formatting is asked for.
     enabled: bool,
@@ -56,8 +56,18 @@ fn kind_name(kind: Kind) -> &'static str {
 pub(crate) fn invalid_message(made: &Format) -> String {
     match made {
         Format::Invalid {
-            line, col, message, ..
-        } => format!("not formatted: invalid JSON at {line}:{col}: {message}"),
+            kind,
+            line,
+            col,
+            message,
+            ..
+        } => {
+            let name = match kind {
+                Kind::Json | Kind::JsonLines => "JSON",
+                Kind::Xml => "XML",
+            };
+            format!("not formatted: invalid {name} at {line}:{col}: {message}")
+        }
         _ => "not formatted: not JSON or XML".to_owned(),
     }
 }
@@ -153,19 +163,19 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "view.format",
             Layer::View,
             Stability::Unstable,
-            "Shows the JSON or JSON Lines document as rows, one value to a \
-             row and indented by depth, with `enabled` true, or as written \
-             with false, or flips it without. The view stays on the place \
+            "Shows the JSON, JSON Lines or XML document as rows, one value \
+             or element to a row and indented by depth, with `enabled` \
+             true, or as written with false, or flips it without. The view stays on the place \
              it showed, and every position stays a position in the file, \
              which is never changed. The choice is kept while the same \
              document is shown, a reload included, and ends when another \
-             is shown. Returns the `kind` (`json` or `jsonl`), whether it \
+             is shown. Returns the `kind` (`json`, `jsonl` or `xml`), whether it \
              is `enabled` and whether the view shows the rows now \
              (`formatted`). A text that is not valid is shown as written: \
              `formatted` is false, `reason` is `invalid` and the message \
              line names the line and column where the check stopped. Error \
-             1002 (view.not_data) for a document that is not JSON or JSON \
-             Lines; 1006 (view.no_client) when no client is attached.",
+             1002 (view.not_data) for a document that is not JSON, JSON \
+             Lines or XML; 1006 (view.no_client) when no client is attached.",
         ),
         |context: &mut Context<'_, ViewState>, p: FormatParams| {
             let view = context.state_mut();

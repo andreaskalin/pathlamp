@@ -1,6 +1,6 @@
 //! The plan of formatted data (`view.format`, code 6): whether a
-//! document is JSON or JSON Lines, valid, and at what depth each of its
-//! lines starts ([`pathlamp_data::plan`]).
+//! document is JSON, JSON Lines or XML, valid, and at what depth each
+//! of its lines starts ([`pathlamp_data::plan`]).
 //!
 //! The plan does not depend on the width of any view, so it is made once
 //! for a document and revision, here, and a client lays the document out
