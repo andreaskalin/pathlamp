@@ -462,6 +462,12 @@ impl Session {
             .hold(hook);
     }
 
+    /// Sets a hook that every formatting job's worker calls once, on its
+    /// own thread, before it makes the plan. A test holds a job with
+    /// it. Not part of the command API.
+    #[doc(hidden)]
+    pub fn hold_formatting(&mut self, _hook: impl Fn() + Send + Sync + 'static) {}
+
     /// Sets a hook that every detection job's worker calls once, on its
     /// own thread, before it reads anything. A test holds a job with
     /// it. Not part of the command API.

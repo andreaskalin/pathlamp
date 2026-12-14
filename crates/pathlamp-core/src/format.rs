@@ -34,6 +34,16 @@ pub enum Format {
         /// In our own words; never a piece of the text.
         message: String,
     },
+    /// A line is longer than `format.max_line`: shown as written.
+    TooLong {
+        /// The length in bytes of the longest line.
+        bytes: usize,
+    },
+    /// The plan is being made by a job.
+    Pending {
+        /// The job's id, for `job.wait`.
+        job: String,
+    },
 }
 
 /// The plans made so far, by document path, with the revision each was

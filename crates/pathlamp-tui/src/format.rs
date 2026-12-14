@@ -112,7 +112,7 @@ pub(crate) fn auto(session: &mut Session) -> Option<Format> {
     let always = mode == "always";
     let made = session.format();
     match &made {
-        Format::NotData => None,
+        Format::NotData | Format::TooLong { .. } | Format::Pending { .. } => None,
         Format::Ready(plan) => {
             let threshold = option(session, "format.auto_min_line")
                 .and_then(|v| v.as_u64())

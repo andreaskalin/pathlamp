@@ -645,7 +645,9 @@ impl DocView {
         self.format_invalid = None;
         match made {
             pathlamp_core::Format::Ready(plan) => self.options.format = Some(plan.clone()),
-            pathlamp_core::Format::Invalid { .. } => {
+            pathlamp_core::Format::Invalid { .. }
+            | pathlamp_core::Format::TooLong { .. }
+            | pathlamp_core::Format::Pending { .. } => {
                 self.format_invalid = Some(crate::format::invalid_message(made));
             }
             pathlamp_core::Format::NotData => self.format_asked = false,
