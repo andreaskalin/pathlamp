@@ -13,16 +13,22 @@
 //! others from a previous result, as
 //! [`layout_blocks`](crate::layout_blocks) does; [`heights_range`]
 //! measures a range of blocks alone, for a viewer that measures a prefix
-//! of the document on demand.
+//! of the document on demand. [`heights_pieces`](crate::heights_pieces)
+//! measures a range of pieces (see [`pieces`](crate::pieces)): a piece
+//! of a long line has its own measure, which has `first_text` only when
+//! the piece starts its block, so a step to the next block does not stop
+//! inside a line.
 //!
 //! # How a block is measured
 //!
 //! A `line` block of a text or source document whose source is printable
 //! ASCII (one byte and one cell per character, no tab) is one line of
 //! that many cells, with text unless it is empty, or, when the layout
-//! wraps lines, as many rows of the width as the cells fill. That is
-//! read off the source bytes, without the builder; it is the common
-//! case of a large file. With a plan of formatted data in the options
+//! wraps lines, as many rows of the width as the cells fill; a line
+//! longer than [`PIECE_BYTES`](crate::PIECE_BYTES) is measured so piece
+//! by piece, and a piece alone from its own bytes. That is read off the
+//! source bytes, without the builder; it is the common case of a large
+//! file. With a plan of formatted data in the options
 //! ([`LayoutOptions::format`]) such a line is laid out as the plan's
 //! rows, so its height is counted from them instead: each row's cells
 //! (indent, pieces, the space after a key's colon) over the room its
@@ -33,7 +39,10 @@
 
 use std::ops::Range;
 
-use crate::{BlockId, Glyphs, LayoutOptions, Line, build_block, fallback, format, line_width};
+use crate::{
+    BlockId, Glyphs, LayoutOptions, Line, PIECE_BYTES, build_block, fallback, format, line_width,
+    pieces,
+};
 use pathlamp_model::{BlockKind, Document};
 
 /// What the height pass measures of one top-level block. Line indices
@@ -121,7 +130,7 @@ pub fn heights_range(
 }
 
 /// The measure of the top-level block at `index`.
-fn measure(
+pub(crate) fn measure(
     document: &Document,
     index: usize,
     width: usize,
@@ -137,20 +146,43 @@ fn measure(
             return measured;
         }
     } else if let Some(cells) = plain_line(document, index) {
-        let room = if options.wrap_lines {
-            width.max(1)
-        } else {
-            usize::MAX
-        };
-        return BlockHeight {
-            height: cells.div_ceil(room).max(1),
-            first_text: (cells > 0).then_some(0),
-            heading_starts: Vec::new(),
-            widest: cells.min(room),
-        };
+        // A printable ASCII line is cut at every multiple of
+        // `PIECE_BYTES`, each piece rows of its own.
+        if pieces::is_source_line(block, options) && cells > PIECE_BYTES {
+            let rest = cells % PIECE_BYTES;
+            let whole = std::iter::repeat_n(PIECE_BYTES, cells / PIECE_BYTES);
+            let lengths = whole.chain((rest > 0).then_some(rest));
+            return plain_measure(lengths, width, options);
+        }
+        return plain_measure(std::iter::once(cells), width, options);
     }
     let b = build_block(document, index, width, options, glyphs);
     summarise(&b.lines, options)
+}
+
+/// The measure of printable ASCII pieces of a line of `cells` each (a
+/// line of one piece being one of them), laid out in turn: one line per
+/// piece, or, when the layout wraps lines, as many rows of the width as
+/// its cells fill. With text unless the line is empty.
+pub(crate) fn plain_measure(
+    cells: impl Iterator<Item = usize>,
+    width: usize,
+    options: &LayoutOptions,
+) -> BlockHeight {
+    let room = if options.wrap_lines {
+        width.max(1)
+    } else {
+        usize::MAX
+    };
+    let mut measured = BlockHeight::default();
+    for cells in cells {
+        measured.height += cells.div_ceil(room).max(1);
+        measured.widest = measured.widest.max(cells.min(room));
+        if cells > 0 {
+            measured.first_text = Some(0);
+        }
+    }
+    measured
 }
 
 /// The cells of the top-level block at `index` when it is a source line
@@ -166,10 +198,16 @@ fn plain_line(document: &Document, index: usize) -> Option<usize> {
     if !plain {
         return None;
     }
-    let source = document
-        .text
-        .text()
-        .get(block.source.start.offset..block.source.end.offset)?;
+    plain_cells(
+        document
+            .text
+            .text()
+            .get(block.source.start.offset..block.source.end.offset)?,
+    )
+}
+
+/// The cells of `source` when it is printable ASCII, one per byte.
+pub(crate) fn plain_cells(source: &str) -> Option<usize> {
     source
         .bytes()
         .all(|byte| matches!(byte, b' '..=b'~'))
@@ -177,7 +215,7 @@ fn plain_line(document: &Document, index: usize) -> Option<usize> {
 }
 
 /// The measure of a top-level block's laid-out `lines`.
-fn summarise(lines: &[Line], options: &LayoutOptions) -> BlockHeight {
+pub(crate) fn summarise(lines: &[Line], options: &LayoutOptions) -> BlockHeight {
     let blank = |line: &Line| line.runs.iter().all(|run| run.text.is_empty());
     let mut measured = BlockHeight {
         height: lines.len(),
