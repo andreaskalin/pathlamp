@@ -15,7 +15,8 @@
 //!   moves instead, so holding `j` walks it to the last line. A goto
 //!   puts the cursor on the line it goes to: the top of the screen, as
 //!   the top line always was, for `top`, `line`, `percent`, `block` and
-//!   `heading`, and the last line for `bottom`; `line` with no value puts it on the last row of the last line. Block and heading motion
+//!   `heading`, and the last line for `bottom`; `line` with no value
+//!   puts it on the last row of the last line. Block and heading motion
 //!   start from the cursor.
 //! * **Clamping.** Motions never fail at the ends of the document: the
 //!   top stays between 0 and the last position that still fills the
@@ -88,7 +89,8 @@ enum Target {
     Top,
     /// The last page: the last line on the last row.
     Bottom,
-    /// The first row of source line `value`; the last row of the last line without one.
+    /// The first row of source line `value`; without one, the last row
+    /// of the last line.
     Line,
     /// The position `value`, 0 to 100 percent of the source lines.
     Percent,
