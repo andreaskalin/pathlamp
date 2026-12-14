@@ -96,30 +96,30 @@ plan's place in the session, and what the view says about it.
 
 ## Acceptance criteria
 
-- [ ] `view.format` flips, and sets with `enabled`, whether the
+- [x] `view.format` flips, and sets with `enabled`, whether the
       document area shows a JSON document as rows; it returns `kind`,
       `enabled` and `formatted`. Tested through the dispatcher on the
       virtual client with `view.render`, and through `pathlamp ctl`
       against `serve --headless`.
-- [ ] The view stays on the place it showed when formatting is turned
+- [x] The view stays on the place it showed when formatting is turned
       on and off: the cursor's source offset is on screen after each
       (a test with the cursor deep in a one-line file).
-- [ ] `view.info` reports `format` (`kind`, `enabled`, `formatted`,
+- [x] `view.info` reports `format` (`kind`, `enabled`, `formatted`,
       `reason?`) for a JSON document and no `format` for a markdown
       one.
-- [ ] Invalid JSON: `view.format` answers `formatted: false`,
+- [x] Invalid JSON: `view.format` answers `formatted: false`,
       `reason: "invalid"`, the screen shows the file as written, and
       the message line names the line and column.
-- [ ] A document that is not data: error 1002 `view.not_data`. No
+- [x] A document that is not data: error 1002 `view.not_data`. No
       client: 1006 `view.no_client`.
-- [ ] The choice holds across `doc.reload` of the same file and ends
+- [x] The choice holds across `doc.reload` of the same file and ends
       when another document is shown.
-- [ ] The status line says `formatted` while the rows are shown.
-- [ ] A search match and `view.cursor` in a formatted view land on
+- [x] The status line says `formatted` while the rows are shown.
+- [x] A search match and `view.cursor` in a formatted view land on
       the row that shows the match's offset (one test: the mapping
       seen from the command level).
-- [ ] `pathlamp render` of a one-line JSON file prints it as written.
-- [ ] The five `format.*` options exist with their defaults
+- [x] `pathlamp render` of a one-line JSON file prints it as written.
+- [x] The five `format.*` options exist with their defaults
       (`config.get`), and `docs/commands.md` has `view.format`.
 
 ## Execution notes
