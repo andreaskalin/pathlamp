@@ -23,7 +23,7 @@ debug = "line-tables-only"
 # with `name.workspace = true`; every resolved crate needs a line in
 # THIRD-PARTY.md.
 [workspace.dependencies]
-clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions"] }
+clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions", "wrap_help"] }
 # The viewer does not read keys through crossterm: pathlamp-term reads
 # the controlling terminal (`/dev/tty`) itself and decodes the bytes,
 # because crossterm turns the terminal's replies to queries into

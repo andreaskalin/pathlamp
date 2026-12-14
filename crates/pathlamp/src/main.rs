@@ -29,7 +29,14 @@ mod viewer;
 
 /// A read-only terminal viewer and navigator for markdown and source code.
 #[derive(Parser)]
-#[command(name = "pathlamp", version, subcommand_precedence_over_arg = true)]
+// clap does not wrap the usage line, so it is written in two lines that
+// fit 80 columns: the viewer's form, and the subcommands'.
+#[command(
+    name = "pathlamp",
+    version,
+    subcommand_precedence_over_arg = true,
+    override_usage = "pathlamp [OPTIONS] [+LINE | +G | +/PATTERN] [FILE[:LINE[:COL]]]...\n       pathlamp [OPTIONS] COMMAND [ARGS]"
+)]
 struct Cli {
     /// Do not query the terminal; rely on the environment and overrides.
     #[arg(long, global = true)]
@@ -298,13 +305,22 @@ struct RunArgs {
 
 const USAGE_ERROR: i32 = 2;
 
+/// The widest the help is wrapped to, whatever the terminal's width.
+const HELP_MAX_WIDTH: usize = 100;
+
+/// The command as the binary runs it: the help wraps at the terminal's
+/// width, and at most `HELP_MAX_WIDTH` columns.
+fn cli_command() -> clap::Command {
+    Cli::command().max_term_width(HELP_MAX_WIDTH)
+}
+
 /// A viewer-only option (one that is not `global`, and FILE) given before
 /// the subcommand is a usage error: it would otherwise be silently ignored.
 fn refuse_viewer_options_before(matches: &clap::ArgMatches) -> Result<(), clap::Error> {
     let Some(subcommand) = matches.subcommand_name() else {
         return Ok(());
     };
-    let mut command = Cli::command();
+    let mut command = cli_command();
     let given = command
         .get_arguments()
         .filter(|arg| !arg.is_global_set())
@@ -336,7 +352,7 @@ fn refuse_viewer_options_before(matches: &clap::ArgMatches) -> Result<(), clap::
 /// The hidden `--generate KIND`: `list`, or one generated file on
 /// standard output; an unknown KIND is a usage error.
 fn generate_file(kind: &str) -> ExitCode {
-    let command = Cli::command();
+    let command = cli_command();
     let text = if kind == "list" {
         let mut list = generate::kinds(&command).join("\n").into_bytes();
         list.push(b'\n');
@@ -356,7 +372,7 @@ fn main() -> ExitCode {
     if let Some(code) = debug_hooks::run() {
         return code;
     }
-    let parsed = Cli::command().try_get_matches().and_then(|matches| {
+    let parsed = cli_command().try_get_matches().and_then(|matches| {
         refuse_viewer_options_before(&matches)?;
         Cli::from_arg_matches(&matches)
     });
@@ -671,7 +687,7 @@ fn caps() -> io::Result<i32> {
 /// A bare `pathlamp` with a terminal on standard input: the help, on
 /// standard error, and the usage error status.
 fn missing_file_help() -> io::Result<i32> {
-    let help = Cli::command().render_help().to_string();
+    let help = cli_command().render_help().to_string();
     write_text(&mut io::stderr(), &sanitise(&help))?;
     Ok(USAGE_ERROR)
 }
@@ -870,6 +886,26 @@ mod tests {
 
     #[derive(serde::Deserialize, schemars::JsonSchema)]
     struct NoParams {}
+
+    /// The help of the top level and of every subcommand, rendered at
+    /// a set width, has no line longer than that width.
+    #[test]
+    fn help_lines_fit_the_terminal_width() {
+        const WIDTH: usize = 80;
+        let top = cli_command().term_width(WIDTH);
+        let mut helps = vec![top.clone().render_long_help().to_string()];
+        for sub in top.get_subcommands() {
+            let mut sub = sub.clone().term_width(WIDTH);
+            helps.push(sub.render_long_help().to_string());
+        }
+        for line in helps.iter().flat_map(|help| help.lines()) {
+            assert!(
+                line.chars().count() <= WIDTH,
+                "{} columns: {line:?}",
+                line.chars().count()
+            );
+        }
+    }
 
     /// `test.job`: a test-only job (never shipped, P19) whose worker
     /// returns `{"worked": true}`.
