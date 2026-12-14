@@ -26,7 +26,7 @@ fn minified() -> String {
 }
 
 fn viewing_json(name: &str, text: &str) -> (EventLoop, tempfile::TempDir) {
-    viewing_file(
+    let (mut view, tmp) = viewing_file(
         name,
         text,
         Size {
@@ -34,7 +34,19 @@ fn viewing_json(name: &str, text: &str) -> (EventLoop, tempfile::TempDir) {
             height: H,
         },
         false,
-    )
+    );
+    never_auto(&mut view);
+    (view, tmp)
+}
+
+/// These tests start from a document as written: `format.auto` has its
+/// own tests (`format_auto.rs`).
+fn never_auto(view: &mut EventLoop) {
+    ok(
+        view,
+        "config.set",
+        json!({"name": "format.auto", "value": "never"}),
+    );
 }
 
 /// The screen's rows, trailing blanks off.
@@ -152,6 +164,7 @@ fn invalid_json_answers_not_formatted_and_names_the_line_and_column() {
         },
         false,
     );
+    never_auto(&mut view);
     let answer = ok(&mut view, "view.format", json!({}));
     assert_eq!(answer["kind"], json!("json"));
     assert_eq!(answer["formatted"], json!(false), "{answer}");

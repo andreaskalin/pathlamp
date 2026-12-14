@@ -335,7 +335,10 @@ terminal set-up guide](terminal-setup.md).
 ## Formatted JSON
 
 A JSON document is often one long line: an agent's answer, a lock file,
-a compact API reply. `view.format` shows such a document as rows, one
+a compact API reply. Such a file, one with a line over 200 bytes that
+splits into rows, opens formatted by itself; an indented file opens as
+written. The option `format.auto` (`minified`, `always`, `never`) and
+`format.auto_min_line` decide it. `view.format` shows a document as rows, one
 value to a row, indented by two spaces for each level, and shows it as
 written again when you ask a second time. There is no key for it yet;
 run it from the `:` prompt, or with `pathlamp ctl view.format` against a
@@ -353,7 +356,7 @@ rows are shown.
 
 Your choice holds while the same file is shown, also when the file is
 reloaded because it changed; showing another file starts again with
-that file as written. Nothing is remembered between sessions. `pathlamp render` and a pipe print the file as written.
+that file as `format.auto` says. Nothing is remembered between sessions. `pathlamp render` and a pipe print the file as written.
 
 Known limits:
 

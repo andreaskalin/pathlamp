@@ -87,3 +87,38 @@ its author wrote it.
 * **Points:** 3.
 * **Split roles:** no.
 * **Model:** sonnet.
+
+## As built
+
+* `crates/pathlamp-tui/src/format.rs`: `auto(session)` decides for the
+  current document from `format.auto` and `format.auto_min_line`
+  (`config.get`): `never` is `None`; a valid document is formatted under
+  `always` or when `Plan::longest_split_line()` is over the threshold
+  (strictly); an invalid one yields its `Format::Invalid` (the message,
+  as written) under `always` or when the file says it is JSON by
+  extension (`json`, `jsonl`, `ndjson`) or language, and nothing for a
+  text that only starts with `{` or `[`. `follow_auto` re-decides after
+  `config.set` for the document shown when the reader has not used
+  `view.format` on it.
+* `view.rs`: `follow` asks `auto` when another document is shown and
+  starts it with `DocView::start_format` (so `enabled` is true, and an
+  invalid text has `reason: invalid` and the message once);
+  `format_chosen` is set by `view.format` and cleared when another
+  document is shown, and keeps the reader's choice across reloads and
+  option changes. `follow_config` calls `follow_auto`.
+* The plan is made on the main loop at open, as `view.format` does;
+  large files are format-large-job's.
+* Options: "Not yet in effect." removed from `format.auto` and
+  `format.auto_min_line` (with the reason for 200); `docs/configuration.md`
+  and the user guide say how a file counts as minified.
+* The existing `format_command.rs` tests start with `format.auto=never`,
+  as they test the command on a document as written.
+* Measurements (files in `fixtures/data/`, listed in
+  `fixtures/MANIFEST.md`) are in [notes.md](notes.md) question 13: the
+  default 200 is kept. Two findings: an indented GeoJSON file with one
+  long coordinate line is formatted (pinned by a test; no threshold
+  separates it), and a JSON Lines log of 173-byte records is left as
+  written.
+* Not tested black-box through `pathlamp`: the story asks for none; a
+  text from standard input is tested as a file with no extension that
+  starts with `{`, since a test cannot hold the real standard input.
