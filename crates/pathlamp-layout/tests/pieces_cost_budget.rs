@@ -1,0 +1,182 @@
+//! Laying out and measuring one piece near the end of a long line costs
+//! the same for a line of 1 MiB and of 8 MiB (release 2,
+//! long-line-pieces, criterion 5).
+//!
+//! No wall-clock limit that depends on the machine: a count of work
+//! (the bytes the work allocates on its thread's heap, which do not
+//! depend on the load) and a ratio of times (as `long_line_linear.rs`
+//! has one). The lines are a pattern of 64 bytes repeated, so every
+//! piece of both lines is the same text and the piece near the end is
+//! the same work in both; laying out the whole line would be eight
+//! times the work in the longer one. One line is printable ASCII (the
+//! height pass measures such a line from its bytes), the other is not
+//! (wide and combining characters, a tab: the builder measures it).
+//!
+//! A timing test, so its file name ends in `_budget` and it runs alone
+//! in `cargo xtask ci` (`docs/execution-guide.md`, "Budgets").
+
+use pathlamp_layout::{Glyphs, LayoutOptions, PIECE_BYTES, heights_pieces, layout_pieces, pieces};
+use pathlamp_model::Document;
+use pathlamp_text::TextStore;
+use std::alloc::{GlobalAlloc, Layout as AllocLayout, System};
+use std::cell::Cell;
+use std::time::{Duration, Instant};
+
+const MIB: usize = 1024 * 1024;
+
+/// A global allocator that counts, per thread, the bytes allocated, so
+/// a test counts its own work while the other tests of the binary run
+/// on their threads.
+struct Counting;
+
+thread_local! {
+    static ALLOCATED: Cell<usize> = const { Cell::new(0) };
+}
+
+fn count(bytes: usize) {
+    let _ = ALLOCATED.try_with(|a| a.set(a.get() + bytes));
+}
+
+// SAFETY: every call is passed to `System` unchanged; the counter is a
+// const-initialised thread local without a destructor, which neither
+// allocates nor panics (`try_with`).
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: AllocLayout) -> *mut u8 {
+        count(layout.size());
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: AllocLayout) {
+        unsafe { System.dealloc(ptr, layout) }
+    }
+
+    unsafe fn alloc_zeroed(&self, layout: AllocLayout) -> *mut u8 {
+        count(layout.size());
+        unsafe { System.alloc_zeroed(layout) }
+    }
+
+    unsafe fn realloc(&self, ptr: *mut u8, layout: AllocLayout, new_size: usize) -> *mut u8 {
+        count(new_size);
+        unsafe { System.realloc(ptr, layout, new_size) }
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: Counting = Counting;
+
+/// A pattern of exactly 64 bytes that starts and ends with printable
+/// ASCII, so that a line of it repeated is cut at every multiple of
+/// `PIECE_BYTES` and every piece is the same text.
+fn pattern(ascii: bool) -> String {
+    let core = if ascii {
+        "the quick brown fox jumps over the lazy dog"
+    } else {
+        "the quick 日本 fox e\u{301} over\tthe lazy dog"
+    };
+    let mut out = core.to_string();
+    while out.len() < 63 {
+        out.push('.');
+    }
+    out.push(' ');
+    assert_eq!(out.len(), 64);
+    out
+}
+
+/// A one-line text document of `len` bytes of the pattern.
+fn line_doc(len: usize, ascii: bool) -> Document {
+    assert_eq!(PIECE_BYTES % 64, 0);
+    let text = pattern(ascii).repeat(len / 64);
+    Document::from_text("t.txt", TextStore::from_bytes(text.as_bytes()))
+}
+
+/// The work: lay out and measure the last piece but one of the line,
+/// with wrapping `wrap`, at width 100.
+struct Work {
+    document: Document,
+    pieces: pathlamp_layout::Pieces,
+    options: LayoutOptions,
+}
+
+impl Work {
+    fn new(len: usize, ascii: bool, wrap: bool) -> Self {
+        let document = line_doc(len, ascii);
+        let options = LayoutOptions {
+            wrap_lines: wrap,
+            ..LayoutOptions::default()
+        };
+        let pieces = pieces(&document, &options);
+        Work {
+            document,
+            pieces,
+            options,
+        }
+    }
+
+    fn run(&self) -> usize {
+        let i = self.pieces.len().saturating_sub(2);
+        let (d, p, o) = (&self.document, &self.pieces, &self.options);
+        let l = layout_pieces(d, p, 100, o, Glyphs::Unicode, i..i + 1, None);
+        let h = heights_pieces(d, p, 100, o, Glyphs::Unicode, i..i + 1);
+        assert!(!l.lines.is_empty() && !h.is_empty());
+        l.lines.len()
+    }
+
+    /// The bytes one run allocates.
+    fn allocated(&self) -> usize {
+        let before = ALLOCATED.with(Cell::get);
+        std::hint::black_box(self.run());
+        ALLOCATED.with(Cell::get) - before
+    }
+
+    /// The time one run takes.
+    fn time(&self) -> Duration {
+        let started = Instant::now();
+        std::hint::black_box(self.run());
+        started.elapsed()
+    }
+}
+
+/// One piece allocates the same in both lines, give or take a little:
+/// the whole line would allocate eight times as much.
+#[test]
+fn one_piece_near_the_end_allocates_the_same_in_a_line_of_1_and_of_8_mib() {
+    for ascii in [false, true] {
+        for wrap in [true, false] {
+            let short = Work::new(MIB, ascii, wrap).allocated();
+            let long = Work::new(8 * MIB, ascii, wrap).allocated();
+            assert!(
+                long <= short + short / 4 + 4096,
+                "ascii {ascii}, wrap {wrap}: one piece allocated {short} bytes in 1 MiB \
+                 and {long} in 8 MiB"
+            );
+        }
+    }
+}
+
+/// One piece takes about as long in both lines. The bound is twice the
+/// shorter line's time, the best of five runs (load only adds time);
+/// the longer line gets three tries to come in under it. Laying out or
+/// scanning the whole line takes about eight times as long.
+#[test]
+fn one_piece_near_the_end_takes_as_long_in_a_line_of_1_and_of_8_mib() {
+    for ascii in [false, true] {
+        let short = Work::new(MIB, ascii, true);
+        let best = (0..5).map(|_| short.time()).min().unwrap();
+        let long = Work::new(8 * MIB, ascii, true);
+        let bound = best * 2;
+        let mut tries = Vec::new();
+        for _ in 0..3 {
+            let took = long.time();
+            tries.push(took);
+            if took <= bound {
+                break;
+            }
+        }
+        let fastest = *tries.iter().min().unwrap();
+        assert!(
+            fastest <= bound,
+            "ascii {ascii}: one piece took {best:?} in 1 MiB and {tries:?} in 8 MiB \
+             (bound {bound:?})"
+        );
+    }
+}
