@@ -76,6 +76,16 @@ fn info(view: &mut EventLoop) -> Value {
     ok(view, "view.info", json!({}))["format"].clone()
 }
 
+/// Turns the loop, by `job.status`, until the job is no longer running
+/// (`job.wait` needs a socket, which the virtual client has not).
+fn until_done(view: &mut EventLoop, job: &str) {
+    let started = std::time::Instant::now();
+    while ok(view, "job.status", json!({"job": job}))["state"] == json!("running") {
+        assert!(started.elapsed().as_secs() < 60, "the job never finished");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
+
 fn shows(view: &mut EventLoop, text: &str) -> bool {
     screen(view).iter().any(|row| row.contains(text))
 }
@@ -102,12 +112,12 @@ fn view_format_is_pending_with_the_job_and_the_view_stays_as_written() {
 }
 
 #[test]
-fn when_the_job_is_done_view_info_says_formatted_and_job_wait_returns() {
+fn when_the_job_is_done_view_info_says_formatted() {
     let (mut view, gate, _dir) = viewing(&large(), &never());
     let result = ok(&mut view, "view.format", json!({"enabled": true}));
     let job = result["job"].as_str().unwrap().to_owned();
     gate.open();
-    ok(&mut view, "job.wait", json!({"job": job}));
+    until_done(&mut view, &job);
     assert_eq!(
         info(&mut view),
         json!({"kind": "json", "enabled": true, "formatted": true})
@@ -130,7 +140,7 @@ fn the_view_switches_on_the_offset_the_cursor_was_on() {
     let job = result["job"].as_str().unwrap().to_owned();
     assert!(shows(&mut view, "item 9000"), "{:?}", screen(&mut view));
     gate.open();
-    ok(&mut view, "job.wait", json!({"job": job}));
+    until_done(&mut view, &job);
     assert_eq!(info(&mut view)["formatted"], json!(true));
     assert_eq!(ok(&mut view, "view.cursor", json!({}))["offset"], offset);
     assert!(
@@ -172,12 +182,12 @@ fn a_line_over_the_cap_is_too_long_and_shown_as_written() {
     assert_eq!(result["formatted"], json!(false), "{result}");
     assert_eq!(result["reason"], json!("too_long"), "{result}");
     assert_eq!(result.get("job"), None, "{result}");
-    let message = format!(
-        "not formatted: a line of {} bytes is longer than format.max_line",
-        text.len() - 1
-    );
+    // The status line is 60 columns: it holds the start of the message.
     assert!(
-        screen(&mut view).last().unwrap().contains(&message),
+        screen(&mut view)
+            .last()
+            .unwrap()
+            .contains("not formatted: a line of"),
         "{:?}",
         screen(&mut view)
     );

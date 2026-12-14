@@ -552,9 +552,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             if open.close(&path) {
                 cancel_highlighting(context, &path);
                 cancel_detection(context, &path);
-                if let Some(formats) = context.other_state::<Formats>() {
-                    formats.close(&path);
-                }
+                cancel_formatting(context, &path);
                 super::preview::cancel(context, &path);
                 bus.publish("doc.closed", json!({"path": path}));
                 Ok(Empty {})
@@ -672,6 +670,7 @@ fn replace(
     if let Some(changes) = context.other_state::<Changes>() {
         changes.note_reload(&info.info.path, line);
     }
+    cancel_formatting(context, &info.info.path);
     bus.publish("doc.reloaded", data);
     Ok(info)
 }
@@ -905,6 +904,18 @@ fn markdown_headings(document: &Document) -> Vec<Heading> {
             offset: h.pos.offset,
         })
         .collect()
+}
+
+/// Drops what was made of the document at `path` as formatted data
+/// (it was closed or reloaded) and cancels the job making its plan, if
+/// one is running.
+fn cancel_formatting(context: &mut Context<'_, Open>, path: &str) {
+    let stopped = context
+        .other_state::<Formats>()
+        .and_then(|formats| formats.close(path));
+    if let (Some(n), Some(jobs)) = (stopped, context.other_state::<Jobs>()) {
+        jobs.cancel(n);
+    }
 }
 
 /// Stops the highlighting of the closed document at `path` and

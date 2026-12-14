@@ -75,7 +75,7 @@ fn held(path: &str) -> (Session, Gate) {
 
 fn pending(format: Format) -> String {
     match format {
-        Format::Pending { job } => job,
+        Format::Pending { job, .. } => job,
         other => panic!("not pending: {other:?}"),
     }
 }

@@ -363,6 +363,12 @@ such element that spans lines in the file keeps those lines: the later
 ones are shown as written, without indent. The status line says `formatted` while the
 rows are shown.
 
+A large file is formatted by a job: the file shows as written until it
+is done, `view.format` answers with `reason: "pending"` and the job (so a
+script can `job.wait` on it), and the view then switches on the place it
+was on. A line longer than `format.max_line` (1 MiB) is never formatted.
+A JSON Lines file of any size is formatted at once.
+
 Your choice holds while the same file is shown, also when the file is
 reloaded because it changed; showing another file starts again with
 that file as `format.auto` says. Nothing is remembered between sessions. `pathlamp render` and a pipe print the file as written.

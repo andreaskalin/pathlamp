@@ -132,7 +132,9 @@ fn the_turns_of_formatting_an_indented_file_of_24_mib_stay_within_the_budget() {
     let mut slowest = Duration::ZERO;
     let waiting = Instant::now();
     loop {
-        let (info, took) = timed(&mut view, "view.info", json!({}));
+        let started = Instant::now();
+        let info = ok(&mut view, "view.info", json!({}));
+        let took = started.elapsed();
         slowest = slowest.max(took);
         if info["format"]["formatted"] == json!(true) {
             break;
@@ -143,6 +145,7 @@ fn the_turns_of_formatting_an_indented_file_of_24_mib_stay_within_the_budget() {
         );
         std::thread::sleep(Duration::from_millis(1));
     }
+    println!("slowest turn while the job ran: {slowest:?}, {BUILD}");
     assert!(
         slowest < BUDGET,
         "{slowest:?} for the slowest turn while formatting, {BUILD}"
