@@ -1,0 +1,1 @@
+{"total":3,"items":[{"id":1,"name":"repo-1","owner":{"login":"user1","id":1001},"private":false,"tags":["a","b","c"],"stars":7},{"id":2,"name":"repo-2","owner":{"login":"user2","id":1002},"private":false,"tags":["a","b","c"],"stars":14},{"id":3,"name":"repo-3","owner":{"login":"user3","id":1003},"private":false,"tags":["a","b","c"],"stars":21}],"next":null}

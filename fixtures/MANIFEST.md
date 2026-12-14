@@ -68,6 +68,13 @@ them to a terminal; inspect with `od -c` or `xxd`.
 | code/nested.py | tree-sitter symbols | Python: two classes with methods and a function; the comment header lists the definitions with their levels | Synthetic, this project | MIT |
 | code/generic.ts | tree-sitter symbols | TypeScript: a generic class with two methods and three type annotations naming imported interfaces; the comment header lists the definitions and the type references | Synthetic, this project | MIT |
 | ansi/git-diff.txt | coloured input | `git diff --color=always` of a two-function Rust file on a small repository, git's default colours: bold headers (`ESC[1m`), a cyan hunk header (`ESC[36m`), red removed and green added lines (`ESC[31m`, `ESC[32m`), each line ended by `ESC[m` | Generated, this project | MIT |
+| data/package-lock.json | indented JSON | A package-lock-like file, indented, longest line 117 bytes; format.auto leaves it as written | Synthetic, this project | MIT |
+| data/api-answer.json | minified JSON | A compact API answer on one line, 359 bytes; format.auto opens it formatted | Synthetic, this project | MIT |
+| data/route.geojson | indented JSON | GeoJSON, indented, whose coordinate array is one line of 811 bytes; the rule cannot tell it from a minified file | Synthetic, this project | MIT |
+| data/long-string.json | indented JSON | Indented, with one 416-byte line that is a single string; format.auto leaves it as written | Synthetic, this project | MIT |
+| data/short-log.jsonl | JSON Lines | Five records of 22 bytes; format.auto leaves it as written | Synthetic, this project | MIT |
+| data/mid-log.jsonl | JSON Lines | Five records of 173 bytes, under the default threshold; format.auto leaves it as written | Synthetic, this project | MIT |
+| data/long-log.jsonl | JSON Lines | Five records of 255 bytes; format.auto opens it formatted | Synthetic, this project | MIT |
 
 ## Notes
 
