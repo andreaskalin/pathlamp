@@ -15,7 +15,7 @@
 //!   moves instead, so holding `j` walks it to the last line. A goto
 //!   puts the cursor on the line it goes to: the top of the screen, as
 //!   the top line always was, for `top`, `line`, `percent`, `block` and
-//!   `heading`, and the last line for `bottom`. Block and heading motion
+//!   `heading`, and the last line for `bottom`; `line` with no value puts it on the last row of the last line. Block and heading motion
 //!   start from the cursor.
 //! * **Clamping.** Motions never fail at the ends of the document: the
 //!   top stays between 0 and the last position that still fills the
@@ -88,7 +88,7 @@ enum Target {
     Top,
     /// The last page: the last line on the last row.
     Bottom,
-    /// The source line `value`; the last line without one.
+    /// The first row of source line `value`; the last row of the last line without one.
     Line,
     /// The position `value`, 0 to 100 percent of the source lines.
     Percent,
@@ -304,11 +304,12 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     view.place(last_top, cursor);
                 }
                 Target::Line => {
-                    let line = match p.position()? {
-                        Some(line) => clamp_to(line, 1, view.source_lines.max(1)),
-                        None => view.source_lines.max(1),
-                    };
-                    go_to_line(view, line, height);
+                    match p.position()? {
+                        Some(line) => {
+                            go_to_line(view, clamp_to(line, 1, view.source_lines.max(1)), height);
+                        }
+                        None => go_to_end(view, height),
+                    }
                 }
                 Target::Percent => {
                     let Some(percent) = p.position()? else {
@@ -458,6 +459,18 @@ fn entry_delta(view: &mut DocView, count: i64, cursor: usize) -> i128 {
 /// of `height` rows.
 fn go_to_line(view: &mut DocView, line: usize, height: usize) {
     let target = view.locate(line);
+    let last_top = view
+        .lines_upto(target.saturating_add(height))
+        .saturating_sub(height);
+    view.place(target.min(last_top), target);
+}
+
+/// Puts the view at the end of the document: the cursor on the last row
+/// of the last source line (the first row of a line of one row, the end
+/// of a long wrapped line), the top at the last full screen of `height`
+/// rows.
+fn go_to_end(view: &mut DocView, height: usize) {
+    let target = view.locate_last(view.source_lines.max(1));
     let last_top = view
         .lines_upto(target.saturating_add(height))
         .saturating_sub(height);
@@ -630,16 +643,7 @@ fn scrolled(top: usize, delta: i128, total: usize, height: usize) -> usize {
 /// the first row, and that row's source line is the row, not the
 /// divider.
 pub(crate) fn first_layout_line(layout: &Layout, line: usize) -> usize {
-    let shows = |l: &Line| {
-        let (start, end) = (l.source.start, l.source.end);
-        // An end at column 1 is the start of the next line, not on it.
-        let end_line = if end.col == 1 && end.offset > start.offset {
-            end.line - 1
-        } else {
-            end.line
-        };
-        start.line <= line && line <= end_line
-    };
+    let shows = |l: &Line| shows_line(l, line);
     layout
         .lines
         .iter()
@@ -652,6 +656,33 @@ pub(crate) fn first_layout_line(layout: &Layout, line: usize) -> usize {
                 .rposition(|l| l.source.start.line <= line)
         })
         .unwrap_or(0)
+}
+
+/// Whether the source range of layout line `l` holds source line `line`.
+fn shows_line(l: &Line, line: usize) -> bool {
+    let (start, end) = (l.source.start, l.source.end);
+    // An end at column 1 is the start of the next line, not on it.
+    let end_line = if end.col == 1 && end.offset > start.offset {
+        end.line - 1
+    } else {
+        end.line
+    };
+    start.line <= line && line <= end_line
+}
+
+/// The last layout line of the run that shows source line `line`: from
+/// [`first_layout_line`] on, as long as the next layout line shows text
+/// of the same source line (a wrapped line has a row for each piece).
+pub(crate) fn last_layout_line(layout: &Layout, line: usize) -> usize {
+    let first = first_layout_line(layout, line);
+    let mut last = first;
+    while let Some(next) = layout.lines.get(last + 1) {
+        if !(shows_line(next, line) && shows_source(layout, last + 1, next)) {
+            break;
+        }
+        last += 1;
+    }
+    last
 }
 
 /// Whether a cell of layout line `index` shows something of the source.
