@@ -432,7 +432,7 @@ fn the_command_policy_without_a_command_is_an_error_and_copies_nothing() {
 fn the_command_policy_does_not_touch_the_clipboard() {
     let (mut view, _tmp) = viewing(URL);
     set(&mut view, "nav.external_open", "command");
-    set(&mut view, "nav.external_command", "/bin/true");
+    set(&mut view, "nav.external_command", "true");
     follow_with_enter(&mut view);
     assert_eq!(copied(), Vec::<String>::new());
     assert!(!status(&mut view).contains("copied:"));

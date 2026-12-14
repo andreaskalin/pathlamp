@@ -374,11 +374,11 @@ fn the_command_policy_tells_which_program_it_started_with_which_url() {
     ok(
         &mut view,
         "config.set",
-        json!({ "name": "nav.external_command", "value": "/bin/true --x" }),
+        json!({ "name": "nav.external_command", "value": "true --x" }),
     );
     assert_eq!(follow(&mut view)["kind"], "external");
     let row = status(&mut view);
-    assert!(row.contains(&format!("started /bin/true: {URL}")), "{row}");
+    assert!(row.contains(&format!("started true: {URL}")), "{row}");
     assert_eq!(copied(), Vec::<String>::new());
 }
 
