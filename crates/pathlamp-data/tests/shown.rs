@@ -33,10 +33,10 @@ fn white_space_of_the_source_is_not_shown() {
 #[test]
 fn a_selection_that_starts_inside_a_row_has_no_indent_on_its_first_row() {
     let text = r#"{"alpha":[10,20,30]}"#;
-    let start = text.find("20").unwrap();
+    let start = text.find("20").unwrap() + 1;
     assert_eq!(
         of(text, Kind::Json, start, text.len()),
-        "20,\n    30\n  ]\n}"
+        "0,\n    30\n  ]\n}"
     );
 }
 
@@ -58,7 +58,7 @@ fn a_range_inside_one_string_is_those_characters_only() {
 #[test]
 fn the_space_after_a_colon_is_there_when_both_sides_are_in_the_range() {
     let text = r#"{"alpha":1}"#;
-    assert_eq!(of(text, Kind::Json, 1, text.len() - 1), "\"alpha\": 1");
+    assert_eq!(of(text, Kind::Json, 2, text.len() - 1), "alpha\": 1");
 }
 
 #[test]
