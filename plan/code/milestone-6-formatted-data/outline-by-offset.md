@@ -1,0 +1,75 @@
+# The contents pane follows by position, not by line
+
+## Refinement
+
+As a reader of a file with several outline entries on one source line
+I want the contents pane to follow my place and step between entries
+so that the outline works in a file a program wrote on one line.
+
+* New on 2026-12-14, found while adjusting format-outline. It needs
+  nothing of the formatter and can go first.
+
+## Adjusted (2026-12-14, against the code)
+
+* **What the code does today.** `Toc` in
+  `crates/pathlamp-tui/src/toc.rs` keeps for each heading only its
+  source line (`Entry::line`, read from
+  `h["location"]["pos"]["line"]` in `Toc::load`). The selected entry
+  is "the last heading that starts at or before the cursor's source
+  line"; `view.goto target=heading` in a source or diff document goes
+  through `outline_target` in `crates/pathlamp-tui/src/motion.rs`,
+  which takes `cursor_source_line()` and `Toc::step(line, count)`
+  and then goes to a line. Markdown headings and one definition per
+  line made that enough.
+* **Why it fails.** Two entries on one source line cannot be told
+  apart: the pane selects the last of them whatever the cursor is on,
+  and stepping to the "next" one goes nowhere, since it is on the
+  same line. A one-line JSON file has all its keys on line 1
+  (format-outline); a minified JavaScript file has all its functions
+  there today.
+* **The change.** An entry also keeps the byte offset of its start
+  (`h["location"]["pos"]["offset"]`, which `doc.outline` already
+  returns: a location carries offset, line and column). Following
+  compares offsets: the last heading that starts at or before the
+  cursor's source offset, which is the column cursor's character when
+  it is on, else the start of the row the cursor is on
+  (`layout.lines[cursor].source.start.offset`; `cursor_place()` in
+  `view.rs` has it). Stepping finds the next or previous entry by
+  offset and goes to it by offset: the row that shows it
+  (`show_place(line, Some(offset), …)`, the way a search hit is
+  shown), not the first row of its line.
+* **What must not change.** In a file with one entry per line, and
+  in markdown, the selected entry and every step are what they are
+  today (the pane's own tests and its property test in `toc.rs` stay
+  as they are; a heading whose row starts after the heading's own
+  offset, a wrapped or joined paragraph, still counts as reached).
+  A cursor on a row above the first entry selects none, as now.
+* **Files touched:** `crates/pathlamp-tui/src/toc.rs` (`Entry`,
+  `load`, the following, `step`), `motion.rs` (`outline_target` and
+  where its result is shown), `view.rs` only for a helper that names
+  the cursor's offset; `crates/pathlamp-tui/tests/toc_same_line.rs`
+  (new).
+* **Split roles:** no (no mapping, no sanitising, no main loop).
+
+## Acceptance criteria
+
+- [ ] In a source document with three outline entries on one long
+      wrapped line, the contents pane selects the entry the cursor's
+      row is in or after, and moving the cursor down a row past the
+      next entry's start selects the next (tested on the virtual
+      client with a stubbed outline, as `toc.rs`'s tests load one).
+- [ ] `view.goto target=heading direction=next` and `prev` step
+      between those three entries, and the cursor lands on the row
+      that shows the entry's start, also with `count=2`.
+- [ ] In a file with one entry per line, and in a markdown file, the
+      selection and the steps are unchanged (the existing tests pass
+      untouched; one property test: for outlines with distinct lines,
+      following by offset and by line select the same entry).
+- [ ] A cursor above the first entry selects none.
+
+## Execution notes
+
+* **Depends on:** nothing.
+* **Points:** 3.
+* **Split roles:** no.
+* **Model:** sonnet.

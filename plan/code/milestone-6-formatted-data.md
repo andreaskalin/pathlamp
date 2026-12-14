@@ -41,18 +41,23 @@ key in every shipped profile).
 * **Contracts:** the new command and options get their rows in
   `docs/command-api.md` and `docs/command-signatures.md`, written by
   the orchestrator before the first dispatch.
-* The stories below are a draft of 2026-12-13: adjusted against the
-  code before the first dispatch (`docs/execution-guide.md`).
 
 ## Stories
 
-* [ ] [JSON formatted, with every line mapped to the file](milestone-6-formatted-data/format-json-layout.md) — 5 pts (split roles)
-* [ ] [`view.format`, and on its own for a minified file](milestone-6-formatted-data/view-format-command.md) — 3 pts
-* [ ] [A selection in a formatted view copies the original text](milestone-6-formatted-data/format-copy-source.md) — 2 pts
-* [ ] [A large file is formatted as a job](milestone-6-formatted-data/format-large-job.md) — 3 pts
-* [ ] [JSON Lines, one record at a time](milestone-6-formatted-data/format-jsonl.md) — 2 pts
-* [ ] [XML formatted, with every line mapped to the file](milestone-6-formatted-data/format-xml-layout.md) — 5 pts (split roles)
-* [ ] [The outline of a formatted file: its keys and elements](milestone-6-formatted-data/format-outline.md) — 3 pts
-* [ ] [A key for `view.format`](milestone-6-formatted-data/format-key.md) — 1 pt (⚠️ the key is Andreas's)
+Adjusted against the code on 2026-12-14: the design the stories now
+follow, the waves, the contract rows and the open questions are in
+[notes.md](milestone-6-formatted-data/notes.md).
 
-Total: 24 pts
+* [ ] [JSON into rows: the tokenizer and the plan](milestone-6-formatted-data/format-json-plan.md) — 5 pts
+* [ ] [The contents pane follows by position, not by line](milestone-6-formatted-data/outline-by-offset.md) — 3 pts
+* [ ] [JSON formatted, with every line mapped to the file](milestone-6-formatted-data/format-json-layout.md) — 6 pts (split roles)
+* [ ] [`view.format`: turn formatting on and off](milestone-6-formatted-data/view-format-command.md) — 5 pts
+* [ ] [A minified file opens formatted](milestone-6-formatted-data/format-auto.md) — 3 pts
+* [ ] [XML formatted, with every line mapped to the file](milestone-6-formatted-data/format-xml-layout.md) — 6 pts (split roles)
+* [ ] [A key for `view.format`](milestone-6-formatted-data/format-key.md) — 1 pt (⚠️ the key is Andreas's)
+* [ ] [A large file is formatted as a job](milestone-6-formatted-data/format-large-job.md) — 5 pts
+* [ ] [A selection in a formatted view copies the original text](milestone-6-formatted-data/format-copy-source.md) — 3 pts
+* [ ] [The outline of a JSON or XML file: its keys and elements](milestone-6-formatted-data/format-outline.md) — 3 pts
+* [ ] [JSON Lines, one record at a time](milestone-6-formatted-data/format-jsonl.md) — 2 pts
+
+Total: 42 pts
