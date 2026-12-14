@@ -710,7 +710,8 @@ fn at_80x26_in_the_vi_profile_six_groups_and_all_but_fourteen_entries_are_on_the
     assert_eq!(
         below_the_screen(&entries, &screen),
         [
-            "}", "{", "g r", "f", "H", "L", "m <char>", "' <char>", "M", "x", ":", "ctrl-z", "q", "f1"
+            "}", "{", "g r", "f", "H", "L", "m <char>", "' <char>", "M", "x", ":", "ctrl-z", "q",
+            "f1"
         ],
         "{shown:#?}"
     );
