@@ -44,7 +44,7 @@ const MACOS_TEMP_LEN: usize = 60;
 /// which must be short enough for a socket path on a macOS runner.
 fn socket(dir: &Path, session: &str) -> PathBuf {
     let path = socket_path_in(&dirs::runtime_dir_in(xdg(dir)).unwrap(), session).unwrap();
-    let own = path.as_os_str().len() - std::env::temp_dir().as_os_str().len();
+    let own = path.as_os_str().len() - dir.parent().unwrap().as_os_str().len();
     assert!(
         MACOS_TEMP_LEN + own <= 103,
         "{path:?} is too long for a socket on macOS: {} bytes",
