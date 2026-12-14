@@ -22,12 +22,12 @@ so that "go to the end" does not jump to the top.
 
 ## Acceptance criteria
 
-- [ ] In a document of one source line wrapped to many rows, the end
+- [x] In a document of one source line wrapped to many rows, the end
       command puts the last row on screen and the cursor on it;
       `view.info` says so (tested through dispatch on the virtual
       client).
-- [ ] In a formatted one-line JSON file the same holds.
-- [ ] Going to a line number still lands on that line's first row.
+- [x] In a formatted one-line JSON file the same holds.
+- [x] Going to a line number still lands on that line's first row.
 
 ## Execution notes
 
