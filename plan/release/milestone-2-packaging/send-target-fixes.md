@@ -38,12 +38,12 @@ so that text is never sent to another pane or left unsubmitted.
 
 ## Acceptance criteria
 
-- [ ] With a tmux target equal to a later call's fixed word (`Enter`,
+- [x] With a tmux target equal to a later call's fixed word (`Enter`,
       `paste-buffer`), only the target is rewritten: `send-keys -t %5
       Enter` is sent.
-- [ ] Two pairings of the same tool in flight end with the one started
+- [x] Two pairings of the same tool in flight end with the one started
       last, whatever order their jobs end in.
-- [ ] The comment in `lifecycle.rs` says what happens on a panic in a
+- [x] The comment in `lifecycle.rs` says what happens on a panic in a
       cleanup.
 
 ## Execution notes
@@ -53,3 +53,19 @@ so that text is never sent to another pane or left unsubmitted.
 * **Split roles: yes** (it decides where text is pasted): opus writes
   the tests, sonnet implements.
 * **Model:** opus (tests), sonnet (implementation).
+
+## As built
+
+* **Retarget:** `Flow::Retarget` now rewrites only the argument right
+  after a `-t`. Chosen over a target slot in the call builders in
+  `pathlamp-ext`: one small change in one place, and every tmux call
+  that carries the target already passes it as `-t TARGET`.
+* **Pairings:** `SendTargets.pairings` counts the pairings started per
+  tool; the job's follow-up drops itself (pane and recorded command)
+  when a later pairing of the tool has started. Zellij and tmux share
+  `pair`, so both get the rule.
+* **Panic comment:** `run_cleanups` says a panic in a cleanup aborts the
+  process ("panicked while processing panic") after the terminal was
+  restored. The `IN_CLEANUPS` re-entry flag could never act (only the
+  hook calls `run_cleanups`, and a panic in the hook aborts), no test
+  used it, so it is removed with its `Cell` import.

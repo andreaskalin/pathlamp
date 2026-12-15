@@ -62,6 +62,9 @@ struct SendTargets {
     panes: Vec<(Tool, String)>,
     /// The command the paired pane of a tool ran when it was paired.
     recorded: Vec<(Tool, String)>,
+    /// How many pairings of a tool were started: the one started last
+    /// is the one that sets the pane, whatever order the jobs end in.
+    pairings: Vec<(Tool, u64)>,
     last_target: Option<Tool>,
     last_template: Option<String>,
 }
@@ -73,6 +76,7 @@ impl Default for SendTargets {
             templates: Templates::shipped(),
             panes: Vec::new(),
             recorded: Vec::new(),
+            pairings: Vec::new(),
             last_target: None,
             last_template: None,
         }
@@ -589,6 +593,7 @@ fn pair(ctx: &mut Context<'_, SendTargets>, tool: Tool, pane: String) -> Result<
     }
     inspects.push(pairing(listing, pane, own, resolved));
     let handle = run_calls_chained(ctx.registry_mut(), calls, SEND_PANE, inspects)?;
+    let ticket = registry_ticket(ctx.registry_mut(), tool);
     after(ctx.registry_mut(), &handle, move |registry, result| {
         let (Some(pane), Some(command)) = (
             result["pane"].as_str().map(str::to_owned),
@@ -597,6 +602,9 @@ fn pair(ctx: &mut Context<'_, SendTargets>, tool: Tool, pane: String) -> Result<
             return result;
         };
         if let Some(slot) = registry.state_mut::<SendTargets>() {
+            if slot.latest_pairing(tool) != ticket {
+                return result;
+            }
             slot.panes.retain(|(t, _)| *t != tool);
             slot.panes.push((tool, pane));
             slot.recorded.retain(|(t, _)| *t != tool);
@@ -605,6 +613,17 @@ fn pair(ctx: &mut Context<'_, SendTargets>, tool: Tool, pane: String) -> Result<
         result
     });
     Ok(json!(handle))
+}
+
+/// Counts a pairing of `tool` as started and returns its number.
+fn registry_ticket(registry: &mut Registry, tool: Tool) -> u64 {
+    let Some(slot) = registry.state_mut::<SendTargets>() else {
+        return 0;
+    };
+    let next = slot.latest_pairing(tool) + 1;
+    slot.pairings.retain(|(t, _)| *t != tool);
+    slot.pairings.push((tool, next));
+    next
 }
 
 /// Leaves `follow` to run on the main thread with the job's result.
@@ -767,6 +786,14 @@ fn list_panes(ctx: &mut Context<'_, SendTargets>, params: ListParams) -> Result<
 }
 
 impl SendTargets {
+    /// The number of the pairing of `tool` started last, 0 for none.
+    fn latest_pairing(&self, tool: Tool) -> u64 {
+        self.pairings
+            .iter()
+            .find(|(t, _)| *t == tool)
+            .map_or(0, |(_, n)| *n)
+    }
+
     /// The command the pane of `tool` ran when it was paired.
     fn recorded_for(&self, tool: Tool) -> Option<String> {
         self.recorded

@@ -664,8 +664,9 @@ pub(super) enum Flow {
     Continue,
     /// The job ends here with this result.
     Done(Value),
-    /// The calls after it start, each argument that is `from` made
-    /// `to`: a target resolved to the id of the pane it names.
+    /// The calls after it start, the value after each `-t` that is
+    /// `from` made `to`: a target resolved to the id of the pane it
+    /// names. No other argument changes, whatever it equals.
     Retarget { from: String, to: String },
 }
 
@@ -801,10 +802,12 @@ pub(super) fn run_calls_chained(
                         Flow::Done(result) => return Ok(result),
                         Flow::Retarget { from, to } => {
                             for step in steps.as_mut_slice() {
+                                let mut after_flag = false;
                                 for arg in &mut step.spec.args {
-                                    if *arg == from {
+                                    if after_flag && *arg == from {
                                         arg.clone_from(&to);
                                     }
+                                    after_flag = arg == "-t";
                                 }
                             }
                         }

@@ -55,7 +55,6 @@
 //! signal handler (in `pathlamp-platform`, through `signal-hook`) only
 //! queues the signal, and the thread receives it from that queue.
 
-use std::cell::Cell;
 use std::io::{self, Write};
 use std::panic;
 use std::sync::{Arc, Mutex, MutexGuard, Once, TryLockError};
@@ -289,12 +288,6 @@ pub fn on_signal_exit(cleanup: impl Fn() + Send + 'static) {
 type Cleanup = Arc<dyn Fn() + Send + Sync>;
 static ON_PANIC: Mutex<Vec<Cleanup>> = Mutex::new(Vec::new());
 
-thread_local! {
-    /// Whether this thread is running the [`on_panic`] cleanups, so that
-    /// a panic inside one does not run them again.
-    static IN_CLEANUPS: Cell<bool> = const { Cell::new(false) };
-}
-
 /// Registers `cleanup` to run on every panic, on the panicking thread,
 /// once the terminal is restored (when the panic restores it) and before
 /// the message is written; it can tell the threads apart itself. Every
@@ -351,18 +344,21 @@ fn on_panic_hook(info: &panic::PanicHookInfo<'_>) {
 /// also while another thread's panic runs them or a registration holds
 /// the lock: the lock is held only to copy them out, never while one
 /// runs, so the wait is short and no cleanup waits for another thread's.
-/// A panic inside a cleanup does not run them again on this thread.
+///
+/// A panic inside a cleanup is a panic inside the panic hook, which
+/// Rust does not hook again: the process aborts ("panicked while
+/// processing panic"). By then the terminal is restored, since that
+/// happens before the cleanups run, but the cleanups after the one that
+/// panicked do not run and the message is not written. A re-entry flag
+/// could never act, and this is only called from the hook, so there is
+/// none.
 fn run_cleanups() {
-    if IN_CLEANUPS.with(|running| running.replace(true)) {
-        return;
-    }
     // Not `unwrap`: poisoned only by a panic while registering, after
     // which the list is still whole.
     let cleanups = ON_PANIC.lock().unwrap_or_else(|e| e.into_inner()).clone();
     for cleanup in &cleanups {
         cleanup();
     }
-    IN_CLEANUPS.with(|running| running.set(false));
 }
 
 /// Installs the panic hook and starts the signal thread.

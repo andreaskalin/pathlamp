@@ -968,3 +968,148 @@ fn a_record_whose_id_is_not_percent_n_makes_the_whole_list_unreadable_and_nothin
     settle();
     assert_eq!(scratch.pasted(), Vec::<Vec<String>>::new());
 }
+
+// send-target-fixes, criterion 1: a resolved target rewrites only the
+// target. A tmux target is any word not starting with `-`, so it can be
+// one of the fixed words of a later call.
+
+/// Targets that are fixed words of the calls after the resolve.
+const FIXED_WORDS: [&str; 5] = [
+    "Enter",
+    "paste-buffer",
+    "load-buffer",
+    "send-keys",
+    "list-panes",
+];
+
+#[test]
+fn a_send_to_a_target_named_like_a_later_call_s_word_rewrites_only_the_target() {
+    let scratch = Scratch::new();
+    scratch.config("[send.tmux]\nsubmit = true\n");
+    let _server = Server::start(&scratch);
+    for target in FIXED_WORDS {
+        scratch.clear_seen();
+        let result = scratch.call(&[
+            "user.send_tmux",
+            "text=hi",
+            &format!("pane={target}"),
+            "--wait",
+        ]);
+        assert_eq!(result["exit"], 0, "{target}: {result}");
+        settle();
+        let seen = scratch.seen();
+        assert_eq!(seen.len(), 5, "{target}: {seen:?}");
+        assert_eq!(seen[0].argv, display(target), "{target}: {seen:?}");
+        assert!(is_list(&seen[1].argv), "{target}: {seen:?}");
+        let name = buffer_of(&seen[2].argv);
+        assert_eq!(
+            seen[2..],
+            [
+                Seen {
+                    argv: argv(&["tmux", "load-buffer", "-b", &name, "-"]),
+                    input: "hi".to_owned(),
+                },
+                Seen {
+                    argv: argv(&[
+                        "tmux",
+                        "paste-buffer",
+                        "-p",
+                        "-d",
+                        "-b",
+                        &name,
+                        "-t",
+                        RESOLVED
+                    ]),
+                    input: String::new(),
+                },
+                Seen {
+                    argv: argv(&["tmux", "send-keys", "-t", RESOLVED, "Enter"]),
+                    input: String::new(),
+                },
+            ],
+            "{target}"
+        );
+    }
+}
+
+#[test]
+fn pairing_with_a_target_named_like_the_list_call_s_word_lists_and_pairs_its_id() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    let result = scratch.pair("list-panes");
+    assert_eq!(result["pane"], RESOLVED, "{result}");
+    assert_eq!(result["command"], "claude", "{result}");
+    settle();
+    let seen = scratch.seen_argv();
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    assert_eq!(seen[0], display("list-panes"));
+    assert!(is_list(&seen[1]), "{seen:?}");
+    assert_eq!(scratch.paired(), RESOLVED);
+}
+
+// send-target-fixes, criterion 2: of two pairings of the same tool in
+// flight, the one started last is the one set, whatever order their
+// jobs end in.
+
+/// The target the first pairing resolves; the stub's answer for it
+/// waits for the file `go`.
+const SLOW: &str = "slow";
+
+impl Scratch {
+    /// A stub whose `display-message -t slow` answers `%3` only once
+    /// the file `go` exists (or after about 20 seconds, so a broken run
+    /// ends).
+    fn tmux_slow(&self) {
+        self.tmux(&format!(
+            "if [ \"$1\" = display-message ] && [ \"$4\" = {SLOW} ]; then \
+               i=0; \
+               while [ ! -e '{go}' ] && [ $i -lt 2000 ]; do sleep 0.01; i=$((i+1)); done; \
+               echo '%3'; exit 0; \
+             fi",
+            go = self.path("go").display(),
+        ));
+    }
+
+    /// Starts `user.send_pane tool=tmux pane=PANE` and returns its job.
+    fn start_pairing(&self, pane: &str) -> String {
+        let handle = self.call(&["user.send_pane", "tool=tmux", &format!("pane={pane}")]);
+        handle["job"]
+            .as_str()
+            .unwrap_or_else(|| panic!("no job handle: {handle}"))
+            .to_owned()
+    }
+}
+
+#[test]
+fn of_two_pairings_in_flight_the_one_started_last_is_set_though_the_first_ends_last() {
+    let scratch = Scratch::new();
+    scratch.tmux_slow();
+    let _server = Server::start(&scratch);
+
+    let first = scratch.start_pairing(SLOW);
+    until("the first pairing's resolve call", || {
+        (scratch.seen_argv().first() == Some(&display(SLOW))).then_some(())
+    });
+    let second = scratch.start_pairing("%0");
+    let result = scratch.call(&["job.wait", &format!("job={second}")]);
+    assert_eq!(result["pane"], "%0", "{result}");
+    assert_eq!(scratch.paired(), "%0");
+
+    fs::write(scratch.path("go"), "").unwrap();
+    let ended = scratch.ctl(&["job.wait", &format!("job={first}")]);
+    assert!(ended.status.code().is_some(), "{ended:?}");
+    settle();
+    assert_eq!(
+        scratch.paired(),
+        "%0",
+        "the older pairing ended last and won"
+    );
+
+    // The command recorded is the second pane's: a send to it is not
+    // refused as a pane that changed, and goes to it.
+    scratch.clear_seen();
+    let result = scratch.call(&["user.send_tmux", "text=hi", "--wait"]);
+    assert_eq!(result["exit"], 0, "{result}");
+    settle();
+    assert_sent(&scratch.seen(), "%0", "hi");
+}
