@@ -197,6 +197,11 @@ story if it still shows after that one.
 
 ## Known, not yet a story (moved from HANDOFF.md, 2026-12-12)
 
+* The `multiplexer-smoke` job's `zellij_pane_shows_keys_resize_clipboard_and_quit`
+  (`crates/pathlamp/tests/mux_smoke.rs:93`): "timed out waiting for the
+  zellij pane: the document; last seen: There is no active session!"
+  in GitHub run 49486903909 (2026-12-15); the job passed in run
+  49359144239. Once; a second failure makes a bug story.
 * The paste budget tests (`crates/codeless-tui/tests/paste_search_budget.rs`,
   1.5 s) went over in 21 of 120 runs with 24 test binaries at once
   (2026-12-12); never under `xtask ci` or stress. A real failure there:
