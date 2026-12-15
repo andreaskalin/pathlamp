@@ -55,9 +55,10 @@
 //! signal handler (in `pathlamp-platform`, through `signal-hook`) only
 //! queues the signal, and the thread receives it from that queue.
 
+use std::cell::Cell;
 use std::io::{self, Write};
 use std::panic;
-use std::sync::{Mutex, MutexGuard, Once, TryLockError};
+use std::sync::{Arc, Mutex, MutexGuard, Once, TryLockError};
 use std::thread::{self, ThreadId};
 
 use crossterm::cursor::{Hide, MoveTo, Show};
@@ -263,25 +264,35 @@ pub fn on_signal_exit(cleanup: impl Fn() + Send + 'static) {
 
 /// Code to run on every panic, after the terminal is restored (if this
 /// panic restores it) and before the message is written.
-type Cleanup = Box<dyn Fn() + Send>;
+/// Shared, so that a panicking thread holds the lock only to copy them
+/// out and runs them with the lock released.
+type Cleanup = Arc<dyn Fn() + Send + Sync>;
 static ON_PANIC: Mutex<Vec<Cleanup>> = Mutex::new(Vec::new());
+
+thread_local! {
+    /// Whether this thread is running the [`on_panic`] cleanups, so that
+    /// a panic inside one does not run them again.
+    static IN_CLEANUPS: Cell<bool> = const { Cell::new(false) };
+}
 
 /// Registers `cleanup` to run on every panic, on the panicking thread,
 /// once the terminal is restored (when the panic restores it) and before
 /// the message is written; it can tell the threads apart itself. Every
-/// registered cleanup runs, in the order registered. It also installs
+/// registered cleanup runs, in the order registered, also while another
+/// thread's panic runs them: a cleanup can run on two threads at once,
+/// and runs again on every panic, so it must be idempotent. It also installs
 /// the panic hook, if [`enter`] has not yet, so the cleanup runs before
 /// the terminal is first entered too.
 ///
 /// This replaces a hook of one's own: a hook that chained to the one
 /// before it would end at the default hook, which writes the panic's
 /// message raw.
-pub fn on_panic(cleanup: impl Fn() + Send + 'static) {
+pub fn on_panic(cleanup: impl Fn() + Send + Sync + 'static) {
     install_panic_hook();
     ON_PANIC
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .push(Box::new(cleanup));
+        .push(Arc::new(cleanup));
 }
 
 /// Installs the panic hook, once per process. It replaces the hook
@@ -307,22 +318,31 @@ fn on_panic_hook(info: &panic::PanicHookInfo<'_>) {
         Err(TryLockError::Poisoned(poisoned)) => restore_on_panic(&mut poisoned.into_inner()),
         Err(TryLockError::WouldBlock) => true,
     };
-    // Not `lock().unwrap()`: a cleanup that panicked poisons it.
-    let cleanups = match ON_PANIC.try_lock() {
-        Ok(cleanups) => Some(cleanups),
-        Err(TryLockError::Poisoned(poisoned)) => Some(poisoned.into_inner()),
-        Err(TryLockError::WouldBlock) => None,
-    };
-    for cleanup in cleanups.iter().flat_map(|cleanups| cleanups.iter()) {
-        cleanup();
-    }
-    drop(cleanups);
+    run_cleanups();
     let message = panics::message(info);
     if entered {
         panics::keep(message);
     } else {
         panics::write(&message);
     }
+}
+
+/// Runs the [`on_panic`] cleanups on the panicking thread, every time,
+/// also while another thread's panic runs them or a registration holds
+/// the lock: the lock is held only to copy them out, never while one
+/// runs, so the wait is short and no cleanup waits for another thread's.
+/// A panic inside a cleanup does not run them again on this thread.
+fn run_cleanups() {
+    if IN_CLEANUPS.with(|running| running.replace(true)) {
+        return;
+    }
+    // Not `unwrap`: poisoned only by a panic while registering, after
+    // which the list is still whole.
+    let cleanups = ON_PANIC.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    for cleanup in &cleanups {
+        cleanup();
+    }
+    IN_CLEANUPS.with(|running| running.set(false));
 }
 
 /// Installs the panic hook and starts the signal thread.
