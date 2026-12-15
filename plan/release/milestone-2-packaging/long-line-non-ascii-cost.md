@@ -40,20 +40,231 @@ so that such a line stalls the viewer no more than an ASCII one does.
   does not segment graphemes), and laying a chopped piece out once,
   its width taken from that layout. Split if over 8 points.
 
+## Adjusted (2026-12-15, against the code)
+
+One story, 6 points (5 before). Nothing blocks dispatch; there are no
+open questions for Andreas.
+
+### What exists
+
+* **The piece table** (`crates/pathlamp-layout/src/pieces.rs`):
+  `pieces` makes it once per document (the viewer calls it from
+  `DocView::cut_pieces`, `crates/pathlamp-tui/src/window.rs`, at the
+  first layout and when a plan starts or stops; turning wrapping off
+  does not make it again). For each cut line it calls `cut_starts`,
+  then counts the column of each start with `chars().count()` between
+  starts. `fallback::lay_out` calls `cut_starts` too, when a whole cut
+  line is laid out (`layout`, not the viewer's window).
+* **`cut_starts`** takes the mark `k * PIECE_BYTES` as the cut when the
+  bytes on both sides are printable ASCII. Otherwise
+  `boundary_at_or_after` walks the graphemes from the start of the
+  piece before: about 16 KiB of segmentation for each such cut. In the
+  test's line (a pattern of 64 bytes with a wide character and a
+  combining mark) about one mark in three needs the walk.
+* **The column count is not the cost.** The ASCII line of 16 MiB has
+  the same `chars().count()` over every byte, and its table takes
+  0.6 ms in release and 0.7 ms in debug (long-line-layout-cost, "As
+  built"); the line that is not ASCII takes 45 / 448 ms. The cost is
+  the grapheme walk. (long-line-pieces' "As built" names the column
+  count for its 16 ms; the numbers above say otherwise.) `Pos.col` is
+  in characters from the start of the source line, and `chars().count()`
+  is a byte scan already: it stays.
+* **Chopped pieces** (`heights_pieces`, `pieces.rs`): a piece of a cut
+  line that is printable ASCII is measured from its bytes
+  (`plain_cells`, `plain_measure` in `heights.rs`). Any other piece is
+  measured by `build_piece` and `summarise`: it is laid out, its lines
+  dropped. The window then lays the same piece out again
+  (`layout_pieces`, called from `DocView::hold`), so a chopped piece
+  that is not ASCII is laid out twice per turn.
+* **What a chopped turn lays out.** Chopped, `hold` places the window
+  around the screen's pieces (about 28 rows, one piece each) with at
+  most `REACH` (64 KiB, 4 pieces) on either side, and measures up to
+  that reach first (`measure_lines_within`): about 32 to 36 pieces,
+  each measured and then laid out.
+* **A chopped piece is one row of one run** (class `text`, no link, no
+  style, no tokens in `build_piece`; no spacing above a `line` block,
+  which `plain_measure` already assumes). Its measure is fixed but for
+  the width: `height` 1, `first_text` `Some(0)` for the first piece of
+  its line and `None` for the others (a piece is never empty), no
+  heading starts. `widest` is `line_width` of that row: `width_of` the
+  run's text, which is each grapheme sanitised (`sanitise`) and each
+  tab expanded to the next tab stop, the column counted from the
+  piece's start as `Builder::measure` counts it.
+* **Tests that exist and guard this:** `cut_starts` against
+  `expected_starts` (a walk of every grapheme,
+  `crates/pathlamp-layout/tests/pieces_common/mod.rs`) in
+  `pieces_props.rs`; `heights_pieces` against a layout of each piece
+  (`heights_measure_pieces`, wrapped and not, the `nasty` units: tabs,
+  wide, combining, ZWJ emoji, a flag, escapes, controls, bidi); the
+  cost of one piece near the end (`pieces_cost_budget.rs`: allocated
+  bytes, which do not depend on the load, and a ratio of times); the
+  window-equivalence properties in the viewer.
+
+### What is stale in the story
+
+* "the start column counted lazily, or kept from a cheap count that
+  does not segment graphemes": the start columns already come from a
+  cheap count (`chars().count()`, a byte scan, fast in debug too). Only
+  the cut needs to change.
+* "a cut at a byte boundary moved to the next grapheme boundary": that
+  is the rule today (the first grapheme boundary at or after the mark).
+  It stays, so every cut is where it is today and no row moves. What
+  changes is where the search starts: at the mark, not at the piece
+  before.
+* "laying a chopped piece out once, its width taken from that layout":
+  the height pass measures a piece before the window lays it out (to
+  place the window, and for `G` and `view.hscroll`, which measure
+  every piece). Taking the width from the window's layout would leave
+  those measures to a builder. The design below measures a chopped
+  piece without laying it out instead; the window lays it out once.
+* "The ASCII wrap-off turn shares the second cause": an ASCII piece is
+  measured from its bytes already. Its turn is the one layout of each
+  piece in the window, about 1 ms each in release; this story does
+  not change it.
+
+### Design
+
+**1. Find a cut near its mark** (`pathlamp-text`, `pieces.rs`).
+
+* `pathlamp-text` (which owns `unicode-segmentation`) gets a function
+  for the first grapheme boundary at or after an offset, given a
+  stretch before it as context (for example
+  `grapheme_boundary_at_or_after(text, from, at)`, `from` a boundary
+  before `at`). It moves `at` forward to a character boundary (no
+  `ceil_char_boundary`: rust-version is 1.88), then asks
+  `unicode_segmentation::GraphemeCursor` (`is_boundary`, then
+  `next_boundary`) with the text from a short way before `at` (a
+  bound such as 1 KiB, never before `from`) as the chunk.
+* Most text needs only the character before `at`. A few rules need
+  more context (a run of regional indicators: pairs; an emoji ZWJ
+  sequence; an Indic conjunct). When the cursor asks for context from
+  before the bounded chunk (`GraphemeIncomplete::PreContext`), the
+  function walks the graphemes from `from`, as `boundary_at_or_after`
+  does today. So the result is always exact, and the cost on such a
+  line is never more than today's.
+* `cut_starts` calls it with `from` the previous piece's start. The
+  ASCII shortcut stays. The columns stay `chars().count()` between
+  starts.
+
+**2. Measure a chopped piece without laying it out** (`heights.rs`,
+`pieces.rs`, `builder.rs`).
+
+* In `heights_pieces`, a piece of a cut line that is not printable
+  ASCII, with wrapping off (`options.wrap_lines` false: the viewer
+  passes that whenever it chops, scrolled sideways too), is measured
+  by a count: one row, `first_text` as above, and `widest` the width
+  of the row's text.
+* The count walks the piece's graphemes once and builds the row's
+  text (each grapheme as the builder shows it, a tab as its spaces),
+  then takes `width_of` of it, so `widest` is `line_width` of the row
+  by construction. The rule for a grapheme's text and width at a
+  column is `Builder::measure`'s: share it (a function both call), do
+  not copy it. Keep the builder's shortcut for printable ASCII after
+  printable ASCII, so most graphemes cost nothing.
+* With wrapping on, a piece that is not ASCII is still measured by
+  laying it out: its rows depend on every grapheme's width and
+  `alone` cells, and the wrapped turns are within the budget.
+* The window lays each chopped piece out once. `G` and `view.hscroll`
+  on a line that is not ASCII measure every piece by the count, which
+  is cheaper than today's seconds; this story does not bound them
+  (long-line-layout-cost's known limit stays, with the new numbers in
+  "As built").
+
+**3. Measure, then un-ignore.** Time both turns in both builds on a
+quiet machine and write the numbers in "As built", as
+long-line-layout-cost did. The bound (2 s debug, 400 ms release)
+leaves room for a runner 4 times slower only if a turn takes at most
+500 ms in debug and 100 ms in release here. The estimate after 1 and
+2: open about 60 / 200 ms (release / debug; the piece table near
+1 ms), wrap off about 75 ms in release and 500 to 650 ms in debug,
+nearly all of it laying out some 34 pieces of 16 KiB once each.
+If the debug wrap-off turn is above 500 ms quiet, do not tune further
+here: stop and report. The next cost is the builder's path for a
+grapheme that is not printable ASCII (`Builder::measured`: two
+measures per grapheme, one of them for `alone`, a `format!` and a
+second segmentation each), which touches every layout and is its own
+story.
+
+### Tests that drive it (red first)
+
+* **Red, criterion 1:** a ratio of times in `pieces_cost_budget.rs`:
+  `pieces` on a line of 8 MiB with a unit that is not ASCII in every
+  64 bytes (the cost test's pattern) takes no more than 4 times what
+  it takes on an ASCII line of the same length. Today it is about 50
+  times in release and several hundred in debug. A ratio, as
+  `long_line_linear.rs` has one, not a wall-clock bound.
+* **Red, criterion 2:** a count of work in `pieces_cost_budget.rs`:
+  `heights_pieces` of one chopped piece that is not ASCII allocates
+  less than a quarter of the bytes `layout_pieces` of that piece does.
+  Today it allocates more (it lays the piece out).
+* **Guards, may pass at once:** `nasty` in `pieces_common/mod.rs` gets
+  runs of regional indicators (odd and even counts, and one run longer
+  than the context bound across a mark), a skin-tone emoji, Hangul
+  jamo and an Indic conjunct (a consonant, a virama, a consonant), so
+  that `cut_starts` against `expected_starts` and
+  `heights_measure_pieces` with wrapping off meet every rule that needs
+  context. A unit test in `pathlamp-text` for the new function at a
+  character boundary, inside a character, inside a grapheme, at the
+  end, and with context asked for before the chunk.
+* **Viewer:** the ignored test in `long_line_budget.rs` loses its
+  `#[ignore]`. It is not a red test: on this machine both turns pass
+  the bound today (long-line-layout-cost, "As built"). It is the
+  evidence for criterion 3.
+
+### Open questions
+
+None. The cut rule and every row stay as they are (P98), and the
+stop rule in step 3 is the usual one for a story that proves larger.
+
 ## Acceptance criteria
 
+- [ ] Making the piece table of a long line that is not ASCII costs
+      about what an ASCII line costs: on a line of 8 MiB with a unit
+      that is not ASCII in every 64 bytes, `pieces` takes no more than
+      4 times its time on an ASCII line of that length
+      (`pieces_cost_budget.rs`). The cuts and their columns are where
+      they are today: `cut_starts` gives `expected_starts` on the
+      property generators, with regional indicator runs, emoji
+      sequences, Hangul and an Indic conjunct across the marks.
+- [ ] A chopped piece of a cut line that is not ASCII is measured
+      without being laid out: `heights_pieces` with wrapping off
+      allocates less than a quarter of what `layout_pieces` of that
+      piece allocates, and its measure (height, `first_text`,
+      `widest`) is the layout's (`heights_measure_pieces`, wrapped and
+      not).
 - [ ] The ignored test in `long_line_budget.rs` runs (no `#[ignore]`)
-      and passes, within the bound the test has (2 s debug, 400 ms
-      release, chosen for CI runners in long-line-layout-cost).
+      and passes within the bound the test has (2 s debug, 400 ms
+      release). Its turns are timed on a quiet machine in both builds
+      and written in "As built"; if the debug wrap-off turn is above
+      500 ms there, the story stops and reports (step 3 of the design).
 - [ ] The window-equivalence properties
       (`crates/pathlamp-tui/src/window_tests/property.rs`) and the
-      layout's piece properties still hold: every row maps to its
-      source, start columns included.
+      layout's piece properties (`pieces_props.rs`) still hold: every
+      row maps to its source, start columns included.
 
 ## Execution notes
 
 * **Depends on:** long-line-layout-cost (merged).
-* **Crates:** pathlamp-layout (pieces, chopped layout), pathlamp-tui
-  (tests).
-* **Points:** 5 (estimate before adjustment).
+* **Crates:** pathlamp-text (the boundary function), pathlamp-layout
+  (cuts, the chopped measure), pathlamp-tui (the budget test).
+* **Files:** `crates/pathlamp-text/src/width.rs` (or beside
+  `graphemes`) and its tests; `crates/pathlamp-layout/src/pieces.rs`
+  (`cut_starts`, `boundary_at_or_after` kept as the walk it falls back
+  to, `heights_pieces`), `heights.rs` (the count), `builder.rs`
+  (`Builder::measure`'s rule shared); tests
+  `crates/pathlamp-layout/tests/pieces_cost_budget.rs`,
+  `pieces_common/mod.rs`, `pieces.rs`;
+  `crates/pathlamp-tui/tests/long_line_budget.rs` (no `#[ignore]`,
+  its module and constant docs). Docs: the module docs of `pieces.rs`
+  ("Where a line is cut") and `heights.rs` ("How a block is
+  measured"). No new dependency (`unicode-segmentation` is in
+  pathlamp-text already); no contract changes.
+* **Points:** 6 (5 before the adjustment): the cut 2, the chopped
+  measure 3, the timings and the test 1. The builder's path for text
+  that is not ASCII is not in it (step 3).
+* **Split roles:** yes. The cut decides where every piece starts and
+  the column of its rows (the layout's source mapping), and the count
+  must match the builder's widths. One agent writes the red tests and
+  the generator additions, the orchestrator checks them red, a second
+  agent implements without editing them; as long-line-pieces did.
 * **Model:** opus.
