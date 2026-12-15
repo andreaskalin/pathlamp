@@ -437,7 +437,8 @@ each crate with its own tests and the `pathlamp` binary's.
   2026-12-15) makes a test's server die with the test's thread; the
   rest of this run counts the orphans after it.
 * **The 37 timeouts** each held a slot for 600 s, about three hours of
-  the run. The rest uses a shorter timeout (the slowest caught mutant's
-  test took under 100 s).
+  the run. The rest uses `--timeout 300`: a missed mutant runs every
+  test of the crate, and that took at most 106 s under the day's load
+  (`outcomes.json`; caught mutants: 99 % under 173 s, the slowest 591 s).
 
 The survivors are read when the run is complete.
