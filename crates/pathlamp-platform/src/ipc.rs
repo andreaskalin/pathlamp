@@ -69,7 +69,9 @@ pub fn listening(path: &Path) -> io::Result<bool> {
 /// Whether the socket file `path` belongs to a live listener, asked
 /// without blocking: its lock file (`NAME.lock` beside `NAME.sock`)
 /// held by someone is `true` and free is `false`, whatever a connect
-/// says; without a lock file, as [`listening`] says. Any failure to
+/// says; without a lock file, as [`listening`] says. A file at the lock
+/// file's path that is not a regular file (a FIFO, a socket, a
+/// directory) is no lock file, and is never waited on. Any failure to
 /// tell is returned.
 pub fn live(path: &Path) -> io::Result<bool> {
     imp::live(path)
@@ -406,7 +408,8 @@ mod imp {
     /// The state of a socket's lock file.
     #[derive(PartialEq)]
     enum Lock {
-        /// No lock file: a socket of an older pathlamp.
+        /// No lock file: a socket of an older pathlamp. Something there
+        /// that is not a regular file is no lock file either.
         Absent,
         /// Nobody holds it: its listener is gone.
         Free,
@@ -415,18 +418,25 @@ mod imp {
     }
 
     /// The state of the lock file at `path`, asked without blocking: a
-    /// shared lock is tried and released at once. Opening it (a link is
-    /// not followed) or locking it failing otherwise is returned.
+    /// shared lock is tried and released at once. It is opened without
+    /// blocking (a FIFO would wait for a writer) and without following
+    /// a link; a socket there (which cannot be opened) or any other file
+    /// that is not a regular one is [`Lock::Absent`]. Opening it or
+    /// locking it failing otherwise is returned.
     fn lock_state(path: &Path, flock: Flock) -> io::Result<Lock> {
         let file = match OpenOptions::new()
             .read(true)
-            .custom_flags(libc::O_NOFOLLOW)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
             .open(path)
         {
             Ok(file) => file,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Lock::Absent),
+            Err(error) if error.raw_os_error() == Some(libc::ENXIO) => return Ok(Lock::Absent),
             Err(error) => return Err(error),
         };
+        if !file.metadata()?.is_file() {
+            return Ok(Lock::Absent);
+        }
         // Closing the file, at the end of this function, releases the
         // lock taken here.
         match flock(&file, libc::LOCK_SH | libc::LOCK_NB) {
@@ -486,7 +496,9 @@ mod imp {
     }
 
     /// Creates the lock file at `path`, mode 0600, and takes an
-    /// exclusive lock on it, without blocking. The caller holds the
+    /// exclusive lock on it, without blocking (it is opened without
+    /// blocking too, and a file there that is not a regular one is an
+    /// [`io::ErrorKind::AlreadyExists`] error). The caller holds the
     /// directory's lock and has cleared the path ([`clear`]), so the file
     /// is new, and whoever holds a lock on it is a lister ([`live`])
     /// that opened it and holds a shared lock for a moment: while
@@ -499,8 +511,14 @@ mod imp {
             .create(true)
             .truncate(false)
             .mode(0o600)
-            .custom_flags(libc::O_NOFOLLOW)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
             .open(path)?;
+        if !file.metadata()?.is_file() {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                format!("{} exists and is not a regular file", path.display()),
+            ));
+        }
         loop {
             match flock(&file, libc::LOCK_EX | libc::LOCK_NB) {
                 Ok(()) => return Ok(file),
