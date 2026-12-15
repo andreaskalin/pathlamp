@@ -60,7 +60,10 @@ c31e940a (Andreas pushed at about 11:00); push at a natural stop.
   Fable's second opinion in `untracked/tdd-red-batches-2026-12-15.md`
   (one red, green, refactor at a time in briefs and the guide; enforce
   adjacent reds in `xtask red` except split roles; split roles' tests at
-  the public boundary). Nothing changed until he decides.
+  the public boundary). Nothing changed until he decides. He added
+  (2026-12-15): as a general principle the test writer and the
+  implementer should be separate agents; propose how that and "one red
+  at a time" fit together, for all stories.
 
 * **Defaults taken 2026-12-15, to reverse if he wants:**
   `pathlamp-text` built optimised in debug builds (sideways-reach-cost);
