@@ -1,4 +1,5 @@
-//! Property: for any document of 1 to 2 000 `line` blocks, any screen
+//! Property: for any document of 1 to 2 000 `line` blocks, some of them
+//! lines of several pieces (`pathlamp_layout::PIECE_BYTES`), any screen
 //! and any sequence of motions and jumps, the windowed view lands where
 //! the view of today lands, which laid out the whole document, and its
 //! window holds the cursor.
@@ -8,10 +9,13 @@
 //! client of it and to a client of the crate, and after each step the
 //! two must agree on whether the command succeeded (and its error code
 //! when it did not), on the cursor's source line and on the top line's
-//! source line. The windowed view's window must hold the cursor's block,
-//! be no larger than the bound, and be what its layout holds: the
-//! layout's lines are those of the window's blocks, from its first block
-//! to its last.
+//! source line. The windowed view's window, a range of pieces, must hold
+//! the cursor's piece, be no larger than the bound, and be what its
+//! layout holds: the layout's lines are those of the window's pieces,
+//! from its first piece to its last; wrapped, it holds the pieces of a
+//! long line near the screen, not the whole line. The frozen view does
+//! not chop a document's lines, so wrapping off is compared with this
+//! crate's own view laid out whole (long-line-layout-cost).
 
 use proptest::prelude::*;
 use proptest::sample::Index;
@@ -63,6 +67,13 @@ enum Step {
     Yank,
     /// `sel.clear`.
     SelClear,
+    /// `view.wrap enabled=` with the cursor outside a table or code
+    /// block: the document's lines wrapped or chopped. Only
+    /// [`a_window_answers_as_the_whole_view_wrapped_and_not`] takes it.
+    Wrap(bool),
+    /// `view.hscroll count=`, which chops the lines while the offset is
+    /// above 0.
+    Hscroll(i64),
 }
 
 impl Step {
@@ -105,6 +116,8 @@ impl Step {
             ),
             Step::Yank => ("sel.yank", json!({"target": "selection"})),
             Step::SelClear => ("sel.clear", json!({})),
+            Step::Wrap(enabled) => ("view.wrap", json!({"enabled": enabled})),
+            Step::Hscroll(count) => ("view.hscroll", json!({"count": count})),
         }
     }
 }
@@ -127,24 +140,84 @@ fn step() -> impl Strategy<Value = Step> {
 }
 
 /// A document of 1 to 2 000 lines: each empty, or `L<line>x` and up to
-/// 100 more characters of words, so that lines wrap at narrow widths.
+/// 100 more characters of words, so that lines wrap at narrow widths;
+/// and, in most documents, up to three lines longer than
+/// `pathlamp_layout::PIECE_BYTES` ([`long_line`]), alone or between
+/// short lines, which the layout cuts into pieces.
 fn document() -> impl Strategy<Value = String> {
     let line = proptest::option::weighted(0.85, 0usize..=100);
-    proptest::collection::vec(line, 1..=2000).prop_map(|lines| {
-        lines
-            .iter()
-            .enumerate()
-            .map(|(i, extra)| match extra {
-                None => String::new(),
-                Some(extra) => {
-                    let words = "lorem ipsum dolor sit amet ".repeat(4);
-                    format!("L{}x {}", i + 1, &words[..*extra])
-                }
-            })
-            .collect::<Vec<_>>()
-            .join("\n")
-    })
+    let long = (any::<Index>(), long_line());
+    (
+        proptest::collection::vec(line, 1..=2000),
+        proptest::collection::vec(long, 0..=3),
+    )
+        .prop_map(|(lines, long)| {
+            let words = "lorem ipsum dolor sit amet ".repeat(4);
+            let mut lines: Vec<Option<String>> = lines
+                .iter()
+                .map(|extra| extra.map(|extra| words[..extra].to_owned()))
+                .collect();
+            for (index, text) in long {
+                let at = index.index(lines.len());
+                lines[at] = Some(text);
+            }
+            lines
+                .iter()
+                .enumerate()
+                .map(|(i, text)| match text {
+                    None => String::new(),
+                    Some(text) => format!("L{}x {text}", i + 1),
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
 }
+
+/// The patterns a long line repeats: words of ASCII, text with wide
+/// characters and combining marks, and text with tabs and a control
+/// character.
+const PATTERNS: [&str; 3] = [
+    "lorem ipsum dolor sit amet, consectetur adipiscing elit ",
+    "na\u{ef}ve caf\u{e9} \u{6f22}\u{5b57}\u{304b}\u{306a} e\u{301}a\u{308} dolor ",
+    "key\tvalue\tmore\u{7}text and words\t",
+];
+
+/// The text of a line of 1 to [`LONG_PIECES`] pieces and a little over:
+/// a pattern of [`PATTERNS`] repeated, from an offset into it so that
+/// the cuts fall in different places.
+fn long_line() -> impl Strategy<Value = String> {
+    (
+        0..PATTERNS.len(),
+        1..=LONG_PIECES,
+        0usize..4_000,
+        0usize..40,
+    )
+        .prop_map(|(pattern, pieces, extra, skip)| {
+            let pattern = PATTERNS[pattern];
+            let bytes = pieces * pathlamp_layout::PIECE_BYTES + extra;
+            let mut text = String::with_capacity(bytes + pattern.len());
+            let skip = (0..=skip.min(pattern.len()))
+                .rev()
+                .find(|&at| pattern.is_char_boundary(at))
+                .unwrap_or(0);
+            text.push_str(&pattern[skip..]);
+            while text.len() < bytes {
+                text.push_str(pattern);
+            }
+            text
+        })
+}
+
+/// The most pieces a long line of [`document`] has, about.
+const LONG_PIECES: usize = 12;
+
+/// The bytes of a short line of [`document`], at most.
+const SHORT_LINE: usize = 110;
+
+/// The most pieces of a long line a wrapped window holds: those near the
+/// screen, not the line. Six screens of rows and the pieces on either
+/// side of them, with room to spare.
+const WINDOW_PIECES: usize = 8;
 
 /// A client of the oracle, today's view, of `size` showing the file at
 /// `path`; the first frame is drawn. Its `clip.copy` is the stand-in
@@ -220,11 +293,13 @@ fn outcome(result: &Result<Value, Value>) -> Result<(), Value> {
 }
 
 /// Checks the windowed view's window after `step`: it holds the cursor's
-/// block, is no larger than the bound, and is what the layout holds.
+/// piece, is no larger than the bound, and is what the layout holds. A
+/// wrapped window holds the pieces near the screen, not every piece of
+/// a long line: no more source than the bound's short lines and
+/// [`WINDOW_PIECES`] pieces.
 fn check_window(event_loop: &mut EventLoop, height: u16, step: &str) -> Result<(), TestCaseError> {
     let view = event_loop.view_mut().area();
     let window = view.window();
-    let cursor = view.cursor_source_line();
     let lines: Vec<usize> = view
         .layout
         .lines
@@ -233,35 +308,58 @@ fn check_window(event_loop: &mut EventLoop, height: u16, step: &str) -> Result<(
         .collect();
     prop_assert!(
         window.len() <= window_bound(height),
-        "{}: the window {:?} holds at most {} blocks",
+        "{}: the window {:?} holds at most {} pieces",
         step,
         window,
         window_bound(height)
     );
-    if let Some(cursor) = cursor {
+    if let Some(row) = view.layout.lines.get(view.cursor) {
+        let piece = view.block_of_offset(row.source.start.offset);
         prop_assert!(
-            window.contains(&(cursor - 1)),
-            "{}: the window {:?} holds the cursor's line {}",
+            window.contains(&piece),
+            "{}: the window {:?} holds the cursor's piece {}",
             step,
             window,
-            cursor
+            piece
         );
     }
+    let line_of = |piece: usize| view.block_lines.get(piece).copied();
     prop_assert_eq!(
         lines.first().copied(),
-        (!window.is_empty()).then_some(window.start + 1)
+        (!window.is_empty())
+            .then(|| line_of(window.start))
+            .flatten()
     );
     prop_assert_eq!(
         lines.last().copied(),
-        (!window.is_empty()).then_some(window.end)
+        (!window.is_empty())
+            .then(|| line_of(window.end - 1))
+            .flatten()
     );
     prop_assert!(
         lines
             .windows(2)
             .all(|pair| pair[0] <= pair[1] && pair[1] <= pair[0] + 1),
-        "{}: the layout's lines are the window's blocks in order, none left out",
+        "{}: the layout's lines are the window's pieces in order, none left out",
         step
     );
+    if !view.chops() && !window.is_empty() {
+        let offsets = view.window_offsets();
+        let end = offsets
+            .end
+            .min(view.text.as_ref().map_or(0, |t| t.text().len()));
+        let bytes = end.saturating_sub(offsets.start);
+        let bound =
+            window_bound(height) * SHORT_LINE + WINDOW_PIECES * pathlamp_layout::PIECE_BYTES;
+        prop_assert!(
+            bytes <= bound,
+            "{}: the window {:?} holds {} bytes of source, more than {}",
+            step,
+            window,
+            bytes,
+            bound
+        );
+    }
     Ok(())
 }
 
@@ -471,6 +569,91 @@ proptest! {
                 "{}: sel.get",
                 what
             );
+            check_window(&mut windowed, height, &what)?;
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+}
+
+// ---------------------------------------------------------------------
+// long-line-layout-cost: wrapped and not, against the whole view.
+// ---------------------------------------------------------------------
+
+/// A client of this crate's view of `size` showing the file at `path`,
+/// with line numbers when `numbered`, that lays out the whole document:
+/// its area has no rows, so it lays out no window (`DocView::wants_wide`).
+/// The oracle of the property below, which the frozen view cannot be: it
+/// does not chop a document's lines.
+fn whole_viewing(path: &std::path::Path, size: Size, numbered: bool) -> EventLoop {
+    let (mut event_loop, _) = viewing(path, size, numbered);
+    let area = event_loop.view_mut().area_mut();
+    let width = u16::try_from(area.width).unwrap();
+    area.rows = None;
+    area.lay_out(Some(width));
+    event_loop.draw().unwrap();
+    event_loop
+}
+
+/// The steps of the cursor property, and wrapping turned off and on and
+/// the view scrolled sideways.
+fn wrap_step() -> impl Strategy<Value = Step> {
+    prop_oneof![
+        8 => cursor_step(),
+        2 => any::<bool>().prop_map(Step::Wrap),
+        1 => prop_oneof![1i64..=30, -30i64..=-1].prop_map(Step::Hscroll),
+    ]
+}
+
+proptest! {
+    #![proptest_config(config())]
+
+    /// On documents with lines of several pieces, wrapped and not, with
+    /// line numbers or without, every step answers as a view of the
+    /// whole document does: the step's result, `view.info`,
+    /// `view.cursor`, `sel.get`, the text a yank copies and the screen
+    /// drawn (`view.render`, the gutter's numbers with it); and the
+    /// window holds the cursor, is what the layout holds and is bounded
+    /// by the screen in every state.
+    #[test]
+    fn a_window_answers_as_the_whole_view_wrapped_and_not(
+        text in document(),
+        width in 20u16..=80,
+        height in 8u16..=30,
+        numbered in any::<bool>(),
+        steps in proptest::collection::vec(wrap_step(), 1..=30),
+    ) {
+        let lines = text.split('\n').count();
+        let (_tmp, path) = temp_file("wrap.txt", &text);
+        let size = Size { width, height };
+        let (mut windowed, _) = viewing(&path, size, numbered);
+        let mut whole = whole_viewing(&path, size, numbered);
+        let _ = super::copied();
+        let none = json!({});
+        check_window(&mut windowed, height, "the first frame")?;
+        for (i, step) in steps.iter().enumerate() {
+            let (method, params) = step.command(lines);
+            let what = format!("step {i}: {method} {params}");
+            let got = comparable(dispatch(&mut windowed, method, params.clone()));
+            let got_copied = super::copied();
+            let want = comparable(dispatch(&mut whole, method, params));
+            let want_copied = super::copied();
+            prop_assert_eq!(got, want, "{}: the result", what);
+            prop_assert!(
+                got_copied == want_copied,
+                "{}: the text copied, {:?} bytes against {:?}",
+                what,
+                got_copied.iter().map(String::len).collect::<Vec<_>>(),
+                want_copied.iter().map(String::len).collect::<Vec<_>>()
+            );
+            for asked in ["view.info", "view.cursor", "sel.get", "view.render"] {
+                prop_assert_eq!(
+                    comparable(dispatch(&mut windowed, asked, none.clone())),
+                    comparable(dispatch(&mut whole, asked, none.clone())),
+                    "{}: {}",
+                    what,
+                    asked
+                );
+            }
             check_window(&mut windowed, height, &what)?;
         }
         let _ = std::fs::remove_file(&path);
