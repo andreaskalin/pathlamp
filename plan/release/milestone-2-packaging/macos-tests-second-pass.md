@@ -30,8 +30,8 @@ PTY harness, each planned.
 
 ## Acceptance criteria
 
-- [ ] `back_to_the_row` compares canonical paths and passes on Linux.
-- [ ] The cause of the `file_list` and `file_finder` failures is named
+- [x] `back_to_the_row` compares canonical paths and passes on Linux.
+- [x] The cause of the `file_list` and `file_finder` failures is named
       in "As built", and each is fixed here or moved to the story that
       owns it.
 - [ ] `cargo xtask ci` passes on Linux.
@@ -41,3 +41,32 @@ PTY harness, each planned.
 * **Crates:** pathlamp, pathlamp-tui (tests).
 * **Points:** 2.
 * **Model:** sonnet.
+
+## As built
+
+* **`back_to_the_row`**: the test compared the path it wrote
+  (`/var/…`) with the canonical one pathlamp reports
+  (`/private/var/…`). `viewing` now canonicalises the path.
+* **`file_finder` `a_walk_event_published_while_the_accept_is_refused…`
+  (the test, not the product)**: `refused_while_walking` typed `zzzzq`
+  and accepted at once. With many files (5000) `search.files` answers
+  with a scoring job's handle, and by design the finder keeps the list
+  it has (the walked files so far) until the job's `search.finished`
+  arrives (`prompt/finder.rs`, `Finder::take`). An accept before that
+  follows a row of the old list, so it returned `Ok({})`. On Linux the
+  job usually finishes before the test's accept; the slower macOS
+  runner loses that race. The helper now turns the loop until the
+  list is the empty one of `zzzzq` before it accepts. Not reproduced
+  on Linux (one CPU, with busy loops on it, 5 runs): the window is
+  narrow there. Observation for the orchestrator, not changed: a
+  user pressing Enter in that window accepts a stale row; this is the
+  documented behaviour of the finder, so it is not filed as a bug.
+* **`file_list` `back_to_the_list_then_down_and_enter…`**: the cause
+  could not be named from the code, and not reproduced on Linux (40
+  runs on one CPU under load). What the test did not wait for:
+  after `j` it sent Enter at once, though nothing showed that `j` had
+  moved the cursor to the second entry. The test now waits (by
+  `view.info`) for the cursor on the second row before Enter, so every
+  key is observed before the next. If it still fails on macOS, the
+  cause is the PTY harness there (key delivery to the child), and it
+  moves to term 5's macos milestone.

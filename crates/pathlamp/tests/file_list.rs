@@ -177,7 +177,14 @@ fn back_to_the_list_then_down_and_enter_opens_the_second_file() {
     let harness = scratch.view("l6", &[&a, &b]);
     harness.send_keys("H").unwrap();
     wait_for_document(&scratch, "l6", "results:args");
+    // Each key is waited for before the next is sent: the cursor is on
+    // the second entry (the list has two rows) before Enter follows it.
     harness.send_keys("j").unwrap();
+    let give_up = Instant::now() + TIMEOUT;
+    while scratch.cursor("l6") != 2 {
+        assert!(Instant::now() < give_up, "the cursor never reached b.txt");
+        std::thread::yield_now();
+    }
     harness.send_keys("\r").unwrap();
     wait_for_document(&scratch, "l6", &b);
     assert_eq!(scratch.history("l6"), ["results:args", &b]);

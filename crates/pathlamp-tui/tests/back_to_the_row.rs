@@ -27,6 +27,8 @@ fn paragraph() -> std::ops::Range<usize> {
 
 fn viewing(text: &str, width: u16, height: u16) -> (EventLoop, PathBuf, tempfile::TempDir) {
     let (tmp, path) = file("doc.md", text);
+    // pathlamp reports canonical paths (`/private/var`, not `/var`, on macOS).
+    let path = path.canonicalize().unwrap();
     let session = Session::with_extensions(&[pathlamp_tui::register]);
     let mut view = EventLoop::new(
         session,
