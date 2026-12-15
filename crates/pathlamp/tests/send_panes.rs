@@ -479,3 +479,149 @@ fn pathlamp_run_user_send_panes_gives_the_same_panes() {
     );
     assert_eq!(scratch.seen(), [argv(&LIST)]);
 }
+
+// Criterion 5: pairing with a zellij pane is a job that checks the pane.
+
+impl Scratch {
+    /// Pairs with the zellij pane `pane` and returns the pairing job's
+    /// result.
+    fn pair(&self, pane: &str) -> Value {
+        self.call(&[
+            "user.send_pane",
+            "tool=zellij",
+            &format!("pane={pane}"),
+            "--wait",
+        ])
+    }
+
+    /// The zellij pane set in this viewer, or null.
+    fn paired(&self) -> Value {
+        self.call(&["user.send_pane", "tool=zellij"])["pane"].clone()
+    }
+
+    fn clear_seen(&self) {
+        fs::remove_dir_all(self.path("calls")).unwrap();
+        fs::create_dir(self.path("calls")).unwrap();
+    }
+}
+
+/// [`five`] with the terminal pane `id` changed by `change`, or left
+/// out when `change` makes it null.
+fn five_with(scratch: &Scratch, id: u64, change: impl Fn(&mut Value)) -> Value {
+    let list = five(scratch)
+        .as_array()
+        .unwrap()
+        .iter()
+        .cloned()
+        .filter_map(|mut entry| {
+            if entry["id"] == id && entry["is_plugin"] == false {
+                change(&mut entry);
+            }
+            (!entry.is_null()).then_some(entry)
+        })
+        .collect();
+    Value::Array(list)
+}
+
+#[test]
+fn pairing_with_a_zellij_pane_is_a_job_that_lists_once_and_records_the_pane_s_command() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    let handle = scratch.call(&["user.send_pane", "tool=zellij", "pane=terminal_2"]);
+    let job = handle["job"]
+        .as_str()
+        .unwrap_or_else(|| panic!("no job handle: {handle}"))
+        .to_owned();
+    let result = scratch.call(&["job.wait", &format!("job={job}")]);
+    assert_eq!(result["tool"], "zellij", "{result}");
+    assert_eq!(result["pane"], "terminal_2", "{result}");
+    assert_eq!(result["command"], ORCHESTRATOR, "{result}");
+    assert_eq!(result["directory"], scratch.dir("work/sub"), "{result}");
+    settle();
+    assert_eq!(scratch.seen(), [argv(&LIST)]);
+    assert_eq!(scratch.paired(), "terminal_2");
+}
+
+#[test]
+fn after_pairing_user_send_panes_marks_that_row_paired() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    scratch.pair("terminal_4");
+    let result = scratch.call(&["user.send_panes", "--wait"]);
+    let paired: Vec<(String, bool)> = result["panes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|pane| {
+            (
+                pane["id"].as_str().unwrap().to_owned(),
+                pane["paired"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        paired,
+        [
+            ("terminal_2".to_owned(), false),
+            ("terminal_4".to_owned(), true),
+            ("terminal_0".to_owned(), false),
+        ]
+    );
+}
+
+#[test]
+fn a_pane_not_listed_exited_or_a_plugin_is_1004_send_pane_gone_and_the_pane_set_stays() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    for pane in ["terminal_9", "plugin_2"] {
+        let error = scratch.refused(&[
+            "user.send_pane",
+            "tool=zellij",
+            &format!("pane={pane}"),
+            "--wait",
+        ]);
+        assert_error(&error, 1004, "send.pane_gone");
+        assert_eq!(scratch.paired(), Value::Null, "{pane}");
+    }
+    scratch.pair("terminal_2");
+    scratch.panes(&five_with(&scratch, 4, |pane| pane["exited"] = json!(true)));
+    for pane in ["terminal_9", "terminal_4"] {
+        let error = scratch.refused(&[
+            "user.send_pane",
+            "tool=zellij",
+            &format!("pane={pane}"),
+            "--wait",
+        ]);
+        assert_error(&error, 1004, "send.pane_gone");
+        assert_eq!(scratch.paired(), "terminal_2", "{pane}");
+    }
+}
+
+#[test]
+fn the_viewer_s_own_pane_is_1001_send_own_pane_and_the_pane_set_stays() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    for pane in ["terminal_3", "3"] {
+        let error = scratch.refused(&[
+            "user.send_pane",
+            "tool=zellij",
+            &format!("pane={pane}"),
+            "--wait",
+        ]);
+        assert_error(&error, 1001, "send.own_pane");
+        assert_eq!(scratch.paired(), Value::Null, "{pane}");
+    }
+    scratch.pair("terminal_2");
+    scratch.clear_seen();
+    let error = scratch.refused(&["user.send_pane", "tool=zellij", "pane=terminal_3", "--wait"]);
+    assert_error(&error, 1001, "send.own_pane");
+    assert_eq!(scratch.paired(), "terminal_2");
+}
+
+#[test]
+fn a_bare_number_pairs_with_the_terminal_pane_of_that_number() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    let result = scratch.pair("2");
+    assert_eq!(result["command"], ORCHESTRATOR, "{result}");
+}
