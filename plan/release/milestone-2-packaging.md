@@ -168,7 +168,7 @@ backlog items):
 * [x] [The viewer's panic tests do not race each other](milestone-2-packaging/viewer-panic-test-race.md) — 3 pts (found twice, 2026-12-14 and 12-15; reproduced 1 in 3 without load)
 * [x] [The story check tests what files outside the crates feed](milestone-2-packaging/ci-affected-gaps.md) — 2 pts (found 2026-12-15 by the day's review)
 * [x] [The boundary property covers the units of the known library bug](milestone-2-packaging/boundary-property-units.md) — 1 pt (found 2026-12-15 by the day's review)
-* [ ] [A send goes to the pane asked for, and only its target is rewritten](milestone-2-packaging/send-target-fixes.md) — 2 pts (found 2026-12-15 by the second review of the day)
+* [x] [A send goes to the pane asked for, and only its target is rewritten](milestone-2-packaging/send-target-fixes.md) — 2 pts (found 2026-12-15 by the second review of the day)
 * [x] [`cargo xtask ci` runs the tests on Windows](milestone-2-packaging/windows-xtask-exe-lock.md) — 2 pts (found 2026-12-13, Windows job after xtask-tests-windows)
 * [x] [The window test never counts below line 1](milestone-2-packaging/window-test-underflow.md) — 1 pt (found 2026-12-13 verifying panic-message-sanitised)
 * [x] [send_ui's tests leave nothing in the temp directory](milestone-2-packaging/send-ui-temp-leftover.md) — 2 pts (found twice 2026-12-13)

@@ -51,8 +51,8 @@ c31e940a (Andreas pushed at about 11:00); push at a natural stop.
 1. code 6's end (above).
 2. ext 3's end: all stories merged; mutants on its changed code
    (after code 6's), then his demo `untracked/demos-2026-12-16.md`
-   (tried headless). release 2 send-target-fixes (the second review
-   of 2026-12-15): split roles, tests being written.
+   (tried headless). release 2 send-target-fixes (the second review of
+   2026-12-15) merged.
 3. Release 2's rest waits for Andreas (Windows opener stories,
    record-view-scroll keys, changes-on-macos, publishing, release
    builds' questions); term 5 macos and windows-pipe.
