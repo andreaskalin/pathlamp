@@ -11,10 +11,10 @@
 //! text, those where a heading starts at any depth, and the widest.
 //! [`heights_blocks`] measures a set of blocks again and keeps the
 //! others from a previous result, as
-//! [`layout_blocks`](crate::layout_blocks) does; [`heights_range`]
-//! measures a range of blocks alone, for a viewer that measures a prefix
-//! of the document on demand. [`heights_pieces`](crate::heights_pieces)
-//! measures a range of pieces (see [`pieces`](crate::pieces)): a piece
+//! [`layout_blocks`](crate::layout_blocks) does.
+//! [`heights_pieces`](crate::heights_pieces) measures a range of pieces
+//! alone (see [`pieces`](crate::pieces)), for a viewer that measures a
+//! prefix of the document on demand: a piece
 //! of a long line has its own measure, which has `first_text` only when
 //! the piece starts its block, so a step to the next block does not stop
 //! inside a line.
@@ -116,7 +116,7 @@ pub fn heights_blocks(
 
 /// Measures the top-level blocks of `range` (indices into the
 /// document's blocks, cut at the last), in order.
-pub fn heights_range(
+fn heights_range(
     document: &Document,
     width: usize,
     options: &LayoutOptions,

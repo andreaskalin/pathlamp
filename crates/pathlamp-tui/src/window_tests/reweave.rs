@@ -146,7 +146,7 @@ proptest! {
         let (heights, starts) = (heights.to_vec(), starts.to_vec());
         let options = view.layout_options();
         let measurer = view.measurer.as_ref().unwrap();
-        let fresh = measurer(view.text_width, &options, 0..heights.len());
+        let fresh = measurer(&view.pieces, view.text_width, &options, 0..heights.len());
         prop_assert_eq!(&heights, &fresh, "the heights kept are measured anew");
         let mut fresh_starts = vec![0];
         for height in &fresh {

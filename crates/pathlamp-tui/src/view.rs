@@ -129,44 +129,42 @@ macro_rules! show_document {
         #[cfg(test)]
         let probe = $view.probe.clone();
         $view.window_layout = Some(Box::new(
-            move |width,
+            move |pieces: &pathlamp_layout::Pieces,
+                  width,
                   options: &LayoutOptions,
-                  blocks: std::ops::Range<usize>,
+                  range: std::ops::Range<usize>,
                   previous: Option<(&Layout, std::ops::Range<usize>)>| {
                 #[cfg(test)]
                 if let Some(probe) = &probe {
                     let kept = previous.as_ref().map_or(0..0, |(_, kept)| kept.clone());
-                    for run in crate::window::fresh(blocks.clone(), kept) {
+                    for run in crate::window::fresh(range.clone(), kept) {
                         probe(run);
                     }
                 }
-                pathlamp_layout::layout_window(&windowed, width, options, glyphs, blocks, previous)
+                pathlamp_layout::layout_pieces(
+                    &windowed, pieces, width, options, glyphs, range, previous,
+                )
             },
         ));
         let measured = std::sync::Arc::clone(&document);
         #[cfg(test)]
         let probe = $view.measure_probe.clone();
         $view.measurer = Some(Box::new(
-            move |width, options: &LayoutOptions, blocks: std::ops::Range<usize>| {
+            move |pieces: &pathlamp_layout::Pieces,
+                  width,
+                  options: &LayoutOptions,
+                  range: std::ops::Range<usize>| {
                 #[cfg(test)]
                 if let Some(probe) = &probe {
-                    probe(blocks.clone());
+                    probe(range.clone());
                 }
-                pathlamp_layout::heights_range(&measured, width, options, glyphs, blocks)
+                pathlamp_layout::heights_pieces(&measured, pieces, width, options, glyphs, range)
             },
         ));
-        $view.block_lines = document
-            .blocks
-            .iter()
-            .map(|block| block.source.start.line)
-            .collect();
-        $view.block_offsets = document
-            .blocks
-            .iter()
-            .map(|block| block.source.start.offset)
-            .collect();
+        $view.cut = None;
+        $view.pieces = pathlamp_layout::Pieces::default();
         $view.aside.get_mut().clear();
-        $view.blocks = document.blocks.len();
+        $view.blocks = 0;
         $view.document_lines = document.text.line_count();
         let kind = serde_json::to_value(document.kind).unwrap_or_default();
         $view.own_tab_width = document.tab_width.map(usize::from);
@@ -395,7 +393,7 @@ pub(crate) struct DocView {
     /// The document shown, as it was laid out, the implicit links woven
     /// in as they were then: a [`reweave`] to the same document lays
     /// nothing out again.
-    shown: Option<std::sync::Arc<pathlamp_core::Document>>,
+    pub(crate) shown: Option<std::sync::Arc<pathlamp_core::Document>>,
     /// What each entry of a directory document is, by the id of its
     /// `line` block ([`crate::dir_pane`] draws the listing from it);
     /// empty for any other document.
@@ -418,31 +416,33 @@ pub(crate) struct DocView {
     /// next time a document is shown on ([`Probe`]); for tests.
     #[cfg(test)]
     pub(crate) measure_probe: Option<Probe>,
-    /// The number of top-level blocks of the document shown.
+    /// The number of pieces of the document shown
+    /// ([`DocView::pieces`]): what the window counts.
     pub(crate) blocks: usize,
-    /// The source line, from 1, each top-level block starts on, in
-    /// order: where a source line's block is found.
-    pub(crate) block_lines: Vec<usize>,
-    /// The source offset each top-level block starts at, in order: where
-    /// the block that holds an offset is found.
-    pub(crate) block_offsets: Vec<usize>,
-    /// Top-level blocks outside the window laid out alone, at the
-    /// layout's width and options, for what is asked about an offset
-    /// there ([`DocView::aside`]); emptied when the view is laid out
-    /// again.
+    /// The document's top-level blocks as pieces, a long source line
+    /// cut into several (`pathlamp_layout::Pieces`), as the layout
+    /// options lay them out: made at the first layout of a document,
+    /// and again when the options start or stop formatting it.
+    pub(crate) pieces: pathlamp_layout::Pieces,
+    /// Whether [`DocView::pieces`] was made for options without a plan
+    /// (`view.format` off); `None` before it is made.
+    pub(crate) cut: Option<bool>,
+    /// Pieces outside the window laid out alone, at the layout's width
+    /// and options, for what is asked about an offset there
+    /// ([`DocView::aside`]); emptied when the view is laid out again.
     pub(crate) aside: std::cell::RefCell<Vec<(usize, Layout)>>,
-    /// Lays out a window of the document's top-level blocks
-    /// ([`crate::window`]); `None` while there is no document.
+    /// Lays out a window of the document's pieces ([`crate::window`]);
+    /// `None` while there is no document.
     pub(crate) window_layout: Option<crate::window::WindowLayout>,
-    /// Measures a range of the document's top-level blocks (the height
-    /// pass); `None` while there is no document.
+    /// Measures a range of the document's pieces (the height pass);
+    /// `None` while there is no document.
     pub(crate) measurer: Option<crate::window::Measurer>,
     /// What the height pass has measured at the layout's width.
     pub(crate) measure: crate::window::Measure,
-    /// Whether [`DocView::layout`] is a window of blocks; else it is the
-    /// whole document, and [`DocView::window`] every block.
+    /// Whether [`DocView::layout`] is a window of pieces; else it is the
+    /// whole document, and [`DocView::window`] every piece.
     pub(crate) windowed: bool,
-    /// The top-level blocks the layout holds, in order.
+    /// The pieces the layout holds, in order.
     pub(crate) window: std::ops::Range<usize>,
     /// The layout line of the whole document that the layout's first
     /// line is: what `top` and `cursor` are counted from.
@@ -744,8 +744,8 @@ impl DocView {
         self.window_layout = None;
         self.measurer = None;
         self.blocks = 0;
-        self.block_lines.clear();
-        self.block_offsets.clear();
+        self.pieces = pathlamp_layout::Pieces::default();
+        self.cut = None;
         self.aside.get_mut().clear();
         self.base = 0;
         self.top = 0;
@@ -797,6 +797,7 @@ impl DocView {
         self.window = 0..0;
         self.layout = Layout::default();
         self.source_lines = 0;
+        self.cut_pieces(&options);
         if let (Some(document), Some(width)) = (&self.document, width) {
             let numbered = self.numbered && self.source;
             if self.shown_marks().is_some() {
@@ -942,9 +943,9 @@ impl DocView {
             .map_or(1, |line| line.source.start.line)
     }
 
-    /// The window: the top-level blocks (indices into the document's
-    /// blocks, in order) whose lines [`DocView::layout`] holds, and
-    /// only theirs. Empty while nothing is laid out.
+    /// The window: the pieces (indices into [`DocView::pieces`], in
+    /// order) whose lines [`DocView::layout`] holds, and only theirs.
+    /// Empty while nothing is laid out.
     #[cfg(test)]
     pub(crate) fn window(&self) -> std::ops::Range<usize> {
         if self.layout.lines.is_empty() {

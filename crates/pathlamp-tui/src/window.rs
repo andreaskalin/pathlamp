@@ -1,10 +1,21 @@
-//! The window: a view lays out only the top-level blocks near what it
-//! shows, and counts layout lines over the whole document all the same.
+//! The window: a view lays out only the pieces of the document near what
+//! it shows, and counts layout lines over the whole document all the
+//! same.
+//!
+//! **Pieces.** The window counts in the document's pieces
+//! (`pathlamp_layout::Pieces`, [`DocView::pieces`]): its top-level
+//! blocks, with a source line longer than `pathlamp_layout::PIECE_BYTES`
+//! cut into several, each laid out and measured on its own (P98). A file
+//! of one line of 16 MiB is then a thousand pieces, as a file of a
+//! thousand lines is a thousand blocks, and the window holds the few
+//! near the screen. The table is made when a document is first laid
+//! out, and again when the options start or stop formatting it (a
+//! formatted line is not cut); [`DocView::blocks`] is its length.
 //!
 //! A [`DocView`] that knows its rows (the document area's, once a client
-//! is attached) lays out a **window** of consecutive top-level blocks
-//! (`DocView::window`) through `pathlamp_layout::layout_window`: the
-//! blocks whose lines cover [`ABOVE`] screens above the screen and
+//! is attached) lays out a **window** of consecutive pieces
+//! (`DocView::window`) through `pathlamp_layout::layout_pieces`: the
+//! pieces whose lines cover [`ABOVE`] screens above the screen and
 //! [`BELOW`] below it, as far as the document goes. `DocView::layout`
 //! holds the window's lines only; `top` and `cursor` stay indices into
 //! them, so whatever reads the layout on and near the screen reads it as
@@ -15,23 +26,39 @@
 //! document's numbers (`docs/decisions.md`, P59).
 //!
 //! The window slides when what a motion lands on is not within [`SLACK`]
-//! screens of its edges: the blocks of the new window that the old one
-//! holds are reused, the others laid out, and the blocks beyond the new
-//! window dropped. So scrolling lays each block out once while it stays
-//! in the window.
+//! screens of its edges: the pieces of the new window that the old one
+//! holds are reused, the others laid out, and the pieces beyond the new
+//! window dropped. So scrolling lays each piece out once while it stays
+//! in the window. With the lines chopped (wrapping off, or scrolled
+//! sideways) a piece of a long line is one row, as costly as a screen of
+//! wrapped rows: the window then holds no more than [`REACH`] bytes of
+//! source beyond the lines it is placed for on either side, and is
+//! placed anew once it holds more than twice that beyond the lines it is
+//! asked for (a window placed around a screen of a long line's pieces is
+//! not kept for a screen of the short lines above them).
 //!
-//! **The height pass** (`pathlamp_layout::heights_range`) measures the
-//! blocks without laying them out: each block's height, its first line
-//! with text, its heading starts and its widest line. It is measured as
-//! a prefix, on demand: the blocks above the window to know `base`, the
-//! blocks to a line a motion needs, all of them only for what needs the
-//! whole document (the last line, `G`, the widest line). A measure on to
-//! a line takes at least [`CHUNK`] blocks at a time, but stops once their
-//! source passes [`SOURCE`] bytes, so a document of a few huge
-//! paragraphs measures the blocks the screen needs. It is kept until the
-//! width or the options change ([`DocView::lay_out`]); a reweave, the
-//! same text with more links woven in, keeps it and measures again only
-//! the top-level blocks that changed ([`DocView::kept`]).
+//! A window may start or end inside a long line. What reads the rows of
+//! a source line at the window's edge reads the rest of the line from
+//! the pieces beyond it: the gutter does not number a first row that
+//! continues a line ([`DocView::window_continues`]), and a row by rows of
+//! a selection knows the line goes on ([`DocView::seams`]). Going to a
+//! line (`locate`) holds the line's first piece, going to its last row
+//! (`locate_last`, `G`) its last.
+//!
+//! **The height pass** (`pathlamp_layout::heights_pieces`) measures the
+//! pieces without laying them out: each piece's height, its first line
+//! with text (only for a piece that starts its block, so that a step to
+//! the next block does not stop inside a line), its heading starts and
+//! its widest line. It is measured as a prefix, on demand: the pieces
+//! above the window to know `base`, the pieces to a line a motion needs,
+//! all of them only for what needs the whole document (the last line,
+//! `G`, the widest line). A measure on to a line takes at least
+//! [`CHUNK`] pieces at a time, but stops once their source passes
+//! [`SOURCE`] bytes, so a document of a few huge paragraphs measures the
+//! pieces the screen needs. It is kept until the width or the options
+//! change ([`DocView::lay_out`]); a reweave, the same text with more
+//! links woven in, keeps it and measures again only the pieces of the
+//! top-level blocks that changed ([`DocView::kept`]).
 //!
 //! **Beyond the window.** What reads the layout away from the screen
 //! slides the window first: the column cursor's motions as they walk
@@ -40,29 +67,30 @@
 //! away ([`DocView::locate`]). What only asks about an offset outside
 //! the window, the sticky column of a column cursor scrolled away from
 //! or the row a selection's anchor is on, is answered from that
-//! offset's top-level block laid out alone ([`DocView::aside`]), not
-//! from a wider window. So the window is bounded by the screen whatever
-//! the view is doing. A view without rows (the directory pane's, or the
-//! area's before a client is attached) lays out the whole document
+//! offset's piece laid out alone ([`DocView::aside`]), not from a wider
+//! window. So the window is bounded by the screen whatever the view is
+//! doing. A view without rows (the directory pane's, or the area's
+//! before a client is attached) lays out the whole document
 //! ([`DocView::lay_out`]); attaching a client gives the area its rows
 //! before it is laid out.
 
 use std::ops::Range;
 
-use pathlamp_layout::{BlockHeight, Layout, LayoutOptions, line_width};
+use pathlamp_layout::{BlockHeight, Layout, LayoutOptions, Piece, Pieces, line_width};
 
 use crate::motion::{block_starts, first_layout_line, heading_starts, last_layout_line, stepped};
 use crate::view::DocView;
 
-/// Lays out a window of top-level blocks at a width in columns, reusing
-/// the blocks of a previous window (its layout and its blocks).
+/// Lays out a window of pieces of a piece table at a width in columns,
+/// reusing the pieces of a previous window (its layout and its pieces).
 pub(crate) type WindowLayout = Box<
-    dyn Fn(usize, &LayoutOptions, Range<usize>, Option<(&Layout, Range<usize>)>) -> Layout + Send,
+    dyn Fn(&Pieces, usize, &LayoutOptions, Range<usize>, Option<(&Layout, Range<usize>)>) -> Layout
+        + Send,
 >;
 
-/// Measures a range of top-level blocks at a width in columns.
+/// Measures a range of pieces of a piece table at a width in columns.
 pub(crate) type Measurer =
-    Box<dyn Fn(usize, &LayoutOptions, Range<usize>) -> Vec<BlockHeight> + Send>;
+    Box<dyn Fn(&Pieces, usize, &LayoutOptions, Range<usize>) -> Vec<BlockHeight> + Send>;
 
 /// The screens of lines a window covers above the screen when it is
 /// placed.
@@ -76,20 +104,25 @@ const BELOW: usize = 3;
 /// screen, else it slides.
 const SLACK: usize = 1;
 
-/// The fewest blocks the height pass measures at a time when it measures
+/// The fewest pieces the height pass measures at a time when it measures
 /// on to a line.
 const CHUNK: usize = 64;
 
 /// The source bytes past which the height pass stops measuring at a
-/// time, [`CHUNK`] blocks or not (at least one block).
+/// time, [`CHUNK`] pieces or not (at least one piece).
 const SOURCE: usize = 64 * 1024;
 
-/// The most blocks [`DocView::aside`] keeps laid out: one for the column
+/// The source bytes beyond the lines it is placed for that a window of
+/// chopped lines holds on either side, at least a piece: a piece of a
+/// long line is a row then ([`DocView::hold`]).
+const REACH: usize = 64 * 1024;
+
+/// The most pieces [`DocView::aside`] keeps laid out: one for the column
 /// cursor's offset and one for a selection's anchor, and room for both
 /// ends of a selection.
 const ASIDE: usize = 4;
 
-/// What the height pass has measured: the first blocks of the document,
+/// What the height pass has measured: the first pieces of the document,
 /// in order.
 #[derive(Debug, Clone)]
 pub(crate) struct Measure {
@@ -109,7 +142,7 @@ impl Default for Measure {
 }
 
 impl Measure {
-    /// The lines of the blocks measured.
+    /// The lines of the pieces measured.
     fn lines(&self) -> usize {
         self.starts.last().copied().unwrap_or(0)
     }
@@ -122,21 +155,25 @@ pub(crate) struct Kept {
     /// layout keeps it only at the same.
     width: usize,
     options: LayoutOptions,
+    /// The piece table it was measured by: the next layout keeps it only
+    /// with the same.
+    pieces: Pieces,
     measure: Measure,
-    /// The measured blocks the new document has otherwise, in order.
+    /// The measured pieces whose block the new document has otherwise,
+    /// in order.
     changed: Vec<usize>,
 }
 
 #[cfg(test)]
 impl Measure {
-    /// The heights of the blocks measured, and the global layout line
+    /// The heights of the pieces measured, and the global layout line
     /// each starts on with the line after the last; for tests.
     pub(crate) fn measured(&self) -> (&[BlockHeight], &[usize]) {
         (&self.heights, &self.starts)
     }
 }
 
-/// The blocks of `blocks` that are not in `kept`: what a window layout
+/// The pieces of `blocks` that are not in `kept`: what a window layout
 /// lays out, in at most two runs.
 #[cfg(test)]
 pub(crate) fn fresh(
@@ -194,7 +231,7 @@ impl DocView {
         self.measure.starts.get(block + 1).copied().unwrap_or(0)
     }
 
-    /// Measures the blocks below block `end`.
+    /// Measures the pieces below piece `end`.
     fn measure_to(&mut self, end: usize) {
         let end = end.min(self.blocks);
         let have = self.measure.heights.len();
@@ -205,45 +242,126 @@ impl DocView {
         let Some(measurer) = &self.measurer else {
             return;
         };
-        for height in measurer(self.text_width, &options, have..end) {
+        for height in measurer(&self.pieces, self.text_width, &options, have..end) {
             let next = self.measure.lines() + height.height;
             self.measure.starts.push(next);
             self.measure.heights.push(height);
         }
     }
 
-    /// Measures until the blocks measured reach past global line `line`,
-    /// or every block is.
+    /// Measures until the pieces measured reach past global line `line`,
+    /// or every piece is.
     fn measure_lines(&mut self, line: usize) {
-        while self.measure.heights.len() < self.blocks && self.measure.lines() <= line {
+        self.measure_lines_within(line, self.blocks);
+    }
+
+    /// [`DocView::measure_lines`], measuring no piece from piece `end` on.
+    fn measure_lines_within(&mut self, line: usize, end: usize) {
+        let end = end.min(self.blocks);
+        while self.measure.heights.len() < end && self.measure.lines() <= line {
             let have = self.measure.heights.len();
             let short = line.saturating_sub(self.measure.lines()).saturating_add(1);
             let before = self.measure.heights.len();
-            self.measure_to(self.within_source(have, have.saturating_add(short.max(CHUNK))));
+            let to = have.saturating_add(short.max(CHUNK)).min(end);
+            self.measure_to(self.within_source(have, to));
             if self.measure.heights.len() == before {
                 return;
             }
         }
     }
 
-    /// The end of the blocks from block `from` to block `to` that the
-    /// height pass measures at a time: `to`, or the first block whose
-    /// source and the blocks' before it from `from` passes [`SOURCE`]
-    /// bytes, whichever comes first; at least one block.
+    /// The end of the pieces from piece `from` to piece `to` that the
+    /// height pass measures at a time: `to`, or the first piece whose
+    /// source and the pieces' before it from `from` passes [`SOURCE`]
+    /// bytes, whichever comes first; at least one piece.
     fn within_source(&self, from: usize, to: usize) -> usize {
         let to = to.min(self.blocks);
-        let Some(&start) = self.block_offsets.get(from) else {
+        let Some(start) = self.piece_start(from) else {
             return to;
         };
-        let ends = self.block_offsets.get(from + 1..to).unwrap_or(&[]);
-        let within = ends.partition_point(|&end| end.saturating_sub(start) < SOURCE);
-        (from + 1 + within).min(to)
+        // The first piece from `from + 1` whose start is `SOURCE` bytes
+        // or more past `from`'s, or `to`: the starts rise.
+        let (mut low, mut high) = (from + 1, to.max(from + 1));
+        while low < high {
+            let middle = low + (high - low) / 2;
+            let far = self
+                .piece_start(middle)
+                .is_none_or(|end| end.saturating_sub(start) >= SOURCE);
+            if far {
+                high = middle;
+            } else {
+                low = middle + 1;
+            }
+        }
+        low.min(to)
+    }
+
+    /// Makes the piece table of the document shown for `options`
+    /// ([`DocView::pieces`]), unless it was made for options that cut
+    /// the same blocks: only a plan (`view.format`) changes which.
+    pub(crate) fn cut_pieces(&mut self, options: &LayoutOptions) {
+        let plain = options.format.is_none();
+        if self.cut == Some(plain) {
+            return;
+        }
+        let shown = self.document.as_ref().and(self.shown.as_deref());
+        self.pieces = shown.map_or_else(Pieces::default, |document| {
+            pathlamp_layout::pieces(document, options)
+        });
+        self.blocks = self.pieces.len();
+        self.cut = shown.map(|_| plain);
+    }
+
+    /// Piece `index` of the document shown; `None` past the last.
+    fn piece(&self, index: usize) -> Option<Piece> {
+        self.pieces.piece(self.shown.as_deref()?, index)
+    }
+
+    /// The source offset piece `index` starts at; `None` past the last.
+    fn piece_start(&self, index: usize) -> Option<usize> {
+        Some(self.piece(index)?.bytes.start)
+    }
+
+    /// The pieces of the top-level block source line `line` is in: the
+    /// last block that starts on it or before it, the first when none
+    /// does. Several for a long source line.
+    fn pieces_of_line(&self, line: usize) -> Range<usize> {
+        let Some(document) = self.shown.as_deref() else {
+            return 0..0;
+        };
+        let block = document
+            .blocks
+            .partition_point(|block| block.source.start.line <= line)
+            .saturating_sub(1);
+        self.pieces.of_block(block)
+    }
+
+    /// The source offsets just outside a layout of the pieces `pieces`
+    /// that are of the same source line as the layout's first row and
+    /// its last: the end of the piece before, when the first piece does
+    /// not start its line, and the start of the piece after, when the
+    /// last does not end it. What a row at the layout's edge reads of
+    /// the rows beyond it.
+    pub(crate) fn seams(&self, pieces: &Range<usize>) -> (Option<usize>, Option<usize>) {
+        if !self.windowed || pieces.is_empty() {
+            return (None, None);
+        }
+        let before = self
+            .piece(pieces.start)
+            .filter(|piece| !piece.first)
+            .map(|piece| piece.bytes.start - 1);
+        let after = self
+            .piece(pieces.end)
+            .filter(|piece| !piece.first)
+            .map(|piece| piece.bytes.start);
+        (before, after)
     }
 
     /// The height pass to keep for a layout of `new`, the document `old`
     /// the view shows with more links woven in: what the view has
-    /// measured, and which of those blocks `new` has otherwise (a new
-    /// link, or a link's id counted on after one). `None` for a view
+    /// measured, and which of those pieces are of a block `new` has
+    /// otherwise (a new link, or a link's id counted on after one). `None`
+    /// for a view
     /// that lays out no window or a text that is not the same, whose
     /// height pass is measured anew.
     pub(crate) fn kept(
@@ -259,35 +377,41 @@ impl DocView {
             return None;
         }
         let measured = self.measure.heights.len();
-        let blocks = old.blocks[..measured].iter().zip(&new.blocks[..measured]);
-        let changed = blocks
-            .enumerate()
-            .filter(|(_, (old, new))| old != new)
-            .map(|(index, _)| index)
+        let blocks = measured
+            .checked_sub(1)
+            .and_then(|last| self.pieces.piece(old, last))
+            .map_or(0, |piece| piece.block + 1);
+        let changed = (0..blocks)
+            .filter(|&block| old.blocks[block] != new.blocks[block])
+            .flat_map(|block| self.pieces.of_block(block))
+            .filter(|&piece| piece < measured)
             .collect();
         Some(Kept {
             width: self.text_width,
             options: self.layout_options(),
+            pieces: self.pieces.clone(),
             measure: self.measure.clone(),
             changed,
         })
     }
 
     /// Takes the height pass `kept` as this layout's, if it was measured
-    /// at the layout's width and options: the blocks it names changed
-    /// are measured again and the starts counted anew.
+    /// at the layout's width and options and by the same piece table: the
+    /// pieces it names changed are measured again and the starts counted
+    /// anew.
     pub(crate) fn keep(&mut self, kept: Kept) {
         let options = self.layout_options();
-        if kept.width != self.text_width || kept.options != options {
+        if kept.width != self.text_width || kept.options != options || kept.pieces != self.pieces {
             return;
         }
         let Some(measurer) = &self.measurer else {
             return;
         };
         let mut measure = kept.measure;
-        for &block in &kept.changed {
-            if let Some(height) = measurer(self.text_width, &options, block..block + 1).pop() {
-                measure.heights[block] = height;
+        for &piece in &kept.changed {
+            let measured = measurer(&self.pieces, self.text_width, &options, piece..piece + 1);
+            if let Some(height) = measured.into_iter().next_back() {
+                measure.heights[piece] = height;
             }
         }
         measure.starts.truncate(1);
@@ -298,7 +422,7 @@ impl DocView {
         self.measure = measure;
     }
 
-    /// The block global line `line` is in; the last block for a line past
+    /// The piece global line `line` is in; the last piece for a line past
     /// the end.
     fn block_at(&mut self, line: usize) -> usize {
         self.measure_lines(line);
@@ -308,17 +432,9 @@ impl DocView {
             .saturating_sub(1)
     }
 
-    /// The block source line `line` is in: the last that starts on it or
-    /// before it, the first when none does.
-    fn block_of_line(&self, line: usize) -> usize {
-        self.block_lines
-            .partition_point(|&start| start <= line)
-            .saturating_sub(1)
-    }
-
     /// Slides the window, if the view lays out one, so that it holds the
     /// global lines `lines` with [`SLACK`] screens around them, as far as
-    /// the document has them, and the blocks `blocks`; `force` places it
+    /// the document has them, and the pieces `blocks`; `force` places it
     /// anew even so. `top` and `cursor` stay on their global lines where
     /// the new window holds them; a caller that moves them reads them
     /// first.
@@ -327,6 +443,14 @@ impl DocView {
             return;
         }
         let screen = self.rows.unwrap_or(1).max(1);
+        // Chopped, the pieces the lines are in: a window that holds more
+        // than twice `REACH` beyond them is placed anew, so that one
+        // placed around a screen of a long line's pieces is not kept for
+        // a screen far from them.
+        let shown = self.chops().then(|| {
+            let first = self.block_at(lines.start);
+            first..self.block_at(lines.end.saturating_sub(1)).max(first) + 1
+        });
         let held = |view: &Self| {
             let window = &view.window;
             let first = window.start == 0 || view.base + SLACK * screen <= lines.start;
@@ -335,7 +459,8 @@ impl DocView {
             let blocks = blocks
                 .as_ref()
                 .is_none_or(|b| window.start <= b.start && b.end <= window.end);
-            !window.is_empty() && first && last && blocks
+            let near = shown.as_ref().is_none_or(|shown| view.near(shown));
+            !window.is_empty() && first && last && blocks && near
         };
         if !force && held(self) {
             return;
@@ -343,7 +468,23 @@ impl DocView {
         let low = lines.start.saturating_sub(ABOVE * screen);
         let high = lines.end.saturating_add(BELOW * screen);
         let mut first = self.block_at(low);
-        let mut last = self.block_at(high.saturating_sub(1)) + 1;
+        let mut last = if self.chops() {
+            // Chopped, a piece of a long line is one row as costly to lay
+            // out and measure as a screen of wrapped rows: the window
+            // holds no more than `REACH` bytes beyond the lines asked for.
+            let shown = self.block_at(lines.start);
+            first = first.max(self.reach_back(shown));
+            let shown = self.block_at(lines.end.saturating_sub(1)) + 1;
+            let reach = self.reach_on(shown);
+            self.measure_lines_within(high.saturating_sub(1), reach);
+            let measured = &self.measure.starts[..reach.min(self.measure.heights.len())];
+            measured
+                .partition_point(|&start| start < high)
+                .max(shown)
+                .min(reach)
+        } else {
+            self.block_at(high.saturating_sub(1)) + 1
+        };
         if let Some(blocks) = &blocks {
             first = first.min(blocks.start);
             last = last.max(blocks.end);
@@ -355,13 +496,79 @@ impl DocView {
             return;
         };
         let previous = (!self.window.is_empty()).then(|| (&self.layout, self.window.clone()));
-        let layout = window_layout(self.text_width, &options, first..last, previous);
+        let layout = window_layout(
+            &self.pieces,
+            self.text_width,
+            &options,
+            first..last,
+            previous,
+        );
         let (top, cursor) = (self.global_top(), self.global_cursor());
         self.layout = layout;
         self.window = first..last;
         self.base = self.measure.starts[first];
         self.top = top.saturating_sub(self.base);
         self.cursor = cursor.saturating_sub(self.base);
+    }
+
+    /// Whether the window holds no more than twice [`REACH`] bytes of
+    /// source before the pieces `shown` and after them, or a single piece
+    /// on a side that holds more.
+    fn near(&self, shown: &Range<usize>) -> bool {
+        // Past the last piece, the end of the text.
+        let text = self.text.as_ref().map_or(0, |source| source.text().len());
+        let start = |piece: usize| self.piece_start(piece).unwrap_or(text);
+        let window = &self.window;
+        let above = window.start + 1 >= shown.start
+            || start(shown.start).saturating_sub(start(window.start)) <= 2 * REACH;
+        let below = window.end <= shown.end + 1
+            || start(window.end).saturating_sub(start(shown.end)) <= 2 * REACH;
+        above && below
+    }
+
+    /// The first piece from which the source to piece `piece` is no more
+    /// than [`REACH`] bytes, the piece before `piece` at least.
+    fn reach_back(&self, piece: usize) -> usize {
+        let Some(end) = self.piece_start(piece) else {
+            return piece.saturating_sub(1);
+        };
+        let (mut low, mut high) = (0, piece);
+        while low < high {
+            let middle = low + (high - low) / 2;
+            let near = self
+                .piece_start(middle)
+                .is_some_and(|start| end - start <= REACH);
+            if near {
+                high = middle;
+            } else {
+                low = middle + 1;
+            }
+        }
+        low.min(piece.saturating_sub(1))
+    }
+
+    /// The end of the pieces from piece `piece` whose source is no more
+    /// than [`REACH`] bytes, one piece at least, as far as the document
+    /// has them.
+    fn reach_on(&self, piece: usize) -> usize {
+        let Some(start) = self.piece_start(piece) else {
+            return self.blocks;
+        };
+        // The first piece after `piece` that starts `REACH` bytes past
+        // it, or the end.
+        let (mut low, mut high) = (piece + 1, self.blocks.max(piece + 1));
+        while low < high {
+            let middle = low + (high - low) / 2;
+            let far = self
+                .piece_start(middle)
+                .is_none_or(|end| end - start > REACH);
+            if far {
+                high = middle;
+            } else {
+                low = middle + 1;
+            }
+        }
+        low.min(self.blocks)
     }
 
     /// Slides the window to show global lines `top` and `cursor`, and puts
@@ -383,16 +590,15 @@ impl DocView {
         self.hold(lines, None, force);
     }
 
-    /// Slides the window to hold source line `line`'s block and the
-    /// blocks on either side of it, which is where the layout lines that
-    /// show the line are.
-    fn hold_line(&mut self, line: usize, after: usize) {
-        let block = self.block_of_line(line);
-        self.hold_blocks(block.saturating_sub(1)..block.saturating_add(after));
+    /// Slides the window to hold piece `piece`, the piece before it and
+    /// `after` pieces from it on, which is where the layout lines that
+    /// show a source line of the piece are.
+    fn hold_around(&mut self, piece: usize, after: usize) {
+        self.hold_blocks(piece.saturating_sub(1)..piece.saturating_add(after));
     }
 
-    /// Slides the window to hold the top-level blocks `blocks`, as far as
-    /// the document has them.
+    /// Slides the window to hold the pieces `blocks`, as far as the
+    /// document has them.
     fn hold_blocks(&mut self, blocks: Range<usize>) {
         if !self.windowed {
             return;
@@ -403,14 +609,14 @@ impl DocView {
         self.hold(lines, Some(blocks), false);
     }
 
-    /// Slides the window to hold the block that holds source offset
-    /// `offset` and the block after it, so that the layout's position map
+    /// Slides the window to hold the piece that holds source offset
+    /// `offset` and the piece after it, so that the layout's position map
     /// finds the cell of the offset as it does in the whole document: a
-    /// cell of that block, or the first of the next for an offset between
+    /// cell of that piece, or the first of the next for an offset between
     /// the two.
     pub(crate) fn hold_offset(&mut self, offset: usize) {
-        let block = self.block_of_offset(offset);
-        self.hold_blocks(block..block.saturating_add(2));
+        let piece = self.block_of_offset(offset);
+        self.hold_blocks(piece..piece.saturating_add(2));
     }
 
     /// The local index of global layout line `line`, sliding the window
@@ -427,70 +633,81 @@ impl DocView {
             .filter(|&local| local < self.layout.lines.len())
     }
 
-    /// The top-level block that holds source offset `offset`: the last
-    /// that starts at it or before it, the first when none does.
+    /// The piece that holds source offset `offset`: the last that starts
+    /// at it or before it, the first when none does.
     pub(crate) fn block_of_offset(&self, offset: usize) -> usize {
-        self.block_offsets
-            .partition_point(|&start| start <= offset)
-            .saturating_sub(1)
+        self.shown
+            .as_deref()
+            .map_or(0, |document| self.pieces.of_offset(document, offset))
     }
 
-    /// The source offsets the window's blocks cover: from the first
-    /// block's start, or the text's start for the document's first block,
-    /// to the start of the block after the last, or past the text's end;
+    /// The source offsets the window's pieces cover: from the first
+    /// piece's start, or the text's start for the document's first piece,
+    /// to the start of the piece after the last, or past the text's end;
     /// all of them for a view of the whole document.
     pub(crate) fn window_offsets(&self) -> Range<usize> {
         if self.whole() {
             return 0..usize::MAX;
         }
         let start = (self.window.start > 0)
-            .then(|| self.block_offsets.get(self.window.start).copied())
+            .then(|| self.piece_start(self.window.start))
             .flatten();
-        let end = self.block_offsets.get(self.window.end).copied();
+        let end = self.piece_start(self.window.end);
         start.unwrap_or(0)..end.unwrap_or(usize::MAX)
     }
 
-    /// Whether the layout holds the block that holds source offset
+    /// Whether the layout holds the piece that holds source offset
     /// `offset`, so that what the position map says of it is what the
     /// whole document's says.
     pub(crate) fn holds_offset(&self, offset: usize) -> bool {
         self.whole() || self.window.contains(&self.block_of_offset(offset))
     }
 
-    /// `f` of the layout of the top-level block that holds source offset
-    /// `offset`, laid out alone at the layout's width and options, with
-    /// that layout's line indices: for what is asked about an offset the
-    /// window does not hold ([`DocView::holds_offset`]). The last few
-    /// blocks laid out so are kept until the view is laid out again.
-    /// `None` without a document.
-    pub(crate) fn aside<R>(&self, offset: usize, f: impl FnOnce(&Layout) -> R) -> Option<R> {
-        let block = self.block_of_offset(offset);
+    /// `f` of the layout of the piece that holds source offset `offset`,
+    /// laid out alone at the layout's width and options, with that
+    /// layout's line indices, and the piece: for what is asked about an
+    /// offset the window does not hold ([`DocView::holds_offset`]). The
+    /// last few pieces laid out so are kept until the view is laid out
+    /// again. `None` without a document.
+    pub(crate) fn aside<R>(
+        &self,
+        offset: usize,
+        f: impl FnOnce(&Layout, Range<usize>) -> R,
+    ) -> Option<R> {
+        let piece = self.block_of_offset(offset);
         let mut kept = self.aside.borrow_mut();
-        if let Some(at) = kept.iter().position(|(held, _)| *held == block) {
-            return Some(f(&kept[at].1));
+        if let Some(at) = kept.iter().position(|(held, _)| *held == piece) {
+            return Some(f(&kept[at].1, piece..piece + 1));
         }
         let window_layout = self.window_layout.as_ref()?;
         let options = self.layout_options();
-        let layout = window_layout(self.text_width, &options, block..block + 1, None);
+        let layout = window_layout(
+            &self.pieces,
+            self.text_width,
+            &options,
+            piece..piece + 1,
+            None,
+        );
         if kept.len() >= ASIDE {
             kept.remove(0);
         }
-        kept.push((block, layout));
-        kept.last().map(|(_, layout)| f(layout))
+        kept.push((piece, layout));
+        kept.last().map(|(_, layout)| f(layout, piece..piece + 1))
     }
 
     /// The global layout line that shows source line `line`, as
     /// [`first_layout_line`] finds it in the whole document; the window
     /// slides to hold it.
     pub(crate) fn locate(&mut self, line: usize) -> usize {
-        self.hold_line(line, 2);
+        self.hold_around(self.pieces_of_line(line).start, 2);
         self.base + first_layout_line(&self.layout, line)
     }
 
     /// The global layout line of the last row of source line `line`, as
     /// [`last_layout_line`] finds it; the window slides to hold it.
     pub(crate) fn locate_last(&mut self, line: usize) -> usize {
-        self.hold_line(line, 2);
+        let pieces = self.pieces_of_line(line);
+        self.hold_around(pieces.end.saturating_sub(1).max(pieces.start), 2);
         self.base + last_layout_line(&self.layout, line)
     }
 
@@ -498,8 +715,9 @@ impl DocView {
     /// `line`, 0 when there is none; the window slides to hold it.
     pub(crate) fn locate_from(&mut self, line: usize) -> usize {
         let mut after = 3;
+        let first = self.pieces_of_line(line).start;
         loop {
-            self.hold_line(line, after);
+            self.hold_around(first, after);
             let found = self
                 .layout
                 .lines
@@ -520,7 +738,10 @@ impl DocView {
     /// when no line does, or the one found ends before `line` (an offset
     /// that does not belong to the line); the window slides to hold it.
     pub(crate) fn locate_holding(&mut self, line: usize, offset: usize) -> usize {
-        self.hold_line(line, 3);
+        let pieces = self.pieces_of_line(line);
+        let last = pieces.end.saturating_sub(1).max(pieces.start);
+        let piece = self.block_of_offset(offset).clamp(pieces.start, last);
+        self.hold_around(piece, 3);
         let found = self
             .layout
             .lines
@@ -643,11 +864,13 @@ impl DocView {
                     .map(|line| line_width(line, options))
                     .max()
                     .unwrap_or(0),
-                (_, Some(measurer)) => measurer(self.text_width, options, 0..self.blocks)
-                    .iter()
-                    .map(|height| height.widest)
-                    .max()
-                    .unwrap_or(0),
+                (_, Some(measurer)) => {
+                    measurer(&self.pieces, self.text_width, options, 0..self.blocks)
+                        .iter()
+                        .map(|height| height.widest)
+                        .max()
+                        .unwrap_or(0)
+                }
                 _ => 0,
             }
         } else if self.whole() {
