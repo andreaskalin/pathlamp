@@ -98,6 +98,21 @@ https://discuss.kakoune.com/t/shell-quoting-argument-bug/1697
   never did read the text with no markers and its line feed as it was
   (`line one\nline two`), so a line-reading program runs each line.
   `zellij action write --pane-id terminal_N 13` is the submit.
+- **zellij, the pane list** (read from zellij 0.45.1, 2026-12-15):
+  `zellij action list-panes --json --all` prints a JSON array with one
+  object per pane, plugin panes (`is_plugin: true`) included, whose ids are
+  counted apart from the terminal panes' (a plugin and a terminal pane can
+  both be `0`). Per pane: `id`, `is_plugin`, `exited`, `title`,
+  `pane_command` (and `terminal_command`), `pane_cwd`, `tab_name`, and
+  geometry and focus fields. The id is a number; the pane is
+  `terminal_N`. `title` is whatever a program in the pane printed, so it
+  is a label and not a fact; the command is the one the pane *was started
+  with*: seen 2026-12-08, a pane reported `claude` while Claude Code ran
+  a shell command, and an agent started by hand in a shell pane is a
+  `/bin/bash` pane before and after it quits. `$ZELLIJ_PANE_ID` in a pane
+  is its own number. pathlamp reads the list for a pick and checks it
+  before each send; see "Sending to a terminal" in
+  `docs/configuration.md` for what that check does not catch.
 
 Sources: https://sw.kovidgoyal.net/kitty/remote-control/,
 https://sw.kovidgoyal.net/kitty/rc_protocol/,

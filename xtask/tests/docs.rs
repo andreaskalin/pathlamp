@@ -177,6 +177,7 @@ fn the_files_have_no_absolute_path_and_no_declared_user_command() {
                     "### `user.send`",
                     "### `user.send_kitty`",
                     "### `user.send_pane`",
+                    "### `user.send_panes`",
                     "### `user.send_tmux`",
                     "### `user.send_wezterm`",
                     "### `user.send_zellij`",

@@ -1908,7 +1908,49 @@ pathlamp ctl user.send_pane tool=zellij pane=terminal_3
 ```
 
 or `:user.send_pane tool=zellij pane=terminal_3` at the command prompt
-of the viewer. It is kept in memory beside the target and template of
+of the viewer. For zellij the pane is picked from a list: `user.send_panes`
+(the command prompt: `:user.send_panes`) lists the terminal panes of the
+viewer's own zellij session and opens them as the document
+`results:user.send_panes`, one line each with the id, the command, the
+directory and the title, and a first line saying how to pair, such as:
+
+```
+terminal_2  /usr/local/bin/claude  ~/devel/project  ✳ Orchestrator
+terminal_4  claude  ~/devel/project  ✳ Review
+terminal_0  /bin/bash  ~/devel/project  bash
+```
+
+Panes whose program is a known agent (`claude`, `codex`, `gemini`,
+`aider`, `opencode`) come first, then those in the viewer's project, then
+the rest; the viewer's own pane and plugin panes are left out, and the
+pane now paired is marked. **The title is a label, not a fact.** Claude
+Code puts its session's name there, which is why it is shown, but any
+program in a pane can set it, so it is made safe (an escape sequence is
+shown as visible characters), cut to 60 characters, and never used to
+choose, sort or check anything; it is the title as it was when the list
+was made. The command and the directory are zellij's own facts about the
+pane. Pairing is still one command, with the id from the list, and for
+zellij it checks: the pane must be a terminal pane of the session that has
+not exited and is not the viewer's own (1004 `send.pane_gone`, 1001
+`send.own_pane`), and its command is recorded.
+
+Each later send to zellij lists the panes first, in the same job and
+within its ten seconds, and pastes only when the pane is still there, has
+not exited, and, for the paired pane, still has the command recorded
+(1004 `send.pane_gone`, 1004 `send.pane_changed`); a send with its own
+`pane` only gets the first check. A list that fails or cannot be read
+(output over 1 MiB, or not JSON) ends the send with nothing pasted: a send
+is never made unchecked. **What this does not catch:** zellij reports the
+command a pane was *started with*, not what runs in the foreground. A
+pane started as `claude` that has since run something else still says
+`claude`, and an agent started by hand in a shell pane is a `/bin/bash`
+pane before and after it quits. The check catches a pane that was closed,
+one that has exited, and an id that means another program after the
+session was started again; it does not tell you that the agent in the
+pane is the one you meant. It does not look beyond the viewer's own
+zellij session.
+
+ It is kept in memory beside the target and template of
 the last send, never on disk, and is gone when the viewer quits; setting
 it again replaces it, and `config.reload` leaves it as it is. With
 `tool` alone it returns that tool's pane (or null), with no parameter
@@ -1925,8 +1967,8 @@ The value may come from a command: a key, the prompt, `pathlamp ctl`
 or a hook of your own configuration; nothing a file being read holds
 reaches it. How a pane is named differs by tool. In zellij it is
 `terminal_N`, `plugin_N` or `N`, where N is the number that
-`$ZELLIJ_PANE_ID` holds in that pane (`zellij action list-panes` in any
-shell of the session lists them). In tmux it is what `-t` takes, most
+`$ZELLIJ_PANE_ID` holds in that pane (`user.send_panes` lists them,
+with what runs in each). In tmux it is what `-t` takes, most
 often the pane id `$TMUX_PANE` holds in that pane (`%3`). In kitty it
 is a `--match` expression, most often `id:N` with the number
 `$KITTY_WINDOW_ID` holds in that window (or `kitten @ ls` shows); in
@@ -2173,7 +2215,10 @@ that acts on text:
   press Enter yourself.
 * The pane is the one you set. A wrong pane does not fail: the text goes
   where the number points, and that is why no file holds it and why no
-  pane is an error.
+  pane is an error. For zellij each send checks that the pane is still
+  there and runs what it ran when paired, but zellij reports the command a
+  pane was started with, not what runs in it now, so the check cannot tell
+  that an agent has quit to a shell it was started from.
 * The target must be a program that takes a bracketed paste: the agent's
   prompt, or a current bash, zsh or fish. In a program that does not,
   each line of the selection is run as it arrives.
@@ -2181,7 +2226,8 @@ that acts on text:
 The recipe, for a Claude Code that runs in a zellij pane. It sends the
 `refactor` template (shipped; see [Instruction
 templates](#instruction-templates)) to that pane. First find the pane,
-by `zellij action list-panes` in any shell of the session, or `echo
+by `:user.send_panes` in the viewer (it lists the session's panes, the
+agents first, as [above](#sending-to-a-terminal) shows), or `echo
 $ZELLIJ_PANE_ID` in the agent's pane, and tell the viewer, in the
 viewer, before you use the key:
 
@@ -2225,7 +2271,7 @@ Finding the pane of the agent, in the pane where it runs:
 
 | Tool | Ask the pane | Goes in `user.send_pane pane=` |
 |---|---|---|
-| zellij | `echo $ZELLIJ_PANE_ID` (or `zellij action list-panes` anywhere in the session) | `terminal_N`, or N |
+| zellij | `echo $ZELLIJ_PANE_ID` (or `:user.send_panes` in the viewer) | `terminal_N`, or N |
 | tmux | `tmux display -p '#{pane_id}'` (or `echo $TMUX_PANE`) | `%3` |
 | kitty | `echo $KITTY_WINDOW_ID`; `kitten @ ls` lists every window with its id and title | `id:7` |
 | wezterm | `echo $WEZTERM_PANE` | a number |

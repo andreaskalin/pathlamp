@@ -504,6 +504,11 @@ struct Headless(std::process::Child);
 
 impl Headless {
     fn start(scratch: &Scratch, config: &str) -> Headless {
+        Headless::start_with_env(scratch, config, &[])
+    }
+
+    /// Like [`start`](Headless::start), with `env` set for the viewer.
+    fn start_with_env(scratch: &Scratch, config: &str, env: &[(&str, &str)]) -> Headless {
         fs::write(scratch.path("config.toml"), config).unwrap();
         let child = common::command(pathlamp())
             .args([
@@ -523,6 +528,7 @@ impl Headless {
                 format!("{}:/usr/bin:/bin", scratch.path("bin").display()),
             )
             .env("PATHLAMP_CONFIG", scratch.path("config.toml"))
+            .envs(env.iter().copied())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -534,13 +540,15 @@ impl Headless {
     }
 
     /// Sets the pane `tool` sends to in this viewer, replacing the one
-    /// before.
-    fn set_pane(scratch: &Scratch, tool: &str, pane: &str) {
+    /// before, and returns the result once it is set (for zellij,
+    /// setting it is a job that lists the panes).
+    fn set_pane(scratch: &Scratch, tool: &str, pane: &str) -> String {
         scratch.ctl(&[
             "user.send_pane",
             &format!("tool={tool}"),
             &format!("pane={pane}"),
-        ]);
+            "--wait",
+        ])
     }
 }
 
@@ -733,4 +741,87 @@ fn user_send_zellij_pastes_the_body_bracketed_into_a_pane_that_asked_for_it() {
     scratch.ctl(&["user.send_zellij", &format!("text={SENT}"), "--wait"]);
     let out = scratch.received("plain", has_body);
     eprintln!("zellij, a pane without bracketed paste read: {out:?}");
+}
+
+// The panes of the session (ext 3, send-panes-zellij): the viewer runs
+// headless beside a private zellij whose two panes are a stand-in for
+// the viewer's own pane (its id given to the viewer as `ZELLIJ_PANE_ID`)
+// and an agent's pane that turned bracketed paste on.
+
+#[test]
+#[ignore = "needs zellij; run by `cargo xtask mux-smoke`"]
+fn user_send_panes_lists_the_other_pane_a_send_reaches_it_and_after_it_closes_it_is_gone() {
+    let scratch = Scratch::new("zp");
+    let viewer = scratch.pane_script("viewer", false);
+    let agent = scratch.pane_script("agent", true);
+    let panes = format!(
+        "    pane command=\"{}\"\n    pane command=\"{}\"\n",
+        viewer.display(),
+        agent.display()
+    );
+    let zellij = Zellij::start_with(scratch, &panes);
+    let scratch = &zellij.scratch;
+    let own = scratch.ready("viewer");
+    let other = scratch.ready("agent");
+    assert!(
+        !own.is_empty() && !other.is_empty(),
+        "ZELLIJ_PANE_ID not set: {own:?} {other:?}"
+    );
+    scratch.wrapper(
+        "zellij",
+        &format!(
+            "env ZELLIJ_SOCKET_DIR='{}' HOME='{}' '{}' --session '{}'",
+            scratch.path("zsock").display(),
+            scratch.path("home").display(),
+            zellij.program.display(),
+            zellij.name
+        ),
+    );
+    let _pathlamp =
+        Headless::start_with_env(scratch, "", &[("ZELLIJ", "0"), ("ZELLIJ_PANE_ID", &own)]);
+
+    let listed: serde_json::Value =
+        serde_json::from_str(scratch.ctl(&["user.send_panes", "--wait"]).trim()).unwrap();
+    let ids: Vec<&str> = listed["panes"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no panes: {listed}"))
+        .iter()
+        .map(|pane| pane["id"].as_str().unwrap())
+        .collect();
+    let (own_id, other_id) = (format!("terminal_{own}"), format!("terminal_{other}"));
+    assert!(ids.contains(&other_id.as_str()), "{listed}");
+    assert!(!ids.contains(&own_id.as_str()), "{listed}");
+
+    Headless::set_pane(scratch, "zellij", &other_id);
+    let result = scratch.ctl(&["user.send_zellij", &format!("text={SENT}"), "--wait"]);
+    assert_exit_0(&result);
+    let out = scratch.received("agent", |out| out.contains("[201~"));
+    assert_bracketed("zellij", &out);
+
+    let closed = zellij.action(&["close-pane", "--pane-id", &other_id]);
+    assert!(closed.status.success(), "close-pane: {closed:?}");
+    let refused = poll("the send to the closed pane to be refused", || {
+        let output = bounded(
+            common::command(pathlamp())
+                .args([
+                    "ctl",
+                    "--session",
+                    SESSION,
+                    "user.send_zellij",
+                    "text=late",
+                    "--wait",
+                ])
+                .env_clear()
+                .env("XDG_RUNTIME_DIR", scratch.path("run"))
+                .env("HOME", scratch.path("home")),
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+        if output.status.success() {
+            Err(String::from_utf8_lossy(&output.stdout).into_owned())
+        } else {
+            Ok(stderr)
+        }
+    });
+    let error: serde_json::Value = serde_json::from_str(refused.trim()).unwrap();
+    assert_eq!(error["data"]["kind"], "send.pane_gone", "{error}");
 }

@@ -147,6 +147,7 @@ fn methods_are_every_command_sorted_by_name() {
             "user.send",
             "user.send_kitty",
             "user.send_pane",
+            "user.send_panes",
             "user.send_tmux",
             "user.send_wezterm",
             "user.send_zellij"

@@ -203,3 +203,40 @@ pub fn assert_running_piped(child: &mut std::process::Child, socket: &Path) {
         );
     }
 }
+
+/// The line a stub `zellij` runs before anything else it does: called
+/// as `zellij action list-panes ...`, it prints `file` and exits 0.
+/// Since send-panes-zellij a pairing and every send to zellij list the
+/// panes first; a test that is not about the list answers with
+/// [`zellij_ten_panes`].
+pub fn zellij_list_answer(file: &Path) -> String {
+    format!(
+        "if [ \"$1\" = action ] && [ \"$2\" = list-panes ]; then cat '{}'; exit 0; fi",
+        file.display()
+    )
+}
+
+/// Whether `argv` (the program first) is a call of zellij's pane list.
+pub fn is_zellij_list(argv: &[String]) -> bool {
+    argv.len() >= 3 && argv[0] == "zellij" && argv[1] == "action" && argv[2] == "list-panes"
+}
+
+/// A `zellij action list-panes --json --all` of ten terminal panes,
+/// `terminal_0` to `terminal_9`, each a shell in `/` that has not
+/// exited: what a stub answers when the test is not about the list.
+pub fn zellij_ten_panes() -> String {
+    let panes: Vec<serde_json::Value> = (0..10)
+        .map(|id| {
+            serde_json::json!({
+                "id": id,
+                "is_plugin": false,
+                "exited": false,
+                "title": format!("Pane #{id}"),
+                "pane_command": "/bin/sh",
+                "pane_cwd": "/",
+                "tab_name": "Tab #1",
+            })
+        })
+        .collect();
+    serde_json::Value::Array(panes).to_string()
+}

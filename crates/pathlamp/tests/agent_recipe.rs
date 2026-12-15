@@ -73,6 +73,7 @@ impl Scratch {
         for sub in ["run", "config", "bin", "calls", "work"] {
             fs::create_dir_all(dir.path().join(sub)).unwrap();
         }
+        fs::write(dir.path().join("panes.json"), common::zellij_ten_panes()).unwrap();
         let scratch = Scratch {
             root: fs::canonicalize(dir.path()).unwrap(),
             _dir: dir,
@@ -89,10 +90,12 @@ impl Scratch {
         self.path("config").join("config.toml")
     }
 
-    /// `bin/zellij`: records its arguments and input in `calls/<n>`.
+    /// `bin/zellij`: records its arguments and input in `calls/<n>`,
+    /// and answers its pane list with `panes.json`.
     fn stub(&self) {
         let path = self.path("bin").join("zellij");
         let calls = self.path("calls");
+        let list = common::zellij_list_answer(&self.path("panes.json"));
         fs::write(
             &path,
             format!(
@@ -103,6 +106,7 @@ impl Scratch {
                  for a in zellij \"$@\"; do printf '%s\\0' \"$a\"; done > \"$d/$n.tmp/args\"\n\
                  cat > \"$d/$n.tmp/input\"\n\
                  mv \"$d/$n.tmp\" \"$d/$n\"\n\
+                 {list}\n\
                  exit 0\n",
                 calls = calls.display()
             ),
@@ -111,7 +115,8 @@ impl Scratch {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
-    /// The argument lists of the calls seen so far, in order.
+    /// The argument lists of the calls seen so far, in order, but the
+    /// pane lists.
     fn seen(&self) -> Vec<Vec<String>> {
         let mut numbered: Vec<(usize, PathBuf)> = fs::read_dir(self.path("calls"))
             .unwrap()
@@ -130,6 +135,7 @@ impl Scratch {
                     .map(str::to_owned)
                     .collect()
             })
+            .filter(|argv: &Vec<String>| !common::is_zellij_list(argv))
             .collect()
     }
 
@@ -157,6 +163,7 @@ impl Scratch {
             .env_remove("TMUX")
             .env_remove("ZELLIJ")
             .env_remove("ZELLIJ_SESSION_NAME")
+            .env_remove("ZELLIJ_PANE_ID")
             .current_dir(self.path("work"));
         command
     }
@@ -180,7 +187,12 @@ impl Scratch {
     /// `user.send_pane tool=zellij pane=PANE`, as the reader types it
     /// before using the key.
     fn pane(&self, pane: &str) {
-        self.call(&["user.send_pane", "tool=zellij", &format!("pane={pane}")]);
+        self.call(&[
+            "user.send_pane",
+            "tool=zellij",
+            &format!("pane={pane}"),
+            "--wait",
+        ]);
     }
 
     fn call(&self, args: &[&str]) -> Value {
@@ -360,7 +372,7 @@ fn pane_sent_to(pane: &str) -> String {
 #[test]
 fn the_pane_user_send_pane_gives_is_the_pane_the_stub_sees() {
     assert_eq!(pane_sent_to("terminal_3"), "terminal_3");
-    assert_eq!(pane_sent_to("terminal_41"), "terminal_41");
+    assert_eq!(pane_sent_to("terminal_9"), "terminal_9");
 }
 
 #[test]

@@ -4,6 +4,11 @@
 //! and `tmux`. No real multiplexer runs here; each stub records its
 //! arguments and its input, one directory per call, in the order the
 //! calls came. The real tools are `mux_smoke.rs`'s.
+//!
+//! Since send-panes-zellij a pairing with zellij and every send to it
+//! list the panes first: the stub `zellij` answers the list with
+//! `panes.json`, ten shell panes, and [`Scratch::seen`] leaves the list
+//! calls out. The list and its check are `send_panes.rs`'s.
 
 #![cfg(unix)]
 
@@ -59,6 +64,7 @@ impl Scratch {
         for sub in ["run", "config", "bin", "calls", "work"] {
             fs::create_dir_all(dir.path().join(sub)).unwrap();
         }
+        fs::write(dir.path().join("panes.json"), common::zellij_ten_panes()).unwrap();
         Scratch {
             root: fs::canonicalize(dir.path()).unwrap(),
             _dir: dir,
@@ -70,10 +76,16 @@ impl Scratch {
     }
 
     /// A stub `bin/<name>` that records its call in `calls/<n>`, then
-    /// runs `extra` (which may exit).
+    /// runs `extra` (which may exit). A `zellij` answers its pane list
+    /// with `panes.json` before `extra`.
     fn stub(&self, name: &str, extra: &str) {
         let path = self.path("bin").join(name);
         let calls = self.path("calls");
+        let list = if name == "zellij" {
+            common::zellij_list_answer(&self.path("panes.json"))
+        } else {
+            String::new()
+        };
         fs::write(
             &path,
             format!(
@@ -84,6 +96,7 @@ impl Scratch {
                  for a in '{name}' \"$@\"; do printf '%s\\0' \"$a\"; done > \"$d/$n.tmp/args\"\n\
                  cat > \"$d/$n.tmp/input\"\n\
                  mv \"$d/$n.tmp\" \"$d/$n\"\n\
+                 {list}\n\
                  {extra}\n\
                  exit 0\n",
                 calls = calls.display()
@@ -93,7 +106,8 @@ impl Scratch {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
-    /// The calls the stubs saw so far, in order.
+    /// The calls the stubs saw so far, in order, but zellij's pane
+    /// lists.
     fn seen(&self) -> Vec<Seen> {
         let mut numbered: Vec<(usize, PathBuf)> = fs::read_dir(self.path("calls"))
             .unwrap()
@@ -114,6 +128,7 @@ impl Scratch {
                     .collect(),
                 input: fs::read_to_string(dir.join("input")).unwrap(),
             })
+            .filter(|seen| !common::is_zellij_list(&seen.argv))
             .collect()
     }
 
@@ -147,6 +162,7 @@ impl Scratch {
             .env_remove("TMUX")
             .env_remove("ZELLIJ")
             .env_remove("ZELLIJ_SESSION_NAME")
+            .env_remove("ZELLIJ_PANE_ID")
             .env_remove("KITTY_LISTEN_ON")
             .current_dir(self.path("work"));
         command
@@ -199,17 +215,27 @@ impl Scratch {
     }
 
     /// `user.send_pane`: the pane `tool` sends go to in this running
-    /// viewer.
+    /// viewer, once set (for zellij, setting it is a job).
     fn pane(&self, tool: &str, pane: &str) {
         self.call(&[
             "user.send_pane",
             &format!("tool={tool}"),
             &format!("pane={pane}"),
+            "--wait",
         ]);
     }
 
+    /// The jobs but those of pairing (`user.send_pane`, a job for
+    /// zellij).
     fn jobs(&self) -> Value {
-        self.call(&["job.list"])["jobs"].clone()
+        let jobs: Vec<Value> = self.call(&["job.list"])["jobs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|job| job["command"] != "user.send_pane")
+            .cloned()
+            .collect();
+        Value::Array(jobs)
     }
 }
 
@@ -310,7 +336,7 @@ fn gone(pid: i32) -> bool {
 // Criterion 3: zellij, one call.
 
 #[test]
-fn zellij_is_one_paste_call_with_the_body_one_argument_after_a_double_dash() {
+fn zellij_pastes_with_one_call_the_body_one_argument_after_a_double_dash() {
     let scratch = Scratch::new();
     scratch.stub("zellij", "");
     let _server = Server::start(&scratch);
@@ -540,11 +566,15 @@ fn a_body_over_65536_bytes_is_1003_send_too_long_with_the_size_and_the_limit() {
 fn a_tool_that_is_not_on_path_is_1004_user_program_missing() {
     let scratch = Scratch::new();
     // `bin` is on PATH but holds no stub, and /usr/bin and /bin are not.
+    // Pairing with zellij lists its panes, so its pane is given to the
+    // send.
     let _server = Server::start_on(&scratch, &scratch.path("bin").display().to_string());
-    scratch.pane("zellij", "1");
     scratch.pane("tmux", "%1");
-    for method in ["user.send_zellij", "user.send_tmux"] {
-        assert_refused(&scratch, &[method, "text=hi"], 1004, "user.program_missing");
+    for args in [
+        &["user.send_zellij", "text=hi", "pane=1"][..],
+        &["user.send_tmux", "text=hi"][..],
+    ] {
+        assert_refused(&scratch, args, 1004, "user.program_missing");
     }
 }
 
@@ -944,8 +974,12 @@ fn user_send_pane_then_each_tool_is_called_with_its_pane() {
     }
     scratch.config("[send.kitty]\nto = \"unix:/nonexistent/kitty\"\n");
     let _server = Server::start(&scratch);
-    let set = scratch.call(&["user.send_pane", "tool=zellij", "pane=terminal_3"]);
-    assert_eq!(set, json!({"tool": "zellij", "pane": "terminal_3"}));
+    let set = scratch.call(&["user.send_pane", "tool=zellij", "pane=terminal_3", "--wait"]);
+    assert_eq!(
+        (&set["tool"], &set["pane"]),
+        (&json!("zellij"), &json!("terminal_3")),
+        "{set}"
+    );
     scratch.pane("tmux", "%3");
     scratch.pane("kitty", "id:7");
     scratch.pane("wezterm", "7");
@@ -982,6 +1016,7 @@ fn user_send_pane_then_each_tool_is_called_with_its_pane() {
 #[test]
 fn user_send_pane_reports_the_panes_set_and_none_in_a_new_viewer() {
     let scratch = Scratch::new();
+    scratch.stub("zellij", "");
     let _server = Server::start(&scratch);
     assert_eq!(scratch.call(&["user.send_pane"]), json!({"panes": []}));
     assert_eq!(
@@ -1089,7 +1124,12 @@ fn two_viewers_from_one_configuration_send_each_to_its_own_pane() {
     for (session, pane) in [("s1", "terminal_3"), ("s2", "terminal_5")] {
         let output = scratch
             .pathlamp(&["ctl", "--session", session], "/usr/bin:/bin")
-            .args(["user.send_pane", "tool=zellij", &format!("pane={pane}")])
+            .args([
+                "user.send_pane",
+                "tool=zellij",
+                &format!("pane={pane}"),
+                "--wait",
+            ])
             .stdin(Stdio::null())
             .output()
             .unwrap();

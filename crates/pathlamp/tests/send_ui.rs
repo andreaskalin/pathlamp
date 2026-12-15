@@ -3,7 +3,10 @@
 //! `PATH` starts with a private `bin` holding stubs named `zellij` and
 //! `tmux`. No real multiplexer runs here; each stub records its
 //! arguments and its input, one directory per call, in the order the
-//! calls came.
+//! calls came. The stub `zellij` answers its pane list (made before a
+//! pairing and before each send since send-panes-zellij) with
+//! `panes.json`, ten shell panes, and [`Scratch::seen`] leaves the list
+//! calls out.
 
 #![cfg(unix)]
 
@@ -59,6 +62,7 @@ impl Scratch {
         for sub in ["run", "config", "bin", "calls", "work"] {
             fs::create_dir_all(dir.path().join(sub)).unwrap();
         }
+        fs::write(dir.path().join("panes.json"), common::zellij_ten_panes()).unwrap();
         Scratch {
             root: fs::canonicalize(dir.path()).unwrap(),
             _dir: dir,
@@ -70,10 +74,16 @@ impl Scratch {
     }
 
     /// A stub `bin/<name>` that records its call in `calls/<n>`, then
-    /// runs `extra` (which may exit).
+    /// runs `extra` (which may exit). A `zellij` answers its pane list
+    /// with `panes.json` before `extra`.
     fn stub(&self, name: &str, extra: &str) {
         let path = self.path("bin").join(name);
         let calls = self.path("calls");
+        let list = if name == "zellij" {
+            common::zellij_list_answer(&self.path("panes.json"))
+        } else {
+            String::new()
+        };
         fs::write(
             &path,
             format!(
@@ -84,6 +94,7 @@ impl Scratch {
                  for a in '{name}' \"$@\"; do printf '%s\\0' \"$a\"; done > \"$d/$n.tmp/args\"\n\
                  cat > \"$d/$n.tmp/input\"\n\
                  mv \"$d/$n.tmp\" \"$d/$n\"\n\
+                 {list}\n\
                  {extra}\n\
                  exit 0\n",
                 calls = calls.display()
@@ -93,7 +104,8 @@ impl Scratch {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
-    /// The calls the stubs saw so far, in order.
+    /// The calls the stubs saw so far, in order, but zellij's pane
+    /// lists.
     fn seen(&self) -> Vec<Seen> {
         let mut numbered: Vec<(usize, PathBuf)> = fs::read_dir(self.path("calls"))
             .unwrap()
@@ -114,6 +126,7 @@ impl Scratch {
                     .collect(),
                 input: fs::read_to_string(dir.join("input")).unwrap(),
             })
+            .filter(|seen| !common::is_zellij_list(&seen.argv))
             .collect()
     }
 
@@ -147,6 +160,7 @@ impl Scratch {
             .env_remove("TMUX")
             .env_remove("ZELLIJ")
             .env_remove("ZELLIJ_SESSION_NAME")
+            .env_remove("ZELLIJ_PANE_ID")
             .current_dir(self.path("work"));
         command
     }
@@ -188,12 +202,13 @@ impl Scratch {
 
     /// The jobs a send started (opening a document starts others).
     /// `user.send_pane`: the pane `tool` sends go to in this running
-    /// viewer.
+    /// viewer, once set (for zellij, setting it is a job).
     fn pane(&self, tool: &str, pane: &str) {
         self.call(&[
             "user.send_pane",
             &format!("tool={tool}"),
             &format!("pane={pane}"),
+            "--wait",
         ]);
     }
 
@@ -202,7 +217,11 @@ impl Scratch {
             .as_array()
             .unwrap()
             .iter()
-            .filter(|job| job["command"].as_str().unwrap().starts_with("user.send"))
+            .filter(|job| {
+                let command = job["command"].as_str().unwrap();
+                command.starts_with("user.send")
+                    && !matches!(command, "user.send_pane" | "user.send_panes")
+            })
             .cloned()
             .collect();
         Value::Array(jobs)
