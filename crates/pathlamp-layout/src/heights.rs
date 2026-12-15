@@ -29,9 +29,11 @@
 //! by piece, and a piece alone from its own bytes. That is read off the
 //! source bytes, without the builder; it is the common case of a large
 //! file. A piece of a cut line that is not printable ASCII is, when the
-//! layout does not wrap lines, one row whose width is counted from the
-//! text each grapheme shows, by the builder's own rule for a grapheme,
-//! without laying it out. With a plan of formatted data in the options
+//! layout does not wrap lines, one row whose width is counted without
+//! laying it out: its printable ASCII from the bytes, the stretches
+//! between by their graphemes' widths, and a stretch with a tab or a
+//! character sanitising replaces from the text each grapheme shows, by
+//! the builder's own rule for a grapheme. With a plan of formatted data in the options
 //! ([`LayoutOptions::format`]) such a line is laid out as the plan's
 //! rows, so its height is counted from them instead: each row's cells
 //! (indent, pieces, the space after a key's colon) over the room its
@@ -48,7 +50,7 @@ use crate::{
     pieces,
 };
 use pathlamp_model::{BlockKind, Document};
-use pathlamp_text::{graphemes, width_of};
+use pathlamp_text::{graphemes, is_printable_ascii, row_width};
 
 /// What the height pass measures of one top-level block. Line indices
 /// count from the block's first layout line, 0.
@@ -213,30 +215,31 @@ fn plain_line(document: &Document, index: usize) -> Option<usize> {
 
 /// The cells of `source` when it is printable ASCII, one per byte.
 pub(crate) fn plain_cells(source: &str) -> Option<usize> {
-    source
-        .bytes()
-        .all(|byte| matches!(byte, b' '..=b'~'))
-        .then_some(source.len())
+    is_printable_ascii(source).then_some(source.len())
 }
 
 /// The measure of `text`, a piece of a cut line, laid out as one row
 /// (the layout does not wrap lines), counted without laying it out: one
-/// line, with text unless every grapheme shows as nothing, as wide as
-/// the row's text, which is each grapheme's text on the row as the
-/// builder shows it ([`shown`]).
+/// line, with text unless the piece is empty (every grapheme shows as
+/// something), as wide as the row the builder shows. The width is
+/// counted from the bytes ([`row_width`]): printable ASCII one cell a
+/// byte, the stretches between as their graphemes are wide, and only a
+/// stretch with a tab or a character sanitising replaces by the
+/// builder's rule for each grapheme ([`shown`]).
 pub(crate) fn chopped_measure(text: &str, options: &LayoutOptions) -> BlockHeight {
-    let mut row = String::with_capacity(text.len());
-    let (mut col, mut last) = (0, String::new());
-    for g in graphemes(text) {
-        let (shows, width) = shown(g, col, &mut last, options);
-        row.push_str(&shows);
-        col += width;
-    }
+    let mut last = String::new();
+    let widest = row_width(text, options.width, &mut |stretch, col, before| {
+        last.clear();
+        last.push_str(before);
+        graphemes(stretch).fold(0, |added, g| {
+            added + shown(g, col + added, &mut last, options).1
+        })
+    });
     BlockHeight {
         height: 1,
-        first_text: (!row.is_empty()).then_some(0),
+        first_text: (!text.is_empty()).then_some(0),
         heading_starts: Vec::new(),
-        widest: width_of(&row, options.width),
+        widest,
     }
 }
 
