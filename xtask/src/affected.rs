@@ -48,17 +48,18 @@ pub fn dependencies_in(metadata: &str) -> BTreeMap<String, BTreeSet<String>> {
         .collect()
 }
 
-/// A changed file that every build and test reads, so that it runs
-/// everything: the lock file, the root manifest, the toolchain, the
-/// build tool, cargo's configuration, and the fixtures and scripts the
-/// tests read from outside any crate.
+/// A changed file that no test reads: the plan, and the notes for the
+/// next session and for agents. Every other file outside `crates/` may
+/// be read by some test (`include_str!`, a path from the repository
+/// root), and a new test may read a new file, so it runs everything.
+fn is_unread(file: &str) -> bool {
+    file.starts_with("plan/") || matches!(file, "HANDOFF.md" | "CLAUDE.md")
+}
+
+/// A changed file outside `crates/` that tests may read (the build tool
+/// in `xtask/` included).
 fn is_global(file: &str) -> bool {
-    matches!(
-        file,
-        "Cargo.lock" | "Cargo.toml" | "rust-toolchain.toml" | "rust-toolchain"
-    ) || ["xtask/", ".cargo/", "fixtures/", "scripts/"]
-        .iter()
-        .any(|dir| file.starts_with(dir))
+    !file.starts_with("crates/") && !is_unread(file)
 }
 
 /// The workspace packages that depend on `name`, directly or not, in the
@@ -84,7 +85,8 @@ fn dependents(
 }
 
 /// The scope of the `changed` files (relative to the workspace root).
-/// Everything runs when a file every build reads changed, or when a
+/// Everything runs when a file outside the crates changed (other than
+/// the plan and the notes no test reads), or when a
 /// changed crate has dependents among more than half of the workspace's
 /// other crates.
 pub fn scope(
@@ -146,7 +148,12 @@ pub fn diff_args(range: &str) -> Vec<String> {
         Some((from, to)) if !to.starts_with('.') => format!("{from}...{to}"),
         _ => range.to_string(),
     };
-    vec!["diff".into(), "--name-only".into(), range]
+    vec![
+        "diff".into(),
+        "--name-only".into(),
+        "--no-renames".into(),
+        range,
+    ]
 }
 
 #[cfg(test)]
