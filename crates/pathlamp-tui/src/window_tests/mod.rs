@@ -25,6 +25,9 @@
 //! * `links`, `record` (viewport-layout-cursor): hints, the link focus,
 //!   the TOC pane and the record view in a long markdown document, on a
 //!   window.
+//! * `long_lines` (long-line-layout-cost): a selection by rows from a
+//!   row at the edge of a piece of a long line, which the window does
+//!   not hold.
 //! * `reweave` (implicit-links-relayout-cost): when the implicit links
 //!   of a markdown document come, wherever the reader is, the height
 //!   pass the view keeps is what a fresh one measures, and the top and
@@ -44,6 +47,7 @@ mod column;
 mod first_frame;
 mod jumps;
 mod links;
+mod long_lines;
 mod mouse;
 mod mutants;
 #[allow(dead_code, unused_imports, clippy::all)]

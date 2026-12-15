@@ -33,9 +33,12 @@ fn count_measured(event_loop: &mut EventLoop) -> Arc<AtomicUsize> {
     let area = event_loop.view_mut().area_mut();
     let inner = area.measurer.take().expect("a document is shown");
     area.measurer = Some(Box::new(
-        move |width: usize, options: &LayoutOptions, blocks: Range<usize>| {
+        move |pieces: &pathlamp_layout::Pieces,
+              width: usize,
+              options: &LayoutOptions,
+              blocks: Range<usize>| {
             told.fetch_add(blocks.len(), Ordering::Relaxed);
-            inner(width, options, blocks)
+            inner(pieces, width, options, blocks)
         },
     ));
     let width = u16::try_from(area.width).unwrap();

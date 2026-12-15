@@ -33,6 +33,9 @@ enum Step {
     /// `view.goto target=line`, to the line an index picks, or to the
     /// last line without one.
     Line(Option<Index>),
+    /// `view.goto target=line`, to the line of several pieces an index
+    /// picks (any line when there is none).
+    LongLine(Index),
     /// `view.goto target=percent`.
     Percent(u8),
     /// `view.goto target=block`, next or previous.
@@ -58,6 +61,9 @@ enum Step {
     /// `view.cursor line= col=`: the column cursor placed on the line an
     /// index picks, at a column from 1.
     CursorCol(Index, u16),
+    /// `view.cursor line= col=` on the line of several pieces an index
+    /// picks (any line when there is none).
+    CursorLong(Index, u16),
     /// A key, as typed (`keys.feed`): in the cursor mode a motion of the
     /// column cursor, and with a selection started one that extends it.
     Key(&'static str),
@@ -76,18 +82,47 @@ enum Step {
     Hscroll(i64),
 }
 
+/// The lines of a document a step picks from.
+struct Lines {
+    /// How many there are.
+    count: usize,
+    /// The lines of several pieces, from 1.
+    long: Vec<usize>,
+}
+
+impl Lines {
+    fn of(text: &str) -> Lines {
+        let lines: Vec<&str> = text.split('\n').collect();
+        let long = lines
+            .iter()
+            .enumerate()
+            .filter(|(_, line)| line.len() > pathlamp_layout::PIECE_BYTES)
+            .map(|(i, _)| i + 1)
+            .collect();
+        Lines {
+            count: lines.len(),
+            long,
+        }
+    }
+}
+
 impl Step {
-    /// The command for a document of `lines` lines. A picked line runs
-    /// to two past the last, so that lines outside the document are
-    /// asked for too.
-    fn command(&self, lines: usize) -> (&'static str, Value) {
-        let pick = |index: &Index| index.index(lines + 2) + 1;
+    /// The command for a document of `lines`. A picked line runs to two
+    /// past the last, so that lines outside the document are asked for
+    /// too.
+    fn command(&self, lines: &Lines) -> (&'static str, Value) {
+        let pick = |index: &Index| index.index(lines.count + 2) + 1;
+        let long = |index: &Index| match lines.long.len() {
+            0 => pick(index),
+            n => lines.long[index.index(n)],
+        };
         match self {
             Step::Scroll(unit, count) => ("view.scroll", json!({"unit": unit, "count": count})),
             Step::Line(None) => ("view.goto", json!({"target": "line"})),
             Step::Line(Some(index)) => {
                 ("view.goto", json!({"target": "line", "value": pick(index)}))
             }
+            Step::LongLine(index) => ("view.goto", json!({"target": "line", "value": long(index)})),
             Step::Percent(percent) => ("view.goto", json!({"target": "percent", "value": percent})),
             Step::Block(next) => (
                 "view.goto",
@@ -109,6 +144,9 @@ impl Step {
             Step::CursorCol(index, col) => {
                 ("view.cursor", json!({"line": pick(index), "col": col}))
             }
+            Step::CursorLong(index, col) => {
+                ("view.cursor", json!({"line": long(index), "col": col}))
+            }
             Step::Key(key) => ("keys.feed", json!({"keys": key})),
             Step::SelStart(chars) => (
                 "sel.start",
@@ -128,6 +166,7 @@ fn step() -> impl Strategy<Value = Step> {
     prop_oneof![
         6 => (unit, count).prop_map(|(unit, count)| Step::Scroll(unit, count)),
         3 => proptest::option::of(any::<Index>()).prop_map(Step::Line),
+        1 => any::<Index>().prop_map(Step::LongLine),
         2 => (0u8..=100).prop_map(Step::Percent),
         1 => any::<bool>().prop_map(Step::Block),
         2 => any::<Index>().prop_map(Step::Cursor),
@@ -323,7 +362,10 @@ fn check_window(event_loop: &mut EventLoop, height: u16, step: &str) -> Result<(
             piece
         );
     }
-    let line_of = |piece: usize| view.block_lines.get(piece).copied();
+    let line_of = |piece: usize| {
+        let document = view.shown.as_deref()?;
+        Some(view.pieces.piece(document, piece)?.start.line)
+    };
     prop_assert_eq!(
         lines.first().copied(),
         (!window.is_empty())
@@ -382,7 +424,7 @@ proptest! {
         height in 8u16..=30,
         steps in proptest::collection::vec(step(), 1..=20),
     ) {
-        let lines = text.split('\n').count();
+        let lines = Lines::of(&text);
         let (_tmp, path) = temp_file("property.txt", &text);
         let size = Size { width, height };
         let (mut windowed, _) = viewing(&path, size, false);
@@ -390,7 +432,7 @@ proptest! {
         prop_assert_eq!(place(&mut windowed), oracle_place(&mut whole), "the first frame");
         check_window(&mut windowed, height, "the first frame")?;
         for (i, step) in steps.iter().enumerate() {
-            let (method, params) = step.command(lines);
+            let (method, params) = step.command(&lines);
             let what = format!("step {i}: {method} {params}");
             let got = dispatch(&mut windowed, method, params.clone());
             let want = oracle_dispatch(&mut whole, method, params);
@@ -452,7 +494,7 @@ proptest! {
         height in 8u16..=30,
         steps in proptest::collection::vec(indexed_step(), 1..=20),
     ) {
-        let lines = text.split('\n').count();
+        let lines = Lines::of(&text);
         let (_tmp, path) = temp_file("numbers.txt", &text);
         let size = Size { width, height };
         let (mut windowed, _) = viewing(&path, size, false);
@@ -465,7 +507,7 @@ proptest! {
         );
         check_rule(&mut windowed, height, "the first frame")?;
         for (i, step) in steps.iter().enumerate() {
-            let (method, params) = step.command(lines);
+            let (method, params) = step.command(&lines);
             let what = format!("step {i}: {method} {params}");
             prop_assert_eq!(
                 comparable(dispatch(&mut windowed, method, params.clone())),
@@ -508,11 +550,18 @@ fn cursor_step() -> impl Strategy<Value = Step> {
         4 => step(),
         2 => any::<bool>().prop_map(Step::Column),
         2 => (any::<Index>(), 1u16..=120).prop_map(|(index, col)| Step::CursorCol(index, col)),
+        2 => (any::<Index>(), column()).prop_map(|(index, col)| Step::CursorLong(index, col)),
         8 => proptest::sample::select(KEYS.to_vec()).prop_map(Step::Key),
         2 => any::<bool>().prop_map(Step::SelStart),
         1 => Just(Step::Yank),
         1 => Just(Step::SelClear),
     ]
+}
+
+/// A column to place the column cursor on a long line: near its start,
+/// or pieces away from it.
+fn column() -> impl Strategy<Value = u16> {
+    prop_oneof![1u16..=120, 1u16..=u16::MAX]
 }
 
 proptest! {
@@ -533,7 +582,7 @@ proptest! {
         height in 8u16..=30,
         steps in proptest::collection::vec(cursor_step(), 1..=30),
     ) {
-        let lines = text.split('\n').count();
+        let lines = Lines::of(&text);
         let (_tmp, path) = temp_file("cursor.txt", &text);
         let size = Size { width, height };
         let (mut windowed, _) = viewing(&path, size, false);
@@ -542,7 +591,7 @@ proptest! {
         let none = json!({});
         check_window(&mut windowed, height, "the first frame")?;
         for (i, step) in steps.iter().enumerate() {
-            let (method, params) = step.command(lines);
+            let (method, params) = step.command(&lines);
             let what = format!("step {i}: {method} {params}");
             let got = comparable(dispatch(&mut windowed, method, params.clone()));
             let got_copied = super::copied();
@@ -622,7 +671,7 @@ proptest! {
         numbered in any::<bool>(),
         steps in proptest::collection::vec(wrap_step(), 1..=30),
     ) {
-        let lines = text.split('\n').count();
+        let lines = Lines::of(&text);
         let (_tmp, path) = temp_file("wrap.txt", &text);
         let size = Size { width, height };
         let (mut windowed, _) = viewing(&path, size, numbered);
@@ -631,7 +680,7 @@ proptest! {
         let none = json!({});
         check_window(&mut windowed, height, "the first frame")?;
         for (i, step) in steps.iter().enumerate() {
-            let (method, params) = step.command(lines);
+            let (method, params) = step.command(&lines);
             let what = format!("step {i}: {method} {params}");
             let got = comparable(dispatch(&mut windowed, method, params.clone()));
             let got_copied = super::copied();

@@ -322,17 +322,27 @@ impl DocView {
     /// line and to the end of its text when no row below does (see the
     /// module docs). `None` for a line that has no place.
     pub(crate) fn row_source(&self, index: usize) -> Option<Range<usize>> {
-        self.row_source_in(&self.layout, index)
+        self.row_source_in(&self.layout, &self.window, index)
     }
 
-    /// [`DocView::row_source`] of line `index` of `layout`: the view's,
-    /// or a block's laid out alone.
-    fn row_source_in(&self, layout: &Layout, index: usize) -> Option<Range<usize>> {
+    /// [`DocView::row_source`] of line `index` of `layout`, a layout of
+    /// the pieces `pieces`: the view's, or a piece's laid out alone. The
+    /// rows of the same source line beyond its edges are read from the
+    /// pieces around it ([`DocView::seams`]).
+    fn row_source_in(
+        &self,
+        layout: &Layout,
+        pieces: &Range<usize>,
+        index: usize,
+    ) -> Option<Range<usize>> {
         let source = self.text.as_ref()?;
         let offsets = |i: usize| places_in(layout, i).map(|unit| unit.offset);
         let (first, last) = (offsets(index).min()?, offsets(index).max()?);
-        let above = (0..index).rev().find_map(|i| offsets(i).max());
-        let below = (index + 1..layout.lines.len()).find_map(|i| offsets(i).min());
+        let (before, after) = self.seams(pieces);
+        let above = (0..index).rev().find_map(|i| offsets(i).max()).or(before);
+        let below = (index + 1..layout.lines.len())
+            .find_map(|i| offsets(i).min())
+            .or(after);
         let (head, tail) = (source.line_around(first), source.line_around(last));
         let start = match above {
             Some(shown) if head.contains(&shown) => first,
@@ -350,16 +360,16 @@ impl DocView {
     /// that is not drawn). An offset the window does not hold is looked
     /// up in its block laid out alone.
     fn row_around(&self, source: &Source, offset: usize) -> Range<usize> {
-        let row = |layout: &Layout| {
+        let row = |layout: &Layout, pieces: Range<usize>| {
             let map = &layout.map;
             let cell = map.to_cell(offset);
             // An offset that draws nothing has the cell of what follows it.
             let shows =
                 cell.filter(|&cell| map.to_source(cell).is_some_and(|shown| shown <= offset));
-            shows.and_then(|cell| self.row_source_in(layout, cell.line))
+            shows.and_then(|cell| self.row_source_in(layout, &pieces, cell.line))
         };
         let found = if self.holds_offset(offset) {
-            row(&self.layout)
+            row(&self.layout, self.window.clone())
         } else {
             self.aside(offset, row).flatten()
         };

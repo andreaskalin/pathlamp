@@ -195,7 +195,7 @@ impl DocView {
     /// the window does not hold, where the cursor line was scrolled away
     /// from it, is looked up in its block laid out alone.
     fn sticky(&self, offset: usize) -> usize {
-        let col = |layout: &Layout| {
+        let col = |layout: &Layout, _| {
             let cell = layout.map.to_cell(offset)?;
             let mut places = places_in(layout, cell.line);
             places
@@ -203,7 +203,7 @@ impl DocView {
                 .map(|unit| unit.col)
         };
         let found = if self.holds_offset(offset) {
-            col(&self.layout)
+            col(&self.layout, 0..0)
         } else {
             self.aside(offset, col).flatten()
         };
@@ -330,21 +330,32 @@ impl DocView {
     /// of the line) is the nearest place of the line, counted in source
     /// characters, and of two as near the one after it; a line with no
     /// place has the cursor at its start. The window slides to the line
-    /// first: the top stays on its global line only where the window
-    /// still holds it, so a caller that keeps the top reads it before.
+    /// first, and on to the character when it is in a piece of a long
+    /// line the window does not hold with the line's first row: the top
+    /// stays on its global line only where the window still holds it, so
+    /// a caller that keeps the top reads it before.
     pub(crate) fn place_column(&mut self, line: usize, col: usize) {
-        let first = self.locate(line) - self.base;
-        self.cursor = first;
+        let first = self.locate(line);
+        self.cursor = first - self.base;
         let Some(source) = &self.text else {
             self.column = Some(0);
             return;
         };
         let span = source.line_text(line).unwrap_or(0..0);
-        let text = source.text();
-        let target = text[span.clone()]
+        let target = source.text()[span.clone()]
             .char_indices()
             .nth(col.saturating_sub(1))
             .map_or(span.end, |(at, _)| span.start + at);
+        if !self.holds_offset(target) {
+            self.hold_offset(target);
+        }
+        // The line's first row, or the window's when it starts inside
+        // the line.
+        let first = first.saturating_sub(self.base);
+        let Some(source) = &self.text else {
+            return;
+        };
+        let text = source.text();
         // The layout lines that show the source line follow one another.
         let rows = (first..self.layout.lines.len())
             .take_while(|&index| self.layout.lines[index].source.start.line <= line);
