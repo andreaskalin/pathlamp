@@ -1,9 +1,9 @@
 //! The height pass and the window over a formatted document (code 6,
-//! format-json-layout, criterion 5): `heights` and `heights_range` give
+//! format-json-layout, criterion 5): `heights` and `heights_pieces` give
 //! every block what `layout` gives it (its lines, the first with text,
 //! the widest) at several widths, wrapped and chopped, and
-//! `layout_window` over a range of blocks equals that range of the full
-//! layout. The fast path of the height pass, which reads a printable
+//! `layout_pieces` over a range of blocks (a formatted line is one
+//! piece) equals that range of the full layout. The fast path of the height pass, which reads a printable
 //! ASCII line's height off its bytes, must count the plan's rows
 //! instead, or the viewer's window and its lines disagree.
 
@@ -14,7 +14,8 @@ use std::sync::Arc;
 use format_common::*;
 use pathlamp_data::{Kind, Plan};
 use pathlamp_layout::{
-    BlockHeight, Glyphs, Layout, LayoutOptions, heights, heights_range, layout, layout_window,
+    BlockHeight, Glyphs, Layout, LayoutOptions, heights, heights_pieces, layout, layout_pieces,
+    pieces,
 };
 use pathlamp_model::Document;
 use pathlamp_text::width_of;
@@ -113,14 +114,24 @@ fn check(text: &str, kind: Kind, width: usize, wrap: bool, tokens: bool, cut: (u
     let n = d.blocks.len();
     let (a, b) = (cut.0 % (n + 1), cut.1 % (n + 1));
     let range = a.min(b)..a.max(b);
-    let part = heights_range(&d, width, &options, Glyphs::Unicode, range.clone());
+    let table = pieces(&d, &options);
+    assert_eq!(table.len(), n, "a formatted line is one piece");
+    let part = heights_pieces(&d, &table, width, &options, Glyphs::Unicode, range.clone());
     assert_eq!(
         part,
         want[range.clone()].to_vec(),
-        "heights_range {range:?}"
+        "heights_pieces {range:?}"
     );
 
-    let window = layout_window(&d, width, &options, Glyphs::Unicode, range.clone(), None);
+    let window = layout_pieces(
+        &d,
+        &table,
+        width,
+        &options,
+        Glyphs::Unicode,
+        range.clone(),
+        None,
+    );
     let first: usize = want[..range.start].iter().map(|b| b.height).sum();
     let count: usize = want[range.clone()].iter().map(|b| b.height).sum();
     assert_eq!(

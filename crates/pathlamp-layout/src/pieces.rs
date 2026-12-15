@@ -319,9 +319,9 @@ fn build_piece<'a>(
     b
 }
 
-/// Lay out the pieces `range` (indices into `pieces`, cut at the last)
-/// as [`layout_window`](crate::layout_window) lays out a range of
-/// blocks. With `previous`, a layout this function made of the pieces
+/// Lay out the pieces `range` (indices into `pieces`, cut at the last):
+/// the lines of those pieces only, as the full layout has them. With
+/// `previous`, a layout this function made of the pieces
 /// `previous.1` from the same document text, width, options and glyph
 /// set, the pieces of both ranges are reused from it, by their block
 /// and their bytes, and only the others are laid out.
@@ -397,8 +397,8 @@ fn lines_by_piece(
 }
 
 /// Measure the pieces `range` (indices into `pieces`, cut at the last),
-/// one [`BlockHeight`] per piece, as
-/// [`heights_range`](crate::heights_range) measures blocks. A piece of a
+/// one [`BlockHeight`] per piece, as [`heights`](crate::heights)
+/// measures blocks. A piece of a
 /// cut line that does not start it has no `first_text`: a step to the
 /// next block does not stop inside a line.
 pub fn heights_pieces(

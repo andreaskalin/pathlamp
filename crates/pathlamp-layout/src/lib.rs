@@ -131,7 +131,7 @@ mod tokens;
 mod wrap;
 
 pub use code::code_lines;
-pub use heights::{BlockHeight, Heights, heights, heights_blocks, heights_range};
+pub use heights::{BlockHeight, Heights, heights, heights_blocks};
 pub use map::{Cell, LineUnit, PositionMap};
 /// A run's [`Run::style`], the model's span style.
 pub use pathlamp_model::SpanStyle;
@@ -368,32 +368,6 @@ pub fn layout_blocks(
 ) -> Layout {
     let all = 0..document.blocks.len();
     assemble(document, width, options, glyphs, previous, blocks, all)
-}
-
-/// Lay out a window of consecutive top-level blocks, the indices
-/// `blocks` into the document's blocks: the lines of those blocks only,
-/// as the full layout has them. With `previous`, a layout this function
-/// made of the window `previous.1` from the same document text, width,
-/// options and glyph set, the blocks of both windows are reused from it
-/// and only the others are laid out. A range past the last block is cut
-/// at it.
-pub fn layout_window(
-    document: &Document,
-    width: usize,
-    options: &LayoutOptions,
-    glyphs: Glyphs,
-    blocks: std::ops::Range<usize>,
-    previous: Option<(&Layout, std::ops::Range<usize>)>,
-) -> Layout {
-    let count = document.blocks.len();
-    let blocks = blocks.start.min(count)..blocks.end.min(count);
-    let (previous, kept) = previous.map_or((None, 0..0), |(layout, kept)| (Some(layout), kept));
-    let wanted: Vec<BlockId> = blocks
-        .clone()
-        .filter(|index| !kept.contains(index))
-        .map(|index| document.blocks[index].id.clone())
-        .collect();
-    assemble(document, width, options, glyphs, previous, &wanted, blocks)
 }
 
 /// The top-level blocks of `range`, those in `blocks` laid out and the
