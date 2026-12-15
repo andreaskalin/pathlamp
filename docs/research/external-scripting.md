@@ -88,6 +88,17 @@ https://discuss.kakoune.com/t/shell-quoting-argument-bug/1697
   mode on got the text with no markers at all: `line one^Mline two`
   under `cat -v`, so a program that reads lines runs each of them.
   `send-keys -t PANE Enter` is the submit.
+- **tmux's pane list, confirmed** against tmux 3.8 (2026-12-15, the
+  ignored mux-smoke test of send-panes-tmux): `list-panes -s -F` gives
+  `#{pane_id}` (`%N`), `#{pane_dead}`, `#{pane_current_command}`,
+  `#{pane_current_path}`, `#{pane_title}` and `#{window_name}`. It
+  prints a directory's tab and line feed raw, so a fixed separator
+  could be forged by a file name; pathlamp separates and ends each
+  record with a marker made new for each call. `pane_current_command`
+  is the foreground program: a child started from a script shows the
+  script's shell, one started from an interactive shell shows the
+  child. tmux strips control characters from a title set by an escape
+  sequence.
 - **zellij, confirmed** against zellij 0.45.1 by the same tests:
   `zellij action paste --pane-id terminal_N -- TEXT` ("paste text to the
   terminal, using bracketed paste mode") is one call that writes the
