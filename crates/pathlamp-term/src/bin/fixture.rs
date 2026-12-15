@@ -11,7 +11,9 @@
 //! thread; `hostile-worker-panic` and `hostile-panic` do the same with a
 //! message that holds ESC, BEL and a C1 byte ([`HOSTILE`]), the worker
 //! on a thread named `hostile-worker` and numbered from 1 per run; then
-//! prints `done` and exits.
+//! `title-allow` (`title::allow(true)`), `title=TEXT` (`title::set`
+//! with `TEXT`) and `hold` (`lifecycle::hold` with [`HOLDING`] until
+//! `q`, Ctrl-Z suspending); then prints `done` and exits.
 //! It accepts `--no-query`, which the harness passes by default, and
 //! ignores it.
 
@@ -19,11 +21,14 @@ use std::io::{self, Write};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use pathlamp_term::{lifecycle, mouse};
+use pathlamp_term::{lifecycle, mouse, title};
 
 /// The hostile part of a panic message: an OSC that would set the
 /// window title (ESC, BEL) and a CSI introduced by the C1 byte U+009B.
 const HOSTILE: &str = "\x1b]0;pwned\x07\u{9b}31m";
+
+/// What `hold` shows until `q` is pressed.
+const HOLDING: &str = "fixture holding, q to quit";
 
 /// How many `hostile-worker-panic` steps have run.
 static HOSTILE_WORKERS: AtomicUsize = AtomicUsize::new(0);
@@ -88,9 +93,15 @@ fn main() -> ExitCode {
             "hostile-panic" => panic!("hostile main {HOSTILE} end"),
             "mouse-on" => mouse::set(true).map(drop).map_err(io::Error::other),
             "mouse-off" => mouse::set(false).map(drop).map_err(io::Error::other),
+            "title-allow" => {
+                title::allow(true);
+                Ok(())
+            }
+            "hold" => lifecycle::hold(HOLDING, 'q'),
+            _ if step.starts_with("title=") => title::set(&step["title=".len()..]),
             _ => {
                 eprintln!(
-                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic]..."
+                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|hold]..."
                 );
                 return ExitCode::from(2);
             }

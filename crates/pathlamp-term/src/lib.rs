@@ -1,6 +1,6 @@
 //! The terminal: capabilities, queries and the input they are answered
 //! on, style degradation, the terminal lifecycle, frame output, and
-//! clipboard and hyperlink output. The only crate that writes escape
+//! clipboard, hyperlink and window title output. The only crate that writes escape
 //! sequences.
 
 mod caps;
@@ -21,6 +21,7 @@ mod panics;
 pub mod query;
 pub mod sgr;
 pub mod suspend;
+pub mod title;
 
 /// The size of the terminal on standard output, as the kernel reports
 /// it now; see [`suspend::Size`]. An error when standard output is not
