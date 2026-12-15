@@ -17,7 +17,10 @@
 //!
 //! Each listener also holds an exclusive `flock(2)` on a lock file of
 //! its own beside its socket, `NAME.lock` for `NAME.sock` (mode 0600),
-//! taken before it binds and held while the socket lives. The lock file
+//! taken before it binds and held while the socket lives (a lister,
+//! which takes no directory lock, may hold the new lock file shared for
+//! a moment: the binder tries again for up to a quarter of a second,
+//! then gives up as for a live socket). The lock file
 //! moves with a rename and is removed with the socket, both under the
 //! directory's lock, and is known by device and inode as the socket is.
 //! Whether an existing socket file is live is told by [`live`]: its
@@ -262,7 +265,7 @@ mod imp {
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::{Path, PathBuf};
     use std::sync::{Arc, Mutex};
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     pub const MAX_PATH_LEN: usize = {
         // SAFETY: sockaddr_un is plain data; all zeroes is a valid value.
@@ -483,10 +486,13 @@ mod imp {
     }
 
     /// Creates the lock file at `path`, mode 0600, and takes an
-    /// exclusive lock on it, without waiting: someone holding it is
-    /// [`io::ErrorKind::AddrInUse`]. The caller holds the directory's
-    /// lock and has cleared the path ([`clear`]).
-    fn take_lock(path: &Path, flock: Flock, _again: &mut dyn FnMut() -> bool) -> io::Result<File> {
+    /// exclusive lock on it, without blocking. The caller holds the
+    /// directory's lock and has cleared the path ([`clear`]), so the file
+    /// is new, and whoever holds a lock on it is a lister ([`live`])
+    /// that opened it and holds a shared lock for a moment: while
+    /// `again` says so, the lock is tried again. Someone holding it
+    /// still is [`io::ErrorKind::AddrInUse`].
+    fn take_lock(path: &Path, flock: Flock, again: &mut dyn FnMut() -> bool) -> io::Result<File> {
         let file = OpenOptions::new()
             .read(true)
             .write(true)
@@ -495,13 +501,19 @@ mod imp {
             .mode(0o600)
             .custom_flags(libc::O_NOFOLLOW)
             .open(path)?;
-        match flock(&file, libc::LOCK_EX | libc::LOCK_NB) {
-            Ok(()) => Ok(file),
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Err(io::Error::new(
-                io::ErrorKind::AddrInUse,
-                format!("{} is held by another server", path.display()),
-            )),
-            Err(error) => Err(error),
+        loop {
+            match flock(&file, libc::LOCK_EX | libc::LOCK_NB) {
+                Ok(()) => return Ok(file),
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                    if !again() {
+                        return Err(io::Error::new(
+                            io::ErrorKind::AddrInUse,
+                            format!("{} is held by another server", path.display()),
+                        ));
+                    }
+                }
+                Err(error) => return Err(error),
+            }
         }
     }
 
@@ -511,8 +523,15 @@ mod imp {
 
     /// Whether to try again, for `period` from the first call on.
     fn retrying(period: Duration) -> impl FnMut() -> bool {
-        let _ = period;
-        || false
+        let mut until = None;
+        move || {
+            let now = Instant::now();
+            if now >= *until.get_or_insert(now + period) {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+            true
+        }
     }
 
     impl Listener {
