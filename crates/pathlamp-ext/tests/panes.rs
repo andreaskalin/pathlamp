@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use pathlamp_ext::panes::{Pane, Unreadable, order, parse_zellij, rows};
+use pathlamp_ext::panes::{Pane, Unreadable, Verdict, check, find, order, parse_zellij, rows};
 use proptest::prelude::*;
 use serde_json::{Map, Value, json};
 
@@ -404,4 +404,205 @@ fn a_title_is_cut_to_60_characters_after_it_is_made_safe() {
     let command = "c".repeat(100);
     let pane = &parse(&json!([entry(4, &command, "/", "t", "t")]), None).unwrap()[0];
     assert_eq!(pane.command, command);
+}
+
+// Criterion 3 and 4, the order: agents first, then the panes under the
+// viewer's root, then by id; the title is never sorted by.
+
+fn pane(id: &str, command: &str, directory: &str, title: &str) -> Pane {
+    Pane {
+        id: id.to_owned(),
+        command: command.to_owned(),
+        directory: directory.to_owned(),
+        title: title.to_owned(),
+        tab: "Tab #1".to_owned(),
+    }
+}
+
+fn ordered(mut panes: Vec<Pane>, root: &str) -> Vec<String> {
+    order(&mut panes, Path::new(root));
+    panes.into_iter().map(|pane| pane.id).collect()
+}
+
+#[test]
+fn panes_whose_program_is_a_known_agent_come_first_whatever_their_arguments_and_path() {
+    let panes = vec![
+        pane("terminal_0", "/bin/bash", "/srv", "claude"),
+        pane("terminal_1", "/usr/local/bin/claude --resume", "/srv", "a"),
+        pane("terminal_2", "codex", "/srv", "b"),
+        pane("terminal_3", "gemini -m pro", "/srv", "c"),
+        pane("terminal_4", "aider", "/srv", "d"),
+        pane("terminal_5", "/opt/opencode", "/srv", "e"),
+        pane("terminal_6", "claudette", "/srv", "f"),
+        pane("terminal_7", "vim claude.md", "/srv", "g"),
+        pane("terminal_8", "", "/srv", "h"),
+    ];
+    assert_eq!(
+        ordered(panes, "/home/r/project"),
+        [
+            "terminal_1",
+            "terminal_2",
+            "terminal_3",
+            "terminal_4",
+            "terminal_5",
+            "terminal_0",
+            "terminal_6",
+            "terminal_7",
+            "terminal_8",
+        ]
+    );
+}
+
+#[test]
+fn a_title_of_claude_on_a_shell_sorts_as_a_shell() {
+    let panes = vec![
+        pane("terminal_1", "/bin/bash", "/srv", "claude"),
+        pane("terminal_5", "claude", "/srv", "bash"),
+    ];
+    assert_eq!(
+        ordered(panes, "/home/r/project"),
+        ["terminal_5", "terminal_1"]
+    );
+}
+
+#[test]
+fn then_the_panes_under_the_root_by_component_then_by_id_as_a_number() {
+    let panes = vec![
+        pane("terminal_10", "/bin/sh", "/srv", "a"),
+        pane("terminal_9", "/bin/sh", "/home/r/projectx", "b"),
+        pane("terminal_2", "/bin/sh", "/srv", "c"),
+        pane("terminal_11", "/bin/sh", "/home/r/project/sub", "d"),
+        pane("terminal_12", "/bin/sh", "/home/r/project", "e"),
+    ];
+    assert_eq!(
+        ordered(panes, "/home/r/project"),
+        [
+            "terminal_11",
+            "terminal_12",
+            "terminal_2",
+            "terminal_9",
+            "terminal_10"
+        ]
+    );
+}
+
+#[test]
+fn an_agent_under_the_root_comes_before_an_agent_elsewhere() {
+    let panes = vec![
+        pane("terminal_1", "claude", "/srv", "a"),
+        pane("terminal_5", "claude", "/home/r/project", "b"),
+        pane("terminal_0", "/bin/sh", "/home/r/project", "c"),
+    ];
+    assert_eq!(
+        ordered(panes, "/home/r/project"),
+        ["terminal_5", "terminal_1", "terminal_0"]
+    );
+}
+
+// Criterion 3: the rows of the document.
+
+#[test]
+fn the_first_row_says_how_to_pair_and_each_pane_has_a_row_with_its_id_command_and_title() {
+    let panes = vec![
+        pane("terminal_2", "claude", "/srv/a", "✳ Review"),
+        pane("terminal_0", "/bin/sh", "/srv/b", "shell"),
+    ];
+    let lines = rows(&panes, None, None);
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert!(
+        lines[0].contains("user.send_pane tool=zellij pane="),
+        "{lines:?}"
+    );
+    for (line, words) in lines[1..].iter().zip([
+        ["terminal_2", "claude", "✳ Review"],
+        ["terminal_0", "/bin/sh", "shell"],
+    ]) {
+        assert!(line.starts_with(words[0]), "{line:?}");
+        for word in words {
+            assert!(line.contains(word), "{word:?} not in {line:?}");
+        }
+    }
+    assert_eq!(rows(&[], None, None).len(), 1);
+}
+
+#[test]
+fn a_directory_under_the_home_directory_is_shown_relative_to_it() {
+    let panes = vec![
+        pane("terminal_1", "claude", "/home/r/devel/project", "a"),
+        pane("terminal_2", "claude", "/srv/data", "b"),
+    ];
+    let lines = rows(&panes, None, Some(Path::new("/home/r")));
+    assert!(lines[1].contains("devel/project"), "{lines:?}");
+    assert!(!lines[1].contains("/home/r/devel"), "{lines:?}");
+    assert!(lines[2].contains("/srv/data"), "{lines:?}");
+}
+
+#[test]
+fn the_paired_pane_s_row_is_marked_and_no_other_changes() {
+    let panes = vec![
+        pane("terminal_1", "claude", "/srv", "a"),
+        pane("terminal_2", "claude", "/srv", "b"),
+    ];
+    let plain = rows(&panes, None, None);
+    let marked = rows(&panes, Some("terminal_2"), None);
+    assert_eq!(plain[1], marked[1]);
+    assert_ne!(plain[2], marked[2]);
+    assert!(marked[2].starts_with("terminal_2"), "{marked:?}");
+}
+
+// Criteria 5 to 7: the check before a pairing and a send.
+
+fn listed() -> Vec<Pane> {
+    vec![
+        pane("terminal_2", "claude --resume", "/srv", "a"),
+        pane("terminal_4", "/bin/bash", "/srv", "b"),
+    ]
+}
+
+#[test]
+fn find_takes_terminal_n_or_n_and_nothing_else() {
+    let panes = listed();
+    assert_eq!(find(&panes, "terminal_2"), Some(&panes[0]));
+    assert_eq!(find(&panes, "2"), Some(&panes[0]));
+    assert_eq!(find(&panes, "plugin_2"), None);
+    assert_eq!(find(&panes, "terminal_9"), None);
+}
+
+#[test]
+fn a_listed_pane_running_the_recorded_command_is_ready() {
+    assert_eq!(
+        check(&listed(), "terminal_2", Some("claude --resume")),
+        Verdict::Ready
+    );
+    assert_eq!(
+        check(&listed(), "2", Some("claude --resume")),
+        Verdict::Ready
+    );
+}
+
+#[test]
+fn a_pane_not_listed_is_gone() {
+    assert_eq!(
+        check(&listed(), "terminal_9", Some("claude")),
+        Verdict::Gone
+    );
+    assert_eq!(check(&listed(), "terminal_9", None), Verdict::Gone);
+    assert_eq!(check(&listed(), "plugin_2", None), Verdict::Gone);
+}
+
+#[test]
+fn a_pane_running_another_command_has_changed_and_says_both() {
+    assert_eq!(
+        check(&listed(), "terminal_2", Some("claude")),
+        Verdict::Changed {
+            recorded: "claude".to_owned(),
+            now: "claude --resume".to_owned(),
+        }
+    );
+}
+
+#[test]
+fn with_no_recorded_command_a_listed_pane_is_ready_whatever_it_runs() {
+    assert_eq!(check(&listed(), "terminal_4", None), Verdict::Ready);
+    assert_eq!(check(&listed(), "4", None), Verdict::Ready);
 }
