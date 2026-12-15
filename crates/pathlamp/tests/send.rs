@@ -8,7 +8,10 @@
 //! Since send-panes-zellij a pairing with zellij and every send to it
 //! list the panes first: the stub `zellij` answers the list with
 //! `panes.json`, ten shell panes, and [`Scratch::seen`] leaves the list
-//! calls out. The list and its check are `send_panes.rs`'s.
+//! calls out. The list and its check are `send_panes.rs`'s. The same
+//! holds for tmux since send-panes-tmux: the stub `tmux` lists
+//! `tmux-panes`, ten shell panes `%0` to `%9`; its list and check are
+//! `send_panes_tmux.rs`'s.
 
 #![cfg(unix)]
 
@@ -65,6 +68,7 @@ impl Scratch {
             fs::create_dir_all(dir.path().join(sub)).unwrap();
         }
         fs::write(dir.path().join("panes.json"), common::zellij_ten_panes()).unwrap();
+        common::write_tmux_panes(&dir.path().join("tmux-panes"), &common::tmux_ten_panes());
         Scratch {
             root: fs::canonicalize(dir.path()).unwrap(),
             _dir: dir,
@@ -77,14 +81,14 @@ impl Scratch {
 
     /// A stub `bin/<name>` that records its call in `calls/<n>`, then
     /// runs `extra` (which may exit). A `zellij` answers its pane list
-    /// with `panes.json` before `extra`.
+    /// with `panes.json`, a `tmux` with `tmux-panes`, before `extra`.
     fn stub(&self, name: &str, extra: &str) {
         let path = self.path("bin").join(name);
         let calls = self.path("calls");
-        let list = if name == "zellij" {
-            common::zellij_list_answer(&self.path("panes.json"))
-        } else {
-            String::new()
+        let list = match name {
+            "zellij" => common::zellij_list_answer(&self.path("panes.json")),
+            "tmux" => common::tmux_list_answer(&self.path("tmux-panes")),
+            _ => String::new(),
         };
         fs::write(
             &path,
@@ -106,8 +110,8 @@ impl Scratch {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
-    /// The calls the stubs saw so far, in order, but zellij's pane
-    /// lists.
+    /// The calls the stubs saw so far, in order, but zellij's and
+    /// tmux's pane lists.
     fn seen(&self) -> Vec<Seen> {
         let mut numbered: Vec<(usize, PathBuf)> = fs::read_dir(self.path("calls"))
             .unwrap()
@@ -128,7 +132,7 @@ impl Scratch {
                     .collect(),
                 input: fs::read_to_string(dir.join("input")).unwrap(),
             })
-            .filter(|seen| !common::is_zellij_list(&seen.argv))
+            .filter(|seen| !common::is_zellij_list(&seen.argv) && !common::is_tmux_list(&seen.argv))
             .collect()
     }
 
@@ -566,13 +570,12 @@ fn a_body_over_65536_bytes_is_1003_send_too_long_with_the_size_and_the_limit() {
 fn a_tool_that_is_not_on_path_is_1004_user_program_missing() {
     let scratch = Scratch::new();
     // `bin` is on PATH but holds no stub, and /usr/bin and /bin are not.
-    // Pairing with zellij lists its panes, so its pane is given to the
-    // send.
+    // Pairing with zellij or tmux lists its panes, so the pane is given
+    // to the send.
     let _server = Server::start_on(&scratch, &scratch.path("bin").display().to_string());
-    scratch.pane("tmux", "%1");
     for args in [
         &["user.send_zellij", "text=hi", "pane=1"][..],
-        &["user.send_tmux", "text=hi"][..],
+        &["user.send_tmux", "text=hi", "pane=%1"][..],
     ] {
         assert_refused(&scratch, args, 1004, "user.program_missing");
     }
@@ -1017,6 +1020,7 @@ fn user_send_pane_then_each_tool_is_called_with_its_pane() {
 fn user_send_pane_reports_the_panes_set_and_none_in_a_new_viewer() {
     let scratch = Scratch::new();
     scratch.stub("zellij", "");
+    scratch.stub("tmux", "");
     let _server = Server::start(&scratch);
     assert_eq!(scratch.call(&["user.send_pane"]), json!({"panes": []}));
     assert_eq!(

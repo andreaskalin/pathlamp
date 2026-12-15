@@ -11,7 +11,7 @@
 //! The set is replaced wholesale at start-up and on `config.reload`, and
 //! the discovery document is built again each time.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -664,6 +664,9 @@ pub(super) enum Flow {
     Continue,
     /// The job ends here with this result.
     Done(Value),
+    /// The calls after it start, each argument that is `from` made
+    /// `to`: a target resolved to the id of the pane it names.
+    Retarget { from: String, to: String },
 }
 
 /// What an [`Inspect`] does with the first call's finished program.
@@ -695,7 +698,8 @@ struct Step {
 /// exits nonzero (or by a signal) ends the send: the job's result is its
 /// own, and the calls after it do not start, except a call marked
 /// `cleanup`, which runs only then, and only when the failed call was
-/// not the first: the first is the one that makes what a cleanup call
+/// not the first of the send's own calls (the calls inspected before them
+/// do not count): the first is the one that makes what a cleanup call
 /// removes. The whole send has ten seconds, and
 /// then the running program is ended with its group: 1005
 /// `user.timeout`; `job.cancel` does the same.
@@ -717,8 +721,21 @@ pub(super) fn run_calls_inspecting(
     command: &str,
     inspect: Option<Inspect>,
 ) -> Result<Handle, Error> {
-    let first_limit = inspect.as_ref().map(|inspect| inspect.limit);
-    let mut inspect = inspect.map(|inspect| inspect.look);
+    run_calls_chained(registry, calls, command, inspect.into_iter().collect())
+}
+
+/// Like [`run_calls_inspecting`], with one inspection for each of the
+/// first calls, in order: each is given the output of its call, once
+/// that has exited 0, before the call after it starts.
+pub(super) fn run_calls_chained(
+    registry: &mut Registry,
+    calls: Vec<Call>,
+    command: &str,
+    inspects: Vec<Inspect>,
+) -> Result<Handle, Error> {
+    let limits: Vec<usize> = inspects.iter().map(|inspect| inspect.limit).collect();
+    let lead = limits.len() + 1;
+    let mut looks: VecDeque<Look> = inspects.into_iter().map(|inspect| inspect.look).collect();
     let name = command.to_owned();
     let begun = Instant::now();
     let prepared = user_context::prepare(registry, None);
@@ -744,10 +761,10 @@ pub(super) fn run_calls_inspecting(
                 },
                 stdout: Output::Capture,
                 stderr: Output::Capture,
-                limit: match (index, first_limit) {
-                    (0, Some(limit)) => limit,
-                    _ => user_output::STREAM_LIMIT,
-                },
+                limit: limits
+                    .get(index)
+                    .copied()
+                    .unwrap_or(user_output::STREAM_LIMIT),
                 own_group: true,
             },
             program: shape.written_program(),
@@ -778,10 +795,19 @@ pub(super) fn run_calls_inspecting(
             loop {
                 let finished = await_program(worker, running, limit, &command)?;
                 let ok = finished.code == Some(0);
-                if ok && let Some(look) = inspect.take() {
+                if ok && let Some(look) = looks.pop_front() {
                     match look(&finished)? {
                         Flow::Continue => {}
                         Flow::Done(result) => return Ok(result),
+                        Flow::Retarget { from, to } => {
+                            for step in steps.as_mut_slice() {
+                                for arg in &mut step.spec.args {
+                                    if *arg == from {
+                                        arg.clone_from(&to);
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 let value = Run::output_only().result(finished);
@@ -793,8 +819,8 @@ pub(super) fn run_calls_inspecting(
                     }
                 }
                 // After a failure only cleanup runs, and only when it was
-                // not the first call that failed.
-                let next = match (failed.is_some(), started > 1) {
+                // not the first of the send's own calls that failed.
+                let next = match (failed.is_some(), started > lead) {
                     (false, _) => steps.find(|step| !step.cleanup),
                     (true, true) => steps.find(|step| step.cleanup),
                     (true, false) => None,

@@ -1950,6 +1950,39 @@ session was started again; it does not tell you that the agent in the
 pane is the one you meant. It does not look beyond the viewer's own
 zellij session.
 
+**In tmux** the list and the check are the same. `user.send_panes` (inside
+tmux, or with `tool=tmux`) runs `tmux list-panes -s` and lists the panes of
+the viewer's own tmux session: the id is tmux's `%N`, the command is
+`#{pane_current_command}`, the directory `#{pane_current_path}`, the title
+`#{pane_title}`, and the window's name is the tab. Dead panes and the
+viewer's own (`$TMUX_PANE`) are left out. Pairing is the same command:
+
+```
+pathlamp ctl user.send_pane tool=tmux pane=%3
+```
+
+A `pane` of another form that tmux takes for `-t` (`work:1.2`) is first
+resolved to its id with `tmux display-message -p -t work:1.2 '#{pane_id}'`,
+and the id is what is paired and what the paste goes to, so the pane checked
+is the pane pasted into. The pane list of a directory or a title is free
+text, so tmux's output is not read by lines: each field and each record is
+ended by a marker made new for each call, which text in a pane cannot know,
+and an output that does not fit the format (a record with another number of
+fields, an id that is not `%N`) is 1004 `send.panes_unreadable` as a whole
+and nothing is pasted. **What tmux reports as the command differs from
+zellij:** it is the program in the pane's foreground now, so the check also
+sees an agent that has quit and left a shell (`send.pane_changed`). The
+other side of that is that, while an agent runs a child program, the pane
+may report the child and not the agent. In tmux 3.8 a child the agent
+started through a shell script shows that script's shell, and one started
+from an interactive shell shows the child. A send made while the agent runs
+a tool can therefore be refused with `send.pane_changed` because the
+recorded command (`claude`) is not what the pane reports at that moment;
+send again when the tool has finished, or pair again. This is the check
+doing its job: it cannot tell the agent's own child from another program
+that took the pane. It does not look beyond the viewer's own session
+(`-s`, not `-a`).
+
  It is kept in memory beside the target and template of
 the last send, never on disk, and is gone when the viewer quits; setting
 it again replaces it, and `config.reload` leaves it as it is. With
@@ -2277,7 +2310,7 @@ Finding the pane of the agent, in the pane where it runs:
 | wezterm | `echo $WEZTERM_PANE` | a number |
 
 For tmux, replace `zellij` with `tmux` in the recipe and in
-`user.send_pane tool=tmux`. kitty needs more before it works: `allow_remote_control yes` (or
+`user.send_pane tool=tmux` (`:user.send_panes` lists the tmux panes too). kitty needs more before it works: `allow_remote_control yes` (or
 `remote_control_password`) in `kitty.conf`, and a socket, as `listen_on
 unix:/tmp/kitty` in `kitty.conf` or `--listen-on` when kitty starts,
 named as `to` in `[send.kitty]` when pathlamp does not run in the kitty

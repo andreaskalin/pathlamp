@@ -5,8 +5,9 @@
 //! arguments and its input, one directory per call, in the order the
 //! calls came. The stub `zellij` answers its pane list (made before a
 //! pairing and before each send since send-panes-zellij) with
-//! `panes.json`, ten shell panes, and [`Scratch::seen`] leaves the list
-//! calls out.
+//! `panes.json`, ten shell panes, the stub `tmux` (since send-panes-tmux)
+//! with `tmux-panes`, ten shell panes `%0` to `%9`, and
+//! [`Scratch::seen`] leaves the list calls out.
 
 #![cfg(unix)]
 
@@ -63,6 +64,7 @@ impl Scratch {
             fs::create_dir_all(dir.path().join(sub)).unwrap();
         }
         fs::write(dir.path().join("panes.json"), common::zellij_ten_panes()).unwrap();
+        common::write_tmux_panes(&dir.path().join("tmux-panes"), &common::tmux_ten_panes());
         Scratch {
             root: fs::canonicalize(dir.path()).unwrap(),
             _dir: dir,
@@ -75,14 +77,14 @@ impl Scratch {
 
     /// A stub `bin/<name>` that records its call in `calls/<n>`, then
     /// runs `extra` (which may exit). A `zellij` answers its pane list
-    /// with `panes.json` before `extra`.
+    /// with `panes.json`, a `tmux` with `tmux-panes`, before `extra`.
     fn stub(&self, name: &str, extra: &str) {
         let path = self.path("bin").join(name);
         let calls = self.path("calls");
-        let list = if name == "zellij" {
-            common::zellij_list_answer(&self.path("panes.json"))
-        } else {
-            String::new()
+        let list = match name {
+            "zellij" => common::zellij_list_answer(&self.path("panes.json")),
+            "tmux" => common::tmux_list_answer(&self.path("tmux-panes")),
+            _ => String::new(),
         };
         fs::write(
             &path,
@@ -104,8 +106,8 @@ impl Scratch {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
-    /// The calls the stubs saw so far, in order, but zellij's pane
-    /// lists.
+    /// The calls the stubs saw so far, in order, but zellij's and
+    /// tmux's pane lists.
     fn seen(&self) -> Vec<Seen> {
         let mut numbered: Vec<(usize, PathBuf)> = fs::read_dir(self.path("calls"))
             .unwrap()
@@ -126,7 +128,7 @@ impl Scratch {
                     .collect(),
                 input: fs::read_to_string(dir.join("input")).unwrap(),
             })
-            .filter(|seen| !common::is_zellij_list(&seen.argv))
+            .filter(|seen| !common::is_zellij_list(&seen.argv) && !common::is_tmux_list(&seen.argv))
             .collect()
     }
 

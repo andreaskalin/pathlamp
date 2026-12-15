@@ -9,8 +9,10 @@
 //! (`crates/pathlamp/tests/send.rs`), where `PATH` can be set.
 //!
 //! Setting a zellij pane is a job that runs `zellij` (send-panes-zellij),
-//! so the tests that set a pane and look at it here use the other tools;
-//! zellij's pairing and its check are `crates/pathlamp/tests/send_panes.rs`'s.
+//! and setting a tmux pane one that runs `tmux` (send-panes-tmux), so the
+//! tests that set a pane and look at it here use kitty and wezterm;
+//! the pairing and the check are `crates/pathlamp/tests/send_panes.rs`'s
+//! and `crates/pathlamp/tests/send_panes_tmux.rs`'s.
 
 #![cfg(unix)]
 
@@ -201,21 +203,19 @@ fn user_send_pane_sets_a_pane_per_tool_replaces_it_and_reports_each_tool_that_ha
         json!({"tool": "wezterm", "pane": "7"})
     );
     set_pane(&mut session, "kitty", "id:7");
-    set_pane(&mut session, "tmux", "%3");
     assert_eq!(
         session.dispatch("user.send_pane", json!({})).unwrap()["panes"],
         json!([
-            {"tool": "tmux", "pane": "%3"},
             {"tool": "kitty", "pane": "id:7"},
             {"tool": "wezterm", "pane": "7"},
         ])
     );
-    set_pane(&mut session, "tmux", "%9");
+    set_pane(&mut session, "kitty", "id:9");
     assert_eq!(
         session
-            .dispatch("user.send_pane", json!({"tool": "tmux"}))
+            .dispatch("user.send_pane", json!({"tool": "kitty"}))
             .unwrap(),
-        json!({"tool": "tmux", "pane": "%9"})
+        json!({"tool": "kitty", "pane": "id:9"})
     );
 }
 
@@ -223,7 +223,7 @@ fn user_send_pane_sets_a_pane_per_tool_replaces_it_and_reports_each_tool_that_ha
 fn a_pane_the_tool_does_not_take_is_1001_send_invalid_pane_and_the_pane_set_before_stays() {
     let config = Config::new("invalid");
     let mut session = config.session("");
-    set_pane(&mut session, "tmux", "%3");
+    set_pane(&mut session, "kitty", "id:3");
     for pane in [
         "-x",
         "",
@@ -260,7 +260,7 @@ fn a_pane_the_tool_does_not_take_is_1001_send_invalid_pane_and_the_pane_set_befo
     }
     assert_eq!(
         session.dispatch("user.send_pane", json!({})).unwrap()["panes"],
-        json!([{"tool": "tmux", "pane": "%3"}])
+        json!([{"tool": "kitty", "pane": "id:3"}])
     );
 }
 
@@ -299,13 +299,13 @@ proptest! {
         tool in 0usize..4,
     ) {
         let tool_name = Tool::ALL[tool].table();
-        // Setting a zellij pane that is one runs `zellij`.
-        prop_assume!(Tool::ALL[tool] != Tool::Zellij || check_pane(Tool::Zellij, &pane).is_err());
+        // Setting a zellij or tmux pane that is one runs the tool.
+        let lists = matches!(Tool::ALL[tool], Tool::Zellij | Tool::Tmux);
+        prop_assume!(!lists || check_pane(Tool::ALL[tool], &pane).is_err());
         let config = Config::new("prop");
         let mut session = config.session("");
         let first = match tool_name {
-            "zellij" => None,
-            "tmux" => Some("%1"),
+            "zellij" | "tmux" => None,
             "kitty" => Some("id:1"),
             _ => Some("1"),
         };
@@ -357,7 +357,7 @@ fn no_pane_is_1004_send_no_target_naming_user_send_pane_and_no_job() {
 fn a_pane_that_is_not_one_given_to_a_send_is_1001_and_nothing_starts() {
     let config = Config::new("badpane");
     let mut session = config.session("");
-    set_pane(&mut session, "tmux", "%3");
+    set_pane(&mut session, "wezterm", "3");
     for pane in ["-x", "", "window", "terminal_3\u{7}"] {
         assert_eq!(
             error_kind(
@@ -385,7 +385,7 @@ fn a_pane_set_stays_through_config_reload_and_the_files_issues_are_read_again() 
     let config = Config::new("reload");
     let mut session = config.session("[send.zellij]\nsubmit = 3\n");
     assert_eq!(issue_lines(&config, &session), [Some(2)]);
-    set_pane(&mut session, "tmux", "%1");
+    set_pane(&mut session, "wezterm", "1");
 
     config.write("[send.zellij]\nsubmit = true\n");
     session.dispatch("config.reload", json!({})).unwrap();
@@ -394,9 +394,9 @@ fn a_pane_set_stays_through_config_reload_and_the_files_issues_are_read_again() 
     session.dispatch("config.reload", json!({})).unwrap();
     assert_eq!(
         session
-            .dispatch("user.send_pane", json!({"tool": "tmux"}))
+            .dispatch("user.send_pane", json!({"tool": "wezterm"}))
             .unwrap(),
-        json!({"tool": "tmux", "pane": "%1"})
+        json!({"tool": "wezterm", "pane": "1"})
     );
 }
 
@@ -405,12 +405,12 @@ fn two_sessions_from_the_same_configuration_keep_each_its_own_panes() {
     let config = Config::new("two");
     let mut first = config.session("[send.zellij]\nsubmit = true\n");
     let mut second = config.session("[send.zellij]\nsubmit = true\n");
-    set_pane(&mut first, "tmux", "%3");
-    set_pane(&mut second, "tmux", "%5");
-    for (session, want) in [(&mut first, "%3"), (&mut second, "%5")] {
+    set_pane(&mut first, "wezterm", "3");
+    set_pane(&mut second, "wezterm", "5");
+    for (session, want) in [(&mut first, "3"), (&mut second, "5")] {
         assert_eq!(
             session
-                .dispatch("user.send_pane", json!({"tool": "tmux"}))
+                .dispatch("user.send_pane", json!({"tool": "wezterm"}))
                 .unwrap()["pane"],
             want
         );

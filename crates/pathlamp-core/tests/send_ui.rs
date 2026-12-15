@@ -225,16 +225,16 @@ fn with_no_pane_set_a_send_is_1004_naming_user_send_pane_and_starts_nothing() {
 fn with_one_tools_pane_set_it_is_the_tool_and_with_two_and_no_send_yet_it_is_1004_naming_both() {
     let config = Config::new("which");
     let mut session = config.session("");
-    set_pane(&mut session, "tmux", "%3");
+    set_pane(&mut session, "kitty", "id:3");
     let dry = session.dispatch("user.send", json!({"dry": true})).unwrap();
-    assert_eq!(dry["target"], "tmux", "{dry}");
+    assert_eq!(dry["target"], "kitty", "{dry}");
 
     set_pane(&mut session, "wezterm", "3");
     let error = session
         .dispatch("user.send", json!({"dry": true}))
         .expect_err("two tools have a pane");
     assert_eq!((error.code(), error.kind()), (1004, "send.no_target"));
-    assert_eq!(error.data("targets"), Some(&json!(["tmux", "wezterm"])));
+    assert_eq!(error.data("targets"), Some(&json!(["kitty", "wezterm"])));
 }
 
 #[test]

@@ -240,3 +240,107 @@ pub fn zellij_ten_panes() -> String {
         .collect();
     serde_json::Value::Array(panes).to_string()
 }
+
+/// One pane of a stub `tmux`'s list: the value of each format field
+/// [`tmux_list_answer`] fills in.
+#[derive(Debug, Clone)]
+pub struct TmuxPane {
+    /// `#{pane_id}`, `%N` as tmux prints it.
+    pub id: String,
+    /// `#{pane_dead}`: tmux prints `1` for a pane whose program ended.
+    pub dead: bool,
+    /// `#{pane_current_command}`.
+    pub command: String,
+    /// `#{pane_current_path}`.
+    pub path: String,
+    /// `#{pane_title}`.
+    pub title: String,
+    /// `#{window_name}`.
+    pub window: String,
+}
+
+impl TmuxPane {
+    /// A live pane `id` running `command` in `path`, titled `title`, in
+    /// the window `window`.
+    pub fn new(id: &str, command: &str, path: &str, title: &str, window: &str) -> TmuxPane {
+        TmuxPane {
+            id: id.to_owned(),
+            dead: false,
+            command: command.to_owned(),
+            path: path.to_owned(),
+            title: title.to_owned(),
+            window: window.to_owned(),
+        }
+    }
+}
+
+/// Makes `panes`, in their order, what a stub `tmux` given
+/// [`tmux_list_answer`]`(dir)` lists: one directory per pane, one file
+/// per field.
+pub fn write_tmux_panes(dir: &Path, panes: &[TmuxPane]) {
+    if dir.exists() {
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    for (n, pane) in panes.iter().enumerate() {
+        let at = dir.join(format!("{n:03}"));
+        std::fs::create_dir_all(&at).unwrap();
+        let dead = if pane.dead { "1" } else { "0" };
+        for (field, value) in [
+            ("pane_id", pane.id.as_str()),
+            ("pane_dead", dead),
+            ("pane_current_command", pane.command.as_str()),
+            ("pane_current_path", pane.path.as_str()),
+            ("pane_title", pane.title.as_str()),
+            ("window_name", pane.window.as_str()),
+        ] {
+            std::fs::write(at.join(field), value).unwrap();
+        }
+    }
+}
+
+/// The lines a stub `tmux` runs before anything else it does: called as
+/// `tmux list-panes ... -F FORMAT`, it prints, for each pane written to
+/// `dir` by [`write_tmux_panes`], `FORMAT` with each `#{name}` replaced
+/// by that pane's field `name` (empty for a field it does not have),
+/// then a line feed, as tmux does; then it exits 0. It knows `#{name}`
+/// only, none of tmux's other format syntax. Since send-panes-tmux a
+/// pairing and every send to tmux list the panes first; a test that is
+/// not about the list answers with [`tmux_ten_panes`].
+pub fn tmux_list_answer(dir: &Path) -> String {
+    format!(
+        "if [ \"$1\" = list-panes ]; then\n\
+         f=; prev=\n\
+         for a in \"$@\"; do if [ \"$prev\" = -F ]; then f=$a; fi; prev=$a; done\n\
+         for p in '{dir}'/*; do\n\
+         [ -d \"$p\" ] || continue\n\
+         rest=$f; out=\n\
+         while :; do\n\
+         case $rest in *'#{{'*'}}'*) ;; *) break ;; esac\n\
+         out=$out${{rest%%'#{{'*}}\n\
+         rest=${{rest#*'#{{'}}\n\
+         name=${{rest%%'}}'*}}\n\
+         rest=${{rest#*'}}'}}\n\
+         v=\n\
+         if [ -f \"$p/$name\" ]; then v=$(cat \"$p/$name\"; printf x); v=${{v%x}}; fi\n\
+         out=$out$v\n\
+         done\n\
+         printf '%s\\n' \"$out$rest\"\n\
+         done\n\
+         exit 0\n\
+         fi",
+        dir = dir.display()
+    )
+}
+
+/// Whether `argv` (the program first) is a call of tmux's pane list.
+pub fn is_tmux_list(argv: &[String]) -> bool {
+    argv.len() >= 2 && argv[0] == "tmux" && argv[1] == "list-panes"
+}
+
+/// Ten live panes, `%0` to `%9`, each a shell in `/`: what a stub `tmux`
+/// lists when the test is not about the list.
+pub fn tmux_ten_panes() -> Vec<TmuxPane> {
+    (0..10)
+        .map(|n| TmuxPane::new(&format!("%{n}"), "sh", "/", &format!("pane {n}"), "0"))
+        .collect()
+}

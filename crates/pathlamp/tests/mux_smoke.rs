@@ -540,8 +540,8 @@ impl Headless {
     }
 
     /// Sets the pane `tool` sends to in this viewer, replacing the one
-    /// before, and returns the result once it is set (for zellij,
-    /// setting it is a job that lists the panes).
+    /// before, and returns the result once it is set (for zellij and
+    /// tmux, setting it is a job that lists the panes).
     fn set_pane(scratch: &Scratch, tool: &str, pane: &str) -> String {
         scratch.ctl(&[
             "user.send_pane",
@@ -824,4 +824,214 @@ fn user_send_panes_lists_the_other_pane_a_send_reaches_it_and_after_it_closes_it
     });
     let error: serde_json::Value = serde_json::from_str(refused.trim()).unwrap();
     assert_eq!(error["data"]["kind"], "send.pane_gone", "{error}");
+}
+
+// The panes of the session (ext 3, send-panes-tmux): the viewer runs
+// headless beside a private tmux server whose panes are a stand-in for
+// the viewer's own pane (its id given to the viewer as `TMUX_PANE`), an
+// agent's pane that turned bracketed paste on, in a window named
+// `agents`, a pane whose directory's name holds a tab, a line break and
+// `%9`, and a dead pane. It confirms the fields `pane_dead` and
+// `window_name`, and reports what `pane_current_command` is while a
+// program runs a child.
+
+impl Tmux {
+    /// A private tmux server on a socket in a new scratch directory,
+    /// with no session yet.
+    fn empty(kind: &str) -> Tmux {
+        let scratch = Scratch::new(kind);
+        fs::write(
+            scratch.path("tmux.conf"),
+            "set -g status off\nset -g remain-on-exit on\n",
+        )
+        .unwrap();
+        Tmux {
+            program: program("tmux"),
+            scratch,
+        }
+    }
+
+    /// What tmux expands `format` to for the pane `pane`.
+    fn field(&self, pane: &str, format: &str) -> String {
+        self.ok(&["display-message", "-p", "-t", pane, format])
+            .trim_end_matches('\n')
+            .to_owned()
+    }
+
+    /// A wrapper `bin/tmux` that reaches this server.
+    fn wrapper(&self) {
+        self.scratch.wrapper(
+            "tmux",
+            &format!(
+                "'{}' -S '{}' -f '{}'",
+                self.program.display(),
+                self.scratch.path("tmux.sock").display(),
+                self.scratch.path("tmux.conf").display()
+            ),
+        );
+    }
+
+    /// What `pane_current_command` says for `pane` once it is no longer
+    /// `before`, or after five seconds.
+    fn command_after(&self, pane: &str, before: &str) -> String {
+        let give_up = Instant::now() + Duration::from_secs(5);
+        loop {
+            let now = self.field(pane, "#{pane_current_command}");
+            if now != before || Instant::now() >= give_up {
+                return now;
+            }
+            std::thread::sleep(POLL);
+        }
+    }
+}
+
+/// The panes `user.send_panes` listed, as `(id, the whole pane)`.
+fn listed_panes(listed: &serde_json::Value) -> Vec<(String, serde_json::Value)> {
+    listed["panes"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no panes: {listed}"))
+        .iter()
+        .map(|pane| (pane["id"].as_str().unwrap().to_owned(), pane.clone()))
+        .collect()
+}
+
+#[test]
+#[ignore = "needs tmux; run by `cargo xtask mux-smoke`"]
+fn user_send_panes_lists_the_other_tmux_panes_and_a_send_after_the_program_changed_is_refused() {
+    let tmux = Tmux::empty("tp");
+    let scratch = &tmux.scratch;
+    let viewer = scratch.pane_script("viewer", false);
+    let agent = scratch.pane_script("agent", true);
+    let odd = scratch.path("odd\tname\n%9");
+    fs::create_dir_all(&odd).unwrap();
+    let doc = fs::canonicalize(scratch.path("doc")).unwrap();
+    // `-P -F` go before the shell command, after which every word is
+    // the command's.
+    let new = |args: &[&str]| -> String {
+        let mut all = vec![args[0], "-P", "-F", "#{pane_id}"];
+        all.extend(&args[1..]);
+        let id = tmux.ok(&all).trim().to_owned();
+        assert!(id.starts_with('%'), "{args:?} gave {id:?}");
+        id
+    };
+    let own = new(&[
+        "new-session",
+        "-d",
+        "-x",
+        "80",
+        "-y",
+        "24",
+        "-n",
+        "main",
+        viewer.to_str().unwrap(),
+    ]);
+    let other = new(&[
+        "new-window",
+        "-n",
+        "agents",
+        "-c",
+        doc.to_str().unwrap(),
+        agent.to_str().unwrap(),
+    ]);
+    let strange = new(&[
+        "split-window",
+        "-t",
+        &other,
+        "-c",
+        odd.to_str().unwrap(),
+        "exec sleep 600",
+    ]);
+    let dead = new(&["new-window", "-n", "done", "exit 0"]);
+    let child = new(&["new-window", "-n", "child", "sleep 600; :"]);
+    let interactive = new(&["new-window", "-n", "shell", "sh -i"]);
+    scratch.ready("viewer");
+    scratch.ready("agent");
+    poll("the dead pane to be dead", || {
+        let dead_now = tmux.field(&dead, "#{pane_dead}");
+        if dead_now == "1" {
+            Ok(())
+        } else {
+            Err(dead_now)
+        }
+    });
+
+    // What tmux reports as the command while a program runs a child: one
+    // started from a script (the child in the program's own process
+    // group), and one from an interactive shell (its own group).
+    let from_script = tmux.command_after(&child, "");
+    poll("the interactive shell's prompt", || {
+        let shown = trimmed(&tmux.ok(&["capture-pane", "-p", "-t", &interactive]));
+        if shown.is_empty() { Err(shown) } else { Ok(()) }
+    });
+    tmux.ok(&["send-keys", "-t", &interactive, "sleep 600", "Enter"]);
+    let from_shell = tmux.command_after(&interactive, "sh");
+    eprintln!(
+        "tmux pane_current_command while a child runs: from a script {from_script:?}, \
+         from an interactive shell {from_shell:?}"
+    );
+
+    tmux.wrapper();
+    let tmux_env = format!("{},0,0", scratch.path("tmux.sock").display());
+    let _pathlamp = Headless::start_with_env(
+        scratch,
+        "",
+        &[("TMUX", tmux_env.as_str()), ("TMUX_PANE", own.as_str())],
+    );
+
+    let listed: serde_json::Value =
+        serde_json::from_str(scratch.ctl(&["user.send_panes", "--wait"]).trim()).unwrap();
+    let panes = listed_panes(&listed);
+    let ids: Vec<&str> = panes.iter().map(|(id, _)| id.as_str()).collect();
+    assert!(!ids.contains(&own.as_str()), "the viewer's own: {listed}");
+    assert!(!ids.contains(&dead.as_str()), "a dead pane: {listed}");
+    assert_eq!(
+        ids.iter().filter(|id| **id == strange).count(),
+        1,
+        "{listed}"
+    );
+    assert_eq!(panes.len(), 4, "{listed}");
+    let (_, agent_pane) = panes
+        .iter()
+        .find(|(id, _)| *id == other)
+        .unwrap_or_else(|| panic!("{other} not listed: {listed}"));
+    let command = tmux.field(&other, "#{pane_current_command}");
+    assert_eq!(agent_pane["command"], command.as_str(), "{listed}");
+    assert_eq!(
+        agent_pane["directory"],
+        doc.display().to_string(),
+        "{listed}"
+    );
+    assert_eq!(agent_pane["tab"], "agents", "{listed}");
+    eprintln!("tmux lists the pane in a strange directory as: {listed}");
+
+    Headless::set_pane(scratch, "tmux", &other);
+    let result = scratch.ctl(&["user.send_tmux", &format!("text={SENT}"), "--wait"]);
+    assert_exit_0(&result);
+    let out = scratch.received("agent", |out| out.contains("[201~"));
+    assert_bracketed("tmux", &out);
+
+    tmux.ok(&["respawn-pane", "-k", "-t", &other, "exec sleep 600"]);
+    let refused = poll("the send to the changed pane to be refused", || {
+        let output = bounded(
+            common::command(pathlamp())
+                .args([
+                    "ctl",
+                    "--session",
+                    SESSION,
+                    "user.send_tmux",
+                    "text=late",
+                    "--wait",
+                ])
+                .env_clear()
+                .env("XDG_RUNTIME_DIR", scratch.path("run"))
+                .env("HOME", scratch.path("home")),
+        );
+        if output.status.success() {
+            Err(String::from_utf8_lossy(&output.stdout).into_owned())
+        } else {
+            Ok(String::from_utf8_lossy(&output.stderr).into_owned())
+        }
+    });
+    let error: serde_json::Value = serde_json::from_str(refused.trim()).unwrap();
+    assert_eq!(error["data"]["kind"], "send.pane_changed", "{error}");
 }
