@@ -39,15 +39,17 @@ c31e940a (Andreas pushed at about 11:00); push at a natural stop.
   never SIGSTOP the job. Count orphaned servers after (ticks release 2
   test-server-dies-with-test, criterion 2). Then read survivors, his
   demo (`untracked/demos-2026-12-14.md`), tick code 6.
-* **In flight:** ext 3 session-title, implementer (sonnet) on branch
-  `session-title` (`../pathlamp-wt/session-title`), 6 red commits
-  checked red. Verify with `--affected`, merge, tick.
+* **Nothing in flight.** ext 3 session-title and send-panes-zellij
+  merged in the evening (the latter: a failing pane list ends a send
+  with its call's result, contract adjusted); `main` pushed at
+  9dbc2629 after a full suite; the merge after it is not pushed.
+  Run 49486903909's macOS job: two fixes confirmed, `file_list` moved
+  to term 5 macos; mux-smoke failed once (release 2 notes).
 
 ## Next
 
 1. code 6's end (above).
-2. ext 3: send-panes-zellij (5), send-panes-tmux (3), after
-   session-title.
+2. ext 3: send-panes-tmux (3), the last story; then its demo.
 3. Release 2's rest waits for Andreas (Windows opener stories,
    record-view-scroll keys, changes-on-macos, publishing, release
    builds' questions); term 5 macos and windows-pipe.
