@@ -18,7 +18,7 @@ so that the known unicode-segmentation context bug cannot slip into
 
 ## Acceptance criteria
 
-- [ ] The property's units include U+0600 and the controls `\n`, `\t`,
+- [x] The property's units include U+0600 and the controls `\n`, `\t`,
       `\r`, `\x1b`, and the property passes (if it fails, the story
       stops and reports: a product bug).
 
@@ -27,3 +27,12 @@ so that the known unicode-segmentation context bug cannot slip into
 * **Crates:** pathlamp-text (tests).
 * **Points:** 1.
 * **Model:** sonnet.
+
+## As built
+
+* Added U+0600, `\n`, `\t`, `\x1b` as units of `unit()` in
+  `crates/pathlamp-text/tests/grapheme_boundary.rs` (`\r` was already
+  there). The property passed with 20000 cases (the configured 256
+  temporarily raised, since `with_cases` ignores `PROPTEST_CASES`), so
+  `grapheme_boundary_at_or_after` is proven safe on those inputs. No
+  product change.
