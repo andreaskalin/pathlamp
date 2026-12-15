@@ -411,3 +411,33 @@ otherwise idle machine; times are one run each.
   written, formatted or not: a bug story for release 2.
 * JSON Lines of 20 MiB: `view.format` 47 ms debug / 12 ms release,
   scroll 1-2 ms.
+
+## Mutants, 2026-12-15 (first part)
+
+Run on `main` 0f194cb1 in the `verify-main` worktree, `-j 2`,
+`--timeout 600`, `CARGO_PROFILE_DEV_DEBUG=0`, an empty
+`XDG_CONFIG_HOME`, `--in-diff` over the lines still in `main` that came
+from the 11 stories' own commits (50 commits, `git blame` at HEAD),
+each crate with its own tests and the `pathlamp` binary's.
+
+* `pathlamp-data`: 526 of 608 mutants tested before the run was
+  interrupted at about 16:00 (the orchestrator paused its script so no
+  crate would start in the evening; the harness took the pause for an
+  end and stopped it): 402 caught, 57 missed, 37 timeouts, 29
+  unviable. The last 82 are left for `cargo mutants --iterate`.
+* `pathlamp-layout`, `pathlamp-config`, `pathlamp-core` (with
+  `tree-sitter`), `pathlamp-tui`: not started.
+* **Orphans:** the run left 25 `pathlamp serve --headless` processes
+  behind (parent init, each spinning at 95 % of a CPU and ignoring
+  SIGTERM; mutants whose tests were killed on timeout, with the exit
+  path broken by the mutant). They held the load at about 33 all day,
+  slowed every timing and made a budget test fail. The orchestrator
+  stopped them by PID (SIGKILL) at 14:30 and reaped new ones every
+  five minutes after. release 2 test-server-dies-with-test (merged
+  2026-12-15) makes a test's server die with the test's thread; the
+  rest of this run counts the orphans after it.
+* **The 37 timeouts** each held a slot for 600 s, about three hours of
+  the run. The rest uses a shorter timeout (the slowest caught mutant's
+  test took under 100 s).
+
+The survivors are read when the run is complete.
