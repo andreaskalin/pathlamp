@@ -304,6 +304,13 @@ mod imp {
     /// fails as a filesystem without `flock` does.
     type Flock = fn(&File, libc::c_int) -> io::Result<()>;
 
+    /// Whether a failed `flock` means that the filesystem has no
+    /// `flock` support.
+    fn flock_unsupported(error: &io::Error) -> bool {
+        let _ = error;
+        false
+    }
+
     /// `flock(2)` on `file`, tried again when a signal interrupts it.
     fn flock(file: &File, operation: libc::c_int) -> io::Result<()> {
         loop {
@@ -830,9 +837,12 @@ mod imp {
 
     #[cfg(test)]
     mod tests {
-        use super::{flock, probe_means_stale, retrying, take_lock};
+        use super::{
+            Listener, flock, flock_unsupported, live_with, probe_means_stale, retrying, take_lock,
+        };
         use std::fs::File;
-        use std::io::ErrorKind;
+        use std::io::{self, ErrorKind};
+        use std::os::unix::net::{UnixListener, UnixStream};
         use std::time::Duration;
 
         /// Whether another open file description can take a shared lock
@@ -884,6 +894,57 @@ mod imp {
             let error = take_lock(&path, flock, &mut again).err().map(|e| e.kind());
             assert_eq!(error, Some(ErrorKind::AddrInUse));
             assert_eq!(tries, 3, "tried until told to stop");
+        }
+
+        // A filesystem without `flock` support is simulated by a flock
+        // that fails as one does: no such filesystem can be made in a
+        // test without root.
+
+        fn no_flock(_: &File, _: libc::c_int) -> io::Result<()> {
+            Err(io::Error::from_raw_os_error(libc::ENOLCK))
+        }
+
+        #[test]
+        fn only_the_errors_of_a_filesystem_without_flock_mean_no_flock() {
+            for code in [libc::ENOLCK, libc::EOPNOTSUPP, libc::ENOTSUP, libc::ENOSYS] {
+                let error = io::Error::from_raw_os_error(code);
+                assert!(flock_unsupported(&error), "{error}");
+            }
+            for code in [libc::EWOULDBLOCK, libc::EINTR, libc::EBADF, libc::EINVAL] {
+                let error = io::Error::from_raw_os_error(code);
+                assert!(!flock_unsupported(&error), "{error}");
+            }
+        }
+
+        #[test]
+        fn without_flock_a_free_path_is_bound() {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("s.sock");
+            let listener = Listener::bind_with(&path, no_flock).unwrap();
+            assert_eq!(listener.endpoint().path(), path);
+            UnixStream::connect(&path).unwrap();
+        }
+
+        #[test]
+        fn without_flock_a_stale_socket_is_replaced_as_a_connect_says() {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("s.sock");
+            drop(UnixListener::bind(&path).unwrap());
+            File::create(dir.path().join("s.lock")).unwrap();
+            assert!(!live_with(&path, no_flock).unwrap());
+            let _listener = Listener::bind_with(&path, no_flock).unwrap();
+            UnixStream::connect(&path).unwrap();
+        }
+
+        #[test]
+        fn without_flock_a_socket_someone_listens_at_is_live_as_a_connect_says() {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("s.sock");
+            let _listening = UnixListener::bind(&path).unwrap();
+            File::create(dir.path().join("s.lock")).unwrap();
+            assert!(live_with(&path, no_flock).unwrap());
+            let error = Listener::bind_with(&path, no_flock).err().map(|e| e.kind());
+            assert_eq!(error, Some(ErrorKind::AddrInUse));
         }
 
         #[test]
