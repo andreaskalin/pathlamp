@@ -73,10 +73,13 @@ has answered the open questions that block it.
    step as usual, but only the tests (and doc tests) of the crates the
    range changes and the workspace crates that depend on them,
    transitively; it prints which crates run and why. It runs
-   everything when the range changes `Cargo.lock`, a `Cargo.toml` at
-   the root, `rust-toolchain.toml`, `xtask/`, `.cargo/`, `fixtures/` or
-   `scripts/`, or a crate that more than half of the other workspace
-   crates depend on (today `pathlamp-text` and `pathlamp-model`).
+   everything when the range changes any file outside `crates/` except
+   `plan/`, `HANDOFF.md` and `CLAUDE.md` (tests read `docs/`,
+   `examples/`, `README.md`, `fixtures/` and more, and a new test may
+   read a new file; a range of those three alone runs no tests), or a
+   crate that more than half of the other workspace crates depend on
+   (today `pathlamp-text` and `pathlamp-model`). A file moved counts at
+   both its old and its new path.
    The full suite (`cargo xtask ci`) runs on `main` before every
    push, and in GitHub's daily run; a story branch gets it only when
    `--affected` says everything. Agents run the tests of the crates they touch (`cargo test -p <crate>`, and the
