@@ -84,6 +84,19 @@ fn walk_to_boundary(text: &str, from: usize, at: usize) -> usize {
     boundary
 }
 
+/// Whether the grapheme `next` joins the grapheme `last` before it into
+/// one grapheme cluster: whether `last` followed by `next` has no
+/// grapheme boundary between the two. Never when either is empty.
+pub fn joins(last: &str, next: &str) -> bool {
+    if last.is_empty() || next.is_empty() {
+        return false;
+    }
+    let joined = format!("{last}{next}");
+    !joined
+        .grapheme_indices(true)
+        .any(|(at, _)| at == last.len())
+}
+
 /// Display width in columns of one grapheme cluster.
 ///
 /// Never more than 2. A cluster that starts with a C0/C1 control character
@@ -303,6 +316,81 @@ mod tests {
                 col = if g == "\t" { next_tab_stop(col, tw) } else { col + grapheme_width(g, NARROW) };
             }
             prop_assert_eq!(width_of(&e, NARROW), col);
+        }
+    }
+
+    #[test]
+    fn a_combining_mark_joins_the_letter_before_it() {
+        assert!(joins("e", "\u{301}"));
+        assert!(joins("e\u{301}", "\u{302}"));
+        assert!(!joins("e", "f"));
+        assert!(!joins("\u{301}", "e"));
+    }
+
+    #[test]
+    fn a_regional_indicator_joins_a_lone_one_not_a_pair() {
+        assert!(joins("\u{1f1f8}", "\u{1f1ea}"));
+        assert!(!joins("\u{1f1f8}\u{1f1ea}", "\u{1f1f3}"));
+        assert!(!joins("\u{1f1f8}\u{1f1ea}", "\u{1f1f3}\u{1f1f4}"));
+    }
+
+    #[test]
+    fn an_emoji_joins_a_zero_width_joiner_sequence_before_it() {
+        assert!(joins("\u{1f468}\u{200d}", "\u{1f469}"));
+        assert!(joins("\u{1f468}", "\u{200d}"));
+        assert!(!joins("\u{1f468}", "\u{1f469}"));
+        assert!(joins("\u{1f44d}", "\u{1f3fd}"));
+    }
+
+    #[test]
+    fn hangul_jamo_join_by_their_rules() {
+        assert!(joins("\u{1100}", "\u{1161}"));
+        assert!(joins("\u{1100}\u{1161}", "\u{11a8}"));
+        assert!(joins("\u{1100}", "\u{1100}"));
+        assert!(!joins("\u{1161}", "\u{1100}"));
+    }
+
+    #[test]
+    fn cr_and_lf_join_and_nothing_else_joins_a_control() {
+        assert!(joins("\r", "\n"));
+        assert!(!joins("\n", "\r"));
+        assert!(!joins("a", "\r"));
+        assert!(!joins("\x1b", "["));
+        assert!(!joins("a", "\x1b"));
+    }
+
+    #[test]
+    fn a_prepended_mark_joins_what_follows_it() {
+        assert!(joins("\u{600}", "1"));
+        assert!(!joins("1", "\u{600}"));
+    }
+
+    #[test]
+    fn an_indic_conjunct_joins_across_its_virama() {
+        assert!(joins("\u{915}\u{94d}", "\u{937}"));
+        assert!(joins("\u{915}", "\u{94d}"));
+    }
+
+    #[test]
+    fn nothing_joins_an_empty_grapheme() {
+        assert!(!joins("", ""));
+        assert!(!joins("", "\u{301}"));
+        assert!(!joins("e", ""));
+    }
+
+    proptest! {
+        /// The seam is a boundary exactly when the join of the two has
+        /// the graphemes of each.
+        #[test]
+        fn joins_is_no_boundary_at_the_seam(
+            last in prop::sample::select(vec!["a", "e\u{301}", "\u{1f1f8}", "\u{1f1f8}\u{1f1ea}",
+                "\u{1f468}\u{200d}", "\u{1100}", "\u{915}\u{94d}", "\u{600}", "\r", "\t", " ", "\u{6f22}"]),
+            next in prop::sample::select(vec!["a", "\u{301}", "\u{1f1ea}", "\u{1f469}", "\u{200d}",
+                "\u{1161}", "\u{937}", "1", "\n", "\t", " ", "\u{5b57}", "\u{fe0f}"]),
+        ) {
+            let joined = format!("{last}{next}");
+            let apart = graphemes(&joined).count() == 2;
+            prop_assert_eq!(joins(last, next), !apart);
         }
     }
 }
