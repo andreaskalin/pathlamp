@@ -262,6 +262,7 @@ mod imp {
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::{Path, PathBuf};
     use std::sync::{Arc, Mutex};
+    use std::time::Duration;
 
     pub const MAX_PATH_LEN: usize = {
         // SAFETY: sockaddr_un is plain data; all zeroes is a valid value.
@@ -504,6 +505,16 @@ mod imp {
         }
     }
 
+    /// How long a binder tries again to lock the lock file it has just
+    /// created while someone holds a lock on it.
+    const RETRY_FOR: Duration = Duration::from_millis(250);
+
+    /// Whether to try again, for `period` from the first call on.
+    fn retrying(period: Duration) -> impl FnMut() -> bool {
+        let _ = period;
+        || false
+    }
+
     impl Listener {
         pub fn bind(path: &Path) -> io::Result<Listener> {
             Listener::bind_with(path, flock)
@@ -544,7 +555,7 @@ mod imp {
         /// lock. On failure the lock file taken is removed again.
         fn bind_cleared(path: &Path, flock: Flock) -> io::Result<Listener> {
             let lock_at = lock_path(path);
-            let lock = take_lock(&lock_at, flock, &mut || false)?;
+            let lock = take_lock(&lock_at, flock, &mut retrying(RETRY_FOR))?;
             let bound = Listener::bind_locked(path, lock);
             if bound.is_err() {
                 let _ = fs::remove_file(&lock_at);
@@ -782,8 +793,72 @@ mod imp {
 
     #[cfg(test)]
     mod tests {
-        use super::probe_means_stale;
+        use super::{flock, probe_means_stale, retrying, take_lock};
+        use std::fs::File;
         use std::io::ErrorKind;
+        use std::time::Duration;
+
+        /// Whether another open file description can take a shared lock
+        /// on the file at `path` now; it is released at once.
+        fn lockable(path: &std::path::Path) -> bool {
+            let other = File::open(path).unwrap();
+            match flock(&other, libc::LOCK_SH | libc::LOCK_NB) {
+                Ok(()) => true,
+                Err(error) if error.kind() == ErrorKind::WouldBlock => false,
+                Err(error) => panic!("{error}"),
+            }
+        }
+
+        // A lister (`live`) takes a shared lock on a lock file for a
+        // moment, without the directory's lock: it can hold the one a
+        // binder has just created across the binder's open. The lister
+        // here holds it until the binder tries again.
+        #[test]
+        fn a_shared_lock_held_across_the_binders_open_is_waited_for() {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("s.lock");
+            let lister = File::create(&path).unwrap();
+            flock(&lister, libc::LOCK_SH | libc::LOCK_NB).unwrap();
+            let mut lister = Some(lister);
+            let mut tries = 0;
+            let mut again = || {
+                tries += 1;
+                lister = None;
+                true
+            };
+            let lock = take_lock(&path, flock, &mut again).unwrap();
+            assert_eq!(tries, 1, "tried again once, after the lister let go");
+            assert!(lister.is_none());
+            assert!(!lockable(&path), "the binder holds its lock file");
+            drop(lock);
+        }
+
+        #[test]
+        fn a_lock_file_held_past_the_retries_is_in_use() {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("s.lock");
+            let holder = File::create(&path).unwrap();
+            flock(&holder, libc::LOCK_SH | libc::LOCK_NB).unwrap();
+            let mut tries = 0;
+            let mut again = || {
+                tries += 1;
+                tries < 3
+            };
+            let error = take_lock(&path, flock, &mut again).err().map(|e| e.kind());
+            assert_eq!(error, Some(ErrorKind::AddrInUse));
+            assert_eq!(tries, 3, "tried until told to stop");
+        }
+
+        #[test]
+        fn the_binder_tries_again_for_a_bounded_time() {
+            let mut again = retrying(Duration::from_millis(20));
+            assert!(again(), "a held lock file is tried again");
+            let mut calls = 1;
+            while again() {
+                calls += 1;
+                assert!(calls < 10_000, "the retries end");
+            }
+        }
 
         #[test]
         fn only_a_refused_or_vanished_socket_counts_as_stale() {
