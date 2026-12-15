@@ -70,3 +70,6 @@ PTY harness, each planned.
   key is observed before the next. If it still fails on macOS, the
   cause is the PTY harness there (key delivery to the child), and it
   moves to term 5's macos milestone.
+* **Verified and merged 2026-12-15** on Linux (`cargo xtask ci`,
+  `cargo xtask red --allow-none`). The `macos` job has not run on it
+  yet: if `file_list` still fails there, it moves to term 5's macos.
