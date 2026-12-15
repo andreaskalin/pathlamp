@@ -51,7 +51,7 @@ Adjustment reports, review findings and milestone-end results are in
 * [x] [Recipe for Claude Code](milestone-3-send-to-terminal/agent-recipe.md) — 2 pts
 * [x] [The pane a viewer sends to](milestone-3-send-to-terminal/send-pane.md) — 3 pts (P92, 2026-12-08)
 * [x] [Viewer names a person and an agent can tell apart](milestone-3-send-to-terminal/session-names.md) — 5 pts (P92, 2026-12-08)
-* [ ] [The viewer's name in the terminal title](milestone-3-send-to-terminal/session-title.md) — 3 pts (Andreas, 2026-12-08)
+* [x] [The viewer's name in the terminal title](milestone-3-send-to-terminal/session-title.md) — 3 pts (Andreas, 2026-12-08)
 * [ ] [The panes of my zellij session, and a check before each send](milestone-3-send-to-terminal/send-panes-zellij.md) — 5 pts (P92, 2026-12-08)
 * [ ] [The panes of my tmux session](milestone-3-send-to-terminal/send-panes-tmux.md) — 3 pts (P92, 2026-12-08)
 
