@@ -290,3 +290,112 @@ fn dropping_a_listener_leaves_the_lock_file_of_one_that_replaced_its_socket() {
     drop(new);
     assert_eq!(names(&dir), [".lock"]);
 }
+
+// A file at `NAME.lock` that is not a regular file is no lock file: it
+// never blocks, and the socket beside it is judged by a connect, as one
+// without a lock file is.
+
+/// Makes a FIFO at `path`, which blocks a plain read-only open until
+/// someone opens it for writing.
+fn make_fifo(path: &Path) {
+    let name = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
+    // SAFETY: mkfifo with a NUL-terminated path that lives across the call.
+    let made = unsafe { libc::mkfifo(name.as_ptr(), 0o600) };
+    assert_eq!(made, 0, "{}", io::Error::last_os_error());
+}
+
+/// Runs `work` on a thread of its own and returns what it returns,
+/// waiting ten seconds at most: work blocked on the FIFO at `fifo`
+/// fails the test, and is freed by opening the FIFO for writing.
+fn without_blocking<T: Send + 'static>(
+    fifo: &Path,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> T {
+    let (done, finished) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = done.send(work());
+    });
+    match finished.recv_timeout(std::time::Duration::from_secs(10)) {
+        Ok(value) => value,
+        Err(_) => {
+            let _writer = OpenOptions::new()
+                .write(true)
+                .custom_flags(libc::O_NONBLOCK)
+                .open(fifo);
+            panic!("blocked on the FIFO at {}", fifo.display());
+        }
+    }
+}
+
+#[test]
+fn a_fifo_at_the_lock_file_of_a_stale_socket_does_not_block_live() {
+    let (_tmp, dir) = scratch("fifo-stale");
+    let path = dir.join("s.sock");
+    make_stale(&path);
+    make_fifo(&dir.join("s.lock"));
+    let asked = path.clone();
+    let answer = without_blocking(&dir.join("s.lock"), move || live(&asked).ok());
+    assert_eq!(answer, Some(false), "refused, so stale");
+}
+
+#[test]
+fn a_fifo_at_the_lock_file_of_a_listening_socket_does_not_block_live() {
+    let (_tmp, dir) = scratch("fifo-live");
+    let path = dir.join("s.sock");
+    let _listening = UnixListener::bind(&path).unwrap();
+    make_fifo(&dir.join("s.lock"));
+    let asked = path.clone();
+    let answer = without_blocking(&dir.join("s.lock"), move || live(&asked).ok());
+    assert_eq!(answer, Some(true), "someone listens");
+}
+
+#[test]
+fn binding_over_a_stale_socket_with_a_fifo_at_its_lock_file_replaces_both() {
+    let (_tmp, dir) = scratch("fifo-bind");
+    let path = dir.join("s.sock");
+    let lock = dir.join("s.lock");
+    make_stale(&path);
+    make_fifo(&lock);
+    let at = path.clone();
+    let listener = without_blocking(&lock, move || Listener::bind(&at)).unwrap();
+    assert_eq!(listener.path(), path);
+    assert!(fs::symlink_metadata(&lock).unwrap().is_file());
+    assert!(held(&lock));
+}
+
+#[test]
+fn binding_the_first_free_path_with_a_fifo_at_a_lock_file_takes_that_name() {
+    let (_tmp, dir) = scratch("fifo-first");
+    let stale = dir.join("a.sock");
+    let lock = dir.join("a.lock");
+    make_stale(&stale);
+    make_fifo(&lock);
+    let paths = vec![stale.clone(), dir.join("b.sock")];
+    let listener = without_blocking(&lock, move || Listener::bind_first(&paths)).unwrap();
+    assert_eq!(listener.path(), stale);
+    assert!(held(&lock));
+}
+
+#[test]
+fn a_socket_file_at_the_lock_file_is_no_lock_file() {
+    let (_tmp, dir) = scratch("sock-lock");
+    let path = dir.join("s.sock");
+    let lock = dir.join("s.lock");
+    make_stale(&path);
+    make_stale(&lock);
+    assert!(!live(&path).unwrap(), "refused, so stale");
+    let listener = Listener::bind(&path).unwrap();
+    assert_eq!(listener.path(), path);
+    assert!(held(&lock));
+}
+
+#[test]
+fn a_directory_at_the_lock_file_of_a_listening_socket_leaves_it_live() {
+    let (_tmp, dir) = scratch("dir-lock");
+    let path = dir.join("s.sock");
+    let _listening = UnixListener::bind(&path).unwrap();
+    fs::create_dir(dir.join("s.lock")).unwrap();
+    assert!(live(&path).unwrap(), "someone listens");
+    let error = Listener::bind(&path).err().map(|e| e.kind());
+    assert_eq!(error, Some(io::ErrorKind::AddrInUse));
+}
