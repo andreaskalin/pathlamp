@@ -7,7 +7,9 @@
 //! for the open, the wrap turns and a page scroll on a line whose every
 //! piece has text that is not ASCII, whose cuts are not found from the
 //! bytes beside their marks and whose pieces are not measured from their
-//! bytes (long-line-non-ascii-cost).
+//! bytes (long-line-non-ascii-cost), and for the first sideways scroll
+//! of that line from the wrapped view, which measures every piece chopped
+//! to find the widest line (sideways-reach-cost).
 //!
 //! The bound is not a frame: it leaves room for a CI runner, 2 to 4 times
 //! slower than the development machine in a debug build, and still fails
@@ -30,10 +32,11 @@ use pathlamp_tui::{Client, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
 
 /// The bound on one turn, in a debug build and in a release build: here
-/// the slowest turn takes 260 to 420 ms in debug (turning wrapping off)
-/// and 35 to 90 ms in release (the open), so about 1.2 s and 360 ms on a
-/// runner; before the pieces the open and the wrap turns took 8 to 9.5 s
-/// and 1.2 to 1.5 s.
+/// the slowest turn takes about 450 ms in debug and 105 ms in release
+/// (the first sideways scroll of the line that is not ASCII), so about
+/// 1.8 s and 420 ms on a runner 4 times slower; before the pieces the
+/// open and the wrap turns took 8 to 9.5 s and 1.2 to 1.5 s, and before
+/// sideways-reach-cost that sideways scroll 5.4 s and 560 ms.
 const BUDGET: Duration = if cfg!(debug_assertions) {
     Duration::from_millis(2000)
 } else {
@@ -155,4 +158,15 @@ fn a_line_of_16_mib_with_text_that_is_not_ascii_turns_wrapping_off_within_the_bu
     let (mut view, _dir, _) = opened("long.txt", &not_ascii());
     let off = within(&mut view, "view.wrap", json!({"enabled": false}));
     assert_eq!(off["enabled"], json!(false), "{off}");
+}
+
+/// The first sideways scroll of a line that is not ASCII, from the
+/// wrapped view: it measures every piece chopped to find where the
+/// scroll stops, each piece counted from its bytes and its stretches
+/// that are not ASCII (sideways-reach-cost).
+#[test]
+fn a_line_of_16_mib_with_text_that_is_not_ascii_scrolls_sideways_within_the_budget() {
+    let (mut view, _dir, _) = opened("long.txt", &not_ascii());
+    let scrolled = within(&mut view, "view.hscroll", json!({"offset": 10}));
+    assert_eq!(scrolled["offset"], json!(10), "{scrolled}");
 }

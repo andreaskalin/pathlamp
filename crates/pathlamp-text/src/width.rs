@@ -147,6 +147,90 @@ pub fn grapheme_width(grapheme: &str, options: WidthOptions) -> usize {
     width.min(MAX_GRAPHEME_WIDTH)
 }
 
+/// Whether `text` is printable ASCII: a space or a visible character
+/// in every byte, so one cell per byte and a grapheme per byte.
+pub fn is_printable_ascii(text: &str) -> bool {
+    text.bytes().all(printable)
+}
+
+/// Whether `byte` is printable ASCII: a space or a visible character.
+fn printable(byte: u8) -> bool {
+    matches!(byte, b' '..=b'~')
+}
+
+/// The width of `text` on one row that is never broken, counted from
+/// its bytes: a run of printable ASCII is one cell per byte, without
+/// segmenting it, and the stretches between runs are segmented alone.
+///
+/// Two printable ASCII bytes in a row have a grapheme boundary between
+/// them, and segmenting from a boundary gives the boundaries the whole
+/// text has. So the text is cut at every such pair: a stretch starts at
+/// the last byte of the run before it (a combining mark may join that
+/// byte) and runs on to the first byte of the next pair (a prepended
+/// mark may join that byte).
+///
+/// A stretch with a tab or a character [`sanitise`](crate::sanitise)
+/// replaces is not shown as itself: `rule` gives what it adds, called
+/// with the stretch, the column counted before it and the printable
+/// ASCII byte before it (empty at the start of `text`). Every other
+/// stretch adds what [`width_of`] gives it.
+pub fn row_width(
+    text: &str,
+    options: WidthOptions,
+    rule: &mut dyn FnMut(&str, usize, &str) -> usize,
+) -> usize {
+    let bytes = text.as_bytes();
+    let (mut col, mut at) = (0, 0);
+    while at < bytes.len() {
+        let Some(run) = bytes[at..].iter().position(|&byte| !printable(byte)) else {
+            return col + bytes.len() - at;
+        };
+        let start = at + run.saturating_sub(1);
+        let end = stretch_end(bytes, at + run);
+        col += start - at;
+        let stretch = &text[start..end];
+        col += if needs_rule(stretch) {
+            rule(stretch, col, &text[start.saturating_sub(1)..start])
+        } else {
+            stretch_width(stretch, options)
+        };
+        at = end;
+    }
+    col
+}
+
+/// The end of the stretch that holds the byte at `from`: just after the
+/// first byte at or after it that a printable ASCII byte follows, when
+/// it is printable ASCII too; the end of `bytes` when there is none.
+fn stretch_end(bytes: &[u8], from: usize) -> usize {
+    bytes[from..]
+        .windows(2)
+        .position(|pair| printable(pair[0]) && printable(pair[1]))
+        .map_or(bytes.len(), |pair| from + pair + 1)
+}
+
+/// Whether `stretch` is not shown as itself: it has a tab, or a
+/// character [`sanitise`](crate::sanitise) replaces.
+fn needs_rule(stretch: &str) -> bool {
+    // Every such character is a byte below a space or DEL, or starts
+    // with one of these lead bytes: C1 controls with 0xC2, the bidi
+    // embeddings and isolates with 0xE2, tag characters with 0xF3.
+    let suspect = |byte: &u8| matches!(byte, 0x00..=0x1f | 0x7f | 0xc2 | 0xe2 | 0xf3);
+    stretch.as_bytes().iter().any(suspect)
+        && (stretch.contains('\t') || crate::pieces(stretch).any(|piece| piece.replaced))
+}
+
+/// What [`width_of`] gives `stretch`, a printable ASCII grapheme counted
+/// as one cell without measuring it.
+fn stretch_width(stretch: &str, options: WidthOptions) -> usize {
+    graphemes(stretch)
+        .map(|g| match g.as_bytes() {
+            [byte] if printable(*byte) => 1,
+            _ => grapheme_width(g, options),
+        })
+        .sum()
+}
+
 /// Display width of `text`: the sum of the widths of its graphemes.
 pub fn width_of(text: &str, options: WidthOptions) -> usize {
     graphemes(text).map(|g| grapheme_width(g, options)).sum()
@@ -181,6 +265,7 @@ pub fn expand_tabs(text: &str, tab_width: usize, options: WidthOptions) -> Strin
 mod tests {
     use super::*;
     use proptest::prelude::*;
+    use std::ops::Range;
 
     const NARROW: WidthOptions = WidthOptions {
         ambiguous: AmbiguousWidth::Narrow,
@@ -431,6 +516,175 @@ mod tests {
             let joined = format!("{last}{next}");
             let apart = graphemes(&joined).count() == 2;
             prop_assert_eq!(joins(last, next), !apart);
+        }
+    }
+
+    #[test]
+    fn printable_ascii_is_a_space_or_a_visible_character_in_every_byte() {
+        assert!(is_printable_ascii(""));
+        assert!(is_printable_ascii(" the ~quick fox! "));
+        assert!(!is_printable_ascii("a\tb"));
+        assert!(!is_printable_ascii("a\x7f"));
+        assert!(!is_printable_ascii("caf\u{e9}"));
+    }
+
+    /// The stretches `row_width` gives `rule`, each as (stretch, column,
+    /// byte before), and the width, with `rule` adding `added`.
+    fn row(
+        text: &str,
+        options: WidthOptions,
+        added: usize,
+    ) -> (usize, Vec<(String, usize, String)>) {
+        let mut asked = Vec::new();
+        let width = row_width(text, options, &mut |stretch, col, before| {
+            asked.push((stretch.to_string(), col, before.to_string()));
+            added
+        });
+        (width, asked)
+    }
+
+    #[test]
+    fn printable_ascii_is_a_cell_a_byte_and_asks_for_no_rule() {
+        assert_eq!(row("", NARROW, 9), (0, vec![]));
+        assert_eq!(row("the lazy dog", NARROW, 9), (12, vec![]));
+    }
+
+    #[test]
+    fn a_stretch_that_is_not_ascii_is_measured_as_its_graphemes() {
+        assert_eq!(row("caf\u{e9} au lait", NARROW, 9), (12, vec![]));
+        assert_eq!(row("\u{6f22}\u{5b57}", NARROW, 9), (4, vec![]));
+        assert_eq!(row("e\u{301}x", NARROW, 9), (2, vec![]));
+        assert_eq!(
+            row("\u{600}12", NARROW, 9),
+            (width_of("\u{600}12", NARROW), vec![])
+        );
+        assert_eq!(row("a\u{2460}b", WIDE, 9), (4, vec![]));
+    }
+
+    #[test]
+    fn a_tab_asks_for_the_rule_for_its_stretch_only() {
+        let asked = vec![("b\tc".to_string(), 1, "a".to_string())];
+        assert_eq!(row("ab\tcd", NARROW, 10), (12, asked));
+        let asked = vec![("\t".to_string(), 0, String::new())];
+        assert_eq!(row("\t", NARROW, 4), (4, asked));
+    }
+
+    #[test]
+    fn a_character_sanitise_replaces_asks_for_the_rule() {
+        let asked = vec![("x\x1b[".to_string(), 3, "x".to_string())];
+        assert_eq!(row("xxxx\x1b[31m", NARROW, 5), (3 + 5 + 3, asked));
+        let asked = vec![("a\u{202e}b".to_string(), 0, String::new())];
+        assert_eq!(row("a\u{202e}b", NARROW, 1), (1, asked));
+        // A line break and a CR LF pair are not replaced.
+        assert_eq!(row("a\r\nb", NARROW, 9), (2, vec![]));
+    }
+
+    /// Units of a row: printable ASCII, wide, combining (also a lone
+    /// mark), tabs, controls, line breaks, bidi, a prepended mark,
+    /// regional indicators, ZWJ emoji, Hangul jamo, Indic conjuncts,
+    /// tag characters, ambiguous width.
+    const UNITS: &[&str] = &[
+        "a",
+        "~",
+        " ",
+        "\t",
+        "  \t ",
+        "\u{e9}",
+        "e\u{301}",
+        "\u{301}",
+        "a\u{301}\u{302}",
+        "\u{200b}",
+        "\u{6f22}\u{5b57}",
+        "\u{1f600}",
+        "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}",
+        "\u{1f1f8}\u{1f1ea}",
+        "\u{1f1f8}",
+        "\u{1f44d}\u{1f3fd}",
+        "\u{200d}",
+        "\u{fe0f}",
+        "\u{1100}\u{1161}\u{11a8}",
+        "\u{1100}",
+        "\u{1161}",
+        "\u{d55c}\u{ad6d}",
+        "\u{915}\u{94d}\u{937}",
+        "\u{94d}",
+        "\u{600}",
+        "\u{600}1",
+        "\x1b[31m",
+        "\x1b",
+        "\x7f",
+        "\0",
+        "\r",
+        "\r\n",
+        "\n",
+        "\u{85}",
+        "\u{202e}",
+        "\u{2067}",
+        "\u{feff}",
+        "\u{e0041}",
+        "\u{2460}",
+        "\u{a1}",
+    ];
+
+    fn row_text() -> impl Strategy<Value = String> {
+        prop_oneof![
+            4 => prop::collection::vec(
+                prop_oneof![prop::sample::select(UNITS).prop_map(str::to_string), "[ -~]{1,6}"],
+                0..16,
+            )
+            .prop_map(|units| units.concat()),
+            1 => any::<String>(),
+        ]
+    }
+
+    /// Whether the stretch `s` is not shown as itself: a tab, or a
+    /// character `sanitise` replaces.
+    fn needs_rule(s: &str) -> bool {
+        s.contains('\t') || matches!(crate::sanitise(s), std::borrow::Cow::Owned(_))
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(1024))]
+
+        /// With a rule that measures its stretch as `width_of` does, the
+        /// count is `width_of` of the text: the stretches are cut at
+        /// grapheme boundaries, the column given is the width before the
+        /// stretch, the byte given is the one before it, and the rule is
+        /// asked exactly for the stretches with a tab or a character
+        /// `sanitise` replaces, every such character in one of them.
+        #[test]
+        fn a_row_is_as_wide_as_its_graphemes_and_asks_for_the_rule_where_it_must(
+            text in row_text(),
+            options in options(),
+        ) {
+            let mut asked: Vec<Range<usize>> = Vec::new();
+            let width = row_width(&text, options, &mut |stretch, col, before| {
+                let start = stretch.as_ptr() as usize - text.as_ptr() as usize;
+                asked.push(start..start + stretch.len());
+                assert_eq!(col, width_of(&text[..start], options), "{text:?} at {start}");
+                assert_eq!(before, &text[start.saturating_sub(1)..start], "{text:?} at {start}");
+                assert!(is_printable_ascii(before), "{text:?} at {start}");
+                width_of(stretch, options)
+            });
+            prop_assert_eq!(width, width_of(&text, options), "{:?}", text);
+            let mut boundaries = vec![0];
+            boundaries.extend(graphemes(&text).scan(0, |at, g| { *at += g.len(); Some(*at) }));
+            for stretch in &asked {
+                prop_assert!(boundaries.contains(&stretch.start), "{:?} {:?}", text, stretch);
+                prop_assert!(boundaries.contains(&stretch.end), "{:?} {:?}", text, stretch);
+                prop_assert!(needs_rule(&text[stretch.clone()]), "{:?} {:?}", text, stretch);
+            }
+            let mut chars = text.char_indices().peekable();
+            while let Some((at, c)) = chars.next() {
+                let next = chars.peek().map(|&(_, n)| n);
+                let replaced = crate::sanitise::replacement(c, next).is_some();
+                if c == '\t' || replaced {
+                    prop_assert!(
+                        asked.iter().any(|stretch| stretch.contains(&at)),
+                        "{:?}: {:?} at {}", text, c, at
+                    );
+                }
+            }
         }
     }
 }

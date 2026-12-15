@@ -143,6 +143,8 @@ pub(crate) fn shown<'g>(
     last: &mut String,
     options: &LayoutOptions,
 ) -> (Cow<'g, str>, usize) {
+    #[cfg(test)]
+    tests::SHOWN.with(|count| count.set(count.get() + 1));
     if g == "\t" {
         last.clear();
         last.push(' ');
@@ -821,8 +823,16 @@ mod tests {
     //! width; these properties compare with the join itself.
 
     use super::*;
+    use crate::heights::{BlockHeight, chopped_measure};
     use pathlamp_text::{AmbiguousWidth, WidthOptions};
     use proptest::prelude::*;
+    use std::cell::Cell;
+
+    thread_local! {
+        /// The graphemes [`shown`] was asked about on this thread: a
+        /// count of work.
+        pub(super) static SHOWN: Cell<usize> = const { Cell::new(0) };
+    }
 
     /// Everything that is a unit of its own in a line (the `nasty` units
     /// of the layout's piece tests): tabs, wide, combining (also a lone
@@ -1034,6 +1044,102 @@ mod tests {
                 assert_eq!(got.lines, want.lines, "tab width {tab_width}, cell {cell}");
                 assert_eq!(got.units, want.units, "tab width {tab_width}, cell {cell}");
             }
+        }
+    }
+
+    /// A chopped piece of the long line of the viewer's budget test
+    /// (`long_line_budget.rs`): 16 KiB of a pattern with a wide character
+    /// and a combining mark in every 64 bytes, cut at a character.
+    fn chopped_piece() -> String {
+        let pattern =
+            "na\u{ef}ve caf\u{e9} \u{6f22}\u{5b57} e\u{301} the lazy dog jumps 0123456789 ";
+        let mut piece = pattern.repeat(16 * 1024 / pattern.len() + 1);
+        let mut end = 16 * 1024;
+        while !piece.is_char_boundary(end) {
+            end += 1;
+        }
+        piece.truncate(end);
+        piece
+    }
+
+    /// The graphemes [`shown`] is asked about while `chopped_measure`
+    /// measures `piece`.
+    fn shown_while_measuring(piece: &str) -> usize {
+        let options = LayoutOptions {
+            wrap_lines: false,
+            ..LayoutOptions::default()
+        };
+        SHOWN.with(|count| count.set(0));
+        chopped_measure(piece, &options);
+        SHOWN.with(Cell::get)
+    }
+
+    /// A chopped piece is counted from its bytes and `pathlamp-text`'s
+    /// widths (release 2, sideways-reach-cost): the builder's rule is
+    /// asked about no grapheme of a piece with no tab and nothing
+    /// sanitised, and about only the stretch of the one tab in a piece
+    /// with one.
+    #[test]
+    fn a_chopped_piece_asks_the_builder_only_about_the_stretch_of_its_tab() {
+        let piece = chopped_piece();
+        assert_eq!(shown_while_measuring(&piece), 0);
+        let tabbed = piece.replacen("the lazy", "the\tlazy", 1);
+        // The tab's stretch is the byte before it to the byte after it.
+        assert_eq!(shown_while_measuring(&tabbed), graphemes("e\tl").count());
+    }
+
+    /// What `chopped_measure` gave before sideways-reach-cost, the
+    /// oracle: every grapheme shown by the builder's rule, and the row
+    /// so built measured again.
+    fn chopped_oracle(text: &str, options: &LayoutOptions) -> BlockHeight {
+        let mut row = String::with_capacity(text.len());
+        let (mut col, mut last) = (0, String::new());
+        for g in graphemes(text) {
+            let (shows, width) = shown(g, col, &mut last, options);
+            row.push_str(&shows);
+            col += width;
+        }
+        BlockHeight {
+            height: 1,
+            first_text: (!row.is_empty()).then_some(0),
+            heading_starts: Vec::new(),
+            widest: width_of(&row, options.width),
+        }
+    }
+
+    /// Units of a chopped piece beyond [`UNITS`]: line breaks and a lone
+    /// carriage return, tag characters, a bidi isolate, ambiguous width.
+    const MORE_UNITS: &[&str] = &["\r", "\r\n", "\n", "\u{e0041}", "\u{2067}", "\u{2460}"];
+
+    fn piece_text() -> impl Strategy<Value = String> {
+        prop::collection::vec(
+            prop_oneof![
+                3 => unit().prop_map(str::to_string),
+                1 => prop::sample::select(MORE_UNITS).prop_map(str::to_string),
+                2 => "[ -~]{1,12}",
+            ],
+            0..24,
+        )
+        .prop_map(|units| units.concat())
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(2048))]
+
+        /// A chopped piece measures as it did when every grapheme was
+        /// shown by the builder's rule and the row measured again, with
+        /// any tab width and either ambiguous width.
+        #[test]
+        fn a_chopped_piece_measures_as_the_builder_shows_it(
+            text in piece_text(),
+            options in options(),
+        ) {
+            let options = LayoutOptions { wrap_lines: false, ..options };
+            prop_assert_eq!(
+                chopped_measure(&text, &options),
+                chopped_oracle(&text, &options),
+                "{:?}", text
+            );
         }
     }
 }
