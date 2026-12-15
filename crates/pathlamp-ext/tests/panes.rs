@@ -370,7 +370,7 @@ fn an_escape_in_a_title_or_a_command_becomes_visible_characters() {
     let list = json!([entry(
         1,
         "a\u{1b}[31mb",
-        "/tmp/\u{202e}x",
+        "/srv/\u{202e}x",
         "\u{1b}]0;x\u{7}claude",
         "tab\r\n2"
     )]);
