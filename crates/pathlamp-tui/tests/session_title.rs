@@ -182,3 +182,24 @@ fn renaming_the_session_to_its_own_name_writes_no_title() {
     ok(&mut view, "session.rename", json!({"name": "review"}));
     assert_eq!(titles(&view), [osc2("pathlamp: review · lib.rs")]);
 }
+
+#[test]
+fn a_file_name_holding_esc_bel_a_c1_control_or_st_never_reaches_the_title_raw() {
+    let (_tmp, dir) = project();
+    let name = "a\x1b]0;pwned\x07b\u{9b}31m\u{9c}c\x1b\\d.rs";
+    let file = dir.join(name);
+    std::fs::write(&file, "fn hostile() {}\n").unwrap();
+    let view = viewer(&file);
+    let titles = titles(&view);
+    assert_eq!(titles.len(), 1, "{titles:?}");
+    let text = titles[0]
+        .strip_prefix(OPEN)
+        .and_then(|rest| rest.strip_suffix(ST))
+        .unwrap_or_else(|| panic!("one OSC 2 ended by ST: {titles:?}"));
+    assert!(
+        !text.chars().any(char::is_control),
+        "a control character in the title: {titles:?}"
+    );
+    assert!(text.starts_with("pathlamp: review · a"), "{titles:?}");
+    assert!(text.ends_with("d.rs"), "{titles:?}");
+}
