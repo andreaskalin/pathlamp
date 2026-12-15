@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::workspace::Package;
+use crate::workspace::{Package, touched_packages};
 
 /// What a range makes the test step run.
 #[derive(Debug, PartialEq, Eq)]
@@ -25,29 +25,128 @@ pub struct Member {
 /// The workspace crates each workspace package depends on (normal,
 /// development and build dependencies alike), from `cargo metadata
 /// --no-deps` output.
-pub fn dependencies_in(_metadata: &str) -> BTreeMap<String, BTreeSet<String>> {
-    BTreeMap::new()
+pub fn dependencies_in(metadata: &str) -> BTreeMap<String, BTreeSet<String>> {
+    let Ok(metadata) = serde_json::from_str::<serde_json::Value>(metadata) else {
+        return BTreeMap::new();
+    };
+    let Some(packages) = metadata["packages"].as_array() else {
+        return BTreeMap::new();
+    };
+    let names: BTreeSet<&str> = packages.iter().filter_map(|p| p["name"].as_str()).collect();
+    packages
+        .iter()
+        .filter_map(|package| {
+            let uses = package["dependencies"]
+                .as_array()?
+                .iter()
+                .filter_map(|dependency| dependency["name"].as_str())
+                .filter(|name| names.contains(name))
+                .map(String::from)
+                .collect();
+            Some((package["name"].as_str()?.to_string(), uses))
+        })
+        .collect()
+}
+
+/// A changed file that every build and test reads, so that it runs
+/// everything: the lock file, the root manifest, the toolchain, the
+/// build tool, cargo's configuration, and the fixtures and scripts the
+/// tests read from outside any crate.
+fn is_global(file: &str) -> bool {
+    matches!(
+        file,
+        "Cargo.lock" | "Cargo.toml" | "rust-toolchain.toml" | "rust-toolchain"
+    ) || ["xtask/", ".cargo/", "fixtures/", "scripts/"]
+        .iter()
+        .any(|dir| file.starts_with(dir))
+}
+
+/// The workspace packages that depend on `name`, directly or not, in the
+/// order they are found, each with the package it was found through.
+fn dependents(
+    name: &str,
+    dependencies: &BTreeMap<String, BTreeSet<String>>,
+) -> Vec<(String, String)> {
+    let mut found: Vec<(String, String)> = Vec::new();
+    let mut queue = std::collections::VecDeque::from([name.to_string()]);
+    while let Some(current) = queue.pop_front() {
+        for (package, uses) in dependencies {
+            if uses.contains(&current)
+                && package != name
+                && !found.iter().any(|(seen, _)| seen == package)
+            {
+                found.push((package.clone(), current.clone()));
+                queue.push_back(package.clone());
+            }
+        }
+    }
+    found
 }
 
 /// The scope of the `changed` files (relative to the workspace root).
+/// Everything runs when a file every build reads changed, or when a
+/// changed crate has dependents among more than half of the workspace's
+/// other crates.
 pub fn scope(
-    _changed: &[String],
-    _packages: &[Package],
-    _dependencies: &BTreeMap<String, BTreeSet<String>>,
+    changed: &[String],
+    packages: &[Package],
+    dependencies: &BTreeMap<String, BTreeSet<String>>,
 ) -> Scope {
-    Scope::Everything("not decided".into())
+    if let Some(file) = changed.iter().find(|file| is_global(file)) {
+        return Scope::Everything(format!("{file} changed"));
+    }
+    let touched = touched_packages(changed, packages);
+    let others = packages.len().saturating_sub(1);
+    let mut members: Vec<Member> = touched
+        .iter()
+        .map(|name| Member {
+            name: name.clone(),
+            why: "changed".into(),
+        })
+        .collect();
+    for name in &touched {
+        let found = dependents(name, dependencies);
+        if found.len() * 2 > others {
+            return Scope::Everything(format!(
+                "{name} changed, and {} of {others} other workspace crates depend on it",
+                found.len()
+            ));
+        }
+        for (dependent, through) in found {
+            if !members.iter().any(|member| member.name == dependent) {
+                members.push(Member {
+                    name: dependent,
+                    why: format!("depends on {through}"),
+                });
+            }
+        }
+    }
+    Scope::Crates(members)
 }
 
 /// The lines `ci --affected` prints about `scope`.
-pub fn describe(_scope: &Scope) -> String {
-    String::new()
+pub fn describe(scope: &Scope) -> String {
+    match scope {
+        Scope::Everything(why) => format!("xtask: affected: running everything: {why}\n"),
+        Scope::Crates(members) if members.is_empty() => {
+            "xtask: affected: no crate has a changed file, so no tests run\n".into()
+        }
+        Scope::Crates(members) => members.iter().fold(
+            "xtask: affected: running the tests of these crates only\n".to_string(),
+            |text, member| format!("{text}xtask: affected:   {}: {}\n", member.name, member.why),
+        ),
+    }
 }
 
 /// The `git diff` arguments listing the files `range` changes. A range
 /// `a..b` is read as from the merge base of `a` and `b` to `b`, so that
 /// what `a` gained meanwhile does not count as changed.
-pub fn diff_args(_range: &str) -> Vec<String> {
-    Vec::new()
+pub fn diff_args(range: &str) -> Vec<String> {
+    let range = match range.split_once("..") {
+        Some((from, to)) if !to.starts_with('.') => format!("{from}...{to}"),
+        _ => range.to_string(),
+    };
+    vec!["diff".into(), "--name-only".into(), range]
 }
 
 #[cfg(test)]

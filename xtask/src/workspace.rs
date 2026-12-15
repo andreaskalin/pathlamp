@@ -63,8 +63,8 @@ pub fn touched_packages(changed: &[String], packages: &[Package]) -> Vec<String>
     names.into_iter().map(String::from).collect()
 }
 
-/// The workspace's packages at the checkout in `dir`, whose root is `dir`.
-pub fn workspace_packages(dir: &Path) -> Result<Vec<Package>, String> {
+/// `cargo metadata --no-deps` of the workspace at the checkout in `dir`.
+pub fn workspace_metadata(dir: &Path) -> Result<String, String> {
     let out = Command::new(crate::cargo_program())
         .current_dir(dir)
         .args(["metadata", "--no-deps", "--format-version=1"])
@@ -76,8 +76,13 @@ pub fn workspace_packages(dir: &Path) -> Result<Vec<Package>, String> {
             String::from_utf8_lossy(&out.stderr).trim()
         ));
     }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// The workspace's packages at the checkout in `dir`, whose root is `dir`.
+pub fn workspace_packages(dir: &Path) -> Result<Vec<Package>, String> {
     let root = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
-    Ok(packages_in(&String::from_utf8_lossy(&out.stdout), &root))
+    Ok(packages_in(&workspace_metadata(dir)?, &root))
 }
 
 #[cfg(test)]

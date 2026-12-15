@@ -34,7 +34,7 @@ use std::time::Duration;
 
 const USAGE: &str = "usage: xtask <fmt|clippy|windows-lint|test|temp-grep|deny|no-c|third-party|publish-metadata|scripts|docs|ci> \
      [--target <triple>] [--features <name,...>] [--no-default-features] [--root <dir>] [--deny-checks <check,...>] \
-     [--bin <pathlamp>] [--script-timeout <secs>] [--check (docs)]\n       \
+     [--bin <pathlamp>] [--script-timeout <secs>] [--check (docs)] [--affected <range> (ci)]\n       \
      xtask stress [--runs <N>] [--packages <name,...>] [--features <name,...>] [--root <dir>]\n       \
      xtask bench [--target <triple>] [--features <name,...>] [--root <dir>]\n       \
      xtask size [--target <triple>] [--features <name,...>] [--root <dir>]\n       \
@@ -214,10 +214,15 @@ fn parse_options(mut args: impl Iterator<Item = String>) -> Option<Options> {
 
 fn ci(options: &Options) -> Result<(), String> {
     let private = tempguard::PrivateTemp::new().map_err(|e| format!("temp directory: {e}"))?;
+    let test_only = match &options.affected {
+        Some(range) => affected_tests(&options.root, range)?,
+        None => None,
+    };
     let options = Options {
         // `ci` only ever checks the generated documents; it never writes them.
         check: true,
         temp: Some(private.path().to_path_buf()),
+        test_only,
         ..options.clone()
     };
     let ran = CI_ORDER
@@ -238,6 +243,46 @@ fn ci(options: &Options) -> Result<(), String> {
         }
         (Ok(()), Ok(())) => Ok(()),
     }
+}
+
+/// The crates `ci --affected <range>` limits the tests to, printing which
+/// they are and why; `None` when the range runs everything.
+fn affected_tests(root: &Path, range: &str) -> Result<Option<TestOnly>, String> {
+    let diff = Command::new("git")
+        .current_dir(root)
+        .args(affected::diff_args(range))
+        .output()
+        .map_err(|e| format!("cannot run git: {e}"))?;
+    if !diff.status.success() {
+        return Err(format!(
+            "git diff {range}: {}",
+            String::from_utf8_lossy(&diff.stderr).trim()
+        ));
+    }
+    let changed: Vec<String> = String::from_utf8_lossy(&diff.stdout)
+        .lines()
+        .map(String::from)
+        .collect();
+    let metadata = workspace::workspace_metadata(root)?;
+    let canonical = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let packages = workspace::packages_in(&metadata, &canonical);
+    let scope = affected::scope(&changed, &packages, &affected::dependencies_in(&metadata));
+    print!("{}", affected::describe(&scope));
+    Ok(match scope {
+        affected::Scope::Everything(_) => None,
+        affected::Scope::Crates(members) => {
+            let names: Vec<String> = members.into_iter().map(|member| member.name).collect();
+            let with_docs = packages
+                .iter()
+                .filter(|package| package.has_lib && names.contains(&package.name))
+                .map(|package| package.name.clone())
+                .collect();
+            Some(TestOnly {
+                packages: names,
+                with_docs,
+            })
+        }
+    })
 }
 
 /// Runs one sub-task, announcing it first. `Err` carries the task name.
@@ -414,37 +459,59 @@ fn cargo_command(options: &Options, args: &[&str], takes_target: bool) -> Comman
 /// The `cargo test --no-run` that builds every test executable of the
 /// workspace and names them in JSON on its standard output.
 fn test_build_command(options: &Options) -> Command {
-    cargo_command(
-        options,
-        &[
-            "test",
-            "--workspace",
-            "--no-run",
-            "--message-format=json-render-diagnostics",
-        ],
-        true,
-    )
+    let mut args = vec!["test"];
+    match &options.test_only {
+        Some(only) => {
+            for name in &only.packages {
+                args.extend(["-p", name]);
+            }
+        }
+        None => args.push("--workspace"),
+    }
+    args.extend(["--no-run", "--message-format=json-render-diagnostics"]);
+    cargo_command(options, &args, true)
 }
 
 /// The `cargo test --doc` that runs the workspace's doc tests.
 fn doc_test_command(options: &Options) -> Option<Command> {
-    Some(cargo_command(
-        options,
-        &["test", "--workspace", "--doc"],
-        true,
-    ))
+    let Some(only) = &options.test_only else {
+        return Some(cargo_command(
+            options,
+            &["test", "--workspace", "--doc"],
+            true,
+        ));
+    };
+    if only.with_docs.is_empty() {
+        return None;
+    }
+    let mut args = vec!["test", "--doc"];
+    for name in &only.with_docs {
+        args.extend(["-p", name]);
+    }
+    Some(cargo_command(options, &args, true))
 }
 
 /// The test step: builds every test executable once, then runs them
 /// several at a time (see `runner`), printing each one's output whole
 /// as it ends and the failures at the end.
 fn test(options: &Options) -> bool {
+    if options
+        .test_only
+        .as_ref()
+        .is_some_and(|only| only.packages.is_empty())
+    {
+        println!("xtask: test: no affected crate, nothing to run");
+        return true;
+    }
     let mut build = test_build_command(options);
     build.stderr(Stdio::inherit());
     let ran = runner::test_workspace(
         build,
         doc_test_command(options),
-        None,
+        options
+            .test_only
+            .as_ref()
+            .map(|only| only.packages.as_slice()),
         options.temp.as_deref(),
         |_| {},
         |finished| {
