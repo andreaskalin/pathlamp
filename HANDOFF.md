@@ -89,10 +89,7 @@ c31e940a (Andreas pushed at about 11:00); push at a natural stop.
 * **code 6 question 14** (an invalid `.xml` opens silently): default
   make XML like JSON. Defaults of 2026-12-14 (P97 questions 3-13,
   `format.max_line` 64 KiB) as before.
-* **Older defaults and opens** (unchanged): see `plan/journal.md`
-  2026-12-12 to 12-14 — record view selection and keys,
-  keys-feed-sequence's `sym.*`, `--wait` and the symbol index, pasted
-  tab, release builds' 11 questions, accounts, bookmark keys.
+* **Older defaults and opens:** `plan/journal.md`, 2026-12-12 to 12-14.
 * **Publishing 0.1.0** (crate-publish): when he says (P95).
 
 ## How to verify on this machine
