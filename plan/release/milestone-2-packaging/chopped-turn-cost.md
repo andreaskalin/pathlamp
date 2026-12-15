@@ -291,7 +291,7 @@ and the stop rule in step 4 is the usual one.
       (`pieces_cost_budget.rs`). The new measure of a grapheme gives
       what the join gives, on the `nasty` kinds (a property in
       `builder.rs`).
-- [ ] The ignored test in `long_line_budget.rs` runs (no `#[ignore]`)
+- [x] The ignored test in `long_line_budget.rs` runs (no `#[ignore]`)
       and passes within its bound, and the ASCII test has the first
       sideways scroll as a turn within it. The wrap-off turn of both
       lines and that sideways turn are timed quietly in both builds
@@ -384,3 +384,8 @@ dependency changed.
   run should confirm it before criterion 3 is ticked.
 * `long_line_linear.rs` failed once at load 34 (the ratio of times)
   and passed in the three reruns.
+* **Timed quietly by the orchestrator, 2026-12-15 15:35** (mutants
+  paused, load average 8 and falling; three runs each, debug /
+  release): wrap off, not ASCII, 397-443 / 45-46 ms; wrap off, ASCII,
+  226-285 / 28-60 ms; the first sideways scroll of the ASCII line,
+  414-437 / 39-41 ms. Under the stop rule's 500 ms; criterion 3 ticked.
