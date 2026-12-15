@@ -252,14 +252,50 @@ mod tests {
     }
 
     #[test]
-    fn files_of_no_crate_run_no_tests() {
+    fn files_only_the_plan_and_notes_hold_run_no_tests() {
         let (packages, dependencies) = workspace();
         let scope = scope(
-            &files(&["docs/architecture.md", "plan/README.md", "HANDOFF.md"]),
+            &files(&[
+                "plan/README.md",
+                "plan/release/m/story.md",
+                "HANDOFF.md",
+                "CLAUDE.md",
+            ]),
             &packages,
             &dependencies,
         );
         assert_eq!(scope, Scope::Crates(Vec::new()));
+    }
+
+    #[test]
+    fn a_file_outside_the_crates_that_tests_may_read_runs_everything() {
+        let (packages, dependencies) = workspace();
+        for file in [
+            "docs/scripting-guide.md",
+            "docs/architecture.md",
+            "examples/scripts/batch.sh",
+            "README.md",
+            "LICENSE",
+            "THIRD-PARTY.md",
+            "prompt.md",
+            "idea-review.md",
+            "deny.toml",
+            ".github/workflows/ci.yml",
+        ] {
+            let scope = scope(&files(&[file]), &packages, &dependencies);
+            assert!(everything(&scope).contains(file), "{file}: {scope:?}");
+        }
+    }
+
+    #[test]
+    fn a_plan_file_next_to_a_doc_still_runs_everything() {
+        let (packages, dependencies) = workspace();
+        let scope = scope(
+            &files(&["plan/README.md", "docs/commands.md"]),
+            &packages,
+            &dependencies,
+        );
+        assert!(everything(&scope).contains("docs/commands.md"));
     }
 
     #[test]
@@ -349,12 +385,53 @@ mod tests {
     fn a_two_dot_range_is_diffed_from_the_merge_base() {
         assert_eq!(
             diff_args("main..story"),
-            ["diff", "--name-only", "main...story"]
+            ["diff", "--name-only", "--no-renames", "main...story"]
         );
         assert_eq!(
             diff_args("main...story"),
-            ["diff", "--name-only", "main...story"]
+            ["diff", "--name-only", "--no-renames", "main...story"]
         );
-        assert_eq!(diff_args("HEAD~3"), ["diff", "--name-only", "HEAD~3"]);
+        assert_eq!(
+            diff_args("HEAD~3"),
+            ["diff", "--name-only", "--no-renames", "HEAD~3"]
+        );
+    }
+
+    #[test]
+    fn a_file_moved_between_crates_lists_both_paths() {
+        let repo = tempfile::tempdir().unwrap();
+        let git = |args: &[&str]| {
+            let out = std::process::Command::new("git")
+                .current_dir(repo.path())
+                .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{args:?}: {out:?}");
+            String::from_utf8(out.stdout).unwrap()
+        };
+        git(&["init", "-q"]);
+        std::fs::create_dir_all(repo.path().join("crates/a/tests")).unwrap();
+        std::fs::create_dir_all(repo.path().join("crates/b/tests")).unwrap();
+        let body = "pub fn shared() -> u32 { 42 }\n".repeat(20);
+        std::fs::write(repo.path().join("crates/a/tests/support.rs"), body).unwrap();
+        git(&["add", "."]);
+        git(&["commit", "-q", "-m", "one"]);
+        git(&[
+            "mv",
+            "crates/a/tests/support.rs",
+            "crates/b/tests/support.rs",
+        ]);
+        git(&["commit", "-q", "-m", "two"]);
+        let listed = git(&diff_args("HEAD~1..HEAD")
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>());
+        let mut paths: Vec<&str> = listed.lines().collect();
+        paths.sort_unstable();
+        assert_eq!(
+            paths,
+            ["crates/a/tests/support.rs", "crates/b/tests/support.rs"]
+        );
     }
 }
