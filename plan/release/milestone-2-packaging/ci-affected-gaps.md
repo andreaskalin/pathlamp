@@ -32,14 +32,41 @@ fail.
 
 ## Acceptance criteria
 
-- [ ] A range that changes a file under `docs/`, `examples/`, or
+- [x] A range that changes a file under `docs/`, `examples/`, or
       `README.md`, `LICENSE`, `THIRD-PARTY.md` runs the tests that read
       it (or everything), and says why.
-- [ ] A file moved between crates marks both crates changed.
-- [ ] A range that changes only `plan/` files still runs no tests.
+- [x] A file moved between crates marks both crates changed.
+- [x] A range that changes only `plan/` files still runs no tests.
 
 ## Execution notes
 
 * **Crates:** xtask.
 * **Points:** 2.
 * **Model:** sonnet.
+
+## As built
+
+* `xtask/src/affected.rs`: `is_global` is now "outside `crates/` and
+  not `is_unread`"; `is_unread` is `plan/`, `HANDOFF.md`, `CLAUDE.md`.
+  Everything else outside the crates (docs, examples, README, LICENCE,
+  THIRD-PARTY, root `prompt.md` and `idea-review.md`, `deny.toml`,
+  `.github/`, `completions/`, `xtask/`, `fixtures/`, ...) runs
+  everything and says which file. The simple rule was chosen over a
+  file-to-crate map, which a new test reading a new file would defeat.
+* `diff_args` adds `--no-renames`, so a move lists both paths and the
+  old crate is tested. Test: a real `git mv` between two crate
+  directories in a temp repo (`a_file_moved_between_crates_lists_both_paths`).
+* Evidence that no test reads the unread files (grep over
+  `crates/*/tests`, `crates/*/src`, `xtask/src`, `xtask/tests`,
+  `scripts`, `.github` for the names, `include_str!`, `read_to_string`,
+  `CARGO_MANIFEST_DIR` and `../..` joins): `HANDOFF.md`, `CLAUDE.md`
+  and `plan/` are named by no test; the only mentions are the
+  `plan/` string in `crates/pathlamp/tests/run.rs` (a path argument to
+  a temp directory listing, not the repository's `plan/`), and prose
+  in `xtask/tests/workflow.rs` and unit tests. Files that looked
+  harmless but are read: `prompt.md` (`query.rs`, `run.rs`),
+  `idea-review.md` (`run.rs`), `deny.toml` (`xtask/tests/checks.rs`,
+  `licences.rs`), `.github/workflows/ci.yml` (`xtask/tests/workflow.rs`),
+  `docs/releasing.md` (`xtask/tests/release.rs`), so they stay global.
+* Red commit: `red: ci --affected runs everything for files outside the
+  crates`; four tests failed. `cargo test -p xtask`, fmt and clippy pass.
