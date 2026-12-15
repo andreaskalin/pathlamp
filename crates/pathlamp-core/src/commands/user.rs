@@ -666,12 +666,15 @@ pub(super) enum Flow {
     Done(Value),
 }
 
+/// What an [`Inspect`] does with the first call's finished program.
+pub(super) type Look = Box<dyn FnOnce(&Finished) -> Result<Flow, Error> + Send>;
+
 /// A look at the first call's output, once it has exited 0, before the
 /// calls after it start; an error ends the job. `limit` is the most
 /// bytes of that call's stdout kept.
 pub(super) struct Inspect {
     pub(super) limit: usize,
-    pub(super) look: Box<dyn FnOnce(&Finished) -> Result<Flow, Error> + Send>,
+    pub(super) look: Look,
 }
 
 /// A call of a send, ready to start.

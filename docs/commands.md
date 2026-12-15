@@ -1695,7 +1695,7 @@ Result: object {job, state}
 
 Layer: session · Stability: unstable
 
-Sets the pane the sends of one tool go to in this session (`tool` and `pane`), replacing an earlier one; it is kept in memory only, never in a file, and is gone when the viewer quits. With `tool` alone it returns that tool's pane, or null; with neither it returns `panes`, every tool with a pane set. The pane is checked as a send checks it: empty, starting with `-`, with a control character, a zellij id of another shape or a wezterm pane that is no number is 1001 `send.invalid_pane` and nothing is set; an unknown `tool` is 1001 `send.unknown_target`. A send to a tool with no pane set and no `pane` is 1004 `send.no_target`.
+Sets the pane the sends of one tool go to in this session (`tool` and `pane`), replacing an earlier one; it is kept in memory only, never in a file, and is gone when the viewer quits. For zellij, setting a pane is a job: it lists the panes of the viewer's own session and pairs only a terminal pane that is there, has not exited and is not the viewer's own (`ZELLIJ_PANE_ID`), recording its command; the job's result is `tool`, `pane`, `command` and `directory`; 1004 `send.pane_gone`, 1001 `send.own_pane`, 1004 `send.panes_unreadable`, and nothing is set then. With `tool` alone it returns that tool's pane, or null; with neither it returns `panes`, every tool with a pane set. The pane is checked as a send checks it: empty, starting with `-`, with a control character, a zellij id of another shape or a wezterm pane that is no number is 1001 `send.invalid_pane` and nothing is set; an unknown `tool` is 1001 `send.unknown_target`. A send to a tool with no pane set and no `pane` is 1004 `send.no_target`.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -1703,6 +1703,18 @@ Sets the pane the sends of one tool go to in this session (`tool` and `pane`), r
 | `tool` | no | string | - | The tool: `zellij`, `tmux`, `kitty` or `wezterm`. |
 
 Result: any
+
+### `user.send_panes`
+
+Layer: session · Stability: unstable
+
+Lists the panes a send could go to, as a job: it returns the job's handle at once. For zellij the job runs `zellij action list-panes --json --all` and opens the `results` document `results:user.send_panes`, current afterwards: a first line on how to pair (`user.send_pane tool=zellij pane=ID`), then one line per terminal pane of the viewer's own session that has not exited, the viewer's own pane (`ZELLIJ_PANE_ID`) and plugin panes left out, with the id, the command, the directory (relative to the home directory where it is under it) and the title; the lines link nowhere. Panes whose command's program is a known agent (`claude`, `codex`, `gemini`, `aider`, `opencode`) come first, then those whose directory is under the viewer's root, then by id; the paired pane is marked. The result is the document's info and `panes`, each with `id`, `command`, `directory`, `title`, `tab` and `paired`. Everything zellij reports is untrusted text: it is made safe as `doc.text` makes text, and the title, which any program in the pane can set, is cut to 60 characters and never matched on. `tool` defaults to the multiplexer the viewer runs in. Error 1001 `send.no_pane_list` (a tool that cannot list, kitty, wezterm and tmux for now, or no tool and no multiplexer detected; data: `tools`, the tools that can list); 1004 `send.panes_unreadable` (output over 1 MiB, or not the JSON expected); 1004 `user.program_missing` when `zellij` is not on PATH; 1005 `user.timeout` when the list takes over 10 s. A list that exits nonzero ends the job with that call's `exit`, `stdout`, `stderr` and `truncated`.
+
+| Parameter | Required | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `tool` | no | string | - | The tool whose panes are listed: `zellij`. Default: the multiplexer the viewer runs in (`ZELLIJ` set). |
+
+Result: object {job, state}
 
 ### `user.send_tmux`
 
@@ -1734,7 +1746,7 @@ Result: object {job, state}
 
 Layer: session · Stability: unstable
 
-Sends `text` to the zellij pane `pane` names (`terminal_N`, `plugin_N` or `N`), else the pane `user.send_pane` set for zellij in this session, as a bracketed paste: `zellij action paste`, the text one argument. The text is made safe first: no escape sequence and no control character but tab and line feed reaches the pane. With `submit = true` in `[send.zellij]` a carriage return follows as a call of its own. A pane whose program has not turned bracketed paste on runs each line. Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and `truncated` of the call that ended the send, and a nonzero exit is not an error. Error 1001 `send.invalid_pane`; 1002 `send.empty`; 1003 `send.too_long` (data: `bytes`, `limit`); 1004 `send.no_target` when no pane is set and none is given (nothing is started), 1004 `user.program_missing` when `zellij` is not on PATH; 1005 `user.timeout` when the send takes over 10 s.
+Sends `text` to the zellij pane `pane` names (`terminal_N`, `plugin_N` or `N`), else the pane `user.send_pane` set for zellij in this session, as a bracketed paste: `zellij action paste`, the text one argument. The text is made safe first: no escape sequence and no control character but tab and line feed reaches the pane. With `submit = true` in `[send.zellij]` a carriage return follows as a call of its own. A pane whose program has not turned bracketed paste on runs each line. Before the paste, in the same job, the panes are listed (as `user.send_panes`): the pane must be there, a terminal pane that has not exited and not the viewer's own (1004 `send.pane_gone`), and for the paired pane its command must be the one recorded when it was paired (1004 `send.pane_changed`, `data` `recorded` and `now`); a send with its own `pane` gets the first check only; a list that fails or cannot be read ends the send (1004 `send.panes_unreadable`), and nothing is pasted then. Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and `truncated` of the call that ended the send, and a nonzero exit is not an error. Error 1001 `send.invalid_pane`; 1002 `send.empty`; 1003 `send.too_long` (data: `bytes`, `limit`); 1004 `send.no_target` when no pane is set and none is given (nothing is started), 1004 `user.program_missing` when `zellij` is not on PATH; 1005 `user.timeout` when the send takes over 10 s.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |

@@ -94,54 +94,54 @@ longer what I picked.
 
 ## Acceptance criteria
 
-- [ ] Property test: for any list of panes whose `title`, `command`,
+- [x] Property test: for any list of panes whose `title`, `command`,
       `directory` and `tab` are any strings, the document's text and
       the result's strings hold no control character but the line
       feeds between rows, no bidi control and no character of U+E0000
       to U+E007F; the document has the first line and exactly one
       line per pane, each starting with that pane's id; and no title
       is longer than 60 characters.
-- [ ] Property test: the parser, given any JSON value, returns panes
+- [x] Property test: the parser, given any JSON value, returns panes
       or an error and never panics; every pane it returns has an id
       of the shape `terminal_N`; an entry with `is_plugin` or
       `exited` true, or with the viewer's own id, is never returned.
-- [ ] Against a stub `zellij` that prints a recorded `list-panes
+- [x] Against a stub `zellij` that prints a recorded `list-panes
       --json --all` of five panes (two `claude`, a shell, a plugin,
       the viewer's own): `pathlamp ctl user.send_panes` runs exactly
       `action list-panes --json --all`, the job's `panes` are the two
       `claude` panes and then the shell, and `doc.text
       path=results:user.send_panes` shows them in that order under
       the first line.
-- [ ] A title of `"\u{1b}]0;x\u{7}claude"` is shown with the escape
+- [x] A title of `"\u{1b}]0;x\u{7}claude"` is shown with the escape
       as visible characters, and a pane whose title is `claude` but
       whose command is `/bin/bash` sorts as a shell, not as an agent.
-- [ ] `user.send_pane tool=zellij pane=terminal_2` against the stub
+- [x] `user.send_pane tool=zellij pane=terminal_2` against the stub
       pairs, and its result holds the command and directory the list
       gave. `pane=terminal_9` (not listed) is 1004 `send.pane_gone`,
       the viewer's own id is 1001 `send.own_pane`, and neither
       changes the pane set before. After pairing, `user.send_panes`
       marks that row `paired`.
-- [ ] A send after pairing makes two calls: the list, then the paste.
+- [x] A send after pairing makes two calls: the list, then the paste.
       When the stub's list no longer has the pane, or has it as
       exited, the send's job fails with 1004 `send.pane_gone`; when
       the pane's command differs, with 1004 `send.pane_changed` and
       both commands in `data`. The stub saw no `paste` and no `write`
       in either case.
-- [ ] A send with `pane=terminal_4` is refused when `terminal_4` is
+- [x] A send with `pane=terminal_4` is refused when `terminal_4` is
       not listed, and sent when it is, whatever its command.
-- [ ] A stub that exits 1 on `list-panes`, one that prints text that
+- [x] A stub that exits 1 on `list-panes`, one that prints text that
       is not JSON, and one that prints more than 1 MiB each end
       `user.send_panes`, the pairing and a send with an error (the
       tool's exit, or 1004 `send.panes_unreadable`), and no paste is
       made. A stub that sleeps is ended by the send's timeout.
-- [ ] `user.send_panes` with neither `ZELLIJ` nor `tool` is 1001 and
+- [x] `user.send_panes` with neither `ZELLIJ` nor `tool` is 1001 and
       names the tools; `tool=kitty` is 1001 `send.no_pane_list`.
-- [ ] Ignored test (`cargo xtask mux-smoke`), against a private
+- [x] Ignored test (`cargo xtask mux-smoke`), against a private
       zellij with two panes: `user.send_panes` lists the other pane
       and not the viewer's stand-in; pairing with it and sending
       shows the text in that pane; after that pane is closed the
       send fails with `send.pane_gone`.
-- [ ] The documentation shows the list, says that the title is a
+- [x] The documentation shows the list, says that the title is a
       label a program can set, and says what the check does not
       catch.
 
@@ -165,3 +165,31 @@ longer what I picked.
 * **Depends on:** send-pane; the orchestrator's contract rows (notes,
   "The pane is chosen per viewer, 2026-12-08").
 * **Model:** opus for the tests, sonnet for the implementation.
+
+## As built (2026-12-15)
+
+* `pathlamp-ext/src/panes.rs`: `parse_zellij` (1 MiB limit, `terminal_N`
+  from the numeric id or a digit string, strings through `sanitise` and
+  then any remaining control character, which sanitising lets through
+  (tab, line feed), made U+FFFD; title cut to 60 characters after that),
+  `order`, `rows`, `find`, `check`, and `list_call`. A directory under
+  the home directory is shown as `~/...`; the paired row is marked
+  ` (paired)` after the id.
+* `commands/user.rs`: `run_calls_inspecting`: the first call's stdout
+  (limit 1 MiB + 1) goes to an `Inspect` once it has exited 0; it
+  continues the later calls, or ends the job with a result or an error.
+  A list that exits nonzero ends the job with that call's `exit`,
+  `stdout`, `stderr` (as any failed call of a send does); it is a result,
+  not an error.
+* `commands/send.rs`: `user.send_panes` (job; the document and the
+  result's info are made by a follow-up on the main thread, as
+  `git.status`'s are), the zellij form of `user.send_pane` (a job; the
+  viewer's own pane is refused at once, 1001 `send.own_pane`; the pane
+  and its command are set by the follow-up, the pane normalised to
+  `terminal_N`), and the list step before each zellij send (the recorded
+  command is checked only for the paired pane). `ZELLIJ` and
+  `ZELLIJ_PANE_ID` are read through `SendEnv`.
+* Docs: `docs/configuration.md` (the list, the label, what the check does
+  not catch), `docs/research/external-scripting.md` section 2, and the
+  generated command reference.
+* Ignored smoke test run against zellij 0.45.1: passes.
