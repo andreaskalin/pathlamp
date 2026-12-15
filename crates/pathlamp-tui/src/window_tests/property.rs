@@ -258,6 +258,16 @@ const SHORT_LINE: usize = 110;
 /// side of them, with room to spare.
 const WINDOW_PIECES: usize = 8;
 
+/// The source a chopped window holds beyond the screen on either side,
+/// as the window's `REACH` (`crate::window`) says, 64 KiB.
+const REACH: usize = 64 * 1024;
+
+/// The pieces a chopped window may hold beyond `REACH` on either side:
+/// the rest of the piece the screen starts or ends in, the one piece it
+/// always holds beyond the screen, and the pieces a jump holds around
+/// the row it lands on.
+const CHOPPED_PIECES: usize = 4;
+
 /// A client of the oracle, today's view, of `size` showing the file at
 /// `path`; the first frame is drawn. Its `clip.copy` is the stand-in
 /// [`super::clip_copy`], as the windowed view's is.
@@ -385,11 +395,14 @@ fn check_window(event_loop: &mut EventLoop, height: u16, step: &str) -> Result<(
         "{}: the layout's lines are the window's pieces in order, none left out",
         step
     );
-    if !view.chops() && !window.is_empty() {
-        let offsets = view.window_offsets();
-        let end = offsets
-            .end
-            .min(view.text.as_ref().map_or(0, |t| t.text().len()));
+    if window.is_empty() {
+        return Ok(());
+    }
+    let offsets = view.window_offsets();
+    let end = offsets
+        .end
+        .min(view.text.as_ref().map_or(0, |t| t.text().len()));
+    if !view.chops() {
         let bytes = end.saturating_sub(offsets.start);
         let bound =
             window_bound(height) * SHORT_LINE + WINDOW_PIECES * pathlamp_layout::PIECE_BYTES;
@@ -399,6 +412,25 @@ fn check_window(event_loop: &mut EventLoop, height: u16, step: &str) -> Result<(
             step,
             window,
             bytes,
+            bound
+        );
+    } else if let Some(first) = view.layout.lines.get(view.top) {
+        // Chopped, a piece is a row: the window holds the screen and no
+        // more than `REACH` bytes and a few pieces beyond it on either
+        // side.
+        let rows = view.rows.unwrap_or(1).max(1);
+        let last = &view.layout.lines[(view.top + rows).min(view.layout.lines.len()) - 1];
+        let above = first.source.start.offset.saturating_sub(offsets.start);
+        let below = end.saturating_sub(last.source.end.offset);
+        let bound = REACH + CHOPPED_PIECES * pathlamp_layout::PIECE_BYTES;
+        prop_assert!(
+            above <= bound && below <= bound,
+            "{}: the chopped window {:?} holds {} bytes above the screen and {} below, \
+             more than {} on a side",
+            step,
+            window,
+            above,
+            below,
             bound
         );
     }

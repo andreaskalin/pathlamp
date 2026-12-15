@@ -295,6 +295,9 @@ up as its own bug story, not fixed here.
   property compares the window with this crate's view laid out whole
   (no rows), wrapped and chopped, with line numbers or not, including
   `view.render`: the frozen oracle does not chop a document's lines.
+  `check_window` bounds a chopped window too: no more than `REACH` and
+  4 pieces of source above the screen and below it (with `REACH` made
+  64 MiB the new property fails: 184 192 bytes above the screen).
 * **Layout crate:** `layout_window` had no caller left and is removed;
   `heights_range` is private (only `heights` calls it). Their tests in
   `format_heights.rs` and `source_wrap.rs` use `layout_pieces` and
@@ -321,6 +324,34 @@ up as its own bug story, not fixed here.
   copy of the text, its line starts, the layout of the first window and
   the first frame) about 20 ms (50 ms). The open of the ASCII line is
   within the budget in both builds.
+* **The test's bound** (after review; the precedent is
+  search-budget-on-runners: a runner is 2 to 4 times slower than this
+  machine in a debug build). The first bound, 400 ms debug / 100 ms
+  release as `format_budget.rs` has it, failed once in `cargo xtask ci`
+  under a mutants run (wrap off, ASCII, debug: 417 ms; three reruns
+  285-291 ms). Measured again, the line as above, debug / release:
+
+  | turn, ASCII | here, quiet | here, loaded | before the story (on `main`) |
+  |---|---|---|---|
+  | open | 117-142 / 47-52 ms | 129-250 / 87 ms | 9.5 s / 1.5 s |
+  | wrap off | 260-289 / 34-37 ms | 284-417 / 59 ms | 9.3 s / 1.3 s |
+  | wrap on | 31-35 / 4 ms | 34 / 7 ms | 8.3 s / 1.2 s |
+  | page scroll | 2 / 0 ms | 2 / 0 ms | 3 / 0 ms |
+  | `G` | 114-131 / 7-8 ms | 139 / 16 ms | 234 / 20 ms |
+  | top | 9-10 / 1 ms | 14 / 2 ms | 2 / 0 ms |
+
+  Not ASCII: wrap on 101-178 / 14-22 ms, page scroll 2-4 / 0 ms; open
+  638-1031 / 104-177 ms, wrap off 859-1664 / 113-185 ms.
+  The bound is now one per build, 2 s debug / 400 ms release: the
+  slowest ASCII turn, wrap off, is about 1.2 s / 0.35 s on a runner at
+  4 times this machine's loaded time (1.7 and 1.1 times room), and the
+  open and the wrap turns before the story were 4 times the bound and
+  more in both builds, so they fail it. Page scroll, `G` and top were
+  cheap before the story too; they are kept in the test as turns that
+  must stay cheap. The open and wrap off of the line that is not ASCII
+  pass the bound here but not at 4 times (2.5-6.6 s debug, 0.4-0.7 s
+  release): they alone stay in the ignored test; the wrap on and the
+  page scroll of that line are in a test that runs.
 * **Reported up, not fixed here:** for a 16 MiB line of text that is
   not ASCII, the open and the turn that turns wrapping off break the
   budget, in release too (the ignored test in `long_line_budget.rs`).
