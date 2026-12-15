@@ -34,7 +34,7 @@ PTY harness, each planned.
 - [x] The cause of the `file_list` and `file_finder` failures is named
       in "As built", and each is fixed here or moved to the story that
       owns it.
-- [ ] `cargo xtask ci` passes on Linux.
+- [x] `cargo xtask ci` passes on Linux.
 
 ## Execution notes
 
