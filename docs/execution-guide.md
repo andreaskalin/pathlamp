@@ -62,18 +62,27 @@ has answered the open questions that block it.
    tests and at most stubs so it compiles. The green step and the
    refactor follow in later commits (P40).
 4. **Verify** (verification-before-completion skill): the orchestrator
-   runs `cargo xtask ci` itself — subagent claims are not evidence —
-   and `cargo xtask red main..<branch>`, which checks out each `red:`
-   commit and requires it to compile and fail (it builds the whole
-   workspace but runs only the tests of the crates the commit
-   changes). A missing or passing red commit sends the story back. A
+   runs `cargo xtask ci --affected main..<branch>` itself — subagent
+   claims are not evidence — and `cargo xtask red main..<branch>`,
+   which checks out each `red:` commit and requires it to compile and
+   fail (it builds the whole workspace but runs only the tests of the
+   crates the commit changes). A missing or passing red commit sends the story back. A
    run that was killed needs no cleanup: the next one clears its
    leftovers.
-   The full suite runs **once per story**, in this step. Agents run
-   the tests of the crates they touch (`cargo test -p <crate>`, and the
+   `--affected` runs fmt, clippy, the docs check and every other ci
+   step as usual, but only the tests (and doc tests) of the crates the
+   range changes and the workspace crates that depend on them,
+   transitively; it prints which crates run and why. It runs
+   everything when the range changes `Cargo.lock`, a `Cargo.toml` at
+   the root, `rust-toolchain.toml`, `xtask/`, `.cargo/`, `fixtures/` or
+   `scripts/`, or a crate that more than half of the other workspace
+   crates depend on (today `pathlamp-text` and `pathlamp-model`).
+   The full suite (`cargo xtask ci`) runs on `main` before every
+   push, and in GitHub's daily run; a story branch gets it only when
+   `--affected` says everything. Agents run the tests of the crates they touch (`cargo test -p <crate>`, and the
    `pathlamp` binary's tests when they change a command), fmt and
    clippy; they do not run `cargo xtask ci`. A story sent back is
-   verified again in full.
+   verified again.
    **Stress** (`cargo xtask stress`: the timing-sensitive tests, ten
    times, pinned to one CPU) runs once a week on `main`, in the
    daytime, and for a story that adds or changes threads, the main

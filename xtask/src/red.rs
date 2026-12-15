@@ -13,9 +13,10 @@
 //! `proptest-regressions` files it wrote are copied to
 //! `target/xtask-red-evidence/<short sha>/` before the worktree goes.
 
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+
+use crate::workspace::{touched_packages, workspace_packages};
 
 const USAGE: &str = "usage: xtask red <range> [--allow-none] [--root <dir>]";
 
@@ -355,81 +356,6 @@ fn keep_evidence(root: &Path, worktree: &Path, sha: &str, output: &str) -> Resul
     Ok(dir)
 }
 
-/// A workspace package: where its files are, and whether it has a
-/// library, which is what has doc tests.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Package {
-    name: String,
-    /// Relative to the workspace root; empty for a root package.
-    dir: PathBuf,
-    has_lib: bool,
-}
-
-/// The packages in `cargo metadata --no-deps` output, their directories
-/// relative to `root`.
-fn packages_in(metadata: &str, root: &Path) -> Vec<Package> {
-    let Ok(metadata) = serde_json::from_str::<serde_json::Value>(metadata) else {
-        return Vec::new();
-    };
-    let Some(packages) = metadata["packages"].as_array() else {
-        return Vec::new();
-    };
-    packages
-        .iter()
-        .filter_map(|package| {
-            let manifest = Path::new(package["manifest_path"].as_str()?);
-            let dir = manifest.parent()?.strip_prefix(root).ok()?.to_path_buf();
-            let has_lib = package["targets"].as_array()?.iter().any(|target| {
-                target["kind"].as_array().is_some_and(|kinds| {
-                    kinds
-                        .iter()
-                        .any(|k| matches!(k.as_str(), Some("lib" | "rlib" | "proc-macro")))
-                })
-            });
-            Some(Package {
-                name: package["name"].as_str()?.to_string(),
-                dir,
-                has_lib,
-            })
-        })
-        .collect()
-}
-
-/// Names of the packages that own the `changed` files (paths relative to
-/// the workspace root), each file going to the package whose directory
-/// is the longest prefix of it. Sorted; files of no package count for
-/// nothing.
-fn touched_packages(changed: &[String], packages: &[Package]) -> Vec<String> {
-    let names: BTreeSet<&str> = changed
-        .iter()
-        .filter_map(|file| {
-            packages
-                .iter()
-                .filter(|package| Path::new(file).starts_with(&package.dir))
-                .max_by_key(|package| package.dir.components().count())
-        })
-        .map(|package| package.name.as_str())
-        .collect();
-    names.into_iter().map(String::from).collect()
-}
-
-/// The workspace's packages at the checkout in `dir`, whose root is `dir`.
-fn workspace_packages(dir: &Path) -> Result<Vec<Package>, String> {
-    let out = Command::new(crate::cargo_program())
-        .current_dir(dir)
-        .args(["metadata", "--no-deps", "--format-version=1"])
-        .output()
-        .map_err(|e| format!("cannot run cargo: {e}"))?;
-    if !out.status.success() {
-        return Err(format!(
-            "cargo metadata: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
-    }
-    let root = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
-    Ok(packages_in(&String::from_utf8_lossy(&out.stdout), &root))
-}
-
 /// The files the commit changes, relative to the repository root.
 fn changed_files(root: &Path, sha: &str) -> Result<Vec<String>, String> {
     let out = Command::new("git")
@@ -472,77 +398,5 @@ mod tests {
             .find(|(k, _)| *k == "CARGO_INCREMENTAL")
             .and_then(|(_, v)| v);
         assert_eq!(value, Some(std::ffi::OsStr::new("0")));
-    }
-
-    fn package(name: &str, dir: &str, has_lib: bool) -> Package {
-        Package {
-            name: name.into(),
-            dir: dir.into(),
-            has_lib,
-        }
-    }
-
-    fn files(paths: &[&str]) -> Vec<String> {
-        paths.iter().map(|p| p.to_string()).collect()
-    }
-
-    #[test]
-    fn a_changed_file_belongs_to_the_package_whose_directory_holds_it() {
-        let packages = [
-            package("a", "crates/a", true),
-            package("b", "crates/b", true),
-        ];
-        let changed = files(&["crates/b/src/lib.rs", "crates/a/tests/t.rs"]);
-        assert_eq!(touched_packages(&changed, &packages), ["a", "b"]);
-    }
-
-    #[test]
-    fn the_longest_directory_wins_and_a_name_prefix_is_not_a_directory() {
-        let packages = [
-            package("outer", "crates/x", true),
-            package("inner", "crates/x/y", true),
-            package("other", "crates/xy", true),
-        ];
-        let changed = files(&["crates/x/y/src/lib.rs", "crates/xy/src/lib.rs"]);
-        assert_eq!(touched_packages(&changed, &packages), ["inner", "other"]);
-    }
-
-    #[test]
-    fn files_of_no_package_touch_nothing() {
-        let packages = [package("a", "crates/a", true)];
-        let changed = files(&["docs/x.md", "Cargo.lock", "plan/p.md"]);
-        assert!(touched_packages(&changed, &packages).is_empty());
-    }
-
-    #[test]
-    fn a_root_package_owns_what_no_other_package_does() {
-        let packages = [package("scratch", "", true), package("a", "crates/a", true)];
-        let changed = files(&["src/lib.rs", "crates/a/src/lib.rs"]);
-        assert_eq!(touched_packages(&changed, &packages), ["a", "scratch"]);
-    }
-
-    #[test]
-    fn packages_come_from_metadata_with_relative_directories_and_their_libraries() {
-        let metadata = serde_json::json!({"packages": [
-            {"name": "lib", "manifest_path": "/w/crates/lib/Cargo.toml",
-             "targets": [{"kind": ["lib"]}, {"kind": ["test"]}]},
-            {"name": "macros", "manifest_path": "/w/crates/macros/Cargo.toml",
-             "targets": [{"kind": ["proc-macro"]}]},
-            {"name": "tool", "manifest_path": "/w/tool/Cargo.toml",
-             "targets": [{"kind": ["bin"]}]},
-            {"name": "root", "manifest_path": "/w/Cargo.toml",
-             "targets": [{"kind": ["rlib"]}]},
-        ]})
-        .to_string();
-        let packages = packages_in(&metadata, Path::new("/w"));
-        assert_eq!(
-            packages,
-            [
-                package("lib", "crates/lib", true),
-                package("macros", "crates/macros", true),
-                package("tool", "tool", false),
-                package("root", "", true),
-            ]
-        );
     }
 }
