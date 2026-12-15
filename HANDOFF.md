@@ -56,6 +56,12 @@ c31e940a (Andreas pushed at about 11:00); push at a natural stop.
 
 ## Waiting on Andreas
 
+* **TDD: red commits in a row** (his question, 2026-12-15 evening):
+  Fable's second opinion in `untracked/tdd-red-batches-2026-12-15.md`
+  (one red, green, refactor at a time in briefs and the guide; enforce
+  adjacent reds in `xtask red` except split roles; split roles' tests at
+  the public boundary). Nothing changed until he decides.
+
 * **Defaults taken 2026-12-15, to reverse if he wants:**
   `pathlamp-text` built optimised in debug builds (sideways-reach-cost);
   the long-line budget bound 2 s debug / 400 ms release (for CI
