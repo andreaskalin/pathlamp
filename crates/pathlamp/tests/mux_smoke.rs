@@ -540,8 +540,8 @@ impl Headless {
     }
 
     /// Sets the pane `tool` sends to in this viewer, replacing the one
-    /// before, and returns the result once it is set (for zellij,
-    /// setting it is a job that lists the panes).
+    /// before, and returns the result once it is set (for zellij and
+    /// tmux, setting it is a job that lists the panes).
     fn set_pane(scratch: &Scratch, tool: &str, pane: &str) -> String {
         scratch.ctl(&[
             "user.send_pane",
