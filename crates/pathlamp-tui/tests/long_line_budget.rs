@@ -1,8 +1,9 @@
 //! A very long line does not stall the viewer (release 2,
 //! long-line-layout-cost): on a file of one line of 16 MiB, the turn
 //! that opens it wrapped, the turns that turn wrapping off and on
-//! again, a page scroll, going to the end (`G`) and back to the top each
-//! stay within the bound. The same
+//! again, a page scroll, going to the end (`G`) and back to the top, and
+//! the first sideways scroll from the wrapped view (chopped-turn-cost)
+//! each stay within the bound. The same
 //! for the open, the wrap turns and a page scroll on a line whose every
 //! piece has text that is not ASCII, whose cuts are not found from the
 //! bytes beside their marks and whose pieces are not measured from their
@@ -113,6 +114,8 @@ fn a_line_of_16_mib_of_ascii_opens_wraps_scrolls_and_ends_within_the_budget() {
     assert!(top(&mut view) > 0, "at the end: {shown:?}");
     within(&mut view, "view.goto", json!({"target": "top"}));
     assert_eq!(top(&mut view), 0);
+    let scrolled = within(&mut view, "view.hscroll", json!({"offset": 10}));
+    assert_eq!(scrolled["offset"], json!(10), "{scrolled}");
 }
 
 /// A line of 16 MiB with a wide character and a combining mark in every
@@ -145,11 +148,9 @@ fn a_line_of_16_mib_with_text_that_is_not_ascii_opens_within_the_budget() {
 
 /// The turn that turns wrapping off on a line that is not ASCII. A
 /// chopped piece is measured without being laid out, then laid out
-/// once (long-line-non-ascii-cost), but laying out the pieces near the
-/// screen still takes about 860 ms in a quiet debug build: no room for
-/// a CI runner 4 times slower (release 2, chopped-turn-cost).
+/// once (long-line-non-ascii-cost), each piece once in the turn and
+/// each grapheme measured once (chopped-turn-cost).
 #[test]
-#[ignore = "over the budget on a CI runner: laying out the chopped pieces, release 2 chopped-turn-cost"]
 fn a_line_of_16_mib_with_text_that_is_not_ascii_turns_wrapping_off_within_the_budget() {
     let (mut view, _dir, _) = opened("long.txt", &not_ascii());
     let off = within(&mut view, "view.wrap", json!({"enabled": false}));
