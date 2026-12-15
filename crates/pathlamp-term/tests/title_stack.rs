@@ -280,3 +280,17 @@ fn suspend_pops_the_stack_and_resume_pushes_it_and_writes_the_title_again() {
         "after resume and quit"
     );
 }
+
+#[test]
+fn a_session_that_writes_no_title_writes_no_title_and_no_stack_sequence() {
+    // The control: allowed, the same steps write the stack and a title.
+    let allowed = written(&["title-allow", "enter", TITLE_STEP, "leave"]);
+    assert!(!seen(&allowed).is_empty(), "{allowed:?}");
+    let bytes = written(&["enter", TITLE_STEP, "leave"]);
+    assert_eq!(seen(&bytes), [], "{bytes:?}");
+    let bytes = String::from_utf8_lossy(&bytes);
+    assert!(
+        !bytes.contains("\x1b]2;") && !bytes.contains("\x1b[22;") && !bytes.contains("\x1b[23;"),
+        "{bytes:?}"
+    );
+}

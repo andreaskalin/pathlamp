@@ -203,3 +203,49 @@ fn a_file_name_holding_esc_bel_a_c1_control_or_st_never_reaches_the_title_raw() 
     assert!(text.starts_with("pathlamp: review · a"), "{titles:?}");
     assert!(text.ends_with("d.rs"), "{titles:?}");
 }
+
+/// What a terminal described by `term` in the environment can do, as
+/// detection finds it.
+fn caps_of(term: &str) -> Caps {
+    let env = |name: &str| (name == "TERM").then(|| term.to_owned());
+    detect(
+        &env,
+        &Overrides {
+            synchronized_output: Some(false),
+            ..Overrides::default()
+        },
+    )
+    .caps
+}
+
+#[test]
+fn a_terminal_without_title_support_gets_no_title() {
+    let (_tmp, dir) = project();
+    let file = dir.join("lib.rs");
+    // The control: an xterm gets the title.
+    let xterm = viewer_with(&file, caps_of("xterm-256color"), |_| {});
+    assert_eq!(titles(&xterm), [osc2("pathlamp: review · lib.rs")]);
+    for term in ["vt100", "dumb"] {
+        let mut view = viewer_with(&file, caps_of(term), |_| {});
+        ok(&mut view, "session.rename", json!({"name": "other"}));
+        assert_eq!(titles(&view), Vec::<String>::new(), "{term}");
+    }
+    let mut view = viewer_with(&file, caps(false), |_| {});
+    ok(&mut view, "session.rename", json!({"name": "other"}));
+    assert_eq!(titles(&view), Vec::<String>::new(), "caps.title false");
+}
+
+#[test]
+fn view_title_false_writes_no_title() {
+    let (_tmp, dir) = project();
+    let file = dir.join("lib.rs");
+    let mut view = viewer_with(&file, capable(), |session| {
+        session
+            .dispatch("config.set", json!({"name": "view.title", "value": false}))
+            .unwrap();
+    });
+    ok(&mut view, "session.rename", json!({"name": "other"}));
+    let main = dir.join("main.rs");
+    ok(&mut view, "doc.open", json!({"path": main.to_str().unwrap()}));
+    assert_eq!(titles(&view), Vec::<String>::new());
+}
