@@ -51,6 +51,7 @@ use crate::wrap::{Item, hard_wrap_items, wrap_items};
 use crate::{BlockId, CodeLayout, Glyphs, LayoutOptions, Line, Run, TableLayout};
 use pathlamp_model::SpanStyle;
 use pathlamp_text::{Pos, Range, TextStore, graphemes, next_tab_stop, sanitise, width_of};
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 /// Text at the start of a wrapped line that is not from the source.
@@ -114,6 +115,43 @@ impl Styles {
 /// character before or after it into one grapheme.
 fn printable_ascii(s: &str) -> bool {
     matches!(s.as_bytes(), [b' '..=b'~'])
+}
+
+/// The text the grapheme `g` shows at column `col` of a line whose last
+/// grapheme so far is `last`, and the display width it adds to the line,
+/// with `options`; `last` becomes the line's last grapheme. Plain text
+/// after plain text or nothing, the common case, is itself and one cell
+/// wide, without measuring.
+pub(crate) fn shown<'g>(
+    g: &'g str,
+    col: usize,
+    last: &mut String,
+    options: &LayoutOptions,
+) -> (Cow<'g, str>, usize) {
+    if printable_ascii(g) && (last.is_empty() || printable_ascii(last)) {
+        last.clear();
+        last.push_str(g);
+        return (Cow::Borrowed(g), 1);
+    }
+    let (text, width, next) = measure(g, col, last, options);
+    *last = next;
+    (Cow::Owned(text), width)
+}
+
+/// The text and display width `g` adds at column `col` of a line whose
+/// last grapheme so far is `last`, with `options`, and the new last
+/// grapheme.
+fn measure(g: &str, col: usize, last: &str, options: &LayoutOptions) -> (String, usize, String) {
+    if g == "\t" {
+        let width = next_tab_stop(col, options.tab_width) - col;
+        return (" ".repeat(width), width, " ".to_string());
+    }
+    let text = sanitise(g).into_owned();
+    let joined = format!("{last}{text}");
+    let measure = |s: &str| width_of(s, options.width);
+    let width = measure(&joined).saturating_sub(measure(last));
+    let last = graphemes(&joined).last().unwrap_or_default().to_string();
+    (text, width, last)
 }
 
 /// How the lines of the block being laid out are broken.
@@ -511,19 +549,16 @@ impl<'a> Builder<'a> {
         let link = link.map(|link| self.names.id(link));
         let style = style.map(|style| self.styles.id(style));
         let open = self.open.as_mut().expect("a line is open");
-        let (text, width, alone) =
-            if printable_ascii(g) && (open.last.is_empty() || printable_ascii(&open.last)) {
-                // Plain text after plain text or nothing, the common case:
-                // itself, one cell wide, without measuring.
-                open.last.clear();
-                open.last.push_str(g);
-                (g.to_string(), 1, 1)
-            } else {
-                self.measured(g)
-            };
+        let (text, width) = shown(g, open.col, &mut open.last, &self.options);
+        // Printable ASCII is one cell wide alone too, without measuring.
+        let alone = if printable_ascii(g) {
+            1
+        } else {
+            measure(g, 0, self.follows, &self.options).1
+        };
         let open = self.open.as_mut().expect("a line is open");
         open.items.push(Item {
-            text,
+            text: text.into_owned(),
             width,
             alone,
             source,
@@ -535,39 +570,13 @@ impl<'a> Builder<'a> {
         open.col += width;
     }
 
-    /// The text `g` shows on the open line, the display width it adds to
-    /// it and the width it has alone at the start of a line; the line's
-    /// last grapheme becomes the one `g` ends.
-    fn measured(&mut self, g: &str) -> (String, usize, usize) {
-        let open = self.open.as_ref().expect("a line is open");
-        let (text, width, last) = self.measure(g, open.col, &open.last);
-        let alone = self.measure(g, 0, self.follows).1;
-        self.open.as_mut().expect("a line is open").last = last;
-        (text, width, alone)
-    }
-
-    /// The text and display width `g` adds at column `col` of a line
-    /// whose last grapheme so far is `last`, and the new last grapheme.
-    fn measure(&self, g: &str, col: usize, last: &str) -> (String, usize, String) {
-        if g == "\t" {
-            let width = next_tab_stop(col, self.options.tab_width) - col;
-            return (" ".repeat(width), width, " ".to_string());
-        }
-        let text = sanitise(g).into_owned();
-        let joined = format!("{last}{text}");
-        let measure = |s: &str| width_of(s, self.options.width);
-        let width = measure(&joined).saturating_sub(measure(last));
-        let last = graphemes(&joined).last().unwrap_or_default().to_string();
-        (text, width, last)
-    }
-
     /// The graphemes of `s` as `push` would add them to a new line, with
     /// the text and display width of each. `s` holds no line ending.
     pub fn cells(&self, s: &str) -> Vec<(String, usize)> {
         let (mut col, mut last) = (0, self.follows.to_string());
         graphemes(s)
             .map(|g| {
-                let (text, width, next) = self.measure(g, col, &last);
+                let (text, width, next) = measure(g, col, &last, &self.options);
                 col += width;
                 last = next;
                 (text, width)

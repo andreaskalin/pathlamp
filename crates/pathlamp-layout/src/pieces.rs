@@ -17,8 +17,11 @@
 //! Piece `k` of a line starts at the first grapheme boundary at or
 //! after `k * PIECE_BYTES` bytes into it. Two printable ASCII bytes side
 //! by side are always a boundary, which needs no scan; otherwise the
-//! graphemes are walked from the start of the piece before. A piece is
-//! never empty, so a grapheme that spans several multiples of
+//! boundary is found from the text near the mark
+//! ([`pathlamp_text::grapheme_boundary_at_or_after`]), and the graphemes
+//! are walked from the start of the piece before only when a rule needs
+//! more context than that (a long run of regional indicators, say). A
+//! piece is never empty, so a grapheme that spans several multiples of
 //! `PIECE_BYTES` starts one piece only, and the pieces of a block cover
 //! its source exactly. The column of each piece's start is counted once,
 //! when the table is made.
@@ -38,10 +41,10 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 use pathlamp_model::{Block, Document};
-use pathlamp_text::{Pos, graphemes};
+use pathlamp_text::{Pos, grapheme_boundary_at_or_after};
 
 use crate::builder::Builder;
-use crate::heights::{measure, plain_cells, plain_measure, summarise};
+use crate::heights::{chopped_measure, measure, plain_cells, plain_measure, summarise};
 use crate::{
     BlockHeight, Glyphs, Layout, LayoutOptions, PositionMap, build_block, fallback, spacing,
     top_level,
@@ -163,7 +166,7 @@ pub(crate) fn cut_starts(line: &str) -> Vec<usize> {
             let at = if printable(mark - 1) && printable(mark) {
                 mark
             } else {
-                boundary_at_or_after(line, last, mark)
+                grapheme_boundary_at_or_after(line, last, mark)
             };
             if at < line.len() && at > last {
                 starts.push(at);
@@ -172,19 +175,6 @@ pub(crate) fn cut_starts(line: &str) -> Vec<usize> {
         mark += PIECE_BYTES;
     }
     starts
-}
-
-/// The first grapheme boundary of `line` at or after `mark`, walking
-/// its graphemes from `from`, a boundary before `mark`.
-fn boundary_at_or_after(line: &str, from: usize, mark: usize) -> usize {
-    let mut at = from;
-    for g in graphemes(&line[from..]) {
-        if at >= mark {
-            return at;
-        }
-        at += g.len();
-    }
-    at
 }
 
 impl Pieces {
@@ -417,6 +407,7 @@ pub fn heights_pieces(
             let text = &document.text.text()[piece.bytes.clone()];
             let mut measured = match plain_cells(text) {
                 Some(cells) => plain_measure(std::iter::once(cells), width, options),
+                None if !options.wrap_lines => chopped_measure(text, options),
                 None => {
                     let b = build_piece(document, &piece, width, options, glyphs);
                     summarise(&b.lines, options)

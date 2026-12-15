@@ -4,10 +4,9 @@
 //! again, a page scroll, going to the end (`G`) and back to the top each
 //! stay within the bound. The same
 //! for the open, the wrap turns and a page scroll on a line whose every
-//! piece has text that is not ASCII, which is measured by laying out,
-//! not from its bytes: the turn that turns wrapping on again and the page
-//! scroll are within it, the open and the turn that turns it off are not
-//! yet (the ignored test).
+//! piece has text that is not ASCII, whose cuts are not found from the
+//! bytes beside their marks and whose pieces are not measured from their
+//! bytes (long-line-non-ascii-cost).
 //!
 //! The bound is not a frame: it leaves room for a CI runner, 2 to 4 times
 //! slower than the development machine in a debug build, and still fails
@@ -135,17 +134,24 @@ fn a_line_of_16_mib_with_text_that_is_not_ascii_wraps_again_and_scrolls_within_t
     wrap_on_and_scroll(&mut view);
 }
 
-/// Over the bound on a runner with the layout's pieces as they are:
-/// making the piece table walks the graphemes of the whole line, and a
-/// chopped piece is one row of 16 KiB that is measured and laid out
-/// whole, a screen of them at least (long-line-layout-cost, "As built").
-/// The turn that turns wrapping on again and the page scroll are in the
-/// test above.
+/// The open of a line that is not ASCII: the piece table finds each
+/// cut near its mark, not by walking the graphemes of the whole line
+/// (long-line-non-ascii-cost).
 #[test]
-#[ignore = "over the bound: the piece table and chopped pieces cost too much, reported up"]
-fn a_line_of_16_mib_with_text_that_is_not_ascii_opens_and_turns_wrapping_off_within_the_budget() {
-    let (mut view, _dir, took) = opened("long.txt", &not_ascii());
+fn a_line_of_16_mib_with_text_that_is_not_ascii_opens_within_the_budget() {
+    let (_view, _dir, took) = opened("long.txt", &not_ascii());
     assert!(took < BUDGET, "{took:?} to open the line, {BUILD}");
+}
+
+/// The turn that turns wrapping off on a line that is not ASCII. A
+/// chopped piece is measured without being laid out, then laid out
+/// once (long-line-non-ascii-cost), but laying out the pieces near the
+/// screen still takes about 860 ms in a quiet debug build: no room for
+/// a CI runner 4 times slower (release 2, chopped-turn-cost).
+#[test]
+#[ignore = "over the budget on a CI runner: laying out the chopped pieces, release 2 chopped-turn-cost"]
+fn a_line_of_16_mib_with_text_that_is_not_ascii_turns_wrapping_off_within_the_budget() {
+    let (mut view, _dir, _) = opened("long.txt", &not_ascii());
     let off = within(&mut view, "view.wrap", json!({"enabled": false}));
     assert_eq!(off["enabled"], json!(false), "{off}");
 }

@@ -28,7 +28,10 @@
 //! longer than [`PIECE_BYTES`](crate::PIECE_BYTES) is measured so piece
 //! by piece, and a piece alone from its own bytes. That is read off the
 //! source bytes, without the builder; it is the common case of a large
-//! file. With a plan of formatted data in the options
+//! file. A piece of a cut line that is not printable ASCII is, when the
+//! layout does not wrap lines, one row whose width is counted from the
+//! text each grapheme shows, by the builder's own rule for a grapheme,
+//! without laying it out. With a plan of formatted data in the options
 //! ([`LayoutOptions::format`]) such a line is laid out as the plan's
 //! rows, so its height is counted from them instead: each row's cells
 //! (indent, pieces, the space after a key's colon) over the room its
@@ -39,11 +42,13 @@
 
 use std::ops::Range;
 
+use crate::builder::shown;
 use crate::{
     BlockId, Glyphs, LayoutOptions, Line, PIECE_BYTES, build_block, fallback, format, line_width,
     pieces,
 };
 use pathlamp_model::{BlockKind, Document};
+use pathlamp_text::{graphemes, width_of};
 
 /// What the height pass measures of one top-level block. Line indices
 /// count from the block's first layout line, 0.
@@ -212,6 +217,27 @@ pub(crate) fn plain_cells(source: &str) -> Option<usize> {
         .bytes()
         .all(|byte| matches!(byte, b' '..=b'~'))
         .then_some(source.len())
+}
+
+/// The measure of `text`, a piece of a cut line, laid out as one row
+/// (the layout does not wrap lines), counted without laying it out: one
+/// line, with text unless every grapheme shows as nothing, as wide as
+/// the row's text, which is each grapheme's text on the row as the
+/// builder shows it ([`shown`]).
+pub(crate) fn chopped_measure(text: &str, options: &LayoutOptions) -> BlockHeight {
+    let mut row = String::with_capacity(text.len());
+    let (mut col, mut last) = (0, String::new());
+    for g in graphemes(text) {
+        let (shows, width) = shown(g, col, &mut last, options);
+        row.push_str(&shows);
+        col += width;
+    }
+    BlockHeight {
+        height: 1,
+        first_text: (!row.is_empty()).then_some(0),
+        heading_starts: Vec::new(),
+        widest: width_of(&row, options.width),
+    }
 }
 
 /// The measure of a top-level block's laid-out `lines`.
