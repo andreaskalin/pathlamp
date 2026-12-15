@@ -150,8 +150,10 @@ pub fn lit(s: &'static str) -> BoxedStrategy<String> {
 
 /// Everything that is a unit of its own in a line: tabs, wide,
 /// multibyte, combining (also a lone mark that joins the character
-/// before it), zero-width, emoji sequences, flags, controls, escapes,
-/// bidi.
+/// before it), zero-width, emoji sequences (ZWJ, skin tones), flags and
+/// runs of regional indicators (odd and even), Hangul jamo and
+/// syllables, Indic conjuncts (a consonant, a virama, a consonant; also
+/// a lone virama), controls, escapes, bidi.
 pub fn nasty() -> BoxedStrategy<String> {
     prop_oneof![
         lit("\t"),
@@ -165,6 +167,19 @@ pub fn nasty() -> BoxedStrategy<String> {
         lit("😀"),
         lit("👨\u{200d}👩\u{200d}👧"),
         lit("🇸🇪"),
+        lit("🇸🇪🇳🇴🇩🇰"),
+        lit("🇸🇪🇳"),
+        lit("\u{1f1f8}"),
+        lit("👍🏽"),
+        lit("👩🏽\u{200d}💻"),
+        lit("\u{200d}"),
+        lit("\u{1100}\u{1161}\u{11a8}"),
+        lit("\u{1100}\u{1100}"),
+        lit("\u{1161}"),
+        lit("한국어"),
+        lit("क्ष"),
+        lit("स्\u{200d}त्र"),
+        lit("\u{94d}"),
         lit("\x1b[31m"),
         lit("\x1b"),
         lit("\x7f"),
@@ -217,7 +232,10 @@ fn finish(mut line: String, min: usize) -> String {
 /// a short pattern repeated, so that the cuts fall anywhere in it; or
 /// filler with a unit of its own across or just before every cut; or a
 /// grapheme longer than a piece (a letter with thousands of combining
-/// marks), which a cut never splits.
+/// marks), which a cut never splits; or a sequence of over a kilobyte
+/// whose grapheme rules need context from its start (regional
+/// indicators, an emoji ZWJ sequence, an Indic conjunct) across the
+/// first cut.
 pub fn long_line(min: usize) -> BoxedStrategy<String> {
     let repeated = (
         prop::collection::vec(fragment(), 1..10),
@@ -259,10 +277,36 @@ pub fn long_line(min: usize) -> BoxedStrategy<String> {
             let at_least = min.max(out.len() + PIECE_BYTES + 1);
             finish(out, at_least)
         });
+    // A sequence whose grapheme rules need context from far before a
+    // mark: a run of regional indicators (pairs count from the run's
+    // start), an emoji ZWJ sequence or an Indic conjunct with a long run
+    // of marks before its joiner, longer than a kilobyte. The mark falls
+    // anywhere in it, or at its last seam (before the last character),
+    // which needs the most context.
+    let context = (
+        0usize..3,
+        260usize..700,
+        any::<bool>(),
+        any::<prop::sample::Index>(),
+    )
+        .prop_map(move |(kind, n, seam, at)| {
+            let unit = match kind {
+                0 => "\u{1f1f8}".repeat(n),
+                1 => format!("👨{}\u{200d}👩", "\u{301}".repeat(n)),
+                _ => format!("क{}\u{94d}ष", "\u{93c}".repeat(n)),
+            };
+            let last = unit.char_indices().last().expect("a unit").0;
+            let before = if seam { last } else { at.index(unit.len()) };
+            let mut out = filler(PIECE_BYTES - before);
+            out.push_str(&unit);
+            out.push_str("tail\tend");
+            finish(out, min)
+        });
     prop_oneof![
         5 => repeated.boxed(),
         4 => straddled.boxed(),
         1 => cluster.boxed(),
+        2 => context.boxed(),
     ]
     .boxed()
 }

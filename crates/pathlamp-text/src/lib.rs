@@ -25,5 +25,6 @@ pub use store::{
     complete_prefix_len,
 };
 pub use width::{
-    AmbiguousWidth, WidthOptions, expand_tabs, grapheme_width, graphemes, next_tab_stop, width_of,
+    AmbiguousWidth, WidthOptions, expand_tabs, grapheme_boundary_at_or_after, grapheme_width,
+    graphemes, next_tab_stop, width_of,
 };

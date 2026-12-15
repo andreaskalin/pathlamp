@@ -32,6 +32,25 @@ pub fn graphemes(text: &str) -> impl Iterator<Item = &str> {
     text.graphemes(true)
 }
 
+/// The first grapheme boundary of `text` at or after the byte offset
+/// `at` (inside a character too), or the end of `text` when there is
+/// none before it. `from` is a grapheme boundary at or before `at`: the
+/// boundaries are those of `text[from..]`, and no context before `from`
+/// is read.
+///
+/// Stub (release 2, long-line-non-ascii-cost): it walks the graphemes
+/// from `from`, as the piece table's cut does today.
+pub fn grapheme_boundary_at_or_after(text: &str, from: usize, at: usize) -> usize {
+    let mut boundary = from;
+    for g in graphemes(&text[from..]) {
+        if boundary >= at {
+            return boundary;
+        }
+        boundary += g.len();
+    }
+    boundary
+}
+
 /// Display width in columns of one grapheme cluster.
 ///
 /// Never more than 2. A cluster that starts with a C0/C1 control character

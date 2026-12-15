@@ -12,6 +12,10 @@
 //! height pass measures such a line from its bytes), the other is not
 //! (wide and combining characters, a tab: the builder measures it).
 //!
+//! Making the piece table of a line that is not ASCII costs about what
+//! an ASCII line costs (release 2, long-line-non-ascii-cost, criterion
+//! 1): a ratio of times, the same pattern.
+//!
 //! A timing test, so its file name ends in `_budget` and it runs alone
 //! in `cargo xtask ci` (`docs/execution-guide.md`, "Budgets").
 
@@ -20,6 +24,7 @@ use pathlamp_model::Document;
 use pathlamp_text::TextStore;
 use std::alloc::{GlobalAlloc, Layout as AllocLayout, System};
 use std::cell::Cell;
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 const MIB: usize = 1024 * 1024;
@@ -63,6 +68,14 @@ unsafe impl GlobalAlloc for Counting {
 
 #[global_allocator]
 static ALLOCATOR: Counting = Counting;
+
+/// Held by every test that times work, so that the timing tests of the
+/// binary do not run beside one another and load each other's times.
+static TIMING: Mutex<()> = Mutex::new(());
+
+fn timing() -> std::sync::MutexGuard<'static, ()> {
+    TIMING.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// A pattern of exactly 64 bytes that starts and ends with printable
 /// ASCII, so that a line of it repeated is cut at every multiple of
@@ -159,6 +172,7 @@ fn one_piece_near_the_end_allocates_the_same_in_a_line_of_1_and_of_8_mib() {
 /// scanning the whole line takes about eight times as long.
 #[test]
 fn one_piece_near_the_end_takes_as_long_in_a_line_of_1_and_of_8_mib() {
+    let _timing = timing();
     for ascii in [false, true] {
         let short = Work::new(MIB, ascii, true);
         let best = (0..5).map(|_| short.time()).min().unwrap();
@@ -179,4 +193,60 @@ fn one_piece_near_the_end_takes_as_long_in_a_line_of_1_and_of_8_mib() {
              (bound {bound:?})"
         );
     }
+}
+
+/// A one-line text document of `len` bytes of the pattern turned so
+/// that it starts at the second wide character: every multiple of
+/// `PIECE_BYTES` (and of 64) falls after a byte that is not ASCII, so
+/// no cut is found from the two bytes beside its mark alone.
+fn turned_doc(len: usize, ascii: bool) -> Document {
+    let p = pattern(ascii);
+    let at = p.find('本').unwrap_or(10);
+    let turned = format!("{}{}", &p[at..], &p[..at]);
+    assert_eq!(turned.len(), 64);
+    let text = turned.repeat(len / 64);
+    Document::from_text("t.txt", TextStore::from_bytes(text.as_bytes()))
+}
+
+/// The time `pieces` takes on `document`.
+fn table_time(document: &Document) -> Duration {
+    let options = LayoutOptions::default();
+    let started = Instant::now();
+    let table = std::hint::black_box(pieces(document, &options));
+    let took = started.elapsed();
+    assert!(table.len() > 1);
+    took
+}
+
+/// The piece table of a line of 8 MiB with a unit that is not ASCII in
+/// every 64 bytes, one at every mark, takes at most four times what
+/// that of an ASCII line of 8 MiB takes. The bound is four times the ASCII line's time, the
+/// best of five runs (load only adds time); the other line gets five
+/// tries to come in under it. Finding each cut by walking the
+/// graphemes from the piece before takes about fifty times as long in
+/// release, several hundred in debug.
+#[test]
+fn the_piece_table_of_a_line_that_is_not_ascii_takes_at_most_4_times_an_ascii_lines() {
+    let _timing = timing();
+    let ascii = turned_doc(8 * MIB, true);
+    let other = turned_doc(8 * MIB, false);
+    let options = LayoutOptions::default();
+    assert_eq!(pieces(&ascii, &options).len(), 8 * MIB / PIECE_BYTES);
+    assert_eq!(pieces(&other, &options).len(), 8 * MIB / PIECE_BYTES);
+    let best = (0..5).map(|_| table_time(&ascii)).min().unwrap();
+    let bound = best * 4;
+    let mut tries = Vec::new();
+    for _ in 0..5 {
+        let took = table_time(&other);
+        tries.push(took);
+        if took <= bound {
+            break;
+        }
+    }
+    let fastest = *tries.iter().min().unwrap();
+    assert!(
+        fastest <= bound,
+        "the table took {best:?} on the ASCII line and {tries:?} on the other \
+         (bound {bound:?})"
+    );
 }
