@@ -208,3 +208,25 @@ pub fn list_call() -> Call {
         cleanup: false,
     }
 }
+
+/// The marker of one tmux list call made with `digits`: the 16
+/// hexadecimal digits of `digits` between two fixed characters. It
+/// separates the fields of a record and ends each record.
+pub fn tmux_marker(digits: u64) -> String {
+    let _ = digits;
+    todo!("send-panes-tmux")
+}
+
+/// The call that lists the panes of the viewer's own tmux session:
+/// `tmux list-panes -s -F FORMAT`, the marker of `digits` in `FORMAT`.
+pub fn tmux_list_call(digits: u64) -> Call {
+    let _ = digits;
+    todo!("send-panes-tmux")
+}
+
+/// The panes in tmux's `output` of [`tmux_list_call`]`(digits)` that
+/// are not dead, but the viewer's own (`own`, the value of `TMUX_PANE`).
+pub fn parse_tmux(output: &[u8], digits: u64, own: Option<&str>) -> Result<Vec<Pane>, Unreadable> {
+    let _ = (output, digits, own);
+    todo!("send-panes-tmux")
+}
