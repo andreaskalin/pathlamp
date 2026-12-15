@@ -36,6 +36,9 @@ so that the screen does not freeze on that key.
    follows the hard rule that long work is a job and shows nothing
    wrong.
 
+   **Decided 2026-12-15 (P99):** (a), Andreas. If no exact count fits
+   the budget, report up before taking (b) or (c).
+
 ## Acceptance criteria
 
 - [ ] The first `view.hscroll` of a wrapped view of a 16 MiB line,
@@ -44,7 +47,7 @@ so that the screen does not freeze on that key.
 
 ## Execution notes
 
-* **Depends on:** chopped-turn-cost; question 1.
+* **Depends on:** chopped-turn-cost; question 1 (decided, P99).
 * **Adjust before dispatch** (a strong model, against the code).
 * **Crates:** pathlamp-tui, maybe pathlamp-layout.
 * **Points:** 5 (estimate before adjustment).
