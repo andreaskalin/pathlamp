@@ -212,7 +212,12 @@ fn stretch_end(bytes: &[u8], from: usize) -> usize {
 /// Whether `stretch` is not shown as itself: it has a tab, or a
 /// character [`sanitise`](crate::sanitise) replaces.
 fn needs_rule(stretch: &str) -> bool {
-    stretch.contains('\t') || crate::pieces(stretch).any(|piece| piece.replaced)
+    // Every such character is a byte below a space or DEL, or starts
+    // with one of these lead bytes: C1 controls with 0xC2, the bidi
+    // embeddings and isolates with 0xE2, tag characters with 0xF3.
+    let suspect = |byte: &u8| matches!(byte, 0x00..=0x1f | 0x7f | 0xc2 | 0xe2 | 0xf3);
+    stretch.as_bytes().iter().any(suspect)
+        && (stretch.contains('\t') || crate::pieces(stretch).any(|piece| piece.replaced))
 }
 
 /// What [`width_of`] gives `stretch`, a printable ASCII grapheme counted
