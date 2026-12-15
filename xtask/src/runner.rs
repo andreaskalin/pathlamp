@@ -199,12 +199,15 @@ pub fn summary(finished: &[Finished]) -> Result<String, String> {
 
 /// Builds every test executable with `build` (a `cargo test --no-run`
 /// with JSON messages), then runs them, each as [`exe_command`] makes it,
-/// and the doc tests (`doc`): the timing tests one at a time after the
-/// rest. `prepare` is applied to every command first. `Err` carries the
-/// build's standard error when the build fails.
+/// and the doc tests (`doc`, none when `None`): the timing tests one at
+/// a time after the rest. `only` limits the executables run to those of
+/// the named packages (the build is of whatever `build` builds). `prepare`
+/// is applied to every command first. `Err` carries the build's standard
+/// error when the build fails.
 pub fn test_workspace(
     mut build: Command,
-    mut doc: Command,
+    doc: Option<Command>,
+    only: Option<&[String]>,
     temp: Option<&Path>,
     prepare: impl Fn(&mut Command),
     done: impl FnMut(&Finished),
@@ -216,14 +219,21 @@ pub fn test_workspace(
     if !out.status.success() {
         return Err(String::from_utf8_lossy(&out.stderr).into_owned());
     }
-    prepare(&mut doc);
     // First, as it takes long.
-    let mut parallel = vec![Job {
-        name: "doc tests".into(),
-        command: doc,
-    }];
+    let mut parallel = Vec::new();
+    if let Some(mut doc) = doc {
+        prepare(&mut doc);
+        parallel.push(Job {
+            name: "doc tests".into(),
+            command: doc,
+        });
+    }
     let mut alone = Vec::new();
-    for exe in executables(&String::from_utf8_lossy(&out.stdout)) {
+    let exes = executables(&String::from_utf8_lossy(&out.stdout));
+    for exe in exes
+        .into_iter()
+        .filter(|exe| only.is_none_or(|names| names.contains(&exe.package)))
+    {
         let mut command = exe_command(&exe, temp);
         prepare(&mut command);
         let job = Job {

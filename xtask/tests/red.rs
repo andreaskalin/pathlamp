@@ -255,3 +255,126 @@ fn a_failing_tests_output_and_regression_files_are_kept_and_named() {
     assert!(case.contains("shrinks to x = 7"), "{case}");
     assert!(!repo.0.path().join("target/xtask-red").exists());
 }
+
+/// A throwaway workspace of three crates: `a` and `b` (libraries) and
+/// `c` (only a binary, so it has no doc tests). `b` has a test that
+/// always fails, so a run of every test would always find a failure.
+struct Workspace(tempfile::TempDir);
+
+const ADD: &str = "pub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n";
+const ALWAYS_FAILS: &str = "#[test]\nfn b_always_fails() {\n    assert_eq!(1, 2);\n}\n";
+const A_FAILS: &str = "#[test]\nfn a_fails() {\n    assert_eq!(1, 2);\n}\n";
+const A_PASSES: &str = "#[test]\nfn a_passes() {\n    assert_eq!(2, 2);\n}\n";
+const C_MAIN: &str = "fn main() {}\n\n#[test]\nfn c_fails() {\n    assert_eq!(1, 2);\n}\n";
+
+impl Workspace {
+    fn new() -> Self {
+        let tmp = tempfile::Builder::new()
+            .prefix("xtask-red-ws-")
+            .tempdir()
+            .unwrap();
+        let ws = Workspace(tmp);
+        ws.git(&["init", "-q"]);
+        let manifest = |name: &str| {
+            format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n")
+        };
+        ws.write(
+            "Cargo.toml",
+            "[workspace]\nmembers = [\"crates/a\", \"crates/b\", \"crates/c\"]\nresolver = \"3\"\n",
+        );
+        ws.write(".gitignore", "target\nbuild\n");
+        ws.write("crates/a/Cargo.toml", &manifest("a"));
+        ws.write("crates/a/src/lib.rs", ADD);
+        ws.write("crates/b/Cargo.toml", &manifest("b"));
+        ws.write("crates/b/src/lib.rs", &format!("{ADD}\n{ALWAYS_FAILS}"));
+        ws.write("crates/c/Cargo.toml", &manifest("c"));
+        ws.write("crates/c/src/main.rs", "fn main() {}\n");
+        ws.commit("base");
+        ws
+    }
+
+    fn git(&self, args: &[&str]) -> String {
+        let out = Command::new("git")
+            .current_dir(self.0.path())
+            .args(["-c", "user.name=T", "-c", "user.email=t@example.com"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "git {args:?}: {out:?}");
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    }
+
+    fn write(&self, path: &str, content: &str) {
+        let path = self.0.path().join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+
+    fn commit(&self, subject: &str) {
+        self.git(&["add", "-A"]);
+        self.git(&["commit", "-q", "-m", subject]);
+    }
+
+    fn red(&self, range: &str) -> Output {
+        Command::new(env!("CARGO_BIN_EXE_xtask"))
+            .args(["red", range, "--root"])
+            .arg(self.0.path())
+            .current_dir(self.0.path())
+            .env("CARGO_TARGET_DIR", self.0.path().join("build"))
+            .env("CARGO_INCREMENTAL", "0")
+            .output()
+            .unwrap()
+    }
+}
+
+#[test]
+fn only_the_touched_crates_tests_are_run_and_named() {
+    let ws = Workspace::new();
+    ws.write("crates/a/src/lib.rs", &format!("{ADD}\n{A_FAILS}"));
+    ws.commit("red: a fails");
+    let out = ws.red("HEAD~1..HEAD");
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(text(&out).contains("a_fails"), "{}", text(&out));
+    assert!(!text(&out).contains("b_always_fails"), "{}", text(&out));
+}
+
+#[test]
+fn a_failing_test_in_an_untouched_crate_does_not_make_a_red_commit() {
+    let ws = Workspace::new();
+    ws.write("crates/a/src/lib.rs", &format!("{ADD}\n{A_PASSES}"));
+    ws.commit("red: a passes, b fails");
+    let out = ws.red("HEAD~1..HEAD");
+    assert!(!out.status.success(), "{}", text(&out));
+    assert!(text(&out).contains("not a red step"), "{}", text(&out));
+    assert!(text(&out).contains("a"), "{}", text(&out));
+}
+
+#[test]
+fn a_commit_that_changes_only_a_crates_tests_directory_runs_that_crate() {
+    let ws = Workspace::new();
+    ws.write("crates/a/tests/t.rs", A_FAILS);
+    ws.commit("red: integration test of a");
+    let out = ws.red("HEAD~1..HEAD");
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(text(&out).contains("a_fails"), "{}", text(&out));
+}
+
+#[test]
+fn a_binary_only_crate_is_run_without_doc_tests() {
+    let ws = Workspace::new();
+    ws.write("crates/c/src/main.rs", C_MAIN);
+    ws.commit("red: c fails");
+    let out = ws.red("HEAD~1..HEAD");
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(text(&out).contains("c_fails"), "{}", text(&out));
+}
+
+#[test]
+fn a_commit_that_changes_no_crate_is_not_a_red_step() {
+    let ws = Workspace::new();
+    ws.write("notes.md", "nothing a test can see\n");
+    ws.commit("red: only a note");
+    let out = ws.red("HEAD~1..HEAD");
+    assert!(!out.status.success(), "{}", text(&out));
+    assert!(text(&out).contains("changes no crate"), "{}", text(&out));
+}
