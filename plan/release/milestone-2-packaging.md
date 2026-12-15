@@ -179,7 +179,7 @@ backlog items):
 * [x] [A very long line does not stall the viewer](milestone-2-packaging/long-line-layout-cost.md) — 8 pts (found 2026-12-14 by code 6's format-large-job: a 16 MiB one-line file takes 1.9 s in release; adjusted 2026-12-14: the viewer half, after long-line-pieces)
 * [x] [A very long line of text that is not ASCII opens within the budget](milestone-2-packaging/long-line-non-ascii-cost.md) — 6 pts (split 2026-12-15 from long-line-layout-cost: the non-ASCII open and wrap off; adjust before dispatch)
 * [x] [Turning wrapping off on a very long line stays within the budget](milestone-2-packaging/chopped-turn-cost.md) — 7 pts (found 2026-12-15: long-line-non-ascii-cost's stop rule; adjusted 2026-12-15, split roles)
-* [ ] [The first sideways scroll of a very long line stays within the budget](milestone-2-packaging/sideways-reach-cost.md) — 5 pts (found 2026-12-15 adjusting chopped-turn-cost; question 1 decided, P99)
+* [x] [The first sideways scroll of a very long line stays within the budget](milestone-2-packaging/sideways-reach-cost.md) — 5 pts (found 2026-12-15 adjusting chopped-turn-cost; question 1 decided, P99)
 * [x] [A config file's problems are reported in line order](milestone-2-packaging/config-issues-in-line-order.md) — 1 pt (found 2026-12-14 by code 6's view-format-command; `pathlamp-config` tested alone)
 * [ ] [Following changes works on macOS](milestone-2-packaging/changes-on-macos.md) — 3 pts (found 2026-12-13, macOS job after server-tests-macos; ⚠️ the watcher choice is Andreas's)
 * [x] [Builds take less disk](milestone-2-packaging/build-disk-size.md) — 2 pts (Andreas, 2026-12-12; after the rename)
