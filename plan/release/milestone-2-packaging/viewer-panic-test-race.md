@@ -55,7 +55,7 @@ so that the full suite is not red by chance.
 - [x] A panicking thread runs the registered cleanups also while another
       thread's hook or a registration holds the lock: a test makes that
       timing certain and fails before the fix.
-- [ ] `cargo test -p pathlamp --bin pathlamp viewer::tests` passes 200
+- [x] `cargo test -p pathlamp --bin pathlamp viewer::tests` passes 200
       runs in a row (a loop), and the full suite passes.
 
 ## As built
@@ -96,3 +96,4 @@ so that the full suite is not red by chance.
 * **Crates:** pathlamp.
 * **Points:** 3 (2 before the cause was found).
 * **Model:** opus (the panic hook and the terminal's cleanup).
+* **Verified by the orchestrator 2026-12-15:** `cargo xtask ci --affected` (pathlamp-term, pathlamp, pathlamp-tui; 143 s), clippy with and without default features, `cargo xtask red` 1 of 1.
