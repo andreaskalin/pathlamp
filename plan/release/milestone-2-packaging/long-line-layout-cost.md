@@ -217,22 +217,22 @@ up as its own bug story, not fixed here.
       open, the wrap turns and a page scroll on a 16 MiB line with
       text that is not ASCII in every piece. Red before the viewer
       counts pieces.
-- [ ] The window stays bounded by the screen on that file: the pieces
+- [x] The window stays bounded by the screen on that file: the pieces
       laid out are those near the screen, not the line (the check the
       window properties make, `check_window`).
-- [ ] The window-equivalence properties
+- [x] The window-equivalence properties
       (`crates/pathlamp-tui/src/window_tests/property.rs`) hold on
       documents that have lines of several pieces, alone and between
       short lines, wrapped and not: every motion, `view.info`,
       `view.cursor`, the column cursor and `sel.get` answer as a view
       of the whole document does. So every row still maps to its
       source in a window that starts or ends inside a line.
-- [ ] `view.goto target=line value=N` lands on the first row of a
+- [x] `view.goto target=line value=N` lands on the first row of a
       line of several pieces and `G` on its last
       (`goto_end_long_line.rs` holds for such a line); with line
       numbers on, only the first row of the line has the number, also
       when the window starts inside the line.
-- [ ] What else on the main loop is linear in the line is measured
+- [x] What else on the main loop is linear in the line is measured
       and written in "As built"; what breaks the budget outside the
       layout and the window is reported up, not fixed here.
 
@@ -254,3 +254,85 @@ up as its own bug story, not fixed here.
   half's; this one is driven by the existing window-equivalence
   properties and a budget test, with `red:` commits as usual.
 * **Model:** opus.
+
+## As built
+
+* **The window counts pieces.** `DocView` keeps the piece table
+  (`pieces`, made by `cut_pieces` at the first layout of a document and
+  again when a plan starts or stops; `blocks` is its length) and asks it
+  through the document shown (`shown`) instead of the two vectors
+  `block_lines` and `block_offsets`, which are gone: `block_of_offset`
+  is `Pieces::of_offset`, a line's pieces are its block's
+  (`pieces_of_line`), `within_source` and `window_offsets` read the
+  pieces' starts. The window layout and the measurer take the table and
+  call `layout_pieces` and `heights_pieces`. `locate` holds the line's
+  first piece, `locate_last` (`G`) its last, `locate_from` the first,
+  `locate_holding` the piece of the offset kept inside the line. A
+  reweave keeps the height pass only with the same piece table, and
+  measures again the pieces of the blocks that changed.
+* **Chopped lines.** With wrapping off (or scrolled sideways) a piece is
+  one row of up to 16 KiB, about 1 ms to lay out in release (ASCII) and
+  2 ms plus 1.5 ms to measure (not ASCII). A window of six screens was
+  then 112 pieces, 112 ms for ASCII. Chopped, the window holds at most
+  `REACH` (64 KiB) of source beyond the lines it is placed for on either
+  side (`reach_back`, `reach_on`, and `measure_lines_within`, so that
+  the height pass does not measure past it either).
+* **Edges inside a line.** A row of a selection by rows at the edge of
+  a layout of pieces (the window, or a piece laid out alone by `aside`)
+  reads the rest of its line from the pieces beyond it (`seams`), as the
+  whole layout does (`window_tests/long_lines.rs`). A column placed far
+  into a long line (`place_column`) holds the piece of its character.
+  The gutter needs nothing: the window's first row is never on the
+  screen unless the window starts at the document's top (it holds at
+  least one piece above the screen's first), so a row is numbered from
+  the row before it as before; `goto_end_long_line.rs` checks the
+  numbers far into a line and at its end.
+* **Tests.** The window properties run on documents with up to three
+  lines of 1 to 12 pieces (ASCII; wide characters and combining marks;
+  tabs and a control character), with steps that go to a long line and
+  place the column far into one; `check_window` bounds a wrapped
+  window's source (the screen's short lines and 8 pieces). A new
+  property compares the window with this crate's view laid out whole
+  (no rows), wrapped and chopped, with line numbers or not, including
+  `view.render`: the frozen oracle does not chop a document's lines.
+* **Layout crate:** `layout_window` had no caller left and is removed;
+  `heights_range` is private (only `heights` calls it). Their tests in
+  `format_heights.rs` and `source_wrap.rs` use `layout_pieces` and
+  `heights_pieces`.
+* **Measured** (`tests/long_line_budget.rs`, 100 by 30, one line of
+  16 MiB, a machine shared with a mutants run; debug / release):
+
+  | turn | ASCII | not ASCII |
+  |---|---|---|
+  | open (and first frame) | 117 / 47 ms | 638 / 104 ms |
+  | wrap off | 260 / 34 ms | 859 / 113 ms |
+  | wrap on | 31 / 4 ms | 101 / 14 ms |
+  | page scroll | 2 / 0 ms | 2 / 0 ms |
+  | `G` | 114 / 7 ms | not asked |
+  | back to the top | 9 / 1 ms | not asked |
+
+  Before this story the open was 1.2 s / 4.1 s in release.
+* **What else is linear in the line on the main loop**, in the open
+  (release, ASCII / not ASCII; debug in brackets): `doc.open` (reading,
+  decoding and parsing the file) 25 / 37 ms (61 / 65 ms); the piece
+  table (`pathlamp_layout::pieces`) 0.6 / 45 ms (0.7 / 448 ms), which
+  for text that is not ASCII walks the graphemes of the whole line and
+  counts its characters; showing the document otherwise (the view's
+  copy of the text, its line starts, the layout of the first window and
+  the first frame) about 20 ms (50 ms). The open of the ASCII line is
+  within the budget in both builds.
+* **Reported up, not fixed here:** for a 16 MiB line of text that is
+  not ASCII, the open and the turn that turns wrapping off break the
+  budget, in release too (the ignored test in `long_line_budget.rs`).
+  Both are the layout half's costs: the piece table walks every
+  grapheme of the line (448 ms in debug), and a chopped piece is
+  measured by laying it out and laid out again, about 3.5 ms in release
+  and 30 ms in debug, so a screen of 28 chopped rows alone takes 100 ms
+  / 800 ms. Fixing them needs the layout to find a cut without walking
+  the line from its start and to measure (or lay out) a chopped piece
+  more cheaply, which changes `pathlamp-layout` beyond this story; it
+  is a decision for Andreas whether that is a bug story of release 2.
+* **Known limits** as the design says: `G` and the widest line
+  (`view.hscroll`) measure every piece; on a line that is not ASCII that
+  takes seconds. Not cut: a markdown paragraph, a line of a code block,
+  a line of coloured input, a directory entry, a formatted line.
