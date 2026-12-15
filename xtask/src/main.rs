@@ -10,6 +10,7 @@
 //! `cargo xtask mux-smoke` runs pathlamp through real tmux and zellij
 //! sessions; it is not part of `ci`, which passes without either.
 
+mod affected;
 mod busy;
 mod container;
 mod docs;
@@ -98,6 +99,18 @@ struct Options {
     check: bool,
     /// The private temp directory of the test step (`ci` only).
     temp: Option<PathBuf>,
+    /// `ci` runs the tests of the crates this range affects only.
+    affected: Option<String>,
+    /// The crates whose tests the test step builds and runs, and those
+    /// of them with doc tests; unset means the whole workspace.
+    test_only: Option<TestOnly>,
+}
+
+/// The crates `ci --affected` limits the test step to.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct TestOnly {
+    packages: Vec<String>,
+    with_docs: Vec<String>,
 }
 
 fn main() -> ExitCode {
@@ -166,6 +179,8 @@ fn parse_options(mut args: impl Iterator<Item = String>) -> Option<Options> {
         no_default_features: false,
         check: false,
         temp: None,
+        affected: None,
+        test_only: None,
     };
     while let Some(flag) = args.next() {
         match flag.as_str() {
@@ -181,6 +196,7 @@ fn parse_options(mut args: impl Iterator<Item = String>) -> Option<Options> {
             "--bin" => options.bin = Some(PathBuf::from(args.next()?)),
             "--any-version" => options.any_version = true,
             "--check" => options.check = true,
+            "--affected" => options.affected = Some(args.next()?),
             "--no-default-features" => options.no_default_features = true,
             "--features" => {
                 options
@@ -411,8 +427,12 @@ fn test_build_command(options: &Options) -> Command {
 }
 
 /// The `cargo test --doc` that runs the workspace's doc tests.
-fn doc_test_command(options: &Options) -> Command {
-    cargo_command(options, &["test", "--workspace", "--doc"], true)
+fn doc_test_command(options: &Options) -> Option<Command> {
+    Some(cargo_command(
+        options,
+        &["test", "--workspace", "--doc"],
+        true,
+    ))
 }
 
 /// The test step: builds every test executable once, then runs them
@@ -423,7 +443,7 @@ fn test(options: &Options) -> bool {
     build.stderr(Stdio::inherit());
     let ran = runner::test_workspace(
         build,
-        Some(doc_test_command(options)),
+        doc_test_command(options),
         None,
         options.temp.as_deref(),
         |_| {},
@@ -943,10 +963,57 @@ mod tests {
     }
 
     #[test]
+    fn affected_takes_a_range_and_is_off_by_default() {
+        assert_eq!(options().affected, None);
+        let given =
+            parse_options(["--affected".to_string(), "main..story".into()].into_iter()).unwrap();
+        assert_eq!(given.affected.as_deref(), Some("main..story"));
+        assert!(parse_options(["--affected".to_string()].into_iter()).is_none());
+    }
+
+    fn only(packages: &[&str], with_docs: &[&str]) -> Option<TestOnly> {
+        let names = |list: &[&str]| list.iter().map(|n| (*n).to_string()).collect();
+        Some(TestOnly {
+            packages: names(packages),
+            with_docs: names(with_docs),
+        })
+    }
+
+    #[test]
+    fn limited_tests_are_built_for_those_packages_instead_of_the_workspace() {
+        let mut options = options();
+        options.test_only = only(&["a", "b"], &["a"]);
+        assert_eq!(
+            args(&test_build_command(&options)),
+            [
+                "test",
+                "-p",
+                "a",
+                "-p",
+                "b",
+                "--no-run",
+                "--message-format=json-render-diagnostics",
+            ]
+        );
+    }
+
+    #[test]
+    fn limited_doc_tests_run_for_the_packages_with_a_library_only() {
+        let mut options = options();
+        options.test_only = only(&["a", "b"], &["a"]);
+        assert_eq!(
+            args(&doc_test_command(&options).unwrap()),
+            ["test", "--doc", "-p", "a"]
+        );
+        options.test_only = only(&["b"], &[]);
+        assert!(doc_test_command(&options).is_none());
+    }
+
+    #[test]
     fn the_doc_tests_run_with_the_features_the_target_and_the_private_temp_directory() {
         let mut options = musl(&["tree-sitter"]);
         options.temp = Some(std::env::temp_dir().join("xt-given"));
-        let command = doc_test_command(&options);
+        let command = doc_test_command(&options).unwrap();
         assert_eq!(
             args(&command),
             [
