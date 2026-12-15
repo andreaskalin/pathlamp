@@ -134,10 +134,7 @@ fn a_move_within_the_document_writes_no_title() {
     );
     ok(&mut view, "view.goto", json!({"target": "bottom"}));
     ok(&mut view, "view.goto", json!({"target": "top"}));
-    assert!(
-        view.front_end().redraw_count() > 1,
-        "the moves were drawn"
-    );
+    assert!(view.front_end().redraw_count() > 1, "the moves were drawn");
     assert_eq!(titles(&view), [osc2("pathlamp: review · lib.rs")]);
 }
 
@@ -146,7 +143,11 @@ fn opening_another_document_writes_its_title_once() {
     let (_tmp, dir) = project();
     let mut view = viewer(&dir.join("lib.rs"));
     let main = dir.join("main.rs");
-    ok(&mut view, "doc.open", json!({"path": main.to_str().unwrap()}));
+    ok(
+        &mut view,
+        "doc.open",
+        json!({"path": main.to_str().unwrap()}),
+    );
     ok(&mut view, "session.info", json!({}));
     view.draw().unwrap();
     assert_eq!(
@@ -246,6 +247,10 @@ fn view_title_false_writes_no_title() {
     });
     ok(&mut view, "session.rename", json!({"name": "other"}));
     let main = dir.join("main.rs");
-    ok(&mut view, "doc.open", json!({"path": main.to_str().unwrap()}));
+    ok(
+        &mut view,
+        "doc.open",
+        json!({"path": main.to_str().unwrap()}),
+    );
     assert_eq!(titles(&view), Vec::<String>::new());
 }

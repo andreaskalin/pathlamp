@@ -98,11 +98,7 @@ fn written(steps: &[&str]) -> Vec<u8> {
 #[test]
 fn the_stack_is_pushed_before_the_first_title_and_popped_on_quit() {
     let bytes = written(&["title-allow", "enter", TITLE_STEP, "leave"]);
-    assert_eq!(
-        seen(&bytes),
-        [Seen::Push, title(), Seen::Pop],
-        "{bytes:?}"
-    );
+    assert_eq!(seen(&bytes), [Seen::Push, title(), Seen::Pop], "{bytes:?}");
 }
 
 #[test]
@@ -159,47 +155,31 @@ fn a_panic_on_the_thread_that_entered_pops_the_stack() {
     let status = harness.wait_exit(TIMEOUT).unwrap();
     assert!(!status.success(), "{status:?}\n{}", harness.screen());
     let bytes = harness.output();
-    assert_eq!(
-        seen(&bytes),
-        [Seen::Push, title(), Seen::Pop],
-        "{bytes:?}"
-    );
+    assert_eq!(seen(&bytes), [Seen::Push, title(), Seen::Pop], "{bytes:?}");
 }
 
 #[test]
 fn sigterm_pops_the_stack() {
     let steps = &["title-allow", "enter", TITLE_STEP, "hold"];
     let harness = Harness::spawn(fixture(), steps, SIZE, Options::default()).unwrap();
-    harness
-        .wait_for(|s| s.contains(HOLDING), TIMEOUT)
-        .unwrap();
+    harness.wait_for(|s| s.contains(HOLDING), TIMEOUT).unwrap();
     harness.signal(Signal::Term).unwrap();
     let status = harness.wait_exit(TIMEOUT).unwrap();
     assert!(!status.success(), "{status:?}\n{}", harness.screen());
     let bytes = harness.output();
-    assert_eq!(
-        seen(&bytes),
-        [Seen::Push, title(), Seen::Pop],
-        "{bytes:?}"
-    );
+    assert_eq!(seen(&bytes), [Seen::Push, title(), Seen::Pop], "{bytes:?}");
 }
 
 #[test]
 fn sighup_pops_the_stack() {
     let steps = &["title-allow", "enter", TITLE_STEP, "hold"];
     let harness = Harness::spawn(fixture(), steps, SIZE, Options::default()).unwrap();
-    harness
-        .wait_for(|s| s.contains(HOLDING), TIMEOUT)
-        .unwrap();
+    harness.wait_for(|s| s.contains(HOLDING), TIMEOUT).unwrap();
     harness.signal(Signal::Hup).unwrap();
     let status = harness.wait_exit(TIMEOUT).unwrap();
     assert!(!status.success(), "{status:?}\n{}", harness.screen());
     let bytes = harness.output();
-    assert_eq!(
-        seen(&bytes),
-        [Seen::Push, title(), Seen::Pop],
-        "{bytes:?}"
-    );
+    assert_eq!(seen(&bytes), [Seen::Push, title(), Seen::Pop], "{bytes:?}");
 }
 
 /// Whether the shell's prompt (`$`, or `#` for root) is the last line
@@ -245,20 +225,14 @@ fn suspend_pops_the_stack_and_resume_pushes_it_and_writes_the_title_again() {
             fixture().display()
         ),
     );
-    harness
-        .wait_for(|s| s.contains(HOLDING), TIMEOUT)
-        .unwrap();
+    harness.wait_for(|s| s.contains(HOLDING), TIMEOUT).unwrap();
     // Ctrl-Z, read by `hold` as a key: a suspend.
     harness.send_raw(&[0x1a]).unwrap();
     harness
         .wait_for(|s| s.contains("Stopped") && prompt_last(s), TIMEOUT)
         .unwrap();
     let suspended = seen(&harness.output());
-    assert_eq!(
-        suspended,
-        [Seen::Push, title(), Seen::Pop],
-        "on suspend"
-    );
+    assert_eq!(suspended, [Seen::Push, title(), Seen::Pop], "on suspend");
     type_line(&harness, "fg");
     harness
         .wait_for(|s| s.contains("(resumed 1)"), TIMEOUT)
