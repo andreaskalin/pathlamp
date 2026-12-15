@@ -4,7 +4,7 @@
 //! precede the item. This module only answers "how wide is this text" and
 //! "where is the next tab stop"; deciding when to wrap belongs to layout.
 
-use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
+use unicode_segmentation::{GraphemeCursor, GraphemeIncomplete, UnicodeSegmentation};
 use unicode_width::UnicodeWidthStr;
 
 /// The widest a single grapheme cluster can be, in columns.
@@ -84,17 +84,48 @@ fn walk_to_boundary(text: &str, from: usize, at: usize) -> usize {
     boundary
 }
 
+/// The bytes of the grapheme before a seam that [`joins`] reads in one
+/// chunk with the character after it: nearly every grapheme is shorter.
+const SEAM_CONTEXT: usize = 60;
+
 /// Whether the grapheme `next` joins the grapheme `last` before it into
 /// one grapheme cluster: whether `last` followed by `next` has no
 /// grapheme boundary between the two. Never when either is empty.
+///
+/// Asked of a grapheme cursor at the seam, with `last` as all the text
+/// before it: the end of `last` and the first character of `next` are
+/// copied into a buffer on the stack, so nothing is allocated. The
+/// cursor reads the character before the seam from that chunk, never
+/// from a context it asks for: given only as context, a prepended mark
+/// is taken to join whatever follows it, a control too.
 pub fn joins(last: &str, next: &str) -> bool {
-    if last.is_empty() || next.is_empty() {
+    let Some(after) = next.chars().next() else {
+        return false;
+    };
+    if last.is_empty() {
         return false;
     }
-    let joined = format!("{last}{next}");
-    !joined
-        .grapheme_indices(true)
-        .any(|(at, _)| at == last.len())
+    let mut from = last.len().saturating_sub(SEAM_CONTEXT);
+    while !last.is_char_boundary(from) {
+        from += 1;
+    }
+    let tail = &last[from..];
+    let mut buffer = [0u8; SEAM_CONTEXT + 4];
+    buffer[..tail.len()].copy_from_slice(tail.as_bytes());
+    let end = tail.len() + after.encode_utf8(&mut buffer[tail.len()..]).len();
+    let Ok(chunk) = std::str::from_utf8(&buffer[..end]) else {
+        return false;
+    };
+    let mut cursor = GraphemeCursor::new(last.len(), last.len() + next.len(), true);
+    loop {
+        match cursor.is_boundary(chunk, from) {
+            Ok(boundary) => return !boundary,
+            // More of `last` before the chunk, which starts the text.
+            Err(GraphemeIncomplete::PreContext(end)) => cursor.provide_context(&last[..end], 0),
+            // `is_boundary` asks for nothing but context before the chunk.
+            Err(_) => return false,
+        }
+    }
 }
 
 /// Display width in columns of one grapheme cluster.
