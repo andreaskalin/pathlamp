@@ -1,0 +1,407 @@
+//! The pane list, the pure part (ext 3, send-panes-zellij): zellij's
+//! `list-panes --json --all` read into panes whose strings are made
+//! safe, their order, the rows of the `results` document, and the check
+//! before a pairing and a send. The output is another program's, and a
+//! title is whatever a program in that pane printed: untrusted text.
+
+use std::path::Path;
+
+use pathlamp_ext::panes::{Pane, Unreadable, order, parse_zellij, rows};
+use proptest::prelude::*;
+use serde_json::{Map, Value, json};
+
+/// The nine bidi embedding, override and isolate characters.
+const BIDI: [char; 9] = [
+    '\u{202a}', '\u{202b}', '\u{202c}', '\u{202d}', '\u{202e}', '\u{2066}', '\u{2067}', '\u{2068}',
+    '\u{2069}',
+];
+
+/// A character no string of a pane may hold: a control character, a
+/// bidi control or a tag character.
+fn is_unsafe(c: char) -> bool {
+    c.is_control() || BIDI.contains(&c) || ('\u{e0000}'..='\u{e007f}').contains(&c)
+}
+
+/// Characters a pane's strings must not keep, and some they may, mixed
+/// into arbitrary text more often than `any::<char>()` would.
+fn interesting_char() -> impl Strategy<Value = char> {
+    prop_oneof![
+        3 => any::<char>(),
+        1 => prop::sample::select(vec![
+            '\u{1b}', '\r', '\n', '\t', '\u{7f}', '\u{80}', '\u{9b}', '\u{9f}', '\u{0}', '\u{7}',
+            '\u{8}', '\u{202a}', '\u{202e}', '\u{2066}', '\u{2069}', '\u{e0000}', '\u{e0041}',
+            '\u{e007f}', '\u{fffd}', '/', '~', 'é', ' ',
+        ]),
+        1 => (0xe0000u32..=0xe007f).prop_map(|c| char::from_u32(c).unwrap()),
+    ]
+}
+
+/// Any text, up to 90 characters: longer than a title is shown.
+fn any_text() -> impl Strategy<Value = String> {
+    prop::collection::vec(interesting_char(), 0..90).prop_map(|chars| chars.into_iter().collect())
+}
+
+/// A terminal pane as zellij 0.45.1 lists it (`list-panes --json
+/// --all`, read 2026-12-15), without the fields of its geometry.
+fn entry(id: u64, command: &str, cwd: &str, title: &str, tab: &str) -> Value {
+    json!({
+        "id": id,
+        "is_plugin": false,
+        "is_focused": false,
+        "is_fullscreen": false,
+        "is_floating": false,
+        "is_suppressed": false,
+        "title": title,
+        "exited": false,
+        "exit_status": null,
+        "is_held": false,
+        "terminal_command": command,
+        "plugin_url": null,
+        "is_selectable": true,
+        "tab_id": 0,
+        "tab_position": 0,
+        "tab_name": tab,
+        "pane_command": command,
+        "pane_cwd": cwd,
+    })
+}
+
+/// A plugin pane as zellij 0.45.1 lists it; its id is counted apart
+/// from the terminal panes', so `0` is also a terminal pane's.
+fn plugin(id: u64) -> Value {
+    json!({
+        "id": id,
+        "is_plugin": true,
+        "is_focused": false,
+        "title": "tab-bar",
+        "exited": false,
+        "exit_status": null,
+        "terminal_command": null,
+        "plugin_url": "tab-bar",
+        "tab_id": 0,
+        "tab_position": 0,
+        "tab_name": "Tab #1",
+    })
+}
+
+fn parse(list: &Value, own: Option<&str>) -> Result<Vec<Pane>, Unreadable> {
+    parse_zellij(list.to_string().as_bytes(), own)
+}
+
+fn ids(panes: &[Pane]) -> Vec<&str> {
+    panes.iter().map(|pane| pane.id.as_str()).collect()
+}
+
+/// Whether `id` is `terminal_N`, N a number.
+fn is_terminal_id(id: &str) -> bool {
+    id.strip_prefix("terminal_")
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+// Criterion 1: what the document and the result hold.
+
+proptest! {
+    #[test]
+    fn the_panes_and_the_rows_hold_no_unsafe_character_one_row_per_pane_and_no_title_over_60(
+        fields in prop::collection::vec((any_text(), any_text(), any_text(), any_text()), 0..8),
+    ) {
+        let list = Value::Array(
+            fields
+                .iter()
+                .enumerate()
+                .map(|(n, (title, command, directory, tab))| {
+                    entry(n as u64, command, directory, title, tab)
+                })
+                .collect(),
+        );
+        let mut panes = parse(&list, None).expect("a list zellij could print");
+        prop_assert_eq!(panes.len(), fields.len());
+        for pane in &panes {
+            for text in [&pane.id, &pane.command, &pane.directory, &pane.title, &pane.tab] {
+                let bad: Vec<char> = text.chars().filter(|&c| is_unsafe(c)).collect();
+                prop_assert!(bad.is_empty(), "{:?} kept {:?}", text, bad);
+            }
+            prop_assert!(pane.title.chars().count() <= 60, "{:?}", pane.title);
+        }
+        order(&mut panes, Path::new("/home/r/project"));
+        let paired = panes.first().map(|pane| pane.id.clone());
+        let text = rows(&panes, paired.as_deref(), Some(Path::new("/home/r"))).join("\n");
+        let bad: Vec<char> = text.chars().filter(|&c| c != '\n' && is_unsafe(c)).collect();
+        prop_assert!(bad.is_empty(), "{:?} kept {:?}", text, bad);
+        let lines: Vec<&str> = text.split('\n').collect();
+        prop_assert_eq!(lines.len(), panes.len() + 1, "{:?}", text);
+        for (line, pane) in lines[1..].iter().zip(&panes) {
+            let rest = line.strip_prefix(pane.id.as_str());
+            prop_assert!(
+                rest.is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_digit())),
+                "{:?} does not start with {}",
+                line,
+                pane.id
+            );
+        }
+    }
+}
+
+// Criterion 2: the parser, given any JSON value.
+
+/// A JSON leaf, often one of the values the fields of a pane hold.
+fn leaf() -> impl Strategy<Value = Value> {
+    prop_oneof![
+        Just(Value::Null),
+        any::<bool>().prop_map(Value::Bool),
+        (0u64..12).prop_map(Value::from),
+        any::<i64>().prop_map(Value::from),
+        any::<u64>().prop_map(Value::from),
+        any::<f64>().prop_map(|f| json!(f)),
+        prop::sample::select(vec![
+            "terminal_3",
+            "3",
+            "plugin_1",
+            "../x",
+            "",
+            "true",
+            "-1"
+        ])
+        .prop_map(Value::from),
+        any_text().prop_map(Value::from),
+    ]
+}
+
+/// The keys of a pane entry, and others.
+fn key() -> impl Strategy<Value = String> {
+    prop_oneof![
+        3 => prop::sample::select(vec![
+            "id", "is_plugin", "exited", "title", "pane_command", "pane_cwd", "tab_name",
+            "terminal_command",
+        ])
+        .prop_map(str::to_owned),
+        1 => ".{0,6}",
+    ]
+}
+
+/// Any JSON value, objects often with the keys of a pane.
+fn any_json() -> impl Strategy<Value = Value> {
+    leaf().prop_recursive(4, 64, 8, |inner| {
+        prop_oneof![
+            prop::collection::vec(inner.clone(), 0..8).prop_map(Value::Array),
+            prop::collection::vec((key(), inner), 0..8)
+                .prop_map(|fields| Value::Object(fields.into_iter().collect::<Map<_, _>>())),
+        ]
+    })
+}
+
+/// A list of entries shaped like zellij's, each field any leaf.
+fn any_list() -> impl Strategy<Value = Value> {
+    prop::collection::vec(prop::collection::vec((key(), leaf()), 0..9), 0..10).prop_map(|entries| {
+        Value::Array(
+            entries
+                .into_iter()
+                .map(|fields| Value::Object(fields.into_iter().collect()))
+                .collect(),
+        )
+    })
+}
+
+/// Whether `value`, an entry's `id`, can be the id `n`.
+fn names(value: &Value, n: u64) -> bool {
+    value.as_u64() == Some(n)
+        || value.as_f64() == Some(n as f64)
+        || value
+            .as_str()
+            .is_some_and(|s| s == n.to_string() || s == format!("terminal_{n}"))
+}
+
+proptest! {
+    #[test]
+    fn the_parser_never_panics_and_returns_only_live_terminal_panes_that_are_not_the_viewer_s(
+        list in prop_oneof![any_json(), any_list()],
+        own in prop::option::of((0u64..12).prop_map(|n| n.to_string())),
+    ) {
+        let Ok(panes) = parse(&list, own.as_deref()) else {
+            return Ok(());
+        };
+        let entries = list.as_array().cloned().unwrap_or_default();
+        for pane in &panes {
+            prop_assert!(is_terminal_id(&pane.id), "{:?}", pane.id);
+            let n: u64 = pane.id["terminal_".len()..].parse().unwrap();
+            prop_assert!(own.as_deref() != Some(n.to_string().as_str()), "own pane {:?}", pane.id);
+            let live = entries.iter().any(|entry| {
+                entry.get("id").is_some_and(|id| names(id, n))
+                    && entry.get("is_plugin") != Some(&Value::Bool(true))
+                    && entry.get("exited") != Some(&Value::Bool(true))
+            });
+            prop_assert!(live, "{:?} is no live terminal pane of {}", pane.id, list);
+        }
+    }
+
+    #[test]
+    fn any_bytes_give_panes_or_an_error_and_never_a_panic(
+        bytes in prop::collection::vec(any::<u8>(), 0..200),
+    ) {
+        let _ = parse_zellij(&bytes, Some("1"));
+    }
+}
+
+#[test]
+fn a_list_as_zellij_prints_it_gives_its_terminal_pane_and_not_the_plugins_of_the_same_id() {
+    let list = json!([
+        plugin(0),
+        plugin(1),
+        entry(0, "/bin/sh", "/home/r/project", "Pane #1", "Tab #1"),
+    ]);
+    assert_eq!(
+        parse(&list, None).unwrap(),
+        [Pane {
+            id: "terminal_0".to_owned(),
+            command: "/bin/sh".to_owned(),
+            directory: "/home/r/project".to_owned(),
+            title: "Pane #1".to_owned(),
+            tab: "Tab #1".to_owned(),
+        }]
+    );
+}
+
+#[test]
+fn only_the_id_is_needed_and_a_field_zellij_does_not_give_is_empty() {
+    let list = json!([
+        {"id": 7},
+        {"id": 8, "is_plugin": false, "exited": false, "pane_command": null, "pane_cwd": null,
+         "title": "t", "tab_name": "x"},
+    ]);
+    let panes = parse(&list, None).unwrap();
+    assert_eq!(
+        panes[0],
+        Pane {
+            id: "terminal_7".to_owned(),
+            command: String::new(),
+            directory: String::new(),
+            title: String::new(),
+            tab: String::new(),
+        }
+    );
+    assert_eq!(
+        (panes[1].command.as_str(), panes[1].directory.as_str()),
+        ("", "")
+    );
+    assert_eq!(panes.len(), 2);
+}
+
+#[test]
+fn exited_panes_plugin_panes_and_the_viewer_s_own_are_left_out() {
+    let mut exited = entry(1, "claude", "/", "gone", "t");
+    exited["exited"] = json!(true);
+    let list = json!([
+        entry(0, "/bin/sh", "/", "a", "t"),
+        exited,
+        plugin(2),
+        entry(3, "pathlamp", "/", "me", "t"),
+        entry(30, "/bin/sh", "/", "b", "t"),
+    ]);
+    assert_eq!(
+        ids(&parse(&list, Some("3")).unwrap()),
+        ["terminal_0", "terminal_30"]
+    );
+    assert_eq!(
+        ids(&parse(&list, None).unwrap()),
+        ["terminal_0", "terminal_3", "terminal_30"]
+    );
+}
+
+#[test]
+fn an_entry_whose_id_cannot_be_terminal_n_is_dropped() {
+    let mut list = Vec::new();
+    for id in [
+        json!(-1),
+        json!("../x"),
+        json!("3; rm"),
+        json!(1.5),
+        json!(null),
+    ] {
+        let mut odd = entry(0, "/bin/sh", "/", "odd", "t");
+        odd["id"] = id;
+        list.push(odd);
+    }
+    list.push(json!({"is_plugin": false, "title": "no id"}));
+    list.push(entry(4, "/bin/sh", "/", "fine", "t"));
+    assert_eq!(
+        ids(&parse(&Value::Array(list), None).unwrap()),
+        ["terminal_4"]
+    );
+}
+
+#[test]
+fn output_that_is_not_the_json_expected_is_unreadable() {
+    for output in [
+        &b"not json"[..],
+        b"",
+        b"[{\"id\": 1}",
+        b"{\"panes\": []}",
+        b"\"terminal_1\"",
+    ] {
+        assert!(
+            parse_zellij(output, None).is_err(),
+            "{:?}",
+            String::from_utf8_lossy(output)
+        );
+    }
+    assert_eq!(parse_zellij(b"[]", None), Ok(Vec::new()));
+}
+
+#[test]
+fn output_over_1_mib_is_too_long_even_when_it_is_a_list() {
+    let list = json!([entry(1, "/bin/sh", "/", "a", "t")]).to_string();
+    let at_limit = format!("{list}{}", " ".repeat((1 << 20) - list.len()));
+    assert_eq!(at_limit.len(), 1 << 20);
+    assert_eq!(
+        ids(&parse_zellij(at_limit.as_bytes(), None).unwrap()),
+        ["terminal_1"]
+    );
+    let over = format!("{at_limit} ");
+    assert_eq!(
+        parse_zellij(over.as_bytes(), None),
+        Err(Unreadable::TooLong)
+    );
+}
+
+// Criterion 4: an escape in a title is shown, not run.
+
+#[test]
+fn an_escape_in_a_title_or_a_command_becomes_visible_characters() {
+    let list = json!([entry(
+        1,
+        "a\u{1b}[31mb",
+        "/tmp/\u{202e}x",
+        "\u{1b}]0;x\u{7}claude",
+        "tab\r\n2"
+    )]);
+    let pane = &parse(&list, None).unwrap()[0];
+    assert_eq!(pane.title, "^[]0;x^Gclaude");
+    assert_eq!(pane.command, "a^[[31mb");
+    assert!(!pane.directory.contains('\u{202e}'), "{:?}", pane.directory);
+    assert!(!pane.tab.contains(['\r', '\n']), "{:?}", pane.tab);
+}
+
+#[test]
+fn a_title_is_cut_to_60_characters_after_it_is_made_safe() {
+    let long = "é".repeat(100);
+    let escapes = "\u{1b}".repeat(40);
+    let list = json!([
+        entry(1, "c", "/", &long, "t"),
+        entry(2, "c", "/", &escapes, "t"),
+        entry(3, "c", "/", &"x".repeat(60), "t"),
+    ]);
+    let panes = parse(&list, None).unwrap();
+    assert!(panes[0].title.chars().count() <= 60, "{:?}", panes[0].title);
+    assert!(
+        panes[0].title.starts_with(&"é".repeat(59)),
+        "{:?}",
+        panes[0].title
+    );
+    assert!(panes[1].title.chars().count() <= 60, "{:?}", panes[1].title);
+    assert!(panes[1].title.starts_with("^[^[^["), "{:?}", panes[1].title);
+    assert_eq!(panes[2].title, "x".repeat(60));
+    // Only the title is cut.
+    let command = "c".repeat(100);
+    let pane = &parse(&json!([entry(4, &command, "/", "t", "t")]), None).unwrap()[0];
+    assert_eq!(pane.command, command);
+}
