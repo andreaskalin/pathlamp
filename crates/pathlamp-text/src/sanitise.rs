@@ -186,7 +186,7 @@ impl<'a> Iterator for Pieces<'a> {
 
 /// The replacement for `c`, given the character after it, or `None` if
 /// `c` is safe.
-fn replacement(c: char, next: Option<char>) -> Option<&'static str> {
+pub(crate) fn replacement(c: char, next: Option<char>) -> Option<&'static str> {
     match c {
         '\t' | '\n' => None,
         '\r' if next == Some('\n') => None,

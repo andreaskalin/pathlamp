@@ -26,5 +26,5 @@ pub use store::{
 };
 pub use width::{
     AmbiguousWidth, WidthOptions, expand_tabs, grapheme_boundary_at_or_after, grapheme_width,
-    graphemes, joins, next_tab_stop, width_of,
+    graphemes, is_printable_ascii, joins, next_tab_stop, row_width, width_of,
 };
