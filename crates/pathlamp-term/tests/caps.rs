@@ -125,6 +125,7 @@ fn every_field_is_overridable() {
         locale: Some("x".into()),
         glyphs: Some(GlyphSet::Basic),
         background: Some(pathlamp_term::Background::Light),
+        title: Some(true),
     };
     let r = report_with(&[("TERM", "dumb")], &overrides);
     let json = serde_json::to_value(&r.sources).unwrap();
@@ -132,6 +133,7 @@ fn every_field_is_overridable() {
         assert_eq!(source, "override", "{field}");
     }
     assert!(r.caps.italic && r.caps.mouse && r.caps.osc8 && r.caps.synchronized_output);
+    assert!(r.caps.title);
     assert_eq!(r.caps.underline, UnderlineStyle::Curly);
     assert_eq!(r.caps.locale, "x");
 }
@@ -421,4 +423,60 @@ fn output_depth_by_mode_detected_depth_and_terminal() {
             "{mode:?} {detected:?} terminal={terminal}"
         );
     }
+}
+
+#[test]
+fn xterm_like_and_modern_terminals_and_the_multiplexers_claim_the_title() {
+    let table: &[Vars] = &[
+        &[("TERM", "xterm")],
+        &[("TERM", "xterm-256color")],
+        &[("TERM", "xterm-kitty")],
+        &[("TERM", "alacritty")],
+        &[("TERM", "foot")],
+        &[("TERM", "tmux-256color")],
+        &[("TERM", "screen-256color")],
+        &[("TERM", "xterm-kitty"), ("TMUX", "/nonexistent/tmux,1,0")],
+        &[("TERM", "xterm-256color"), ("ZELLIJ", "0")],
+    ];
+    for vars in table {
+        let r = report(vars);
+        assert!(r.caps.title, "{vars:?}");
+        assert_eq!(r.sources.title, Source::Env, "{vars:?}");
+    }
+}
+
+#[test]
+fn the_console_class_and_dumb_have_no_title_and_nothing_is_assumed_without_term() {
+    for term in ["linux", "ansi", "vt100", "vt220", "dumb"] {
+        let r = report(&[("TERM", term)]);
+        assert!(!r.caps.title, "{term}");
+        assert_eq!(r.sources.title, Source::Env, "{term}");
+    }
+    let r = report(&[]);
+    assert!(!r.caps.title);
+    assert_eq!(r.sources.title, Source::Default);
+    // The control: an xterm claims it.
+    assert!(report(&[("TERM", "xterm-256color")]).caps.title);
+}
+
+#[test]
+fn a_title_override_beats_term() {
+    let r = report_with(
+        &[("TERM", "xterm-256color")],
+        &Overrides {
+            title: Some(false),
+            ..Overrides::default()
+        },
+    );
+    assert!(!r.caps.title);
+    assert_eq!(r.sources.title, Source::Override);
+    let r = report_with(
+        &[("TERM", "vt100")],
+        &Overrides {
+            title: Some(true),
+            ..Overrides::default()
+        },
+    );
+    assert!(r.caps.title);
+    assert_eq!(r.sources.title, Source::Override);
 }

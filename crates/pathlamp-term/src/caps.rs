@@ -232,6 +232,8 @@ pub struct Caps {
     /// query (OSC 11) or an override shows `light`; its source is
     /// `default` when nothing did, and the background is taken as dark.
     pub background: Background,
+    /// The window title (OSC 2) and xterm's title stack.
+    pub title: bool,
 }
 
 /// Where a field's value came from.
@@ -267,6 +269,7 @@ pub struct Sources {
     pub locale: Source,
     pub glyphs: Source,
     pub background: Source,
+    pub title: Source,
 }
 
 /// The capabilities, where each value came from, and what the
@@ -297,6 +300,7 @@ pub struct Overrides {
     pub locale: Option<String>,
     pub glyphs: Option<GlyphSet>,
     pub background: Option<Background>,
+    pub title: Option<bool>,
 }
 
 /// Works out the capabilities. `env` looks a variable up; an empty
@@ -325,6 +329,10 @@ pub struct Overrides {
 ///   passes end to end). Any other set `TERM` is xterm-like: mouse,
 ///   alternate screen, bracketed paste and single underline, and no
 ///   more until a query says so. `TERM` unset: nothing is assumed.
+/// * Title: the window title (OSC 2) and xterm's title stack; claimed by
+///   xterm-like and modern terminals and by the multiplexers, not by the
+///   console class (`linux`, `ansi`, `vt*`) or `dumb`, nor assumed
+///   without `TERM`.
 /// * Multiplexer: `TMUX` or `ZELLIJ` set. Under tmux, curly underline
 ///   (needs `Smulx`), OSC 8 (tmux >= 3.2), OSC 52 (needs
 ///   `set-clipboard`) and synchronised output are held back (section 5).
@@ -407,6 +415,7 @@ pub fn detect(env: &impl Fn(&str) -> Option<String>, overrides: &Overrides) -> C
         pick(overrides.multiplexer, multiplexer, Multiplexer::None);
     let (locale, locale_source) = pick(overrides.locale.clone(), locale, String::new());
     let (background, background_source) = pick(overrides.background, None, Background::Dark);
+    let (title, title_source) = pick(overrides.title, rules.title, false);
 
     CapsReport {
         caps: Caps {
@@ -426,6 +435,7 @@ pub fn detect(env: &impl Fn(&str) -> Option<String>, overrides: &Overrides) -> C
             locale,
             glyphs,
             background,
+            title,
         },
         sources: Sources {
             color: color_source,
@@ -444,6 +454,7 @@ pub fn detect(env: &impl Fn(&str) -> Option<String>, overrides: &Overrides) -> C
             locale: locale_source,
             glyphs: glyphs_source,
             background: background_source,
+            title: title_source,
         },
         query: QueryReport::empty(QueryState::None),
     }
@@ -517,6 +528,7 @@ struct Rules {
     osc52: Option<bool>,
     osc8: Option<bool>,
     synchronized_output: Option<bool>,
+    title: Option<bool>,
 }
 
 impl Rules {
@@ -535,6 +547,7 @@ impl Rules {
                 osc52: Some(false),
                 osc8: Some(false),
                 synchronized_output: Some(false),
+                title: Some(false),
             };
         }
         if term == "linux" || term == "ansi" || is_vt(term) {
@@ -544,6 +557,7 @@ impl Rules {
                 bracketed_paste: Some(false),
                 osc52: Some(false),
                 osc8: Some(false),
+                title: Some(false),
                 ..Rules::default()
             };
         }
@@ -552,6 +566,7 @@ impl Rules {
             mouse: Some(true),
             alternate_screen: Some(true),
             bracketed_paste: Some(true),
+            title: Some(true),
             ..Rules::default()
         };
         if !is_modern(term) {

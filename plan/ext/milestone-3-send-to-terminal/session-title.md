@@ -43,20 +43,20 @@ mine without asking pathlamp.
 
 ## Acceptance criteria
 
-- [ ] With a capable terminal, a session named `review` showing
+- [x] With a capable terminal, a session named `review` showing
       `lib.rs` writes the title `pathlamp: review · lib.rs` once; a
       move within the document writes nothing; opening another
       document, and `session.rename name=other`, each write the new
       title once.
-- [ ] The title stack is pushed before the first title and popped on
+- [x] The title stack is pushed before the first title and popped on
       quit, on suspend (and pushed again on resume), and on the
       panic and signal paths the terminal restore already covers.
-- [ ] A file name holding ESC, BEL, a C1 control or ST never reaches
+- [x] A file name holding ESC, BEL, a C1 control or ST never reaches
       the terminal raw in the title: the bytes written between `ESC ]
       2 ;` and the terminator hold no control character.
-- [ ] A terminal tier without title support, and `view.title = false`,
+- [x] A terminal tier without title support, and `view.title = false`,
       write no title and no stack sequence.
-- [ ] Property test: for any file name, the bytes of the title
+- [x] Property test: for any file name, the bytes of the title
       sequence are one OSC 2 with no control character before its
       terminator, and at most the bounded length.
 
@@ -70,3 +70,25 @@ mine without asking pathlamp.
   (the title); the orchestrator edits it before dispatch.
 * **Depends on:** session-names (the readable default name and
   `session.rename`); not on the send stories.
+
+## As built
+
+* `pathlamp-term`: `title.rs` (`sequence`, `allow`, `set`, `BOUND` 256
+  bytes cut on a character boundary, terminator ST, text through
+  `sanitise_line`); `lifecycle` state holds `title_allowed`, the last
+  title and whether the stack was pushed: the one take-over pushes
+  (`CSI 22;2t`) and writes the last title again, the one restore
+  routine pops (`CSI 23;2t`), so quit, suspend and resume, panic and
+  signals are covered. `Caps.title` (`Overrides.title`, `Sources.title`):
+  claimed from `TERM` by xterm-like and modern terminals and the
+  multiplexers, not by the console class or `dumb`, not assumed without
+  `TERM`.
+* `pathlamp-tui`: `FrontEnd::present` builds `pathlamp: <name> · <file>`
+  from `session.info` and gives it to `Client::set_title`, which writes
+  only when it changes (the virtual client records it, `Client::titles`).
+* `pathlamp-config`: option `view.title` (default true).
+* `pathlamp`: `title::allow(caps.title && view.title)` before the
+  terminal is entered.
+* Docs: section "The window title" in `docs/configuration.md`.
+* `view.title` is read at start for the stack, and each frame for the
+  title text.

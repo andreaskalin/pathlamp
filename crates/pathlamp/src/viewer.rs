@@ -65,7 +65,7 @@ use pathlamp_platform::tty::Size as TtySize;
 use pathlamp_rpc::{Error as SocketError, Handle, Server};
 use pathlamp_term::ColorMode;
 use pathlamp_term::query::{self, Query};
-use pathlamp_term::{lifecycle, mouse, suspend};
+use pathlamp_term::{lifecycle, mouse, suspend, title};
 use pathlamp_tui::{Client, Event, EventLoop, Size, Viewing, input};
 use serde_json::{Value, json};
 
@@ -137,6 +137,7 @@ pub fn run(
     let size = pathlamp_platform::tty::size()?;
     let mut session = term_commands::session();
     mouse::allow(caps.mouse && uses_mouse(&mut session));
+    title::allow(caps.title && writes_title(&mut session));
     lifecycle::configure(
         caps.alternate_screen && uses_alternate_screen(&mut session),
         caps.bracketed_paste,
@@ -370,6 +371,14 @@ fn uses_mouse(session: &mut Session) -> bool {
 fn uses_alternate_screen(session: &mut Session) -> bool {
     session
         .dispatch("config.get", json!({ "name": "term.alternate_screen" }))
+        .is_ok_and(|value| value != false)
+}
+
+/// Whether the option `view.title` lets the viewer write the window
+/// title; read once, when the viewer starts.
+fn writes_title(session: &mut Session) -> bool {
+    session
+        .dispatch("config.get", json!({ "name": "view.title" }))
         .is_ok_and(|value| value != false)
 }
 

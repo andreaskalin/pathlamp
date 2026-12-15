@@ -74,7 +74,7 @@ use crossterm::{execute, queue};
 use pathlamp_platform::signals::{self, Signal};
 use pathlamp_platform::tty;
 
-use crate::{mouse, panics, suspend};
+use crate::{mouse, panics, suspend, title};
 
 /// Whether the terminal is entered, whether it was given back by a
 /// suspend and is to be taken back on resume, whether the session uses
@@ -89,6 +89,12 @@ pub(crate) struct State {
     pub(crate) suspended: bool,
     pub(crate) mouse_allowed: bool,
     pub(crate) mouse: bool,
+    /// Whether the session writes a window title and uses the title
+    /// stack, the last title set (as its sequence), and whether the
+    /// last take-over pushed the stack (see [`crate::title`]).
+    pub(crate) title_allowed: bool,
+    pub(crate) title: Option<String>,
+    title_pushed: bool,
     wanted: Screen,
     taken: Screen,
     owner: Option<ThreadId>,
@@ -112,6 +118,9 @@ static STATE: Mutex<State> = Mutex::new(State {
     suspended: false,
     mouse_allowed: false,
     mouse: false,
+    title_allowed: false,
+    title: None,
+    title_pushed: false,
     wanted: FULL,
     taken: FULL,
     owner: None,
@@ -198,7 +207,13 @@ pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
         queue!(stdout, EnableBracketedPaste)?;
     }
     stdout.flush()?;
-    mouse::write(mouse::transition(false, state.mouse))
+    mouse::write(mouse::transition(false, state.mouse))?;
+    if state.title_allowed {
+        state.title_pushed = true;
+        mouse::write(Some(title::PUSH))?;
+        mouse::write(state.title.as_deref())?;
+    }
+    Ok(())
 }
 
 /// Gives the terminal back: mouse reporting off, bracketed paste off,
@@ -223,12 +238,17 @@ pub(crate) fn restore(state: &mut State) -> io::Result<()> {
     // failed: a line discipline left raw is the worst outcome. Mouse
     // reporting stays wanted, for a resume or another `enter`.
     let mouse = mouse::write(mouse::transition(state.mouse, false));
+    let popped = if std::mem::take(&mut state.title_pushed) {
+        mouse::write(Some(title::POP))
+    } else {
+        Ok(())
+    };
     let written = give_back_screen(state.taken);
     let cooked = disable_raw_mode();
     // The messages of panics on other threads while entered, now that
     // nothing is drawn over them.
     panics::write_kept();
-    mouse.and(written).and(cooked)
+    mouse.and(popped).and(written).and(cooked)
 }
 
 /// The screen half of [`restore`]: undoes the modes `taken` names.

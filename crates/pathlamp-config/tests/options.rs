@@ -276,6 +276,23 @@ fn git_marks_is_a_described_boolean_on_by_default_and_toggles_back() {
 }
 
 #[test]
+fn view_title_is_a_described_boolean_on_by_default_and_toggles_back() {
+    let mut options = Options::builtin();
+    assert_eq!(options.get("view.title").unwrap(), &json!(true));
+    assert!(options.set("view.title", json!("no")).is_err());
+    assert!(!options.toggle("view.title").unwrap());
+    assert_eq!(options.get("view.title").unwrap(), &json!(false));
+    assert!(options.toggle("view.title").unwrap());
+    let info = options
+        .list()
+        .into_iter()
+        .find(|o| o.name == "view.title")
+        .unwrap();
+    assert!(info.description.contains("title"), "{}", info.description);
+    assert!(!info.description.contains("Not yet in effect"));
+}
+
+#[test]
 fn an_unknown_option_close_to_a_known_one_says_which_in_its_error() {
     let options = Options::builtin();
     for error in [

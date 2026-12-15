@@ -301,6 +301,17 @@ impl Options {
              false starts no marks job and draws no column.",
         );
         options.register(
+            "view.title",
+            true,
+            "Show the viewer's name and document in the terminal's window \
+             title (`pathlamp: <session name> · <file name>`), and give the \
+             reader's own title back on exit. false writes no title and \
+             touches no title stack, for a reader whose multiplexer or \
+             window manager uses the title for something else. Read when \
+             pathlamp starts; a terminal that cannot show a title gets none \
+             either way.",
+        );
+        options.register(
             "view.code_line_numbers",
             false,
             "Number the lines of a fenced or indented code block in a \
