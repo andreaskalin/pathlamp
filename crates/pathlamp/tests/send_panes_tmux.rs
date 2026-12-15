@@ -1046,3 +1046,70 @@ fn pairing_with_a_target_named_like_the_list_call_s_word_lists_and_pairs_its_id(
     assert!(is_list(&seen[1]), "{seen:?}");
     assert_eq!(scratch.paired(), RESOLVED);
 }
+
+// send-target-fixes, criterion 2: of two pairings of the same tool in
+// flight, the one started last is the one set, whatever order their
+// jobs end in.
+
+/// The target the first pairing resolves; the stub's answer for it
+/// waits for the file `go`.
+const SLOW: &str = "slow";
+
+impl Scratch {
+    /// A stub whose `display-message -t slow` answers `%3` only once
+    /// the file `go` exists (or after about 20 seconds, so a broken run
+    /// ends).
+    fn tmux_slow(&self) {
+        self.tmux(&format!(
+            "if [ \"$1\" = display-message ] && [ \"$4\" = {SLOW} ]; then \
+               i=0; \
+               while [ ! -e '{go}' ] && [ $i -lt 2000 ]; do sleep 0.01; i=$((i+1)); done; \
+               echo '%3'; exit 0; \
+             fi",
+            go = self.path("go").display(),
+        ));
+    }
+
+    /// Starts `user.send_pane tool=tmux pane=PANE` and returns its job.
+    fn start_pairing(&self, pane: &str) -> String {
+        let handle = self.call(&["user.send_pane", "tool=tmux", &format!("pane={pane}")]);
+        handle["job"]
+            .as_str()
+            .unwrap_or_else(|| panic!("no job handle: {handle}"))
+            .to_owned()
+    }
+}
+
+#[test]
+fn of_two_pairings_in_flight_the_one_started_last_is_set_though_the_first_ends_last() {
+    let scratch = Scratch::new();
+    scratch.tmux_slow();
+    let _server = Server::start(&scratch);
+
+    let first = scratch.start_pairing(SLOW);
+    until("the first pairing's resolve call", || {
+        (scratch.seen_argv().first() == Some(&display(SLOW))).then_some(())
+    });
+    let second = scratch.start_pairing("%0");
+    let result = scratch.call(&["job.wait", &format!("job={second}")]);
+    assert_eq!(result["pane"], "%0", "{result}");
+    assert_eq!(scratch.paired(), "%0");
+
+    fs::write(scratch.path("go"), "").unwrap();
+    let ended = scratch.ctl(&["job.wait", &format!("job={first}")]);
+    assert!(ended.status.code().is_some(), "{ended:?}");
+    settle();
+    assert_eq!(
+        scratch.paired(),
+        "%0",
+        "the older pairing ended last and won"
+    );
+
+    // The command recorded is the second pane's: a send to it is not
+    // refused as a pane that changed, and goes to it.
+    scratch.clear_seen();
+    let result = scratch.call(&["user.send_tmux", "text=hi", "--wait"]);
+    assert_eq!(result["exit"], 0, "{result}");
+    settle();
+    assert_sent(&scratch.seen(), "%0", "hi");
+}
