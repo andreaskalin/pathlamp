@@ -547,6 +547,12 @@ fn refused_while_walking(root: &Path) -> Fixture {
     let mut fixture = viewing_root(root.to_path_buf(), SIZE);
     ok(&mut fixture.view, "prompt.open", json!({"kind": "files"}));
     insert(&mut fixture.view, "zzzzq");
+    // A long list is scored by a job, and the finder keeps the list it
+    // had until the job is done: an accept before that follows a row of
+    // the old list. Turn until the list is the empty one of `zzzzq`.
+    while !fixture.list().is_empty() {
+        fixture.view.turn().unwrap();
+    }
     let refused = dispatch(&mut fixture.view, "prompt.accept", json!({}));
     assert!(refused.is_err(), "nothing matches: {refused:?}");
     fixture
