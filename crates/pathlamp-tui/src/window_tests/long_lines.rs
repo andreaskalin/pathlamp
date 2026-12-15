@@ -93,3 +93,51 @@ fn the_column_cursor_placed_far_into_a_long_line_lands_on_its_character() {
     let want = ok(&mut whole, "view.info", json!({}));
     assert_eq!(got, want);
 }
+
+/// The source the area's window holds above the screen and below it.
+fn beyond_the_screen(view: &mut EventLoop) -> (usize, usize) {
+    let area = view.view_mut().area();
+    let window = area.window_offsets();
+    let text = area.text.as_ref().map_or(0, |source| source.text().len());
+    let rows = area.rows.unwrap_or(1);
+    let first = &area.layout.lines[area.top];
+    let last = &area.layout.lines[(area.top + rows).min(area.layout.lines.len()) - 1];
+    let above = first.source.start.offset.saturating_sub(window.start);
+    let below = window.end.min(text).saturating_sub(last.source.end.offset);
+    (above, below)
+}
+
+/// Chopped, a window placed around a screen of a long line's pieces is
+/// not kept for a screen of the short lines above them: it would hold
+/// those pieces, a screen of rows of 16 KiB, below the screen, and the
+/// window holds no more than twice its reach (64 KiB) beyond the screen.
+#[test]
+fn a_chopped_window_is_not_kept_with_a_screen_of_long_line_pieces_below_it() {
+    let short: Vec<String> = (1..=3000).map(|n| format!("short line {n}")).collect();
+    let long: String = ('a'..='z').cycle().take(40 * PIECE_BYTES).collect();
+    let text = format!("{}\n{long}\n{}\n", short.join("\n"), short.join("\n"));
+    let (_tmp, path) = temp_file("chopped.txt", &text);
+    let (mut view, _) = viewing(&path, SIZE, false);
+    ok(&mut view, "view.wrap", json!({"enabled": false}));
+    ok(
+        &mut view,
+        "view.goto",
+        json!({"target": "line", "value": 3001}),
+    );
+    ok(
+        &mut view,
+        "view.scroll",
+        json!({"unit": "line", "count": 5}),
+    );
+    ok(
+        &mut view,
+        "view.scroll",
+        json!({"unit": "page", "count": -1}),
+    );
+    let (above, below) = beyond_the_screen(&mut view);
+    let bound = 2 * 64 * 1024 + 4 * PIECE_BYTES;
+    assert!(
+        above <= bound && below <= bound,
+        "{above} bytes above the screen, {below} below, more than {bound}"
+    );
+}

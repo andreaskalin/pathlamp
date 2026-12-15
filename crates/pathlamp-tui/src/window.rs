@@ -32,7 +32,10 @@
 //! in the window. With the lines chopped (wrapping off, or scrolled
 //! sideways) a piece of a long line is one row, as costly as a screen of
 //! wrapped rows: the window then holds no more than [`REACH`] bytes of
-//! source beyond the lines it is placed for on either side.
+//! source beyond the lines it is placed for on either side, and is
+//! placed anew once it holds more than twice that beyond the lines it is
+//! asked for (a window placed around a screen of a long line's pieces is
+//! not kept for a screen of the short lines above them).
 //!
 //! A window may start or end inside a long line. What reads the rows of
 //! a source line at the window's edge reads the rest of the line from
@@ -440,6 +443,14 @@ impl DocView {
             return;
         }
         let screen = self.rows.unwrap_or(1).max(1);
+        // Chopped, the pieces the lines are in: a window that holds more
+        // than twice `REACH` beyond them is placed anew, so that one
+        // placed around a screen of a long line's pieces is not kept for
+        // a screen far from them.
+        let shown = self.chops().then(|| {
+            let first = self.block_at(lines.start);
+            first..self.block_at(lines.end.saturating_sub(1)).max(first) + 1
+        });
         let held = |view: &Self| {
             let window = &view.window;
             let first = window.start == 0 || view.base + SLACK * screen <= lines.start;
@@ -448,7 +459,8 @@ impl DocView {
             let blocks = blocks
                 .as_ref()
                 .is_none_or(|b| window.start <= b.start && b.end <= window.end);
-            !window.is_empty() && first && last && blocks
+            let near = shown.as_ref().is_none_or(|shown| view.near(shown));
+            !window.is_empty() && first && last && blocks && near
         };
         if !force && held(self) {
             return;
@@ -497,6 +509,21 @@ impl DocView {
         self.base = self.measure.starts[first];
         self.top = top.saturating_sub(self.base);
         self.cursor = cursor.saturating_sub(self.base);
+    }
+
+    /// Whether the window holds no more than twice [`REACH`] bytes of
+    /// source before the pieces `shown` and after them, or a single piece
+    /// on a side that holds more.
+    fn near(&self, shown: &Range<usize>) -> bool {
+        // Past the last piece, the end of the text.
+        let text = self.text.as_ref().map_or(0, |source| source.text().len());
+        let start = |piece: usize| self.piece_start(piece).unwrap_or(text);
+        let window = &self.window;
+        let above = window.start + 1 >= shown.start
+            || start(shown.start).saturating_sub(start(window.start)) <= 2 * REACH;
+        let below = window.end <= shown.end + 1
+            || start(window.end).saturating_sub(start(shown.end)) <= 2 * REACH;
+        above && below
     }
 
     /// The first piece from which the source to piece `piece` is no more

@@ -262,10 +262,12 @@ const WINDOW_PIECES: usize = 8;
 /// as the window's `REACH` (`crate::window`) says, 64 KiB.
 const REACH: usize = 64 * 1024;
 
-/// The pieces a chopped window may hold beyond `REACH` on either side:
-/// the rest of the piece the screen starts or ends in, the one piece it
-/// always holds beyond the screen, and the pieces a jump holds around
-/// the row it lands on.
+/// The pieces a chopped window may hold beyond twice `REACH` on either
+/// side: the rest of the piece the screen starts or ends in, the one
+/// piece it always holds beyond the screen, and the pieces a jump holds
+/// around the row it lands on. (A window is placed with `REACH` beyond
+/// the lines it is placed for, and kept while the screen moves until it
+/// holds more than twice that.)
 const CHOPPED_PIECES: usize = 4;
 
 /// A client of the oracle, today's view, of `size` showing the file at
@@ -416,13 +418,13 @@ fn check_window(event_loop: &mut EventLoop, height: u16, step: &str) -> Result<(
         );
     } else if let Some(first) = view.layout.lines.get(view.top) {
         // Chopped, a piece is a row: the window holds the screen and no
-        // more than `REACH` bytes and a few pieces beyond it on either
-        // side.
+        // more than twice `REACH` bytes and a few pieces beyond it on
+        // either side.
         let rows = view.rows.unwrap_or(1).max(1);
         let last = &view.layout.lines[(view.top + rows).min(view.layout.lines.len()) - 1];
         let above = first.source.start.offset.saturating_sub(offsets.start);
         let below = end.saturating_sub(last.source.end.offset);
-        let bound = REACH + CHOPPED_PIECES * pathlamp_layout::PIECE_BYTES;
+        let bound = 2 * REACH + CHOPPED_PIECES * pathlamp_layout::PIECE_BYTES;
         prop_assert!(
             above <= bound && below <= bound,
             "{}: the chopped window {:?} holds {} bytes above the screen and {} below, \

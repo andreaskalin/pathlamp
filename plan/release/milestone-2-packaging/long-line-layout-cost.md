@@ -295,9 +295,23 @@ up as its own bug story, not fixed here.
   property compares the window with this crate's view laid out whole
   (no rows), wrapped and chopped, with line numbers or not, including
   `view.render`: the frozen oracle does not chop a document's lines.
-  `check_window` bounds a chopped window too: no more than `REACH` and
-  4 pieces of source above the screen and below it (with `REACH` made
-  64 MiB the new property fails: 184 192 bytes above the screen).
+  `check_window` bounds a chopped window too: no more than twice
+  `REACH` and 4 pieces of source above the screen and below it.
+* **A chopped window kept too long** (found by that check in review, a
+  backward search: 150 260 bytes below the screen). A window is placed
+  with at most `REACH` beyond the lines asked for, but kept (`held`, a
+  screen of rows of slack on either side) while the screen moves inside
+  it; chopped, a window placed around a screen of a long line's pieces
+  was kept for a screen of the short lines above them, with those
+  pieces, up to a screen of rows of 16 KiB, below it. `hold` now also
+  places a chopped window anew once it holds more than twice `REACH`
+  beyond the pieces of the lines asked for (`DocView::near`; twice, so
+  that scrolling a line does not place it anew every time).
+  `window_tests/long_lines.rs` has the case: 245 760 bytes below the
+  screen without the check, within the bound with it; with `REACH` made
+  64 MiB it fails too (475 136 bytes). The property did not tell the
+  two apart in 300 cases at the doubled bound, so the unit test is the
+  evidence.
 * **Layout crate:** `layout_window` had no caller left and is removed;
   `heights_range` is private (only `heights` calls it). Their tests in
   `format_heights.rs` and `source_wrap.rs` use `layout_pieces` and
