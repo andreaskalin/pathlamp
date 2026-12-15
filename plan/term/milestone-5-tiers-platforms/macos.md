@@ -130,6 +130,20 @@ so that the same binary is first-class on my Mac, not just on Linux.
   and leaves out every job without a `container:`, the macOS job
   among them.
 
+## Taken over 2026-12-15 (GitHub run 49486903909)
+
+* `crates/pathlamp/tests/file_list.rs`
+  `back_to_the_list_then_down_and_enter_opens_the_second_file`: after
+  release 2 macos-tests-second-pass made the test wait for each key,
+  the macOS job fails at "the cursor never reached b.txt" (line 185):
+  `j` sent after `H` never moves the cursor there, never on Linux. The
+  PTY harness's key delivery on macOS (or a key read across the
+  return to the list) is this story's to find.
+* The run's other 22 failing executables on macOS are the ones sorted
+  in this milestone's notes (watchers: changes-on-macos; clipboard
+  without `pbcopy` on the runner; budgets on a slower runner; the
+  harness, tier C, user_foreground).
+
 ## Acceptance criteria
 
 - [ ] The Linux CI job type-checks the workspace for macOS:

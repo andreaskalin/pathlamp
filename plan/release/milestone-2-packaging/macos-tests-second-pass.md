@@ -73,3 +73,7 @@ PTY harness, each planned.
 * **Verified and merged 2026-12-15** on Linux (`cargo xtask ci`,
   `cargo xtask red --allow-none`). The `macos` job has not run on it
   yet: if `file_list` still fails there, it moves to term 5's macos.
+* **The macOS job, 2026-12-15** (GitHub run 49486903909 on c31e940a):
+  `back_to_the_row` and `file_finder` pass; `file_list` fails at the
+  new wait ("the cursor never reached b.txt"): the PTY harness on
+  macOS, moved to term 5's macos ("Taken over 2026-12-15").
