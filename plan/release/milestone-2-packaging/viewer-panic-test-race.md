@@ -24,14 +24,42 @@ so that the full suite is not red by chance.
   its own thread's panic when a second registration comes at the same
   moment (a product bug: stop and report before fixing).
 
+## Cause (found 2026-12-15, a product bug)
+
+* `on_panic_hook` (`crates/pathlamp-term/src/lifecycle.rs`, about line
+  311) takes `ON_PANIC` with `try_lock`; on `WouldBlock` it runs **no**
+  cleanup, its own included. The lock is held by another thread's panic
+  hook while it runs the cleanups, and by `lifecycle::on_panic` while it
+  registers one. So a panic on the main thread at the same moment as a
+  job's or watcher's panic leaves the socket file (and whatever else the
+  cleanups restore) behind. In the tests, the other test's worker panic
+  or registration holds the lock.
+* Evidence: a probe in the `WouldBlock` branch matched each of 4
+  failures in 1 000 runs of `viewer::tests`, on the failing test's
+  thread; a test that holds the lock in another thread's hook (a second
+  cleanup that blocks while a thread named `probe-holder` panics) fails
+  50 of 50.
+* **Fix (orchestrator, 2026-12-15):** a panicking thread always runs
+  the cleanups: hold `ON_PANIC` only to copy the cleanups out (shared,
+  e.g. `Arc`), take it blocking, and run them with the lock released;
+  a thread-local flag keeps a panic inside a cleanup on the same thread
+  from re-entering. Serialising the tests would hide the bug.
+* **Split roles** (panic cleanup, the terminal's restore): one agent
+  writes the red test (the 50-of-50 one, in `pathlamp-term`'s lifecycle
+  tests or beside the viewer's), the orchestrator checks it red, a
+  second implements.
+
 ## Acceptance criteria
 
-- [ ] The cause is named in "As built".
+- [ ] The cause is named in "As built" (above: "Cause").
+- [ ] A panicking thread runs the registered cleanups also while another
+      thread's hook or a registration holds the lock: a test makes that
+      timing certain and fails before the fix.
 - [ ] `cargo test -p pathlamp --bin pathlamp viewer::tests` passes 200
       runs in a row (a loop), and the full suite passes.
 
 ## Execution notes
 
 * **Crates:** pathlamp.
-* **Points:** 2.
+* **Points:** 3 (2 before the cause was found).
 * **Model:** opus (the panic hook and the terminal's cleanup).
