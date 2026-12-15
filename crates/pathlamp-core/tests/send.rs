@@ -552,3 +552,73 @@ fn a_pane_given_as_a_number_is_the_same_pane_as_its_text() {
         json!({"tool": "wezterm", "pane": "7"})
     );
 }
+
+// ext 3, send-panes-zellij: `user.send_panes`, the refusals that need no
+// program. The list itself is `crates/pathlamp/tests/send_panes.rs`'s.
+
+/// A session over `text` whose environment, as the send commands read
+/// it, holds `vars` and nothing else.
+fn session_with_env(config: &Config, text: &str, vars: &[(&str, &str)]) -> Session {
+    let mut session = config.session(text);
+    let vars: Vec<(String, std::ffi::OsString)> = vars
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), (*value).into()))
+        .collect();
+    session
+        .state_mut::<SendEnv>()
+        .expect("the send environment slot")
+        .install(Box::new(move |name| {
+            vars.iter()
+                .find(|(n, _)| n == name)
+                .map(|(_, value)| value.clone())
+        }));
+    session
+}
+
+#[test]
+fn user_send_panes_outside_a_multiplexer_and_without_tool_is_1001_naming_zellij_and_no_job() {
+    let config = Config::new("nolist");
+    let mut session = session_with_env(&config, "", &[]);
+    let error = session
+        .dispatch("user.send_panes", json!({}))
+        .expect_err("no multiplexer");
+    assert_eq!((error.code(), error.kind()), (1001, "send.no_pane_list"));
+    assert!(
+        format!("{:?}", error.data("tools")).contains("zellij")
+            || error.to_string().contains("zellij"),
+        "{error}"
+    );
+    no_jobs(&mut session);
+}
+
+#[test]
+fn user_send_panes_for_kitty_or_wezterm_is_1001_send_no_pane_list_and_no_job() {
+    let config = Config::new("cannot");
+    let mut session = session_with_env(&config, "", &[("ZELLIJ", "0"), ("ZELLIJ_PANE_ID", "3")]);
+    for tool in ["kitty", "wezterm"] {
+        assert_eq!(
+            error_kind(&mut session, "user.send_panes", json!({"tool": tool})),
+            (1001, "send.no_pane_list".to_owned()),
+            "{tool}"
+        );
+    }
+    no_jobs(&mut session);
+}
+
+#[test]
+fn user_send_panes_is_listed_once_and_a_declaration_replaces_it_until_removed() {
+    let config = Config::new("panes-declared");
+    let mut session = config.session("[commands.send_panes]\nrun = \"true\"\n");
+    assert_eq!(session.config_issues(), []);
+    assert_eq!(discovered(&mut session, "user.send_panes"), 1);
+    let handle = session.dispatch("user.send_panes", json!({})).unwrap();
+    assert_eq!(handle["state"], "running", "{handle}");
+
+    config.write("");
+    session.dispatch("config.reload", json!({})).unwrap();
+    assert_eq!(discovered(&mut session, "user.send_panes"), 1);
+    assert_eq!(
+        error_kind(&mut session, "user.send_panes", json!({"tool": "kitty"})),
+        (1001, "send.no_pane_list".to_owned())
+    );
+}

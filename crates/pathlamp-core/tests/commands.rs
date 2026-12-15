@@ -130,6 +130,7 @@ fn every_command_is_registered_once_in_the_session() {
             "user.send",
             "user.send_kitty",
             "user.send_pane",
+            "user.send_panes",
             "user.send_tmux",
             "user.send_wezterm",
             "user.send_zellij"
