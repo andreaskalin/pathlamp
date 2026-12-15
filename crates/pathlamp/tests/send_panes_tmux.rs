@@ -676,3 +676,295 @@ fn a_target_that_resolves_to_no_listed_pane_or_to_no_id_is_refused_and_nothing_i
     assert_error(&error, 1001, "send.own_pane");
     assert_eq!(scratch.paired(), Value::Null);
 }
+
+// Criterion 6: the check before each send to the paired pane.
+
+impl Scratch {
+    fn clear_seen(&self) {
+        fs::remove_dir_all(self.path("calls")).unwrap();
+        fs::create_dir(self.path("calls")).unwrap();
+    }
+
+    /// The calls that load or paste a buffer, or send a key: what puts
+    /// text into a pane.
+    fn pasted(&self) -> Vec<Vec<String>> {
+        self.seen_argv()
+            .into_iter()
+            .filter(|argv| {
+                matches!(
+                    argv.get(1).map(String::as_str),
+                    Some("load-buffer" | "paste-buffer" | "send-keys" | "set-buffer")
+                )
+            })
+            .collect()
+    }
+}
+
+/// [`four`] with the pane `id` changed by `change`, or left out when
+/// `change` returns false.
+fn four_with(scratch: &Scratch, id: &str, change: impl Fn(&mut TmuxPane) -> bool) -> Vec<TmuxPane> {
+    four(scratch)
+        .into_iter()
+        .filter_map(|mut pane| {
+            if pane.id == id && !change(&mut pane) {
+                return None;
+            }
+            Some(pane)
+        })
+        .collect()
+}
+
+/// The `-b` value of a tmux call.
+fn buffer_of(argv: &[String]) -> String {
+    let at = argv
+        .iter()
+        .position(|a| a == "-b")
+        .unwrap_or_else(|| panic!("no -b in {argv:?}"));
+    argv[at + 1].clone()
+}
+
+/// Checks that `seen` is the list, then the load of `body` into a
+/// buffer, then its paste into `pane`.
+fn assert_sent(seen: &[Seen], pane: &str, body: &str) {
+    assert_eq!(seen.len(), 3, "{seen:?}");
+    assert!(is_list(&seen[0].argv), "{seen:?}");
+    let name = buffer_of(&seen[1].argv);
+    assert_eq!(
+        seen[1..],
+        [
+            Seen {
+                argv: argv(&["tmux", "load-buffer", "-b", &name, "-"]),
+                input: body.to_owned(),
+            },
+            Seen {
+                argv: argv(&["tmux", "paste-buffer", "-p", "-d", "-b", &name, "-t", pane]),
+                input: String::new(),
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_send_after_pairing_lists_then_loads_the_buffer_then_pastes_it_into_the_pane() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    scratch.pair("%3");
+    scratch.clear_seen();
+    let result = scratch.call(&["user.send_tmux", "text=hi", "--wait"]);
+    assert_eq!(result["exit"], 0, "{result}");
+    settle();
+    assert_sent(&scratch.seen(), "%3", "hi");
+}
+
+#[test]
+fn a_paired_pane_no_longer_listed_or_dead_is_1004_send_pane_gone_and_nothing_is_loaded() {
+    let scratch = Scratch::new();
+    scratch.config("[send.tmux]\nsubmit = true\n");
+    let _server = Server::start(&scratch);
+    scratch.pair("%3");
+    for panes in [
+        four_with(&scratch, "%3", |_| false),
+        four_with(&scratch, "%3", |pane| {
+            pane.dead = true;
+            true
+        }),
+    ] {
+        scratch.panes(&panes);
+        scratch.clear_seen();
+        let error = scratch.refused(&["user.send_tmux", "text=hi", "--wait"]);
+        assert_error(&error, 1004, "send.pane_gone");
+        settle();
+        assert_lists(&scratch.seen_argv());
+    }
+}
+
+#[test]
+fn a_paired_pane_running_another_command_is_1004_send_pane_changed_and_nothing_is_loaded() {
+    let scratch = Scratch::new();
+    scratch.config("[send.tmux]\nsubmit = true\n");
+    let _server = Server::start(&scratch);
+    scratch.pair("%3");
+    scratch.panes(&four_with(&scratch, "%3", |pane| {
+        pane.command = "bash".to_owned();
+        true
+    }));
+    scratch.clear_seen();
+    let error = scratch.refused(&["user.send_tmux", "text=hi", "--wait"]);
+    assert_error(&error, 1004, "send.pane_changed");
+    let data = error["data"].to_string();
+    assert!(data.contains("claude"), "{error}");
+    assert!(data.contains("bash"), "{error}");
+    settle();
+    assert_lists(&scratch.seen_argv());
+
+    // The pairing stays; the same pane, as it was, is sent to again.
+    scratch.panes(&four(&scratch));
+    scratch.clear_seen();
+    let result = scratch.call(&["user.send_tmux", "text=hi", "--wait"]);
+    assert_eq!(result["exit"], 0, "{result}");
+    settle();
+    let pasted = scratch.pasted();
+    assert_eq!(pasted.len(), 3, "{pasted:?}");
+    assert_eq!(pasted[1][1], "paste-buffer", "{pasted:?}");
+    assert_eq!(pasted[2], argv(&["tmux", "send-keys", "-t", "%3", "Enter"]));
+}
+
+// A send with its own `pane` gets the first check only; a target of
+// another form is resolved first, and the paste goes to its id.
+
+#[test]
+fn a_send_with_its_own_pane_is_checked_listed_and_sent_whatever_its_command() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    scratch.pair("%3");
+    scratch.clear_seen();
+    let result = scratch.call(&["user.send_tmux", "text=hi", "pane=%0", "--wait"]);
+    assert_eq!(result["exit"], 0, "{result}");
+    settle();
+    assert_sent(&scratch.seen(), "%0", "hi");
+
+    for pane in ["%9", "%4", OWN] {
+        scratch.clear_seen();
+        let error = scratch.refused(&[
+            "user.send_tmux",
+            "text=hi",
+            &format!("pane={pane}"),
+            "--wait",
+        ]);
+        assert_error(&error, 1004, "send.pane_gone");
+        settle();
+        assert_eq!(scratch.pasted(), Vec::<Vec<String>>::new(), "{pane}");
+    }
+}
+
+#[test]
+fn a_send_to_a_target_of_another_form_resolves_it_checks_its_id_and_pastes_to_the_id() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    let result = scratch.call(&[
+        "user.send_tmux",
+        "text=hi",
+        &format!("pane={TARGET}"),
+        "--wait",
+    ]);
+    assert_eq!(result["exit"], 0, "{result}");
+    settle();
+    let seen = scratch.seen();
+    assert!(!seen.is_empty(), "no call");
+    assert_eq!(seen[0].argv, display(TARGET), "{seen:?}");
+    assert_sent(&seen[1..], RESOLVED, "hi");
+
+    for answer in ["%9\n", "%4\n", "", "oops\n", &format!("{OWN}\n")] {
+        scratch.display(answer);
+        scratch.clear_seen();
+        let output = scratch.ctl(&[
+            "user.send_tmux",
+            "text=hi",
+            &format!("pane={TARGET}"),
+            "--wait",
+        ]);
+        assert_eq!(output.status.code(), Some(1), "{answer:?}: {output:?}");
+        settle();
+        assert_eq!(scratch.pasted(), Vec::<Vec<String>>::new(), "{answer:?}");
+    }
+}
+
+// A list that fails or cannot be read ends the list, the pairing and a
+// send, and nothing is pasted.
+
+/// The broken lists: what the stub does first, and the error that must
+/// come of it; `None` is the tool's own exit, 1.
+fn broken_lists(scratch: &Scratch) -> Vec<(&'static str, String, Option<&'static str>)> {
+    let list = scratch.list_answer();
+    vec![
+        (
+            "exits 1",
+            "if [ \"$1\" = list-panes ]; then echo 'no server running' >&2; exit 1; fi".to_owned(),
+            None,
+        ),
+        (
+            "a line after the records",
+            format!("if [ \"$1\" = list-panes ]; then ( {list} ); echo '%9'; exit 0; fi"),
+            Some("send.panes_unreadable"),
+        ),
+        (
+            "over 1 MiB",
+            "if [ \"$1\" = list-panes ]; then head -c 1200000 /dev/zero | tr '\\000' x; exit 0; fi"
+                .to_owned(),
+            Some("send.panes_unreadable"),
+        ),
+    ]
+}
+
+/// Checks that `output`, of `pathlamp ctl ... --wait`, ended with the
+/// error 1004 `kind`, or, for `None`, with 1004
+/// `send.panes_unreadable` or the tool's exit 1 as the job's result.
+fn assert_ended(output: &Output, kind: Option<&str>, what: &str) {
+    match (output.status.code(), kind) {
+        (Some(1), Some(kind)) => {
+            let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+            assert_error(&error, 1004, kind);
+        }
+        (Some(1), None) => {
+            let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+            assert_error(&error, 1004, "send.panes_unreadable");
+        }
+        (Some(0), None) => {
+            let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(result["exit"], 1, "{what}: {result}");
+        }
+        _ => panic!(
+            "{what}: {:?} {} {}",
+            output.status,
+            text(&output.stdout),
+            text(&output.stderr)
+        ),
+    }
+}
+
+/// The commands a broken list must end.
+const LISTING: [&[&str]; 4] = [
+    &["user.send_panes", "tool=tmux", "--wait"],
+    &["user.send_pane", "tool=tmux", "pane=%0", "--wait"],
+    &["user.send_tmux", "text=hi", "--wait"],
+    &["user.send_tmux", "text=hi", "pane=%0", "--wait"],
+];
+
+#[test]
+fn a_list_that_fails_or_cannot_be_read_ends_the_list_the_pairing_and_a_send_and_nothing_is_pasted()
+{
+    for case in 0..3 {
+        let scratch = Scratch::new();
+        let (name, first, kind) = broken_lists(&scratch).remove(case);
+        scratch.config("[send.tmux]\nsubmit = true\n");
+        let _server = Server::start(&scratch);
+        scratch.pair("%3");
+        scratch.tmux(&first);
+        scratch.clear_seen();
+        for args in LISTING {
+            let what = format!("{name}: {args:?}");
+            assert_ended(&scratch.ctl(args), kind, &what);
+            assert_eq!(scratch.paired(), "%3", "{what}");
+        }
+        settle();
+        assert_eq!(scratch.pasted(), Vec::<Vec<String>>::new(), "{name}");
+    }
+}
+
+#[test]
+fn a_record_whose_id_is_not_percent_n_makes_the_whole_list_unreadable_and_nothing_is_pasted() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    scratch.pair("%3");
+    let mut panes = four(&scratch);
+    panes.push(TmuxPane::new("7", "bash", "/srv", "odd", "0"));
+    scratch.panes(&panes);
+    scratch.clear_seen();
+    for args in LISTING {
+        let error = scratch.refused(args);
+        assert_error(&error, 1004, "send.panes_unreadable");
+        assert_eq!(scratch.paired(), "%3", "{args:?}");
+    }
+    settle();
+    assert_eq!(scratch.pasted(), Vec::<Vec<String>>::new());
+}
