@@ -49,7 +49,10 @@ c31e940a (Andreas pushed at about 11:00); push at a natural stop.
 ## Next
 
 1. code 6's end (above).
-2. ext 3: send-panes-tmux (3), the last story; then its demo.
+2. ext 3's end: all stories merged; mutants on its changed code
+   (after code 6's), then his demo `untracked/demos-2026-12-16.md`
+   (tried headless). release 2 send-target-fixes (the second review
+   of 2026-12-15): split roles, tests being written.
 3. Release 2's rest waits for Andreas (Windows opener stories,
    record-view-scroll keys, changes-on-macos, publishing, release
    builds' questions); term 5 macos and windows-pipe.
@@ -57,6 +60,12 @@ c31e940a (Andreas pushed at about 11:00); push at a natural stop.
 5. Push at a natural stop (his push or `gh` as `andreaskalin`).
 
 ## Waiting on Andreas
+
+* **ext 3 demo findings (2026-12-16 file):** after `user.send_panes`
+  opens its list, the selection is gone (`sel.none` on the next
+  send); a sent text has two blank lines before `path:line` (the
+  selection's last line feed and the template's). Behaviour: his
+  call during the demo. No send key is bound (as send-ui decided).
 
 * **TDD: red commits in a row** (his question, 2026-12-15 evening):
   Fable's second opinion in `untracked/tdd-red-batches-2026-12-15.md`
