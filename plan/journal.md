@@ -12,6 +12,29 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-15.** Andreas asked where the time goes; measured (transcripts,
+an agent's reading of 124 bug stories): waiting for his "continue" took
+2.5 of 9 hours, `xtask red` ran the whole suite per red commit (about
+80 hours summed), about 24 stress runs found five flaky tests and no
+product bug, reviews twenty product bugs. He adopted all seven
+proposals: no idling, the full suite once per story, weekly stress, a
+daily opus review, and three stories, all merged the same day:
+**red-touched-crates** (red 25-90 s), **ci-affected** (`ci --affected`;
+a leaf crate 51 s against 4 min) and **test-server-dies-with-test**
+(PR_SET_PDEATHSIG; criterion 2 waits for the mutants run). The code 6
+mutants run left 25 orphaned spinning servers (load 33 all day); they
+were killed and the run was interrupted at 526 of 608 `pathlamp-data`
+mutants by a SIGSTOP of its script (code 6 notes). Merged and ticked
+in release 2: macos-tests-second-pass (the macos job to confirm),
+long-line-layout-cost (the window counts pieces; a chopped window
+kept too long fixed), long-line-non-ascii-cost (stopped by its rule),
+chopped-turn-cost, sideways-reach-cost (P99, exact count; pathlamp-text
+optimised in debug), ci-affected-gaps and boundary-property-units (the
+day's review), viewer-panic-test-race (a product bug: the panic hook
+ran no cleanup while another thread held the lock), lock-file-edges
+(stress 10 of 10 scoped, 42 min). ext 3 session-title: contract
+written, six red commits checked, implementer running.
+
 **2026-12-14, late evening.** Andreas fixed GitHub: `gh` back on
 `andreaskalin`, the SSH key added; he pushed `main`. Run 49359144239:
 windows passed (its `continue-on-error` removed), macOS down from 32

@@ -150,7 +150,7 @@ backlog items):
 * [x] [A sequence split after ESC [ is never typed, and a paste start given up on expires](milestone-2-packaging/paste-start-expiry.md) — 2 pts (found 2026-12-12 by the day's review: a regression of paste-start-split; split roles)
 * [x] [Turning implicit links on or off never replaces the file shown](milestone-2-packaging/implicit-option-dir-pane.md) — 1 pt (found 2026-12-12 by the day's review)
 * [x] [A thread's panic never writes raw text into the running screen](milestone-2-packaging/panic-message-sanitised.md) — 3 pts (found 2026-12-12 by the day's review; split roles)
-* [ ] [The session lock file holds at its edges](milestone-2-packaging/lock-file-edges.md) — 3 pts (found 2026-12-12 by the day's review)
+* [x] [The session lock file holds at its edges](milestone-2-packaging/lock-file-edges.md) — 3 pts (found 2026-12-12 by the day's review)
 * [x] [The tests never write the reader's state](milestone-2-packaging/tests-write-user-state.md) — 3 pts (found 2026-12-13 moving Andreas's state after the rename)
 * [x] [The symbol tests pass without tree-sitter](milestone-2-packaging/sym-tests-without-tree-sitter.md) — 2 pts (found 2026-12-13 by github-move's first GitHub run)
 * [x] [Laying out one long line takes linear time](milestone-2-packaging/layout-ceiling-arm64.md) — 3 pts (found 2026-12-13 by github-move's first GitHub run; 2 before it proved quadratic; split roles)
