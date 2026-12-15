@@ -51,12 +51,45 @@ so that the full suite is not red by chance.
 
 ## Acceptance criteria
 
-- [ ] The cause is named in "As built" (above: "Cause").
-- [ ] A panicking thread runs the registered cleanups also while another
+- [x] The cause is named in "As built" (above: "Cause").
+- [x] A panicking thread runs the registered cleanups also while another
       thread's hook or a registration holds the lock: a test makes that
       timing certain and fails before the fix.
 - [ ] `cargo test -p pathlamp --bin pathlamp viewer::tests` passes 200
       runs in a row (a loop), and the full suite passes.
+
+## As built
+
+* **Cause:** as named in "Cause" above. `on_panic_hook` took
+  `ON_PANIC` with `try_lock` and, on `WouldBlock`, ran no cleanup at
+  all, its own thread's included; the lock was held by another thread's
+  hook for as long as it ran the cleanups, and by `on_panic` while it
+  registered one.
+* **Fix** (`crates/pathlamp-term/src/lifecycle.rs`, `run_cleanups`):
+  the cleanups are `Arc<dyn Fn() + Send + Sync>`; the hook takes
+  `ON_PANIC` blocking (poisoning ignored), clones the list and releases
+  the lock before running any, so the wait is only for a copy or a
+  push, never for another thread's cleanup. A thread-local flag
+  (`IN_CLEANUPS`) keeps a panic inside a cleanup from running them
+  again on the same thread. The order in the hook is unchanged: restore
+  the terminal, run the cleanups, write or keep the message.
+* **Bound:** `on_panic` now takes `Fn() + Send + Sync`, as a cleanup can
+  run on two panicking threads at once. Its only product caller,
+  `guard_removal` in `crates/pathlamp/src/viewer.rs`, captures a
+  `pathlamp_rpc::Handle` and a `ThreadId`, both `Sync`; it compiles
+  unchanged. `docs/architecture.md` names `lifecycle::on_panic` but not
+  its signature, so no contract changes.
+* **Idempotence:** cleanups may now run on two threads at once and on
+  every panic; the doc of `on_panic` says so. The socket removal is
+  idempotent: it removes the file only if it is still this session's,
+  under the directory lock, and ignores a missing file. Restoring the
+  terminal is not a cleanup; it stays behind the `STATE` lock, which
+  restores once.
+* **Test:** `crates/pathlamp-term/tests/panic_cleanup_lock.rs`
+  (split roles: written by another agent, red at e1bd655b).
+* **Loop:** `cargo test -p pathlamp --bin pathlamp viewer::tests`
+  passed 200 runs in a row (2026-12-15); the full suite is left to
+  the orchestrator.
 
 ## Execution notes
 
