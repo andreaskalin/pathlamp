@@ -10,8 +10,11 @@
 //! call and print, for each pane, the format with each `#{name}`
 //! replaced by the pane's field, then a line feed, as tmux does.
 
+use std::path::Path;
+
 use pathlamp_ext::panes::{
-    LIMIT, Pane, Unreadable, parse_tmux, parse_zellij, tmux_list_call, tmux_marker,
+    LIMIT, Pane, Unreadable, Verdict, check, find, order, parse_tmux, parse_zellij, rows,
+    tmux_list_call, tmux_marker,
 };
 use pathlamp_ext::send::Input;
 use proptest::prelude::*;
@@ -600,4 +603,81 @@ fn two_calls_with_other_digits_have_other_markers_and_read_only_their_own_output
     let text = printed(1, &panes);
     assert_eq!(ids(&parse(&text, 1, None).unwrap()), ["%1"]);
     assert!(parse(&text, 2, None).is_err(), "{text:?}");
+}
+
+// Criteria 5 to 7: a tmux id is found, checked and ordered as a zellij
+// id is, and never stands for another tool's pane.
+
+fn pane(id: &str, command: &str, directory: &str, title: &str) -> Pane {
+    Pane {
+        id: id.to_owned(),
+        command: command.to_owned(),
+        directory: directory.to_owned(),
+        title: title.to_owned(),
+        tab: "0".to_owned(),
+    }
+}
+
+fn listed() -> Vec<Pane> {
+    vec![
+        pane("%3", "claude", "/srv", "✳ Orchestrator"),
+        pane("%0", "bash", "/srv", "claude"),
+    ]
+}
+
+#[test]
+fn find_takes_a_listed_percent_n_and_nothing_of_another_tool() {
+    let panes = listed();
+    assert_eq!(find(&panes, "%3"), Some(&panes[0]));
+    assert_eq!(find(&panes, "%0"), Some(&panes[1]));
+    assert_eq!(find(&panes, "%9"), None);
+    assert_eq!(find(&panes, "%30"), None);
+    assert_eq!(find(&panes, "terminal_3"), None);
+    let zellij = vec![pane("terminal_3", "claude", "/srv", "a")];
+    assert_eq!(find(&zellij, "%3"), None);
+}
+
+#[test]
+fn the_check_of_a_tmux_pane_is_ready_gone_or_changed() {
+    assert_eq!(check(&listed(), "%3", Some("claude")), Verdict::Ready);
+    assert_eq!(check(&listed(), "%3", None), Verdict::Ready);
+    assert_eq!(check(&listed(), "%9", Some("claude")), Verdict::Gone);
+    assert_eq!(check(&listed(), "%9", None), Verdict::Gone);
+    assert_eq!(
+        check(&listed(), "%0", Some("claude")),
+        Verdict::Changed {
+            recorded: "claude".to_owned(),
+            now: "bash".to_owned(),
+        }
+    );
+}
+
+#[test]
+fn tmux_panes_are_ordered_agents_first_then_under_the_root_then_by_id_as_a_number() {
+    let mut panes = vec![
+        pane("%10", "bash", "/srv", "a"),
+        pane("%2", "bash", "/srv", "b"),
+        pane("%11", "bash", "/home/r/project/sub", "c"),
+        pane("%0", "bash", "/srv", "claude"),
+        pane("%7", "claude", "/srv", "bash"),
+    ];
+    order(&mut panes, Path::new("/home/r/project"));
+    assert_eq!(ids(&panes), ["%7", "%11", "%0", "%2", "%10"]);
+}
+
+#[test]
+fn a_tmux_pane_s_row_starts_with_its_id_and_the_paired_one_is_marked() {
+    let panes = listed();
+    let plain = rows(&panes, None, None);
+    let marked = rows(&panes, Some("%3"), None);
+    assert_eq!(plain.len(), 3, "{plain:?}");
+    for (line, id) in plain[1..].iter().zip(["%3", "%0"]) {
+        let rest = line.strip_prefix(id);
+        assert!(
+            rest.is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_digit())),
+            "{line:?}"
+        );
+    }
+    assert_ne!(plain[1], marked[1]);
+    assert_eq!(plain[2], marked[2]);
 }
