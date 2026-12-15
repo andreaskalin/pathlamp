@@ -373,11 +373,19 @@ All terminal knowledge lives in `pathlamp-term`.
   registers with `lifecycle::on_panic` instead of chaining a hook.
 - One `Caps` struct: colour depth, italic, underline style,
   strikethrough, mouse, alternate screen, bracketed paste, OSC 52,
-  OSC 8, unicode level, keyboard protocol, synchronised output.
+  OSC 8, unicode level, keyboard protocol, synchronised output, window
+  title.
 - Filled in order: user override → environment → terminal queries. The
   first frame renders from the environment; query replies upgrade it.
 - Styles are degraded once, where a theme style meets `Caps`.
 - One restore routine serves quit, panic, SIGTERM, SIGHUP and suspend.
+- The window title (OSC 2) is an output of the terminal layer: written
+  when it changes, never every frame; its text is sanitised (no control
+  character, nothing that could end the sequence) and bounded. The
+  reader's own title is pushed on xterm's title stack at start and
+  popped by the restore routine, pushed again on resume. A tier without
+  title support, or `view.title = false`, gets no title and no stack
+  sequence.
 - File content is sanitised before output. A viewed file must never be
   able to send an escape sequence to the terminal.
 
