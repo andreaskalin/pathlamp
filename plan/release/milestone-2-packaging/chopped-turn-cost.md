@@ -280,18 +280,18 @@ and the stop rule in step 4 is the usual one.
 
 ## Acceptance criteria
 
-- [ ] Turning wrapping off lays each piece out once: on a one-line
+- [x] Turning wrapping off lays each piece out once: on a one-line
       file of 64 pieces, `view.wrap` off, and `view.hscroll` to an
       offset from the wrapped view, lay out no more pieces than the
       window holds after the turn (`window_tests/long_lines.rs`).
-- [ ] A chopped piece costs a bounded number of allocations, not
+- [x] A chopped piece costs a bounded number of allocations, not
       several per grapheme: `heights_pieces` of a chopped piece that
       is not ASCII makes fewer than 100, and `layout_pieces` of a
       chopped piece fewer than 1.1 per grapheme, ASCII or not
       (`pieces_cost_budget.rs`). The new measure of a grapheme gives
       what the join gives, on the `nasty` kinds (a property in
       `builder.rs`).
-- [ ] The ignored test in `long_line_budget.rs` runs (no `#[ignore]`)
+- [x] The ignored test in `long_line_budget.rs` runs (no `#[ignore]`)
       and passes within its bound, and the ASCII test has the first
       sideways scroll as a turn within it. The wrap-off turn of both
       lines and that sideways turn are timed quietly in both builds
@@ -299,7 +299,7 @@ and the stop rule in step 4 is the usual one.
       slower; if the debug wrap-off turn of the line that is not
       ASCII is above 500 ms there, the story stops and reports (step 4
       of the design).
-- [ ] The window-equivalence properties
+- [x] The window-equivalence properties
       (`crates/pathlamp-tui/src/window_tests/property.rs`), the
       chopped-window bound (`window_tests/long_lines.rs`) and the
       layout's piece properties (`pieces_props.rs`,
@@ -330,3 +330,62 @@ and the stop rule in step 4 is the usual one.
   orchestrator checks them red, a second agent implements without
   editing them, as long-line-non-ascii-cost did.
 * **Model:** opus.
+
+## As built
+
+Two commits on top of the test writer's four; no test, contract or
+dependency changed.
+
+* **Step 1** (`crates/pathlamp-tui/src/window.rs`, `DocView::hold`):
+  the chopped near check is made only when no pieces are asked for
+  (`blocks` is `None`: a slide to the screen). `hold_blocks` holds the
+  pieces asked for without cutting the window to them; the slide that
+  follows a `locate*` applies the check to the screen. The module docs
+  say so. Both red tests in `window_tests/long_lines.rs` pass, with the
+  window kept too long, its bound and the window properties.
+* **Step 2** (`builder.rs`, `Builder::end`): a logical line with no
+  wrapping set and no hard wrap (an endless width, soft) is one row of
+  its items, the first item's width set to its `alone` width, as
+  `wrap_items` gives it; the wrapper is not called.
+* **Step 3**:
+  * `pathlamp_text::joins` asks a `GraphemeCursor` at the seam. The
+    end of `last` (up to 60 bytes) and the first character of `next`
+    are copied into a buffer on the stack and given as one chunk; more
+    of `last` is given as context only if the cursor asks. Given the
+    character before the seam only as context, the cursor (1.13.3)
+    takes a prepended mark to join a control after it (U+0600 then
+    `\n`, which the stub's property found), so that character is always
+    in the chunk.
+  * `builder::shown`: a tab is borrowed spaces (owned only past 64);
+    a grapheme whose sanitised text is itself and that does not join
+    the last (`apart`) is borrowed, as wide as its graphemes (`alone`;
+    one character is one grapheme, without segmenting), and its last
+    grapheme becomes the last, in the same buffer. Printable ASCII
+    after printable ASCII keeps its shortcut, and after anything it
+    does not join takes the same path at width 1. Otherwise as before
+    (`measure`, the join). `push_item`'s width alone and `cells` use
+    the same path (`width_after`, `shown`). `chopped_measure` is
+    unchanged: it now allocates only its row and the last grapheme's
+    buffer.
+* **Timings** (`long_line_budget.rs`, `--nocapture`, best of 3 to 5
+  runs). A mutants run kept the machine loaded the whole time (load
+  average 12 to 35); no quiet run was possible. Debug / release:
+
+  | turn | load 13-19 |
+  |---|---|
+  | wrap off, ASCII | 226-241 / 27-33 ms |
+  | wrap off, not ASCII | 400-468 / 46-53 ms |
+  | first sideways scroll, ASCII | 420-443 / 39-47 ms |
+
+  Single runs under the heavier load went to 870 ms / 105 ms (load
+  20 to 31). The stop rule (quiet debug wrap-off turn of the line that
+  is not ASCII above 500 ms) did not fire on the best runs, which are
+  within 100 ms debug of the design's estimate (381-479 ms); a quiet
+  run should confirm it before criterion 3 is ticked.
+* `long_line_linear.rs` failed once at load 34 (the ratio of times)
+  and passed in the three reruns.
+* **Timed quietly by the orchestrator, 2026-12-15 15:35** (mutants
+  paused, load average 8 and falling; three runs each, debug /
+  release): wrap off, not ASCII, 397-443 / 45-46 ms; wrap off, ASCII,
+  226-285 / 28-60 ms; the first sideways scroll of the ASCII line,
+  414-437 / 39-41 ms. Under the stop rule's 500 ms; criterion 3 ticked.

@@ -33,9 +33,12 @@
 //! sideways) a piece of a long line is one row, as costly as a screen of
 //! wrapped rows: the window then holds no more than [`REACH`] bytes of
 //! source beyond the lines it is placed for on either side, and is
-//! placed anew once it holds more than twice that beyond the lines it is
-//! asked for (a window placed around a screen of a long line's pieces is
-//! not kept for a screen of the short lines above them).
+//! placed anew once it holds more than twice that beyond the screen it is
+//! asked to show (a window placed around a screen of a long line's pieces
+//! is not kept for a screen of the short lines above them). Pieces asked
+//! for by name (going to a line or an offset) need only be held: the
+//! screen that follows them applies the check, so a turn lays each piece
+//! out once.
 //!
 //! A window may start or end inside a long line. What reads the rows of
 //! a source line at the window's edge reads the rest of the line from
@@ -443,11 +446,14 @@ impl DocView {
             return;
         }
         let screen = self.rows.unwrap_or(1).max(1);
-        // Chopped, the pieces the lines are in: a window that holds more
-        // than twice `REACH` beyond them is placed anew, so that one
+        // Chopped, the pieces a screen's lines are in: a window that holds
+        // more than twice `REACH` beyond them is placed anew, so that one
         // placed around a screen of a long line's pieces is not kept for
-        // a screen far from them.
-        let shown = self.chops().then(|| {
+        // a screen far from them. Pieces asked for by name only need to
+        // be held: each caller that moves the screen to them then slides
+        // to the screen, which applies the check, and a window cut to
+        // the pieces would be laid out again for that screen.
+        let shown = (blocks.is_none() && self.chops()).then(|| {
             let first = self.block_at(lines.start);
             first..self.block_at(lines.end.saturating_sub(1)).max(first) + 1
         });
