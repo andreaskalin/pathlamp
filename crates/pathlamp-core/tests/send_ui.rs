@@ -189,7 +189,7 @@ fn a_reload_with_a_new_template_refreshes_the_enumeration_and_the_tools_stay() {
 fn a_target_that_is_no_tool_or_a_template_that_is_none_is_refused_before_anything_starts() {
     let config = Config::new("refused");
     let mut session = config.session("");
-    set_pane(&mut session, "zellij", "1");
+    set_pane(&mut session, "wezterm", "1");
     assert_eq!(
         error_kind(&mut session, "user.send", json!({"target": "screen"})),
         (1001, "send.unknown_target".to_owned())
@@ -229,12 +229,12 @@ fn with_one_tools_pane_set_it_is_the_tool_and_with_two_and_no_send_yet_it_is_100
     let dry = session.dispatch("user.send", json!({"dry": true})).unwrap();
     assert_eq!(dry["target"], "tmux", "{dry}");
 
-    set_pane(&mut session, "zellij", "terminal_3");
+    set_pane(&mut session, "wezterm", "3");
     let error = session
         .dispatch("user.send", json!({"dry": true}))
         .expect_err("two tools have a pane");
     assert_eq!((error.code(), error.kind()), (1004, "send.no_target"));
-    assert_eq!(error.data("targets"), Some(&json!(["tmux", "zellij"])));
+    assert_eq!(error.data("targets"), Some(&json!(["tmux", "wezterm"])));
 }
 
 #[test]
@@ -281,13 +281,13 @@ fn a_declaration_replaces_the_shipped_command_until_it_is_removed() {
 fn the_selections_refusals_are_passed_on_as_they_are() {
     let config = Config::new("selection");
     let mut session = config.session_with("", no_selection);
-    set_pane(&mut session, "zellij", "1");
+    set_pane(&mut session, "wezterm", "1");
     assert_eq!(
         error_kind(&mut session, "user.send", json!({})),
         (1002, "sel.none".to_owned())
     );
     let mut session = config.session_with("", no_client);
-    set_pane(&mut session, "zellij", "1");
+    set_pane(&mut session, "wezterm", "1");
     assert_eq!(
         error_kind(&mut session, "user.send", json!({})),
         (1006, "view.no_client".to_owned())
