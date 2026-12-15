@@ -32,10 +32,11 @@ use pathlamp_tui::{Client, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
 
 /// The bound on one turn, in a debug build and in a release build: here
-/// the slowest turn takes 260 to 420 ms in debug (turning wrapping off)
-/// and 35 to 90 ms in release (the open), so about 1.2 s and 360 ms on a
-/// runner; before the pieces the open and the wrap turns took 8 to 9.5 s
-/// and 1.2 to 1.5 s.
+/// the slowest turn takes about 450 ms in debug and 105 ms in release
+/// (the first sideways scroll of the line that is not ASCII), so about
+/// 1.8 s and 420 ms on a runner 4 times slower; before the pieces the
+/// open and the wrap turns took 8 to 9.5 s and 1.2 to 1.5 s, and before
+/// sideways-reach-cost that sideways scroll 5.4 s and 560 ms.
 const BUDGET: Duration = if cfg!(debug_assertions) {
     Duration::from_millis(2000)
 } else {

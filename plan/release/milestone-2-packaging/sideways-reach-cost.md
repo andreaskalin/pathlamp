@@ -237,7 +237,7 @@ upper bound or a job without Andreas (P99).
 
 ## Acceptance criteria
 
-- [ ] A chopped piece's width is counted from its bytes: printable
+- [x] A chopped piece's width is counted from its bytes: printable
       ASCII runs without segmenting, other stretches with
       `pathlamp-text`'s widths, and only a stretch with a tab or a
       character `sanitise` replaces by the builder's rule (`shown`).
@@ -246,15 +246,77 @@ upper bound or a job without Andreas (P99).
       of work). The new count equals today's `chopped_measure` (kept
       as the oracle) on the `nasty` kinds in both width options (a
       property), and the piece properties still hold.
-- [ ] The first `view.hscroll` of a wrapped view of a 16 MiB line,
+- [x] The first `view.hscroll` of a wrapped view of a 16 MiB line,
       ASCII and not, is a timed turn in `long_line_budget.rs`, within
       its bound. Both are timed quietly in both builds and written in
       "As built"; if the debug turn of the line that is not ASCII is
       above 500 ms there, the story stops and reports (the stop rule
       above).
-- [ ] The scroll still stops exactly at the widest line's end: the
+- [x] The scroll still stops exactly at the widest line's end: the
       window's widest-line test and the `view.hscroll` tests pass
       unchanged.
+
+## As built (2026-12-15)
+
+* **The count** is `pathlamp_text::row_width(text, options, rule)`
+  (`crates/pathlamp-text/src/width.rs`), not generic and not inlined:
+  `rule` is a `&mut dyn FnMut(stretch, column, byte before) -> usize`.
+  The text is cut at every pair of printable ASCII bytes; a run counts
+  a cell a byte, its last byte starts the stretch after it, a stretch
+  runs on to the first byte of the next pair. A stretch with a tab or
+  a character `sanitise` replaces goes to `rule`; any other is summed
+  as `width_of` sums it, a one-byte printable grapheme counted 1
+  without `grapheme_width`. The tab and sanitise check first looks for
+  a byte such a character starts with (below a space, DEL, 0xC2, 0xE2,
+  0xF3); only then does it walk `pieces`. `sanitise::replacement` is
+  now `pub(crate)` for the property. `is_printable_ascii` is the
+  printable ASCII check (design step 3); `plain_cells` calls it.
+* **`chopped_measure`** (`heights.rs`) calls `row_width`; its rule runs
+  `shown` over the stretch's graphemes from the column given, `last`
+  being the byte before (one `String` reused). No row, no second walk.
+  `first_text` is `Some(0)` whenever the piece is not empty: every
+  grapheme shows as something (a tab as at least one space, a
+  sanitised character as its replacement), as the oracle checks.
+* **Tests.** In `pathlamp-text`: five unit tests and the property
+  `a_row_is_as_wide_as_its_graphemes_and_asks_for_the_rule_where_it_must`
+  (the width equals `width_of`, stretches cut at grapheme boundaries,
+  the column and the byte given, the rule asked exactly for stretches
+  with a tab or a replaced character, every such character in one; on
+  units of every kind named and on any string, both ambiguous widths).
+  The work count and the oracle property are in `builder.rs`'s tests,
+  not in `crates/pathlamp-layout/tests/`: both need `shown`, which is
+  crate-private. A thread-local counter on `shown` (test builds only)
+  counts its calls: 0 on 16 KiB of the budget test's pattern (13 953
+  before), 3 (the tab's stretch `e\tl`) with one tab.
+  `a_chopped_piece_measures_as_the_builder_shows_it` keeps today's
+  loop (`shown` on every grapheme, `width_of(&row)`) as the oracle, on
+  the builder tests' units plus line breaks, a lone CR, a tag
+  character, an isolate and ambiguous width, any tab width, both
+  ambiguous widths; it passed at once and still does.
+  `long_line_budget.rs` has
+  `a_line_of_16_mib_with_text_that_is_not_ascii_scrolls_sideways_within_the_budget`;
+  the ASCII line's sideways scroll was already a timed turn there.
+* **Timings** (100 by 30, the first `view.hscroll` offset 10 from the
+  wrapped view, three runs each, load average 3.2 to 3.5):
+
+  | build | line that is not ASCII | ASCII line |
+  |---|---|---|
+  | debug, before (red commit, load 15) | 5 449 ms | 410 ms |
+  | debug, steps 1 and 3 | 1 132 ms | 460 ms |
+  | debug, steps 1 to 3 | 442-451 ms | 324-327 ms |
+  | release, steps 1 to 3 | 112 ms | 38 ms |
+  | release, with the byte check | 104-106 ms | 38-39 ms |
+
+  Of the release turn of the line that is not ASCII, the reach (all
+  1 025 pieces measured) is about 62 ms, the rest of the turn about
+  40 ms; in debug about 136 ms and 310 ms. The turn of wrapping off on
+  that line fell from about 400 to 220 ms in debug.
+* **Stop rule:** did not fire in debug (about 450 ms, under 500 ms).
+  Release stays a little over 100 ms (104-106 ms) after the lever
+  (printable ASCII graphemes counted without `grapheme_width`, the byte
+  check before the tab and sanitise walk): recorded and reported, within
+  the bound of 400 ms; no upper bound and no job (P99).
+* `window.rs` did not change.
 
 ## Execution notes
 
