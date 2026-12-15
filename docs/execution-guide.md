@@ -64,9 +64,11 @@ has answered the open questions that block it.
 4. **Verify** (verification-before-completion skill): the orchestrator
    runs `cargo xtask ci` itself — subagent claims are not evidence —
    and `cargo xtask red main..<branch>`, which checks out each `red:`
-   commit and requires it to compile and fail. A missing or passing
-   red commit sends the story back. A run that was killed needs no
-   cleanup: the next one clears its leftovers.
+   commit and requires it to compile and fail (it builds the whole
+   workspace but runs only the tests of the crates the commit
+   changes). A missing or passing red commit sends the story back. A
+   run that was killed needs no cleanup: the next one clears its
+   leftovers.
    The full suite runs **once per story**, in this step. Agents run
    the tests of the crates they touch (`cargo test -p <crate>`, and the
    `pathlamp` binary's tests when they change a command), fmt and

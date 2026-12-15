@@ -422,7 +422,8 @@ fn test(options: &Options) -> bool {
     build.stderr(Stdio::inherit());
     let ran = runner::test_workspace(
         build,
-        doc_test_command(options),
+        Some(doc_test_command(options)),
+        None,
         options.temp.as_deref(),
         |_| {},
         |finished| {
