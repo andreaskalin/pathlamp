@@ -358,6 +358,15 @@ mod tests {
         assert!(!joins("\u{301}", "e"));
     }
 
+    /// Found by the property below while chopped-turn-cost was built:
+    /// unicode-segmentation 1.13.3 takes a prepended mark given only as
+    /// context to join anything after it, a control too.
+    #[test]
+    fn a_prepended_mark_does_not_join_a_control_after_it() {
+        assert!(!joins("\u{600}", "\n"));
+        assert!(joins("\u{600}", "1"));
+    }
+
     #[test]
     fn a_regional_indicator_joins_a_lone_one_not_a_pair() {
         assert!(joins("\u{1f1f8}", "\u{1f1ea}"));
