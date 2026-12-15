@@ -52,7 +52,8 @@ A story is done when all of the following hold:
    main..<branch>` passes: every red commit compiles and has failing
    tests (P40). A change with no behaviour uses `--allow-none`.
 2. **All tests pass** — `cargo xtask ci`, the full suite, not just the
-   new tests.
+   new tests, run once per story by the orchestrator. Agents run the
+   tests of the crates they touch, not the full suite.
 3. **Format and lint pass**: `cargo fmt --check` and
    `cargo clippy --all-targets -- -D warnings`, zero warnings.
 4. **Command exposure.** User-facing functionality is reachable as a
@@ -125,6 +126,10 @@ non-negotiables:
   subagent to solve its story — fail loudly and report up.
 * Use the cheapest model that fits the story. Each story file names
   one.
+* **Don't idle.** After a report, go on with the next story in the
+  queue; stop only for Andreas's decisions. Stress runs weekly on
+  `main` and for stories that change threads, scheduling or timeouts;
+  an opus review of each day's merges (`docs/execution-guide.md`).
 * Read milestone headers for ⚠️ (human dependencies) before starting a
   milestone; surface them to Andreas immediately.
 * Never use `sudo`.

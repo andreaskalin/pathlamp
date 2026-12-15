@@ -67,13 +67,23 @@ has answered the open questions that block it.
    commit and requires it to compile and fail. A missing or passing
    red commit sends the story back. A run that was killed needs no
    cleanup: the next one clears its leftovers.
-   For a story that touches the terminal lifecycle, signals, sockets,
-   the main loop or threads, it also runs `cargo xtask stress`: the
-   timing-sensitive tests (the viewer's among them), ten times,
-   pinned to one CPU. A fast
-   machine wins every race; the hosted runners do not, and phase 1's
-   lost-resize bug was found there first.
-5. **Review**: code-review pass on the diff before merge.
+   The full suite runs **once per story**, in this step. Agents run
+   the tests of the crates they touch (`cargo test -p <crate>`, and the
+   `pathlamp` binary's tests when they change a command), fmt and
+   clippy; they do not run `cargo xtask ci`. A story sent back is
+   verified again in full.
+   **Stress** (`cargo xtask stress`: the timing-sensitive tests, ten
+   times, pinned to one CPU) runs once a week on `main`, in the
+   daytime, and for a story that adds or changes threads, the main
+   loop's scheduling or timeouts. A fast machine wins every race; the
+   hosted runners do not, and phase 1's lost-resize bug was found
+   there first. Measured 2026-12-15: about 24 runs of 2.5 hours found
+   five flaky tests and no product bug, so it is not run per story by
+   default.
+5. **Review**: code-review pass on the diff before merge. Once a day,
+   an opus review of the day's merges as a whole; its findings become
+   bug stories. Reviews are the cheapest source of product bugs
+   (twenty, 2026-10 to 2026-12).
 6. **DoD checklist** (`CLAUDE.md`), tick the story checkbox, merge the
    worktree, commit.
 
@@ -90,6 +100,14 @@ or the main loop is done by two agents. The first writes only the
 second implements on the same branch and may not change those tests
 (the orchestrator checks with `git diff <last red>..HEAD -- '*/tests/*'`
 and test modules).
+
+## Pacing
+
+The orchestrator does not stop between stories to wait for Andreas.
+After a report it goes on with the next story in the queue, and stops
+only for a decision that is his (a contract, behaviour he sees, an
+open question in a story). Measured 2026-12-15: waiting for a
+"continue" took 2.5 of 9 hours.
 
 ## Test levels
 
