@@ -32,6 +32,12 @@
 //! the lock up: only a refused connection makes it stale, and a probe
 //! that fails for another reason is returned and leaves the file alone.
 //!
+//! On a filesystem without `flock` support (the call fails with
+//! `ENOLCK`, `EOPNOTSUPP` or `ENOSYS`) nothing is locked: starters are
+//! not excluded, a lock file is created but tells nothing, and an
+//! existing socket file is judged by the connect probe alone, as before
+//! there were locks.
+//!
 //! A listener wakes its own `accept` through a [`Waker`], never through
 //! its path, which another socket may have taken: on Unix a self-pipe,
 //! close-on-exec, whose read end `accept` polls together with the
@@ -307,8 +313,9 @@ mod imp {
     /// Whether a failed `flock` means that the filesystem has no
     /// `flock` support.
     fn flock_unsupported(error: &io::Error) -> bool {
-        let _ = error;
-        false
+        error.raw_os_error().is_some_and(|code| {
+            [libc::ENOLCK, libc::EOPNOTSUPP, libc::ENOTSUP, libc::ENOSYS].contains(&code)
+        })
     }
 
     /// `flock(2)` on `file`, tried again when a signal interrupts it.
@@ -350,8 +357,11 @@ mod imp {
                 .truncate(false)
                 .mode(0o600)
                 .open(dir.join(".lock"))?;
-            flock(&file, libc::LOCK_EX)?;
-            Ok(DirLock(file))
+            match flock(&file, libc::LOCK_EX) {
+                // Without flock support starters are not excluded.
+                Err(error) if !flock_unsupported(&error) => Err(error),
+                _ => Ok(DirLock(file)),
+            }
         }
     }
 
@@ -449,6 +459,8 @@ mod imp {
         match flock(&file, libc::LOCK_SH | libc::LOCK_NB) {
             Ok(()) => Ok(Lock::Free),
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(Lock::Held),
+            // Without flock support a lock file tells nothing.
+            Err(error) if flock_unsupported(&error) => Ok(Lock::Absent),
             Err(error) => Err(error),
         }
     }
@@ -529,6 +541,9 @@ mod imp {
         loop {
             match flock(&file, libc::LOCK_EX | libc::LOCK_NB) {
                 Ok(()) => return Ok(file),
+                // Without flock support the lock file is kept unlocked,
+                // and the socket is judged by a connect.
+                Err(error) if flock_unsupported(&error) => return Ok(file),
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
                     if !again() {
                         return Err(io::Error::new(
