@@ -12,8 +12,10 @@ use std::path::Path;
 use pathlamp_text::sanitise;
 use serde_json::Value;
 
+use crate::send::{Call, Input};
+
 /// The most bytes of list output that are read: 1 MiB.
-const LIMIT: usize = 1 << 20;
+pub const LIMIT: usize = 1 << 20;
 
 /// The longest title shown, in characters.
 const TITLE_LIMIT: usize = 60;
@@ -72,7 +74,9 @@ fn safe(text: &str) -> String {
 fn number(value: &Value) -> Option<u64> {
     match value {
         Value::Number(n) => n.as_u64(),
-        Value::String(s) if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) => s.parse().ok(),
+        Value::String(s) if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) => {
+            s.parse().ok()
+        }
         _ => None,
     }
 }
@@ -189,5 +193,18 @@ pub fn check(panes: &[Pane], pane: &str, recorded: Option<&str>) -> Verdict {
             now: found.command.clone(),
         },
         _ => Verdict::Ready,
+    }
+}
+
+/// The call that lists zellij's panes: `zellij action list-panes --json
+/// --all`.
+pub fn list_call() -> Call {
+    Call {
+        argv: ["zellij", "action", "list-panes", "--json", "--all"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect(),
+        input: Input::Nothing,
+        cleanup: false,
     }
 }

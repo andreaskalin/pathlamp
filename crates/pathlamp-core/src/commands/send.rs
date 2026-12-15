@@ -29,6 +29,7 @@
 use std::path::Path;
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
+use pathlamp_ext::panes::{self, Unreadable, Verdict};
 use pathlamp_ext::send::{
     Body, MAX_BYTES, Target, Targets, Tool, buffer_name, calls_to, check_pane,
 };
@@ -37,13 +38,15 @@ use schemars::{JsonSchema, schema_for};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::doc::DocInfo;
 use super::editor::Lookup;
-use super::fs::default_root;
+use super::fs::{default_root, home_dir};
 use super::open::Open;
 use super::refresh_discovery;
-use super::user::{is_declared, run_calls};
+use super::search::{Entry, results_document};
+use super::user::{Flow, Inspect, is_declared, run_calls, run_calls_inspecting};
 use crate::config_files::{ConfigIssue, ConfigLoad};
-use crate::jobs::Handle;
+use crate::jobs::{Handle, Jobs, number};
 use crate::watch::has_file;
 
 /// What the sending commands work on: the tables and the templates in
@@ -55,6 +58,8 @@ struct SendTargets {
     targets: Targets,
     templates: Templates,
     panes: Vec<(Tool, String)>,
+    /// The command the paired zellij pane ran when it was paired.
+    recorded: Option<String>,
     last_target: Option<Tool>,
     last_template: Option<String>,
 }
@@ -65,6 +70,7 @@ impl Default for SendTargets {
             targets: Targets::default(),
             templates: Templates::shipped(),
             panes: Vec::new(),
+            recorded: None,
             last_target: None,
             last_template: None,
         }
@@ -176,7 +182,13 @@ pub(super) fn register_zellij(registry: &mut Registry) -> Result<(), RegisterErr
          `zellij action paste`, the text one argument. The text is made safe first: no escape \
          sequence and no control character but tab and line feed reaches the pane. With \
          `submit = true` in `[send.zellij]` a carriage return follows as a call of its own. A \
-         pane whose program has not turned bracketed paste on runs each line. Returns a job \
+         pane whose program has not turned bracketed paste on runs each line. Before the paste, \
+         in the same job, the panes are listed (as `user.send_panes`): the pane must be there, a \
+         terminal pane that has not exited and not the viewer's own (1004 `send.pane_gone`), \
+         and for the paired pane its command must be the one recorded when it was paired (1004 \
+         `send.pane_changed`, `data` `recorded` and `now`); a send with its own `pane` gets the \
+         first check only; a list that fails or cannot be read ends the send (1004 \
+         `send.panes_unreadable`), and nothing is pasted then. Returns a job \
          handle; the job's result is `exit`, `stdout`, `stderr` and `truncated` of the call that \
          ended the send, and a nonzero exit is not an error. Error 1001 `send.invalid_pane`; \
          1002 `send.empty`; 1003 `send.too_long` (data: `bytes`, `limit`); 1004 `send.no_target` \
@@ -286,20 +298,24 @@ pub(super) fn register_pane(registry: &mut Registry) -> Result<(), RegisterError
             Stability::Unstable,
             "Sets the pane the sends of one tool go to in this session (`tool` and `pane`), \
              replacing an earlier one; it is kept in memory only, never in a file, and is gone \
-             when the viewer quits. With `tool` alone it returns that tool's pane, or null; \
+             when the viewer quits. For zellij, setting a pane is a job: it lists the panes of the \
+             viewer's own session and pairs only a terminal pane that is there, has not exited and \
+             is not the viewer's own (`ZELLIJ_PANE_ID`), recording its command; the job's result \
+             is `tool`, `pane`, `command` and `directory`; 1004 `send.pane_gone`, 1001 \
+             `send.own_pane`, 1004 `send.panes_unreadable`, and nothing is set then. With `tool` \
+             alone it returns that tool's pane, or null; \
              with neither it returns `panes`, every tool with a pane set. The pane is checked as \
              a send checks it: empty, starting with `-`, with a control character, a zellij id \
              of another shape or a wezterm pane that is no number is 1001 `send.invalid_pane` \
              and nothing is set; an unknown `tool` is 1001 `send.unknown_target`. A send to a \
              tool with no pane set and no `pane` is 1004 `send.no_target`.",
         ),
-        |ctx: &mut Context<'_, SendTargets>, params: PaneParams| {
-            pane_command(ctx.state_mut(), params)
-        },
+        |ctx: &mut Context<'_, SendTargets>, params: PaneParams| pane_command(ctx, params),
     )
 }
 
-fn pane_command(slot: &mut SendTargets, params: PaneParams) -> Result<Value, Error> {
+fn pane_command(ctx: &mut Context<'_, SendTargets>, params: PaneParams) -> Result<Value, Error> {
+    let slot = ctx.state_mut();
     let Some(name) = params.tool else {
         if params.pane.is_some() {
             return Err(Error::invalid_params(
@@ -321,6 +337,9 @@ fn pane_command(slot: &mut SendTargets, params: PaneParams) -> Result<Value, Err
     let tool = Tool::named(&name).ok_or_else(|| unknown_target(&name))?;
     if let Some(pane) = params.pane.map(Pane::into_text) {
         checked_pane(SEND_PANE, tool, &pane)?;
+        if tool == Tool::Zellij {
+            return pair_zellij(ctx, pane);
+        }
         slot.panes.retain(|(t, _)| *t != tool);
         slot.panes.push((tool, pane));
     }
@@ -328,6 +347,258 @@ fn pane_command(slot: &mut SendTargets, params: PaneParams) -> Result<Value, Err
         tool: name,
         pane: slot.pane(tool).map(str::to_owned),
     }))
+}
+
+/// The viewer's own zellij pane number, `ZELLIJ_PANE_ID`.
+fn own_pane(registry: &Registry) -> Option<String> {
+    registry
+        .state::<SendEnv>()
+        .and_then(|env| env.get("ZELLIJ_PANE_ID"))
+}
+
+/// The number `pane` (`terminal_N` or `N`) names; `None` for any other.
+fn terminal_number(pane: &str) -> Option<u64> {
+    let digits = pane.strip_prefix("terminal_").unwrap_or(pane);
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
+}
+
+/// 1004 for a list that cannot be read.
+fn unreadable(name: &str, why: &Unreadable) -> Error {
+    let message = match why {
+        Unreadable::TooLong => format!("`{name}`: the pane list is over {} bytes", panes::LIMIT),
+        Unreadable::NotExpected => format!("`{name}`: the pane list is not the JSON expected"),
+    };
+    Error::unavailable("send.panes_unreadable", message)
+}
+
+fn pane_gone(name: &str, pane: &str) -> Error {
+    Error::unavailable(
+        "send.pane_gone",
+        format!(
+            "`{name}`: {pane} is no terminal pane of this zellij session that is running, or it \
+             is the viewer's own; list the panes with `user.send_panes`"
+        ),
+    )
+    .with_data("pane", pane.into())
+}
+
+fn pane_changed(name: &str, pane: &str, recorded: String, now: String) -> Error {
+    Error::unavailable(
+        "send.pane_changed",
+        format!(
+            "`{name}`: {pane} ran `{recorded}` when it was paired and now runs `{now}`; pair \
+             it again with `{SEND_PANE} tool=zellij pane=...`"
+        ),
+    )
+    .with_data("pane", pane.into())
+    .with_data("recorded", recorded.into())
+    .with_data("now", now.into())
+}
+
+/// The list inspection of a pairing: finds `pane`, and ends the job
+/// with its tool, id, command and directory.
+fn pairing(pane: String, own: Option<String>) -> Inspect {
+    Inspect {
+        limit: panes::LIMIT + 1,
+        look: Box::new(move |finished| {
+            let listed = panes::parse_zellij(&finished.stdout.bytes, own.as_deref())
+                .map_err(|why| unreadable(SEND_PANE, &why))?;
+            let found = panes::find(&listed, &pane).ok_or_else(|| pane_gone(SEND_PANE, &pane))?;
+            Ok(Flow::Done(json!({
+                "tool": "zellij",
+                "pane": found.id,
+                "command": found.command,
+                "directory": found.directory,
+            })))
+        }),
+    }
+}
+
+/// Pairs with the zellij pane `pane`: a job that lists the panes and
+/// sets the pane, with its command recorded, only when the pane is
+/// there.
+fn pair_zellij(ctx: &mut Context<'_, SendTargets>, pane: String) -> Result<Value, Error> {
+    let own = own_pane(ctx.registry_mut());
+    if let (Some(wanted), Some(mine)) = (terminal_number(&pane), own.as_deref())
+        && Some(wanted) == terminal_number(mine)
+    {
+        return Err(Error::not_found(
+            "send.own_pane",
+            format!("`{SEND_PANE}`: {pane} is the pane the viewer runs in"),
+        ));
+    }
+    let handle = run_calls_inspecting(
+        ctx.registry_mut(),
+        vec![panes::list_call()],
+        SEND_PANE,
+        Some(pairing(pane, own)),
+    )?;
+    after(ctx.registry_mut(), &handle, |registry, result| {
+        let (Some(pane), Some(command)) = (
+            result["pane"].as_str().map(str::to_owned),
+            result["command"].as_str().map(str::to_owned),
+        ) else {
+            return result;
+        };
+        if let Some(slot) = registry.state_mut::<SendTargets>() {
+            slot.panes.retain(|(t, _)| *t != Tool::Zellij);
+            slot.panes.push((Tool::Zellij, pane));
+            slot.recorded = Some(command);
+        }
+        result
+    });
+    Ok(json!(handle))
+}
+
+/// Leaves `follow` to run on the main thread with the job's result.
+fn after(
+    registry: &mut Registry,
+    handle: &Handle,
+    follow: impl FnOnce(&mut Registry, Value) -> Value + Send + 'static,
+) {
+    if let (Some(started), Some(jobs)) = (number(&handle.job), registry.state_mut::<Jobs>()) {
+        jobs.after(started, Box::new(follow));
+    }
+}
+
+const SEND_PANES: &str = "user.send_panes";
+
+#[derive(Deserialize, JsonSchema)]
+struct ListParams {
+    /// The tool whose panes are listed: `zellij`. Default: the
+    /// multiplexer the viewer runs in (`ZELLIJ` set).
+    tool: Option<String>,
+}
+
+/// Registers `user.send_panes`.
+pub(super) fn register_panes(registry: &mut Registry) -> Result<(), RegisterError> {
+    ensure_slot(registry)?;
+    registry.register_with_context(
+        CommandSpec::new(
+            SEND_PANES,
+            Layer::Session,
+            Stability::Unstable,
+            "Lists the panes a send could go to, as a job: it returns the job's handle at \
+             once. For zellij the job runs `zellij action list-panes --json --all` and opens \
+             the `results` document `results:user.send_panes`, current afterwards: a first \
+             line on how to pair (`user.send_pane tool=zellij pane=ID`), then one line per \
+             terminal pane of the viewer's own session that has not exited, the viewer's own \
+             pane (`ZELLIJ_PANE_ID`) and plugin panes left out, with the id, the command, the \
+             directory (relative to the home directory where it is under it) and the title; \
+             the lines link nowhere. Panes whose command's program is a known agent (`claude`, \
+             `codex`, `gemini`, `aider`, `opencode`) come first, then those whose directory is \
+             under the viewer's root, then by id; the paired pane is marked. The result is the \
+             document's info and `panes`, each with `id`, `command`, `directory`, `title`, \
+             `tab` and `paired`. Everything zellij reports is untrusted text: it is made safe \
+             as `doc.text` makes text, and the title, which any program in the pane can set, \
+             is cut to 60 characters and never matched on. `tool` defaults to the multiplexer \
+             the viewer runs in. Error 1001 `send.no_pane_list` (a tool that cannot list, \
+             kitty, wezterm and tmux for now, or no tool and no multiplexer detected; data: \
+             `tools`, the tools that can list); 1004 `send.panes_unreadable` (output over 1 \
+             MiB, or not the JSON expected); 1004 `user.program_missing` when `zellij` is not \
+             on PATH; 1005 `user.timeout` when the list takes over 10 s. A list that exits \
+             nonzero ends the job with that call's `exit`, `stdout`, `stderr` and \
+             `truncated`.",
+        ),
+        |ctx: &mut Context<'_, SendTargets>, params: ListParams| list_panes(ctx, params),
+    )
+}
+
+fn no_pane_list(message: String) -> Error {
+    Error::not_found("send.no_pane_list", message).with_data("tools", json!(["zellij"]))
+}
+
+fn list_panes(ctx: &mut Context<'_, SendTargets>, params: ListParams) -> Result<Handle, Error> {
+    let own = own_pane(ctx.registry_mut());
+    match params.tool.as_deref() {
+        Some(name) => match Tool::named(name) {
+            Some(Tool::Zellij) => {}
+            Some(tool) => {
+                return Err(no_pane_list(format!(
+                    "`{SEND_PANES}`: the panes of {} cannot be listed; the tools that can are \
+                     [\"zellij\"]",
+                    tool.table()
+                )));
+            }
+            None => return Err(unknown_target(name)),
+        },
+        None => {
+            let in_zellij = ctx
+                .registry_mut()
+                .state::<SendEnv>()
+                .is_some_and(|env| env.get("ZELLIJ").is_some());
+            if !in_zellij {
+                return Err(no_pane_list(format!(
+                    "`{SEND_PANES}`: the viewer does not run in a multiplexer whose panes can be \
+                     listed; give `tool`, one of [\"zellij\"]"
+                )));
+            }
+        }
+    }
+    let registry = ctx.registry_mut();
+    let root = registry
+        .state::<Open>()
+        .map(default_root)
+        .unwrap_or_default();
+    let home = home_dir();
+    let paired = registry
+        .state::<SendTargets>()
+        .and_then(|slot| slot.pane(Tool::Zellij).map(str::to_owned));
+    let inspect = Inspect {
+        limit: panes::LIMIT + 1,
+        look: Box::new(move |finished| {
+            let mut listed = panes::parse_zellij(&finished.stdout.bytes, own.as_deref())
+                .map_err(|why| unreadable(SEND_PANES, &why))?;
+            panes::order(&mut listed, &root);
+            let rows = panes::rows(&listed, paired.as_deref(), home.as_deref());
+            let each: Vec<Value> = listed
+                .iter()
+                .map(|pane| {
+                    json!({
+                        "id": pane.id,
+                        "command": pane.command,
+                        "directory": pane.directory,
+                        "title": pane.title,
+                        "tab": pane.tab,
+                        "paired": paired.as_deref() == Some(pane.id.as_str()),
+                    })
+                })
+                .collect();
+            Ok(Flow::Done(json!({"panes": each, "rows": rows})))
+        }),
+    };
+    let handle = run_calls_inspecting(
+        registry,
+        vec![panes::list_call()],
+        SEND_PANES,
+        Some(inspect),
+    )?;
+    after(registry, &handle, |registry, result| {
+        let Some(rows) = result["rows"].as_array() else {
+            return result;
+        };
+        let entries: Vec<Entry> = rows
+            .iter()
+            .map(|row| Entry {
+                text: row.as_str().unwrap_or_default().to_owned(),
+                target: None,
+            })
+            .collect();
+        let document = results_document("results:user.send_panes".to_owned(), &entries);
+        let mut shown = match serde_json::to_value(DocInfo::of(&document)) {
+            Ok(Value::Object(info)) => info,
+            _ => serde_json::Map::new(),
+        };
+        shown.insert("panes".to_owned(), result["panes"].clone());
+        if let Some(open) = registry.state_mut::<Open>() {
+            open.jump_derived(document);
+        }
+        Value::Object(shown)
+    });
+    Ok(handle)
 }
 
 impl SendTargets {
@@ -475,11 +746,34 @@ fn send(
             ),
         ));
     }
-    run_calls(
-        ctx.registry_mut(),
-        calls_to(tool, &target, &body, &buffer_name(), socket.as_deref()),
-        name,
-    )
+    let mut calls = calls_to(tool, &target, &body, &buffer_name(), socket.as_deref());
+    if tool != Tool::Zellij {
+        return run_calls(ctx.registry_mut(), calls, name);
+    }
+    let own = own_pane(ctx.registry_mut());
+    let recorded = if pane.is_none() {
+        ctx.state_mut().recorded.clone()
+    } else {
+        None
+    };
+    calls.insert(0, panes::list_call());
+    let name_owned = name.to_owned();
+    let pane = target.target;
+    let check = Inspect {
+        limit: panes::LIMIT + 1,
+        look: Box::new(move |finished| {
+            let listed = panes::parse_zellij(&finished.stdout.bytes, own.as_deref())
+                .map_err(|why| unreadable(&name_owned, &why))?;
+            match panes::check(&listed, &pane, recorded.as_deref()) {
+                Verdict::Ready => Ok(Flow::Continue),
+                Verdict::Gone => Err(pane_gone(&name_owned, &pane)),
+                Verdict::Changed { recorded, now } => {
+                    Err(pane_changed(&name_owned, &pane, recorded, now))
+                }
+            }
+        }),
+    };
+    run_calls_inspecting(ctx.registry_mut(), calls, name, Some(check))
 }
 
 /// The pane a send to `tool` goes to: `given`, checked, else the one

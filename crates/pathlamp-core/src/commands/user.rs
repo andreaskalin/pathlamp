@@ -81,6 +81,7 @@ const SHIPPED: &[(&str, Register)] = &[
     ("user.send", send::register_send),
     ("user.send_kitty", send::register_kitty),
     ("user.send_pane", send::register_pane),
+    ("user.send_panes", send::register_panes),
     ("user.send_tmux", send::register_tmux),
     ("user.send_wezterm", send::register_wezterm),
     ("user.send_zellij", send::register_zellij),
@@ -657,6 +658,22 @@ pub(super) fn wait_for(
     }
 }
 
+/// What the output of a send's first call (a list) decides.
+pub(super) enum Flow {
+    /// The calls after it start.
+    Continue,
+    /// The job ends here with this result.
+    Done(Value),
+}
+
+/// A look at the first call's output, once it has exited 0, before the
+/// calls after it start; an error ends the job. `limit` is the most
+/// bytes of that call's stdout kept.
+pub(super) struct Inspect {
+    pub(super) limit: usize,
+    pub(super) look: Box<dyn FnOnce(&Finished) -> Result<Flow, Error> + Send>,
+}
+
 /// A call of a send, ready to start.
 struct Step {
     spec: RunSpec,
@@ -684,11 +701,26 @@ pub(super) fn run_calls(
     calls: Vec<Call>,
     command: &str,
 ) -> Result<Handle, Error> {
+    run_calls_inspecting(registry, calls, command, None)
+}
+
+/// Like [`run_calls`], and when the first call exits 0 its output is
+/// given to `inspect`, which lets the calls after it start, or ends
+/// the job with a result or an error. A first call that fails ends the
+/// job as it does in [`run_calls`], and `inspect` is not asked.
+pub(super) fn run_calls_inspecting(
+    registry: &mut Registry,
+    calls: Vec<Call>,
+    command: &str,
+    inspect: Option<Inspect>,
+) -> Result<Handle, Error> {
+    let first_limit = inspect.as_ref().map(|inspect| inspect.limit);
+    let mut inspect = inspect.map(|inspect| inspect.look);
     let name = command.to_owned();
     let begun = Instant::now();
     let prepared = user_context::prepare(registry, None);
     let mut steps = Vec::new();
-    for call in calls {
+    for (index, call) in calls.into_iter().enumerate() {
         let shape = Run {
             argv: call.argv,
             mode: Mode::Async,
@@ -709,7 +741,10 @@ pub(super) fn run_calls(
                 },
                 stdout: Output::Capture,
                 stderr: Output::Capture,
-                limit: user_output::STREAM_LIMIT,
+                limit: match (index, first_limit) {
+                    (0, Some(limit)) => limit,
+                    _ => user_output::STREAM_LIMIT,
+                },
                 own_group: true,
             },
             program: shape.written_program(),
@@ -740,6 +775,12 @@ pub(super) fn run_calls(
             loop {
                 let finished = await_program(worker, running, limit, &command)?;
                 let ok = finished.code == Some(0);
+                if ok && let Some(look) = inspect.take() {
+                    match look(&finished)? {
+                        Flow::Continue => {}
+                        Flow::Done(result) => return Ok(result),
+                    }
+                }
                 let value = Run::output_only().result(finished);
                 if !cleanup {
                     if ok {
