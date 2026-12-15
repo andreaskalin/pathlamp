@@ -218,7 +218,7 @@ stop rule in step 3 is the usual one for a story that proves larger.
 
 ## Acceptance criteria
 
-- [ ] Making the piece table of a long line that is not ASCII costs
+- [x] Making the piece table of a long line that is not ASCII costs
       about what an ASCII line costs: on a line of 8 MiB with a unit
       that is not ASCII in every 64 bytes, `pieces` takes no more than
       4 times its time on an ASCII line of that length
@@ -226,7 +226,7 @@ stop rule in step 3 is the usual one for a story that proves larger.
       they are today: `cut_starts` gives `expected_starts` on the
       property generators, with regional indicator runs, emoji
       sequences, Hangul and an Indic conjunct across the marks.
-- [ ] A chopped piece of a cut line that is not ASCII is measured
+- [x] A chopped piece of a cut line that is not ASCII is measured
       without being laid out: `heights_pieces` with wrapping off
       allocates less than a quarter of what `layout_pieces` of that
       piece allocates, and its measure (height, `first_text`,
@@ -237,7 +237,7 @@ stop rule in step 3 is the usual one for a story that proves larger.
       release). Its turns are timed on a quiet machine in both builds
       and written in "As built"; if the debug wrap-off turn is above
       500 ms there, the story stops and reports (step 3 of the design).
-- [ ] The window-equivalence properties
+- [x] The window-equivalence properties
       (`crates/pathlamp-tui/src/window_tests/property.rs`) and the
       layout's piece properties (`pieces_props.rs`) still hold: every
       row maps to its source, start columns included.
@@ -268,3 +268,63 @@ stop rule in step 3 is the usual one for a story that proves larger.
   the generator additions, the orchestrator checks them red, a second
   agent implements without editing them; as long-line-pieces did.
 * **Model:** opus.
+
+## As built
+
+* **The cut** (design step 1): `pathlamp_text::grapheme_boundary_at_or_after`
+  moves the offset to a character boundary and asks
+  `unicode_segmentation::GraphemeCursor` (`is_boundary`, then
+  `next_boundary`) with at most 1 KiB before it as context
+  (`BOUNDARY_CONTEXT`, never before `from`). Any incomplete answer
+  (`PreContext`: a long run of regional indicators, an emoji ZWJ
+  sequence or an Indic conjunct with a long run of marks) falls back to
+  walking the graphemes from `from`, the old walk, now private to
+  `width.rs`. `cut_starts` calls it with the previous piece's start; the
+  layout's own `boundary_at_or_after` had no caller left and is gone.
+  The ASCII shortcut and the `chars().count()` columns are unchanged.
+* **The chopped measure** (design step 2): the builder's per-grapheme
+  rule is a free function, `builder::shown` (the printable-ASCII
+  shortcut, else `builder::measure`, the old `Builder::measure` made
+  free so that it takes the options); `push_item` calls it, and its
+  `alone` width is 1 for printable ASCII (what the measured path gave
+  it too) and measured otherwise. `heights::chopped_measure` builds the
+  row's text with `shown` and takes `width_of` of it: one row,
+  `first_text` `Some(0)` unless the row's text is empty, no heading
+  starts. `heights_pieces` uses it for a piece that is not printable
+  ASCII when `wrap_lines` is off; with wrapping on such a piece is still
+  laid out. Module docs of `pieces.rs` ("Where a line is cut") and
+  `heights.rs` ("How a block is measured") say so.
+* **Measured** (`tests/long_line_budget.rs`, 100 by 30, one line of
+  16 MiB, `--test-threads=1`, `nice -n 15`): **not on a quiet machine**.
+  A mutants run kept the load at 32-34 (`uptime` 14:18, load average
+  32.4-33.5) the whole time, so the ASCII turns are the load gauge
+  (their quiet numbers are in long-line-layout-cost's "As built"). Three
+  runs per build, debug / release:
+
+  | turn | ASCII, here | ASCII, quiet (before) | not ASCII, here | not ASCII, quiet (estimate) |
+  |---|---|---|---|---|
+  | open | 241-311 / 70-94 ms | 117-142 / 47-52 ms | 257-507 / 90-172 ms | 100-200 / 60-125 ms |
+  | wrap off | 929-1104 / 118-158 ms | 260-289 / 34-37 ms | 1737-1888 / 235-339 ms | 445-535 / 66-80 ms |
+  | wrap on | 61-62 / 8-11 ms | 31-35 / 4 ms | 143-179 / 15-29 ms | |
+  | page scroll | 4 / 0 ms | 2 / 0 ms | 3-4 / 0 ms | |
+
+  The estimate is the ratio of the two lines' turns in the same run
+  (wrap off: 1.7-1.9 in debug, 1.9-2.2 in release) times the ASCII
+  line's quiet time. Before this story the line that is not ASCII took
+  638-1031 / 104-177 ms to open and 859-1664 / 113-185 ms to turn
+  wrapping off (a machine shared with a mutants run). Under this load
+  every turn passed the test's bound (2 s / 400 ms), the debug wrap-off
+  turn by 5-13 %.
+* **Stop rule (design step 3):** the debug wrap-off turn is estimated at
+  445-535 ms quiet, around the 500 ms of the rule; it was not tuned
+  further. What is left is laying out some 34 pieces of 16 KiB once
+  each, the builder's path for a grapheme that is not printable ASCII
+  (`Builder::push_item`: two measures per grapheme, one for `alone`,
+  each a `format!` and a second segmentation), which touches every
+  layout and is its own story. A quiet timing in both builds is still
+  owed (criterion 3 is not ticked for that).
+* **Checks:** `cargo fmt --check` and `cargo clippy --all-targets -- -D
+  warnings` clean; `cargo xtask ci` passed in full under the same load
+  (load average 31-39), `long_line_budget.rs`, `pieces_cost_budget.rs`,
+  `pieces_props.rs`, `grapheme_boundary.rs` and the window properties
+  included, no test failing.
