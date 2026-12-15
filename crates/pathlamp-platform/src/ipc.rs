@@ -293,6 +293,25 @@ mod imp {
         (metadata.dev(), metadata.ino())
     }
 
+    /// Takes or releases an advisory lock on a file, as `flock(2)` with
+    /// the operation given: the system's [`flock`], or in tests one that
+    /// fails as a filesystem without `flock` does.
+    type Flock = fn(&File, libc::c_int) -> io::Result<()>;
+
+    /// `flock(2)` on `file`, tried again when a signal interrupts it.
+    fn flock(file: &File, operation: libc::c_int) -> io::Result<()> {
+        loop {
+            // SAFETY: flock on a descriptor `file` owns and keeps open.
+            if unsafe { libc::flock(file.as_raw_fd(), operation) } == 0 {
+                return Ok(());
+            }
+            let error = io::Error::last_os_error();
+            if error.kind() != io::ErrorKind::Interrupted {
+                return Err(error);
+            }
+        }
+    }
+
     /// The lock on `.lock` in the directory of a socket, held until
     /// dropped.
     struct DirLock(File);
@@ -306,7 +325,7 @@ mod imp {
     }
 
     impl DirLock {
-        fn take(socket: &Path) -> io::Result<DirLock> {
+        fn take(socket: &Path, flock: Flock) -> io::Result<DirLock> {
             let dir = match socket.parent() {
                 Some(dir) if !dir.as_os_str().is_empty() => dir,
                 _ => Path::new("."),
@@ -318,16 +337,8 @@ mod imp {
                 .truncate(false)
                 .mode(0o600)
                 .open(dir.join(".lock"))?;
-            loop {
-                // SAFETY: flock on a descriptor `file` owns and keeps open.
-                if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) } == 0 {
-                    return Ok(DirLock(file));
-                }
-                let error = io::Error::last_os_error();
-                if error.kind() != io::ErrorKind::Interrupted {
-                    return Err(error);
-                }
-            }
+            flock(&file, libc::LOCK_EX)?;
+            Ok(DirLock(file))
         }
     }
 
@@ -402,7 +413,7 @@ mod imp {
     /// The state of the lock file at `path`, asked without blocking: a
     /// shared lock is tried and released at once. Opening it (a link is
     /// not followed) or locking it failing otherwise is returned.
-    fn lock_state(path: &Path) -> io::Result<Lock> {
+    fn lock_state(path: &Path, flock: Flock) -> io::Result<Lock> {
         let file = match OpenOptions::new()
             .read(true)
             .custom_flags(libc::O_NOFOLLOW)
@@ -412,23 +423,21 @@ mod imp {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Lock::Absent),
             Err(error) => return Err(error),
         };
-        loop {
-            // SAFETY: flock on a descriptor `file` owns; closing it, at
-            // the end of this function, releases the lock taken here.
-            if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) } == 0 {
-                return Ok(Lock::Free);
-            }
-            let error = io::Error::last_os_error();
-            match error.kind() {
-                io::ErrorKind::WouldBlock => return Ok(Lock::Held),
-                io::ErrorKind::Interrupted => {}
-                _ => return Err(error),
-            }
+        // Closing the file, at the end of this function, releases the
+        // lock taken here.
+        match flock(&file, libc::LOCK_SH | libc::LOCK_NB) {
+            Ok(()) => Ok(Lock::Free),
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(Lock::Held),
+            Err(error) => Err(error),
         }
     }
 
     pub fn live(path: &Path) -> io::Result<bool> {
-        match lock_state(&lock_path(path))? {
+        live_with(path, flock)
+    }
+
+    fn live_with(path: &Path, flock: Flock) -> io::Result<bool> {
+        match lock_state(&lock_path(path), flock)? {
             Lock::Held => Ok(true),
             Lock::Free => Ok(false),
             Lock::Absent => listening(path),
@@ -451,7 +460,7 @@ mod imp {
     /// [`io::ErrorKind::AddrInUse`], a file that is not a socket
     /// [`io::ErrorKind::AlreadyExists`], a judgement that fails that
     /// error; each leaves the files alone.
-    fn clear(path: &Path) -> io::Result<()> {
+    fn clear(path: &Path, flock: Flock) -> io::Result<()> {
         let lock = lock_path(path);
         let Ok(metadata) = fs::symlink_metadata(path) else {
             return remove_if_there(&lock);
@@ -462,7 +471,7 @@ mod imp {
                 format!("{} exists and is not a socket", path.display()),
             ));
         }
-        if live(path)? {
+        if live_with(path, flock)? {
             return Err(io::Error::new(
                 io::ErrorKind::AddrInUse,
                 format!("a server already listens at {}", path.display()),
@@ -476,7 +485,7 @@ mod imp {
     /// exclusive lock on it, without waiting: someone holding it is
     /// [`io::ErrorKind::AddrInUse`]. The caller holds the directory's
     /// lock and has cleared the path ([`clear`]).
-    fn take_lock(path: &Path) -> io::Result<File> {
+    fn take_lock(path: &Path, flock: Flock, _again: &mut dyn FnMut() -> bool) -> io::Result<File> {
         let file = OpenOptions::new()
             .read(true)
             .write(true)
@@ -485,30 +494,26 @@ mod imp {
             .mode(0o600)
             .custom_flags(libc::O_NOFOLLOW)
             .open(path)?;
-        loop {
-            // SAFETY: flock on a descriptor `file` owns and keeps open.
-            if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
-                return Ok(file);
-            }
-            let error = io::Error::last_os_error();
-            match error.kind() {
-                io::ErrorKind::WouldBlock => {
-                    return Err(io::Error::new(
-                        io::ErrorKind::AddrInUse,
-                        format!("{} is held by another server", path.display()),
-                    ));
-                }
-                io::ErrorKind::Interrupted => {}
-                _ => return Err(error),
-            }
+        match flock(&file, libc::LOCK_EX | libc::LOCK_NB) {
+            Ok(()) => Ok(file),
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Err(io::Error::new(
+                io::ErrorKind::AddrInUse,
+                format!("{} is held by another server", path.display()),
+            )),
+            Err(error) => Err(error),
         }
     }
 
     impl Listener {
         pub fn bind(path: &Path) -> io::Result<Listener> {
-            let _lock = DirLock::take(path)?;
-            clear(path)?;
-            Listener::bind_cleared(path)
+            Listener::bind_with(path, flock)
+        }
+
+        /// Binds at `path`, taking every lock with `flock`.
+        fn bind_with(path: &Path, flock: Flock) -> io::Result<Listener> {
+            let _lock = DirLock::take(path, flock)?;
+            clear(path, flock)?;
+            Listener::bind_cleared(path, flock)
         }
 
         pub fn bind_first(paths: &[PathBuf]) -> io::Result<Listener> {
@@ -516,13 +521,13 @@ mod imp {
             let Some(first) = paths.first() else {
                 return Err(none_free());
             };
-            let _lock = DirLock::take(first)?;
+            let _lock = DirLock::take(first, flock)?;
             for path in paths {
                 if path.as_os_str().len() > MAX_PATH_LEN {
                     continue;
                 }
-                match clear(path) {
-                    Ok(()) => return Listener::bind_cleared(path),
+                match clear(path, flock) {
+                    Ok(()) => return Listener::bind_cleared(path, flock),
                     Err(error)
                         if matches!(
                             error.kind(),
@@ -537,9 +542,9 @@ mod imp {
         /// Takes the lock file of `path`, then binds there; [`clear`]
         /// has made `path` free and the caller holds the directory's
         /// lock. On failure the lock file taken is removed again.
-        fn bind_cleared(path: &Path) -> io::Result<Listener> {
+        fn bind_cleared(path: &Path, flock: Flock) -> io::Result<Listener> {
             let lock_at = lock_path(path);
-            let lock = take_lock(&lock_at)?;
+            let lock = take_lock(&lock_at, flock, &mut || false)?;
             let bound = Listener::bind_locked(path, lock);
             if bound.is_err() {
                 let _ = fs::remove_file(&lock_at);
@@ -671,7 +676,7 @@ mod imp {
         pub fn rename(&self, to: &Path) -> io::Result<()> {
             // The lock of the directory starters of `to` take; the
             // directory lock is always taken before the path's mutex.
-            let _lock = DirLock::take(to)?;
+            let _lock = DirLock::take(to, flock)?;
             let mut state = self.current();
             if state.path == to {
                 return Ok(());
@@ -685,7 +690,7 @@ mod imp {
                     ),
                 ));
             }
-            clear(to)?;
+            clear(to, flock)?;
             let (lock_from, lock_to) = (lock_path(&state.path), lock_path(to));
             // A lock file that is no longer ours (removed by hand) is not
             // moved; the socket moves without it.
@@ -706,7 +711,7 @@ mod imp {
             let at = self.path();
             // Without the lock (its directory gone, say) the check is
             // still made: a file that is there and is ours is removed.
-            let _lock = DirLock::take(&at).ok();
+            let _lock = DirLock::take(&at, flock).ok();
             let mut state = self.current();
             if self.is_ours(&state.path) {
                 let _ = fs::remove_file(&state.path);
