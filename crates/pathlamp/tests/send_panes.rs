@@ -758,3 +758,98 @@ fn a_send_with_its_own_pane_and_none_paired_is_checked_too_and_the_viewer_s_own_
         assert_eq!(scratch.pasted(), Vec::<Vec<String>>::new(), "{pane}");
     }
 }
+
+// Criterion 8: a list that fails, cannot be read or does not end ends
+// the command, and nothing is pasted.
+
+/// The broken lists: what the stub does on its list call, and the
+/// error that must come of it; `None` is the tool's own exit, 1.
+fn broken_lists(scratch: &Scratch) -> Vec<(&'static str, String, Option<&'static str>)> {
+    vec![
+        ("exits 1", "echo 'no session' >&2; exit 1".to_owned(), None),
+        (
+            "not JSON",
+            "echo 'not json'; exit 0".to_owned(),
+            Some("send.panes_unreadable"),
+        ),
+        (
+            "over 1 MiB",
+            format!(
+                "cat '{}'; head -c 1200000 /dev/zero | tr '\\000' ' '; exit 0",
+                scratch.path("panes.json").display()
+            ),
+            Some("send.panes_unreadable"),
+        ),
+    ]
+}
+
+/// Checks that `output`, of `pathlamp ctl ... --wait`, ended with the
+/// error 1004 `kind`, or, for `None`, with 1004
+/// `send.panes_unreadable` or the tool's exit 1 as the job's result.
+fn assert_ended(output: &Output, kind: Option<&str>, what: &str) {
+    match (output.status.code(), kind) {
+        (Some(1), Some(kind)) => {
+            let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+            assert_error(&error, 1004, kind);
+        }
+        (Some(1), None) => {
+            let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+            assert_error(&error, 1004, "send.panes_unreadable");
+        }
+        (Some(0), None) => {
+            let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(result["exit"], 1, "{what}: {result}");
+        }
+        _ => panic!(
+            "{what}: {:?} {} {}",
+            output.status,
+            text(&output.stdout),
+            text(&output.stderr)
+        ),
+    }
+}
+
+#[test]
+fn a_list_that_fails_or_cannot_be_read_ends_the_list_the_pairing_and_a_send_and_nothing_is_pasted()
+{
+    for case in 0..3 {
+        let scratch = Scratch::new();
+        let (name, on_list, kind) = broken_lists(&scratch).remove(case);
+        scratch.config("[send.zellij]\nsubmit = true\n");
+        let _server = Server::start(&scratch);
+        scratch.pair("terminal_2");
+        scratch.zellij(&on_list);
+        scratch.clear_seen();
+        for args in [
+            &["user.send_panes", "--wait"][..],
+            &["user.send_pane", "tool=zellij", "pane=terminal_4", "--wait"],
+            &["user.send_zellij", "text=hi", "--wait"],
+            &["user.send_zellij", "text=hi", "pane=terminal_4", "--wait"],
+        ] {
+            let what = format!("{name}: {args:?}");
+            assert_ended(&scratch.ctl(args), kind, &what);
+            assert_eq!(scratch.paired(), "terminal_2", "{what}");
+        }
+        settle();
+        assert_eq!(scratch.pasted(), Vec::<Vec<String>>::new(), "{name}");
+    }
+}
+
+#[test]
+fn a_list_that_does_not_end_is_ended_by_the_send_s_timeout_and_nothing_is_pasted() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    scratch.pair("terminal_2");
+    scratch.zellij("exec sleep 30");
+    scratch.clear_seen();
+    let begun = Instant::now();
+    let error = scratch.refused(&["user.send_zellij", "text=hi", "--wait"]);
+    let elapsed = begun.elapsed();
+    assert_error(&error, 1005, "user.timeout");
+    assert!(
+        elapsed >= Duration::from_secs(9) && elapsed < Duration::from_secs(15),
+        "took {elapsed:?}"
+    );
+    settle();
+    assert_eq!(scratch.pasted(), Vec::<Vec<String>>::new());
+}
