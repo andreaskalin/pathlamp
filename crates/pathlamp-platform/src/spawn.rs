@@ -626,3 +626,35 @@ pub fn resolve(program: &str, home: Option<&Path>, path: Option<&OsStr>) -> Opti
     }
     crate::which::find_in_dirs(program, path?)
 }
+
+/// Makes the program `command` starts end with SIGKILL when the thread
+/// that started it ends, also when the whole process is killed and runs
+/// no `Drop`; for the tests, so that a killed test leaves no server
+/// behind. On Linux only (`PR_SET_PDEATHSIG`); elsewhere it does
+/// nothing.
+///
+/// The kernel watches the starting *thread*, not the process: a program
+/// started from a thread that ends before the program should is killed
+/// then.
+pub fn die_with_parent(command: &mut std::process::Command) -> &mut std::process::Command {
+    #[cfg(target_os = "linux")]
+    {
+        // `pid_t` holds every process id the kernel gives out.
+        let parent = std::process::id() as libc::pid_t;
+        // SAFETY: the closure runs between fork and exec and only calls
+        // `prctl`, `getppid` and `_exit`, which are async-signal-safe.
+        unsafe {
+            std::os::unix::process::CommandExt::pre_exec(command, move || {
+                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) == -1 {
+                    return Err(io::Error::last_os_error());
+                }
+                // The parent may have died before the request was made.
+                if libc::getppid() != parent {
+                    libc::_exit(1);
+                }
+                Ok(())
+            });
+        }
+    }
+    command
+}

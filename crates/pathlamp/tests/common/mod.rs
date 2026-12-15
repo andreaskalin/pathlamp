@@ -9,6 +9,11 @@
 //! `HOME`; `PATHLAMP_CONFIG`, `PATHLAMP`, `VISUAL` and `EDITOR` are
 //! removed. A test that wants one of them sets it afterwards with
 //! `.env(..)`, which wins.
+//!
+//! On Linux the program is also killed when the test thread that
+//! started it ends, even when the test process is killed with SIGKILL,
+//! so that a killed test leaves no server behind
+//! (`pathlamp_platform::spawn::die_with_parent`).
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
@@ -84,12 +89,15 @@ pub fn fresh_home() -> PathBuf {
         .join(NEXT.fetch_add(1, Ordering::Relaxed).to_string())
 }
 
-/// Gives `command` the isolated environment.
+/// Gives `command` the isolated environment, and on Linux ends the
+/// program when the thread that starts it ends.
 pub fn isolate(command: &mut Command) -> &mut Command {
     for name in REMOVED {
         command.env_remove(name);
     }
-    command.env_remove("EDITOR").env("HOME", fresh_home())
+    pathlamp_platform::spawn::die_with_parent(command)
+        .env_remove("EDITOR")
+        .env("HOME", fresh_home())
 }
 
 /// The `pathlamp` binary, in an isolated environment.
