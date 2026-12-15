@@ -232,11 +232,15 @@ stop rule in step 3 is the usual one for a story that proves larger.
       piece allocates, and its measure (height, `first_text`,
       `widest`) is the layout's (`heights_measure_pieces`, wrapped and
       not).
-- [ ] The ignored test in `long_line_budget.rs` runs (no `#[ignore]`)
+- [x] The ignored test in `long_line_budget.rs` runs (no `#[ignore]`)
       and passes within the bound the test has (2 s debug, 400 ms
       release). Its turns are timed on a quiet machine in both builds
       and written in "As built"; if the debug wrap-off turn is above
       500 ms there, the story stops and reports (step 3 of the design).
+      **Stopped 2026-12-15:** quiet, the debug wrap-off turn is 860 ms
+      ("Timed quietly" in "As built"). The open runs; the wrap-off
+      turn stays ignored and moved to
+      [chopped-turn-cost](chopped-turn-cost.md).
 - [x] The window-equivalence properties
       (`crates/pathlamp-tui/src/window_tests/property.rs`) and the
       layout's piece properties (`pieces_props.rs`) still hold: every
@@ -328,3 +332,27 @@ stop rule in step 3 is the usual one for a story that proves larger.
   (load average 31-39), `long_line_budget.rs`, `pieces_cost_budget.rs`,
   `pieces_props.rs`, `grapheme_boundary.rs` and the window properties
   included, no test failing.
+* **Timed quietly by the orchestrator, 2026-12-15 14:30** (the mutants
+  run paused for the minute, after 25 orphaned `pathlamp serve`
+  processes it had left spinning were stopped: they were the load in
+  every number above). `long_line_budget.rs`, two runs each, debug /
+  release:
+
+  | turn | `main` f293d3b9 | this branch |
+  |---|---|---|
+  | ASCII open | 114-154 / 51-54 ms | 115-118 / 47 ms |
+  | ASCII wrap off | 457-513 / 61-62 ms | 469-479 / 58 ms |
+  | not ASCII, open | 629-706 / 98-124 ms | 182-221 / 55-80 ms |
+  | not ASCII, wrap off | 1099-1587 / 146-151 ms | 858-862 / 110-119 ms |
+  | not ASCII, wrap on | 99-102 / 13 ms | 91-92 / 13 ms |
+
+  The stop rule fires (wrap off, not ASCII, 860 ms debug > 500 ms). The
+  open of the line that is not ASCII runs in a test of its own; the
+  wrap-off turn stays ignored, moved to chopped-turn-cost (release 2):
+  laying out the 30-odd chopped pieces near the screen, the builder's
+  path for graphemes that are not printable ASCII. The ASCII wrap-off
+  turn is 470 ms in debug on `main` already (the morning's 260-289 ms
+  were before long-line-layout-cost's last fix, 82311a7e), which leaves
+  a runner 4 times slower little room under 2 s: chopped-turn-cost
+  takes that too.
+
