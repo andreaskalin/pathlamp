@@ -815,6 +815,27 @@ numbers are not part of the text: they map to no source position.
 It is off by default; `config.toggle name=view.code_line_numbers` flips
 it in a running viewer, which lays the document out again.
 
+## The window title
+
+On a terminal that shows a window title (an xterm-like or modern
+terminal, tmux, zellij), a viewer shows its name there:
+`pathlamp: review · lib.rs` for the session `review` showing `lib.rs`.
+It is written when it changes (another document, `session.rename`),
+never every frame, so a multiplexer's pane frame or a window manager's
+title bar says which viewer is which. A file name is made safe first:
+every control character becomes `U+FFFD` and the title is cut to 256
+bytes.
+
+At start the reader's own title is pushed on xterm's title stack
+(`CSI 22 ; 2 t`) and popped on exit, suspend, a panic and a signal
+(`CSI 23 ; 2 t`); resuming pushes it again and writes the title again.
+A terminal without a title stack keeps pathlamp's last title after it
+quits. The console (`TERM` `linux`, `ansi`, `vt100`...) and `dumb` get
+no title and no stack sequence, and nothing is assumed when `TERM` is
+unset. `view.title = false` writes none either, for a reader whose
+multiplexer or window manager uses the title for something else; it is
+read when pathlamp starts.
+
 ## Tabs
 
 A tab moves to the next tab stop. The stops are `tabs.width` columns

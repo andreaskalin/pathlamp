@@ -190,8 +190,35 @@ impl FrontEnd for Client {
         }
         let size = view.size().expect("attached in resize");
         let screen = view::render_screen(view, size);
+        if let Some(title) = window_title(session) {
+            self.set_title(&title)?;
+        }
         Client::present(self, screen, full)
     }
+}
+
+/// The window title: `pathlamp: <session name>`, and ` · <file name>`
+/// of the current document after it. `None` when the option
+/// `view.title` is off.
+fn window_title(session: &mut Session) -> Option<String> {
+    let wanted = session
+        .dispatch("config.get", json!({ "name": "view.title" }))
+        .ok()
+        .and_then(|value| value.as_bool())
+        .unwrap_or(true);
+    if !wanted {
+        return None;
+    }
+    let info = session.dispatch("session.info", json!({})).ok()?;
+    let mut title = format!("pathlamp: {}", info["name"].as_str()?);
+    if let Some(path) = info["current"].as_str() {
+        let name = std::path::Path::new(path)
+            .file_name()
+            .map_or(path, |name| name.to_str().unwrap_or(path));
+        title.push_str(" · ");
+        title.push_str(name);
+    }
+    Some(title)
 }
 
 /// A paste, `cut` by the terminal's decoder or not: it ends a

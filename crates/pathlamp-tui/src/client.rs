@@ -31,7 +31,7 @@ use std::time::{Duration, Instant};
 
 use pathlamp_term::frame::{self, Frame};
 use pathlamp_term::mouse::{self, Reporting};
-use pathlamp_term::{Background, Caps, ColorDepth, degrade};
+use pathlamp_term::{Background, Caps, ColorDepth, degrade, title};
 use pathlamp_theme::Style as ThemeStyle;
 use ratatui::buffer::{Buffer, Cell, CellDiffOption, CellWidth};
 
@@ -58,6 +58,7 @@ pub const REDRAW_RECORD_BOUND: usize = 256;
 struct Record {
     kept: Vec<Redraw>,
     made: usize,
+    titles: Vec<String>,
 }
 
 impl Record {
@@ -215,10 +216,32 @@ impl Client {
     /// The window titles the virtual client wrote, oldest first, each
     /// as the bytes a terminal would have been sent; always empty for
     /// the terminal client.
-    ///
-    /// STUB (session-title, red step): nothing is recorded yet.
     pub fn titles(&self) -> &[String] {
-        &[]
+        match &self.output {
+            Output::Terminal => &[],
+            Output::Virtual(record) => &record.titles,
+        }
+    }
+
+    /// Sets the window title to `text` when it differs from the last
+    /// one set; nothing for a terminal that does not claim a title
+    /// (`caps.title`). The terminal client leaves the rest to
+    /// [`pathlamp_term::title`], which also knows whether the session
+    /// writes a title at all.
+    pub(crate) fn set_title(&mut self, text: &str) -> io::Result<()> {
+        if !self.caps.title {
+            return Ok(());
+        }
+        match &mut self.output {
+            Output::Terminal => title::set(text),
+            Output::Virtual(record) => {
+                let sequence = title::sequence(text);
+                if record.titles.last() != Some(&sequence) {
+                    record.titles.push(sequence);
+                }
+                Ok(())
+            }
+        }
     }
 
     /// The style the cell at column `x` of row `y` is drawn in: its
