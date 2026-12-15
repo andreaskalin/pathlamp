@@ -625,3 +625,136 @@ fn a_bare_number_pairs_with_the_terminal_pane_of_that_number() {
     let result = scratch.pair("2");
     assert_eq!(result["command"], ORCHESTRATOR, "{result}");
 }
+
+// Criterion 6: the check before each send to the paired pane.
+
+impl Scratch {
+    /// The calls the stub saw that were not the pane list: pastes and
+    /// writes.
+    fn pasted(&self) -> Vec<Vec<String>> {
+        self.seen()
+            .into_iter()
+            .filter(|argv| !common::is_zellij_list(argv))
+            .collect()
+    }
+}
+
+/// The paste of `text` into `pane`, as the stub sees it.
+fn paste(pane: &str, text: &str) -> Vec<String> {
+    argv(&["zellij", "action", "paste", "--pane-id", pane, "--", text])
+}
+
+#[test]
+fn a_send_after_pairing_makes_two_calls_the_list_then_the_paste() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    scratch.pair("terminal_2");
+    scratch.clear_seen();
+    let result = scratch.call(&["user.send_zellij", "text=hi", "--wait"]);
+    assert_eq!(result["exit"], 0, "{result}");
+    settle();
+    assert_eq!(scratch.seen(), [argv(&LIST), paste("terminal_2", "hi")]);
+}
+
+#[test]
+fn a_paired_pane_no_longer_listed_or_exited_is_1004_send_pane_gone_and_nothing_is_pasted() {
+    let scratch = Scratch::new();
+    scratch.config("[send.zellij]\nsubmit = true\n");
+    let _server = Server::start(&scratch);
+    scratch.pair("terminal_2");
+    for list in [
+        five_with(&scratch, 2, |pane| *pane = Value::Null),
+        five_with(&scratch, 2, |pane| pane["exited"] = json!(true)),
+    ] {
+        scratch.panes(&list);
+        scratch.clear_seen();
+        let error = scratch.refused(&["user.send_zellij", "text=hi", "--wait"]);
+        assert_error(&error, 1004, "send.pane_gone");
+        settle();
+        assert_eq!(scratch.seen(), [argv(&LIST)], "{list}");
+    }
+}
+
+#[test]
+fn a_paired_pane_running_another_command_is_1004_send_pane_changed_with_both_commands() {
+    let scratch = Scratch::new();
+    scratch.config("[send.zellij]\nsubmit = true\n");
+    let _server = Server::start(&scratch);
+    scratch.pair("terminal_2");
+    scratch.panes(&five_with(&scratch, 2, |pane| {
+        pane["pane_command"] = json!("/bin/bash");
+        pane["terminal_command"] = json!("/bin/bash");
+    }));
+    scratch.clear_seen();
+    let error = scratch.refused(&["user.send_zellij", "text=hi", "--wait"]);
+    assert_error(&error, 1004, "send.pane_changed");
+    let data = error["data"].to_string();
+    assert!(data.contains(ORCHESTRATOR), "{error}");
+    assert!(data.contains("/bin/bash"), "{error}");
+    settle();
+    assert_eq!(scratch.seen(), [argv(&LIST)]);
+    // The pairing stays; the same pane, as it was, is sent to again.
+    scratch.panes(&five(&scratch));
+    let result = scratch.call(&["user.send_zellij", "text=hi", "--wait"]);
+    assert_eq!(result["exit"], 0, "{result}");
+    settle();
+    assert_eq!(
+        scratch.pasted(),
+        [
+            paste("terminal_2", "hi"),
+            argv(&["zellij", "action", "write", "--pane-id", "terminal_2", "13"]),
+        ]
+    );
+}
+
+// Criterion 7: a send with its own `pane` gets the first check only.
+
+#[test]
+fn a_send_with_its_own_pane_is_refused_when_it_is_not_listed_and_sent_whatever_its_command() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    scratch.pair("terminal_2");
+    let send = ["user.send_zellij", "text=hi", "pane=terminal_4", "--wait"];
+
+    scratch.clear_seen();
+    let result = scratch.call(&send);
+    assert_eq!(result["exit"], 0, "{result}");
+    settle();
+    assert_eq!(scratch.seen(), [argv(&LIST), paste("terminal_4", "hi")]);
+
+    scratch.panes(&five_with(&scratch, 4, |pane| {
+        pane["pane_command"] = json!("/usr/bin/zsh");
+    }));
+    scratch.clear_seen();
+    let result = scratch.call(&send);
+    assert_eq!(result["exit"], 0, "{result}");
+    settle();
+    assert_eq!(scratch.pasted(), [paste("terminal_4", "hi")]);
+
+    scratch.panes(&five_with(&scratch, 4, |pane| *pane = Value::Null));
+    scratch.clear_seen();
+    let error = scratch.refused(&send);
+    assert_error(&error, 1004, "send.pane_gone");
+    settle();
+    assert_eq!(scratch.pasted(), Vec::<Vec<String>>::new());
+}
+
+#[test]
+fn a_send_with_its_own_pane_and_none_paired_is_checked_too_and_the_viewer_s_own_is_gone() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    let result = scratch.call(&["user.send_zellij", "text=hi", "pane=4", "--wait"]);
+    assert_eq!(result["exit"], 0, "{result}");
+    for pane in ["terminal_3", "terminal_9", "plugin_2"] {
+        scratch.clear_seen();
+        let error = scratch.refused(&[
+            "user.send_zellij",
+            "text=hi",
+            &format!("pane={pane}"),
+            "--wait",
+        ]);
+        assert_error(&error, 1004, "send.pane_gone");
+        settle();
+        assert_eq!(scratch.pasted(), Vec::<Vec<String>>::new(), "{pane}");
+    }
+}
