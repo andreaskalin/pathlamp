@@ -4,7 +4,7 @@
 //! precede the item. This module only answers "how wide is this text" and
 //! "where is the next tab stop"; deciding when to wrap belongs to layout.
 
-use unicode_segmentation::UnicodeSegmentation;
+use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
 use unicode_width::UnicodeWidthStr;
 
 /// The widest a single grapheme cluster can be, in columns.
@@ -32,15 +32,48 @@ pub fn graphemes(text: &str) -> impl Iterator<Item = &str> {
     text.graphemes(true)
 }
 
+/// The bytes before an offset that [`grapheme_boundary_at_or_after`]
+/// reads as context: enough for nearly all text, which needs only the
+/// character before.
+const BOUNDARY_CONTEXT: usize = 1024;
+
 /// The first grapheme boundary of `text` at or after the byte offset
 /// `at` (inside a character too), or the end of `text` when there is
 /// none before it. `from` is a grapheme boundary at or before `at`: the
 /// boundaries are those of `text[from..]`, and no context before `from`
 /// is read.
 ///
-/// Stub (release 2, long-line-non-ascii-cost): it walks the graphemes
-/// from `from`, as the piece table's cut does today.
+/// Found by a grapheme cursor at `at`, with at most about a kilobyte
+/// before it as context. A rule that needs more (a long run of regional
+/// indicators, an emoji ZWJ sequence or an Indic conjunct with a long
+/// run of marks) is answered by walking the graphemes from `from`, so
+/// the answer is always the walk's.
 pub fn grapheme_boundary_at_or_after(text: &str, from: usize, at: usize) -> usize {
+    let rest = &text[from..];
+    let mut at = at.clamp(from, text.len()) - from;
+    while !rest.is_char_boundary(at) {
+        at += 1;
+    }
+    let mut start = at.saturating_sub(BOUNDARY_CONTEXT);
+    while !rest.is_char_boundary(start) {
+        start += 1;
+    }
+    let chunk = &rest[start..];
+    let mut cursor = GraphemeCursor::new(at, rest.len(), true);
+    let found = match cursor.is_boundary(chunk, start) {
+        Ok(true) => Ok(Some(at)),
+        Ok(false) => cursor.next_boundary(chunk, start),
+        Err(incomplete) => Err(incomplete),
+    };
+    match found {
+        Ok(boundary) => from + boundary.unwrap_or(rest.len()),
+        Err(_) => walk_to_boundary(text, from, from + at),
+    }
+}
+
+/// The first grapheme boundary of `text` at or after `at`, walking the
+/// graphemes of `text[from..]`.
+fn walk_to_boundary(text: &str, from: usize, at: usize) -> usize {
     let mut boundary = from;
     for g in graphemes(&text[from..]) {
         if boundary >= at {
