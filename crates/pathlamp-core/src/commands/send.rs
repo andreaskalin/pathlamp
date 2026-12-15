@@ -27,9 +27,11 @@
 //! `[commands.send_zellij]` replaces one.
 
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 use pathlamp_command::{CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability};
 use pathlamp_ext::panes::{self, Unreadable, Verdict};
+use pathlamp_ext::send::Call;
 use pathlamp_ext::send::{
     Body, MAX_BYTES, Target, Targets, Tool, buffer_name, calls_to, check_pane,
 };
@@ -44,7 +46,7 @@ use super::fs::{default_root, home_dir};
 use super::open::Open;
 use super::refresh_discovery;
 use super::search::{Entry, results_document};
-use super::user::{Flow, Inspect, is_declared, run_calls, run_calls_inspecting};
+use super::user::{Flow, Inspect, is_declared, run_calls, run_calls_chained};
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::jobs::{Handle, Jobs, number};
 use crate::watch::has_file;
@@ -58,8 +60,8 @@ struct SendTargets {
     targets: Targets,
     templates: Templates,
     panes: Vec<(Tool, String)>,
-    /// The command the paired zellij pane ran when it was paired.
-    recorded: Option<String>,
+    /// The command the paired pane of a tool ran when it was paired.
+    recorded: Vec<(Tool, String)>,
     last_target: Option<Tool>,
     last_template: Option<String>,
 }
@@ -70,7 +72,7 @@ impl Default for SendTargets {
             targets: Targets::default(),
             templates: Templates::shipped(),
             panes: Vec::new(),
-            recorded: None,
+            recorded: Vec::new(),
             last_target: None,
             last_template: None,
         }
@@ -210,7 +212,14 @@ pub(super) fn register_tmux(registry: &mut Registry) -> Result<(), RegisterError
          The text is made safe first: no escape sequence and no control character but tab and \
          line feed reaches the pane. With `submit = true` in `[send.tmux]` an Enter follows as a \
          call of its own. A pane whose program has not turned bracketed paste on runs each \
-         line. Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and \
+         line. Before the paste, in the same job, the panes are listed (as `user.send_panes`): \
+         the pane must be there, not dead and not the viewer's own (1004 `send.pane_gone`), and \
+         for the paired pane its command must be the one recorded when it was paired (1004 \
+         `send.pane_changed`, `data` `recorded` and `now`); a send with its own `pane` gets the \
+         first check only; a `pane` that is not `%N` is first resolved to its id by `tmux \
+         display-message -p -t PANE '#{pane_id}'`, and the paste goes to that id; a list that \
+         fails or cannot be read ends the send (1004 `send.panes_unreadable`), and nothing is \
+         pasted then. Returns a job handle; the job's result is `exit`, `stdout`, `stderr` and \
          `truncated` of the call that ended the send, and a nonzero exit is not an error. Error \
          1001 `send.invalid_pane`; 1002 `send.empty`; 1003 `send.too_long` (data: `bytes`, \
          `limit`); 1004 `send.no_target` when no pane is set and none is given (nothing is \
@@ -298,9 +307,11 @@ pub(super) fn register_pane(registry: &mut Registry) -> Result<(), RegisterError
             Stability::Unstable,
             "Sets the pane the sends of one tool go to in this session (`tool` and `pane`), \
              replacing an earlier one; it is kept in memory only, never in a file, and is gone \
-             when the viewer quits. For zellij, setting a pane is a job: it lists the panes of the \
-             viewer's own session and pairs only a terminal pane that is there, has not exited and \
-             is not the viewer's own (`ZELLIJ_PANE_ID`), recording its command; the job's result \
+             when the viewer quits. For zellij and tmux, setting a pane is a job: it lists the \
+             panes of the viewer's own session and pairs only a terminal pane that is there, has \
+             not exited and is not the viewer's own (`ZELLIJ_PANE_ID`, `TMUX_PANE`), recording \
+             its command; a tmux `pane` that is not `%N` is first resolved to its id by `tmux \
+             display-message -p -t PANE '#{pane_id}'` and the id is paired; the job's result \
              is `tool`, `pane`, `command` and `directory`; 1004 `send.pane_gone`, 1001 \
              `send.own_pane`, 1004 `send.panes_unreadable`, and nothing is set then. With `tool` \
              alone it returns that tool's pane, or null; \
@@ -337,8 +348,8 @@ fn pane_command(ctx: &mut Context<'_, SendTargets>, params: PaneParams) -> Resul
     let tool = Tool::named(&name).ok_or_else(|| unknown_target(&name))?;
     if let Some(pane) = params.pane.map(Pane::into_text) {
         checked_pane(SEND_PANE, tool, &pane)?;
-        if tool == Tool::Zellij {
-            return pair_zellij(ctx, pane);
+        if matches!(tool, Tool::Zellij | Tool::Tmux) {
+            return pair(ctx, tool, pane);
         }
         slot.panes.retain(|(t, _)| *t != tool);
         slot.panes.push((tool, pane));
@@ -349,11 +360,16 @@ fn pane_command(ctx: &mut Context<'_, SendTargets>, params: PaneParams) -> Resul
     }))
 }
 
-/// The viewer's own zellij pane number, `ZELLIJ_PANE_ID`.
-fn own_pane(registry: &Registry) -> Option<String> {
+/// The viewer's own pane of `tool`: `ZELLIJ_PANE_ID` or `TMUX_PANE`.
+fn own_pane(registry: &Registry, tool: Tool) -> Option<String> {
+    let variable = if tool == Tool::Tmux {
+        "TMUX_PANE"
+    } else {
+        "ZELLIJ_PANE_ID"
+    };
     registry
         .state::<SendEnv>()
-        .and_then(|env| env.get("ZELLIJ_PANE_ID"))
+        .and_then(|env| env.get(variable))
 }
 
 /// The number `pane` (`terminal_N` or `N`) names; `None` for any other.
@@ -365,32 +381,106 @@ fn terminal_number(pane: &str) -> Option<u64> {
     digits.parse().ok()
 }
 
+/// Whether `pane` is the viewer's own pane `own` of `tool`.
+fn is_own(tool: Tool, pane: &str, own: Option<&str>) -> bool {
+    let Some(own) = own else {
+        return false;
+    };
+    if tool == Tool::Tmux {
+        return pane == own;
+    }
+    terminal_number(pane).is_some() && terminal_number(pane) == terminal_number(own)
+}
+
+/// Digits for a marker no text can know in advance: the hash of the
+/// clock, the process, a count and the seed the standard library draws
+/// from the system for each hasher.
+fn fresh_digits() -> u64 {
+    use std::hash::{BuildHasher, Hasher, RandomState};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+    let mut hasher = RandomState::new().build_hasher();
+    hasher.write_u128(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |since| since.as_nanos()),
+    );
+    hasher.write_u32(std::process::id());
+    hasher.write_u64(COUNT.fetch_add(1, Ordering::Relaxed));
+    hasher.finish()
+}
+
+/// One call of a tool's pane list and the reading of its output.
+#[derive(Clone, Copy)]
+struct Listing {
+    tool: Tool,
+    /// The digits of a tmux call's marker.
+    digits: u64,
+}
+
+impl Listing {
+    fn new(tool: Tool) -> Listing {
+        Listing {
+            tool,
+            digits: fresh_digits(),
+        }
+    }
+
+    fn call(&self) -> Call {
+        match self.tool {
+            Tool::Tmux => panes::tmux_list_call(self.digits),
+            _ => panes::list_call(),
+        }
+    }
+
+    fn parse(&self, output: &[u8], own: Option<&str>) -> Result<Vec<panes::Pane>, Unreadable> {
+        match self.tool {
+            Tool::Tmux => panes::parse_tmux(output, self.digits, own),
+            _ => panes::parse_zellij(output, own),
+        }
+    }
+}
+
 /// 1004 for a list that cannot be read.
-fn unreadable(name: &str, why: &Unreadable) -> Error {
+fn unreadable(name: &str, tool: Tool, why: &Unreadable) -> Error {
     let message = match why {
         Unreadable::TooLong => format!("`{name}`: the pane list is over {} bytes", panes::LIMIT),
+        Unreadable::NotExpected if tool == Tool::Tmux => {
+            format!("`{name}`: the pane list is not the one tmux was asked for")
+        }
         Unreadable::NotExpected => format!("`{name}`: the pane list is not the JSON expected"),
     };
     Error::unavailable("send.panes_unreadable", message)
 }
 
-fn pane_gone(name: &str, pane: &str) -> Error {
+fn pane_gone(name: &str, tool: Tool, pane: &str) -> Error {
     Error::unavailable(
         "send.pane_gone",
         format!(
-            "`{name}`: {pane} is no terminal pane of this zellij session that is running, or it \
-             is the viewer's own; list the panes with `user.send_panes`"
+            "`{name}`: {pane} is no pane of this {} session that is running, or it is the \
+             viewer's own; list the panes with `user.send_panes`",
+            tool.table()
         ),
     )
     .with_data("pane", pane.into())
 }
 
-fn pane_changed(name: &str, pane: &str, recorded: String, now: String) -> Error {
+fn own_pane_error(pane: &str) -> Error {
+    Error::not_found(
+        "send.own_pane",
+        format!("`{SEND_PANE}`: {pane} is the pane the viewer runs in"),
+    )
+}
+
+fn pane_changed(name: &str, tool: Tool, pane: &str, recorded: String, now: String) -> Error {
     Error::unavailable(
         "send.pane_changed",
         format!(
             "`{name}`: {pane} ran `{recorded}` when it was paired and now runs `{now}`; pair \
-             it again with `{SEND_PANE} tool=zellij pane=...`"
+             it again with `{SEND_PANE} tool={} pane=...`",
+            tool.table()
         ),
     )
     .with_data("pane", pane.into())
@@ -398,17 +488,75 @@ fn pane_changed(name: &str, pane: &str, recorded: String, now: String) -> Error 
     .with_data("now", now.into())
 }
 
-/// The list inspection of a pairing: finds `pane`, and ends the job
-/// with its tool, id, command and directory.
-fn pairing(pane: String, own: Option<String>) -> Inspect {
+/// The id a tmux target was resolved to, once it is.
+type Resolved = Arc<Mutex<Option<String>>>;
+
+/// The call that makes tmux say the id of the pane `target` names.
+fn resolve_call(target: &str) -> Call {
+    Call {
+        argv: ["tmux", "display-message", "-p", "-t", target, "#{pane_id}"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect(),
+        input: pathlamp_ext::send::Input::Nothing,
+        cleanup: false,
+    }
+}
+
+/// The inspection of the call that resolves `target`: its answer must
+/// be one `%N`, which the later calls get in place of `target` and the
+/// inspection of the list is told. With `own` given, the viewer's own
+/// pane is 1001 `send.own_pane`; without, it is left to the list's
+/// check.
+fn resolving(
+    name: &str,
+    target: String,
+    own: Option<String>,
+    resolved: Resolved,
+    refuse_own: bool,
+) -> Inspect {
+    let name = name.to_owned();
+    Inspect {
+        limit: 4096,
+        look: Box::new(move |finished| {
+            let answer = String::from_utf8_lossy(&finished.stdout.bytes);
+            let id = answer.strip_suffix('\n').unwrap_or(&answer);
+            if !panes::is_tmux_id(id) {
+                return Err(pane_gone(&name, Tool::Tmux, &target));
+            }
+            if refuse_own && own.as_deref() == Some(id) {
+                return Err(own_pane_error(id));
+            }
+            if let Ok(mut slot) = resolved.lock() {
+                *slot = Some(id.to_owned());
+            }
+            Ok(Flow::Retarget {
+                from: target,
+                to: id.to_owned(),
+            })
+        }),
+    }
+}
+
+/// The list inspection of a pairing: finds `pane` (the id the target
+/// was resolved to, when it was), and ends the job with its tool, id,
+/// command and directory.
+fn pairing(listing: Listing, pane: String, own: Option<String>, resolved: Resolved) -> Inspect {
     Inspect {
         limit: panes::LIMIT + 1,
         look: Box::new(move |finished| {
-            let listed = panes::parse_zellij(&finished.stdout.bytes, own.as_deref())
-                .map_err(|why| unreadable(SEND_PANE, &why))?;
-            let found = panes::find(&listed, &pane).ok_or_else(|| pane_gone(SEND_PANE, &pane))?;
+            let listed = listing
+                .parse(&finished.stdout.bytes, own.as_deref())
+                .map_err(|why| unreadable(SEND_PANE, listing.tool, &why))?;
+            let pane = resolved
+                .lock()
+                .ok()
+                .and_then(|slot| slot.clone())
+                .unwrap_or(pane);
+            let found = panes::find(&listed, &pane)
+                .ok_or_else(|| pane_gone(SEND_PANE, listing.tool, &pane))?;
             Ok(Flow::Done(json!({
-                "tool": "zellij",
+                "tool": listing.tool.table(),
                 "pane": found.id,
                 "command": found.command,
                 "directory": found.directory,
@@ -417,26 +565,31 @@ fn pairing(pane: String, own: Option<String>) -> Inspect {
     }
 }
 
-/// Pairs with the zellij pane `pane`: a job that lists the panes and
+/// Pairs with the pane `pane` of `tool`: a job that lists the panes and
 /// sets the pane, with its command recorded, only when the pane is
-/// there.
-fn pair_zellij(ctx: &mut Context<'_, SendTargets>, pane: String) -> Result<Value, Error> {
-    let own = own_pane(ctx.registry_mut());
-    if let (Some(wanted), Some(mine)) = (terminal_number(&pane), own.as_deref())
-        && Some(wanted) == terminal_number(mine)
-    {
-        return Err(Error::not_found(
-            "send.own_pane",
-            format!("`{SEND_PANE}`: {pane} is the pane the viewer runs in"),
+/// there. A tmux target that is not `%N` is resolved to its id first.
+fn pair(ctx: &mut Context<'_, SendTargets>, tool: Tool, pane: String) -> Result<Value, Error> {
+    let own = own_pane(ctx.registry_mut(), tool);
+    if is_own(tool, &pane, own.as_deref()) {
+        return Err(own_pane_error(&pane));
+    }
+    let listing = Listing::new(tool);
+    let resolved = Resolved::default();
+    let mut calls = vec![listing.call()];
+    let mut inspects = Vec::new();
+    if tool == Tool::Tmux && !panes::is_tmux_id(&pane) {
+        calls.insert(0, resolve_call(&pane));
+        inspects.push(resolving(
+            SEND_PANE,
+            pane.clone(),
+            own.clone(),
+            resolved.clone(),
+            true,
         ));
     }
-    let handle = run_calls_inspecting(
-        ctx.registry_mut(),
-        vec![panes::list_call()],
-        SEND_PANE,
-        Some(pairing(pane, own)),
-    )?;
-    after(ctx.registry_mut(), &handle, |registry, result| {
+    inspects.push(pairing(listing, pane, own, resolved));
+    let handle = run_calls_chained(ctx.registry_mut(), calls, SEND_PANE, inspects)?;
+    after(ctx.registry_mut(), &handle, move |registry, result| {
         let (Some(pane), Some(command)) = (
             result["pane"].as_str().map(str::to_owned),
             result["command"].as_str().map(str::to_owned),
@@ -444,9 +597,10 @@ fn pair_zellij(ctx: &mut Context<'_, SendTargets>, pane: String) -> Result<Value
             return result;
         };
         if let Some(slot) = registry.state_mut::<SendTargets>() {
-            slot.panes.retain(|(t, _)| *t != Tool::Zellij);
-            slot.panes.push((Tool::Zellij, pane));
-            slot.recorded = Some(command);
+            slot.panes.retain(|(t, _)| *t != tool);
+            slot.panes.push((tool, pane));
+            slot.recorded.retain(|(t, _)| *t != tool);
+            slot.recorded.push((tool, command));
         }
         result
     });
@@ -468,8 +622,8 @@ const SEND_PANES: &str = "user.send_panes";
 
 #[derive(Deserialize, JsonSchema)]
 struct ListParams {
-    /// The tool whose panes are listed: `zellij`. Default: the
-    /// multiplexer the viewer runs in (`ZELLIJ` set).
+    /// The tool whose panes are listed: `zellij` or `tmux`. Default:
+    /// the multiplexer the viewer runs in (`ZELLIJ` or `TMUX` set).
     tool: Option<String>,
 }
 
@@ -482,24 +636,29 @@ pub(super) fn register_panes(registry: &mut Registry) -> Result<(), RegisterErro
             Layer::Session,
             Stability::Unstable,
             "Lists the panes a send could go to, as a job: it returns the job's handle at \
-             once. For zellij the job runs `zellij action list-panes --json --all` and opens \
+             once. For zellij the job runs `zellij action list-panes --json --all`, for tmux \
+             `tmux list-panes -s -F FORMAT`, whose fields are separated and each record ended by \
+             a marker made new for each call, and opens \
              the `results` document `results:user.send_panes`, current afterwards: a first \
-             line on how to pair (`user.send_pane tool=zellij pane=ID`), then one line per \
+             line on how to pair (`user.send_pane tool=TOOL pane=ID`, naming the tool listed), \
+             then one line per \
              terminal pane of the viewer's own session that has not exited, the viewer's own \
-             pane (`ZELLIJ_PANE_ID`) and plugin panes left out, with the id, the command, the \
+             pane (`ZELLIJ_PANE_ID`, `TMUX_PANE`), plugin and dead panes left out, with the id, \
+             the command, the \
              directory (relative to the home directory where it is under it) and the title; \
              the lines link nowhere. Panes whose command's program is a known agent (`claude`, \
              `codex`, `gemini`, `aider`, `opencode`) come first, then those whose directory is \
              under the viewer's root, then by id; the paired pane is marked. The result is the \
              document's info and `panes`, each with `id`, `command`, `directory`, `title`, \
-             `tab` and `paired`. Everything zellij reports is untrusted text: it is made safe \
+             `tab` and `paired`. Everything the tool reports is untrusted text: it is made safe \
              as `doc.text` makes text, and the title, which any program in the pane can set, \
              is cut to 60 characters and never matched on. `tool` defaults to the multiplexer \
-             the viewer runs in. Error 1001 `send.no_pane_list` (a tool that cannot list, \
-             kitty, wezterm and tmux for now, or no tool and no multiplexer detected; data: \
-             `tools`, the tools that can list); 1004 `send.panes_unreadable` (output over 1 \
-             MiB, or not the JSON expected); 1004 `user.program_missing` when `zellij` is not \
-             on PATH; 1005 `user.timeout` when the list takes over 10 s. A list that exits \
+             the viewer runs in (`ZELLIJ` set, zellij; else `TMUX` set, tmux). Error 1001 \
+             `send.no_pane_list` (a tool that cannot list, kitty and wezterm, or no tool and \
+             none detected, or both `ZELLIJ` and `TMUX` set; data: `tools`, the tools that can \
+             list); 1004 `send.panes_unreadable` (output over 1 MiB, not the JSON expected, or \
+             for tmux a record with another number of fields or an id that is not `%N`); 1004 \
+             `user.program_missing` when the tool is not on PATH; 1005 `user.timeout` when the list takes over 10 s. A list that exits \
              nonzero ends the job with that call's `exit`, `stdout`, `stderr` and \
              `truncated`.",
         ),
@@ -508,36 +667,46 @@ pub(super) fn register_panes(registry: &mut Registry) -> Result<(), RegisterErro
 }
 
 fn no_pane_list(message: String) -> Error {
-    Error::not_found("send.no_pane_list", message).with_data("tools", json!(["zellij"]))
+    Error::not_found("send.no_pane_list", message).with_data("tools", json!(["tmux", "zellij"]))
+}
+
+/// The tool whose panes `user.send_panes` lists: the one named, else
+/// the multiplexer the viewer runs in.
+fn tool_to_list(registry: &Registry, given: Option<&str>) -> Result<Tool, Error> {
+    if let Some(name) = given {
+        return match Tool::named(name) {
+            Some(tool @ (Tool::Zellij | Tool::Tmux)) => Ok(tool),
+            Some(tool) => Err(no_pane_list(format!(
+                "`{SEND_PANES}`: the panes of {} cannot be listed; the tools that can are \
+                 [\"tmux\", \"zellij\"]",
+                tool.table()
+            ))),
+            None => Err(unknown_target(name)),
+        };
+    }
+    let set = |variable: &str| {
+        registry
+            .state::<SendEnv>()
+            .is_some_and(|env| env.get(variable).is_some())
+    };
+    match (set("ZELLIJ"), set("TMUX")) {
+        (true, false) => Ok(Tool::Zellij),
+        (false, true) => Ok(Tool::Tmux),
+        (true, true) => Err(no_pane_list(format!(
+            "`{SEND_PANES}`: the viewer runs in both zellij and tmux (`ZELLIJ` and `TMUX` are \
+             set); give `tool`, one of [\"tmux\", \"zellij\"]"
+        ))),
+        (false, false) => Err(no_pane_list(format!(
+            "`{SEND_PANES}`: the viewer does not run in a multiplexer whose panes can be \
+             listed; give `tool`, one of [\"tmux\", \"zellij\"]"
+        ))),
+    }
 }
 
 fn list_panes(ctx: &mut Context<'_, SendTargets>, params: ListParams) -> Result<Handle, Error> {
-    let own = own_pane(ctx.registry_mut());
-    match params.tool.as_deref() {
-        Some(name) => match Tool::named(name) {
-            Some(Tool::Zellij) => {}
-            Some(tool) => {
-                return Err(no_pane_list(format!(
-                    "`{SEND_PANES}`: the panes of {} cannot be listed; the tools that can are \
-                     [\"zellij\"]",
-                    tool.table()
-                )));
-            }
-            None => return Err(unknown_target(name)),
-        },
-        None => {
-            let in_zellij = ctx
-                .registry_mut()
-                .state::<SendEnv>()
-                .is_some_and(|env| env.get("ZELLIJ").is_some());
-            if !in_zellij {
-                return Err(no_pane_list(format!(
-                    "`{SEND_PANES}`: the viewer does not run in a multiplexer whose panes can be \
-                     listed; give `tool`, one of [\"zellij\"]"
-                )));
-            }
-        }
-    }
+    let tool = tool_to_list(ctx.registry_mut(), params.tool.as_deref())?;
+    let own = own_pane(ctx.registry_mut(), tool);
+    let listing = Listing::new(tool);
     let registry = ctx.registry_mut();
     let root = registry
         .state::<Open>()
@@ -546,14 +715,15 @@ fn list_panes(ctx: &mut Context<'_, SendTargets>, params: ListParams) -> Result<
     let home = home_dir();
     let paired = registry
         .state::<SendTargets>()
-        .and_then(|slot| slot.pane(Tool::Zellij).map(str::to_owned));
+        .and_then(|slot| slot.pane(tool).map(str::to_owned));
     let inspect = Inspect {
         limit: panes::LIMIT + 1,
         look: Box::new(move |finished| {
-            let mut listed = panes::parse_zellij(&finished.stdout.bytes, own.as_deref())
-                .map_err(|why| unreadable(SEND_PANES, &why))?;
+            let mut listed = listing
+                .parse(&finished.stdout.bytes, own.as_deref())
+                .map_err(|why| unreadable(SEND_PANES, tool, &why))?;
             panes::order(&mut listed, &root);
-            let rows = panes::rows(&listed, paired.as_deref(), home.as_deref());
+            let rows = panes::rows_for(tool.table(), &listed, paired.as_deref(), home.as_deref());
             let each: Vec<Value> = listed
                 .iter()
                 .map(|pane| {
@@ -570,12 +740,7 @@ fn list_panes(ctx: &mut Context<'_, SendTargets>, params: ListParams) -> Result<
             Ok(Flow::Done(json!({"panes": each, "rows": rows})))
         }),
     };
-    let handle = run_calls_inspecting(
-        registry,
-        vec![panes::list_call()],
-        SEND_PANES,
-        Some(inspect),
-    )?;
+    let handle = run_calls_chained(registry, vec![listing.call()], SEND_PANES, vec![inspect])?;
     after(registry, &handle, |registry, result| {
         let Some(rows) = result["rows"].as_array() else {
             return result;
@@ -602,6 +767,14 @@ fn list_panes(ctx: &mut Context<'_, SendTargets>, params: ListParams) -> Result<
 }
 
 impl SendTargets {
+    /// The command the pane of `tool` ran when it was paired.
+    fn recorded_for(&self, tool: Tool) -> Option<String> {
+        self.recorded
+            .iter()
+            .find(|(t, _)| *t == tool)
+            .map(|(_, command)| command.clone())
+    }
+
     /// The pane set for `tool`.
     fn pane(&self, tool: Tool) -> Option<&str> {
         self.panes
@@ -746,34 +919,67 @@ fn send(
             ),
         ));
     }
-    let mut calls = calls_to(tool, &target, &body, &buffer_name(), socket.as_deref());
-    if tool != Tool::Zellij {
+    let calls = calls_to(tool, &target, &body, &buffer_name(), socket.as_deref());
+    if !matches!(tool, Tool::Zellij | Tool::Tmux) {
         return run_calls(ctx.registry_mut(), calls, name);
     }
-    let own = own_pane(ctx.registry_mut());
-    let recorded = if pane.is_none() {
-        ctx.state_mut().recorded.clone()
+    checked_send(ctx, tool, name, target.target, pane.is_none(), calls)
+}
+
+/// A send to a zellij or tmux pane: the panes are listed first, and the
+/// calls of the send start only when the pane is there and, for the
+/// paired pane (`paired`), runs the command recorded when it was paired.
+/// A tmux target that is not `%N` is resolved to its id first.
+fn checked_send(
+    ctx: &mut Context<'_, SendTargets>,
+    tool: Tool,
+    name: &str,
+    pane: String,
+    paired: bool,
+    mut calls: Vec<Call>,
+) -> Result<Handle, Error> {
+    let own = own_pane(ctx.registry_mut(), tool);
+    let recorded = if paired {
+        ctx.state_mut().recorded_for(tool)
     } else {
         None
     };
-    calls.insert(0, panes::list_call());
+    let listing = Listing::new(tool);
+    let resolved = Resolved::default();
+    let mut inspects = Vec::new();
+    calls.insert(0, listing.call());
+    if tool == Tool::Tmux && !panes::is_tmux_id(&pane) {
+        calls.insert(0, resolve_call(&pane));
+        inspects.push(resolving(
+            name,
+            pane.clone(),
+            own.clone(),
+            resolved.clone(),
+            false,
+        ));
+    }
     let name_owned = name.to_owned();
-    let pane = target.target;
-    let check = Inspect {
+    inspects.push(Inspect {
         limit: panes::LIMIT + 1,
         look: Box::new(move |finished| {
-            let listed = panes::parse_zellij(&finished.stdout.bytes, own.as_deref())
-                .map_err(|why| unreadable(&name_owned, &why))?;
+            let listed = listing
+                .parse(&finished.stdout.bytes, own.as_deref())
+                .map_err(|why| unreadable(&name_owned, tool, &why))?;
+            let pane = resolved
+                .lock()
+                .ok()
+                .and_then(|slot| slot.clone())
+                .unwrap_or(pane);
             match panes::check(&listed, &pane, recorded.as_deref()) {
                 Verdict::Ready => Ok(Flow::Continue),
-                Verdict::Gone => Err(pane_gone(&name_owned, &pane)),
+                Verdict::Gone => Err(pane_gone(&name_owned, tool, &pane)),
                 Verdict::Changed { recorded, now } => {
-                    Err(pane_changed(&name_owned, &pane, recorded, now))
+                    Err(pane_changed(&name_owned, tool, &pane, recorded, now))
                 }
             }
         }),
-    };
-    run_calls_inspecting(ctx.registry_mut(), calls, name, Some(check))
+    });
+    run_calls_chained(ctx.registry_mut(), calls, name, inspects)
 }
 
 /// The pane a send to `tool` goes to: `given`, checked, else the one

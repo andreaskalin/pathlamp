@@ -273,7 +273,7 @@ pub fn tmux_list_call(digits: u64) -> Call {
 }
 
 /// Whether `id` is a tmux pane id, `%N`.
-fn is_tmux_id(id: &str) -> bool {
+pub fn is_tmux_id(id: &str) -> bool {
     id.strip_prefix('%')
         .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
