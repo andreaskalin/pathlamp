@@ -536,3 +536,143 @@ fn pathlamp_run_user_send_panes_tool_tmux_gives_the_same_panes() {
     assert_eq!(ids(&result["panes"]), ["%3", "%0"]);
     assert_lists(&scratch.seen_argv());
 }
+
+// Criterion 5: pairing with a tmux pane is a job that checks the pane.
+
+/// The `-t` target of another form than `%N` the tests resolve.
+const TARGET: &str = "work:1.2";
+
+impl Scratch {
+    /// Pairs with the tmux pane `pane` and returns the pairing job's
+    /// result.
+    fn pair(&self, pane: &str) -> Value {
+        self.call(&[
+            "user.send_pane",
+            "tool=tmux",
+            &format!("pane={pane}"),
+            "--wait",
+        ])
+    }
+
+    /// The tmux pane set in this viewer, or null.
+    fn paired(&self) -> Value {
+        self.call(&["user.send_pane", "tool=tmux"])["pane"].clone()
+    }
+}
+
+fn argv(words: &[&str]) -> Vec<String> {
+    words.iter().map(|w| (*w).to_owned()).collect()
+}
+
+/// The call that resolves `target` to its id.
+fn display(target: &str) -> Vec<String> {
+    argv(&["tmux", "display-message", "-p", "-t", target, "#{pane_id}"])
+}
+
+#[test]
+fn pairing_with_a_listed_pane_is_a_job_that_lists_once_and_records_its_command() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    let handle = scratch.call(&["user.send_pane", "tool=tmux", "pane=%3"]);
+    let job = handle["job"]
+        .as_str()
+        .unwrap_or_else(|| panic!("no job handle: {handle}"))
+        .to_owned();
+    let result = scratch.call(&["job.wait", &format!("job={job}")]);
+    assert_eq!(result["tool"], "tmux", "{result}");
+    assert_eq!(result["pane"], "%3", "{result}");
+    assert_eq!(result["command"], "claude", "{result}");
+    assert_eq!(result["directory"], scratch.dir("elsewhere"), "{result}");
+    settle();
+    assert_lists(&scratch.seen_argv());
+    assert_eq!(scratch.paired(), "%3");
+}
+
+#[test]
+fn a_pane_not_listed_or_dead_is_1004_send_pane_gone_and_the_pane_set_stays() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    for pane in ["%9", "%4"] {
+        let error = scratch.refused(&[
+            "user.send_pane",
+            "tool=tmux",
+            &format!("pane={pane}"),
+            "--wait",
+        ]);
+        assert_error(&error, 1004, "send.pane_gone");
+        assert_eq!(scratch.paired(), Value::Null, "{pane}");
+    }
+    scratch.pair("%3");
+    let error = scratch.refused(&["user.send_pane", "tool=tmux", "pane=%9", "--wait"]);
+    assert_error(&error, 1004, "send.pane_gone");
+    assert_eq!(scratch.paired(), "%3");
+}
+
+#[test]
+fn the_viewer_s_own_pane_is_1001_send_own_pane_and_the_pane_set_stays() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    let error = scratch.refused(&["user.send_pane", "tool=tmux", "pane=%1", "--wait"]);
+    assert_error(&error, 1001, "send.own_pane");
+    assert_eq!(scratch.paired(), Value::Null);
+    scratch.pair("%3");
+    let error = scratch.refused(&["user.send_pane", "tool=tmux", "pane=%1", "--wait"]);
+    assert_error(&error, 1001, "send.own_pane");
+    assert_eq!(scratch.paired(), "%3");
+}
+
+#[test]
+fn a_target_of_another_form_is_resolved_by_display_message_and_its_id_is_paired() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    let result = scratch.pair(TARGET);
+    assert_eq!(result["tool"], "tmux", "{result}");
+    assert_eq!(result["pane"], RESOLVED, "{result}");
+    assert_eq!(result["command"], "claude", "{result}");
+    settle();
+    let seen = scratch.seen_argv();
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    assert_eq!(seen[0], display(TARGET));
+    assert!(is_list(&seen[1]), "{seen:?}");
+    assert_eq!(scratch.paired(), RESOLVED);
+
+    let result = scratch.call(&["user.send_panes", "--wait"]);
+    let paired: Vec<(String, bool)> = result["panes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|pane| {
+            (
+                pane["id"].as_str().unwrap().to_owned(),
+                pane["paired"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(paired, [("%3".to_owned(), true), ("%0".to_owned(), false)]);
+}
+
+#[test]
+fn a_target_that_resolves_to_no_listed_pane_or_to_no_id_is_refused_and_nothing_is_set() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    for answer in ["%9\n", "%4\n", "", "oops\n", "%3 %0\n"] {
+        scratch.display(answer);
+        let output = scratch.ctl(&[
+            "user.send_pane",
+            "tool=tmux",
+            &format!("pane={TARGET}"),
+            "--wait",
+        ]);
+        assert_eq!(output.status.code(), Some(1), "{answer:?}: {output:?}");
+        assert_eq!(scratch.paired(), Value::Null, "{answer:?}");
+    }
+    scratch.display(&format!("{OWN}\n"));
+    let error = scratch.refused(&[
+        "user.send_pane",
+        "tool=tmux",
+        &format!("pane={TARGET}"),
+        "--wait",
+    ]);
+    assert_error(&error, 1001, "send.own_pane");
+    assert_eq!(scratch.paired(), Value::Null);
+}
