@@ -162,7 +162,7 @@ backlog items):
 * [x] [The bookmark test knows where macOS keeps state](milestone-2-packaging/bookmarks-state-macos.md) — 1 pt (found 2026-12-13, macOS job after agent-recipe-macos)
 * [x] [`cargo xtask ci` lints for Windows when it can](milestone-2-packaging/ci-windows-lint.md) — 2 pts (proposed 2026-12-13 by xtask-tests-windows; default taken)
 * [x] [Every test that starts a server runs on macOS](milestone-2-packaging/server-tests-macos.md) — 3 pts (found 2026-12-13, macOS job after bookmarks-state-macos)
-* [ ] [The red check runs only the tests a red commit can fail](milestone-2-packaging/red-touched-crates.md) — 2 pts (2026-12-15, where the time goes; first in the queue)
+* [x] [The red check runs only the tests a red commit can fail](milestone-2-packaging/red-touched-crates.md) — 2 pts (2026-12-15, where the time goes; first in the queue)
 * [ ] [The story check runs the tests of the crates a branch affects](milestone-2-packaging/ci-affected.md) — 3 pts (2026-12-15, where the time goes)
 * [ ] [A test's server dies with its test](milestone-2-packaging/test-server-dies-with-test.md) — 2 pts (found 2026-12-15 in code 6's mutants run: 25 orphaned servers)
 * [x] [`cargo xtask ci` runs the tests on Windows](milestone-2-packaging/windows-xtask-exe-lock.md) — 2 pts (found 2026-12-13, Windows job after xtask-tests-windows)
