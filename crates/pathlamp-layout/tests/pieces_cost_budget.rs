@@ -20,6 +20,11 @@
 //! (criterion 2): `heights_pieces` with wrapping off allocates less than
 //! a quarter of what `layout_pieces` of that piece allocates.
 //!
+//! A chopped piece costs a bounded number of allocations, not several
+//! per grapheme (release 2, chopped-turn-cost, criterion 2): measuring
+//! one that is not ASCII makes fewer than 100, and laying one out fewer
+//! than 1.1 per grapheme, ASCII or not.
+//!
 //! A timing test, so its file name ends in `_budget` and it runs alone
 //! in `cargo xtask ci` (`docs/execution-guide.md`, "Budgets").
 
@@ -33,21 +38,24 @@ use std::time::{Duration, Instant};
 
 const MIB: usize = 1024 * 1024;
 
-/// A global allocator that counts, per thread, the bytes allocated, so
-/// a test counts its own work while the other tests of the binary run
-/// on their threads.
+/// A global allocator that counts, per thread, the bytes allocated and
+/// the allocations (a grown or shrunk block is one), so a test counts
+/// its own work while the other tests of the binary run on their
+/// threads.
 struct Counting;
 
 thread_local! {
     static ALLOCATED: Cell<usize> = const { Cell::new(0) };
+    static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
 }
 
 fn count(bytes: usize) {
     let _ = ALLOCATED.try_with(|a| a.set(a.get() + bytes));
+    let _ = ALLOCATIONS.try_with(|a| a.set(a.get() + 1));
 }
 
-// SAFETY: every call is passed to `System` unchanged; the counter is a
-// const-initialised thread local without a destructor, which neither
+// SAFETY: every call is passed to `System` unchanged; the counters are
+// const-initialised thread locals without a destructor, which neither
 // allocates nor panics (`try_with`).
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: AllocLayout) -> *mut u8 {
@@ -291,6 +299,81 @@ fn a_chopped_piece_that_is_not_ascii_is_measured_with_under_a_quarter_of_its_lay
                     "{name}, tab width {tab_width}, piece {i}: measuring allocated \
                      {measured} bytes, laying out {laid}"
                 );
+            }
+        }
+    }
+}
+
+/// The allocations `work` makes on this thread.
+fn allocations_by<T>(work: impl FnOnce() -> T) -> usize {
+    let before = ALLOCATIONS.with(Cell::get);
+    std::hint::black_box(work());
+    ALLOCATIONS.with(Cell::get) - before
+}
+
+/// Chopped (wrapping off) at `tab_width`: the document, its table and
+/// options, for each of the pattern's lines and the turned ones.
+fn chopped(ascii: bool, tab_width: usize) -> Vec<(&'static str, Document, LayoutOptions)> {
+    let options = LayoutOptions {
+        wrap_lines: false,
+        tab_width,
+        ..LayoutOptions::default()
+    };
+    vec![
+        ("pattern", line_doc(MIB, ascii), options.clone()),
+        ("turned", turned_doc(MIB, ascii), options),
+    ]
+}
+
+/// With wrapping off, measuring a piece that is not ASCII makes fewer
+/// than 100 allocations: its row, not one or more per grapheme that is
+/// not printable ASCII (about 8 200 when each was joined to the one
+/// before it with a `format!`).
+#[test]
+fn a_chopped_piece_that_is_not_ascii_is_measured_with_fewer_than_100_allocations() {
+    for tab_width in [1, 4, 8] {
+        for (name, document, options) in chopped(false, tab_width) {
+            let table = pieces(&document, &options);
+            for i in [1, table.len() / 2, table.len() - 2] {
+                let (d, p, o) = (&document, &table, &options);
+                let made =
+                    allocations_by(|| heights_pieces(d, p, 100, o, Glyphs::Unicode, i..i + 1));
+                assert!(
+                    made < 100,
+                    "{name}, tab width {tab_width}, piece {i}: measuring made {made} allocations"
+                );
+            }
+        }
+    }
+}
+
+/// With wrapping off, laying out a piece makes fewer than 1.1
+/// allocations per grapheme of it, ASCII or not: the row is made
+/// directly, not through the wrapper's words, and a grapheme is
+/// measured without allocating (about 1.44 per grapheme on the ASCII
+/// line and 2.2 on the other before).
+#[test]
+fn a_chopped_piece_is_laid_out_with_fewer_than_1_1_allocations_per_grapheme() {
+    for ascii in [true, false] {
+        for tab_width in [1, 4, 8] {
+            for (name, document, options) in chopped(ascii, tab_width) {
+                let table = pieces(&document, &options);
+                for i in [1, table.len() / 2, table.len() - 2] {
+                    let piece = table.piece(&document, i).unwrap();
+                    let text = &document.text.text()[piece.bytes];
+                    let count = pathlamp_text::graphemes(text).count();
+                    let (d, p, o) = (&document, &table, &options);
+                    let made = allocations_by(|| {
+                        layout_pieces(d, p, 100, o, Glyphs::Unicode, i..i + 1, None)
+                    });
+                    assert!(
+                        made * 10 < count * 11,
+                        "ascii {ascii}, {name}, tab width {tab_width}, piece {i}: \
+                         laying out made {made} allocations for {count} graphemes \
+                         ({:.2} each)",
+                        made as f64 / count as f64
+                    );
+                }
             }
         }
     }

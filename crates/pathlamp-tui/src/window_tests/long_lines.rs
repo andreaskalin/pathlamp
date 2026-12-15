@@ -6,11 +6,16 @@
 //! the next line, the selection starts at that row, not at the start of
 //! the line; from the last row of a piece up to the first line, it ends
 //! at that row, not at the end of the line.
+//!
+//! Turning wrapping off on a one-line file, and the first sideways
+//! scroll from its wrapped view, lay each piece out once (release 2,
+//! chopped-turn-cost): no more pieces are laid out in the turn than the
+//! window holds after it.
 
 use pathlamp_layout::PIECE_BYTES;
 use serde_json::{Value, json};
 
-use super::{EventLoop, Size, Viewing, ok, temp_file, viewing};
+use super::{EventLoop, Size, Viewing, laid_out, ok, temp_file, viewing};
 
 const SIZE: Size = Size {
     width: 40,
@@ -140,4 +145,42 @@ fn a_chopped_window_is_not_kept_with_a_screen_of_long_line_pieces_below_it() {
         above <= bound && below <= bound,
         "{above} bytes above the screen, {below} below, more than {bound}"
     );
+}
+
+/// A one-line file of 64 pieces of words, wrapped at [`SIZE`]: the view
+/// and the runs of pieces it lays out from now on.
+fn one_line_of_64_pieces() -> (tempfile::TempDir, EventLoop, super::Runs) {
+    let words = "the quick brown fox jumps over the lazy dog ";
+    let long: String = words.repeat(64 * PIECE_BYTES / words.len() + 1);
+    let long = &long[..64 * PIECE_BYTES - 1];
+    let (tmp, path) = temp_file("one.txt", &format!("{long}\n"));
+    let (mut view, runs) = viewing(&path, SIZE, false);
+    assert_eq!(view.view_mut().area().blocks, 64);
+    runs.take();
+    (tmp, view, runs)
+}
+
+/// The pieces laid out in a turn are no more than the window holds
+/// after it: no piece is laid out twice.
+fn assert_laid_out_once(view: &mut EventLoop, runs: &super::Runs, what: &str) {
+    let laid = laid_out(runs);
+    let window = view.view_mut().area().window();
+    assert!(
+        laid <= window.len(),
+        "{what}: {laid} pieces laid out, the window holds {window:?}"
+    );
+}
+
+#[test]
+fn turning_wrapping_off_on_a_long_line_lays_each_piece_out_once() {
+    let (_tmp, mut view, runs) = one_line_of_64_pieces();
+    ok(&mut view, "view.wrap", json!({"enabled": false}));
+    assert_laid_out_once(&mut view, &runs, "view.wrap off");
+}
+
+#[test]
+fn the_first_sideways_scroll_of_a_wrapped_long_line_lays_each_piece_out_once() {
+    let (_tmp, mut view, runs) = one_line_of_64_pieces();
+    ok(&mut view, "view.hscroll", json!({"offset": 10}));
+    assert_laid_out_once(&mut view, &runs, "view.hscroll to 10");
 }
