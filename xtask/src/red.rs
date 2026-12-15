@@ -13,6 +13,7 @@
 //! `proptest-regressions` files it wrote are copied to
 //! `target/xtask-red-evidence/<short sha>/` before the worktree goes.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
@@ -238,6 +239,26 @@ fn check(root: &Path, sha: &str) -> Verdict {
         Ok(worktree) => worktree,
         Err(why) => return Verdict::Bad(format!("cannot check out: {why}")),
     };
+    let touched = match changed_files(root, sha)
+        .and_then(|files| workspace_packages(&worktree.path).map(|all| (files, all)))
+    {
+        Ok((files, all)) => {
+            let names = touched_packages(&files, &all);
+            let docs: Vec<String> = all
+                .iter()
+                .filter(|p| p.has_lib && names.contains(&p.name))
+                .map(|p| p.name.clone())
+                .collect();
+            (names, docs)
+        }
+        Err(why) => return Verdict::Bad(format!("cannot tell which crates it changes: {why}")),
+    };
+    let (touched, with_docs) = touched;
+    if touched.is_empty() {
+        return Verdict::Bad(
+            "changes no crate, so no test can fail: this is not a red step".into(),
+        );
+    }
     let target = std::env::var_os("CARGO_TARGET_DIR")
         .map_or_else(|| root.join("target"), |dir| root.join(dir));
     let build = cargo_command(
@@ -250,22 +271,32 @@ fn check(root: &Path, sha: &str) -> Verdict {
             "--message-format=json-render-diagnostics",
         ],
     );
-    let doc = cargo_command(&worktree.path, &target, &["test", "--workspace", "--doc"]);
+    let doc = (!with_docs.is_empty()).then(|| {
+        let mut args = vec!["test", "--doc"];
+        for name in &with_docs {
+            args.extend(["-p", name]);
+        }
+        cargo_command(&worktree.path, &target, &args)
+    });
     // Tests that run cargo themselves build into the same directory.
     let prepare = |command: &mut Command| {
         command.env("CARGO_TARGET_DIR", &target);
         crate::no_incremental(command);
     };
-    let finished = match crate::runner::test_workspace(build, doc, None, prepare, |_| {}) {
-        Ok(finished) => finished,
-        Err(stderr) => {
-            let tail: Vec<_> = stderr.lines().rev().take(15).collect();
-            let tail: Vec<_> = tail.into_iter().rev().collect();
-            return Verdict::Bad(format!("does not compile\n{}", tail.join("\n")));
-        }
-    };
+    let finished =
+        match crate::runner::test_workspace(build, doc, Some(&touched), None, prepare, |_| {}) {
+            Ok(finished) => finished,
+            Err(stderr) => {
+                let tail: Vec<_> = stderr.lines().rev().take(15).collect();
+                let tail: Vec<_> = tail.into_iter().rev().collect();
+                return Verdict::Bad(format!("does not compile\n{}", tail.join("\n")));
+            }
+        };
     if finished.iter().all(|f| f.success) {
-        return Verdict::Bad("the tests pass, so this is not a red step".into());
+        return Verdict::Bad(format!(
+            "the tests of {} pass, so this is not a red step",
+            touched.join(", ")
+        ));
     }
     let stdout: String = finished
         .iter()
@@ -336,16 +367,84 @@ struct Package {
 
 /// The packages in `cargo metadata --no-deps` output, their directories
 /// relative to `root`.
-fn packages_in(_metadata: &str, _root: &Path) -> Vec<Package> {
-    todo!()
+fn packages_in(metadata: &str, root: &Path) -> Vec<Package> {
+    let Ok(metadata) = serde_json::from_str::<serde_json::Value>(metadata) else {
+        return Vec::new();
+    };
+    let Some(packages) = metadata["packages"].as_array() else {
+        return Vec::new();
+    };
+    packages
+        .iter()
+        .filter_map(|package| {
+            let manifest = Path::new(package["manifest_path"].as_str()?);
+            let dir = manifest.parent()?.strip_prefix(root).ok()?.to_path_buf();
+            let has_lib = package["targets"].as_array()?.iter().any(|target| {
+                target["kind"].as_array().is_some_and(|kinds| {
+                    kinds
+                        .iter()
+                        .any(|k| matches!(k.as_str(), Some("lib" | "rlib" | "proc-macro")))
+                })
+            });
+            Some(Package {
+                name: package["name"].as_str()?.to_string(),
+                dir,
+                has_lib,
+            })
+        })
+        .collect()
 }
 
 /// Names of the packages that own the `changed` files (paths relative to
 /// the workspace root), each file going to the package whose directory
 /// is the longest prefix of it. Sorted; files of no package count for
 /// nothing.
-fn touched_packages(_changed: &[String], _packages: &[Package]) -> Vec<String> {
-    todo!()
+fn touched_packages(changed: &[String], packages: &[Package]) -> Vec<String> {
+    let names: BTreeSet<&str> = changed
+        .iter()
+        .filter_map(|file| {
+            packages
+                .iter()
+                .filter(|package| Path::new(file).starts_with(&package.dir))
+                .max_by_key(|package| package.dir.components().count())
+        })
+        .map(|package| package.name.as_str())
+        .collect();
+    names.into_iter().map(String::from).collect()
+}
+
+/// The workspace's packages at the checkout in `dir`, whose root is `dir`.
+fn workspace_packages(dir: &Path) -> Result<Vec<Package>, String> {
+    let out = Command::new(crate::cargo_program())
+        .current_dir(dir)
+        .args(["metadata", "--no-deps", "--format-version=1"])
+        .output()
+        .map_err(|e| format!("cannot run cargo: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "cargo metadata: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    let root = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
+    Ok(packages_in(&String::from_utf8_lossy(&out.stdout), &root))
+}
+
+/// The files the commit changes, relative to the repository root.
+fn changed_files(root: &Path, sha: &str) -> Result<Vec<String>, String> {
+    let out = Command::new("git")
+        .current_dir(root)
+        .args(["diff-tree", "--no-commit-id", "--name-only", "-r", "--root"])
+        .arg(sha)
+        .output()
+        .map_err(|e| format!("cannot run git: {e}"))?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+    }
+    Ok(String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(String::from)
+        .collect())
 }
 
 /// Names from the `test <name> ... FAILED` lines of libtest output.
