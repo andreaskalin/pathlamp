@@ -100,8 +100,9 @@ fn caps_on_kitty_without_colorterm_shows_rgb_from_env() {
 #[test]
 fn caps_prints_one_line_per_field() {
     let text = stdout(&pathlamp(&[("TERM", "dumb")], &["caps"]));
-    assert_eq!(text.lines().count(), 16, "{text}");
+    assert_eq!(text.lines().count(), 17, "{text}");
     assert!(text.lines().any(|l| l == "italic: false (env)"), "{text}");
+    assert!(text.lines().any(|l| l == "title: false (env)"), "{text}");
     assert!(text.lines().any(|l| l == "locale:  (default)"), "{text}");
 }
 
