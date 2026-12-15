@@ -166,7 +166,7 @@ backlog items):
 * [x] [The story check runs the tests of the crates a branch affects](milestone-2-packaging/ci-affected.md) — 3 pts (2026-12-15, where the time goes)
 * [ ] [A test's server dies with its test](milestone-2-packaging/test-server-dies-with-test.md) — 2 pts (found 2026-12-15 in code 6's mutants run: 25 orphaned servers)
 * [ ] [The viewer's panic tests do not race each other](milestone-2-packaging/viewer-panic-test-race.md) — 3 pts (found twice, 2026-12-14 and 12-15; reproduced 1 in 3 without load)
-* [ ] [The story check tests what files outside the crates feed](milestone-2-packaging/ci-affected-gaps.md) — 2 pts (found 2026-12-15 by the day's review)
+* [x] [The story check tests what files outside the crates feed](milestone-2-packaging/ci-affected-gaps.md) — 2 pts (found 2026-12-15 by the day's review)
 * [ ] [The boundary property covers the units of the known library bug](milestone-2-packaging/boundary-property-units.md) — 1 pt (found 2026-12-15 by the day's review)
 * [x] [`cargo xtask ci` runs the tests on Windows](milestone-2-packaging/windows-xtask-exe-lock.md) — 2 pts (found 2026-12-13, Windows job after xtask-tests-windows)
 * [x] [The window test never counts below line 1](milestone-2-packaging/window-test-underflow.md) — 1 pt (found 2026-12-13 verifying panic-message-sanitised)
