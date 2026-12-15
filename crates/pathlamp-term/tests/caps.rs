@@ -125,6 +125,7 @@ fn every_field_is_overridable() {
         locale: Some("x".into()),
         glyphs: Some(GlyphSet::Basic),
         background: Some(pathlamp_term::Background::Light),
+        title: Some(true),
     };
     let r = report_with(&[("TERM", "dumb")], &overrides);
     let json = serde_json::to_value(&r.sources).unwrap();
@@ -132,6 +133,7 @@ fn every_field_is_overridable() {
         assert_eq!(source, "override", "{field}");
     }
     assert!(r.caps.italic && r.caps.mouse && r.caps.osc8 && r.caps.synchronized_output);
+    assert!(r.caps.title);
     assert_eq!(r.caps.underline, UnderlineStyle::Curly);
     assert_eq!(r.caps.locale, "x");
 }

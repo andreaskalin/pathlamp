@@ -232,6 +232,8 @@ pub struct Caps {
     /// query (OSC 11) or an override shows `light`; its source is
     /// `default` when nothing did, and the background is taken as dark.
     pub background: Background,
+    /// The window title (OSC 2) and xterm's title stack.
+    pub title: bool,
 }
 
 /// Where a field's value came from.
@@ -267,6 +269,7 @@ pub struct Sources {
     pub locale: Source,
     pub glyphs: Source,
     pub background: Source,
+    pub title: Source,
 }
 
 /// The capabilities, where each value came from, and what the
@@ -297,6 +300,7 @@ pub struct Overrides {
     pub locale: Option<String>,
     pub glyphs: Option<GlyphSet>,
     pub background: Option<Background>,
+    pub title: Option<bool>,
 }
 
 /// Works out the capabilities. `env` looks a variable up; an empty
@@ -407,6 +411,8 @@ pub fn detect(env: &impl Fn(&str) -> Option<String>, overrides: &Overrides) -> C
         pick(overrides.multiplexer, multiplexer, Multiplexer::None);
     let (locale, locale_source) = pick(overrides.locale.clone(), locale, String::new());
     let (background, background_source) = pick(overrides.background, None, Background::Dark);
+    // STUB (session-title, red step): no terminal claims the title yet.
+    let (title, title_source) = pick(overrides.title, None, false);
 
     CapsReport {
         caps: Caps {
@@ -426,6 +432,7 @@ pub fn detect(env: &impl Fn(&str) -> Option<String>, overrides: &Overrides) -> C
             locale,
             glyphs,
             background,
+            title,
         },
         sources: Sources {
             color: color_source,
@@ -444,6 +451,7 @@ pub fn detect(env: &impl Fn(&str) -> Option<String>, overrides: &Overrides) -> C
             locale: locale_source,
             glyphs: glyphs_source,
             background: background_source,
+            title: title_source,
         },
         query: QueryReport::empty(QueryState::None),
     }

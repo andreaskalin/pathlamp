@@ -212,6 +212,15 @@ impl Client {
         }
     }
 
+    /// The window titles the virtual client wrote, oldest first, each
+    /// as the bytes a terminal would have been sent; always empty for
+    /// the terminal client.
+    ///
+    /// STUB (session-title, red step): nothing is recorded yet.
+    pub fn titles(&self) -> &[String] {
+        &[]
+    }
+
     /// The style the cell at column `x` of row `y` is drawn in: its
     /// style in the frame on the screen, degraded to the client's
     /// `Caps` as `pathlamp_term::frame` degrades it. `None` when nothing
