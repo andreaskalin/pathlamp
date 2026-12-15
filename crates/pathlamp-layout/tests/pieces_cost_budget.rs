@@ -16,6 +16,10 @@
 //! an ASCII line costs (release 2, long-line-non-ascii-cost, criterion
 //! 1): a ratio of times, the same pattern.
 //!
+//! A chopped piece that is not ASCII is measured without being laid out
+//! (criterion 2): `heights_pieces` with wrapping off allocates less than
+//! a quarter of what `layout_pieces` of that piece allocates.
+//!
 //! A timing test, so its file name ends in `_budget` and it runs alone
 //! in `cargo xtask ci` (`docs/execution-guide.md`, "Budgets").
 
@@ -249,4 +253,45 @@ fn the_piece_table_of_a_line_that_is_not_ascii_takes_at_most_4_times_an_ascii_li
         "the table took {best:?} on the ASCII line and {tries:?} on the other \
          (bound {bound:?})"
     );
+}
+
+/// The bytes `work` allocates on this thread.
+fn allocated_by<T>(work: impl FnOnce() -> T) -> usize {
+    let before = ALLOCATED.with(Cell::get);
+    std::hint::black_box(work());
+    ALLOCATED.with(Cell::get) - before
+}
+
+/// With wrapping off, measuring a piece that is not ASCII allocates
+/// less than a quarter of what laying it out does: it is counted, not
+/// laid out and its lines dropped. Laying it out allocates its row's
+/// runs and a unit per grapheme for the map; a count needs the row's
+/// text at most. Both lines: units of the pattern at the marks or not.
+#[test]
+fn a_chopped_piece_that_is_not_ascii_is_measured_with_under_a_quarter_of_its_layouts_bytes() {
+    for (name, document) in [
+        ("pattern", line_doc(MIB, false)),
+        ("turned", turned_doc(MIB, false)),
+    ] {
+        for tab_width in [1, 4, 8] {
+            let options = LayoutOptions {
+                wrap_lines: false,
+                tab_width,
+                ..LayoutOptions::default()
+            };
+            let table = pieces(&document, &options);
+            for i in [1, table.len() / 2, table.len() - 2] {
+                let (d, p, o) = (&document, &table, &options);
+                let laid =
+                    allocated_by(|| layout_pieces(d, p, 100, o, Glyphs::Unicode, i..i + 1, None));
+                let measured =
+                    allocated_by(|| heights_pieces(d, p, 100, o, Glyphs::Unicode, i..i + 1));
+                assert!(
+                    measured * 4 < laid,
+                    "{name}, tab width {tab_width}, piece {i}: measuring allocated \
+                     {measured} bytes, laying out {laid}"
+                );
+            }
+        }
+    }
 }

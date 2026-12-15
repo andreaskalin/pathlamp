@@ -16,7 +16,7 @@ mod pieces_common;
 use pathlamp_data::{Kind, plan};
 use pathlamp_layout::{
     BlockHeight, Cell, Glyphs, Layout, LayoutOptions, PIECE_BYTES, Piece, heights, heights_pieces,
-    layout, layout_pieces, pieces,
+    layout, layout_pieces, line_width, pieces,
 };
 use pathlamp_markdown::parse;
 use pathlamp_model::{DirEntry, Document, EntryRole};
@@ -372,6 +372,86 @@ fn heights_pieces_measures_a_piece_that_is_not_printable_ascii() {
     assert_eq!(widest, [16383, 5]);
     let first: Vec<Option<usize>> = measured.iter().map(|h| h.first_text).collect();
     assert_eq!(first, [Some(0), None]);
+}
+
+/// Every kind of unit that is measured one way and laid out another if
+/// the measure is not the layout's rule: tabs at every column, wide and
+/// ambiguous characters, combining marks (also lone), zero-width,
+/// emoji sequences, flags and odd runs of regional indicators, Hangul,
+/// Indic conjuncts, controls, escapes, bidi.
+const UNITS: &[&str] = &[
+    "\t",
+    "a\t",
+    "ab\t",
+    "abc\t",
+    "日本",
+    "±α§",
+    "e\u{301}",
+    "\u{301}",
+    "\u{200b}",
+    "😀",
+    "👍🏽",
+    "👨\u{200d}👩\u{200d}👧",
+    "🇸🇪",
+    "🇸🇪🇳",
+    "\u{1100}\u{1161}\u{11a8}",
+    "한국",
+    "क्ष",
+    "\u{94d}",
+    "\x1b[31m",
+    "\x1b",
+    "\x7f",
+    "\0",
+    "\u{85}",
+    "\u{202e}",
+    "\u{feff}",
+    "\u{fe0f}",
+    "\u{ad}",
+    "xyz ",
+];
+
+/// With wrapping off, each piece of a line of every kind of unit is
+/// measured as its layout has it: one row, its width and the first
+/// piece's `first_text`, for tab widths, ambiguous widths, glyph sets
+/// and source documents.
+#[test]
+fn a_chopped_piece_of_every_kind_of_unit_is_measured_as_its_layout_has_it() {
+    let mut line = String::new();
+    let mut k = 0;
+    while line.len() < 4 * PIECE_BYTES {
+        line.push_str(UNITS[k % UNITS.len()]);
+        line.push_str(UNITS[(k * 7 + 3) % UNITS.len()]);
+        k += 1;
+    }
+    line.push_str("end");
+    for d in [text_doc(&line), token_doc(&line)] {
+        for tab_width in [1, 3, 4, 8] {
+            for wide in [false, true] {
+                for glyphs in [Glyphs::Unicode, Glyphs::Basic, Glyphs::Ascii] {
+                    let mut o = LayoutOptions {
+                        wrap_lines: false,
+                        tab_width,
+                        ..LayoutOptions::default()
+                    };
+                    if wide {
+                        o.width.ambiguous = pathlamp_text::AmbiguousWidth::Wide;
+                    }
+                    let p = pieces(&d, &o);
+                    assert!(p.len() >= 4);
+                    let measured = heights_pieces(&d, &p, 80, &o, glyphs, 0..p.len());
+                    for (i, h) in measured.iter().enumerate() {
+                        let one = layout_pieces(&d, &p, 80, &o, glyphs, i..i + 1, None);
+                        let at = format!("piece {i}, tab {tab_width}, wide {wide}, {glyphs:?}");
+                        assert_eq!(h.height, 1, "{at}");
+                        assert_eq!(one.lines.len(), 1, "{at}");
+                        assert_eq!(h.widest, line_width(&one.lines[0], &o), "{at}");
+                        assert_eq!(h.first_text, (i == 0).then_some(0), "{at}");
+                        assert!(h.heading_starts.is_empty(), "{at}");
+                    }
+                }
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------
