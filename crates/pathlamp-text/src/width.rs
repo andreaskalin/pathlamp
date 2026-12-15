@@ -150,8 +150,12 @@ pub fn grapheme_width(grapheme: &str, options: WidthOptions) -> usize {
 /// Whether `text` is printable ASCII: a space or a visible character
 /// in every byte, so one cell per byte and a grapheme per byte.
 pub fn is_printable_ascii(text: &str) -> bool {
-    let _ = text;
-    false
+    text.bytes().all(printable)
+}
+
+/// Whether `byte` is printable ASCII: a space or a visible character.
+fn printable(byte: u8) -> bool {
+    matches!(byte, b' '..=b'~')
 }
 
 /// The width of `text` on one row that is never broken, counted from
@@ -175,8 +179,51 @@ pub fn row_width(
     options: WidthOptions,
     rule: &mut dyn FnMut(&str, usize, &str) -> usize,
 ) -> usize {
-    let _ = (text, options, rule);
-    0
+    let bytes = text.as_bytes();
+    let (mut col, mut at) = (0, 0);
+    while at < bytes.len() {
+        let Some(run) = bytes[at..].iter().position(|&byte| !printable(byte)) else {
+            return col + bytes.len() - at;
+        };
+        let start = at + run.saturating_sub(1);
+        let end = stretch_end(bytes, at + run);
+        col += start - at;
+        let stretch = &text[start..end];
+        col += if needs_rule(stretch) {
+            rule(stretch, col, &text[start.saturating_sub(1)..start])
+        } else {
+            stretch_width(stretch, options)
+        };
+        at = end;
+    }
+    col
+}
+
+/// The end of the stretch that holds the byte at `from`: just after the
+/// first byte at or after it that a printable ASCII byte follows, when
+/// it is printable ASCII too; the end of `bytes` when there is none.
+fn stretch_end(bytes: &[u8], from: usize) -> usize {
+    bytes[from..]
+        .windows(2)
+        .position(|pair| printable(pair[0]) && printable(pair[1]))
+        .map_or(bytes.len(), |pair| from + pair + 1)
+}
+
+/// Whether `stretch` is not shown as itself: it has a tab, or a
+/// character [`sanitise`](crate::sanitise) replaces.
+fn needs_rule(stretch: &str) -> bool {
+    stretch.contains('\t') || crate::pieces(stretch).any(|piece| piece.replaced)
+}
+
+/// What [`width_of`] gives `stretch`, a printable ASCII grapheme counted
+/// as one cell without measuring it.
+fn stretch_width(stretch: &str, options: WidthOptions) -> usize {
+    graphemes(stretch)
+        .map(|g| match g.as_bytes() {
+            [byte] if printable(*byte) => 1,
+            _ => grapheme_width(g, options),
+        })
+        .sum()
 }
 
 /// Display width of `text`: the sum of the widths of its graphemes.
