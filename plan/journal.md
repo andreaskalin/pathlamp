@@ -32,8 +32,17 @@ chopped-turn-cost, sideways-reach-cost (P99, exact count; pathlamp-text
 optimised in debug), ci-affected-gaps and boundary-property-units (the
 day's review), viewer-panic-test-race (a product bug: the panic hook
 ran no cleanup while another thread held the lock), lock-file-edges
-(stress 10 of 10 scoped, 42 min). ext 3 session-title: contract
-written, six red commits checked, implementer running.
+(stress 10 of 10 scoped, 42 min). In the evening (split roles each, contracts written first): ext 3
+**session-title**, **send-panes-zellij** and **send-panes-tmux** (all
+ext 3 stories done; its demo `untracked/demos-2026-12-16.md`, tried
+headless), and release 2 **send-target-fixes** (the second review of
+the day: a resolved tmux target rewrote more than the target; two
+pairings in flight). Run 49486903909's macOS job confirmed two of
+macos-tests-second-pass's fixes; `file_list` went to term 5 macos.
+Andreas asked why red commits come in rows; Fable's second opinion is
+in `untracked/tdd-red-batches-2026-12-15.md`, and he holds that test
+writer and implementer stay separate. `main` pushed at e173437d after
+a full suite.
 
 **2026-12-14, late evening.** Andreas fixed GitHub: `gh` back on
 `andreaskalin`, the SSH key added; he pushed `main`. Run 49359144239:
