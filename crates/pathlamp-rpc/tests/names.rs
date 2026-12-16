@@ -220,3 +220,39 @@ fn renaming_to_a_name_whose_socket_path_holds_another_file_is_taken() {
     assert_eq!(fs::read_to_string(dir.join("stray.sock")).unwrap(), "keep");
     assert_eq!(server.name(), "mine");
 }
+
+// Mutation survivors of ext 3: the longest name that fits, and a
+// directory that cannot hold a socket.
+
+#[test]
+fn a_rename_to_the_longest_path_a_socket_allows_works_and_one_more_does_not() {
+    let (_tmp, dir) = dir("max");
+    let server = serve(&dir, "mine");
+    let limit = pathlamp_platform::ipc::max_path_len();
+    let fixed = dir.join(".sock").as_os_str().len();
+    let name = "n".repeat(limit - fixed);
+    let exact = socket_path_in(&dir, &name).unwrap();
+    assert_eq!(exact.as_os_str().len(), limit);
+
+    assert_eq!(server.handle().rename(&name).unwrap(), exact);
+    assert_eq!(server.name(), name);
+    Stream::connect(&exact).unwrap();
+
+    let longer = "n".repeat(limit - fixed + 1);
+    let error = server.handle().rename(&longer).err().unwrap();
+    assert!(matches!(error, Error::PathTooLong { .. }), "{error}");
+    assert_eq!(server.name(), name);
+}
+
+#[test]
+fn a_directory_that_does_not_exist_is_an_io_error_naming_the_first_path_not_a_fallback() {
+    let (_tmp, dir) = dir("gone");
+    let missing = dir.join("no-such-directory");
+    let error = Server::bind_free(&missing, "proj", stub, None)
+        .err()
+        .unwrap();
+    match error {
+        Error::Io { path, .. } => assert_eq!(path, missing.join("proj.sock")),
+        other => panic!("expected Io for the first name, got {other:?}"),
+    }
+}
