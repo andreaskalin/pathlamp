@@ -60,7 +60,7 @@ Adjustment reports, review findings and milestone-end results are in
 * [x] [The tests stop assuming Linux on macOS](milestone-5-tiers-platforms/macos-test-assumptions.md) — 3 pts (found 2026-12-13, GitHub run 49141697471)
 * [ ] [macOS](milestone-5-tiers-platforms/macos.md) — 5 pts
 * [x] [Windows, best effort](milestone-5-tiers-platforms/windows.md) — 4 pts
-* [ ] [The control socket as a named pipe on Windows](milestone-5-tiers-platforms/windows-pipe.md) — 6 pts (4 before 2026-12-16: the pipe is the owner's only)
+* [ ] [The control socket as a named pipe on Windows](milestone-5-tiers-platforms/windows-pipe.md) — 6 pts (4 before 2026-12-16: the pipe is the owner's only); merged 2026-12-16, ticked once the windows job runs ipc_pipe
 * [ ] [`ctl` on Windows talks only to a pipe its own user serves](milestone-5-tiers-platforms/windows-pipe-server-check.md) — 2 pts (found 2026-12-16 by windows-pipe)
 * [ ] [`session.rename` on Windows](milestone-5-tiers-platforms/windows-session-rename.md) — 3 pts (found 2026-12-16 by windows-pipe)
 
