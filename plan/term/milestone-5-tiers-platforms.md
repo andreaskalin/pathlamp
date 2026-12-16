@@ -58,10 +58,15 @@ Adjustment reports, review findings and milestone-end results are in
 * [x] [Old terminals](milestone-5-tiers-platforms/tier-c.md) — 6 pts
 * [x] [zellij and tmux smoke tests](milestone-5-tiers-platforms/multiplexer-smoke.md) — 6 pts
 * [x] [The tests stop assuming Linux on macOS](milestone-5-tiers-platforms/macos-test-assumptions.md) — 3 pts (found 2026-12-13, GitHub run 49141697471)
-* [ ] [macOS](milestone-5-tiers-platforms/macos.md) — 5 pts
+* [ ] [The clipboard tests know macOS has pbcopy](milestone-5-tiers-platforms/macos-clipboard-tests.md) — 2 pts (split from macos, 2026-12-16)
+* [ ] [The tests' sockets and homes fit macOS's temporary directory](milestone-5-tiers-platforms/macos-short-temp-paths.md) — 3 pts (split from macos, 2026-12-16)
+* [ ] [The PTY harness on macOS](milestone-5-tiers-platforms/macos-pty-harness.md) — 3 pts (split from macos, 2026-12-16)
+* [ ] [Killing a process group on macOS](milestone-5-tiers-platforms/macos-kill-group.md) — 2 pts (split from macos, 2026-12-16)
+* [ ] [The formatting budget on the macOS runner](milestone-5-tiers-platforms/macos-format-budget.md) — 2 pts (split from macos, 2026-12-16)
+* [ ] [macOS](milestone-5-tiers-platforms/macos.md) — 3 pts (5 before the split of 2026-12-16; last: the cross-check, piped stdin, the job green)
 * [x] [Windows, best effort](milestone-5-tiers-platforms/windows.md) — 4 pts
 * [ ] [The control socket as a named pipe on Windows](milestone-5-tiers-platforms/windows-pipe.md) — 6 pts (4 before 2026-12-16: the pipe is the owner's only); merged 2026-12-16, ticked once the windows job runs ipc_pipe
 * [ ] [`ctl` on Windows talks only to a pipe its own user serves](milestone-5-tiers-platforms/windows-pipe-server-check.md) — 2 pts (found 2026-12-16 by windows-pipe)
 * [ ] [`session.rename` on Windows](milestone-5-tiers-platforms/windows-session-rename.md) — 3 pts (found 2026-12-16 by windows-pipe)
 
-Total: 37 pts (27 before macos-test-assumptions, 30 before windows-pipe's security, 32 before its two follow-ups)
+Total: 47 pts (37 before macos was split; 27 before macos-test-assumptions, 30 before windows-pipe's security, 32 before its two follow-ups)

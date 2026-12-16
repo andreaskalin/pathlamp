@@ -144,6 +144,18 @@ so that the same binary is first-class on my Mac, not just on Linux.
   without `pbcopy` on the runner; budgets on a slower runner; the
   harness, tier C, user_foreground).
 
+## Split (2026-12-16)
+
+GitHub run 49739070710 left 13 failing executables on macOS. The
+causes became their own stories, before this one: macos-clipboard-tests
+(this story's pbcopy criterion), macos-short-temp-paths,
+macos-pty-harness (this story's `file_list` test of 2026-12-15),
+macos-kill-group, macos-format-budget; the watcher and lock file are
+release 2's unwatched-on-macos and socket-at-lock-file-macos. What
+stays here: the Linux cross-check, the piped-stdin key test, the
+`Cargo.toml` comment, `xtask ci-container`, and the job passing with
+`continue-on-error` removed. Points 5 → 3.
+
 ## Acceptance criteria
 
 - [ ] The Linux CI job type-checks the workspace for macOS:
@@ -173,4 +185,5 @@ so that the same binary is first-class on my Mac, not just on Linux.
 * **Commands:** clip.copy (pbcopy backend).
 * **Depends on:** term/milestone-1 (tty-input), term/milestone-3
   (native-clipboard); release 2's github-move (the macOS job).
+* **Points:** 3 (5 before the split of 2026-12-16).
 * **Model:** sonnet.
