@@ -350,8 +350,6 @@ struct Zellij {
     name: String,
     harness: Harness,
     scratch: Scratch,
-    /// How long zellij's log was before this test started it.
-    log_from: u64,
 }
 
 impl Zellij {
@@ -374,6 +372,7 @@ impl Zellij {
     /// does, the message has zellij's own log.
     fn start_with(scratch: Scratch, panes: &str) -> Zellij {
         fs::create_dir_all(scratch.path("zsock")).unwrap();
+        fs::create_dir_all(scratch.path("tmp")).unwrap();
         // The configuration and the layout are in the configuration
         // directory of the private `HOME`, the layout named: given by
         // path, next to a `--config` file, zellij 0.45.1 started its
@@ -398,7 +397,6 @@ impl Zellij {
         )
         .unwrap();
         let program = program("zellij");
-        let log_from = log_len(&scratch);
         let mut seen = String::new();
         for attempt in 1..=ATTEMPTS {
             let name = format!(
@@ -407,6 +405,7 @@ impl Zellij {
             );
             let attempt_from = log_len(&scratch);
             let socket_dir = format!("ZELLIJ_SOCKET_DIR={}", scratch.path("zsock").display());
+            let tmp = format!("TMPDIR={}", scratch.path("tmp").display());
             let home = format!("HOME={}", scratch.path("home").display());
             // The harness clears the environment; `env` adds the private
             // socket directory and home before zellij starts.
@@ -414,6 +413,7 @@ impl Zellij {
                 "/usr/bin/env",
                 &[
                     &socket_dir,
+                    &tmp,
                     &home,
                     program.to_str().unwrap(),
                     "--session",
@@ -435,7 +435,6 @@ impl Zellij {
                         name,
                         harness,
                         scratch,
-                        log_from,
                     };
                 }
                 Err(last) => {
@@ -447,7 +446,7 @@ impl Zellij {
         }
         panic!(
             "no zellij session came up in {ATTEMPTS} attempts:\n{seen}{}",
-            zellij_log(&scratch, log_from)
+            zellij_log(&scratch, 0)
         )
     }
 
@@ -488,7 +487,7 @@ impl Zellij {
     fn wait_for(&self, what: &str, check: impl Fn(&str) -> bool) -> String {
         poll_with(
             &format!("the zellij pane: {what}"),
-            || zellij_log(&self.scratch, self.log_from),
+            || zellij_log(&self.scratch, 0),
             || {
                 let pane = self.dump()?;
                 if check(&pane) { Ok(pane) } else { Err(pane) }
@@ -523,6 +522,7 @@ fn zellij_command(program: &Path, scratch: &Scratch, args: &[&str]) -> Command {
         .args(args)
         .env_clear()
         .env("ZELLIJ_SOCKET_DIR", scratch.path("zsock"))
+        .env("TMPDIR", scratch.path("tmp"))
         .env("HOME", scratch.path("home"))
         .env("LANG", "C.UTF-8")
         .env("TZ", "UTC");
@@ -585,13 +585,17 @@ fn wait_until_ready(
     }
 }
 
-/// zellij's log: with a cleared environment (no `TMPDIR`) it is
-/// `/tmp/zellij-<uid>/zellij-log/zellij.log`, shared with every zellij
-/// of that user, so a test looks only at what was added since it began.
+/// zellij's log: it is in `zellij-<uid>/zellij-log/zellij.log` under the
+/// `TMPDIR` the test gives it, so it is private to the test.
 fn log_path(scratch: &Scratch) -> PathBuf {
-    use std::os::unix::fs::MetadataExt;
-    let uid = fs::metadata(scratch.path("")).map_or(0, |m| m.uid());
-    PathBuf::from(format!("/tmp/zellij-{uid}/zellij-log/zellij.log"))
+    let dir = fs::read_dir(scratch.path("tmp"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .find(|path| path.join("zellij-log").is_dir())
+        .unwrap_or_else(|| scratch.path("tmp"));
+    dir.join("zellij-log/zellij.log")
 }
 
 fn log_len(scratch: &Scratch) -> u64 {
@@ -608,10 +612,7 @@ fn zellij_log(scratch: &Scratch, from: u64) -> String {
             String::from_utf8_lossy(&bytes[start..]).into_owned()
         },
     );
-    format!(
-        "\nzellij's log ({}) since the test began:\n{text}",
-        path.display()
-    )
+    format!("\nzellij's log ({}) of this test:\n{text}", path.display())
 }
 
 #[test]
