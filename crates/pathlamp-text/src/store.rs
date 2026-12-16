@@ -288,6 +288,16 @@ impl TextStore {
         }
     }
 
+    /// The length in bytes of the longest line, terminators not counted;
+    /// the same as the longest of every [`TextStore::line_text`], read
+    /// off the line index without slicing the text.
+    pub fn longest_line_len(&self) -> usize {
+        (0..self.line_count())
+            .map(|idx| self.line_end(idx) - self.line_starts[idx] - self.endings[idx].len())
+            .max()
+            .unwrap_or(0)
+    }
+
     /// The ending of 1-based `line`, or `None` if out of range.
     pub fn line_ending(&self, line: usize) -> Option<LineEnding> {
         (1..=self.line_count())
@@ -389,6 +399,22 @@ impl TextStore {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    #[test]
+    fn the_longest_line_leaves_out_terminators_and_counts_the_last_line() {
+        for (text, longest) in [
+            ("", 0),
+            ("\n", 0),
+            ("ab\r\ncde\nf", 3),
+            ("ab\r\ncd\r\n", 2),
+            ("a\rbcd\r", 3),
+            ("a\nb\nlonger", 6),
+            ("\u{e5}\u{e4}\n", 4),
+        ] {
+            let s = TextStore::from_bytes(text.as_bytes());
+            assert_eq!(s.longest_line_len(), longest, "{text:?}");
+        }
+    }
 
     #[test]
     fn store_serialises_text_and_replacements() {
