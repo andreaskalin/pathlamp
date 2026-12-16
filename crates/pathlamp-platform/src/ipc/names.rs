@@ -115,8 +115,27 @@ impl<H> Names<H> {
         bind: impl FnOnce(&Path) -> io::Result<H>,
         client: impl FnOnce(&H) -> io::Result<bool>,
     ) -> io::Result<bool> {
-        let _ = (to, bind, client);
-        todo!()
+        if self.closed {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "the listener is closed",
+            ));
+        }
+        if to == self.path {
+            return Ok(false);
+        }
+        let new = bind(to)?;
+        let connected = match &self.pending {
+            Some(old) => client(old)?,
+            None => false,
+        };
+        let old = self.pending.replace(new);
+        if connected {
+            self.connected.extend(old);
+        }
+        self.path = to.to_owned();
+        self.generation += 1;
+        Ok(true)
     }
 
     /// Whether an instance taken at `generation` is still of the name
