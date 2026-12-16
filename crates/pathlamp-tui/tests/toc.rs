@@ -4,6 +4,8 @@
 //! The viewer is 80 columns by 14 rows; the pane takes the first 32
 //! columns, 31 of them for entries.
 
+mod no_watch;
+
 use std::path::PathBuf;
 use std::sync::mpsc;
 
@@ -64,7 +66,8 @@ fn temp_file(text: &str) -> (tempfile::TempDir, PathBuf) {
 }
 
 fn viewing_with(text: &str, glyphs: Glyphs) -> (EventLoop, tempfile::TempDir) {
-    let session = Session::with_extensions(&[pathlamp_tui::register]);
+    let mut session = Session::with_extensions(&[pathlamp_tui::register]);
+    no_watch::unwatched(&mut session);
     let size = Size {
         width: 80,
         height: 15,

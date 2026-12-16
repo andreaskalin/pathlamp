@@ -4,6 +4,8 @@
 //! The viewer is 80 columns by 15 rows; a pane takes the first 32
 //! columns, 31 of them for entries, below its title row.
 
+mod no_watch;
+
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
@@ -51,7 +53,8 @@ fn scratch(what: &str) -> (tempfile::TempDir, PathBuf) {
 }
 
 fn start(path: &Path) -> EventLoop {
-    let session = Session::with_extensions(&[pathlamp_tui::register]);
+    let mut session = Session::with_extensions(&[pathlamp_tui::register]);
+    no_watch::unwatched(&mut session);
     let size = Size {
         width: 80,
         height: 15,

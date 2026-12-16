@@ -1,6 +1,8 @@
 //! `esc` clears the search highlight in the vi and emacs profiles, by
 //! key, on the virtual client.
 
+mod no_watch;
+
 use std::sync::mpsc;
 
 use pathlamp_core::Session;
@@ -33,7 +35,8 @@ fn viewing(profile: &str) -> (EventLoop, tempfile::TempDir) {
     let dir = tmp.path();
     let path = dir.join("start.md");
     std::fs::write(&path, text()).unwrap();
-    let session = Session::with_extensions(&[pathlamp_tui::register]);
+    let mut session = Session::with_extensions(&[pathlamp_tui::register]);
+    no_watch::unwatched(&mut session);
     let size = Size {
         width: 40,
         height: 7,

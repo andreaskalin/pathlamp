@@ -405,8 +405,9 @@ const SPAWN_CONCURRENTLY: &str = "PATHLAMP_PTYTEST_SPAWN_CONCURRENTLY";
 
 /// A CI job usually has no `SHELL`, and then building a
 /// `portable-pty` command consults the password database, whose
-/// lookup is not thread-safe under musl. Tests start harnesses from
-/// many threads at once; that must not corrupt the test process.
+/// lookup is not thread-safe under musl, and on macOS opening the
+/// terminal is not either. Tests start harnesses from many threads at
+/// once; that must neither fail nor corrupt the test process.
 /// The test runs itself again without `SHELL`, as CI does, and the
 /// copy spawns harnesses from many threads.
 #[test]
@@ -432,9 +433,10 @@ fn harnesses_spawn_concurrently_when_the_test_process_has_no_shell() {
         .unwrap();
     assert!(
         output.status.success(),
-        "{:?}\n{}",
+        "{:?}\n{}\n{}",
         output.status,
-        String::from_utf8_lossy(&output.stdout)
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
     );
 }
 

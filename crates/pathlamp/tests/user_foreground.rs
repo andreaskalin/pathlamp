@@ -92,7 +92,11 @@ impl Scratch {
     /// foreground mode with `fields` added, bound to [`KEY`].
     fn declare(&self, body: &str, fields: &str) {
         let program = self.path("prog");
-        fs::write(&program, format!("#!/bin/sh\n{body}\n")).unwrap();
+        fs::write(
+            &program,
+            format!("#!/bin/sh\n: > '{}'\n{body}\n", self.started().display()),
+        )
+        .unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
         fs::write(
             self.config(),
@@ -119,6 +123,22 @@ impl Scratch {
 
     fn got(&self) -> PathBuf {
         self.path("got")
+    }
+
+    /// Made by the program as the first thing it does.
+    fn started(&self) -> PathBuf {
+        self.path("started")
+    }
+
+    /// Waits for the program's prompt; a failure says whether the
+    /// program started at all.
+    fn wait_prompting(&self, harness: &Harness) {
+        if let Err(error) = harness.wait_for(prompting, TIMEOUT) {
+            panic!(
+                "no prompt; the program started: {}; {error}",
+                self.started().exists()
+            );
+        }
     }
 
     /// `pathlamp ARGS` with this configuration and runtime directory.
@@ -223,7 +243,7 @@ fn the_program_reads_what_is_typed_and_pathlamp_takes_the_terminal_back_and_redr
     scratch.declare_echo();
     let harness = scratch.viewer();
     harness.send_keys(KEY).unwrap();
-    harness.wait_for(prompting, TIMEOUT).unwrap();
+    scratch.wait_prompting(&harness);
     harness.send_keys("hello there\r").unwrap();
     harness.wait_for(at_the_top, TIMEOUT).unwrap();
     assert_eq!(fs::read_to_string(scratch.got()).unwrap(), "hello there");
@@ -236,7 +256,7 @@ fn while_the_program_runs_the_terminal_is_in_the_modes_a_program_expects() {
     scratch.declare_echo();
     let harness = scratch.viewer();
     harness.send_keys(KEY).unwrap();
-    harness.wait_for(prompting, TIMEOUT).unwrap();
+    scratch.wait_prompting(&harness);
     assert_eq!(harness.modes().unwrap(), RESTORED);
     harness.send_keys("done\r").unwrap();
     harness.wait_for(at_the_top, TIMEOUT).unwrap();
@@ -249,7 +269,7 @@ fn keys_typed_while_the_program_runs_reach_it_and_never_pathlamp() {
     scratch.declare_echo();
     let harness = scratch.viewer();
     harness.send_keys(KEY).unwrap();
-    harness.wait_for(prompting, TIMEOUT).unwrap();
+    scratch.wait_prompting(&harness);
     // `G` goes to the end and `#` shows line numbers, were pathlamp to
     // read them.
     harness.send_keys("G#\r").unwrap();
@@ -271,7 +291,7 @@ fn a_program_over_its_timeout_is_killed_with_1005_and_the_terminal_is_taken_back
     );
     let harness = scratch.viewer();
     let ctl = scratch.ctl_wait(&["user.fg"]);
-    harness.wait_for(prompting, TIMEOUT).unwrap();
+    scratch.wait_prompting(&harness);
     let output = ctl.wait_with_output().unwrap();
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     let error: Value = serde_json::from_slice(&output.stderr).unwrap();
@@ -287,7 +307,7 @@ fn ctrl_c_typed_to_the_program_ends_it_and_pathlamp_runs_on() {
     scratch.declare_echo();
     let harness = scratch.viewer();
     harness.send_keys(KEY).unwrap();
-    harness.wait_for(prompting, TIMEOUT).unwrap();
+    scratch.wait_prompting(&harness);
     harness.send_raw(&[0x03]).unwrap();
     harness.wait_for(at_the_top, TIMEOUT).unwrap();
     assert_eq!(harness.modes().unwrap(), ENTERED);

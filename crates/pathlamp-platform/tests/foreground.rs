@@ -11,6 +11,7 @@
 
 use std::fs::{self, File};
 use std::io::Write;
+use std::os::fd::{FromRawFd, OwnedFd};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -172,6 +173,39 @@ fn wait_readable_times_out_on_nothing_and_returns_at_once_on_something() {
     assert!(started.elapsed() >= Duration::from_millis(50));
     writer.write_all(b"x").unwrap();
     assert!(wait_readable(&reader, TIMEOUT).unwrap());
+}
+
+/// A terminal, where macOS's `poll` reports every descriptor ready at
+/// once: nothing typed is nothing to read, a typed line is something.
+#[test]
+fn wait_readable_times_out_on_a_terminal_with_nothing_typed_and_returns_on_a_line() {
+    let (mut master, mut slave) = (-1, -1);
+    // SAFETY: openpty writes the two descriptors through the pointers;
+    // no name, settings or size are passed.
+    let opened = unsafe {
+        libc::openpty(
+            &mut master,
+            &mut slave,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
+    assert_eq!(opened, 0, "{}", std::io::Error::last_os_error());
+    // SAFETY: openpty succeeded, so both are open descriptors that
+    // nothing else owns.
+    let (mut master, terminal) = unsafe {
+        (
+            File::from(OwnedFd::from_raw_fd(master)),
+            File::from(OwnedFd::from_raw_fd(slave)),
+        )
+    };
+    let started = Instant::now();
+    assert!(!wait_readable(&terminal, Duration::from_millis(50)).unwrap());
+    assert!(started.elapsed() >= Duration::from_millis(50));
+    // The terminal is in canonical mode: a line is readable once ended.
+    master.write_all(b"x\n").unwrap();
+    assert!(wait_readable(&terminal, TIMEOUT).unwrap());
 }
 
 #[test]

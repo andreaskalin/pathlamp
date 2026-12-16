@@ -9,6 +9,8 @@
 
 #![cfg(unix)]
 
+mod no_watch;
+
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::sync::mpsc::{self, Receiver};
@@ -73,6 +75,7 @@ fn fixture(fields: &str, body: &str) -> Fixture {
     session.set_cache_dir(None);
     assert_eq!(session.config_issues(), []);
     let finished = session.registry().bus().subscribe("user.finished");
+    no_watch::unwatched(&mut session);
     let mut view = EventLoop::new(session, Client::new_virtual(caps()), SIZE);
     view.open(document.to_str().unwrap(), Glyphs::Unicode)
         .unwrap();

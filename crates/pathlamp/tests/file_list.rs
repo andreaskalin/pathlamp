@@ -15,7 +15,13 @@ use pathlamp_ptytest::{Harness, Options, Size};
 use serde_json::{Value, json};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
-const SIZE: Size = Size { cols: 80, rows: 24 };
+/// Wide enough for an entry of the list, a path under a macOS runner's
+/// long `$TMPDIR`, to stay on one row: a wrapped entry takes two, and
+/// `j` then moves within it rather than to the next file.
+const SIZE: Size = Size {
+    cols: 240,
+    rows: 24,
+};
 
 fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
