@@ -759,4 +759,43 @@ mod tests {
         assert!(is_err, "refused signals must be an error, not Ok");
         assert!(took <= grace * 3, "took {took:?}, more than 3 x the grace");
     }
+
+    #[test]
+    fn kill_group_gives_up_a_grace_after_insisting_when_the_program_lives_on() {
+        // Signals that are accepted but change nothing: the wait after
+        // the insisting one is bounded too.
+        use std::sync::mpsc;
+        let running = run(RunSpec {
+            program: "sleep".into(),
+            args: vec!["60".into()],
+            env: Vec::new(),
+            stdin: Input::Closed,
+            stdout: Output::Capture,
+            stderr: Output::Capture,
+            limit: 1024,
+            own_group: true,
+        })
+        .unwrap();
+        let pid = running.pid();
+        let grace = Duration::from_millis(200);
+        let (done, result) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let mut running = running;
+            let started = Instant::now();
+            let outcome = running.kill_group_with(grace, |_, _| Ok(()));
+            let _ = done.send((
+                outcome.map_err(|error| error.to_string()),
+                started.elapsed(),
+            ));
+            running
+        });
+        let answer = result.recv_timeout(grace * 10);
+        let _ = crate::signals::send_to_group(pid, crate::signals::Signal::Kill);
+        let _ = worker.join().unwrap().wait();
+        let (outcome, took) = answer.expect("kill_group did not return: it waits without a bound");
+        let message = outcome.expect_err("a program that lives on must be an error, not Ok");
+        assert!(message.contains(&pid.to_string()), "{message}");
+        assert!(took >= grace * 2, "took {took:?}, less than 2 x the grace");
+        assert!(took <= grace * 3, "took {took:?}, more than 3 x the grace");
+    }
 }
