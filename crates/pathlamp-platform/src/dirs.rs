@@ -4,8 +4,10 @@
 //!
 //! The runtime directory is private to the user: created with mode 0700, and
 //! refused when it exists but belongs to someone else or is not a
-//! directory. On Windows none of this exists yet; every function
-//! returns an [`io::ErrorKind::Unsupported`] error.
+//! directory. On Windows it is a prefix in the named pipe namespace,
+//! `\\.\pipe\pathlamp-<USERNAME>`, and nothing is created: each pipe
+//! is private to the user by its own security descriptor (see
+//! [`crate::ipc`]).
 
 use std::ffi::OsString;
 use std::io;
@@ -13,8 +15,9 @@ use std::path::PathBuf;
 
 /// The directory for this user's session sockets, created if missing:
 /// `$XDG_RUNTIME_DIR/pathlamp`; else, on macOS, `$TMPDIR/pathlamp-<uid>`;
-/// else `/tmp/pathlamp-<uid>`. Reads the process environment; see
-/// [`runtime_dir_in`].
+/// else `/tmp/pathlamp-<uid>`. On Windows `\\.\pipe\pathlamp-<USERNAME>`,
+/// a prefix of pipe names, not created. Reads the process environment;
+/// see [`runtime_dir_in`].
 pub fn runtime_dir() -> io::Result<PathBuf> {
     runtime_dir_in(|name| std::env::var_os(name))
 }
@@ -23,25 +26,11 @@ pub fn runtime_dir() -> io::Result<PathBuf> {
 ///
 /// A variable that is empty or not an absolute path counts as unset,
 /// as the XDG base directory specification asks. `$XDG_RUNTIME_DIR`
-/// itself must exist; its `pathlamp` subdirectory is created.
+/// itself must exist; its `pathlamp` subdirectory is created. On
+/// Windows only `USERNAME` is read, and its absence (or an empty value)
+/// is an [`io::ErrorKind::NotFound`] error.
 pub fn runtime_dir_in(var: impl Fn(&str) -> Option<OsString>) -> io::Result<PathBuf> {
-    let absolute = |name| {
-        var(name)
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-    };
-    let dir = match absolute("XDG_RUNTIME_DIR") {
-        Some(runtime) => runtime.join("pathlamp"),
-        None => {
-            let base = imp::TEMP_DIR_FROM_ENV
-                .then(|| absolute("TMPDIR"))
-                .flatten()
-                .unwrap_or_else(|| PathBuf::from("/tmp"));
-            base.join(format!("pathlamp-{}", imp::uid()?))
-        }
-    };
-    imp::create_private(&dir)?;
-    Ok(dir)
+    imp::runtime_dir_in(&var)
 }
 
 /// The directory for this user's caches, which is not created:
@@ -104,10 +93,11 @@ pub fn state_dir_in(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
 
 #[cfg(unix)]
 mod imp {
+    use std::ffi::OsString;
     use std::fs::{self, DirBuilder};
     use std::io;
     use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     /// Whether `$TMPDIR` is consulted: on macOS it is per user.
     pub const TEMP_DIR_FROM_ENV: bool = cfg!(target_os = "macos");
@@ -128,9 +118,30 @@ mod imp {
         ("HOME", &[".local", "state", "pathlamp"])
     };
 
-    pub fn uid() -> io::Result<u32> {
+    /// The runtime directory under the XDG rules.
+    pub fn runtime_dir_in(var: &dyn Fn(&str) -> Option<OsString>) -> io::Result<PathBuf> {
+        let absolute = |name| {
+            var(name)
+                .map(PathBuf::from)
+                .filter(|path| path.is_absolute())
+        };
+        let dir = match absolute("XDG_RUNTIME_DIR") {
+            Some(runtime) => runtime.join("pathlamp"),
+            None => {
+                let base = TEMP_DIR_FROM_ENV
+                    .then(|| absolute("TMPDIR"))
+                    .flatten()
+                    .unwrap_or_else(|| PathBuf::from("/tmp"));
+                base.join(format!("pathlamp-{}", uid()))
+            }
+        };
+        create_private(&dir)?;
+        Ok(dir)
+    }
+
+    pub fn uid() -> u32 {
         // SAFETY: getuid(2) has no preconditions and cannot fail.
-        Ok(unsafe { libc::getuid() })
+        unsafe { libc::getuid() }
     }
 
     pub fn create_private(dir: &Path) -> io::Result<()> {
@@ -151,7 +162,7 @@ mod imp {
                 format!("{} exists and is not a directory", dir.display()),
             ));
         }
-        if metadata.uid() != uid()? {
+        if metadata.uid() != uid() {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 format!("{} belongs to another user", dir.display()),
@@ -168,28 +179,22 @@ mod imp {
 
 #[cfg(windows)]
 mod imp {
+    use std::ffi::OsString;
     use std::io;
-    use std::path::Path;
-
-    pub const TEMP_DIR_FROM_ENV: bool = false;
+    use std::path::PathBuf;
 
     pub const CACHES: (&str, &[&str]) = ("LOCALAPPDATA", &[]);
 
     pub const STATE: (&str, &[&str]) = ("LOCALAPPDATA", &["pathlamp", "state"]);
 
-    fn unsupported() -> io::Error {
-        io::Error::new(
-            io::ErrorKind::Unsupported,
-            "runtime directories are not supported on Windows yet",
-        )
-    }
-
-    pub fn uid() -> io::Result<u32> {
-        Err(unsupported())
-    }
-
-    pub fn create_private(_dir: &Path) -> io::Result<()> {
-        Err(unsupported())
+    /// The user's prefix in the named pipe namespace; nothing to create.
+    pub fn runtime_dir_in(var: &dyn Fn(&str) -> Option<OsString>) -> io::Result<PathBuf> {
+        let user = var("USERNAME")
+            .filter(|user| !user.is_empty())
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "USERNAME is not set"))?;
+        let mut dir = OsString::from(r"\\.\pipe\pathlamp-");
+        dir.push(user);
+        Ok(PathBuf::from(dir))
     }
 }
 
