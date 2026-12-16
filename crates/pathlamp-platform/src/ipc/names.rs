@@ -147,6 +147,13 @@ impl<H> Names<H> {
         self.pending = None;
     }
 
+    /// Whether an accept still holds an instance of a former name: a
+    /// rename waits for it to be given back, and so closed, so that the
+    /// old name is no longer served when the rename returns.
+    pub(crate) fn holds_former(&self) -> bool {
+        todo!()
+    }
+
     /// Whether an instance taken at `generation` is still of the name
     /// served, with the listener open.
     fn current(&self, generation: u64) -> bool {
@@ -186,9 +193,7 @@ mod tests {
 
     impl Pipes {
         fn new() -> Pipes {
-            Pipes {
-                log: Rc::default(),
-            }
+            Pipes { log: Rc::default() }
         }
 
         fn instance(&self, name: &'static str) -> Instance {
@@ -386,7 +391,9 @@ mod tests {
         let (instance, generation) = waiting(names.take());
         renamed(&mut names, &pipes, "new", false);
         let served = names
-            .connected(instance, generation, |_| panic!("no instance of the old name"))
+            .connected(instance, generation, |_| {
+                panic!("no instance of the old name")
+            })
             .unwrap();
         assert_eq!(served.name, "first");
         let (instance, _) = waiting(names.take());
@@ -414,9 +421,48 @@ mod tests {
         assert_eq!(pipes.closed(), ["first", "new"]);
         assert_eq!(names.take(), Taken::Closed);
         let error = names
-            .rename(Path::new("other"), |_| panic!("nothing is bound"), |_| Ok(false))
+            .rename(
+                Path::new("other"),
+                |_| panic!("nothing is bound"),
+                |_| Ok(false),
+            )
             .err()
             .expect("a closed listener is not renamed");
         assert_eq!(error.kind(), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn an_instance_taken_before_a_rename_is_held_until_given_back() {
+        let pipes = Pipes::new();
+        let mut names = Names::new(PathBuf::from("old"), pipes.instance("first"));
+        let (instance, generation) = waiting(names.take());
+        assert!(!names.holds_former());
+        renamed(&mut names, &pipes, "new", false);
+        assert!(names.holds_former());
+        names.give_back(instance, generation);
+        assert!(!names.holds_former());
+    }
+
+    #[test]
+    fn an_instance_taken_before_a_rename_is_held_until_served() {
+        let pipes = Pipes::new();
+        let mut names = Names::new(PathBuf::from("old"), pipes.instance("first"));
+        let (instance, generation) = waiting(names.take());
+        renamed(&mut names, &pipes, "new", false);
+        let _served = names
+            .connected(instance, generation, |_| {
+                panic!("no instance of the old name")
+            })
+            .unwrap();
+        assert!(!names.holds_former());
+    }
+
+    #[test]
+    fn an_instance_of_the_current_name_is_no_former_one() {
+        let pipes = Pipes::new();
+        let mut names = Names::new(PathBuf::from("old"), pipes.instance("first"));
+        renamed(&mut names, &pipes, "new", false);
+        let (_instance, _) = waiting(names.take());
+        assert!(!names.holds_former());
     }
 }
