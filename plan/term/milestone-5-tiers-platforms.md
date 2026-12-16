@@ -62,7 +62,7 @@ Adjustment reports, review findings and milestone-end results are in
 * [ ] [The tests' sockets and homes fit macOS's temporary directory](milestone-5-tiers-platforms/macos-short-temp-paths.md) — 3 pts (split from macos, 2026-12-16; merged 2026-12-16, ticked once the macOS job passes)
 * [ ] [The PTY harness on macOS](milestone-5-tiers-platforms/macos-pty-harness.md) — 5 pts (split from macos, 2026-12-16; `user_foreground` added)
 * [ ] [Killing a process group on macOS](milestone-5-tiers-platforms/macos-kill-group.md) — 2 pts (split from macos, 2026-12-16; merged 2026-12-16, ticked once the macOS job passes)
-* [ ] [The formatting budget on the macOS runner](milestone-5-tiers-platforms/macos-format-budget.md) — 2 pts (split from macos, 2026-12-16)
+* [ ] [The formatting budget on the macOS runner](milestone-5-tiers-platforms/macos-format-budget.md) — 2 pts (split from macos, 2026-12-16; merged 2026-12-16, ticked once the macOS job passes)
 * [ ] [macOS](milestone-5-tiers-platforms/macos.md) — 3 pts (5 before the split of 2026-12-16; last: the cross-check, piped stdin, the job green)
 * [x] [Windows, best effort](milestone-5-tiers-platforms/windows.md) — 4 pts
 * [ ] [The control socket as a named pipe on Windows](milestone-5-tiers-platforms/windows-pipe.md) — 6 pts (4 before 2026-12-16: the pipe is the owner's only); merged 2026-12-16, ticked once the windows job runs ipc_pipe
