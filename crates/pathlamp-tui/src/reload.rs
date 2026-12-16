@@ -93,6 +93,13 @@ fn message(data: &serde_json::Value) -> String {
     }
 }
 
+/// Whether a `doc.reloaded` event is not worth a word: the reload was
+/// automatic and no line differs. Standard input is not told apart, as
+/// its reloads never name a line.
+fn quiet(_data: &serde_json::Value, _automatic: bool) -> bool {
+    false
+}
+
 fn view_of(session: &mut Session) -> &mut ViewState {
     session
         .state_mut::<ViewState>()
@@ -118,6 +125,17 @@ mod tests {
             said(json!({"stage": "line"})),
             "reloaded; place found by line"
         );
+    }
+
+    #[test]
+    fn only_an_automatic_reload_without_a_line_is_quiet() {
+        let unchanged = json!({"path": "/a.md", "revision": 2});
+        let changed = json!({"path": "/a.md", "revision": 2, "line": 4});
+        let stream = json!({"path": "-", "revision": 2});
+        assert!(quiet(&unchanged, true));
+        assert!(!quiet(&unchanged, false));
+        assert!(!quiet(&changed, true));
+        assert!(!quiet(&stream, true));
     }
 
     #[test]
