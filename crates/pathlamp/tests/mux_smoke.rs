@@ -84,13 +84,25 @@ fn document() -> String {
 }
 
 /// Calls `probe` until it answers, or panics with what it last saw.
-fn poll<T>(what: &str, mut probe: impl FnMut() -> Result<T, String>) -> T {
+fn poll<T>(what: &str, probe: impl FnMut() -> Result<T, String>) -> T {
+    poll_with(what, String::new, probe)
+}
+
+/// Like [`poll`], with `context` appended to the panic message.
+fn poll_with<T>(
+    what: &str,
+    context: impl Fn() -> String,
+    mut probe: impl FnMut() -> Result<T, String>,
+) -> T {
     let give_up = Instant::now() + TIMEOUT;
     loop {
         match probe() {
             Ok(value) => return value,
             Err(last) if Instant::now() >= give_up => {
-                panic!("timed out waiting for {what}; last seen:\n{last}")
+                panic!(
+                    "timed out waiting for {what}; last seen:\n{last}{}",
+                    context()
+                )
             }
             Err(_) => std::thread::sleep(POLL),
         }
@@ -101,22 +113,29 @@ fn poll<T>(what: &str, mut probe: impl FnMut() -> Result<T, String>) -> T {
 /// takes longer than [`TIMEOUT`]: a multiplexer client that hangs fails
 /// the test instead of the job.
 fn bounded(command: &mut Command) -> Output {
+    try_bounded(command, TIMEOUT)
+        .unwrap_or_else(|| panic!("{command:?} did not end within {TIMEOUT:?}"))
+}
+
+/// Runs `command` to its end, its output captured; `None` if it was still
+/// running after `limit` and had to be killed (and reaped).
+fn try_bounded(command: &mut Command, limit: Duration) -> Option<Output> {
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .unwrap_or_else(|e| panic!("cannot start {command:?}: {e}"));
-    let give_up = Instant::now() + TIMEOUT;
+    let give_up = Instant::now() + limit;
     while child.try_wait().unwrap().is_none() {
         if Instant::now() >= give_up {
             let _ = child.kill();
             let _ = child.wait();
-            panic!("{command:?} did not end within {TIMEOUT:?}");
+            return None;
         }
         std::thread::sleep(POLL);
     }
-    child.wait_with_output().unwrap()
+    Some(child.wait_with_output().unwrap())
 }
 
 /// A private, short directory (a socket path has a length limit) with
@@ -331,6 +350,8 @@ struct Zellij {
     name: String,
     harness: Harness,
     scratch: Scratch,
+    /// How long zellij's log was before this test started it.
+    log_from: u64,
 }
 
 impl Zellij {
@@ -344,7 +365,13 @@ impl Zellij {
     }
 
     /// A session in `scratch` whose layout holds `panes`, KDL `pane`
-    /// nodes.
+    /// nodes. It returns once the session answers: zellij 0.45.1's
+    /// server sometimes panics while it starts (`Option::unwrap()` on a
+    /// `None` at zellij-server `lib.rs:1462`, seen under load and in the
+    /// CI container), which leaves "There is no active session!" or a
+    /// client that never answers. A session that does not come up is
+    /// killed and started again, [`ATTEMPTS`] times in all; when none
+    /// does, the message has zellij's own log.
     fn start_with(scratch: Scratch, panes: &str) -> Zellij {
         fs::create_dir_all(scratch.path("zsock")).unwrap();
         // The configuration and the layout are in the configuration
@@ -371,52 +398,63 @@ impl Zellij {
         )
         .unwrap();
         let program = program("zellij");
-        let name = format!(
-            "pathlamp-smoke-{}",
-            scratch.0.path().file_name().unwrap().to_string_lossy()
-        );
-        let socket_dir = format!("ZELLIJ_SOCKET_DIR={}", scratch.path("zsock").display());
-        let home = format!("HOME={}", scratch.path("home").display());
-        // The harness clears the environment; `env` adds the private
-        // socket directory and home before zellij starts.
-        let harness = Harness::spawn(
-            "/usr/bin/env",
-            &[
-                &socket_dir,
-                &home,
-                program.to_str().unwrap(),
-                "--session",
-                &name,
-                "--new-session-with-layout",
-                "smoke",
-            ],
-            SIZE,
-            Options {
-                no_query: false,
-                ..Options::default()
-            },
-        )
-        .unwrap();
-        Zellij {
-            program,
-            name,
-            harness,
-            scratch,
+        let log_from = log_len(&scratch);
+        let mut seen = String::new();
+        for attempt in 1..=ATTEMPTS {
+            let name = format!(
+                "pathlamp-smoke-{}-{attempt}",
+                scratch.0.path().file_name().unwrap().to_string_lossy()
+            );
+            let attempt_from = log_len(&scratch);
+            let socket_dir = format!("ZELLIJ_SOCKET_DIR={}", scratch.path("zsock").display());
+            let home = format!("HOME={}", scratch.path("home").display());
+            // The harness clears the environment; `env` adds the private
+            // socket directory and home before zellij starts.
+            let harness = Harness::spawn(
+                "/usr/bin/env",
+                &[
+                    &socket_dir,
+                    &home,
+                    program.to_str().unwrap(),
+                    "--session",
+                    &name,
+                    "--new-session-with-layout",
+                    "smoke",
+                ],
+                SIZE,
+                Options {
+                    no_query: false,
+                    ..Options::default()
+                },
+            )
+            .unwrap();
+            match wait_until_ready(&program, &scratch, &name, attempt_from) {
+                Ok(()) => {
+                    return Zellij {
+                        program,
+                        name,
+                        harness,
+                        scratch,
+                        log_from,
+                    };
+                }
+                Err(last) => {
+                    seen.push_str(&format!("attempt {attempt}: {last}\n"));
+                    kill_session(&program, &scratch, &name);
+                    drop(harness);
+                }
+            }
         }
+        panic!(
+            "no zellij session came up in {ATTEMPTS} attempts:\n{seen}{}",
+            zellij_log(&scratch, log_from)
+        )
     }
 
     /// `zellij <args>` in this session's socket directory, from a
     /// cleared environment.
     fn run(&self, args: &[&str]) -> Output {
-        bounded(
-            Command::new(&self.program)
-                .args(args)
-                .env_clear()
-                .env("ZELLIJ_SOCKET_DIR", self.scratch.path("zsock"))
-                .env("HOME", self.scratch.path("home"))
-                .env("LANG", "C.UTF-8")
-                .env("TZ", "UTC"),
-        )
+        bounded(&mut zellij_command(&self.program, &self.scratch, args))
     }
 
     /// `zellij --session <this> action <args>`.
@@ -426,8 +464,18 @@ impl Zellij {
         self.run(&all)
     }
 
+    /// The pane's text. A `dump-screen` that hangs (zellij 0.45.1 does,
+    /// when its server has died) is killed after [`DUMP`] and counts as
+    /// no answer, for [`wait_for`](Zellij::wait_for) to ask again.
     fn dump(&self) -> Result<String, String> {
-        let output = self.action(&["dump-screen"]);
+        let command = &mut zellij_command(
+            &self.program,
+            &self.scratch,
+            &["--session", &self.name, "action", "dump-screen"],
+        );
+        let Some(output) = try_bounded(command, DUMP) else {
+            return Err(format!("dump-screen did not end within {DUMP:?}"));
+        };
         let text = String::from_utf8_lossy(&output.stdout);
         if output.status.success() {
             Ok(trimmed(&text))
@@ -438,10 +486,14 @@ impl Zellij {
 
     /// Waits until the dumped pane passes `check`, and returns it.
     fn wait_for(&self, what: &str, check: impl Fn(&str) -> bool) -> String {
-        poll(&format!("the zellij pane: {what}"), || {
-            let pane = self.dump()?;
-            if check(&pane) { Ok(pane) } else { Err(pane) }
-        })
+        poll_with(
+            &format!("the zellij pane: {what}"),
+            || zellij_log(&self.scratch, self.log_from),
+            || {
+                let pane = self.dump()?;
+                if check(&pane) { Ok(pane) } else { Err(pane) }
+            },
+        )
     }
 
     fn write_chars(&self, chars: &str) {
@@ -452,8 +504,114 @@ impl Zellij {
 
 impl Drop for Zellij {
     fn drop(&mut self) {
-        let _ = self.run(&["kill-session", &self.name]);
+        kill_session(&self.program, &self.scratch, &self.name);
     }
+}
+
+/// How often a session is started before the test gives up.
+const ATTEMPTS: u32 = 6;
+/// How long a started session has to answer.
+const READY: Duration = Duration::from_secs(10);
+/// How long one `dump-screen` has to end.
+const DUMP: Duration = Duration::from_secs(5);
+
+/// `zellij <args>` in `scratch`'s socket directory and home, from a
+/// cleared environment.
+fn zellij_command(program: &Path, scratch: &Scratch, args: &[&str]) -> Command {
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        .env_clear()
+        .env("ZELLIJ_SOCKET_DIR", scratch.path("zsock"))
+        .env("HOME", scratch.path("home"))
+        .env("LANG", "C.UTF-8")
+        .env("TZ", "UTC");
+    command
+}
+
+fn kill_session(program: &Path, scratch: &Scratch, name: &str) {
+    let _ = try_bounded(
+        &mut zellij_command(program, scratch, &["kill-session", name]),
+        DUMP,
+    );
+}
+
+/// Waits until `zellij list-sessions` shows the session and a
+/// `dump-screen` of it answers; the last thing seen if it takes longer
+/// than [`READY`], or as soon as zellij's log, from byte `log_from`,
+/// shows that a server panicked and the session is not listed.
+fn wait_until_ready(
+    program: &Path,
+    scratch: &Scratch,
+    name: &str,
+    log_from: u64,
+) -> Result<(), String> {
+    let give_up = Instant::now() + READY;
+    loop {
+        let listed = try_bounded(
+            &mut zellij_command(program, scratch, &["list-sessions", "--no-formatting"]),
+            DUMP,
+        );
+        let last = match listed {
+            Some(out) if String::from_utf8_lossy(&out.stdout).contains(name) => {
+                let dump = try_bounded(
+                    &mut zellij_command(
+                        program,
+                        scratch,
+                        &["--session", name, "action", "dump-screen"],
+                    ),
+                    DUMP,
+                );
+                match dump {
+                    Some(out) if out.status.success() => return Ok(()),
+                    Some(out) => String::from_utf8_lossy(&out.stderr).into_owned(),
+                    None => format!("dump-screen did not end within {DUMP:?}"),
+                }
+            }
+            Some(out) => format!(
+                "list-sessions: {}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+            None => format!("list-sessions did not end within {DUMP:?}"),
+        };
+        if Instant::now() >= give_up {
+            return Err(last);
+        }
+        if zellij_log(scratch, log_from).contains("Panic occurred") {
+            return Err(format!("{last} (zellij's server panicked)"));
+        }
+        std::thread::sleep(POLL);
+    }
+}
+
+/// zellij's log: with a cleared environment (no `TMPDIR`) it is
+/// `/tmp/zellij-<uid>/zellij-log/zellij.log`, shared with every zellij
+/// of that user, so a test looks only at what was added since it began.
+fn log_path(scratch: &Scratch) -> PathBuf {
+    use std::os::unix::fs::MetadataExt;
+    let uid = fs::metadata(scratch.path("")).map_or(0, |m| m.uid());
+    PathBuf::from(format!("/tmp/zellij-{uid}/zellij-log/zellij.log"))
+}
+
+fn log_len(scratch: &Scratch) -> u64 {
+    fs::metadata(log_path(scratch)).map_or(0, |m| m.len())
+}
+
+/// What zellij logged after byte `from`, as text for a failure message.
+fn zellij_log(scratch: &Scratch, from: u64) -> String {
+    let path = log_path(scratch);
+    let text = fs::read(&path).map_or_else(
+        |e| format!("cannot read: {e}"),
+        |bytes| {
+            let start = usize::try_from(from).unwrap_or(0).min(bytes.len());
+            String::from_utf8_lossy(&bytes[start..]).into_owned()
+        },
+    );
+    format!(
+        "\nzellij's log ({}) since the test began:\n{text}",
+        path.display()
+    )
 }
 
 #[test]
