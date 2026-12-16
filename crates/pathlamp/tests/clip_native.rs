@@ -30,6 +30,11 @@ const SIGNALS: [&str; 7] = [
     "STY",
 ];
 
+/// The native program this platform looks for first.
+fn program() -> &'static str {
+    common::native_backend().program
+}
+
 fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
@@ -167,8 +172,19 @@ fn settle() {
 
 const NATIVE: &[&str] = &["clipboard=native"];
 
+#[test]
+fn the_program_looked_for_first_is_pbcopy_on_macos_and_xclip_on_an_x_display() {
+    let expected = if cfg!(target_os = "macos") {
+        "pbcopy"
+    } else {
+        "xclip"
+    };
+    assert_eq!(program(), expected);
+}
+
 // Acceptance criteria.
 
+#[cfg(target_os = "linux")]
 #[test]
 fn native_runs_xclip_for_the_clipboard_selection_with_the_text_on_stdin() {
     let scratch = Scratch::new();
@@ -183,6 +199,7 @@ fn native_runs_xclip_for_the_clipboard_selection_with_the_text_on_stdin() {
     wait_for_file(&scratch.recorded("xclip", "args"), "-selection|clipboard|");
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn native_falls_back_to_xsel_with_its_clipboard_arguments() {
     let scratch = Scratch::new();
@@ -193,6 +210,7 @@ fn native_falls_back_to_xsel_with_its_clipboard_arguments() {
     wait_for_file(&scratch.recorded("xsel", "args"), "--clipboard|--input|");
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn wl_copy_is_preferred_under_wayland_even_with_xclip_and_xsel_present() {
     let scratch = Scratch::new();
@@ -209,6 +227,7 @@ fn wl_copy_is_preferred_under_wayland_even_with_xclip_and_xsel_present() {
     assert!(!scratch.ran("xclip") && !scratch.ran("xsel"));
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn xwayland_without_wl_copy_uses_xclip() {
     let scratch = Scratch::new();
@@ -219,6 +238,7 @@ fn xwayland_without_wl_copy_uses_xclip() {
     wait_for_file(&scratch.recorded("xclip", "stdin"), "hello");
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn wl_copy_is_not_used_without_a_wayland_display() {
     let scratch = Scratch::new();
@@ -238,7 +258,7 @@ fn no_backend_found_is_1004_and_the_message_says_what_was_looked_for() {
     assert_eq!(error["code"], 1004, "{error}");
     assert_eq!(error["data"]["kind"], "clip.native_missing");
     let message = error["message"].as_str().unwrap();
-    for name in ["xclip", "xsel"] {
+    for name in common::native_programs() {
         assert!(message.contains(name), "{message}");
     }
     assert!(!message.contains("wl-copy"), "{message}");
@@ -247,7 +267,7 @@ fn no_backend_found_is_1004_and_the_message_says_what_was_looked_for() {
 #[test]
 fn a_program_in_a_relative_path_entry_is_never_run() {
     let scratch = Scratch::new();
-    scratch.fake("xclip", "");
+    scratch.fake(program(), "");
     let mut server = common::command(pathlamp());
     server
         .args([
@@ -279,13 +299,13 @@ fn a_program_in_a_relative_path_entry_is_never_run() {
     let error = scratch.err("rel", &["clip.copy", "text=hello"]);
     assert_eq!(error["data"]["kind"], "clip.native_missing", "{error}");
     settle();
-    assert!(!scratch.ran("xclip"));
+    assert!(!scratch.ran(program()));
 }
 
 #[test]
 fn a_backend_that_cannot_be_started_is_1004_like_the_command_mechanism() {
     let scratch = Scratch::new();
-    scratch.raw("xclip", 0o755, "#!/no/such/interpreter\n");
+    scratch.raw(program(), 0o755, "#!/no/such/interpreter\n");
     let _server = Headless::start(&scratch, "s1", &[("DISPLAY", ":0")], NATIVE);
     let error = scratch.err("s1", &["clip.copy", "text=hello"]);
     assert_eq!(error["code"], 1004, "{error}");
@@ -302,12 +322,12 @@ fn a_backend_that_cannot_be_started_is_1004_like_the_command_mechanism() {
 #[test]
 fn the_copy_returns_at_once_and_does_not_wait_for_the_backend() {
     let scratch = Scratch::new();
-    scratch.fake("xclip", "/bin/sleep 20");
+    scratch.fake(program(), "/bin/sleep 20");
     let _server = Headless::start(&scratch, "l1", &[("DISPLAY", ":0")], NATIVE);
     let start = Instant::now();
     scratch.ok("l1", &["clip.copy", "text=hello"]);
     assert!(start.elapsed() < Duration::from_secs(5));
-    wait_for_file(&scratch.recorded("xclip", "stdin"), "hello");
+    wait_for_file(&scratch.recorded(program(), "stdin"), "hello");
 }
 
 // The cap, as under osc52.
@@ -315,14 +335,17 @@ fn the_copy_returns_at_once_and_does_not_wait_for_the_backend() {
 #[test]
 fn the_cap_applies_under_native() {
     let scratch = Scratch::new();
-    scratch.fake("xclip", "");
+    scratch.fake(program(), "");
     let _server = Headless::start(&scratch, "c1", &[("DISPLAY", ":0")], NATIVE);
     let over = "a".repeat(CAP + 5);
     let error = scratch.err("c1", &["clip.copy", &format!("text={over}")]);
     assert_eq!(error["code"], 1003, "{error}");
     assert_eq!(error["data"]["kind"], "clip.too_large");
     settle();
-    assert!(!scratch.ran("xclip"), "a refused copy started the backend");
+    assert!(
+        !scratch.ran(program()),
+        "a refused copy started the backend"
+    );
     assert_eq!(
         scratch.ok(
             "c1",
@@ -330,20 +353,20 @@ fn the_cap_applies_under_native() {
         ),
         json!({ "bytes": CAP, "truncated": true })
     );
-    wait_for_file(&scratch.recorded("xclip", "stdin"), &over[..CAP]);
+    wait_for_file(&scratch.recorded(program(), "stdin"), &over[..CAP]);
 }
 
 #[test]
 fn text_exactly_at_the_cap_is_accepted_under_native() {
     let scratch = Scratch::new();
-    scratch.fake("xclip", "");
+    scratch.fake(program(), "");
     let _server = Headless::start(&scratch, "c2", &[("DISPLAY", ":0")], NATIVE);
     let at = "b".repeat(CAP);
     assert_eq!(
         scratch.ok("c2", &["clip.copy", &format!("text={at}")]),
         json!({ "bytes": CAP, "truncated": false })
     );
-    wait_for_file(&scratch.recorded("xclip", "stdin"), &at);
+    wait_for_file(&scratch.recorded(program(), "stdin"), &at);
 }
 
 // auto
@@ -351,14 +374,14 @@ fn text_exactly_at_the_cap_is_accepted_under_native() {
 #[test]
 fn auto_on_a_local_session_reports_native_and_copies_through_the_backend() {
     let scratch = Scratch::new();
-    scratch.fake("xclip", "");
+    scratch.fake(program(), "");
     let _server = Headless::start(&scratch, "a1", &[("DISPLAY", ":0")], &[]);
     assert_eq!(
         scratch.ok("a1", &["clip.policy"]),
         json!({ "policy": "auto", "mechanism": "native" })
     );
     scratch.ok("a1", &["clip.copy", "text=hello"]);
-    wait_for_file(&scratch.recorded("xclip", "stdin"), "hello");
+    wait_for_file(&scratch.recorded(program(), "stdin"), "hello");
 }
 
 #[test]
@@ -376,7 +399,7 @@ fn auto_with_no_backend_does_not_fall_back_to_osc_52_and_says_so() {
 #[test]
 fn run_reaches_the_native_backend_too() {
     let scratch = Scratch::new();
-    scratch.fake("xclip", "");
+    scratch.fake(program(), "");
     let output = common::command(pathlamp())
         .args([
             "run",
@@ -393,5 +416,5 @@ fn run_reaches_the_native_backend_too() {
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(0), "{output:?}");
-    wait_for_file(&scratch.recorded("xclip", "stdin"), "hello");
+    wait_for_file(&scratch.recorded(program(), "stdin"), "hello");
 }

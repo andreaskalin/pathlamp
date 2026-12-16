@@ -339,7 +339,8 @@ fn term_caps_says_no_osc_52_and_no_osc_8_from_the_environment() {
 }
 
 /// A runtime directory for the session's socket and a `PATH` directory
-/// holding a fake `xclip`, which records its standard input.
+/// holding a fake of the native clipboard program (`xclip`, or `pbcopy`
+/// on macOS), which records its standard input.
 struct Scratch {
     root: tempfile::TempDir,
     bin: PathBuf,
@@ -353,8 +354,8 @@ impl Scratch {
             .unwrap();
         let bin = root.path().join("bin");
         fs::create_dir_all(&bin).unwrap();
-        let stdin = root.path().join("xclip.stdin");
-        let fake = bin.join("xclip");
+        let stdin = root.path().join("native.stdin");
+        let fake = bin.join(common::native_backend().program);
         fs::write(
             &fake,
             format!(
@@ -401,15 +402,18 @@ impl Scratch {
         harness
     }
 
-    /// What the fake `xclip` was given, once it has written it.
+    /// What the fake native program was given, once it has written it.
     fn copied(&self) -> String {
-        let path = self.root.path().join("xclip.stdin");
+        let path = self.root.path().join("native.stdin");
         let give_up = std::time::Instant::now() + TIMEOUT;
         loop {
             if let Ok(text) = fs::read_to_string(&path) {
                 return text;
             }
-            assert!(std::time::Instant::now() < give_up, "xclip never ran");
+            assert!(
+                std::time::Instant::now() < give_up,
+                "the native program never ran"
+            );
             std::thread::sleep(Duration::from_millis(10));
         }
     }
