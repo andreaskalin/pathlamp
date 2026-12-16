@@ -46,7 +46,9 @@ pub fn discard_input() -> io::Result<()> {
 /// Waits at most `timeout` for `file` to have something to read, or to
 /// have reached its end or failed, so that a read would not block;
 /// `true` when it has. A thread that must stop reading on request
-/// waits here rather than in a read, which nothing interrupts.
+/// waits here rather than in a read, which nothing interrupts. Works
+/// on a terminal on every Unix, macOS included; on Unix an error for a
+/// descriptor numbered `FD_SETSIZE` (1024) or higher.
 pub fn wait_readable(file: &File, timeout: std::time::Duration) -> io::Result<bool> {
     imp::wait_readable(file, timeout)
 }
@@ -125,22 +127,50 @@ mod imp {
         File::open(INPUT_DEVICE)
     }
 
+    /// With `select`, not `poll`: macOS's `poll` does not support
+    /// devices (poll(2), BUGS) and answers `POLLNVAL` for a terminal at
+    /// once, so a reader would block in its read after all.
     pub fn wait_readable(file: &File, timeout: std::time::Duration) -> io::Result<bool> {
-        let mut poll = libc::pollfd {
-            fd: file.as_raw_fd(),
-            events: libc::POLLIN,
-            revents: 0,
+        let fd = file.as_raw_fd();
+        if usize::try_from(fd).map_or(true, |fd| fd >= libc::FD_SETSIZE) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "the descriptor is beyond what select can wait for",
+            ));
+        }
+        let mut readable = MaybeUninit::<libc::fd_set>::zeroed();
+        // SAFETY: FD_ZERO and FD_SET write within the one `fd_set`, and
+        // `fd` is below FD_SETSIZE.
+        let mut readable = unsafe {
+            libc::FD_ZERO(readable.as_mut_ptr());
+            libc::FD_SET(fd, readable.as_mut_ptr());
+            readable.assume_init()
         };
-        let millis = libc::c_int::try_from(timeout.as_millis()).unwrap_or(libc::c_int::MAX);
-        // SAFETY: poll reads and writes one `pollfd` through the pointer;
-        // the descriptor is open for as long as `file` lives.
-        let ready = unsafe { libc::poll(&mut poll, 1, millis) };
+        // Cast to the types the system has (`time_t` and `suseconds_t`
+        // differ in width between systems): the seconds are capped to
+        // fit 32 bits, the microseconds are under a million.
+        let mut time = libc::timeval {
+            tv_sec: timeout.as_secs().min(i32::MAX as u64) as _,
+            tv_usec: timeout.subsec_micros() as _,
+        };
+        // SAFETY: select reads and writes the one `fd_set` and the
+        // `timeval` through the pointers, the other sets are null; the
+        // descriptor is open for as long as `file` lives.
+        let ready = unsafe {
+            libc::select(
+                fd + 1,
+                &mut readable,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                &mut time,
+            )
+        };
         match ready {
             -1 => Err(io::Error::last_os_error()),
             0 => Ok(false),
-            // Readable, at its end (POLLHUP) or failed (POLLERR,
-            // POLLNVAL): a read would not block either way.
-            _ => Ok(poll.revents != 0),
+            // Readable, at its end or failed: a read would not block
+            // either way.
+            _ => Ok(true),
         }
     }
 
