@@ -40,27 +40,39 @@ impl<H> Names<H> {
     /// The names of a listener bound at `path`, whose first instance is
     /// `first`.
     pub(crate) fn new(path: PathBuf, first: H) -> Names<H> {
-        let _ = (path, first);
-        todo!()
+        Names {
+            path,
+            pending: Some(first),
+            connected: VecDeque::new(),
+            generation: 0,
+            closed: false,
+        }
     }
 
     /// The name served now.
     pub(crate) fn path(&self) -> &Path {
-        todo!()
+        &self.path
     }
 
     /// The instance for an accept: one a client connected to before a
     /// rename first, else the pending one, which waits for a client.
     pub(crate) fn take(&mut self) -> Taken<H> {
-        todo!()
+        if let Some(instance) = self.connected.pop_front() {
+            return Taken::Connected(instance);
+        }
+        match self.pending.take() {
+            Some(instance) => Taken::Waiting(instance, self.generation),
+            None => Taken::Closed,
+        }
     }
 
     /// Gives back an instance taken at `generation` that no client is
     /// connected to: it is pending again while the name is the one it
     /// was taken under, and dropped (closed) after a rename or a close.
     pub(crate) fn give_back(&mut self, instance: H, generation: u64) {
-        let _ = (instance, generation);
-        todo!()
+        if self.current(generation) {
+            self.pending = Some(instance);
+        }
     }
 
     /// A client connected to `instance`, taken at `generation`: it is
@@ -74,8 +86,25 @@ impl<H> Names<H> {
         generation: u64,
         next: impl FnOnce(&Path) -> io::Result<H>,
     ) -> io::Result<H> {
-        let _ = (instance, generation, next);
-        todo!()
+        if !self.current(generation) {
+            return Ok(instance);
+        }
+        match next(&self.path) {
+            Ok(next) => {
+                self.pending = Some(next);
+                Ok(instance)
+            }
+            Err(error) => {
+                self.pending = Some(instance);
+                Err(error)
+            }
+        }
+    }
+
+    /// Whether an instance taken at `generation` is still of the name
+    /// served, with the listener open.
+    fn current(&self, generation: u64) -> bool {
+        generation == self.generation && !self.closed
     }
 }
 
