@@ -340,8 +340,7 @@ fn renaming_to_a_name_already_served_is_addr_in_use_and_keeps_the_old_name() {
     let error = listener
         .endpoint()
         .rename(&busy)
-        .err()
-        .expect("rename must refuse");
+        .expect_err("rename must refuse");
     assert_eq!(error.kind(), io::ErrorKind::AddrInUse, "{error}");
     let server = thread::spawn(move || listener.accept().unwrap());
     let _client = Stream::connect(&mine).expect("the old name is still served");
