@@ -20,15 +20,24 @@ so that a failure is never silent.
 
 ## Acceptance criteria
 
-- [ ] An I/O error that ends any mode prints one line `pathlamp:
+- [x] An I/O error that ends any mode prints one line `pathlamp:
       <error>` on standard error and exits 1 (a black-box test through
       the binary, e.g. `pathlamp render` of a directory or of an
       unreadable file, whichever reaches `exit_code` today with no
       message).
-- [ ] A broken pipe still exits 0 silently; no message is printed
+- [x] A broken pipe still exits 0 silently; no message is printed
       twice (tests for the modes that print their own).
 
 ## Execution notes
 
 * **Crates:** pathlamp (main.rs). **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet (writer), sonnet (implementer).
+
+## As built (2026-12-16)
+
+`exit_code` prints `error_line` (`pathlamp: <error>`, sanitised, one
+line) for an error other than a broken pipe; a failed write of it is
+ignored. No mode printed twice (every caller checked). The black-box
+test writes to `/dev/full` (Linux only); no error that reaches
+`exit_code` carries a path today, so the control-character case is
+proved on the line itself.
