@@ -156,3 +156,15 @@ proptest! {
         prop_assert!(squeeze(&all).contains(&squeeze(&cut)), "{cut:?} of {all:?}");
     }
 }
+
+#[test]
+fn a_range_that_starts_at_an_empty_line_has_that_empty_row_first() {
+    let text = "{\"a\":1}\n\n{\"b\":2}\n";
+    // The empty line is at 8..8.
+    assert_eq!(
+        of(text, Kind::JsonLines, 8, text.len()),
+        "\n{\n  \"b\": 2\n}"
+    );
+    // A range that starts after it does not have it.
+    assert_eq!(of(text, Kind::JsonLines, 9, text.len()), "{\n  \"b\": 2\n}");
+}

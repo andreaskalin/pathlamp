@@ -269,3 +269,194 @@ fn every_json_lines_line_starts_at_depth_zero() {
     assert_eq!(rows[0].depth, 0);
     assert!(!rows[0].broken);
 }
+
+// ---------------------------------------------------------------------
+// Where the check stops, and what it says (data-check-mutants).
+// ---------------------------------------------------------------------
+
+#[test]
+fn a_stop_where_a_key_or_the_end_of_the_object_may_come_says_so() {
+    let at_open = plan("{1}", Kind::Json).unwrap_err();
+    assert_eq!(at_open.offset, 1);
+    assert!(at_open.message.contains('}'), "{}", at_open.message);
+
+    let after_comma = plan(r#"{"a":1,1}"#, Kind::Json).unwrap_err();
+    assert_eq!(after_comma.offset, 7);
+    assert!(
+        !after_comma.message.contains('}'),
+        "{}",
+        after_comma.message
+    );
+}
+
+#[test]
+fn every_kind_of_line_ending_is_white_space_that_starts_a_line_at_its_depth() {
+    for eol in ["\n", "\r\n", "\r"] {
+        let text = format!("[{eol}[{eol}1{eol}]{eol}]");
+        assert_eq!(
+            shown(&json(&text), &text),
+            vec!["0|[", "1|[", "2|1", "1|]", "0|]"],
+            "{text:?}"
+        );
+    }
+    let text = "{\r\n\"a\":1}";
+    assert_eq!(shown(&json(text), text), vec!["0|{", "1|\"a\": 1", "0|}"]);
+}
+
+// ---------------------------------------------------------------------
+// Numbers.
+// ---------------------------------------------------------------------
+
+#[test]
+fn an_exponent_may_have_a_sign_and_digits_after_it() {
+    for text in [
+        "[1e5]",
+        "[1E5]",
+        "[1e+5]",
+        "[1e-5]",
+        "[1E+05]",
+        "[-0.5e-10]",
+        "[0e0]",
+        "[2.5E-3,7]",
+    ] {
+        json(text);
+    }
+}
+
+#[test]
+fn an_exponent_with_no_digits_stops_where_they_should_start() {
+    assert_eq!(stopped_at("[1e]"), 3);
+    assert_eq!(stopped_at("[1e+]"), 4);
+    assert_eq!(stopped_at("[1E-]"), 4);
+    assert_eq!(stopped_at("[1e"), 3);
+}
+
+// ---------------------------------------------------------------------
+// Strings with \u escapes, and surrogate pairs.
+// ---------------------------------------------------------------------
+
+/// The text `["<inside>"]`.
+fn in_array(inside: &str) -> String {
+    format!("[\"{inside}\"]")
+}
+
+#[test]
+fn unicode_escapes_in_either_case_and_surrogate_pairs_are_valid() {
+    for inside in [
+        r"\u0041\u00e9\u00E9\uffff\uFFFF\ue000\ud7ff\uD7FF\u0000",
+        r"\ud83d\ude00",
+        r"\uD83D\uDE00",
+        r"\uDbFf\udFfF",
+        r"\ud800\udc00",
+        r"\udbff\udfff",
+        r"a\ud83d\ude00b",
+        r"\ud83d\ude00\ud83d\ude00",
+        r"\ud83d\ude00\n\u0041",
+    ] {
+        let text = in_array(inside);
+        json(&text);
+    }
+}
+
+#[test]
+fn a_high_surrogate_must_be_followed_by_a_low_one_as_an_escape() {
+    // The check stops right after the high surrogate (offset 8).
+    for inside in [
+        r"\ud800",
+        r"\ud800\n",
+        r"\ud800u0041",
+        r"\ud800x",
+        r"\ud800\u0041",
+        r"\ud800\ud800",
+        r"\ud800\udbff",
+        r"\ud800\ue000",
+        r"\uDBFF\uE000",
+    ] {
+        assert_eq!(stopped_at(&in_array(inside)), 8, "{inside}");
+    }
+    assert_eq!(stopped_at(r#"["\ud800"#), 8);
+    assert_eq!(stopped_at(r#"["\ud800\"#), 8);
+}
+
+#[test]
+fn a_high_surrogate_cut_off_in_its_pair_stops_at_the_end_of_the_text() {
+    assert_eq!(stopped_at(r#"["\ud800\u"#), 10);
+    assert_eq!(stopped_at(r#"["\ud800\udc"#), 12);
+}
+
+#[test]
+fn a_low_surrogate_alone_stops_at_its_backslash() {
+    assert_eq!(stopped_at(&in_array(r"\udc00")), 2);
+    assert_eq!(stopped_at(&in_array(r"\uDFFF")), 2);
+    assert_eq!(stopped_at(&in_array(r"ab\udfff")), 4);
+    // After a complete pair, a further low surrogate is alone.
+    assert_eq!(stopped_at(&in_array(r"\ud83d\ude00\ude00")), 14);
+}
+
+#[test]
+fn an_escape_with_a_bad_or_missing_hex_digit_stops_there() {
+    assert_eq!(stopped_at(r#"["\u12g4"]"#), 6);
+    assert_eq!(stopped_at(r#"["\u12"]"#), 6);
+    assert_eq!(stopped_at(r#"["\uG000"]"#), 4);
+    assert_eq!(stopped_at(r#"["\u12"#), 6);
+    assert_eq!(stopped_at(r#"["\u"#), 4);
+    assert_eq!(stopped_at(r#"["\"#), 3);
+}
+
+// ---------------------------------------------------------------------
+// JSON Lines and a byte order mark.
+// ---------------------------------------------------------------------
+
+#[test]
+fn in_json_lines_only_the_first_line_may_start_with_a_byte_order_mark() {
+    let text = "\u{feff}{\"a\":1}\n\u{feff}{\"b\":2}\n";
+    let p = plan(text, Kind::JsonLines).unwrap();
+    let ls = lines(text);
+    let first = p.rows(text, 1, ls[0].clone());
+    assert_eq!(first.len(), 3);
+    assert!(first.iter().all(|r| !r.broken));
+    let second = p.rows(text, 2, ls[1].clone());
+    assert_eq!(second.len(), 1);
+    assert!(second[0].broken);
+}
+
+// ---------------------------------------------------------------------
+// Ranges that are not a whole line.
+// ---------------------------------------------------------------------
+
+#[test]
+fn a_range_that_cuts_a_character_in_two_is_one_row_without_pieces() {
+    let text = "[\"é\"]";
+    let p = json(text);
+    // 3 is inside the é (bytes 2..4).
+    for range in [3..5, 0..3, 3..3] {
+        let rows = p.rows(text, 1, range.clone());
+        assert_eq!(rows.len(), 1, "{range:?}");
+        assert!(rows[0].pieces.is_empty(), "{range:?}");
+        assert_eq!(p.row_count(text, 1, range), 1);
+    }
+}
+
+#[test]
+fn a_range_that_starts_inside_a_string_is_shown_piece_by_piece() {
+    let text = "[\"a é@ b\"]";
+    let p = json(text);
+    // From after the opening quote to before the closing one.
+    assert_eq!(p.row_count(text, 1, 2..9), 1);
+    let rows = p.rows(text, 1, 2..9);
+    assert_eq!(rows.len(), 1);
+    let pieces: Vec<(&str, Class)> = rows[0]
+        .pieces
+        .iter()
+        .map(|piece| (&text[piece.range.clone()], piece.class))
+        .collect();
+    assert_eq!(
+        pieces,
+        vec![
+            ("a", Class::Plain),
+            ("é", Class::Plain),
+            ("@", Class::Plain),
+            ("b", Class::Plain)
+        ]
+    );
+}

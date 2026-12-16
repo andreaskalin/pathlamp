@@ -50,3 +50,32 @@ so that a broken check cannot pass the suite.
 
 * **Crates:** pathlamp-data (tests). No behaviour: one agent.
 * **Points:** 3. **Model:** sonnet.
+
+## As built (2026-12-16)
+
+Tests only (`crates/pathlamp-data/tests/{json,xml,outline,shown,kind}.rs`);
+no bug found. Each missed mutant was applied by hand and the crate's
+tests run: all killed (some as timeouts) except these, equivalent:
+
+* `json.rs` `tokens` `end > 0` → `>= 0`: with `end == 0` the slice is
+  empty either way.
+* `json.rs` `Tokens::next` `self.i < b.len()` (guard → true, `<` →
+  `<=`): the token is cut at the range's end either way; only a range
+  ending on a backslash at the text's end differs, which valid JSON
+  cannot.
+* `json.rs` `Tokens::next`, the loop that steps over a character
+  boundary (both `+=`): unreachable for valid JSON (an index lands
+  inside a character only after a backslash and a multi-byte
+  character, which is invalid). A candidate for removal.
+* `outline.rs` `keys` `i += 1` → `*= 1`: the loop after it consumes the
+  first character anyway.
+* `plan.rs` `line_ranges` `>` → `>=`: an equal length assigns the same
+  value.
+* `xml.rs` `name_end` `i + 1` → `i * 1`: every name-start byte is a name
+  byte.
+* `xml.rs` a kept element with `start == open.start` is never in the
+  list (`>` → `>=`); `scan`'s `start_tag` `&&` → `||`: kept elements
+  start only at start tags, where all three hold.
+
+Merged after `ci --affected`; ticked after the orchestrator's
+`cargo mutants --iterate` on `pathlamp-data`.

@@ -162,3 +162,20 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn a_string_element_counts_in_the_index_of_the_containers_after_it() {
+    let text = r#"["a","b",{"x":1},[2],3,{"y":2}]"#;
+    assert_eq!(
+        names(&outline(text, Kind::Json, 2)),
+        [(1, "[2]"), (2, "x"), (1, "[3]"), (1, "[5]"), (2, "y")]
+    );
+}
+
+#[test]
+fn a_number_or_literal_element_counts_once_in_the_index() {
+    let text = r#"[10,-1.5e+3,true,null,false,{"a":1}]"#;
+    assert_eq!(names(&outline(text, Kind::Json, 2)), [(1, "[5]"), (2, "a")]);
+    let text = r#"[1,2,{"a":1}]"#;
+    assert_eq!(names(&outline(text, Kind::Json, 2)), [(1, "[2]"), (2, "a")]);
+}
