@@ -15,6 +15,11 @@
 //! the cursor may have moved. An event without a stage says only
 //! `reloaded`.
 //!
+//! An automatic reload (the watcher's, a command posted with no reply)
+//! of a file where no line differs says nothing: the status line does
+//! not claim a change that did not happen. The reload key and a
+//! command someone waits for still say `reloaded`.
+//!
 //! A reload of a file that is gone fails (`1001`) and publishes nothing:
 //! the document stays and nothing is said, for it would flash on every
 //! atomic save the watcher's debounce did not cover. A reload of a
@@ -32,6 +37,13 @@ pub(crate) struct Reload {
     events: Option<Receiver<Published>>,
     /// The path and reason of the watch failure already told.
     told: Option<(String, String)>,
+    /// Set while a command nobody waits for runs (the watcher's reload).
+    automatic: bool,
+}
+
+/// Marks that the command about to run was not asked for by a reader.
+pub(crate) fn automatic(session: &mut Session) {
+    view_of(session).reload.automatic = true;
 }
 
 /// Subscribes the client to the session's `doc.reloaded` events, once.
@@ -56,12 +68,16 @@ pub(crate) fn refresh(session: &mut Session) {
         .iter()
         .flat_map(Receiver::try_iter)
         .collect();
+    let automatic = std::mem::take(&mut view_of(session).reload.automatic);
     let Some(path) = session.current_plain().map(|d| d.path.clone()) else {
         return;
     };
     let Some(event) = events.iter().rfind(|event| event.data["path"] == path) else {
         return;
     };
+    if quiet(&event.data, automatic) {
+        return;
+    }
     crate::prompt::reanchor_origin(session);
     view_of(session).set_message(Some(message(&event.data)));
 }
@@ -93,6 +109,13 @@ fn message(data: &serde_json::Value) -> String {
     }
 }
 
+/// Whether a `doc.reloaded` event is not worth a word: the reload was
+/// automatic and no line differs. Standard input is not told apart, as
+/// its reloads never name a line.
+fn quiet(data: &serde_json::Value, automatic: bool) -> bool {
+    automatic && data["path"] != "-" && data.get("line").is_none()
+}
+
 fn view_of(session: &mut Session) -> &mut ViewState {
     session
         .state_mut::<ViewState>()
@@ -118,6 +141,17 @@ mod tests {
             said(json!({"stage": "line"})),
             "reloaded; place found by line"
         );
+    }
+
+    #[test]
+    fn only_an_automatic_reload_without_a_line_is_quiet() {
+        let unchanged = json!({"path": "/a.md", "revision": 2});
+        let changed = json!({"path": "/a.md", "revision": 2, "line": 4});
+        let stream = json!({"path": "-", "revision": 2});
+        assert!(quiet(&unchanged, true));
+        assert!(!quiet(&unchanged, false));
+        assert!(!quiet(&changed, true));
+        assert!(!quiet(&stream, true));
     }
 
     #[test]

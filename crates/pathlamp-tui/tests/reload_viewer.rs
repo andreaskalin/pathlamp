@@ -506,3 +506,48 @@ fn the_status_line_says_line_when_the_landing_line_holds_the_snippet_by_chance()
     );
     assert_eq!(f.info()["cursor"], 3);
 }
+
+impl Fixture {
+    /// Posts the `doc.reload` the watcher posts (a path, no reply), as
+    /// `rewrite` does, but leaves the file as it is.
+    fn watcher_reloads(&mut self) {
+        self.view
+            .sender()
+            .send(Event::Command {
+                method: "doc.reload".into(),
+                params: json!({"path": self.path.to_str().unwrap()}),
+                reply: None,
+            })
+            .unwrap();
+        self.view.turn().unwrap();
+        self.reloaded.try_recv().expect("the file was reloaded");
+    }
+}
+
+#[test]
+fn an_automatic_reload_of_an_unchanged_file_says_nothing_on_the_status_line() {
+    let mut f = fixture("notes.md", &sections(0));
+    f.goto_line(3 + 4 * 7);
+    f.watcher_reloads();
+    let status = f.status();
+    assert!(!status.contains("reloaded"), "{status:?}");
+}
+
+#[test]
+fn an_automatic_reload_of_a_changed_file_says_reloaded() {
+    let mut f = fixture("notes.md", &sections(0));
+    f.goto_line(3 + 4 * 7);
+    std::fs::write(&f.path, sections(10)).unwrap();
+    f.watcher_reloads();
+    let status = f.status();
+    assert!(status.contains("reloaded"), "{status:?}");
+}
+
+#[test]
+fn a_reload_the_reader_asks_for_on_an_unchanged_file_says_reloaded() {
+    let mut f = fixture("notes.md", &sections(0));
+    f.goto_line(3 + 4 * 7);
+    ok(&mut f.view, "doc.reload", json!({}));
+    let status = f.status();
+    assert!(status.contains("reloaded"), "{status:?}");
+}

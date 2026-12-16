@@ -23,7 +23,7 @@ so that the status line does not claim a change that did not happen.
 
 ## Acceptance criteria
 
-- [ ] On the virtual client, an automatic reload of an unchanged file
+- [x] On the virtual client, an automatic reload of an unchanged file
       shows no "reloaded"; one of a changed file shows it as today; the
       reload key on an unchanged file still shows it.
 
@@ -32,3 +32,13 @@ so that the status line does not claim a change that did not happen.
 * **Crates:** pathlamp-tui (status), maybe pathlamp-core (who asked).
   **Split roles** (P100). **Points:** 2 (3 before the adjustment). **Model:** sonnet (writer),
   sonnet (implementer).
+
+## As built (2026-12-16)
+
+* A defaulted `FrontEnd::unasked` hook (`pathlamp-core` runtime) runs
+  before a command posted with no reply (the watcher's reload); the
+  viewer marks the reload automatic for that one command (the flag is
+  taken by the `refresh` that follows every dispatch). `quiet`: an
+  automatic reload, not standard input, with no `line` says nothing.
+  Standard input still says "reloaded" as text arrives (its reloads
+  never name a line). No contract change.

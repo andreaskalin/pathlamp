@@ -143,6 +143,10 @@ impl FrontEnd for Client {
         pasted(self, session, &text, true)
     }
 
+    fn unasked(&mut self, session: &mut Session) {
+        crate::reload::automatic(session);
+    }
+
     fn dispatched(&mut self, session: &mut Session) -> bool {
         view_of(session).set_mouse(self.mouse());
         catch_up(session, Some(self.coloured()));
