@@ -6,7 +6,6 @@
 //! the terminal.
 
 use std::fmt;
-use std::fs;
 use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -33,15 +32,14 @@ pub struct Session {
 /// with a full queue, holds nothing up), sorted by name. Stale socket
 /// files are not listed, nor lock files.
 pub fn list_sessions(dir: &Path) -> Vec<Session> {
-    let Ok(entries) = fs::read_dir(dir) else {
+    let Ok(paths) = ipc::list(dir) else {
         return Vec::new();
     };
-    let mut sessions: Vec<Session> = entries
-        .filter_map(Result::ok)
-        .filter_map(|entry| {
-            let file = entry.file_name().into_string().ok()?;
+    let mut sessions: Vec<Session> = paths
+        .into_iter()
+        .filter_map(|socket| {
+            let file = socket.file_name()?.to_str()?;
             let name = file.strip_suffix(".sock")?.to_owned();
-            let socket = entry.path();
             ipc::live(&socket).ok()?.then_some(())?;
             Some(Session { name, socket })
         })

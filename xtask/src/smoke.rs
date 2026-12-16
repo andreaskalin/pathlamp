@@ -4,8 +4,11 @@
 //! invocation, with the exit status and a word of the output it must
 //! have. The Windows job calls it after a build; it does not replace `ci`.
 
+use std::io::Read;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use crate::{Options, scripts};
 
@@ -57,6 +60,54 @@ pub fn steps(windows: bool) -> Vec<Step> {
     steps
 }
 
+/// The server part of the smoke test, on Windows where the command API
+/// travels over a named pipe: `pathlamp serve` runs in the background
+/// while `ctl` steps run against it, and it must exit as `exit` says.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ServerPlan {
+    /// The arguments of the `pathlamp` that serves.
+    pub serve: &'static [&'static str],
+    /// The `ctl` invocations, in order, while it serves.
+    pub ctl: Vec<Step>,
+    /// The exit status the server must end with once the last step has
+    /// closed the session.
+    pub exit: i32,
+}
+
+/// The server plan for this platform: none, except on Windows. There
+/// the session is listed by its pipe, under this user's prefix; the
+/// listing is JSON, whose backslashes are doubled.
+pub fn server_plan(windows: bool) -> Option<ServerPlan> {
+    windows.then(|| ServerPlan {
+        serve: &[
+            "serve",
+            "--headless",
+            "--session",
+            "smoke",
+            "--size",
+            "80x24",
+        ],
+        ctl: vec![
+            Step {
+                args: &["ctl", "--session", "smoke", "rpc.ping"],
+                status: 0,
+                contains: "",
+            },
+            Step {
+                args: &["ctl", "--session", "smoke", "session.list"],
+                status: 0,
+                contains: r"pipe\\pathlamp-",
+            },
+            Step {
+                args: &["ctl", "--session", "smoke", "session.close"],
+                status: 0,
+                contains: "",
+            },
+        ],
+        exit: 0,
+    })
+}
+
 /// Whether `step` passed, from its exit `status` (`None`: ended by a
 /// signal) and its `output`; the `Err` says what was wrong.
 pub fn check(step: &Step, status: Option<i32>, output: &str) -> Result<(), String> {
@@ -91,7 +142,108 @@ pub fn run(options: &Options) -> bool {
             }
         }
     }
+    if let Some(plan) = server_plan(cfg!(windows)) {
+        let label = plan.serve.join(" ");
+        match serve(&bin, &options.root, &plan) {
+            Ok(()) => println!("xtask: smoke: {label} passed"),
+            Err(why) => {
+                failed += 1;
+                println!("xtask: smoke: {label} FAILED: {why}");
+            }
+        }
+    }
     failed == 0
+}
+
+/// How long the server has to start answering, and to exit once its
+/// session is closed.
+const SERVER_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// Runs `plan`: starts the server, runs its `ctl` steps (the first
+/// again until it passes, while the server starts), then waits for the
+/// server to exit. A server still running when a step fails or the
+/// time is up is killed. On a failure the server's output (standard
+/// output and error) is part of the error.
+fn serve(bin: &Path, root: &Path, plan: &ServerPlan) -> Result<(), String> {
+    let mut server = Command::new(bin)
+        .args(plan.serve)
+        .current_dir(root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("cannot run {}: {e}", bin.display()))?;
+    let output = [collect(server.stdout.take()), collect(server.stderr.take())];
+    let outcome = serve_steps(bin, root, plan, &mut server);
+    if outcome.is_err() {
+        let _ = server.kill();
+    }
+    let _ = server.wait();
+    outcome.map_err(|why| {
+        let [stdout, stderr] = output.map(|reader| reader.join().unwrap_or_default());
+        format!(
+            "{why}\n--- server stdout:\n{}\n--- server stderr:\n{}",
+            String::from_utf8_lossy(&stdout),
+            String::from_utf8_lossy(&stderr)
+        )
+    })
+}
+
+/// Reads all of `pipe` on a thread of its own, so that a server writing
+/// much never blocks on a full pipe.
+fn collect(pipe: Option<impl Read + Send + 'static>) -> thread::JoinHandle<Vec<u8>> {
+    thread::spawn(move || {
+        let mut bytes = Vec::new();
+        if let Some(mut pipe) = pipe {
+            let _ = pipe.read_to_end(&mut bytes);
+        }
+        bytes
+    })
+}
+
+fn serve_steps(
+    bin: &Path,
+    root: &Path,
+    plan: &ServerPlan,
+    server: &mut Child,
+) -> Result<(), String> {
+    let deadline = Instant::now() + SERVER_TIMEOUT;
+    for (index, step) in plan.ctl.iter().enumerate() {
+        let label = step.args.join(" ");
+        loop {
+            match execute(bin, root, step) {
+                Ok(()) => break,
+                Err(why) if index > 0 || Instant::now() >= deadline => {
+                    return Err(format!("{label}: {why}"));
+                }
+                Err(_) => {}
+            }
+            if let Some(status) = server.try_wait().map_err(|e| e.to_string())? {
+                return Err(format!("the server ended before {label}: {status}"));
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        println!("xtask: smoke: {label} passed");
+    }
+    let deadline = Instant::now() + SERVER_TIMEOUT;
+    loop {
+        if let Some(status) = server.try_wait().map_err(|e| e.to_string())? {
+            return match status.code() {
+                Some(code) if code == plan.exit => Ok(()),
+                _ => Err(format!(
+                    "the server ended with {status}, expected {}",
+                    plan.exit
+                )),
+            };
+        }
+        if Instant::now() >= deadline {
+            return Err(format!(
+                "the server did not exit within {}s",
+                SERVER_TIMEOUT.as_secs()
+            ));
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
 }
 
 fn execute(bin: &Path, root: &Path, step: &Step) -> Result<(), String> {
@@ -156,6 +308,46 @@ mod tests {
         assert_eq!(suspend.status, 1);
         assert!(suspend.contains.contains("1006"));
         assert_eq!(all.len(), steps(false).len() + 2);
+    }
+
+    #[test]
+    fn on_windows_it_serves_headless_pings_lists_the_pipe_and_closes_the_session() {
+        let plan = server_plan(true).expect("a server plan on Windows");
+        assert_eq!(
+            plan.serve,
+            [
+                "serve",
+                "--headless",
+                "--session",
+                "smoke",
+                "--size",
+                "80x24"
+            ]
+        );
+        let args: Vec<_> = plan.ctl.iter().map(|s| s.args).collect();
+        assert_eq!(
+            args,
+            [
+                &["ctl", "--session", "smoke", "rpc.ping"][..],
+                &["ctl", "--session", "smoke", "session.list"],
+                &["ctl", "--session", "smoke", "session.close"],
+            ]
+        );
+        assert!(plan.ctl.iter().all(|s| s.status == 0));
+        // The listing names the pipe, under this user's prefix. The
+        // output is JSON, whose backslashes are doubled, so the word is
+        // not asserted with them.
+        let listed = plan.ctl[1].contains;
+        assert!(
+            listed.contains("pipe") && listed.ends_with("pathlamp-"),
+            "{listed:?}"
+        );
+        assert_eq!(plan.exit, 0);
+    }
+
+    #[test]
+    fn elsewhere_there_is_no_server_plan() {
+        assert_eq!(server_plan(false), None);
     }
 
     #[test]

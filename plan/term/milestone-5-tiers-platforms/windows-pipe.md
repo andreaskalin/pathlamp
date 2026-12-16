@@ -95,24 +95,24 @@ test with it.
 
 ## Acceptance criteria
 
-- [ ] On the Windows CI job, `cargo xtask smoke` starts `pathlamp serve
+- [x] On the Windows CI job, `cargo xtask smoke` starts `pathlamp serve
       --headless --session smoke --size 80x24`, runs `pathlamp ctl
       --session smoke rpc.ping` and `pathlamp ctl --session smoke
       session.close`, and both succeed over the named pipe; the server
       exits 0.
-- [ ] `pathlamp ctl session.list` on Windows lists the running
+- [x] `pathlamp ctl session.list` on Windows lists the running
       session with its pipe name under `\\.\pipe\pathlamp-<USERNAME>`.
 - [ ] `ipc::Listener::bind` on Windows refuses a name longer than
       `max_path_len()` with `InvalidInput`, and a name already served
       with `AddrInUse`, as the Unix form does; a Windows-side test
       covers both.
-- [ ] `pathlamp-rpc` and `pathlamp` have no new platform condition; the
+- [x] `pathlamp-rpc` and `pathlamp` have no new platform condition; the
       `interprocess` dependency (or `windows-sys`) is Windows-only and
       every new crate is in `THIRD-PARTY.md`; `cargo deny check` passes.
 - [ ] The pipe grants access to its owner only and refuses remote
       clients; a pipe of the same name created first by another process
       is `AddrInUse`; a Windows-side test reads the descriptor back.
-- [ ] `docs/command-api.md`'s "Socket path" row has a Windows cell
+- [x] `docs/command-api.md`'s "Socket path" row has a Windows cell
       (orchestrator) and the guide says the pipe is the owner's only,
       as the socket is.
 
@@ -126,3 +126,29 @@ test with it.
   core/milestone-2 (the socket).
 * **Points:** 6 (4 before 2026-12-16).
 * **Model:** sonnet (test writer), opus (implementer).
+
+## As built (2026-12-16)
+
+* The Windows `imp` of `ipc` over `windows-sys` (no `interprocess`):
+  overlapped message-mode pipes; `shutdown_write` sends an empty
+  message, read as end of file; `shutdown_read` a shared flag and
+  event that cancels a waiting read; the descriptor from SDDL
+  `D:P(A;;FA;;;<user SID>)`, `PIPE_REJECT_REMOTE_CLIENTS`, the first
+  instance with `FILE_FLAG_FIRST_PIPE_INSTANCE`; `connect` with
+  `SECURITY_IDENTIFICATION`. `ipc::list` lists a runtime directory's
+  sockets (pipes on Windows), used by `pathlamp-rpc`.
+* `serve` ran into `signals::listen`'s `Unsupported` on Windows and
+  exited 1 silently; it now runs without SIGTERM where there are no
+  signals (and release 2's silent-exit-error makes such an error said).
+* GitHub run 49744095278 (CI-only branch, the workflow as on
+  `origin`): the Windows smoke serves over the pipe, `ctl` pings,
+  lists `\\.\pipe\pathlamp-<user>\smoke.sock` and closes it;
+  the server exits 0. Criteria 1 and 2.
+* **Waiting:** criteria 3 and 5 are `crates/pathlamp-platform/tests/ipc_pipe.rs`,
+  which the windows job runs only once the workflow change is pushed
+  (the `andreaskalin` token has no `workflow` scope). Their red proof
+  is a CI run of commit abcb613e with that step.
+* Found: `session.rename` unsupported on Windows
+  ([windows-session-rename](windows-session-rename.md)); `ctl` does
+  not check the pipe server's user
+  ([windows-pipe-server-check](windows-pipe-server-check.md)).

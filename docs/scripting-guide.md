@@ -51,7 +51,11 @@ what the script prints.
   from the project folder (see [Sessions](#sessions)).
 * **socket**: the file a session listens on, so that other programs
   can talk to it: `<runtime dir>/pathlamp/NAME.sock`. Only you can
-  open it. Nothing listens on the network.
+  open it. On Windows it is a named pipe,
+  `\\.\pipe\pathlamp-<USERNAME>\NAME.sock`, and it is yours only as
+  the socket is: its security descriptor lets your user, and nobody
+  else, connect, and it refuses clients on other machines. Nothing
+  listens on the network.
 * **`pathlamp run`**: executes one
   command in a fresh pathlamp that exists for that one command, with
   no server and nothing watched.
