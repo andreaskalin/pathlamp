@@ -695,6 +695,40 @@ mod tests {
         fn unwatch(&mut self, _dir: &Path) {}
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn an_unreadable_directory_is_a_reason_though_the_watcher_never_fails() {
+        use std::os::unix::fs::PermissionsExt;
+
+        struct Restore(PathBuf);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o755));
+            }
+        }
+
+        let tmp = tempfile::Builder::new()
+            .prefix("pathlamp-fs-tree-unreadable-")
+            .tempdir()
+            .unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        let locked = root.join("locked");
+        fs::create_dir_all(&locked).unwrap();
+        let _restore = Restore(locked.clone());
+        fs::create_dir_all(root.join("open")).unwrap();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        if fs::read_dir(&locked).is_ok() {
+            // Permissions do not bind this process (root).
+            return;
+        }
+        let mut tree = Tree::new(&root);
+
+        tree.scan(&root, &mut Quiet, &|| true);
+
+        let reason = tree.unwatched.clone().expect("a reason");
+        assert!(reason.contains("locked"), "{reason}");
+    }
+
     /// A scanned tree in a temporary directory, whose window the test
     /// closes itself: whatever it did before `settle` is one window.
     fn scanned(name: &str, build: impl FnOnce(&Path)) -> (tempfile::TempDir, PathBuf, Tree) {
