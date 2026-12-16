@@ -63,7 +63,9 @@ fn invalid_xml_is_shown_as_written_with_the_message() {
         height: 20,
     };
     let (mut view, _tmp) = viewing_file("bad.xml", text, size, false);
-    let answer = ok(&mut view, "view.format", json!({}));
+    // An `.xml` file asks for formatting when it opens (format-xml-claimed),
+    // so the call names the state rather than toggling it.
+    let answer = ok(&mut view, "view.format", json!({"enabled": true}));
     assert_eq!(
         answer,
         json!({"kind": "xml", "enabled": true, "formatted": false, "reason": "invalid"})
