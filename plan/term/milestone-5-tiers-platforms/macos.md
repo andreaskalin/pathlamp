@@ -203,3 +203,8 @@ stays here: the Linux cross-check, the piped-stdin key test, the
   (unit test `a_job_without_a_container_is_left_out`).
 * Waiting: criteria 2, 4, 5 and removing `continue-on-error` need the
   macOS job's run with every split story merged.
+* **Found 2026-12-16 (run 49870571942):** the cross-check `cargo check`
+  does not deny warnings, so an import unused only on macOS passed it
+  and failed the macOS job's clippy. Make the Linux job's cross-check
+  `cargo clippy --workspace --all-targets --no-default-features
+  --target aarch64-apple-darwin -- -D warnings` (it is clean now).
