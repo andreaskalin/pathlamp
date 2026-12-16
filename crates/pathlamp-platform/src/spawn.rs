@@ -386,7 +386,10 @@ impl Running {
 
     /// Ends it and everything it started in its process group: asks
     /// with a termination signal, and after `grace` insists. Returns
-    /// once the program itself is gone.
+    /// once the program itself is gone, or, never later than a grace
+    /// after insisting, with an error naming it when it could not be
+    /// ended: a signal was refused, or it lives on after the insisting
+    /// one.
     ///
     /// The group is the program's own (see [`run`]), never pathlamp's.
     pub fn kill_group(&mut self, grace: Duration) -> io::Result<()> {
@@ -409,25 +412,32 @@ impl Running {
         grace: Duration,
         send_to_group: impl Fn(u32, crate::signals::Signal) -> io::Result<()>,
     ) -> io::Result<()> {
-        {
-            use crate::signals::Signal;
-            let group = self.group.expect("a program run on a Unix leads a group");
-            // A group with no member left is not an error: the program
-            // ended by itself first.
-            let gone = |result: io::Result<()>| match result {
-                Err(error) if group_already_gone(&error, true) => Ok(()),
-                other => other,
-            };
-            gone(send_to_group(group, Signal::Term))?;
-            let ended = self.wait_timeout(grace)?;
-            // What the program started may outlive it, or ignore the
-            // request: the group is ended whether or not it is.
-            gone(send_to_group(group, Signal::Kill))?;
-            if !ended {
-                self.child.wait()?;
+        use crate::signals::Signal;
+        let group = self.group.expect("a program run on a Unix leads a group");
+        let pid = self.pid();
+        // A group with no member left is not an error: the program
+        // ended by itself first. A refusal asks whether the leader has
+        // ended (and reaps it), which is what `EPERM` turns on.
+        let send = |running: &mut Self, signal| match send_to_group(group, signal) {
+            Err(error) if !group_already_gone(&error, running.child.try_wait()?.is_some()) => {
+                Err(io::Error::new(
+                    error.kind(),
+                    format!("could not end the program (process {pid}): {error}"),
+                ))
             }
-            Ok(())
+            _ => Ok(()),
+        };
+        send(self, Signal::Term)?;
+        let ended = self.wait_timeout(grace)?;
+        // What the program started may outlive it, or ignore the
+        // request: the group is ended whether or not it is.
+        send(self, Signal::Kill)?;
+        if !ended && !self.wait_timeout(grace)? {
+            return Err(io::Error::other(format!(
+                "could not end the program (process {pid}): it still runs {grace:?} after it was killed"
+            )));
         }
+        Ok(())
     }
 
     /// Ends it, and only it, by its process id: asks with a termination
@@ -678,9 +688,10 @@ pub fn die_with_parent(command: &mut std::process::Command) -> &mut std::process
 /// `ESRCH` is the answer where no process is in the group. macOS
 /// answers `EPERM` instead when the group's remaining members are all
 /// zombies (its leader was reaped, and the rest await launchd): killpg
-/// is refused for such a group. The group is pathlamp's own, under its
-/// own user, so that refusal cannot mean another user's process: nothing
-/// is left that the signal could change.
+/// is refused for such a group. So `EPERM` means gone only when
+/// `leader_reaped`: with the leader still running it is the refusal it
+/// says, as on Linux for members that changed their real user (`sudo`,
+/// a setuid program).
 #[cfg(unix)]
 fn group_already_gone(error: &io::Error, leader_reaped: bool) -> bool {
     match error.raw_os_error() {
