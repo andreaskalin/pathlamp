@@ -18,7 +18,9 @@ stories that passed `ci --affected` (tests only) were merged.
   19:20. CI run 49870571942 (`ci-main`: today's `main` with `origin`'s
   workflow, so its Linux jobs fail the workflow tests by design) —
   Windows green (smoke incl. rename and the server check), mux smoke
-  green; **read its macOS job** and tick what it confirms. Earlier he
+  green; its macOS job failed at clippy (an import unused only on
+  macOS, fixed). **Read run 49877365386's macOS job** (started 19:53,
+  the same state plus the fix) and tick what it confirms. Earlier he
   had switched to `andreaskalin-rs` at about 09:20 (day job). Check
   `gh api user -q .login` is `andreaskalin` before every `gh` call.
   Pushing: the `github-private` ssh key is not in the agent; an HTTPS
