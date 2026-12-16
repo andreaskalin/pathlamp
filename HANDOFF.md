@@ -14,8 +14,12 @@ stories that passed `ci --affected` (tests only) were merged.
 
 ## Now
 
-* **GitHub is the bottleneck.** Andreas switched `gh` to
-  `andreaskalin-rs` at about 09:20 (day job). Check
+* **GitHub.** Andreas switched `gh` back to `andreaskalin` at about
+  19:20. CI run 49870571942 (`ci-main`: today's `main` with `origin`'s
+  workflow, so its Linux jobs fail the workflow tests by design) —
+  Windows green (smoke incl. rename and the server check), mux smoke
+  green; **read its macOS job** and tick what it confirms. Earlier he
+  had switched to `andreaskalin-rs` at about 09:20 (day job). Check
   `gh api user -q .login` is `andreaskalin` before every `gh` call.
   Pushing: the `github-private` ssh key is not in the agent; an HTTPS
   push as `andreaskalin` works but its token has no `workflow` scope,
@@ -27,11 +31,9 @@ stories that passed `ci --affected` (tests only) were merged.
 * **Merged, waiting for CI to tick** (macOS job or Windows job):
   release 2 unwatched-on-macos, socket-at-lock-file-macos; term 5
   macos-clipboard-tests, macos-short-temp-paths, macos-kill-group,
-  macos-format-budget, macos-pty-harness, windows-pipe (its `ipc_pipe`
-  tests need the workflow step pushed; red proof: a CI run of commit
-  abcb613e with that step), windows-pipe-server-check,
-  windows-session-rename. Run 49749590908 (ci-main, macOS) was never
-  read. Then term 5 macos's last criteria (the job green,
+  macos-format-budget, macos-pty-harness, windows-pipe and
+  windows-session-rename (their `ipc_pipe` tests need the workflow
+  step pushed; red proof: a CI run of commit abcb613e with that step). Then term 5 macos's last criteria (the job green,
   `continue-on-error` removed, the `Cargo.toml` #839 comment).
 * **Mutant-test stories, all merged, waiting for a rerun to tick:**
   code 6 data-check-mutants (JSON and XML survivors; equivalents in
@@ -40,8 +42,10 @@ stories that passed `ci --affected` (tests only) were merged.
   ticks after `cargo mutants --iterate` on its crates shows only the
   listed equivalents. No bug found by any of them.
 * **Mutants still to run (daytime only):** code 6 `pathlamp-tui`
-  (stopped 19:25 with partial results in
-  `untracked/mutants-2026-12-15-code6/out-c6-pathlamp-tui`); ext 3
+  (stopped 19:25, partial results in
+  `untracked/mutants-2026-12-15-code6/out-c6-pathlamp-tui`; its 17
+  survivors are core-mutants' second part: 8 killed, 4 equivalent, 5
+  open — `follow` needs a test that changes the file under the loop); ext 3
   `pathlamp-platform`, `-term`, `-core`, `-tui`, `pathlamp`
   (`untracked/mutants-2026-12-16-ext3/run.sh`, it skips finished
   crates only by `--iterate`: edit the crate list). Before a rerun:
