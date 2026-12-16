@@ -64,6 +64,10 @@ pub trait FrontEnd {
     /// the next present must be a full one.
     fn dispatched(&mut self, session: &mut Session) -> bool;
 
+    /// A command nobody waits for (no reply: the watcher's reload) is
+    /// about to run. Default: nothing.
+    fn unasked(&mut self, _session: &mut Session) {}
+
     /// A key of a `keys.feed` call (`keys.feed keys='v v G $'`) is
     /// next, and what ran before it (the command that dispatched the
     /// call, such as the `:` prompt or a bound key, or the call's key
@@ -343,6 +347,9 @@ impl<F: FrontEnd> Runtime<F> {
                 params,
                 reply,
             } => {
+                if reply.is_none() {
+                    self.front_end.unasked(&mut self.session);
+                }
                 let result = self.session.dispatch(&method, params);
                 if let Some(reply) = reply {
                     // A caller that stopped waiting does not stop the loop.
