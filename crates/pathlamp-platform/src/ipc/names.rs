@@ -142,7 +142,9 @@ impl<H> Names<H> {
     /// an [`Endpoint`](super::Endpoint) may outlive it, and must not keep
     /// its name served. Nothing is taken or renamed after.
     pub(crate) fn close(&mut self) {
-        todo!()
+        self.closed = true;
+        self.connected.clear();
+        self.pending = None;
     }
 
     /// Whether an instance taken at `generation` is still of the name
