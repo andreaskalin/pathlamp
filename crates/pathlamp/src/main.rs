@@ -603,15 +603,19 @@ fn exit_code(result: io::Result<i32>) -> ExitCode {
     // and is a normal end for a reader that stopped early (P71).
     let code = match result {
         Err(error) if error.kind() == io::ErrorKind::BrokenPipe => 0,
-        other => other.unwrap_or(1),
+        Err(error) => {
+            // A failing write here has nowhere left to report to.
+            let _ = write_text(&mut io::stderr(), &error_line(&error));
+            1
+        }
+        Ok(code) => code,
     };
     ExitCode::from(u8::try_from(code).unwrap_or(1))
 }
 
 /// The one line said on stderr for an error that ends pathlamp.
 fn error_line(error: &io::Error) -> String {
-    let _ = error;
-    String::new()
+    raw_line(&format!("pathlamp: {error}").replace(['\n', '\r'], " "))
 }
 
 fn run(args: RunArgs) -> io::Result<i32> {

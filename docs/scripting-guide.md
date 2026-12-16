@@ -182,7 +182,9 @@ A paragraph that runs over two lines.
   without quotes, and a list of strings one per line.
 * **Exit status:** `0` success; `1` the command returned an error (the
   error object is on stderr); `2` usage error; `3` no session, or it
-  cannot connect.
+  cannot connect. An error that ends pathlamp itself is said on
+  standard error, as one line `pathlamp: <error>`, before exit status
+  `1`; a closed pipe is silent.
 
 This script reads a field with plain shell tools, prints a string with
 `--raw`, and checks an error's status:
