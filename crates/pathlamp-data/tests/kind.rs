@@ -144,3 +144,15 @@ fn a_file_claims_its_kind_by_extension_or_language_alone() {
     assert_eq!(Kind::claimed("notes", None), None);
     assert_eq!(Kind::claimed("a.rs", Some("rust")), None);
 }
+
+#[test]
+fn only_the_first_line_may_start_with_a_byte_order_mark_in_json_lines() {
+    assert_eq!(
+        Kind::of("x", None, "\u{feff}{\"a\":1}\n{\"b\":2}\n"),
+        Some(Kind::JsonLines)
+    );
+    assert_eq!(
+        Kind::of("x", None, "{\"a\":1}\n\u{feff}{\"b\":2}\n"),
+        Some(Kind::Json)
+    );
+}

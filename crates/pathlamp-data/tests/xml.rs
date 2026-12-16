@@ -409,3 +409,96 @@ fn a_million_unclosed_elements_stop_without_overflowing_the_stack() {
         .unwrap();
     handle.join().unwrap();
 }
+
+// ---------------------------------------------------------------------
+// Where the check stops (data-check-mutants).
+// ---------------------------------------------------------------------
+
+#[test]
+fn a_stop_is_at_the_byte_where_the_name_or_the_white_space_should_be() {
+    // A processing instruction with no name: after the `<?`.
+    assert_eq!(stopped("<a><?1?></a>").offset, 5);
+    // A tag with no name: after the `<`.
+    assert_eq!(stopped("<a><1/></a>").offset, 4);
+    // A `/` in a tag that is not followed by `>`: after the `/`.
+    assert_eq!(stopped("<a/x>").offset, 3);
+    assert_eq!(stopped("<a/").offset, 3);
+    // Two attributes with no white space between them: at the second.
+    assert_eq!(stopped("<a x=\"1\"y=\"2\"/>").offset, 8);
+    assert_eq!(stopped("<a x='1'y='2'></a>").offset, 8);
+}
+
+#[test]
+fn a_doctype_is_only_allowed_once_and_before_the_root() {
+    assert_eq!(stopped("<a/><!DOCTYPE a>").offset, 4);
+    assert_eq!(stopped("<!DOCTYPE a><!DOCTYPE a><a/>").offset, 12);
+    xml("<!DOCTYPE a><a/>");
+}
+
+#[test]
+fn an_attribute_that_is_not_xml_space_preserve_does_not_keep_the_element() {
+    let text = "<r><a xml:space=\"default\"><b/></a><c x=\"preserve\"><d/></c></r>";
+    assert_eq!(
+        shown(&xml(text), text),
+        [
+            "0|<r>",
+            "1|<a xml:space=\"default\">",
+            "2|<b/>",
+            "1|</a>",
+            "1|<c x=\"preserve\">",
+            "2|<d/>",
+            "1|</c>",
+            "0|</r>",
+        ]
+    );
+    let text = "<r><a xml:space=\"preserve\"><b/></a></r>";
+    assert_eq!(
+        shown(&xml(text), text),
+        ["0|<r>", "1|<a xml:space=\"preserve\"><b/></a>", "0|</r>"]
+    );
+}
+
+#[test]
+fn a_doctype_subset_with_comments_and_quoted_angle_brackets_ends_at_its_own_end() {
+    let text = "<!DOCTYPE a [<!-- one --><!-- two -->]><a/>";
+    assert_eq!(
+        shown(&xml(text), text),
+        ["0|<!DOCTYPE a [<!-- one --><!-- two -->]>", "0|<a/>"]
+    );
+    let text = "<!DOCTYPE a [<!ENTITY e \"x>y\"><!ENTITY f 'p>q'>]><a/>";
+    assert_eq!(
+        shown(&xml(text), text),
+        [
+            "0|<!DOCTYPE a [<!ENTITY e \"x>y\"><!ENTITY f 'p>q'>]>",
+            "0|<a/>"
+        ]
+    );
+}
+
+// ---------------------------------------------------------------------
+// Which line splits into rows depends on how the line starts.
+// ---------------------------------------------------------------------
+
+#[test]
+fn a_line_inside_a_kept_element_does_not_count_as_split_by_its_end_tag() {
+    // Line 1 is two rows; line 2 is one row of what the element holds,
+    // longer than line 1.
+    let text = "<a><p>x\ntwo two two</p>\n</a>";
+    let p = xml(text);
+    assert_eq!(p.longest_split_line(), "<a><p>x".len());
+    assert_eq!(p.row_count(text, 2, 8..23), 1);
+}
+
+#[test]
+fn text_in_a_range_that_does_not_start_in_a_kept_element_is_a_row() {
+    let text = "<a>hello</a>";
+    let p = xml(text);
+    let rows = p.rows(text, 1, 3..8);
+    assert_eq!(rows.len(), 1);
+    let pieces: Vec<&str> = rows[0]
+        .pieces
+        .iter()
+        .map(|piece| &text[piece.range.clone()])
+        .collect();
+    assert_eq!(pieces, ["hello"]);
+}
