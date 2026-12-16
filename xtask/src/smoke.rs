@@ -329,15 +329,27 @@ mod tests {
             args,
             [
                 &["ctl", "--session", "smoke", "rpc.ping"][..],
-                &["ctl", "--session", "smoke", "session.list"],
-                &["ctl", "--session", "smoke", "session.close"],
+                &["ctl", "--session", "smoke", "session.rename", "name=smoke2"],
+                &["ctl", "--session", "smoke2", "rpc.ping"],
+                &["ctl", "--session", "smoke", "rpc.ping"],
+                &["ctl", "--session", "smoke2", "session.list"],
+                &["ctl", "--session", "smoke2", "session.close"],
             ]
         );
-        assert!(plan.ctl.iter().all(|s| s.status == 0));
+        // The old name is refused after the rename: ctl exits 3, "no
+        // session found". Every other step succeeds.
+        for (index, step) in plan.ctl.iter().enumerate() {
+            if index == 3 {
+                assert_eq!(step.status, 3);
+                assert!(step.contains.contains("no session found"));
+            } else {
+                assert_eq!(step.status, 0, "step {index}");
+            }
+        }
         // The listing names the pipe, under this user's prefix. The
         // output is JSON, whose backslashes are doubled, so the word is
         // not asserted with them.
-        let listed = plan.ctl[1].contains;
+        let listed = plan.ctl[4].contains;
         assert!(
             listed.contains("pipe") && listed.ends_with("pathlamp-"),
             "{listed:?}"

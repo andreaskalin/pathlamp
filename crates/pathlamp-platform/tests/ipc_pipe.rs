@@ -269,3 +269,71 @@ fn the_pipe_grants_access_to_the_current_user_only() {
         assert_eq!(sid, &own, "allowed: {allowed:?}, current user: {own}");
     }
 }
+
+#[test]
+fn after_a_rename_the_new_name_is_served_and_the_old_one_is_not() {
+    let old = unique("rename-old");
+    let new = unique("rename-new");
+    let listener = Listener::bind(&old).unwrap();
+    listener.endpoint().rename(&new).unwrap();
+    let server = thread::spawn(move || {
+        let mut stream = listener.accept().unwrap();
+        stream.write_all(b"hello").unwrap();
+        stream.flush().unwrap();
+        stream.shutdown_write().unwrap();
+    });
+    assert!(
+        Stream::connect(&old).is_err(),
+        "the old name is still served"
+    );
+    let mut client = Stream::connect(&new).unwrap();
+    let mut answer = String::new();
+    client.read_to_string(&mut answer).unwrap();
+    assert_eq!(answer, "hello");
+    server.join().unwrap();
+}
+
+#[test]
+fn a_client_connected_before_a_rename_stays_connected() {
+    let old = unique("rename-connected-old");
+    let new = unique("rename-connected-new");
+    let listener = Listener::bind(&old).unwrap();
+    let endpoint = listener.endpoint();
+    let server = thread::spawn(move || {
+        let mut stream = listener.accept().unwrap();
+        let mut reader = stream.try_clone().unwrap();
+        let mut received = String::new();
+        reader.read_to_string(&mut received).unwrap();
+        assert_eq!(received, "ping");
+        stream.write_all(b"pong").unwrap();
+        stream.flush().unwrap();
+        stream.shutdown_write().unwrap();
+    });
+    let mut client = Stream::connect(&old).unwrap();
+    endpoint.rename(&new).unwrap();
+    let mut writer = client.try_clone().unwrap();
+    writer.write_all(b"ping").unwrap();
+    writer.flush().unwrap();
+    writer.shutdown_write().unwrap();
+    let mut answer = String::new();
+    client.read_to_string(&mut answer).unwrap();
+    assert_eq!(answer, "pong");
+    server.join().unwrap();
+}
+
+#[test]
+fn renaming_to_a_name_already_served_is_addr_in_use_and_keeps_the_old_name() {
+    let mine = unique("rename-busy-mine");
+    let busy = unique("rename-busy-other");
+    let listener = Listener::bind(&mine).unwrap();
+    let _other = Listener::bind(&busy).unwrap();
+    let error = listener
+        .endpoint()
+        .rename(&busy)
+        .err()
+        .expect("rename must refuse");
+    assert_eq!(error.kind(), io::ErrorKind::AddrInUse, "{error}");
+    let server = thread::spawn(move || listener.accept().unwrap());
+    let _client = Stream::connect(&mine).expect("the old name is still served");
+    server.join().unwrap();
+}
