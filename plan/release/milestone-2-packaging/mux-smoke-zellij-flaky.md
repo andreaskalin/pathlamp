@@ -26,10 +26,24 @@ so that the `multiplexer-smoke` job is a signal.
 
 ## Acceptance criteria
 
-- [ ] The test passes 30 runs in a row under load locally (the
+- [x] The test passes 30 runs in a row under load locally (the
       orchestrator), and its failure message includes zellij's log.
 
 ## Execution notes
 
 * **Crates:** pathlamp (tests). No behaviour: one agent.
 * **Points:** 3. **Model:** sonnet.
+
+## As built (2026-12-16)
+
+* **Cause:** zellij 0.45.1's server panics while starting
+  (`Option::unwrap()` on `None`, zellij-server `lib.rs:1462`) in about
+  1 of 11 starts idle, half under heavy load; the client then waits.
+  Not pathlamp. Reproduced: 20 of 30 failed under load, both messages.
+* The test gives zellij its own `TMPDIR` (its log stays in the
+  scratch directory), waits until `list-sessions` shows the session
+  and a `dump-screen` answers, starts a new session on a panic or
+  after 10 s (6 attempts), kills a `dump-screen` that hangs after 5 s,
+  and prints zellij's log on failure. pathlamp's assertions unchanged.
+* 30 of 30 runs at load 39 to 52 (orchestrator, twice, all zellij
+  tests); `ci --affected` passed.
