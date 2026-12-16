@@ -57,6 +57,28 @@ pub fn steps(windows: bool) -> Vec<Step> {
     steps
 }
 
+/// The server part of the smoke test, on Windows where the command API
+/// travels over a named pipe: `pathlamp serve` runs in the background
+/// while `ctl` steps run against it, and it must exit as `exit` says.
+// Stub: `run` does not start the server yet.
+#[allow(dead_code)]
+#[derive(Debug, PartialEq, Eq)]
+pub struct ServerPlan {
+    /// The arguments of the `pathlamp` that serves.
+    pub serve: &'static [&'static str],
+    /// The `ctl` invocations, in order, while it serves.
+    pub ctl: Vec<Step>,
+    /// The exit status the server must end with once the last step has
+    /// closed the session.
+    pub exit: i32,
+}
+
+/// The server plan for this platform: none, except on Windows.
+#[allow(dead_code)]
+pub fn server_plan(_windows: bool) -> Option<ServerPlan> {
+    None
+}
+
 /// Whether `step` passed, from its exit `status` (`None`: ended by a
 /// signal) and its `output`; the `Err` says what was wrong.
 pub fn check(step: &Step, status: Option<i32>, output: &str) -> Result<(), String> {
@@ -156,6 +178,46 @@ mod tests {
         assert_eq!(suspend.status, 1);
         assert!(suspend.contains.contains("1006"));
         assert_eq!(all.len(), steps(false).len() + 2);
+    }
+
+    #[test]
+    fn on_windows_it_serves_headless_pings_lists_the_pipe_and_closes_the_session() {
+        let plan = server_plan(true).expect("a server plan on Windows");
+        assert_eq!(
+            plan.serve,
+            [
+                "serve",
+                "--headless",
+                "--session",
+                "smoke",
+                "--size",
+                "80x24"
+            ]
+        );
+        let args: Vec<_> = plan.ctl.iter().map(|s| s.args).collect();
+        assert_eq!(
+            args,
+            [
+                &["ctl", "--session", "smoke", "rpc.ping"][..],
+                &["ctl", "--session", "smoke", "session.list"],
+                &["ctl", "--session", "smoke", "session.close"],
+            ]
+        );
+        assert!(plan.ctl.iter().all(|s| s.status == 0));
+        // The listing names the pipe, under this user's prefix. The
+        // output is JSON, whose backslashes are doubled, so the word is
+        // not asserted with them.
+        let listed = plan.ctl[1].contains;
+        assert!(
+            listed.contains("pipe") && listed.ends_with("pathlamp-"),
+            "{listed:?}"
+        );
+        assert_eq!(plan.exit, 0);
+    }
+
+    #[test]
+    fn elsewhere_there_is_no_server_plan() {
+        assert_eq!(server_plan(false), None);
     }
 
     #[test]
