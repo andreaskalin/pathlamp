@@ -24,7 +24,7 @@ so that a silent gap in what it follows never looks like "no changes".
 
 ## Acceptance criteria
 
-- [ ] On Linux a unit test with a fake watcher that never fails shows
+- [x] On Linux a unit test with a fake watcher that never fails shows
       an unreadable directory gives the `unwatched` reason (red first).
 - [ ] The two tests above pass in the `macos` job.
 
@@ -32,3 +32,12 @@ so that a silent gap in what it follows never looks like "no changes".
 
 * **Crates:** pathlamp-fs. **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet (writer), sonnet (implementer).
+
+## As built (2026-12-16)
+
+* `Tree::scan` passes walk errors to `unreadable_directory`: an
+  `ignore` error with a path that is a directory and `PermissionDenied`
+  becomes the `unwatched` reason; a vanished file, a broken link, a
+  loop and pathless errors do not.
+* Merged 2026-12-16 after `ci --affected`; ticked once the `macos` job
+  passes the two tests.
