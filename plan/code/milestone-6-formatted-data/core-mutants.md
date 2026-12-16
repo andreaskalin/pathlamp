@@ -33,7 +33,7 @@ so that a broken outline cache or job hold cannot pass the suite.
 ## Execution notes
 
 * **Crates:** pathlamp-core, pathlamp-layout (tests). No behaviour:
-  one agent. **Points:** 3. **Model:** sonnet.
+  one agent. **Points:** 5 (3 before the tui part). **Model:** sonnet.
 
 ## As built (2026-12-16)
 
@@ -48,3 +48,14 @@ no job; a changed depth or a cancelled job is replaced). Equivalent:
 follows a colon in a valid plan); `is_data` always true and its `&&`
 (`make` repeats both checks; a guard test added). No bug found. Waits
 for the orchestrator's `--iterate` rerun to tick.
+
+## Second part: `pathlamp-tui` (2026-12-16 evening)
+
+The tui run, stopped at 19:25 with part of its 159 mutants tested,
+left 17 survivors: `format.rs` `info` (`&&`), `decide` (`>` → `>=`,
+the `format.auto` threshold), `refresh` (`!=`); `toc.rs`
+`Toc::reached` (`<` → `<=`) and `Toc::step` (the count guard, `>`,
+`<`, `-`: moving by n entries at the ends); `view.rs`
+`DocView::outline_place` (`==`, `&&`) and `follow` (`==`, `!=`,
+`&&`). Same rule; the rest of the tui run's survivors are added when
+it finishes. Points 3 → 5.
