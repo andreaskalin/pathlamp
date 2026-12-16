@@ -397,7 +397,7 @@ impl Running {
             // A group with no member left is not an error: the program
             // ended by itself first.
             let gone = |result: io::Result<()>| match result {
-                Err(error) if error.raw_os_error() == Some(libc::ESRCH) => Ok(()),
+                Err(error) if group_already_gone(&error) => Ok(()),
                 other => other,
             };
             gone(send_to_group(group, Signal::Term))?;
@@ -657,4 +657,37 @@ pub fn die_with_parent(command: &mut std::process::Command) -> &mut std::process
         }
     }
     command
+}
+
+/// Whether an error from signalling the program's own group means that
+/// no member is left to signal.
+///
+/// `ESRCH` is the answer where no process is in the group. macOS
+/// answers `EPERM` instead when the group's remaining members are all
+/// zombies (its leader was reaped, and the rest await launchd): killpg
+/// is refused for such a group. The group is pathlamp's own, under its
+/// own user, so that refusal cannot mean another user's process: nothing
+/// is left that the signal could change.
+#[cfg(unix)]
+fn group_already_gone(error: &io::Error) -> bool {
+    matches!(error.raw_os_error(), Some(libc::ESRCH | libc::EPERM))
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_group_with_nothing_left_to_signal_is_gone() {
+        // macOS (BSD) answers EPERM, not ESRCH, when it signals a group
+        // whose remaining members are all zombies (here: the shell was
+        // reaped, and its `sleep` died and awaits launchd). The group is
+        // pathlamp's own, under its own user, so EPERM means no member
+        // is left that the signal could change.
+        let error = |code| io::Error::from_raw_os_error(code);
+        assert!(group_already_gone(&error(libc::ESRCH)));
+        assert!(group_already_gone(&error(libc::EPERM)));
+        assert!(!group_already_gone(&error(libc::EINVAL)));
+        assert!(!group_already_gone(&error(libc::EINTR)));
+    }
 }
