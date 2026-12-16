@@ -34,3 +34,17 @@ so that a broken outline cache or job hold cannot pass the suite.
 
 * **Crates:** pathlamp-core, pathlamp-layout (tests). No behaviour:
   one agent. **Points:** 3. **Model:** sonnet.
+
+## As built (2026-12-16)
+
+Tests in `crates/pathlamp-core/tests/format_job.rs` and
+`data_outline.rs` kill 11 of 15 (held format and outline jobs stay
+running; a line exactly at `format.max_line` is formatted; an invalid
+document's line and column; closing cancels the outline job and a
+reopened file gets a fresh outline; a reload re-anchors on a level-3
+key; a large never-outlined document gives no heading stage and starts
+no job; a changed depth or a cancelled job is replaced). Equivalent:
+`pathlamp-layout` `spaced` `k > 0` → `>= 0` (a row's first piece never
+follows a colon in a valid plan); `is_data` always true and its `&&`
+(`make` repeats both checks; a guard test added). No bug found. Waits
+for the orchestrator's `--iterate` rerun to tick.
