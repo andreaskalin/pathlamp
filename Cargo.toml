@@ -55,9 +55,11 @@ ec4rs = "1.2"
 insta = "1"
 ignore = { version = "0.4", default-features = false }
 libc = "0.2"
-# File watching. No default features: `macos_fsevent` links a framework;
-# `macos_kqueue` is pure Rust over libc. On Linux it is the inotify crate.
-notify = { version = "8", default-features = false, features = ["macos_kqueue"] }
+# File watching. No default features. On macOS `macos_fsevent`: FSEvents
+# watches a whole tree natively (kqueue needs a descriptor per file, and
+# cannot watch a tree by its directories). It links Apple's CoreServices
+# system framework; no C is compiled (P101). On Linux it is the inotify crate.
+notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
 portable-pty = "0.9"
 regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }
 regex-syntax = "0.8"

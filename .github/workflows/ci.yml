@@ -191,7 +191,7 @@ jobs:
 
   macos:
     runs-on: macos-latest
-    # Fails until plan/release/milestone-2-packaging/changes-on-macos.md,
+    # Fails until
     # plan/term/milestone-5-tiers-platforms/macos-test-assumptions.md and
     # plan/term/milestone-5-tiers-platforms/macos.md are done.
     continue-on-error: true
