@@ -270,7 +270,7 @@ docs say.
 
 ## Weekly stress, 2026-12-16
 
-`cargo xtask stress` on `main` at 7a2474be... (after the day's merges
-up to mux-smoke-zellij-flaky and reload-unchanged-quiet's base),
+`cargo xtask stress` on `main` at 4a618685 (every merge of the day up
+to term 5 macos's local parts),
 10 of 10 runs passed, pinned to one CPU, 2 h 13 min (10:20-12:34,
 beside a mutants run). Next weekly run due 2026-12-23.
