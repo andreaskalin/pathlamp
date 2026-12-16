@@ -59,3 +59,17 @@ the `format.auto` threshold), `refresh` (`!=`); `toc.rs`
 `DocView::outline_place` (`==`, `&&`) and `follow` (`==`, `!=`,
 `&&`). Same rule; the rest of the tui run's survivors are added when
 it finishes. Points 3 → 5.
+
+### Second part, as far as it got (2026-12-16 evening)
+
+Tests in `crates/pathlamp-tui/tests/format_survivors.rs`,
+`toc_between_entries.rs`, `toc_same_line.rs`: 8 killed (`decide` at
+exactly `format.auto_min_line`; `Toc::step` moving n entries; the
+outline place after a heading step). Equivalent: `refresh`'s `!=` (only
+a stored job id nothing reads), `Toc::step` `>`→`>=` and `<`→`<=`, and
+`Toc::reached` `<`→`<=` (no entry is on that line in those branches).
+**Open (5):** `info`'s `&&` (probably equivalent: needs `NotData`
+while a data kind is still set); `outline_place`'s `&&` (needs a stale
+placed offset after a relayout); `follow`'s four (`view.rs` 1804,
+1805, 1812): a test must change the file under the loop and let the
+viewer sync without `doc.reload`.

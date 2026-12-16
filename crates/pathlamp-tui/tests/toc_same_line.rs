@@ -186,3 +186,19 @@ fn one_entry_per_line_is_stepped_by_line_as_before() {
     heading(&mut viewer, "prev", 1);
     assert_eq!(line(&mut viewer), 3);
 }
+
+#[test]
+fn a_heading_step_selects_its_entry_though_later_entries_share_the_row() {
+    let mut viewer = viewer_of("fn a() {} fn b() {} fn c() {}\n");
+    assert_eq!(selected(&mut viewer), ["a"]);
+    heading(&mut viewer, "next", 1);
+    assert_eq!(
+        selected(&mut viewer),
+        ["b"],
+        "not the last entry of the row"
+    );
+    heading(&mut viewer, "next", 1);
+    assert_eq!(selected(&mut viewer), ["c"]);
+    heading(&mut viewer, "prev", 1);
+    assert_eq!(selected(&mut viewer), ["b"]);
+}
