@@ -131,7 +131,10 @@ fn a_named_json_file_with_two_values_stays_json() {
 fn a_file_claims_its_kind_by_extension_or_language_alone() {
     assert_eq!(Kind::claimed("a.json", None), Some(Kind::Json));
     assert_eq!(Kind::claimed("dir/log.NDJSON", None), Some(Kind::JsonLines));
-    assert_eq!(Kind::claimed("a.jsonl", Some("json")), Some(Kind::JsonLines));
+    assert_eq!(
+        Kind::claimed("a.jsonl", Some("json")),
+        Some(Kind::JsonLines)
+    );
     assert_eq!(Kind::claimed("icon.SVG", None), Some(Kind::Xml));
     assert_eq!(Kind::claimed("Info.plist", None), Some(Kind::Xml));
     assert_eq!(Kind::claimed("feed.atom", None), Some(Kind::Xml));
