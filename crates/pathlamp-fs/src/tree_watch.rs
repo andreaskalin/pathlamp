@@ -590,8 +590,8 @@ fn kind_of(known: bool, there: bool) -> Option<ChangeKind> {
 }
 
 /// Refuses a backend that cannot watch a tree by its directories:
-/// kqueue (the BSDs; not macOS, where FSEvents is used) reports a write to a file only when the file
-/// itself is watched, one descriptor per file.
+/// kqueue (the BSDs; macOS uses FSEvents) reports a write to a file only
+/// when the file itself is watched, one descriptor per file.
 fn refuse(kind: notify::WatcherKind) -> io::Result<()> {
     if kind == notify::WatcherKind::Kqueue {
         return Err(io::Error::new(
