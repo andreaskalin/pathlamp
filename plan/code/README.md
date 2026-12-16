@@ -134,10 +134,10 @@ Design stances:
   Demo: `cargo build --release --features tree-sitter`; the contents
   pane of a Python file indents methods under their class; `cargo
   build --release` needs no C compiler.
-* [ ] **Milestone 6 — Formatted data** ([milestone-6-formatted-data.md](milestone-6-formatted-data.md)) — 43 pts
+* [ ] **Milestone 6 — Formatted data** ([milestone-6-formatted-data.md](milestone-6-formatted-data.md)) — 46 pts
   JSON and XML written on one line, shown indented as a view of the
   same text, mapped back to the file; copy gives the original.
   Demo: `pathlamp response.json` (one line) opens indented; a selection
   copies the original text.
 
-Total: 206 pts across 6 milestones.
+Total: 209 pts across 6 milestones.

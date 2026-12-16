@@ -1,0 +1,52 @@
+# The data checks are tested where mutants survive
+
+As a developer
+I want `pathlamp-data`'s JSON and XML checks and tokenizers tested at
+the cases mutation testing found untested
+so that a broken check cannot pass the suite.
+
+## Refinement
+
+* **Found by code 6's milestone-end mutants run** (2026-12-15/16,
+  `cargo mutants --in-diff` over code 6's lines, `pathlamp-data`
+  tested with its own tests and the binary's; run continuing): 57
+  missed mutants after 93 of 176. Timeouts (an index `+=` made `*=`
+  loops forever) count as caught.
+* **Where they survive:**
+  * `json.rs` `string` and `hex4`: `\u` escapes (the four hex digits'
+    values: `a`–`f`, `A`–`F`), surrogate pairs (a high surrogate must
+    be followed by `\u` and a low one in `dc00..=dfff`; a lone low one,
+    a high one at the end, a high one followed by a non-escape),
+    escapes at the end of the text.
+  * `json.rs` `validate`: a `}` right after `{` versus after a comma
+    (`{"a":1,}` invalid); `skip_white_space`: `\r` as white space
+    (`{\r\n"a":1}` valid, CRLF files); `number`: a number with digits
+    after the exponent sign; `tokens`/`Tokens::next`: the last token at
+    the very end of the text, a string token that ends the text,
+    token boundaries for `true`/`false`/`null`.
+  * `outline.rs` `keys`/`string_end`, `plan.rs` `line_ranges`
+    (CRLF and the last line without a line feed), `shown.rs` `shown`,
+    `kind.rs` `is_json_lines`.
+  * `xml.rs`: `find` (the position, not just found), `Doctype::step`
+    (an internal subset `[...]` with `>` inside quotes), `validate`
+    (the text after the root), `start_tag` (attribute positions), `scan`
+    (a `<` inside text and at the end).
+  The full list with lines is in the run's `missed.txt`; the survivors
+  of the rest of the run (layout, config, core, tui) are added here
+  when it ends.
+* **Rule:** each test asserts behaviour a reader would notice (valid
+  or not, where the check stopped, which rows), not internals. A test
+  that fails on today's code is a bug: stop, report it, it becomes its
+  own bug story.
+
+## Acceptance criteria
+
+- [ ] Every missed mutant listed above is killed by a test, or is
+      shown equivalent (no input can tell it apart) with the reason in
+      this file; the orchestrator reruns `cargo mutants` on
+      `pathlamp-data` with `--iterate` to check.
+
+## Execution notes
+
+* **Crates:** pathlamp-data (tests). No behaviour: one agent.
+* **Points:** 3. **Model:** sonnet.
