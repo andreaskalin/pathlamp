@@ -110,10 +110,10 @@ non-negotiables:
   commits; the orchestrator runs `cargo xtask red` before merging and
   sends back a story whose red commit is missing or passes. At
   milestone end, `cargo-mutants` on the milestone's changed code.
-  Stories touching sanitising, layout's source mapping or the main
-  loop split roles: one agent writes the failing tests, the
-  orchestrator checks them red, a second agent implements without
-  editing them.
+  Every story with behaviour splits roles (P100): one agent writes the
+  failing acceptance tests, the orchestrator checks them red, a second
+  agent implements without editing them, one red, green, refactor at
+  a time for its own unit tests.
 * **A story never exceeds 8 points.** If it proves larger during
   execution: stop, split, update the plan — never grind through.
 * Before a milestone's first dispatch, its stories are adjusted against

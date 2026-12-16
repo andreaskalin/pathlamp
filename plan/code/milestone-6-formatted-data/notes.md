@@ -378,6 +378,7 @@ Each story carries its own section. What applies to the milestone:
   red step) pins this, so the implementer kept `claimed` JSON-only.
   [Make XML behave as JSON: change that test and extend `claimed`, a
   small cleanup story.]
+  **Decided 2026-12-16 (Andreas): as JSON**; story format-xml-claimed.
 * The XML check is lenient (no entity check, `<` accepted inside an
   attribute value, `--` inside comments, repeated attribute names), as
   the story's "valid" allows; a red test needs the `<` case.

@@ -61,6 +61,18 @@ has answered the open questions that block it.
    Each red step is committed on its own, subject `red: …`: the new
    tests and at most stubs so it compiles. The green step and the
    refactor follow in later commits (P40).
+   **Two loops, two agents (P100).** A story with behaviour has a
+   test writer and an implementer. The writer commits the acceptance
+   tests at the public boundary (the command through dispatch, the
+   rendered screen or bytes, the property tests the story names), a
+   `red:` commit per criterion or group; a batch is fine, it is the
+   specification. The orchestrator runs `cargo xtask red` on them.
+   The implementer may not change them; it takes them green one at a
+   time and may add its own `red:` unit tests for internals, each
+   followed at once by its green (one red, green, refactor at a time).
+   After each green it commits a `refactor:` or says in its report why
+   there was nothing to refactor. Stories with no behaviour keep one
+   agent.
 4. **Verify** (verification-before-completion skill): the orchestrator
    runs `cargo xtask ci --affected main..<branch>` itself — subagent
    claims are not evidence — and `cargo xtask red main..<branch>`,
@@ -108,12 +120,13 @@ test, fixed before the tick); run the demo from the milestone header
 tick the milestone in the track README. Mutants and demo results go to
 the milestone's `notes.md`.
 
-Split roles: a story that touches sanitising, layout's source mapping
-or the main loop is done by two agents. The first writes only the
-`red:` commits; the orchestrator runs `cargo xtask red` on them; the
-second implements on the same branch and may not change those tests
-(the orchestrator checks with `git diff <last red>..HEAD -- '*/tests/*'`
-and test modules).
+Split roles (every story with behaviour, P100; before 2026-12-16 only
+stories that touch sanitising, layout's source mapping or the main
+loop): the first agent writes only the acceptance `red:` commits; the
+orchestrator runs `cargo xtask red` on them; the second implements on
+the same branch and may not change those tests (the orchestrator
+checks with `git diff <last red>..HEAD -- '*/tests/*'` and the
+writer's test modules).
 
 ## Pacing
 

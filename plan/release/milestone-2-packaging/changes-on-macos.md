@@ -17,7 +17,8 @@ platform it claims.
   only: "`macos_fsevent` links a framework; `macos_kqueue` is pure Rust
   over libc". kqueue watches open file descriptors, so a tree needs one
   per file and directory; the code refuses a tree watch on it.
-* **⚠️ Decision for Andreas** (background in his words: the macOS
+* **Decided 2026-12-16 (Andreas): option 1, FSEvents (P101).** The question was:
+  **Decision for Andreas** (background in his words: the macOS
   watcher choice was made to avoid linking anything beyond libc; this
   feature needs a tree watch):
   1. Build `notify` with `macos_fsevent` on macOS: FSEvents watches a
@@ -46,6 +47,6 @@ platform it claims.
 
 * **Crates:** pathlamp-fs (the watcher), `Cargo.toml`; THIRD-PARTY.md
   and `cargo deny` if the feature set changes.
-* **Depends on:** Andreas's choice.
+* **Depends on:** nothing now (P101).
 * **Points:** 3 (option 1; re-estimate for 2).
 * **Model:** sonnet.
