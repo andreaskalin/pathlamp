@@ -182,7 +182,7 @@ backlog items):
 * [x] [Turning wrapping off on a very long line stays within the budget](milestone-2-packaging/chopped-turn-cost.md) — 7 pts (found 2026-12-15: long-line-non-ascii-cost's stop rule; adjusted 2026-12-15, split roles)
 * [x] [The first sideways scroll of a very long line stays within the budget](milestone-2-packaging/sideways-reach-cost.md) — 5 pts (found 2026-12-15 adjusting chopped-turn-cost; question 1 decided, P99)
 * [x] [A config file's problems are reported in line order](milestone-2-packaging/config-issues-in-line-order.md) — 1 pt (found 2026-12-14 by code 6's view-format-command; `pathlamp-config` tested alone)
-* [ ] [Following changes works on macOS](milestone-2-packaging/changes-on-macos.md) — 3 pts (found 2026-12-13, macOS job after server-tests-macos; FSEvents, P101)
+* [ ] [Following changes works on macOS](milestone-2-packaging/changes-on-macos.md) — 3 pts (found 2026-12-13, macOS job after server-tests-macos; FSEvents, P101); merged 2026-12-16, ticked once CI's macOS job passes AC1
 * [x] [Builds take less disk](milestone-2-packaging/build-disk-size.md) — 2 pts (Andreas, 2026-12-12; after the rename)
 * [x] [The test executables run side by side](milestone-2-packaging/parallel-test-binaries.md) — 3 pts (measured 2026-12-12: tests run 7 min one after another, the build 52 s; after the rename)
 * [x] [The core's tests leave nothing in the temp directory](milestone-2-packaging/temp-dirs-core.md) — 3 pts (found 2026-12-08: 554 452 directories in /tmp, a slow boot; first of five split on 2026-12-09 from [test-temp-dirs](milestone-2-packaging/test-temp-dirs.md), 5 pts before, 15 together)
