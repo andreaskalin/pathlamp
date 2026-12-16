@@ -54,8 +54,11 @@ what the script prints.
   open it. On Windows it is a named pipe,
   `\\.\pipe\pathlamp-<USERNAME>\NAME.sock`, and it is yours only as
   the socket is: its security descriptor lets your user, and nobody
-  else, connect, and it refuses clients on other machines. Nothing
-  listens on the network.
+  else, connect, and it refuses clients on other machines. The client
+  checks the other end too: `ctl` asks which user the pipe's server
+  runs as, and refuses (permission denied) before it sends anything if
+  that is not you, or if it cannot tell. Nothing listens on the
+  network.
 * **`pathlamp run`**: executes one
   command in a fresh pathlamp that exists for that one command, with
   no server and nothing watched.

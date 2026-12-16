@@ -116,6 +116,16 @@ fn a_connection_carries_both_ways_through_clones_and_shutdowns() {
 }
 
 #[test]
+fn connecting_to_the_sessions_own_pipe_passes_the_server_check() {
+    let name = unique("own-server");
+    let listener = Listener::bind(&name).unwrap();
+    let server = thread::spawn(move || listener.accept().map(|_| ()));
+    let client = Stream::connect(&name);
+    assert!(client.is_ok(), "{:?}", client.err());
+    server.join().unwrap().unwrap();
+}
+
+#[test]
 fn after_shutdown_read_a_read_returns_end_of_file() {
     let name = unique("shutdown-read");
     let listener = Listener::bind(&name).unwrap();
