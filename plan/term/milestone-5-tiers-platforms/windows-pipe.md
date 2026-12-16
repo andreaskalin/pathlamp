@@ -57,6 +57,42 @@ test with it.
   default descriptor lets any local user connect; noted as a Windows
   limitation in the guide, since the Unix socket is mode 0600).
 
+## Adjusted (2026-12-16, against the code)
+
+* **Security: the pipe is the owner's only** (security first; the
+  refinement above had left it as a documented limitation). The Unix
+  socket is mode 0600; a pipe with the default descriptor lets every
+  local user connect, and the command API runs `user.*` commands,
+  which start programs. So:
+  * the listener's pipe gets a security descriptor that grants access
+    to the current user only (owner SID; no Everyone, no
+    Authenticated Users), and remote clients are refused
+    (`PIPE_REJECT_REMOTE_CLIENTS`);
+  * the first instance is created with `FILE_FLAG_FIRST_PIPE_INSTANCE`,
+    so a pipe another process created first under the same name is
+    `AddrInUse`, not joined (pipe squatting);
+  * if `interprocess` cannot set these, the implementer uses
+    `windows-sys` for the listener (in `pathlamp-platform` only) or
+    stops and reports; it does not ship a pipe open to every user.
+* **Tests that only run on Windows** are `#[cfg(windows)]` (in
+  `pathlamp-platform`, the one crate that may say so) or steps of
+  `xtask smoke` on Windows. `cargo xtask red` on Linux cannot see them
+  fail; the red proof is the orchestrator's Windows CI run of the
+  test writer's commit (the job builds the tests; the orchestrator
+  adds a temporary step on a CI-only branch to run
+  `cargo test -p pathlamp-platform` there if the job does not).
+  The orchestrator pushes branches and runs CI; agents do not push.
+* `xtask smoke` (`xtask/src/smoke.rs`, `steps(windows)`) runs
+  one-shot invocations today; the server step (serve in the
+  background, `ctl` twice, wait for exit 0) is new code there.
+* **Split roles** (P100): a test writer (criteria 1-3 tests: the
+  smoke steps, the `session.list` pipe form, the two `bind` refusals,
+  and one more: a second user's connection cannot be tested on a
+  runner, so the test reads the pipe's descriptor back with
+  `GetSecurityInfo` and checks it grants only the owner), then the
+  implementer.
+* **Points 4 → 6** (the security descriptor and its test).
+
 ## Acceptance criteria
 
 - [ ] On the Windows CI job, `cargo xtask smoke` starts `pathlamp serve
@@ -73,9 +109,12 @@ test with it.
 - [ ] `pathlamp-rpc` and `pathlamp` have no new platform condition; the
       `interprocess` dependency (or `windows-sys`) is Windows-only and
       every new crate is in `THIRD-PARTY.md`; `cargo deny check` passes.
+- [ ] The pipe grants access to its owner only and refuses remote
+      clients; a pipe of the same name created first by another process
+      is `AddrInUse`; a Windows-side test reads the descriptor back.
 - [ ] `docs/command-api.md`'s "Socket path" row has a Windows cell
-      (orchestrator) and `docs/configuration.md` or the guide notes the
-      pipe's default permissions.
+      (orchestrator) and the guide says the pipe is the owner's only,
+      as the socket is.
 
 ## Execution notes
 
@@ -85,4 +124,5 @@ test with it.
   gains a Windows path form).
 * **Depends on:** windows (the CI job and `cargo xtask smoke`);
   core/milestone-2 (the socket).
-* **Model:** opus.
+* **Points:** 6 (4 before 2026-12-16).
+* **Model:** sonnet (test writer), opus (implementer).
