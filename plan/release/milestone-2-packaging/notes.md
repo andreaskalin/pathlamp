@@ -251,3 +251,19 @@ story if it still shows after that one.
   --affected` (load about 25). 200 of 200 passed rerun alone. If it
   fails again it becomes a bug story; the suspect is the connect
   probe's treatment of a slow or interrupted connect as live.
+
+## The day's review, 2026-12-16 (opus, a525e8c9..785ead85)
+
+No serious defect. Findings filed: kill-group-eperm-bounded (EPERM
+taken as gone on Linux could block `kill_group` forever: from term 5
+macos-kill-group), term 5 tty-select-macos-only (`select()` limits
+the terminal's descriptor to 1024 on Linux; a `cfg(unix)` test in
+pathlamp-fs), term 5 windows-server-check-message (an elevated server
+of one's own is called another user's; the check trusts a process
+id). Read and found sound: the Windows pipe's overlapped I/O and
+handles, the exit error line, reload-unchanged-quiet's flag,
+socket-at-lock-file-macos, unwatched-on-macos, format-xml-claimed,
+longest_line_len. Noted, not filed: another local user can take
+session names first under the predictable pipe prefix on Windows
+(bind moves on to `NAME-2`; the client refuses their pipes), as the
+docs say.
