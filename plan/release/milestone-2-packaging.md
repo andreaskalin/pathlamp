@@ -183,7 +183,7 @@ backlog items):
 * [x] [The first sideways scroll of a very long line stays within the budget](milestone-2-packaging/sideways-reach-cost.md) — 5 pts (found 2026-12-15 adjusting chopped-turn-cost; question 1 decided, P99)
 * [x] [A config file's problems are reported in line order](milestone-2-packaging/config-issues-in-line-order.md) — 1 pt (found 2026-12-14 by code 6's view-format-command; `pathlamp-config` tested alone)
 * [x] [Following changes works on macOS](milestone-2-packaging/changes-on-macos.md) — 3 pts (found 2026-12-13, macOS job after server-tests-macos; FSEvents, P101; `changes.rs` passed on macOS in run 49739070710)
-* [ ] [On macOS a directory the watcher cannot read is reported](milestone-2-packaging/unwatched-on-macos.md) — 2 pts (found 2026-12-16, macOS job after changes-on-macos)
+* [ ] [On macOS a directory the watcher cannot read is reported](milestone-2-packaging/unwatched-on-macos.md) — 2 pts (found 2026-12-16, macOS job after changes-on-macos); merged 2026-12-16, ticked once the macOS job passes
 * [ ] [A socket where a lock file should be is no lock file on macOS](milestone-2-packaging/socket-at-lock-file-macos.md) — 1 pt (found 2026-12-16, macOS job)
 * [x] [search_headings' tests do not share a scratch file](milestone-2-packaging/search-headings-scratch-race.md) — 1 pt (found twice, 2026-12-13 and 12-16)
 * [ ] [An error that ends pathlamp is said](milestone-2-packaging/silent-exit-error.md) — 2 pts (found 2026-12-16 by term 5's windows-pipe)
