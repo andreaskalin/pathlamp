@@ -63,6 +63,9 @@
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
+#[cfg_attr(not(windows), allow(dead_code))]
+mod names;
+
 /// The longest socket path, in bytes: one less than the size of
 /// `sun_path`, which also holds the terminating NUL (107 on Linux, 103
 /// on macOS).
