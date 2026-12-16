@@ -606,3 +606,49 @@ fn with_no_recorded_command_a_listed_pane_is_ready_whatever_it_runs() {
     assert_eq!(check(&listed(), "terminal_4", None), Verdict::Ready);
     assert_eq!(check(&listed(), "4", None), Verdict::Ready);
 }
+
+// Mutation survivors of ext 3: a pane id of digits only, and the rows
+// of a pane in the home directory itself.
+
+#[test]
+fn a_pane_id_with_a_non_digit_is_no_pane_and_names_none() {
+    let list = json!([entry(5, "claude", "/srv", "a", "t")]);
+    let mut odd = list.clone();
+    odd[0]["id"] = json!("+5");
+    assert_eq!(parse_zellij(odd.to_string().as_bytes(), None), Ok(vec![]));
+    odd[0]["id"] = json!("5");
+    assert_eq!(
+        parse_zellij(odd.to_string().as_bytes(), None)
+            .unwrap()
+            .len(),
+        1,
+        "digits in a string are an id"
+    );
+    let panes = parse_zellij(list.to_string().as_bytes(), Some("+5")).unwrap();
+    assert_eq!(panes.len(), 1, "`+5` is not the viewer's pane 5");
+    assert!(find(&panes, "+5").is_none());
+    assert!(find(&panes, "terminal_+5").is_none());
+    assert!(find(&panes, "5").is_some());
+}
+
+#[test]
+fn a_pane_in_the_home_directory_itself_is_shown_as_a_tilde_and_a_subdirectory_below_it() {
+    let panes = vec![
+        pane("terminal_1", "claude", "/home/r", "a"),
+        pane("terminal_2", "claude", "/home/r/devel", "b"),
+    ];
+    let lines = rows(&panes, None, Some(Path::new("/home/r")));
+    assert_eq!(lines[1], "terminal_1  claude  ~  a");
+    assert_eq!(lines[2], "terminal_2  claude  ~/devel  b");
+}
+
+#[test]
+fn only_the_paired_pane_gets_the_mark_in_its_row() {
+    let panes = vec![
+        pane("terminal_1", "claude", "/srv", "a"),
+        pane("terminal_2", "claude", "/srv", "b"),
+    ];
+    let lines = rows(&panes, Some("terminal_1"), None);
+    assert_eq!(lines[1], "terminal_1 (paired)  claude  /srv  a");
+    assert_eq!(lines[2], "terminal_2  claude  /srv  b");
+}

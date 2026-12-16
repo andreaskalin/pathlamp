@@ -33,3 +33,19 @@ so that a broken pane list or session server cannot pass the suite.
 
 * **Crates:** pathlamp-ext, pathlamp-rpc (tests). No behaviour: one
   agent. **Points:** 3. **Model:** sonnet.
+
+## First part, as built (2026-12-16)
+
+Tests in `pathlamp-ext` (`tests/panes.rs`, `panes_tmux.rs`, `send.rs`)
+and `pathlamp-rpc` (`tests/names.rs`) kill 10 of the 11: a pane id
+`+5` (which `u64::parse` takes) is no pane; only the paired pane is
+marked; `~` and `~/devel` for panes in and below home; tmux records
+with and without the last line feed; an empty `to` or one with a
+control character; `bind_free` returns an I/O error, not a fallback,
+for a directory that does not exist; a socket path of exactly the
+maximum length works on rename and one more byte does not.
+Equivalent: `Server::shutdown`'s `!` (it matters only when the accept
+thread does not end within a second, which no test can cause through
+the public API; the extra `remove` is a no-op on a file that is no
+longer the server's). The story stays open for the crates still to
+run (platform, term, core, tui, pathlamp).

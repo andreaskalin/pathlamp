@@ -709,3 +709,23 @@ fn a_key_a_kitty_or_wezterm_table_does_not_have_is_an_issue_on_its_line() {
     one_issue_on("[send.kitty]\nsubmit = true\nwhere = \"1\"\n", 3);
     one_issue_on("[send.wezterm]\nsubmit = true\nto = \"unix:/x\"\n", 3);
 }
+
+#[test]
+fn a_to_that_is_empty_or_holds_a_control_character_is_an_issue_naming_why() {
+    for to in ["", "a\\nb", "unix:/x\\u0007"] {
+        let file = format!("[send.kitty]\nsubmit = true\nto = \"{to}\"\n");
+        let (targets, issues) = applied(&[&file]);
+        assert_eq!(issues[0].len(), 1, "{to:?}: {issues:?}");
+        assert!(
+            issues[0][0]
+                .message
+                .contains("not empty and with no control"),
+            "{to:?}: {issues:?}"
+        );
+        assert_eq!(targets.socket(Tool::Kitty), None, "{to:?}");
+        assert!(!targets.is_usable(Tool::Kitty), "{to:?}");
+    }
+    let (targets, issues) = applied(&["[send.kitty]\nto = \"-x\"\n"]);
+    assert!(issues[0][0].message.contains("must not start with `-`"));
+    assert_eq!(targets.socket(Tool::Kitty), None);
+}
