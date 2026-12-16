@@ -221,6 +221,9 @@ jobs:
       - run: cargo build --workspace --all-targets
       # The one test that can only run here: Windows has no job control.
       - run: cargo test -p pathlamp-platform --lib windows_has_no_job_control
+      # The named pipe of the control socket: its refusals, a round trip,
+      # and its owner-only security descriptor.
+      - run: cargo test -p pathlamp-platform --test ipc_pipe
       - run: cargo xtask smoke
 
   # The two jobs below run on version tags only (`v*`; a repository
