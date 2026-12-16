@@ -11,7 +11,7 @@
 
 use std::fs::{self, File};
 use std::io::Write;
-use std::os::fd::{FromRawFd, OwnedFd};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -204,6 +204,75 @@ fn wait_readable_times_out_on_a_terminal_with_nothing_typed_and_returns_on_a_lin
     assert!(!wait_readable(&terminal, Duration::from_millis(50)).unwrap());
     assert!(started.elapsed() >= Duration::from_millis(50));
     // The terminal is in canonical mode: a line is readable once ended.
+    master.write_all(b"x\n").unwrap();
+    assert!(wait_readable(&terminal, TIMEOUT).unwrap());
+}
+
+/// A descriptor numbered above `FD_SETSIZE` (1024), which `select`
+/// cannot wait for: a process with many files open still has to wait
+/// for its terminal. Not on macOS, where `select` stays (its `poll`
+/// cannot wait on a terminal) with its limit.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn wait_readable_works_on_a_terminal_descriptor_numbered_above_1024() {
+    const HIGH: libc::c_int = 1100;
+    let mut limit = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    // SAFETY: getrlimit writes the struct behind the pointer.
+    assert_eq!(
+        unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) },
+        0,
+        "{}",
+        std::io::Error::last_os_error()
+    );
+    if limit.rlim_max <= HIGH as libc::rlim_t {
+        eprintln!(
+            "skipped: the hard limit on open files is {}, not above {HIGH}",
+            limit.rlim_max
+        );
+        return;
+    }
+    if limit.rlim_cur <= HIGH as libc::rlim_t {
+        limit.rlim_cur = limit.rlim_max;
+        // SAFETY: setrlimit reads the struct behind the pointer.
+        assert_eq!(
+            unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &limit) },
+            0,
+            "{}",
+            std::io::Error::last_os_error()
+        );
+    }
+    let (mut master, mut slave) = (-1, -1);
+    // SAFETY: openpty writes the two descriptors through the pointers;
+    // no name, settings or size are passed.
+    let opened = unsafe {
+        libc::openpty(
+            &mut master,
+            &mut slave,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
+    assert_eq!(opened, 0, "{}", std::io::Error::last_os_error());
+    // SAFETY: openpty succeeded, so both are open descriptors that
+    // nothing else owns.
+    let (mut master, low) = unsafe {
+        (
+            File::from(OwnedFd::from_raw_fd(master)),
+            OwnedFd::from_raw_fd(slave),
+        )
+    };
+    // SAFETY: fcntl with F_DUPFD on an open descriptor.
+    let high = unsafe { libc::fcntl(low.as_raw_fd(), libc::F_DUPFD, HIGH) };
+    assert!(high >= HIGH, "{}", std::io::Error::last_os_error());
+    // SAFETY: fcntl returned a new descriptor that nothing else owns.
+    let terminal = File::from(unsafe { OwnedFd::from_raw_fd(high) });
+    let started = Instant::now();
+    assert!(!wait_readable(&terminal, Duration::from_millis(50)).unwrap());
+    assert!(started.elapsed() >= Duration::from_millis(50));
     master.write_all(b"x\n").unwrap();
     assert!(wait_readable(&terminal, TIMEOUT).unwrap());
 }

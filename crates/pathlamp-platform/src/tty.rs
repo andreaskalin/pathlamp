@@ -47,8 +47,8 @@ pub fn discard_input() -> io::Result<()> {
 /// have reached its end or failed, so that a read would not block;
 /// `true` when it has. A thread that must stop reading on request
 /// waits here rather than in a read, which nothing interrupts. Works
-/// on a terminal on every Unix, macOS included; on Unix an error for a
-/// descriptor numbered `FD_SETSIZE` (1024) or higher.
+/// on a terminal on every Unix, macOS included. On macOS only, an error
+/// for a descriptor numbered `FD_SETSIZE` (1024) or higher.
 pub fn wait_readable(file: &File, timeout: std::time::Duration) -> io::Result<bool> {
     imp::wait_readable(file, timeout)
 }
@@ -127,9 +127,34 @@ mod imp {
         File::open(INPUT_DEVICE)
     }
 
-    /// With `select`, not `poll`: macOS's `poll` does not support
-    /// devices (poll(2), BUGS) and answers `POLLNVAL` for a terminal at
-    /// once, so a reader would block in its read after all.
+    /// With `poll`, which has no limit on the descriptor's number (a
+    /// raised open-files limit can put the terminal above `FD_SETSIZE`,
+    /// where `select` fails). Not on macOS: see the other definition.
+    #[cfg(not(target_os = "macos"))]
+    pub fn wait_readable(file: &File, timeout: std::time::Duration) -> io::Result<bool> {
+        let mut poll = libc::pollfd {
+            fd: file.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        let millis = libc::c_int::try_from(timeout.as_millis()).unwrap_or(libc::c_int::MAX);
+        // SAFETY: poll reads and writes one `pollfd` through the pointer;
+        // the descriptor is open for as long as `file` lives.
+        let ready = unsafe { libc::poll(&mut poll, 1, millis) };
+        match ready {
+            -1 => Err(io::Error::last_os_error()),
+            0 => Ok(false),
+            // Readable, at its end (POLLHUP) or failed (POLLERR,
+            // POLLNVAL): a read would not block either way.
+            _ => Ok(poll.revents != 0),
+        }
+    }
+
+    /// With `select`, not `poll`, on macOS only: its `poll` does not
+    /// support devices (poll(2), BUGS) and answers `POLLNVAL` for a
+    /// terminal at once, so a reader would block in its read after all.
+    /// The price is an error for a descriptor at or above `FD_SETSIZE`.
+    #[cfg(target_os = "macos")]
     pub fn wait_readable(file: &File, timeout: std::time::Duration) -> io::Result<bool> {
         let fd = file.as_raw_fd();
         if usize::try_from(fd).map_or(true, |fd| fd >= libc::FD_SETSIZE) {
