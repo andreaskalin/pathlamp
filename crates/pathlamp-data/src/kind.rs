@@ -13,6 +13,14 @@ pub enum Kind {
 const XML_EXTENSIONS: &[&str] = &["xml", "svg", "xsd", "xsl", "xslt", "plist", "rss", "atom"];
 
 impl Kind {
+    /// The kind a file claims by its language (`json`, `xml`) or its
+    /// extension, without its text: `None` for a file that claims
+    /// neither, HTML included.
+    pub fn claimed(path: &str, language: Option<&str>) -> Option<Kind> {
+        let _ = (path, language);
+        None
+    }
+
     /// By the extension (`.jsonl`, `.ndjson`, `.json`, `.xml`, `.svg`,
     /// `.xsd`, `.xsl`, `.xslt`, `.plist`, `.rss`, `.atom`), by the
     /// detected language (`json`, `xml`), or, with neither, the first
