@@ -1,27 +1,29 @@
 //! `search.headings` through `Session::dispatch`: the open document's
 //! outline, fuzzy-matched by heading text.
 
-use std::path::PathBuf;
-
 use pathlamp_core::Session;
 use serde_json::{Value, json};
 
-fn scratch(name: &str, content: &str) -> String {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("search_headings");
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join(name);
+/// A scratch file in a directory of its own. The `TempDir` must stay
+/// alive while the file is in use; dropping it removes the directory.
+fn scratch(name: &str, content: &str) -> (tempfile::TempDir, String) {
+    let temp = tempfile::Builder::new()
+        .prefix("pathlamp-search-headings-")
+        .tempdir()
+        .unwrap();
+    let path = temp.path().join(name);
     std::fs::write(&path, content).unwrap();
-    path.to_string_lossy().into_owned()
+    (temp, path.to_string_lossy().into_owned())
 }
 
 const NOTES: &str = "# Notes\n\n## Refinement\n\ntext\n\n## Acceptance criteria\n\n\
                      ### Execution notes\n";
 
-fn opened(name: &str, content: &str) -> Session {
-    let path = scratch(name, content);
+fn opened(name: &str, content: &str) -> (tempfile::TempDir, Session) {
+    let (temp, path) = scratch(name, content);
     let mut session = Session::new();
     session.dispatch("doc.open", json!({"path": path})).unwrap();
-    session
+    (temp, session)
 }
 
 fn headings(session: &mut Session, pattern: &str) -> Value {
@@ -41,7 +43,7 @@ fn texts(answer: &Value) -> Vec<&str> {
 
 #[test]
 fn the_best_heading_comes_first_with_what_the_outline_gives() {
-    let mut session = opened("notes.md", NOTES);
+    let (_temp, mut session) = opened("notes.md", NOTES);
     let outline = session.dispatch("doc.outline", json!({})).unwrap();
     let answer = headings(&mut session, "refine");
     assert_eq!(answer["complete"], true);
@@ -62,7 +64,7 @@ fn the_best_heading_comes_first_with_what_the_outline_gives() {
 
 #[test]
 fn positions_spell_the_pattern_in_order() {
-    let mut session = opened("notes.md", NOTES);
+    let (_temp, mut session) = opened("notes.md", NOTES);
     let answer = headings(&mut session, "ecn");
     assert!(!answer["headings"].as_array().unwrap().is_empty());
     for h in answer["headings"].as_array().unwrap() {
@@ -79,7 +81,7 @@ fn positions_spell_the_pattern_in_order() {
 
 #[test]
 fn the_empty_pattern_lists_every_heading_in_document_order() {
-    let mut session = opened("notes.md", NOTES);
+    let (_temp, mut session) = opened("notes.md", NOTES);
     let answer = headings(&mut session, "");
     assert_eq!(
         texts(&answer),
@@ -98,14 +100,14 @@ fn the_empty_pattern_lists_every_heading_in_document_order() {
 
 #[test]
 fn smart_case_applies() {
-    let mut session = opened("notes.md", NOTES);
+    let (_temp, mut session) = opened("notes.md", NOTES);
     assert_eq!(texts(&headings(&mut session, "NOTES")), Vec::<&str>::new());
     assert!(texts(&headings(&mut session, "notes")).contains(&"Notes"));
 }
 
 #[test]
 fn a_source_document_matches_its_definitions_once_highlighted() {
-    let mut session = opened("defs.rs", "fn alpha() {}\n\nstruct Beta;\n");
+    let (_temp, mut session) = opened("defs.rs", "fn alpha() {}\n\nstruct Beta;\n");
     let handle = session.highlight(None, None).unwrap();
     session.wait_job(&handle.job, None).unwrap();
     let answer = headings(&mut session, "bet");
@@ -116,14 +118,14 @@ fn a_source_document_matches_its_definitions_once_highlighted() {
 
 #[test]
 fn a_source_document_still_extracting_is_incomplete_with_no_headings() {
-    let mut session = opened("pending.rs", "fn alpha() {}\n");
+    let (_temp, mut session) = opened("pending.rs", "fn alpha() {}\n");
     let answer = headings(&mut session, "alpha");
     assert_eq!(answer, json!({"headings": [], "complete": false}));
 }
 
 #[test]
 fn a_plain_text_document_gives_an_empty_complete_answer() {
-    let mut session = opened("plain.txt", "# not a heading\n");
+    let (_temp, mut session) = opened("plain.txt", "# not a heading\n");
     assert_eq!(
         headings(&mut session, "x"),
         json!({"headings": [], "complete": true})

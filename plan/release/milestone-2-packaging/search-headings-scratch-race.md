@@ -20,7 +20,7 @@ so that a red CI job means a real failure.
 
 ## Acceptance criteria
 
-- [ ] Each test of `search_headings.rs` writes its own scratch file;
+- [x] Each test of `search_headings.rs` writes its own scratch file;
       nothing is left in the temp directory; the tests pass 50 runs in
       a row (`cargo test -p pathlamp-core --test search_headings` in a
       loop, the orchestrator).
@@ -30,3 +30,8 @@ so that a red CI job means a real failure.
 * **Crates:** pathlamp-core (tests only). No behaviour: one agent,
   `--allow-none`.
 * **Points:** 1. **Model:** haiku.
+
+## As built (2026-12-16)
+
+Each test writes its scratch file in its own `tempfile` directory. 50
+runs in a row passed (orchestrator); `ci --affected` passed.
