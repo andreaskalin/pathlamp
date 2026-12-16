@@ -392,12 +392,30 @@ impl Running {
     pub fn kill_group(&mut self, grace: Duration) -> io::Result<()> {
         #[cfg(unix)]
         {
-            use crate::signals::{Signal, send_to_group};
+            self.kill_group_with(grace, crate::signals::send_to_group)
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = grace;
+            self.kill_and_wait()
+        }
+    }
+
+    /// [`kill_group`](Running::kill_group) with the signal sender given,
+    /// so that a refused signal can be tested.
+    #[cfg(unix)]
+    fn kill_group_with(
+        &mut self,
+        grace: Duration,
+        send_to_group: impl Fn(u32, crate::signals::Signal) -> io::Result<()>,
+    ) -> io::Result<()> {
+        {
+            use crate::signals::Signal;
             let group = self.group.expect("a program run on a Unix leads a group");
             // A group with no member left is not an error: the program
             // ended by itself first.
             let gone = |result: io::Result<()>| match result {
-                Err(error) if group_already_gone(&error) => Ok(()),
+                Err(error) if group_already_gone(&error, true) => Ok(()),
                 other => other,
             };
             gone(send_to_group(group, Signal::Term))?;
@@ -409,11 +427,6 @@ impl Running {
                 self.child.wait()?;
             }
             Ok(())
-        }
-        #[cfg(not(unix))]
-        {
-            let _ = grace;
-            self.kill_and_wait()
         }
     }
 
@@ -669,8 +682,12 @@ pub fn die_with_parent(command: &mut std::process::Command) -> &mut std::process
 /// own user, so that refusal cannot mean another user's process: nothing
 /// is left that the signal could change.
 #[cfg(unix)]
-fn group_already_gone(error: &io::Error) -> bool {
-    matches!(error.raw_os_error(), Some(libc::ESRCH | libc::EPERM))
+fn group_already_gone(error: &io::Error, leader_reaped: bool) -> bool {
+    match error.raw_os_error() {
+        Some(libc::ESRCH) => true,
+        Some(libc::EPERM) => leader_reaped,
+        _ => false,
+    }
 }
 
 #[cfg(all(test, unix))]
@@ -682,12 +699,64 @@ mod tests {
         // macOS (BSD) answers EPERM, not ESRCH, when it signals a group
         // whose remaining members are all zombies (here: the shell was
         // reaped, and its `sleep` died and awaits launchd). The group is
-        // pathlamp's own, under its own user, so EPERM means no member
-        // is left that the signal could change.
+        // pathlamp's own, under its own user, so EPERM with the leader
+        // reaped means no member is left that the signal could change.
         let error = |code| io::Error::from_raw_os_error(code);
-        assert!(group_already_gone(&error(libc::ESRCH)));
-        assert!(group_already_gone(&error(libc::EPERM)));
-        assert!(!group_already_gone(&error(libc::EINVAL)));
-        assert!(!group_already_gone(&error(libc::EINTR)));
+        assert!(group_already_gone(&error(libc::ESRCH), true));
+        assert!(group_already_gone(&error(libc::ESRCH), false));
+        assert!(group_already_gone(&error(libc::EPERM), true));
+        assert!(!group_already_gone(&error(libc::EINVAL), true));
+        assert!(!group_already_gone(&error(libc::EINTR), true));
+    }
+
+    #[test]
+    fn a_refused_signal_with_the_leader_still_there_is_not_a_gone_group() {
+        // On Linux EPERM also means members that changed their real uid
+        // (sudo, a setuid program): the group is not gone.
+        let error = |code| io::Error::from_raw_os_error(code);
+        assert!(!group_already_gone(&error(libc::EPERM), false));
+        assert!(!group_already_gone(&error(libc::EINVAL), false));
+    }
+
+    #[test]
+    fn kill_group_returns_an_error_within_a_bound_when_the_signals_are_refused() {
+        use std::os::unix::fs::PermissionsExt;
+        use std::sync::mpsc;
+        let dir = std::env::temp_dir().join(format!("pathlamp-kge-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("p");
+        std::fs::write(&script, "#!/bin/sh\nexec sleep 60\n").unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let running = run(RunSpec {
+            program: script,
+            args: Vec::new(),
+            env: Vec::new(),
+            stdin: Input::Closed,
+            stdout: Output::Capture,
+            stderr: Output::Capture,
+            limit: 1024,
+            own_group: true,
+        })
+        .unwrap();
+        let pid = running.pid();
+        let grace = Duration::from_millis(200);
+        let (done, result) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let mut running = running;
+            let started = Instant::now();
+            let outcome = running
+                .kill_group_with(grace, |_, _| Err(io::Error::from_raw_os_error(libc::EPERM)));
+            let _ = done.send((outcome.is_err(), started.elapsed()));
+            running
+        });
+        let answer = result.recv_timeout(grace * 10);
+        // Whatever happened, end the real program so that the thread ends.
+        let _ = crate::signals::send_to_group(pid, crate::signals::Signal::Kill);
+        let running = worker.join().unwrap();
+        let _ = running.wait();
+        let _ = std::fs::remove_dir_all(&dir);
+        let (is_err, took) = answer.expect("kill_group did not return: it waits without a bound");
+        assert!(is_err, "refused signals must be an error, not Ok");
+        assert!(took <= grace * 3, "took {took:?}, more than 3 x the grace");
     }
 }
