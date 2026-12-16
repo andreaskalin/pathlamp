@@ -38,6 +38,13 @@ use pathlamp_ptytest::{Harness, Options, Screen, Size};
 
 const SIZE: Size = Size { cols: 80, rows: 24 };
 
+/// Wide enough for a row to hold a temporary home under a macOS
+/// runner's long `$TMPDIR` without wrapping.
+const WIDE: Size = Size {
+    cols: 240,
+    rows: 24,
+};
+
 /// How many times each first frame is measured; the median counts.
 const RUNS: usize = 5;
 
@@ -223,7 +230,7 @@ fn the_conditions_are_printed_and_the_home_is_isolated() {
             "-c",
             "echo \"TERM=$TERM COLORTERM=$COLORTERM LANG=$LANG TZ=$TZ\"; echo \"$HOME\"",
         ],
-        SIZE,
+        WIDE,
         Options {
             no_query: false,
             ..options.clone()

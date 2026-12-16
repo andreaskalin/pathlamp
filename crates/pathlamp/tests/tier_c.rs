@@ -300,8 +300,9 @@ fn the_same_keys_leave_the_cursor_on_the_same_line_on_a_vt100_and_an_xterm() {
     let file = rows();
     let lines: Vec<Value> = ["vt100", "xterm-256color"]
         .into_iter()
-        .map(|term| {
-            let scratch = Scratch::new(&format!("keys-{term}"));
+        .enumerate()
+        .map(|(n, term)| {
+            let scratch = Scratch::new(&format!("keys{n}"));
             let harness = scratch.view(term, "k1", "--no-query", &file, "row-001");
             harness.send_keys("jjjjjjjjjjkkk5j").unwrap();
             // The first two `j` walk the cursor to the scroll margin, the
@@ -347,10 +348,7 @@ struct Scratch {
 
 impl Scratch {
     fn new(name: &str) -> Scratch {
-        let root = tempfile::Builder::new()
-            .prefix(&format!("cl-tier-c-{name}-"))
-            .tempdir()
-            .unwrap();
+        let root = common::scratch(&format!("tc-{name}-"), "/pathlamp/k1.sock");
         let bin = root.path().join("bin");
         fs::create_dir_all(&bin).unwrap();
         let stdin = root.path().join("xclip.stdin");
