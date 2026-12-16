@@ -158,7 +158,7 @@ stays here: the Linux cross-check, the piped-stdin key test, the
 
 ## Acceptance criteria
 
-- [ ] The Linux CI job type-checks the workspace for macOS:
+- [x] The Linux CI job type-checks the workspace for macOS:
       `cargo check --workspace --all-targets --target
       aarch64-apple-darwin`, the target listed in
       `rust-toolchain.toml`; it passes.
@@ -175,7 +175,7 @@ stays here: the Linux cross-check, the piped-stdin key test, the
 - [ ] The crossterm #500/#839 comment in the workspace `Cargo.toml`
       states what the macOS run showed for the debug hook, or that it
       was not exercised, and that the viewer's reader never polls.
-- [ ] `xtask ci-container` still runs the Linux container jobs and
+- [x] `xtask ci-container` still runs the Linux container jobs and
       leaves out the macOS job, which has no `container:`.
 
 ## Execution notes
@@ -187,3 +187,19 @@ stays here: the Linux cross-check, the piped-stdin key test, the
   (native-clipboard); release 2's github-move (the macOS job).
 * **Points:** 3 (5 before the split of 2026-12-16).
 * **Model:** sonnet.
+
+## Local parts (2026-12-16)
+
+* Criterion 1: `aarch64-apple-darwin` in `rust-toolchain.toml`; the
+  `linux-glibc` job runs `cargo check --workspace --all-targets
+  --no-default-features --target aarch64-apple-darwin` (no default
+  features: the grammars compile C); it passes locally (11 s).
+  `xtask/tests/workflow.rs` pins it.
+* Criterion 3: the piped-stdin tests are
+  `crates/pathlamp/tests/lifecycle.rs`
+  `q_quits_when_standard_input_is_a_finished_pipe` and
+  `…_a_pipe_that_stays_open`; the macos job runs them (whole suite).
+* Criterion 6: `parse_jobs` leaves out a job without `container:`
+  (unit test `a_job_without_a_container_is_left_out`).
+* Waiting: criteria 2, 4, 5 and removing `continue-on-error` need the
+  macOS job's run with every split story merged.
