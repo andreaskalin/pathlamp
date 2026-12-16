@@ -6,7 +6,7 @@
 mod common;
 
 use std::path::Path;
-use std::process::{Command, Output, Stdio};
+use std::process::{Command, Stdio};
 
 fn blocks() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -29,7 +29,7 @@ fn lines(bytes: &[u8]) -> Vec<String> {
 }
 
 #[cfg(target_os = "linux")]
-fn render_into_full_disk() -> Output {
+fn render_into_full_disk() -> std::process::Output {
     use std::fs::OpenOptions;
 
     let full = OpenOptions::new().write(true).open("/dev/full").unwrap();
