@@ -12,6 +12,40 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-16.** Andreas answered the open questions: the TDD process
+was left to the orchestrator, which decided **P100** (two loops, two
+agents for every story with behaviour: the writer's acceptance tests,
+then the implementer one red, green, refactor at a time); **P101**
+FSEvents on macOS; invalid XML opens like JSON (code 6
+**format-xml-claimed**). No demos today; release 2's rest later.
+Merged 21 stories between 07:58 and 10:42 with no waiting:
+release 2 **changes-on-macos** (ticked: `changes.rs` passed on macOS
+in run 49739070710, 22 failing executables down to 13),
+**socket-lock-file** ticked on the same run, **search-headings-scratch-race**,
+**silent-exit-error**, **mux-smoke-zellij-flaky** (zellij 0.45.1
+panics at start under load; the test retries), **reload-unchanged-quiet**,
+**kill-group-eperm-bounded**, and unwatched-on-macos and
+socket-at-lock-file-macos (merged, wait for macOS); term 5
+**windows-pipe** (the control socket as an owner-only named pipe,
+smoke green on Windows in run 49744095278; `serve` had exited silently
+there), windows-pipe-server-check, windows-session-rename,
+**windows-server-check-message**, **tty-select-macos-only**, macos
+split into five stories (clipboard tests, temp paths, kill group,
+format budget, PTY harness: `poll` on `/dev/tty` hangs foreground
+commands on macOS) and its local parts; code 6 data-check-mutants. The
+day's opus review found no serious defect and three stories (EPERM
+could block `kill_group` on Linux; `select` limits descriptors to
+1024; an elevated server's refusal message). Weekly stress on `main`
+10 of 10. Mutants: code 6 `pathlamp-data` (68 survivors, then 22, of
+them 11 equivalent), layout, core, tui (stopped at 19:25); ext 3's
+ext, config, command, rpc. Andreas switched `gh` to his day job's
+account at about 09:20: no push, no CI since; the `andreaskalin` token
+cannot push workflow changes. The orchestrator then sat idle from 12:40
+to 17:37 waiting on the mutants script's end (lesson in the time
+measurement). Andreas found `#` shows nothing in markdown (by design
+since 2026-10-07); line numbers in markdown went to the backlog, after
+0.3 ("complete 0.2 and 0.3 before adding features").
+
 **2026-12-15.** Andreas asked where the time goes; measured (transcripts,
 an agent's reading of 124 bug stories): waiting for his "continue" took
 2.5 of 9 hours, `xtask red` ran the whole suite per red commit (about
