@@ -4,6 +4,7 @@
 //! invocation, with the exit status and a word of the output it must
 //! have. The Windows job calls it after a build; it does not replace `ci`.
 
+use std::io::Read;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::thread;
@@ -161,21 +162,43 @@ const SERVER_TIMEOUT: Duration = Duration::from_secs(20);
 /// Runs `plan`: starts the server, runs its `ctl` steps (the first
 /// again until it passes, while the server starts), then waits for the
 /// server to exit. A server still running when a step fails or the
-/// time is up is killed.
+/// time is up is killed. On a failure the server's output (standard
+/// output and error) is part of the error.
 fn serve(bin: &Path, root: &Path, plan: &ServerPlan) -> Result<(), String> {
     let mut server = Command::new(bin)
         .args(plan.serve)
         .current_dir(root)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("cannot run {}: {e}", bin.display()))?;
+    let output = [collect(server.stdout.take()), collect(server.stderr.take())];
     let outcome = serve_steps(bin, root, plan, &mut server);
     if outcome.is_err() {
         let _ = server.kill();
-        let _ = server.wait();
     }
-    outcome
+    let _ = server.wait();
+    outcome.map_err(|why| {
+        let [stdout, stderr] = output.map(|reader| reader.join().unwrap_or_default());
+        format!(
+            "{why}\n--- server stdout:\n{}\n--- server stderr:\n{}",
+            String::from_utf8_lossy(&stdout),
+            String::from_utf8_lossy(&stderr)
+        )
+    })
+}
+
+/// Reads all of `pipe` on a thread of its own, so that a server writing
+/// much never blocks on a full pipe.
+fn collect(pipe: Option<impl Read + Send + 'static>) -> thread::JoinHandle<Vec<u8>> {
+    thread::spawn(move || {
+        let mut bytes = Vec::new();
+        if let Some(mut pipe) = pipe {
+            let _ = pipe.read_to_end(&mut bytes);
+        }
+        bytes
+    })
 }
 
 fn serve_steps(
