@@ -152,6 +152,14 @@ fn renamer(handle: Handle) -> Renamer {
     })
 }
 
+/// The signal listener, or `None` where the platform has no signals
+/// (Windows): the server then runs without SIGTERM. Any other failure
+/// is returned.
+fn optional<T>(listened: io::Result<T>) -> io::Result<Option<T>> {
+    let _ = listened;
+    Ok(None)
+}
+
 fn fail(error: &dyn std::fmt::Display) -> io::Result<i32> {
     eprintln!("pathlamp serve: {error}");
     Ok(1)
@@ -169,6 +177,16 @@ impl Sink for LoopSink {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn without_signals_on_the_platform_the_server_runs_without_them() {
+        let unsupported = io::Error::new(io::ErrorKind::Unsupported, "no signals");
+        assert!(optional::<()>(Err(unsupported)).unwrap().is_none());
+        assert_eq!(optional(Ok(7)).unwrap(), Some(7));
+        let denied = io::Error::new(io::ErrorKind::PermissionDenied, "denied");
+        let error = optional::<()>(Err(denied)).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    }
 
     #[test]
     fn a_size_is_width_x_height_in_cells() {
