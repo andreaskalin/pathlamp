@@ -192,6 +192,27 @@ fn linux_glibc_type_checks_the_workspace_for_windows() {
     );
 }
 
+/// The Linux job type-checks the workspace for macOS as well (without
+/// the default features: the grammars are C and need Apple's toolchain),
+/// against the target `rust-toolchain.toml` lists.
+#[test]
+fn linux_glibc_type_checks_the_workspace_for_macos() {
+    let runs = runs(&file()["jobs"]["linux-glibc"]);
+    let check = "cargo check --workspace --all-targets --no-default-features \
+                 --target aarch64-apple-darwin";
+    assert!(
+        runs.iter()
+            .any(|r| r.split_whitespace().eq(check.split_whitespace())),
+        "{runs:?}"
+    );
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let toolchain = std::fs::read_to_string(root.join("rust-toolchain.toml")).unwrap();
+    assert!(
+        toolchain.contains("\"aarch64-apple-darwin\""),
+        "{toolchain}"
+    );
+}
+
 /// The smoke is portable, so the Linux job runs it too, after `ci`
 /// has built the binary: it passes on Linux, not only on Windows.
 #[test]

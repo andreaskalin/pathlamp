@@ -473,6 +473,7 @@ mod tests {
                 "cargo install --locked cargo-deny",
                 "cargo xtask ci",
                 "cargo check --workspace --all-targets --no-default-features --target x86_64-pc-windows-msvc",
+                "cargo check --workspace --all-targets --no-default-features --target aarch64-apple-darwin",
                 "cargo xtask smoke"
             ]
         );
@@ -503,7 +504,7 @@ mod tests {
         assert_eq!(glibc.variables, musl.variables);
         assert_eq!(glibc.tags_only, musl.tags_only);
 
-        // After `ci` the glibc job also checks for Windows and runs the
+        // After `ci` the glibc job also checks for Windows and macOS and runs the
         // smoke; the musl job does neither.
         let mut script = musl.script.clone();
         let install = "apt-get update -qq && apt-get install -y -qq musl-tools";
@@ -513,7 +514,7 @@ mod tests {
         let last = script.last_mut().unwrap();
         *last = last.replace(" --target x86_64-unknown-linux-musl", "");
         assert_eq!(script, glibc.script[..script.len()]);
-        assert_eq!(glibc.script.len(), script.len() + 2);
+        assert_eq!(glibc.script.len(), script.len() + 3);
 
         assert_eq!(
             musl.script.last().unwrap(),

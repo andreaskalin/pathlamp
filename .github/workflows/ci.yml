@@ -67,6 +67,9 @@ jobs:
       # (the Windows job builds them on its own runner). The target is
       # listed in rust-toolchain.toml.
       - run: cargo check --workspace --all-targets --no-default-features --target x86_64-pc-windows-msvc
+      # macOS the same way, without the default features for the same reason
+      # (the grammars need Apple's C toolchain; the macOS job builds them).
+      - run: cargo check --workspace --all-targets --no-default-features --target aarch64-apple-darwin
       # The smoke the Windows job runs, here against the binary `ci` built.
       - run: cargo xtask smoke
 
