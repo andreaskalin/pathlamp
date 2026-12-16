@@ -79,3 +79,11 @@ tests run: all killed (some as timeouts) except these, equivalent:
 
 Merged after `ci --affected`; ticked after the orchestrator's
 `cargo mutants --iterate` on `pathlamp-data`.
+
+## The XML survivors of the rerun (2026-12-16)
+
+The rerun on a293fa45 left 22: the 11 equivalents above and 11 new in
+`xml.rs` (`scan`, `Out::piece`, `elements`), killed by tests on
+branch data-check-mutants-xml except `elements`' `unwrap_or(i + 1)`
+fallback (unreachable: `start_tag` succeeded just before, so a name
+exists). Waits for a last `--iterate` on `pathlamp-data` to tick.
