@@ -268,7 +268,14 @@ pub(crate) enum ServerCheck {
 impl ServerCheck {
     /// Why the client refuses the server, or `None` when it is ours.
     pub(crate) fn refusal(&self) -> Option<&'static str> {
-        None
+        match self {
+            ServerCheck::Ours => None,
+            ServerCheck::Other => Some("the pipe is served by another user"),
+            ServerCheck::Unknown => Some(
+                "could not tell which user serves the pipe (an elevated server \
+                 cannot be checked by a client that is not elevated)",
+            ),
+        }
     }
 }
 
@@ -279,8 +286,11 @@ impl ServerCheck {
 /// the socket's directory already keeps other users out.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn server_check(server_sid: Option<&str>, own_sid: &str) -> ServerCheck {
-    let _ = (server_sid, own_sid);
-    ServerCheck::Unknown
+    match server_sid {
+        Some(sid) if sid == own_sid => ServerCheck::Ours,
+        Some(_) => ServerCheck::Other,
+        None => ServerCheck::Unknown,
+    }
 }
 
 /// One connection, either end.
@@ -1922,7 +1932,7 @@ mod imp {
 
 #[cfg(test)]
 mod server_check_tests {
-    use super::{server_check, ServerCheck};
+    use super::{ServerCheck, server_check};
 
     const OWN: &str = "S-1-5-21-1111111111-2222222222-3333333333-1001";
     const OTHER: &str = "S-1-5-21-1111111111-2222222222-3333333333-1002";
