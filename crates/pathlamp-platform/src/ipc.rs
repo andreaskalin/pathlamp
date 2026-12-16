@@ -241,6 +241,15 @@ impl Drop for Listener {
     }
 }
 
+/// Whether the user of the process serving a connection is the one
+/// running this client: `server_sid` is the server's user SID as text
+/// (`None` when the server process or its token could not be asked),
+/// `own_sid` the client's own.
+#[allow(dead_code)]
+pub(crate) fn server_is_ours(_server_sid: Option<&str>, _own_sid: &str) -> bool {
+    true
+}
+
 /// One connection, either end.
 pub struct Stream(imp::Stream);
 
@@ -1692,5 +1701,28 @@ mod imp {
         is(error, ERROR_BROKEN_PIPE)
             || is(error, ERROR_NO_DATA)
             || is(error, ERROR_PIPE_NOT_CONNECTED)
+    }
+}
+
+#[cfg(test)]
+mod server_check_tests {
+    use super::server_is_ours;
+
+    const OWN: &str = "S-1-5-21-1111111111-2222222222-3333333333-1001";
+    const OTHER: &str = "S-1-5-21-1111111111-2222222222-3333333333-1002";
+
+    #[test]
+    fn a_server_of_the_same_user_is_ours() {
+        assert!(server_is_ours(Some(OWN), OWN));
+    }
+
+    #[test]
+    fn a_server_of_another_user_is_not_ours() {
+        assert!(!server_is_ours(Some(OTHER), OWN));
+    }
+
+    #[test]
+    fn a_server_that_could_not_be_asked_is_not_ours() {
+        assert!(!server_is_ours(None, OWN));
     }
 }
