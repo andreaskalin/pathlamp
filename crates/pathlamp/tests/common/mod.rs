@@ -366,13 +366,3 @@ pub fn native_programs() -> Vec<&'static str> {
     });
     candidates(&signals).iter().map(|b| b.program).collect()
 }
-
-/// What a fake that records `printf '%s|' "$@"` holds after running
-/// `backend`: each fixed argument and a `|`, or a single `|` for none.
-pub fn recorded_args(backend: pathlamp_platform::clipboard::Backend) -> String {
-    if backend.args.is_empty() {
-        "|".to_string()
-    } else {
-        backend.args.iter().map(|a| format!("{a}|")).collect()
-    }
-}
