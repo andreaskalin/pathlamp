@@ -310,6 +310,14 @@ mod imp {
     /// fails as a filesystem without `flock` does.
     type Flock = fn(&File, libc::c_int) -> io::Result<()>;
 
+    /// Whether a failed open of a lock file means that there is no lock
+    /// file to read: a missing one, or a socket there (`ENXIO` on Linux,
+    /// `EOPNOTSUPP` on macOS).
+    #[cfg_attr(not(test), allow(dead_code))]
+    fn open_means_no_lock_file(_error: &io::Error) -> bool {
+        false
+    }
+
     /// Whether a failed `flock` means that the filesystem has no
     /// `flock` support.
     fn flock_unsupported(error: &io::Error) -> bool {
@@ -853,7 +861,8 @@ mod imp {
     #[cfg(test)]
     mod tests {
         use super::{
-            Listener, flock, flock_unsupported, live_with, probe_means_stale, retrying, take_lock,
+            Listener, flock, flock_unsupported, live_with, open_means_no_lock_file,
+            probe_means_stale, retrying, take_lock,
         };
         use std::fs::File;
         use std::io::{self, ErrorKind};
@@ -929,6 +938,18 @@ mod imp {
                 let error = io::Error::from_raw_os_error(code);
                 assert!(!flock_unsupported(&error), "{error}");
             }
+        }
+
+        #[test]
+        fn a_socket_or_a_missing_lock_file_is_no_lock_file() {
+            for code in [libc::ENXIO, libc::EOPNOTSUPP] {
+                let error = io::Error::from_raw_os_error(code);
+                assert!(open_means_no_lock_file(&error), "{error}");
+            }
+            let missing = io::Error::from(ErrorKind::NotFound);
+            assert!(open_means_no_lock_file(&missing), "{missing}");
+            let denied = io::Error::from_raw_os_error(libc::EACCES);
+            assert!(!open_means_no_lock_file(&denied), "{denied}");
         }
 
         #[test]
