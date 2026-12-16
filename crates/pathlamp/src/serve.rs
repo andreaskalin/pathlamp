@@ -5,8 +5,9 @@
 //! line, and the control socket hands it every request line. Without
 //! `--session` the session is named after the project folder of the
 //! working directory, `NAME-2` when that is taken ([`bind`]). Two things
-//! end the loop, and both are the same event: SIGTERM is turned into a
-//! `session.close` command, like one received over the socket. Then the
+//! end the loop, and both are the same event: SIGTERM (where there are
+//! signals; not on Windows) is turned into a `session.close` command,
+//! like one received over the socket. Then the
 //! socket stops accepting, the responses still owed are written, the
 //! socket file is removed and the process exits 0.
 
@@ -48,7 +49,10 @@ impl FromStr for SizeArg {
 /// Runs the headless server until the session is closed; the exit status.
 pub fn run(session_name: Option<String>, size: Size) -> io::Result<i32> {
     // Before binding, so that a SIGTERM during start-up is not lost.
-    let signals = signals::listen(&[Signal::Term])?;
+    let signals = match optional(signals::listen(&[Signal::Term])) {
+        Ok(signals) => signals,
+        Err(error) => return fail(&error),
+    };
     let caps = detect(&|_| None, &Overrides::default()).caps;
     let session = term_commands::session();
     let bus = session.registry().bus().clone();
@@ -65,19 +69,21 @@ pub fn run(session_name: Option<String>, size: Size) -> io::Result<i32> {
         Ok(server) => server,
         Err(error) => return fail(&error),
     };
-    let closer = event_loop.sender();
-    thread::spawn(move || {
-        for signal in signals {
-            if signal == Signal::Term {
-                let _ = closer.send(LoopEvent::Command {
-                    method: "session.close".to_owned(),
-                    params: json!({}),
-                    reply: None,
-                });
-                return;
+    if let Some(signals) = signals {
+        let closer = event_loop.sender();
+        thread::spawn(move || {
+            for signal in signals {
+                if signal == Signal::Term {
+                    let _ = closer.send(LoopEvent::Command {
+                        method: "session.close".to_owned(),
+                        params: json!({}),
+                        reply: None,
+                    });
+                    return;
+                }
             }
-        }
-    });
+        });
+    }
 
     let ran = event_loop.run();
     // Stops accepting, removes the socket file and returns once the
@@ -156,8 +162,11 @@ fn renamer(handle: Handle) -> Renamer {
 /// (Windows): the server then runs without SIGTERM. Any other failure
 /// is returned.
 fn optional<T>(listened: io::Result<T>) -> io::Result<Option<T>> {
-    let _ = listened;
-    Ok(None)
+    match listened {
+        Ok(listener) => Ok(Some(listener)),
+        Err(error) if error.kind() == io::ErrorKind::Unsupported => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 fn fail(error: &dyn std::fmt::Display) -> io::Result<i32> {
