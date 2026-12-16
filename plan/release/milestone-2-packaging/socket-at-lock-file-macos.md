@@ -27,3 +27,9 @@ so that binding a session never fails on it.
 
 * **Crates:** pathlamp-platform. **Split roles** (P100).
 * **Points:** 1. **Model:** haiku (writer), sonnet (implementer).
+
+## As built (2026-12-16)
+
+`open_means_no_lock_file` (NotFound, ENXIO, EOPNOTSUPP) used by
+`lock_state`. Merged after `ci --affected`; ticked once the `macos`
+job passes `ipc_lock`.
