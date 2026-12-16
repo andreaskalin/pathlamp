@@ -24,14 +24,23 @@ so that a job and its cancel always finish.
 
 ## Acceptance criteria
 
-- [ ] A unit test of the decision (leader reaped or not, ESRCH,
+- [x] A unit test of the decision (leader reaped or not, ESRCH,
       EPERM) and a test where the signal is refused (a fake signal
       sender, no real setuid needed) shows `kill_group` returns an
       error within its bound instead of blocking.
-- [ ] macOS's case (EPERM after the leader is reaped) still counts as
+- [x] macOS's case (EPERM after the leader is reaped) still counts as
       gone (`spawn_run.rs` `kill_group_ends_the_program…` on Linux).
 
 ## Execution notes
 
 * **Crates:** pathlamp-platform (spawn). **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet (writer), opus (implementer).
+
+## As built (2026-12-16)
+
+`kill_group_with` asks `try_wait` when a signal fails: EPERM is gone
+only with the leader reaped; after the insisting signal it waits one
+grace more, then returns "could not end the program (process N): …"
+(by pid: `Running` does not know the command's name). Callers
+(`user.*`, codegraph, git) end with an error instead of hanging.
+Stress (pathlamp-platform, 5 runs pinned) and `ci --affected` passed.
