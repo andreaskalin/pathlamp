@@ -238,3 +238,61 @@ fn a_cancelled_job_leaves_no_plan() {
     let again = pending(session.format());
     assert_ne!(again, job);
 }
+
+/// Long enough that a worker that is not held has long finished.
+fn a_while() {
+    std::thread::sleep(std::time::Duration::from_millis(400));
+}
+
+#[test]
+fn a_held_job_is_still_running_after_a_while_and_done_when_let_go() {
+    let (_dir, path) = write("big.json", &large_one_line());
+    let (mut session, gate) = held(&path);
+    let job = pending(session.format());
+    a_while();
+    assert_eq!(state(&mut session, &job), "running");
+    assert_eq!(pending(session.format()), job);
+    gate.open();
+    session.wait_job(&job, None).unwrap();
+    assert!(matches!(session.format(), Format::Ready(_)));
+}
+
+#[test]
+fn a_line_exactly_as_long_as_the_cap_is_formatted() {
+    let line = format!("[\"{}\"]", "x".repeat(46));
+    assert_eq!(line.len(), 50);
+    let (_dir, path) = write("edge.json", &format!("{line}\n"));
+    let mut session = Session::new();
+    session
+        .dispatch(
+            "config.set",
+            json!({"name": "format.max_line", "value": 50}),
+        )
+        .unwrap();
+    session.dispatch("doc.open", json!({"path": path})).unwrap();
+    assert!(matches!(session.format(), Format::Ready(_)));
+}
+
+#[test]
+fn a_markdown_document_that_looks_like_json_is_not_data() {
+    let (_dir, path) = write("notes.md", "{\"a\": 1}\n");
+    let mut session = opened(&path);
+    assert!(matches!(session.format(), Format::NotData));
+    let (_dir, path) = write("main.rs", "fn main() {}\n");
+    let mut session = opened(&path);
+    assert!(matches!(session.format(), Format::NotData));
+}
+
+#[test]
+fn an_invalid_document_says_the_line_and_column_where_it_stopped() {
+    let (_dir, path) = write("bad.json", "{\n  \"a\": 1,\n  \"b\": ?\n}\n");
+    let mut session = opened(&path);
+    match session.format() {
+        Format::Invalid {
+            line, col, offset, ..
+        } => {
+            assert_eq!((line, col), (3, 8), "offset {offset}");
+        }
+        other => panic!("not invalid: {other:?}"),
+    }
+}

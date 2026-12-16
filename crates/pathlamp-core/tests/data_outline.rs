@@ -412,3 +412,184 @@ fn a_file_that_is_not_open_has_its_outline_as_pathlamp_run_asks_for_it() {
     assert_eq!(shape(&result).len(), 11);
     assert_eq!(result["headings"][0]["kind"], json!("section"));
 }
+
+fn job_state(session: &mut Session, job: &str) -> Value {
+    call(session, "job.status", json!({"job": job}))["state"].clone()
+}
+
+/// Long enough that a worker that is not held has long finished.
+fn a_while() {
+    std::thread::sleep(std::time::Duration::from_millis(400));
+}
+
+fn held_session(path: &str) -> (Session, Gate) {
+    let mut session = Session::new();
+    let gate = Gate::default();
+    let at = gate.clone();
+    session.hold_outlining(move || at.wait());
+    call(&mut session, "doc.open", json!({"path": path}));
+    (session, gate)
+}
+
+#[test]
+fn a_held_outline_job_is_still_running_after_a_while() {
+    let dir = temp();
+    let path = write(&dir, "big.json", &large());
+    let (mut session, gate) = held_session(&path);
+    outline(&mut session);
+    let jobs = outline_jobs(&mut session);
+    assert_eq!(jobs.len(), 1, "{jobs:?}");
+    a_while();
+    assert_eq!(job_state(&mut session, &jobs[0]), json!("running"));
+    assert_eq!(outline(&mut session)["complete"], json!(false));
+    gate.open();
+    session.wait_job(&jobs[0], None).unwrap();
+    assert_eq!(outline(&mut session)["complete"], json!(true));
+}
+
+#[test]
+fn closing_the_document_cancels_its_outline_job() {
+    let dir = temp();
+    let path = write(&dir, "big.json", &large());
+    let (mut session, gate) = held_session(&path);
+    outline(&mut session);
+    let jobs = outline_jobs(&mut session);
+    assert_eq!(jobs.len(), 1, "{jobs:?}");
+    call(&mut session, "doc.close", json!({}));
+    assert_eq!(job_state(&mut session, &jobs[0]), json!("cancelled"));
+    gate.open();
+}
+
+#[test]
+fn a_document_opened_again_has_the_outline_of_its_file_as_it_is_now() {
+    let dir = temp();
+    let path = write(&dir, "package.json", r#"{"before":1}"#);
+    let mut session = opened(&path);
+    assert_eq!(shape(&outline(&mut session)), pairs(&[(1, "before")]));
+    call(&mut session, "doc.close", json!({}));
+    fs::write(&path, r#"{"after":1}"#).unwrap();
+    call(&mut session, "doc.open", json!({"path": path}));
+    assert_eq!(shape(&outline(&mut session)), pairs(&[(1, "after")]));
+}
+
+/// A JSON document of twelve parts, each with a `body` of a `text` and
+/// a `more`; the body of part 3 has `extra` keys above them, and its
+/// `more` holds `value`.
+fn nested(extra: usize, value: &str) -> String {
+    let extras: String = (0..extra)
+        .map(|n| format!("      \"extra_{n}\": 0,\n"))
+        .collect();
+    let parts: Vec<String> = (1..=12)
+        .map(|n| {
+            let (pad, shown) = if n == 3 {
+                (extras.as_str(), value.to_owned())
+            } else {
+                ("", format!("paragraph number {n}"))
+            };
+            format!(
+                "  \"part_{n}\": {{\n    \"body\": {{\n{pad}      \"text\": \"{shown}\",\n      \"more\": \"{shown}\"\n    }}\n  }}"
+            )
+        })
+        .collect();
+    format!("{{\n{}\n}}\n", parts.join(",\n"))
+}
+
+#[test]
+fn after_a_reload_the_place_is_on_the_deep_key_it_was_on() {
+    let dir = temp();
+    let old = nested(0, "paragraph number 3");
+    let path = write(&dir, "deep.json", &old);
+    let mut session = opened(&path);
+    let line = old
+        .lines()
+        .position(|l| l.contains("\"more\": \"paragraph number 3"))
+        .unwrap()
+        + 1;
+    call(&mut session, "nav.update", json!({"line": line}));
+    fs::write(&path, nested(3, "rewritten")).unwrap();
+    let reloaded = session
+        .registry()
+        .bus()
+        .subscribe_in_process("doc.reloaded");
+    call(&mut session, "doc.reload", json!({"path": path}));
+    let event = reloaded.try_recv().unwrap();
+    assert_eq!(event.data["stage"], json!("heading"), "{}", event.data);
+    let location = call(&mut session, "session.info", json!({}))["location"].clone();
+    let at = usize::try_from(location["pos"]["line"].as_u64().unwrap()).unwrap();
+    let new = nested(3, "rewritten");
+    assert!(
+        new.lines()
+            .nth(at - 1)
+            .unwrap()
+            .contains("\"text\": \"rewritten\""),
+        "{location}: {}",
+        new.lines().nth(at - 1).unwrap()
+    );
+}
+
+#[test]
+fn a_large_document_with_no_outline_yet_gives_a_reload_no_keys_to_go_by() {
+    let dir = temp();
+    let members: Vec<String> = (0..12_000)
+        .map(|n| format!("  \"key_{n}\": \"value number {n}\""))
+        .collect();
+    let old = format!("{{\n{}\n}}\n", members.join(",\n"));
+    assert!(old.len() > 256 * 1024, "{}", old.len());
+    let path = write(&dir, "big.json", &old);
+    let mut session = opened(&path);
+    let line = old.lines().position(|l| l.contains("key_100\"")).unwrap() + 1;
+    call(&mut session, "nav.update", json!({"line": line}));
+    fs::write(&path, "{\n  \"key_99\": 1,\n  \"key_100\": 2\n}\n").unwrap();
+    let reloaded = session
+        .registry()
+        .bus()
+        .subscribe_in_process("doc.reloaded");
+    call(&mut session, "doc.reload", json!({"path": path}));
+    let event = reloaded.try_recv().unwrap();
+    // No outline of the old revision was made, and the reload does not
+    // make one: it has no key to anchor the place by.
+    assert_ne!(event.data["stage"], json!("heading"), "{}", event.data);
+    assert!(outline_jobs(&mut session).is_empty());
+}
+
+#[test]
+fn a_changed_depth_replaces_the_running_job_with_one_of_the_new_depth() {
+    let dir = temp();
+    let path = write(&dir, "big.json", &large());
+    let (mut session, gate) = held_session(&path);
+    outline(&mut session);
+    let first = outline_jobs(&mut session);
+    assert_eq!(first.len(), 1, "{first:?}");
+    call(
+        &mut session,
+        "config.set",
+        json!({"name": "format.outline_depth", "value": 1}),
+    );
+    assert_eq!(outline(&mut session)["complete"], json!(false));
+    assert_eq!(job_state(&mut session, &first[0]), json!("cancelled"));
+    let all = outline_jobs(&mut session);
+    assert_eq!(all.len(), 2, "{all:?}");
+    gate.open();
+    session.wait_job(&all[1], None).unwrap();
+    let done = outline(&mut session);
+    assert_eq!(done["complete"], json!(true));
+    // At depth 1 the elements have no keys below them.
+    assert_eq!(shape(&done).len(), 2_001);
+    assert!(shape(&done).iter().all(|(level, _)| *level == 1));
+}
+
+#[test]
+fn a_cancelled_outline_job_is_replaced_by_a_new_one_when_asked_again() {
+    let dir = temp();
+    let path = write(&dir, "big.json", &large());
+    let (mut session, gate) = held_session(&path);
+    outline(&mut session);
+    let first = outline_jobs(&mut session);
+    call(&mut session, "job.cancel", json!({"job": first[0]}));
+    assert_eq!(outline(&mut session)["complete"], json!(false));
+    let all = outline_jobs(&mut session);
+    assert_eq!(all.len(), 2, "{all:?}");
+    gate.open();
+    session.wait_job(&all[1], None).unwrap();
+    assert_eq!(outline(&mut session)["complete"], json!(true));
+}
