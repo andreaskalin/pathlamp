@@ -38,9 +38,9 @@ platform it claims.
 
 ## Acceptance criteria
 
-- [ ] `crates/pathlamp/tests/changes.rs` passes in the `macos` job (or,
+- [x] `crates/pathlamp/tests/changes.rs` passes in the `macos` job (or,
       for option 3, is skipped there with the documented reason).
-- [ ] The `macos` job passes, or its next failure has a story named in
+- [x] The `macos` job passes, or its next failure has a story named in
       its `continue-on-error` comment.
 
 ## Execution notes
@@ -50,3 +50,15 @@ platform it claims.
 * **Depends on:** nothing now (P101).
 * **Points:** 3 (option 1; re-estimate for 2).
 * **Model:** sonnet.
+
+## As built (2026-12-16)
+
+* `notify` with `macos_fsevent` (P101); `refuse` kept for kqueue, which
+  the BSDs still get. New crate `fsevent-sys` (MIT, no C compiled).
+* GitHub run 49739070710 (`ci-changes-on-macos`, a CI-only branch with
+  the workflow as on `origin`): `crates/pathlamp/tests/changes.rs`
+  passes on macOS; the macOS job went from 22 failing test executables
+  to 13. The two watcher tests still failing are
+  [unwatched-on-macos](unwatched-on-macos.md), named in the job's
+  `continue-on-error` comment with socket-at-lock-file-macos and
+  term 5's macos.
