@@ -25,3 +25,8 @@ so that nothing it started keeps running.
 
 * **Crates:** pathlamp-platform (signals/spawn). **Points:** 2.
   **Model:** sonnet (writer), opus (implementer).
+
+## As built (2026-12-16)
+
+`group_already_gone` (ESRCH, EPERM) for both signals of `kill_group`.
+Merged after `ci --affected`; ticked once the `macos` job passes.
