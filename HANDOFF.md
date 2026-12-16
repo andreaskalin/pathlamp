@@ -8,7 +8,9 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-16, evening. `main` is far ahead of `origin`; the
+Updated 2026-12-16, evening. Andreas pushed `main` (f244f9fa) at
+about 20:05; CI run 49880498835 on `main` (the new workflow: Windows
+runs `ipc_pipe`, Linux the macOS cross-check) is the one to read. The
 full suite passed on `main` at b70791ec (668 of 668); since then only
 stories that passed `ci --affected` (tests only) were merged.
 
@@ -19,17 +21,15 @@ stories that passed `ci --affected` (tests only) were merged.
   workflow, so its Linux jobs fail the workflow tests by design) —
   Windows green (smoke incl. rename and the server check), mux smoke
   green; its macOS job failed at clippy (an import unused only on
-  macOS, fixed). **Read run 49877365386's macOS job** (started 19:53,
-  the same state plus the fix) and tick what it confirms. Earlier he
+  macOS, fixed). Run 49877365386 was cancelled for the run on `main`. Earlier he
   had switched to `andreaskalin-rs` at about 09:20 (day job). Check
   `gh api user -q .login` is `andreaskalin` before every `gh` call.
   Pushing: the `github-private` ssh key is not in the agent; an HTTPS
   push as `andreaskalin` works but its token has no `workflow` scope,
   so `main` (which changes `.github/workflows/ci.yml`) can only be
   pushed by Andreas, or after `ssh-add`, or after
-  `gh auth refresh -h github.com -s workflow`. CI-only branches
-  (`ci-main`, `ci-windows-pipe`, `ci-changes-on-macos`) carry
-  `origin`'s workflow; delete them after the push.
+  `gh auth refresh -h github.com -s workflow`. The CI-only branches
+  are deleted.
 * **Merged, waiting for CI to tick** (macOS job or Windows job):
   release 2 unwatched-on-macos, socket-at-lock-file-macos; term 5
   macos-clipboard-tests, macos-short-temp-paths, macos-kill-group,
