@@ -179,3 +179,30 @@ fn a_number_or_literal_element_counts_once_in_the_index() {
     let text = r#"[1,2,{"a":1}]"#;
     assert_eq!(names(&outline(text, Kind::Json, 2)), [(1, "[2]"), (2, "a")]);
 }
+
+#[test]
+fn xml_elements_after_adjacent_comments_are_listed() {
+    let text = "<a><!-- x --><!-- <no/> --><b/></a>";
+    assert_eq!(names(&outline(text, Kind::Xml, 3)), [(1, "a"), (2, "b")]);
+}
+
+#[test]
+fn xml_elements_after_adjacent_cdata_sections_are_listed() {
+    let text = "<a><![CDATA[x]]><![CDATA[<no/>]]><b/></a>";
+    assert_eq!(names(&outline(text, Kind::Xml, 3)), [(1, "a"), (2, "b")]);
+}
+
+#[test]
+fn xml_elements_after_short_processing_instructions_are_listed() {
+    let text = "<root><?p?><b/><?q?><c/></root>";
+    assert_eq!(
+        names(&outline(text, Kind::Xml, 3)),
+        [(1, "root"), (2, "b"), (2, "c")]
+    );
+}
+
+#[test]
+fn xml_elements_after_a_doctype_that_follows_the_declaration_are_listed() {
+    let text = "<?xml version=\"1.0\"?><!DOCTYPE a [<!ENTITY e \"x\">]><a><b/></a>";
+    assert_eq!(names(&outline(text, Kind::Xml, 3)), [(1, "a"), (2, "b")]);
+}

@@ -502,3 +502,39 @@ fn text_in_a_range_that_does_not_start_in_a_kept_element_is_a_row() {
         .collect();
     assert_eq!(pieces, ["hello"]);
 }
+
+// ---------------------------------------------------------------------
+// A range that cuts a tag.
+// ---------------------------------------------------------------------
+
+fn piece_texts(text: &str, range: std::ops::Range<usize>) -> Vec<String> {
+    let rows = xml(text).rows(text, 1, range);
+    rows.iter()
+        .flat_map(|row| row.pieces.iter())
+        .map(|piece| text[piece.range.clone()].to_string())
+        .collect()
+}
+
+#[test]
+fn a_range_that_ends_between_the_slash_and_the_angle_bracket_does_not_show_the_bracket() {
+    assert_eq!(piece_texts("<a/>", 0..4), ["<", "a", "/>"]);
+    assert_eq!(piece_texts("<a/>", 0..3), ["<", "a", "/"]);
+    assert_eq!(
+        piece_texts("<a b=\"1\"/>", 0..9),
+        ["<", "a", " ", "b", "=", "\"1\"", "/"]
+    );
+}
+
+#[test]
+fn no_row_has_an_empty_piece_whatever_the_range_ends_at() {
+    let text = "<a x=\"1\"><b/>t</a>";
+    let p = xml(text);
+    for end in 0..=text.len() {
+        for row in p.rows(text, 1, 0..end) {
+            for piece in row.pieces {
+                assert!(!piece.range.is_empty(), "end {end}: {piece:?}");
+                assert!(piece.range.end <= end, "end {end}: {piece:?}");
+            }
+        }
+    }
+}
