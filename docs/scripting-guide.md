@@ -57,8 +57,12 @@ what the script prints.
   else, connect, and it refuses clients on other machines. The client
   checks the other end too: `ctl` asks which user the pipe's server
   runs as, and refuses (permission denied) before it sends anything if
-  that is not you, or if it cannot tell. Nothing listens on the
-  network.
+  that is not you ("the pipe is served by another user") or if it
+  cannot tell ("could not tell which user serves the pipe"). An
+  elevated server is refused by a client that is not elevated, even
+  when it is your own: the client cannot open its token, so run `ctl`
+  elevated too. The check trusts the process id the pipe reports for
+  its server. Nothing listens on the network.
 * **`pathlamp run`**: executes one
   command in a fresh pathlamp that exists for that one command, with
   no server and nothing watched.

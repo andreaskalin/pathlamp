@@ -255,14 +255,42 @@ impl Drop for Listener {
     }
 }
 
+/// What a client found out about the user serving a connection.
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum ServerCheck {
+    Ours,
+    Other,
+    Unknown,
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+impl ServerCheck {
+    /// Why the client refuses the server, or `None` when it is ours.
+    pub(crate) fn refusal(&self) -> Option<&'static str> {
+        match self {
+            ServerCheck::Ours => None,
+            ServerCheck::Other => Some("the pipe is served by another user"),
+            ServerCheck::Unknown => Some(
+                "could not tell which user serves the pipe (an elevated server \
+                 cannot be checked by a client that is not elevated)",
+            ),
+        }
+    }
+}
+
 /// Whether the user of the process serving a connection is the one
 /// running this client: `server_sid` is the server's user SID as text
 /// (`None` when the server process or its token could not be asked),
 /// `own_sid` the client's own. Only the Windows client asks: on Unix
 /// the socket's directory already keeps other users out.
 #[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) fn server_is_ours(server_sid: Option<&str>, own_sid: &str) -> bool {
-    server_sid == Some(own_sid)
+pub(crate) fn server_check(server_sid: Option<&str>, own_sid: &str) -> ServerCheck {
+    match server_sid {
+        Some(sid) if sid == own_sid => ServerCheck::Ours,
+        Some(_) => ServerCheck::Other,
+        None => ServerCheck::Unknown,
+    }
 }
 
 /// One connection, either end.
@@ -1290,13 +1318,9 @@ mod imp {
     /// what this client sends.
     fn check_server(pipe: &OwnedHandle) -> io::Result<()> {
         let own = current_user_sid()?;
-        if super::server_is_ours(server_user_sid(pipe).as_deref(), &own) {
-            Ok(())
-        } else {
-            Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "the pipe is not served by your own user",
-            ))
+        match super::server_check(server_user_sid(pipe).as_deref(), &own).refusal() {
+            None => Ok(()),
+            Some(why) => Err(io::Error::new(io::ErrorKind::PermissionDenied, why)),
         }
     }
 
@@ -1908,23 +1932,35 @@ mod imp {
 
 #[cfg(test)]
 mod server_check_tests {
-    use super::server_is_ours;
+    use super::{ServerCheck, server_check};
 
     const OWN: &str = "S-1-5-21-1111111111-2222222222-3333333333-1001";
     const OTHER: &str = "S-1-5-21-1111111111-2222222222-3333333333-1002";
 
     #[test]
     fn a_server_of_the_same_user_is_ours() {
-        assert!(server_is_ours(Some(OWN), OWN));
+        let check = server_check(Some(OWN), OWN);
+        assert_eq!(check, ServerCheck::Ours);
+        assert_eq!(check.refusal(), None);
     }
 
     #[test]
-    fn a_server_of_another_user_is_not_ours() {
-        assert!(!server_is_ours(Some(OTHER), OWN));
+    fn a_server_of_another_user_is_refused_as_another_users() {
+        let check = server_check(Some(OTHER), OWN);
+        assert_eq!(check, ServerCheck::Other);
+        assert_eq!(check.refusal(), Some("the pipe is served by another user"));
     }
 
     #[test]
-    fn a_server_that_could_not_be_asked_is_not_ours() {
-        assert!(!server_is_ours(None, OWN));
+    fn a_server_that_could_not_be_asked_is_refused_as_unknown() {
+        let check = server_check(None, OWN);
+        assert_eq!(check, ServerCheck::Unknown);
+        assert_eq!(
+            check.refusal(),
+            Some(
+                "could not tell which user serves the pipe (an elevated server \
+                 cannot be checked by a client that is not elevated)"
+            )
+        );
     }
 }
