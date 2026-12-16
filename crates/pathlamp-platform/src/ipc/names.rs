@@ -138,6 +138,13 @@ impl<H> Names<H> {
         Ok(true)
     }
 
+    /// Closes every instance it holds, for a listener that is dropped:
+    /// an [`Endpoint`](super::Endpoint) may outlive it, and must not keep
+    /// its name served. Nothing is taken or renamed after.
+    pub(crate) fn close(&mut self) {
+        todo!()
+    }
+
     /// Whether an instance taken at `generation` is still of the name
     /// served, with the listener open.
     fn current(&self, generation: u64) -> bool {
@@ -394,5 +401,20 @@ mod tests {
         assert_eq!(names.path(), Path::new("c"));
         let (instance, _) = waiting(names.take());
         assert_eq!(instance.name, "c");
+    }
+
+    #[test]
+    fn closing_closes_every_instance_and_ends_taking_and_renaming() {
+        let pipes = Pipes::new();
+        let mut names = Names::new(PathBuf::from("old"), pipes.instance("first"));
+        renamed(&mut names, &pipes, "new", true);
+        names.close();
+        assert_eq!(pipes.closed(), ["first", "new"]);
+        assert_eq!(names.take(), Taken::Closed);
+        let error = names
+            .rename(Path::new("other"), |_| panic!("nothing is bound"), |_| Ok(false))
+            .err()
+            .expect("a closed listener is not renamed");
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
     }
 }
