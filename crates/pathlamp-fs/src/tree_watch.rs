@@ -293,7 +293,15 @@ impl Tree {
             if !keep_going() {
                 break;
             }
-            let Ok(entry) = entry else { continue };
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(error) => {
+                    if let Some((path, error)) = unreadable_directory(&error) {
+                        self.cannot_watch(&path, &error);
+                    }
+                    continue;
+                }
+            };
             let Some(file_type) = entry.file_type() else {
                 continue;
             };
@@ -502,6 +510,23 @@ impl Stamp {
             modified: metadata.as_ref().and_then(|m| m.modified().ok()),
             len: metadata.map(|m| m.len()),
         }
+    }
+}
+
+/// The directory a walk error says it was not allowed to read, with the
+/// reason. Other errors (a file that vanished, a broken link, a loop)
+/// are not about watching and name nothing.
+fn unreadable_directory(error: &ignore::Error) -> Option<(PathBuf, io::Error)> {
+    match error {
+        ignore::Error::WithDepth { err, .. } => unreadable_directory(err),
+        ignore::Error::Partial(errors) => errors.iter().find_map(unreadable_directory),
+        ignore::Error::WithPath { path, err } => {
+            let io_error = err.io_error()?;
+            let is_dir = fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir());
+            (is_dir && io_error.kind() == io::ErrorKind::PermissionDenied)
+                .then(|| (path.clone(), io::Error::from(io_error.kind())))
+        }
+        _ => None,
     }
 }
 
