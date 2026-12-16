@@ -8,8 +8,9 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-16, evening. `main` is 160 commits ahead of `origin`;
-the full suite passed on `main` at b70791ec (668 of 668).
+Updated 2026-12-16, evening. `main` is far ahead of `origin`; the
+full suite passed on `main` at b70791ec (668 of 668); since then only
+stories that passed `ci --affected` (tests only) were merged.
 
 ## Now
 
@@ -32,11 +33,12 @@ the full suite passed on `main` at b70791ec (668 of 668).
   windows-session-rename. Run 49749590908 (ci-main, macOS) was never
   read. Then term 5 macos's last criteria (the job green,
   `continue-on-error` removed, the `Cargo.toml` #839 comment).
-* **Mutant-test stories in flight** (agents may have finished; check
-  worktrees under `../pathlamp-wt/`): code 6 data-check-mutants (merged;
-  11 XML survivors on branch `data-check-mutants-xml`, then rerun
-  `pathlamp-data` with `--iterate`), code 6 core-mutants (branch
-  `core-mutants`), ext 3 ext-3-mutants (branch `ext-3-mutants`).
+* **Mutant-test stories, all merged, waiting for a rerun to tick:**
+  code 6 data-check-mutants (JSON and XML survivors; equivalents in
+  the story) and core-mutants; ext 3 ext-3-mutants (first part: ext
+  and rpc; the other five crates' survivors are added to it). Each
+  ticks after `cargo mutants --iterate` on its crates shows only the
+  listed equivalents. No bug found by any of them.
 * **Mutants still to run (daytime only):** code 6 `pathlamp-tui`
   (stopped 19:25 with partial results in
   `untracked/mutants-2026-12-15-code6/out-c6-pathlamp-tui`); ext 3
