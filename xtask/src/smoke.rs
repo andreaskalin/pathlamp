@@ -75,8 +75,9 @@ pub struct ServerPlan {
 }
 
 /// The server plan for this platform: none, except on Windows. There
-/// the session is listed by its pipe, under this user's prefix; the
-/// listing is JSON, whose backslashes are doubled.
+/// the session is renamed, and then served under its new name only, and
+/// listed by its pipe, under this user's prefix; the listing is JSON,
+/// whose backslashes are doubled.
 pub fn server_plan(windows: bool) -> Option<ServerPlan> {
     windows.then(|| ServerPlan {
         serve: &[
@@ -94,12 +95,28 @@ pub fn server_plan(windows: bool) -> Option<ServerPlan> {
                 contains: "",
             },
             Step {
-                args: &["ctl", "--session", "smoke", "session.list"],
+                args: &["ctl", "--session", "smoke", "session.rename", "name=smoke2"],
+                status: 0,
+                contains: "",
+            },
+            Step {
+                args: &["ctl", "--session", "smoke2", "rpc.ping"],
+                status: 0,
+                contains: "",
+            },
+            // The old name is served no more.
+            Step {
+                args: &["ctl", "--session", "smoke", "rpc.ping"],
+                status: 3,
+                contains: "no session found",
+            },
+            Step {
+                args: &["ctl", "--session", "smoke2", "session.list"],
                 status: 0,
                 contains: r"pipe\\pathlamp-",
             },
             Step {
-                args: &["ctl", "--session", "smoke", "session.close"],
+                args: &["ctl", "--session", "smoke2", "session.close"],
                 status: 0,
                 contains: "",
             },

@@ -55,9 +55,15 @@
 //! half-close, so [`Stream::shutdown_write`] writes an empty message,
 //! which the peer's read returns as end of file, and
 //! [`Stream::shutdown_read`] ends a waiting read and every later one.
-//! Clones of a stream share one handle. A pipe cannot be renamed
-//! ([`Endpoint::rename`] is [`io::ErrorKind::Unsupported`] there), and
-//! it is gone with its last handle, so [`Endpoint::remove`] does
+//! Clones of a stream share one handle. A pipe cannot be renamed, so
+//! [`Endpoint::rename`] binds the new name first, as a first instance
+//! with the same descriptor (a name already served is
+//! [`io::ErrorKind::AddrInUse`], and the old name stays), then closes
+//! the old name's waiting instance and makes `accept` wait on the new
+//! name's from then on; a client connected to the old name before the
+//! rename stays connected, as its instance belongs to no name once
+//! connected. A pipe is gone with its last handle: a dropped
+//! listener closes its instances, and [`Endpoint::remove`] does
 //! nothing.
 
 use std::io::{self, Read, Write};
@@ -215,6 +221,11 @@ impl Endpoint {
     /// with its lock file.
     /// The file at the current path not being this listener's (removed,
     /// or replaced) is an [`io::ErrorKind::NotFound`] error.
+    ///
+    /// On Windows the pipe of the new name is made first and that of the
+    /// old one closed (see the module documentation); a name already
+    /// served is [`io::ErrorKind::AddrInUse`], and a dropped listener
+    /// [`io::ErrorKind::NotFound`].
     pub fn rename(&self, to: &Path) -> io::Result<()> {
         let len = to.as_os_str().len();
         if len > max_path_len() {
@@ -1066,9 +1077,10 @@ mod imp {
     use std::path::{Path, PathBuf};
     use std::ptr::{null, null_mut};
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::{Arc, Mutex};
+    use std::sync::{Arc, Condvar, Mutex, MutexGuard};
     use std::time::{Duration, Instant};
 
+    use super::names::{Names, Taken};
     use windows_sys::Win32::Foundation::{
         ERROR_ACCESS_DENIED, ERROR_BROKEN_PIPE, ERROR_FILE_NOT_FOUND, ERROR_IO_PENDING,
         ERROR_MORE_DATA, ERROR_NO_DATA, ERROR_OPERATION_ABORTED, ERROR_PIPE_BUSY,
@@ -1111,6 +1123,11 @@ mod imp {
     /// How long a connect waits for a free instance while every one is
     /// busy (between an accept and the next instance).
     const CONNECT_WAIT: Duration = Duration::from_secs(2);
+
+    /// How long a rename waits for an accept to close the old name's
+    /// instance it waits on; the accept is woken at once, so this bound
+    /// is only reached when its thread is starved.
+    const RELEASE_WAIT: Duration = Duration::from_secs(1);
 
     fn wide(path: &Path) -> Vec<u16> {
         path.as_os_str().encode_wide().chain([0]).collect()
@@ -1356,37 +1373,99 @@ mod imp {
         })
     }
 
-    pub struct Listener {
-        endpoint: Endpoint,
-        name: Vec<u16>,
+    /// The first instance of the pipe `path`: someone else's pipe of
+    /// that name, or our own, is [`io::ErrorKind::AddrInUse`].
+    fn first_instance(path: &Path, descriptor: &Descriptor) -> io::Result<OwnedHandle> {
+        instance(&wide(path), descriptor, true).map_err(|error| {
+            if is(&error, ERROR_ACCESS_DENIED) || is(&error, ERROR_PIPE_BUSY) {
+                io::Error::new(
+                    io::ErrorKind::AddrInUse,
+                    format!("the pipe {} exists already", path.display()),
+                )
+            } else {
+                error
+            }
+        })
+    }
+
+    /// Whether a client is connected to the waiting `instance`, asked
+    /// with a connect that is cancelled at once when none is. A client
+    /// that opens the instance after this asked, before the rename closes
+    /// it, finds its connection closed.
+    fn client_connected(instance: &OwnedHandle) -> io::Result<bool> {
+        let handle = instance.as_raw_handle();
+        let done = event(true)?;
+        // SAFETY: OVERLAPPED is plain data; all zeroes is valid.
+        let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
+        overlapped.hEvent = done.as_raw_handle();
+        // SAFETY: the instance and the OVERLAPPED stay alive until the
+        // operation is over: it is cancelled and waited for below.
+        let connect = unsafe { ConnectNamedPipe(handle, &mut overlapped) };
+        let error = io::Error::last_os_error();
+        if connect != 0 || is(&error, ERROR_PIPE_CONNECTED) {
+            return Ok(true);
+        }
+        if !is(&error, ERROR_IO_PENDING) {
+            // A client that came and went (ERROR_NO_DATA), or an
+            // instance that cannot be connected to: nobody to keep.
+            return Ok(false);
+        }
+        // SAFETY: cancels the connect started above.
+        unsafe { CancelIoEx(handle, &overlapped) };
+        // A client that connected before the cancel ends it with success.
+        Ok(finish(handle, &overlapped).is_ok())
+    }
+
+    /// What a listener shares with its endpoints: the names and the
+    /// instances of its pipe, and the event a rename signals.
+    struct Shared {
+        names: Mutex<Names<OwnedHandle>>,
         descriptor: Descriptor,
-        /// The instance a client connects to next.
-        pending: Mutex<OwnedHandle>,
+        /// Manual-reset: set by a rename, cleared by an accept when it
+        /// takes an instance, both under the lock of `names`.
+        renamed: OwnedHandle,
+        /// Notified by an accept when it lets go of the instance it
+        /// waited on, for a rename that waits for the old one to close.
+        released: Condvar,
+    }
+
+    impl Shared {
+        fn names(&self) -> MutexGuard<'_, Names<OwnedHandle>> {
+            self.names.lock().unwrap_or_else(|e| e.into_inner())
+        }
+    }
+
+    pub struct Listener {
+        shared: Arc<Shared>,
+        /// One accept at a time.
+        accepting: Mutex<()>,
         /// The event a pending connect signals.
         connected: OwnedHandle,
         waker: Waker,
     }
 
+    /// How a wait for a client on an instance ended.
+    enum Waited {
+        Connected,
+        /// The client was gone before it was accepted.
+        Gone,
+        Woken,
+        Renamed,
+        Failed(io::Error),
+    }
+
     impl Listener {
         pub fn bind(path: &Path) -> io::Result<Listener> {
             let descriptor = Descriptor::owner_only()?;
-            let name = wide(path);
-            let pending = instance(&name, &descriptor, true).map_err(|error| {
-                // A pipe of this name exists: ours or someone else's.
-                if is(&error, ERROR_ACCESS_DENIED) || is(&error, ERROR_PIPE_BUSY) {
-                    io::Error::new(
-                        io::ErrorKind::AddrInUse,
-                        format!("the pipe {} exists already", path.display()),
-                    )
-                } else {
-                    error
-                }
-            })?;
+            let first = first_instance(path, &descriptor)?;
             Ok(Listener {
-                endpoint: Endpoint(Arc::new(path.to_owned())),
-                name,
-                descriptor,
-                pending: Mutex::new(pending),
+                shared: Arc::new(Shared {
+                    names: Mutex::new(Names::new(path.to_owned(), first)),
+                    descriptor,
+                    renamed: event(true)?,
+                    released: Condvar::new(),
+                }),
+                accepting: Mutex::new(()),
                 connected: event(true)?,
                 waker: Waker(Arc::new(event(false)?)),
             })
@@ -1409,82 +1488,151 @@ mod imp {
         }
 
         pub fn endpoint(&self) -> Endpoint {
-            self.endpoint.clone()
+            Endpoint(Arc::clone(&self.shared))
         }
 
-        /// Waits for a client on the pending instance, or for the waker;
-        /// a connected instance is replaced by a new one before it is
-        /// returned, so that the name always has an instance while the
-        /// listener lives. When no new instance can be made, the
-        /// connected one stays pending and the error is returned: the
-        /// next accept returns it.
+        /// Waits for a client on the pending instance, or for the waker,
+        /// or for a rename. A connected instance is replaced by a new one
+        /// of the same name before it is returned, so that the name always
+        /// has an instance while the listener lives. When no new instance
+        /// can be made, the connected one stays pending and the error is
+        /// returned: the next accept returns it.
+        ///
+        /// The instance waited on is taken out of the shared names, so a
+        /// rename never closes it under the wait: the rename signals
+        /// `renamed`, the wait is cancelled, and the instance, of a name
+        /// no longer served, is given back to be closed (or, when a client
+        /// connected to it first, returned). An instance of a former name
+        /// a client connected to before the rename is returned first.
         pub fn accept(&self) -> io::Result<Stream> {
-            let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+            let _one = self.accepting.lock().unwrap_or_else(|e| e.into_inner());
             loop {
                 if self.waker.take() {
                     return Err(woken());
                 }
-                let handle = pending.as_raw_handle();
-                // Cleared for this connect, which signals it when it
-                // ends. SAFETY: an event handle this listener owns.
-                unsafe { ResetEvent(self.connected.as_raw_handle()) };
-                // SAFETY: OVERLAPPED is plain data; all zeroes is valid.
-                let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
-                overlapped.hEvent = self.connected.as_raw_handle();
-                // SAFETY: the instance and the OVERLAPPED stay alive until
-                // the operation is over: below, it is waited for or
-                // cancelled and waited for.
-                let connect = unsafe { ConnectNamedPipe(handle, &mut overlapped) };
-                let error = io::Error::last_os_error();
-                let result = if connect != 0 || is(&error, ERROR_PIPE_CONNECTED) {
-                    Ok(())
-                } else if is(&error, ERROR_IO_PENDING) {
-                    let events = [self.waker.0.as_raw_handle(), self.connected.as_raw_handle()];
-                    // SAFETY: two event handles this listener owns.
-                    let woke = unsafe { WaitForMultipleObjects(2, events.as_ptr(), 0, INFINITE) };
-                    if woke == WAIT_OBJECT_0 {
-                        // SAFETY: cancels the connect started above.
-                        unsafe { CancelIoEx(handle, &overlapped) };
-                        match finish(handle, &overlapped) {
-                            // A client came first: it is returned, and
-                            // the wake is kept for the next accept.
-                            Ok(_) => {
-                                self.waker.wake();
-                                Ok(())
-                            }
-                            Err(_) => return Err(woken()),
+                let (waiting, generation) = {
+                    let mut names = self.shared.names();
+                    // Cleared under the lock: a rename after the take
+                    // sets it again. SAFETY: an event handle we own.
+                    unsafe { ResetEvent(self.shared.renamed.as_raw_handle()) };
+                    match names.take() {
+                        Taken::Connected(instance) => return Stream::new(instance),
+                        Taken::Waiting(instance, generation) => (instance, generation),
+                        Taken::Closed => {
+                            return Err(io::Error::new(
+                                io::ErrorKind::NotConnected,
+                                "the listener is closed",
+                            ));
                         }
-                    } else if woke == WAIT_OBJECT_0 + 1 {
-                        finish(handle, &overlapped).map(drop)
-                    } else {
-                        let error = io::Error::last_os_error();
-                        // The connect must end before its OVERLAPPED goes.
-                        // SAFETY: cancels the connect started above.
-                        unsafe { CancelIoEx(handle, &overlapped) };
-                        let _ = finish(handle, &overlapped);
+                    }
+                };
+                let waited = self.wait(&waiting);
+                let mut names = self.shared.names();
+                // A rename waiting for this instance to be let go wakes
+                // when the lock is free: after the match below.
+                self.shared.released.notify_all();
+                match waited {
+                    Waited::Connected => {
+                        let descriptor = &self.shared.descriptor;
+                        let connected = names.connected(waiting, generation, |path| {
+                            instance(&wide(path), descriptor, false)
+                        })?;
+                        return Stream::new(connected);
+                    }
+                    Waited::Gone => {
+                        // SAFETY: an instance this listener owns.
+                        unsafe { DisconnectNamedPipe(waiting.as_raw_handle()) };
+                        names.give_back(waiting, generation);
+                    }
+                    Waited::Renamed => names.give_back(waiting, generation),
+                    Waited::Woken => {
+                        names.give_back(waiting, generation);
+                        return Err(woken());
+                    }
+                    Waited::Failed(error) => {
+                        names.give_back(waiting, generation);
                         return Err(error);
                     }
-                } else {
-                    Err(error)
-                };
-                match result {
-                    Ok(()) => {}
-                    // The client was gone before it was accepted.
-                    Err(error) if is(&error, ERROR_NO_DATA) => {
-                        // SAFETY: an instance this listener owns.
-                        unsafe { DisconnectNamedPipe(handle) };
-                        continue;
-                    }
-                    Err(error) => return Err(error),
                 }
-                let next = instance(&self.name, &self.descriptor, false)?;
-                let connected = std::mem::replace(&mut *pending, next);
-                return Stream::new(connected);
+            }
+        }
+
+        /// Waits for a client to connect to `instance`, for the waker or
+        /// for a rename; the connect is over when this returns.
+        fn wait(&self, instance: &OwnedHandle) -> Waited {
+            let handle = instance.as_raw_handle();
+            // Cleared for this connect, which signals it when it ends.
+            // SAFETY: an event handle this listener owns.
+            unsafe { ResetEvent(self.connected.as_raw_handle()) };
+            // SAFETY: OVERLAPPED is plain data; all zeroes is valid.
+            let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
+            overlapped.hEvent = self.connected.as_raw_handle();
+            // SAFETY: the instance and the OVERLAPPED stay alive until the
+            // operation is over: below, it is waited for or cancelled and
+            // waited for.
+            let connect = unsafe { ConnectNamedPipe(handle, &mut overlapped) };
+            let error = io::Error::last_os_error();
+            if connect != 0 || is(&error, ERROR_PIPE_CONNECTED) {
+                return Waited::Connected;
+            }
+            if !is(&error, ERROR_IO_PENDING) {
+                return ended(Err(error));
+            }
+            // The connect comes before the rename: of the two signalled,
+            // the wait returns the first.
+            let events = [
+                self.waker.0.as_raw_handle(),
+                self.connected.as_raw_handle(),
+                self.shared.renamed.as_raw_handle(),
+            ];
+            // SAFETY: three event handles alive for the call.
+            let woke = unsafe { WaitForMultipleObjects(3, events.as_ptr(), 0, INFINITE) };
+            if woke == WAIT_OBJECT_0 + 1 {
+                return ended(finish(handle, &overlapped));
+            }
+            let failed =
+                (woke != WAIT_OBJECT_0 && woke != WAIT_OBJECT_0 + 2).then(io::Error::last_os_error);
+            // The connect must end before its OVERLAPPED goes.
+            // SAFETY: cancels the connect started above.
+            unsafe { CancelIoEx(handle, &overlapped) };
+            let result = finish(handle, &overlapped);
+            match (result, failed) {
+                (Ok(_), _) if woke == WAIT_OBJECT_0 => {
+                    // A client came first: it is returned, and the wake
+                    // is kept for the next accept.
+                    self.waker.wake();
+                    Waited::Connected
+                }
+                // The wake is taken: it is this accept's.
+                (Err(_), _) if woke == WAIT_OBJECT_0 => Waited::Woken,
+                (_, Some(error)) => Waited::Failed(error),
+                // A client came first, before the rename.
+                (Ok(_), None) => Waited::Connected,
+                (Err(error), None) if is(&error, ERROR_NO_DATA) => Waited::Gone,
+                (Err(_), None) => Waited::Renamed,
             }
         }
 
         pub fn waker(&self) -> Waker {
             self.waker.clone()
+        }
+    }
+
+    impl Drop for Listener {
+        /// Closes every instance: an endpoint may outlive the listener,
+        /// and must not keep its name served.
+        fn drop(&mut self) {
+            self.shared.names().close();
+        }
+    }
+
+    /// How a connect that ended by itself ended: a client gone before it
+    /// was accepted is told apart from other failures.
+    fn ended(result: io::Result<usize>) -> Waited {
+        match result {
+            Ok(_) => Waited::Connected,
+            Err(error) if is(&error, ERROR_NO_DATA) => Waited::Gone,
+            Err(error) => Waited::Failed(error),
         }
     }
 
@@ -1510,25 +1658,36 @@ mod imp {
         }
     }
 
-    /// The name of a listener's pipe. A pipe has no file: it cannot be
-    /// renamed, and it is gone with its last handle, so there is nothing
+    /// The name of a listener's pipe, which a rename changes: the new
+    /// name is bound first, then the old name's waiting instance is
+    /// closed. A pipe is gone with its last handle, so there is nothing
     /// to remove.
     #[derive(Clone)]
-    pub struct Endpoint(Arc<PathBuf>);
+    pub struct Endpoint(Arc<Shared>);
 
     impl Endpoint {
         pub fn path(&self) -> PathBuf {
-            self.0.to_path_buf()
+            self.0.names().path().to_owned()
         }
 
         pub fn rename(&self, to: &Path) -> io::Result<()> {
-            if to == self.0.as_path() {
-                return Ok(());
+            let shared = &*self.0;
+            let mut names = shared.names();
+            let changed = names.rename(
+                to,
+                |path| first_instance(path, &shared.descriptor),
+                client_connected,
+            )?;
+            if changed {
+                // An accept waiting on the old name's instance stops,
+                // and closes it before the rename returns.
+                // SAFETY: an event handle the listener owns.
+                unsafe { SetEvent(shared.renamed.as_raw_handle()) };
+                let _ = shared
+                    .released
+                    .wait_timeout_while(names, RELEASE_WAIT, |names| names.holds_former());
             }
-            Err(io::Error::new(
-                io::ErrorKind::Unsupported,
-                "a named pipe cannot be renamed",
-            ))
+            Ok(())
         }
 
         pub fn remove(&self) {}

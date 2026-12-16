@@ -267,8 +267,7 @@ mod tests {
         let (instance, generation) = waiting(names.take());
         let error = names
             .connected(instance, generation, |_| Err(io::Error::other("no more")))
-            .err()
-            .expect("the error of next");
+            .expect_err("the error of next");
         assert_eq!(error.to_string(), "no more");
         assert!(pipes.closed().is_empty());
         let (again, _) = waiting(names.take());
@@ -331,8 +330,7 @@ mod tests {
                 |_| Err(io::Error::from(io::ErrorKind::AddrInUse)),
                 |_| panic!("the old instance is not asked about"),
             )
-            .err()
-            .expect("the error of bind");
+            .expect_err("the error of bind");
         assert_eq!(error.kind(), io::ErrorKind::AddrInUse);
         assert_eq!(names.path(), Path::new("old"));
         assert!(pipes.closed().is_empty());
@@ -350,8 +348,7 @@ mod tests {
                 |_| Ok(pipes.instance("new")),
                 |_| Err(io::Error::other("cannot ask")),
             )
-            .err()
-            .expect("the error of client");
+            .expect_err("the error of client");
         assert_eq!(error.to_string(), "cannot ask");
         assert_eq!(names.path(), Path::new("old"));
         assert_eq!(pipes.closed(), ["new"]);
@@ -434,8 +431,7 @@ mod tests {
                 |_| panic!("nothing is bound"),
                 |_| Ok(false),
             )
-            .err()
-            .expect("a closed listener is not renamed");
+            .expect_err("a closed listener is not renamed");
         assert_eq!(error.kind(), io::ErrorKind::NotFound);
     }
 
