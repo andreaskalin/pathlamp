@@ -11,7 +11,7 @@
 
 use std::fs::{self, File};
 use std::io::Write;
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::fd::{FromRawFd, OwnedFd};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -215,6 +215,7 @@ fn wait_readable_times_out_on_a_terminal_with_nothing_typed_and_returns_on_a_lin
 #[cfg(not(target_os = "macos"))]
 #[test]
 fn wait_readable_works_on_a_terminal_descriptor_numbered_above_1024() {
+    use std::os::fd::AsRawFd;
     const HIGH: libc::c_int = 1100;
     let mut limit = libc::rlimit {
         rlim_cur: 0,
