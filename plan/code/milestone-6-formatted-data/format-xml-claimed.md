@@ -25,13 +25,13 @@ so that the two data kinds behave alike.
 
 ## Acceptance criteria
 
-- [ ] An invalid `bad.xml` opens as written, with `view.format` on and
+- [x] An invalid `bad.xml` opens as written, with `view.format` on and
       the status line "not formatted: invalid XML at 2:…"; `view.info`
       says so, as for an invalid `.json`.
-- [ ] An invalid `.svg` the same; an invalid file named `page.html`,
+- [x] An invalid `.svg` the same; an invalid file named `page.html`,
       and one with no extension that starts with `<`, open as written
       with no message.
-- [ ] `docs/user-guide.md` says invalid JSON and XML both open with
+- [x] `docs/user-guide.md` says invalid JSON and XML both open with
       the message.
 
 ## Execution notes
@@ -39,3 +39,12 @@ so that the two data kinds behave alike.
 * **Crates:** pathlamp-tui (`format.rs`), its tests; the user guide.
 * **Split roles** (P100): test writer, then implementer.
 * **Points:** 1. **Model:** sonnet (writer), haiku (implementer).
+
+## As built (2026-12-16)
+
+* `Kind::claimed(path, language)` in `pathlamp-data` names the kind a
+  file claims by name or language; `format.rs`'s `claimed` asks it.
+* The story's premise about `invalid_xml_is_shown_as_written_with_the_message`
+  was wrong: an `.xml` file now opens with formatting asked, so the
+  test's bare `view.format` toggled it off. The orchestrator changed the
+  call to `{"enabled": true}` (the test's purpose unchanged).

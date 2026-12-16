@@ -351,7 +351,8 @@ showed when you switch. A JSON Lines file (`.jsonl`, `.ndjson`) shows
 each line as its own rows; a line that is not one value is shown as
 written behind a `!`. A text that is not valid stays as written, and
 the message line says where the check stopped: `not formatted: invalid
-JSON at 3:3: ...`.
+JSON at 3:3: ...`. Invalid XML does the same: `not formatted: invalid
+XML at 2:7: ...`.
 
 A record is a source line, so a JSON Lines log reads as a list of
 objects with one blank row between them: `:120` goes to record 120, the
