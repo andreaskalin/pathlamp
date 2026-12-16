@@ -210,7 +210,9 @@ fn wait_readable_times_out_on_a_terminal_with_nothing_typed_and_returns_on_a_lin
 
 /// A descriptor numbered above `FD_SETSIZE` (1024), which `select`
 /// cannot wait for: a process with many files open still has to wait
-/// for its terminal.
+/// for its terminal. Not on macOS, where `select` stays (its `poll`
+/// cannot wait on a terminal) with its limit.
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn wait_readable_works_on_a_terminal_descriptor_numbered_above_1024() {
     const HIGH: libc::c_int = 1100;
