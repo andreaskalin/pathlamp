@@ -22,6 +22,16 @@ then mathematics, then images, then the rest.
   200-column terminal stays comfortable to read. Wanted by Andreas
   (2026-10-05), not urgent; it is a `LayoutOptions` field like
   `join_lines` (tui 8).
+* **Line numbers in markdown**: `view.line_numbers` (`#`, `- N`) draws
+  a gutter in a markdown document too, with the source line number on
+  the first row of each line from the file (a reflowed paragraph shows
+  the line it starts at), so a reader can say `README.md:42` to an
+  agent. Today `#` says `view.line_numbers: on` in markdown and shows
+  nothing (by design since 2026-10-07, `docs/configuration.md`, "Line
+  numbers"). Decided by Andreas, 2026-12-16 (option 3 of three; the
+  others: say that markdown has none, or flip the code-block numbers);
+  waits until 0.2 and 0.3 are done: no features before them. About 3
+  to 5 points; the layout's source mapping is there.
 * **A markdown file as its source**: a toggle that shows the file as
   the text it is, markup and all (the targets of links, the fences,
   the table pipes), and back to the rendered view at the same place.
