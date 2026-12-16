@@ -43,6 +43,11 @@ const SIGNALS: [&str; 7] = [
 /// to run (`ExecutableFileBusy`).
 static FORK: Mutex<()> = Mutex::new(());
 
+/// The native program this platform looks for first.
+fn program() -> &'static str {
+    common::native_backend().program
+}
+
 fn pathlamp() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp"))
 }
@@ -238,14 +243,14 @@ const BOTH: &[&str] = &["clipboard=osc52+native"];
 #[test]
 fn auto_in_zellij_with_a_display_sends_one_osc_52_and_starts_the_program() {
     let scratch = Scratch::new();
-    scratch.fake("xclip");
+    scratch.fake(program());
     let harness = view(&scratch, "v1", &[("ZELLIJ", "0"), ("DISPLAY", ":0")], &[]);
     assert_eq!(
         scratch.ok("v1", &["clip.copy", "text=hello"]),
         json!({ "bytes": 5, "truncated": false })
     );
     wait_for_hello(&harness);
-    wait_for_file(&scratch.recorded("xclip", "stdin"), "hello");
+    wait_for_file(&scratch.recorded(program(), "stdin"), "hello");
     settle();
     assert_eq!(written(&harness).matches("\x1b]52;").count(), 1);
     quit(&harness);
@@ -270,7 +275,7 @@ fn both_ways_with_no_program_on_the_path_succeeds_and_says_the_native_leg_did_no
 #[test]
 fn headless_with_the_program_succeeds_through_it_and_says_osc_52_did_not_go() {
     let scratch = Scratch::new();
-    scratch.fake("xclip");
+    scratch.fake(program());
     let _server = Headless::start(&scratch, "h1", &[("DISPLAY", ":0")], BOTH);
     let result = scratch.ok("h1", &["clip.copy", "text=hello"]);
     assert_eq!(result["bytes"], 5, "{result}");
@@ -278,7 +283,7 @@ fn headless_with_the_program_succeeds_through_it_and_says_osc_52_did_not_go() {
     assert_eq!(result["failed"]["mechanism"], "osc52", "{result}");
     assert_eq!(result["failed"]["kind"], "term.no_terminal", "{result}");
     assert!(result["failed"]["message"].as_str().is_some(), "{result}");
-    wait_for_file(&scratch.recorded("xclip", "stdin"), "hello");
+    wait_for_file(&scratch.recorded(program(), "stdin"), "hello");
 }
 
 #[test]
@@ -301,7 +306,7 @@ fn headless_with_no_program_fails_as_osc_52_does_with_the_native_failure_in_data
 #[test]
 fn run_has_no_terminal_either_so_the_program_alone_carries_the_copy() {
     let scratch = Scratch::new();
-    scratch.fake("xclip");
+    scratch.fake(program());
     let mut command = common::command(pathlamp());
     command
         .args([
@@ -326,7 +331,7 @@ fn run_has_no_terminal_either_so_the_program_alone_carries_the_copy() {
     let result: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(result["failed"]["mechanism"], "osc52", "{result}");
     assert_eq!(result["failed"]["kind"], "term.no_terminal", "{result}");
-    wait_for_file(&scratch.recorded("xclip", "stdin"), "hello");
+    wait_for_file(&scratch.recorded(program(), "stdin"), "hello");
 }
 
 // The cap applies once, before either leg.
@@ -334,14 +339,17 @@ fn run_has_no_terminal_either_so_the_program_alone_carries_the_copy() {
 #[test]
 fn above_the_cap_neither_leg_sends() {
     let scratch = Scratch::new();
-    scratch.fake("xclip");
+    scratch.fake(program());
     let harness = view(&scratch, "c1", &[("DISPLAY", ":0")], BOTH);
     let over = "a".repeat(CAP + 5);
     let error = scratch.err("c1", &["clip.copy", &format!("text={over}")]);
     assert_eq!(error["code"], 1003, "{error}");
     assert_eq!(error["data"]["kind"], "clip.too_large", "{error}");
     settle();
-    assert!(!scratch.ran("xclip"), "a refused copy started the program");
+    assert!(
+        !scratch.ran(program()),
+        "a refused copy started the program"
+    );
     assert!(!written(&harness).contains("\x1b]52;"));
     quit(&harness);
 }
@@ -349,7 +357,7 @@ fn above_the_cap_neither_leg_sends() {
 #[test]
 fn with_truncate_both_legs_get_the_same_cut_text() {
     let scratch = Scratch::new();
-    scratch.fake("xclip");
+    scratch.fake(program());
     let harness = view(&scratch, "c2", &[("DISPLAY", ":0")], BOTH);
     let over = "a".repeat(CAP + 5);
     assert_eq!(
@@ -359,7 +367,7 @@ fn with_truncate_both_legs_get_the_same_cut_text() {
         ),
         json!({ "bytes": CAP, "truncated": true })
     );
-    wait_for_file(&scratch.recorded("xclip", "stdin"), &over[..CAP]);
+    wait_for_file(&scratch.recorded(program(), "stdin"), &over[..CAP]);
     let sequence = format!("\x1b]52;c;{}\x1b\\", base64(&over.as_bytes()[..CAP]));
     harness
         .wait_for_output(
@@ -468,7 +476,7 @@ fn the_policy_named_is_both_ways_whatever_the_environment() {
 #[test]
 fn policy_osc52_in_a_multiplexer_reports_osc52_and_copies_one_way() {
     let scratch = Scratch::new();
-    scratch.fake("xclip");
+    scratch.fake(program());
     let harness = view(
         &scratch,
         "n3",
@@ -482,6 +490,6 @@ fn policy_osc52_in_a_multiplexer_reports_osc52_and_copies_one_way() {
     scratch.ok("n3", &["clip.copy", "text=hello"]);
     wait_for_hello(&harness);
     settle();
-    assert!(!scratch.ran("xclip"), "osc52 started the native program");
+    assert!(!scratch.ran(program()), "osc52 started the native program");
     quit(&harness);
 }

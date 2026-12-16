@@ -344,3 +344,35 @@ pub fn tmux_ten_panes() -> Vec<TmuxPane> {
         .map(|n| TmuxPane::new(&format!("%{n}"), "sh", "/", &format!("pane {n}"), "0"))
         .collect()
 }
+
+/// The native clipboard program `auto` looks for first on this platform
+/// on a local session with a display: `pbcopy` on macOS, `xclip` on a
+/// Unix with an X display. Asked of the platform crate, so a test that
+/// fakes it follows the platform.
+pub fn native_backend() -> pathlamp_platform::clipboard::Backend {
+    use pathlamp_platform::clipboard::{candidates, current_os, signals_with};
+    let signals = signals_with(current_os(), &|name| {
+        (name == "DISPLAY").then(|| ":0".to_string())
+    });
+    candidates(&signals)[0]
+}
+
+/// Every program the native mechanism looks for on a local session with
+/// a display, best first.
+pub fn native_programs() -> Vec<&'static str> {
+    use pathlamp_platform::clipboard::{candidates, current_os, signals_with};
+    let signals = signals_with(current_os(), &|name| {
+        (name == "DISPLAY").then(|| ":0".to_string())
+    });
+    candidates(&signals).iter().map(|b| b.program).collect()
+}
+
+/// What a fake that records `printf '%s|' "$@"` holds after running
+/// `backend`: each fixed argument and a `|`, or a single `|` for none.
+pub fn recorded_args(backend: pathlamp_platform::clipboard::Backend) -> String {
+    if backend.args.is_empty() {
+        "|".to_string()
+    } else {
+        backend.args.iter().map(|a| format!("{a}|")).collect()
+    }
+}
