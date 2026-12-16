@@ -33,6 +33,8 @@ pub(crate) struct Names<H> {
     /// Instances of former names a client connected to, oldest first.
     connected: VecDeque<H>,
     generation: u64,
+    /// The generation of the instance an accept waits on, if one does.
+    taken: Option<u64>,
     closed: bool,
 }
 
@@ -45,6 +47,7 @@ impl<H> Names<H> {
             pending: Some(first),
             connected: VecDeque::new(),
             generation: 0,
+            taken: None,
             closed: false,
         }
     }
@@ -61,7 +64,10 @@ impl<H> Names<H> {
             return Taken::Connected(instance);
         }
         match self.pending.take() {
-            Some(instance) => Taken::Waiting(instance, self.generation),
+            Some(instance) => {
+                self.taken = Some(self.generation);
+                Taken::Waiting(instance, self.generation)
+            }
             None => Taken::Closed,
         }
     }
@@ -70,6 +76,7 @@ impl<H> Names<H> {
     /// connected to: it is pending again while the name is the one it
     /// was taken under, and dropped (closed) after a rename or a close.
     pub(crate) fn give_back(&mut self, instance: H, generation: u64) {
+        self.taken = None;
         if self.current(generation) {
             self.pending = Some(instance);
         }
@@ -86,6 +93,7 @@ impl<H> Names<H> {
         generation: u64,
         next: impl FnOnce(&Path) -> io::Result<H>,
     ) -> io::Result<H> {
+        self.taken = None;
         if !self.current(generation) {
             return Ok(instance);
         }
@@ -151,7 +159,7 @@ impl<H> Names<H> {
     /// rename waits for it to be given back, and so closed, so that the
     /// old name is no longer served when the rename returns.
     pub(crate) fn holds_former(&self) -> bool {
-        todo!()
+        self.taken.is_some_and(|taken| taken != self.generation)
     }
 
     /// Whether an instance taken at `generation` is still of the name
