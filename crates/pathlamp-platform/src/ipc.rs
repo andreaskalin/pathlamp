@@ -241,6 +241,16 @@ impl Drop for Listener {
     }
 }
 
+/// Whether the user of the process serving a connection is the one
+/// running this client: `server_sid` is the server's user SID as text
+/// (`None` when the server process or its token could not be asked),
+/// `own_sid` the client's own. Only the Windows client asks: on Unix
+/// the socket's directory already keeps other users out.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn server_is_ours(server_sid: Option<&str>, own_sid: &str) -> bool {
+    server_sid == Some(own_sid)
+}
+
 /// One connection, either end.
 pub struct Stream(imp::Stream);
 
@@ -1076,13 +1086,14 @@ mod imp {
     };
     use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
     use windows_sys::Win32::System::Pipes::{
-        ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_MESSAGE,
-        PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_MESSAGE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
-        SetNamedPipeHandleState, WaitNamedPipeW,
+        ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeServerProcessId,
+        PIPE_READMODE_MESSAGE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_MESSAGE,
+        PIPE_UNLIMITED_INSTANCES, PIPE_WAIT, SetNamedPipeHandleState, WaitNamedPipeW,
     };
     use windows_sys::Win32::System::Threading::{
-        CreateEventW, GetCurrentProcess, INFINITE, OpenProcessToken, ResetEvent, SetEvent,
-        WaitForMultipleObjects, WaitForSingleObject,
+        CreateEventW, GetCurrentProcess, INFINITE, OpenProcess, OpenProcessToken,
+        PROCESS_QUERY_LIMITED_INFORMATION, ResetEvent, SetEvent, WaitForMultipleObjects,
+        WaitForSingleObject,
     };
 
     /// Named pipe names may be up to 256 characters.
@@ -1236,10 +1247,45 @@ mod imp {
 
     /// The SID of the user this process runs as, in the `S-1-…` form.
     fn current_user_sid() -> io::Result<String> {
+        // SAFETY: the pseudo-handle of this process, valid while it runs.
+        process_user_sid(unsafe { GetCurrentProcess() })
+    }
+
+    /// The SID of the user the server end of `pipe` runs as, or `None`
+    /// when its process or its token cannot be asked.
+    fn server_user_sid(pipe: &OwnedHandle) -> Option<String> {
+        let mut pid = 0u32;
+        // SAFETY: a pipe handle the caller owns, and a place for the id.
+        if unsafe { GetNamedPipeServerProcessId(pipe.as_raw_handle(), &mut pid) } == 0 {
+            return None;
+        }
+        // SAFETY: opens a process by id for limited queries; the handle
+        // is owned at once and closed when dropped.
+        let process = owned(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) });
+        process_user_sid(process.ok()?.as_raw_handle()).ok()
+    }
+
+    /// Refuses a pipe whose server runs as another user: someone who
+    /// created the session's pipe name first would otherwise receive
+    /// what this client sends.
+    fn check_server(pipe: &OwnedHandle) -> io::Result<()> {
+        let own = current_user_sid()?;
+        if super::server_is_ours(server_user_sid(pipe).as_deref(), &own) {
+            Ok(())
+        } else {
+            Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "the pipe is not served by your own user",
+            ))
+        }
+    }
+
+    /// The SID of the user `process` runs as, in the `S-1-…` form.
+    fn process_user_sid(process: HANDLE) -> io::Result<String> {
         let mut token = null_mut();
-        // SAFETY: the pseudo-handle of this process, and a place for the
-        // token handle, owned at once.
-        if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
+        // SAFETY: a process handle valid for the call, and a place for
+        // the token handle, owned at once.
+        if unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut token) } == 0 {
             return Err(io::Error::last_os_error());
         }
         let token = owned(token)?;
@@ -1561,6 +1607,9 @@ mod imp {
                     opened => break opened?,
                 }
             };
+            // Before anything is written; on refusal the handle is
+            // dropped, and so closed.
+            check_server(&handle)?;
             let mode = PIPE_READMODE_MESSAGE;
             // SAFETY: a pipe handle this stream owns, and a mode that
             // outlives the call.
@@ -1692,5 +1741,28 @@ mod imp {
         is(error, ERROR_BROKEN_PIPE)
             || is(error, ERROR_NO_DATA)
             || is(error, ERROR_PIPE_NOT_CONNECTED)
+    }
+}
+
+#[cfg(test)]
+mod server_check_tests {
+    use super::server_is_ours;
+
+    const OWN: &str = "S-1-5-21-1111111111-2222222222-3333333333-1001";
+    const OTHER: &str = "S-1-5-21-1111111111-2222222222-3333333333-1002";
+
+    #[test]
+    fn a_server_of_the_same_user_is_ours() {
+        assert!(server_is_ours(Some(OWN), OWN));
+    }
+
+    #[test]
+    fn a_server_of_another_user_is_not_ours() {
+        assert!(!server_is_ours(Some(OTHER), OWN));
+    }
+
+    #[test]
+    fn a_server_that_could_not_be_asked_is_not_ours() {
+        assert!(!server_is_ours(None, OWN));
     }
 }

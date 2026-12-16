@@ -37,3 +37,12 @@ someone else's server.
 * **Depends on:** windows-pipe.
 * **Split roles** (P100). **Points:** 2. **Model:** sonnet (writer),
   opus (implementer).
+
+## As built (2026-12-16)
+
+`Stream::connect` on Windows asks the pipe server's process for its
+user (`GetNamedPipeServerProcessId`, `OpenProcess`, the token's user
+SID) before writing; `server_is_ours` decides (tested on Linux);
+another user or no answer is `PermissionDenied`. Merged after the full
+suite; ticked once the Windows job runs it (the smoke's `ctl` steps
+pass through the check; `ipc_pipe` needs the workflow push).
