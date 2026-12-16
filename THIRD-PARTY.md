@@ -71,6 +71,7 @@ of date; regenerate it with `XTASK_BLESS=1 cargo xtask third-party`.
 | fastrand | 2.5.0 | Apache-2.0 OR MIT |
 | filedescriptor | 0.8.3 | MIT |
 | find-msvc-tools | 0.1.15 | MIT OR Apache-2.0 |
+| fsevent-sys | 4.1.0 | MIT |
 | finl_unicode | 1.5.0 | (MIT OR Apache-2.0) AND Unicode-DFS-2016 |
 | flate2 | 1.1.10 | MIT OR Apache-2.0 |
 | fnv | 1.0.7 | Apache-2.0 / MIT |
