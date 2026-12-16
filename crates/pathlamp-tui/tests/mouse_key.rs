@@ -5,6 +5,8 @@
 //! command is registered by the client binary, not here, so these
 //! sessions register stand-ins that fail the way it does.
 
+mod no_watch;
+
 use std::path::PathBuf;
 
 use pathlamp_core::Session;
@@ -70,7 +72,8 @@ fn viewing(
     let dir = tmp.path();
     let path: PathBuf = dir.join(format!("doc-{mouse}.md"));
     std::fs::write(&path, "one\n\ntwo\n").unwrap();
-    let session = Session::with_extensions(&[pathlamp_tui::register, extension]);
+    let mut session = Session::with_extensions(&[pathlamp_tui::register, extension]);
+    no_watch::unwatched(&mut session);
     let size = Size {
         width: 60,
         height: 6,

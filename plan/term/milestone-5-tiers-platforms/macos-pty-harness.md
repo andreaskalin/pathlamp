@@ -34,3 +34,26 @@ so that the terminal tests run there.
 
 * **Crates:** pathlamp-ptytest, maybe pathlamp-platform (tty).
   **Points:** 5 (3 before `user_foreground` moved here). **Model:** opus.
+
+## As built (2026-12-16)
+
+* **user_foreground (a product bug on macOS):** `wait_readable`
+  (`pathlamp-platform` tty) used `poll()`, which macOS answers with
+  `POLLNVAL` for `/dev/tty`; the input thread then sat in a blocking
+  read holding the pause lock, and the handover to a foreground
+  command waited for the next key. Now `select()` on every Unix
+  (an error for a descriptor at or above `FD_SETSIZE`). A PTY test on
+  Linux; the fixture says whether the program started, on failure.
+* **Concurrent harnesses:** `portable-pty`'s `openpty` is called under
+  the harness's spawn lock (`ptsname` on macOS is not thread-safe;
+  "-6" is no errno).
+* **file_list:** an entry's path under the macOS `TMPDIR` wraps at 80
+  columns, so `j` moved within it; the test runs 240 wide.
+* **toc and the screen-comparing tui tests** (back_forward,
+  code_line_numbers, mouse_key, pane_filter, record, search_clear_keys,
+  user_output_status, mouse_common): a late FSEvents report reloaded
+  the file and the status said "reloaded"; they install a watcher that
+  reports nothing (`tests/no_watch`). The product side is release 2's
+  reload-unchanged-quiet.
+* Causes 1 and 2 are likely, 3 and 4 confirmed; merged after
+  `ci --affected`, ticked once the `macos` job passes.

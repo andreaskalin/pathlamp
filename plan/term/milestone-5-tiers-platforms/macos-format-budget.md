@@ -25,3 +25,16 @@ so that a slower machine is not a red job.
 
 * **Crates:** pathlamp-tui (tests or format.rs). **Points:** 2.
   **Model:** sonnet.
+
+## As built (2026-12-16)
+
+* The turn that starts formatting read every line's text to find the
+  longest; `TextStore::longest_line_len` reads it off the line index.
+  Locally 54 ms to 5 ms debug (6 to 5 ms release) for 24 MiB; the
+  bound unchanged. The macOS failure (437.7 ms, line 132) was this
+  turn.
+* The slowest turn while the job runs is noisy locally (45 to 201 ms
+  debug under load) and is asserted against the same bound: watch it
+  in the macOS run.
+* Merged after the full suite; ticked once the `macos` job passes five
+  runs.

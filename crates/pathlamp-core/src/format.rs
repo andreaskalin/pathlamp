@@ -205,10 +205,7 @@ impl Formats {
         let Some(kind) = Kind::of(&document.path, document.language.as_deref(), text) else {
             return Format::NotData;
         };
-        let longest = (1..=document.text.line_count())
-            .map(|line| document.text.line_text(line).map_or(0, str::len))
-            .max()
-            .unwrap_or(0);
+        let longest = document.text.longest_line_len();
         let store = |format: Format| {
             self.made().insert(
                 path.clone(),
