@@ -178,18 +178,24 @@ impl Harness {
         let home = tempfile::Builder::new()
             .prefix("pathlamp-ptytest-")
             .tempdir()?;
-        let pair = native_pty_system()
-            .openpty(pty_size(size))
-            .map_err(pty_error)?;
-        // `portable-pty` reads the password database (`getpwuid`) while
-        // building a command when this process has no `SHELL`, as in a
-        // CI job. musl's lookup shares unlocked static buffers, so two
-        // harnesses spawning at once can corrupt the heap: build and
-        // spawn one command at a time.
+        // Two steps of `portable-pty` are not thread-safe, so one
+        // harness at a time opens its terminal and spawns:
+        //
+        // * `openpty`, on macOS: several threads opening terminals at
+        //   once failed there ("failed to openpty: Unknown error: -6").
+        //   Its libc finds the new terminal's name with `ptsname`,
+        //   which POSIX does not require to be thread-safe.
+        // * Building a command reads the password database (`getpwuid`)
+        //   when this process has no `SHELL`, as in a CI job, and musl's
+        //   lookup shares unlocked static buffers, so two at once can
+        //   corrupt the heap.
         static SPAWN: Mutex<()> = Mutex::new(());
         let spawning = SPAWN
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let pair = native_pty_system()
+            .openpty(pty_size(size))
+            .map_err(pty_error)?;
         let mut command = CommandBuilder::new(bin.as_ref());
         if options.no_query {
             command.arg("--no-query");
