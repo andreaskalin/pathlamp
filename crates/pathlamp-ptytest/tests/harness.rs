@@ -14,6 +14,13 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 
 const SIZE: Size = Size { cols: 80, rows: 24 };
 
+/// Wide enough for a row to hold a temporary home under a macOS
+/// runner's long `$TMPDIR` without wrapping.
+const WIDE: Size = Size {
+    cols: 240,
+    rows: 24,
+};
+
 fn probe() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_pathlamp-pty-probe"))
 }
@@ -91,7 +98,7 @@ fn the_child_sees_exactly_the_documented_environment() {
         no_query: false,
         ..Options::default()
     };
-    let harness = Harness::spawn(Path::new("/usr/bin/env"), &[], SIZE, options).unwrap();
+    let harness = Harness::spawn(Path::new("/usr/bin/env"), &[], WIDE, options).unwrap();
     let screen = harness.wait_for(|s| s.contains("TZ="), TIMEOUT).unwrap();
     let mut vars: Vec<&str> = screen
         .rows()
