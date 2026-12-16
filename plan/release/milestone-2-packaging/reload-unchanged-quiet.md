@@ -12,24 +12,23 @@ so that the status line does not claim a change that did not happen.
   watch began, and the reload of the unchanged file announced itself
   (GitHub run 49739070710).
 * **Behaviour (default taken by the orchestrator, to reverse if
-  Andreas wants):** a reload whose text is byte-for-byte the same as
-  the shown one keeps the view, publishes nothing new (as a failed
-  reload already publishes nothing) and puts no "reloaded" on the
-  status line. A real change is announced as today.
-* Cheap check: compare length first, then bytes, or a hash kept from
-  the load; a large file must not cost a frame (job rules apply).
+  Andreas wants):** an automatic reload (the watcher's, in the viewer)
+  where no line differs (`doc.reload` returns no `line`) puts no
+  "reloaded" on the status line. The command and its contract are
+  unchanged (`docs/command-signatures.md`: the revision rises "also
+  for an unchanged file", `line` absent when no line differs); a reload
+  the reader asks for (the reload key) still says "reloaded".
+  Adjusted before dispatch, 2026-12-16: the first draft changed the
+  contract; this keeps it.
 
 ## Acceptance criteria
 
-- [ ] `doc.reload` of an unchanged file returns that nothing changed
-      (field per `docs/command-signatures.md`; a contract change is
-      the orchestrator's), the revision stays, and no "reloaded" is
-      shown; a changed file reloads as today. Through dispatch and on
-      the virtual client.
-- [ ] A watcher event for an unchanged file shows nothing.
+- [ ] On the virtual client, an automatic reload of an unchanged file
+      shows no "reloaded"; one of a changed file shows it as today; the
+      reload key on an unchanged file still shows it.
 
 ## Execution notes
 
-* **Crates:** pathlamp-core (reload), pathlamp-tui (status).
-  **Split roles** (P100). **Points:** 3. **Model:** sonnet (writer),
+* **Crates:** pathlamp-tui (status), maybe pathlamp-core (who asked).
+  **Split roles** (P100). **Points:** 2 (3 before the adjustment). **Model:** sonnet (writer),
   sonnet (implementer).
