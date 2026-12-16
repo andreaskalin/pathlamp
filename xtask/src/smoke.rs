@@ -5,7 +5,9 @@
 //! have. The Windows job calls it after a build; it does not replace `ci`.
 
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use crate::{Options, scripts};
 
@@ -60,8 +62,6 @@ pub fn steps(windows: bool) -> Vec<Step> {
 /// The server part of the smoke test, on Windows where the command API
 /// travels over a named pipe: `pathlamp serve` runs in the background
 /// while `ctl` steps run against it, and it must exit as `exit` says.
-// Stub: `run` does not start the server yet.
-#[allow(dead_code)]
 #[derive(Debug, PartialEq, Eq)]
 pub struct ServerPlan {
     /// The arguments of the `pathlamp` that serves.
@@ -73,10 +73,38 @@ pub struct ServerPlan {
     pub exit: i32,
 }
 
-/// The server plan for this platform: none, except on Windows.
-#[allow(dead_code)]
-pub fn server_plan(_windows: bool) -> Option<ServerPlan> {
-    None
+/// The server plan for this platform: none, except on Windows. There
+/// the session is listed by its pipe, under this user's prefix; the
+/// listing is JSON, whose backslashes are doubled.
+pub fn server_plan(windows: bool) -> Option<ServerPlan> {
+    windows.then(|| ServerPlan {
+        serve: &[
+            "serve",
+            "--headless",
+            "--session",
+            "smoke",
+            "--size",
+            "80x24",
+        ],
+        ctl: vec![
+            Step {
+                args: &["ctl", "--session", "smoke", "rpc.ping"],
+                status: 0,
+                contains: "",
+            },
+            Step {
+                args: &["ctl", "--session", "smoke", "session.list"],
+                status: 0,
+                contains: r"pipe\\pathlamp-",
+            },
+            Step {
+                args: &["ctl", "--session", "smoke", "session.close"],
+                status: 0,
+                contains: "",
+            },
+        ],
+        exit: 0,
+    })
 }
 
 /// Whether `step` passed, from its exit `status` (`None`: ended by a
@@ -113,7 +141,86 @@ pub fn run(options: &Options) -> bool {
             }
         }
     }
+    if let Some(plan) = server_plan(cfg!(windows)) {
+        let label = plan.serve.join(" ");
+        match serve(&bin, &options.root, &plan) {
+            Ok(()) => println!("xtask: smoke: {label} passed"),
+            Err(why) => {
+                failed += 1;
+                println!("xtask: smoke: {label} FAILED: {why}");
+            }
+        }
+    }
     failed == 0
+}
+
+/// How long the server has to start answering, and to exit once its
+/// session is closed.
+const SERVER_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// Runs `plan`: starts the server, runs its `ctl` steps (the first
+/// again until it passes, while the server starts), then waits for the
+/// server to exit. A server still running when a step fails or the
+/// time is up is killed.
+fn serve(bin: &Path, root: &Path, plan: &ServerPlan) -> Result<(), String> {
+    let mut server = Command::new(bin)
+        .args(plan.serve)
+        .current_dir(root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("cannot run {}: {e}", bin.display()))?;
+    let outcome = serve_steps(bin, root, plan, &mut server);
+    if outcome.is_err() {
+        let _ = server.kill();
+        let _ = server.wait();
+    }
+    outcome
+}
+
+fn serve_steps(
+    bin: &Path,
+    root: &Path,
+    plan: &ServerPlan,
+    server: &mut Child,
+) -> Result<(), String> {
+    let deadline = Instant::now() + SERVER_TIMEOUT;
+    for (index, step) in plan.ctl.iter().enumerate() {
+        let label = step.args.join(" ");
+        loop {
+            match execute(bin, root, step) {
+                Ok(()) => break,
+                Err(why) if index > 0 || Instant::now() >= deadline => {
+                    return Err(format!("{label}: {why}"));
+                }
+                Err(_) => {}
+            }
+            if let Some(status) = server.try_wait().map_err(|e| e.to_string())? {
+                return Err(format!("the server ended before {label}: {status}"));
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        println!("xtask: smoke: {label} passed");
+    }
+    let deadline = Instant::now() + SERVER_TIMEOUT;
+    loop {
+        if let Some(status) = server.try_wait().map_err(|e| e.to_string())? {
+            return match status.code() {
+                Some(code) if code == plan.exit => Ok(()),
+                _ => Err(format!(
+                    "the server ended with {status}, expected {}",
+                    plan.exit
+                )),
+            };
+        }
+        if Instant::now() >= deadline {
+            return Err(format!(
+                "the server did not exit within {}s",
+                SERVER_TIMEOUT.as_secs()
+            ));
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
 }
 
 fn execute(bin: &Path, root: &Path, step: &Step) -> Result<(), String> {
