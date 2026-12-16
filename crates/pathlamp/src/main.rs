@@ -608,6 +608,12 @@ fn exit_code(result: io::Result<i32>) -> ExitCode {
     ExitCode::from(u8::try_from(code).unwrap_or(1))
 }
 
+/// The one line said on stderr for an error that ends pathlamp.
+fn error_line(error: &io::Error) -> String {
+    let _ = error;
+    String::new()
+}
+
 fn run(args: RunArgs) -> io::Result<i32> {
     if args.batch {
         if args.command.is_some() || args.json.is_some() || args.raw {
@@ -886,6 +892,16 @@ mod tests {
 
     #[derive(serde::Deserialize, schemars::JsonSchema)]
     struct NoParams {}
+
+    #[test]
+    fn an_error_line_is_one_sanitised_line_with_the_prefix() {
+        let error = io::Error::other("cannot read a\u{1b}[31mb\nc");
+        let line = error_line(&error);
+        assert!(line.starts_with("pathlamp: cannot read a"), "{line:?}");
+        assert!(line.ends_with('\n'));
+        assert_eq!(line.matches('\n').count(), 1, "{line:?}");
+        assert!(!line.contains('\u{1b}'), "{line:?}");
+    }
 
     /// The help of the top level and of every subcommand, rendered at
     /// a set width, has no line longer than that width.
