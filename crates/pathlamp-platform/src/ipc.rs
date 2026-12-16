@@ -313,9 +313,11 @@ mod imp {
     /// Whether a failed open of a lock file means that there is no lock
     /// file to read: a missing one, or a socket there (`ENXIO` on Linux,
     /// `EOPNOTSUPP` on macOS).
-    #[cfg_attr(not(test), allow(dead_code))]
-    fn open_means_no_lock_file(_error: &io::Error) -> bool {
-        false
+    fn open_means_no_lock_file(error: &io::Error) -> bool {
+        error.kind() == io::ErrorKind::NotFound
+            || error
+                .raw_os_error()
+                .is_some_and(|code| code == libc::ENXIO || code == libc::EOPNOTSUPP)
     }
 
     /// Whether a failed `flock` means that the filesystem has no
@@ -445,7 +447,8 @@ mod imp {
     /// The state of the lock file at `path`, asked without blocking: a
     /// shared lock is tried and released at once. It is opened without
     /// blocking (a FIFO would wait for a writer) and without following
-    /// a link; a socket there (which cannot be opened) or any other file
+    /// a link; a socket there (which cannot be opened: `ENXIO` on Linux,
+    /// `EOPNOTSUPP` on macOS) or any other file
     /// that is not a regular one is [`Lock::Absent`]. Opening it or
     /// locking it failing otherwise is returned.
     fn lock_state(path: &Path, flock: Flock) -> io::Result<Lock> {
@@ -455,8 +458,7 @@ mod imp {
             .open(path)
         {
             Ok(file) => file,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Lock::Absent),
-            Err(error) if error.raw_os_error() == Some(libc::ENXIO) => return Ok(Lock::Absent),
+            Err(error) if open_means_no_lock_file(&error) => return Ok(Lock::Absent),
             Err(error) => return Err(error),
         };
         if !file.metadata()?.is_file() {
