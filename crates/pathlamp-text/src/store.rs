@@ -292,7 +292,10 @@ impl TextStore {
     /// the same as the longest of every [`TextStore::line_text`], read
     /// off the line index without slicing the text.
     pub fn longest_line_len(&self) -> usize {
-        0
+        (0..self.line_count())
+            .map(|idx| self.line_end(idx) - self.line_starts[idx] - self.endings[idx].len())
+            .max()
+            .unwrap_or(0)
     }
 
     /// The ending of 1-based `line`, or `None` if out of range.
