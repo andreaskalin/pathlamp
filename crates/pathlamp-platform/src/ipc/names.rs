@@ -101,6 +101,24 @@ impl<H> Names<H> {
         }
     }
 
+    /// Renames to `to`: `bind` makes the first instance of the new name,
+    /// then the pending instance of the old name is closed, unless
+    /// `client` says one is connected to it, which is kept for an accept
+    /// to return. `Ok(true)` when the name changed: an accept waiting on
+    /// an instance of the old name is to stop waiting. `to` the current
+    /// name changes nothing; an error of `bind` or `client` is returned
+    /// and changes nothing either; a closed listener is
+    /// [`io::ErrorKind::NotFound`].
+    pub(crate) fn rename(
+        &mut self,
+        to: &Path,
+        bind: impl FnOnce(&Path) -> io::Result<H>,
+        client: impl FnOnce(&H) -> io::Result<bool>,
+    ) -> io::Result<bool> {
+        let _ = (to, bind, client);
+        todo!()
+    }
+
     /// Whether an instance taken at `generation` is still of the name
     /// served, with the listener open.
     fn current(&self, generation: u64) -> bool {
@@ -214,5 +232,148 @@ mod tests {
         assert!(pipes.closed().is_empty());
         let (again, _) = waiting(names.take());
         assert_eq!(again.name, "first");
+    }
+
+    fn renamed(names: &mut Names<Instance>, pipes: &Pipes, to: &'static str, client: bool) {
+        let changed = names
+            .rename(Path::new(to), |_| Ok(pipes.instance(to)), |_| Ok(client))
+            .unwrap();
+        assert!(changed);
+    }
+
+    #[test]
+    fn a_rename_binds_the_new_name_first_then_closes_the_old_waiting_instance() {
+        let pipes = Pipes::new();
+        let mut names = Names::new(PathBuf::from("old"), pipes.instance("first"));
+        let changed = names
+            .rename(
+                Path::new("new"),
+                |path| {
+                    assert_eq!(path, Path::new("new"));
+                    assert!(pipes.closed().is_empty(), "closed before the bind");
+                    Ok(pipes.instance("new"))
+                },
+                |old| {
+                    assert_eq!(old.name, "first");
+                    Ok(false)
+                },
+            )
+            .unwrap();
+        assert!(changed);
+        assert_eq!(pipes.closed(), ["first"]);
+        assert_eq!(names.path(), Path::new("new"));
+        let (instance, _) = waiting(names.take());
+        assert_eq!(instance.name, "new");
+    }
+
+    #[test]
+    fn an_old_instance_a_client_connected_to_is_kept_and_returned_first() {
+        let pipes = Pipes::new();
+        let mut names = Names::new(PathBuf::from("old"), pipes.instance("first"));
+        renamed(&mut names, &pipes, "new", true);
+        assert!(pipes.closed().is_empty());
+        match names.take() {
+            Taken::Connected(instance) => assert_eq!(instance.name, "first"),
+            other => panic!("not the connected one: {other:?}"),
+        }
+        let (instance, _) = waiting(names.take());
+        assert_eq!(instance.name, "new");
+    }
+
+    #[test]
+    fn a_failed_bind_changes_nothing() {
+        let pipes = Pipes::new();
+        let mut names = Names::new(PathBuf::from("old"), pipes.instance("first"));
+        let error = names
+            .rename(
+                Path::new("busy"),
+                |_| Err(io::Error::from(io::ErrorKind::AddrInUse)),
+                |_| panic!("the old instance is not asked about"),
+            )
+            .err()
+            .expect("the error of bind");
+        assert_eq!(error.kind(), io::ErrorKind::AddrInUse);
+        assert_eq!(names.path(), Path::new("old"));
+        assert!(pipes.closed().is_empty());
+        let (instance, _) = waiting(names.take());
+        assert_eq!(instance.name, "first");
+    }
+
+    #[test]
+    fn a_failed_client_question_closes_the_new_instance_and_keeps_the_old() {
+        let pipes = Pipes::new();
+        let mut names = Names::new(PathBuf::from("old"), pipes.instance("first"));
+        let error = names
+            .rename(
+                Path::new("new"),
+                |_| Ok(pipes.instance("new")),
+                |_| Err(io::Error::other("cannot ask")),
+            )
+            .err()
+            .expect("the error of client");
+        assert_eq!(error.to_string(), "cannot ask");
+        assert_eq!(names.path(), Path::new("old"));
+        assert_eq!(pipes.closed(), ["new"]);
+        let (instance, _) = waiting(names.take());
+        assert_eq!(instance.name, "first");
+    }
+
+    #[test]
+    fn a_rename_to_the_current_name_changes_nothing() {
+        let pipes = Pipes::new();
+        let mut names = Names::new(PathBuf::from("old"), pipes.instance("first"));
+        let changed = names
+            .rename(
+                Path::new("old"),
+                |_| panic!("nothing is bound"),
+                |_| panic!("nothing is asked"),
+            )
+            .unwrap();
+        assert!(!changed);
+        assert!(pipes.closed().is_empty());
+    }
+
+    #[test]
+    fn an_instance_waited_on_across_a_rename_is_closed_when_given_back() {
+        let pipes = Pipes::new();
+        let mut names = Names::new(PathBuf::from("old"), pipes.instance("first"));
+        let (instance, generation) = waiting(names.take());
+        names
+            .rename(
+                Path::new("new"),
+                |_| Ok(pipes.instance("new")),
+                |_| panic!("an accept holds the old instance"),
+            )
+            .unwrap();
+        names.give_back(instance, generation);
+        assert_eq!(pipes.closed(), ["first"]);
+        let (instance, _) = waiting(names.take());
+        assert_eq!(instance.name, "new");
+    }
+
+    #[test]
+    fn a_client_of_an_instance_waited_on_across_a_rename_is_served_without_a_new_old_one() {
+        let pipes = Pipes::new();
+        let mut names = Names::new(PathBuf::from("old"), pipes.instance("first"));
+        let (instance, generation) = waiting(names.take());
+        renamed(&mut names, &pipes, "new", false);
+        let served = names
+            .connected(instance, generation, |_| panic!("no instance of the old name"))
+            .unwrap();
+        assert_eq!(served.name, "first");
+        let (instance, _) = waiting(names.take());
+        assert_eq!(instance.name, "new");
+    }
+
+    #[test]
+    fn after_two_renames_only_the_last_name_is_waited_on() {
+        let pipes = Pipes::new();
+        let mut names = Names::new(PathBuf::from("a"), pipes.instance("a"));
+        renamed(&mut names, &pipes, "b", false);
+        renamed(&mut names, &pipes, "c", false);
+        assert_eq!(pipes.closed(), ["a", "b"]);
+        assert_eq!(names.path(), Path::new("c"));
+        let (instance, _) = waiting(names.take());
+        assert_eq!(instance.name, "c");
     }
 }
