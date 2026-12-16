@@ -68,7 +68,7 @@ Adjustment reports, review findings and milestone-end results are in
 * [ ] [macOS](milestone-5-tiers-platforms/macos.md) — 3 pts (5 before the split of 2026-12-16; last: the cross-check, piped stdin, the job green)
 * [x] [Windows, best effort](milestone-5-tiers-platforms/windows.md) — 4 pts
 * [ ] [The control socket as a named pipe on Windows](milestone-5-tiers-platforms/windows-pipe.md) — 6 pts (4 before 2026-12-16: the pipe is the owner's only); merged 2026-12-16, ticked once the windows job runs ipc_pipe
-* [ ] [`ctl` on Windows talks only to a pipe its own user serves](milestone-5-tiers-platforms/windows-pipe-server-check.md) — 2 pts (found 2026-12-16 by windows-pipe; merged 2026-12-16, ticked once Windows CI runs it)
+* [x] [`ctl` on Windows talks only to a pipe its own user serves](milestone-5-tiers-platforms/windows-pipe-server-check.md) — 2 pts (found 2026-12-16 by windows-pipe; run 49870571942)
 * [ ] [`session.rename` on Windows](milestone-5-tiers-platforms/windows-session-rename.md) — 3 pts (found 2026-12-16 by windows-pipe; merged 2026-12-16, ticked once Windows CI runs it)
 
 Total: 52 pts (49 before the day's review's two; 47 before user_foreground moved to macos-pty-harness; 37 before macos was split; 27 before macos-test-assumptions, 30 before windows-pipe's security, 32 before its two follow-ups)

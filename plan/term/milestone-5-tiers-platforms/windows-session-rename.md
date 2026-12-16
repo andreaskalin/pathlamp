@@ -47,3 +47,7 @@ so that a viewer's name (P92, session-names) can be changed there too.
   `docs/command-api.md` says how rename works there (orchestrator).
 * Merged after `ci --affected`; ticked once Windows CI runs the smoke
   and `ipc_pipe`.
+
+GitHub run 49870571942 (2026-12-16): the Windows smoke renames
+`smoke` to `smoke2`, pings the new name, is refused on the old and
+closes; the `ipc_pipe` tests wait for the workflow push.

@@ -24,12 +24,12 @@ someone else's server.
 
 ## Acceptance criteria
 
-- [ ] `Stream::connect` on Windows checks the server's user SID and
+- [x] `Stream::connect` on Windows checks the server's user SID and
       refuses another user's pipe with `PermissionDenied`; a
       Windows-side test covers the accepted case and the check's
       comparison (a different SID refused) through a function that
       takes the two SIDs.
-- [ ] `docs/scripting-guide.md` says the client checks the server.
+- [x] `docs/scripting-guide.md` says the client checks the server.
 
 ## Execution notes
 
@@ -46,3 +46,6 @@ SID) before writing; `server_is_ours` decides (tested on Linux);
 another user or no answer is `PermissionDenied`. Merged after the full
 suite; ticked once the Windows job runs it (the smoke's `ctl` steps
 pass through the check; `ipc_pipe` needs the workflow push).
+
+GitHub run 49870571942 (ci-main, 2026-12-16): the Windows smoke's
+`ctl` steps pass through the check (the accepted case on Windows).
