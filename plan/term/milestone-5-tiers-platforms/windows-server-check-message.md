@@ -20,7 +20,7 @@ so that an elevated server of my own is not called someone else's.
 
 ## Acceptance criteria
 
-- [ ] The two refusals have distinct messages (a unit test of the
+- [x] The two refusals have distinct messages (a unit test of the
       message choice on Linux); the guide says both.
 
 ## Execution notes
@@ -29,3 +29,12 @@ so that an elevated server of my own is not called someone else's.
 * **Depends on:** windows-session-rename (same file).
 * **Points:** 1.
 * **Model:** sonnet.
+
+## As built (2026-12-16)
+
+`server_check` gives `Ours`, `Other` or `Unknown`, each refusal its
+own message; the guide says an elevated server is refused by a client
+that is not elevated, and that the check trusts the process id.
+**Deviation from P100:** one agent wrote the tests and the code (the
+orchestrator's call for a 1-point message change; its red commit
+c38e2f97 is proved red).
