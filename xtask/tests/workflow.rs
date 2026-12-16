@@ -151,6 +151,12 @@ fn the_windows_job_builds_every_target_and_runs_the_smoke_not_the_suite() {
             .any(|r| r == "cargo test -p pathlamp-platform --lib windows_has_no_job_control"),
         "{runs:?}"
     );
+    // The named pipe's tests, which only exist on Windows.
+    assert!(
+        runs.iter()
+            .any(|r| r == "cargo test -p pathlamp-platform --test ipc_pipe"),
+        "{runs:?}"
+    );
     for tool in ["cargo xtask ci", "cargo-deny", "jq"] {
         assert!(
             !runs.iter().any(|r| r.contains(tool)),
