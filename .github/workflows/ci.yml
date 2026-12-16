@@ -191,8 +191,10 @@ jobs:
 
   macos:
     runs-on: macos-latest
-    # Fails until plan/term/milestone-5-tiers-platforms/macos-test-assumptions.md
-    # and plan/term/milestone-5-tiers-platforms/macos.md are done.
+    # Fails until plan/term/milestone-5-tiers-platforms/macos.md,
+    # plan/release/milestone-2-packaging/unwatched-on-macos.md and
+    # plan/release/milestone-2-packaging/socket-at-lock-file-macos.md
+    # are done.
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

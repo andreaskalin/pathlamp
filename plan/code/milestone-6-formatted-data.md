@@ -59,6 +59,6 @@ follow, the waves, the contract rows and the open questions are in
 * [x] [A selection in a formatted view copies the original text](milestone-6-formatted-data/format-copy-source.md) — 3 pts
 * [x] [The outline of a JSON or XML file: its keys and elements](milestone-6-formatted-data/format-outline.md) — 3 pts
 * [x] [JSON Lines, one record at a time](milestone-6-formatted-data/format-jsonl.md) — 2 pts
-* [ ] [An invalid XML file opens with the message, as JSON does](milestone-6-formatted-data/format-xml-claimed.md) — 1 pt (question 14, Andreas 2026-12-16)
+* [x] [An invalid XML file opens with the message, as JSON does](milestone-6-formatted-data/format-xml-claimed.md) — 1 pt (question 14, Andreas 2026-12-16)
 
 Total: 43 pts

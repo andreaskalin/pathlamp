@@ -41,7 +41,7 @@ mean when I bring it back.
 
 ## Acceptance criteria
 
-- [ ] A listener whose accept queue is full and that never accepts
+- [x] A listener whose accept queue is full and that never accepts
       (session-names' test fixture) keeps its socket file: a new
       viewer asking for that name gets `NAME-2` (default) or a refusal
       (`--session NAME`), on Linux and on macOS (CI).
@@ -102,3 +102,9 @@ mean when I bring it back.
 * **No race with a lister.** `ipc::live` tries a shared lock, so a
   lister and a starter probing the same stale lock file both find it
   free; the starter then removes it and locks a new one.
+
+## Criterion 1 on macOS (2026-12-16)
+
+GitHub run 49739070710, job `macos`: `pathlamp-platform ipc_full`,
+`pathlamp-rpc list_full` and `pathlamp session_names` pass. The one
+failing `ipc_lock` test is [socket-at-lock-file-macos](socket-at-lock-file-macos.md).

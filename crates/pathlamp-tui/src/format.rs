@@ -99,12 +99,11 @@ pub(crate) fn info(area: &DocView) -> Option<FormatInfo> {
     })
 }
 
-/// Whether the file says it is JSON: by extension or by language, not
-/// merely by starting with `{` or `[`.
+/// Whether the file says it is JSON or XML: by extension or by language,
+/// not merely by its text starting with `{`, `[` or `<`. HTML never
+/// claims.
 fn claimed(path: &str, language: Option<&str>) -> bool {
-    let extension = path.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
-    matches!(extension.as_deref(), Some("json" | "jsonl" | "ndjson"))
-        || language.is_some_and(|l| l.eq_ignore_ascii_case("json"))
+    Kind::claimed(path, language).is_some()
 }
 
 /// The value of the option `name`.

@@ -122,3 +122,25 @@ fn a_named_json_file_with_two_values_stays_json() {
     assert_eq!(Kind::of("a.json", None, "{}\n{}\n"), Some(Kind::Json));
     assert_eq!(Kind::of("a", Some("json"), "{}\n{}\n"), Some(Kind::Json));
 }
+
+// ---------------------------------------------------------------------
+// By name alone (code 6, format-xml-claimed).
+// ---------------------------------------------------------------------
+
+#[test]
+fn a_file_claims_its_kind_by_extension_or_language_alone() {
+    assert_eq!(Kind::claimed("a.json", None), Some(Kind::Json));
+    assert_eq!(Kind::claimed("dir/log.NDJSON", None), Some(Kind::JsonLines));
+    assert_eq!(
+        Kind::claimed("a.jsonl", Some("json")),
+        Some(Kind::JsonLines)
+    );
+    assert_eq!(Kind::claimed("icon.SVG", None), Some(Kind::Xml));
+    assert_eq!(Kind::claimed("Info.plist", None), Some(Kind::Xml));
+    assert_eq!(Kind::claimed("feed.atom", None), Some(Kind::Xml));
+    assert_eq!(Kind::claimed("a.txt", Some("xml")), Some(Kind::Xml));
+    assert_eq!(Kind::claimed("a.txt", Some("json")), Some(Kind::Json));
+    assert_eq!(Kind::claimed("page.html", None), None);
+    assert_eq!(Kind::claimed("notes", None), None);
+    assert_eq!(Kind::claimed("a.rs", Some("rust")), None);
+}

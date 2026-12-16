@@ -177,6 +177,51 @@ fn an_invalid_one_line_json_file_opens_as_written_with_the_message() {
     );
 }
 
+const BAD_XML: &str = "<a>\n  <b>x</c>\n</a>\n";
+
+#[test]
+fn an_invalid_xml_file_opens_as_written_with_the_message() {
+    let (_tmp, path) = file("bad.xml", BAD_XML);
+    let mut view = opened_at(&path, &[], 120);
+    assert_eq!(formatted(&mut view), json!(false));
+    let info = ok(&mut view, "view.info", json!({}))["format"].clone();
+    assert_eq!(info["kind"], json!("xml"), "{info}");
+    assert_eq!(info["enabled"], json!(true), "{info}");
+    let last = status(&mut view);
+    assert!(last.contains("not formatted: invalid XML at 2:"), "{last}");
+    let rows = screen(&mut view);
+    assert_eq!(&rows[1..4], ["<a>", "  <b>x</c>", "</a>"], "{rows:?}");
+}
+
+#[test]
+fn an_invalid_svg_file_opens_as_written_with_the_message() {
+    let (_tmp, path) = file("bad.svg", BAD_XML);
+    let mut view = opened_at(&path, &[], 120);
+    assert_eq!(formatted(&mut view), json!(false));
+    let last = status(&mut view);
+    assert!(last.contains("not formatted: invalid XML at 2:"), "{last}");
+}
+
+#[test]
+fn an_invalid_html_file_opens_as_written_without_a_message() {
+    let (_tmp, path) = file("page.html", BAD_XML);
+    let mut view = opened_at(&path, &[], 120);
+    assert_ne!(formatted(&mut view), json!(true));
+    let last = status(&mut view);
+    assert!(!last.contains("not formatted"), "{last}");
+    let rows = screen(&mut view);
+    assert!(rows.iter().any(|r| r == "  <b>x</c>"), "{rows:?}");
+}
+
+#[test]
+fn an_extensionless_file_starting_with_a_tag_opens_without_a_message() {
+    let (_tmp, path) = file("notes", BAD_XML);
+    let mut view = opened_at(&path, &[], 120);
+    assert_eq!(formatted(&mut view), json!(false));
+    let last = status(&mut view);
+    assert!(!last.contains("not formatted"), "{last}");
+}
+
 #[test]
 fn a_text_file_that_only_starts_like_json_opens_without_a_message() {
     let (_tmp, path) = file("notes", &format!("{{ not json {}\n", "x".repeat(300)));
