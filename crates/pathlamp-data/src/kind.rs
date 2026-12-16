@@ -17,8 +17,23 @@ impl Kind {
     /// extension, without its text: `None` for a file that claims
     /// neither, HTML included.
     pub fn claimed(path: &str, language: Option<&str>) -> Option<Kind> {
-        let _ = (path, language);
-        None
+        let extension = path.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
+        if matches!(extension.as_deref(), Some("jsonl" | "ndjson")) {
+            return Some(Kind::JsonLines);
+        }
+        if let Some(language) = language {
+            if language.eq_ignore_ascii_case("json") {
+                return Some(Kind::Json);
+            }
+            if language.eq_ignore_ascii_case("xml") {
+                return Some(Kind::Xml);
+            }
+        }
+        match extension.as_deref() {
+            Some("json") => Some(Kind::Json),
+            Some(e) if XML_EXTENSIONS.contains(&e) => Some(Kind::Xml),
+            _ => None,
+        }
     }
 
     /// By the extension (`.jsonl`, `.ndjson`, `.json`, `.xml`, `.svg`,
