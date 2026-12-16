@@ -140,4 +140,4 @@ Design stances:
   Demo: `pathlamp response.json` (one line) opens indented; a selection
   copies the original text.
 
-Total: 205 pts across 6 milestones.
+Total: 206 pts across 6 milestones.
