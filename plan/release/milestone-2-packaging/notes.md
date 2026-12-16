@@ -239,3 +239,14 @@ story if it still shows after that one.
   400.3 ms against its 400 ms debug bound at load average 26 (an
   agent's `xtask ci` beside `main`'s, 2026-12-14); passed on the rerun.
   It measured at a 128 KiB cap; it now measures at the default, 64 KiB.
+
+## Single failures under load, 2026-12-16
+
+* `crates/pathlamp-platform/src/ipc.rs`
+  `ipc::imp::tests::without_flock_a_stale_socket_is_replaced_as_a_connect_says`
+  (`assert!(!live_with(&path, no_flock).unwrap())`: a dropped
+  listener's socket judged live): once, in `cargo xtask red` of term 5
+  windows-pipe's commit abcb613e beside a mutants run and a `ci
+  --affected` (load about 25). 200 of 200 passed rerun alone. If it
+  fails again it becomes a bug story; the suspect is the connect
+  probe's treatment of a slow or interrupted connect as live.
