@@ -30,3 +30,20 @@ so that a viewer's name (P92, session-names) can be changed there too.
 * **Depends on:** windows-pipe.
 * **Split roles** (P100). **Points:** 3. **Model:** sonnet (writer),
   opus (implementer).
+
+## As built (2026-12-16)
+
+* A pure `Names` module (`crates/pathlamp-platform/src/ipc/names.rs`,
+  unit-tested on Linux) holds the current name, the pending instance,
+  connected old-name instances and a generation; the Windows `imp`
+  shares it between `Listener` and `Endpoint`. Rename binds the new
+  name first (exclusive, owner-only), keeps a client already connected
+  to the old instance, switches the name, signals the accept (which
+  cancels its connect and takes the new name's instance) and waits up
+  to 1 s until the old instance is closed. Dropping the listener
+  closes every instance.
+* The smoke on Windows renames `smoke` to `smoke2` and checks the old
+  name is refused (exit 3). The Socket path row of
+  `docs/command-api.md` says how rename works there (orchestrator).
+* Merged after `ci --affected`; ticked once Windows CI runs the smoke
+  and `ipc_pipe`.
