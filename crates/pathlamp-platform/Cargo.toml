@@ -23,7 +23,16 @@ libc.workspace = true
 signal-hook.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-windows-sys.workspace = true
+# The named pipe of the local IPC endpoint, and its security descriptor.
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }
 
 [target.'cfg(windows)'.dev-dependencies]
 # The Windows-side tests read a pipe's security descriptor back.
