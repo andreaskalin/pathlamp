@@ -43,10 +43,10 @@ their `Depends on:` lines allow.
 | 1 | First light | A markdown file rendered as markless would, scrolled by keyboard, suspended with Ctrl-Z | 50 | 171 |
 | 2 | Navigator | Links followed and history walked back; directory and contents panes; drivable from bash over a socket | 45 | 182 |
 | 3 | Daily driver | **MVP, version 0.1: replaces markless.** Search, reflowing tables, syntax highlighting, copy by keyboard and mouse, configuration | 79 | 254 |
-| 4 | Pager and project | Version 0.2: usable as `$PAGER`; project search; source files; user commands; editor handoff; packages | 244 | 694 |
+| 4 | Pager and project | Version 0.2: usable as `$PAGER`; project search; source files; user commands; editor handoff; packages | 244 | 696 |
 | 5 | Code and agents | Version 0.3: definitions and references without a language server; git blame and diff; send a selection to an agent; follow an agent's changes | 68 | 256 |
 | 6 | Servers and web | Language servers, plugins, web client | 23 | 100 |
-| | **Total** | | **509** | **1657** |
+| | **Total** | | **509** | **1659** |
 
 The MVP is phases 1 to 3: 174 stories, 607 points.
 
@@ -98,7 +98,7 @@ All tracks are fully broken out to story files.
   project search with scopes, fuzzy finding. 3 milestones, 63 pts.
 * [**Terminal**](term/README.md) — capabilities, lifecycle, suspend,
   clipboard, hyperlinks, mouse, old terminals, other platforms, and the
-  pseudo-terminal test harness. 5 milestones, 122 pts.
+  pseudo-terminal test harness. 5 milestones, 124 pts.
 * [**Keys**](keys/README.md) — key model, contexts, stacked profiles
   (vi, emacs, less), user key maps, and the lint that keeps defaults
   safe inside a multiplexer. 3 milestones, 57 pts.

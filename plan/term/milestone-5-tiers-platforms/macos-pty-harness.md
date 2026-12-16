@@ -16,15 +16,21 @@ so that the terminal tests run there.
   on 2026-12-15) and `toc.rs` `collapsing_hides_the_descendants…`
   (a screen differs) may be key delivery or timing: read each before
   fixing.
+* **Added 2026-12-16 from macos-short-temp-paths:** `user_foreground.rs`
+  (5 tests) time out after 20 s on macOS after the key that starts a
+  foreground program; not path length (they pass on Linux under a
+  macOS-length `TMPDIR`). Suspect: foreground job control on the PTY
+  (`tcsetpgrp`, the child's process group). A CI run with the
+  program's stderr and exit status captured settles it.
 * The macOS PTY ioctls on the master (macos.md's adjustment) are the
   suspect if keys or modes go astray.
 
 ## Acceptance criteria
 
-- [ ] The three tests pass in the `macos` job; a harness change is
+- [ ] The three tests and `user_foreground`'s five pass in the `macos` job; a harness change is
       covered by a harness test that runs on Linux too.
 
 ## Execution notes
 
 * **Crates:** pathlamp-ptytest, maybe pathlamp-platform (tty).
-  **Points:** 3. **Model:** opus.
+  **Points:** 5 (3 before `user_foreground` moved here). **Model:** opus.

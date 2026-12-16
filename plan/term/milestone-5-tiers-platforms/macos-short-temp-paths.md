@@ -34,3 +34,14 @@ so that the `macos` job tests behaviour, not path lengths.
 
 * **Crates:** pathlamp, pathlamp-ptytest (tests). **Points:** 3.
   **Model:** sonnet.
+
+## As built (2026-12-16)
+
+* `tier_c`'s scratch roots come from `common::scratch` (short, checked
+  for a macOS runner); `harness.rs` and `startup_budget.rs` spawn the
+  one test that reads `HOME` 240 columns wide (an 80-column row cut
+  it; the harness cuts nothing).
+* Reproduced on Linux with a 67-character `TMPDIR` (the runner's plus
+  6): all three failed as on macOS before, pass after.
+* `user_foreground` is not path length: moved to
+  [macos-pty-harness](macos-pty-harness.md).
