@@ -681,3 +681,35 @@ fn a_tmux_pane_s_row_starts_with_its_id_and_the_paired_one_is_marked() {
     assert_ne!(plain[1], marked[1]);
     assert_eq!(plain[2], marked[2]);
 }
+
+// Mutation survivors of ext 3: the end of the last record.
+
+#[test]
+fn the_last_record_may_lack_its_final_line_feed_whatever_the_number_of_records() {
+    let digits = 0x1234;
+    let all = [
+        Fields::new("%1", "claude", "/a", "one", "w1"),
+        Fields::new("%2", "bash", "/b", "two", "w2"),
+        Fields::new("%3", "vim", "/c", "three", "w3"),
+    ];
+    for count in 1..=3 {
+        let text = printed(digits, &all[..count]);
+        let cut = text.strip_suffix('\n').unwrap();
+        let panes = parse(cut, digits, None).unwrap();
+        assert_eq!(ids(&panes), ["%1", "%2", "%3"][..count], "{count}");
+        assert_eq!(panes[count - 1].tab, format!("w{count}"));
+    }
+}
+
+#[test]
+fn a_record_before_the_last_must_end_in_a_line_feed() {
+    let digits = 0x1234;
+    let two = [
+        Fields::new("%1", "claude", "/a", "one", "w1"),
+        Fields::new("%2", "bash", "/b", "two", "w2"),
+    ];
+    let text = printed(digits, &two);
+    let first_end = text.find('\n').unwrap();
+    let broken = format!("{}{}", &text[..first_end], &text[first_end + 1..]);
+    assert_eq!(parse(&broken, digits, None), Err(Unreadable::NotExpected));
+}
