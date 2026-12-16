@@ -1385,7 +1385,12 @@ mod imp {
                     } else if woke == WAIT_OBJECT_0 + 1 {
                         finish(handle, &overlapped).map(drop)
                     } else {
-                        return Err(io::Error::last_os_error());
+                        let error = io::Error::last_os_error();
+                        // The connect must end before its OVERLAPPED goes.
+                        // SAFETY: cancels the connect started above.
+                        unsafe { CancelIoEx(handle, &overlapped) };
+                        let _ = finish(handle, &overlapped);
+                        return Err(error);
                     }
                 } else {
                     Err(error)
