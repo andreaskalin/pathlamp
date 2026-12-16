@@ -293,7 +293,15 @@ impl Tree {
             if !keep_going() {
                 break;
             }
-            let Ok(entry) = entry else { continue };
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(error) => {
+                    if let Some((path, error)) = unreadable_directory(&error) {
+                        self.cannot_watch(&path, &error);
+                    }
+                    continue;
+                }
+            };
             let Some(file_type) = entry.file_type() else {
                 continue;
             };
@@ -505,6 +513,23 @@ impl Stamp {
     }
 }
 
+/// The directory a walk error says it was not allowed to read, with the
+/// reason. Other errors (a file that vanished, a broken link, a loop)
+/// are not about watching and name nothing.
+fn unreadable_directory(error: &ignore::Error) -> Option<(PathBuf, io::Error)> {
+    match error {
+        ignore::Error::WithDepth { err, .. } => unreadable_directory(err),
+        ignore::Error::Partial(errors) => errors.iter().find_map(unreadable_directory),
+        ignore::Error::WithPath { path, err } => {
+            let io_error = err.io_error()?;
+            let is_dir = fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir());
+            (is_dir && io_error.kind() == io::ErrorKind::PermissionDenied)
+                .then(|| (path.clone(), io::Error::from(io_error.kind())))
+        }
+        _ => None,
+    }
+}
+
 /// A watched directory's entries as the walk lets them through, its
 /// files with their stamps.
 struct Listing {
@@ -693,6 +718,40 @@ mod tests {
         }
 
         fn unwatch(&mut self, _dir: &Path) {}
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_unreadable_directory_is_a_reason_though_the_watcher_never_fails() {
+        use std::os::unix::fs::PermissionsExt;
+
+        struct Restore(PathBuf);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o755));
+            }
+        }
+
+        let tmp = tempfile::Builder::new()
+            .prefix("pathlamp-fs-tree-unreadable-")
+            .tempdir()
+            .unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        let locked = root.join("locked");
+        fs::create_dir_all(&locked).unwrap();
+        let _restore = Restore(locked.clone());
+        fs::create_dir_all(root.join("open")).unwrap();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        if fs::read_dir(&locked).is_ok() {
+            // Permissions do not bind this process (root).
+            return;
+        }
+        let mut tree = Tree::new(&root);
+
+        tree.scan(&root, &mut Quiet, &|| true);
+
+        let reason = tree.unwatched.clone().expect("a reason");
+        assert!(reason.contains("locked"), "{reason}");
     }
 
     /// A scanned tree in a temporary directory, whose window the test
