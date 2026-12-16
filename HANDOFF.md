@@ -8,112 +8,97 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-15, evening. `main` is ahead of `origin` since
-c31e940a (Andreas pushed at about 11:00); push at a natural stop.
+Updated 2026-12-16, evening. `main` is 160 commits ahead of `origin`;
+the full suite passed on `main` at b70791ec (668 of 668).
 
 ## Now
 
-* **New way of working (Andreas, 2026-12-15, all seven proposals):**
-  don't idle between stories; the full suite once per story, by the
-  orchestrator, as `cargo xtask ci --affected main..<branch>` (it runs
-  everything when needed and says why); agents test only what they
-  touch; stress weekly on `main` and for stories that change threads,
-  scheduling or timeouts (scoped with `--packages`); an opus review of
-  each day's merges. `docs/execution-guide.md` (Verify, Review,
-  Pacing). `xtask red` now runs only the touched crates' tests
-  (25-90 s instead of 7-30 min).
-* **Time measurement, day two (2026-12-16):** measure the day as on
-  2026-12-15 (`python3 untracked/timeuse.py` over the transcripts; the
-  day's timeline from this session's transcript) and add it to
-  `untracked/time-use-2026-12-15.md`; report to Andreas.
-* **gh:** Andreas switched to `andreaskalin-rs` at about 11:00 (day
-  job). Check `gh api user -q .login` is `andreaskalin` right before
-  each `gh` call; stop if not. CI run 49486903909 (macos job for
-  macos-tests-second-pass) has not been read.
-* **code 6's end:** mutants interrupted at 526 of 608 `pathlamp-data`
-  mutants (code 6 notes, "Mutants, 2026-12-15"). Tomorrow, daytime:
-  move `../pathlamp-wt/verify-main` to `main`, regenerate the diff
-  (`untracked/mutants-2026-12-15-code6/mkdiff.py` over `c6.commits`),
-  `--iterate` on `pathlamp-data`, then layout, config, core
-  (`tree-sitter`), tui, with `--timeout 300`; a stop file in `run.sh`,
-  never SIGSTOP the job. Count orphaned servers after (ticks release 2
-  test-server-dies-with-test, criterion 2). Then read survivors, his
-  demo (`untracked/demos-2026-12-14.md`), tick code 6.
-* **Nothing in flight.** ext 3 session-title and send-panes-zellij
-  merged in the evening (the latter: a failing pane list ends a send
-  with its call's result, contract adjusted); `main` pushed at
-  9dbc2629 after a full suite; the merge after it is not pushed.
-  Run 49486903909's macOS job: two fixes confirmed, `file_list` moved
-  to term 5 macos; mux-smoke failed once (release 2 notes).
+* **GitHub is the bottleneck.** Andreas switched `gh` to
+  `andreaskalin-rs` at about 09:20 (day job). Check
+  `gh api user -q .login` is `andreaskalin` before every `gh` call.
+  Pushing: the `github-private` ssh key is not in the agent; an HTTPS
+  push as `andreaskalin` works but its token has no `workflow` scope,
+  so `main` (which changes `.github/workflows/ci.yml`) can only be
+  pushed by Andreas, or after `ssh-add`, or after
+  `gh auth refresh -h github.com -s workflow`. CI-only branches
+  (`ci-main`, `ci-windows-pipe`, `ci-changes-on-macos`) carry
+  `origin`'s workflow; delete them after the push.
+* **Merged, waiting for CI to tick** (macOS job or Windows job):
+  release 2 unwatched-on-macos, socket-at-lock-file-macos; term 5
+  macos-clipboard-tests, macos-short-temp-paths, macos-kill-group,
+  macos-format-budget, macos-pty-harness, windows-pipe (its `ipc_pipe`
+  tests need the workflow step pushed; red proof: a CI run of commit
+  abcb613e with that step), windows-pipe-server-check,
+  windows-session-rename. Run 49749590908 (ci-main, macOS) was never
+  read. Then term 5 macos's last criteria (the job green,
+  `continue-on-error` removed, the `Cargo.toml` #839 comment).
+* **Mutant-test stories in flight** (agents may have finished; check
+  worktrees under `../pathlamp-wt/`): code 6 data-check-mutants (merged;
+  11 XML survivors on branch `data-check-mutants-xml`, then rerun
+  `pathlamp-data` with `--iterate`), code 6 core-mutants (branch
+  `core-mutants`), ext 3 ext-3-mutants (branch `ext-3-mutants`).
+* **Mutants still to run (daytime only):** code 6 `pathlamp-tui`
+  (stopped 19:25 with partial results in
+  `untracked/mutants-2026-12-15-code6/out-c6-pathlamp-tui`); ext 3
+  `pathlamp-platform`, `-term`, `-core`, `-tui`, `pathlamp`
+  (`untracked/mutants-2026-12-16-ext3/run.sh`, it skips finished
+  crates only by `--iterate`: edit the crate list). Before a rerun:
+  read memory "mutants-iterate-pitfalls" (timeouts are retested; a
+  killed run leaves an empty `mutants.out`). Watch per-crate progress
+  with a monitor, not the script's end.
 
 ## Next
 
-1. code 6's end (above).
-2. ext 3's end: all stories merged; mutants on its changed code
-   (after code 6's), then his demo `untracked/demos-2026-12-16.md`
-   (tried headless). release 2 send-target-fixes (the second review of
-   2026-12-15) merged.
-3. Release 2's rest waits for Andreas (Windows opener stories,
-   record-view-scroll keys, changes-on-macos, publishing, release
-   builds' questions); term 5 macos and windows-pipe.
-4. Weekly stress on `main` (first one due 2026-12-21 at the latest).
-5. Push at a natural stop (his push or `gh` as `andreaskalin`).
+1. Andreas's push (above), then one CI run of `main`: tick the stories
+   it confirms; new macOS or Windows failures become stories.
+2. Finish the three mutant-test stories; the rest of the mutants runs;
+   then code 6 and ext 3 wait only on his demos.
+3. Release 2's other stories wait for Andreas (he said "later").
+4. Weekly stress next due 2026-12-23; the day's opus review each day.
 
 ## Waiting on Andreas
 
-* **ext 3 demo findings (2026-12-16 file):** after `user.send_panes`
-  opens its list, the selection is gone (`sel.none` on the next
-  send); a sent text has two blank lines before `path:line` (the
-  selection's last line feed and the template's). Behaviour: his
-  call during the demo. No send key is bound (as send-ui decided).
-
-* **TDD: red commits in a row** (his question, 2026-12-15 evening):
-  Fable's second opinion in `untracked/tdd-red-batches-2026-12-15.md`
-  (one red, green, refactor at a time in briefs and the guide; enforce
-  adjacent reds in `xtask red` except split roles; split roles' tests at
-  the public boundary). Nothing changed until he decides. He added
-  (2026-12-15): as a general principle the test writer and the
-  implementer should be separate agents; propose how that and "one red
-  at a time" fit together, for all stories.
-
-* **Defaults taken 2026-12-15, to reverse if he wants:**
-  `pathlamp-text` built optimised in debug builds (sideways-reach-cost);
-  the long-line budget bound 2 s debug / 400 ms release (for CI
-  runners); `viewer-panic-test-race` fixed as a product bug in the
-  panic hook (cleanups always run).
-* **Remind him (2026-12-14):** say in the README that pathlamp is made
-  with AI, and Claude for the code; decide the copyright holder
+* **Push and CI** (above): the account, the key or the `workflow`
+  scope.
+* **Demos, when he has time** (not today): code 3 and git 2
+  (`untracked/demos-2026-12-11.md`), code 6
+  (`untracked/demos-2026-12-14.md`), ext 3
+  (`untracked/demos-2026-12-16.md`). The ext 3 findings of 12-15 (the
+  selection lost after `user.send_panes`; two blank lines before
+  `path:line`) still want his call.
+* **A list's cursor moves by screen row**, so in a results list whose
+  entries wrap (long paths) `j` moves within an entry (found by
+  macos-pty-harness). Should lists move by entry? Not filed.
+* **Release 2's rest, "later":** Windows opener stories,
+  record-view-scroll keys, release builds' questions, publishing.
+* **Remind him later:** README "made with AI"; copyright holder
   (himself or Ctrlmeta AB) before the first publish.
-* **changes-on-macos:** FSEvents (recommended), kqueue per file, or
-  `user.changes` off on macOS.
-* **code 6 question 14** (an invalid `.xml` opens silently): default
-  make XML like JSON. Defaults of 2026-12-14 (P97 questions 3-13,
-  `format.max_line` 64 KiB) as before.
-* **Older defaults and opens:** `plan/journal.md`, 2026-12-12 to 12-14.
-* **Publishing 0.1.0** (crate-publish): when he says (P95).
+* **Decided today (P100, P101, code 6 question 14):** two TDD loops and
+  two agents; FSEvents on macOS; invalid XML opens like JSON. Markdown
+  line numbers: backlog, after 0.3 (his rule: complete 0.2 and 0.3
+  before features).
 
 ## How to verify on this machine
 
 * Run cargo and tests as `nice -n 15 taskset -c 0-7,10-31`. CPUs 8
-  and 9 are likely faulty. Brief every agent the same; stress pins CPU
-  0, so the rest runs on `taskset -c 1-7,10-31` meanwhile.
-* At most two story worktrees (each `target/` reaches 100-160 GB);
-  `verify-main` is separate. Disk: keep 60 GB free.
-* Agents never run `cargo xtask ci`, `red` or `stress`; the
-  orchestrator runs `ci --affected` and `red` once per story. A test
-  failing under load is rerun once; failing again, it gets a release 2
-  bug story.
-* Split roles (sanitising, layout's source mapping, the main loop,
-  panic cleanup): test writer, `xtask red`, implementer; check
-  `git diff <last red>..HEAD` on test code.
-* Merge `main` into a story branch, never rebase; a changed command
-  runs `xtask docs`. Explicit paths, never `git commit -a`.
-* `TaskStop` an agent after its report; kill by PID only; never
-  SIGSTOP a background job's top process.
-* No stress, soak or mutants runs overnight.
+  and 9 are likely faulty. While stress runs (it pins CPU 0), use
+  `taskset -c 1-7,10-31`.
+* At most two or three story worktrees (keep 60 GB free).
+* Agents never run `cargo xtask ci`, `red`, `stress` or `cargo
+  mutants`; the orchestrator runs `ci --affected` and `red` per story.
+* Split roles for every story with behaviour (P100): test writer,
+  `xtask red`, implementer; check `git diff <last red>..HEAD` on the
+  writer's tests. The orchestrator may fix test hygiene in them
+  (lints, a wrong premise), noted in the story's as-built.
+* Merge `main` into a story branch, never rebase; explicit paths,
+  never `git commit -a`. After editing `ci.yml`, run
+  `cargo test -p xtask --test workflow`.
+* Kill by PID only; never SIGSTOP a background job's top process; no
+  stress, soak or mutants runs overnight.
 
 ## Where to find more
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   each milestone's `notes.md`. Decisions: `docs/decisions.md` (next
-  P100). History: `plan/journal.md`. Method: `docs/execution-guide.md`.
+  P102). History: `plan/journal.md`. Method: `docs/execution-guide.md`.
+* Time measurement: `untracked/time-use-2026-12-15.md` (both days).
