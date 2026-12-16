@@ -603,9 +603,19 @@ fn exit_code(result: io::Result<i32>) -> ExitCode {
     // and is a normal end for a reader that stopped early (P71).
     let code = match result {
         Err(error) if error.kind() == io::ErrorKind::BrokenPipe => 0,
-        other => other.unwrap_or(1),
+        Err(error) => {
+            // A failing write here has nowhere left to report to.
+            let _ = write_text(&mut io::stderr(), &error_line(&error));
+            1
+        }
+        Ok(code) => code,
     };
     ExitCode::from(u8::try_from(code).unwrap_or(1))
+}
+
+/// The one line said on stderr for an error that ends pathlamp.
+fn error_line(error: &io::Error) -> String {
+    raw_line(&format!("pathlamp: {error}").replace(['\n', '\r'], " "))
 }
 
 fn run(args: RunArgs) -> io::Result<i32> {
@@ -886,6 +896,16 @@ mod tests {
 
     #[derive(serde::Deserialize, schemars::JsonSchema)]
     struct NoParams {}
+
+    #[test]
+    fn an_error_line_is_one_sanitised_line_with_the_prefix() {
+        let error = io::Error::other("cannot read a\u{1b}[31mb\nc");
+        let line = error_line(&error);
+        assert!(line.starts_with("pathlamp: cannot read a"), "{line:?}");
+        assert!(line.ends_with('\n'));
+        assert_eq!(line.matches('\n').count(), 1, "{line:?}");
+        assert!(!line.contains('\u{1b}'), "{line:?}");
+    }
 
     /// The help of the top level and of every subcommand, rendered at
     /// a set width, has no line longer than that width.

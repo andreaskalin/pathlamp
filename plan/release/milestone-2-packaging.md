@@ -186,7 +186,7 @@ backlog items):
 * [ ] [On macOS a directory the watcher cannot read is reported](milestone-2-packaging/unwatched-on-macos.md) — 2 pts (found 2026-12-16, macOS job after changes-on-macos); merged 2026-12-16, ticked once the macOS job passes
 * [ ] [A socket where a lock file should be is no lock file on macOS](milestone-2-packaging/socket-at-lock-file-macos.md) — 1 pt (found 2026-12-16, macOS job); merged 2026-12-16, ticked once the macOS job passes
 * [x] [search_headings' tests do not share a scratch file](milestone-2-packaging/search-headings-scratch-race.md) — 1 pt (found twice, 2026-12-13 and 12-16)
-* [ ] [An error that ends pathlamp is said](milestone-2-packaging/silent-exit-error.md) — 2 pts (found 2026-12-16 by term 5's windows-pipe)
+* [x] [An error that ends pathlamp is said](milestone-2-packaging/silent-exit-error.md) — 2 pts (found 2026-12-16 by term 5's windows-pipe)
 * [x] [Builds take less disk](milestone-2-packaging/build-disk-size.md) — 2 pts (Andreas, 2026-12-12; after the rename)
 * [x] [The test executables run side by side](milestone-2-packaging/parallel-test-binaries.md) — 3 pts (measured 2026-12-12: tests run 7 min one after another, the build 52 s; after the rename)
 * [x] [The core's tests leave nothing in the temp directory](milestone-2-packaging/temp-dirs-core.md) — 3 pts (found 2026-12-08: 554 452 directories in /tmp, a slow boot; first of five split on 2026-12-09 from [test-temp-dirs](milestone-2-packaging/test-temp-dirs.md), 5 pts before, 15 together)
