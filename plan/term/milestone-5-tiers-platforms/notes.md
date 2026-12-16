@@ -211,3 +211,31 @@ the whole suite. Planned: [windows](windows.md), which switches the
 job, and [windows-pipe](windows-pipe.md). No new story. The
 `windows` job's comment in `.github/workflows/ci.yml` now names
 windows.md.
+
+## GitHub run 49739070710 (2026-12-16): macOS after changes-on-macos
+
+13 test executables fail (22 in run 49486903909). Sorted:
+
+* **Watcher:** `changes_edges`, `tree_watch_unwatched` (no reason for
+  an unreadable directory under FSEvents): release 2's
+  unwatched-on-macos.
+* **Lock file:** `ipc_lock` `a_socket_file_at_the_lock_file_is_no_lock_file`
+  (`EOPNOTSUPP` opening a socket): release 2's socket-at-lock-file-macos.
+* **Clipboard** (`clip_native` 11, `clip_both` 4, `tier_c`'s
+  `clip_copy_both_ways…`): the substituted `xclip`/`xsel`/`wl-copy`
+  scripts are Linux's; on macOS `pbcopy` is chosen. [macos](macos.md)'s
+  pbcopy criterion.
+* **PTY harness:** `user_foreground` 5, `pathlamp-ptytest harness` 2
+  (`the_child_sees_exactly_the_documented_environment`,
+  `harnesses_spawn_concurrently…`: "failed to openpty: -6"),
+  `tier_c`'s `the_same_keys_leave_the_cursor…`, `file_list`'s
+  `back_to_the_list…`, `toc`'s `collapsing_hides…`: [macos](macos.md).
+* **Process group:** `pathlamp-platform spawn_run`
+  `kill_group_ends_the_program_and_the_child_it_forked`: new, not yet
+  read.
+* **Budgets on a slower runner:** `startup_budget`
+  (`the_conditions_are_printed…`), `format_budget`
+  (`the_turns_of_formatting_an_indented_file_of_24_mib…`).
+
+macos.md (5 pts) carries the clipboard, the harness and the rest; it
+is split when it is adjusted.
