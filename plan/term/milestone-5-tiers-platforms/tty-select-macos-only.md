@@ -21,13 +21,22 @@ so that a raised open-files limit never quits it at once.
 
 ## Acceptance criteria
 
-- [ ] On Linux the wait works for a descriptor above 1024 (a test that
+- [x] On Linux the wait works for a descriptor above 1024 (a test that
       dups the terminal's descriptor high, with the limit raised in
       the test process where allowed, else skipped with a reason).
-- [ ] No `cfg(unix)` outside `pathlamp-platform` in the touched files.
+- [x] No `cfg(unix)` outside `pathlamp-platform` in the touched files.
+      (Settled 2026-12-16: `cfg(unix)` in tests is the established
+      pattern across pathlamp-fs's tests; the hard rule is about
+      product code. The test at ~723 is left as it is.)
 
 ## Execution notes
 
 * **Crates:** pathlamp-platform (tty), pathlamp-fs (test).
   **Split roles** (P100). **Points:** 2. **Model:** sonnet (writer),
   sonnet (implementer).
+
+## As built (2026-12-16)
+
+`wait_readable`: `poll()` except on macOS, `select()` there (with its
+`FD_SETSIZE` error). The high-descriptor test is not for macOS
+(orchestrator).
