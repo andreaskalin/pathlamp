@@ -658,3 +658,30 @@ pub fn die_with_parent(command: &mut std::process::Command) -> &mut std::process
     }
     command
 }
+
+/// Whether an error from signalling the program's own group means that
+/// no member is left to signal.
+#[cfg(unix)]
+#[cfg_attr(not(test), allow(dead_code))]
+fn group_already_gone(_error: &io::Error) -> bool {
+    false
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_group_with_nothing_left_to_signal_is_gone() {
+        // macOS (BSD) answers EPERM, not ESRCH, when it signals a group
+        // whose remaining members are all zombies (here: the shell was
+        // reaped, and its `sleep` died and awaits launchd). The group is
+        // pathlamp's own, under its own user, so EPERM means no member
+        // is left that the signal could change.
+        let error = |code| io::Error::from_raw_os_error(code);
+        assert!(group_already_gone(&error(libc::ESRCH)));
+        assert!(group_already_gone(&error(libc::EPERM)));
+        assert!(!group_already_gone(&error(libc::EINVAL)));
+        assert!(!group_already_gone(&error(libc::EINTR)));
+    }
+}
