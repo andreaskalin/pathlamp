@@ -4,6 +4,8 @@
 //! The viewer is 80 columns by 14 rows; the pane takes the first 32
 //! columns, 31 of them for entries.
 
+mod no_watch;
+
 use std::path::PathBuf;
 use std::sync::mpsc;
 
@@ -64,7 +66,8 @@ fn temp_file(text: &str) -> (tempfile::TempDir, PathBuf) {
 }
 
 fn viewing_with(text: &str, glyphs: Glyphs) -> (EventLoop, tempfile::TempDir) {
-    let session = Session::with_extensions(&[pathlamp_tui::register]);
+    let mut session = Session::with_extensions(&[pathlamp_tui::register]);
+    no_watch::unwatched(&mut session);
     let size = Size {
         width: 80,
         height: 15,
@@ -226,20 +229,11 @@ fn collapsing_hides_the_descendants_and_expanding_restores_them() {
     let (mut view, _tmp) = viewing();
     open_toc(&mut view);
     let before = screen(&mut view);
-    let revision = |view: &mut EventLoop| ok(view, "doc.info", json!({}))["revision"].clone();
-    let read = revision(&mut view);
     ok(&mut view, "toc.collapse", json!({"slug": "two"}));
     insta::assert_snapshot!("two_collapsed", pane_text(&mut view));
     assert!(!entries(&mut view).iter().any(|e| e.contains("Three")));
     ok(&mut view, "toc.expand", json!({"slug": "two"}));
-    // The revision says whether the file watcher reloaded the document
-    // in between, having reported its own writing late.
-    assert_eq!(
-        screen(&mut view),
-        before,
-        "the document's revision was {read} and is {}",
-        revision(&mut view)
-    );
+    assert_eq!(screen(&mut view), before);
 }
 
 #[test]

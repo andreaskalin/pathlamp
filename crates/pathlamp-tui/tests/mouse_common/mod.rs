@@ -9,6 +9,9 @@
 //! the loop is given gestures.
 #![allow(dead_code)]
 
+#[path = "../no_watch/mod.rs"]
+mod no_watch;
+
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
@@ -55,7 +58,8 @@ pub fn file(name: &str, text: &str) -> (TempDir, PathBuf) {
 }
 
 pub fn viewing_path(path: &Path, size: Size, mouse: bool) -> EventLoop {
-    let session = Session::with_extensions(&[pathlamp_tui::register]);
+    let mut session = Session::with_extensions(&[pathlamp_tui::register]);
+    no_watch::unwatched(&mut session);
     let mut event_loop = EventLoop::new(session, Client::new_virtual(caps(mouse)), size);
     event_loop
         .open(path.to_str().unwrap(), Glyphs::Unicode)

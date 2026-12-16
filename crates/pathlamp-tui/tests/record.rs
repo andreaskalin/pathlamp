@@ -4,6 +4,8 @@
 //! The viewer is 40 columns by 12 rows: the breadcrumbs bar, 10 rows of
 //! document and the status line.
 
+mod no_watch;
+
 use std::sync::mpsc;
 
 use pathlamp_core::Session;
@@ -35,7 +37,8 @@ fn viewing(text: &str) -> (EventLoop, tempfile::TempDir) {
     std::fs::write(tmp.path().join("other.md"), "# other\n\ntext\n").unwrap();
     let path = tmp.path().join("start.md");
     std::fs::write(&path, text).unwrap();
-    let session = Session::with_extensions(&[pathlamp_tui::register]);
+    let mut session = Session::with_extensions(&[pathlamp_tui::register]);
+    no_watch::unwatched(&mut session);
     let size = Size {
         width: 40,
         height: 12,

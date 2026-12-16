@@ -4,6 +4,8 @@
 //!
 //! The viewer is 40 columns by 40 rows, so a whole document is on screen.
 
+mod no_watch;
+
 use std::sync::mpsc;
 
 use pathlamp_core::Session;
@@ -36,7 +38,8 @@ fn viewing(text: &str) -> (EventLoop, tempfile::TempDir) {
     let tmp = dir();
     let path = tmp.path().join("start.md");
     std::fs::write(&path, text).unwrap();
-    let session = Session::with_extensions(&[pathlamp_tui::register]);
+    let mut session = Session::with_extensions(&[pathlamp_tui::register]);
+    no_watch::unwatched(&mut session);
     let size = Size {
         width: 40,
         height: 40,

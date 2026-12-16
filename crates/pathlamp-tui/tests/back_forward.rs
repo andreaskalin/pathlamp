@@ -5,6 +5,8 @@
 //! line. Every document links to files that exist in a directory of its
 //! own.
 
+mod no_watch;
+
 use std::path::PathBuf;
 use std::sync::mpsc;
 
@@ -46,7 +48,8 @@ fn files(text: &str) -> (tempfile::TempDir, PathBuf) {
 
 fn viewing(text: &str) -> (EventLoop, tempfile::TempDir) {
     let (tmp, path) = files(text);
-    let session = Session::with_extensions(&[pathlamp_tui::register]);
+    let mut session = Session::with_extensions(&[pathlamp_tui::register]);
+    no_watch::unwatched(&mut session);
     let size = Size {
         width: 40,
         height: 7,
