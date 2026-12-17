@@ -34,18 +34,46 @@ so that my selection and place survive opening a file an agent wrote.
   a `pathlamp-fs` test that counts the raw events for a new file
   written then watched.
 
+* **Grown 2026-12-17** (2 to 5 pts) by the implementer's finding:
+  with the grace, `crates/pathlamp-fs/tests/watch.rs`
+  `a_write_to_a_watched_file_is_reported_with_its_path` (6 of 8 runs)
+  and `three_writes_are_reported_and_a_later_write_is_reported_again`
+  (3 of 6) failed on Linux: they rewrite the same size right after the
+  watch, within the file system's modification-time tick (coarse on
+  Linux), so the stamp is equal and a real change is dropped. `main`
+  has the same risk in a milder form (watch-stamp-as-read compares
+  stamps at watch time; the first-event rule drops one event), masked
+  because inotify gives several events per write. **Racily clean**
+  (git's term): a stamp read within one tick of its modification time
+  cannot tell a same-size rewrite in that tick.
+* **Fix (orchestrator, 2026-12-17):** the core records, with the
+  stamp of what it read, a hash of the bytes read (std's hasher; no new
+  dependency) and whether the stamp is racy: its modification time is
+  not older than the read's start by a safe margin (2 s covers 1-s
+  and 2-s time stamps of FAT and HFS+). For a racy record, an equal
+  stamp does not decide: the watcher thread reads the file and
+  compares the hash (on the thread, never on the main loop; at watch
+  time the check is sent to the thread too). For a record that is not
+  racy, the stamp decides as now. The two tests above stay as they
+  were (the implementer's change to their sizes is undone) and must
+  pass every run.
+
 ## Acceptance criteria
 
 - [ ] Unit tests of the decision (red first): several events with the
       read stamp within the grace are all dropped; an event with a new
       stamp is reported and spends the record; an event with the read
       stamp after the grace is reported.
+- [ ] A racy record with an equal stamp and new content is reported,
+      at watch time and on an event (red first, unit and integration on
+      Linux); a record that is not racy is decided by its stamp alone.
+- [ ] The two `watch.rs` tests above pass 20 runs in a row unchanged.
 - [ ] `send_ui` and `watch.rs` pass in the `macos` job.
 
 ## Execution notes
 
-* **Crates:** pathlamp-fs. **Split roles** (P100).
-* **Points:** 2. **Model:** sonnet (writer), sonnet (implementer).
+* **Crates:** pathlamp-fs, pathlamp-core. **Split roles** (P100).
+* **Points:** 5. **Model:** sonnet (writer), sonnet (implementer).
 
 ## As built (2026-12-17)
 
