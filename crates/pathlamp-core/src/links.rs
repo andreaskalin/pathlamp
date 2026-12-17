@@ -104,6 +104,29 @@ pub(crate) struct Links {
     /// index it was started with.
     asked: HashMap<String, (u64, Option<Weak<Index>>)>,
     hold: Option<Hold>,
+    /// Takes the woven documents the store lets go of, to free them
+    /// off the main thread; unset, a thread of the store's own does.
+    aside: Option<Aside>,
+}
+
+/// What takes a woven document the store let go of.
+type Aside = Arc<dyn Fn(Arc<Document>) + Send + Sync>;
+
+/// Frees `doc` off the calling thread: the `aside` hook takes it when
+/// set, else a thread of its own drops it (in place when none starts).
+fn drop_aside(aside: &Option<Aside>, doc: Arc<Document>) {
+    if let Some(aside) = aside {
+        aside(doc);
+        return;
+    }
+    let slot = Arc::new(Mutex::new(Some(doc)));
+    let taken = Arc::clone(&slot);
+    let spawned = std::thread::Builder::new()
+        .name("drop".into())
+        .spawn(move || drop(taken.lock().unwrap_or_else(|e| e.into_inner()).take()));
+    if spawned.is_err() {
+        drop(slot.lock().unwrap_or_else(|e| e.into_inner()).take());
+    }
 }
 
 /// What a detection job found, and its document with that woven in.
@@ -178,7 +201,7 @@ impl Links {
         found: Vec<Found>,
         index: Option<Arc<Index>>,
     ) {
-        self.entries().entries.insert(
+        let old = self.entries().entries.insert(
             path.to_owned(),
             Entry {
                 revision,
@@ -187,6 +210,24 @@ impl Links {
                 woven: None,
             },
         );
+        if let Some(woven) = old.and_then(|old| old.woven) {
+            drop_aside(&self.aside, woven);
+        }
+    }
+
+    /// Lets go of every woven document the store holds, off the
+    /// calling thread, and keeps what was found: the option
+    /// `nav.implicit_links` went off.
+    pub(crate) fn release_woven(&self) {
+        let old: Vec<_> = self
+            .entries()
+            .entries
+            .values_mut()
+            .filter_map(|entry| entry.woven.take())
+            .collect();
+        for woven in old {
+            drop_aside(&self.aside, woven);
+        }
     }
 
     fn entries(&self) -> std::sync::MutexGuard<'_, Store> {
@@ -233,11 +274,12 @@ impl Links {
         };
         let done: Done = {
             let store = Arc::clone(&self.store);
+            let aside = self.aside.clone();
             let path = path.clone();
             Box::new(move || {
                 let found = found.lock().unwrap_or_else(|e| e.into_inner()).take();
                 if let Some((found, woven)) = found {
-                    store
+                    let old = store
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())
                         .entries
@@ -250,6 +292,9 @@ impl Links {
                                 woven,
                             },
                         );
+                    if let Some(old) = old.and_then(|old| old.woven) {
+                        drop_aside(&aside, old);
+                    }
                 }
             })
         };
@@ -300,9 +345,19 @@ impl Links {
     /// and forgets its job, whose number is returned for the caller to
     /// cancel it in [`Jobs`].
     pub(crate) fn close(&mut self, path: &str) -> Option<u64> {
-        self.entries().entries.remove(path);
+        let old = self.entries().entries.remove(path);
+        if let Some(woven) = old.and_then(|old| old.woven) {
+            drop_aside(&self.aside, woven);
+        }
         self.asked.remove(path);
         self.running.remove(path)
+    }
+
+    /// Sets what takes every woven document the store lets go of, in
+    /// place of the thread that frees it. A test sees where the last
+    /// reference is dropped with it.
+    pub(crate) fn set_aside(&mut self, hook: impl Fn(Arc<Document>) + Send + Sync + 'static) {
+        self.aside = Some(Arc::new(hook));
     }
 
     /// Sets what every worker calls before it reads anything.
