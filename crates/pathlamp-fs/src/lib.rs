@@ -25,7 +25,7 @@ pub use list::{Entry, EntryError, Kind, ListOptions, SortKey, list, natural_cmp,
 pub use project_key::project_key;
 pub use tree_watch::{Change, ChangeKind, TreeWatcher};
 pub use walk::{FileTypes, WalkOptions, walk, walk_typed_while, walk_while};
-pub use watch::{DEBOUNCE, Watcher, coalesce};
+pub use watch::{DEBOUNCE, Stamp, Watcher, coalesce, stamp_of};
 
 use std::path::{Component, Path, PathBuf};
 

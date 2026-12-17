@@ -18,7 +18,7 @@ use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::Path;
 
-use pathlamp_fs::Watcher;
+use pathlamp_fs::{Stamp, Watcher};
 use pathlamp_model::DocumentKind;
 
 /// What is called with the path of a changed document.
@@ -29,6 +29,14 @@ type Poster = crate::stream::Poster;
 pub trait FileWatcher: Send {
     /// Starts watching the file at `path`.
     fn watch(&mut self, path: &Path) -> io::Result<()>;
+    /// Starts watching the file at `path`, whose content was read when
+    /// the file looked like `read`: a change since then is reported.
+    /// `None`: the stamp of the read is not known, and the watcher takes
+    /// its own.
+    fn watch_as_read(&mut self, path: &Path, read: Option<Stamp>) -> io::Result<()> {
+        let _ = read;
+        self.watch(path)
+    }
     /// Stops watching the file at `path`.
     fn unwatch(&mut self, path: &Path);
 }
