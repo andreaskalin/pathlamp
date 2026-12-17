@@ -44,3 +44,32 @@ so that scrolling stays smooth while the links appear.
   model and choose between holding the woven document and sharing
   blocks.
 * **Points:** 5. **Model:** opus (implementer).
+
+## Adjusted (2026-12-17)
+
+* **Measured before:** 17.9 ms for the turn (one release run, load
+  average 13-27); the split's notes give 14.5-15 ms median.
+* **Chosen: (i), the session holds the woven document**, built in the
+  detection job. The job already owns a copy of the document (cloned
+  when it was started, on the `doc.links` turn); once it has verified
+  the links it weaves them into that copy on its own thread, and the
+  store keeps it, as an `Arc<Document>`, beside what was found for the
+  revision. A new `Session::current_woven()` hands out that `Arc`: the
+  view's `reweave` shows it without a copy, and a second ask copies
+  nothing. `current_document()` keeps its type (`Cow`, which tests
+  use) and its result; when the session holds no woven document (no
+  loop, or `doc.links` stored the links in the calling thread) it
+  weaves as before. So the copy (3.5 ms) and the weave (3.8 ms) leave
+  the turn.
+* **Not (ii), blocks shared through `Arc`:** it changes `Document`'s
+  public shape (`blocks: Vec<Arc<Block>>`), every parser and every
+  reader of blocks, and the serde form needs care; and the weave would
+  still walk every block. (i) leaves the document model as it is.
+* **docs/architecture.md:** the document model does not change. "Links
+  come from providers" gets a paragraph saying where the implicit links
+  are woven in: by the detection job, into its copy of the revision,
+  which the session keeps and shares with the client.
+* **The view's `Source`** (step 2): `show_document!` keeps the view's
+  `selection::Source` when the new document has the same text (a new
+  helper, `Source::renewed`), so a reweave does not copy the text and
+  find its line starts again.
