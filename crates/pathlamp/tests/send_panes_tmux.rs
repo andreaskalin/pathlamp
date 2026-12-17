@@ -1113,3 +1113,115 @@ fn of_two_pairings_in_flight_the_one_started_last_is_set_though_the_first_ends_l
     settle();
     assert_sent(&scratch.seen(), "%0", "hi");
 }
+
+// ext-3-mutants, pathlamp-core: what a caller notices of the error for
+// a list that cannot be read, of two tools paired at once, and of a
+// program that is gone before the last call of a send.
+
+#[test]
+fn a_tmux_list_that_is_not_the_one_asked_for_says_so_and_a_list_over_the_limit_says_how_big() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    let cases = broken_lists(&scratch);
+    let (_, first, _) = &cases[1];
+    scratch.tmux(first);
+    let error = scratch.refused(&["user.send_panes", "tool=tmux", "--wait"]);
+    assert_error(&error, 1004, "send.panes_unreadable");
+    let message = error["message"].as_str().unwrap();
+    assert!(
+        message.contains("the pane list is not the one tmux was asked for"),
+        "{error}"
+    );
+    assert!(!message.contains("JSON"), "{error}");
+
+    let (_, first, _) = &cases[2];
+    scratch.tmux(first);
+    let error = scratch.refused(&["user.send_panes", "tool=tmux", "--wait"]);
+    assert_error(&error, 1004, "send.panes_unreadable");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains("the pane list is over"), "{error}");
+    assert!(!message.contains("tmux was asked for"), "{error}");
+}
+
+/// A stub `zellij` in the scratch's `bin` that lists `terminal_0` to
+/// `terminal_9`, each a shell, and records nothing.
+fn zellij_stub(scratch: &Scratch) {
+    let panes = scratch.path("zellij-panes.json");
+    fs::write(&panes, common::zellij_ten_panes()).unwrap();
+    let path = scratch.path("bin").join("zellij");
+    fs::write(
+        &path,
+        format!(
+            "#!/bin/sh\n{}\nexit 0\n",
+            common::zellij_list_answer(&panes)
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[test]
+fn pairing_zellij_keeps_the_command_recorded_for_tmux() {
+    let scratch = Scratch::new();
+    zellij_stub(&scratch);
+    let _server = Server::start(&scratch);
+    scratch.pair("%3");
+    let result = scratch.call(&["user.send_pane", "tool=zellij", "pane=terminal_0", "--wait"]);
+    assert_eq!(result["pane"], "terminal_0", "{result}");
+    assert_eq!(scratch.paired(), "%3");
+
+    // The pane tmux was paired with now runs another command: the
+    // send is refused, which it only is while its command is kept.
+    scratch.panes(&four_with(&scratch, "%3", |pane| {
+        pane.command = "bash".to_owned();
+        true
+    }));
+    scratch.clear_seen();
+    let error = scratch.refused(&["user.send_tmux", "text=hi", "--wait"]);
+    assert_error(&error, 1004, "send.pane_changed");
+    settle();
+    assert_eq!(scratch.pasted(), Vec::<Vec<String>>::new());
+}
+
+/// What the stub does first when it is called as `tmux SUBCOMMAND`:
+/// removes itself, so the next call of the send cannot start, and
+/// fails when `fail`.
+fn gone_at(subcommand: &str, fail: bool) -> String {
+    let exit = if fail { " exit 1;" } else { "" };
+    format!("if [ \"$1\" = {subcommand} ]; then rm -f \"$0\";{exit} fi")
+}
+
+#[test]
+fn a_send_whose_cleanup_call_cannot_start_ends_with_the_failure_that_called_for_it() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    scratch.pair("%3");
+    // The paste fails and tmux is gone: the buffer's delete-buffer,
+    // which runs after a failure, cannot start, and the send's result
+    // is the paste's failure, not a missing program.
+    scratch.tmux(&gone_at("paste-buffer", true));
+    scratch.clear_seen();
+    let result = scratch.call(&["user.send_tmux", "text=hi", "--wait"]);
+    assert_eq!(result["exit"], 1, "{result}");
+    settle();
+    let seen = scratch.seen_argv();
+    assert_eq!(seen.len(), 3, "{seen:?}");
+    assert_eq!(seen[2][1], "paste-buffer", "{seen:?}");
+}
+
+#[test]
+fn a_send_whose_next_call_cannot_start_is_1004_program_missing() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    scratch.pair("%3");
+    // tmux is gone after the load: the paste cannot start, and the
+    // send is no success.
+    scratch.tmux(&gone_at("load-buffer", false));
+    scratch.clear_seen();
+    let error = scratch.refused(&["user.send_tmux", "text=hi", "--wait"]);
+    assert_error(&error, 1004, "user.program_missing");
+    settle();
+    let seen = scratch.seen_argv();
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    assert_eq!(seen[1][1], "load-buffer", "{seen:?}");
+}
