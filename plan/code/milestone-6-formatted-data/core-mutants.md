@@ -73,3 +73,10 @@ while a data kind is still set); `outline_place`'s `&&` (needs a stale
 placed offset after a relayout); `follow`'s four (`view.rs` 1804,
 1805, 1812): a test must change the file under the loop and let the
 viewer sync without `doc.reload`.
+
+### Rerun (2026-12-17)
+
+`--iterate` on `pathlamp-core` at main 39b09d51: 14 tested, 12 caught,
+2 missed (`is_data` always true and its `&&`, equivalent above). On
+`pathlamp-layout`: no survivors. The `pathlamp-tui` rerun decides the
+open five.
