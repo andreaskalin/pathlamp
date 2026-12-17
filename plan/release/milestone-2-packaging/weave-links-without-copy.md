@@ -73,3 +73,44 @@ so that scrolling stays smooth while the links appear.
   `selection::Source` when the new document has the same text (a new
   helper, `Source::renewed`), so a reweave does not copy the text and
   find its line starts again.
+
+## As built (2026-12-17)
+
+**(1) The view keeps its `Source`.** `selection::Source::renewed`
+(`crates/pathlamp-tui/src/selection.rs`) gives back the previous source
+when it has the same text, and a new one otherwise; `show_document!`
+makes the view's text with it. Two unit tests: the same text keeps
+the source (the same `Arc`), another text makes a new one. Comparing the text costs a memcmp, not the 1.6 ms
+copy and line scan.
+
+**(2) The detection job weaves, the session shares.** The job's worker
+(`Links::plan`, `crates/pathlamp-core/src/links.rs`) weaves the links
+it verified into its own copy of the revision, when it found any, and
+the completion hook stores that `Arc<Document>` in the revision's entry
+beside the links; `Links::store` (links found in the calling thread)
+stores none. `Session::current_woven()` (`session.rs`) gives that
+`Arc` for the current document and revision, when the option
+`nav.implicit_links` is on and the document is markdown, else `None`;
+`current_document()` is as before (same type and result; it still
+weaves a copy when asked). `reweave` (`crates/pathlamp-tui/src/view.rs`)
+shows the woven `Arc` itself (`show_document!(shared ...)`, a new arm
+of the macro), and falls back to `current_document` as before. Six
+tests in `crates/pathlamp-core/tests/woven_document.rs` cover it: the
+shared document equals `current_document()` and a second ask is the
+same `Arc`; none before the job is collected, without a loop, with no
+links found, with the option turned off, after a reload. The document
+model is unchanged; `docs/architecture.md` ("Links come from
+providers") has a paragraph on where the implicit links are woven in.
+
+**Timings** of the bench test (`view.weave`, 50 000 lines), release,
+`nice -n 15 taskset`, cargo mutants running on the machine:
+
+| | runs | load average | min | median | max |
+|---|---|---|---|---|---|
+| Before (main) | 1 | 13-27 | | 17.9 ms | |
+| After (1) | 5 | 21-23 | 12 ms | 13 ms | 23 ms |
+| After (1) and (2) | 10 | 17-23 | 5 ms | 5 ms | 9 ms |
+
+What is left in the turn is mostly `keep` laying out the changed
+500-line block (about 3.9 ms, needed). The quiet-machine run of the
+acceptance criterion is the orchestrator's.
