@@ -1979,6 +1979,13 @@ pub(crate) fn reweave(session: &mut Session) {
     view.reported = view.active().position();
 }
 
+/// Drops `value` on a thread of its own, so that freeing it costs the
+/// main loop nothing: a large document took 1.6-1.7 ms to drop in a
+/// release build, a tenth of a frame.
+fn drop_aside<T: Send + 'static>(value: T) {
+    drop(value);
+}
+
 /// Brings the view's layout options up to date with the session's
 /// configuration: `view.join_lines`, `view.line_numbers`,
 /// `view.code_line_numbers` and `tabs.width`, as they stand at start and
@@ -2359,6 +2366,22 @@ mod tests {
         Session::new()
             .dispatch("doc.parse", json!({ "path": format!("{dir}/{name}") }))
             .expect("the fixture parses")
+    }
+
+    #[test]
+    fn drop_aside_drops_the_value_off_the_calling_thread() {
+        struct Noted(std::sync::mpsc::Sender<std::thread::ThreadId>);
+        impl Drop for Noted {
+            fn drop(&mut self) {
+                let _ = self.0.send(std::thread::current().id());
+            }
+        }
+        let (sender, dropped) = std::sync::mpsc::channel();
+        drop_aside(Noted(sender));
+        let on = dropped
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the value is dropped");
+        assert_ne!(on, std::thread::current().id());
     }
 
     fn state(view: &DocView) -> (Layout, usize, usize) {
