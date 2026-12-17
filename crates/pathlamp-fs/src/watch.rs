@@ -79,8 +79,7 @@ pub fn is_racy(
     read_start: std::time::SystemTime,
     margin: Duration,
 ) -> bool {
-    let _ = (modified, read_start, margin);
-    false
+    modified + margin >= read_start
 }
 
 /// A hash of `bytes`, to tell whether a file's content is what was read.
@@ -135,8 +134,13 @@ pub(crate) fn looks_as_recorded(
     current: impl FnOnce() -> Option<Stamp>,
     hash: impl FnOnce() -> Option<u64>,
 ) -> bool {
-    let _ = (record.racy_hash, hash);
-    is_stale(record.stamp.as_ref(), current().as_ref())
+    if !is_stale(record.stamp.as_ref(), current().as_ref()) {
+        return false;
+    }
+    match record.racy_hash {
+        None => true,
+        Some(recorded) => hash() == Some(recorded),
+    }
 }
 
 /// The records taken when files were watched, until they are spent.
@@ -332,6 +336,9 @@ impl Watcher {
         let changed = read
             .as_ref()
             .is_some_and(|read| Some(&read.stamp) != current.as_ref());
+        // A racy read whose stamp is still the file's cannot say whether
+        // the file changed: the thread compares the content.
+        let check = !changed && read.as_ref().is_some_and(|read| read.racy);
         if !changed {
             let racy_hash = read.as_ref().filter(|read| read.racy).map(|read| read.hash);
             // A change since the read has no record: its report is never
@@ -346,7 +353,7 @@ impl Watcher {
             );
         }
         locked(&self.files).insert(path.to_path_buf());
-        if changed {
+        if changed || check {
             let _ = self.stop.send(Some(path.to_path_buf()));
         }
         Ok(())
