@@ -94,3 +94,11 @@ a test fail and reverting. No test failed on today's code.
   a directory that cannot be written (mode 0500, its `.lock` file
   already there) makes `bind_first` return `PermissionDenied` and not
   go on to a free path in another directory (skipped as root).
+
+### Third part: `pathlamp-term` (2026-12-17)
+
+First run at main 39b09d51: 20 mutants, 17 caught, 1 timeout
+(`title.rs` `sequence` `-=` → `/=`, loops: caught), 1 unviable, 1
+missed: `src/bin/fixture.rs` line 101, the guard `title=` → `true`.
+Not product code: the test fixture's usage message for an unknown step,
+which no test sends; left without a test (a test of a test tool).
