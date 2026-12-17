@@ -48,6 +48,23 @@ pub fn coalesce(events: &[(Duration, PathBuf)], window: Duration) -> Vec<Vec<Pat
 /// The files being watched, shared with the thread that filters by them.
 type Files = Arc<Mutex<HashSet<PathBuf>>>;
 
+/// What a watched file looked like when last seen: enough to tell
+/// whether an event describes a change after that.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Stamp {
+    pub(crate) modified: std::time::SystemTime,
+    pub(crate) len: u64,
+}
+
+/// Whether an event for a file describes a change from before the file
+/// was last seen (FSEvents delivers the event of a write made just before
+/// the watch began): the file is there and looks as it did.
+// Stub: the implementer wires it into `Watcher::watch` and the thread.
+#[allow(dead_code)]
+pub(crate) fn is_stale(_recorded: Option<&Stamp>, _current: Option<&Stamp>) -> bool {
+    false
+}
+
 pub(crate) fn locked<T>(files: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     files.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -205,6 +222,31 @@ pub(crate) fn into_io(error: notify::Error) -> io::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn stamp(secs: u64, len: u64) -> Stamp {
+        Stamp {
+            modified: std::time::UNIX_EPOCH + Duration::from_secs(secs),
+            len,
+        }
+    }
+
+    #[test]
+    fn an_event_for_a_file_that_looks_as_recorded_is_stale() {
+        assert!(is_stale(Some(&stamp(5, 2)), Some(&stamp(5, 2))));
+    }
+
+    #[test]
+    fn a_new_modification_time_or_size_is_not_stale() {
+        assert!(!is_stale(Some(&stamp(5, 2)), Some(&stamp(6, 2))));
+        assert!(!is_stale(Some(&stamp(5, 2)), Some(&stamp(5, 3))));
+    }
+
+    #[test]
+    fn a_file_that_appeared_or_vanished_is_not_stale() {
+        assert!(!is_stale(None, Some(&stamp(5, 2))));
+        assert!(!is_stale(Some(&stamp(5, 2)), None));
+        assert!(!is_stale(None, None));
+    }
 
     #[test]
     fn the_watch_limit_is_told_in_plain_words() {
