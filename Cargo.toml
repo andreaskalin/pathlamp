@@ -44,8 +44,11 @@ clap = { version = "4", default-features = false, features = ["std", "derive", "
 #   piped; pathlamp-term's reader does blocking reads on a thread and
 #   never polls.
 # * crossterm #839: on macOS `poll(Duration::ZERO)` can wrongly return
-#   false. UNVERIFIED (known from the issue title only); it only affects
-#   the debug hook now.
+#   false (known from the issue title only). It could only affect the
+#   debug hook; on the macOS CI runner (run 50023628626, 2026-12-17) the
+#   hook's tests (`crates/pathlamp/tests/lifecycle.rs`, `--debug-hold`:
+#   keys, `q`, and `q` with standard input a finished pipe) pass, so it
+#   was not seen.
 crossterm = { version = "0.29", default-features = false, features = ["bracketed-paste", "events", "use-dev-tty", "windows"] }
 clap_complete = { version = "4", default-features = false }
 clap_mangen = { version = "0.3", default-features = false }

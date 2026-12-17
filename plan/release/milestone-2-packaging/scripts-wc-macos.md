@@ -18,7 +18,7 @@ so that the guide's example works where I am.
 
 - [x] The example prints the same on Linux (`cargo xtask scripts`
       passes) and on macOS (red: run 50014536856's macOS job).
-- [ ] `cargo xtask scripts` passes in the `macos` job.
+- [x] `cargo xtask scripts` passes in the `macos` job (run 50023628626).
 
 ## Execution notes
 

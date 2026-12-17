@@ -114,3 +114,5 @@ The Budgets paragraph of `docs/execution-guide.md` says it.
   108 ms, weave 39 ms (bound 800 ms; 405 ms in run 49988679302 before
   the weave stories). The job failed on `scripting_guide`
   (scripts-wc-macos), not on these. Run 1 of 5.
+* 50023628626 (main 4fc96070): `linux-glibc` 43 and 63 ms, weave 23 ms;
+  `linux-arm64` 88 and 139 ms, weave 52 ms. Run 2 of 5.

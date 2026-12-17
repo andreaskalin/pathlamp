@@ -162,17 +162,17 @@ stays here: the Linux cross-check, the piped-stdin key test, the
       `cargo check --workspace --all-targets --target
       aarch64-apple-darwin`, the target listed in
       `rust-toolchain.toml`; it passes.
-- [ ] The macOS aarch64 CI job (`macos` in `.github/workflows/ci.yml`) runs
+- [x] The macOS aarch64 CI job (`macos` in `.github/workflows/ci.yml`) runs
       `cargo xtask ci`, the whole suite with the `pathlamp-ptytest`
       harness tests, and passes; no manual step beyond what the Linux
       job needs (`rustup toolchain install`, `cargo-deny`).
-- [ ] The macOS job includes the piped-stdin key test from `tty-input`
+- [x] The macOS job includes the piped-stdin key test from `tty-input`
       (`echo body | pathlamp -`, then a key), and it passes there.
-- [ ] On macOS the native clipboard's chosen backend is `pbcopy` and
+- [x] On macOS the native clipboard's chosen backend is `pbcopy` and
       `clip.copy` under policy `native` runs it with the text on its
       standard input, through the existing substituted-script tests,
       which pass on the runner.
-- [ ] The crossterm #500/#839 comment in the workspace `Cargo.toml`
+- [x] The crossterm #500/#839 comment in the workspace `Cargo.toml`
       states what the macOS run showed for the debug hook, or that it
       was not exercised, and that the viewer's reader never polls.
 - [x] `xtask ci-container` still runs the Linux container jobs and
@@ -208,3 +208,14 @@ stays here: the Linux cross-check, the piped-stdin key test, the
   and failed the macOS job's clippy. Make the Linux job's cross-check
   `cargo clippy --workspace --all-targets --no-default-features
   --target aarch64-apple-darwin -- -D warnings` (it is clean now).
+
+## Verified (2026-12-17)
+
+GitHub run 50023628626 on `main` (4fc96070): the `macos` job passes
+`cargo xtask ci` whole, with the ptytest harness tests; the piped-stdin
+key test is `crates/pathlamp/tests/lifecycle.rs`
+`q_quits_when_standard_input_is_a_finished_pipe` (passed); the clipboard
+tests `clip_native` (pbcopy first) passed. The `Cargo.toml` #839
+comment now says the debug hook's tests pass on the runner, and
+`continue-on-error` is removed from the job (so a macOS failure fails
+the run and blocks a release). Ticked.
