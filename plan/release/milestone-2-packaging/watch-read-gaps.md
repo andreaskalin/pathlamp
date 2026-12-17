@@ -30,11 +30,11 @@ so that no change is hidden and no reload is spurious.
 
 ## Acceptance criteria
 
-- [ ] Each open path records its read (a test per path family: link,
+- [x] Each open path records its read (a test per path family: link,
       mark, symbol, go-to-file), red first.
-- [ ] A test that a spent record removed late keeps a newer record of
+- [x] A test that a spent record removed late keeps a newer record of
       the same path, red first.
-- [ ] A test that a read nobody watches is not hashed, red first.
+- [x] A test that a read nobody watches is not hashed, red first.
 
 ## Execution notes
 
@@ -59,3 +59,5 @@ so that no change is hidden and no reload is spurious.
   (`set_watching`, set by `Session::set_change_poster`); `doc.reload`
   asks `Watch::is_active`. A watched racy read is hashed once.
 * No unit tests of its own were added; the writer's tests cover each.
+* Orchestrator, 2026-12-17: `xtask red` showed 3bdcf25e red (six
+  tests); `ci --affected` passed. Merged.
