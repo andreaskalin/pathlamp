@@ -56,3 +56,13 @@ run (platform, term, core, tui, pathlamp).
 `pathlamp-rpc` one, `Server::shutdown`'s `!` (equivalent above). The
 first part is verified; `pathlamp-platform`, `-term`, `-core`, `-tui`
 and `pathlamp` run next.
+
+### Second part: `pathlamp-platform` (2026-12-17)
+
+First run at main 39b09d51: 39 mutants, 25 caught, 7 unviable, 7
+missed, all in `crates/pathlamp-platform/src/ipc.rs` (the Unix `imp`):
+`listening` replaced by `Ok(true)` and by `Ok(false)` (line 95);
+`Endpoint::rename` `>` → `>=` (231, the path-length check);
+`imp::listening` `<` → `==` and `<` → `<=` (471);
+`imp::Listener::bind_first` `>` → `>=` (681) and its match guard
+`AddrInUse | AlreadyExists` → `true` (687). Same rule as above.
