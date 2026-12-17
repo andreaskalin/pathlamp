@@ -29,3 +29,55 @@ so that a busy runner is not a red job.
 
 * **Crates:** pathlamp-tui (tests, maybe core). **Points:** 2.
   **Model:** sonnet.
+
+## As built (2026-12-17)
+
+**What the slow turn does** (timed with `Instant` in `reweave`,
+`lay_out_keeping` and `keep`, a scratch change that was reverted; `perf`
+is not allowed here). It is the turn that collects the detection job
+and calls `reweave` (`crates/pathlamp-tui/src/view.rs`). In a debug
+build, 61-95 ms in all, in these parts:
+
+| Part | ms (debug) |
+|---|---|
+| `Session::current_document`: clones the whole document (3.5 MiB text, blocks) to weave the one link in | 15-28 |
+| `show_document!`: drops the document it replaces | 6-14 |
+| `keep`: measures the one changed block (the 500-line paragraph with the link) again | 19-27 |
+| `slide`: lays the window out, the same block again and its neighbour | 18-22 |
+
+Nothing is relaid out for the 50 000 lines; the height pass and the
+pieces are kept (`cut_pieces` returns at once). What is left is a copy
+of the document, a drop, and two layouts of one 500-line block.
+
+**No change to the program.** Each part is 20-30 % of the turn. Taking
+any of them out is more than 2 points and touches core or the window's
+contract: not copying the document to weave (a `Cow` over the blocks,
+core, the story current-document-cost's ground), reusing the changed
+block's measured layout in the window (the layout would have to be
+kept between `keep` and `slide`), or dropping the old document off the
+loop. Reported, not done.
+
+**The test:** it printed `a turn: N ms` for each turn over 5 ms; it now
+also prints `slowest turn: N ms` for each test, so the CI log has it.
+The two tests that lay the links out (reader at the top, and at 80 %)
+have their own bound, `LAYOUT_BUDGET`: 800 ms in a debug build (2x the
+runner's 405 ms) and 100 ms in a release build (4x the local 18-27 ms),
+with the reason in a comment. The other two tests keep 400 ms and
+50 ms: their turns are 5-16 ms. The bound still fails on the regression
+it guards: before implicit-links-relayout-cost the turn took 1.0-1.3 s
+in a debug build here and 205-239 ms in a release build.
+
+**Local timings** of the slowest turn, `the_turn_that_shows_the_implicit_links_of_a_large_document...`,
+10 runs of the test binary, one test thread, `nice -n 15 taskset`, debug
+(the program is unchanged, so before and after are the same code; the
+two sets differ by noise):
+
+| | min | median | max |
+|---|---|---|---|
+| Before | 62 ms | 66 ms | 95 ms |
+| After (bound changed only) | 63 ms | 65 ms | 133 ms |
+
+Release, 3 runs: 18, 21, 23 ms (reader at the top), 24-27 ms (at 80 %).
+
+The acceptance criterion (the turn's time on `linux-glibc` and
+`linux-arm64` recorded, five CI runs in a row) waits for CI runs.
