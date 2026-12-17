@@ -122,6 +122,14 @@ impl Source {
         }
     }
 
+    /// The source of `text`: `previous` itself when it has that text.
+    pub(crate) fn renewed(previous: Option<Source>, text: &str) -> Self {
+        match previous {
+            Some(previous) if *previous.text == *text => previous,
+            _ => Source::new(text),
+        }
+    }
+
     /// The whole text.
     pub(crate) fn text(&self) -> &str {
         &self.text
@@ -1065,7 +1073,28 @@ pub(crate) fn paint(view: &ViewState, buffer: &mut Buffer, left: u16, rows: u16)
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::Source;
+
+    #[test]
+    fn renewed_keeps_the_previous_source_of_the_same_text() {
+        let previous = Source::new("ab\ncd\nef");
+        let text = Arc::clone(&previous.text);
+        let renewed = Source::renewed(Some(previous), "ab\ncd\nef");
+        assert!(Arc::ptr_eq(&renewed.text, &text), "the text is not copied");
+        assert_eq!(renewed.starts, [0, 3, 6]);
+    }
+
+    #[test]
+    fn renewed_makes_a_new_source_of_another_text() {
+        let previous = Source::new("ab\ncd\nef");
+        let renewed = Source::renewed(Some(previous), "ab\ncd\nef\ngh");
+        assert_eq!(renewed.text(), "ab\ncd\nef\ngh");
+        assert_eq!(renewed.starts, [0, 3, 6, 9]);
+        let fresh = Source::renewed(None, "xy");
+        assert_eq!((fresh.text(), &fresh.starts[..]), ("xy", &[0][..]));
+    }
 
     #[test]
     fn a_line_end_and_the_end_of_the_text_are_no_word() {

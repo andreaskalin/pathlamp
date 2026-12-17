@@ -232,16 +232,9 @@ impl Session {
     /// there are none.
     pub fn current_document(&self) -> Option<Cow<'_, Document>> {
         let document = self.open().current()?;
-        let enabled = self
-            .registry
-            .state::<ConfigLoad>()
-            .is_none_or(ConfigLoad::implicit_links);
-        let found = (enabled && document.kind == DocumentKind::Markdown)
-            .then(|| {
-                self.registry
-                    .state::<Links>()?
-                    .of(&document.path, document.revision)
-            })
+        let found = self
+            .weaves(document)
+            .then(|| self.links()?.of(&document.path, document.revision))
             .flatten()
             .filter(|found| !found.is_empty());
         Some(match found {
@@ -252,6 +245,37 @@ impl Session {
             }
             None => Cow::Borrowed(document),
         })
+    }
+
+    /// The current document with its implicit links woven in, as the
+    /// detection job wove them, shared: what [`current_document`] gives,
+    /// without a copy. `None` unless the session holds such a document
+    /// for the current revision (no loop, no links found, the option
+    /// `nav.implicit_links` off).
+    ///
+    /// [`current_document`]: Session::current_document
+    pub fn current_woven(&self) -> Option<Arc<Document>> {
+        let document = self.open().current()?;
+        if !self.weaves(document) {
+            return None;
+        }
+        self.links()?
+            .woven(&document.path, document.revision)
+            .filter(|woven| woven.id == document.id)
+    }
+
+    /// Whether the implicit links found are woven into `document`: a
+    /// markdown document, unless the option `nav.implicit_links` is off.
+    fn weaves(&self, document: &Document) -> bool {
+        let enabled = self
+            .registry
+            .state::<ConfigLoad>()
+            .is_none_or(ConfigLoad::implicit_links);
+        enabled && document.kind == DocumentKind::Markdown
+    }
+
+    fn links(&self) -> Option<&Links> {
+        self.registry.state::<Links>()
     }
 
     /// The current document as `doc.open` holds it, borrowed, without

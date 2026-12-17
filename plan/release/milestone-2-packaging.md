@@ -192,7 +192,7 @@ backlog items):
 * [x] [Graphemes join only within a style run and a row](milestone-2-packaging/join-within-run.md) — 4 pts (found 2026-12-17 by the day's review; 3 before the wrapped-row case; split roles)
 * [ ] [The implicit links budget holds on CI runners](milestone-2-packaging/implicit-links-budget-on-runners.md) — 2 pts (found 2026-12-17, linux-glibc job: 405 ms against 400); merged 2026-12-17, ticked after five CI runs
 * [x] [The weave turn lays the changed block out once and drops off the loop](milestone-2-packaging/weave-links-within-a-frame.md) — 5 pts (found 2026-12-17 by implicit-links-budget-on-runners: 18-27 ms in release; split 2026-12-17)
-* [ ] [The turn that weaves found links in stays within a frame](milestone-2-packaging/weave-links-without-copy.md) — 5 pts (split 2026-12-17 from weave-links-within-a-frame: the copy of the document)
+* [ ] [The turn that weaves found links in stays within a frame](milestone-2-packaging/weave-links-without-copy.md) — 5 pts (split 2026-12-17 from weave-links-within-a-frame: the copy of the document); merged 2026-12-17, ticked after the quiet bench
 * [ ] [One write's burst of events is one change on macOS](milestone-2-packaging/watch-event-burst.md) — 5 pts (found 2026-12-17, macOS job: send_ui; 2 before racily clean stamps; split roles); merged 2026-12-17, ticked once the macOS job passes
 * [ ] [The re-ask after indexing waits for the loop's own job end](milestone-2-packaging/reask-job-collected-early.md) — 2 pts (found 2026-12-17, macOS job; split roles); merged 2026-12-17, ticked once the macOS job passes
 * [x] [search_headings' tests do not share a scratch file](milestone-2-packaging/search-headings-scratch-race.md) — 1 pt (found twice, 2026-12-13 and 12-16)
