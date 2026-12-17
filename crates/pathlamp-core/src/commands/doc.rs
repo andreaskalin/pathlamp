@@ -4,12 +4,13 @@
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use pathlamp_command::{
     CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
 use pathlamp_data::Kind;
-use pathlamp_fs::Stamp;
+use pathlamp_fs::Read;
 use pathlamp_model::{Block, Document, DocumentKind, Link, LinkKind, Span, SymbolKind};
 use pathlamp_text::{Pos, Range, RangeSpec, TextStore, sanitise};
 use schemars::JsonSchema;
@@ -774,7 +775,7 @@ fn load_stamped(
     open: &Open,
     threshold: usize,
     path: &str,
-) -> Result<(Document, Option<Stamp>), Error> {
+) -> Result<(Document, Option<Read>), Error> {
     if let Some(open_already) = open.get(path) {
         return Ok((open_already.clone(), None));
     }
@@ -1393,9 +1394,13 @@ fn read_as_declared(path: &str) -> Result<(TextStore, Option<u8>), Error> {
         })?;
         return Ok((TextStore::from_bytes(&bytes), None));
     }
+    Ok(decode(path, &read_bytes(path)?))
+}
+
+/// The bytes of the file `path`, which is not a device.
+fn read_bytes(path: &str) -> Result<Vec<u8>, Error> {
     refuse_device(path)?;
-    let bytes = std::fs::read(path).map_err(|e| io_error(path, &e))?;
-    Ok(decode(path, &bytes))
+    std::fs::read(path).map_err(|e| io_error(path, &e))
 }
 
 /// Reads at most `cap` bytes of the file `path` and decodes them as
@@ -1472,20 +1477,31 @@ pub(super) fn long_line_threshold<S: 'static>(context: &mut Context<'_, S>) -> u
 /// than `threshold` bytes is guarded. The document has the tab width
 /// the file's `.editorconfig` gives it.
 pub(super) fn parse(path: &str, threshold: usize) -> Result<Document, Error> {
-    let (text, tab_width) = read_as_declared(path)?;
-    let mut document = parse_text(path, text, threshold);
-    document.tab_width = tab_width;
-    Ok(document)
+    Ok(parse_decoded(path, read_as_declared(path)?, threshold))
 }
 
-/// [`parse`], and the stamp the file had just before it was read, so
-/// that a write during or after the read is a change to the stamp. No
-/// stamp for standard input or a file that cannot be examined.
-fn parse_stamped(path: &str, threshold: usize) -> Result<(Document, Option<Stamp>), Error> {
-    let read = (path != STDIN)
-        .then(|| pathlamp_fs::stamp_of(Path::new(path)))
-        .flatten();
-    parse(path, threshold).map(|document| (document, read))
+/// The document of a file whose text and tab width are `decoded`.
+fn parse_decoded(path: &str, decoded: (TextStore, Option<u8>), threshold: usize) -> Document {
+    let (text, tab_width) = decoded;
+    let mut document = parse_text(path, text, threshold);
+    document.tab_width = tab_width;
+    document
+}
+
+/// [`parse`], and what was read: the stamp the file had just before the
+/// read, so that a write during or after it is a change to the stamp, and
+/// a hash of the very bytes the document was parsed from. No read for
+/// standard input or a file that cannot be examined.
+fn parse_stamped(path: &str, threshold: usize) -> Result<(Document, Option<Read>), Error> {
+    if path == STDIN {
+        return parse(path, threshold).map(|document| (document, None));
+    }
+    let started = SystemTime::now();
+    let stamp = pathlamp_fs::stamp_of(Path::new(path));
+    let bytes = read_bytes(path)?;
+    let read = stamp.map(|stamp| Read::of(stamp, &bytes, started));
+    let document = parse_decoded(path, decode(path, &bytes), threshold);
+    Ok((document, read))
 }
 
 /// Parses `text` as a document of `kind`, which was found already.
