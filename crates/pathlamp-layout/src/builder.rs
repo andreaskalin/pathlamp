@@ -625,6 +625,23 @@ impl<'a> Builder<'a> {
         let link = link.map(|link| self.names.id(link));
         let style = style.map(|style| self.styles.id(style));
         let open = self.open.as_mut().expect("a line is open");
+        // Every style run is drawn on its own, so a grapheme joins the one
+        // before it only inside the run.
+        if open
+            .items
+            .last()
+            .is_some_and(|prev| (prev.class, prev.link, prev.style) != (class, link, style))
+        {
+            open.last.clear();
+        }
+        // Whether it starts a grapheme cluster of its own, found before
+        // `shown` makes it the line's last grapheme.
+        let new_cluster = open.last.is_empty()
+            || if g == "\t" {
+                printable_ascii(&open.last)
+            } else {
+                (printable_ascii(g) && printable_ascii(&open.last)) || apart(g, &open.last)
+            };
         let (text, width) = shown(g, open.col, &mut open.last, &self.options);
         let alone = width_after(g, 0, self.follows, &self.options);
         let open = self.open.as_mut().expect("a line is open");
@@ -637,6 +654,8 @@ impl<'a> Builder<'a> {
             link,
             style,
             mapped,
+            measure: self.options.width,
+            new_cluster,
         });
         open.col += width;
     }
@@ -1213,6 +1232,128 @@ mod tests {
             row.iter().map(|item| item.width).sum(),
             width_of(&text, options.width),
         )
+    }
+
+    /// The rows the builder lays a line of styled `pieces` (text, class)
+    /// into at `width`, as [`rows_of`] does for one class.
+    fn styled_rows_of(
+        pieces: &[(String, &'static str)],
+        options: &LayoutOptions,
+        width: usize,
+    ) -> Vec<Vec<Item>> {
+        let text: String = pieces.iter().map(|(t, _)| t.as_str()).collect();
+        let store = TextStore::from_bytes(text.as_bytes());
+        let mut b = Builder::new(&store, options.clone(), 80);
+        b.begin("b0", 0);
+        let mut at = 0;
+        for (piece, class) in pieces {
+            for g in graphemes(piece) {
+                b.push(g, at..at + g.len(), class, None);
+                at += g.len();
+            }
+        }
+        let mut items = b.open.take().unwrap().items;
+        if width == usize::MAX {
+            if let Some(first) = items.first_mut() {
+                first.width = first.alone;
+            }
+            vec![items]
+        } else {
+            wrap_items(items, width, 0, 0)
+        }
+    }
+
+    /// The widths of a row's items added up, and the width the renderer
+    /// draws: each style run (consecutive items of one class, link and
+    /// style, as `emit` makes runs) on its own, measured alone, since
+    /// the frame writes every run at its own position and ratatui puts
+    /// every run's graphemes in cells of their own.
+    fn row_sum_and_drawn_per_run(row: &[Item], options: &LayoutOptions) -> (usize, usize) {
+        let mut drawn = 0;
+        let mut run = String::new();
+        let mut key = None;
+        for item in row {
+            let item_key = Some((item.class, item.link, item.style));
+            if key != item_key {
+                drawn += width_of(&run, options.width);
+                run.clear();
+                key = item_key;
+            }
+            run.push_str(&item.text);
+        }
+        drawn += width_of(&run, options.width);
+        (row.iter().map(|item| item.width).sum(), drawn)
+    }
+
+    /// A mark at the start of a run does not join the run before it
+    /// (join-within-run): `**\u{600}\u{600}**\tx` is drawn as a run of
+    /// two cells and a run of the tab's two spaces and the `x`.
+    #[test]
+    fn a_prepended_mark_run_and_a_tab_run_add_up_to_the_runs_drawn() {
+        let options = LayoutOptions {
+            tab_width: 4,
+            ..LayoutOptions::default()
+        };
+        let pieces = [
+            ("\u{600}\u{600}".to_string(), "strong"),
+            ("\tx".to_string(), "text"),
+        ];
+        let rows = styled_rows_of(&pieces, &options, usize::MAX);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(row_sum_and_drawn_per_run(&rows[0], &options), (5, 5));
+    }
+
+    /// A prepended mark at the end of one run and a letter at the start
+    /// of the next: two cells of the mark, one of the letter.
+    #[test]
+    fn a_sign_at_the_start_of_a_run_does_not_join_the_letter_before_it() {
+        let options = LayoutOptions::default();
+        // `世` then the vowel sign U+0B47 in the next run: joined, the two
+        // are one cluster; drawn run by run, the sign has a cell of its own.
+        let pieces = [
+            ("世".to_string(), "strong"),
+            ("\u{b47}x".to_string(), "text"),
+        ];
+        let rows = styled_rows_of(&pieces, &options, usize::MAX);
+        let (sum, drawn) = row_sum_and_drawn_per_run(&rows[0], &options);
+        assert_eq!(sum, drawn);
+    }
+
+    /// Pieces of a styled line: text units, each in one of three classes.
+    fn styled_pieces() -> impl Strategy<Value = Vec<(String, &'static str)>> {
+        prop::collection::vec(
+            (
+                prop_oneof![
+                    3 => unit().prop_map(str::to_string),
+                    2 => "[ -~]{1,6}",
+                ],
+                prop::sample::select(&["text", "strong", "emphasis"][..]),
+            ),
+            0..16,
+        )
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(2048))]
+
+        /// For any styled line, the sum of the items' widths on each row,
+        /// wrapped or not, is the width the renderer draws: the widths of
+        /// the style runs, each measured alone.
+        #[test]
+        fn the_items_of_every_styled_row_add_up_to_the_runs_drawn(
+            pieces in styled_pieces(),
+            options in options(),
+            width in prop_oneof![Just(usize::MAX), 1usize..40],
+        ) {
+            let pieces: Vec<(String, &'static str)> = pieces
+                .into_iter()
+                .map(|(t, c)| (t.chars().filter(|c| !matches!(c, '\r' | '\n')).collect(), c))
+                .collect();
+            for row in styled_rows_of(&pieces, &options, width) {
+                let (sum, drawn) = row_sum_and_drawn_per_run(&row, &options);
+                prop_assert_eq!(sum, drawn, "{:?} at {}", pieces, width);
+            }
+        }
     }
 
     /// The row drawn is the one truth (builder-prepend-tab): a prepended

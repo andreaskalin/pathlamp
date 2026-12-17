@@ -40,6 +40,8 @@
 
 use std::ops::Range;
 
+use pathlamp_text::{WidthOptions, graphemes, width_of};
+
 /// One unit of a logical line: a rendered grapheme.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Item {
@@ -59,6 +61,12 @@ pub(crate) struct Item {
     /// Whether it maps to its source: not the continuation of a tab
     /// split over rows by [`hard_wrap_items`].
     pub mapped: bool,
+    /// How its text is measured, for the width it adds when the grapheme
+    /// before it on a row is not the one it was collected after.
+    pub measure: WidthOptions,
+    /// Whether it starts a grapheme cluster of its own: it does not join
+    /// the grapheme before it.
+    pub new_cluster: bool,
 }
 
 impl Item {
@@ -83,6 +91,10 @@ struct Wrapper {
     cur: Vec<Item>,
     cur_width: usize,
     has_word: bool,
+    /// Whether the next item may follow a grapheme other than the one it
+    /// was collected after: something before it was left out, or the
+    /// cluster the row starts with began before the row.
+    stale: bool,
 }
 
 impl Wrapper {
@@ -98,11 +110,35 @@ impl Wrapper {
         self.lines.push(std::mem::take(&mut self.cur));
         self.cur_width = 0;
         self.has_word = false;
+        self.stale = false;
+    }
+
+    /// The cells `item` adds at the end of the line `cur`, which may join
+    /// the grapheme its style run ends with: a style run is drawn on its
+    /// own, so `item` joins nothing of another.
+    fn width_after_row(&self, item: &Item) -> usize {
+        let style = |i: &Item| (i.class, i.link, i.style);
+        let run: Vec<&str> = self
+            .cur
+            .iter()
+            .rev()
+            .take_while(|i| style(i) == style(item))
+            .map(|i| i.text.as_str())
+            .collect();
+        let row: String = run.into_iter().rev().collect();
+        let last = graphemes(&row).last().unwrap_or_default();
+        let joined = format!("{last}{}", item.text);
+        width_of(&joined, item.measure).saturating_sub(width_of(last, item.measure))
     }
 
     fn place(&mut self, mut item: Item) {
         if self.cur.is_empty() {
             item.width = item.alone;
+            self.stale = !item.new_cluster;
+        } else if self.stale {
+            let was = item.width;
+            item.width = self.width_after_row(&item);
+            self.stale = !item.new_cluster || item.width != was;
         }
         self.cur_width += item.width;
         self.cur.push(item);
@@ -113,6 +149,8 @@ impl Wrapper {
             let continuation_start = !self.lines.is_empty() && !self.has_word;
             if !continuation_start && self.cur_width + item.width <= self.room() {
                 self.place(item);
+            } else {
+                self.stale = true;
             }
         }
     }
@@ -126,6 +164,7 @@ impl Wrapper {
                 // Only the leading whitespace of a logical line is here.
                 self.cur.clear();
                 self.cur_width = 0;
+                self.stale = false;
             }
         }
         if self.cur_width + width <= self.room() {
@@ -187,6 +226,7 @@ pub(crate) fn wrap_items(
         cur: Vec::new(),
         cur_width: 0,
         has_word: false,
+        stale: false,
     };
     let mut token: Vec<Item> = Vec::new();
     let mut token_space = false;
