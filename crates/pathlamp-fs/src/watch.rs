@@ -82,10 +82,21 @@ pub fn is_racy(
     modified + margin >= read_start
 }
 
+thread_local! {
+    static HASHES_MADE: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// How many times [`hash_of`] ran on this thread: a measure for tests,
+/// of whether a read was hashed, without timing.
+pub fn hashes_made_on_this_thread() -> u64 {
+    HASHES_MADE.with(std::cell::Cell::get)
+}
+
 /// A hash of `bytes`, to tell whether a file's content is what was read.
 /// Stable within a process, which is all that is needed.
 pub fn hash_of(bytes: &[u8]) -> u64 {
     use std::hash::{Hash, Hasher};
+    HASHES_MADE.with(|made| made.set(made.get() + 1));
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     bytes.hash(&mut hasher);
     hasher.finish()
@@ -528,6 +539,39 @@ mod tests {
             !stale(&recorded, later, stamp(5, 2)),
             "the record was spent: an old stamp is reported"
         );
+    }
+
+    #[test]
+    fn a_spent_record_removed_late_keeps_a_newer_record_of_the_path() {
+        let (recorded, began) = recorded_at_5_2();
+        let newer = began + Duration::from_millis(5);
+        let now = began + Duration::from_millis(10);
+        // While the file is read, with the lock released, the path is
+        // unwatched and watched again: a newer record replaces the one
+        // this event judges.
+        let stale = event_is_stale(
+            &recorded,
+            Path::new("/d/f"),
+            now,
+            TEST_GRACE,
+            || {
+                locked(&recorded).insert(
+                    PathBuf::from("/d/f"),
+                    Record {
+                        stamp: Some(stamp(7, 2)),
+                        racy_hash: None,
+                        began: newer,
+                    },
+                );
+                Some(stamp(6, 2))
+            },
+            || None,
+        );
+        assert!(!stale, "the file changed since the old record");
+        let kept = locked(&recorded)
+            .get(Path::new("/d/f"))
+            .map(|record| record.began);
+        assert_eq!(kept, Some(newer), "the newer record survives");
     }
 
     #[test]
