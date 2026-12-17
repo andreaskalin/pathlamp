@@ -56,3 +56,41 @@ run (platform, term, core, tui, pathlamp).
 `pathlamp-rpc` one, `Server::shutdown`'s `!` (equivalent above). The
 first part is verified; `pathlamp-platform`, `-term`, `-core`, `-tui`
 and `pathlamp` run next.
+
+### Second part: `pathlamp-platform` (2026-12-17)
+
+First run at main 39b09d51: 39 mutants, 25 caught, 7 unviable, 7
+missed, all in `crates/pathlamp-platform/src/ipc.rs` (the Unix `imp`):
+`listening` replaced by `Ok(true)` and by `Ok(false)` (line 95);
+`Endpoint::rename` `>` → `>=` (231, the path-length check);
+`imp::listening` `<` → `==` and `<` → `<=` (471);
+`imp::Listener::bind_first` `>` → `>=` (681) and its match guard
+`AddrInUse | AlreadyExists` → `true` (687). Same rule as above.
+
+#### As built (2026-12-17)
+
+All seven killed, each checked by applying the mutant by hand, seeing
+a test fail and reverting. No test failed on today's code.
+
+* `listening` → `Ok(true)` / `Ok(false)`: `tests/ipc_listening.rs`
+  calls `ipc::listening` on a socket someone listens at (true), on a
+  stale socket file (false) and on a path with no file (false).
+  `Ok(true)` is also caught by the stale and missing cases, `Ok(false)`
+  by the live one.
+* `Endpoint::rename` `>` → `>=`: `ipc_names.rs`, a rename to a path of
+  exactly `max_path_len()` bytes works and the socket accepts there
+  (the old test only had a path one byte or more over).
+* `imp::listening` `<` → `==` and `<` → `<=` (line 471 is the check of
+  `socket(2)`'s result, `fd < 0`): `tests/ipc_descriptors.rs`, one test
+  in a binary of its own. With standard input closed the probe's
+  socket is descriptor 0, and a live socket must still read `true`
+  (kills `<=`, which called a valid descriptor 0 an error). With
+  `RLIMIT_NOFILE` lowered to 0 the probe fails with `EMFILE` (kills
+  `==`, which went on with descriptor -1).
+* `bind_first` `>` → `>=` (681): `ipc_names.rs`, a list with one path of
+  exactly `max_path_len()` bytes binds it; the mutant passed it over
+  and returned `AddrInUse`.
+* `bind_first` guard → `true` (687): `ipc_names.rs`, a stale socket in
+  a directory that cannot be written (mode 0500, its `.lock` file
+  already there) makes `bind_first` return `PermissionDenied` and not
+  go on to a free path in another directory (skipped as root).

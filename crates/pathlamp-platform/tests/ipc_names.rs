@@ -233,3 +233,57 @@ fn remove_leaves_a_file_that_is_no_longer_the_listeners() {
     assert!(path.exists());
     drop(other);
 }
+
+/// A path in `dir` of exactly [`max_path_len`] bytes: the longest a
+/// socket can have.
+fn longest(dir: &Path) -> PathBuf {
+    let name = max_path_len() - dir.as_os_str().len() - 1;
+    let path = dir.join("s".repeat(name));
+    assert_eq!(path.as_os_str().len(), max_path_len());
+    path
+}
+
+#[test]
+fn a_path_of_the_longest_length_is_bound_from_a_list() {
+    let (_tmp, dir) = scratch("exact");
+    let exact = longest(&dir);
+    let listener = Listener::bind_first(std::slice::from_ref(&exact)).unwrap();
+    assert_eq!(listener.path(), exact);
+    let _client = Stream::connect(&exact).unwrap();
+    listener.accept().unwrap();
+}
+
+#[test]
+fn renaming_to_a_path_of_the_longest_length_works() {
+    let (_tmp, dir) = scratch("renexact");
+    let mine = dir.join("mine.sock");
+    let listener = Listener::bind(&mine).unwrap();
+    let exact = longest(&dir);
+    listener.endpoint().rename(&exact).unwrap();
+    assert!(exact.exists());
+    assert!(!mine.exists());
+    let _client = Stream::connect(&exact).unwrap();
+    listener.accept().unwrap();
+}
+
+#[test]
+fn a_failure_other_than_a_taken_name_is_returned_not_passed_over() {
+    // SAFETY: geteuid has no preconditions.
+    if unsafe { libc::geteuid() } == 0 {
+        return; // root is not refused write access
+    }
+    let (_tmp, dir) = scratch("denied");
+    let stale = dir.join("stale.sock");
+    let (_other_tmp, other) = scratch("denied-other");
+    let free = other.join("free.sock");
+    // The directory's lock file exists before the directory is sealed.
+    drop(Listener::bind(&dir.join("first.sock")).unwrap());
+    make_stale(&stale);
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o500)).unwrap();
+    let result = Listener::bind_first(&[stale.clone(), free.clone()]);
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+    let error = result.err().expect("a stale socket that cannot be removed");
+    assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    assert!(stale.exists());
+    assert!(!free.exists(), "the next name was not tried");
+}
