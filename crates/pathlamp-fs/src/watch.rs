@@ -70,6 +70,7 @@ type Recorded = HashMap<PathBuf, Option<Stamp>>;
 /// record is used up by it, so that a later event is never compared: a
 /// real rewrite of the same size within one modification-time tick would
 /// otherwise be dropped.
+#[cfg(test)]
 fn first_event_is_stale(recorded: &mut Recorded, path: &Path, current: Option<&Stamp>) -> bool {
     recorded
         .remove(path)
@@ -85,7 +86,9 @@ fn first_event_is_stale_with(
     path: &Path,
     read: impl FnOnce() -> Option<Stamp>,
 ) -> bool {
-    first_event_is_stale(&mut locked(recorded), path, read().as_ref())
+    // The guard is a temporary of this statement: gone before `read` runs.
+    let record = locked(recorded).remove(path);
+    record.is_some_and(|recorded| is_stale(recorded.as_ref(), read().as_ref()))
 }
 
 /// The stamp of the file at `path`, or `None` if it cannot be read.
@@ -142,7 +145,9 @@ impl Watcher {
                     let mut batch = Vec::new();
                     let mut stopped = false;
                     let take = |path: PathBuf, batch: &mut Vec<PathBuf>| {
-                        if locked(&known).contains(&path)
+                        // The guard is dropped here, before any metadata is read.
+                        let is_known = locked(&known).contains(&path);
+                        if is_known
                             && !batch.contains(&path)
                             && !first_event_is_stale_with(&first_events, &path, || stamp_of(&path))
                         {
@@ -186,6 +191,18 @@ impl Watcher {
     /// Watches the file `path`, which need not exist yet. Watching a file
     /// twice is watching it once.
     pub fn watch(&mut self, path: &Path) -> io::Result<()> {
+        self.watch_since(path, None)
+    }
+
+    /// Watches the file `path` as [`watch`](Watcher::watch) does, for a
+    /// file whose content was read when it looked like `read`. The first
+    /// event is compared with `read`, not with the file as it is now; and
+    /// a file that already differs from `read` is reported at once.
+    pub fn watch_as_read(&mut self, path: &Path, read: Stamp) -> io::Result<()> {
+        self.watch_since(path, Some(read))
+    }
+
+    fn watch_since(&mut self, path: &Path, read: Option<Stamp>) -> io::Result<()> {
         let directory = parent_of(path);
         let path = &keyed(path);
         if locked(&self.files).contains(path) {
@@ -197,16 +214,19 @@ impl Watcher {
                 .map_err(into_io)?;
         }
         *self.directories.entry(directory).or_insert(0) += 1;
-        locked(&self.recorded).insert(path.to_path_buf(), stamp_of(path));
+        // Compared after the watch began: a write from now on is an event.
+        let current = stamp_of(path);
+        let changed = read.is_some() && read != current;
+        if !changed {
+            // A change since the read has no record: its report is never
+            // dropped as stale.
+            locked(&self.recorded).insert(path.to_path_buf(), read.or(current));
+        }
         locked(&self.files).insert(path.to_path_buf());
+        if changed {
+            let _ = self.stop.send(Some(path.to_path_buf()));
+        }
         Ok(())
-    }
-
-    /// Watches the file `path` as [`watch`](Watcher::watch) does, for a
-    /// file whose content was read when it looked like `read`.
-    pub fn watch_as_read(&mut self, path: &Path, read: Stamp) -> io::Result<()> {
-        let _ = read;
-        self.watch(path)
     }
 
     /// How many directories are being watched: a measure for tests and

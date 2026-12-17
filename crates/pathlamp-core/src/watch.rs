@@ -46,6 +46,13 @@ impl FileWatcher for Watcher {
         Watcher::watch(self, path)
     }
 
+    fn watch_as_read(&mut self, path: &Path, read: Option<Stamp>) -> io::Result<()> {
+        match read {
+            Some(read) => Watcher::watch_as_read(self, path, read),
+            None => Watcher::watch(self, path),
+        }
+    }
+
     fn unwatch(&mut self, path: &Path) {
         Watcher::unwatch(self, path);
     }
@@ -77,6 +84,9 @@ pub(crate) struct Watch {
     watched: HashSet<String>,
     /// The open files that are not watched, with the reason.
     failures: HashMap<String, String>,
+    /// What each open file looked like just before its content was read
+    /// (`doc.open`, `doc.reload`): the watch compares with it.
+    reads: HashMap<String, Stamp>,
 }
 
 impl Default for Watch {
@@ -87,6 +97,7 @@ impl Default for Watch {
             watcher: None,
             watched: HashSet::new(),
             failures: HashMap::new(),
+            reads: HashMap::new(),
         }
     }
 }
@@ -115,6 +126,15 @@ impl Watch {
         self.poster.is_some()
     }
 
+    /// Records that the content of the open file `path` was read when the
+    /// file looked like `read`; the watch of it compares with that.
+    /// Nothing is kept without a poster, for nothing is watched.
+    pub(crate) fn note_read(&mut self, path: &str, read: Stamp) {
+        if self.is_active() {
+            self.reads.insert(path.to_owned(), read);
+        }
+    }
+
     /// Whether the file watcher watches the open file `path`.
     pub(crate) fn is_watched(&self, path: &str) -> bool {
         self.watched.contains(path)
@@ -141,6 +161,7 @@ impl Watch {
             .collect();
         self.failures
             .retain(|path, _| files.contains(path.as_str()));
+        self.reads.retain(|path, _| files.contains(path.as_str()));
         if files.len() == self.watched.len() && files.iter().all(|f| self.watched.contains(*f)) {
             return;
         }
@@ -173,7 +194,7 @@ impl Watch {
             if self.watched.contains(path) {
                 continue;
             }
-            match watcher.watch(Path::new(path)) {
+            match watcher.watch_as_read(Path::new(path), self.reads.get(path).cloned()) {
                 Ok(()) => {
                     self.watched.insert(path.to_owned());
                     self.failures.remove(path);

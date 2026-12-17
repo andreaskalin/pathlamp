@@ -40,3 +40,41 @@ so that the view never stays on an older version than the file.
 
 * **Crates:** pathlamp-fs, pathlamp-core. **Split roles** (P100).
 * **Points:** 3. **Model:** sonnet (writer), sonnet (implementer).
+
+## As built (2026-12-17)
+
+* **pathlamp-fs** (`crates/pathlamp-fs/src/watch.rs`): `watch` and
+  `watch_as_read` share `watch_since`. For `Some(read)` the directory
+  watch is registered first, then the file's current stamp is compared
+  with `read`. If they differ (a vanished file included) no record is
+  kept, so the first event cannot be dropped as stale, the path is put
+  in the watched set and sent on the thread's own channel
+  (`self.stop`, a `Sender<Option<PathBuf>>`), and the thread reports it
+  as any event. If they match, `read` is the record of the first event
+  (on macOS a late event for a write before the read is dropped; one
+  for a later write is not). `watch` records the stamp taken at watch
+  time, as before.
+* **Metadata outside the locks.** `first_event_is_stale_with` removes
+  the record in a `let` statement, whose temporary guard is dropped at
+  its end, and only then calls `read`, and only if a record existed.
+  In the thread, `take` reads membership of `known` into a `let` (the
+  guard is gone at the semicolon) before the stale check. The test
+  `the_metadata_is_read_with_the_record_lock_free` holds the first;
+  the second is evident from the code. `first_event_is_stale` (taking
+  an eager stamp) remains only for the writer's unit tests, as
+  `#[cfg(test)]`.
+* **pathlamp-core.** `doc.rs`: `parse_stamped` takes `stamp_of` of the
+  file just before `parse` reads it (none for standard input); `doc.open`
+  (through `load_stamped`; an already open document or a stream gives
+  none) and `doc.reload` hand it to `Watch::note_read`, which keeps one
+  stamp per open path and only while a poster is set. `Watch::sync`
+  passes it to `FileWatcher::watch_as_read` (`None` when unknown) and
+  forgets stamps of files no longer open. No change to the document
+  model or any documented contract. `FileWatcher for Watcher` forwards
+  `watch_as_read`.
+* **Reload.** The watch of a file is not restarted by a reload (it is
+  already live), so a write after a reload's read is an event on the
+  live watch and has no record to be dropped by. The reload still notes
+  the new stamp, for a watch that failed and is tried again by a later
+  `sync`.
+* No test of its own was added: the writer's five cover the behaviour.
