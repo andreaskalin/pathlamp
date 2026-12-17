@@ -33,7 +33,7 @@ so that scrolling stays smooth while the links appear.
 - [ ] `cargo xtask bench` (release) holds the collect turn under one
       frame, 16 ms, 10 runs in a row on a quiet machine (no mutants or
       stress running); red: today's bench step.
-- [ ] No behaviour change: the existing implicit-links and document
+- [x] No behaviour change: the existing implicit-links and document
       tests pass unchanged; the document model's docs say what changed.
 
 ## Execution notes
@@ -114,3 +114,8 @@ providers") has a paragraph on where the implicit links are woven in.
 What is left in the turn is mostly `keep` laying out the changed
 500-line block (about 3.9 ms, needed). The quiet-machine run of the
 acceptance criterion is the orchestrator's.
+* Orchestrator, 2026-12-17: `xtask red`: 1c911eb4 and 5894a38b red;
+  `ci --affected` passed. Merged; ticked after the quiet-machine bench
+  (10 runs of `view.weave` under 16 ms). Noted, not a story: the job's
+  own copy of the document is still cloned on the turn that starts it
+  (`start_detection`, about 3.5 ms in release, within a frame).
