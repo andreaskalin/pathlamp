@@ -625,6 +625,23 @@ impl<'a> Builder<'a> {
         let link = link.map(|link| self.names.id(link));
         let style = style.map(|style| self.styles.id(style));
         let open = self.open.as_mut().expect("a line is open");
+        // Every style run is drawn on its own, so a grapheme joins the one
+        // before it only inside the run.
+        if open
+            .items
+            .last()
+            .is_some_and(|prev| (prev.class, prev.link, prev.style) != (class, link, style))
+        {
+            open.last.clear();
+        }
+        // Whether it starts a grapheme cluster of its own, found before
+        // `shown` makes it the line's last grapheme.
+        let new_cluster = open.last.is_empty()
+            || if g == "\t" {
+                printable_ascii(&open.last)
+            } else {
+                (printable_ascii(g) && printable_ascii(&open.last)) || apart(g, &open.last)
+            };
         let (text, width) = shown(g, open.col, &mut open.last, &self.options);
         let alone = width_after(g, 0, self.follows, &self.options);
         let open = self.open.as_mut().expect("a line is open");
@@ -637,6 +654,8 @@ impl<'a> Builder<'a> {
             link,
             style,
             mapped,
+            measure: self.options.width,
+            new_cluster,
         });
         open.col += width;
     }
