@@ -34,10 +34,10 @@ so that a mark at a style boundary does not shift the rest of the row.
 
 ## Acceptance criteria
 
-- [ ] A property: for styled lines, the sum of item widths per row
+- [x] A property: for styled lines, the sum of item widths per row
       equals the width the renderer draws (per-run `width_of`), red
       first on the example above.
-- [ ] `the_items_of_every_row_add_up_to_the_row_drawn` passes on the
+- [x] `the_items_of_every_row_add_up_to_the_row_drawn` passes on the
       wrapped-row seed, and both properties pass 20 000 cases.
 
 ## Execution notes
@@ -76,3 +76,4 @@ so that a mark at a style boundary does not shift the rest of the row.
   (`世` strong, then `\u{b47}x`; items must add up to the runs drawn),
   checked red on the red commit's code (3 against 4) and green after.
   `xtask red` showed be65a457 red (four tests).
+* `ci --affected` passed. Merged.
