@@ -19,6 +19,7 @@ use std::sync::mpsc::Receiver;
 use std::thread;
 
 use pathlamp_core::command::{Error, Event as Published};
+use pathlamp_core::jobs::State;
 use pathlamp_core::runtime::Event;
 use pathlamp_core::{Ran, Session};
 use serde_json::{Value, json};
@@ -225,13 +226,9 @@ pub(crate) fn keys_ran(session: &mut Session, ran: &[Ran], document: Option<Stri
     if let Some(hook) = &mut view_of(session).indexing.before_job_list {
         hook();
     }
-    let Ok(jobs) = session.dispatch("job.list", json!({})) else {
-        return;
-    };
-    let jobs: Vec<String> = awaited_job(&jobs)
+    let jobs: Vec<String> = awaited_job(&session.jobs_as_known())
         .into_iter()
-        .chain(noted.job)
-        .map(str::to_owned)
+        .chain(noted.job.map(str::to_owned))
         .collect();
     if jobs.is_empty() {
         return;
@@ -299,14 +296,16 @@ fn noted_answer<'a>(command: &'a str, result: &'a Result<Value, Error>) -> Optio
     })
 }
 
-/// The job a noted answer waits for, from the result of `job.list`.
-/// Oldest first: the job a session runs now is the last. One that
-/// finished already has its event waiting in the queue.
-fn awaited_job(jobs: &Value) -> Option<&str> {
-    let job = jobs["jobs"].as_array().into_iter().flatten().rfind(|job| {
-        job["command"] == "sym.index" && matches!(job["state"].as_str(), Some("running" | "done"))
-    })?;
-    job["job"].as_str()
+/// The job a noted answer waits for, from the known jobs. Oldest
+/// first: the job a session runs now is the last. One that finished
+/// already, and was not collected, shows as running; its event reaches
+/// the loop later than the key.
+fn awaited_job(jobs: &[(String, String, State)]) -> Option<String> {
+    jobs.iter()
+        .rfind(|(_, command, state)| {
+            command == "sym.index" && matches!(state, State::Running | State::Done)
+        })
+        .map(|(job, _, _)| job.clone())
 }
 
 /// The path and line of the session's location.
@@ -600,25 +599,25 @@ mod tests {
         assert_eq!(noted_answer("sym.definition", &no_name), None);
     }
 
-    fn job(id: &str, command: &str, state: &str) -> Value {
-        json!({"job": id, "command": command, "state": state})
+    fn job(id: &str, command: &str, state: State) -> (String, String, State) {
+        (id.to_owned(), command.to_owned(), state)
     }
 
     #[test]
     fn the_awaited_job_is_the_last_running_or_done_index_job() {
-        let jobs = json!({"jobs": [
-            job("j1", "sym.index", "running"),
-            job("j2", "sym.index", "done"),
-            job("j3", "doc.highlight", "running"),
-            job("j4", "sym.index", "cancelled"),
-            job("j5", "doc.highlight", "done"),
-        ]});
-        assert_eq!(awaited_job(&jobs), Some("j2"));
-        let only_other = json!({"jobs": [job("j3", "doc.highlight", "running")]});
+        let jobs = [
+            job("j1", "sym.index", State::Running),
+            job("j2", "sym.index", State::Done),
+            job("j3", "doc.highlight", State::Running),
+            job("j4", "sym.index", State::Cancelled),
+            job("j5", "doc.highlight", State::Done),
+        ];
+        assert_eq!(awaited_job(&jobs), Some("j2".to_owned()));
+        let only_other = [job("j3", "doc.highlight", State::Running)];
         assert_eq!(awaited_job(&only_other), None);
-        let failed = json!({"jobs": [job("j4", "sym.index", "error")]});
+        let failed = [job("j4", "sym.index", State::Error)];
         assert_eq!(awaited_job(&failed), None);
-        assert_eq!(awaited_job(&json!({"jobs": []})), None);
+        assert_eq!(awaited_job(&[]), None);
     }
 
     #[test]

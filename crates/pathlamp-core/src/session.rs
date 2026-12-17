@@ -558,7 +558,13 @@ impl Session {
     /// outcome, and `job.finished` is not published. Not a command.
     #[doc(hidden)]
     pub fn jobs_as_known(&self) -> Vec<(String, String, State)> {
-        Vec::new()
+        self.registry
+            .state::<Jobs>()
+            .expect("the jobs slot is inserted at registration")
+            .table()
+            .list()
+            .map(|(number, command, state)| (jobs::id(number), command.to_owned(), state))
+            .collect()
     }
 
     /// The registry, for introspection.
