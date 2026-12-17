@@ -26,10 +26,10 @@ so that the scroll limits and the cursor match what is on screen.
 
 ## Acceptance criteria
 
-- [ ] A unit test with the minimal input above and one with a single
+- [x] A unit test with the minimal input above and one with a single
       U+0600 before a tab at tab widths 1, 4 and 8 (red first); the
       regression seed is committed.
-- [ ] The property passes 20 000 cases locally
+- [x] The property passes 20 000 cases locally
       (`PROPTEST_CASES=20000`).
 
 ## Execution notes
@@ -61,8 +61,12 @@ so that the scroll limits and the cursor match what is on screen.
   `a_grapheme_is_shown_as_the_join_measures_it` pins a tab as full
   width in its model (`joined`), and the oracle is built from `shown`,
   so changing `shown` breaks that contract and the story's expected
-  widths. It is left as it is; whether the builder's per-item widths
-  should follow the join for a tab is a decision for Andreas.
+  widths. It is left as it is here; the orchestrator filed it as
+  [builder-prepend-tab](builder-prepend-tab.md) (one width rule: the
+  row as `width_of` measures it).
 * The property passes 20 000 cases (the test fixes its case count at
   2048, so the run raised it to 20 000 temporarily; `PROPTEST_CASES`
   alone has no effect).
+* Orchestrator, 2026-12-17: `xtask red` showed 095d1b83 red (the
+  minimal-input test and the property on the seed); `ci --affected`
+  passed. Merged.
