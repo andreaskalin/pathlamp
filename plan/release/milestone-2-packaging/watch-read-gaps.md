@@ -40,3 +40,22 @@ so that no change is hidden and no reload is spurious.
 
 * **Crates:** pathlamp-core, pathlamp-fs. **Split roles** (P100).
 * **Points:** 3. **Model:** sonnet (writer), sonnet (implementer).
+
+## As built (2026-12-17)
+
+* **Every open records its read.** `load_noted` (`commands/doc.rs`) is
+  `load` for a document about to be opened: it keeps the `Read` in `Open`
+  (`keep_read`). The callers that open (`nav.goto`, `nav.jump`, `nav.back`
+  and `nav.forward`, `readable_file` for `nav.follow`, `dir.enter`,
+  bookmarks and sibling steps, `mark.jump`, `sym.definition`) use it.
+  `mark.set` only reads a position and keeps `load`. After every command
+  the session's `note_reads` hands the kept reads to `Watch::note_read`,
+  before the watch syncs, so `Watch` is not threaded through the callers.
+* **A spent record is the right one.** `event_is_stale` removes a record
+  through `spend`, only while its `began` is still the one judged; the
+  grace-expired removal the same.
+* **Hash only when watched.** `parse_stamped` takes `watched`: no `Read`
+  (so no hash) when nothing watches. `Open` knows it
+  (`set_watching`, set by `Session::set_change_poster`); `doc.reload`
+  asks `Watch::is_active`. A watched racy read is hashed once.
+* No unit tests of its own were added; the writer's tests cover each.

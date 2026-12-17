@@ -42,7 +42,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::doc::{current, load, long_line_threshold, parse, read, resolve_lenient};
+use super::doc::{current, load_noted, long_line_threshold, parse, read, resolve_lenient};
 use super::fs::{default_root, project_root, resolve_target};
 use super::nav::{START, position};
 use super::open::Open;
@@ -1038,7 +1038,7 @@ fn follow(
     let mut listed = false;
     if result.followed {
         let at = &checked[0].symbol.location;
-        let document = load(open, threshold, &at.path)?;
+        let document = load_noted(open, threshold, &at.path)?;
         let pos =
             position(&document.text, None, Some(at.pos.line), Some(at.pos.col))?.unwrap_or(START);
         open.jump(document, pos);

@@ -10,7 +10,7 @@ use pathlamp_text::{Pos, PosSpec, TextStore};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::doc::{load, long_line_threshold, markdown_of, parse, stored_links, woven};
+use super::doc::{load_noted, long_line_threshold, markdown_of, parse, stored_links, woven};
 use super::fs::{project_root, resolve_path, resolve_target};
 use super::open::{Open, Resolution};
 use super::search::{Entry, flat, results_document};
@@ -170,7 +170,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let threshold = long_line_threshold(context);
             let open = context.state_mut();
             let typed = resolve_path(open, &p.path);
-            let document = load(open, threshold, &typed.to_string_lossy())?;
+            let document = load_noted(open, threshold, &typed.to_string_lossy())?;
             let pos = position(&document.text, p.offset, p.line, p.col)?.unwrap_or(START);
             Ok::<Location, Error>(open.jump(document, pos).clone())
         },
@@ -300,7 +300,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     format!("the history has no entry {}", p.index),
                 ));
             };
-            let document = load(open, threshold, &entry.path.clone())?;
+            let document = load_noted(open, threshold, &entry.path.clone())?;
             Ok(open
                 .jump_to(p.index, document)
                 .expect("the entry was there a moment ago")
@@ -614,7 +614,7 @@ pub(super) enum Readable {
 /// reported, a binary file refused (error 1003 `fs.binary_file`), any
 /// other file loaded. Shared by `nav.follow` and `dir.enter`.
 pub(super) fn readable_file(
-    open: &Open,
+    open: &mut Open,
     threshold: usize,
     file: &std::path::Path,
     path: &str,
@@ -627,7 +627,7 @@ pub(super) fn readable_file(
         });
     }
     refuse_binary(file, path)?;
-    load(open, threshold, path).map(|d| Readable::Document(Box::new(d)))
+    load_noted(open, threshold, path).map(|d| Readable::Document(Box::new(d)))
 }
 
 /// Error 1003 `fs.binary_file` when the file at `path` classifies as
@@ -659,7 +659,8 @@ fn step(open: &mut Open, threshold: usize, delta: i64) -> Result<Location, Error
         };
         return Err(Error::nothing_to_do("nav.no_history", message));
     };
-    let document = load(open, threshold, &entry.path)?;
+    let path = entry.path.clone();
+    let document = load_noted(open, threshold, &path)?;
     Ok(open
         .step(delta, document)
         .expect("the entry was there a moment ago")

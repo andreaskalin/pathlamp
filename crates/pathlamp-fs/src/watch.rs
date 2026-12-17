@@ -227,7 +227,7 @@ fn event_is_stale(
         return false;
     };
     if now.saturating_duration_since(began) >= grace {
-        locked(recorded).remove(path);
+        spend(recorded, path, began);
         return false;
     }
     let record = Record {
@@ -238,8 +238,21 @@ fn event_is_stale(
     if looks_as_recorded(&record, read, read_hash) {
         return true;
     }
-    locked(recorded).remove(path);
+    spend(recorded, path, record.began);
     false
+}
+
+/// Removes the record of `path` only while it is the one that began at
+/// `began`: the path may have been unwatched and watched again since it
+/// was judged, and the newer record is not spent.
+fn spend(recorded: &Mutex<Recorded>, path: &Path, began: Instant) {
+    let mut recorded = locked(recorded);
+    if recorded
+        .get(path)
+        .is_some_and(|record| record.began == began)
+    {
+        recorded.remove(path);
+    }
 }
 
 /// The hash of the content of the file at `path`, or `None` if it cannot
