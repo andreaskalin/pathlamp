@@ -61,6 +61,6 @@ follow, the waves, the contract rows and the open questions are in
 * [x] [JSON Lines, one record at a time](milestone-6-formatted-data/format-jsonl.md) — 2 pts
 * [x] [An invalid XML file opens with the message, as JSON does](milestone-6-formatted-data/format-xml-claimed.md) — 1 pt (question 14, Andreas 2026-12-16)
 * [x] [The data checks are tested where mutants survive](milestone-6-formatted-data/data-check-mutants.md) — 3 pts (milestone-end mutants, 2026-12-16)
-* [ ] [Formatting in the core is tested where mutants survive](milestone-6-formatted-data/core-mutants.md) — 5 pts (milestone-end mutants, 2026-12-16; 3 before the tui part)
+* [x] [Formatting in the core is tested where mutants survive](milestone-6-formatted-data/core-mutants.md) — 5 pts (milestone-end mutants, 2026-12-16; 3 before the tui part)
 
 Total: 51 pts

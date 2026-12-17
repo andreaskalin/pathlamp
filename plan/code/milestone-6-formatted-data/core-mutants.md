@@ -26,7 +26,7 @@ so that a broken outline cache or job hold cannot pass the suite.
 
 ## Acceptance criteria
 
-- [ ] Each survivor is killed by a test or shown equivalent (reason
+- [x] Each survivor is killed by a test or shown equivalent (reason
       here); the orchestrator reruns `cargo mutants --iterate` on the
       two crates.
 
@@ -119,3 +119,10 @@ reverted.
   starts one. With `||` the reload made a plan for a document nobody
   asked to see formatted, which started a job.
 
+
+## Verified (2026-12-17)
+
+`cargo mutants --iterate` on `pathlamp-tui` at main 9a9bb222, with the
+tests of the second part's rest merged: no missed mutants (the core
+and layout reruns in the morning left only the listed equivalents).
+Ticked.

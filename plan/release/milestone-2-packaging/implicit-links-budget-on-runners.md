@@ -106,3 +106,11 @@ each job (`print!("{}", finished.output)` in `xtask/src/main.rs`), so
 nothing else needed changing. Test:
 `a_timing_test_is_run_showing_its_output_and_another_is_not`, red first.
 The Budgets paragraph of `docs/execution-guide.md` says it.
+
+## Runs (debug, slowest turn of the two layout tests, then the weave turn)
+
+* 50019912104 (main 683debbf, after weave-links-without-copy):
+  `linux-glibc` 127 and 100 ms, weave 37 ms; `linux-arm64` 68 and
+  108 ms, weave 39 ms (bound 800 ms; 405 ms in run 49988679302 before
+  the weave stories). The job failed on `scripting_guide`
+  (scripts-wc-macos), not on these. Run 1 of 5.
