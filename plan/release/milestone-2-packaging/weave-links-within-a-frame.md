@@ -27,9 +27,10 @@ so that scrolling stays smooth while the links appear.
 
 ## Acceptance criteria
 
-- [ ] A budget test in release: the collect turn on the 50 000-line
-      document stays under 16 ms (red first; the debug bound from the
-      measurement, with the reason in the test).
+- [ ] `cargo xtask bench` (release) holds the collect turn on the
+      50 000-line document under one frame, 16 ms
+      (`PATHLAMP_BENCH_WEAVE_MS`), red first; in `cargo xtask ci` the
+      same test holds the loose layout bound.
 - [ ] No behaviour change: the existing implicit-links tests pass
       unchanged.
 
@@ -39,3 +40,23 @@ so that scrolling stays smooth while the links appear.
   (P100). Adjust before dispatch: measure, then choose.
 * **Points:** 5. **Model:** sonnet (writer), sonnet or opus
   (implementer).
+
+## Test (2026-12-17)
+
+* The writer's red commit bc95ddb0 asserted 16 ms in release and 56 ms
+  (3.5 frames) in debug. The orchestrator changed the premise: CI
+  runners are about 6 times slower (implicit-links-budget-on-runners),
+  so a frame bound in debug fails every CI run. As `fuzzy_budget`
+  does, the frame is asserted when `PATHLAMP_BENCH_WEAVE_MS` is set,
+  and `cargo xtask bench` sets 16 on its release build (a new bench
+  step, `view.weave: `; `docs/execution-guide.md` says so). Red: the
+  bench step fails today, 25 ms in release (the writer measured 18-32
+  ms over 5 runs, all over 16).
+* The writer's measurements in release (about 17 ms in the turn):
+  `current_document` 7.1-7.4 ms (the clone 3.5, `weave` 3.8);
+  `show_document!` dropping the old document 2.1-2.3 ms;
+  `relayout_keeping` 7.1-7.3 ms (`keep` 3.9, `slide` 3.1-3.2). Chosen:
+  (b) drop the old document off the loop and (c) measure the changed
+  block once, both in pathlamp-tui only; (a) weaving without a copy
+  touches the core and the document model, and comes only if (b) and
+  (c) leave too thin a margin.
