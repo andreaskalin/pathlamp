@@ -23,3 +23,13 @@ so that the guide's example works where I am.
 ## Execution notes
 
 * **Crates:** none (docs). **Points:** 1. **Model:** opus (the orchestrator, in place).
+
+## As built (2026-12-17)
+
+* The first fix changed only the guide's copy; `scripting_guide`
+  `shown_scripts_are_the_checked_scripts` (run 50019912104, jobs
+  `linux-arm64` and `linux-no-tree-sitter`) caught that the checked
+  script, `examples/scripts/search-tree.sh`, which `cargo xtask
+  scripts` runs, still had the old line. Both now carry the change.
+  Lesson: a docs change runs `cargo xtask ci --affected`, not only the
+  step it is about.

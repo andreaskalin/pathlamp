@@ -17,4 +17,5 @@ ctl search.tree 'pattern=fn main' path="$PROJECT/crates"
 # With --wait: the result, paths relative to the project root.
 result=$(ctl search.tree 'pattern=fn main' scope=subtree path="$PROJECT/crates" --wait)
 echo "$result"
-echo "files: $(printf '%s' "$result" | grep -o '"path":' | wc -l)"
+# $(( )) drops the padding macOS's wc puts before the number.
+echo "files: $(( $(printf '%s' "$result" | grep -o '"path":' | wc -l) ))"
