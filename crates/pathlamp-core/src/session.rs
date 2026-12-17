@@ -259,9 +259,7 @@ impl Session {
         if !self.weaves(document) {
             return None;
         }
-        self.links()?
-            .woven(&document.path, document.revision)
-            .filter(|woven| woven.id == document.id)
+        self.links()?.woven(&document.path, document.revision)
     }
 
     /// Whether the implicit links found are woven into `document`: a

@@ -12,6 +12,7 @@ use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::highlight::Highlights;
 use crate::index::Indexing;
 use crate::jobs::Jobs;
+use crate::links::Links;
 use pathlamp_command::{
     CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
@@ -137,6 +138,17 @@ fn query_issues(highlights: &Highlights) -> Vec<ConfigIssue> {
         .collect()
 }
 
+/// Frees the woven documents the detection holds once the option
+/// `nav.implicit_links` is off; what was found stays.
+fn release_woven_when_off(ctx: &mut Context<'_, ConfigLoad>) {
+    if ctx.state_mut().implicit_links() {
+        return;
+    }
+    if let Some(links) = ctx.other_state::<Links>() {
+        links.release_woven();
+    }
+}
+
 /// The same after a reload. When the files are not those that were in
 /// effect, the jobs that began under the old rules are cancelled, and
 /// the highlighting of each open `source` document that had a job is
@@ -222,10 +234,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |ctx: &mut Context<'_, ConfigLoad>, p: SetParams| {
             ctx.state_mut().options.set(&p.name, p.value)?;
             keys::follow_profile_option(ctx);
+            release_woven_when_off(ctx);
             Ok::<Empty, Error>(Empty {})
         },
     )?;
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "config.toggle",
             Layer::Session,
@@ -234,7 +247,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              option that is not boolean: -32602, `config.not_boolean`; an \
              unknown option: error 1001.",
         ),
-        |config: &mut ConfigLoad, p: NameParams| config.options.toggle(&p.name),
+        |ctx: &mut Context<'_, ConfigLoad>, p: NameParams| {
+            let value = ctx.state_mut().options.toggle(&p.name)?;
+            release_woven_when_off(ctx);
+            Ok::<_, Error>(value)
+        },
     )?;
     registry.register_with_state(
         CommandSpec::new(
@@ -315,6 +332,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         ),
         |ctx: &mut Context<'_, ConfigLoad>, _: NoParams| {
             ctx.state_mut().reload();
+            release_woven_when_off(ctx);
             user::reload(ctx);
             hooks::reload(ctx);
             open_with::reload(ctx);
