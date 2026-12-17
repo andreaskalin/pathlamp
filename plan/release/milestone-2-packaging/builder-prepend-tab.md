@@ -34,3 +34,17 @@ so that nothing on that line is one cell off.
 
 * **Crates:** pathlamp-layout. **Split roles** (P100).
 * **Points:** 3. **Model:** sonnet (writer), sonnet (implementer).
+
+## As built (2026-12-17)
+
+* `shown`, `measure` and `width_after` in `builder.rs` give a tab the
+  join rule of any grapheme: after plain ASCII (or nothing) a tab stays
+  the fast path (spaces to its stop, last grapheme " "); after anything
+  else it is measured as the join of the grapheme before and its spaces,
+  so its first space can join a prepended mark.
+* `chopped_measure` (heights.rs) lost its `ahead` counter: the builder's
+  columns now agree with the row drawn.
+* The five writer tests and the earlier chopped tests pass; the builder
+  properties pass at 20 000 cases (the 2048 setting is restored).
+* No change to the first-item `alone` re-measure in `wrap_items`/`end`
+  was needed.
