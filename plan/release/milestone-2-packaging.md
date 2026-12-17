@@ -192,7 +192,7 @@ backlog items):
 * [x] [Graphemes join only within a style run and a row](milestone-2-packaging/join-within-run.md) — 4 pts (found 2026-12-17 by the day's review; 3 before the wrapped-row case; split roles)
 * [ ] [The implicit links budget holds on CI runners](milestone-2-packaging/implicit-links-budget-on-runners.md) — 2 pts (found 2026-12-17, linux-glibc job: 405 ms against 400)
 * [ ] [One write's burst of events is one change on macOS](milestone-2-packaging/watch-event-burst.md) — 5 pts (found 2026-12-17, macOS job: send_ui; 2 before racily clean stamps; split roles)
-* [ ] [The re-ask after indexing waits for the loop's own job end](milestone-2-packaging/reask-job-collected-early.md) — 2 pts (found 2026-12-17, macOS job; split roles)
+* [ ] [The re-ask after indexing waits for the loop's own job end](milestone-2-packaging/reask-job-collected-early.md) — 2 pts (found 2026-12-17, macOS job; split roles); merged 2026-12-17, ticked once the macOS job passes
 * [x] [search_headings' tests do not share a scratch file](milestone-2-packaging/search-headings-scratch-race.md) — 1 pt (found twice, 2026-12-13 and 12-16)
 * [x] [An error that ends pathlamp is said](milestone-2-packaging/silent-exit-error.md) — 2 pts (found 2026-12-16 by term 5's windows-pipe)
 * [x] [The zellij smoke test passes every time](milestone-2-packaging/mux-smoke-zellij-flaky.md) — 3 pts (failed twice, 2026-12-15 and 12-16)
