@@ -68,7 +68,7 @@ so that my selection and place survive opening a file an agent wrote.
       at watch time and on an event (red first, unit and integration on
       Linux); a record that is not racy is decided by its stamp alone.
 - [x] The two `watch.rs` tests above pass 20 runs in a row unchanged.
-- [ ] `send_ui` and `watch.rs` pass in the `macos` job.
+- [x] `send_ui` and `watch.rs` pass in the `macos` job.
 
 ## Execution notes
 
@@ -133,3 +133,7 @@ so that my selection and place survive opening a file an agent wrote.
   (red fa45b6ae). `xtask red`: 522a251b, ec7d6cf2, 55bbaf0b, fa45b6ae
   red; `ci --affected` passed. Merged; ticked once the `macos` job
   passes `send_ui` and `watch.rs`.
+
+## Verified (2026-12-17)
+
+GitHub run 50014536856 on `main` (a2358711), job `macos`: passed. Ticked.

@@ -34,7 +34,7 @@ so that a list never opens over what I moved to.
 - [x] A test that holds the index job's end until after `keys_ran`
       (or the sleep above as a test hook) fails on Linux before the
       fix (red first) and passes after.
-- [ ] `reask_after_indexing` passes in the `macos` job.
+- [x] `reask_after_indexing` passes in the `macos` job.
 
 ## Execution notes
 
@@ -51,3 +51,7 @@ so that a list never opens over what I moved to.
 * Orchestrator, 2026-12-17: `xtask red` showed 8aca5ed6 and 178e6823
   red; `ci --affected` passed. Merged; ticked once the `macos` job
   passes `reask_after_indexing`.
+
+## Verified (2026-12-17)
+
+GitHub run 50014536856 on `main` (a2358711), job `macos`: passed. Ticked.
