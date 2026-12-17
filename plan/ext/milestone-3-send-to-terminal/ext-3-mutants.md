@@ -49,3 +49,10 @@ thread does not end within a second, which no test can cause through
 the public API; the extra `remove` is a no-op on a file that is no
 longer the server's). The story stays open for the crates still to
 run (platform, term, core, tui, pathlamp).
+
+### Rerun (2026-12-17)
+
+`--iterate` at main 39b09d51: `pathlamp-ext` no survivors;
+`pathlamp-rpc` one, `Server::shutdown`'s `!` (equivalent above). The
+first part is verified; `pathlamp-platform`, `-term`, `-core`, `-tui`
+and `pathlamp` run next.
