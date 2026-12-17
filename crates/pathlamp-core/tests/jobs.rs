@@ -352,3 +352,17 @@ fn the_loop_publishes_job_finished_when_a_worker_finishes() {
     call("session.close", json!({})).unwrap();
     looping.join().unwrap();
 }
+
+#[test]
+fn the_known_jobs_are_listed_without_collecting_a_finished_one() {
+    let mut session = session();
+    let events = session.registry().bus().subscribe_in_process("job.finished");
+    let job = start(&mut session, "known");
+    open_gate("known");
+    thread::sleep(Duration::from_millis(100));
+    assert_eq!(
+        session.jobs_as_known(),
+        vec![(job, "test.gated".to_owned(), jobs::State::Running)]
+    );
+    assert!(events.try_recv().is_err(), "nothing was collected");
+}
