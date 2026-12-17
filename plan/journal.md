@@ -12,6 +12,39 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-17.** Andreas said "go ahead" on the morning's status and
+asked to "renice all tests" mid-morning (now `nice -n 19 ionice -c3`
+everywhere). CI run 49880498835 (yesterday's `main`) ticked eight
+stories (release 2 unwatched-on-macos, socket-at-lock-file-macos; term 5
+macos-clipboard-tests, macos-short-temp-paths, macos-kill-group,
+macos-pty-harness, windows-pipe, windows-session-rename) and found three
+failures: a U+0600 width bug (**chopped-measure-prepend-tab**, then
+**builder-prepend-tab** and **join-within-run**: one width rule, the
+row as drawn, joins only within a style run and a row), FSEvents'
+late events (**watch-setup-events-macos**, then the two reviews'
+**watch-stamp-as-read**, **watch-event-burst** with git's "racily
+clean" rule: a read within 2 s of its mtime is decided by a hash,
+**watch-read-gaps**), and the formatting budget on arm64
+(macos-format-budget grown). Later runs found **reask-job-collected-early**
+(a test-ordering race on macOS), **implicit-links-budget-on-runners**
+(a slow runner; then `--show-output` so CI logs carry timing tests'
+measurements) and **scripts-wc-macos** (macOS's padded `wc`; the
+orchestrator first fixed only the guide's copy and broke
+`scripting_guide` in run 50019912104). Performance: the turn that
+weaves found links in went from 20 ms to 5 ms in release
+(**weave-links-within-a-frame**, split, and **weave-links-without-copy**:
+the detection job weaves its own copy, the session shares it; a new
+`cargo xtask bench` step holds it to 16 ms), **woven-lifetime**.
+Mutants: code 6 reruns clean (**data-check-mutants**, **core-mutants**
+ticked); ext 3's first full run of platform, term, core, tui and
+pathlamp, 14 survivors killed by tests, **ext-3-mutants** ticked; no
+orphaned servers after the whole run (**test-server-dies-with-test**
+ticked; 25 before). Two opus reviews (findings filed and fixed the
+same day). Run 50023628626 was the first fully green run, macOS
+included: term 5 **macos** ticked, its `continue-on-error` removed.
+Phase 5 (0.3) has every story done; its four milestones wait for
+Andreas's demos. Full suite on `main` 676 of 676 (712a739d).
+
 **2026-12-16.** Andreas answered the open questions: the TDD process
 was left to the orchestrator, which decided **P100** (two loops, two
 agents for every story with behaviour: the writer's acceptance tests,

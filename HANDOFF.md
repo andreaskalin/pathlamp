@@ -8,99 +8,85 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-16, evening. Andreas pushed `main` (f244f9fa) at
-about 20:05; CI run 49880498835 on `main` (the new workflow: Windows
-runs `ipc_pipe`, Linux the macOS cross-check) is the one to read. The
-full suite passed on `main` at b70791ec (668 of 668); since then only
-stories that passed `ci --affected` (tests only) were merged.
+Updated 2026-12-17, about 11:45. `main` is 712a739d, pushed. The full
+suite passed on it locally (676 of 676). CI run 50023628626 on
+4fc96070 was the first fully green run (macOS included); since then
+only the macOS job's `continue-on-error` was removed and the
+`Cargo.toml` #839 comment updated: the next run is the first where a
+macOS failure fails the run.
 
 ## Now
 
-* **GitHub.** Andreas switched `gh` back to `andreaskalin` at about
-  19:20. CI run 49870571942 (`ci-main`: today's `main` with `origin`'s
-  workflow, so its Linux jobs fail the workflow tests by design) —
-  Windows green (smoke incl. rename and the server check), mux smoke
-  green; its macOS job failed at clippy (an import unused only on
-  macOS, fixed). Run 49877365386 was cancelled for the run on `main`. Earlier he
-  had switched to `andreaskalin-rs` at about 09:20 (day job). Check
-  `gh api user -q .login` is `andreaskalin` before every `gh` call.
-  Pushing: the `github-private` ssh key is not in the agent; an HTTPS
-  push as `andreaskalin` works but its token has no `workflow` scope,
-  so `main` (which changes `.github/workflows/ci.yml`) can only be
-  pushed by Andreas, or after `ssh-add`, or after
-  `gh auth refresh -h github.com -s workflow`. The CI-only branches
-  are deleted.
-* **Merged, waiting for CI to tick** (macOS job or Windows job):
-  release 2 unwatched-on-macos, socket-at-lock-file-macos; term 5
-  macos-clipboard-tests, macos-short-temp-paths, macos-kill-group,
-  macos-format-budget, macos-pty-harness, windows-pipe and
-  windows-session-rename (their `ipc_pipe` tests need the workflow
-  step pushed; red proof: a CI run of commit abcb613e with that step). Then term 5 macos's last criteria (the job green,
-  `continue-on-error` removed, the `Cargo.toml` #839 comment).
-* **Mutant-test stories, all merged, waiting for a rerun to tick:**
-  code 6 data-check-mutants (JSON and XML survivors; equivalents in
-  the story) and core-mutants; ext 3 ext-3-mutants (first part: ext
-  and rpc; the other five crates' survivors are added to it). Each
-  ticks after `cargo mutants --iterate` on its crates shows only the
-  listed equivalents. No bug found by any of them.
-* **Mutants still to run (daytime only):** code 6 `pathlamp-tui`
-  (stopped 19:25, partial results in
-  `untracked/mutants-2026-12-15-code6/out-c6-pathlamp-tui`; its 17
-  survivors are core-mutants' second part: 8 killed, 4 equivalent, 5
-  open — `follow` needs a test that changes the file under the loop); ext 3
-  `pathlamp-platform`, `-term`, `-core`, `-tui`, `pathlamp`
-  (`untracked/mutants-2026-12-16-ext3/run.sh`, it skips finished
-  crates only by `--iterate`: edit the crate list). Before a rerun:
-  read memory "mutants-iterate-pitfalls" (timeouts are retested; a
-  killed run leaves an empty `mutants.out`). Watch per-crate progress
-  with a monitor, not the script's end.
+* **Phase 5 (0.3): every story done.** Code 3, code 6, ext 3 and git 2
+  wait only for Andreas's demos (below).
+* **Phase 4 (0.2) open:** release 2 has eight stories open, release 3
+  one, term 5 one.
+  * Waiting for CI runs (no work):
+    * term 5 **macos-format-budget**: 4 of 5 green runs on both
+      `macos` and `linux-arm64`.
+    * release 2 **implicit-links-budget-on-runners**: 2 of 5 runs
+      recorded (the layout turns now take 43-139 ms in debug on the
+      runners, bound 800).
+  * Waiting for Andreas ("later"): release 2's Windows opener stories
+    (windows-opener, windows-open-executables), record-view-scroll,
+    crate-publish, release-builds, release-pipeline, packages;
+    release 3 user-guide-install (waits for release 2).
+* **Mutants:** all of code 6's and ext 3's are done. The milestone
+  notes record the runs. The scripts are in
+  `untracked/mutants-2026-12-17/` (`run.sh`, `rerun.sh`) and use
+  `--iterate` with timeouts appended to `caught.txt` (memory
+  "mutants-iterate-pitfalls").
+* **No worktrees open** except `../pathlamp-wt/verify-main` (detached
+  at 9a9bb222, used by the mutants scripts).
 
 ## Next
 
-1. Andreas's push (above), then one CI run of `main`: tick the stories
-   it confirms; new macOS or Windows failures become stories.
-2. Finish the three mutant-test stories; the rest of the mutants runs;
-   then code 6 and ext 3 wait only on his demos.
-3. Release 2's other stories wait for Andreas (he said "later").
-4. Weekly stress next due 2026-12-23; the day's opus review each day.
+1. One CI run of `main` per day (P96): count runs for the two stories
+   above; any new failure becomes a release 2 bug story.
+2. Andreas's demos, then tick the four phase 5 milestones.
+3. Release 2's rest when Andreas says so.
+4. Weekly stress next due 2026-12-23; the day's opus review of the
+   day's merges.
 
 ## Waiting on Andreas
 
-* **Push and CI** (above): the account, the key or the `workflow`
-  scope.
-* **Demos, when he has time** (not today): code 3 and git 2
+* **Demos, when he has time:** code 3 and git 2
   (`untracked/demos-2026-12-11.md`), code 6
   (`untracked/demos-2026-12-14.md`), ext 3
   (`untracked/demos-2026-12-16.md`). The ext 3 findings of 12-15 (the
   selection lost after `user.send_panes`; two blank lines before
   `path:line`) still want his call.
 * **A list's cursor moves by screen row**, so in a results list whose
-  entries wrap (long paths) `j` moves within an entry (found by
-  macos-pty-harness). Should lists move by entry? Not filed.
+  entries wrap (long paths) `j` moves within an entry. Should lists
+  move by entry? Not filed.
 * **Release 2's rest, "later":** Windows opener stories,
-  record-view-scroll keys, release builds' questions, publishing.
+  record-view-scroll, release builds' questions, publishing.
 * **Remind him later:** README "made with AI"; copyright holder
   (himself or Ctrlmeta AB) before the first publish.
-* **Decided today (P100, P101, code 6 question 14):** two TDD loops and
-  two agents; FSEvents on macOS; invalid XML opens like JSON. Markdown
-  line numbers: backlog, after 0.3 (his rule: complete 0.2 and 0.3
-  before features).
+* **Decided today by the orchestrator, reported:** the content-hash
+  rule for racily clean reads (watch-event-burst); the woven document
+  kept by the session, model unchanged (weave-links-without-copy); a
+  frame bound only in `cargo xtask bench` on a release build, a loose
+  bound in `ci` (weave-links-within-a-frame).
 
 ## How to verify on this machine
 
-* Run cargo and tests as `nice -n 15 taskset -c 0-7,10-31`. CPUs 8
-  and 9 are likely faulty. While stress runs (it pins CPU 0), use
-  `taskset -c 1-7,10-31`.
-* At most two or three story worktrees (keep 60 GB free).
+* Run cargo and tests as `nice -n 19 ionice -c3 taskset -c 0-7,10-31`
+  (Andreas, 2026-12-17; 15 was not enough). CPUs 8 and 9 are likely
+  faulty. Brief agents the same.
+* At most two or three story worktrees; keep 60 GB free. Today
+  `main`'s `target/debug` (148 GB) was deleted to make room.
 * Agents never run `cargo xtask ci`, `red`, `stress` or `cargo
   mutants`; the orchestrator runs `ci --affected` and `red` per story.
-* Split roles for every story with behaviour (P100): test writer,
-  `xtask red`, implementer; check `git diff <last red>..HEAD` on the
-  writer's tests. The orchestrator may fix test hygiene in them
-  (lints, a wrong premise), noted in the story's as-built.
-* Merge `main` into a story branch, never rebase; explicit paths,
-  never `git commit -a`. After editing `ci.yml`, run
-  `cargo test -p xtask --test workflow`.
+  A docs or example change also runs `ci --affected`, not only the step
+  it is about (scripts-wc-macos).
+* Split roles for every story with behaviour (P100). The orchestrator
+  may fix a test's premise or hygiene, noted in the story.
+* Merge `main` into a story branch, never rebase; explicit paths. After
+  editing `ci.yml`, run `cargo test -p xtask --test workflow`.
+* Pushing: the `github-private` ssh key works (pushes `ci.yml` too).
+  Check `gh api user -q .login` is `andreaskalin` before every `gh`
+  call; Andreas switches to `andreaskalin-rs` for his day job.
 * Kill by PID only; never SIGSTOP a background job's top process; no
   stress, soak or mutants runs overnight.
 
@@ -109,4 +95,3 @@ stories that passed `ci --affected` (tests only) were merged.
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   each milestone's `notes.md`. Decisions: `docs/decisions.md` (next
   P102). History: `plan/journal.md`. Method: `docs/execution-guide.md`.
-* Time measurement: `untracked/time-use-2026-12-15.md` (both days).
