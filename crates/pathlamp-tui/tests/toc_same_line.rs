@@ -202,3 +202,16 @@ fn a_heading_step_selects_its_entry_though_later_entries_share_the_row() {
     heading(&mut viewer, "prev", 1);
     assert_eq!(selected(&mut viewer), ["b"]);
 }
+
+#[test]
+fn after_a_relayout_the_entry_is_the_one_the_cursor_row_is_in_not_the_one_stepped_to() {
+    let mut viewer = viewer_of(&one_line());
+    heading(&mut viewer, "next", 1);
+    assert_eq!(selected(&mut viewer), ["beta"]);
+    // Narrower, the cursor stays on its row number, which now shows
+    // text of alpha only.
+    viewer.ok("view.resize", json!({"width": 30, "height": 14}));
+    viewer.view.draw().unwrap();
+    assert_eq!(cursor_row(&mut viewer), 2);
+    assert_eq!(selected(&mut viewer), ["alpha"]);
+}
