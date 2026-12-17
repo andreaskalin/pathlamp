@@ -41,7 +41,7 @@ so that a broken check cannot pass the suite.
 
 ## Acceptance criteria
 
-- [ ] Every missed mutant listed above is killed by a test, or is
+- [x] Every missed mutant listed above is killed by a test, or is
       shown equivalent (no input can tell it apart) with the reason in
       this file; the orchestrator reruns `cargo mutants` on
       `pathlamp-data` with `--iterate` to check.
@@ -87,3 +87,11 @@ The rerun on a293fa45 left 22: the 11 equivalents above and 11 new in
 branch data-check-mutants-xml except `elements`' `unwrap_or(i + 1)`
 fallback (unreachable: `start_tag` succeeded just before, so a name
 exists). Waits for a last `--iterate` on `pathlamp-data` to tick.
+
+## Verified (2026-12-17)
+
+`cargo mutants --iterate` on `pathlamp-data` at main 39b09d51
+(the run of 2026-12-17): 22 tested, 9 caught, 1 timeout
+(`xml.rs` 617, `elements` `+` → `-`, loops: caught), 12 missed, all
+the equivalents above (the 11 of the first part and `elements`'
+`unwrap_or(i + 1)`). Ticked.
