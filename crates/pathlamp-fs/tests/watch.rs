@@ -176,6 +176,20 @@ fn a_write_to_a_watched_file_is_reported_with_its_path() {
     quiet(&rx, "after the one write");
 }
 
+/// A write made just before the watch began is not a change after it
+/// (FSEvents on macOS delivers such an event late).
+#[test]
+fn a_write_made_just_before_the_watch_is_not_reported() {
+    let (_tmp, dir) = scratch("before");
+    let file = dir.join("a.md");
+    write(&file, "one\n");
+    let (mut watcher, rx) = watcher();
+    watcher.watch(&file).unwrap();
+    quiet(&rx, "after a write before the watch");
+    write(&file, "two\n");
+    assert_eq!(reported(&rx, "the write after the watch"), vec![file]);
+}
+
 /// Which windows the three writes fall in is up to the scheduler: a
 /// loaded run may split them across two, and two reports are then
 /// right. One report per window is `coalesce`'s rule, tested by
