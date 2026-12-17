@@ -127,3 +127,67 @@ fn after_a_reload_the_woven_document_of_the_old_revision_is_not_shared() {
     call(&mut session, "doc.reload", json!({}));
     assert!(session.current_woven().is_none());
 }
+
+/// Waits until nothing holds the document `weak` was taken from.
+fn freed(weak: &std::sync::Weak<pathlamp_model::Document>) -> bool {
+    let until = std::time::Instant::now() + WAIT;
+    while weak.strong_count() > 0 {
+        if std::time::Instant::now() > until {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    true
+}
+
+#[test]
+fn turning_the_option_off_frees_the_woven_copy() {
+    let (_dir, path) = project("freed", "See docs/architecture.md here.\n");
+    let mut session = collected(&path);
+    let woven = session.current_woven().expect("the woven document");
+    let weak = Arc::downgrade(&woven);
+    drop(woven);
+    call(
+        &mut session,
+        "config.set",
+        json!({"name": "nav.implicit_links", "value": false}),
+    );
+    assert!(session.current_woven().is_none());
+    assert!(freed(&weak), "the store still holds the woven document");
+}
+
+#[test]
+fn a_replaced_woven_document_is_not_freed_on_the_main_thread() {
+    let (_dir, path) = project("replaced", "See docs/architecture.md here.\n");
+    let mut session = Session::new();
+    let woken = woken(&mut session);
+    let (aside, taken) = mpsc::channel();
+    let aside = std::sync::Mutex::new(aside);
+    session.divert_dropped_woven(move |old| {
+        let _ = aside.lock().unwrap().send(old);
+    });
+    call(&mut session, "doc.open", json!({ "path": path }));
+    call(&mut session, "doc.links", json!({}));
+    woken.recv_timeout(WAIT).unwrap();
+    session.collect_jobs();
+    let old = session.current_woven().expect("the woven document");
+    let weak = Arc::downgrade(&old);
+    drop(old);
+    assert!(taken.try_recv().is_err(), "nothing replaced yet");
+
+    fs::write(&path, "See docs/architecture.md there.\n").unwrap();
+    call(&mut session, "doc.reload", json!({}));
+    call(&mut session, "doc.links", json!({}));
+    woken.recv_timeout(WAIT).unwrap();
+    session.collect_jobs();
+
+    let aside = taken
+        .recv_timeout(WAIT)
+        .expect("the replaced document is handed aside");
+    assert!(
+        weak.upgrade().is_some_and(|old| Arc::ptr_eq(&old, &aside)),
+        "the hook holds the one that was replaced, so the main thread did not free it"
+    );
+    let new = session.current_woven().expect("the new woven document");
+    assert!(!Arc::ptr_eq(&new, &aside));
+}

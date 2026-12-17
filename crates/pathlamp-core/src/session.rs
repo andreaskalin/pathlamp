@@ -506,6 +506,19 @@ impl Session {
             .hold(hook);
     }
 
+    /// Sets a hook that takes every woven document the detection store
+    /// lets go of (a replaced one, or all of them when
+    /// `nav.implicit_links` goes off), in place of the thread that
+    /// frees it. A test sees with it that the last reference is not
+    /// dropped on the main thread. Not part of the command API.
+    #[doc(hidden)]
+    pub fn divert_dropped_woven(&mut self, hook: impl Fn(Arc<Document>) + Send + Sync + 'static) {
+        self.registry
+            .state_mut::<Links>()
+            .expect("the detection slot is inserted at registration")
+            .set_aside(hook);
+    }
+
     /// Sets a hook that every preview job's worker calls once, on its
     /// own thread, in place of its `dir.preview_delay` wait, and then
     /// looks whether it was cancelled. A test holds a job at its delay

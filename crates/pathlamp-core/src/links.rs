@@ -104,7 +104,13 @@ pub(crate) struct Links {
     /// index it was started with.
     asked: HashMap<String, (u64, Option<Weak<Index>>)>,
     hold: Option<Hold>,
+    /// Takes the woven documents the store lets go of, to free them
+    /// off the main thread; unset, a thread of the store's own does.
+    aside: Option<Aside>,
 }
+
+/// What takes a woven document the store let go of.
+type Aside = Arc<dyn Fn(Arc<Document>) + Send + Sync>;
 
 /// What a detection job found, and its document with that woven in.
 type Detected = (Vec<Found>, Option<Arc<Document>>);
@@ -303,6 +309,13 @@ impl Links {
         self.entries().entries.remove(path);
         self.asked.remove(path);
         self.running.remove(path)
+    }
+
+    /// Sets what takes every woven document the store lets go of, in
+    /// place of the thread that frees it. A test sees where the last
+    /// reference is dropped with it.
+    pub(crate) fn set_aside(&mut self, hook: impl Fn(Arc<Document>) + Send + Sync + 'static) {
+        self.aside = Some(Arc::new(hook));
     }
 
     /// Sets what every worker calls before it reads anything.
