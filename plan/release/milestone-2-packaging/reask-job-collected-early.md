@@ -31,7 +31,7 @@ so that a list never opens over what I moved to.
 
 ## Acceptance criteria
 
-- [ ] A test that holds the index job's end until after `keys_ran`
+- [x] A test that holds the index job's end until after `keys_ran`
       (or the sleep above as a test hook) fails on Linux before the
       fix (red first) and passes after.
 - [ ] `reask_after_indexing` passes in the `macos` job.
@@ -48,3 +48,6 @@ so that a list never opens over what I moved to.
 * The `before_job_lookup` hook is still called in `keys_ran`, before the lookup; renamed from the writer's `before_job_list` by the orchestrator, since no `job.list` follows it now.
 * `window_tests/oracle/indexing.rs` has its own `keys_ran` copy that still dispatches `job.list`; it is an independent oracle and was left alone.
 * Own unit test (red first): `the_known_jobs_are_listed_without_collecting_a_finished_one` in `crates/pathlamp-core/tests/jobs.rs`.
+* Orchestrator, 2026-12-17: `xtask red` showed 8aca5ed6 and 178e6823
+  red; `ci --affected` passed. Merged; ticked once the `macos` job
+  passes `reask_after_indexing`.
