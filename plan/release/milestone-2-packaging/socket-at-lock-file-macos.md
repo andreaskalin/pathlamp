@@ -20,7 +20,7 @@ so that binding a session never fails on it.
 
 ## Acceptance criteria
 
-- [ ] A unit test feeds `lock_state`'s open error mapping both errors
+- [x] A unit test feeds `lock_state`'s open error mapping both errors
       (red first), and the test above passes in the `macos` job.
 
 ## Execution notes
@@ -33,3 +33,7 @@ so that binding a session never fails on it.
 `open_means_no_lock_file` (NotFound, ENXIO, EOPNOTSUPP) used by
 `lock_state`. Merged after `ci --affected`; ticked once the `macos`
 job passes `ipc_lock`.
+
+## Verified (2026-12-17)
+
+* GitHub run 49880498835 on `main` (f244f9fa): the story's tests pass in the macos job. Ticked.

@@ -18,7 +18,7 @@ so that nothing it started keeps running.
 
 ## Acceptance criteria
 
-- [ ] The test passes in the `macos` job; the change is covered on
+- [x] The test passes in the `macos` job; the change is covered on
       Linux by a unit test of the error mapping. **Split roles** (P100).
 
 ## Execution notes
@@ -30,3 +30,7 @@ so that nothing it started keeps running.
 
 `group_already_gone` (ESRCH, EPERM) for both signals of `kill_group`.
 Merged after `ci --affected`; ticked once the `macos` job passes.
+
+## Verified (2026-12-17)
+
+* GitHub run 49880498835 on `main` (f244f9fa): the story's tests pass in the macos job. Ticked.

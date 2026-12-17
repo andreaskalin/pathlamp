@@ -1,4 +1,4 @@
-# The formatting budget on the macOS runner
+# The formatting budget on the macOS and arm64 runners
 
 As a developer
 I want `format_budget`'s bound to hold on the hosted macOS runner
@@ -15,15 +15,22 @@ so that a slower machine is not a red job.
   the times); either make the turn cheaper or set the bound from the
   measurement as release 2's search-budget-on-runners did. Not a
   bound raised blindly.
+* **Grown 2026-12-17** (2 to 3 pts): GitHub run 49880498835 on `main`,
+  after the as-built fix below, passed on macOS (run 1 of 5) but the
+  `linux-arm64` job took 619 ms debug at line 132 ("to start
+  formatting"). So the turn still costs more than the longest line:
+  measure on the arm64 runner which part (the text copy for the
+  worker, the job's start) takes the time.
 
 ## Acceptance criteria
 
-- [ ] The test passes in the `macos` job five runs in a row, with the
-      reason for the bound in the test's comment.
+- [ ] The test passes in the `macos` and `linux-arm64` jobs five runs
+      in a row, with the reason for the bound in the test's comment.
+      Runs so far: 49880498835 (macOS passed, arm64 failed).
 
 ## Execution notes
 
-* **Crates:** pathlamp-tui (tests or format.rs). **Points:** 2.
+* **Crates:** pathlamp-tui (tests or format.rs). **Points:** 3.
   **Model:** sonnet.
 
 ## As built (2026-12-16)

@@ -17,11 +17,11 @@ so that a viewer's name (P92, session-names) can be changed there too.
 
 ## Acceptance criteria
 
-- [ ] On Windows `session.rename` makes the session reachable under
+- [x] On Windows `session.rename` makes the session reachable under
       the new name and no longer under the old; a connected client
       stays connected; a name already served is refused as on Unix.
       A Windows-side test, and a step in `xtask smoke` on Windows.
-- [ ] `docs/command-api.md`'s Socket path row no longer says rename is
+- [x] `docs/command-api.md`'s Socket path row no longer says rename is
       unsupported on Windows.
 
 ## Execution notes
@@ -51,3 +51,7 @@ so that a viewer's name (P92, session-names) can be changed there too.
 GitHub run 49870571942 (2026-12-16): the Windows smoke renames
 `smoke` to `smoke2`, pings the new name, is refused on the old and
 closes; the `ipc_pipe` tests wait for the workflow push.
+
+## Verified (2026-12-17)
+
+* GitHub run 49880498835 on `main` (f244f9fa): the story's tests pass in the windows job. Ticked.

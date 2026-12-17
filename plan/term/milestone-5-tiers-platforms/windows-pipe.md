@@ -102,14 +102,14 @@ test with it.
       exits 0.
 - [x] `pathlamp ctl session.list` on Windows lists the running
       session with its pipe name under `\\.\pipe\pathlamp-<USERNAME>`.
-- [ ] `ipc::Listener::bind` on Windows refuses a name longer than
+- [x] `ipc::Listener::bind` on Windows refuses a name longer than
       `max_path_len()` with `InvalidInput`, and a name already served
       with `AddrInUse`, as the Unix form does; a Windows-side test
       covers both.
 - [x] `pathlamp-rpc` and `pathlamp` have no new platform condition; the
       `interprocess` dependency (or `windows-sys`) is Windows-only and
       every new crate is in `THIRD-PARTY.md`; `cargo deny check` passes.
-- [ ] The pipe grants access to its owner only and refuses remote
+- [x] The pipe grants access to its owner only and refuses remote
       clients; a pipe of the same name created first by another process
       is `AddrInUse`; a Windows-side test reads the descriptor back.
 - [x] `docs/command-api.md`'s "Socket path" row has a Windows cell
@@ -152,3 +152,7 @@ test with it.
   ([windows-session-rename](windows-session-rename.md)); `ctl` does
   not check the pipe server's user
   ([windows-pipe-server-check](windows-pipe-server-check.md)).
+
+## Verified (2026-12-17)
+
+* GitHub run 49880498835 on `main` (f244f9fa): the story's tests pass in the windows job. Ticked.

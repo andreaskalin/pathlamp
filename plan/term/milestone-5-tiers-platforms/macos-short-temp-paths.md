@@ -27,7 +27,7 @@ so that the `macos` job tests behaviour, not path lengths.
 
 ## Acceptance criteria
 
-- [ ] The tests named above pass in the `macos` job (or the ones
+- [x] The tests named above pass in the `macos` job (or the ones
       that are not path lengths have their own story, named here).
 
 ## Execution notes
@@ -45,3 +45,7 @@ so that the `macos` job tests behaviour, not path lengths.
   6): all three failed as on macOS before, pass after.
 * `user_foreground` is not path length: moved to
   [macos-pty-harness](macos-pty-harness.md).
+
+## Verified (2026-12-17)
+
+* GitHub run 49880498835 on `main` (f244f9fa): the story's tests pass in the macos job. Ticked.

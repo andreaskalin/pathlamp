@@ -27,7 +27,7 @@ so that the terminal tests run there.
 
 ## Acceptance criteria
 
-- [ ] The three tests and `user_foreground`'s five pass in the `macos` job; a harness change is
+- [x] The three tests and `user_foreground`'s five pass in the `macos` job; a harness change is
       covered by a harness test that runs on Linux too.
 
 ## Execution notes
@@ -57,3 +57,7 @@ so that the terminal tests run there.
   reload-unchanged-quiet.
 * Causes 1 and 2 are likely, 3 and 4 confirmed; merged after
   `ci --affected`, ticked once the `macos` job passes.
+
+## Verified (2026-12-17)
+
+* GitHub run 49880498835 on `main` (f244f9fa): the story's tests pass in the macos job. Ticked.

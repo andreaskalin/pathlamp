@@ -26,7 +26,7 @@ so that a silent gap in what it follows never looks like "no changes".
 
 - [x] On Linux a unit test with a fake watcher that never fails shows
       an unreadable directory gives the `unwatched` reason (red first).
-- [ ] The two tests above pass in the `macos` job.
+- [x] The two tests above pass in the `macos` job.
 
 ## Execution notes
 
@@ -41,3 +41,7 @@ so that a silent gap in what it follows never looks like "no changes".
   loop and pathless errors do not.
 * Merged 2026-12-16 after `ci --affected`; ticked once the `macos` job
   passes the two tests.
+
+## Verified (2026-12-17)
+
+* GitHub run 49880498835 on `main` (f244f9fa): the story's tests pass in the macos job. Ticked.

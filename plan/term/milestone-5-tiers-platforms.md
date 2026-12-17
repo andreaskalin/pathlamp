@@ -58,17 +58,17 @@ Adjustment reports, review findings and milestone-end results are in
 * [x] [Old terminals](milestone-5-tiers-platforms/tier-c.md) — 6 pts
 * [x] [zellij and tmux smoke tests](milestone-5-tiers-platforms/multiplexer-smoke.md) — 6 pts
 * [x] [The tests stop assuming Linux on macOS](milestone-5-tiers-platforms/macos-test-assumptions.md) — 3 pts (found 2026-12-13, GitHub run 49141697471)
-* [ ] [The clipboard tests know macOS has pbcopy](milestone-5-tiers-platforms/macos-clipboard-tests.md) — 2 pts (split from macos, 2026-12-16; merged 2026-12-16, ticked once the macOS job passes)
-* [ ] [The tests' sockets and homes fit macOS's temporary directory](milestone-5-tiers-platforms/macos-short-temp-paths.md) — 3 pts (split from macos, 2026-12-16; merged 2026-12-16, ticked once the macOS job passes)
-* [ ] [The PTY harness on macOS](milestone-5-tiers-platforms/macos-pty-harness.md) — 5 pts (split from macos, 2026-12-16; `user_foreground` added; merged 2026-12-16, ticked once the macOS job passes)
-* [ ] [Killing a process group on macOS](milestone-5-tiers-platforms/macos-kill-group.md) — 2 pts (split from macos, 2026-12-16; merged 2026-12-16, ticked once the macOS job passes)
-* [ ] [The formatting budget on the macOS runner](milestone-5-tiers-platforms/macos-format-budget.md) — 2 pts (split from macos, 2026-12-16; merged 2026-12-16, ticked once the macOS job passes)
+* [x] [The clipboard tests know macOS has pbcopy](milestone-5-tiers-platforms/macos-clipboard-tests.md) — 2 pts (split from macos, 2026-12-16; merged 2026-12-16, ticked 2026-12-17 (run 49880498835))
+* [x] [The tests' sockets and homes fit macOS's temporary directory](milestone-5-tiers-platforms/macos-short-temp-paths.md) — 3 pts (split from macos, 2026-12-16; merged 2026-12-16, ticked 2026-12-17 (run 49880498835))
+* [x] [The PTY harness on macOS](milestone-5-tiers-platforms/macos-pty-harness.md) — 5 pts (split from macos, 2026-12-16; `user_foreground` added; merged 2026-12-16, ticked 2026-12-17 (run 49880498835))
+* [x] [Killing a process group on macOS](milestone-5-tiers-platforms/macos-kill-group.md) — 2 pts (split from macos, 2026-12-16; merged 2026-12-16, ticked 2026-12-17 (run 49880498835))
+* [ ] [The formatting budget on the macOS and arm64 runners](milestone-5-tiers-platforms/macos-format-budget.md) — 3 pts (split from macos, 2026-12-16; grown 2026-12-17: arm64 619 ms; merged 2026-12-16, ticked once the macOS job passes)
 * [x] [The terminal wait uses select only where poll fails](milestone-5-tiers-platforms/tty-select-macos-only.md) — 2 pts (found 2026-12-16 by the day's review)
 * [x] [The server check says why it refused](milestone-5-tiers-platforms/windows-server-check-message.md) — 1 pt (found 2026-12-16 by the day's review)
 * [ ] [macOS](milestone-5-tiers-platforms/macos.md) — 3 pts (5 before the split of 2026-12-16; last: the cross-check, piped stdin, the job green)
 * [x] [Windows, best effort](milestone-5-tiers-platforms/windows.md) — 4 pts
-* [ ] [The control socket as a named pipe on Windows](milestone-5-tiers-platforms/windows-pipe.md) — 6 pts (4 before 2026-12-16: the pipe is the owner's only); merged 2026-12-16, ticked once the windows job runs ipc_pipe
+* [x] [The control socket as a named pipe on Windows](milestone-5-tiers-platforms/windows-pipe.md) — 6 pts (4 before 2026-12-16: the pipe is the owner's only); merged 2026-12-16, ticked 2026-12-17 (run 49880498835)
 * [x] [`ctl` on Windows talks only to a pipe its own user serves](milestone-5-tiers-platforms/windows-pipe-server-check.md) — 2 pts (found 2026-12-16 by windows-pipe; run 49870571942)
-* [ ] [`session.rename` on Windows](milestone-5-tiers-platforms/windows-session-rename.md) — 3 pts (found 2026-12-16 by windows-pipe; merged 2026-12-16, ticked once Windows CI runs it)
+* [x] [`session.rename` on Windows](milestone-5-tiers-platforms/windows-session-rename.md) — 3 pts (found 2026-12-16 by windows-pipe; merged 2026-12-16, ticked 2026-12-17 (run 49880498835))
 
-Total: 52 pts (49 before the day's review's two; 47 before user_foreground moved to macos-pty-harness; 37 before macos was split; 27 before macos-test-assumptions, 30 before windows-pipe's security, 32 before its two follow-ups)
+Total: 53 pts (52 before macos-format-budget grew; 49 before the day's review's two; 47 before user_foreground moved to macos-pty-harness; 37 before macos was split; 27 before macos-test-assumptions, 30 before windows-pipe's security, 32 before its two follow-ups)

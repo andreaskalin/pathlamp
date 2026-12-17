@@ -22,7 +22,7 @@ so that the `macos` job proves `clip.copy` under `native` there.
 
 ## Acceptance criteria
 
-- [ ] On macOS `clip_native`, `clip_both` and `tier_c`'s clipboard test
+- [x] On macOS `clip_native`, `clip_both` and `tier_c`'s clipboard test
       pass in the `macos` job, with `pbcopy` the chosen backend (one
       assertion), and still pass on Linux.
 
@@ -30,3 +30,7 @@ so that the `macos` job proves `clip.copy` under `native` there.
 
 * **Crates:** pathlamp (tests), maybe pathlamp-platform (asking the
   candidates). No behaviour: one agent. **Points:** 2. **Model:** sonnet.
+
+## Verified (2026-12-17)
+
+* GitHub run 49880498835 on `main` (f244f9fa): the story's tests pass in the macos job. Ticked.
