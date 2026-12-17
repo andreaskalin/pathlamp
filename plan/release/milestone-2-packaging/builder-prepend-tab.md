@@ -25,10 +25,10 @@ so that nothing on that line is one cell off.
 
 ## Acceptance criteria
 
-- [ ] A property: for any line, the sum of the builder's item widths on
+- [x] A property: for any line, the sum of the builder's item widths on
       a row equals `width_of` of the row's text (red first, on a
       prepended mark before a tab).
-- [ ] The chopped and wrapped paths agree on the line's width.
+- [x] The chopped and wrapped paths agree on the line's width.
 
 ## Execution notes
 
@@ -48,3 +48,5 @@ so that nothing on that line is one cell off.
   properties pass at 20 000 cases (the 2048 setting is restored).
 * No change to the first-item `alone` re-measure in `wrap_items`/`end`
   was needed.
+* Orchestrator, 2026-12-17: `xtask red` showed 53b1afcd red (five
+  tests); `ci --affected` passed. Merged.
