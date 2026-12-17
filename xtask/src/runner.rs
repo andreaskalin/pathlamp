@@ -86,6 +86,8 @@ pub fn job_count(cpus: usize) -> usize {
 /// The command that runs `exe` as `cargo test` would: in its package's
 /// directory, with the package's variables, in the hostile home, and with
 /// the temp directory variables pointed at `temp` where one is given.
+/// A test that runs alone gets `--show-output`, so that the lines a
+/// passing timing test prints reach the log.
 pub fn exe_command(exe: &TestExe, temp: Option<&Path>) -> Command {
     let mut command = Command::new(&exe.executable);
     command
@@ -95,6 +97,9 @@ pub fn exe_command(exe: &TestExe, temp: Option<&Path>) -> Command {
         .env("CARGO_MANIFEST_PATH", exe.manifest_dir.join("Cargo.toml"))
         .env("CARGO_PKG_NAME", &exe.package)
         .env("CARGO_CRATE_NAME", exe.target.replace('-', "_"));
+    if runs_alone(exe) {
+        command.arg("--show-output");
+    }
     crate::hostile_home::apply(&mut command);
     if let Some(dir) = temp {
         crate::tempguard::apply(&mut command, dir);
