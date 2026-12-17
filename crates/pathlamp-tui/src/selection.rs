@@ -124,8 +124,10 @@ impl Source {
 
     /// The source of `text`: `previous` itself when it has that text.
     pub(crate) fn renewed(previous: Option<Source>, text: &str) -> Self {
-        let _ = previous;
-        Source::new(text)
+        match previous {
+            Some(previous) if *previous.text == *text => previous,
+            _ => Source::new(text),
+        }
     }
 
     /// The whole text.

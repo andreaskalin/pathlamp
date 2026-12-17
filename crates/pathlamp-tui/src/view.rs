@@ -172,7 +172,12 @@ macro_rules! show_document {
         $view.source = kind == "source" || kind == "text" || kind == "blame";
         $view.diff = kind == "diff";
         $view.help = kind == "help";
-        $view.text = Some(crate::selection::Source::new(document.text.text()));
+        // A reweave shows the same text: finding its line starts again
+        // took 1.6 ms of the turn in a release build.
+        $view.text = Some(crate::selection::Source::renewed(
+            $view.text.take(),
+            document.text.text(),
+        ));
         let directory = std::path::absolute(&document.path)
             .ok()
             .and_then(|path| path.parent().map(Path::to_path_buf))
