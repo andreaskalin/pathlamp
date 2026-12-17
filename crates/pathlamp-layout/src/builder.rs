@@ -1135,6 +1135,25 @@ mod tests {
         assert_eq!(chopped_widest("\u{600}\t", 8), 8);
     }
 
+    /// The tab after the one a mark joins is shown at the column the
+    /// builder is at, which is ahead of the row measured.
+    #[test]
+    fn a_tab_after_one_that_joined_a_mark_is_shown_at_the_builders_column() {
+        for tab_width in [2, 3, 4, 8] {
+            let options = LayoutOptions {
+                wrap_lines: false,
+                tab_width,
+                ..LayoutOptions::default()
+            };
+            let text = "\u{600}\u{600}\tab\tcd\te";
+            assert_eq!(
+                chopped_measure(text, &options),
+                chopped_oracle(text, &options),
+                "tab width {tab_width}"
+            );
+        }
+    }
+
     /// Units of a chopped piece beyond [`UNITS`]: line breaks and a lone
     /// carriage return, tag characters, a bidi isolate, ambiguous width.
     const MORE_UNITS: &[&str] = &["\r", "\r\n", "\n", "\u{e0041}", "\u{2067}", "\u{2460}"];
