@@ -46,3 +46,27 @@ so that my selection and place survive opening a file an agent wrote.
 
 * **Crates:** pathlamp-fs. **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet (writer), sonnet (implementer).
+
+## As built (2026-12-17)
+
+* `event_is_stale` in `crates/pathlamp-fs/src/watch.rs` copies the
+  record's `began` and `stamp` under the lock, releases it, and then:
+  at or after the grace it spends the record without reading; within it
+  it reads the stamp, drops the event while it equals the record's
+  (record kept), and spends the record at the first event that differs
+  or finds the file missing. `read` is never called under the lock.
+* `GRACE` is 1 second (not the writer's 100 ms). Reason, also in the
+  code: an event is dropped only while the stamp equals the stamp at
+  the read, which a real change matches only by a same-size rewrite
+  within one modification-time tick of that read, so the length does not
+  widen the risk; it bounds how late a pre-watch event may arrive
+  (FSEvents delivered one within 700 ms on the macOS runner, run
+  49880498835).
+* Removed `first_event_is_stale` and the two tests of the replaced
+  rule, as authorised.
+* **Finding:** `crates/pathlamp-fs/tests/watch.rs` wrote the same size
+  right after the watch (`one`/`two`, `0`/`1`/`2`/`3`). On Linux these
+  land in the same modification-time tick as the earlier write, and the
+  old first-event rule only survived by the later events of the same
+  write. They failed 3 of 6 and 6 of 8 runs. Both now write a new size.
+  A same-size rewrite within a tick of the watch is lost by design.
