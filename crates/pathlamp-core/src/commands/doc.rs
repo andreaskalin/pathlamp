@@ -9,6 +9,7 @@ use pathlamp_command::{
     CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
 use pathlamp_data::Kind;
+use pathlamp_fs::Stamp;
 use pathlamp_model::{Block, Document, DocumentKind, Link, LinkKind, Span, SymbolKind};
 use pathlamp_text::{Pos, Range, RangeSpec, TextStore, sanitise};
 use schemars::JsonSchema;
@@ -473,13 +474,16 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     let document = super::dir::open_path(open, &bus, &p.path)?;
                     return Ok(DocInfo::of(&document));
                 }
-                let document = match streamed {
-                    Some(document) => document,
-                    None => load(open, threshold, &p.path)?,
+                let (document, read) = match streamed {
+                    Some(document) => (document, None),
+                    None => load_stamped(open, threshold, &p.path)?,
                 };
                 let info = DocInfo::of(open.open(document));
                 open.seed_history();
                 open.take_entered();
+                if let (Some(read), Some(watch)) = (read, context.other_state::<Watch>()) {
+                    watch.note_read(&info.path, read);
+                }
                 bus.publish("doc.opened", json!({"path": info.path}));
                 Ok(info)
             }
@@ -532,8 +536,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 if !watch::has_file(&path, kind) {
                     return Err(not_a_file(&path));
                 }
-                let document = match parse(&path, threshold) {
-                    Ok(document) => document,
+                let (document, read) = match parse_stamped(&path, threshold) {
+                    Ok(read) => read,
                     Err(error) => {
                         if let Some(changes) = context.other_state::<Changes>() {
                             changes.note_reload(&path, None);
@@ -541,6 +545,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                         return Err(error);
                     }
                 };
+                if let (Some(read), Some(watch)) = (read, context.other_state::<Watch>()) {
+                    watch.note_read(&path, read);
+                }
                 replace(context, &bus, document)
             }
         },
@@ -758,8 +765,18 @@ fn reload_stdin(
 /// for `-`) and parsed. Does not open it. The errors are those of
 /// [`read`].
 pub(super) fn load(open: &Open, threshold: usize, path: &str) -> Result<Document, Error> {
+    load_stamped(open, threshold, path).map(|(document, _)| document)
+}
+
+/// [`load`], and for a document read from a file, the stamp the file
+/// had just before it was read.
+fn load_stamped(
+    open: &Open,
+    threshold: usize,
+    path: &str,
+) -> Result<(Document, Option<Stamp>), Error> {
     if let Some(open_already) = open.get(path) {
-        return Ok(open_already.clone());
+        return Ok((open_already.clone(), None));
     }
     let key = if path == STDIN {
         STDIN.to_string()
@@ -767,8 +784,8 @@ pub(super) fn load(open: &Open, threshold: usize, path: &str) -> Result<Document
         resolve(path)?
     };
     match open.get(&key) {
-        Some(existing) => Ok(existing.clone()),
-        None => parse(&key, threshold),
+        Some(existing) => Ok((existing.clone(), None)),
+        None => parse_stamped(&key, threshold),
     }
 }
 
@@ -1459,6 +1476,16 @@ pub(super) fn parse(path: &str, threshold: usize) -> Result<Document, Error> {
     let mut document = parse_text(path, text, threshold);
     document.tab_width = tab_width;
     Ok(document)
+}
+
+/// [`parse`], and the stamp the file had just before it was read, so
+/// that a write during or after the read is a change to the stamp. No
+/// stamp for standard input or a file that cannot be examined.
+fn parse_stamped(path: &str, threshold: usize) -> Result<(Document, Option<Stamp>), Error> {
+    let read = (path != STDIN)
+        .then(|| pathlamp_fs::stamp_of(Path::new(path)))
+        .flatten();
+    parse(path, threshold).map(|document| (document, read))
 }
 
 /// Parses `text` as a document of `kind`, which was found already.
