@@ -105,7 +105,7 @@ pub use client::{Client, REDRAW_RECORD_BOUND, Redraw};
 pub use front_end::{Event, EventLoop, Viewing};
 pub use hints::DEFAULT_ALPHABET;
 #[doc(hidden)]
-pub use indexing::before_job_list;
+pub use indexing::before_job_lookup;
 pub use pathlamp_core::runtime::Turn;
 pub use prompt::{PromptKind, PromptState};
 pub use screen::Screen;

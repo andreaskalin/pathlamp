@@ -45,6 +45,6 @@ so that a list never opens over what I moved to.
 
 * `keys_ran` no longer dispatches `job.list`. It reads the job table with a new hidden, read-only `Session::jobs_as_known()` (id, command, state; collects nothing, publishes nothing). `job.list` and its documented behaviour are unchanged; no new command.
 * `awaited_job` now takes that list; it still accepts `running` or `done`. A finished but uncollected job shows as `running`, so it is found, and its `sym.finished` reaches the loop as `JobFinished`, after the meanwhile event.
-* The `before_job_list` hook is still called in `keys_ran`, before the lookup; the name is the writer's and was left, though no `job.list` follows it now.
+* The `before_job_lookup` hook is still called in `keys_ran`, before the lookup; renamed from the writer's `before_job_list` by the orchestrator, since no `job.list` follows it now.
 * `window_tests/oracle/indexing.rs` has its own `keys_ran` copy that still dispatches `job.list`; it is an independent oracle and was left alone.
 * Own unit test (red first): `the_known_jobs_are_listed_without_collecting_a_finished_one` in `crates/pathlamp-core/tests/jobs.rs`.

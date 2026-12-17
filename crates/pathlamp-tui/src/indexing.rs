@@ -76,8 +76,8 @@ pub(crate) struct Indexing {
     /// Whether [`listen`] has started its thread.
     listening: bool,
     /// What a test runs in [`keys_ran`] just before the session is
-    /// asked about the jobs: see [`before_job_list`].
-    before_job_list: Option<Box<dyn FnMut() + Send>>,
+    /// asked about the jobs: see [`before_job_lookup`].
+    before_job_lookup: Option<Box<dyn FnMut() + Send>>,
 }
 
 /// A test seam, not part of the command API: `hook` runs on the loop's
@@ -87,8 +87,8 @@ pub(crate) struct Indexing {
 /// job end before the key's own bookkeeping, as it does on a slow or
 /// busy machine.
 #[doc(hidden)]
-pub fn before_job_list(session: &mut Session, hook: Box<dyn FnMut() + Send>) {
-    view_of(session).indexing.before_job_list = Some(hook);
+pub fn before_job_lookup(session: &mut Session, hook: Box<dyn FnMut() + Send>) {
+    view_of(session).indexing.before_job_lookup = Some(hook);
 }
 
 impl Indexing {
@@ -223,7 +223,7 @@ pub(crate) fn keys_ran(session: &mut Session, ran: &[Ran], document: Option<Stri
     let Some(at) = place(session) else {
         return;
     };
-    if let Some(hook) = &mut view_of(session).indexing.before_job_list {
+    if let Some(hook) = &mut view_of(session).indexing.before_job_lookup {
         hook();
     }
     let jobs: Vec<String> = awaited_job(&session.jobs_as_known())

@@ -97,7 +97,7 @@ fn build(other: &str, wait_for_the_job: bool) -> Fixture {
         let cache = dir.join("cache-outside-the-project");
         let saved = cache.join("index");
         session.set_cache_dir(Some(cache));
-        pathlamp_tui::before_job_list(
+        pathlamp_tui::before_job_lookup(
             &mut session,
             Box::new(move || {
                 let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
