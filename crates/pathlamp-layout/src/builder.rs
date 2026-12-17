@@ -1107,6 +1107,53 @@ mod tests {
         }
     }
 
+    /// The width of a chopped piece `text` at `tab_width`, narrow.
+    fn chopped_widest(text: &str, tab_width: usize) -> usize {
+        let options = LayoutOptions {
+            wrap_lines: false,
+            tab_width,
+            ..LayoutOptions::default()
+        };
+        chopped_measure(text, &options).widest
+    }
+
+    /// A prepended mark joins the space the tab is shown as, so the row
+    /// drawn is one grapheme of two cells and the tab adds nothing of its
+    /// own (found by the property on 2026-12-17): `chopped_measure` gave
+    /// 3 where the row, measured as drawn, is 2.
+    #[test]
+    fn two_prepended_marks_and_a_tab_measure_as_the_row_drawn() {
+        assert_eq!(chopped_widest("\u{600}\u{600}\t", 1), 2);
+        assert_eq!(chopped_widest("\u{600}\u{600}\t", 4), 3);
+        assert_eq!(chopped_widest("\u{600}\u{600}\t", 8), 7);
+    }
+
+    #[test]
+    fn a_prepended_mark_before_a_tab_measures_as_the_row_drawn() {
+        assert_eq!(chopped_widest("\u{600}\t", 1), 2);
+        assert_eq!(chopped_widest("\u{600}\t", 4), 4);
+        assert_eq!(chopped_widest("\u{600}\t", 8), 8);
+    }
+
+    /// The tab after the one a mark joins is shown at the column the
+    /// builder is at, which is ahead of the row measured.
+    #[test]
+    fn a_tab_after_one_that_joined_a_mark_is_shown_at_the_builders_column() {
+        for tab_width in [2, 3, 4, 8] {
+            let options = LayoutOptions {
+                wrap_lines: false,
+                tab_width,
+                ..LayoutOptions::default()
+            };
+            let text = "\u{600}\u{600}\tab\tcd\te";
+            assert_eq!(
+                chopped_measure(text, &options),
+                chopped_oracle(text, &options),
+                "tab width {tab_width}"
+            );
+        }
+    }
+
     /// Units of a chopped piece beyond [`UNITS`]: line breaks and a lone
     /// carriage return, tag characters, a bidi isolate, ambiguous width.
     const MORE_UNITS: &[&str] = &["\r", "\r\n", "\n", "\u{e0041}", "\u{2067}", "\u{2460}"];

@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 994fc4159d3b216fd0b2c54471ddfe3a47a76cf5d935d6a9ad0b0f8fb5f0e1fd # a prepended mark before a tab: "\u{600}\u{600}\t", tab_width 1, narrow

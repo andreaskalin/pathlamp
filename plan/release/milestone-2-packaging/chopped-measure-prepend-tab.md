@@ -26,13 +26,47 @@ so that the scroll limits and the cursor match what is on screen.
 
 ## Acceptance criteria
 
-- [ ] A unit test with the minimal input above and one with a single
+- [x] A unit test with the minimal input above and one with a single
       U+0600 before a tab at tab widths 1, 4 and 8 (red first); the
       regression seed is committed.
-- [ ] The property passes 20 000 cases locally
+- [x] The property passes 20 000 cases locally
       (`PROPTEST_CASES=20000`).
 
 ## Execution notes
 
 * **Crates:** pathlamp-layout. **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet (writer), sonnet (implementer).
+
+## As built (2026-12-17)
+
+* **Fix** (`crates/pathlamp-layout/src/heights.rs`, `chopped_measure`):
+  the rule for a stretch with a tab or a sanitised character now
+  collects the texts `shown` gives for the stretch's graphemes in one
+  reused `String` and returns `width_of` of that row, not the sum of
+  the widths `shown` added. A tab after a prepended mark is shown as
+  spaces and the first space joins the mark, so the row drawn is
+  narrower than the sum. The columns the builder would be at keep
+  running ahead of the row measured (`ahead`), so a later tab is
+  placed at the column the oracle gives it. No allocation per
+  grapheme; one buffer for the whole call, and only stretches with a
+  tab or a sanitised character are built. The tab-budget tests
+  (`long_line_budget`, `format_budget`) pass.
+* **Own test:** `a_tab_after_one_that_joined_a_mark_is_shown_at_the_builders_column`
+  (two tabs after a joined mark, tab widths 2, 3, 4, 8) failed with
+  the fix removed and passes with it.
+* **Builder path, not fixed:** `shown` has the same inconsistency:
+  after a prepended mark a tab adds its full width to the column and
+  the item, though the row re-measured as text is narrower by the
+  joined space. The existing property
+  `a_grapheme_is_shown_as_the_join_measures_it` pins a tab as full
+  width in its model (`joined`), and the oracle is built from `shown`,
+  so changing `shown` breaks that contract and the story's expected
+  widths. It is left as it is here; the orchestrator filed it as
+  [builder-prepend-tab](builder-prepend-tab.md) (one width rule: the
+  row as `width_of` measures it).
+* The property passes 20 000 cases (the test fixes its case count at
+  2048, so the run raised it to 20 000 temporarily; `PROPTEST_CASES`
+  alone has no effect).
+* Orchestrator, 2026-12-17: `xtask red` showed 095d1b83 red (the
+  minimal-input test and the property on the seed); `ci --affected`
+  passed. Merged.

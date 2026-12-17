@@ -50,7 +50,7 @@ use crate::{
     pieces,
 };
 use pathlamp_model::{BlockKind, Document};
-use pathlamp_text::{graphemes, is_printable_ascii, row_width};
+use pathlamp_text::{graphemes, is_printable_ascii, row_width, width_of};
 
 /// What the height pass measures of one top-level block. Line indices
 /// count from the block's first layout line, 0.
@@ -228,12 +228,25 @@ pub(crate) fn plain_cells(source: &str) -> Option<usize> {
 /// builder's rule for each grapheme ([`shown`]).
 pub(crate) fn chopped_measure(text: &str, options: &LayoutOptions) -> BlockHeight {
     let mut last = String::new();
+    // The row of the stretch, as the builder shows it, measured as one:
+    // a tab shown as spaces may join a mark before it, and then the row
+    // is narrower than the widths the builder adds.
+    let mut row = String::new();
+    // What the builder's columns are ahead of the row measured so far.
+    let mut ahead = 0usize;
     let widest = row_width(text, options.width, &mut |stretch, col, before| {
         last.clear();
         last.push_str(before);
-        graphemes(stretch).fold(0, |added, g| {
-            added + shown(g, col + added, &mut last, options).1
-        })
+        row.clear();
+        let col = col + ahead;
+        let added = graphemes(stretch).fold(0, |added, g| {
+            let (shows, width) = shown(g, col + added, &mut last, options);
+            row.push_str(&shows);
+            added + width
+        });
+        let measured = width_of(&row, options.width);
+        ahead += added.saturating_sub(measured);
+        measured
     });
     BlockHeight {
         height: 1,
