@@ -63,32 +63,52 @@ pub(crate) fn is_stale(recorded: Option<&Stamp>, current: Option<&Stamp>) -> boo
     recorded.is_some() && recorded == current
 }
 
-/// The stamps taken when files were watched, for the first event of each.
-type Recorded = HashMap<PathBuf, Option<Stamp>>;
+/// The file as read, and when the watch of it began.
+pub(crate) struct Record {
+    pub(crate) stamp: Option<Stamp>,
+    pub(crate) began: Instant,
+}
+
+/// The records taken when files were watched, until they are spent.
+type Recorded = HashMap<PathBuf, Record>;
+
+/// How long after the watch began an event that looks as the file was
+/// read is dropped as stale.
+pub(crate) const GRACE: Duration = Duration::from_millis(100);
 
 /// Whether the first event for `path` since it was watched is stale. The
 /// record is used up by it, so that a later event is never compared: a
 /// real rewrite of the same size within one modification-time tick would
 /// otherwise be dropped.
 #[cfg(test)]
-fn first_event_is_stale(recorded: &mut Recorded, path: &Path, current: Option<&Stamp>) -> bool {
+fn first_event_is_stale(
+    recorded: &mut HashMap<PathBuf, Option<Stamp>>,
+    path: &Path,
+    current: Option<&Stamp>,
+) -> bool {
     recorded
         .remove(path)
         .is_some_and(|recorded| is_stale(recorded.as_ref(), current))
 }
 
-/// Whether the first event for `path` is stale, taking the lock of
+/// Whether an event for `path` at `now` is stale, taking the lock of
 /// `recorded` only to use the record up. `read` gives the file's current
 /// stamp; it is called only for a path with a record, and with the lock
 /// released.
-fn first_event_is_stale_with(
+fn event_is_stale(
     recorded: &Mutex<Recorded>,
     path: &Path,
+    _now: Instant,
+    _grace: Duration,
     read: impl FnOnce() -> Option<Stamp>,
 ) -> bool {
     // The guard is a temporary of this statement: gone before `read` runs.
     let record = locked(recorded).remove(path);
-    record.is_some_and(|recorded| is_stale(recorded.as_ref(), read().as_ref()))
+    record.is_some_and(|record| {
+        // Stub: the implementer decides by `record.began`, `now` and `grace`.
+        let _began = record.began;
+        is_stale(record.stamp.as_ref(), read().as_ref())
+    })
 }
 
 /// The stamp of the file at `path`, or `None` if it cannot be read.
@@ -149,7 +169,9 @@ impl Watcher {
                         let is_known = locked(&known).contains(&path);
                         if is_known
                             && !batch.contains(&path)
-                            && !first_event_is_stale_with(&first_events, &path, || stamp_of(&path))
+                            && !event_is_stale(&first_events, &path, Instant::now(), GRACE, || {
+                                stamp_of(&path)
+                            })
                         {
                             batch.push(path);
                         }
@@ -220,7 +242,13 @@ impl Watcher {
         if !changed {
             // A change since the read has no record: its report is never
             // dropped as stale.
-            locked(&self.recorded).insert(path.to_path_buf(), read.or(current));
+            locked(&self.recorded).insert(
+                path.to_path_buf(),
+                Record {
+                    stamp: read.or(current),
+                    began: Instant::now(),
+                },
+            );
         }
         locked(&self.files).insert(path.to_path_buf());
         if changed {
@@ -319,7 +347,7 @@ mod tests {
 
     #[test]
     fn only_the_first_event_after_the_watch_is_compared() {
-        let mut recorded = Recorded::from([(PathBuf::from("/d/f"), Some(stamp(5, 2)))]);
+        let mut recorded = HashMap::from([(PathBuf::from("/d/f"), Some(stamp(5, 2)))]);
         let path = Path::new("/d/f");
         assert!(first_event_is_stale(
             &mut recorded,
@@ -335,7 +363,7 @@ mod tests {
 
     #[test]
     fn a_first_event_that_is_not_stale_also_uses_up_the_record() {
-        let mut recorded = Recorded::from([(PathBuf::from("/d/f"), Some(stamp(5, 2)))]);
+        let mut recorded = HashMap::from([(PathBuf::from("/d/f"), Some(stamp(5, 2)))]);
         let path = Path::new("/d/f");
         assert!(!first_event_is_stale(
             &mut recorded,
@@ -354,42 +382,127 @@ mod tests {
         ));
     }
 
+    const TEST_GRACE: Duration = Duration::from_millis(100);
+
+    /// A record of `/d/f` as read with `stamp(5, 2)`, the watch begun at the
+    /// returned instant.
+    fn recorded_at_5_2() -> (Mutex<Recorded>, Instant) {
+        let began = Instant::now();
+        let recorded = Mutex::new(Recorded::from([(
+            PathBuf::from("/d/f"),
+            Record {
+                stamp: Some(stamp(5, 2)),
+                began,
+            },
+        )]));
+        (recorded, began)
+    }
+
+    /// Whether an event for `/d/f` at `now`, with the file looking as
+    /// `current`, is stale.
+    fn stale(recorded: &Mutex<Recorded>, now: Instant, current: Stamp) -> bool {
+        event_is_stale(recorded, Path::new("/d/f"), now, TEST_GRACE, || {
+            Some(current)
+        })
+    }
+
     #[test]
-    fn the_metadata_is_read_only_for_a_path_with_a_record() {
-        let recorded = Mutex::new(Recorded::from([(PathBuf::from("/d/f"), Some(stamp(5, 2)))]));
+    fn every_event_with_the_read_stamp_within_the_grace_is_dropped() {
+        let (recorded, began) = recorded_at_5_2();
+        for after in [1, 20, 40, 99] {
+            let now = began + Duration::from_millis(after);
+            assert!(
+                stale(&recorded, now, stamp(5, 2)),
+                "the event at {after} ms was reported"
+            );
+        }
+    }
+
+    #[test]
+    fn an_event_with_a_new_stamp_within_the_grace_is_reported_and_spends_the_record() {
+        let (recorded, began) = recorded_at_5_2();
+        let now = began + Duration::from_millis(10);
+        assert!(!stale(&recorded, now, stamp(6, 2)), "the new stamp");
+        let later = began + Duration::from_millis(20);
+        assert!(
+            !stale(&recorded, later, stamp(5, 2)),
+            "the record was spent: an old stamp is reported"
+        );
+    }
+
+    #[test]
+    fn an_event_with_the_read_stamp_after_the_grace_is_reported() {
+        let (recorded, began) = recorded_at_5_2();
+        let now = began + TEST_GRACE + Duration::from_millis(1);
+        assert!(!stale(&recorded, now, stamp(5, 2)));
+    }
+
+    #[test]
+    fn an_event_at_exactly_the_end_of_the_grace_is_reported() {
+        let (recorded, began) = recorded_at_5_2();
+        assert!(!stale(&recorded, began + TEST_GRACE, stamp(5, 2)));
+    }
+
+    #[test]
+    fn the_metadata_is_read_only_while_a_record_exists() {
+        let (recorded, began) = recorded_at_5_2();
         let reads = std::cell::Cell::new(0);
         let read = |s: Stamp| {
             reads.set(reads.get() + 1);
             Some(s)
         };
-        assert!(!first_event_is_stale_with(
-            &recorded,
-            Path::new("/d/other"),
-            || { read(stamp(5, 2)) }
-        ));
+        let at = |after: u64, path: &str, s: Stamp| {
+            event_is_stale(
+                &recorded,
+                Path::new(path),
+                began + Duration::from_millis(after),
+                TEST_GRACE,
+                || read(s),
+            )
+        };
+        assert!(!at(1, "/d/other", stamp(5, 2)));
         assert_eq!(reads.get(), 0, "no record: no read");
-        assert!(first_event_is_stale_with(
-            &recorded,
-            Path::new("/d/f"),
-            || { read(stamp(5, 2)) }
-        ));
+        assert!(at(2, "/d/f", stamp(5, 2)));
         assert_eq!(reads.get(), 1);
-        assert!(!first_event_is_stale_with(
+        assert!(at(3, "/d/f", stamp(5, 2)));
+        assert_eq!(reads.get(), 2, "the record still exists: read");
+        assert!(!at(4, "/d/f", stamp(6, 2)));
+        assert_eq!(reads.get(), 3);
+        assert!(!at(5, "/d/f", stamp(5, 2)));
+        assert_eq!(reads.get(), 3, "the record was spent: no read");
+    }
+
+    #[test]
+    fn the_metadata_is_not_read_after_the_grace_has_ended() {
+        let (recorded, began) = recorded_at_5_2();
+        let mut read = false;
+        event_is_stale(
             &recorded,
             Path::new("/d/f"),
-            || { read(stamp(5, 2)) }
-        ));
-        assert_eq!(reads.get(), 1, "the record was used up: no read");
+            began + TEST_GRACE + Duration::from_millis(1),
+            TEST_GRACE,
+            || {
+                read = true;
+                Some(stamp(5, 2))
+            },
+        );
+        assert!(!read, "the grace had ended: the record is spent unread");
     }
 
     #[test]
     fn the_metadata_is_read_with_the_record_lock_free() {
-        let recorded = Mutex::new(Recorded::from([(PathBuf::from("/d/f"), Some(stamp(5, 2)))]));
+        let (recorded, began) = recorded_at_5_2();
         let mut was_free = false;
-        first_event_is_stale_with(&recorded, Path::new("/d/f"), || {
-            was_free = recorded.try_lock().is_ok();
-            None
-        });
+        event_is_stale(
+            &recorded,
+            Path::new("/d/f"),
+            began + Duration::from_millis(1),
+            TEST_GRACE,
+            || {
+                was_free = recorded.try_lock().is_ok();
+                None
+            },
+        );
         assert!(was_free, "the lock was held while the metadata was read");
     }
 
