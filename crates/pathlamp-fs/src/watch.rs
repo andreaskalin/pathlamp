@@ -51,7 +51,7 @@ type Files = Arc<Mutex<HashSet<PathBuf>>>;
 /// What a watched file looked like when last seen: enough to tell
 /// whether an event describes a change after that.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Stamp {
+pub struct Stamp {
     pub(crate) modified: std::time::SystemTime,
     pub(crate) len: u64,
 }
@@ -70,14 +70,29 @@ type Recorded = HashMap<PathBuf, Option<Stamp>>;
 /// record is used up by it, so that a later event is never compared: a
 /// real rewrite of the same size within one modification-time tick would
 /// otherwise be dropped.
+#[cfg(test)]
 fn first_event_is_stale(recorded: &mut Recorded, path: &Path, current: Option<&Stamp>) -> bool {
     recorded
         .remove(path)
         .is_some_and(|recorded| is_stale(recorded.as_ref(), current))
 }
 
+/// Whether the first event for `path` is stale, taking the lock of
+/// `recorded` only to use the record up. `read` gives the file's current
+/// stamp; it is called only for a path with a record, and with the lock
+/// released.
+fn first_event_is_stale_with(
+    recorded: &Mutex<Recorded>,
+    path: &Path,
+    read: impl FnOnce() -> Option<Stamp>,
+) -> bool {
+    // The guard is a temporary of this statement: gone before `read` runs.
+    let record = locked(recorded).remove(path);
+    record.is_some_and(|recorded| is_stale(recorded.as_ref(), read().as_ref()))
+}
+
 /// The stamp of the file at `path`, or `None` if it cannot be read.
-fn stamp_of(path: &Path) -> Option<Stamp> {
+pub fn stamp_of(path: &Path) -> Option<Stamp> {
     let metadata = std::fs::metadata(path).ok()?;
     Some(Stamp {
         modified: metadata.modified().ok()?,
@@ -130,13 +145,11 @@ impl Watcher {
                     let mut batch = Vec::new();
                     let mut stopped = false;
                     let take = |path: PathBuf, batch: &mut Vec<PathBuf>| {
-                        if locked(&known).contains(&path)
+                        // The guard is dropped here, before any metadata is read.
+                        let is_known = locked(&known).contains(&path);
+                        if is_known
                             && !batch.contains(&path)
-                            && !first_event_is_stale(
-                                &mut locked(&first_events),
-                                &path,
-                                stamp_of(&path).as_ref(),
-                            )
+                            && !first_event_is_stale_with(&first_events, &path, || stamp_of(&path))
                         {
                             batch.push(path);
                         }
@@ -178,6 +191,18 @@ impl Watcher {
     /// Watches the file `path`, which need not exist yet. Watching a file
     /// twice is watching it once.
     pub fn watch(&mut self, path: &Path) -> io::Result<()> {
+        self.watch_since(path, None)
+    }
+
+    /// Watches the file `path` as [`watch`](Watcher::watch) does, for a
+    /// file whose content was read when it looked like `read`. The first
+    /// event is compared with `read`, not with the file as it is now; and
+    /// a file that already differs from `read` is reported at once.
+    pub fn watch_as_read(&mut self, path: &Path, read: Stamp) -> io::Result<()> {
+        self.watch_since(path, Some(read))
+    }
+
+    fn watch_since(&mut self, path: &Path, read: Option<Stamp>) -> io::Result<()> {
         let directory = parent_of(path);
         let path = &keyed(path);
         if locked(&self.files).contains(path) {
@@ -189,8 +214,18 @@ impl Watcher {
                 .map_err(into_io)?;
         }
         *self.directories.entry(directory).or_insert(0) += 1;
-        locked(&self.recorded).insert(path.to_path_buf(), stamp_of(path));
+        // Compared after the watch began: a write from now on is an event.
+        let current = stamp_of(path);
+        let changed = read.is_some() && read != current;
+        if !changed {
+            // A change since the read has no record: its report is never
+            // dropped as stale.
+            locked(&self.recorded).insert(path.to_path_buf(), read.or(current));
+        }
         locked(&self.files).insert(path.to_path_buf());
+        if changed {
+            let _ = self.stop.send(Some(path.to_path_buf()));
+        }
         Ok(())
     }
 
@@ -317,6 +352,45 @@ mod tests {
             path,
             Some(&stamp(5, 2))
         ));
+    }
+
+    #[test]
+    fn the_metadata_is_read_only_for_a_path_with_a_record() {
+        let recorded = Mutex::new(Recorded::from([(PathBuf::from("/d/f"), Some(stamp(5, 2)))]));
+        let reads = std::cell::Cell::new(0);
+        let read = |s: Stamp| {
+            reads.set(reads.get() + 1);
+            Some(s)
+        };
+        assert!(!first_event_is_stale_with(
+            &recorded,
+            Path::new("/d/other"),
+            || { read(stamp(5, 2)) }
+        ));
+        assert_eq!(reads.get(), 0, "no record: no read");
+        assert!(first_event_is_stale_with(
+            &recorded,
+            Path::new("/d/f"),
+            || { read(stamp(5, 2)) }
+        ));
+        assert_eq!(reads.get(), 1);
+        assert!(!first_event_is_stale_with(
+            &recorded,
+            Path::new("/d/f"),
+            || { read(stamp(5, 2)) }
+        ));
+        assert_eq!(reads.get(), 1, "the record was used up: no read");
+    }
+
+    #[test]
+    fn the_metadata_is_read_with_the_record_lock_free() {
+        let recorded = Mutex::new(Recorded::from([(PathBuf::from("/d/f"), Some(stamp(5, 2)))]));
+        let mut was_free = false;
+        first_event_is_stale_with(&recorded, Path::new("/d/f"), || {
+            was_free = recorded.try_lock().is_ok();
+            None
+        });
+        assert!(was_free, "the lock was held while the metadata was read");
     }
 
     #[test]
