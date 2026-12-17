@@ -143,6 +143,30 @@ pub(crate) fn looks_as_recorded(
     }
 }
 
+/// The record to keep for a file whose watch begins at `watch_start`
+/// (`began` on the monotonic clock), which looks as `current` now. `read`
+/// is what was read of it, if anything was.
+fn initial_record(
+    read: Option<&Read>,
+    current: Option<Stamp>,
+    watch_start: std::time::SystemTime,
+    began: Instant,
+) -> Option<Record> {
+    match read {
+        Some(read) if Some(&read.stamp) != current.as_ref() => None,
+        Some(read) => Some(Record {
+            stamp: Some(read.stamp.clone()),
+            racy_hash: read.racy.then_some(read.hash),
+            began,
+        }),
+        None => Some(Record {
+            stamp: current,
+            racy_hash: None,
+            began,
+        }),
+    }
+}
+
 /// The records taken when files were watched, until they are spent.
 type Recorded = HashMap<PathBuf, Record>;
 
@@ -332,6 +356,7 @@ impl Watcher {
         }
         *self.directories.entry(directory).or_insert(0) += 1;
         // Compared after the watch began: a write from now on is an event.
+        let watch_start = std::time::SystemTime::now();
         let current = stamp_of(path);
         let changed = read
             .as_ref()
@@ -339,18 +364,10 @@ impl Watcher {
         // A racy read whose stamp is still the file's cannot say whether
         // the file changed: the thread compares the content.
         let check = !changed && read.as_ref().is_some_and(|read| read.racy);
-        if !changed {
-            let racy_hash = read.as_ref().filter(|read| read.racy).map(|read| read.hash);
-            // A change since the read has no record: its report is never
-            // dropped as stale.
-            locked(&self.recorded).insert(
-                path.to_path_buf(),
-                Record {
-                    stamp: read.map(|read| read.stamp).or(current),
-                    racy_hash,
-                    began: Instant::now(),
-                },
-            );
+        // A change since the read has no record: its report is never
+        // dropped as stale.
+        if let Some(record) = initial_record(read.as_ref(), current, watch_start, Instant::now()) {
+            locked(&self.recorded).insert(path.to_path_buf(), record);
         }
         locked(&self.files).insert(path.to_path_buf());
         if changed || check {
@@ -701,6 +718,45 @@ mod tests {
         assert!(at(1, 1), "the same content is the old event");
         assert!(!at(2, 2), "new content with an equal stamp is a change");
         assert!(!at(3, 1), "the record was spent");
+    }
+
+    fn initial(read: Option<&Read>, current: Stamp, watch_start: u64) -> Option<Record> {
+        initial_record(read, Some(current), at_secs(watch_start), Instant::now())
+    }
+
+    #[test]
+    fn a_plain_watch_of_a_racy_file_keeps_no_record() {
+        // Modified 1 s before the watch: a same-size rewrite in the tick
+        // cannot be told by the stamp, and there is no hash.
+        assert!(initial(None, stamp(99, 3), 100).is_none());
+    }
+
+    #[test]
+    fn a_plain_watch_of_a_file_that_is_not_racy_keeps_its_stamp() {
+        let record = initial(None, stamp(10, 3), 100).expect("a record");
+        assert_eq!(record.stamp, Some(stamp(10, 3)));
+        assert_eq!(record.racy_hash, None);
+    }
+
+    #[test]
+    fn a_racy_read_keeps_a_record_with_its_hash() {
+        let read = Read::of(stamp(99, 3), b"abc", at_secs(100));
+        let record = initial(Some(&read), stamp(99, 3), 100).expect("a record");
+        assert_eq!(record.racy_hash, Some(hash_of(b"abc")));
+    }
+
+    #[test]
+    fn a_read_that_is_not_racy_keeps_a_record_without_a_hash() {
+        let read = Read::of(stamp(10, 3), b"abc", at_secs(100));
+        let record = initial(Some(&read), stamp(10, 3), 100).expect("a record");
+        assert_eq!(record.stamp, Some(stamp(10, 3)));
+        assert_eq!(record.racy_hash, None);
+    }
+
+    #[test]
+    fn a_file_changed_since_it_was_read_keeps_no_record() {
+        let read = Read::of(stamp(10, 3), b"abc", at_secs(100));
+        assert!(initial(Some(&read), stamp(11, 3), 100).is_none());
     }
 
     #[test]
