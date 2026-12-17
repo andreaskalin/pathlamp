@@ -111,7 +111,7 @@ impl Read {
         let racy = is_racy(stamp.modified, read_start, RACY_MARGIN);
         Read {
             stamp,
-            hash: Some(hash_of(bytes)),
+            hash: racy.then(|| hash_of(bytes)),
             racy,
         }
     }
