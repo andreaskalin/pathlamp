@@ -60,14 +60,14 @@ so that my selection and place survive opening a file an agent wrote.
 
 ## Acceptance criteria
 
-- [ ] Unit tests of the decision (red first): several events with the
+- [x] Unit tests of the decision (red first): several events with the
       read stamp within the grace are all dropped; an event with a new
       stamp is reported and spends the record; an event with the read
       stamp after the grace is reported.
-- [ ] A racy record with an equal stamp and new content is reported,
+- [x] A racy record with an equal stamp and new content is reported,
       at watch time and on an event (red first, unit and integration on
       Linux); a record that is not racy is decided by its stamp alone.
-- [ ] The two `watch.rs` tests above pass 20 runs in a row unchanged.
+- [x] The two `watch.rs` tests above pass 20 runs in a row unchanged.
 - [ ] `send_ui` and `watch.rs` pass in the `macos` job.
 
 ## Execution notes
@@ -127,3 +127,9 @@ so that my selection and place survive opening a file an agent wrote.
 * Checked: the two `watch.rs` tests and
   `a_same_size_rewrite_within_the_tick_of_a_racy_read_is_reported` pass
   20 of 20 runs each (built once).
+* Orchestrator, 2026-12-17: only a racy read is hashed (`Read.hash`
+  is `Option`): measured, the open of a 16 MiB file was within noise
+  either way, but a large file not racy needs no second pass
+  (red fa45b6ae). `xtask red`: 522a251b, ec7d6cf2, 55bbaf0b, fa45b6ae
+  red; `ci --affected` passed. Merged; ticked once the `macos` job
+  passes `send_ui` and `watch.rs`.
