@@ -109,10 +109,11 @@ pub(crate) type RecordKey = (String, usize, usize, usize);
 /// URI of the path it names otherwise, a relative one taken from the
 /// document's directory. In the other kinds of document a target is not
 /// written that way (a search hit is `path:line`), and no link has
-/// one.
+/// one. With `shared`, `$document` is already in an `Arc`, which the
+/// view keeps without a copy.
 macro_rules! show_document {
-    ($view:expr, $document:expr, $glyphs:expr) => {{
-        let document = std::sync::Arc::new($document);
+    (shared $view:expr, $document:expr, $glyphs:expr) => {{
+        let document: std::sync::Arc<_> = $document;
         let glyphs = $glyphs;
         let whole = std::sync::Arc::clone(&document);
         #[cfg(test)]
@@ -265,6 +266,9 @@ macro_rules! show_document {
         $view.record_cache.get_mut().take();
         $view.record_line = None;
     }};
+    ($view:expr, $document:expr, $glyphs:expr) => {
+        show_document!(shared $view, std::sync::Arc::new($document), $glyphs)
+    };
 }
 
 /// What the tests are told of each run of consecutive top-level blocks
@@ -1932,15 +1936,27 @@ pub fn follow(session: &mut Session) {
 /// When `session` was built without [`register`].
 pub(crate) fn reweave(session: &mut Session) {
     let old = view_state(session).area.shown.clone();
-    let Some(current) = session.current_document() else {
-        return;
-    };
     // The same document with the same links woven in lays out the same:
     // laying out a large document again took seconds in a debug build.
-    if old.as_deref() == Some(&*current) {
-        return;
-    }
-    let document = current.into_owned();
+    // The one the detection job wove is shown as it is: copying it took
+    // 3.5 ms of the turn in a release build.
+    let document = match session.current_woven() {
+        Some(woven) => {
+            if old.as_deref() == Some(&*woven) {
+                return;
+            }
+            woven
+        }
+        None => {
+            let Some(current) = session.current_document() else {
+                return;
+            };
+            if old.as_deref() == Some(&*current) {
+                return;
+            }
+            std::sync::Arc::new(current.into_owned())
+        }
+    };
     let view = view_state(session);
     let glyphs = view.glyphs;
     let rows = view.active_rows().ok();
@@ -1968,7 +1984,7 @@ pub(crate) fn reweave(session: &mut Session) {
         .focus
         .clone()
         .filter(|id| document.links().any(|link| &link.id == id));
-    show_document!(view.area, document, glyphs);
+    show_document!(shared view.area, document, glyphs);
     view.relayout_keeping(kept);
     let shown = &mut view.area;
     shown.focus = focus;

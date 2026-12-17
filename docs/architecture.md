@@ -242,6 +242,16 @@ each to the registered **link resolver**.
 So a track adds a kind of link by registering a provider, not by
 editing another track's command.
 
+The implicit links (`implicit-path`, `implicit-symbol`) are found off
+the main loop, by a detection job per document and revision. The job
+weaves what it found into its own copy of that revision, and the
+session keeps the woven document beside the links and shares it with
+the client, which shows it without copying it; a session without a
+loop finds and weaves them in the calling thread. The document model
+is the same with or without them: a woven link is the `link` of a
+span (a text span cut around the name, or the inline code span that
+is the name), numbered after the links written in the document.
+
 ### Positions
 
 | Name | Meaning |
