@@ -141,13 +141,28 @@ fn text_after_an_earlier_block_maps_into_the_later_block() {
 
 #[test]
 fn a_grapheme_split_by_markup_is_measured_as_one() {
-    // The spacing mark U+0B47 after `*世*` joins the wide `世` in one
-    // grapheme of two cells, although alone it is one cell wide.
-    let md = "*世*\u{b47}x";
+    // The spacing mark U+0B47 after `世` joins the wide `世` in one
+    // grapheme of two cells, although alone it is one cell wide, when both
+    // are in one style run.
+    let md = "*世\u{b47}*x";
     let l = lay(&doc(md));
     assert_eq!(common::texts(&l), vec!["世\u{b47}x"]);
     assert_eq!(l.map.to_source(cell(0, 1)), Some(1));
     assert_eq!(l.map.to_source(cell(0, 2)), Some(md.find('x').unwrap()));
+}
+
+#[test]
+fn a_grapheme_split_by_markup_is_measured_as_the_runs_are_drawn() {
+    // Every style run is drawn on its own, so the mark after `*世*` does
+    // not join the `世` of the run before it: it has a cell of its own.
+    let md = "*世*\u{b47}x";
+    let l = lay(&doc(md));
+    assert_eq!(common::texts(&l), vec!["世\u{b47}x"]);
+    assert_eq!(
+        l.map.to_source(cell(0, 2)),
+        Some(md.find('\u{b47}').unwrap())
+    );
+    assert_eq!(l.map.to_source(cell(0, 3)), Some(md.find('x').unwrap()));
 }
 
 /// At `width` columns, every cell of a paragraph maps into the source, and
