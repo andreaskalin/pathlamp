@@ -91,14 +91,16 @@ pub fn hash_of(bytes: &[u8]) -> u64 {
     hasher.finish()
 }
 
-/// What was read from a file: the stamp it had just before the read, a
-/// hash of the bytes read, and whether the stamp is racy (see
-/// [`is_racy`]). For a racy read an equal stamp does not show that the
-/// file is unchanged; the hash does.
+/// What was read from a file: the stamp it had just before the read,
+/// whether the stamp is racy (see [`is_racy`]), and for a racy read a
+/// hash of the bytes read. For a racy read an equal stamp does not show
+/// that the file is unchanged; the hash does. A read that is not racy is
+/// not hashed: its stamp decides, and opening a large file costs no
+/// second pass over its bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Read {
     pub stamp: Stamp,
-    pub hash: u64,
+    pub hash: Option<u64>,
     pub racy: bool,
 }
 
@@ -109,7 +111,7 @@ impl Read {
         let racy = is_racy(stamp.modified, read_start, RACY_MARGIN);
         Read {
             stamp,
-            hash: hash_of(bytes),
+            hash: Some(hash_of(bytes)),
             racy,
         }
     }
@@ -158,7 +160,7 @@ fn initial_record(
         Some(read) if Some(&read.stamp) != current.as_ref() => None,
         Some(read) => Some(Record {
             stamp: Some(read.stamp.clone()),
-            racy_hash: read.racy.then_some(read.hash),
+            racy_hash: read.hash,
             began,
         }),
         // No hash to tell a same-size rewrite within the tick of the
@@ -642,9 +644,21 @@ mod tests {
     fn a_read_is_racy_by_the_margin_and_carries_the_hash_of_its_bytes() {
         let racy = Read::of(stamp(99, 3), b"abc", at_secs(100));
         assert!(racy.racy);
-        assert_eq!(racy.hash, hash_of(b"abc"));
-        assert_ne!(racy.hash, hash_of(b"abd"));
+        assert_eq!(racy.hash, Some(hash_of(b"abc")));
+        assert_ne!(racy.hash, Some(hash_of(b"abd")));
         assert!(!Read::of(stamp(10, 3), b"abc", at_secs(100)).racy);
+    }
+
+    #[test]
+    fn a_read_that_is_not_racy_is_not_hashed() {
+        let start = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(100);
+        let stamp = Stamp {
+            modified: start - RACY_MARGIN - Duration::from_secs(1),
+            len: 3,
+        };
+        let read = Read::of(stamp, b"abc", start);
+        assert!(!read.racy);
+        assert_eq!(read.hash, None);
     }
 
     fn record(racy_hash: Option<u64>) -> Record {

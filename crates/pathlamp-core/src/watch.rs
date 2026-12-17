@@ -30,8 +30,8 @@ pub trait FileWatcher: Send {
     /// Starts watching the file at `path`.
     fn watch(&mut self, path: &Path) -> io::Result<()>;
     /// Starts watching the file at `path`, whose content was read when
-    /// the file looked like `read.stamp` and had the hash `read.hash`: a change
-    /// since then is reported. `None`: the read is not known, and the
+    /// the file looked like `read.stamp` (and, for a racy read, had the
+    /// hash `read.hash`): a change since then is reported. `None`: the read is not known, and the
     /// watcher takes the stamp itself.
     fn watch_as_read(&mut self, path: &Path, read: Option<Read>) -> io::Result<()> {
         let _ = read;

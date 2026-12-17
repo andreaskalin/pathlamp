@@ -155,7 +155,10 @@ fn read_given_for(file: &Path, modified: std::time::SystemTime) -> Read {
 fn the_watch_is_given_a_hash_of_the_bytes_that_were_read() {
     let (_dir, file) = scratch("hash");
     let read = read_given_for(&file, std::time::SystemTime::now());
-    assert_eq!(read.hash, pathlamp_fs::hash_of(&fs::read(&file).unwrap()));
+    assert_eq!(
+        read.hash,
+        Some(pathlamp_fs::hash_of(&fs::read(&file).unwrap()))
+    );
 }
 
 #[test]
