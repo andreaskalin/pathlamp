@@ -45,3 +45,26 @@ so that a mark at a style boundary does not shift the rest of the row.
 * **Crates:** pathlamp-layout (maybe pathlamp-tui). **Split roles**
   (P100).
 * **Points:** 4. **Model:** sonnet (writer), sonnet (implementer).
+
+## As built (2026-12-17)
+
+* `Builder::push_item` clears the join (`open.last`) when the item's
+  class, link or style differs from the previous item's, so a grapheme
+  joins only inside its style run.
+* The soft wrapper (`wrap.rs`) re-measures an item that follows another
+  grapheme on its row than the one it was collected after. Two causes,
+  both found by the properties: whitespace left out of a row (the
+  wrapped-row seed: the emoji joined the mark, not the dropped tab) and a
+  cluster that began before the row (a word broken between two marks, so
+  the next letter followed a lone mark). `Item` got `measure` (width
+  options) and `new_cluster`; the wrapper keeps a `stale` flag and
+  measures against the last grapheme of the item's own style run on the
+  row. Cost: only rows with a drop or a cluster across the row start.
+* `hard_wrap_items` and `chopped_measure` needed no change.
+* `a_mark_at_the_end_of_a_run_does_not_join_the_letter_after_it` (the
+  writer's) expects (3, 3), but U+0600 is one cell by `width_of` and
+  `"\u{600}x"` is 2 either way, so (2, 2) is right and the test never
+  tested the fix; it stays red and goes back to the writer.
+* The old test `a_grapheme_split_by_markup_is_measured_as_one`
+  (`*世*\u{b47}x`) asserted the join across runs; it now uses one run, and
+  a new test pins the cross-run case.
