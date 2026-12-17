@@ -22,7 +22,7 @@ use crate::data_outline::DataOutlines;
 use crate::format::{Format, Formats};
 use crate::highlight;
 use crate::index::Indexing;
-use crate::jobs::{self, Handle, Jobs};
+use crate::jobs::{self, Handle, Jobs, State};
 use crate::links::Links;
 use crate::state::StateDir;
 use crate::watch::Watch;
@@ -550,6 +550,21 @@ impl Session {
     /// (`paused`), read without running `user.follow`.
     pub fn follow_state(&self) -> (bool, bool) {
         crate::commands::follow_state(&self.registry)
+    }
+
+    /// The known jobs, oldest first: id, command and state, as the table
+    /// has them. Unlike `job.list` it collects nothing: a job whose
+    /// worker has finished shows `running` until the loop applies its
+    /// outcome, and `job.finished` is not published. Not a command.
+    #[doc(hidden)]
+    pub fn jobs_as_known(&self) -> Vec<(String, String, State)> {
+        self.registry
+            .state::<Jobs>()
+            .expect("the jobs slot is inserted at registration")
+            .table()
+            .list()
+            .map(|(number, command, state)| (jobs::id(number), command.to_owned(), state))
+            .collect()
     }
 
     /// The registry, for introspection.
