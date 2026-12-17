@@ -20,14 +20,22 @@ so that a busy runner is not a red job.
   from the measurement, with the reason in the test's comment. Not a
   bound raised blindly.
 
+* **Grown 2026-12-17** (2 to 3 pts): CI run 50014536856 passed, but
+  its logs hold no timings: libtest hides a passing test's output.
+  `cargo xtask ci`'s runner (`xtask/src/runner.rs`) runs the timing
+  tests one at a time; it passes them `--show-output`, so every CI log
+  carries their measured lines.
+
 ## Acceptance criteria
 
+- [ ] The runner passes `--show-output` to the timing tests (a test
+      of the runner's command, red first).
 - [ ] The turn's time on the `linux-glibc` and `linux-arm64` runners is
       recorded here; the test passes five CI runs in a row.
 
 ## Execution notes
 
-* **Crates:** pathlamp-tui (tests, maybe core). **Points:** 2.
+* **Crates:** pathlamp-tui (tests, maybe core). **Points:** 3.
   **Model:** sonnet.
 
 ## As built (2026-12-17)
