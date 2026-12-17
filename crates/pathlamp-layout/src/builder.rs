@@ -145,13 +145,14 @@ pub(crate) fn shown<'g>(
 ) -> (Cow<'g, str>, usize) {
     #[cfg(test)]
     tests::SHOWN.with(|count| count.set(count.get() + 1));
-    if g == "\t" {
+    let plain_last = last.is_empty() || printable_ascii(last);
+    if g == "\t" && plain_last {
         last.clear();
         last.push(' ');
         return tab(col, options);
     }
-    let plain = printable_ascii(g) && (last.is_empty() || printable_ascii(last));
-    if plain || apart(g, last) {
+    let plain = printable_ascii(g) && plain_last;
+    if g != "\t" && (plain || apart(g, last)) {
         let (width, end) = if printable_ascii(g) {
             (1, g)
         } else {
@@ -191,11 +192,13 @@ fn alone<'g>(g: &'g str, options: &LayoutOptions) -> (usize, &'g str) {
 /// last grapheme so far is `last`, with `options`, and the new last
 /// grapheme: measured as the join of the two.
 fn measure(g: &str, col: usize, last: &str, options: &LayoutOptions) -> (String, usize, String) {
-    if g == "\t" {
-        let (spaces, width) = tab(col, options);
-        return (spaces.into_owned(), width, " ".to_string());
-    }
-    let text = sanitise(g).into_owned();
+    // A tab is shown as its spaces, which join the grapheme before as any
+    // text does.
+    let text = if g == "\t" {
+        tab(col, options).0.into_owned()
+    } else {
+        sanitise(g).into_owned()
+    };
     let joined = format!("{last}{text}");
     let measure = |s: &str| width_of(s, options.width);
     let width = measure(&joined).saturating_sub(measure(last));
@@ -209,9 +212,9 @@ fn measure(g: &str, col: usize, last: &str, options: &LayoutOptions) -> (String,
 fn width_after(g: &str, col: usize, last: &str, options: &LayoutOptions) -> usize {
     if printable_ascii(g) && (last.is_empty() || printable_ascii(last)) {
         1
-    } else if g == "\t" {
+    } else if g == "\t" && (last.is_empty() || printable_ascii(last)) {
         next_tab_stop(col, options.tab_width) - col
-    } else if apart(g, last) {
+    } else if g != "\t" && apart(g, last) {
         alone(g, options).0
     } else {
         measure(g, col, last, options).1
