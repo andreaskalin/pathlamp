@@ -98,3 +98,32 @@ so that my selection and place survive opening a file an agent wrote.
   old first-event rule only survived by the later events of the same
   write. They failed 3 of 6 and 6 of 8 runs. Both now write a new size.
   A same-size rewrite within a tick of the watch is lost by design.
+
+### Second part: racily clean reads (2026-12-17)
+
+* `is_racy` (inclusive: `modified + margin >= read_start`),
+  `RACY_MARGIN` (2 s), `Read::of` and `hash_of` (std's hasher) in
+  `crates/pathlamp-fs/src/watch.rs`. `looks_as_recorded` decides an
+  event: an unequal or missing stamp is not as recorded; an equal one
+  is, unless the record has a racy hash, which the file's content must
+  then equal. The hash is read by `event_is_stale` on the watcher
+  thread, after the lock is released, and only for such a record.
+* `watch_since` sends the path of a racy read whose stamp equals the
+  file's to the thread as a check; it goes through `event_is_stale`
+  like any event, so new content is reported and the same content is
+  dropped. Nothing is hashed on the caller's thread.
+* Core: `parse_stamped` takes `SystemTime::now()` and the stamp, reads
+  the bytes once (`read_bytes`), parses from them and builds
+  `Read::of(stamp, &bytes, started)`. The hash is one more pass over
+  the bytes at open.
+* **Closed gap (orchestrator's addition):** a plain `watch(path)` has
+  no hash, so a racy stamp cannot tell a same-size rewrite. For it
+  `initial_record` keeps no record when the stamp's modification time
+  is within `RACY_MARGIN` of the watch time (every event is reported,
+  as before the grace); a plain watch of a file that is not racy keeps
+  its record. A read always carries its hash (`Read::of`), so a racy
+  read with no hash cannot occur and `watch_as_read` needs no such
+  rule. Red commit `55bbaf0b`, green `98cefd63`.
+* Checked: the two `watch.rs` tests and
+  `a_same_size_rewrite_within_the_tick_of_a_racy_read_is_reported` pass
+  20 of 20 runs each (built once).
