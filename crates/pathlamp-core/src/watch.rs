@@ -18,7 +18,7 @@ use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::Path;
 
-use pathlamp_fs::{Stamp, Watcher};
+use pathlamp_fs::{Read, Watcher};
 use pathlamp_model::DocumentKind;
 
 /// What is called with the path of a changed document.
@@ -30,10 +30,10 @@ pub trait FileWatcher: Send {
     /// Starts watching the file at `path`.
     fn watch(&mut self, path: &Path) -> io::Result<()>;
     /// Starts watching the file at `path`, whose content was read when
-    /// the file looked like `read`: a change since then is reported.
-    /// `None`: the stamp of the read is not known, and the watcher takes
-    /// its own.
-    fn watch_as_read(&mut self, path: &Path, read: Option<Stamp>) -> io::Result<()> {
+    /// the file looked like `read.stamp` and had the hash `read.hash`: a change
+    /// since then is reported. `None`: the read is not known, and the
+    /// watcher takes the stamp itself.
+    fn watch_as_read(&mut self, path: &Path, read: Option<Read>) -> io::Result<()> {
         let _ = read;
         self.watch(path)
     }
@@ -46,7 +46,7 @@ impl FileWatcher for Watcher {
         Watcher::watch(self, path)
     }
 
-    fn watch_as_read(&mut self, path: &Path, read: Option<Stamp>) -> io::Result<()> {
+    fn watch_as_read(&mut self, path: &Path, read: Option<Read>) -> io::Result<()> {
         match read {
             Some(read) => Watcher::watch_as_read(self, path, read),
             None => Watcher::watch(self, path),
@@ -86,7 +86,7 @@ pub(crate) struct Watch {
     failures: HashMap<String, String>,
     /// What each open file looked like just before its content was read
     /// (`doc.open`, `doc.reload`): the watch compares with it.
-    reads: HashMap<String, Stamp>,
+    reads: HashMap<String, Read>,
 }
 
 impl Default for Watch {
@@ -129,7 +129,7 @@ impl Watch {
     /// Records that the content of the open file `path` was read when the
     /// file looked like `read`; the watch of it compares with that.
     /// Nothing is kept without a poster, for nothing is watched.
-    pub(crate) fn note_read(&mut self, path: &str, read: Stamp) {
+    pub(crate) fn note_read(&mut self, path: &str, read: Read) {
         if self.is_active() {
             self.reads.insert(path.to_owned(), read);
         }

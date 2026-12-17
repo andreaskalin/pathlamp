@@ -63,10 +63,80 @@ pub(crate) fn is_stale(recorded: Option<&Stamp>, current: Option<&Stamp>) -> boo
     recorded.is_some() && recorded == current
 }
 
+/// How much older than the start of a read a file's modification time must
+/// be for its stamp to settle whether the file was rewritten (git's
+/// "racily clean" rule). 2 s covers the 1 s and 2 s time stamps of FAT and
+/// HFS+, and the coarse ticks of Linux.
+pub const RACY_MARGIN: Duration = Duration::from_secs(2);
+
+/// Whether a stamp with modification time `modified`, taken when a read
+/// began at `read_start`, is racy: a rewrite of the same size within one
+/// tick of `modified` would leave the stamp as it is. It is racy when
+/// `modified` is not older than `read_start` by `margin`; a modification
+/// time exactly `margin` before the start is racy (the bound is inclusive).
+pub fn is_racy(
+    modified: std::time::SystemTime,
+    read_start: std::time::SystemTime,
+    margin: Duration,
+) -> bool {
+    let _ = (modified, read_start, margin);
+    false
+}
+
+/// A hash of `bytes`, to tell whether a file's content is what was read.
+/// Stable within a process, which is all that is needed.
+pub fn hash_of(bytes: &[u8]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// What was read from a file: the stamp it had just before the read, a
+/// hash of the bytes read, and whether the stamp is racy (see
+/// [`is_racy`]). For a racy read an equal stamp does not show that the
+/// file is unchanged; the hash does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Read {
+    pub stamp: Stamp,
+    pub hash: u64,
+    pub racy: bool,
+}
+
+impl Read {
+    /// The read of `bytes` from a file that had `stamp` when the read
+    /// began at `read_start`; racy by [`is_racy`] with [`RACY_MARGIN`].
+    pub fn of(stamp: Stamp, bytes: &[u8], read_start: std::time::SystemTime) -> Read {
+        let racy = is_racy(stamp.modified, read_start, RACY_MARGIN);
+        Read {
+            stamp,
+            hash: hash_of(bytes),
+            racy,
+        }
+    }
+}
+
 /// The file as read, and when the watch of it began.
 pub(crate) struct Record {
     pub(crate) stamp: Option<Stamp>,
+    /// The hash of the bytes read, only for a racy read: the content then
+    /// decides when the stamp is equal. `None`: the stamp decides.
+    pub(crate) racy_hash: Option<u64>,
     pub(crate) began: Instant,
+}
+
+/// Whether the file, which `current` and `hash` read (the stamp now, the
+/// hash of the content now), is as the `record` says it was read. Stamps
+/// that differ, or a file that is missing, are not. Equal stamps are the
+/// same file unless the record is racy: then the hash of the content
+/// decides, and it is read only for that.
+pub(crate) fn looks_as_recorded(
+    record: &Record,
+    current: impl FnOnce() -> Option<Stamp>,
+    hash: impl FnOnce() -> Option<u64>,
+) -> bool {
+    let _ = (record.racy_hash, hash);
+    is_stale(record.stamp.as_ref(), current().as_ref())
 }
 
 /// The records taken when files were watched, until they are spent.
@@ -96,11 +166,12 @@ fn event_is_stale(
     now: Instant,
     grace: Duration,
     read: impl FnOnce() -> Option<Stamp>,
+    read_hash: impl FnOnce() -> Option<u64>,
 ) -> bool {
     // The guard is a temporary of this statement: gone before `read` runs.
-    let Some((began, stamp)) = locked(recorded)
+    let Some((began, stamp, racy_hash)) = locked(recorded)
         .get(path)
-        .map(|record| (record.began, record.stamp.clone()))
+        .map(|record| (record.began, record.stamp.clone(), record.racy_hash))
     else {
         return false;
     };
@@ -108,11 +179,22 @@ fn event_is_stale(
         locked(recorded).remove(path);
         return false;
     }
-    if is_stale(stamp.as_ref(), read().as_ref()) {
+    let record = Record {
+        stamp,
+        racy_hash,
+        began,
+    };
+    if looks_as_recorded(&record, read, read_hash) {
         return true;
     }
     locked(recorded).remove(path);
     false
+}
+
+/// The hash of the content of the file at `path`, or `None` if it cannot
+/// be read.
+pub(crate) fn hash_of_file(path: &Path) -> Option<u64> {
+    std::fs::read(path).ok().map(|bytes| hash_of(&bytes))
 }
 
 /// The stamp of the file at `path`, or `None` if it cannot be read.
@@ -173,9 +255,14 @@ impl Watcher {
                         let is_known = locked(&known).contains(&path);
                         if is_known
                             && !batch.contains(&path)
-                            && !event_is_stale(&first_events, &path, Instant::now(), GRACE, || {
-                                stamp_of(&path)
-                            })
+                            && !event_is_stale(
+                                &first_events,
+                                &path,
+                                Instant::now(),
+                                GRACE,
+                                || stamp_of(&path),
+                                || hash_of_file(&path),
+                            )
                         {
                             batch.push(path);
                         }
@@ -224,11 +311,11 @@ impl Watcher {
     /// file whose content was read when it looked like `read`. Every event
     /// within the grace after the watch began is compared with `read`, not
     /// with the file as it is now; and a file that already differs from `read` is reported at once.
-    pub fn watch_as_read(&mut self, path: &Path, read: Stamp) -> io::Result<()> {
+    pub fn watch_as_read(&mut self, path: &Path, read: Read) -> io::Result<()> {
         self.watch_since(path, Some(read))
     }
 
-    fn watch_since(&mut self, path: &Path, read: Option<Stamp>) -> io::Result<()> {
+    fn watch_since(&mut self, path: &Path, read: Option<Read>) -> io::Result<()> {
         let directory = parent_of(path);
         let path = &keyed(path);
         if locked(&self.files).contains(path) {
@@ -242,14 +329,18 @@ impl Watcher {
         *self.directories.entry(directory).or_insert(0) += 1;
         // Compared after the watch began: a write from now on is an event.
         let current = stamp_of(path);
-        let changed = read.is_some() && read != current;
+        let changed = read
+            .as_ref()
+            .is_some_and(|read| Some(&read.stamp) != current.as_ref());
         if !changed {
+            let racy_hash = read.as_ref().filter(|read| read.racy).map(|read| read.hash);
             // A change since the read has no record: its report is never
             // dropped as stale.
             locked(&self.recorded).insert(
                 path.to_path_buf(),
                 Record {
-                    stamp: read.or(current),
+                    stamp: read.map(|read| read.stamp).or(current),
+                    racy_hash,
                     began: Instant::now(),
                 },
             );
@@ -359,6 +450,7 @@ mod tests {
             PathBuf::from("/d/f"),
             Record {
                 stamp: Some(stamp(5, 2)),
+                racy_hash: None,
                 began,
             },
         )]));
@@ -368,9 +460,14 @@ mod tests {
     /// Whether an event for `/d/f` at `now`, with the file looking as
     /// `current`, is stale.
     fn stale(recorded: &Mutex<Recorded>, now: Instant, current: Stamp) -> bool {
-        event_is_stale(recorded, Path::new("/d/f"), now, TEST_GRACE, || {
-            Some(current)
-        })
+        event_is_stale(
+            recorded,
+            Path::new("/d/f"),
+            now,
+            TEST_GRACE,
+            || Some(current),
+            || None,
+        )
     }
 
     #[test]
@@ -425,6 +522,7 @@ mod tests {
                 began + Duration::from_millis(after),
                 TEST_GRACE,
                 || read(s),
+                || None,
             )
         };
         assert!(!at(1, "/d/other", stamp(5, 2)));
@@ -452,6 +550,7 @@ mod tests {
                 read = true;
                 Some(stamp(5, 2))
             },
+            || None,
         );
         assert!(!read, "the grace had ended: the record is spent unread");
     }
@@ -469,8 +568,132 @@ mod tests {
                 was_free = recorded.try_lock().is_ok();
                 None
             },
+            || None,
         );
         assert!(was_free, "the lock was held while the metadata was read");
+    }
+
+    fn at_secs(secs: u64) -> std::time::SystemTime {
+        std::time::UNIX_EPOCH + Duration::from_secs(secs)
+    }
+
+    #[test]
+    fn a_modification_time_newer_than_the_margin_before_the_read_is_racy() {
+        assert!(is_racy(at_secs(99), at_secs(100), RACY_MARGIN));
+        assert!(is_racy(at_secs(100), at_secs(100), RACY_MARGIN));
+        assert!(is_racy(at_secs(150), at_secs(100), RACY_MARGIN), "future");
+    }
+
+    #[test]
+    fn a_modification_time_older_than_the_margin_before_the_read_is_not_racy() {
+        assert!(!is_racy(at_secs(97), at_secs(100), RACY_MARGIN));
+        assert!(!is_racy(at_secs(0), at_secs(100), RACY_MARGIN));
+    }
+
+    #[test]
+    fn a_modification_time_exactly_the_margin_before_the_read_is_racy() {
+        assert_eq!(RACY_MARGIN, Duration::from_secs(2));
+        assert!(is_racy(at_secs(98), at_secs(100), RACY_MARGIN), "inclusive");
+        assert!(
+            !is_racy(
+                at_secs(98) - Duration::from_nanos(1),
+                at_secs(100),
+                RACY_MARGIN
+            ),
+            "a nanosecond older"
+        );
+    }
+
+    #[test]
+    fn a_read_is_racy_by_the_margin_and_carries_the_hash_of_its_bytes() {
+        let racy = Read::of(stamp(99, 3), b"abc", at_secs(100));
+        assert!(racy.racy);
+        assert_eq!(racy.hash, hash_of(b"abc"));
+        assert_ne!(racy.hash, hash_of(b"abd"));
+        assert!(!Read::of(stamp(10, 3), b"abc", at_secs(100)).racy);
+    }
+
+    fn record(racy_hash: Option<u64>) -> Record {
+        Record {
+            stamp: Some(stamp(5, 2)),
+            racy_hash,
+            began: Instant::now(),
+        }
+    }
+
+    #[test]
+    fn a_racy_record_with_an_equal_stamp_and_a_different_hash_is_not_as_recorded() {
+        assert!(!looks_as_recorded(
+            &record(Some(1)),
+            || Some(stamp(5, 2)),
+            || Some(2)
+        ));
+    }
+
+    #[test]
+    fn a_racy_record_with_an_equal_stamp_and_the_same_hash_is_as_recorded() {
+        assert!(looks_as_recorded(
+            &record(Some(1)),
+            || Some(stamp(5, 2)),
+            || Some(1)
+        ));
+    }
+
+    #[test]
+    fn a_racy_record_whose_file_cannot_be_hashed_is_not_as_recorded() {
+        assert!(!looks_as_recorded(
+            &record(Some(1)),
+            || Some(stamp(5, 2)),
+            || None
+        ));
+    }
+
+    #[test]
+    fn the_hash_is_not_read_when_the_stamp_differs() {
+        let hashed = std::cell::Cell::new(false);
+        let hash = || {
+            hashed.set(true);
+            Some(1)
+        };
+        assert!(!looks_as_recorded(
+            &record(Some(1)),
+            || Some(stamp(6, 2)),
+            hash
+        ));
+        assert!(!hashed.get(), "a different stamp decides alone");
+    }
+
+    #[test]
+    fn a_record_that_is_not_racy_is_decided_by_the_stamp_without_the_hash() {
+        let hashed = std::cell::Cell::new(false);
+        let hash = || {
+            hashed.set(true);
+            Some(2)
+        };
+        assert!(looks_as_recorded(&record(None), || Some(stamp(5, 2)), hash));
+        assert!(!hashed.get(), "no racy hash: the hash is not read");
+    }
+
+    #[test]
+    fn an_event_for_a_racy_record_with_new_content_is_reported_and_spends_the_record() {
+        let (recorded, began) = recorded_at_5_2();
+        locked(&recorded)
+            .get_mut(Path::new("/d/f"))
+            .unwrap()
+            .racy_hash = Some(1);
+        let at = |after: u64, hash: u64| {
+            event_is_stale(
+                &recorded,
+                Path::new("/d/f"),
+                began + Duration::from_millis(after),
+                TEST_GRACE,
+                || Some(stamp(5, 2)),
+                || Some(hash),
+            )
+        };
+        assert!(at(1, 1), "the same content is the old event");
+        assert!(!at(2, 2), "new content with an equal stamp is a change");
+        assert!(!at(3, 1), "the record was spent");
     }
 
     #[test]

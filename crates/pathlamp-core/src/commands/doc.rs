@@ -9,7 +9,7 @@ use pathlamp_command::{
     CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
 use pathlamp_data::Kind;
-use pathlamp_fs::Stamp;
+use pathlamp_fs::Read;
 use pathlamp_model::{Block, Document, DocumentKind, Link, LinkKind, Span, SymbolKind};
 use pathlamp_text::{Pos, Range, RangeSpec, TextStore, sanitise};
 use schemars::JsonSchema;
@@ -774,7 +774,7 @@ fn load_stamped(
     open: &Open,
     threshold: usize,
     path: &str,
-) -> Result<(Document, Option<Stamp>), Error> {
+) -> Result<(Document, Option<Read>), Error> {
     if let Some(open_already) = open.get(path) {
         return Ok((open_already.clone(), None));
     }
@@ -1481,10 +1481,15 @@ pub(super) fn parse(path: &str, threshold: usize) -> Result<Document, Error> {
 /// [`parse`], and the stamp the file had just before it was read, so
 /// that a write during or after the read is a change to the stamp. No
 /// stamp for standard input or a file that cannot be examined.
-fn parse_stamped(path: &str, threshold: usize) -> Result<(Document, Option<Stamp>), Error> {
+fn parse_stamped(path: &str, threshold: usize) -> Result<(Document, Option<Read>), Error> {
     let read = (path != STDIN)
         .then(|| pathlamp_fs::stamp_of(Path::new(path)))
         .flatten();
+    let read = read.map(|stamp| Read {
+        stamp,
+        hash: 0,
+        racy: false,
+    });
     parse(path, threshold).map(|document| (document, read))
 }
 

@@ -12,7 +12,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use pathlamp_core::{FileWatcher, Session, Stamp};
+use pathlamp_core::{FileWatcher, Read, Session};
 use serde_json::{Value, json};
 
 const WAIT: Duration = Duration::from_secs(10);
@@ -41,7 +41,7 @@ impl FileWatcher for System {
         self.0.watch(path)
     }
 
-    fn watch_as_read(&mut self, path: &Path, read: Option<Stamp>) -> io::Result<()> {
+    fn watch_as_read(&mut self, path: &Path, read: Option<Read>) -> io::Result<()> {
         match read {
             Some(read) => self.0.watch_as_read(path, read),
             None => self.0.watch(path),
@@ -54,7 +54,7 @@ impl FileWatcher for System {
 }
 
 /// What `watch_as_read` was given, in order.
-type Given = Arc<Mutex<Vec<(PathBuf, Option<Stamp>)>>>;
+type Given = Arc<Mutex<Vec<(PathBuf, Option<Read>)>>>;
 
 struct Recording(Given);
 
@@ -63,7 +63,7 @@ impl FileWatcher for Recording {
         panic!("the session must watch with the stamp of the read");
     }
 
-    fn watch_as_read(&mut self, path: &Path, read: Option<Stamp>) -> io::Result<()> {
+    fn watch_as_read(&mut self, path: &Path, read: Option<Read>) -> io::Result<()> {
         self.0.lock().unwrap().push((path.to_path_buf(), read));
         Ok(())
     }
@@ -116,10 +116,57 @@ fn the_watch_is_given_the_stamp_of_the_file_as_it_was_read() {
     let given = given.lock().unwrap();
     assert_eq!(given.len(), 1);
     assert_eq!(given[0].0, file);
-    assert_eq!(given[0].1, Some(read), "the stamp of what was read");
+    let given_stamp = given[0].1.as_ref().map(|r| r.stamp.clone());
+    assert_eq!(given_stamp, Some(read), "the stamp of what was read");
     assert_ne!(
-        given[0].1,
+        given_stamp,
         pathlamp_fs::stamp_of(&file),
         "not the stamp taken at watch time"
     );
+}
+
+/// The read the session gives the watcher when it opens `file`, which
+/// had its modification time set to `modified` first.
+fn read_given_for(file: &Path, modified: std::time::SystemTime) -> Read {
+    fs::File::options()
+        .write(true)
+        .open(file)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+    let given = Given::default();
+    let mut session = Session::new();
+    let seen = Arc::clone(&given);
+    session.set_watcher_factory(Box::new(move |_poster| {
+        Ok(Box::new(Recording(Arc::clone(&seen))) as Box<dyn FileWatcher>)
+    }));
+    session.set_change_poster(|_| {});
+    call(
+        &mut session,
+        "doc.open",
+        json!({"path": file.to_str().unwrap()}),
+    );
+    let given = given.lock().unwrap();
+    assert_eq!(given.len(), 1);
+    given[0].1.clone().expect("the read was given")
+}
+
+#[test]
+fn the_watch_is_given_a_hash_of_the_bytes_that_were_read() {
+    let (_dir, file) = scratch("hash");
+    let read = read_given_for(&file, std::time::SystemTime::now());
+    assert_eq!(read.hash, pathlamp_fs::hash_of(&fs::read(&file).unwrap()));
+}
+
+#[test]
+fn a_file_modified_just_before_the_read_is_given_as_racy() {
+    let (_dir, file) = scratch("racy");
+    assert!(read_given_for(&file, std::time::SystemTime::now()).racy);
+}
+
+#[test]
+fn a_file_modified_long_before_the_read_is_given_as_not_racy() {
+    let (_dir, file) = scratch("not-racy");
+    let long_ago = std::time::SystemTime::now() - Duration::from_secs(3600);
+    assert!(!read_given_for(&file, long_ago).racy);
 }
