@@ -1926,13 +1926,13 @@ pub fn follow(session: &mut Session) {
 ///
 /// When `session` was built without [`register`].
 pub(crate) fn reweave(session: &mut Session) {
-    let shown = view_state(session).area.shown.clone();
+    let old = view_state(session).area.shown.clone();
     let Some(current) = session.current_document() else {
         return;
     };
     // The same document with the same links woven in lays out the same:
     // laying out a large document again took seconds in a debug build.
-    if shown.as_deref() == Some(&*current) {
+    if old.as_deref() == Some(&*current) {
         return;
     }
     let document = current.into_owned();
@@ -1951,7 +1951,7 @@ pub(crate) fn reweave(session: &mut Session) {
     // The height pass stays, but for the blocks the links fall in:
     // measuring every block above a reader far down again took seconds
     // in a debug build.
-    let kept = shown
+    let kept = old
         .as_deref()
         .and_then(|old| view.area.kept(old, &document));
     let hscroll = view.area.hscroll;
@@ -1977,6 +1977,18 @@ pub(crate) fn reweave(session: &mut Session) {
         shown.hscroll = hscroll.min(shown.max_hscroll());
     }
     view.reported = view.active().position();
+    // The view held the last of the replaced document but this.
+    drop_aside(old);
+}
+
+/// Drops `value` on a thread of its own, so that freeing it costs the
+/// main loop nothing: a large document took 1.6-1.7 ms to drop in a
+/// release build, a tenth of a frame.
+fn drop_aside<T: Send + 'static>(value: T) {
+    // Should no thread start, the value is dropped here, as before.
+    let _ = std::thread::Builder::new()
+        .name("drop".into())
+        .spawn(move || drop(value));
 }
 
 /// Brings the view's layout options up to date with the session's
@@ -2359,6 +2371,22 @@ mod tests {
         Session::new()
             .dispatch("doc.parse", json!({ "path": format!("{dir}/{name}") }))
             .expect("the fixture parses")
+    }
+
+    #[test]
+    fn drop_aside_drops_the_value_off_the_calling_thread() {
+        struct Noted(std::sync::mpsc::Sender<std::thread::ThreadId>);
+        impl Drop for Noted {
+            fn drop(&mut self) {
+                let _ = self.0.send(std::thread::current().id());
+            }
+        }
+        let (sender, dropped) = std::sync::mpsc::channel();
+        drop_aside(Noted(sender));
+        let on = dropped
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the value is dropped");
+        assert_ne!(on, std::thread::current().id());
     }
 
     fn state(view: &DocView) -> (Layout, usize, usize) {

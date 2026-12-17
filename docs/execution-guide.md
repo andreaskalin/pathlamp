@@ -167,7 +167,10 @@ prints what they measured: the search budget
 (`crates/pathlamp-core/tests/search_budget.rs`), then the start-up
 budget (`crates/pathlamp/tests/startup_budget.rs`) on a release build,
 where its bound is 200 ms (`PATHLAMP_BENCH_FIRST_FRAME_MS`), with the
-conditions it ran under. The targets are measured, not asserted.
+conditions it ran under, and the turn that weaves found links into a
+50 000-line document (`crates/pathlamp-tui/tests/implicit_links_budget.rs`)
+on a release build, where its bound is one frame, 16 ms
+(`PATHLAMP_BENCH_WEAVE_MS`). The targets are measured, not asserted.
 `cargo xtask gen-large --kind markdown|rust --bytes 102400` writes the
 start-up budget's files for a look by hand.
 

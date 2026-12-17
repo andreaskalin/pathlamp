@@ -2,8 +2,8 @@
 //! `cargo xtask stress` repeats the timing-sensitive tests pinned to one
 //! CPU, where races that a fast machine always wins show up.
 //! `cargo xtask bench` runs the search budget tests and, on a release
-//! build, the start-up and fuzzy budget tests, and prints what they
-//! measured.
+//! build, the start-up, fuzzy and implicit-links budget tests, and prints
+//! what they measured.
 //! `cargo xtask size` builds the release binary without and with the
 //! default features (`tree-sitter`) and prints its size in bytes each time; it is
 //! run by hand, not by `ci` (P79).
@@ -692,7 +692,7 @@ struct BenchStep {
 /// above 100 ms. `pathlamp-core`'s file-finder budget times each
 /// `search.files` call over a list of 100 000 paths in the debug build
 /// and fails above a frame (16 ms).
-const BENCH_STEPS: [BenchStep; 4] = [
+const BENCH_STEPS: [BenchStep; 5] = [
     BenchStep {
         package: "pathlamp-core",
         test: "search_budget",
@@ -720,6 +720,13 @@ const BENCH_STEPS: [BenchStep; 4] = [
         prefix: "search.files: ",
         release: false,
         env: &[],
+    },
+    BenchStep {
+        package: "pathlamp-tui",
+        test: "implicit_links_budget",
+        prefix: "view.weave: ",
+        release: true,
+        env: &[("PATHLAMP_BENCH_WEAVE_MS", "16")],
     },
 ];
 

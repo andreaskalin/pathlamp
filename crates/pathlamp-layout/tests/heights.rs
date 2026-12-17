@@ -18,7 +18,7 @@
 
 use pathlamp_layout::{
     BlockHeight, BlockMode, Glyphs, Heights, Layout, LayoutOptions, Line, heights, heights_blocks,
-    layout,
+    heights_pieces, layout, layout_pieces, measure_laid_out, pieces,
 };
 use pathlamp_markdown::parse;
 use pathlamp_model::Document;
@@ -443,6 +443,27 @@ fn keeps(
     Ok(())
 }
 
+/// `measure_laid_out` of a layout of the pieces `start..end` (one per
+/// block of a markdown document) is what `heights_pieces` measures.
+fn laid_out_agrees(
+    d: &Document,
+    w: usize,
+    p: &Params,
+    start: prop::sample::Index,
+    end: prop::sample::Index,
+) -> Result<(), TestCaseError> {
+    let (options, glyphs) = options(p);
+    let table = pieces(d, &options);
+    let (a, b) = (start.index(table.len() + 1), end.index(table.len() + 1));
+    let range = a.min(b)..a.max(b);
+    let laid_out = layout_pieces(d, &table, w, &options, glyphs, range.clone(), None);
+    prop_assert_eq!(
+        measure_laid_out(d, &table, &options, &laid_out, range.clone()),
+        heights_pieces(d, &table, w, &options, glyphs, range)
+    );
+    Ok(())
+}
+
 /// The case count: 64 unless `PROPTEST_CASES` says otherwise.
 fn config() -> ProptestConfig {
     let mut config = ProptestConfig::default();
@@ -478,6 +499,17 @@ proptest! {
     #[test]
     fn text_documents_measure_as_laid_out(t in textish(), w in any_width(), p in params()) {
         agrees(&text_doc(&t), w, &p)?;
+    }
+
+    #[test]
+    fn a_layout_of_pieces_measures_as_heights_pieces(
+        md in nasty(),
+        w in any_width(),
+        p in params(),
+        start in any::<prop::sample::Index>(),
+        end in any::<prop::sample::Index>(),
+    ) {
+        laid_out_agrees(&doc(&md), w, &p, start, end)?;
     }
 
     #[test]

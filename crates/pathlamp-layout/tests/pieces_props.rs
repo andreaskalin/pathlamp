@@ -21,7 +21,7 @@ mod pieces_common;
 
 use pathlamp_layout::{
     Glyphs, Layout, LayoutOptions, LineUnit, PIECE_BYTES, Piece, Pieces, heights_pieces, layout,
-    layout_pieces, line_width, pieces,
+    layout_pieces, line_width, measure_laid_out, pieces,
 };
 use pathlamp_model::Document;
 use pieces_common::{
@@ -346,8 +346,39 @@ fn heights_measure_pieces(
     Ok(())
 }
 
+/// `measure_laid_out` of the layout of the pieces `a..b` is what
+/// `heights_pieces` measures of them.
+fn laid_out_measures_as_heights_pieces(
+    c: &Case,
+    a: prop::sample::Index,
+    b: prop::sample::Index,
+) -> Result<(), TestCaseError> {
+    let d = doc(&c.text, c.tokens);
+    let o = options(c.wrap, c.tab_width, c.wide);
+    let g = Glyphs::Unicode;
+    let w = c.width;
+    let p = pieces(&d, &o);
+    is_cut(&d, &p)?;
+    let r = range(p.len(), a, b);
+    let laid_out = layout_pieces(&d, &p, w, &o, g, r.clone(), None);
+    prop_assert_eq!(
+        measure_laid_out(&d, &p, &o, &laid_out, r.clone()),
+        heights_pieces(&d, &p, w, &o, g, r)
+    );
+    Ok(())
+}
+
 proptest! {
     #![proptest_config(config(12))]
+
+    #[test]
+    fn the_layout_of_pieces_measures_as_heights_pieces(
+        c in case(PIECE_BYTES + 1),
+        a in any::<prop::sample::Index>(),
+        b in any::<prop::sample::Index>(),
+    ) {
+        laid_out_measures_as_heights_pieces(&c, a, b)?;
+    }
 
     #[test]
     fn layout_is_the_layouts_of_any_split_of_the_pieces_put_together(

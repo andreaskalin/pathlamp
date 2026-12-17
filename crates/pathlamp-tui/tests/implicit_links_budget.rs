@@ -238,6 +238,32 @@ fn the_turn_that_shows_the_implicit_links_of_a_large_document_stays_within_the_b
     );
 }
 
+/// The turn that collects the link-detection job and weaves the links in
+/// (release 2, weave-links-within-a-frame) must take at most one frame in
+/// a release build (CLAUDE.md: no command blocks the main loop longer
+/// than a frame). Wall-clock frames hold only on a release build of a
+/// quiet machine, so, as `fuzzy_budget` does, the frame is asserted when
+/// `PATHLAMP_BENCH_WEAVE_MS` is set (`cargo xtask bench` sets 16 on its
+/// release build); otherwise the turn is held to [`LAYOUT_BUDGET`], loose
+/// enough for a debug build on a CI runner, and its time is printed.
+#[test]
+fn the_turn_that_weaves_the_implicit_links_into_a_large_document_stays_within_a_frame() {
+    let (mut view, _tmp, slowest) = collected(true);
+    assert_one_link(&mut view);
+    println!(
+        "view.weave: {} ms for the turn that weaves the links into {LINES} lines, {BUILD}",
+        slowest.as_millis()
+    );
+    let frame = std::env::var("PATHLAMP_BENCH_WEAVE_MS")
+        .ok()
+        .map(|ms| Duration::from_millis(ms.parse().expect("a number of ms")));
+    let bound = frame.unwrap_or(LAYOUT_BUDGET);
+    assert!(
+        slowest < bound,
+        "{slowest:?} for the turn that weaves the links in, over {bound:?}, {BUILD}"
+    );
+}
+
 /// The reader is at 80 % when the links come: the document is opened
 /// with the option `nav.implicit_links` off, so that the jump is not one
 /// of the turns timed, and the option is turned on there. The viewer

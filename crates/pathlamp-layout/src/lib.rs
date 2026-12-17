@@ -135,7 +135,9 @@ pub use heights::{BlockHeight, Heights, heights, heights_blocks};
 pub use map::{Cell, LineUnit, PositionMap};
 /// A run's [`Run::style`], the model's span style.
 pub use pathlamp_model::SpanStyle;
-pub use pieces::{PIECE_BYTES, Piece, Pieces, heights_pieces, layout_pieces, pieces};
+pub use pieces::{
+    PIECE_BYTES, Piece, Pieces, heights_pieces, layout_pieces, measure_laid_out, pieces,
+};
 pub use plain::{plain_lines, render_plain};
 pub use table::TALL_ROW;
 pub use tokens::{TokenSpan, apply_tokens};

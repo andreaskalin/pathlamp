@@ -421,6 +421,33 @@ pub fn heights_pieces(
         .collect()
 }
 
+/// Measure the pieces `range` from `layout`, the layout
+/// [`layout_pieces`] made of them: what [`heights_pieces`] gives, read
+/// off the lines instead of laying them out again.
+pub fn measure_laid_out(
+    document: &Document,
+    pieces: &Pieces,
+    options: &LayoutOptions,
+    layout: &Layout,
+    range: Range<usize>,
+) -> Vec<BlockHeight> {
+    let lines = lines_by_piece(document, pieces, layout, range.clone());
+    pieces_of(document, pieces, range)
+        .map(|(index, piece)| {
+            // A piece's lines follow one another.
+            let own = lines.get(&index).and_then(|own| {
+                let (first, last) = (own.first()?, own.last()?);
+                Some(&layout.lines[*first..=*last])
+            });
+            let mut measured = summarise(own.unwrap_or_default(), options);
+            if !piece.first {
+                measured.first_text = None;
+            }
+            measured
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
