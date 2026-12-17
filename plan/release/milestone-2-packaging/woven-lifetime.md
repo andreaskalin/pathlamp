@@ -22,10 +22,10 @@ so that memory and the main loop stay as they were before.
 
 ## Acceptance criteria
 
-- [ ] Turning the option off frees the woven copies (a test through the
+- [x] Turning the option off frees the woven copies (a test through the
       session: `current_woven` is `None` and the entry holds none), red
       first.
-- [ ] A replaced woven document is not freed on the main thread (a
+- [x] A replaced woven document is not freed on the main thread (a
       test with a drop probe), red first.
 
 ## Execution notes
@@ -52,3 +52,5 @@ so that memory and the main loop stay as they were before.
 * No unit tests of the implementer's own; the writer's two tests pass
   (5 runs each), as do `pathlamp-core` and `pathlamp-tui`, fmt and
   clippy `-D warnings` on `pathlamp-core`.
+* Orchestrator, 2026-12-17: `xtask red` showed 6526ecd5 red; `ci
+  --affected` passed. Merged.
