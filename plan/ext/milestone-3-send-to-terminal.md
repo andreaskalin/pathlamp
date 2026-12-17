@@ -54,6 +54,6 @@ Adjustment reports, review findings and milestone-end results are in
 * [x] [The viewer's name in the terminal title](milestone-3-send-to-terminal/session-title.md) — 3 pts (Andreas, 2026-12-08)
 * [x] [The panes of my zellij session, and a check before each send](milestone-3-send-to-terminal/send-panes-zellij.md) — 5 pts (P92, 2026-12-08)
 * [x] [The panes of my tmux session](milestone-3-send-to-terminal/send-panes-tmux.md) — 3 pts (P92, 2026-12-08)
-* [ ] [ext 3's surviving mutants](milestone-3-send-to-terminal/ext-3-mutants.md) — 3 pts (milestone-end mutants, 2026-12-16)
+* [x] [ext 3's surviving mutants](milestone-3-send-to-terminal/ext-3-mutants.md) — 3 pts (milestone-end mutants, 2026-12-16)
 
 Total: 40 pts (34 before session-title, 18 before 2026-12-08; 13 before 2026-11-15)

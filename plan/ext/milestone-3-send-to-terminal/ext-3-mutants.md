@@ -25,7 +25,7 @@ so that a broken pane list or session server cannot pass the suite.
 
 ## Acceptance criteria
 
-- [ ] Each survivor is killed by a test or shown equivalent (reason
+- [x] Each survivor is killed by a test or shown equivalent (reason
       here); the orchestrator reruns `cargo mutants --iterate` on the
       crates.
 
@@ -158,3 +158,12 @@ First run at main 39b09d51: 11 mutants, 9 caught, 2 timeouts
 (`client.rs` `Client::titles` replaced by an empty or one-title list:
 the tests wait for a title that never comes; caught). No survivors.
 `pathlamp` (the binary) runs last.
+
+## Verified (2026-12-17)
+
+`cargo mutants --iterate` at main 9a9bb222, with the second and fourth
+parts' tests merged: `pathlamp-platform` no missed mutants;
+`pathlamp-core` 8 tested, 8 caught. With the first part (ext, rpc:
+only the listed equivalent), the third (term: the test fixture's line)
+and the fifth (tui, pathlamp: none), every crate of ext 3's diff is
+done. Ticked.
