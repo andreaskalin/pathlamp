@@ -80,3 +80,42 @@ viewer sync without `doc.reload`.
 2 missed (`is_data` always true and its `&&`, equivalent above). On
 `pathlamp-layout`: no survivors. The `pathlamp-tui` rerun decides the
 open five.
+
+### Second part, the rest (2026-12-17)
+
+The `--iterate` rerun on `pathlamp-tui` (main 39b09d51) left four
+missed mutants; the other survivors of the second part now time out
+(caught). Each was applied by hand, the test seen to fail, and
+reverted.
+
+* `format.rs` `info`, `&&` to `||` in `asked && !formatted`: equivalent.
+  It differs only when `format_reason` is set while the reader has not
+  asked. The only way there is `renew_format` flipping `format_asked`
+  off for a `NotData` plan after a reload; but `NotData` means the new
+  text is not data by the same `Kind::of` (same path, language and
+  text) that `data_kind` asks, and `info` is read after the new
+  document is shown, so `info` is `None` for it and the reason is
+  never reached. Every other path sets the reason only while asked
+  (`set_document_format` clears it when not asked).
+* `format.rs` `refresh`, `!=` to `==`: equivalent, as found before. The
+  job id stored in `format_pending` is read only by `refresh` itself
+  (storing the same id again is a no-op) and by `view.format`, which
+  has `take_format` overwrite it from its own fresh plan just before
+  it reads it. Whether the stored id is the old or the new one, the
+  view stays pending and the reply is the same.
+* `view.rs` `DocView::outline_place`, `&&` to `||`: killed by
+  `after_a_relayout_the_entry_is_the_one_the_cursor_row_is_in_not_the_one_stepped_to`
+  in `toc_same_line.rs`. A heading step leaves the cursor placed at
+  the start of `beta`; `view.resize` to 30 columns lays the line out
+  again, the cursor stays on row 2, which now shows `alpha` only, and
+  the pane must select `alpha`. With `||` the stale placed offset is
+  kept and `beta` is selected.
+* `view.rs` `follow`, `&&` to `||` (the reload check on the renewed
+  plan): killed by
+  `a_reload_of_a_large_file_shown_as_written_starts_no_formatting_job`
+  in `format_survivors.rs`. A large JSON file opened as written
+  (`format.auto` never) is rewritten and reloaded; no formatting job
+  may start (the held hook counts them), and `view.format` then
+  starts one. With `||` the reload made a plan for a document nobody
+  asked to see formatted, which started a job.
+
