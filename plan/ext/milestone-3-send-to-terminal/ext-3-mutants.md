@@ -111,3 +111,43 @@ missed: `commands/send.rs` `terminal_number` `||` → `&&` (line 382);
 `==` → `!=` (454); `pair` `!=` → `==` (610); `commands/user.rs`
 `run_calls_chained`'s guard `cleanup` → `true` and → `false` (838).
 Same rule as above.
+
+#### As built (2026-12-17)
+
+All seven killed, none equivalent; each checked by applying the mutant
+by hand, seeing a test fail and reverting. No test failed on today's
+code. The tests are on the binary (`pathlamp ctl` against a real
+`serve --headless` and a stub `zellij` or `tmux`), because the programs
+a send starts are on its `PATH`. Line numbers are those of the file as
+it is now.
+
+* `terminal_number` `||` → `&&` (382): `crates/pathlamp/tests/send_panes.rs`,
+  `an_own_pane_that_is_no_number_is_no_pane_a_send_could_be_refused_for`.
+  With `ZELLIJ_PANE_ID` set to `+2` (which `u64::parse` takes, a
+  zellij id it is not) pairing `2` must work; the mutant read the own
+  pane as 2 and refused with 1001 `send.own_pane`. An empty string
+  needs no case: `parse` fails on it either way.
+* `unreadable` guard (454), `true`, `false` and `!=`:
+  `send_panes.rs`, `a_list_that_is_not_json_says_so_and_names_no_other_tool`
+  (zellij's message is "not the JSON expected" and does not name tmux;
+  kills `true` and `!=`), and `send_panes_tmux.rs`,
+  `a_tmux_list_that_is_not_the_one_asked_for_says_so_and_a_list_over_the_limit_says_how_big`
+  (tmux's message is "not the one tmux was asked for"; kills `false`;
+  it also checks the over-the-limit message, which names neither).
+* `pair` `!=` → `==` (610, `slot.recorded.retain(|(t, _)| *t != tool)`):
+  `send_panes_tmux.rs`, `pairing_zellij_keeps_the_command_recorded_for_tmux`.
+  It needs two tools paired at once: tmux is paired, then zellij (a
+  stub `zellij` beside the stub `tmux`); the mutant dropped tmux's
+  recorded command, so a send to tmux after its pane ran another
+  command was not refused with 1004 `send.pane_changed`.
+* `run_calls_chained` guard `cleanup` (`user.rs` 838), `true` and
+  `false`: `send_panes_tmux.rs`,
+  `a_send_whose_next_call_cannot_start_is_1004_program_missing` (tmux is
+  gone after `load-buffer`, so `paste-buffer` cannot start; must be 1004
+  `user.program_missing`; kills `true`, which ended it as a success) and
+  `a_send_whose_cleanup_call_cannot_start_ends_with_the_failure_that_called_for_it`
+  (`paste-buffer` fails and tmux is gone, so `delete-buffer` cannot
+  start; the result is the paste's exit 1 and not a missing program;
+  kills `false`). A cleanup call is run only after a failure, so a
+  successful send never reaches it; the first try had no failure and
+  did not kill `false`.

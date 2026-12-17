@@ -853,3 +853,38 @@ fn a_list_that_does_not_end_is_ended_by_the_send_s_timeout_and_nothing_is_pasted
     settle();
     assert_eq!(scratch.pasted(), Vec::<Vec<String>>::new());
 }
+
+// ext-3-mutants, pathlamp-core.
+
+#[test]
+fn a_list_that_is_not_json_says_so_and_names_no_other_tool() {
+    let scratch = Scratch::new();
+    let _server = Server::start(&scratch);
+    scratch.zellij("echo 'not json'; exit 0");
+    let error = scratch.refused(&["user.send_panes", "--wait"]);
+    assert_error(&error, 1004, "send.panes_unreadable");
+    let message = error["message"].as_str().unwrap();
+    assert!(
+        message.contains("the pane list is not the JSON expected"),
+        "{error}"
+    );
+    assert!(!message.contains("tmux"), "{error}");
+}
+
+#[test]
+fn an_own_pane_that_is_no_number_is_no_pane_a_send_could_be_refused_for() {
+    let scratch = Scratch::new();
+    // `+2` is what a number parse takes but no zellij id; the viewer's
+    // own pane is then unknown, and terminal_2 is a pane like another.
+    let _server = Server::start_with(
+        &scratch,
+        &[
+            ("ZELLIJ", "0"),
+            ("ZELLIJ_SESSION_NAME", "sp"),
+            ("ZELLIJ_PANE_ID", "+2"),
+        ],
+    );
+    let result = scratch.pair("2");
+    assert_eq!(result["command"], ORCHESTRATOR, "{result}");
+    assert_eq!(scratch.paired(), "terminal_2");
+}
