@@ -30,9 +30,9 @@ so that the view never stays on an older version than the file.
 
 ## Acceptance criteria
 
-- [ ] A test: the file changes between the read and the watch; the
+- [x] A test: the file changes between the read and the watch; the
       change is reported (red first, on Linux).
-- [ ] A unit test that the metadata is read only for a path with a
+- [x] A unit test that the metadata is read only for a path with a
       record, and no lock is held while it is read (or the code makes
       that evident; say how in the as-built notes).
 
@@ -78,3 +78,7 @@ so that the view never stays on an older version than the file.
   the new stamp, for a watch that failed and is tried again by a later
   `sync`.
 * No test of its own was added: the writer's five cover the behaviour.
+* Orchestrator, 2026-12-17: `xtask red` showed d7278795 red (five
+  tests); `ci --affected` passed. Merged. The split of one FSEvents
+  record into several notify events, which defeats the first-event
+  rule, is its own story (watch-event-burst).

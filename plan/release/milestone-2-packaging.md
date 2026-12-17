@@ -188,7 +188,7 @@ backlog items):
 * [x] [A prepended mark before a tab measures as the builder shows it](milestone-2-packaging/chopped-measure-prepend-tab.md) — 2 pts (found 2026-12-17, linux-arm64 job's random cases; split roles)
 * [x] [A tab after a prepended mark is laid out as wide as it is drawn](milestone-2-packaging/builder-prepend-tab.md) — 3 pts (found 2026-12-17 by chopped-measure-prepend-tab; split roles)
 * [ ] [A write made before a watch starts is not reported on macOS](milestone-2-packaging/watch-setup-events-macos.md) — 2 pts (found 2026-12-17, macOS job); merged 2026-12-17, ticked once the macOS job passes
-* [ ] [The watch compares with the file as it was read](milestone-2-packaging/watch-stamp-as-read.md) — 3 pts (found 2026-12-17 by the day's review; split roles)
+* [x] [The watch compares with the file as it was read](milestone-2-packaging/watch-stamp-as-read.md) — 3 pts (found 2026-12-17 by the day's review; split roles)
 * [ ] [Graphemes join only within a style run](milestone-2-packaging/join-within-run.md) — 3 pts (found 2026-12-17 by the day's review; split roles)
 * [ ] [The implicit links budget holds on CI runners](milestone-2-packaging/implicit-links-budget-on-runners.md) — 2 pts (found 2026-12-17, linux-glibc job: 405 ms against 400)
 * [x] [search_headings' tests do not share a scratch file](milestone-2-packaging/search-headings-scratch-race.md) — 1 pt (found twice, 2026-12-13 and 12-16)
