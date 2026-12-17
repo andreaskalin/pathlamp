@@ -30,11 +30,11 @@ for nothing, and the watch tests hold.
 
 ## Acceptance criteria
 
-- [ ] A test that writes a file, watches it at once and expects no
+- [x] A test that writes a file, watches it at once and expects no
       report for that write fails on macOS before the change (red
       proof: one CI run of the red commit) or, on the second route,
       the four tests settle before watching.
-- [ ] `watch.rs` passes in the `macos` job.
+- [x] `watch.rs` passes in the `macos` job.
 
 ## Execution notes
 
@@ -66,3 +66,13 @@ for nothing, and the watch tests hold.
   `ci --affected` passed. Merged; ticked once a `macos` job runs
   `watch.rs` (the red proof of the integration test is that it was
   the failure of run 49880498835).
+
+## Verified (2026-12-17)
+
+GitHub run 49988679302 on `main` (24ca6b63), job `macos`: `watch.rs`
+passes, with `a_write_made_just_before_the_watch_is_not_reported`; the
+red proof is run 49880498835's failure of
+`an_unwatched_file_is_no_longer_reported`. Ticked. The same run's
+`send_ui` failure is watch-event-burst (one write is several notify
+events), and the record now holds the stamp as read
+(watch-stamp-as-read).
