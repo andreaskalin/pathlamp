@@ -74,6 +74,20 @@ pub(crate) struct Indexing {
     events: Option<Receiver<Published>>,
     /// Whether [`listen`] has started its thread.
     listening: bool,
+    /// What a test runs in [`keys_ran`] just before the session is
+    /// asked about the jobs: see [`before_job_list`].
+    before_job_list: Option<Box<dyn FnMut() + Send>>,
+}
+
+/// A test seam, not part of the command API: `hook` runs on the loop's
+/// thread in every key's [`keys_ran`] that noted an incomplete answer,
+/// just before the session is asked which job to wait for. A test
+/// waits there until the index job's worker has ended, which makes the
+/// job end before the key's own bookkeeping, as it does on a slow or
+/// busy machine.
+#[doc(hidden)]
+pub fn before_job_list(session: &mut Session, hook: Box<dyn FnMut() + Send>) {
+    view_of(session).indexing.before_job_list = Some(hook);
 }
 
 impl Indexing {
@@ -208,6 +222,9 @@ pub(crate) fn keys_ran(session: &mut Session, ran: &[Ran], document: Option<Stri
     let Some(at) = place(session) else {
         return;
     };
+    if let Some(hook) = &mut view_of(session).indexing.before_job_list {
+        hook();
+    }
     let Ok(jobs) = session.dispatch("job.list", json!({})) else {
         return;
     };

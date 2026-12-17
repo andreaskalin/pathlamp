@@ -66,6 +66,20 @@ struct Fixture {
 /// no cache directory), the column cursor on the call of `helper` on
 /// line 4, and `other.rs` as given.
 fn fixture(other: &str) -> Fixture {
+    build(other, false)
+}
+
+/// A `fixture` in which the index job has ended, and nothing has
+/// collected it, whenever a key has started it: before the key asks
+/// the session about its jobs, the loop's thread waits until the
+/// worker has ended. Everything sent to the loop before the key is
+/// applied is in the channel before the job's `JobFinished`, and the
+/// loop has not seen that yet.
+fn job_ended_when_the_key_asks(other: &str) -> Fixture {
+    build(other, true)
+}
+
+fn build(other: &str, wait_for_the_job: bool) -> Fixture {
     let tmp = tempfile::Builder::new()
         .prefix("pathlamp-tui-reask-")
         .tempdir()
@@ -76,7 +90,27 @@ fn fixture(other: &str) -> Fixture {
     std::fs::write(dir.join("main.rs"), MAIN_RS).unwrap();
     std::fs::write(dir.join("other.rs"), other).unwrap();
     let mut session = Session::with_extensions(&[pathlamp_tui::register]);
-    session.set_cache_dir(None);
+    if wait_for_the_job {
+        // The worker saves the cache when it has done everything but
+        // report, so the cache is the sign that it ends; the short wait
+        // after it covers the report. Neither collects the job.
+        let cache = dir.join("cache-outside-the-project");
+        let saved = cache.join("index");
+        session.set_cache_dir(Some(cache));
+        pathlamp_tui::before_job_list(
+            &mut session,
+            Box::new(move || {
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+                while !std::fs::read_dir(&saved).is_ok_and(|mut found| found.next().is_some()) {
+                    assert!(std::time::Instant::now() < deadline, "the job did not end");
+                    std::thread::sleep(std::time::Duration::from_millis(2));
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }),
+        );
+    } else {
+        session.set_cache_dir(None);
+    }
     let finished = session
         .registry()
         .bus()
@@ -488,4 +522,46 @@ fn references_asked_before_the_index_is_there_are_rebuilt_without_the_notice() {
     assert_eq!(f.history()["entries"].as_array().unwrap().len(), before + 1);
     ok(&mut f.view, "nav.back", json!({}));
     assert_eq!(f.here(), ("main.rs".to_owned(), 4));
+}
+
+/// The order the other "meanwhile" tests only hope for: the index job
+/// has ended when the key that started it looks for the job to wait
+/// for, and the event meanwhile is in the channel before the job's
+/// `JobFinished`. Whatever the key does to learn about the job must
+/// not make the loop see its end before that event.
+#[test]
+fn a_mouse_wheel_tick_wins_over_a_job_that_ended_before_the_key_looked() {
+    let mut f = job_ended_when_the_key_asks(OTHER_DEFINES);
+    f.ask_and_wait(&["g", "d"], |view| {
+        view.sender()
+            .send(Event::Mouse(Mouse::Wheel {
+                down: true,
+                col: 5,
+                row: 3,
+            }))
+            .unwrap();
+    });
+    assert!(f.current().ends_with("main.rs"), "{}", f.current());
+    assert!(f.results_open().is_empty());
+    assert!(!f.status().contains("indexed: "), "{}", f.status());
+}
+
+/// As the test above, with a script's `nav.goto` as the event meanwhile.
+#[test]
+fn a_script_moving_the_session_wins_over_a_job_that_ended_before_the_key_looked() {
+    let mut f = job_ended_when_the_key_asks(OTHER_DEFINES);
+    let main = f.dir.join("main.rs");
+    f.ask_and_wait(&["g", "d"], |view| {
+        let (reply, _answer) = mpsc::channel();
+        view.sender()
+            .send(Event::Command {
+                method: "nav.goto".into(),
+                params: json!({"path": main.to_str().unwrap(), "line": 3}),
+                reply: Some(reply),
+            })
+            .unwrap();
+    });
+    assert!(f.results_open().is_empty());
+    assert_eq!(f.here(), ("main.rs".to_owned(), 3));
+    assert!(!f.status().contains("indexed: "), "{}", f.status());
 }
