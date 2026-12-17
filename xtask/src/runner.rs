@@ -86,6 +86,8 @@ pub fn job_count(cpus: usize) -> usize {
 /// The command that runs `exe` as `cargo test` would: in its package's
 /// directory, with the package's variables, in the hostile home, and with
 /// the temp directory variables pointed at `temp` where one is given.
+/// A test that runs alone gets `--show-output`, so that the lines a
+/// passing timing test prints reach the log.
 pub fn exe_command(exe: &TestExe, temp: Option<&Path>) -> Command {
     let mut command = Command::new(&exe.executable);
     command
@@ -95,6 +97,9 @@ pub fn exe_command(exe: &TestExe, temp: Option<&Path>) -> Command {
         .env("CARGO_MANIFEST_PATH", exe.manifest_dir.join("Cargo.toml"))
         .env("CARGO_PKG_NAME", &exe.package)
         .env("CARGO_CRATE_NAME", exe.target.replace('-', "_"));
+    if runs_alone(exe) {
+        command.arg("--show-output");
+    }
     crate::hostile_home::apply(&mut command);
     if let Some(dir) = temp {
         crate::tempguard::apply(&mut command, dir);
@@ -441,6 +446,26 @@ mod tests {
         assert_eq!(job_count(2), 2);
         assert_eq!(job_count(1), 1);
         assert_eq!(job_count(0), 1);
+    }
+
+    #[test]
+    fn a_timing_test_is_run_showing_its_output_and_another_is_not() {
+        let _turn = crate::hostile_home::TURN
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let args = |package, target| {
+            exe_command(&exe(package, target, "test"), None)
+                .get_args()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+        };
+        let budget = args("pathlamp-core", "search_budget");
+        let named = args("pathlamp-layout", "map_compact");
+        let ordinary = args("pathlamp-tui", "keys_feed_sequence");
+        crate::hostile_home::finish();
+        assert_eq!(budget, ["--show-output"]);
+        assert_eq!(named, ["--show-output"]);
+        assert!(ordinary.is_empty(), "{ordinary:?}");
     }
 
     fn env_of(command: &Command, name: &str) -> Option<String> {

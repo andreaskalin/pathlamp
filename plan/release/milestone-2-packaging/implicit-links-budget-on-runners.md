@@ -94,3 +94,15 @@ The acceptance criterion (the turn's time on `linux-glibc` and
   the turn on `linux-glibc` and `linux-arm64`. The turn's cost in
   release (18-27 ms here, over a frame) is the story
   weave-links-within-a-frame.
+
+## As built (2026-12-17), second part
+
+`exe_command` in `xtask/src/runner.rs` adds `--show-output` when
+`runs_alone` is true: the `_budget` targets and the `ALONE` list (which
+also holds the two docs/pty tests that run alone for another reason, so
+their output is shown as well). Ordinary tests get no argument. The
+runner already kept a job's stdout and `cargo xtask ci` printed it after
+each job (`print!("{}", finished.output)` in `xtask/src/main.rs`), so
+nothing else needed changing. Test:
+`a_timing_test_is_run_showing_its_output_and_another_is_not`, red first.
+The Budgets paragraph of `docs/execution-guide.md` says it.
