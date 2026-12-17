@@ -4,6 +4,7 @@
 
 mod mouse_common;
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 
 use mouse_common::*;
@@ -118,4 +119,51 @@ fn a_reload_of_a_document_shown_as_written_stays_as_written() {
     assert_eq!(info(&mut view)["formatted"], json!(false));
     let rows = screen(&mut view);
     assert!(rows.iter().any(|r| r.contains("{\"c\":3,")), "{rows:?}");
+}
+
+/// A viewer on `big.json` that counts the formatting jobs started, each
+/// held until the test ends, the reader not asking for formatting.
+fn counting(text: &str) -> (EventLoop, Arc<AtomicUsize>, tempfile::TempDir) {
+    let (dir, path) = file("big.json", text);
+    let started = Arc::new(AtomicUsize::new(0));
+    let count = started.clone();
+    let mut session = Session::with_extensions(&[pathlamp_tui::register]);
+    session.hold_formatting(move || {
+        count.fetch_add(1, Ordering::SeqCst);
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    });
+    for (name, value) in [
+        ("format.max_line", json!(1_048_576)),
+        ("format.auto", json!("never")),
+    ] {
+        session
+            .dispatch("config.set", json!({"name": name, "value": value}))
+            .unwrap();
+    }
+    let size = Size {
+        width: 60,
+        height: 20,
+    };
+    let mut view = EventLoop::new(session, Client::new_virtual(caps(false)), size);
+    view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
+    view.draw().unwrap();
+    (view, started, dir)
+}
+
+#[test]
+fn a_reload_of_a_large_file_shown_as_written_starts_no_formatting_job() {
+    let text = large();
+    let (mut view, started, dir) = counting(&text);
+    std::fs::write(dir.path().join("big.json"), format!("{text}\n")).unwrap();
+    ok(&mut view, "doc.reload", json!({}));
+    view.draw().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert_eq!(started.load(Ordering::SeqCst), 0);
+    // The reader asking for the rows is what starts one.
+    ok(&mut view, "view.format", json!({"enabled": true}));
+    let waited = std::time::Instant::now();
+    while started.load(Ordering::SeqCst) == 0 {
+        assert!(waited.elapsed().as_secs() < 10, "no job started");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
 }
