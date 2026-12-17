@@ -254,6 +254,13 @@ impl Session {
         })
     }
 
+    /// The current document with its implicit links woven in, as the
+    /// detection job wove them, shared: `None` unless the session holds
+    /// such a document for the current revision.
+    pub fn current_woven(&self) -> Option<Arc<Document>> {
+        None
+    }
+
     /// The current document as `doc.open` holds it, borrowed, without
     /// the implicit links [`current_document`] weaves in; `None` when no
     /// document is open. For what reads only its id, path, revision or
