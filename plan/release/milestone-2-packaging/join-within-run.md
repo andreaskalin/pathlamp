@@ -1,0 +1,36 @@
+# Graphemes join only within a style run
+
+As a reader of styled text with combining or prepended marks
+I want the cursor and highlights to sit where the text is drawn
+so that a mark at a style boundary does not shift the rest of the row.
+
+## Refinement
+
+* **Found 2026-12-17** by the day's review of builder-prepend-tab.
+  The renderer draws each style run on its own
+  (`crates/pathlamp-tui/src/view.rs`, about lines 2093-2112, ratatui
+  `set_stringn`), so grapheme clusters never join across runs; the
+  builder (`crates/pathlamp-layout/src/builder.rs` `shown`/`measure`,
+  about lines 148-167) joins across items of different classes.
+  Example: markdown `**\u{600}\u{600}**\tx`, tab width 4: drawn 2 + 2
+  cells, the units say 2 + 1, so the cursor, search highlights and
+  sideways scroll are one cell off for the rest of the row. The same
+  holds for any grapheme joining across a run boundary
+  (`**\u{600}**x`); builder-prepend-tab extended it to tabs.
+* **Fix:** the builder's join (`last`) is reset at a change of style
+  run, so it measures as the renderer draws. Decide in the writer's
+  step whether the renderer or the builder is the one to change (the
+  terminal joins what it receives in one write only if the runs are
+  sent together: read `pathlamp-term`'s output path first).
+
+## Acceptance criteria
+
+- [ ] A property: for styled lines, the sum of item widths per row
+      equals the width the renderer draws (per-run `width_of`), red
+      first on the example above.
+
+## Execution notes
+
+* **Crates:** pathlamp-layout (maybe pathlamp-tui). **Split roles**
+  (P100).
+* **Points:** 3. **Model:** sonnet (writer), sonnet (implementer).
