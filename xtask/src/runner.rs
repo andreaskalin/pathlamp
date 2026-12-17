@@ -443,6 +443,26 @@ mod tests {
         assert_eq!(job_count(0), 1);
     }
 
+    #[test]
+    fn a_timing_test_is_run_showing_its_output_and_another_is_not() {
+        let _turn = crate::hostile_home::TURN
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let args = |package, target| {
+            exe_command(&exe(package, target, "test"), None)
+                .get_args()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+        };
+        let budget = args("pathlamp-core", "search_budget");
+        let named = args("pathlamp-layout", "map_compact");
+        let ordinary = args("pathlamp-tui", "keys_feed_sequence");
+        crate::hostile_home::finish();
+        assert_eq!(budget, ["--show-output"]);
+        assert_eq!(named, ["--show-output"]);
+        assert!(ordinary.is_empty(), "{ordinary:?}");
+    }
+
     fn env_of(command: &Command, name: &str) -> Option<String> {
         command
             .get_envs()
