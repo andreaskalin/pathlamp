@@ -80,6 +80,8 @@ struct Entry {
     revision: u64,
     found: Vec<Found>,
     index: Option<Arc<Index>>,
+    /// The revision with `found` woven in, when a job wove it.
+    woven: Option<Arc<Document>>,
 }
 
 /// What has been found, by document path.
@@ -103,6 +105,9 @@ pub(crate) struct Links {
     asked: HashMap<String, (u64, Option<Weak<Index>>)>,
     hold: Option<Hold>,
 }
+
+/// What a detection job found, and its document with that woven in.
+type Detected = (Vec<Found>, Option<Arc<Document>>);
 
 /// A detection job that [`Links::plan`] planned and nothing has
 /// started yet.
@@ -153,6 +158,17 @@ impl Links {
         (entry.revision == revision).then(|| (entry.found.clone(), entry.index.clone()))
     }
 
+    /// The document at `path` as of `revision` with the links found
+    /// woven in, as the job that found them wove them: `None` when
+    /// none did, or it found none.
+    pub(crate) fn woven(&self, path: &str, revision: u64) -> Option<Arc<Document>> {
+        let store = self.entries();
+        let entry = store.entries.get(path)?;
+        (entry.revision == revision)
+            .then(|| entry.woven.clone())
+            .flatten()
+    }
+
     /// Keeps `found` as the links of the document at `path` as of
     /// `revision`, its symbols checked against `index`.
     pub(crate) fn store(
@@ -168,6 +184,7 @@ impl Links {
                 revision,
                 found,
                 index,
+                woven: None,
             },
         );
     }
@@ -180,6 +197,8 @@ impl Links {
     /// resolving against `root` where its own directory has no such
     /// file, and checking identifiers against `known`. Given the
     /// `paths` it found before, the job looks at the identifiers only.
+    /// The job weaves what it found into its `document`, on its own
+    /// thread, for [`woven`](Links::woven).
     pub(crate) fn plan(
         &self,
         document: Document,
@@ -189,7 +208,7 @@ impl Links {
     ) -> Plan {
         let path = document.path.clone();
         let revision = document.revision;
-        let found: Arc<Mutex<Option<Vec<Found>>>> = Arc::default();
+        let found: Arc<Mutex<Option<Detected>>> = Arc::default();
         let hold = self.hold.clone();
         let index = known.index.clone();
         let work = {
@@ -198,10 +217,18 @@ impl Links {
                 if let Some(hold) = hold {
                     hold();
                 }
+                let mut document = document;
                 let verified = verify(&document, &root, &known, paths, || worker.is_cancelled());
                 let count = verified.len();
-                *found.lock().unwrap_or_else(|e| e.into_inner()) = Some(verified);
-                Ok(json!({"path": document.path, "revision": revision, "links": count}))
+                let result = json!({"path": document.path, "revision": revision, "links": count});
+                // Weaving here, not when the client asks, keeps the copy
+                // and the weave of a large document off the main loop.
+                let woven = (!verified.is_empty()).then(|| {
+                    pathlamp_nav::weave(&mut document, &verified);
+                    Arc::new(document)
+                });
+                *found.lock().unwrap_or_else(|e| e.into_inner()) = Some((verified, woven));
+                Ok(result)
             }
         };
         let done: Done = {
@@ -209,7 +236,7 @@ impl Links {
             let path = path.clone();
             Box::new(move || {
                 let found = found.lock().unwrap_or_else(|e| e.into_inner()).take();
-                if let Some(found) = found {
+                if let Some((found, woven)) = found {
                     store
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())
@@ -220,6 +247,7 @@ impl Links {
                                 revision,
                                 found,
                                 index,
+                                woven,
                             },
                         );
                 }
