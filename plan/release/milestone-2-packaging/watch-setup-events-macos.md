@@ -40,3 +40,29 @@ for nothing, and the watch tests hold.
 
 * **Crates:** pathlamp-fs. **Split roles** (P100) on the first route.
 * **Points:** 2. **Model:** sonnet.
+
+## As built (2026-12-17)
+
+- `Watcher::watch` records a `Stamp` (modification time and length from
+  `std::fs::metadata`, or none if the file does not exist) for the file.
+  `unwatch` removes the record; watching again records afresh.
+- `is_stale` is true only when both stamps exist and are equal.
+- The thread compares the record only for the first event it sees for a
+  path after the watch (`first_event_is_stale`): a stale event is dropped,
+  and either way the record is used up, so every later event is reported
+  with no comparison.
+- Why first event only: a comparison kept for the file's whole life would
+  silently drop a real same-size rewrite within one modification-time
+  tick (coarse on some file systems), and a reader would then see stale
+  content. Restricting it to the event of the setup write keeps that risk
+  to the moment of opening.
+- Remaining risk: a same-size rewrite within one modification-time tick
+  of the watch is dropped, if it is the first event for that file.
+- The red proof of `a_write_made_just_before_the_watch_is_not_reported`
+  is still a macOS CI run (it passes on Linux).
+* Orchestrator, 2026-12-17: route 1 narrowed to the first event after
+  the watch (a comparison for the file's life would drop real
+  same-size rewrites). `xtask red`: 1c272224 and c54bdaf4 red;
+  `ci --affected` passed. Merged; ticked once a `macos` job runs
+  `watch.rs` (the red proof of the integration test is that it was
+  the failure of run 49880498835).

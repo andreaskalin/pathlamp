@@ -48,6 +48,43 @@ pub fn coalesce(events: &[(Duration, PathBuf)], window: Duration) -> Vec<Vec<Pat
 /// The files being watched, shared with the thread that filters by them.
 type Files = Arc<Mutex<HashSet<PathBuf>>>;
 
+/// What a watched file looked like when last seen: enough to tell
+/// whether an event describes a change after that.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Stamp {
+    pub(crate) modified: std::time::SystemTime,
+    pub(crate) len: u64,
+}
+
+/// Whether an event for a file describes a change from before the file
+/// was last seen (FSEvents delivers the event of a write made just before
+/// the watch began): the file is there and looks as it did.
+pub(crate) fn is_stale(recorded: Option<&Stamp>, current: Option<&Stamp>) -> bool {
+    recorded.is_some() && recorded == current
+}
+
+/// The stamps taken when files were watched, for the first event of each.
+type Recorded = HashMap<PathBuf, Option<Stamp>>;
+
+/// Whether the first event for `path` since it was watched is stale. The
+/// record is used up by it, so that a later event is never compared: a
+/// real rewrite of the same size within one modification-time tick would
+/// otherwise be dropped.
+fn first_event_is_stale(recorded: &mut Recorded, path: &Path, current: Option<&Stamp>) -> bool {
+    recorded
+        .remove(path)
+        .is_some_and(|recorded| is_stale(recorded.as_ref(), current))
+}
+
+/// The stamp of the file at `path`, or `None` if it cannot be read.
+fn stamp_of(path: &Path) -> Option<Stamp> {
+    let metadata = std::fs::metadata(path).ok()?;
+    Some(Stamp {
+        modified: metadata.modified().ok()?,
+        len: metadata.len(),
+    })
+}
+
 pub(crate) fn locked<T>(files: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     files.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -56,6 +93,8 @@ pub(crate) fn locked<T>(files: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 pub struct Watcher {
     notify: RecommendedWatcher,
     files: Files,
+    /// The stamps taken at watch time, until the first event of each file.
+    recorded: Arc<Mutex<Recorded>>,
     /// How many watched files each watched directory serves.
     directories: HashMap<PathBuf, usize>,
     /// Tells the thread to end; it also ends when the senders are gone.
@@ -81,6 +120,8 @@ impl Watcher {
         })
         .map_err(into_io)?;
         let known = Arc::clone(&files);
+        let recorded = Arc::<Mutex<Recorded>>::default();
+        let first_events = Arc::clone(&recorded);
         let thread = std::thread::Builder::new()
             .name("pathlamp-watch".into())
             .spawn(move || {
@@ -89,7 +130,14 @@ impl Watcher {
                     let mut batch = Vec::new();
                     let mut stopped = false;
                     let take = |path: PathBuf, batch: &mut Vec<PathBuf>| {
-                        if locked(&known).contains(&path) && !batch.contains(&path) {
+                        if locked(&known).contains(&path)
+                            && !batch.contains(&path)
+                            && !first_event_is_stale(
+                                &mut locked(&first_events),
+                                &path,
+                                stamp_of(&path).as_ref(),
+                            )
+                        {
                             batch.push(path);
                         }
                     };
@@ -120,6 +168,7 @@ impl Watcher {
         Ok(Watcher {
             notify,
             files,
+            recorded,
             directories: HashMap::new(),
             stop: tx,
             thread: Some(thread),
@@ -140,6 +189,7 @@ impl Watcher {
                 .map_err(into_io)?;
         }
         *self.directories.entry(directory).or_insert(0) += 1;
+        locked(&self.recorded).insert(path.to_path_buf(), stamp_of(path));
         locked(&self.files).insert(path.to_path_buf());
         Ok(())
     }
@@ -156,6 +206,7 @@ impl Watcher {
         if !locked(&self.files).remove(path) {
             return;
         }
+        locked(&self.recorded).remove(path);
         let directory = parent_of(path);
         if let Some(count) = self.directories.get_mut(&directory) {
             *count -= 1;
@@ -205,6 +256,68 @@ pub(crate) fn into_io(error: notify::Error) -> io::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn stamp(secs: u64, len: u64) -> Stamp {
+        Stamp {
+            modified: std::time::UNIX_EPOCH + Duration::from_secs(secs),
+            len,
+        }
+    }
+
+    #[test]
+    fn an_event_for_a_file_that_looks_as_recorded_is_stale() {
+        assert!(is_stale(Some(&stamp(5, 2)), Some(&stamp(5, 2))));
+    }
+
+    #[test]
+    fn a_new_modification_time_or_size_is_not_stale() {
+        assert!(!is_stale(Some(&stamp(5, 2)), Some(&stamp(6, 2))));
+        assert!(!is_stale(Some(&stamp(5, 2)), Some(&stamp(5, 3))));
+    }
+
+    #[test]
+    fn a_file_that_appeared_or_vanished_is_not_stale() {
+        assert!(!is_stale(None, Some(&stamp(5, 2))));
+        assert!(!is_stale(Some(&stamp(5, 2)), None));
+        assert!(!is_stale(None, None));
+    }
+
+    #[test]
+    fn only_the_first_event_after_the_watch_is_compared() {
+        let mut recorded = Recorded::from([(PathBuf::from("/d/f"), Some(stamp(5, 2)))]);
+        let path = Path::new("/d/f");
+        assert!(first_event_is_stale(
+            &mut recorded,
+            path,
+            Some(&stamp(5, 2))
+        ));
+        assert!(!first_event_is_stale(
+            &mut recorded,
+            path,
+            Some(&stamp(5, 2))
+        ));
+    }
+
+    #[test]
+    fn a_first_event_that_is_not_stale_also_uses_up_the_record() {
+        let mut recorded = Recorded::from([(PathBuf::from("/d/f"), Some(stamp(5, 2)))]);
+        let path = Path::new("/d/f");
+        assert!(!first_event_is_stale(
+            &mut recorded,
+            path,
+            Some(&stamp(6, 2))
+        ));
+        assert!(!first_event_is_stale(
+            &mut recorded,
+            path,
+            Some(&stamp(6, 2))
+        ));
+        assert!(!first_event_is_stale(
+            &mut recorded,
+            path,
+            Some(&stamp(5, 2))
+        ));
+    }
 
     #[test]
     fn the_watch_limit_is_told_in_plain_words() {
