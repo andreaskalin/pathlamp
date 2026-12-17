@@ -145,13 +145,14 @@ pub(crate) fn shown<'g>(
 ) -> (Cow<'g, str>, usize) {
     #[cfg(test)]
     tests::SHOWN.with(|count| count.set(count.get() + 1));
-    if g == "\t" {
+    let plain_last = last.is_empty() || printable_ascii(last);
+    if g == "\t" && plain_last {
         last.clear();
         last.push(' ');
         return tab(col, options);
     }
-    let plain = printable_ascii(g) && (last.is_empty() || printable_ascii(last));
-    if plain || apart(g, last) {
+    let plain = printable_ascii(g) && plain_last;
+    if g != "\t" && (plain || apart(g, last)) {
         let (width, end) = if printable_ascii(g) {
             (1, g)
         } else {
@@ -191,11 +192,13 @@ fn alone<'g>(g: &'g str, options: &LayoutOptions) -> (usize, &'g str) {
 /// last grapheme so far is `last`, with `options`, and the new last
 /// grapheme: measured as the join of the two.
 fn measure(g: &str, col: usize, last: &str, options: &LayoutOptions) -> (String, usize, String) {
-    if g == "\t" {
-        let (spaces, width) = tab(col, options);
-        return (spaces.into_owned(), width, " ".to_string());
-    }
-    let text = sanitise(g).into_owned();
+    // A tab is shown as its spaces, which join the grapheme before as any
+    // text does.
+    let text = if g == "\t" {
+        tab(col, options).0.into_owned()
+    } else {
+        sanitise(g).into_owned()
+    };
     let joined = format!("{last}{text}");
     let measure = |s: &str| width_of(s, options.width);
     let width = measure(&joined).saturating_sub(measure(last));
@@ -209,9 +212,9 @@ fn measure(g: &str, col: usize, last: &str, options: &LayoutOptions) -> (String,
 fn width_after(g: &str, col: usize, last: &str, options: &LayoutOptions) -> usize {
     if printable_ascii(g) && (last.is_empty() || printable_ascii(last)) {
         1
-    } else if g == "\t" {
+    } else if g == "\t" && (last.is_empty() || printable_ascii(last)) {
         next_tab_stop(col, options.tab_width) - col
-    } else if apart(g, last) {
+    } else if g != "\t" && apart(g, last) {
         alone(g, options).0
     } else {
         measure(g, col, last, options).1
@@ -884,11 +887,14 @@ mod tests {
     /// `col` after the last grapheme `last`, as the join of the two
     /// measures them.
     fn joined(g: &str, col: usize, last: &str, options: &LayoutOptions) -> (String, usize, String) {
-        if g == "\t" {
-            let width = next_tab_stop(col, options.tab_width) - col;
-            return (" ".repeat(width), width, " ".to_string());
-        }
-        let text = sanitise(g).into_owned();
+        // A tab is shown as the spaces up to its stop; like any grapheme
+        // it adds what the row measures with it, since its first space
+        // joins a prepended mark before it.
+        let text = if g == "\t" {
+            " ".repeat(next_tab_stop(col, options.tab_width) - col)
+        } else {
+            sanitise(g).into_owned()
+        };
         let joined = format!("{last}{text}");
         let measure = |s: &str| width_of(s, options.width);
         let width = measure(&joined).saturating_sub(measure(last));
@@ -1154,6 +1160,104 @@ mod tests {
         }
     }
 
+    /// The property above reaches a tab after a prepended mark only by
+    /// chance, so the case is pinned: the tab adds what the row measures
+    /// with it, and the grapheme before it keeps what it joined.
+    #[test]
+    fn a_tab_after_a_prepended_mark_is_shown_as_the_join_measures_it() {
+        for tab_width in 1..=8 {
+            let options = LayoutOptions {
+                tab_width,
+                ..LayoutOptions::default()
+            };
+            for col in 0..20 {
+                let (text, width, next) = joined("\t", col, "\u{600}", &options);
+                let mut buffer = "\u{600}".to_string();
+                let (got, got_width) = shown("\t", col, &mut buffer, &options);
+                let context = format!("tab width {tab_width}, column {col}");
+                assert_eq!(got.as_ref(), text, "{context}");
+                assert_eq!(got_width, width, "{context}");
+                assert_eq!(buffer, next, "{context}");
+            }
+        }
+    }
+
+    /// The rows the builder lays a line of `text` into at `width` (the
+    /// whole line as one row when `width` is `usize::MAX`, as `end` does
+    /// it), each as its items.
+    fn rows_of(text: &str, options: &LayoutOptions, width: usize) -> Vec<Vec<Item>> {
+        let store = TextStore::from_bytes(text.as_bytes());
+        let mut b = Builder::new(&store, options.clone(), 80);
+        b.begin("b0", 0);
+        let mut at = 0;
+        for g in graphemes(text) {
+            b.push(g, at..at + g.len(), "text", None);
+            at += g.len();
+        }
+        let mut items = b.open.take().unwrap().items;
+        if width == usize::MAX {
+            if let Some(first) = items.first_mut() {
+                first.width = first.alone;
+            }
+            vec![items]
+        } else {
+            wrap_items(items, width, 0, 0)
+        }
+    }
+
+    /// The widths of a row's items added up, and the row's text measured
+    /// as drawn.
+    fn row_sum_and_drawn(row: &[Item], options: &LayoutOptions) -> (usize, usize) {
+        let text: String = row.iter().map(|item| item.text.as_str()).collect();
+        (
+            row.iter().map(|item| item.width).sum(),
+            width_of(&text, options.width),
+        )
+    }
+
+    /// The row drawn is the one truth (builder-prepend-tab): a prepended
+    /// mark before a tab is a grapheme with the tab's first space, so the
+    /// items' widths add up to one cell fewer than the tab's own width.
+    #[test]
+    fn the_items_of_a_row_add_up_to_the_row_drawn_for_a_mark_and_a_tab() {
+        for (tab_width, drawn) in [(1, 2), (4, 3), (8, 7)] {
+            let options = LayoutOptions {
+                tab_width,
+                ..LayoutOptions::default()
+            };
+            let rows = rows_of("\u{600}\u{600}\t", &options, usize::MAX);
+            assert_eq!(rows.len(), 1);
+            assert_eq!(
+                row_sum_and_drawn(&rows[0], &options),
+                (drawn, drawn),
+                "tab width {tab_width}"
+            );
+        }
+    }
+
+    /// The chopped path (the line is one row) and the wrapped path (at a
+    /// width the line fits in, so it stays one row) give a line the same
+    /// widest row: `chopped_measure` and the builder's items agree, and
+    /// both are the row as `width_of` measures it. Lines that do not fit
+    /// are left out because wrapping then breaks them into rows with a
+    /// widest of their own, which the chopped path does not have.
+    #[test]
+    fn the_chopped_and_wrapped_paths_agree_on_the_width_of_a_line_that_fits() {
+        for tab_width in [1, 4, 8] {
+            let options = LayoutOptions {
+                tab_width,
+                wrap_lines: false,
+                ..LayoutOptions::default()
+            };
+            let text = "\u{600}\u{600}\tab";
+            let rows = rows_of(text, &options, 1000);
+            assert_eq!(rows.len(), 1);
+            let (sum, drawn) = row_sum_and_drawn(&rows[0], &options);
+            let chopped = chopped_measure(text, &options).widest;
+            assert_eq!((sum, chopped), (drawn, drawn), "tab width {tab_width}");
+        }
+    }
+
     /// Units of a chopped piece beyond [`UNITS`]: line breaks and a lone
     /// carriage return, tag characters, a bidi isolate, ambiguous width.
     const MORE_UNITS: &[&str] = &["\r", "\r\n", "\n", "\u{e0041}", "\u{2067}", "\u{2460}"];
@@ -1172,6 +1276,39 @@ mod tests {
 
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(2048))]
+
+        /// For any line, the sum of the items' widths on each row, wrapped
+        /// (soft, at any width) or not, is the width of the row's text as
+        /// `width_of` measures it.
+        #[test]
+        fn the_items_of_every_row_add_up_to_the_row_drawn(
+            text in piece_text(),
+            options in options(),
+            width in prop_oneof![Just(usize::MAX), 1usize..40],
+        ) {
+            let text: String = text.chars().filter(|c| !matches!(c, '\r' | '\n')).collect();
+            for row in rows_of(&text, &options, width) {
+                let (sum, drawn) = row_sum_and_drawn(&row, &options);
+                prop_assert_eq!(sum, drawn, "{:?} at {}", text, width);
+            }
+        }
+
+        /// The chopped measure and the builder's one row (a line that is
+        /// never wrapped) give the line the same width, which is the row
+        /// as `width_of` measures it.
+        #[test]
+        fn the_chopped_measure_is_the_width_of_the_builders_one_row(
+            text in piece_text(),
+            options in options(),
+        ) {
+            let options = LayoutOptions { wrap_lines: false, ..options };
+            let text: String = text.chars().filter(|c| !matches!(c, '\r' | '\n')).collect();
+            let rows = rows_of(&text, &options, usize::MAX);
+            let (sum, drawn) = row_sum_and_drawn(&rows[0], &options);
+            let chopped = chopped_measure(&text, &options).widest;
+            prop_assert_eq!(chopped, drawn, "{:?}", text);
+            prop_assert_eq!(sum, chopped, "{:?}", text);
+        }
 
         /// A chopped piece measures as it did when every grapheme was
         /// shown by the builder's rule and the row measured again, with
