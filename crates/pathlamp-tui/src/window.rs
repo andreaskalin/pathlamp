@@ -165,6 +165,9 @@ pub(crate) struct Kept {
     /// The measured pieces whose block the new document has otherwise,
     /// in order.
     changed: Vec<usize>,
+    /// The window the view held: what the next layout most likely holds
+    /// again.
+    window: Range<usize>,
 }
 
 #[cfg(test)]
@@ -395,23 +398,59 @@ impl DocView {
             pieces: self.pieces.clone(),
             measure: self.measure.clone(),
             changed,
+            window: self.window.clone(),
         })
     }
 
     /// Takes the height pass `kept` as this layout's, if it was measured
     /// at the layout's width and options and by the same piece table: the
     /// pieces it names changed are measured again and the starts counted
-    /// anew.
+    /// anew. The changed pieces in the window the view held, and those
+    /// between them, are laid out and measured from that layout instead:
+    /// it is the window the next slide starts from, so such a piece is
+    /// laid out once, not measured and then laid out (release 2,
+    /// weave-links-within-a-frame).
     pub(crate) fn keep(&mut self, kept: Kept) {
         let options = self.layout_options();
         if kept.width != self.text_width || kept.options != options || kept.pieces != self.pieces {
             return;
         }
-        let Some(measurer) = &self.measurer else {
+        let (Some(measurer), Some(window_layout), Some(document)) =
+            (&self.measurer, &self.window_layout, self.shown.as_deref())
+        else {
             return;
         };
         let mut measure = kept.measure;
+        let held = kept.window.start..kept.window.end.min(measure.heights.len());
+        let mut inside = kept.changed.iter().filter(|piece| held.contains(piece));
+        let window = inside.next().map_or(0..0, |&first| {
+            first..inside.next_back().map_or(first, |&last| last) + 1
+        });
+        let laid_out = (!window.is_empty()).then(|| {
+            window_layout(
+                &self.pieces,
+                self.text_width,
+                &options,
+                window.clone(),
+                None,
+            )
+        });
+        if let Some(layout) = &laid_out {
+            let heights = pathlamp_layout::measure_laid_out(
+                document,
+                &self.pieces,
+                &options,
+                layout,
+                window.clone(),
+            );
+            for (piece, height) in window.clone().zip(heights) {
+                measure.heights[piece] = height;
+            }
+        }
         for &piece in &kept.changed {
+            if window.contains(&piece) {
+                continue;
+            }
             let measured = measurer(&self.pieces, self.text_width, &options, piece..piece + 1);
             if let Some(height) = measured.into_iter().next_back() {
                 measure.heights[piece] = height;
@@ -423,6 +462,10 @@ impl DocView {
             measure.starts.push(next);
         }
         self.measure = measure;
+        if let Some(layout) = laid_out {
+            self.layout = layout;
+            self.window = window;
+        }
     }
 
     /// The piece global line `line` is in; the last piece for a line past
