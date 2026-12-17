@@ -60,3 +60,57 @@ so that scrolling stays smooth while the links appear.
   block once, both in pathlamp-tui only; (a) weaving without a copy
   touches the core and the document model, and comes only if (b) and
   (c) leave too thin a margin.
+
+## As built (2026-12-17)
+
+**Where the turn goes**, release, measured with `Instant` in `reweave`
+and `lay_out_keeping` (a scratch change, reverted): `current_document`
+and what `reweave` does before the swap 7.5-10 ms (the clone and
+`weave`); `show_document!` 2.1-2.4 ms, of which 1.6-1.7 ms is
+`selection::Source::new` (it copies the 3.5 MiB text and finds its line
+starts), not the drop; the drop of the replaced document 1.6-1.7 ms,
+at the end of `reweave`, where its last `Arc` (the local copy of
+`shown`) went; `relayout_keeping` 7.0-7.6 ms (`keep` 3.9, `slide`
+3.1-3.2).
+
+**(b) The replaced document is dropped on a thread of its own.**
+`drop_aside` (`crates/pathlamp-tui/src/view.rs`) hands a value to a
+short thread that drops it; `reweave` gives it the last reference to
+the replaced document. A thread per reweave, not per turn: a reweave
+happens once per collected detection job. `Document` is `Send` and
+`Sync`. A unit test checks the value is dropped off the calling thread.
+
+**(c) The changed pieces in the window are laid out once.** `Kept`
+(`crates/pathlamp-tui/src/window.rs`) carries the window the view held.
+`keep` lays out the changed pieces in it (from the first to the last,
+those between included) with the window layout, reads their height
+pass off that layout, and leaves it as the view's window, which the
+forced slide then reuses as its previous layout; changed pieces
+outside it are measured as before. Reading the heights off a layout
+needs the layout crate's private `summarise`, so `pathlamp-layout` has
+a new public function, `measure_laid_out(document, pieces, options,
+layout, range)`: what `heights_pieces` gives, from the lines
+`layout_pieces` made. Two property tests (`tests/heights.rs` on
+markdown, `tests/pieces_props.rs` on cut lines) hold it equal to
+`heights_pieces`. A first try laid out the whole old window (0..4, two
+500-line paragraphs) and was no faster: the new window is 0..2.
+`relayout_keeping` went from 7.0-7.6 ms to 3.9-4.4 ms (`keep` 3.9-4.2,
+`slide` 0.15-0.2).
+
+**Timings** of the bench test (`view.weave`), 10 release runs each,
+`nice -n 15 taskset`, with the machine loaded (load average 9-24):
+
+| | min | median | max |
+|---|---|---|---|
+| Before | 18 ms | 20 ms | 26 ms |
+| After (b) | 16 ms | 18.5 ms | 31 ms |
+| After (b) and (c), three sets | 13-14 ms | 14.5-15 ms | 30-40 ms |
+
+**Not under a frame with margin.** The median is 14-15 ms, half the
+runs over 16 ms on a loaded machine; the target (median 12 ms or less)
+is not met, so (a) was not started. What is left in the turn: the
+clone and `weave` in `current_document` (7.5 ms, (a), core), `keep`
+laying out the 500-line paragraph (3.9 ms, needed once), and
+`Source::new` in `show_document!` (1.6 ms). The last one is a
+pathlamp-tui-only option not in the story: a reweave shows the same
+text, so the view's `Source` could be kept instead of being made anew.
