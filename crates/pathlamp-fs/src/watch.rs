@@ -59,9 +59,18 @@ pub(crate) struct Stamp {
 /// Whether an event for a file describes a change from before the file
 /// was last seen (FSEvents delivers the event of a write made just before
 /// the watch began): the file is there and looks as it did.
-// Stub: the implementer wires it into `Watcher::watch` and the thread.
-#[allow(dead_code)]
 pub(crate) fn is_stale(_recorded: Option<&Stamp>, _current: Option<&Stamp>) -> bool {
+    false
+}
+
+/// The stamps taken when files were watched, for the first event of each.
+type Recorded = HashMap<PathBuf, Option<Stamp>>;
+
+/// Whether the first event for `path` since it was watched is stale. The
+/// record is used up by it, so that a later event is never compared: a
+/// real rewrite of the same size within one modification-time tick would
+/// otherwise be dropped.
+fn first_event_is_stale(recorded: &mut Recorded, path: &Path, current: Option<&Stamp>) -> bool {
     false
 }
 
@@ -246,6 +255,23 @@ mod tests {
         assert!(!is_stale(None, Some(&stamp(5, 2))));
         assert!(!is_stale(Some(&stamp(5, 2)), None));
         assert!(!is_stale(None, None));
+    }
+
+    #[test]
+    fn only_the_first_event_after_the_watch_is_compared() {
+        let mut recorded = Recorded::from([(PathBuf::from("/d/f"), Some(stamp(5, 2)))]);
+        let path = Path::new("/d/f");
+        assert!(first_event_is_stale(&mut recorded, path, Some(&stamp(5, 2))));
+        assert!(!first_event_is_stale(&mut recorded, path, Some(&stamp(5, 2))));
+    }
+
+    #[test]
+    fn a_first_event_that_is_not_stale_also_uses_up_the_record() {
+        let mut recorded = Recorded::from([(PathBuf::from("/d/f"), Some(stamp(5, 2)))]);
+        let path = Path::new("/d/f");
+        assert!(!first_event_is_stale(&mut recorded, path, Some(&stamp(6, 2))));
+        assert!(!first_event_is_stale(&mut recorded, path, Some(&stamp(6, 2))));
+        assert!(!first_event_is_stale(&mut recorded, path, Some(&stamp(5, 2))));
     }
 
     #[test]
