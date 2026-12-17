@@ -65,7 +65,7 @@ so that a mutants run or a killed test leaves nothing running.
 
 - [x] A test that starts `pathlamp serve` and is killed (SIGKILL)
       leaves no server process behind (tested on Linux).
-- [ ] Code 6's mutants notes say how many orphans the run left before
+- [x] Code 6's mutants notes say how many orphans the run left before
       and after.
 
 ## Execution notes
@@ -94,3 +94,7 @@ so that a mutants run or a killed test leaves nothing running.
   turned around, and the `prctl` error test turned around.
 * Criterion 2: the orchestrator records in code 6's mutants notes how
   many orphans the run left before (25) and after. Left open here.
+
+## Verified (2026-12-17)
+
+25 orphans before, none after the whole mutants run of 2026-12-17 (code 6's notes). Ticked.

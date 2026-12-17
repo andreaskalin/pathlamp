@@ -30,7 +30,7 @@ so that scrolling stays smooth while the links appear.
 
 ## Acceptance criteria
 
-- [ ] `cargo xtask bench` (release) holds the collect turn under one
+- [x] `cargo xtask bench` (release) holds the collect turn under one
       frame, 16 ms, 10 runs in a row on a quiet machine (no mutants or
       stress running); red: today's bench step.
 - [x] No behaviour change: the existing implicit-links and document
@@ -119,3 +119,7 @@ acceptance criterion is the orchestrator's.
   (10 runs of `view.weave` under 16 ms). Noted, not a story: the job's
   own copy of the document is still cloned on the turn that starts it
   (`start_detection`, about 3.5 ms in release, within a frame).
+
+## Verified (2026-12-17)
+
+After the mutants runs ended: 10 release runs of the `view.weave` step (`PATHLAMP_BENCH_WEAVE_MS=16`), each 5 ms. Ticked.

@@ -443,3 +443,12 @@ each crate with its own tests and the `pathlamp` binary's.
   (`outcomes.json`; caught mutants: 99 % under 173 s, the slowest 591 s).
 
 The survivors are read when the run is complete.
+
+## Orphaned servers after a mutants run (2026-12-17)
+
+Before release 2's test-server-dies-with-test: code 6's milestone-end
+run (2026-12-15) left 25 `pathlamp serve` processes behind. After it:
+the whole run of 2026-12-17 (code 6's reruns of `pathlamp-data`,
+`-layout`, `-core`, `-tui`, and ext 3's `pathlamp-ext`, `-rpc`,
+`-platform`, `-term`, `-core`, `-tui` and `pathlamp`, 06:37 to 10:21)
+left none.

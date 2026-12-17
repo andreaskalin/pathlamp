@@ -164,7 +164,7 @@ backlog items):
 * [x] [Every test that starts a server runs on macOS](milestone-2-packaging/server-tests-macos.md) — 3 pts (found 2026-12-13, macOS job after bookmarks-state-macos)
 * [x] [The red check runs only the tests a red commit can fail](milestone-2-packaging/red-touched-crates.md) — 2 pts (2026-12-15, where the time goes; first in the queue)
 * [x] [The story check runs the tests of the crates a branch affects](milestone-2-packaging/ci-affected.md) — 3 pts (2026-12-15, where the time goes)
-* [ ] [A test's server dies with its test](milestone-2-packaging/test-server-dies-with-test.md) — 2 pts (found 2026-12-15 in code 6's mutants run: 25 orphaned servers)
+* [x] [A test's server dies with its test](milestone-2-packaging/test-server-dies-with-test.md) — 2 pts (found 2026-12-15 in code 6's mutants run: 25 orphaned servers)
 * [x] [The viewer's panic tests do not race each other](milestone-2-packaging/viewer-panic-test-race.md) — 3 pts (found twice, 2026-12-14 and 12-15; reproduced 1 in 3 without load)
 * [x] [The story check tests what files outside the crates feed](milestone-2-packaging/ci-affected-gaps.md) — 2 pts (found 2026-12-15 by the day's review)
 * [x] [The boundary property covers the units of the known library bug](milestone-2-packaging/boundary-property-units.md) — 1 pt (found 2026-12-15 by the day's review)
@@ -192,7 +192,7 @@ backlog items):
 * [x] [Graphemes join only within a style run and a row](milestone-2-packaging/join-within-run.md) — 4 pts (found 2026-12-17 by the day's review; 3 before the wrapped-row case; split roles)
 * [ ] [The implicit links budget holds on CI runners](milestone-2-packaging/implicit-links-budget-on-runners.md) — 3 pts (found 2026-12-17, linux-glibc job: 405 ms against 400; 2 before --show-output); merged 2026-12-17, ticked after five CI runs
 * [x] [The weave turn lays the changed block out once and drops off the loop](milestone-2-packaging/weave-links-within-a-frame.md) — 5 pts (found 2026-12-17 by implicit-links-budget-on-runners: 18-27 ms in release; split 2026-12-17)
-* [ ] [The turn that weaves found links in stays within a frame](milestone-2-packaging/weave-links-without-copy.md) — 5 pts (split 2026-12-17 from weave-links-within-a-frame: the copy of the document); merged 2026-12-17, ticked after the quiet bench
+* [x] [The turn that weaves found links in stays within a frame](milestone-2-packaging/weave-links-without-copy.md) — 5 pts (split 2026-12-17 from weave-links-within-a-frame: the copy of the document); ticked 2026-12-17 (5 ms)
 * [x] [One write's burst of events is one change on macOS](milestone-2-packaging/watch-event-burst.md) — 5 pts (found 2026-12-17, macOS job: send_ui; 2 before racily clean stamps; split roles); ticked 2026-12-17 (run 50014536856)
 * [x] [The re-ask after indexing waits for the loop's own job end](milestone-2-packaging/reask-job-collected-early.md) — 2 pts (found 2026-12-17, macOS job; split roles); ticked 2026-12-17 (run 50014536856)
 * [x] [Every open records what it read, and a spent record is the right one](milestone-2-packaging/watch-read-gaps.md) — 3 pts (found 2026-12-17 by the day's second review; split roles)
