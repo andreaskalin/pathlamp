@@ -10,7 +10,7 @@ use pathlamp_nav::PREVIOUS;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::doc::{load, long_line_threshold};
+use super::doc::{load, load_noted, long_line_threshold};
 use super::nav::{START, position};
 use super::open::Open;
 
@@ -153,7 +153,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let threshold = long_line_threshold(context);
             let open = context.state_mut();
             let mark = find(open, &p.name)?;
-            let document = load(open, threshold, &mark.path).map_err(|e| {
+            let document = load_noted(open, threshold, &mark.path).map_err(|e| {
                 if e.kind() == "doc.not_found" {
                     Error::not_found(
                         "mark.target_missing",

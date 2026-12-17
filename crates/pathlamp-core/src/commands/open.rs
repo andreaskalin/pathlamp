@@ -6,7 +6,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
-use pathlamp_fs::SortKey;
+use pathlamp_fs::{Read, SortKey};
 use pathlamp_model::{Document, DocumentKind, Link, Location, View};
 use pathlamp_nav::{CursorMemory, Heading, HistoryStack, Marks, Stage};
 use pathlamp_text::Pos;
@@ -134,6 +134,12 @@ pub(crate) struct Open {
     /// since the session last took them, oldest first; see
     /// [`take_entered`](Open::take_entered).
     entered: Vec<String>,
+    /// Whether the files opened are watched, so that a read is kept for
+    /// the watch ([`keep_read`](Open::keep_read)) and worth its hash.
+    watching: bool,
+    /// What was read of the files opened since the session last took it;
+    /// see [`take_reads`](Open::take_reads).
+    reads: Vec<(String, Read)>,
 }
 
 /// What a document keeps of the search that ran in it.
@@ -525,6 +531,29 @@ impl Open {
             }
         }
         path
+    }
+
+    /// Sets whether the files opened are watched.
+    pub(crate) fn set_watching(&mut self, watching: bool) {
+        self.watching = watching;
+    }
+
+    /// Whether the files opened are watched.
+    pub(crate) fn is_watching(&self) -> bool {
+        self.watching
+    }
+
+    /// Keeps `read`, what was read of the file `path` being opened, for
+    /// the watch of it.
+    pub(crate) fn keep_read(&mut self, path: &str, read: Option<Read>) {
+        if let Some(read) = read {
+            self.reads.push((path.to_owned(), read));
+        }
+    }
+
+    /// The reads kept since the last call, oldest first.
+    pub(crate) fn take_reads(&mut self) -> Vec<(String, Read)> {
+        std::mem::take(&mut self.reads)
     }
 
     /// The files and directories that entered the open set, by any

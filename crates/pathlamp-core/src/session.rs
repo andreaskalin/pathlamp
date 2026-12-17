@@ -348,6 +348,9 @@ impl Session {
             .state_mut::<Watch>()
             .expect("the watch slot is inserted at registration")
             .set_poster(poster);
+        if let Some(open) = self.registry.state_mut::<Open>() {
+            open.set_watching(true);
+        }
         self.sync_watch();
     }
 
@@ -390,6 +393,7 @@ impl Session {
     fn settle(&mut self, always_sync: bool) {
         let followed = jobs::follow_up(&mut self.registry);
         let drained = commands::drain_changes(&mut self.registry);
+        commands::note_reads(&mut self.registry);
         commands::publish_entered(&mut self.registry);
         commands::run_hooks(&mut self.registry);
         commands::grow(&mut self.registry);

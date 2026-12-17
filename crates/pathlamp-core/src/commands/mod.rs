@@ -64,7 +64,7 @@ pub(crate) fn drain_changes(registry: &mut Registry) -> bool {
     follow::act(registry, &published);
     !published.is_empty()
 }
-pub(crate) use doc::publish_entered;
+pub(crate) use doc::{note_reads, publish_entered};
 pub use editor::EditorEnv;
 pub(crate) use fs::fallback_root;
 pub(crate) use git_marks::sync as sync_marks;

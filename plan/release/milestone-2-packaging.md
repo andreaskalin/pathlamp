@@ -195,7 +195,7 @@ backlog items):
 * [ ] [The turn that weaves found links in stays within a frame](milestone-2-packaging/weave-links-without-copy.md) — 5 pts (split 2026-12-17 from weave-links-within-a-frame: the copy of the document); merged 2026-12-17, ticked after the quiet bench
 * [ ] [One write's burst of events is one change on macOS](milestone-2-packaging/watch-event-burst.md) — 5 pts (found 2026-12-17, macOS job: send_ui; 2 before racily clean stamps; split roles); merged 2026-12-17, ticked once the macOS job passes
 * [ ] [The re-ask after indexing waits for the loop's own job end](milestone-2-packaging/reask-job-collected-early.md) — 2 pts (found 2026-12-17, macOS job; split roles); merged 2026-12-17, ticked once the macOS job passes
-* [ ] [Every open records what it read, and a spent record is the right one](milestone-2-packaging/watch-read-gaps.md) — 3 pts (found 2026-12-17 by the day's second review; split roles)
+* [x] [Every open records what it read, and a spent record is the right one](milestone-2-packaging/watch-read-gaps.md) — 3 pts (found 2026-12-17 by the day's second review; split roles)
 * [x] [A woven document lives only while it is shown](milestone-2-packaging/woven-lifetime.md) — 2 pts (found 2026-12-17 by the day's second review; split roles)
 * [x] [search_headings' tests do not share a scratch file](milestone-2-packaging/search-headings-scratch-race.md) — 1 pt (found twice, 2026-12-13 and 12-16)
 * [x] [An error that ends pathlamp is said](milestone-2-packaging/silent-exit-error.md) — 2 pts (found 2026-12-16 by term 5's windows-pipe)

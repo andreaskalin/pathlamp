@@ -537,7 +537,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 if !watch::has_file(&path, kind) {
                     return Err(not_a_file(&path));
                 }
-                let (document, read) = match parse_stamped(&path, threshold) {
+                let watched = context.other_state::<Watch>().is_some_and(|w| w.is_active());
+                let (document, read) = match parse_stamped(&path, threshold, watched) {
                     Ok(read) => read,
                     Err(error) => {
                         if let Some(changes) = context.other_state::<Changes>() {
@@ -769,6 +770,14 @@ pub(super) fn load(open: &Open, threshold: usize, path: &str) -> Result<Document
     load_stamped(open, threshold, path).map(|(document, _)| document)
 }
 
+/// [`load`] for a document about to be opened: what was read of its file
+/// is kept in `open` for the watch of it, which compares with that.
+pub(super) fn load_noted(open: &mut Open, threshold: usize, path: &str) -> Result<Document, Error> {
+    let (document, read) = load_stamped(open, threshold, path)?;
+    open.keep_read(&document.path, read);
+    Ok(document)
+}
+
 /// [`load`], and for a document read from a file, the stamp the file
 /// had just before it was read.
 fn load_stamped(
@@ -786,7 +795,7 @@ fn load_stamped(
     };
     match open.get(&key) {
         Some(existing) => Ok((existing.clone(), None)),
-        None => parse_stamped(&key, threshold),
+        None => parse_stamped(&key, threshold, open.is_watching()),
     }
 }
 
@@ -1491,15 +1500,23 @@ fn parse_decoded(path: &str, decoded: (TextStore, Option<u8>), threshold: usize)
 /// [`parse`], and what was read: the stamp the file had just before the
 /// read, so that a write during or after it is a change to the stamp, and
 /// a hash of the very bytes the document was parsed from. No read for
-/// standard input or a file that cannot be examined.
-fn parse_stamped(path: &str, threshold: usize) -> Result<(Document, Option<Read>), Error> {
+/// standard input, a file that cannot be examined, or when nothing is
+/// `watched`: the read would be dropped, and a racy one is not hashed
+/// for nothing.
+fn parse_stamped(
+    path: &str,
+    threshold: usize,
+    watched: bool,
+) -> Result<(Document, Option<Read>), Error> {
     if path == STDIN {
         return parse(path, threshold).map(|document| (document, None));
     }
     let started = SystemTime::now();
     let stamp = pathlamp_fs::stamp_of(Path::new(path));
     let bytes = read_bytes(path)?;
-    let read = stamp.map(|stamp| Read::of(stamp, &bytes, started));
+    let read = stamp
+        .filter(|_| watched)
+        .map(|stamp| Read::of(stamp, &bytes, started));
     let document = parse_decoded(path, decode(path, &bytes), threshold);
     Ok((document, read))
 }
@@ -1605,6 +1622,20 @@ fn collect_spans(spans: &[Span], broken: Option<&dyn Fn(&Link) -> bool>, out: &m
             });
         }
         collect_spans(&s.children, broken, out);
+    }
+}
+
+/// Hands the watch what was read of the files opened since the last
+/// call, whichever command opened them; the session calls this after
+/// every command, before the watch follows the open documents.
+pub(crate) fn note_reads(registry: &mut Registry) {
+    let Some(reads) = registry.state_mut::<Open>().map(Open::take_reads) else {
+        return;
+    };
+    if let Some(watch) = registry.state_mut::<Watch>() {
+        for (path, read) in reads {
+            watch.note_read(&path, read);
+        }
     }
 }
 
