@@ -171,7 +171,8 @@ fn a_write_to_a_watched_file_is_reported_with_its_path() {
     write(&file, "one\n");
     let (mut watcher, rx) = watcher();
     watcher.watch(&file).unwrap();
-    write(&file, "two\n");
+    // Of a new size: see the three writes below.
+    write(&file, "three\n");
     assert_eq!(reported(&rx, "the write"), vec![file]);
     quiet(&rx, "after the one write");
 }
@@ -202,8 +203,11 @@ fn three_writes_are_reported_and_a_later_write_is_reported_again() {
     write(&file, "0\n");
     let (mut watcher, rx) = watcher();
     watcher.watch(&file).unwrap();
+    // Each write has a new size: a same-size rewrite within one
+    // modification-time tick of the watch looks as the file did, and is
+    // dropped as the event of an earlier write.
     for n in 1..=3 {
-        write(&file, &format!("{n}\n"));
+        write(&file, &format!("{}\n", "x".repeat(n + 1)));
     }
     assert_eq!(reported(&rx, "the three writes"), vec![file.clone()]);
     // Let any report of a second window arrive.

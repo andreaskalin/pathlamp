@@ -74,41 +74,45 @@ type Recorded = HashMap<PathBuf, Record>;
 
 /// How long after the watch began an event that looks as the file was
 /// read is dropped as stale.
-pub(crate) const GRACE: Duration = Duration::from_millis(100);
+///
+/// An event is dropped only while the file's stamp equals the stamp at the
+/// read (or watch), which a real change can match only by a same-size
+/// rewrite within one modification-time tick of that read. So the length of
+/// the grace does not widen that risk; it only bounds how late an event for
+/// a write made before the watch may arrive. FSEvents was seen delivering
+/// one late within a 700 ms wait on the macOS runner.
+pub(crate) const GRACE: Duration = Duration::from_secs(1);
 
-/// Whether the first event for `path` since it was watched is stale. The
-/// record is used up by it, so that a later event is never compared: a
-/// real rewrite of the same size within one modification-time tick would
-/// otherwise be dropped.
-#[cfg(test)]
-fn first_event_is_stale(
-    recorded: &mut HashMap<PathBuf, Option<Stamp>>,
-    path: &Path,
-    current: Option<&Stamp>,
-) -> bool {
-    recorded
-        .remove(path)
-        .is_some_and(|recorded| is_stale(recorded.as_ref(), current))
-}
-
-/// Whether an event for `path` at `now` is stale, taking the lock of
-/// `recorded` only to use the record up. `read` gives the file's current
-/// stamp; it is called only for a path with a record, and with the lock
-/// released.
+/// Whether an event for `path` at `now` is stale. A record is kept for
+/// `grace` after the watch began: every event in that time for a file that
+/// still looks as it was read is stale. An event for a changed or missing
+/// file, or one at or after the end of the grace, is not stale and spends
+/// the record. `read` gives the file's current stamp; it is called only for
+/// a path with a record still within its grace, and with the lock of
+/// `recorded` released.
 fn event_is_stale(
     recorded: &Mutex<Recorded>,
     path: &Path,
-    _now: Instant,
-    _grace: Duration,
+    now: Instant,
+    grace: Duration,
     read: impl FnOnce() -> Option<Stamp>,
 ) -> bool {
     // The guard is a temporary of this statement: gone before `read` runs.
-    let record = locked(recorded).remove(path);
-    record.is_some_and(|record| {
-        // Stub: the implementer decides by `record.began`, `now` and `grace`.
-        let _began = record.began;
-        is_stale(record.stamp.as_ref(), read().as_ref())
-    })
+    let Some((began, stamp)) = locked(recorded)
+        .get(path)
+        .map(|record| (record.began, record.stamp.clone()))
+    else {
+        return false;
+    };
+    if now.saturating_duration_since(began) >= grace {
+        locked(recorded).remove(path);
+        return false;
+    }
+    if is_stale(stamp.as_ref(), read().as_ref()) {
+        return true;
+    }
+    locked(recorded).remove(path);
+    false
 }
 
 /// The stamp of the file at `path`, or `None` if it cannot be read.
@@ -128,7 +132,7 @@ pub(crate) fn locked<T>(files: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 pub struct Watcher {
     notify: RecommendedWatcher,
     files: Files,
-    /// The stamps taken at watch time, until the first event of each file.
+    /// The stamps taken at watch time, until their grace ends or an event shows a change.
     recorded: Arc<Mutex<Recorded>>,
     /// How many watched files each watched directory serves.
     directories: HashMap<PathBuf, usize>,
@@ -217,9 +221,9 @@ impl Watcher {
     }
 
     /// Watches the file `path` as [`watch`](Watcher::watch) does, for a
-    /// file whose content was read when it looked like `read`. The first
-    /// event is compared with `read`, not with the file as it is now; and
-    /// a file that already differs from `read` is reported at once.
+    /// file whose content was read when it looked like `read`. Every event
+    /// within the grace after the watch began is compared with `read`, not
+    /// with the file as it is now; and a file that already differs from `read` is reported at once.
     pub fn watch_as_read(&mut self, path: &Path, read: Stamp) -> io::Result<()> {
         self.watch_since(path, Some(read))
     }
@@ -343,43 +347,6 @@ mod tests {
         assert!(!is_stale(None, Some(&stamp(5, 2))));
         assert!(!is_stale(Some(&stamp(5, 2)), None));
         assert!(!is_stale(None, None));
-    }
-
-    #[test]
-    fn only_the_first_event_after_the_watch_is_compared() {
-        let mut recorded = HashMap::from([(PathBuf::from("/d/f"), Some(stamp(5, 2)))]);
-        let path = Path::new("/d/f");
-        assert!(first_event_is_stale(
-            &mut recorded,
-            path,
-            Some(&stamp(5, 2))
-        ));
-        assert!(!first_event_is_stale(
-            &mut recorded,
-            path,
-            Some(&stamp(5, 2))
-        ));
-    }
-
-    #[test]
-    fn a_first_event_that_is_not_stale_also_uses_up_the_record() {
-        let mut recorded = HashMap::from([(PathBuf::from("/d/f"), Some(stamp(5, 2)))]);
-        let path = Path::new("/d/f");
-        assert!(!first_event_is_stale(
-            &mut recorded,
-            path,
-            Some(&stamp(6, 2))
-        ));
-        assert!(!first_event_is_stale(
-            &mut recorded,
-            path,
-            Some(&stamp(6, 2))
-        ));
-        assert!(!first_event_is_stale(
-            &mut recorded,
-            path,
-            Some(&stamp(5, 2))
-        ));
     }
 
     const TEST_GRACE: Duration = Duration::from_millis(100);
