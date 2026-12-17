@@ -26,7 +26,8 @@ so that a slower machine is not a red job.
 
 - [ ] The test passes in the `macos` and `linux-arm64` jobs five runs
       in a row, with the reason for the bound in the test's comment.
-      Runs so far: 49880498835 (macOS passed, arm64 failed).
+      Runs so far: 49880498835 (macOS passed, arm64 failed);
+      49988679302 (both passed).
 
 ## Execution notes
 
