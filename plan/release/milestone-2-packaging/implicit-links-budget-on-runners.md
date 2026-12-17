@@ -81,3 +81,8 @@ Release, 3 runs: 18, 21, 23 ms (reader at the top), 24-27 ms (at 80 %).
 
 The acceptance criterion (the turn's time on `linux-glibc` and
 `linux-arm64` recorded, five CI runs in a row) waits for CI runs.
+* Orchestrator, 2026-12-17: `ci --affected` passed (no behaviour:
+  `xtask red --allow-none`). Merged; ticked after five CI runs record
+  the turn on `linux-glibc` and `linux-arm64`. The turn's cost in
+  release (18-27 ms here, over a frame) is the story
+  weave-links-within-a-frame.
