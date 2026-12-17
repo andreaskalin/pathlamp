@@ -190,6 +190,7 @@ backlog items):
 * [ ] [A write made before a watch starts is not reported on macOS](milestone-2-packaging/watch-setup-events-macos.md) — 2 pts (found 2026-12-17, macOS job); merged 2026-12-17, ticked once the macOS job passes
 * [ ] [The watch compares with the file as it was read](milestone-2-packaging/watch-stamp-as-read.md) — 3 pts (found 2026-12-17 by the day's review; split roles)
 * [ ] [Graphemes join only within a style run](milestone-2-packaging/join-within-run.md) — 3 pts (found 2026-12-17 by the day's review; split roles)
+* [ ] [The implicit links budget holds on CI runners](milestone-2-packaging/implicit-links-budget-on-runners.md) — 2 pts (found 2026-12-17, linux-glibc job: 405 ms against 400)
 * [x] [search_headings' tests do not share a scratch file](milestone-2-packaging/search-headings-scratch-race.md) — 1 pt (found twice, 2026-12-13 and 12-16)
 * [x] [An error that ends pathlamp is said](milestone-2-packaging/silent-exit-error.md) — 2 pts (found 2026-12-16 by term 5's windows-pipe)
 * [x] [The zellij smoke test passes every time](milestone-2-packaging/mux-smoke-zellij-flaky.md) — 3 pts (failed twice, 2026-12-15 and 12-16)
