@@ -102,3 +102,12 @@ First run at main 39b09d51: 20 mutants, 17 caught, 1 timeout
 missed: `src/bin/fixture.rs` line 101, the guard `title=` → `true`.
 Not product code: the test fixture's usage message for an unknown step,
 which no test sends; left without a test (a test of a test tool).
+
+### Fourth part: `pathlamp-core` (2026-12-17)
+
+First run at main 39b09d51: 154 mutants, 117 caught, 30 unviable, 7
+missed: `commands/send.rs` `terminal_number` `||` → `&&` (line 382);
+`unreadable`'s guard `tool == Tool::Tmux` → `true`, → `false`, and
+`==` → `!=` (454); `pair` `!=` → `==` (610); `commands/user.rs`
+`run_calls_chained`'s guard `cleanup` → `true` and → `false` (838).
+Same rule as above.
