@@ -1,4 +1,4 @@
-# The turn that weaves found links in stays within a frame
+# The weave turn lays the changed block out once and drops off the loop
 
 As a reader of a large markdown file
 I want the moment its links are found to cost no visible pause
@@ -27,12 +27,14 @@ so that scrolling stays smooth while the links appear.
 
 ## Acceptance criteria
 
-- [ ] `cargo xtask bench` (release) holds the collect turn on the
-      50 000-line document under one frame, 16 ms
-      (`PATHLAMP_BENCH_WEAVE_MS`), red first; in `cargo xtask ci` the
-      same test holds the loose layout bound.
-- [ ] No behaviour change: the existing implicit-links tests pass
-      unchanged.
+- [x] The replaced document is dropped off the main loop, and the
+      changed block is laid out once for `keep` and `slide`; no
+      behaviour change (the existing tests pass unchanged).
+- [x] **Split 2026-12-17** (stop rule: larger than its 5 points): the
+      frame criterion (`cargo xtask bench` holds the collect turn under
+      16 ms) moved to [weave-links-without-copy](weave-links-without-copy.md),
+      with the copy and weave of the document (option a) and the
+      rebuilt `selection::Source`.
 
 ## Execution notes
 
@@ -114,3 +116,7 @@ laying out the 500-line paragraph (3.9 ms, needed once), and
 `Source::new` in `show_document!` (1.6 ms). The last one is a
 pathlamp-tui-only option not in the story: a reweave shows the same
 text, so the view's `Source` could be kept instead of being made anew.
+* Orchestrator, 2026-12-17: split as above (median 14.5-15 ms in
+  release under load average 9-24, half the runs over 16 ms; what is
+  left is the copy and weave, about 7.5 ms, which touches the core and
+  the document model). `ci --affected` passed. Merged.
