@@ -5,3 +5,5 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 994fc4159d3b216fd0b2c54471ddfe3a47a76cf5d935d6a9ad0b0f8fb5f0e1fd # a prepended mark before a tab: "\u{600}\u{600}\t", tab_width 1, narrow
+cc 9f4285aaa05fcd418c823532aa0a670dbc84cbc5946700f497175d2bd9133724 # shrinks to pieces = [("\u{600}", "strong"), ("日本", "text")], options = LayoutOptions { tab_width: 1, width: WidthOptions { ambiguous: Narrow }, block_modes: {}, join_lines: true, code_line_numbers: false, wrap_lines: true, entry_lead: 0, format: None }, width = 18446744073709551615
+cc 54b5fb24bddfce3828c3ada76b54f3c0bac8b6d3185c9a899e3cddd3f5343ba9 # shrinks to text = "\u{600}\t😀 ", options = LayoutOptions { tab_width: 4, width: WidthOptions { ambiguous: Narrow }, block_modes: {}, join_lines: true, code_line_numbers: false, wrap_lines: true, entry_lead: 0, format: None }, width = 3
