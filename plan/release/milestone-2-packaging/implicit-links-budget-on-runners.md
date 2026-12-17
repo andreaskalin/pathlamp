@@ -28,7 +28,7 @@ so that a busy runner is not a red job.
 
 ## Acceptance criteria
 
-- [ ] The runner passes `--show-output` to the timing tests (a test
+- [x] The runner passes `--show-output` to the timing tests (a test
       of the runner's command, red first).
 - [ ] The turn's time on the `linux-glibc` and `linux-arm64` runners is
       recorded here; the test passes five CI runs in a row.
