@@ -151,3 +151,10 @@ it is now.
   kills `false`). A cleanup call is run only after a failure, so a
   successful send never reaches it; the first try had no failure and
   did not kill `false`.
+
+### Fifth part: `pathlamp-tui` (2026-12-17)
+
+First run at main 39b09d51: 11 mutants, 9 caught, 2 timeouts
+(`client.rs` `Client::titles` replaced by an empty or one-title list:
+the tests wait for a title that never comes; caught). No survivors.
+`pathlamp` (the binary) runs last.
