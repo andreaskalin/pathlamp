@@ -60,3 +60,9 @@ for nothing, and the watch tests hold.
   of the watch is dropped, if it is the first event for that file.
 - The red proof of `a_write_made_just_before_the_watch_is_not_reported`
   is still a macOS CI run (it passes on Linux).
+* Orchestrator, 2026-12-17: route 1 narrowed to the first event after
+  the watch (a comparison for the file's life would drop real
+  same-size rewrites). `xtask red`: 1c272224 and c54bdaf4 red;
+  `ci --affected` passed. Merged; ticked once a `macos` job runs
+  `watch.rs` (the red proof of the integration test is that it was
+  the failure of run 49880498835).
