@@ -145,7 +145,9 @@ pub(crate) fn looks_as_recorded(
 
 /// The record to keep for a file whose watch begins at `watch_start`
 /// (`began` on the monotonic clock), which looks as `current` now. `read`
-/// is what was read of it, if anything was.
+/// is what was read of it, if anything was. A read always carries its
+/// hash, so a racy read can always be decided by content; a plain watch
+/// of a racy stamp has none and keeps no record.
 fn initial_record(
     read: Option<&Read>,
     current: Option<Stamp>,
@@ -159,6 +161,14 @@ fn initial_record(
             racy_hash: read.racy.then_some(read.hash),
             began,
         }),
+        // No hash to tell a same-size rewrite within the tick of the
+        // stamp: keep no record, and every event is reported.
+        None if current
+            .as_ref()
+            .is_some_and(|stamp| is_racy(stamp.modified, watch_start, RACY_MARGIN)) =>
+        {
+            None
+        }
         None => Some(Record {
             stamp: current,
             racy_hash: None,
