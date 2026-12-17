@@ -68,3 +68,11 @@ so that a mark at a style boundary does not shift the rest of the row.
 * The old test `a_grapheme_split_by_markup_is_measured_as_one`
   (`*世*\u{b47}x`) asserted the join across runs; it now uses one run, and
   a new test pins the cross-run case.
+* Orchestrator, 2026-12-17: the writer's
+  `a_mark_at_the_end_of_a_run_does_not_join_the_letter_after_it`
+  had a wrong premise (`\u{600}x` measures 2 joined or not, so it
+  expected (3, 3) for a correct (2, 2)). Replaced by
+  `a_sign_at_the_start_of_a_run_does_not_join_the_letter_before_it`
+  (`世` strong, then `\u{b47}x`; items must add up to the runs drawn),
+  checked red on the red commit's code (3 against 4) and green after.
+  `xtask red` showed be65a457 red (four tests).

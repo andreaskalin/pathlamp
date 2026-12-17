@@ -1306,11 +1306,17 @@ mod tests {
     /// A prepended mark at the end of one run and a letter at the start
     /// of the next: two cells of the mark, one of the letter.
     #[test]
-    fn a_mark_at_the_end_of_a_run_does_not_join_the_letter_after_it() {
+    fn a_sign_at_the_start_of_a_run_does_not_join_the_letter_before_it() {
         let options = LayoutOptions::default();
-        let pieces = [("\u{600}".to_string(), "strong"), ("x".to_string(), "text")];
+        // `世` then the vowel sign U+0B47 in the next run: joined, the two
+        // are one cluster; drawn run by run, the sign has a cell of its own.
+        let pieces = [
+            ("世".to_string(), "strong"),
+            ("\u{b47}x".to_string(), "text"),
+        ];
         let rows = styled_rows_of(&pieces, &options, usize::MAX);
-        assert_eq!(row_sum_and_drawn_per_run(&rows[0], &options), (3, 3));
+        let (sum, drawn) = row_sum_and_drawn_per_run(&rows[0], &options);
+        assert_eq!(sum, drawn);
     }
 
     /// Pieces of a styled line: text units, each in one of three classes.
