@@ -156,3 +156,83 @@ fn a_search_after_a_reload_keeps_the_cursor_mode_as_it_does_alone() {
     let column = ("view.cursor", json!({"line": 5, "col": 9}));
     assert_as_alone(&[column], &[("search.next", json!({}))]);
 }
+
+/// The motions of the view itself: the view makes them in the text it
+/// still shows, and the session hears of them after the reload. (The
+/// column is on a line that does not change: a reload finds a changed
+/// line again by its number, and the column at its start.)
+fn motions() -> Vec<(&'static str, Value)> {
+    vec![
+        ("view.goto", json!({"target": "line", "value": 20})),
+        ("view.goto", json!({"target": "bottom"})),
+        ("view.cursor", json!({"line": 7})),
+        ("view.cursor", json!({"line": 21, "col": 30})),
+        ("view.scroll", json!({"unit": "page", "count": 2})),
+        ("view.hscroll", json!({"count": 5})),
+    ]
+}
+
+#[test]
+fn a_motion_of_the_view_after_a_reload_is_shown_as_alone() {
+    for motion in motions() {
+        assert_as_alone(&[], &[motion]);
+    }
+}
+
+#[test]
+fn a_motion_of_the_view_before_a_reload_in_one_request_is_kept_by_it() {
+    for motion in motions() {
+        let (mut alone, _dir, _) = viewer(&changed());
+        batch(&mut alone, std::slice::from_ref(&motion));
+        let wanted = state_of(&mut alone);
+        let (mut view, _dir, path) = viewer(&text());
+        std::fs::write(&path, changed()).unwrap();
+        batch(&mut view, &[motion.clone(), reload(&path)]);
+        assert_eq!(state_of(&mut view), wanted, "{motion:?}");
+        // The session was told, so the next reload keeps it too.
+        batch(&mut view, &[reload(&path)]);
+        assert_eq!(state_of(&mut view), wanted, "{motion:?}, reloaded again");
+    }
+}
+
+#[test]
+fn a_motion_of_the_view_and_lines_inserted_above_keep_the_text_gone_to() {
+    let (mut view, _dir, path) = viewer(&text());
+    batch(
+        &mut view,
+        &[("view.goto", json!({"target": "line", "value": 20}))],
+    );
+    let wanted = state_of(&mut view);
+    let (mut view, _dir, other) = viewer(&text());
+    std::fs::write(&other, format!("new one\nnew two\n{}", text())).unwrap();
+    batch(
+        &mut view,
+        &[
+            reload(&other),
+            ("view.goto", json!({"target": "line", "value": 20})),
+        ],
+    );
+    let now = state_of(&mut view);
+    assert_eq!(now.0["line"], 22, "{now:#?}");
+    assert_eq!(now.2, wanted.2, "the screen");
+    drop(path);
+}
+
+#[test]
+fn a_jump_wins_over_a_motion_of_the_view_before_it() {
+    let (_, _dir, path) = viewer(&text());
+    let mut view = viewing_path(&path, SIZE, false);
+    std::fs::write(&path, changed()).unwrap();
+    let at = path.to_str().unwrap();
+    batch(
+        &mut view,
+        &[
+            ("view.goto", json!({"target": "line", "value": 20})),
+            ("nav.goto", json!({"path": at, "line": 9})),
+            reload(&path),
+        ],
+    );
+    let now = state_of(&mut view);
+    assert_eq!(now.0["line"], 9, "{now:#?}");
+    assert!(now.2[0].starts_with("line-9 "), "{now:#?}");
+}
