@@ -13,7 +13,8 @@
 //!    A blank line is a line like any other. Of several lines with that
 //!    text the one whose neighbours above and below agree best with the
 //!    old ones is taken, and of equally good ones the one nearest to the
-//!    old place moved by what was inserted or removed above it. With no
+//!    old place moved by what was inserted or removed above it. One that
+//!    agrees better with another old line is that line's own. With no
 //!    neighbour in common, only a text that each revision has once is
 //!    found. A blank line that is not found goes to the nearest line
 //!    above it that has text.

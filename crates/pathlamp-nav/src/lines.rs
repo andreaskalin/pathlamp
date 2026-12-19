@@ -9,7 +9,9 @@
 //! * Any other line is looked up by its text among the lines in between.
 //!   Of its occurrences there, the one whose neighbours
 //!   [agree](Agreement) best is taken, and of equally good ones the one
-//!   nearest to where the line is [expected](Lines::expected).
+//!   nearest to where the line is [expected](Lines::expected). One that
+//!   agrees better with another old line is that line, and is passed
+//!   over.
 //! * Without a neighbour in common an occurrence is the line only when
 //!   its text occurs once in either text: then it was moved, or
 //!   everything around it was edited.
@@ -33,6 +35,10 @@ const NEAR: usize = 8;
 /// How many occurrences of a line are looked at, nearest first: a bound
 /// for a text of millions of equal lines.
 const OCCURRENCES: usize = 10_000;
+
+/// How many of the best occurrences of a line are tried before it counts
+/// as gone, when each turns out to be another line.
+const CONTENDERS: usize = 16;
 
 /// How far from a line a line that was certainly kept is looked for.
 const WALK: usize = 1000;
@@ -112,7 +118,11 @@ impl<'a> Lines<'a> {
         }
         // Stable: of equally good ones the nearest stays first.
         best.sort_by_key(|&(agreement, _)| Reverse(agreement));
-        if let Some(&(_, line)) = best.first() {
+        let own = best
+            .iter()
+            .take(CONTENDERS)
+            .find(|&&(agreement, there)| !self.belongs_to_another(there, line, id, agreement));
+        if let Some(&(_, line)) = own {
             return Some(Found { line, beside: true });
         }
         self.moved(id).map(|line| Found {
@@ -129,6 +139,22 @@ impl<'a> Lines<'a> {
             return Some(line);
         }
         (line >= old - self.bottom + NEAR).then(|| line + new - old)
+    }
+
+    /// Whether the new line `there`, which agrees with `line` as
+    /// `agreement` says, agrees better with another old line of the same
+    /// text: then it is that one. Not when it is `line` as one of the
+    /// lines in common at the top or the bottom, which were compared
+    /// byte for byte.
+    fn belongs_to_another(&self, there: usize, line: usize, id: u32, agreement: Agreement) -> bool {
+        let (old, new) = (self.old.line_count(), self.new.line_count());
+        let in_common = line < self.top && there == line
+            || line >= old - self.bottom && there == line + new - old;
+        let about = (there + old).saturating_sub(new);
+        !in_common
+            && agreement < Agreement::FULL
+            && nearest(self.index().old.places(id), about)
+                .any(|other| other != line && self.agreement(other, there) > agreement)
     }
 
     /// Where a line with no neighbour left is: at its one occurrence,
