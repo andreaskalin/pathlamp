@@ -15,9 +15,6 @@ so that I do not need a second request to be right.
 * `doc.close` and `doc.open` of a changed file in one request show the
   old text (reproduced): path and revision are the same, so the view
   keeps its layout.
-* From the code: a reload while a search is typed in the cursor mode
-  leaves the row to come back to (`Moves::row`,
-  `crates/pathlamp-tui/src/search_mode.rs`) counted in the old text.
 * The tests of reload-place-regressions that state the old-text line
   numbers change with this story.
 
@@ -27,8 +24,6 @@ so that I do not need a second request to be right.
       request does what they do in two.
 - [ ] `doc.close` then `doc.open` of a changed file in one request shows
       the new text.
-- [ ] Leaving a search begun before a reload goes back to the text the
-      cursor was on.
 
 ## Execution notes
 

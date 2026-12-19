@@ -24,11 +24,11 @@ so that a reload does not move me a moment later.
 
 ## Acceptance criteria
 
-- [ ] Marks that arrive after a reload move neither cursor, top nor
+- [x] Marks that arrive after a reload move neither cursor, top nor
       screen, for wrapped text and for formatted JSON.
-- [ ] Toggling line numbers keeps the cursor on its text and its row of
+- [x] Toggling line numbers keeps the cursor on its text and its row of
       the screen.
-- [ ] The sideways scroll is kept when a formatting job ends after a
+- [x] The sideways scroll is kept when a formatting job ends after a
       reload.
 
 ## Execution notes
@@ -105,3 +105,14 @@ so that a reload does not move me a moment later.
   before.
 * Tests of this step: `crates/pathlamp-tui/src/window_tests/relayout.rs`,
   with a sweep of every change and back over nine fixtures.
+
+## Verified (2026-12-19)
+
+Orchestrator: `xtask red`: 3 of 3 red commits red; `ci --affected` passed.
+Reviewed before the merge: nothing against it in 315 random runs of
+layout changes and motions. The change of `toc_same_line.rs` (a resize
+keeps the text, not the row number) is approved: it is the story's rule.
+Merged and ticked. Found beside it: reanchor-twin-below,
+search-return-place, pane-close-place. `view.resize` in a 16 MiB line
+takes longer than before in a debug build (32 to 65 ms, was 9 to 20);
+release was not measured.
