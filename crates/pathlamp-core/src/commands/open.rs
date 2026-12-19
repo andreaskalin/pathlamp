@@ -774,7 +774,8 @@ mod tests {
         };
         let text = || revised("/a", "x\ny\nz\n");
         let same = || Location::new("/a".to_owned(), start);
-        let moves: [(&str, fn(&mut Open, Location)); 4] = [
+        type Move = fn(&mut Open, Location);
+        let moves: [(&str, Move); 4] = [
             ("jump", |open, l| {
                 open.jump(doc("/a"), l.pos);
             }),

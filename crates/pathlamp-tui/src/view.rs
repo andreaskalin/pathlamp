@@ -1986,13 +1986,19 @@ pub fn follow(session: &mut Session) {
                     // A motion in the same catch-up as the reload was made
                     // in the text the view shows still, and the session has
                     // not heard of it: it is the reader's last, wherever
-                    // the session found its own location again. A directory
-                    // listed again says itself what entry is current.
+                    // the session found its own location again. (The top
+                    // alone differs after a resize too; `held_place` has
+                    // it.) A directory listed again and a help made again
+                    // say themselves what line is current.
                     let position = shown.position();
-                    untold = !is_directory && told.is_some() && told != position;
+                    untold = told.is_some() && told != position;
+                    let cursor = |p: Position| (p.line, p.offset, p.hscroll);
+                    let elsewhere = untold
+                        && !matches!(current.kind.as_str(), "directory" | "help")
+                        && told.map(cursor) != position.map(cursor);
                     let moved_to = document
                         .as_ref()
-                        .filter(|_| untold)
+                        .filter(|_| elsewhere)
                         .and_then(|document| shown.re_anchored(document));
                     if let Some(pos) = moved_to {
                         (line, offset, at) = (pos.line, Some(pos.offset), (pos.line, pos.col));
@@ -2070,7 +2076,7 @@ pub fn follow(session: &mut Session) {
             let shown = view.active_mut();
             shown.show_held(pos.line, Some(pos.offset), from, rows);
             let row = shown.global_cursor();
-            kept = shown.keep_for_search(moved.from_row(row));
+            kept = shown.keep_for_search(moved.with_row(row));
         }
         // A search that keeps the mode lands on rows of the layout it
         // left, so the document is laid out in that shape first (chopped

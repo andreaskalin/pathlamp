@@ -376,3 +376,36 @@ fn a_reload_with_the_cursor_on_a_joined_line_of_the_last_paragraph_stays_there()
     ok(&mut view, "doc.reload", reload(&path).1);
     assert_eq!(state_of(&mut view), before);
 }
+
+#[test]
+fn a_reload_of_a_document_that_is_not_shown_moves_nothing() {
+    let (mut view, dir, path) = viewer(&text());
+    let other = dir.path().join("other.md");
+    ok(
+        &mut view,
+        "doc.open",
+        json!({"path": other.to_str().unwrap()}),
+    );
+    ok(
+        &mut view,
+        "nav.goto",
+        json!({"path": path.to_str().unwrap(), "line": 5}),
+    );
+    ok(
+        &mut view,
+        "view.scroll",
+        json!({"unit": "line", "count": 3}),
+    );
+    let before = state_of(&mut view);
+    std::fs::write(&other, "new\n\n# Other\n").unwrap();
+    batch(&mut view, &[reload(&other)]);
+    assert_eq!(state_of(&mut view), before);
+    batch(
+        &mut view,
+        &[
+            reload(&other),
+            ("view.goto", json!({"target": "line", "value": 20})),
+        ],
+    );
+    assert_eq!(state_of(&mut view).0["line"], 20);
+}
