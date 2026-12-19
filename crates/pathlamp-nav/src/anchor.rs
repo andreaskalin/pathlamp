@@ -10,17 +10,17 @@
 //! 2. **Snippet**: the line itself, found by its text, the anchor's
 //!    [snippet](Anchor::snippet), as a whole line without the whitespace
 //!    around it (a snippet cut from a longer line: as the start of one).
-//!    A blank line is a line like any other. One that did not change,
-//!    nor anything above it, nor the line below it, keeps its number; at
-//!    the bottom of the text likewise, moved with its end (the `lines`
-//!    module has the details). Otherwise, of several lines with that
-//!    text the one whose neighbours above and below agree best with the
-//!    old ones is taken, and of equally good ones the one nearest to the
-//!    old place moved by what was inserted or removed above it. One that
-//!    agrees better with another old line is that line's own. With no
-//!    neighbour in common, only a text that each revision has once is
-//!    found. A blank line that is not found goes to the nearest line
-//!    above it that has text.
+//!    A blank line is a line like any other. When nothing above it
+//!    changed it keeps its number, and when nothing below it changed it
+//!    moves with the end of the text (with several changes not so close
+//!    to one of them; the `lines` module has the details). Otherwise, of
+//!    several lines with that text the one whose neighbours above and
+//!    below agree best with the old ones is taken, and of equally good
+//!    ones the one nearest to the old place moved by what was inserted or
+//!    removed above it. One that agrees better with another old line is
+//!    that line's own. With no neighbour in common, only a text that each
+//!    revision has once is found. A blank line that is not found goes to
+//!    the nearest line above it that has text.
 //! 3. **Heading**: the start of the heading with the anchor's slug, when
 //!    the new text still has one.
 //! 4. **Line**: the start of the old line number, or of the last line

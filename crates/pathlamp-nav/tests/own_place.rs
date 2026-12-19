@@ -162,3 +162,14 @@ fn with_several_changes_a_line_needs_its_neighbour_below_to_keep_its_number() {
     // Its neighbour below has changed: the twin agrees on both sides.
     assert_eq!(found(&old, &new, 11), 15);
 }
+
+#[test]
+fn the_end_of_the_text_goes_with_the_last_line() {
+    let end = |old: &str, new: &str| {
+        let text = |text: &str| TextStore::from_bytes(text.as_bytes());
+        re_anchor(&text(old), &text(new), &[], &[], old.len()).0
+    };
+    assert_eq!(end("a\nb\n", "a\nb\nc\n"), 4, "a line added after it");
+    assert_eq!(end("a\nb\n", "x\na\nb\n"), 6, "a line added at the top");
+    assert_eq!(end("\n", "}"), 0, "nothing in common");
+}
