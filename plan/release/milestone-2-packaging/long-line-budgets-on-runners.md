@@ -23,7 +23,7 @@ so that a slow machine is not a red job.
 
 ## Acceptance criteria
 
-- [ ] What the two turns spend their time on is recorded here, and
+- [x] What the two turns spend their time on is recorded here, and
       either the turn is cheaper or the bound says why it is what it is.
 - [ ] Both tests pass five CI runs in a row in every job.
 
@@ -89,3 +89,6 @@ relayout, and a widest-line index kept from the open would remove the 150
 ms in `max_hscroll`; each is a change to the window design, about 5
 points, and not needed at the new bounds. The criterion "five CI runs in
 a row" waits for CI.
+
+* Orchestrator, 2026-12-19: `ci --affected` passed (no behaviour:
+  `xtask red --allow-none`). Merged; ticked after five CI runs in a row.

@@ -19,12 +19,13 @@ and could move the cursor, is fixed (reload-keeps-screen).
   wait only for Andreas's demos (below).
 * **Phase 4 (0.2) open:** release 2 has ten stories open, release 3
   one. Term 5's stories are all done; the milestone is not ticked.
-  * Ready to do, release 2: **long-line-budgets-on-runners** (two time
-    limits missed on a slow runner), then
-    **reload-place-while-formatting** (the rest of the reload bug).
-  * Waiting for the next CI run (no work): release 2
+  * In work: release 2 **reload-place-while-formatting** (the rest of
+    the reload bug; worktree `../pathlamp-wt/reload-place-while-formatting`,
+    split roles).
+  * Waiting for CI runs (no work), release 2:
     **cursor-definition-index-race** (tick when `cursor_definition`
-    passes on `macos`).
+    passes on `macos`) and **long-line-budgets-on-runners** (0 of 5
+    runs; `long_line_budget` and `format_budget` in every job).
   * Waiting for Andreas ("later"): release 2's Windows opener stories
     (windows-opener, windows-open-executables), record-view-scroll,
     crate-publish, release-builds, release-pipeline, packages;
@@ -39,7 +40,7 @@ and could move the cursor, is fixed (reload-keeps-screen).
 
 ## Next
 
-1. The two stories ready to do; then the next daily CI run.
+1. The story in work; then the next daily CI run.
 2. Andreas's demos, then tick the four phase 5 milestones.
 3. Release 2's rest when Andreas says so.
 4. Weekly stress next due 2026-12-23; the day's opus review of the

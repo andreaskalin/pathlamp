@@ -202,7 +202,7 @@ backlog items):
 * [x] [The unwatch test does not see the write made before its watch](milestone-2-packaging/unwatch-test-late-event.md) — 1 pt (found 2026-12-17, macOS job); ticked 2026-12-19 (run 50495106883)
 * [x] [A reload keeps the cursor and the screen where they were](milestone-2-packaging/reload-keeps-screen.md) — 3 pts (found 2026-12-19, linux-musl job; split roles)
 * [ ] [A reload keeps the place in a document formatted by a job](milestone-2-packaging/reload-place-while-formatting.md) — 3 pts (found 2026-12-19 by reload-keeps-screen; split roles)
-* [ ] [The long line budgets hold on a slow CI runner](milestone-2-packaging/long-line-budgets-on-runners.md) — 3 pts (found 2026-12-19, linux-musl job)
+* [ ] [The long line budgets hold on a slow CI runner](milestone-2-packaging/long-line-budgets-on-runners.md) — 3 pts (found 2026-12-19, linux-musl job); merged 2026-12-19, ticked after five CI runs
 * [ ] [The definition test reads the message before the index is done](milestone-2-packaging/cursor-definition-index-race.md) — 1 pt (found 2026-12-19, macOS job); merged 2026-12-19, ticked after the next CI run
 * [x] [search_headings' tests do not share a scratch file](milestone-2-packaging/search-headings-scratch-race.md) — 1 pt (found twice, 2026-12-13 and 12-16)
 * [x] [An error that ends pathlamp is said](milestone-2-packaging/silent-exit-error.md) — 2 pts (found 2026-12-16 by term 5's windows-pipe)
