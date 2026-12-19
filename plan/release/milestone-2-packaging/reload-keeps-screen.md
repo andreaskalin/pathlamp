@@ -71,3 +71,10 @@ so that I do not lose my place every time the file is saved.
 * A JSON Lines file of 12 000 records keeps its place too: its plan is
   always made on the spot. A JSON file whose plan is made by a job does
   not: reload-place-while-formatting.
+
+## Review (2026-12-19)
+
+The day's review found two regressions from this story (a jump after a
+reload; the cost of a long last line, so "no whole-document measure" does
+not hold there): reload-place-regressions. Markdown was not covered:
+reload-place-markdown. Change marks undo the place: relayout-keeps-place.
