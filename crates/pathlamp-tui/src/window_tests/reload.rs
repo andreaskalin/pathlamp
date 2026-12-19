@@ -105,3 +105,133 @@ fn a_reload_to_a_shorter_line_puts_the_cursor_on_its_last_row() {
         }
     }
 }
+
+/// The narrow client of the tests of markdown: 40 columns, 12 rows.
+const NARROW: Size = Size {
+    width: 40,
+    height: 12,
+};
+
+/// The cursor's source line, its row on the screen and that row's text.
+fn cursor_on_screen(view: &mut EventLoop) -> (Option<u64>, usize, String) {
+    let (cursor, top) = place(view);
+    let row = cursor - top;
+    (cursor_line(view), row, rows(view)[row + 1].clone())
+}
+
+/// Writes `text` to the file at `path` and reloads it.
+fn change(view: &mut EventLoop, path: &Path, text: &str) {
+    std::fs::write(path, text).unwrap();
+    ok(view, "doc.reload", json!({"path": path.to_str().unwrap()}));
+}
+
+/// Scrolls down from the top, the cursor with it, until the cursor's row
+/// holds `text`.
+fn cursor_to(view: &mut EventLoop, text: &str) {
+    for _ in 0..200 {
+        if cursor_on_screen(view).2.contains(text) {
+            return;
+        }
+        feed(view, "j");
+    }
+    panic!("no row holds {text:?}: {:#?}", rows(view));
+}
+
+/// A jump may go to a line that starts no row and shows nothing (a blank
+/// line, a table's delimiter line): the cursor is then on the row of
+/// another line, and stays there.
+#[test]
+fn a_reload_after_a_jump_to_any_line_moves_nothing() {
+    for name in ["gfm.md", "blocks.md", "nested-lists.md"] {
+        let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/markdown");
+        let text = std::fs::read_to_string(Path::new(fixture).join(name)).unwrap();
+        let (_dir, path) = temp_file(name, &text);
+        let at = path.to_str().unwrap();
+        for line in 1..=text.lines().count() {
+            for column in [false, true] {
+                let (mut view, _) = viewing(&path, NARROW, false);
+                ok(&mut view, "nav.goto", json!({"path": at, "line": line}));
+                if column {
+                    ok(&mut view, "view.column", json!({"enabled": true}));
+                }
+                let before = (place(&mut view), cursor_line(&mut view));
+                for reloads in 1..=2 {
+                    change(&mut view, &path, &text);
+                    let after = (place(&mut view), cursor_line(&mut view));
+                    let what = format!("{name}:{line}, column {column}, {reloads} reloads");
+                    assert_eq!(after, before, "{what}");
+                }
+            }
+        }
+    }
+}
+
+/// A joined paragraph between two others and a table, `second` the
+/// paragraph's second line, which starts in the middle of a row.
+fn joined_with(above: &str, second: &str) -> String {
+    let third = "cc ".repeat(30);
+    format!(
+        "{above}\n\nfirst {}\n{second}\nthird {third}\n\nlast\n",
+        "aa ".repeat(8)
+    )
+}
+
+#[test]
+fn a_block_above_that_changes_height_leaves_the_cursor_on_its_row() {
+    let second = format!("second {}END", "bb ".repeat(40));
+    let table = "| a | b |\n|---|---|\n| 1 | 2 |";
+    let (_dir, path) = temp_file("a.md", &joined_with(table, &second));
+    let (mut view, _) = viewing(&path, NARROW, false);
+    cursor_to(&mut view, "END");
+    let before = cursor_on_screen(&mut view);
+    let taller = format!("{table}\n| 3 | {} |\n| 5 | 6 |", "cell ".repeat(40));
+    change(&mut view, &path, &joined_with(&taller, &second));
+    let after = cursor_on_screen(&mut view);
+    assert_eq!(after, (before.0.map(|line| line + 2), before.1, before.2));
+}
+
+#[test]
+fn a_joined_line_that_is_changed_shortened_or_removed_keeps_the_cursor_on_it() {
+    let second = format!("second {}END", "bb ".repeat(40));
+    let (_dir, path) = temp_file("a.md", &joined_with("above", &second));
+    let (mut view, _) = viewing(&path, NARROW, false);
+    cursor_to(&mut view, "END");
+    let (line, row, _) = cursor_on_screen(&mut view);
+    // A letter more near its start, then a short line that ends in the
+    // row it starts in, then a paragraph without it.
+    change(
+        &mut view,
+        &path,
+        &joined_with("above", &second.replace("second", "seconds")),
+    );
+    let after = cursor_on_screen(&mut view);
+    assert_eq!((after.0, after.1), (line, row), "changed");
+    assert!(after.2.contains("END"), "changed: {}", after.2);
+    change(&mut view, &path, &joined_with("above", "second"));
+    let after = cursor_on_screen(&mut view);
+    assert!(after.2.contains("second"), "shortened: {}", after.2);
+    change(&mut view, &path, "above\n\nfirst\n\nlast\n");
+    assert!(cursor_line(&mut view) >= Some(3), "removed");
+}
+
+/// The blank row above a block is found again from the block, and is
+/// never a row of the block before.
+#[test]
+fn an_empty_row_above_a_heading_stays_above_the_block_in_its_place() {
+    let text = "Intro.\n\n\n## Title\n\nclosing\n";
+    let (_dir, path) = temp_file("a.md", text);
+    for presses in ["j", "j j"] {
+        let (mut view, _) = viewing(&path, NARROW, false);
+        ok(&mut view, "view.column", json!({"enabled": true}));
+        feed(&mut view, presses);
+        let before = place(&mut view);
+        assert_eq!(cursor_on_screen(&mut view).2.trim(), "", "{presses}");
+        change(&mut view, &path, &format!("new\n\n{text}"));
+        let after = place(&mut view);
+        assert_eq!(after, (before.0 + 2, before.1), "{presses}");
+        change(&mut view, &path, "Intro.\nTitle\n");
+        let (_, _, shown) = cursor_on_screen(&mut view);
+        assert!(!shown.trim().is_empty(), "{presses}: {shown}");
+        std::fs::write(&path, text).unwrap();
+    }
+}
