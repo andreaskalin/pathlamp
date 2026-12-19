@@ -13,6 +13,8 @@ mod mouse_common;
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 use mouse_common::*;
 use pathlamp_tui::{Event, EventLoop, Size};
@@ -246,4 +248,110 @@ fn a_search_after_a_reload_to_a_match_on_the_screen_keeps_the_screen() {
         ("view.cursor", json!({"line": 5, "col": 9})),
     ];
     assert_as_alone(&setup, &[("search.next", json!({}))]);
+}
+
+/// The gate a formatting job waits at before it makes its plan: open
+/// until a test closes it.
+#[derive(Clone)]
+struct Gate(Arc<(Mutex<bool>, Condvar)>);
+
+impl Gate {
+    fn set(&self, open: bool) {
+        *self.0.0.lock().unwrap() = open;
+        self.0.1.notify_all();
+    }
+
+    fn wait(&self) {
+        let mut open = self.0.0.lock().unwrap();
+        while !*open {
+            open = self.0.1.wait(open).unwrap();
+        }
+    }
+}
+
+fn wait_formatted(view: &mut EventLoop) {
+    let waiting = Instant::now();
+    while info(view)["format"]["formatted"] != json!(true) {
+        assert!(
+            waiting.elapsed() < Duration::from_secs(60),
+            "the view never switched: {}",
+            info(view)
+        );
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// A large JSON file shown formatted, one record to a source line, with
+/// the cursor on the third row of line 900's record and that row at the
+/// top. As written the record is one row, so after a reload the cursor
+/// stands on it, at the top: where a jump to the line goes.
+fn formatted_inside_a_record() -> (EventLoop, TempDir, PathBuf, Gate) {
+    let records: Vec<String> = (1..=8000)
+        .map(|n| format!("{{\"seq\":{n},\"event\":\"record-{n}\",\"end\":1}}"))
+        .collect();
+    let text = format!("[\n{}\n]\n", records.join(",\n"));
+    assert!(text.len() > 256 * 1024, "the file needs a job");
+    let (dir, path) = file("big.json", &text);
+    let mut view = viewing_path(&path, SIZE, false);
+    let gate = Gate(Arc::new((Mutex::new(true), Condvar::new())));
+    let at = gate.clone();
+    view.session_mut().hold_formatting(move || at.wait());
+    ok(&mut view, "view.format", json!({"enabled": true}));
+    wait_formatted(&mut view);
+    ok(
+        &mut view,
+        "nav.goto",
+        json!({"path": path.to_str().unwrap(), "line": 900, "col": 14}),
+    );
+    let top = state_of(&mut view).2[0].clone();
+    assert!(top.starts_with("    \"event\""), "{top}");
+    (view, dir, path, gate)
+}
+
+/// The moves to the line the cursor is on.
+fn to_the_line(path: &Path) -> Vec<(&'static str, Value)> {
+    let at = path.to_str().unwrap();
+    vec![
+        ("nav.goto", json!({"path": at, "line": 900})),
+        ("view.goto", json!({"target": "line", "value": 900})),
+    ]
+}
+
+/// The view shows the rows with the cursor on the first of line 900's.
+fn assert_on_the_first_row(view: &mut EventLoop, what: &str) {
+    wait_formatted(view);
+    let now = state_of(view);
+    assert_eq!(now.0["line"], 900, "{what}: {now:#?}");
+    let on_screen = now.0["index"].as_u64().unwrap() - now.1;
+    let row = &now.2[usize::try_from(on_screen).unwrap()];
+    assert!(row.starts_with("  {"), "{what}: {now:#?}");
+}
+
+#[test]
+fn a_jump_to_the_place_the_view_stands_at_ends_the_place_held_for_the_plan() {
+    for index in 0..2 {
+        let (mut view, _dir, path, gate) = formatted_inside_a_record();
+        let jump = to_the_line(&path)[index].clone();
+        gate.set(false);
+        ok(&mut view, "doc.reload", reload(&path).1);
+        assert_eq!(info(&mut view)["format"]["reason"], json!("pending"));
+        let before = state_of(&mut view);
+        ok(&mut view, jump.0, jump.1.clone());
+        assert_eq!(state_of(&mut view), before, "{jump:?} moves nothing");
+        gate.set(true);
+        assert_on_the_first_row(&mut view, &format!("{jump:?}"));
+    }
+}
+
+#[test]
+fn a_reload_and_a_jump_in_one_request_hold_no_place_for_the_plan() {
+    for index in 0..2 {
+        let (mut view, _dir, path, gate) = formatted_inside_a_record();
+        let jump = to_the_line(&path)[index].clone();
+        gate.set(false);
+        batch(&mut view, &[reload(&path), jump.clone()]);
+        assert_eq!(info(&mut view)["format"]["reason"], json!("pending"));
+        gate.set(true);
+        assert_on_the_first_row(&mut view, &format!("{jump:?}"));
+    }
 }
