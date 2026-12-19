@@ -782,7 +782,7 @@ impl DocView {
 
     /// The global layout line that shows the start of source line `line`:
     /// the row a place in the line is counted from
-    /// ([`crate::view::Held`]). It is the row of another line when `line`
+    /// ([`crate::held::Held`]). It is the row of another line when `line`
     /// starts in the middle of one (a joined paragraph), the first of
     /// several rows that show the same source (a table row that wraps),
     /// and not a blank row put above them; when no row shows the start,
@@ -797,31 +797,90 @@ impl DocView {
         let Some(at) = found.checked_sub(self.base) else {
             return found;
         };
-        let rows = self.layout.lines.get(..=at).unwrap_or_default();
-        let same = rows.last().map_or(0, |last| {
-            let shows = |row: &&Line| {
-                !row.runs.is_empty() && row.source.start.offset == last.source.start.offset
+        found - same_start_above(&self.layout, at)
+    }
+
+    /// [`Self::row_starting`] without sliding the window, so that the view
+    /// stays as it is: a line that starts above the window, far up a long
+    /// line, is looked up in its piece laid out alone.
+    pub(crate) fn row_started(&mut self, line: usize) -> usize {
+        let start = self.text.as_ref().and_then(|text| text.line_text(line));
+        let found = start.and_then(|text| {
+            let start = text.start;
+            let first = |layout: &Layout| {
+                let at = row_holding(layout, line, start)?;
+                Some(at - same_start_above(layout, at))
             };
-            rows.iter().rev().skip(1).take_while(shows).count()
+            if self.holds_offset(start) {
+                return Some(self.base + first(&self.layout)?);
+            }
+            let above = |layout: &Layout, pieces: Range<usize>| {
+                Some(self.measure.starts.get(pieces.start)? + first(layout)?)
+            };
+            self.aside(start, above)?
         });
-        found - same
+        found.unwrap_or_else(|| {
+            let (top, cursor, placed) = (self.global_top(), self.global_cursor(), self.placed);
+            let found = self.row_starting(line);
+            self.slide(top, cursor, false);
+            self.top = top.saturating_sub(self.base);
+            self.cursor = cursor.saturating_sub(self.base);
+            self.placed = placed;
+            found
+        })
+    }
+
+    /// The global layout line that shows the text at source offset
+    /// `text` of line `line`: the one that draws its character when it is
+    /// a `character`, else the one that holds it ([`Self::locate_holding`]).
+    /// Of several that start there (a table row that wraps) it is
+    /// `within` rows below the first, or the last. The window slides to
+    /// hold it.
+    pub(crate) fn row_of_text(
+        &mut self,
+        line: usize,
+        text: usize,
+        within: usize,
+        character: bool,
+    ) -> usize {
+        if character {
+            self.hold_offset(text);
+            if let Some(cell) = self.layout.map.to_cell(text) {
+                return self.base + cell.line;
+            }
+        }
+        let found = self.locate_holding(line, text);
+        let starts = |line: &Line| line.source.start.offset == text;
+        let rows = &self.layout.lines[..(found + 1).saturating_sub(self.base)];
+        let same = rows.iter().rev().take_while(|line| starts(line)).count();
+        found - same.saturating_sub(within + 1)
     }
 
     /// The global layout line `row` rows below `first`, the row that
     /// shows the start of source line `line`, or the last row of the
     /// line when it has no so many; above it when negative, as far as
-    /// the rows there are blank. The window slides to hold it. The line
+    /// the rows there are blank, or draw no character and are of its
+    /// block (the rule under a table's header). The window slides to hold
+    /// it. The line
     /// is measured to that row, not to its end: what is below it costs
     /// nothing.
     pub(crate) fn row_of_line(&mut self, first: usize, line: usize, row: isize) -> usize {
+        if row == 0 {
+            return first;
+        }
         let starts_on = |view: &Self, at: usize| view.layout.lines[at].source.start.line;
         let Some(at) = self.reach(first) else {
             return first;
         };
-        if row <= 0 {
-            let above = self.layout.lines[..at].iter().rev();
-            let blank = above.take(row.unsigned_abs());
-            return first - blank.take_while(|above| above.runs.is_empty()).count();
+        if row < 0 {
+            let block = &self.layout.lines[at].block;
+            let blank = |&above: &usize| {
+                let line = &self.layout.lines[above];
+                let undrawn = || line.block == *block && self.places(above).next().is_none();
+                line.runs.is_empty() || undrawn()
+            };
+            let above = (0..at).rev().take(row.unsigned_abs());
+            return first - above.take_while(blank).count();
         }
         // `line` may start in a row of the line before, or have no row.
         let line = starts_on(self, at).max(line);
@@ -850,12 +909,7 @@ impl DocView {
         let last = pieces.end.saturating_sub(1).max(pieces.start);
         let piece = self.block_of_offset(offset).clamp(pieces.start, last);
         self.hold_around(piece, 3);
-        let found = self
-            .layout
-            .lines
-            .iter()
-            .rposition(|l| l.source.start.offset <= offset && l.source.start.line <= line)
-            .filter(|&index| self.layout.lines[index].source.end.line >= line);
+        let found = row_holding(&self.layout, line, offset);
         match found {
             Some(index) => self.base + index,
             None => self.locate_from(line),
@@ -995,6 +1049,27 @@ impl DocView {
             heights.map(|height| height.widest).max().unwrap_or(0)
         }
     }
+}
+
+/// The line of `layout` that holds source offset `offset`, which is on
+/// source line `line`; see [`DocView::locate_holding`].
+fn row_holding(layout: &Layout, line: usize, offset: usize) -> Option<usize> {
+    let holds = |l: &Line| l.source.start.offset <= offset && l.source.start.line <= line;
+    let found = layout.lines.iter().rposition(holds)?;
+    (layout.lines[found].source.end.line >= line).then_some(found)
+}
+
+/// How many lines just above line `at` of `layout` show the same source
+/// from its start on, blank ones left out: the rows of a table row that
+/// wraps.
+fn same_start_above(layout: &Layout, at: usize) -> usize {
+    let Some(last) = layout.lines.get(at) else {
+        return 0;
+    };
+    let start = last.source.start.offset;
+    let shows = |row: &&Line| !row.runs.is_empty() && row.source.start.offset == start;
+    let above = layout.lines[..at].iter().rev();
+    above.take_while(shows).count()
 }
 
 #[cfg(test)]

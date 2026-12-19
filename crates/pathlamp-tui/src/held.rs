@@ -1,0 +1,282 @@
+//! The place kept over a new layout of the same text.
+//!
+//! A document is laid out again when an option changes, when change
+//! marks take or give back their columns, when it is shown formatted by
+//! a job that ended after a reload, when a block or the lines start or
+//! stop wrapping, and when it is reloaded. None of these is a motion of
+//! the reader, so none may move the place: the text the cursor is on and
+//! the row of the screen it is on. There is one way to keep it:
+//!
+//! * [`DocView::place_to_keep`] takes the place from the old layout, as a
+//!   [`HeldPlace`]: rows counted from a source line, and the text the
+//!   cursor's row shows;
+//! * [`DocView::show_held`] finds it in the new layout. Where the lines
+//!   are laid out in the same [`Shape`] the rows are counted, else the
+//!   row is the one that shows the same text;
+//! * the place stays held ([`DocView::held`]) with where the view stood
+//!   then ([`Anchor`]). While the view still stands there, the next new
+//!   layout keeps that place, not the one read off the rows between: a
+//!   row of another width starts at other text, so places taken from one
+//!   layout after the other would drift. Any motion of the reader moves
+//!   the view off its anchor, and a jump ends the place, also one to
+//!   where the view stands.
+
+use crate::view::DocView;
+
+/// Where a view stands: its cursor and top layout lines (counted in the
+/// whole layout), its horizontal scroll and the offset of its column
+/// cursor. A motion of the reader changes one of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Anchor {
+    cursor: usize,
+    top: usize,
+    hscroll: usize,
+    column: Option<usize>,
+}
+
+/// What decides where the lines of a text break into rows: in two
+/// layouts of the same shape a line has the same rows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Shape {
+    width: usize,
+    tab_width: usize,
+    wrap_lines: bool,
+    join_lines: bool,
+    code_line_numbers: bool,
+    formatted: bool,
+    /// [`DocView::block_mode_changes`].
+    block_modes: usize,
+}
+
+/// Where the cursor stood in a view before a new layout: its row, counted
+/// from the one that shows the start of a source line
+/// ([`DocView::row_starting`]), and its row on the screen. After a reload
+/// the line is found again in the new text, so nothing above it counts.
+/// The row is negative on a blank row above the line's block. In a
+/// layout of another [`Shape`], where the line breaks at other places,
+/// the row is the one that shows the same text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Held {
+    pub(crate) row: isize,
+    /// How far into the line the text the cursor is on starts, in bytes:
+    /// the column cursor's character, or the offset the cursor was
+    /// placed at, or the start of its row.
+    at: usize,
+    /// The rows above the cursor's that start at `at` as well (a table
+    /// row that wraps).
+    within: usize,
+    shape: Shape,
+    /// The lines from the line counted from to the one the view says the
+    /// cursor is on ([`DocView::cursor_source_line`]): not 0 on a table's
+    /// divider, which shows the line above and the line below as well.
+    shown: isize,
+    pub(crate) screen_row: usize,
+    /// The column cursor's offset ([`DocView::column`]).
+    column: Option<usize>,
+    /// Whether the column cursor is on a character, which is then the
+    /// text the cursor is on.
+    on_character: bool,
+    /// The horizontal scroll the reader chose; the view has less of it
+    /// where the lines reach less far.
+    hscroll: usize,
+}
+
+/// A [`Held`] with the source line its rows are counted from, and the
+/// offset the cursor is placed at: the column cursor's character, a
+/// search match or the start of the line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct HeldPlace {
+    pub(crate) held: Held,
+    pub(crate) line: usize,
+    offset: Option<usize>,
+}
+
+impl HeldPlace {
+    /// The horizontal scroll to lay out and show the place with.
+    pub(crate) fn hscroll(&self) -> usize {
+        self.held.hscroll
+    }
+}
+
+impl DocView {
+    /// Where the view stands now.
+    pub(crate) fn anchor(&self) -> Anchor {
+        Anchor {
+            cursor: self.global_cursor(),
+            top: self.global_top(),
+            hscroll: self.hscroll,
+            column: self.column,
+        }
+    }
+
+    fn shape(&self) -> Shape {
+        Shape {
+            width: self.text_width,
+            tab_width: self.tab_width(),
+            wrap_lines: !self.chops(),
+            join_lines: self.options.join_lines,
+            code_line_numbers: self.options.code_line_numbers,
+            formatted: self.options.format.is_some(),
+            block_modes: self.block_mode_changes,
+        }
+    }
+
+    /// The place held since the last new layout, while the view still
+    /// stands where that put it.
+    pub(crate) fn standing(&self) -> Option<HeldPlace> {
+        let (anchor, place) = self.held?;
+        (anchor == self.anchor()).then_some(place)
+    }
+
+    /// The place to keep over a new layout of the text shown: the one
+    /// held since the last, or where the cursor is now, counted from
+    /// source line `line` (the cursor's own when `None`). Taken before
+    /// anything the layout is made from changes. `None` without a layout.
+    pub(crate) fn place_to_keep(&mut self, line: Option<usize>) -> Option<HeldPlace> {
+        if let Some(place) = self.standing() {
+            return Some(place);
+        }
+        let line = match line {
+            Some(line) => line,
+            None => self.told_line(self.position()?),
+        };
+        let character = self.column_place().filter(|place| place.drawn);
+        let offset = character.map_or(self.placed_in_row(), |place| Some(place.offset));
+        let held = self.held_place(line)?;
+        Some(HeldPlace { held, line, offset })
+    }
+
+    /// Puts the view back on `place` in a new layout of the same text, in
+    /// `rows` rows, scrolled sideways as far as it is now and still can,
+    /// and keeps it held.
+    pub(crate) fn show_again(&mut self, place: HeldPlace, rows: usize) {
+        let HeldPlace { held, line, offset } = place;
+        let hscroll = self.hscroll;
+        self.show_held(line, offset, held, rows);
+        self.column = if held.on_character && held.shape != self.shape() {
+            offset
+        } else {
+            held.column
+        };
+        let held = Held { hscroll, ..held };
+        self.held = Some((self.anchor(), HeldPlace { held, ..place }));
+    }
+
+    /// Keeps `held` after a reload put the view on it: `line` and
+    /// `offset` are where it is in the new text, `hscroll` the scroll
+    /// asked for, and the column cursor is placed already, on a
+    /// character if `on_character`.
+    pub(crate) fn keep_reloaded(
+        &mut self,
+        held: Held,
+        line: usize,
+        offset: Option<usize>,
+        hscroll: usize,
+        on_character: bool,
+    ) {
+        let on_character = on_character && self.column.is_some();
+        let offset = if on_character { self.column } else { offset };
+        let held = Held {
+            column: self.column,
+            on_character,
+            hscroll,
+            ..held
+        };
+        self.held = Some((self.anchor(), HeldPlace { held, line, offset }));
+    }
+
+    /// Scrolls to `offset` sideways without a new layout: the place held
+    /// is the same.
+    pub(crate) fn scroll_held(&mut self, offset: usize) {
+        let standing = self.standing();
+        self.hscroll = offset;
+        if let Some(mut place) = standing {
+            place.held.hscroll = offset;
+            self.held = Some((self.anchor(), place));
+        }
+    }
+
+    /// The place the cursor holds on the screen and from source line
+    /// `line`, to be kept over a new layout ([`Self::show_held`]); `None`
+    /// without a layout.
+    pub(crate) fn held_place(&mut self, line: usize) -> Option<Held> {
+        let shown = self.cursor_source_line()?;
+        let cursor = self.global_cursor();
+        let starts = |row: &pathlamp_layout::Line| row.source.start.offset;
+        let start = starts(&self.layout.lines[self.cursor]);
+        let character = self.column_place().filter(|place| place.drawn);
+        let text = character
+            .map(|place| place.offset)
+            .or(self.placed_in_row())
+            .unwrap_or(start);
+        let above = self.layout.lines[..self.cursor].iter().rev();
+        let within = above.take_while(|row| starts(row) == text).count();
+        let line_start = self.text.as_ref().and_then(|text| text.line_text(line));
+        let screen_row = self.cursor.saturating_sub(self.top);
+        let first = self.row_started(line);
+        Some(Held {
+            row: cursor.cast_signed() - first.cast_signed(),
+            at: text.saturating_sub(line_start.map_or(text, |line| line.start)),
+            within,
+            shape: self.shape(),
+            shown: shown.cast_signed() - line.cast_signed(),
+            screen_row,
+            column: self.column,
+            on_character: character.is_some(),
+            hscroll: self.hscroll,
+        })
+    }
+
+    /// Puts the cursor on the row of source line `line` that `held` has it
+    /// on, on the same row of the screen where the document allows it;
+    /// the cursor is never moved to fit the top. `offset` is the one the
+    /// cursor is placed at, the column cursor's character when it is on
+    /// one.
+    pub(crate) fn show_held(
+        &mut self,
+        line: usize,
+        offset: Option<usize>,
+        held: Held,
+        rows: usize,
+    ) {
+        let shown = line.saturating_add_signed(held.shown);
+        let source = |line| self.text.as_ref().and_then(|text| text.line_text(line));
+        let text = source(line).map(|start| {
+            let end = source(shown).map_or(start.end, |shown| shown.end);
+            let at = offset.filter(|_| held.on_character);
+            at.unwrap_or(start.start + held.at)
+                .min(end.max(start.start))
+        });
+        let start = source(shown).map(|text| text.start);
+        let by_text =
+            held.shape != self.shape() && held.shown >= 0 && (held.row > 0 || held.at > 0);
+        let cursor = match text.filter(|_| by_text && held.row >= 0) {
+            Some(text) => self.row_of_text(shown, text, held.within, held.on_character),
+            None => {
+                let first = self.row_starting(line);
+                self.row_of_line(first, line, held.row)
+            }
+        };
+        if self.hscroll > 0 {
+            self.hscroll = self.hscroll.min(self.max_hscroll());
+        }
+        let top = cursor.saturating_sub(held.screen_row.min(rows.saturating_sub(1)));
+        self.settle_at(top, cursor, rows);
+        let placed = if held.shown == 0 { offset } else { start };
+        let cursor = self.global_cursor();
+        self.placed = placed.map(|offset| (cursor, offset));
+        if by_text && self.cursor_source_line() != Some(shown) {
+            // The row starts on a line before: the text says which.
+            self.placed = text.map(|text| (cursor, text));
+        }
+    }
+
+    /// The offset the cursor was placed at ([`DocView::placed`]), while
+    /// the cursor's row shows it.
+    pub(crate) fn placed_in_row(&self) -> Option<usize> {
+        let source = &self.layout.lines.get(self.cursor)?.source;
+        let (global, offset) = self.placed?;
+        let shows = (source.start.offset..=source.end.offset).contains(&offset);
+        (global == self.global_cursor() && shows).then_some(offset)
+    }
+}

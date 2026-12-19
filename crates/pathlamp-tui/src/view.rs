@@ -57,6 +57,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::breadcrumbs::Crumbs;
+use crate::held::{Anchor, HeldPlace};
 use crate::hints::{DEFAULT_ALPHABET, Hints};
 use crate::history::History;
 use crate::motion::percent_of_line;
@@ -331,13 +332,19 @@ pub(crate) struct DocView {
     /// view shows the file as written until it is done
     /// ([`crate::format::refresh`]).
     pub(crate) format_pending: Option<String>,
-    /// The place the reader had before the reload that started the job
-    /// ([`Held`]), with where the view stood after that reload: while
-    /// the view still stands there, the plan puts the cursor back on the
-    /// held place ([`ViewState::resume_document_format`]). Ends with
-    /// the job, at a jump or a goto, also to where the view stands, or
-    /// when another document is shown.
-    pub(crate) pending_held: Option<(Anchor, PendingHeld)>,
+    /// Whether that job was started by a reload of a document shown
+    /// formatted, not by the reader or at the open: its end is then no
+    /// change the reader asked for, and keeps the place and the sideways
+    /// scroll ([`ViewState::resume_document_format`]).
+    pub(crate) format_renewed: bool,
+    /// The place kept over the last new layout of the text, with where
+    /// the view stood after it ([`crate::held`]). Ends at a jump or a
+    /// goto, also to where the view stands, or when another document is
+    /// shown.
+    pub(crate) held: Option<(Anchor, HeldPlace)>,
+    /// How often `view.wrap` has changed how a block is laid out: part of
+    /// what decides where the lines break into rows.
+    pub(crate) block_mode_changes: usize,
     /// The widest line of the document chopped, for the layout width
     /// and options (with `wrap_lines` off) it was measured for: what
     /// `view.hscroll` may reach. Ends when another document is shown.
@@ -640,7 +647,7 @@ impl DocView {
         self.format_invalid = None;
         self.format_reason = None;
         self.format_pending = None;
-        self.pending_held = None;
+        self.format_renewed = false;
     }
 
     /// Starts the document as `format.auto` decided: formatted, or
@@ -676,6 +683,18 @@ impl DocView {
             self.format_asked = false;
         }
         self.take_format(made);
+    }
+
+    /// Shows the document formatted as `made` says when `asked`, or as
+    /// written: the reader's choice until another is shown.
+    fn choose_format(&mut self, asked: bool, made: &pathlamp_core::Format) {
+        self.format_asked = asked;
+        self.format_chosen = true;
+        if asked {
+            self.take_format(made);
+        } else {
+            self.clear_format();
+        }
     }
 
     /// Holds what the session made of the document: the plan to lay it
@@ -722,6 +741,7 @@ impl DocView {
         self.hscroll = 0;
         self.cursor = 0;
         self.placed = None;
+        self.held = None;
     }
 
     /// The id of the session's document shown, if any.
@@ -769,6 +789,7 @@ impl DocView {
         self.hscroll = 0;
         self.cursor = 0;
         self.placed = None;
+        self.held = None;
     }
 
     /// The change marks of the document shown, when they are for its
@@ -940,24 +961,6 @@ impl DocView {
         self.placed = Some((self.global_cursor(), offset));
     }
 
-    /// The place the cursor holds on the screen and from source line
-    /// `line`, the one the session has the cursor on, to be kept over a
-    /// reload ([`Self::show_held`]); `None` without a layout.
-    pub(crate) fn held_place(&mut self, line: usize) -> Option<Held> {
-        let shown = self.cursor_source_line()?;
-        let (top, cursor) = (self.global_top(), self.global_cursor());
-        let starts = self.layout.lines[self.cursor].source.start.offset;
-        let text = self.text.as_ref().and_then(|text| text.line_text(line));
-        let first = self.row_starting(line);
-        Some(Held {
-            at: starts.saturating_sub(text.map_or(starts, |text| text.start)),
-            width: self.text_width,
-            row: cursor.cast_signed() - first.cast_signed(),
-            shown: shown.cast_signed() - line.cast_signed(),
-            screen_row: cursor.saturating_sub(top),
-        })
-    }
-
     /// The source line the session has the cursor on once it is told of
     /// `position` ([`Position::params`]): the offset's, when there is one.
     pub(crate) fn told_line(&self, position: Position) -> usize {
@@ -976,51 +979,6 @@ impl DocView {
             .unwrap_or_else(|| pathlamp_nav::line_start(old, position.line).offset);
         let (found, _) = pathlamp_nav::re_anchor(&old.text, &new.text, &[], &[], offset);
         new.text.offset_to_pos(found).ok()
-    }
-
-    /// Where the view stands now.
-    pub(crate) fn anchor(&self) -> Anchor {
-        Anchor {
-            cursor: self.global_cursor(),
-            top: self.global_top(),
-            hscroll: self.hscroll,
-            column: self.column,
-        }
-    }
-
-    /// [`Self::show_place`] with the cursor as many rows from the start
-    /// of source line `line` as `held` has it, and on the same row of the
-    /// screen, where the document allows it; the cursor is never moved to
-    /// fit the top.
-    pub(crate) fn show_held(
-        &mut self,
-        line: usize,
-        offset: Option<usize>,
-        held: Held,
-        rows: usize,
-    ) {
-        let first = self.row_starting(line);
-        let cursor = if held.row > 0 && held.width != self.text_width {
-            // The line wraps at other places: the row of its text.
-            let text = self.text.as_ref().and_then(|text| text.line_text(line));
-            let offset = text.map_or(0, |text| (text.start + held.at).min(text.end));
-            self.locate_holding(line, offset).max(first)
-        } else {
-            self.row_of_line(first, line, held.row)
-        };
-        if self.hscroll > 0 {
-            self.hscroll = self.hscroll.min(self.max_hscroll());
-        }
-        let top = cursor.saturating_sub(held.screen_row.min(rows.saturating_sub(1)));
-        self.settle_at(top, cursor, rows);
-        let placed = if held.shown == 0 {
-            offset
-        } else {
-            let shown = line.saturating_add_signed(held.shown);
-            let text = self.text.as_ref().and_then(|text| text.line_text(shown));
-            text.map(|text| text.start)
-        };
-        self.placed = placed.map(|offset| (self.global_cursor(), offset));
     }
 
     /// Where the reader is, as `nav.update` takes it; `None` without a
@@ -1063,11 +1021,8 @@ impl DocView {
         if let Some(place) = self.column_place().filter(|place| place.drawn) {
             return Some(place.line.clamp(first, row.source.end.line.max(first)));
         }
-        let held = self.placed.filter(|&(global, offset)| {
-            global == self.global_cursor()
-                && (row.source.start.offset..=row.source.end.offset).contains(&offset)
-        });
-        let line = held.and_then(|(_, offset)| Some(self.text.as_ref()?.line_col(offset).0));
+        let held = self.placed_in_row();
+        let line = held.and_then(|offset| Some(self.text.as_ref()?.line_col(offset).0));
         Some(line.map_or(first, |line| line.max(first)))
     }
 
@@ -1099,14 +1054,10 @@ impl DocView {
     pub(crate) fn outline_place(&self) -> Option<(usize, usize)> {
         let line = self.cursor_source_line()?;
         let row = self.layout.lines.get(self.cursor)?;
-        let held = self.placed.filter(|&(global, offset)| {
-            global == self.global_cursor()
-                && (row.source.start.offset..=row.source.end.offset).contains(&offset)
-        });
         let offset = self
             .column_place()
             .map(|place| place.offset)
-            .or(held.map(|(_, offset)| offset))
+            .or(self.placed_in_row())
             .unwrap_or_else(|| {
                 let (start, end) = (row.source.start.offset, row.source.end.offset);
                 end.saturating_sub(1).max(start)
@@ -1121,48 +1072,6 @@ impl DocView {
         self.cursor_source_line()
             .map_or(0, |line| percent_of_line(line, self.source_lines))
     }
-}
-
-/// Where a view stands: its cursor and top layout lines (counted in the
-/// whole layout), its horizontal scroll and the offset of its column
-/// cursor. A motion of the reader changes one of them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Anchor {
-    cursor: usize,
-    top: usize,
-    hscroll: usize,
-    column: Option<usize>,
-}
-
-/// Where the cursor stood in a view before a reload: its row, counted
-/// from the one that shows the start of the source line the session has
-/// the cursor on ([`DocView::row_starting`]), and its row on the screen.
-/// The line is found again in the new text, so nothing above it counts.
-/// The row is negative on a blank row above the line's block. In a
-/// layout of another width, where the line wraps at other places, the row
-/// is the one that shows the same text.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Held {
-    pub(crate) row: isize,
-    /// How far into the line the row's text starts, in bytes, and the
-    /// text width of the layout the rows were counted in.
-    at: usize,
-    width: usize,
-    /// The lines from the session's line to the one the view says the
-    /// cursor is on ([`DocView::cursor_source_line`]): not 0 on a table's
-    /// divider, which shows the line above and the line below as well.
-    shown: isize,
-    pub(crate) screen_row: usize,
-}
-
-/// A [`Held`] kept while a formatting job runs, with the source line and
-/// the offset the session has the cursor on: the text as written has
-/// other rows, and the view may stand on one of another line.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PendingHeld {
-    held: Held,
-    line: usize,
-    offset: Option<usize>,
 }
 
 /// What a client reports of its view with `nav.update`: the cursor's
@@ -1641,95 +1550,100 @@ impl ViewState {
         self.dir.lay_out(self.dir_width());
     }
 
-    /// Lays the block `id` of the active view out in `mode` and puts the
-    /// view back on the source lines it showed, with the horizontal
-    /// scroll at 0.
-    pub(crate) fn set_block_mode(&mut self, id: String, mode: BlockMode) -> Result<(), Error> {
-        let rows = self.active_rows()?;
-        let shown = self.active_mut();
-        let position = shown.position();
-        shown.options.block_modes.insert(id, mode);
+    /// Makes `change` to what the views are laid out from, lays both out
+    /// again and puts each back on the place it showed
+    /// ([`crate::held`]), scrolled sideways as far as it still can.
+    fn lay_out_in_place(&mut self, change: impl FnOnce(&mut Self)) {
+        let held = self.hold();
+        change(self);
         self.relayout();
-        let shown = self.active_mut();
-        shown.hscroll = 0;
-        if let Some(position) = position {
-            shown.show_line(position.line, Some(position.top_line), rows);
+        self.show_again(held);
+    }
+
+    /// The places of the area and of the directory pane, to be shown in
+    /// their next layout ([`ViewState::show_again`]), which is made with
+    /// the sideways scroll of the place.
+    fn hold(&mut self) -> [Option<HeldPlace>; 2] {
+        let line = self.session_line_now();
+        let (area, dir) = if self.dir_shown() {
+            (None, line)
+        } else {
+            (line, None)
+        };
+        [(&mut self.area, area), (&mut self.dir, dir)].map(|(view, line)| {
+            let place = view.place_to_keep(line);
+            if let Some(place) = &place {
+                view.hscroll = place.hscroll();
+            }
+            place
+        })
+    }
+
+    /// Puts the views back on the places [`ViewState::hold`] took.
+    fn show_again(&mut self, [area, dir]: [Option<HeldPlace>; 2]) {
+        let Ok(rows) = self.doc_rows() else { return };
+        if let Some(place) = area {
+            self.area.show_again(place, rows);
         }
+        if let Some(place) = dir {
+            self.dir.show_again(place, rows.saturating_sub(1));
+        }
+    }
+
+    /// The source line the session has the active view's cursor on, or
+    /// will have once it is told of a motion it has not heard of.
+    fn session_line_now(&self) -> Option<usize> {
+        let position = self.active().position()?;
+        Some(if stepped(self.reported, Some(position)) {
+            self.active().told_line(position)
+        } else {
+            self.session_line
+        })
+    }
+
+    /// Lays the block `id` of the active view out in `mode`, the view
+    /// staying on the place it showed, with the horizontal scroll at 0.
+    pub(crate) fn set_block_mode(&mut self, id: String, mode: BlockMode) -> Result<(), Error> {
+        self.active_rows()?;
+        self.lay_out_in_place(|view| {
+            let shown = view.active_mut();
+            shown.options.block_modes.insert(id, mode);
+            shown.block_mode_changes += 1;
+            shown.hscroll = 0;
+        });
         Ok(())
     }
 
     /// Makes the lines of the active document wrap or be chopped
     /// (`view.wrap` outside a table or code block), with the horizontal
-    /// scroll at 0, and puts the view back on the source lines it
-    /// showed. Kept while the same revision is shown.
+    /// scroll at 0, the view staying on the place it showed. Kept while
+    /// the same revision is shown.
     pub(crate) fn set_document_wrap(&mut self, enabled: bool) -> Result<(), Error> {
-        let rows = self.active_rows()?;
-        let place = self.active().cursor_place();
-        let shown = self.active_mut();
-        shown.options.wrap_lines = enabled;
-        shown.hscroll = 0;
-        self.relayout();
-        if let Some((position, offset)) = place {
-            self.active_mut().show_place(
-                position.line,
-                Some(offset),
-                Some(position.top_line),
-                rows,
-            );
-        }
+        self.active_rows()?;
+        self.lay_out_in_place(|view| {
+            let shown = view.active_mut();
+            shown.options.wrap_lines = enabled;
+            shown.hscroll = 0;
+        });
         Ok(())
     }
 
     /// Shows the document area formatted (`view.format`) or as written,
-    /// as `made` says it can be, and puts the view back on the place it
-    /// showed. Returns what the area shows now.
+    /// as `made` says it can be, from the left edge, and puts the view
+    /// back on the source line it showed: the reader asked for other
+    /// rows, so this is not a place to keep ([`crate::held`]).
     pub(crate) fn set_document_format(
         &mut self,
         asked: bool,
         made: &pathlamp_core::Format,
     ) -> Result<(), Error> {
-        self.apply_document_format(asked, made, None)
-    }
-
-    /// [`Self::set_document_format`] for the end of the job that made
-    /// the plan: when the reader has not moved since a reload, the
-    /// place held before it is the place to show.
-    pub(crate) fn resume_document_format(
-        &mut self,
-        asked: bool,
-        made: &pathlamp_core::Format,
-    ) -> Result<(), Error> {
-        let stands = self.area.anchor();
-        let held = self
-            .area
-            .pending_held
-            .filter(|(anchor, _)| *anchor == stands)
-            .map(|(_, held)| held);
-        self.apply_document_format(asked, made, held)
-    }
-
-    fn apply_document_format(
-        &mut self,
-        asked: bool,
-        made: &pathlamp_core::Format,
-        held: Option<PendingHeld>,
-    ) -> Result<(), Error> {
         let rows = self.doc_rows()?;
         let place = self.area.cursor_place();
-        self.area.format_asked = asked;
-        self.area.format_chosen = true;
-        if asked {
-            self.area.take_format(made);
-        } else {
-            self.area.clear_format();
-        }
+        self.area.choose_format(asked, made);
         self.area.hscroll = 0;
         self.relayout();
+        self.area.held = None;
         if let Some((position, offset)) = place {
-            if let Some(held) = held {
-                self.area.show_held(held.line, held.offset, held.held, rows);
-                return Ok(());
-            }
             // The top of a source line the cursor is on is not the place
             // to keep when the line gives many rows (or fewer): the
             // cursor's row is.
@@ -1740,124 +1654,132 @@ impl ViewState {
         Ok(())
     }
 
+    /// [`Self::set_document_format`] for the end of the job that made
+    /// the plan. After a reload the reader asked for nothing: the view
+    /// stays on its place, the one it had before the reload unless the
+    /// reader has moved since.
+    pub(crate) fn resume_document_format(
+        &mut self,
+        asked: bool,
+        made: &pathlamp_core::Format,
+    ) -> Result<(), Error> {
+        if !self.area.format_renewed {
+            return self.set_document_format(asked, made);
+        }
+        self.doc_rows()?;
+        self.lay_out_in_place(|view| view.area.choose_format(asked, made));
+        Ok(())
+    }
+
     /// Scrolls the active view sideways to `target` columns, or as far
     /// as the lines reach; a wrapping document is laid out chopped
     /// while the offset is above 0 and wrapped again at 0, the view
-    /// staying on the source lines it showed. Returns the offset.
+    /// staying on the place it showed. Returns the offset.
     pub(crate) fn scroll_sideways(&mut self, target: usize) -> usize {
+        let (offset, again) = self.sideways(target);
+        if again {
+            self.lay_out_in_place(|view| view.active_mut().hscroll = offset);
+        } else {
+            self.active_mut().scroll_held(offset);
+        }
+        self.active().hscroll
+    }
+
+    /// [`Self::scroll_sideways`] for a caller that puts the view on its
+    /// place after.
+    fn lay_out_sideways(&mut self, target: usize) {
+        let (offset, again) = self.sideways(target);
+        self.active_mut().hscroll = offset;
+        if again {
+            self.relayout();
+        }
+    }
+
+    /// The sideways scroll the active view has when asked for `target`,
+    /// and whether its lines are laid out again for it.
+    fn sideways(&mut self, target: usize) -> (usize, bool) {
         let shown = self.active_mut();
-        let chopped = shown.chops();
         // Nothing to measure for the way back to 0.
         let offset = if target == 0 {
             0
         } else {
             target.min(shown.max_hscroll())
         };
-        if !shown.options.wrap_lines || (offset > 0) == chopped {
-            shown.hscroll = offset;
-            return offset;
-        }
-        let rows = self.active_rows().ok();
-        let shown = self.active_mut();
-        let place = shown.cursor_place();
-        shown.hscroll = offset;
-        self.relayout();
-        if let (Some(rows), Some((position, offset_of))) = (rows, place) {
-            self.active_mut().show_place(
-                position.line,
-                Some(offset_of),
-                Some(position.top_line),
-                rows,
-            );
-        }
-        self.active().hscroll
+        let again = shown.options.wrap_lines && (offset > 0) != shown.chops();
+        (offset, again)
     }
 
     /// Lays both views out joining soft breaks or not
-    /// (`view.join_lines`), when that changes, and puts the active view
-    /// back on the source lines it showed.
+    /// (`view.join_lines`), when that changes, each on the place it
+    /// showed ([`ViewState::lay_out_in_place`]).
     pub(crate) fn set_join_lines(&mut self, join: bool) {
         if self.area.options.join_lines == join {
             return;
         }
-        self.area.options.join_lines = join;
-        self.dir.options.join_lines = join;
-        self.relayout_in_place();
+        self.lay_out_in_place(|view| {
+            view.area.options.join_lines = join;
+            view.dir.options.join_lines = join;
+        });
     }
 
     /// Lays both views out with tab stops every `width` columns
-    /// (`tabs.width`), when that changes, and puts the active view back
-    /// on the source lines it showed. A document that has a tab width
-    /// of its own keeps it.
+    /// (`tabs.width`), when that changes, each on the place it showed. A
+    /// document that has a tab width of its own keeps it.
     pub(crate) fn set_tab_width(&mut self, width: usize) {
         if self.area.options.tab_width == width {
             return;
         }
-        self.area.options.tab_width = width;
-        self.dir.options.tab_width = width;
-        self.relayout_in_place();
+        self.lay_out_in_place(|view| {
+            view.area.options.tab_width = width;
+            view.dir.options.tab_width = width;
+        });
     }
 
     /// Lays the area out with the change marks `marks` (none: no mark
-    /// column), and puts the active view back on the source lines it
-    /// showed.
+    /// column), on the place it showed.
     pub(crate) fn set_area_marks(&mut self, marks: Option<crate::marks::FileMarks>) {
-        self.area.marks = marks;
-        self.relayout_in_place();
+        self.lay_out_in_place(|view| view.area.marks = marks);
     }
 
     /// Lays both views out with the line-number gutter on or off
-    /// (`view.line_numbers`), when that changes, and puts the active
-    /// view back on the source lines it showed.
+    /// (`view.line_numbers`), when that changes, each on the place it
+    /// showed.
     pub(crate) fn set_line_numbers(&mut self, numbered: bool) {
         if self.area.numbered == numbered {
             return;
         }
-        self.area.numbered = numbered;
-        self.dir.numbered = numbered;
-        self.relayout_in_place();
+        self.lay_out_in_place(|view| {
+            view.area.numbered = numbered;
+            view.dir.numbered = numbered;
+        });
     }
 
     /// Lays both views out wrapping the lines of source and text
-    /// documents or not (`view.wrap`), when that changes, and puts the
-    /// active view back on the source lines it showed.
+    /// documents or not (`view.wrap`), when that changes, each on the
+    /// place it showed.
     pub(crate) fn set_wrap_lines(&mut self, wrap: bool) {
         if self.area.wrap_default() == wrap && self.dir.wrap_default() == wrap {
             return;
         }
-        for view in [&mut self.area, &mut self.dir] {
-            view.wrap_default = Some(wrap);
-            view.options.wrap_lines = wrap;
-        }
-        self.relayout_in_place();
+        self.lay_out_in_place(|view| {
+            for view in [&mut view.area, &mut view.dir] {
+                view.wrap_default = Some(wrap);
+                view.options.wrap_lines = wrap;
+            }
+        });
     }
 
     /// Lays both views out with code blocks numbered or not
-    /// (`view.code_line_numbers`), when that changes, and puts the
-    /// active view back on the source lines it showed.
+    /// (`view.code_line_numbers`), when that changes, each on the place
+    /// it showed.
     pub(crate) fn set_code_line_numbers(&mut self, numbered: bool) {
         if self.area.options.code_line_numbers == numbered {
             return;
         }
-        self.area.options.code_line_numbers = numbered;
-        self.dir.options.code_line_numbers = numbered;
-        self.relayout_in_place();
-    }
-
-    /// Lays both views out again and puts the active view back on the
-    /// source lines it showed, scrolled sideways as far as it still can.
-    fn relayout_in_place(&mut self) {
-        let rows = self.active_rows().ok();
-        let position = self.active().position();
-        self.relayout();
-        if let (Some(rows), Some(position)) = (rows, position) {
-            let hscroll = self.active().hscroll;
-            let shown = self.active_mut();
-            shown.show_line(position.line, Some(position.top_line), rows);
-            if hscroll > 0 {
-                shown.hscroll = hscroll.min(shown.max_hscroll());
-            }
-        }
+        self.lay_out_in_place(|view| {
+            view.area.options.code_line_numbers = numbered;
+            view.dir.options.code_line_numbers = numbered;
+        });
     }
 
     /// The attached client's size, or error `1006` for a view command.
@@ -1869,6 +1791,13 @@ impl ViewState {
             )
         })
     }
+}
+
+/// Whether the cursor of a view at `position` was moved since the session
+/// was told of `told`: the top alone differs after a new layout too.
+fn stepped(told: Option<Position>, position: Option<Position>) -> bool {
+    let cursor = |p: Position| (p.line, p.offset, p.hscroll);
+    told.map(cursor) != position.map(cursor)
 }
 
 /// What [`follow`] reads of the session's current document before it
@@ -1950,11 +1879,6 @@ pub fn follow(session: &mut Session) {
     let mut untold = false;
     let mut searched_from = None;
     let view = view_state(session);
-    if jumped {
-        // Also a jump to where the view stands, which its anchor does
-        // not show.
-        view.area.pending_held = None;
-    }
     view.shown = Some(generation);
     let told = view.reported;
     let session_line = view.session_line;
@@ -2027,8 +1951,6 @@ pub fn follow(session: &mut Session) {
                 }
             } else if revised {
                 // The screen as the reader left it, before the layout goes.
-                // A place held while a job runs is the one to keep, not
-                // the one the text as written gives.
                 if !jumped {
                     // A motion in the same catch-up as the reload was made
                     // in the text the view shows still, and the session has
@@ -2039,8 +1961,7 @@ pub fn follow(session: &mut Session) {
                     // say themselves what line is current.
                     let position = shown.position();
                     untold = told.is_some() && told != position;
-                    let cursor = |p: Position| (p.line, p.offset, p.hscroll);
-                    let stepped = told.map(cursor) != position.map(cursor);
+                    let stepped = stepped(told, position);
                     let elsewhere =
                         untold && stepped && !matches!(current.kind.as_str(), "directory" | "help");
                     let moved_to = document
@@ -2051,15 +1972,19 @@ pub fn follow(session: &mut Session) {
                         (line, offset, at) = (pos.line, Some(pos.offset), (pos.line, pos.col));
                         hscroll = shown.hscroll;
                     }
-                    let carried = shown
-                        .pending_held
-                        .filter(|(anchor, _)| *anchor == shown.anchor())
-                        .map(|(_, pending)| pending.held);
                     // Counted from the line that is found again.
                     let from = position
                         .filter(|_| stepped)
                         .map_or(session_line, |position| shown.told_line(position));
-                    held = carried.or_else(|| shown.held_place(from));
+                    held = match shown.standing() {
+                        Some(place) => {
+                            hscroll = place.hscroll();
+                            // The session may have been told another line
+                            // of the same row since (a table's divider).
+                            Some((place.held, place.line.cast_signed() - from.cast_signed()))
+                        }
+                        None => shown.held_place(from).map(|held| (held, 0)),
+                    };
                     on_text = shown.column_place().is_some_and(|place| place.drawn);
                 } else if shown.keep_for_search(moved).is_some() {
                     // A search in the cursor mode starts from the screen,
@@ -2072,6 +1997,7 @@ pub fn follow(session: &mut Session) {
                 }
                 if let Some(made) = &renewed {
                     shown.renew_format(made);
+                    shown.format_renewed = shown.format_pending.is_some();
                 }
                 // Block ids are index paths: a mode stays with its id
                 // for as long as the new text has a block of it.
@@ -2126,7 +2052,7 @@ pub fn follow(session: &mut Session) {
     }
     if let Ok(rows) = view.active_rows() {
         if let Some(((pos, from), hscroll)) = searched_from {
-            view.scroll_sideways(hscroll);
+            view.lay_out_sideways(hscroll);
             let shown = view.active_mut();
             shown.show_held(pos.line, Some(pos.offset), from, rows);
             let row = shown.global_cursor();
@@ -2139,9 +2065,12 @@ pub fn follow(session: &mut Session) {
         let shape = kept
             .as_ref()
             .map_or(hscroll, crate::search_mode::Kept::hscroll);
-        view.scroll_sideways(shape);
+        view.lay_out_sideways(shape);
         match held {
-            Some(held) => view.active_mut().show_held(line, offset, held, rows),
+            Some((held, lines)) => {
+                let line = line.saturating_add_signed(lines);
+                view.active_mut().show_held(line, offset, held, rows);
+            }
             None => view.active_mut().show_place(line, offset, top_line, rows),
         }
         if let Some(kept) = kept {
@@ -2162,14 +2091,15 @@ pub fn follow(session: &mut Session) {
             }
             view.active_mut().settle(rows);
         }
-        // Where the reload left the view, with the column cursor placed:
-        // what the end of the job compares with.
-        if let Some(held) = held {
-            let shown = view.active_mut();
-            if shown.format_pending.is_some() {
-                let pending = PendingHeld { held, line, offset };
-                shown.pending_held = Some((shown.anchor(), pending));
+        // Where the reload left the view, with the column cursor placed.
+        // A jump, also one to where the view stands, ends the place.
+        let shown = view.active_mut();
+        match held {
+            Some((held, lines)) => {
+                let line = line.saturating_add_signed(lines);
+                shown.keep_reloaded(held, line, offset, hscroll, on_text);
             }
+            None => shown.held = None,
         }
     }
     if let Some(Some(
@@ -2233,7 +2163,8 @@ pub(crate) fn reweave(session: &mut Session) {
         .as_deref()
         .and_then(|old| view.area.kept(old, &document));
     let hscroll = view.area.hscroll;
-    let position = view.area.position();
+    let line = view.session_line_now().filter(|_| !view.dir_shown());
+    let held = view.area.place_to_keep(line);
     // The focused link stays if the document still has it, however far
     // the view is from it: links come from the document, not the window.
     let focus = view
@@ -2247,8 +2178,8 @@ pub(crate) fn reweave(session: &mut Session) {
     shown.focus = focus;
     if shown.lines_through(reach) == before {
         shown.place(top, cursor);
-    } else if let (Some(rows), Some(position)) = (rows, position) {
-        shown.show_line(position.line, Some(position.top_line), rows);
+    } else if let (Some(rows), Some(held)) = (rows, held) {
+        shown.show_again(held, rows);
     }
     shown.hscroll = 0;
     if hscroll > 0 {

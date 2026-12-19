@@ -303,7 +303,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 Target::Top | Target::Bottom | Target::Line | Target::Percent
             ) {
                 // The reader says where to be, also when it is here.
-                view.pending_held = None;
+                view.held = None;
             }
             match p.target {
                 Target::Top => view.place(0, 0),

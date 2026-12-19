@@ -64,6 +64,7 @@ mod following;
 mod format;
 pub mod front_end;
 mod gutter;
+mod held;
 mod help;
 mod hints;
 mod history;
