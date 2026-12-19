@@ -15,10 +15,15 @@ so that a random directory name is not a red job.
 
 ## Acceptance criteria
 
-- [ ] The test looks at the document's rows only, and still fails when the
+- [x] The test looks at the document's rows only, and still fails when the
       record's third line is drawn.
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui (tests only; `xtask red --allow-none`).
 * **Points:** 1. **Model:** sonnet.
+
+## As built (2026-12-19)
+
+The assertion leaves out the first and the last row. With an area one
+row higher, where `age  │ 42` is drawn, it fails.
