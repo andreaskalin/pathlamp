@@ -79,7 +79,7 @@
 
 use std::ops::Range;
 
-use pathlamp_layout::{BlockHeight, Layout, LayoutOptions, Piece, Pieces, line_width};
+use pathlamp_layout::{BlockHeight, Layout, LayoutOptions, Line, Piece, Pieces, line_width};
 
 use crate::motion::{block_starts, first_layout_line, heading_starts, last_layout_line, stepped};
 use crate::view::DocView;
@@ -780,16 +780,52 @@ impl DocView {
         }
     }
 
-    /// The global layout line `row` rows below `first`, the first of its
-    /// source line, or the last row of that source line when it has no so
-    /// many; the window slides to hold it. The line is measured to that
-    /// row, not to its end: what is below it costs nothing.
-    pub(crate) fn row_of_line(&mut self, first: usize, row: usize) -> usize {
+    /// The global layout line that shows the start of source line `line`:
+    /// the row a place in the line is counted from
+    /// ([`crate::view::Held`]). It is the row of another line when `line`
+    /// starts in the middle of one (a joined paragraph), the first of
+    /// several rows that show the same source (a table row that wraps),
+    /// and not a blank row put above them; when no row shows the start,
+    /// the first row after it ([`Self::locate_from`]). The window slides
+    /// to hold it.
+    pub(crate) fn row_starting(&mut self, line: usize) -> usize {
+        let start = self.text.as_ref().and_then(|text| text.line_text(line));
+        let Some(start) = start.map(|text| text.start) else {
+            return self.locate_from(line);
+        };
+        let found = self.locate_holding(line, start);
+        let Some(at) = found.checked_sub(self.base) else {
+            return found;
+        };
+        let rows = self.layout.lines.get(..=at).unwrap_or_default();
+        let same = rows.last().map_or(0, |last| {
+            let shows = |row: &&Line| {
+                !row.runs.is_empty() && row.source.start.offset == last.source.start.offset
+            };
+            rows.iter().rev().skip(1).take_while(shows).count()
+        });
+        found - same
+    }
+
+    /// The global layout line `row` rows below `first`, the row that
+    /// shows the start of source line `line`, or the last row of the
+    /// line when it has no so many; above it when negative, as far as
+    /// the rows there are blank. The window slides to hold it. The line
+    /// is measured to that row, not to its end: what is below it costs
+    /// nothing.
+    pub(crate) fn row_of_line(&mut self, first: usize, line: usize, row: isize) -> usize {
         let starts_on = |view: &Self, at: usize| view.layout.lines[at].source.start.line;
-        let Some(line) = self.reach(first).map(|at| starts_on(self, at)) else {
+        let Some(at) = self.reach(first) else {
             return first;
         };
-        let wanted = first.saturating_add(row);
+        if row <= 0 {
+            let above = self.layout.lines[..at].iter().rev();
+            let blank = above.take(row.unsigned_abs());
+            return first - blank.take_while(|above| above.runs.is_empty()).count();
+        }
+        // `line` may start in a row of the line before, or have no row.
+        let line = starts_on(self, at).max(line);
+        let wanted = first.saturating_add(row.unsigned_abs());
         if let Some(at) = self.reach(wanted) {
             let from = first.saturating_sub(self.base);
             match (from..=at).find(|&at| starts_on(self, at) > line) {
