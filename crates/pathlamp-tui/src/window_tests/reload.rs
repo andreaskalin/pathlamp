@@ -166,6 +166,28 @@ fn a_reload_after_a_jump_to_any_line_moves_nothing() {
     }
 }
 
+/// Lines inserted above that make the line numbers a column wider wrap a
+/// long line at other places: the cursor is on the row of its text, not
+/// on the row as many rows down.
+#[test]
+fn a_reload_that_changes_the_width_keeps_the_cursor_on_its_text() {
+    let words: String = (0..1500).map(|n| format!("w{n:04} ")).collect();
+    let text = format!("{}{words}\nlast\n", "short\n".repeat(90));
+    let (_dir, path) = temp_file("numbers.txt", &text);
+    let (mut view, _) = viewing(&path, NARROW, true);
+    ok(
+        &mut view,
+        "view.goto",
+        json!({"target": "line", "value": 91}),
+    );
+    cursor_to(&mut view, "w0500");
+    let (_, row, _) = cursor_on_screen(&mut view);
+    change(&mut view, &path, &format!("{}{text}", "new\n".repeat(20)));
+    let (line, after, shown) = cursor_on_screen(&mut view);
+    assert_eq!((line, after), (Some(111), row));
+    assert!(shown.contains("w0500"), "{shown}");
+}
+
 /// A joined paragraph between two others and a table, `second` the
 /// paragraph's second line, which starts in the middle of a row.
 fn joined_with(above: &str, second: &str) -> String {
