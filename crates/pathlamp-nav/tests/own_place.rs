@@ -106,3 +106,59 @@ fn a_blank_line_in_a_run_of_them_keeps_its_place_beside_a_change() {
         assert_eq!(found(&old, &new, line), line);
     }
 }
+
+#[test]
+fn the_line_right_above_an_added_block_keeps_its_number() {
+    // The block ends in the same two lines, so the line above it and the
+    // line below it are both beside the last of them too.
+    let (before, after) = (run("before", 9), run("after", 9));
+    let old = [&before[..], &lines("|#[test]"), &after].concat();
+    let new = [&before[..], &lines("|#[test]|fn x|}||#[test]"), &after].concat();
+    assert_eq!(found(&old, &new, 10), 10, "the blank line");
+    assert_eq!(found(&old, &new, 11), 11, "#[test]");
+    assert_eq!(found(&old, &new, 12), 16, "the line below the block");
+}
+
+#[test]
+fn the_line_right_above_a_removed_block_keeps_its_number() {
+    let (before, after) = (run("before", 9), run("after", 9));
+    let old = [&before[..], &lines("}||fn x|y|}|"), &after].concat();
+    let new = [&before[..], &lines("}|"), &after].concat();
+    // The block's own closing lines are gone or these, which is the same.
+    for line in [9, 10, 11] {
+        assert_eq!(found(&old, &new, line), line);
+    }
+    assert_eq!(found(&old, &new, 16), 12, "the line below the block");
+}
+
+#[test]
+fn a_line_in_a_run_of_equal_lines_keeps_its_number_when_the_run_changes_below_it() {
+    for text in ["", "}", "- item"] {
+        let equal = |count| vec![text.to_owned(); count];
+        let old = [&run("before", 3)[..], &equal(12), &run("after", 3)].concat();
+        for count in [10, 11, 13, 14, 30] {
+            let new = [&run("before", 3)[..], &equal(count), &run("after", 3)].concat();
+            // Every line of the run that both texts have.
+            for line in 4..=3 + count.min(12) {
+                assert_eq!(found(&old, &new, line), line, "{text:?}, {count} of 12");
+            }
+        }
+        // A block added below the run that ends in a run like it.
+        let block = [&lines("x|y")[..], &equal(12)].concat();
+        let new = [&old[..15], &block, &old[15..]].concat();
+        for line in 4..=15 {
+            assert_eq!(found(&old, &new, line), line, "{text:?}, a block below");
+        }
+    }
+}
+
+#[test]
+fn with_several_changes_a_line_needs_its_neighbour_below_to_keep_its_number() {
+    let old = [&run("before", 9)[..], &lines("}|"), &run("after", 9)].concat();
+    // A block added below the blank line, and the last line changed.
+    let mut new = [&old[..11], &lines("fn x|y|}|"), &old[11..]].concat();
+    *new.last_mut().unwrap() = "changed".to_owned();
+    assert_eq!(found(&old, &new, 10), 10);
+    // Its neighbour below has changed: the twin agrees on both sides.
+    assert_eq!(found(&old, &new, 11), 15);
+}
