@@ -10,7 +10,10 @@
 //! 2. **Snippet**: the line itself, found by its text, the anchor's
 //!    [snippet](Anchor::snippet), as a whole line without the whitespace
 //!    around it (a snippet cut from a longer line: as the start of one).
-//!    A blank line is a line like any other. Of several lines with that
+//!    A blank line is a line like any other. One that did not change,
+//!    nor anything above it, nor the line below it, keeps its number; at
+//!    the bottom of the text likewise, moved with its end (the `lines`
+//!    module has the details). Otherwise, of several lines with that
 //!    text the one whose neighbours above and below agree best with the
 //!    old ones is taken, and of equally good ones the one nearest to the
 //!    old place moved by what was inserted or removed above it. One that

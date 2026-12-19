@@ -966,7 +966,9 @@ history and the marks in the file keep their place: each is found
 again by its offset when the text around it is unchanged, else by the
 text of its line, blank lines included, else by its
 markdown heading, else by its line number (the last line when the
-file got shorter). When several lines have that text, the one whose
+file got shorter). When several lines have that text, a line that did not
+change, nor anything above it, nor the line below it, keeps its line
+number. Otherwise the one whose
 neighbours above and below match best is taken, and of equally good
 ones the one nearest to where the lines added or removed above put it;
 when no neighbour matches, the line is found only if its text occurs

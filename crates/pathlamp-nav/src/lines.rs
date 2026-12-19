@@ -4,8 +4,10 @@
 //! the lines around it:
 //!
 //! * The whole lines the two texts have in common at the top and at the
-//!   bottom are compared byte for byte. A line with [`NEAR`] of them, or
-//!   the edge of the text, on either side needs nothing more.
+//!   bottom are compared byte for byte. One whose neighbour towards the
+//!   change is in common too [stays](Lines::settled) where it is, at the
+//!   top with its number and at the bottom moved with the end of the
+//!   text: no twin can agree on more sides, only in more lines.
 //! * Any other line is looked up by its text among the lines in between.
 //!   Of its occurrences there, the one whose neighbours
 //!   [agree](Agreement) best is taken, and of equally good ones the one
@@ -131,14 +133,21 @@ impl<'a> Lines<'a> {
         })
     }
 
-    /// Where `line` is when it lies well inside the lines in common at
-    /// the top or at the bottom.
+    /// Where `line` is when it is in common at the top or the bottom and
+    /// its neighbour towards the change is too. The top comes first:
+    /// nothing above the line changed. At the bottom the lines next to the
+    /// change can instead be the end of a block added below `line` that
+    /// ends the same, unless one block added or removed is all that
+    /// changed. Then only a line with [`NEAR`] of them above it is sure.
     fn settled(&self, line: usize) -> Option<usize> {
         let (old, new) = (self.old.line_count(), self.new.line_count());
-        if line + NEAR < self.top || self.top == old && old == new {
+        if line + 1 < self.top || self.top == old {
             return Some(line);
         }
-        (line >= old - self.bottom + NEAR).then(|| line + new - old)
+        let one_block = self.top + self.bottom >= old.min(new);
+        let above = if one_block { 1 } else { NEAR };
+        let sure = line >= old - self.bottom + above || self.bottom == old;
+        sure.then(|| line + new - old)
     }
 
     /// Whether the new line `there`, which agrees with `line` as

@@ -27,6 +27,10 @@ top.
   snippet from a line start, after leading whitespace, to the line
   end (a snippet cut from a longer line counts where it starts the
   trimmed line), so `inserted 1` is not found inside `inserted 10`.
+  A line in common at the top of both texts, whose neighbour below is
+  too, keeps its number; one in common at the bottom moves with the end
+  of the text, when one block added or removed is all that changed or
+  eight lines above it are in common too (reanchor-twin-below).
   Of several occurrences the one whose neighbours above and below
   agree best with the old line's is taken, and of equally good ones
   the one nearest to the old place moved by what was inserted or
