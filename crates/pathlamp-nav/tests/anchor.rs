@@ -856,6 +856,25 @@ fn line_edit() -> impl Strategy<Value = LineEdit> {
     ]
 }
 
+/// Whether the change from `old` to `new` can be read as one block
+/// inserted or removed right below 0-based line `at`, with nothing above
+/// the block changed: the line is the last one in common at the top, and
+/// all that follows in one text ends what follows in the other.
+///
+/// An edit above the line can be read so too. With `x`, `end`, `}` and
+/// `x`, `end` inserted once more, the new text is the same whether the
+/// copy came above the first `end` or right below it, so the texts do not
+/// tell whether `end` moved. Then its own number is as right as the
+/// shifted one (reanchor-twin-below: nothing above the line changed, and
+/// it keeps its number), and the property takes either but no other.
+fn also_right_below(old: &[String], new: &[String], at: usize) -> bool {
+    let rest = at + 1;
+    new.len() >= rest
+        && old[..rest] == new[..rest]
+        && old.get(rest) != new.get(rest)
+        && (old[rest..].ends_with(&new[rest..]) || new[rest..].ends_with(&old[rest..]))
+}
+
 proptest! {
     /// The text has 3 to 24 lines of few kinds, so most lines repeat.
     /// The cursor is on line `at`, `col` bytes in. One edit is made on
@@ -906,7 +925,19 @@ proptest! {
             _ => {}
         }
         let expected = (at as isize + shift) as usize;
-        if identified(&old, &new, at) == vec![expected] {
+        if identified(&old, &new, at) != vec![expected] {
+            return Ok(());
+        }
+        if expected != at && also_right_below(&old, &new, at) {
+            let (old_text, new_text) = (joined_lines(&old), joined_lines(&new));
+            let (found, stage) = moved(&old_text, &new_text, start_of(&old, at) + col);
+            prop_assert!(
+                [at, expected].map(|line| start_of(&new, line) + col).contains(&found),
+                "line {} col {col} of {old_text:?} in {new_text:?}, stage {stage:?}: {found}",
+                at + 1
+            );
+            prop_assert!(matches!(stage, Stage::Exact | Stage::Snippet), "stage {stage:?}");
+        } else {
             assert_stays(&old, &new, at, col, expected, "a random edit");
         }
     }

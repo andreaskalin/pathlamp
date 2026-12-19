@@ -4,8 +4,10 @@
 //! the lines around it:
 //!
 //! * The whole lines the two texts have in common at the top and at the
-//!   bottom are compared byte for byte. A line with [`NEAR`] of them, or
-//!   the edge of the text, on either side needs nothing more.
+//!   bottom are compared byte for byte. Such a line
+//!   [stays](Lines::settled) where it is, at the top with its number and
+//!   at the bottom moved with the end of the text. When more changed than
+//!   one block added or removed, those nearest to the change do not count.
 //! * Any other line is looked up by its text among the lines in between.
 //!   Of its occurrences there, the one whose neighbours
 //!   [agree](Agreement) best is taken, and of equally good ones the one
@@ -131,14 +133,28 @@ impl<'a> Lines<'a> {
         })
     }
 
-    /// Where `line` is when it lies well inside the lines in common at
-    /// the top or at the bottom.
+    /// The place `line` has as one in common at the top or the bottom,
+    /// when that is sure. The top comes first: nothing above the line
+    /// changed.
+    ///
+    /// When one block added or removed is all that changed, every line in
+    /// common is sure. Otherwise the one right above a change can have
+    /// moved, so at the top its neighbour below must be in common too. At
+    /// the bottom the lines right below a change can be the end of a block
+    /// added below `line` that ends the same, so [`NEAR`] lines above it
+    /// must be in common.
     fn settled(&self, line: usize) -> Option<usize> {
         let (old, new) = (self.old.line_count(), self.new.line_count());
-        if line + NEAR < self.top || self.top == old && old == new {
+        let one_block = self.top + self.bottom >= old.min(new);
+        let (below, above) = if one_block { (0, 0) } else { (1, NEAR) };
+        // The place after the last line ending is a line here too, one past
+        // the last, and goes with the last line. At the top that place is
+        // certain to be there only when more lines follow.
+        if line + below < self.top || self.top == old && old < new {
             return Some(line);
         }
-        (line >= old - self.bottom + NEAR).then(|| line + new - old)
+        let at_bottom = self.bottom > 0 && line >= old - self.bottom + above;
+        at_bottom.then(|| line + new - old)
     }
 
     /// Whether the new line `there`, which agrees with `line` as
@@ -365,7 +381,8 @@ fn nearest(places: &[u32], to: usize) -> impl Iterator<Item = usize> + '_ {
 }
 
 /// How many whole lines, line endings included, `old` and `new` have in
-/// common at the top and at the bottom.
+/// common at the top and at the bottom. A last line without an ending is
+/// the same line at the top as one that has it.
 fn common_lines(old: &TextStore, new: &TextStore) -> (usize, usize) {
     let (a, b) = (old.text(), new.text());
     if a == b {
@@ -389,7 +406,14 @@ fn common_lines(old: &TextStore, new: &TextStore) -> (usize, usize) {
         let line = line_at(text, from) + usize::from(!both);
         text.line_count().saturating_sub(line)
     };
-    (above(old).min(above(new)), below(old).min(below(new)))
+    let lines = above(old).min(above(new));
+    // Where one text ends, the line it ends with has no ending to compare.
+    let one_ends = top == a.len().min(b.len());
+    let line_ends = |text: &TextStore| {
+        lines < text.line_count() && line_start(text, lines) + line_text(text, lines).len() == top
+    };
+    let last = one_ends && line_ends(old) && line_ends(new);
+    (lines + usize::from(last), below(old).min(below(new)))
 }
 
 /// How many bytes `a` and `b` have in common from one end; `part` takes
