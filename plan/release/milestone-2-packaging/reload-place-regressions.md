@@ -26,12 +26,12 @@ so that keeping my place never hides what I follow, or makes me wait.
 
 ## Acceptance criteria
 
-- [ ] A reload followed by a jump in the same catch-up shows the target
+- [x] A reload followed by a jump in the same catch-up shows the target
       as the jump alone would, for wrapped and unwrapped text, by
       `user.follow`'s path and by commands.
-- [ ] A reload with the cursor on a last line of 16 MiB stays within the
+- [x] A reload with the cursor on a last line of 16 MiB stays within the
       bound of `long_line_budget.rs`, in a budget test of its own.
-- [ ] The tests of reload-keeps-screen and reload-place-while-formatting
+- [x] The tests of reload-keeps-screen and reload-place-while-formatting
       pass unedited.
 
 ## Execution notes
@@ -111,3 +111,11 @@ so that keeping my place never hides what I follow, or makes me wait.
 * From the code: a reload while a search is typed in the cursor mode
   leaves the row to come back to (`Moves::row`,
   `crates/pathlamp-tui/src/search_mode.rs`) counted in the old text.
+
+## Verified (2026-12-19)
+
+Orchestrator: `xtask red`: 8 of 8 red commits red; `ci --affected`
+passed; the review's own examples run on the branch: the followed change
+is the first row (4 of 4), a 16 MB last line reloads in 30 ms (release).
+Merged and ticked. What was left alone is filed: reload-then-command and
+goto-bottom-long-last-line.

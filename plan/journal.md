@@ -27,8 +27,9 @@ and could move the cursor when lines wrap or are formatted
 **reload-place-while-formatting** (split roles, merged). Run
 50495106883 ticked the morning's two fixes and found a race in a test
 (**cursor-definition-index-race**, merged). The day's review found two
-regressions in the reload fix (**reload-place-regressions**) and two
-older gaps beside it (**reload-place-markdown**, **relayout-keeps-place**).
+regressions in the reload fix (**reload-place-regressions**, fixed the
+same day; it filed **reload-then-command** and
+**goto-bottom-long-last-line**) and two older gaps beside it (**reload-place-markdown**, **relayout-keeps-place**).
 
 **2026-12-17.** Andreas said "go ahead" on the morning's status and
 asked to "renice all tests" mid-morning (now `nice -n 19 ionice -c3`
