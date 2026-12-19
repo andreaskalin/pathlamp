@@ -38,3 +38,76 @@ so that keeping my place never hides what I follow, or makes me wait.
 
 * **Crates:** pathlamp-tui. **Split roles** (P100).
 * **Points:** 5. **Model:** sonnet (writer), opus (implementer).
+
+## As built (2026-12-19)
+
+* **A jump is told from a reload by the session**, not by comparing
+  places: `Open` (`crates/pathlamp-core/src/commands/open.rs`) keeps the
+  generation of the last move of the location that was no document
+  replaced in place. `move_to` and `make_current` set it; `reload`,
+  `replace_derived` and `replace_directory` go through the new
+  `re_place`, which does not. The view reads it as the hidden
+  `Session::moved_generation`, which is not part of the command API, and
+  `follow` (`crates/pathlamp-tui/src/view.rs`) holds the old place only
+  when there was no move since it last caught up.
+* **What ends where, in one catch-up:**
+  * one or more reloads and a jump (`nav.goto`, `nav.back`,
+    `nav.forward`, `nav.jump`, `mark.jump`, a search), in any order: as
+    the jump alone, also to the line the cursor was on. The jump ends
+    the cursor mode as it does alone; `search.next` keeps it, and the
+    screen too when the match is on it (the screen is shown in the new
+    text first, then the search);
+  * a motion of the view (`view.goto`, `view.cursor`, `view.scroll`,
+    `view.hscroll`) before or after the reload: it was made in the text
+    still shown and the session has not heard of it. It was lost, before
+    reload-keeps-screen too. Now the view finds its own cursor again in
+    the new text and reports it. Its line numbers are the old text's:
+    with lines inserted above, `view.goto` 20 after `doc.reload` is the
+    text that was line 20, as the command answered. A directory listed
+    again and the help made again (also by a resize) keep the line the
+    session gives;
+  * reloads alone hold the place, and a reload of a document that is
+    not shown leaves the view as it is, as before.
+* **While a formatting job is pending** a jump, `view.goto` to a line, a
+  percent, the top or the bottom, and `view.cursor` end the held place,
+  also when they go to where the view stands already.
+* **The cost.** `show_held` asks `DocView::row_of_line`
+  (`crates/pathlamp-tui/src/window.rs`) for the held row: it measures down
+  to that row and looks whether the line still goes on there; only a
+  line that ended above it is looked up by its end, which is then
+  measured already. So a reload costs what reading and opening the text
+  does, plus the height pass from the top of the document down to the
+  cursor's row and the screen. It does not depend on how much of the
+  line, or of the document, is below. Far down a line the rows above
+  are measured, as for every place far down a document, for the row
+  numbers are counted from the top.
+
+  `doc.reload`, 16 MiB last line, in ms, before and after:
+
+  | | release | debug |
+  |---|---|---|
+  | ASCII, cursor at its start | 1320, 31 | 8500, 120 |
+  | not ASCII, cursor at its start | 3304, 44 | not measured, 164 |
+  | ASCII, the middle (row 84 002) | not measured, 42 | not measured, 170 |
+  | ASCII, the last row (167 936) | not measured, 40 | not measured, 163 |
+
+  (8500 is the review's figure; the others were measured here.)
+* **Found on the way and fixed**, as it came with reload-keeps-screen: in
+  markdown, a reload with the cursor on a later line of the last
+  paragraph (a search match, say) went to the top of the document, for
+  no row starts on or after that line.
+* Tests of this step: `crates/pathlamp-tui/tests/reload_then_move.rs`,
+  `crates/pathlamp-tui/src/window_tests/reload.rs` (pieces measured and
+  laid out), and two in `open.rs`.
+
+### Left alone, not in this story
+
+* `doc.close` and `doc.open` of a file that changed, in one request,
+  show the old text: path and revision are the same, so the view keeps
+  its layout.
+* `view.goto target=bottom` on a long wrapped last line puts the top at
+  its end and the cursor on its first row, off the screen; a reload then
+  goes to the cursor.
+* From the code: a reload while a search is typed in the cursor mode
+  leaves the row to come back to (`Moves::row`,
+  `crates/pathlamp-tui/src/search_mode.rs`) counted in the old text.

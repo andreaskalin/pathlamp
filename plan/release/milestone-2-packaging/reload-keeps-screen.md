@@ -60,8 +60,11 @@ so that I do not lose my place every time the file is saved.
 * The offset of the location is used only where a later source line of a
   joined paragraph starts no row of its own; otherwise it would put a
   formatted record's cursor on the wrong row.
-* Only the line and two row counts are measured, through
-  `locate_from`, which slides the window: no whole-document pass.
+* The rows are found through `locate_from`, which slides the window.
+  As built here this measured the whole of a last source line, however
+  long (the line after it was asked for, and there is none); since
+  reload-place-regressions a reload measures down to the cursor's row
+  and the screen, for a last line as for any other.
 
 ## Verified (2026-12-19)
 
