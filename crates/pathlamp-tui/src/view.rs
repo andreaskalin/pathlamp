@@ -1849,9 +1849,15 @@ struct Current {
 /// When `session` was built without [`register`].
 pub fn follow(session: &mut Session) {
     let generation = session.generation();
-    if view_state(session).shown == Some(generation) {
+    let last = view_state(session).shown;
+    if last == Some(generation) {
         return;
     }
+    // Whether a command moved the location since the view last caught up:
+    // a reload does not, and a jump after it in the same catch-up (the
+    // jump of `user.follow`, two commands in one request) is shown as the
+    // jump alone, also one to the line the cursor was on.
+    let jumped = last.is_none_or(|last| session.moved_generation() > last);
     if view_state(session).panes.is_open(crate::history::NAME) {
         let list = session.dispatch("nav.history", json!({})).ok();
         view_state(session).history.load(list.as_ref());
@@ -1955,11 +1961,13 @@ pub fn follow(session: &mut Session) {
                 // The screen as the reader left it, before the layout goes.
                 // A place held while a job runs is the one to keep, not
                 // the one the text as written gives.
-                let carried = shown
-                    .pending_held
-                    .filter(|(anchor, _)| *anchor == shown.anchor())
-                    .map(|(_, held)| held);
-                held = carried.or_else(|| shown.held_place());
+                if !jumped {
+                    let carried = shown
+                        .pending_held
+                        .filter(|(anchor, _)| *anchor == shown.anchor())
+                        .map(|(_, held)| held);
+                    held = carried.or_else(|| shown.held_place());
+                }
                 if let Some(made) = &renewed {
                     shown.renew_format(made);
                 }
