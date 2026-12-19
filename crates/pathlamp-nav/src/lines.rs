@@ -148,8 +148,9 @@ impl<'a> Lines<'a> {
         let one_block = self.top + self.bottom >= old.min(new);
         let (below, above) = if one_block { (0, 0) } else { (1, NEAR) };
         // The place after the last line ending is a line here too, one past
-        // the last, and goes with the last line.
-        if line + below < self.top || self.top == old {
+        // the last, and goes with the last line. At the top that place is
+        // certain to be there only when more lines follow.
+        if line + below < self.top || self.top == old && old < new {
             return Some(line);
         }
         let at_bottom = self.bottom > 0 && line >= old - self.bottom + above;
@@ -380,7 +381,8 @@ fn nearest(places: &[u32], to: usize) -> impl Iterator<Item = usize> + '_ {
 }
 
 /// How many whole lines, line endings included, `old` and `new` have in
-/// common at the top and at the bottom.
+/// common at the top and at the bottom. A last line without an ending is
+/// the same line at the top as one that has it.
 fn common_lines(old: &TextStore, new: &TextStore) -> (usize, usize) {
     let (a, b) = (old.text(), new.text());
     if a == b {
@@ -404,7 +406,14 @@ fn common_lines(old: &TextStore, new: &TextStore) -> (usize, usize) {
         let line = line_at(text, from) + usize::from(!both);
         text.line_count().saturating_sub(line)
     };
-    (above(old).min(above(new)), below(old).min(below(new)))
+    let lines = above(old).min(above(new));
+    // Where one text ends, the line it ends with has no ending to compare.
+    let one_ends = top == a.len().min(b.len());
+    let line_ends = |text: &TextStore| {
+        lines < text.line_count() && line_start(text, lines) + line_text(text, lines).len() == top
+    };
+    let last = one_ends && line_ends(old) && line_ends(new);
+    (lines + usize::from(last), below(old).min(below(new)))
 }
 
 /// How many bytes `a` and `b` have in common from one end; `part` takes
