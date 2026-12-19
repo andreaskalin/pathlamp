@@ -13,7 +13,7 @@
 //!   agrees better with another old line is that line, and is passed
 //!   over.
 //! * Without a neighbour in common an occurrence is the line only when
-//!   its text occurs once in either text: then it was moved, or
+//!   its text occurs once in each text: then it was moved, or
 //!   everything around it was edited.
 //!
 //! Lines are compared without the whitespace around them, and by their

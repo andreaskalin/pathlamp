@@ -47,3 +47,67 @@ so that lines inserted above do not move me off what I read.
   code text one off, one compared the status line, and one called two
   equal neighbourhoods different. Corrected, all four fail on the code of
   `main` because the cursor does not follow its text.
+
+## As built (2026-12-19)
+
+* **Where.** `crates/pathlamp-nav/src/lines.rs` (new) answers which line
+  of the new text is a given old one; `anchor.rs` turns that into a place
+  and a stage. `ReAnchor::new(old, new, headings…)` holds what the places
+  of one reload share; `Open::reload` makes one for the location, the
+  history, the marks and their top lines. `re_anchor` and
+  `re_anchor_location` remain, for a single place.
+* **The rule.**
+  1. The whole lines both texts have in common at the top and at the
+     bottom are counted once, byte for byte. A line with eight of them on
+     either side, or the edge of the text, is found at once.
+  2. Any other line is looked up by its trimmed text (the first 120
+     bytes) among the lines in between. Its occurrences are ranked by: on
+     how many sides the next line is the same; whether a cut line is the
+     same to its end; how many lines in a row are the same, at most eight
+     a side (reaching the edge of both texts counts as eight).
+  3. A tie goes to the one nearest to the expected line: counted from the
+     nearest line surely kept, one in common at the top or the bottom or
+     one that both texts have once.
+  4. An occurrence that agrees better with another old line is that
+     line's own and is passed over.
+  5. A blank line is found as itself the same way; when it is gone, the
+     nearest line above it with text is looked for, as before.
+* **A moved line or a twin.** With no neighbour in common a line is
+  followed only when its text is not blank and occurs once in each text.
+  Then no other line can be meant: it was moved, or all its neighbours
+  were edited. A text that occurred twice in the old one may be the
+  other one's, so the later stages decide. A moved block keeps its
+  repeated lines too, because they have each other as neighbours.
+* **The exact stage** could return a twin: in records of equal length, one
+  inserted above puts another record's same bytes at the old offset. It
+  now gives way when the line is found elsewhere with a neighbour beside
+  it.
+* **Bounds.** At most the 10 000 nearest occurrences of a line are looked
+  at, the best 16 are tried against other old lines, and a surely kept
+  line is looked for within 1000 lines.
+* **Times** (development machine; before is `main`):
+
+  | What | debug before | debug after | release before | release after |
+  | --- | --- | --- | --- | --- |
+  | `doc.reload`, 1 MiB, 1000 history entries, changed at both ends | 4.9 s | 0.10 s | 0.57 s | 0.03 s |
+  | the same, every other line changed | 5.1 s | 1.4 s | 0.64 s | 0.11 s |
+  | the places alone, file unchanged | - | 0.7 ms | - | 0.3 ms |
+  | one place in 16 MiB of blank lines | - | 0.42 s | - | 0.10 s |
+  | one place in 16 MiB of `}` lines | - | 0.21 s | - | 0.06 s |
+
+  An unchanged file builds no index. The worst text tried, 1 MiB of
+  nothing but `}` and blank lines with every 13th changed, takes 0.66 s
+  for 1000 entries in release. Budget tests:
+  `full_history_budget.rs` in pathlamp-nav (1000 entries), and
+  `reload_history_budget.rs` in pathlamp-core through `doc.reload` with
+  100 entries, which bounds that the work is shared, not the time of a
+  full history.
+* **Left as it is.**
+  * The line stage uses the old line number also when lines were inserted
+    above. A line removed from code, with others inserted above it,
+    therefore lands off its neighbours by that many lines.
+  * `nav.goto` copies the whole open document for each jump
+    (`load_stamped` in `crates/pathlamp-core/src/commands/doc.rs`), about
+    20 ms in a 1 MiB file.
+  * In runs of equal lines (blank lines, equal list items) from which one
+    was removed, which one is gone cannot be told.
