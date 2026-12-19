@@ -30,7 +30,7 @@ so that a busy runner is not a red job.
 
 - [x] The runner passes `--show-output` to the timing tests (a test
       of the runner's command, red first).
-- [ ] The turn's time on the `linux-glibc` and `linux-arm64` runners is
+- [x] The turn's time on the `linux-glibc` and `linux-arm64` runners is
       recorded here; the test passes five CI runs in a row.
 
 ## Execution notes
@@ -122,3 +122,7 @@ The Budgets paragraph of `docs/execution-guide.md` says it.
   these. Run 3 of 5.
 * 50277223886 (main c2c480c2, all green): `linux-glibc` 124 and 122 ms,
   weave 74 ms; `linux-arm64` 73 and 136 ms, weave 50 ms. Run 4 of 5.
+* 50473976074 (main c2c480c2): `linux-glibc` 59 and 126 ms, weave 60 ms;
+  `linux-arm64` 55 and 136 ms, weave 50 ms. The run failed on three other
+  tests in `linux-musl` (reload-keeps-screen,
+  long-line-budgets-on-runners). Run 5 of 5: ticked 2026-12-19.

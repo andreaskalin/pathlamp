@@ -8,21 +8,23 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-19, morning. CI run 50277223886 on c2c480c2
-(2026-12-18) is green on every job; run 50036947085 on the same commit
-(2026-12-17) failed on two intermittent tests, fixed on `main` today
-(tests only; `ci --affected` passed).
+Updated 2026-12-19, afternoon. CI run 50473976074 on c2c480c2 failed in
+`linux-musl` on three tests: one is a real bug (reload-keeps-screen),
+two are a slow runner.
 
 ## Now
 
 * **Phase 5 (0.3): every story done.** Code 3, code 6, ext 3 and git 2
   wait only for Andreas's demos (below).
-* **Phase 4 (0.2) open:** release 2 has ten stories open, release 3
+* **Phase 4 (0.2) open:** release 2 has eleven stories open, release 3
   one. Term 5's stories are all done; the milestone is not ticked.
-  * Waiting for the next CI run (no work): release 2
-    **serve-test-waits-for-bind** and **unwatch-test-late-event** (both
-    merged; tick when `serve` and, on `macos`, `watch` pass), and
-    **implicit-links-budget-on-runners** (4 of 5 runs recorded).
+  * In work: release 2 **reload-keeps-screen** (a real bug: a reload
+    moves the screen, and can move the cursor, when long lines wrap or
+    are formatted; worktree `../pathlamp-wt/reload-keeps-screen`).
+    Then **long-line-budgets-on-runners**.
+  * Waiting for CI run 50495106883 on fb6b4a23 (no work):
+    **serve-test-waits-for-bind** and **unwatch-test-late-event** (tick
+    when `serve` and, on `macos`, `watch` pass).
   * Waiting for Andreas ("later"): release 2's Windows opener stories
     (windows-opener, windows-open-executables), record-view-scroll,
     crate-publish, release-builds, release-pipeline, packages;
@@ -37,7 +39,7 @@ Updated 2026-12-19, morning. CI run 50277223886 on c2c480c2
 
 ## Next
 
-1. The next daily CI run: record and tick the three stories above.
+1. The next daily CI run: tick the two stories waiting for it.
 2. Andreas's demos, then tick the four phase 5 milestones.
 3. Release 2's rest when Andreas says so.
 4. Weekly stress next due 2026-12-23; the day's opus review of the
