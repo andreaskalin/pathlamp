@@ -4,7 +4,7 @@
 //! having more lines in common around it.
 
 use pathlamp_nav::re_anchor;
-use pathlamp_text::TextStore;
+use pathlamp_text::{PosSpec, TextStore};
 
 /// The line (from 1) that `line` of `old` is found at in `new`, after
 /// checking that it has the same text.
@@ -172,4 +172,39 @@ fn the_end_of_the_text_goes_with_the_last_line() {
     assert_eq!(end("a\nb\n", "a\nb\nc\n"), 4, "a line added after it");
     assert_eq!(end("a\nb\n", "x\na\nb\n"), 6, "a line added at the top");
     assert_eq!(end("\n", "}"), 0, "nothing in common");
+    assert_eq!(end("a\nb\n", "a\nb"), 3, "only the last ending removed");
+}
+
+/// The line that the start of `line` (from 1) of `old` is found at.
+fn line_found(old: &str, new: &str, line: usize) -> usize {
+    let (old, new) = [old, new]
+        .map(|t| TextStore::from_bytes(t.as_bytes()))
+        .into();
+    let start = old.pos_to_offset(&PosSpec::at_line_col(line, 1)).unwrap();
+    let (found, _) = re_anchor(&old, &new, &[], &[], start);
+    new.offset_to_pos(found).unwrap().line
+}
+
+#[test]
+fn a_last_line_without_an_ending_is_in_common_with_one_that_has_it() {
+    for end in ["\n", "\r\n"] {
+        // Twins on both sides of the last line; more lines, or only the
+        // ending, are added after it or taken away again.
+        let short = ["", "a", "a", ""].join(end) + "a";
+        for added in ["", "b", "a", "\na", "b\na", "a\na\na\na"] {
+            let long = format!("{short}{end}{}", added.replace('\n', end));
+            for line in 1..=4 {
+                assert_eq!(line_found(&short, &long, line), line, "{short:?} {long:?}");
+                assert_eq!(line_found(&long, &short, line), line, "{long:?} {short:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_empty_text_and_a_text_of_one_line_have_their_line_in_common() {
+    assert_eq!(line_found("", "\nb\n\n", 1), 1);
+    assert_eq!(line_found("\nb\n\n", "", 1), 1);
+    assert_eq!(line_found("a", "a\nb\na", 1), 1);
+    assert_eq!(line_found("a\nb\na", "a", 1), 1);
 }
