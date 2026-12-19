@@ -1377,17 +1377,25 @@ impl ViewState {
     }
 
     /// Attaches a client of `size`, or changes the size of the attached
-    /// one. A view whose width changed is laid out again.
+    /// one. A view whose width changed is laid out again, on the place it
+    /// showed ([`crate::held`]); with other rows only, the top stays and
+    /// the cursor is brought back on the screen.
     pub fn attach(&mut self, size: Size) {
         let old = self.size.map(|_| (self.document_width(), self.dir_width()));
+        let [mut area, mut dir] = self.places_to_keep();
         self.size = Some(size);
         self.area.rows = Some(usize::from(size.height).saturating_sub(CHROME_ROWS));
-        if old.map(|(area, _)| area) != Some(self.document_width()) {
+        if old.map(|(area, _)| area) == Some(self.document_width()) {
+            area = None;
+        } else {
             self.area.lay_out(Some(self.document_width()));
         }
-        if old.map(|(_, dir)| dir) != Some(self.dir_width()) {
+        if old.map(|(_, dir)| dir) == Some(self.dir_width()) {
+            dir = None;
+        } else {
             self.dir.lay_out(self.dir_width());
         }
+        self.show_again([area, dir]);
         self.settle();
     }
 
@@ -1414,7 +1422,7 @@ impl ViewState {
     /// changed its width.
     pub(crate) fn panes_changed(&mut self) {
         if self.size.is_some() {
-            self.relayout();
+            self.lay_out_in_place(|_| ());
             self.settle();
         }
     }
@@ -1554,7 +1562,7 @@ impl ViewState {
     /// again and puts each back on the place it showed
     /// ([`crate::held`]), scrolled sideways as far as it still can.
     fn lay_out_in_place(&mut self, change: impl FnOnce(&mut Self)) {
-        let held = self.hold();
+        let held = self.places_to_keep();
         change(self);
         self.relayout();
         self.show_again(held);
@@ -1563,7 +1571,7 @@ impl ViewState {
     /// The places of the area and of the directory pane, to be shown in
     /// their next layout ([`ViewState::show_again`]), which is made with
     /// the sideways scroll of the place.
-    fn hold(&mut self) -> [Option<HeldPlace>; 2] {
+    fn places_to_keep(&mut self) -> [Option<HeldPlace>; 2] {
         let line = self.session_line_now();
         let (area, dir) = if self.dir_shown() {
             (None, line)
@@ -1579,7 +1587,7 @@ impl ViewState {
         })
     }
 
-    /// Puts the views back on the places [`ViewState::hold`] took.
+    /// Puts the views back on the places [`ViewState::places_to_keep`] took.
     fn show_again(&mut self, [area, dir]: [Option<HeldPlace>; 2]) {
         let Ok(rows) = self.doc_rows() else { return };
         if let Some(place) = area {
