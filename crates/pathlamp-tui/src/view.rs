@@ -2603,6 +2603,18 @@ mod tests {
         assert_eq!(view.cursor_source_line(), Some(2));
     }
 
+    #[test]
+    fn the_column_cursor_moving_along_its_row_changes_where_the_view_stands() {
+        let (mut view, _) = counted_view("cjk.txt", false);
+        view.lay_out(Some(20));
+        view.column = Some(0);
+        let before = view.anchor();
+        view.column = Some(1);
+        assert_ne!(view.anchor(), before);
+        view.column = None;
+        assert_ne!(view.anchor(), before, "the column cursor off is a motion");
+    }
+
     /// A view of the text fixture `name`, numbered or not, whose layout
     /// function counts its calls in the returned counter.
     fn counted_view(

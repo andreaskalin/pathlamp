@@ -6,6 +6,7 @@
 //! The viewer is 60 columns by 20 rows.
 
 mod mouse_common;
+mod mouse_select_common;
 
 use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex};
@@ -214,5 +215,63 @@ fn a_scroll_while_the_job_runs_after_several_reloads_wins_over_the_place_held() 
     assert!(
         top < before.1 && scrolled.1 < before.1,
         "the top follows the reader, not the held {before:?}: {top}"
+    );
+}
+
+/// The line and column of the session's cursor.
+fn session_cursor(view: &mut EventLoop) -> (u64, u64) {
+    let pos = &ok(view, "session.info", json!({}))["location"]["pos"];
+    (pos["line"].as_u64().unwrap(), pos["col"].as_u64().unwrap())
+}
+
+#[test]
+fn a_motion_of_the_column_cursor_along_its_row_while_the_job_runs_wins_over_the_place_held() {
+    let (mut view, _dir, path, gate) = formatted_mid_record(&one_line());
+    ok(&mut view, "view.column", json!({"enabled": true}));
+    gate.set(false);
+    grow(&path);
+    reload(&mut view, &path);
+    let during = info(&mut view);
+    assert_eq!(during["format"]["reason"], json!("pending"), "{during}");
+    let (line, col) = session_cursor(&mut view);
+    // The view settles on the cursor first, then moves along its row.
+    ok(&mut view, "view.cursor", json!({"line": line, "col": col}));
+    let row = place(&mut view);
+    ok(
+        &mut view,
+        "view.cursor",
+        json!({"line": line, "col": col + 1}),
+    );
+    assert_eq!(place(&mut view), row, "the move stays on the same row");
+    let moved = session_cursor(&mut view);
+    assert_eq!(moved, (line, col + 1), "the reader moved");
+    gate.set(true);
+    wait_formatted(&mut view);
+    assert_eq!(session_cursor(&mut view), moved, "where the reader moved");
+    assert!(
+        !mouse_select_common::highlight(&view, SIZE.width, SIZE.height).is_empty(),
+        "the column cursor is on the screen: {:#?}",
+        body(&mut view)
+    );
+}
+
+#[test]
+fn a_column_cursor_that_was_on_before_the_reload_stays_where_it_was_once_formatted() {
+    let (mut view, _dir, path, gate) = formatted_mid_record(&many_lines());
+    ok(&mut view, "view.column", json!({"enabled": true}));
+    let before = session_cursor(&mut view);
+    let screen = state_of(&mut view);
+    gate.set(false);
+    grow(&path);
+    reload(&mut view, &path);
+    let during = info(&mut view);
+    assert_eq!(during["format"]["reason"], json!("pending"), "{during}");
+    gate.set(true);
+    wait_formatted(&mut view);
+    assert_eq!(session_cursor(&mut view), before, "the column cursor");
+    assert_eq!(state_of(&mut view), screen, "cursor, top and screen");
+    assert!(
+        !mouse_select_common::highlight(&view, SIZE.width, SIZE.height).is_empty(),
+        "the column cursor is on the screen"
     );
 }
