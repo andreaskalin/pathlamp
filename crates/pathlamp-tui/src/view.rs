@@ -1667,8 +1667,7 @@ impl ViewState {
         self.relayout();
         if let Some((position, offset)) = place {
             if let Some(held) = held {
-                self.area
-                    .show_held(position.line, Some(offset), held, rows);
+                self.area.show_held(position.line, Some(offset), held, rows);
                 return Ok(());
             }
             // The top of a source line the cursor is on is not the place
