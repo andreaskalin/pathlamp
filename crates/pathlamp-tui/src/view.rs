@@ -986,17 +986,12 @@ impl DocView {
         rows: usize,
     ) {
         let first = self.locate_from(line);
-        let next = self.locate_from(line + 1);
-        let last = if next > first { next - 1 } else { usize::MAX };
-        let mut cursor = first.saturating_add(held.row).min(last);
-        if let Some(offset) = offset {
-            // A later source line of a joined paragraph starts no row of
-            // its own: the row that holds the offset is the place.
-            let holding = self.locate_holding(line, offset);
-            if holding < first {
-                cursor = holding;
-            }
-        }
+        // A later source line of a joined paragraph starts no row of its
+        // own: the row that holds the offset is the place.
+        let cursor = offset
+            .map(|offset| self.locate_holding(line, offset))
+            .filter(|&holding| holding < first)
+            .unwrap_or_else(|| self.row_of_line(first, held.row));
         if self.hscroll > 0 {
             self.hscroll = self.hscroll.min(self.max_hscroll());
         }
