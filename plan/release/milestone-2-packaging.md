@@ -198,8 +198,8 @@ backlog items):
 * [x] [Every open records what it read, and a spent record is the right one](milestone-2-packaging/watch-read-gaps.md) — 3 pts (found 2026-12-17 by the day's second review; split roles)
 * [x] [A woven document lives only while it is shown](milestone-2-packaging/woven-lifetime.md) — 2 pts (found 2026-12-17 by the day's second review; split roles)
 * [x] [The search-tree example counts files the same way on macOS](milestone-2-packaging/scripts-wc-macos.md) — 1 pt (found 2026-12-17, macOS job); ticked 2026-12-17 (run 50023628626)
-* [ ] [The serve test replaces the socket file only once the server is up](milestone-2-packaging/serve-test-waits-for-bind.md) — 1 pt (found 2026-12-17, linux-glibc job)
-* [ ] [The unwatch test does not see the write made before its watch](milestone-2-packaging/unwatch-test-late-event.md) — 1 pt (found 2026-12-17, macOS job)
+* [ ] [The serve test replaces the socket file only once the server is up](milestone-2-packaging/serve-test-waits-for-bind.md) — 1 pt (found 2026-12-17, linux-glibc job); merged 2026-12-19, ticked after the next CI run
+* [ ] [The unwatch test does not see the write made before its watch](milestone-2-packaging/unwatch-test-late-event.md) — 1 pt (found 2026-12-17, macOS job); merged 2026-12-19, ticked after the next CI run
 * [x] [search_headings' tests do not share a scratch file](milestone-2-packaging/search-headings-scratch-race.md) — 1 pt (found twice, 2026-12-13 and 12-16)
 * [x] [An error that ends pathlamp is said](milestone-2-packaging/silent-exit-error.md) — 2 pts (found 2026-12-16 by term 5's windows-pipe)
 * [x] [The zellij smoke test passes every time](milestone-2-packaging/mux-smoke-zellij-flaky.md) — 3 pts (failed twice, 2026-12-15 and 12-16)

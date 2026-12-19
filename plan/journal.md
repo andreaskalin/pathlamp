@@ -12,6 +12,14 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-19.** CI results of two days: run 50277223886 green, which
+ticked term 5's **macos-format-budget** (five runs); run 50036947085
+failed on two intermittent tests. Both were the tests' own setup, proven
+with scratch delays and fixed: **serve-test-waits-for-bind** (the socket
+accepts before binding is over) and **unwatch-test-late-event** (FSEvents
+delivers the setup write late; two more `watch.rs` tests had the same
+weakness).
+
 **2026-12-17.** Andreas said "go ahead" on the morning's status and
 asked to "renice all tests" mid-morning (now `nice -n 19 ionice -c3`
 everywhere). CI run 49880498835 (yesterday's `main`) ticked eight
