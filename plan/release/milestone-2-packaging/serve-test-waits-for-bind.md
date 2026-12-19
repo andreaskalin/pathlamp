@@ -29,7 +29,7 @@ so that a slow runner is not a red job.
 
 - [x] The test waits for an answer before it renames the file; with the
       scratch sleep it fails before the change and passes after.
-- [ ] `serve` passes in the next CI run.
+- [x] `serve` passes in the next CI run.
 
 ## Execution notes
 
@@ -42,3 +42,9 @@ Cause confirmed: with a scratch sleep of 200 ms before
 `set_permissions` the test failed 3 of 3 runs as on the runner (line
 185, status 1). With `rpc.ping` before the rename it passed 3 of 3 with
 the sleep still in. The sleep is reverted.
+
+## Verified (2026-12-19)
+
+GitHub run 50495106883 on `main` (fb6b4a23): the test passed in `macos`,
+`linux-glibc` and `linux-musl`; every other job passed. The run failed on
+one other test (cursor-definition-index-race). Ticked.

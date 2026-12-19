@@ -175,7 +175,12 @@ fn go_to_definition(view: &mut EventLoop) -> String {
             .unwrap();
         view.turn().unwrap();
     }
-    let rendered = ok(view, "view.render", json!({}));
+    // Asked of the session, not through the loop: a turn would take in
+    // the end of the index job, if it has come, and its message.
+    let rendered = view
+        .session_mut()
+        .dispatch("view.render", json!({}))
+        .unwrap();
     let rows = rendered["lines"].as_array().unwrap();
     rows.last().unwrap().as_str().unwrap().to_owned()
 }
