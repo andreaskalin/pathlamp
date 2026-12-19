@@ -760,7 +760,12 @@ view.join_lines = false
 
 or `--set view.join_lines=false` for one run. In a running viewer,
 `config.set`, `config.toggle` and `config.reload` lay the document out
-again, on the source line it showed.
+again on the place it showed: the cursor stays on its text and on its row
+of the screen, as far as the ends of the document allow, and setting the
+option back brings back the same screen unless you have moved. The same
+holds for the other options that change the layout (`view.wrap`,
+`view.line_numbers`, `view.code_line_numbers`, `tabs.width`) and for a
+terminal or a pane that changes its width.
 
 ### Long lines
 
@@ -785,7 +790,7 @@ hidden. Every row of the pieces is still the same source line.
 As in less, scrolling sideways in a document that wraps chops: with an
 offset above 0 every line is one row, shifted by that many columns, and
 back at offset 0 the lines wrap again, the cursor staying on its
-source line. The `view.wrap` command outside a table or code block
+text. The `view.wrap` command outside a table or code block
 flips wrapping for the whole document shown, for as long as the same
 revision is shown; inside one it acts on that block. A markdown
 document is not changed by the option: its paragraphs wrap, and its
