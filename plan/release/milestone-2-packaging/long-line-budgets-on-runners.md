@@ -31,3 +31,61 @@ so that a slow machine is not a red job.
 
 * **Crates:** pathlamp-tui (tests, maybe view and format).
 * **Points:** 3. **Model:** sonnet.
+
+## As built (2026-12-19)
+
+Measured with scratch `Instant` timings in `ViewState::scroll_sideways`,
+`set_document_format`, `DocView::lay_out_keeping` and `hold`, reverted
+afterwards (no code change). Six runs of each test binary, one test
+thread, `nice -n 19 ionice -c3 taskset -c 0-7,10-31`, debug and release.
+
+`view.hscroll {"offset":10}` on the 16 MiB non-ASCII line (8192 pieces),
+from the wrapped view:
+
+| Part | Debug | Release |
+|---|---|---|
+| `max_hscroll`: measure all 8192 pieces chopped, for the widest line | 141-191 ms | 66-70 ms |
+| `relayout`: lay out the chopped window, 33 pieces (REACH, 64 KiB) | 230-292 ms | 35-36 ms |
+| measuring those 33 pieces (inside the relayout) | 0.6 ms | 0.3 ms |
+| `show_place` (window held, laid out again) | 4.5-5.1 ms | 1.8 ms |
+| `active_rows`, `cursor_place` | under 10 us | under 1 us |
+| Whole turn | 490-552 ms | 113-118 ms |
+
+`view.format` of a one-line JSON file at the cap (64 KiB):
+
+| Part | Debug | Release |
+|---|---|---|
+| `Formats::make` (plan) | 1.6-1.7 ms | 0.2-0.3 ms |
+| `relayout`: the line laid out as one block of one piece | 61-66 ms | 17 ms |
+| rest (`doc_rows`, `cursor_place`, `take_format`) | under 0.1 ms | under 0.1 ms |
+| Whole turn | 72-77 ms | 19-20 ms |
+
+Nothing is done twice: the 150 ms in debug that `max_hscroll` spends is
+the widest line of the whole document, kept in `reach` for later scrolls,
+and the relayout measures its 33 pieces again for 0.6 ms only. The rest is
+layout of text, in proportion to the bytes laid out (the window of a
+chopped line holds `REACH` = 64 KiB, which is the design of
+long-line-layout-cost; the one-line formatted file is one block laid out
+whole, which is what `format.max_line` caps). A debug build is 4 to 7
+times slower than release on those loops. The runners were 3 to 6 times
+slower than this machine in debug (hscroll 1407-2295 ms against 490-552;
+format 218-427 ms against 72-77), so no fix removes the margin problem.
+
+Decision: bound set from the measurements, no code change.
+* `long_line_budget.rs` debug bound 2000 -> 4000 ms (1.7 times the slowest
+  runner, 2295 ms). It still fails on what the file guards: the first
+  sideways scroll took 5.4 s here before sideways-reach-cost, and the open
+  and wrap turns 8 to 9.5 s before the pieces, all slower on a runner.
+  Release stays 400 ms (113-118 ms here).
+* `format_budget.rs` debug bound 400 -> 800 ms (1.9 times the slowest
+  runner, 427 ms). The one-line turn is the one that sets it; the other
+  tests of the file start a job or scroll, 1-16 ms, and a 24 MiB file
+  formatted on the main thread would take seconds. Release stays 100 ms
+  (19-20 ms here).
+
+Left, not done (behaviour, so not for this story): a smaller chopped window
+(REACH) or a lazier layout of its pieces would cut the 230-290 ms
+relayout, and a widest-line index kept from the open would remove the 150
+ms in `max_hscroll`; each is a change to the window design, about 5
+points, and not needed at the new bounds. The criterion "five CI runs in
+a row" waits for CI.

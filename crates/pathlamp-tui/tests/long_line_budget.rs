@@ -11,8 +11,8 @@
 //! of that line from the wrapped view, which measures every piece chopped
 //! to find the widest line (sideways-reach-cost).
 //!
-//! The bound is not a frame: it leaves room for a CI runner, 2 to 4 times
-//! slower than the development machine in a debug build, and still fails
+//! The bound is not a frame: it leaves room for a CI runner, up to 4.6
+//! times slower than the development machine in a debug build, and still fails
 //! on the cost this story removed, when the open and each wrap turn laid
 //! the whole line out, 1.2 to 1.5 s in a release build and 8 to 9.5 s in
 //! a debug build (long-line-layout-cost, "As built"; the precedent is
@@ -31,14 +31,19 @@ use pathlamp_layout::Glyphs;
 use pathlamp_tui::{Client, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
 
-/// The bound on one turn, in a debug build and in a release build: here
-/// the slowest turn takes about 450 ms in debug and 105 ms in release
-/// (the first sideways scroll of the line that is not ASCII), so about
-/// 1.8 s and 420 ms on a runner 4 times slower; before the pieces the
-/// open and the wrap turns took 8 to 9.5 s and 1.2 to 1.5 s, and before
-/// sideways-reach-cost that sideways scroll 5.4 s and 560 ms.
+/// The bound on one turn, in a debug build and in a release build. Here
+/// the slowest turn takes about 500 ms in debug and 115 ms in release
+/// (the first sideways scroll of the line that is not ASCII: 145 ms to
+/// measure all 8192 pieces chopped and 240 ms to lay out the 33 pieces,
+/// 64 KiB, of its window, in a debug build). On the hosted runners that
+/// turn took 1407 to 2295 ms in debug, up to 4.6 times here, so the debug
+/// bound is 4000 ms (1.7 times the slowest); the release bound is 400 ms.
+/// Before the pieces the open and the wrap turns took 8 to 9.5 s in debug
+/// and 1.2 to 1.5 s in release, and before sideways-reach-cost that
+/// sideways scroll 5.4 s and 560 ms, so a debug bound of 4000 ms still
+/// fails on each of them (on a runner they were slower still).
 const BUDGET: Duration = if cfg!(debug_assertions) {
-    Duration::from_millis(2000)
+    Duration::from_millis(4000)
 } else {
     Duration::from_millis(400)
 };

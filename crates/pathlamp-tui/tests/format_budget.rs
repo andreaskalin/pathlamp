@@ -25,9 +25,13 @@ use pathlamp_tui::{Client, EventLoop, Size, Viewing};
 use serde_json::{Value, json};
 
 /// The bound on one turn, in a debug build on a loaded machine and in a
-/// release build.
+/// release build. The slowest turn is `view.format` of a one-line file at
+/// the cap: here 72 to 77 ms in debug and 20 ms in release, of which the
+/// layout of the line as one block is 62 ms and 17 ms. On the hosted
+/// runners it took 218 to 427 ms in debug (3 to 6 times here), so the
+/// debug bound is 800 ms, not 400; the release bound is 100 ms.
 const BUDGET: Duration = if cfg!(debug_assertions) {
-    Duration::from_millis(400)
+    Duration::from_millis(800)
 } else {
     Duration::from_millis(100)
 };
