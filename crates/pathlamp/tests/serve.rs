@@ -178,6 +178,9 @@ fn sigterm_ends_the_server_with_status_0_and_removes_the_socket() {
 fn sigterm_ends_the_server_whose_socket_file_was_replaced_and_leaves_the_replacement() {
     let runtime = RuntimeDir::new();
     let mut server = Server::start(&runtime, "t1", "100x30");
+    // The socket accepts before the server has finished binding, which
+    // ends by looking at the file; an answer means that it is over.
+    server.connect().result("rpc.ping", json!({}));
     fs::rename(&server.socket, server.socket.with_extension("moved")).unwrap();
     let other = Listener::bind(&server.socket).unwrap();
     signals::send(server.child.id(), Signal::Term).unwrap();

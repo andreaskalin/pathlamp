@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
-use pathlamp_fs::{DEBOUNCE, Watcher, coalesce};
+use pathlamp_fs::{DEBOUNCE, Read, Watcher, coalesce, stamp_of};
 use proptest::prelude::*;
 
 const WAIT: Duration = Duration::from_secs(10);
@@ -164,6 +164,16 @@ fn write(path: &Path, text: &str) {
     fs::write(path, text).unwrap();
 }
 
+/// Watches a file this test has just written, as it is now. FSEvents may
+/// deliver that write's event after the watch began; a plain watch of a
+/// file this new would report it, one that knows the content does not.
+fn watch_as_written(watcher: &mut Watcher, path: &Path) {
+    let began = std::time::SystemTime::now();
+    let stamp = stamp_of(path).unwrap();
+    let read = Read::of(stamp, &fs::read(path).unwrap(), began);
+    watcher.watch_as_read(path, read).unwrap();
+}
+
 #[test]
 fn a_write_to_a_watched_file_is_reported_with_its_path() {
     let (_tmp, dir) = scratch("write");
@@ -184,7 +194,7 @@ fn a_write_made_just_before_the_watch_is_not_reported() {
     let file = dir.join("a.md");
     write(&file, "one\n");
     let (mut watcher, rx) = watcher();
-    watcher.watch(&file).unwrap();
+    watch_as_written(&mut watcher, &file);
     quiet(&rx, "after a write before the watch");
     write(&file, "two\n");
     assert_eq!(reported(&rx, "the write after the watch"), vec![file]);
@@ -265,7 +275,7 @@ fn other_files_in_the_directory_are_not_reported() {
     write(&watched, "a\n");
     write(&other, "b\n");
     let (mut watcher, rx) = watcher();
-    watcher.watch(&watched).unwrap();
+    watch_as_written(&mut watcher, &watched);
     write(&other, "b changed\n");
     quiet(&rx, "a neighbour changed");
     write(&other, "b again\n");
@@ -299,8 +309,8 @@ fn an_unwatched_file_is_no_longer_reported() {
     write(&file, "a\n");
     write(&other, "b\n");
     let (mut watcher, rx) = watcher();
-    watcher.watch(&file).unwrap();
-    watcher.watch(&other).unwrap();
+    watch_as_written(&mut watcher, &file);
+    watch_as_written(&mut watcher, &other);
     watcher.unwatch(&file);
     write(&file, "a2\n");
     quiet(&rx, "an unwatched file changed");

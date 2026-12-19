@@ -27,7 +27,7 @@ so that a slow runner is not a red job.
 
 ## Acceptance criteria
 
-- [ ] The test waits for an answer before it renames the file; with the
+- [x] The test waits for an answer before it renames the file; with the
       scratch sleep it fails before the change and passes after.
 - [ ] `serve` passes in the next CI run.
 
@@ -35,3 +35,10 @@ so that a slow runner is not a red job.
 
 * **Crates:** pathlamp (tests only; `xtask red --allow-none`).
 * **Points:** 1. **Model:** sonnet.
+
+## As built (2026-12-19)
+
+Cause confirmed: with a scratch sleep of 200 ms before
+`set_permissions` the test failed 3 of 3 runs as on the runner (line
+185, status 1). With `rpc.ping` before the rename it passed 3 of 3 with
+the sleep still in. The sleep is reverted.
