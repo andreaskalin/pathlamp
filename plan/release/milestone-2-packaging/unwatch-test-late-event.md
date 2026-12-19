@@ -23,7 +23,7 @@ so that FSEvents' late delivery is not a red job.
 
 ## Acceptance criteria
 
-- [ ] The test uses `watch_as_read`, and still fails when `unwatch`
+- [x] The test uses `watch_as_read`, and still fails when `unwatch`
       does nothing (scratch change, reverted).
 - [ ] `watch` passes in the `macos` job of the next CI run.
 
@@ -31,3 +31,16 @@ so that FSEvents' late delivery is not a red job.
 
 * **Crates:** pathlamp-fs (tests only; `xtask red --allow-none`).
 * **Points:** 1. **Model:** sonnet.
+
+## As built (2026-12-19)
+
+Cause confirmed on Linux by simulation: a scratch thread in
+`watch_since` that sends the path 50 ms after the watch, as FSEvents'
+late event would. The test failed with the runner's message, and so did
+two more with the same setup:
+`a_write_made_just_before_the_watch_is_not_reported` and
+`other_files_in_the_directory_are_not_reported`. All three now watch
+through a helper, `watch_as_written`, over `watch_as_read`: 3 of 3 runs
+pass with the simulated event, 20 of 20 without. With an `unwatch` that
+does nothing `an_unwatched_file_is_no_longer_reported` still fails. The
+scratch changes are reverted.
