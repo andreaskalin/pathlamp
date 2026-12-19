@@ -27,15 +27,15 @@ so that lines inserted above do not move me off what I read.
 
 ## Acceptance criteria
 
-- [ ] Lines inserted, removed or changed elsewhere in the file: the cursor
+- [x] Lines inserted, removed or changed elsewhere in the file: the cursor
       stays on its own line when that is blank, a lone `}`, or one of
       several equal lines (unit tests, and a property test over random
       texts with many repeated lines and one edit away from the line).
-- [ ] The line itself removed: the cursor goes to a neighbour, not to a
+- [x] The line itself removed: the cursor goes to a neighbour, not to a
       twin far away.
-- [ ] End to end in the viewer: code and `blocks.md` with lines inserted
+- [x] End to end in the viewer: code and `blocks.md` with lines inserted
       above keep the cursor on its text and its row of the screen.
-- [ ] The cost is bounded for a large file of equal lines (16 MiB), in a
+- [x] The cost is bounded for a large file of equal lines (16 MiB), in a
       budget test.
 
 ## Execution notes
@@ -111,3 +111,9 @@ so that lines inserted above do not move me off what I read.
     20 ms in a 1 MiB file.
   * In runs of equal lines (blank lines, equal list items) from which one
     was removed, which one is gone cannot be told.
+
+## Verified (2026-12-19)
+
+Orchestrator: `xtask red`: 5 of 5 red commits red; `ci --affected` passed;
+the budgets run again in release: one place in 16 MiB 55 and 118 ms, a
+reload with a history 32 to 78 ms. Merged and ticked.

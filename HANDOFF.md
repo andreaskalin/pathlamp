@@ -11,8 +11,8 @@ file. Progress bars: `python3 plan/status.py`, never here.
 Updated 2026-12-19, late afternoon. The last CI run, 50495106883 on
 fb6b4a23, failed on one test in `macos` (cursor-definition-index-race),
 fixed since. A reload of an unchanged file now keeps the place in text,
-code, JSON and markdown. Left: repeated lines after an edit above, and
-change marks.
+code, JSON and markdown, and a blank or repeated line is found again
+after an edit above. Left: change marks.
 
 ## Now
 
@@ -20,10 +20,9 @@ change marks.
   wait only for Andreas's demos (below).
 * **Phase 4 (0.2) open:** release 2 has thirteen stories open, release 3
   one. Term 5's stories are all done; the milestone is not ticked.
-  * In work: release 2 **reanchor-repeated-line** (worktree
-    `../pathlamp-wt/reanchor-repeated-line`). Then, one at a time, as they
-    share code: **relayout-keeps-place**, **reload-then-command**,
-    **goto-bottom-long-last-line**.
+  * Ready to do, release 2, one at a time, as they share code:
+    **record-cursor-random-42** (a flaky test), **relayout-keeps-place**,
+    **reload-then-command**, **goto-bottom-long-last-line**.
   * Waiting for CI runs (no work), release 2:
     **cursor-definition-index-race** (tick when `cursor_definition`
     passes on `macos`) and **long-line-budgets-on-runners** (0 of 5
