@@ -281,6 +281,19 @@ impl DocView {
         }
     }
 
+    /// Has the cursor placed at the start of the last source line its row
+    /// shows, when the row starts on a line before it (joined lines);
+    /// else at no offset of the row.
+    pub(crate) fn place_at_last_line_shown(&mut self) {
+        let shown = self.layout.map.units(self.cursor).map(|unit| unit.offset);
+        let start = shown.max().zip(self.text.as_ref()).and_then(|(at, text)| {
+            let row = &self.layout.lines[self.cursor].source.start;
+            let line = text.line_of(at..at);
+            (line > row.line).then(|| text.line_text(line))?
+        });
+        self.placed = start.map(|line| (self.global_cursor(), line.start));
+    }
+
     /// The offset the cursor was placed at ([`DocView::placed`]), while
     /// the cursor's row shows it.
     pub(crate) fn placed_in_row(&self) -> Option<usize> {
