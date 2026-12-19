@@ -987,10 +987,14 @@ impl DocView {
     ) {
         let first = self.locate_from(line);
         // A later source line of a joined paragraph starts no row of its
-        // own: the row that holds the offset is the place.
+        // own, and perhaps no row starts after it: the row that holds the
+        // offset is the place.
         let cursor = offset
             .map(|offset| self.locate_holding(line, offset))
-            .filter(|&holding| holding < first)
+            .filter(|&holding| {
+                let row = self.layout.lines.get(holding.saturating_sub(self.base));
+                holding < first || row.is_some_and(|row| row.source.start.line < line)
+            })
             .unwrap_or_else(|| self.row_of_line(first, held.row));
         if self.hscroll > 0 {
             self.hscroll = self.hscroll.min(self.max_hscroll());
