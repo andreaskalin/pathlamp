@@ -337,7 +337,7 @@ pub(crate) struct DocView {
     /// held place ([`ViewState::resume_document_format`]). Ends with
     /// the job, at a jump or a goto, also to where the view stands, or
     /// when another document is shown.
-    pub(crate) pending_held: Option<(Anchor, Held)>,
+    pub(crate) pending_held: Option<(Anchor, PendingHeld)>,
     /// The widest line of the document chopped, for the layout width
     /// and options (with `wrap_lines` off) it was measured for: what
     /// `view.hscroll` may reach. Ends when another document is shown.
@@ -940,16 +940,25 @@ impl DocView {
         self.placed = Some((self.global_cursor(), offset));
     }
 
-    /// The place the cursor holds on a line and on the screen, to be
-    /// kept over a reload ([`Self::show_held`]); `None` without a layout.
-    pub(crate) fn held_place(&mut self) -> Option<Held> {
+    /// The place the cursor holds on the screen and from source line
+    /// `line`, the one the session has the cursor on, to be kept over a
+    /// reload ([`Self::show_held`]); `None` without a layout.
+    pub(crate) fn held_place(&mut self, line: usize) -> Option<Held> {
+        let shown = self.cursor_source_line()?;
         let (top, cursor) = (self.global_top(), self.global_cursor());
-        let line = self.layout.lines.get(self.cursor)?.source.start.line;
-        let first = self.locate_from(line);
+        let first = self.row_starting(line);
         Some(Held {
-            row: cursor.saturating_sub(first),
+            row: cursor.cast_signed() - first.cast_signed(),
+            shown: shown.cast_signed() - line.cast_signed(),
             screen_row: cursor.saturating_sub(top),
         })
+    }
+
+    /// The source line the session has the cursor on once it is told of
+    /// `position` ([`Position::params`]): the offset's, when there is one.
+    pub(crate) fn told_line(&self, position: Position) -> usize {
+        let offset = position.offset.zip(self.text.as_ref());
+        offset.map_or(position.line, |(at, text)| text.line_of(at..at))
     }
 
     /// Where the cursor of this view is in `new`, the text the document
@@ -975,9 +984,10 @@ impl DocView {
         }
     }
 
-    /// [`Self::show_place`] with the cursor on the same row of its
-    /// source line and the same row of the screen as `held`, where the
-    /// document allows it; the cursor is never moved to fit the top.
+    /// [`Self::show_place`] with the cursor as many rows from the start
+    /// of source line `line` as `held` has it, and on the same row of the
+    /// screen, where the document allows it; the cursor is never moved to
+    /// fit the top.
     pub(crate) fn show_held(
         &mut self,
         line: usize,
@@ -985,25 +995,21 @@ impl DocView {
         held: Held,
         rows: usize,
     ) {
-        let first = self.locate_from(line);
-        // A later source line of a joined paragraph starts no row of its
-        // own, and perhaps no row starts after it: the row that holds the
-        // offset is the place.
-        let cursor = offset
-            .map(|offset| self.locate_holding(line, offset))
-            .filter(|&holding| {
-                let row = self.layout.lines.get(holding.saturating_sub(self.base));
-                holding < first || row.is_some_and(|row| row.source.start.line < line)
-            })
-            .unwrap_or_else(|| self.row_of_line(first, held.row));
+        let first = self.row_starting(line);
+        let cursor = self.row_of_line(first, line, held.row);
         if self.hscroll > 0 {
             self.hscroll = self.hscroll.min(self.max_hscroll());
         }
         let top = cursor.saturating_sub(held.screen_row.min(rows.saturating_sub(1)));
         self.settle_at(top, cursor, rows);
-        if let Some(offset) = offset {
-            self.placed = Some((self.global_cursor(), offset));
-        }
+        let placed = if held.shown == 0 {
+            offset
+        } else {
+            let shown = line.saturating_add_signed(held.shown);
+            let text = self.text.as_ref().and_then(|text| text.line_text(shown));
+            text.map(|text| text.start)
+        };
+        self.placed = placed.map(|offset| (self.global_cursor(), offset));
     }
 
     /// Where the reader is, as `nav.update` takes it; `None` without a
@@ -1117,12 +1123,29 @@ pub(crate) struct Anchor {
     column: Option<usize>,
 }
 
-/// Where the cursor stood in a view before a reload: its row within its
-/// source line and its row on the screen.
+/// Where the cursor stood in a view before a reload: its row, counted
+/// from the one that shows the start of the source line the session has
+/// the cursor on ([`DocView::row_starting`]), and its row on the screen.
+/// The line is found again in the new text, so nothing above it counts.
+/// The row is negative on a blank row above the line's block.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Held {
-    pub(crate) row: usize,
+    pub(crate) row: isize,
+    /// The lines from the session's line to the one the view says the
+    /// cursor is on ([`DocView::cursor_source_line`]): not 0 on a table's
+    /// divider, which shows the line above and the line below as well.
+    shown: isize,
     pub(crate) screen_row: usize,
+}
+
+/// A [`Held`] kept while a formatting job runs, with the source line and
+/// the offset the session has the cursor on: the text as written has
+/// other rows, and the view may stand on one of another line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct PendingHeld {
+    held: Held,
+    line: usize,
+    offset: Option<usize>,
 }
 
 /// What a client reports of its view with `nav.update`: the cursor's
@@ -1238,6 +1261,10 @@ pub struct ViewState {
     /// The position the session was last told of, or
     /// found in the location it showed ([`DocView::position`]).
     pub(crate) reported: Option<Position>,
+    /// The source line the session has the cursor on, as of the last
+    /// [`follow`] or report: not the one of [`ViewState::reported`] after
+    /// a jump to a line that shows nothing.
+    pub(crate) session_line: usize,
     /// Whether `view.resize` ran since the front end last looked; it
     /// asks for a full redraw.
     pub(crate) resized: bool,
@@ -1303,6 +1330,7 @@ impl Default for ViewState {
             dir_current: false,
             results_current: false,
             reported: None,
+            session_line: 1,
             resized: false,
             owes_full: false,
             help_asked: None,
@@ -1667,7 +1695,7 @@ impl ViewState {
         &mut self,
         asked: bool,
         made: &pathlamp_core::Format,
-        held: Option<Held>,
+        held: Option<PendingHeld>,
     ) -> Result<(), Error> {
         let rows = self.doc_rows()?;
         let place = self.area.cursor_place();
@@ -1682,7 +1710,7 @@ impl ViewState {
         self.relayout();
         if let Some((position, offset)) = place {
             if let Some(held) = held {
-                self.area.show_held(position.line, Some(offset), held, rows);
+                self.area.show_held(held.line, held.offset, held.held, rows);
                 return Ok(());
             }
             // The top of a source line the cursor is on is not the place
@@ -1901,6 +1929,7 @@ pub fn follow(session: &mut Session) {
     let mut kept = None;
     let mut placed = false;
     let mut held = None;
+    let mut on_text = false;
     let mut untold = false;
     let mut searched_from = None;
     let view = view_state(session);
@@ -1911,6 +1940,7 @@ pub fn follow(session: &mut Session) {
     }
     view.shown = Some(generation);
     let told = view.reported;
+    let session_line = view.session_line;
     if root.is_some() {
         view.project_root = root;
     }
@@ -1993,9 +2023,9 @@ pub fn follow(session: &mut Session) {
                     let position = shown.position();
                     untold = told.is_some() && told != position;
                     let cursor = |p: Position| (p.line, p.offset, p.hscroll);
-                    let elsewhere = untold
-                        && !matches!(current.kind.as_str(), "directory" | "help")
-                        && told.map(cursor) != position.map(cursor);
+                    let stepped = told.map(cursor) != position.map(cursor);
+                    let elsewhere =
+                        untold && stepped && !matches!(current.kind.as_str(), "directory" | "help");
                     let moved_to = document
                         .as_ref()
                         .filter(|_| elsewhere)
@@ -2007,14 +2037,21 @@ pub fn follow(session: &mut Session) {
                     let carried = shown
                         .pending_held
                         .filter(|(anchor, _)| *anchor == shown.anchor())
-                        .map(|(_, held)| held);
-                    held = carried.or_else(|| shown.held_place());
+                        .map(|(_, pending)| pending.held);
+                    // Counted from the line that is found again.
+                    let from = position
+                        .filter(|_| stepped)
+                        .map_or(session_line, |position| shown.told_line(position));
+                    held = carried.or_else(|| shown.held_place(from));
+                    on_text = shown.column_place().is_some_and(|place| place.drawn);
                 } else if shown.keep_for_search(moved).is_some() {
                     // A search in the cursor mode starts from the screen,
                     // which is shown in the new text first.
                     let pos = document.as_ref().and_then(|d| shown.re_anchored(d));
                     let hscroll = shown.hscroll;
-                    searched_from = pos.zip(shown.held_place()).map(|from| (from, hscroll));
+                    let from = shown.position().map(|position| shown.told_line(position));
+                    let held = from.and_then(|from| shown.held_place(from));
+                    searched_from = pos.zip(held).map(|from| (from, hscroll));
                 }
                 if let Some(made) = &renewed {
                     shown.renew_format(made);
@@ -2098,8 +2135,14 @@ pub fn follow(session: &mut Session) {
         }
         if placed {
             // The column cursor of a reloaded document stays on, at
-            // the place the old one was found again.
-            view.active_mut().place_column(at.0, at.1);
+            // the character the old one was found again at; on a row
+            // that draws none (a blank one, a table's divider), the row
+            // is the place.
+            if on_text || held.is_none() {
+                view.active_mut().place_column(at.0, at.1);
+            } else {
+                view.active_mut().column = offset;
+            }
             view.active_mut().settle(rows);
         }
         // Where the reload left the view, with the column cursor placed:
@@ -2107,7 +2150,8 @@ pub fn follow(session: &mut Session) {
         if let Some(held) = held {
             let shown = view.active_mut();
             if shown.format_pending.is_some() {
-                shown.pending_held = Some((shown.anchor(), held));
+                let pending = PendingHeld { held, line, offset };
+                shown.pending_held = Some((shown.anchor(), pending));
             }
         }
     }
@@ -2119,6 +2163,7 @@ pub fn follow(session: &mut Session) {
     }
     // A place the session does not know is left for the client to report.
     view.reported = view.active().position().filter(|_| !untold);
+    view.session_line = line;
 }
 
 /// Lays the area's document out again from the session's current
@@ -2650,7 +2695,7 @@ mod tests {
         let (rows, wrapped) = (10, view.locate_from(4));
         assert!(view.locate_from(5) > wrapped + 2, "line 4 wraps to rows");
         view.place(wrapped + 1, wrapped + 2);
-        let held = view.held_place().expect("a cursor on a line");
+        let held = view.held_place(4).expect("a cursor on a line");
         assert_eq!((held.row, held.screen_row), (2, 1));
         view.show_line(1, None, rows);
         view.show_held(4, None, held, rows);
@@ -2666,7 +2711,7 @@ mod tests {
         view.lay_out(Some(20));
         let (rows, last) = (10, view.locate_from(4));
         view.place(last, last + 2);
-        let held = view.held_place().unwrap();
+        let held = view.held_place(4).unwrap();
         // Line 2 has one row, not the third that was held.
         view.show_held(2, None, held, rows);
         assert_eq!(view.cursor_source_line(), Some(2));

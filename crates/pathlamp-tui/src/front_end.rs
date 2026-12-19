@@ -300,6 +300,7 @@ fn report_view(session: &mut Session) {
         return;
     }
     view.reported = Some(position);
+    view.session_line = view.active().told_line(position);
     let _ = session.dispatch("nav.update", position.params());
 }
 
