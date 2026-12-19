@@ -192,3 +192,27 @@ fn three_reloads_while_the_job_runs_keep_the_place_in_large_json_of_many_lines()
 fn three_reloads_while_the_job_runs_keep_the_place_in_large_json_of_one_line() {
     assert_repeated_reloads_move_nothing(&one_line(), 3);
 }
+
+#[test]
+fn a_scroll_while_the_job_runs_after_several_reloads_wins_over_the_place_held() {
+    let (mut view, _dir, path, gate) = formatted_mid_record(&many_lines());
+    let before = place(&mut view);
+    gate.set(false);
+    for _ in 0..2 {
+        grow(&path);
+        reload(&mut view, &path);
+    }
+    ok(
+        &mut view,
+        "view.scroll",
+        json!({"unit": "page", "count": -3}),
+    );
+    let scrolled = place(&mut view);
+    gate.set(true);
+    wait_formatted(&mut view);
+    let (_, top) = place(&mut view);
+    assert!(
+        top < before.1 && scrolled.1 < before.1,
+        "the top follows the reader, not the held {before:?}: {top}"
+    );
+}
