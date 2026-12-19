@@ -335,7 +335,8 @@ pub(crate) struct DocView {
     /// ([`Held`]), with where the view stood after that reload: while
     /// the view still stands there, the plan puts the cursor back on the
     /// held place ([`ViewState::resume_document_format`]). Ends with
-    /// the job, or when another document is shown.
+    /// the job, at a jump or a goto, also to where the view stands, or
+    /// when another document is shown.
     pub(crate) pending_held: Option<(Anchor, Held)>,
     /// The widest line of the document chopped, for the layout width
     /// and options (with `wrap_lines` off) it was measured for: what
@@ -1904,6 +1905,11 @@ pub fn follow(session: &mut Session) {
     let mut untold = false;
     let mut searched_from = None;
     let view = view_state(session);
+    if jumped {
+        // Also a jump to where the view stands, which its anchor does
+        // not show.
+        view.area.pending_held = None;
+    }
     view.shown = Some(generation);
     let told = view.reported;
     if root.is_some() {
