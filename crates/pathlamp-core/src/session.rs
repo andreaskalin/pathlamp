@@ -306,6 +306,16 @@ impl Session {
         self.open().generation()
     }
 
+    /// The generation ([`Session::generation`]) of the last command that
+    /// moved the location somewhere, where a reload only finds the same
+    /// place again in the new text. A view that catches up with several
+    /// commands at once sees with it whether a reload of the document it
+    /// shows was all there was. Not part of the command API.
+    #[doc(hidden)]
+    pub fn moved_generation(&self) -> u64 {
+        self.open().moved_generation()
+    }
+
     fn open(&self) -> &Open {
         self.registry
             .state::<Open>()

@@ -116,6 +116,10 @@ pub(crate) struct Open {
     current: Option<String>,
     location: Option<Location>,
     generation: u64,
+    /// The generation of the last move of the location that was not its
+    /// document being replaced in place; see
+    /// [`moved_generation`](Open::moved_generation).
+    moved: u64,
     history: HistoryStack,
     marks: Marks,
     /// The view state of each open directory document, by path.
@@ -237,7 +241,7 @@ impl Open {
         let line = location.pos.line.min(document.text.line_count().max(1));
         let pos = pathlamp_nav::line_start(&document, line);
         *slot = document;
-        self.move_to(Location { pos, ..location });
+        self.re_place(Location { pos, ..location });
     }
 
     /// Replaces the open document that has `document`'s path by
@@ -290,7 +294,7 @@ impl Open {
                 (live, start)
             });
         if let Some(location) = location {
-            self.move_to(location);
+            self.re_place(location);
         }
         if let Some((live, start)) = live {
             self.research(live, start);
@@ -362,7 +366,7 @@ impl Open {
         self.directories.insert(document.path.clone(), view);
         *slot = document;
         if moves {
-            self.move_to(location);
+            self.re_place(location);
         }
     }
 
@@ -608,9 +612,8 @@ impl Open {
     /// replaced in place (a reload, a derived document built afresh, a
     /// directory listed again) raises the generation and not this one,
     /// whatever the place it was re-anchored to.
-    #[cfg(test)]
     pub(crate) fn moved_generation(&self) -> u64 {
-        self.generation
+        self.moved
     }
 
     /// The files that became current since the last call, oldest first.
@@ -653,11 +656,20 @@ impl Open {
         });
         self.current = path;
         self.generation += 1;
+        self.moved = self.generation;
     }
 
     /// Makes `location`'s document, which is open, current at
     /// `location`, raising the generation.
     fn move_to(&mut self, location: Location) -> &Location {
+        self.moved = self.generation + 1;
+        self.re_place(location)
+    }
+
+    /// [`move_to`](Open::move_to) for the current document replaced in
+    /// place, at `location` in its new text: no move
+    /// ([`moved_generation`](Open::moved_generation)).
+    fn re_place(&mut self, location: Location) -> &Location {
         self.note_visit(&location.path);
         self.current = Some(location.path.clone());
         self.generation += 1;
