@@ -23,7 +23,8 @@ In the afternoon run 50473976074 ticked **implicit-links-budget-on-runners**
 and, by a test that failed, led to a real bug: a reload moved the screen
 and could move the cursor when lines wrap or are formatted
 (**reload-keeps-screen**, split roles, merged). Filed on the way:
-**long-line-budgets-on-runners**, **reload-place-while-formatting**. Run
+**long-line-budgets-on-runners** (merged, waits for CI) and
+**reload-place-while-formatting** (split roles, merged). Run
 50495106883 ticked the morning's two fixes and found a race in a test
 (**cursor-definition-index-race**, merged).
 

@@ -8,20 +8,18 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-19, afternoon. The last CI run, 50495106883 on
+Updated 2026-12-19, late afternoon. The last CI run, 50495106883 on
 fb6b4a23, failed on one test in `macos` (cursor-definition-index-race),
-fixed since. The real bug found today, a reload that moved the screen
-and could move the cursor, is fixed (reload-keeps-screen).
+fixed since. A reload that moved the screen and could move the cursor is
+fixed (reload-keeps-screen, reload-place-while-formatting). No story is
+in work, and none is ready that does not wait for CI or for Andreas.
 
 ## Now
 
 * **Phase 5 (0.3): every story done.** Code 3, code 6, ext 3 and git 2
   wait only for Andreas's demos (below).
-* **Phase 4 (0.2) open:** release 2 has ten stories open, release 3
+* **Phase 4 (0.2) open:** release 2 has nine stories open, release 3
   one. Term 5's stories are all done; the milestone is not ticked.
-  * In work: release 2 **reload-place-while-formatting** (the rest of
-    the reload bug; worktree `../pathlamp-wt/reload-place-while-formatting`,
-    split roles).
   * Waiting for CI runs (no work), release 2:
     **cursor-definition-index-race** (tick when `cursor_definition`
     passes on `macos`) and **long-line-budgets-on-runners** (0 of 5
@@ -40,7 +38,7 @@ and could move the cursor, is fixed (reload-keeps-screen).
 
 ## Next
 
-1. The story in work; then the next daily CI run.
+1. The next daily CI run: the two stories waiting for it.
 2. Andreas's demos, then tick the four phase 5 milestones.
 3. Release 2's rest when Andreas says so.
 4. Weekly stress next due 2026-12-23; the day's opus review of the

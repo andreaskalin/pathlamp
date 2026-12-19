@@ -24,9 +24,9 @@ so that large files behave as small ones.
 
 ## Acceptance criteria
 
-- [ ] Both cases above: after the job ends, cursor, top and screen are
+- [x] Both cases above: after the job ends, cursor, top and screen are
       as before the reload.
-- [ ] A motion while the job runs wins over the held place.
+- [x] A motion while the job runs wins over the held place.
 
 ## Execution notes
 
@@ -75,3 +75,8 @@ so that large files behave as small ones.
   the screen and the session cursor where it is). They hold with and
   without the column in the anchor, because the column offset itself
   survives the layout; the unit test is the red one.
+
+## Verified (2026-12-19)
+
+Orchestrator: `xtask red`: c6e01e97, 182802c5 and 9607b5f1 red;
+`ci --affected` passed. Merged and ticked.
