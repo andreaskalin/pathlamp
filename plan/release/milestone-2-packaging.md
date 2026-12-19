@@ -211,7 +211,7 @@ backlog items):
 * [ ] [Escape from a search goes back to the place after a new layout](milestone-2-packaging/search-return-place.md) — 3 pts (found 2026-12-19 by the evening's review; split roles)
 * [ ] [Closing the directory pane or the help keeps the row of a wrapped line](milestone-2-packaging/pane-close-place.md) — 2 pts (found 2026-12-19 by the evening's review; split roles)
 * [ ] [The end of a long line that is not ASCII is reached quickly](milestone-2-packaging/long-line-not-ascii-heights.md) — 5 pts (found 2026-12-19 by goto-bottom-long-last-line; split roles)
-* [ ] [Going to the bottom keeps the cursor on the screen](milestone-2-packaging/goto-bottom-long-last-line.md) — 2 pts (found 2026-12-19 by reload-place-regressions; split roles)
+* [x] [Going to the bottom keeps the cursor on the screen](milestone-2-packaging/goto-bottom-long-last-line.md) — 2 pts (found 2026-12-19 by reload-place-regressions; split roles)
 * [x] [The record view test does not look for 42 in the directory's name](milestone-2-packaging/record-cursor-random-42.md) — 1 pt (found 2026-12-19 by reanchor-repeated-line)
 * [ ] [The long line budgets hold on a slow CI runner](milestone-2-packaging/long-line-budgets-on-runners.md) — 3 pts (found 2026-12-19, linux-musl job); merged 2026-12-19, ticked after five CI runs
 * [ ] [The definition test reads the message before the index is done](milestone-2-packaging/cursor-definition-index-race.md) — 1 pt (found 2026-12-19, macOS job); merged 2026-12-19, ticked after the next CI run

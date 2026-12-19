@@ -12,9 +12,9 @@ so that the next motion or reload does not move the screen.
 
 ## Acceptance criteria
 
-- [ ] After `target=bottom` the cursor is on a row of the screen, for a
+- [x] After `target=bottom` the cursor is on a row of the screen, for a
       last line longer than the screen, wrapped, and formatted.
-- [ ] A file whose last line has one row behaves as before.
+- [x] A file whose last line has one row behaves as before.
 
 ## Execution notes
 
@@ -65,3 +65,9 @@ so that the next motion or reload does not move the screen.
   cursor went to the start of the line; after `G` it was 1612 before.
 * Tests of this step: `crates/pathlamp-tui/src/window_tests/bottom.rs`, and
   one in `crates/pathlamp-tui/tests/dir_wrap.rs`.
+
+## Verified (2026-12-19)
+
+Orchestrator: every red commit red; `ci --affected` passed. Decided: the
+cursor goes to the document's last row. Merged and ticked. What is left
+for a line that is not ASCII: long-line-not-ascii-heights.
