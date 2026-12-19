@@ -25,7 +25,7 @@ so that FSEvents' late delivery is not a red job.
 
 - [x] The test uses `watch_as_read`, and still fails when `unwatch`
       does nothing (scratch change, reverted).
-- [ ] `watch` passes in the `macos` job of the next CI run.
+- [x] `watch` passes in the `macos` job of the next CI run.
 
 ## Execution notes
 
@@ -44,3 +44,9 @@ through a helper, `watch_as_written`, over `watch_as_read`: 3 of 3 runs
 pass with the simulated event, 20 of 20 without. With an `unwatch` that
 does nothing `an_unwatched_file_is_no_longer_reported` still fails. The
 scratch changes are reverted.
+
+## Verified (2026-12-19)
+
+GitHub run 50495106883 on `main` (fb6b4a23): the test passed in `macos`,
+`linux-glibc` and `linux-musl`; every other job passed. The run failed on
+one other test (cursor-definition-index-race). Ticked.
