@@ -188,8 +188,18 @@ fn deleted_text_under_a_surviving_heading_falls_back_to_the_heading() {
 }
 
 #[test]
-fn a_snippet_found_twice_picks_neither_and_falls_back_to_the_heading() {
+fn a_snippet_found_twice_is_the_one_whose_neighbours_match() {
     let new = "# Intro\n\nalpha\n\nthe anchored sentence here\n\n## Target\n\nthe anchored sentence here\n\n## After\n\nmore\n";
+    let offset = OLD.find("anchored").unwrap();
+    assert_eq!(
+        moved(OLD, new, offset),
+        (new.rfind("anchored").unwrap(), Stage::Snippet)
+    );
+}
+
+#[test]
+fn a_snippet_found_twice_with_no_neighbour_in_common_falls_back_to_the_heading() {
+    let new = "# Intro\n\nbefore one\nthe anchored sentence here\nafter one\n\n## Target\nbefore two\nthe anchored sentence here\nafter two\n";
     let offset = OLD.find("anchored").unwrap();
     assert_eq!(
         moved(OLD, new, offset),
@@ -464,11 +474,11 @@ fn a_long_line_cut_by_the_snippet_limit_is_found_by_its_start() {
 }
 
 #[test]
-fn two_whole_line_occurrences_are_still_not_guessed_between() {
+fn of_two_whole_line_occurrences_the_one_with_the_same_neighbours_is_found() {
     let old = "# Intro\n\nsame\n";
     let new = "# Intro\n\nsame\n\nsame\n";
     let (found, stage) = moved(old, new, old.find("same").unwrap());
-    assert_eq!((found, stage), (0, Stage::Heading));
+    assert_eq!((found, stage), (new.find("same").unwrap(), Stage::Snippet));
 }
 
 proptest! {
