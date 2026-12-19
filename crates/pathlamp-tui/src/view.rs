@@ -1982,13 +1982,14 @@ pub fn follow(session: &mut Session) {
                 }
                 shown.options.block_modes.retain(|id, _| ids.contains(id));
                 shown.selection = None;
-                placed = shown.column.is_some();
+                let searched = matches!(moved, crate::search_mode::Moved::Search { .. });
+                placed = shown.column.is_some() && (!jumped || searched);
             } else {
                 kept = shown.keep_for_search(moved);
             }
             // A jump leaves the cursor mode, and its selection with it;
             // a search within the document, and a reload, do not.
-            if another || (!revised && shown.column.is_some() && kept.is_none()) {
+            if another || (!placed && shown.column.is_some() && kept.is_none()) {
                 shown.selection = None;
                 shown.column = None;
             }

@@ -150,3 +150,9 @@ fn a_jump_after_a_reload_ends_the_cursor_mode_as_it_does_alone() {
     let column = ("view.cursor", json!({"line": 5, "col": 9}));
     assert_as_alone(&[column], &[("mark.jump", json!({"name": "a"}))]);
 }
+
+#[test]
+fn a_search_after_a_reload_keeps_the_cursor_mode_as_it_does_alone() {
+    let column = ("view.cursor", json!({"line": 5, "col": 9}));
+    assert_as_alone(&[column], &[("search.next", json!({}))]);
+}
