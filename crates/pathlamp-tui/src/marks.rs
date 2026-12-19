@@ -92,6 +92,22 @@ pub(crate) struct FileMarks {
 }
 
 impl FileMarks {
+    /// Marks that say lines `first` to `last` changed, for a test that
+    /// has them arrive without git.
+    #[cfg(test)]
+    pub(crate) fn changed(path: &str, revision: u64, first: usize, last: usize) -> Self {
+        let run = MarkRun {
+            start: first,
+            end: last,
+            kind: Kind::Changed,
+        };
+        FileMarks {
+            path: path.to_owned(),
+            revision,
+            runs: Arc::new([run]),
+        }
+    }
+
     /// The strongest kind of the lines `first` to `last`, both
     /// included; `None` when none of them is marked.
     fn strongest(&self, first: usize, last: usize) -> Option<Kind> {

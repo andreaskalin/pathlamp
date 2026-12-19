@@ -28,6 +28,9 @@
 //! * `long_lines` (long-line-layout-cost): a selection by rows from a
 //!   row at the edge of a piece of a long line, which the window does
 //!   not hold.
+//! * `relayout` (relayout-keeps-place): the place kept over changes of
+//!   the layout one after the other, in both views, and what marks that
+//!   arrive measure and lay out.
 //! * `reload` (reload-place-regressions, reload-place-markdown): what a
 //!   reload measures and lays out of a long last line, and the row it
 //!   puts the cursor on when the text around it changed.
@@ -57,6 +60,7 @@ mod mutants;
 mod oracle;
 mod property;
 mod record;
+mod relayout;
 mod reload;
 mod reweave;
 mod scrolling;
