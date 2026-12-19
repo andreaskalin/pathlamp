@@ -22,6 +22,7 @@ mod changed_line;
 mod complete;
 mod directory;
 mod implicit;
+mod lines;
 mod marks;
 mod matching;
 mod visited;
