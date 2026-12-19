@@ -42,3 +42,8 @@ so that lines inserted above do not move me off what I read.
 
 * **Crates:** pathlamp-nav, pathlamp-tui (tests). **Split roles** (P100).
 * **Points:** 5. **Model:** sonnet (writer), opus (implementer).
+* **The writer's tests corrected (orchestrator, 2026-12-19):** four had a
+  wrong premise, found by the implementer. Two counted the lines of the
+  code text one off, one compared the status line, and one called two
+  equal neighbourhoods different. Corrected, all four fail on the code of
+  `main` because the cursor does not follow its text.

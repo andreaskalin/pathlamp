@@ -697,7 +697,7 @@ fn a_lone_closing_brace_stays_on_itself_under_edits_above_and_below() {
         "        two();",
         "    }",
         "}",
-        "",
+        "// after b, which tells its outer brace from that of a",
         "fn c() {",
         "    three();",
         "}",

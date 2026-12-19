@@ -64,14 +64,16 @@ fn reload(view: &mut EventLoop, path: &Path) {
 }
 
 /// The row of the screen the cursor is on, and the rows from `before`
-/// above it to `after` below it: their text.
+/// above it to `after` below it, as far as the document's rows go (the
+/// last row is the status line, which a reload changes): their text.
 fn rows_around(view: &mut EventLoop, before: usize, after: usize) -> (usize, Vec<String>) {
     let index = ok(view, "view.cursor", json!({}))["index"]
         .as_u64()
         .unwrap();
     let row = (index - top(view) + 1) as usize;
     let rows = screen(view);
-    (row, rows[row - before..=row + after].to_vec())
+    let last = (row + after).min(rows.len() - 2);
+    (row, rows[row - before..=last].to_vec())
 }
 
 /// Puts the cursor on `line` of `text`, writes `inserted` above the text,
@@ -129,8 +131,8 @@ fn is_blank(row: &str) -> bool {
 
 #[test]
 fn the_cursor_on_a_lone_brace_stays_on_it_when_lines_are_inserted_above() {
-    // Line 17: the `}` closing `if x > 3` in gamma, one of many.
-    keeps_row_and_text("lib.rs", CODE, 17, INSERTED, is_brace);
+    // Line 18: the `}` closing `if x > 3` in gamma, one of many.
+    keeps_row_and_text("lib.rs", CODE, 18, INSERTED, is_brace);
 }
 
 #[test]
@@ -141,8 +143,8 @@ fn the_cursor_on_the_last_lone_brace_stays_on_it_when_lines_are_inserted_above()
 
 #[test]
 fn the_cursor_on_a_blank_line_between_functions_stays_on_it_when_lines_are_inserted_above() {
-    // Line 20: the blank line between gamma and delta.
-    keeps_row_and_text("lib.rs", CODE, 20, INSERTED, is_blank);
+    // Line 21: the blank line between gamma and delta.
+    keeps_row_and_text("lib.rs", CODE, 21, INSERTED, is_blank);
 }
 
 #[test]
