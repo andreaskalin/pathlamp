@@ -331,6 +331,12 @@ pub(crate) struct DocView {
     /// view shows the file as written until it is done
     /// ([`crate::format::refresh`]).
     pub(crate) format_pending: Option<String>,
+    /// The place the reader had before the reload that started the job
+    /// ([`Held`]), with where the view stood after that reload: while
+    /// the view still stands there, the plan puts the cursor back on the
+    /// held place ([`ViewState::resume_document_format`]). Ends with
+    /// the job, or when another document is shown.
+    pub(crate) pending_held: Option<(Anchor, Held)>,
     /// The widest line of the document chopped, for the layout width
     /// and options (with `wrap_lines` off) it was measured for: what
     /// `view.hscroll` may reach. Ends when another document is shown.
@@ -633,6 +639,7 @@ impl DocView {
         self.format_invalid = None;
         self.format_reason = None;
         self.format_pending = None;
+        self.pending_held = None;
     }
 
     /// Starts the document as `format.auto` decided: formatted, or
@@ -944,6 +951,16 @@ impl DocView {
         })
     }
 
+    /// Where the view stands now.
+    pub(crate) fn anchor(&self) -> Anchor {
+        Anchor {
+            cursor: self.global_cursor(),
+            top: self.global_top(),
+            hscroll: self.hscroll,
+            column: self.column,
+        }
+    }
+
     /// [`Self::show_place`] with the cursor on the same row of its
     /// source line and the same row of the screen as `held`, where the
     /// document allows it; the cursor is never moved to fit the top.
@@ -1074,6 +1091,17 @@ impl DocView {
         self.cursor_source_line()
             .map_or(0, |line| percent_of_line(line, self.source_lines))
     }
+}
+
+/// Where a view stands: its cursor and top layout lines (counted in the
+/// whole layout), its horizontal scroll and the offset of its column
+/// cursor. A motion of the reader changes one of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Anchor {
+    cursor: usize,
+    top: usize,
+    hscroll: usize,
+    column: Option<usize>,
 }
 
 /// Where the cursor stood in a view before a reload: its row within its
@@ -1602,6 +1630,32 @@ impl ViewState {
         asked: bool,
         made: &pathlamp_core::Format,
     ) -> Result<(), Error> {
+        self.apply_document_format(asked, made, None)
+    }
+
+    /// [`Self::set_document_format`] for the end of the job that made
+    /// the plan: when the reader has not moved since a reload, the
+    /// place held before it is the place to show.
+    pub(crate) fn resume_document_format(
+        &mut self,
+        asked: bool,
+        made: &pathlamp_core::Format,
+    ) -> Result<(), Error> {
+        let stands = self.area.anchor();
+        let held = self
+            .area
+            .pending_held
+            .filter(|(anchor, _)| *anchor == stands)
+            .map(|(_, held)| held);
+        self.apply_document_format(asked, made, held)
+    }
+
+    fn apply_document_format(
+        &mut self,
+        asked: bool,
+        made: &pathlamp_core::Format,
+        held: Option<Held>,
+    ) -> Result<(), Error> {
         let rows = self.doc_rows()?;
         let place = self.area.cursor_place();
         self.area.format_asked = asked;
@@ -1614,6 +1668,10 @@ impl ViewState {
         self.area.hscroll = 0;
         self.relayout();
         if let Some((position, offset)) = place {
+            if let Some(held) = held {
+                self.area.show_held(position.line, Some(offset), held, rows);
+                return Ok(());
+            }
             // The top of a source line the cursor is on is not the place
             // to keep when the line gives many rows (or fewer): the
             // cursor's row is.
@@ -1895,7 +1953,13 @@ pub fn follow(session: &mut Session) {
                 }
             } else if revised {
                 // The screen as the reader left it, before the layout goes.
-                held = shown.held_place();
+                // A place held while a job runs is the one to keep, not
+                // the one the text as written gives.
+                let carried = shown
+                    .pending_held
+                    .filter(|(anchor, _)| *anchor == shown.anchor())
+                    .map(|(_, held)| held);
+                held = carried.or_else(|| shown.held_place());
                 if let Some(made) = &renewed {
                     shown.renew_format(made);
                 }
@@ -1973,6 +2037,14 @@ pub fn follow(session: &mut Session) {
             // the place the old one was found again.
             view.active_mut().place_column(at.0, at.1);
             view.active_mut().settle(rows);
+        }
+        // Where the reload left the view, with the column cursor placed:
+        // what the end of the job compares with.
+        if let Some(held) = held {
+            let shown = view.active_mut();
+            if shown.format_pending.is_some() {
+                shown.pending_held = Some((shown.anchor(), held));
+            }
         }
     }
     if let Some(Some(
@@ -2533,6 +2605,18 @@ mod tests {
         // Line 2 has one row, not the third that was held.
         view.show_held(2, None, held, rows);
         assert_eq!(view.cursor_source_line(), Some(2));
+    }
+
+    #[test]
+    fn the_column_cursor_moving_along_its_row_changes_where_the_view_stands() {
+        let (mut view, _) = counted_view("cjk.txt", false);
+        view.lay_out(Some(20));
+        view.column = Some(0);
+        let before = view.anchor();
+        view.column = Some(1);
+        assert_ne!(view.anchor(), before);
+        view.column = None;
+        assert_ne!(view.anchor(), before, "the column cursor off is a motion");
     }
 
     /// A view of the text fixture `name`, numbered or not, whose layout
