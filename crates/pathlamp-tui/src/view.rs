@@ -946,8 +946,12 @@ impl DocView {
     pub(crate) fn held_place(&mut self, line: usize) -> Option<Held> {
         let shown = self.cursor_source_line()?;
         let (top, cursor) = (self.global_top(), self.global_cursor());
+        let starts = self.layout.lines[self.cursor].source.start.offset;
+        let text = self.text.as_ref().and_then(|text| text.line_text(line));
         let first = self.row_starting(line);
         Some(Held {
+            at: starts.saturating_sub(text.map_or(starts, |text| text.start)),
+            width: self.text_width,
             row: cursor.cast_signed() - first.cast_signed(),
             shown: shown.cast_signed() - line.cast_signed(),
             screen_row: cursor.saturating_sub(top),
@@ -996,7 +1000,14 @@ impl DocView {
         rows: usize,
     ) {
         let first = self.row_starting(line);
-        let cursor = self.row_of_line(first, line, held.row);
+        let cursor = if held.row > 0 && held.width != self.text_width {
+            // The line wraps at other places: the row of its text.
+            let text = self.text.as_ref().and_then(|text| text.line_text(line));
+            let offset = text.map_or(0, |text| (text.start + held.at).min(text.end));
+            self.locate_holding(line, offset).max(first)
+        } else {
+            self.row_of_line(first, line, held.row)
+        };
         if self.hscroll > 0 {
             self.hscroll = self.hscroll.min(self.max_hscroll());
         }
@@ -1127,10 +1138,16 @@ pub(crate) struct Anchor {
 /// from the one that shows the start of the source line the session has
 /// the cursor on ([`DocView::row_starting`]), and its row on the screen.
 /// The line is found again in the new text, so nothing above it counts.
-/// The row is negative on a blank row above the line's block.
+/// The row is negative on a blank row above the line's block. In a
+/// layout of another width, where the line wraps at other places, the row
+/// is the one that shows the same text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Held {
     pub(crate) row: isize,
+    /// How far into the line the row's text starts, in bytes, and the
+    /// text width of the layout the rows were counted in.
+    at: usize,
+    width: usize,
     /// The lines from the session's line to the one the view says the
     /// cursor is on ([`DocView::cursor_source_line`]): not 0 on a table's
     /// divider, which shows the line above and the line below as well.
