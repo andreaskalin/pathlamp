@@ -145,7 +145,7 @@ impl Marks {
     }
 
     /// Keeps the result of a finished `git.marks` job.
-    fn take(&mut self, data: &Value) {
+    pub(crate) fn take(&mut self, data: &Value) {
         if data["command"] != COMMAND || data["state"] != "done" {
             return;
         }
