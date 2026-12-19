@@ -28,8 +28,9 @@
 //! * `long_lines` (long-line-layout-cost): a selection by rows from a
 //!   row at the edge of a piece of a long line, which the window does
 //!   not hold.
-//! * `reload` (reload-place-regressions): what a reload measures and lays
-//!   out of a long last line.
+//! * `reload` (reload-place-regressions, reload-place-markdown): what a
+//!   reload measures and lays out of a long last line, and the row it
+//!   puts the cursor on when the text around it changed.
 //! * `reweave` (implicit-links-relayout-cost): when the implicit links
 //!   of a markdown document come, wherever the reader is, the height
 //!   pass the view keeps is what a fresh one measures, and the top and

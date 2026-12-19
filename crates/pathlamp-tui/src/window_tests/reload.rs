@@ -1,6 +1,9 @@
 //! What a reload measures and lays out of a long last line (release 2,
 //! reload-place-regressions): the pieces down to the rows it shows, not
 //! the line to its end.
+//!
+//! And the row it puts the cursor on (reload-place-markdown) after a jump
+//! to a line that shows nothing, and when the text or the width changed.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
