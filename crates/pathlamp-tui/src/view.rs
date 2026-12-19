@@ -335,7 +335,8 @@ pub(crate) struct DocView {
     /// ([`Held`]), with where the view stood after that reload: while
     /// the view still stands there, the plan puts the cursor back on the
     /// held place ([`ViewState::resume_document_format`]). Ends with
-    /// the job, or when another document is shown.
+    /// the job, at a jump or a goto, also to where the view stands, or
+    /// when another document is shown.
     pub(crate) pending_held: Option<(Anchor, Held)>,
     /// The widest line of the document chopped, for the layout width
     /// and options (with `wrap_lines` off) it was measured for: what
@@ -951,6 +952,19 @@ impl DocView {
         })
     }
 
+    /// Where the cursor of this view is in `new`, the text the document
+    /// it shows was reloaded to: found as the session finds its location
+    /// again, but not by the headings.
+    fn re_anchored(&self, new: &pathlamp_core::Document) -> Option<pathlamp_text::Pos> {
+        let old = self.shown.as_deref()?;
+        let position = self.position()?;
+        let offset = position
+            .offset
+            .unwrap_or_else(|| pathlamp_nav::line_start(old, position.line).offset);
+        let (found, _) = pathlamp_nav::re_anchor(&old.text, &new.text, &[], &[], offset);
+        new.text.offset_to_pos(found).ok()
+    }
+
     /// Where the view stands now.
     pub(crate) fn anchor(&self) -> Anchor {
         Anchor {
@@ -972,17 +986,16 @@ impl DocView {
         rows: usize,
     ) {
         let first = self.locate_from(line);
-        let next = self.locate_from(line + 1);
-        let last = if next > first { next - 1 } else { usize::MAX };
-        let mut cursor = first.saturating_add(held.row).min(last);
-        if let Some(offset) = offset {
-            // A later source line of a joined paragraph starts no row of
-            // its own: the row that holds the offset is the place.
-            let holding = self.locate_holding(line, offset);
-            if holding < first {
-                cursor = holding;
-            }
-        }
+        // A later source line of a joined paragraph starts no row of its
+        // own, and perhaps no row starts after it: the row that holds the
+        // offset is the place.
+        let cursor = offset
+            .map(|offset| self.locate_holding(line, offset))
+            .filter(|&holding| {
+                let row = self.layout.lines.get(holding.saturating_sub(self.base));
+                holding < first || row.is_some_and(|row| row.source.start.line < line)
+            })
+            .unwrap_or_else(|| self.row_of_line(first, held.row));
         if self.hscroll > 0 {
             self.hscroll = self.hscroll.min(self.max_hscroll());
         }
@@ -1849,9 +1862,15 @@ struct Current {
 /// When `session` was built without [`register`].
 pub fn follow(session: &mut Session) {
     let generation = session.generation();
-    if view_state(session).shown == Some(generation) {
+    let last = view_state(session).shown;
+    if last == Some(generation) {
         return;
     }
+    // Whether a command moved the location since the view last caught up:
+    // a reload does not, and a jump after it in the same catch-up (the
+    // jump of `user.follow`, two commands in one request) is shown as the
+    // jump alone, also one to the line the cursor was on.
+    let jumped = last.is_none_or(|last| session.moved_generation() > last);
     if view_state(session).panes.is_open(crate::history::NAME) {
         let list = session.dispatch("nav.history", json!({})).ok();
         view_state(session).history.load(list.as_ref());
@@ -1872,18 +1891,26 @@ pub fn follow(session: &mut Session) {
         .and_then(|c| session.dispatch("fs.root", json!({ "path": c.path })).ok())
         .and_then(|answer| answer["root"].as_str().map(std::path::PathBuf::from));
     let location = session.current_location();
-    let line = location.map_or(1, |l| l.pos.line);
-    let offset = location.map(|l| l.pos.offset);
+    let mut line = location.map_or(1, |l| l.pos.line);
+    let mut offset = location.map(|l| l.pos.offset);
     let top_line = location.and_then(|l| l.view.as_ref()).map(|v| v.top_line);
-    let hscroll = location
+    let mut hscroll = location
         .and_then(|l| l.view.as_ref())
         .map_or(0, |v| v.hscroll);
-    let at = location.map_or((1, 1), |l| (l.pos.line, l.pos.col));
+    let mut at = location.map_or((1, 1), |l| (l.pos.line, l.pos.col));
     let mut kept = None;
     let mut placed = false;
     let mut held = None;
+    let mut untold = false;
+    let mut searched_from = None;
     let view = view_state(session);
+    if jumped {
+        // Also a jump to where the view stands, which its anchor does
+        // not show.
+        view.area.pending_held = None;
+    }
     view.shown = Some(generation);
+    let told = view.reported;
     if root.is_some() {
         view.project_root = root;
     }
@@ -1955,11 +1982,40 @@ pub fn follow(session: &mut Session) {
                 // The screen as the reader left it, before the layout goes.
                 // A place held while a job runs is the one to keep, not
                 // the one the text as written gives.
-                let carried = shown
-                    .pending_held
-                    .filter(|(anchor, _)| *anchor == shown.anchor())
-                    .map(|(_, held)| held);
-                held = carried.or_else(|| shown.held_place());
+                if !jumped {
+                    // A motion in the same catch-up as the reload was made
+                    // in the text the view shows still, and the session has
+                    // not heard of it: it is the reader's last, wherever
+                    // the session found its own location again. (The top
+                    // alone differs after a resize too; `held_place` has
+                    // it.) A directory listed again and a help made again
+                    // say themselves what line is current.
+                    let position = shown.position();
+                    untold = told.is_some() && told != position;
+                    let cursor = |p: Position| (p.line, p.offset, p.hscroll);
+                    let elsewhere = untold
+                        && !matches!(current.kind.as_str(), "directory" | "help")
+                        && told.map(cursor) != position.map(cursor);
+                    let moved_to = document
+                        .as_ref()
+                        .filter(|_| elsewhere)
+                        .and_then(|document| shown.re_anchored(document));
+                    if let Some(pos) = moved_to {
+                        (line, offset, at) = (pos.line, Some(pos.offset), (pos.line, pos.col));
+                        hscroll = shown.hscroll;
+                    }
+                    let carried = shown
+                        .pending_held
+                        .filter(|(anchor, _)| *anchor == shown.anchor())
+                        .map(|(_, held)| held);
+                    held = carried.or_else(|| shown.held_place());
+                } else if shown.keep_for_search(moved).is_some() {
+                    // A search in the cursor mode starts from the screen,
+                    // which is shown in the new text first.
+                    let pos = document.as_ref().and_then(|d| shown.re_anchored(d));
+                    let hscroll = shown.hscroll;
+                    searched_from = pos.zip(shown.held_place()).map(|from| (from, hscroll));
+                }
                 if let Some(made) = &renewed {
                     shown.renew_format(made);
                 }
@@ -1974,13 +2030,14 @@ pub fn follow(session: &mut Session) {
                 }
                 shown.options.block_modes.retain(|id, _| ids.contains(id));
                 shown.selection = None;
-                placed = shown.column.is_some();
+                placed = shown.column.is_some() && !jumped;
             } else {
                 kept = shown.keep_for_search(moved);
             }
             // A jump leaves the cursor mode, and its selection with it;
             // a search within the document, and a reload, do not.
-            if another || (!revised && shown.column.is_some() && kept.is_none()) {
+            let stays = placed || kept.is_some() || searched_from.is_some();
+            if another || (shown.column.is_some() && !stays) {
                 shown.selection = None;
                 shown.column = None;
             }
@@ -2014,6 +2071,13 @@ pub fn follow(session: &mut Session) {
         view.relayout();
     }
     if let Ok(rows) = view.active_rows() {
+        if let Some(((pos, from), hscroll)) = searched_from {
+            view.scroll_sideways(hscroll);
+            let shown = view.active_mut();
+            shown.show_held(pos.line, Some(pos.offset), from, rows);
+            let row = shown.global_cursor();
+            kept = shown.keep_for_search(moved.with_row(row));
+        }
         // A search that keeps the mode lands on rows of the layout it
         // left, so the document is laid out in that shape first (chopped
         // if the view was scrolled sideways) and scrolled to where the
@@ -2053,7 +2117,8 @@ pub fn follow(session: &mut Session) {
     {
         view.set_message(Some(crate::format::invalid_message(made)));
     }
-    view.reported = view.active().position();
+    // A place the session does not know is left for the client to report.
+    view.reported = view.active().position().filter(|_| !untold);
 }
 
 /// Lays the area's document out again from the session's current

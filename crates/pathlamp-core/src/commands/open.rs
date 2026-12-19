@@ -116,6 +116,10 @@ pub(crate) struct Open {
     current: Option<String>,
     location: Option<Location>,
     generation: u64,
+    /// The generation of the last move of the location that was not its
+    /// document being replaced in place; see
+    /// [`moved_generation`](Open::moved_generation).
+    moved: u64,
     history: HistoryStack,
     marks: Marks,
     /// The view state of each open directory document, by path.
@@ -237,7 +241,7 @@ impl Open {
         let line = location.pos.line.min(document.text.line_count().max(1));
         let pos = pathlamp_nav::line_start(&document, line);
         *slot = document;
-        self.move_to(Location { pos, ..location });
+        self.re_place(Location { pos, ..location });
     }
 
     /// Replaces the open document that has `document`'s path by
@@ -290,7 +294,7 @@ impl Open {
                 (live, start)
             });
         if let Some(location) = location {
-            self.move_to(location);
+            self.re_place(location);
         }
         if let Some((live, start)) = live {
             self.research(live, start);
@@ -362,7 +366,7 @@ impl Open {
         self.directories.insert(document.path.clone(), view);
         *slot = document;
         if moves {
-            self.move_to(location);
+            self.re_place(location);
         }
     }
 
@@ -603,6 +607,15 @@ impl Open {
         self.generation
     }
 
+    /// The generation of the last time the location was put somewhere: a
+    /// jump, a step in the history, a search, an opening. A document
+    /// replaced in place (a reload, a derived document built afresh, a
+    /// directory listed again) raises the generation and not this one,
+    /// whatever the place it was re-anchored to.
+    pub(crate) fn moved_generation(&self) -> u64 {
+        self.moved
+    }
+
     /// The files that became current since the last call, oldest first.
     /// A visit is a change to a different path whose document is a file
     /// (`watch::has_file`: not a directory, results, help, standard
@@ -643,11 +656,20 @@ impl Open {
         });
         self.current = path;
         self.generation += 1;
+        self.moved = self.generation;
     }
 
     /// Makes `location`'s document, which is open, current at
     /// `location`, raising the generation.
     fn move_to(&mut self, location: Location) -> &Location {
+        self.moved = self.generation + 1;
+        self.re_place(location)
+    }
+
+    /// [`move_to`](Open::move_to) for the current document replaced in
+    /// place, at `location` in its new text: no move
+    /// ([`moved_generation`](Open::moved_generation)).
+    fn re_place(&mut self, location: Location) -> &Location {
         self.note_visit(&location.path);
         self.current = Some(location.path.clone());
         self.generation += 1;
@@ -722,6 +744,68 @@ mod tests {
         assert!(open.close("/a"));
         assert_eq!(open.current().unwrap().path, "/b");
         assert_eq!(open.generation(), generation);
+    }
+
+    fn revised(path: &str, text: &str) -> Document {
+        Document::from_text(path, TextStore::from_bytes(text.as_bytes()))
+    }
+
+    #[test]
+    fn a_reload_raises_the_generation_but_is_no_move() {
+        let mut open = Open::default();
+        open.open(doc("/a"));
+        let moved = open.moved_generation();
+        for text in ["x\ny\n", "new\nx\ny\n"] {
+            let generation = open.generation();
+            open.reload(revised("/a", text), &[], &[]).unwrap();
+            assert!(open.generation() > generation);
+            assert_eq!(open.moved_generation(), moved, "reloaded to {text:?}");
+        }
+        open.replace_derived(revised("/a", "z\n"));
+        assert_eq!(open.moved_generation(), moved, "built afresh");
+    }
+
+    #[test]
+    fn every_move_after_a_reload_is_told_from_it_also_one_to_the_same_place() {
+        let start = Pos {
+            offset: 0,
+            line: 1,
+            col: 1,
+        };
+        let text = || revised("/a", "x\ny\nz\n");
+        let same = || Location::new("/a".to_owned(), start);
+        type Move = fn(&mut Open, Location);
+        let moves: [(&str, Move); 4] = [
+            ("jump", |open, l| {
+                open.jump(doc("/a"), l.pos);
+            }),
+            ("step", |open, _| {
+                open.step(-1, doc("/a")).unwrap();
+            }),
+            ("cursor", Open::move_cursor),
+            ("open", |open, _| {
+                open.open(doc("/a"));
+            }),
+        ];
+        for (name, go) in moves {
+            let mut open = Open::default();
+            open.open(text());
+            open.seed_history();
+            let third = Pos {
+                offset: 4,
+                line: 3,
+                col: 1,
+            };
+            open.jump(text(), third);
+            open.reload(text(), &[], &[]).unwrap();
+            let reloaded = open.generation();
+            go(&mut open, same());
+            assert_eq!(open.moved_generation(), open.generation(), "{name}");
+            assert!(open.moved_generation() > reloaded, "{name}");
+            open.reload(text(), &[], &[]).unwrap();
+            assert!(open.moved_generation() > reloaded, "{name}, then a reload");
+            assert!(open.moved_generation() < open.generation(), "{name}");
+        }
     }
 
     #[test]

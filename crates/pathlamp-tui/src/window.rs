@@ -780,6 +780,29 @@ impl DocView {
         }
     }
 
+    /// The global layout line `row` rows below `first`, the first of its
+    /// source line, or the last row of that source line when it has no so
+    /// many; the window slides to hold it. The line is measured to that
+    /// row, not to its end: what is below it costs nothing.
+    pub(crate) fn row_of_line(&mut self, first: usize, row: usize) -> usize {
+        let starts_on = |view: &Self, at: usize| view.layout.lines[at].source.start.line;
+        let Some(line) = self.reach(first).map(|at| starts_on(self, at)) else {
+            return first;
+        };
+        let wanted = first.saturating_add(row);
+        if let Some(at) = self.reach(wanted) {
+            let from = first.saturating_sub(self.base);
+            match (from..=at).find(|&at| starts_on(self, at) > line) {
+                None => return wanted,
+                Some(next) if next > from => return self.base + next - 1,
+                // The line ends above the window.
+                Some(_) => {}
+            }
+        }
+        // The line ends above `wanted`, so it is measured to its end.
+        self.locate_last(line).max(first)
+    }
+
     /// The global layout line that holds source offset `offset`, which
     /// is on source line `line`: the last that starts at or before the
     /// offset and on or before the line, so that the second source line

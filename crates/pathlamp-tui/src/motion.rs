@@ -298,6 +298,13 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             }
             let outlined = outline_target(view, &p);
             let view = view.active_mut();
+            if matches!(
+                p.target,
+                Target::Top | Target::Bottom | Target::Line | Target::Percent
+            ) {
+                // The reader says where to be, also when it is here.
+                view.pending_held = None;
+            }
             match p.target {
                 Target::Top => view.place(0, 0),
                 Target::Bottom => {
