@@ -236,3 +236,14 @@ fn a_jump_wins_over_a_motion_of_the_view_before_it() {
     assert_eq!(now.0["line"], 9, "{now:#?}");
     assert!(now.2[0].starts_with("line-9 "), "{now:#?}");
 }
+
+#[test]
+fn a_search_after_a_reload_to_a_match_on_the_screen_keeps_the_screen() {
+    let setup = [
+        ("search.start", json!({"pattern": "line-6"})),
+        ("search.accept", json!({})),
+        ("view.goto", json!({"target": "line", "value": 5})),
+        ("view.cursor", json!({"line": 5, "col": 9})),
+    ];
+    assert_as_alone(&setup, &[("search.next", json!({}))]);
+}
