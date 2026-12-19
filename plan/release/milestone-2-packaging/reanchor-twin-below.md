@@ -56,6 +56,9 @@ so that new code does not carry me away from what I read.
 * **A block removed right below the line**, and a line in a run of equal
   lines that grows or shrinks, follow the same rule: the line keeps its
   number. A run that lost lines keeps its first ones.
+* **A last line without a line break** is in common at the top with the
+  same line that has one, so text appended after it, or taken away again,
+  leaves it where it is. Found by the review of this branch.
 * **What it costs.** A reader on an attribute (`#[test]`) or a blank line
   stays when a block is added right below it, also when the line is
   thought of as belonging to what follows: the new test then stands under
