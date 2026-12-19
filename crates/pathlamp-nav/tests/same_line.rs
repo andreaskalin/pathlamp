@@ -52,3 +52,46 @@ fn a_record_inserted_above_does_not_take_the_place_when_the_end_changes_too() {
         (last_of(&new, 18), Stage::Snippet)
     );
 }
+
+// An equal line that is another old line's own, between two edits.
+
+fn filler(count: usize) -> String {
+    (1..=count).map(|n| format!("filler {n}\n")).collect()
+}
+
+/// Two blocks with a lone `}` before a blank line, far apart.
+fn two_blocks() -> String {
+    format!(
+        "top\nalpha();\n}}\n\nomega();\n{}beta();\n}}\n\ntail\nend\n",
+        filler(30)
+    )
+}
+
+fn changed_at_both_ends(text: &str) -> String {
+    text.replacen("top\n", "new top\n", 1)
+        .replacen("\nend\n", "\nnew end\n", 1)
+}
+
+#[test]
+fn a_removed_line_does_not_go_to_the_equal_line_of_another_block() {
+    let old = two_blocks();
+    let new = changed_at_both_ends(&old).replacen("alpha();\n}\n", "alpha();\n", 1);
+    let (found, stage) = moved(&old, &new, old.find('}').unwrap());
+    assert_eq!(
+        (found, stage),
+        (new.find("\nomega").unwrap(), Stage::Line),
+        "its old line number, between its neighbours"
+    );
+}
+
+#[test]
+fn a_line_whose_next_line_changed_does_not_go_to_the_equal_line_of_another_block() {
+    // The second `}` has both its neighbours in common with the first.
+    let old = two_blocks().replace("beta();", "alpha();");
+    let new = changed_at_both_ends(&old).replacen("}\n\nomega", "}\nadded();\nomega", 1);
+    let brace = |text: &str| text.find('}').unwrap();
+    assert_eq!(
+        moved(&old, &new, brace(&old)),
+        (brace(&new), Stage::Snippet)
+    );
+}
