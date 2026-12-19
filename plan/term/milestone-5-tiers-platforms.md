@@ -62,7 +62,7 @@ Adjustment reports, review findings and milestone-end results are in
 * [x] [The tests' sockets and homes fit macOS's temporary directory](milestone-5-tiers-platforms/macos-short-temp-paths.md) — 3 pts (split from macos, 2026-12-16; merged 2026-12-16, ticked 2026-12-17 (run 49880498835))
 * [x] [The PTY harness on macOS](milestone-5-tiers-platforms/macos-pty-harness.md) — 5 pts (split from macos, 2026-12-16; `user_foreground` added; merged 2026-12-16, ticked 2026-12-17 (run 49880498835))
 * [x] [Killing a process group on macOS](milestone-5-tiers-platforms/macos-kill-group.md) — 2 pts (split from macos, 2026-12-16; merged 2026-12-16, ticked 2026-12-17 (run 49880498835))
-* [ ] [The formatting budget on the macOS and arm64 runners](milestone-5-tiers-platforms/macos-format-budget.md) — 3 pts (split from macos, 2026-12-16; grown 2026-12-17: arm64 619 ms; merged 2026-12-16, ticked once the macOS job passes)
+* [x] [The formatting budget on the macOS and arm64 runners](milestone-5-tiers-platforms/macos-format-budget.md) — 3 pts (split from macos, 2026-12-16; grown 2026-12-17: arm64 619 ms; merged 2026-12-16, ticked 2026-12-19 (five runs, last 50277223886))
 * [x] [The terminal wait uses select only where poll fails](milestone-5-tiers-platforms/tty-select-macos-only.md) — 2 pts (found 2026-12-16 by the day's review)
 * [x] [The server check says why it refused](milestone-5-tiers-platforms/windows-server-check-message.md) — 1 pt (found 2026-12-16 by the day's review)
 * [x] [macOS](milestone-5-tiers-platforms/macos.md) — 3 pts (5 before the split of 2026-12-16; last: the cross-check, piped stdin, the job green)

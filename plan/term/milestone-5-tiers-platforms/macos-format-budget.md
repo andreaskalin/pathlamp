@@ -24,7 +24,7 @@ so that a slower machine is not a red job.
 
 ## Acceptance criteria
 
-- [ ] The test passes in the `macos` and `linux-arm64` jobs five runs
+- [x] The test passes in the `macos` and `linux-arm64` jobs five runs
       in a row, with the reason for the bound in the test's comment.
       Runs so far: 49880498835 (macOS passed, arm64 failed);
       49988679302 (both passed); 50014536856 (both passed); 50023628626 (both passed; arm64's
@@ -47,3 +47,11 @@ so that a slower machine is not a red job.
   in the macOS run.
 * Merged after the full suite; ticked once the `macos` job passes five
   runs.
+
+## Verified (2026-12-19)
+
+The test passed on both `macos` and `linux-arm64` in five GitHub runs
+on `main` after the arm64 failure: 49988679302, 50014536856,
+50023628626, 50036947085 (which failed on two other tests) and
+50277223886. Slowest turn while the job ran, in the last two: `macos`
+140 and 113 ms, `linux-arm64` 58 and 79 ms (bound 400). Ticked.

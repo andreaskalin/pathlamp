@@ -8,25 +8,22 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-17, about 11:45. `main` is 712a739d, pushed. The full
-suite passed on it locally (676 of 676). CI run 50023628626 on
-4fc96070 was the first fully green run (macOS included); since then
-only the macOS job's `continue-on-error` was removed and the
-`Cargo.toml` #839 comment updated: the next run is the first where a
-macOS failure fails the run.
+Updated 2026-12-19, morning. No code has changed since 712a739d. CI
+run 50277223886 on c2c480c2 (2026-12-18) is green on every job; run
+50036947085 on the same commit (2026-12-17) failed on two intermittent
+tests, now the two bug stories below.
 
 ## Now
 
 * **Phase 5 (0.3): every story done.** Code 3, code 6, ext 3 and git 2
   wait only for Andreas's demos (below).
-* **Phase 4 (0.2) open:** release 2 has eight stories open, release 3
-  one, term 5 one.
-  * Waiting for CI runs (no work):
-    * term 5 **macos-format-budget**: 4 of 5 green runs on both
-      `macos` and `linux-arm64`.
-    * release 2 **implicit-links-budget-on-runners**: 2 of 5 runs
-      recorded (the layout turns now take 43-139 ms in debug on the
-      runners, bound 800).
+* **Phase 4 (0.2) open:** release 2 has ten stories open, release 3
+  one. Term 5's stories are all done; the milestone is not ticked.
+  * Ready to do, tests only, 1 pt each: release 2
+    **serve-test-waits-for-bind** and **unwatch-test-late-event**. The
+    causes are read from the code, not reproduced.
+  * Waiting for CI (no work): release 2
+    **implicit-links-budget-on-runners**, 4 of 5 runs recorded.
   * Waiting for Andreas ("later"): release 2's Windows opener stories
     (windows-opener, windows-open-executables), record-view-scroll,
     crate-publish, release-builds, release-pipeline, packages;
@@ -41,8 +38,8 @@ macOS failure fails the run.
 
 ## Next
 
-1. One CI run of `main` per day (P96): count runs for the two stories
-   above; any new failure becomes a release 2 bug story.
+1. The two bug stories above, then the next daily CI run: the fifth for
+   implicit-links-budget-on-runners, and the check of both fixes.
 2. Andreas's demos, then tick the four phase 5 milestones.
 3. Release 2's rest when Andreas says so.
 4. Weekly stress next due 2026-12-23; the day's opus review of the

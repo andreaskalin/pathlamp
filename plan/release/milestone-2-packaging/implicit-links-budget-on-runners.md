@@ -116,3 +116,9 @@ The Budgets paragraph of `docs/execution-guide.md` says it.
   (scripts-wc-macos), not on these. Run 1 of 5.
 * 50023628626 (main 4fc96070): `linux-glibc` 43 and 63 ms, weave 23 ms;
   `linux-arm64` 88 and 139 ms, weave 52 ms. Run 2 of 5.
+* 50036947085 (main c2c480c2): `linux-glibc` 58 and 99 ms, weave 37 ms;
+  `linux-arm64` 38 and 106 ms, weave 38 ms. The run failed on two other
+  tests (serve-test-waits-for-bind, unwatch-test-late-event), not on
+  these. Run 3 of 5.
+* 50277223886 (main c2c480c2, all green): `linux-glibc` 124 and 122 ms,
+  weave 74 ms; `linux-arm64` 73 and 136 ms, weave 50 ms. Run 4 of 5.
