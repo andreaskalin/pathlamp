@@ -355,3 +355,24 @@ fn a_reload_and_a_jump_in_one_request_hold_no_place_for_the_plan() {
         assert_on_the_first_row(&mut view, &format!("{jump:?}"));
     }
 }
+
+/// The second line of a paragraph joined into one row starts no row of
+/// its own, and in the last paragraph no row starts after it either.
+#[test]
+fn a_reload_with_the_cursor_on_a_joined_line_of_the_last_paragraph_stays_there() {
+    let text: Vec<String> = (1..=40)
+        .map(|n| format!("para{n} alpha\nsecond{n} beta\n"))
+        .collect();
+    let (_dir, path) = file("notes.md", &text.join("\n"));
+    let mut view = viewing_path(&path, SIZE, false);
+    ok(
+        &mut view,
+        "search.start",
+        json!({"pattern": "second40", "direction": "forward"}),
+    );
+    ok(&mut view, "search.accept", json!({}));
+    let before = state_of(&mut view);
+    assert_eq!(before.0["line"], 119, "{before:#?}");
+    ok(&mut view, "doc.reload", reload(&path).1);
+    assert_eq!(state_of(&mut view), before);
+}
