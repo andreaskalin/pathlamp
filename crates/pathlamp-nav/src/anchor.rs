@@ -72,19 +72,105 @@ impl Stage {
 pub fn anchor_of(old: &TextStore, headings: &[Heading], offset: usize) -> Anchor {
     let offset = floor_boundary(old.text(), offset);
     Anchor {
-        heading_slug: headings
-            .iter()
-            .take_while(|h| h.offset <= offset)
-            .last()
-            .map(|h| h.slug.clone()),
+        heading_slug: heading_at(headings, offset).map(|h| h.slug.clone()),
         snippet: line_with_text(old, line_at(old, offset))
             .map(|line| snippet_of(line_text(old, line)).0.to_owned())
             .unwrap_or_default(),
     }
 }
 
-/// Where `offset` of `old` is in `new`, and the stage that found it.
-/// The result is always a valid position in `new`.
+/// Finds places of one revision of a document again in the next. What
+/// the two texts have in common is worked out once and shared by all the
+/// places: a reload asks for the location, every history entry and every
+/// mark, each with the top line of its view.
+pub struct ReAnchor<'a> {
+    old: &'a TextStore,
+    new: &'a TextStore,
+    old_headings: &'a [Heading],
+    new_headings: &'a [Heading],
+    lines: Lines<'a>,
+}
+
+impl<'a> ReAnchor<'a> {
+    pub fn new(
+        old: &'a TextStore,
+        new: &'a TextStore,
+        old_headings: &'a [Heading],
+        new_headings: &'a [Heading],
+    ) -> Self {
+        ReAnchor {
+            old,
+            new,
+            old_headings,
+            new_headings,
+            lines: Lines::new(old, new),
+        }
+    }
+
+    /// Where `offset` of the old text is in the new one, and the stage
+    /// that found it. The result is always a valid position there.
+    pub fn place(&self, offset: usize) -> (usize, Stage) {
+        let offset = floor_boundary(self.old.text(), offset);
+        if exact(self.old.text(), self.new.text(), offset) {
+            return (offset, Stage::Exact);
+        }
+        if let Some(found) = self.by_line(offset) {
+            return (found, Stage::Snippet);
+        }
+        if let Some(found) = self.by_heading(offset) {
+            return (found, Stage::Heading);
+        }
+        let line = line_at(self.old, offset).min(self.new.line_count() - 1);
+        (line_start(self.new, line), Stage::Line)
+    }
+
+    /// `location`, a place in the old text, in the new one: its `pos`,
+    /// and its view's top line by finding the start of that line the same
+    /// way, so the screen stays on the same section. The horizontal
+    /// scroll is kept; `anchor` is the one the place was found by. The
+    /// stage is that of `pos`, the place the reader follows; the top
+    /// line's is not reported.
+    pub fn location(&self, location: &Location) -> (Location, Stage) {
+        let (found, stage) = self.place(location.pos.offset);
+        let view = location.view.map(|view| {
+            let line = view.top_line.clamp(1, self.old.line_count());
+            let (found, _) = self.place(line_start(self.old, line - 1));
+            View {
+                top_line: pos_at(self.new, found).line,
+                ..view
+            }
+        });
+        let located = Location {
+            path: location.path.clone(),
+            pos: pos_at(self.new, found),
+            anchor: Some(anchor_of(self.old, self.old_headings, location.pos.offset)),
+            view,
+        };
+        (located, stage)
+    }
+
+    /// Stage 2: the line `offset` is on, or the nearest one above it that
+    /// has text when that is a blank one that is gone.
+    fn by_line(&self, offset: usize) -> Option<usize> {
+        let line = line_at(self.old, offset);
+        let found = |line| self.lines.find(line).map(|found| (line, found.line));
+        let (line, there) = found(line).or_else(|| {
+            let above = line_with_text(self.old, line).filter(|&above| above != line)?;
+            found(above)
+        })?;
+        Some(in_line(self.old, self.new, offset, line, there))
+    }
+
+    /// Stage 3: the heading `offset` is under, by its slug.
+    fn by_heading(&self, offset: usize) -> Option<usize> {
+        let slug = &heading_at(self.old_headings, offset)?.slug;
+        let heading = self.new_headings.iter().find(|h| h.slug == *slug)?;
+        let start = heading.offset;
+        self.new.text().is_char_boundary(start).then_some(start)
+    }
+}
+
+/// [`ReAnchor::place`] for a single place.
 pub fn re_anchor(
     old: &TextStore,
     new: &TextStore,
@@ -92,17 +178,10 @@ pub fn re_anchor(
     new_headings: &[Heading],
     offset: usize,
 ) -> (usize, Stage) {
-    let offset = floor_boundary(old.text(), offset);
-    let anchor = anchor_of(old, old_headings, offset);
-    find(old, new, &anchor, new_headings, offset)
+    ReAnchor::new(old, new, old_headings, new_headings).place(offset)
 }
 
-/// `location`, a place in `old`, re-anchored to `new`: its `pos`, and
-/// its view's top line by re-anchoring the start of that line the same
-/// way, so the screen stays on the same section. The horizontal scroll
-/// is kept; `anchor` is the one the place was found by. The stage is
-/// that of `pos`, the place the reader follows; the top line's is not
-/// reported.
+/// [`ReAnchor::location`] for a single location.
 pub fn re_anchor_location(
     old: &TextStore,
     new: &TextStore,
@@ -110,52 +189,12 @@ pub fn re_anchor_location(
     new_headings: &[Heading],
     location: &Location,
 ) -> (Location, Stage) {
-    let offset = floor_boundary(old.text(), location.pos.offset);
-    let anchor = anchor_of(old, old_headings, offset);
-    let (found, stage) = find(old, new, &anchor, new_headings, offset);
-    let view = location.view.map(|view| {
-        let line = view.top_line.clamp(1, old.line_count());
-        let top = line_start(old, line - 1);
-        let (found, _) = re_anchor(old, new, old_headings, new_headings, top);
-        View {
-            top_line: pos_at(new, found).line,
-            ..view
-        }
-    });
-    let located = Location {
-        path: location.path.clone(),
-        pos: pos_at(new, found),
-        anchor: Some(anchor),
-        view,
-    };
-    (located, stage)
+    ReAnchor::new(old, new, old_headings, new_headings).location(location)
 }
 
-fn find(
-    old: &TextStore,
-    new: &TextStore,
-    anchor: &Anchor,
-    new_headings: &[Heading],
-    offset: usize,
-) -> (usize, Stage) {
-    if exact(old.text(), new.text(), offset) {
-        return (offset, Stage::Exact);
-    }
-    if let Some(found) = by_line(old, new, offset) {
-        return (found, Stage::Snippet);
-    }
-    let heading = anchor.heading_slug.as_deref().and_then(|slug| {
-        new_headings
-            .iter()
-            .find(|h| h.slug == slug)
-            .map(|h| h.offset)
-            .filter(|&o| new.text().is_char_boundary(o))
-    });
-    if let Some(found) = heading {
-        return (found, Stage::Heading);
-    }
-    let line = line_at(old, offset).min(new.line_count() - 1);
-    (line_start(new, line), Stage::Line)
+/// The last heading at or before `offset`.
+fn heading_at(headings: &[Heading], offset: usize) -> Option<&Heading> {
+    headings.iter().take_while(|h| h.offset <= offset).last()
 }
 
 /// Stage 1: the bytes up to [`CONTEXT`] before and after `offset` are
@@ -172,19 +211,6 @@ fn exact(old: &str, new: &str, offset: usize) -> bool {
 /// The bytes up to [`CONTEXT`] after `offset`.
 fn after(text: &[u8], offset: usize) -> &[u8] {
     &text[offset..(offset + CONTEXT).min(text.len())]
-}
-
-/// Stage 2: the line `offset` is on, or the nearest one above it that
-/// has text when that is a blank one that is gone.
-fn by_line(old: &TextStore, new: &TextStore, offset: usize) -> Option<usize> {
-    let lines = Lines::new(old, new);
-    let line = line_at(old, offset);
-    let found = |line| lines.find(line).map(|found| (line, found.line));
-    let (line, there) = found(line).or_else(|| {
-        let above = line_with_text(old, line).filter(|&above| above != line)?;
-        found(above)
-    })?;
-    Some(in_line(old, new, offset, line, there))
 }
 
 /// The place in line `there` of `new` that `offset`, on line `line` of

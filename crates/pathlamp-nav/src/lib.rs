@@ -29,7 +29,7 @@ mod visited;
 
 use pathlamp_model::Location;
 
-pub use anchor::{Heading, Stage, anchor_of, re_anchor, re_anchor_location};
+pub use anchor::{Heading, ReAnchor, Stage, anchor_of, re_anchor, re_anchor_location};
 pub use breadcrumbs::{Segment, segments};
 pub use changed_line::first_differing_line;
 pub use complete::complete_path;

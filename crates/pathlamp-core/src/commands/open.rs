@@ -247,8 +247,8 @@ impl Open {
     /// Replaces the open document that has `document`'s path by
     /// `document` in place, one revision higher than it was: what
     /// `doc.reload` does. Every location in it is re-anchored from the
-    /// old revision to the new one (`pathlamp_nav::re_anchor_location`,
-    /// with the headings of each): the current location when it is
+    /// old revision to the new one (`pathlamp_nav::ReAnchor`, with
+    /// the headings of each): the current location when it is
     /// there, raising the generation, every history entry and every
     /// mark, `'` included. Locations in other documents are left as
     /// they are. The new document and the stage that found the current
@@ -267,15 +267,8 @@ impl Open {
         document.revision = self.documents[index].revision + 1;
         let old = std::mem::replace(&mut self.documents[index], document);
         let new = &self.documents[index];
-        let staged = |location: &Location| {
-            pathlamp_nav::re_anchor_location(
-                &old.text,
-                &new.text,
-                old_headings,
-                new_headings,
-                location,
-            )
-        };
+        let places = pathlamp_nav::ReAnchor::new(&old.text, &new.text, old_headings, new_headings);
+        let staged = |location: &Location| places.location(location);
         let re_anchor = |location: &Location| staged(location).0;
         self.history.map_path(&old.path, re_anchor);
         self.marks.map_path(&old.path, re_anchor);
