@@ -603,6 +603,16 @@ impl Open {
         self.generation
     }
 
+    /// The generation of the last time the location was put somewhere: a
+    /// jump, a step in the history, a search, an opening. A document
+    /// replaced in place (a reload, a derived document built afresh, a
+    /// directory listed again) raises the generation and not this one,
+    /// whatever the place it was re-anchored to.
+    #[cfg(test)]
+    pub(crate) fn moved_generation(&self) -> u64 {
+        self.generation
+    }
+
     /// The files that became current since the last call, oldest first.
     /// A visit is a change to a different path whose document is a file
     /// (`watch::has_file`: not a directory, results, help, standard
@@ -722,6 +732,67 @@ mod tests {
         assert!(open.close("/a"));
         assert_eq!(open.current().unwrap().path, "/b");
         assert_eq!(open.generation(), generation);
+    }
+
+    fn revised(path: &str, text: &str) -> Document {
+        Document::from_text(path, TextStore::from_bytes(text.as_bytes()))
+    }
+
+    #[test]
+    fn a_reload_raises_the_generation_but_is_no_move() {
+        let mut open = Open::default();
+        open.open(doc("/a"));
+        let moved = open.moved_generation();
+        for text in ["x\ny\n", "new\nx\ny\n"] {
+            let generation = open.generation();
+            open.reload(revised("/a", text), &[], &[]).unwrap();
+            assert!(open.generation() > generation);
+            assert_eq!(open.moved_generation(), moved, "reloaded to {text:?}");
+        }
+        open.replace_derived(revised("/a", "z\n"));
+        assert_eq!(open.moved_generation(), moved, "built afresh");
+    }
+
+    #[test]
+    fn every_move_after_a_reload_is_told_from_it_also_one_to_the_same_place() {
+        let start = Pos {
+            offset: 0,
+            line: 1,
+            col: 1,
+        };
+        let text = || revised("/a", "x\ny\nz\n");
+        let same = || Location::new("/a".to_owned(), start);
+        let moves: [(&str, fn(&mut Open, Location)); 4] = [
+            ("jump", |open, l| {
+                open.jump(doc("/a"), l.pos);
+            }),
+            ("step", |open, _| {
+                open.step(-1, doc("/a")).unwrap();
+            }),
+            ("cursor", Open::move_cursor),
+            ("open", |open, _| {
+                open.open(doc("/a"));
+            }),
+        ];
+        for (name, go) in moves {
+            let mut open = Open::default();
+            open.open(text());
+            open.seed_history();
+            let third = Pos {
+                offset: 4,
+                line: 3,
+                col: 1,
+            };
+            open.jump(text(), third);
+            open.reload(text(), &[], &[]).unwrap();
+            let reloaded = open.generation();
+            go(&mut open, same());
+            assert_eq!(open.moved_generation(), open.generation(), "{name}");
+            assert!(open.moved_generation() > reloaded, "{name}");
+            open.reload(text(), &[], &[]).unwrap();
+            assert!(open.moved_generation() > reloaded, "{name}, then a reload");
+            assert!(open.moved_generation() < open.generation(), "{name}");
+        }
     }
 
     #[test]
