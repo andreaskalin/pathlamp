@@ -15,9 +15,9 @@
 //!   moves instead, so holding `j` walks it to the last line. A goto
 //!   puts the cursor on the line it goes to: the top of the screen, as
 //!   the top line always was, for `top`, `line`, `percent`, `block` and
-//!   `heading`, and the last line for `bottom`; `line` with no value
-//!   puts it on the last row of the last line. Block and heading motion
-//!   start from the cursor.
+//!   `heading`, and the document's last row for `bottom`; `line` with no
+//!   value puts it on the last row of the last source line. Block and
+//!   heading motion start from the cursor.
 //! * **Clamping.** Motions never fail at the ends of the document: the
 //!   top stays between 0 and the last position that still fills the
 //!   screen, as in `less` (the last line ends up on the last row). A
@@ -307,11 +307,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             }
             match p.target {
                 Target::Top => view.place(0, 0),
-                Target::Bottom => {
-                    let last_top = view.lines_upto(usize::MAX).saturating_sub(height);
-                    let cursor = view.locate(view.source_lines.max(1));
-                    view.place(last_top, cursor);
-                }
+                Target::Bottom => go_to_bottom(view, height),
                 Target::Line => {
                     match p.position()? {
                         Some(line) => {
@@ -451,7 +447,9 @@ fn outline_target(view: &ViewState, p: &GotoParams) -> Option<toc::Target> {
 /// The rows from the cursor at `cursor` (a global layout line) to the
 /// first row of the entry `count` entries on, or back, in a directory
 /// that wraps: an entry is a source line and takes more than one row,
-/// so a step of a line is a step of an entry.
+/// so a step of a line is a step of an entry. A step down from a later
+/// row of the last entry, where the bottom is, goes nowhere, not up to
+/// its first row.
 fn entry_delta(view: &mut DocView, count: i64, cursor: usize) -> i128 {
     let line = view.cursor_source_line().unwrap_or(1);
     let last = view.source_lines.max(1);
@@ -460,7 +458,9 @@ fn entry_delta(view: &mut DocView, count: i64, cursor: usize) -> i128 {
         .saturating_add(i128::from(count))
         .clamp(1, i128::try_from(last).expect("a line fits"));
     let target = view.locate(usize::try_from(target).expect("clamped"));
-    i128::try_from(target).expect("a line fits") - i128::try_from(cursor).expect("a line fits")
+    let delta =
+        i128::try_from(target).expect("a line fits") - i128::try_from(cursor).expect("a line fits");
+    if count > 0 { delta.max(0) } else { delta }
 }
 
 /// Puts the view on source line `line`: the cursor on the layout line
@@ -473,6 +473,16 @@ fn go_to_line(view: &mut DocView, line: usize, height: usize) {
         .lines_upto(target.saturating_add(height))
         .saturating_sub(height);
     view.place(target.min(last_top), target);
+}
+
+/// Puts the view on the last full screen of `height` rows, the cursor on
+/// the document's last row, at the last source line that row shows.
+/// Every height is measured, but the window holds only the pieces near
+/// the screen.
+fn go_to_bottom(view: &mut DocView, height: usize) {
+    let lines = view.lines_upto(usize::MAX);
+    view.place(lines.saturating_sub(height), lines.saturating_sub(1));
+    view.place_at_last_line_shown();
 }
 
 /// Puts the view at the end of the document: the cursor on the last row
