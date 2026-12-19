@@ -959,13 +959,17 @@ line after the shorter text's last when one is a prefix of the other),
 left out when no line differs. The reading position, the
 history and the marks in the file keep their place: each is found
 again by its offset when the text around it is unchanged, else by the
-text of its line when that line occurs once, as a whole line, in the
-new file, else by its
+text of its line, blank lines included, else by its
 markdown heading, else by its line number (the last line when the
-file got shorter). The stage says which of the four found the current
-reading position: `exact`, `text`, `heading` or `line`. It is in the
-result of `doc.reload` and in the event, and absent when the reloaded
-file is not the one you are reading. The view moves with it, and stays on the same
+file got shorter). When several lines have that text, the one whose
+neighbours above and below match best is taken, and of equally good
+ones the one nearest to where the lines added or removed above put it;
+when no neighbour matches, the line is found only if its text occurs
+once both before and after. The stage says which of the four found the
+current reading position: `exact`, `text`, `heading` or `line`. It is
+in the result of `doc.reload` and in the event, and absent when the
+reloaded file is not the one you are reading. The view moves with it,
+and stays on the same
 section: the code blocks you wrapped or scrolled keep their mode, the
 cursor mode stays on at the place found again, a selection ends, and
 an open prompt stays open. A search being typed goes on in the new

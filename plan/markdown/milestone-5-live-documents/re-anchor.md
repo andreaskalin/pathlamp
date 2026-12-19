@@ -27,9 +27,16 @@ top.
   snippet from a line start, after leading whitespace, to the line
   end (a snippet cut from a longer line counts where it starts the
   trimmed line), so `inserted 1` is not found inside `inserted 10`.
-  An ambiguous match — the snippet is a whole line more than once —
-  falls through to stage 3 rather than guessing which occurrence is
-  right.
+  Of several occurrences the one whose neighbours above and below
+  agree best with the old line's is taken, and of equally good ones
+  the one nearest to the old place moved by what was inserted or
+  removed above it; one that agrees better with another old line is
+  that line's own. With no neighbour in common, only a text that each
+  revision has once is found; otherwise stage 3 decides. A blank line
+  is found as itself the same way. (Changed 2026-12-19 by
+  reanchor-repeated-line in release 2, packaging; before, an ambiguous
+  match always fell through to stage 3. Stage 1 gives way when stage 2
+  finds the line elsewhere with a neighbour beside it.)
 * The function lives in `codeless-nav`, beside `Location`, and works
   on the model only: text, source ranges and heading slugs. It is
   therefore the same for markdown, source files and any later kind of

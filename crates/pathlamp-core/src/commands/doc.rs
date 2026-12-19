@@ -501,8 +501,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              Every location in it, the current one, the history entries \
              and the marks, is found again in the new text: by its offset \
              when the text around it is unchanged, else by the text of its \
-             line when that occurs once, else by its heading, else by its \
-             line number (the last line when the file got shorter). Returns the document's info with \
+             line (of several equal lines, the one with the same lines \
+             around it), else by its heading, else by its line number (the \
+             last line when the file got shorter). Returns the document's \
+             info with \
              `stage` (`exact`, `text`, `heading` or `line`: how the current \
              location was found again, absent when the document is not the \
              current one) and `line` (the first line of the new text that \
@@ -537,7 +539,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 if !watch::has_file(&path, kind) {
                     return Err(not_a_file(&path));
                 }
-                let watched = context.other_state::<Watch>().is_some_and(|w| w.is_active());
+                let watched = context
+                    .other_state::<Watch>()
+                    .is_some_and(|w| w.is_active());
                 let (document, read) = match parse_stamped(&path, threshold, watched) {
                     Ok(read) => read,
                     Err(error) => {

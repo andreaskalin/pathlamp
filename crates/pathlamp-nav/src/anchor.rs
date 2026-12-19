@@ -4,13 +4,20 @@
 //! Four stages, in order:
 //!
 //! 1. **Exact**: the offset itself, when the [`CONTEXT`] bytes before
-//!    and after it are the same in both texts.
-//! 2. **Snippet**: the anchor's [snippet](Anchor::snippet), when it
-//!    occurs exactly once in the new text as a whole line (from the line
-//!    start, after its leading whitespace, to its end, without trailing
-//!    whitespace). A snippet cut from a longer line counts where it
-//!    starts a line. A snippet inside a longer line is not an
-//!    occurrence, and two or more occurrences are not guessed between.
+//!    and after it are the same in both texts, and stage 2 does not find
+//!    the line somewhere else with a neighbour beside it. (In text that
+//!    repeats itself the same bytes can be another record's.)
+//! 2. **Snippet**: the line itself, found by its text, the anchor's
+//!    [snippet](Anchor::snippet), as a whole line without the whitespace
+//!    around it (a snippet cut from a longer line: as the start of one).
+//!    A blank line is a line like any other. Of several lines with that
+//!    text the one whose neighbours above and below agree best with the
+//!    old ones is taken, and of equally good ones the one nearest to the
+//!    old place moved by what was inserted or removed above it. One that
+//!    agrees better with another old line is that line's own. With no
+//!    neighbour in common, only a text that each revision has once is
+//!    found. A blank line that is not found goes to the nearest line
+//!    above it that has text.
 //! 3. **Heading**: the start of the heading with the anchor's slug, when
 //!    the new text still has one.
 //! 4. **Line**: the start of the old line number, or of the last line
@@ -21,7 +28,9 @@
 //! document; a document without headings skips stage 3.
 
 use pathlamp_model::{Anchor, Location, View};
-use pathlamp_text::{PosSpec, TextStore};
+use pathlamp_text::TextStore;
+
+use crate::lines::{Found, Lines, line_at, line_start, line_text};
 
 /// How many bytes on either side of an offset stage 1 compares.
 pub const CONTEXT: usize = 64;
@@ -66,19 +75,108 @@ impl Stage {
 pub fn anchor_of(old: &TextStore, headings: &[Heading], offset: usize) -> Anchor {
     let offset = floor_boundary(old.text(), offset);
     Anchor {
-        heading_slug: headings
-            .iter()
-            .take_while(|h| h.offset <= offset)
-            .last()
-            .map(|h| h.slug.clone()),
-        snippet: snippet_at(old, offset)
-            .map(|(_, s, _)| s.to_owned())
+        heading_slug: heading_at(headings, offset).map(|h| h.slug.clone()),
+        snippet: line_with_text(old, line_at(old, offset))
+            .map(|line| snippet_of(line_text(old, line)).0.to_owned())
             .unwrap_or_default(),
     }
 }
 
-/// Where `offset` of `old` is in `new`, and the stage that found it.
-/// The result is always a valid position in `new`.
+/// Finds places of one revision of a document again in the next. What
+/// the two texts have in common is worked out once and shared by all the
+/// places: a reload asks for the location, every history entry and every
+/// mark, each with the top line of its view.
+pub struct ReAnchor<'a> {
+    old: &'a TextStore,
+    new: &'a TextStore,
+    old_headings: &'a [Heading],
+    new_headings: &'a [Heading],
+    lines: Lines<'a>,
+}
+
+impl<'a> ReAnchor<'a> {
+    pub fn new(
+        old: &'a TextStore,
+        new: &'a TextStore,
+        old_headings: &'a [Heading],
+        new_headings: &'a [Heading],
+    ) -> Self {
+        ReAnchor {
+            old,
+            new,
+            old_headings,
+            new_headings,
+            lines: Lines::new(old, new),
+        }
+    }
+
+    /// Where `offset` of the old text is in the new one, and the stage
+    /// that found it. The result is always a valid position there.
+    pub fn place(&self, offset: usize) -> (usize, Stage) {
+        let offset = floor_boundary(self.old.text(), offset);
+        let line = line_at(self.old, offset);
+        let itself = self.lines.find(line);
+        if exact(self.old.text(), self.new.text(), offset) {
+            let here = line_at(self.new, offset);
+            if itself.is_none_or(|found| !found.beside || found.line == here) {
+                return (offset, Stage::Exact);
+            }
+        }
+        if let Some(found) = self.by_line(offset, line, itself) {
+            return (found, Stage::Snippet);
+        }
+        if let Some(found) = self.by_heading(offset) {
+            return (found, Stage::Heading);
+        }
+        let line = line.min(self.new.line_count() - 1);
+        (line_start(self.new, line), Stage::Line)
+    }
+
+    /// `location`, a place in the old text, in the new one: its `pos`,
+    /// and its view's top line by finding the start of that line the same
+    /// way, so the screen stays on the same section. The horizontal
+    /// scroll is kept; `anchor` is the one the place was found by. The
+    /// stage is that of `pos`, the place the reader follows; the top
+    /// line's is not reported.
+    pub fn location(&self, location: &Location) -> (Location, Stage) {
+        let (found, stage) = self.place(location.pos.offset);
+        let view = location.view.map(|view| {
+            let line = view.top_line.clamp(1, self.old.line_count());
+            let (found, _) = self.place(line_start(self.old, line - 1));
+            View {
+                top_line: pos_at(self.new, found).line,
+                ..view
+            }
+        });
+        let located = Location {
+            path: location.path.clone(),
+            pos: pos_at(self.new, found),
+            anchor: Some(anchor_of(self.old, self.old_headings, location.pos.offset)),
+            view,
+        };
+        (located, stage)
+    }
+
+    /// Stage 2: the line `offset` is on, found as `itself`, or the nearest
+    /// one above it that has text when that is a blank one that is gone.
+    fn by_line(&self, offset: usize, line: usize, itself: Option<Found>) -> Option<usize> {
+        let (line, found) = itself.map(|found| (line, found)).or_else(|| {
+            let above = line_with_text(self.old, line).filter(|&above| above != line)?;
+            Some((above, self.lines.find(above)?))
+        })?;
+        Some(in_line(self.old, self.new, offset, line, found.line))
+    }
+
+    /// Stage 3: the heading `offset` is under, by its slug.
+    fn by_heading(&self, offset: usize) -> Option<usize> {
+        let slug = &heading_at(self.old_headings, offset)?.slug;
+        let heading = self.new_headings.iter().find(|h| h.slug == *slug)?;
+        let start = heading.offset;
+        self.new.text().is_char_boundary(start).then_some(start)
+    }
+}
+
+/// [`ReAnchor::place`] for a single place.
 pub fn re_anchor(
     old: &TextStore,
     new: &TextStore,
@@ -86,17 +184,10 @@ pub fn re_anchor(
     new_headings: &[Heading],
     offset: usize,
 ) -> (usize, Stage) {
-    let offset = floor_boundary(old.text(), offset);
-    let anchor = anchor_of(old, old_headings, offset);
-    find(old, new, &anchor, new_headings, offset)
+    ReAnchor::new(old, new, old_headings, new_headings).place(offset)
 }
 
-/// `location`, a place in `old`, re-anchored to `new`: its `pos`, and
-/// its view's top line by re-anchoring the start of that line the same
-/// way, so the screen stays on the same section. The horizontal scroll
-/// is kept; `anchor` is the one the place was found by. The stage is
-/// that of `pos`, the place the reader follows; the top line's is not
-/// reported.
+/// [`ReAnchor::location`] for a single location.
 pub fn re_anchor_location(
     old: &TextStore,
     new: &TextStore,
@@ -104,52 +195,12 @@ pub fn re_anchor_location(
     new_headings: &[Heading],
     location: &Location,
 ) -> (Location, Stage) {
-    let offset = floor_boundary(old.text(), location.pos.offset);
-    let anchor = anchor_of(old, old_headings, offset);
-    let (found, stage) = find(old, new, &anchor, new_headings, offset);
-    let view = location.view.map(|view| {
-        let line = view.top_line.clamp(1, old.line_count());
-        let top = line_start(old, line);
-        let (found, _) = re_anchor(old, new, old_headings, new_headings, top);
-        View {
-            top_line: pos_at(new, found).line,
-            ..view
-        }
-    });
-    let located = Location {
-        path: location.path.clone(),
-        pos: pos_at(new, found),
-        anchor: Some(anchor),
-        view,
-    };
-    (located, stage)
+    ReAnchor::new(old, new, old_headings, new_headings).location(location)
 }
 
-fn find(
-    old: &TextStore,
-    new: &TextStore,
-    anchor: &Anchor,
-    new_headings: &[Heading],
-    offset: usize,
-) -> (usize, Stage) {
-    if exact(old.text(), new.text(), offset) {
-        return (offset, Stage::Exact);
-    }
-    if let Some(found) = by_snippet(old, new.text(), &anchor.snippet, offset) {
-        return (found, Stage::Snippet);
-    }
-    let heading = anchor.heading_slug.as_deref().and_then(|slug| {
-        new_headings
-            .iter()
-            .find(|h| h.slug == slug)
-            .map(|h| h.offset)
-            .filter(|&o| new.text().is_char_boundary(o))
-    });
-    if let Some(found) = heading {
-        return (found, Stage::Heading);
-    }
-    let line = pos_at(old, offset).line.min(new.line_count());
-    (line_start(new, line), Stage::Line)
+/// The last heading at or before `offset`.
+fn heading_at(headings: &[Heading], offset: usize) -> Option<&Heading> {
+    headings.iter().take_while(|h| h.offset <= offset).last()
 }
 
 /// Stage 1: the bytes up to [`CONTEXT`] before and after `offset` are
@@ -168,83 +219,60 @@ fn after(text: &[u8], offset: usize) -> &[u8] {
     &text[offset..(offset + CONTEXT).min(text.len())]
 }
 
-/// Stage 2: the snippet occurs exactly once in `new` as a whole line
-/// (see [`occurrences`]). The offset keeps
-/// its distance from the start of the snippet as long as the old text
-/// between the two is found beside the occurrence too (the line's
-/// leading whitespace, or the empty lines below the snippet's line);
-/// otherwise it is clamped into the snippet.
-fn by_snippet(old: &TextStore, new: &str, snippet: &str, offset: usize) -> Option<usize> {
+/// The place in line `there` of `new` that `offset`, on line `line` of
+/// `old` or on a blank one below it, has there. It keeps its distance
+/// from the start of the snippet as long as the old text between the two
+/// is found beside the new one too (the line's leading whitespace, or
+/// the empty lines below the line); otherwise it is clamped into the
+/// snippet. On a blank line it keeps its distance from the line's start,
+/// as far as the new one goes.
+fn in_line(old: &TextStore, new: &TextStore, offset: usize, line: usize, there: usize) -> usize {
+    let (raw, new_raw) = (line_text(old, line), line_text(new, there));
+    let (from, to) = (line_start(old, line), line_start(new, there));
+    let (snippet, _) = snippet_of(raw);
     if snippet.is_empty() {
-        return None;
+        return to + floor_boundary(new_raw, offset - from);
     }
-    let (start, _, cut) = snippet_at(old, offset)?;
-    let mut found_at = occurrences(new, snippet, cut);
-    let found = found_at.next()?;
-    if found_at.next().is_some() {
-        return None;
-    }
-    let end = start + snippet.len();
-    let text = old.text();
-    let landed = if offset < start {
-        let between = &text[offset..start];
-        found
-            .checked_sub(between.len())
-            .filter(|&s| new.get(s..found) == Some(between))
+    let start = from + lead(raw);
+    let found = to + lead(new_raw);
+    let (end, past) = (start + snippet.len(), found + snippet.len());
+    let (old, new) = (old.text(), new.text());
+    if offset < start {
+        let between = &old[offset..start];
+        match found.checked_sub(between.len()) {
+            Some(place) if new.get(place..found) == Some(between) => place,
+            _ => found,
+        }
     } else if offset > end {
-        let between = &text[end..offset];
-        let past = found + snippet.len();
-        new.get(past..past + between.len())
-            .filter(|&b| b == between)
-            .map(|_| past + between.len())
+        let between = &old[end..offset];
+        match new.get(past..past + between.len()) {
+            Some(same) if same == between => past + between.len(),
+            _ => past,
+        }
     } else {
-        Some(found + (offset - start))
-    };
-    Some(landed.unwrap_or_else(|| {
-        if offset < start {
-            found
-        } else {
-            found + snippet.len()
-        }
-    }))
-}
-
-/// The offsets in `text` where `snippet` is a whole trimmed line: it
-/// starts the line after its leading whitespace and nothing but
-/// whitespace follows it. A `cut` snippet (cut from a longer line)
-/// cannot be a whole line, so there it only has to start the trimmed
-/// line.
-fn occurrences<'a>(text: &'a str, snippet: &'a str, cut: bool) -> impl Iterator<Item = usize> + 'a {
-    let mut line_start = 0;
-    text.split_inclusive('\n').filter_map(move |line| {
-        let start = line_start;
-        line_start += line.len();
-        let trimmed = line.trim_start();
-        let rest = trimmed.strip_prefix(snippet)?;
-        (cut || rest.trim_end().is_empty()).then(|| start + line.len() - trimmed.len())
-    })
-}
-
-/// The snippet of `offset`, the offset it starts at in `old` and whether
-/// it was cut from a longer line; `None` when no line at or above has
-/// text.
-fn snippet_at(old: &TextStore, offset: usize) -> Option<(usize, &str, bool)> {
-    let mut line = pos_at(old, offset).line;
-    loop {
-        let start = line_start(old, line);
-        let text = old.line_text(line).unwrap_or("");
-        let trimmed = text.trim_start();
-        let lead = text.len() - trimmed.len();
-        let trimmed = trimmed.trim_end();
-        if !trimmed.is_empty() {
-            let cut = floor_boundary(trimmed, SNIPPET_MAX);
-            return Some((start + lead, trimmed[..cut].trim_end(), cut < trimmed.len()));
-        }
-        if line == 1 {
-            return None;
-        }
-        line -= 1;
+        found + (offset - start)
     }
+}
+
+/// How many bytes of whitespace `line` starts with.
+fn lead(line: &str) -> usize {
+    line.len() - line.trim_start().len()
+}
+
+/// `line`, or the nearest one above it that has text; `None` when there
+/// is none.
+fn line_with_text(text: &TextStore, line: usize) -> Option<usize> {
+    (0..=line)
+        .rev()
+        .find(|&line| !line_text(text, line).trim().is_empty())
+}
+
+/// The snippet of a line: its text without the whitespace around it, cut
+/// to at most [`SNIPPET_MAX`] bytes; and whether it was cut.
+pub(crate) fn snippet_of(line: &str) -> (&str, bool) {
+    let trimmed = line.trim();
+    let cut = floor_boundary(trimmed, SNIPPET_MAX);
+    (trimmed[..cut].trim_end(), cut < trimmed.len())
 }
 
 fn pos_at(text: &TextStore, offset: usize) -> pathlamp_text::Pos {
@@ -252,14 +280,9 @@ fn pos_at(text: &TextStore, offset: usize) -> pathlamp_text::Pos {
         .expect("offsets here are on character boundaries within the text")
 }
 
-fn line_start(text: &TextStore, line: usize) -> usize {
-    text.pos_to_offset(&PosSpec::at_line_col(line, 1))
-        .expect("lines here are within the text")
-}
-
 /// `offset`, at most the length of `text`, moved back to a character
 /// boundary.
-fn floor_boundary(text: &str, offset: usize) -> usize {
+pub(crate) fn floor_boundary(text: &str, offset: usize) -> usize {
     let mut offset = offset.min(text.len());
     while !text.is_char_boundary(offset) {
         offset -= 1;
