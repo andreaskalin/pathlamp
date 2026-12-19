@@ -225,3 +225,37 @@ fn marks_that_arrive_lay_out_no_more_than_the_screen_needs() {
         assert_eq!(place(&mut view), before);
     }
 }
+
+/// Each size the terminal goes through while it is dragged is a new
+/// layout: the place is the one before the first.
+#[test]
+fn resizes_one_after_the_other_do_not_drift() {
+    let (_dir, mut view) = on_a_later_row();
+    let before = (place(&mut view), rows(&mut view));
+    for width in (20..=90).chain((20..90).rev()).step_by(3) {
+        view.view_mut().attach(Size { width, ..NARROW });
+        let after = place(&mut view);
+        assert!(
+            after.3.contains(&before.0.3.start),
+            "{width}: {before:?} -> {after:?}"
+        );
+        assert_eq!(screen_row(&mut view), 5, "{width}");
+    }
+    view.view_mut().attach(NARROW);
+    assert_eq!((place(&mut view), rows(&mut view)), before);
+}
+
+#[test]
+fn a_pane_opened_and_closed_shows_the_same_screen() {
+    let (_dir, mut view) = on_a_later_row();
+    let before = (place(&mut view), rows(&mut view));
+    ok(
+        &mut view,
+        "pane.open",
+        json!({"name": "toc", "focus": false}),
+    );
+    assert!(place(&mut view).3.contains(&before.0.3.start));
+    assert_eq!(screen_row(&mut view), 5);
+    ok(&mut view, "pane.close", json!({"name": "toc"}));
+    assert_eq!((place(&mut view), rows(&mut view)), before);
+}
