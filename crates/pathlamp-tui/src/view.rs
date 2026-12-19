@@ -932,6 +932,24 @@ impl DocView {
         self.placed = Some((self.global_cursor(), offset));
     }
 
+    /// The place the cursor holds on a line and on the screen, to be
+    /// kept over a reload ([`Self::show_held`]); `None` without a layout.
+    pub(crate) fn held_place(&mut self) -> Option<Held> {
+        todo!()
+    }
+
+    /// [`Self::show_place`] with the cursor on the same row of its
+    /// source line and the same row of the screen as `held`.
+    pub(crate) fn show_held(
+        &mut self,
+        line: usize,
+        offset: Option<usize>,
+        held: Held,
+        rows: usize,
+    ) {
+        todo!()
+    }
+
     /// Where the reader is, as `nav.update` takes it; `None` without a
     /// document. With the column cursor on, the character it stands on
     /// is part of it.
@@ -1030,6 +1048,14 @@ impl DocView {
         self.cursor_source_line()
             .map_or(0, |line| percent_of_line(line, self.source_lines))
     }
+}
+
+/// Where the cursor stood in a view before a reload: its row within its
+/// source line and its row on the screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Held {
+    pub(crate) row: usize,
+    pub(crate) screen_row: usize,
 }
 
 /// What a client reports of its view with `nav.update`: the cursor's
@@ -2446,6 +2472,35 @@ mod tests {
         view.area.show_line(1, None, 19);
         assert_eq!(state(&view.dir), dir);
         assert_eq!(view.active().top, 0, "the active view is the area's");
+    }
+
+    #[test]
+    fn a_held_place_returns_the_cursor_to_its_row_of_a_wrapped_line_and_its_screen_row() {
+        let (mut view, _) = counted_view("cjk.txt", false);
+        view.lay_out(Some(20));
+        let (rows, wrapped) = (10, view.locate_from(4));
+        assert!(view.locate_from(5) > wrapped + 2, "line 4 wraps to rows");
+        view.place(wrapped + 1, wrapped + 2);
+        let held = view.held_place().expect("a cursor on a line");
+        assert_eq!((held.row, held.screen_row), (2, 1));
+        view.show_line(1, None, rows);
+        view.show_held(4, None, held, rows);
+        assert_eq!(
+            (view.global_top(), view.global_cursor()),
+            (wrapped + 1, wrapped + 2)
+        );
+    }
+
+    #[test]
+    fn a_held_place_stays_within_the_line_when_the_line_got_shorter() {
+        let (mut view, _) = counted_view("cjk.txt", false);
+        view.lay_out(Some(20));
+        let (rows, last) = (10, view.locate_from(4));
+        view.place(last, last + 2);
+        let held = view.held_place().unwrap();
+        // Line 2 has one row, not the third that was held.
+        view.show_held(2, None, held, rows);
+        assert_eq!(view.cursor_source_line(), Some(2));
     }
 
     /// A view of the text fixture `name`, numbered or not, whose layout
