@@ -957,6 +957,7 @@ impl DocView {
             cursor: self.global_cursor(),
             top: self.global_top(),
             hscroll: self.hscroll,
+            column: self.column,
         }
     }
 
@@ -1093,13 +1094,14 @@ impl DocView {
 }
 
 /// Where a view stands: its cursor and top layout lines (counted in the
-/// whole layout) and its horizontal scroll. Any motion of the reader
-/// changes one of them.
+/// whole layout), its horizontal scroll and the offset of its column
+/// cursor. A motion of the reader changes one of them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Anchor {
     cursor: usize,
     top: usize,
     hscroll: usize,
+    column: Option<usize>,
 }
 
 /// Where the cursor stood in a view before a reload: its row within its
@@ -2021,13 +2023,7 @@ pub fn follow(session: &mut Session) {
             .map_or(hscroll, crate::search_mode::Kept::hscroll);
         view.scroll_sideways(shape);
         match held {
-            Some(held) => {
-                let shown = view.active_mut();
-                shown.show_held(line, offset, held, rows);
-                if shown.format_pending.is_some() {
-                    shown.pending_held = Some((shown.anchor(), held));
-                }
-            }
+            Some(held) => view.active_mut().show_held(line, offset, held, rows),
             None => view.active_mut().show_place(line, offset, top_line, rows),
         }
         if let Some(kept) = kept {
@@ -2041,6 +2037,14 @@ pub fn follow(session: &mut Session) {
             // the place the old one was found again.
             view.active_mut().place_column(at.0, at.1);
             view.active_mut().settle(rows);
+        }
+        // Where the reload left the view, with the column cursor placed:
+        // what the end of the job compares with.
+        if let Some(held) = held {
+            let shown = view.active_mut();
+            if shown.format_pending.is_some() {
+                shown.pending_held = Some((shown.anchor(), held));
+            }
         }
     }
     if let Some(Some(
