@@ -8,21 +8,23 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-19, late afternoon. The last CI run, 50495106883 on
-fb6b4a23, failed on one test in `macos` (cursor-definition-index-race),
-fixed since. A reload of an unchanged file now keeps the place in text,
-code, JSON and markdown, and a blank or repeated line is found again
-after an edit above. Left: change marks.
+Updated 2026-12-19, evening. The last CI run, 50495106883 on fb6b4a23,
+failed on one test in `macos` (cursor-definition-index-race), fixed since.
+Everything merged after it has only been checked here (`ci --affected`).
+A reload, change marks, options and a resize now keep the reader's place;
+two reviews today, the last up to fb20aa03.
 
 ## Now
 
 * **Phase 5 (0.3): every story done.** Code 3, code 6, ext 3 and git 2
   wait only for Andreas's demos (below).
-* **Phase 4 (0.2) open:** release 2 has thirteen stories open, release 3
+* **Phase 4 (0.2) open:** release 2 has fifteen stories open, release 3
   one. Term 5's stories are all done; the milestone is not ticked.
-  * In work: release 2 **relayout-keeps-place** (worktree
-    `../pathlamp-wt/relayout-keeps-place`). Then, one at a time, as they
-    share code: **reload-then-command**, **goto-bottom-long-last-line**.
+  * In work: release 2 **reanchor-twin-below** (a bug of today on
+    `main`; worktree `../pathlamp-wt/reanchor-twin-below`).
+  * Ready to do, release 2: **search-return-place**,
+    **pane-close-place**, **reload-then-command**,
+    **long-line-not-ascii-heights**.
   * Waiting for CI runs (no work), release 2:
     **cursor-definition-index-race** (tick when `cursor_definition`
     passes on `macos`) and **long-line-budgets-on-runners** (0 of 5
@@ -41,11 +43,13 @@ after an edit above. Left: change marks.
 
 ## Next
 
-1. The four reload stories; the next daily CI run.
+1. The next daily CI run, the first with the reload stories; then the
+   stories ready to do.
 2. Andreas's demos, then tick the four phase 5 milestones.
 3. Release 2's rest when Andreas says so.
 4. Weekly stress next due 2026-12-23. The opus review of
-   2026-12-19 is done up to c249a454.
+   2026-12-19 is done up to fb20aa03; left: goto-bottom-long-last-line
+   and what came after it.
 
 ## Waiting on Andreas
 

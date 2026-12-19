@@ -18,6 +18,9 @@
 //!   jumps land where the view of today lands, kept whole in `oracle`;
 //!   so do the column cursor, its motions by key and the selection
 //!   (viewport-layout-cursor), with the window bounded in every state.
+//! * `bottom` (goto-bottom-long-last-line): the last row of a document,
+//!   whatever it shows, is where `view.goto target=bottom` goes, and what
+//!   that lays out.
 //! * `column`, `selection`, `mouse` (viewport-layout-cursor): the column
 //!   cursor and its motions, a selection from the top of the large
 //!   document to its bottom and its yank, and clicks and drags far down
@@ -49,6 +52,7 @@
 //! is that with room to spare, and still a few hundred blocks against
 //! the 100 000 of the large document.
 
+mod bottom;
 mod column;
 mod first_frame;
 mod jumps;

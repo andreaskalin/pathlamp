@@ -361,3 +361,33 @@ fn a_fresh_directory_is_cut_with_view_wrap_true_and_cut_again_after_two_toggles(
     assert_cut(&rows(&mut view));
     assert_eq!(cursor(&mut view), A_TXT, "the cursor stays on its entry");
 }
+
+// ----- the bottom of a pane whose last entry wraps
+
+/// The bottom puts the cursor on the last row of the last entry. It is
+/// the entry that is current, so a step down goes nowhere: the screen
+/// stays, also when the pane is too low to show every entry.
+#[test]
+fn a_step_down_at_the_bottom_of_a_wrapped_pane_leaves_the_screen() {
+    let (_tmp, root) = tree();
+    std::fs::remove_file(root.join("z.txt")).unwrap();
+    std::fs::rename(
+        root.join(PRINTER),
+        root.join(format!("{}.rs", "very-long-name-".repeat(9))),
+    )
+    .unwrap();
+    for keys in ["end", "G"] {
+        let mut view = pane(&root);
+        ok(&mut view, "view.resize", json!({"width": 80, "height": 9}));
+        wrap(&mut view);
+        feed(&mut view, keys);
+        let before = (top(&mut view), cursor(&mut view), rows(&mut view));
+        assert!(before.0 > 0, "{before:?}");
+        assert_eq!(before.1, PRINTER_LINE, "{keys}: {before:?}");
+        for step in 0..2 {
+            feed(&mut view, "j");
+            let after = (top(&mut view), cursor(&mut view), rows(&mut view));
+            assert_eq!(after, before, "{keys}, step {step}");
+        }
+    }
+}

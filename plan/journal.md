@@ -30,7 +30,10 @@ and could move the cursor when lines wrap or are formatted
 regressions in the reload fix (**reload-place-regressions**, fixed the
 same day; it filed **reload-then-command** and
 **goto-bottom-long-last-line**) and two older gaps beside it (**reload-place-markdown**, fixed too, which found
-**reanchor-repeated-line**, fixed as well; **relayout-keeps-place**).
+**reanchor-repeated-line**, fixed as well;
+**relayout-keeps-place** and **goto-bottom-long-last-line** followed, and the
+evening's review, before the merge, filed **reanchor-twin-below**,
+**search-return-place** and **pane-close-place**; **relayout-keeps-place**).
 
 **2026-12-17.** Andreas said "go ahead" on the morning's status and
 asked to "renice all tests" mid-morning (now `nice -n 19 ionice -c3`
