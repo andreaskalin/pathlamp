@@ -385,7 +385,10 @@ fn motions_stop_at_the_last_record_line_drawn_in_a_short_area() {
     let (mut view, _tmp) = record_view_sized(ALICE, height);
     let rows = screen(&mut view);
     assert!(rows[2].starts_with("city │ Stockholm"), "{rows:#?}");
-    assert!(!rows.join("\n").contains("42"), "{rows:#?}");
+    // Not the breadcrumbs and the status line: they show the temporary
+    // directory, whose random name may hold `42`.
+    let drawn = rows[1..rows.len() - 1].join("\n");
+    assert!(!drawn.contains("42"), "{rows:#?}");
     column_on(&mut view);
     let keys = ["j", "j", "$", "l", "w", "e", "5"];
     let mut got = walk(&mut view, &keys, height);

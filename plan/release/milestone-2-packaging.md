@@ -208,7 +208,7 @@ backlog items):
 * [ ] [Laying the document out again keeps the place](milestone-2-packaging/relayout-keeps-place.md) — 5 pts (found 2026-12-19 by the day's review; split roles)
 * [ ] [Commands after a reload in one request see the new text](milestone-2-packaging/reload-then-command.md) — 5 pts (found 2026-12-19 by reload-place-regressions; split roles)
 * [ ] [Going to the bottom keeps the cursor on the screen](milestone-2-packaging/goto-bottom-long-last-line.md) — 2 pts (found 2026-12-19 by reload-place-regressions; split roles)
-* [ ] [The record view test does not look for 42 in the directory's name](milestone-2-packaging/record-cursor-random-42.md) — 1 pt (found 2026-12-19 by reanchor-repeated-line)
+* [x] [The record view test does not look for 42 in the directory's name](milestone-2-packaging/record-cursor-random-42.md) — 1 pt (found 2026-12-19 by reanchor-repeated-line)
 * [ ] [The long line budgets hold on a slow CI runner](milestone-2-packaging/long-line-budgets-on-runners.md) — 3 pts (found 2026-12-19, linux-musl job); merged 2026-12-19, ticked after five CI runs
 * [ ] [The definition test reads the message before the index is done](milestone-2-packaging/cursor-definition-index-race.md) — 1 pt (found 2026-12-19, macOS job); merged 2026-12-19, ticked after the next CI run
 * [x] [search_headings' tests do not share a scratch file](milestone-2-packaging/search-headings-scratch-race.md) — 1 pt (found twice, 2026-12-13 and 12-16)
