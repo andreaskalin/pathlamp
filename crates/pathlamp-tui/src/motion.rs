@@ -468,6 +468,7 @@ fn entry_delta(view: &mut DocView, count: i64, cursor: usize) -> i128 {
 /// of `height` rows.
 fn go_to_line(view: &mut DocView, line: usize, height: usize) {
     let target = view.locate(line);
+    view.place_at_start_of(line);
     let last_top = view
         .lines_upto(target.saturating_add(height))
         .saturating_sub(height);

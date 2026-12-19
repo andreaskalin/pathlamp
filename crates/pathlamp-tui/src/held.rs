@@ -271,6 +271,16 @@ impl DocView {
         }
     }
 
+    /// Has the offset the cursor was placed at, if any, at the start of
+    /// source line `line`, which the reader goes to: the row may be the
+    /// one the cursor is on already, for another offset of the line.
+    pub(crate) fn place_at_start_of(&mut self, line: usize) {
+        let start = self.text.as_ref().and_then(|text| text.line_text(line));
+        if let (Some((_, offset)), Some(start)) = (&mut self.placed, start) {
+            *offset = start.start;
+        }
+    }
+
     /// The offset the cursor was placed at ([`DocView::placed`]), while
     /// the cursor's row shows it.
     pub(crate) fn placed_in_row(&self) -> Option<usize> {

@@ -931,6 +931,7 @@ impl DocView {
     /// at or after source line `line` (from 1), the top on `top_line`'s
     /// when given, and settles in `rows` rows.
     pub(crate) fn show_line(&mut self, line: usize, top_line: Option<usize>, rows: usize) {
+        self.held = None;
         let index = self.locate_from(line);
         let top = top_line.map_or(index, |top_line| self.locate_from(top_line));
         if self.hscroll > 0 {
@@ -952,6 +953,7 @@ impl DocView {
         let Some(offset) = offset else {
             return self.show_line(line, top_line, rows);
         };
+        self.held = None;
         let index = self.locate_holding(line, offset);
         let top = top_line.map_or(index, |top_line| self.locate_from(top_line));
         if self.hscroll > 0 {
