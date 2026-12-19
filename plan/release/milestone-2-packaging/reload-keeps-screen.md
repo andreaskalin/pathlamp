@@ -31,15 +31,15 @@ so that I do not lose my place every time the file is saved.
 
 ## Acceptance criteria
 
-- [ ] Formatted JSON Lines, the cursor on the last record and the top in
+- [x] Formatted JSON Lines, the cursor on the last record and the top in
       the middle of another: after a `doc.reload` of the unchanged file
       `view.info` has the same `cursor` and `top`.
-- [ ] The same for plain text with wrapped lines, with the cursor in
+- [x] The same for plain text with wrapped lines, with the cursor in
       the middle of the screen too.
-- [ ] A line appended to the file: cursor and top are unchanged.
-- [ ] Lines inserted above the place: the cursor is on the same text, on
+- [x] A line appended to the file: cursor and top are unchanged.
+- [x] Lines inserted above the place: the cursor is on the same text, on
       the same row of the screen.
-- [ ] `an_appended_line_is_formatted_after_a_reload` passes with the
+- [x] `an_appended_line_is_formatted_after_a_reload` passes with the
       watcher's reload arriving after the jump.
 
 ## Execution notes
@@ -62,3 +62,12 @@ so that I do not lose my place every time the file is saved.
   formatted record's cursor on the wrong row.
 * Only the line and two row counts are measured, through
   `locate_from`, which slides the window: no whole-document pass.
+
+## Verified (2026-12-19)
+
+* Orchestrator: `xtask red`: 3da452da and 19ccbbd5 red; `ci --affected`
+  passed. Merged and ticked. The fifth criterion is tested without the
+  timing, by `a_second_reload_of_the_unchanged_file_keeps_the_jump_to_a_line`.
+* A JSON Lines file of 12 000 records keeps its place too: its plan is
+  always made on the spot. A JSON file whose plan is made by a job does
+  not: reload-place-while-formatting.

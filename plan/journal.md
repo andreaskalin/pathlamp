@@ -19,6 +19,13 @@ with scratch delays and fixed: **serve-test-waits-for-bind** (the socket
 accepts before binding is over) and **unwatch-test-late-event** (FSEvents
 delivers the setup write late; two more `watch.rs` tests had the same
 weakness).
+In the afternoon run 50473976074 ticked **implicit-links-budget-on-runners**
+and, by a test that failed, led to a real bug: a reload moved the screen
+and could move the cursor when lines wrap or are formatted
+(**reload-keeps-screen**, split roles, merged). Filed on the way:
+**long-line-budgets-on-runners**, **reload-place-while-formatting**. Run
+50495106883 ticked the morning's two fixes and found a race in a test
+(**cursor-definition-index-race**, merged).
 
 **2026-12-17.** Andreas said "go ahead" on the morning's status and
 asked to "renice all tests" mid-morning (now `nice -n 19 ionice -c3`
