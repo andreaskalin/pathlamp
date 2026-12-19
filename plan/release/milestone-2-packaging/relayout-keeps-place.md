@@ -16,6 +16,8 @@ so that a reload does not move me a moment later.
   shown formatted from (90, 92) to the top of the file.
 * `view.line_numbers` goes the same way; from the code also
   `view.join_lines`, `tabs.width` and the option `view.wrap`.
+* With the column cursor on, the first reload at the top of `t.csv`
+  (40x12) moves top and cursor from (0, 1) to (1, 2).
 * Two smaller cases of the same kind: the sideways scroll is set to 0
   when a formatting job ends (`apply_document_format`), and a resize
   while that job runs uses a row of the old width.

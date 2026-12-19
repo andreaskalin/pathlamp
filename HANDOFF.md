@@ -10,9 +10,9 @@ file. Progress bars: `python3 plan/status.py`, never here.
 
 Updated 2026-12-19, late afternoon. The last CI run, 50495106883 on
 fb6b4a23, failed on one test in `macos` (cursor-definition-index-race),
-fixed since. The reload bug found today is fixed for text, code and
-JSON (reload-keeps-screen, reload-place-while-formatting,
-reload-place-regressions); markdown and change marks are left.
+fixed since. A reload of an unchanged file now keeps the place in text,
+code, JSON and markdown. Left: repeated lines after an edit above, and
+change marks.
 
 ## Now
 
@@ -20,9 +20,10 @@ reload-place-regressions); markdown and change marks are left.
   wait only for Andreas's demos (below).
 * **Phase 4 (0.2) open:** release 2 has thirteen stories open, release 3
   one. Term 5's stories are all done; the milestone is not ticked.
-  * Ready to do, release 2, one at a time, as they share code:
-    **reload-place-markdown**, **relayout-keeps-place**,
-    **reload-then-command**, **goto-bottom-long-last-line**.
+  * In work: release 2 **reanchor-repeated-line** (worktree
+    `../pathlamp-wt/reanchor-repeated-line`). Then, one at a time, as they
+    share code: **relayout-keeps-place**, **reload-then-command**,
+    **goto-bottom-long-last-line**.
   * Waiting for CI runs (no work), release 2:
     **cursor-definition-index-race** (tick when `cursor_definition`
     passes on `macos`) and **long-line-budgets-on-runners** (0 of 5

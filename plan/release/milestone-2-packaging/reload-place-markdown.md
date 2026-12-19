@@ -25,11 +25,11 @@ so that I am not pulled back at every save.
 
 ## Acceptance criteria
 
-- [ ] A reload of an unchanged markdown file moves neither cursor, top
+- [x] A reload of an unchanged markdown file moves neither cursor, top
       nor screen, at every place of the markdown fixtures (a sweep or a
       property test), with the column cursor on and off; the same for
   formatted JSON Lines.
-- [ ] Lines inserted above keep the cursor on its text and its row.
+- [x] Lines inserted above keep the cursor on its text and its row.
 
 ## Execution notes
 
@@ -86,3 +86,12 @@ so that I am not pulled back at every save.
   falls back to the heading or the line number. In `blocks.md`, two lines
   inserted above take the cursor from an empty line of the quote (line
   30) to the heading on line 5.
+
+## Verified (2026-12-19)
+
+Orchestrator: `xtask red`: 3 of 3 red commits red; `ci --affected` passed;
+the review's sweep run on the branch: no markdown, code, text or JSON
+Lines place moved (one of 280 in `t.csv` with the column cursor on:
+relayout-keeps-place). Merged and ticked. The second criterion holds
+where the source line is found again; a blank or repeated line is the
+story reanchor-repeated-line.
