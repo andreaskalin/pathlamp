@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc fbaf374a14fb0d23dd18040da65289167148fab4a24d8daf6531306f98149acf # shrinks to digits = 0, drawn = [(false, [], [], [Char('~')], [Tail])], which = Index(13176245766935394012), field = 0, more = false

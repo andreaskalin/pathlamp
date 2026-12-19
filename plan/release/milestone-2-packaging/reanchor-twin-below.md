@@ -27,12 +27,12 @@ so that new code does not carry me away from what I read.
 
 ## Acceptance criteria
 
-- [ ] The cases above: the cursor, the top and the screen stay, for a block
+- [x] The cases above: the cursor, the top and the screen stay, for a block
       added below and, the other way, above.
-- [ ] A property test: a block inserted anywhere beside a line, equal to
+- [x] A property test: a block inserted anywhere beside a line, equal to
       the lines around it, leaves a line in the common top (nothing
       changed above it) on its line number.
-- [ ] The tests of reanchor-repeated-line pass unedited.
+- [x] The tests of reanchor-repeated-line pass unedited.
 
 ## Execution notes
 

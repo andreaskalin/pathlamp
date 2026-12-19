@@ -387,7 +387,11 @@ proptest! {
             let count = text.matches(&marker).count();
             let skip = which.index(count);
             let (at, _) = text.match_indices(&marker).nth(skip).unwrap();
-            format!("{}{}", &text[..at], &text[at + marker.len()..])
+            let less = format!("{}{}", &text[..at], &text[at + marker.len()..]);
+            // What stood on either side of the marker can make up a new
+            // one, and the record then has its fields again.
+            prop_assume!(less.matches(&marker).count() == count - 1);
+            less
         };
         prop_assert!(parse(&text, digits, None).is_err(), "{:?}", text);
     }
