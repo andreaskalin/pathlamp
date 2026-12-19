@@ -1902,6 +1902,7 @@ pub fn follow(session: &mut Session) {
     let mut placed = false;
     let mut held = None;
     let mut untold = false;
+    let mut searched_from = None;
     let view = view_state(session);
     view.shown = Some(generation);
     let told = view.reported;
@@ -1997,6 +1998,12 @@ pub fn follow(session: &mut Session) {
                         .filter(|(anchor, _)| *anchor == shown.anchor())
                         .map(|(_, held)| held);
                     held = carried.or_else(|| shown.held_place());
+                } else if shown.keep_for_search(moved).is_some() {
+                    // A search in the cursor mode starts from the screen,
+                    // which is shown in the new text first.
+                    let pos = document.as_ref().and_then(|d| shown.re_anchored(d));
+                    let hscroll = shown.hscroll;
+                    searched_from = pos.zip(shown.held_place()).map(|from| (from, hscroll));
                 }
                 if let Some(made) = &renewed {
                     shown.renew_format(made);
@@ -2012,14 +2019,14 @@ pub fn follow(session: &mut Session) {
                 }
                 shown.options.block_modes.retain(|id, _| ids.contains(id));
                 shown.selection = None;
-                let searched = matches!(moved, crate::search_mode::Moved::Search { .. });
-                placed = shown.column.is_some() && (!jumped || searched);
+                placed = shown.column.is_some() && !jumped;
             } else {
                 kept = shown.keep_for_search(moved);
             }
             // A jump leaves the cursor mode, and its selection with it;
             // a search within the document, and a reload, do not.
-            if another || (!placed && shown.column.is_some() && kept.is_none()) {
+            let stays = placed || kept.is_some() || searched_from.is_some();
+            if another || (shown.column.is_some() && !stays) {
                 shown.selection = None;
                 shown.column = None;
             }
@@ -2053,6 +2060,13 @@ pub fn follow(session: &mut Session) {
         view.relayout();
     }
     if let Ok(rows) = view.active_rows() {
+        if let Some(((pos, from), hscroll)) = searched_from {
+            view.scroll_sideways(hscroll);
+            let shown = view.active_mut();
+            shown.show_held(pos.line, Some(pos.offset), from, rows);
+            let row = shown.global_cursor();
+            kept = shown.keep_for_search(moved.from_row(row));
+        }
         // A search that keeps the mode lands on rows of the layout it
         // left, so the document is laid out in that shape first (chopped
         // if the view was scrolled sideways) and scrolled to where the

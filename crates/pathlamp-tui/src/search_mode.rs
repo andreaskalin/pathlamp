@@ -44,6 +44,17 @@ pub(crate) enum Moved {
     Search { typing: bool, row: usize },
 }
 
+impl Moved {
+    /// The same move with the cursor on layout line `row` before it: the
+    /// document was laid out again since it was classified.
+    pub(crate) fn from_row(self, row: usize) -> Self {
+        match self {
+            Moved::Jump => Moved::Jump,
+            Moved::Search { typing, .. } => Moved::Search { typing, row },
+        }
+    }
+}
+
 /// Tells how the location moved, and remembers the history for the
 /// next move.
 pub(crate) fn classify(session: &mut Session) -> Moved {
