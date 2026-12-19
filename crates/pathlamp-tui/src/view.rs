@@ -951,6 +951,19 @@ impl DocView {
         })
     }
 
+    /// Where the cursor of this view is in `new`, the text the document
+    /// it shows was reloaded to: found as the session finds its location
+    /// again, but not by the headings.
+    fn re_anchored(&self, new: &pathlamp_core::Document) -> Option<pathlamp_text::Pos> {
+        let old = self.shown.as_deref()?;
+        let position = self.position()?;
+        let offset = position
+            .offset
+            .unwrap_or_else(|| pathlamp_nav::line_start(old, position.line).offset);
+        let (found, _) = pathlamp_nav::re_anchor(&old.text, &new.text, &[], &[], offset);
+        new.text.offset_to_pos(found).ok()
+    }
+
     /// Where the view stands now.
     pub(crate) fn anchor(&self) -> Anchor {
         Anchor {
@@ -1878,18 +1891,20 @@ pub fn follow(session: &mut Session) {
         .and_then(|c| session.dispatch("fs.root", json!({ "path": c.path })).ok())
         .and_then(|answer| answer["root"].as_str().map(std::path::PathBuf::from));
     let location = session.current_location();
-    let line = location.map_or(1, |l| l.pos.line);
-    let offset = location.map(|l| l.pos.offset);
+    let mut line = location.map_or(1, |l| l.pos.line);
+    let mut offset = location.map(|l| l.pos.offset);
     let top_line = location.and_then(|l| l.view.as_ref()).map(|v| v.top_line);
-    let hscroll = location
+    let mut hscroll = location
         .and_then(|l| l.view.as_ref())
         .map_or(0, |v| v.hscroll);
-    let at = location.map_or((1, 1), |l| (l.pos.line, l.pos.col));
+    let mut at = location.map_or((1, 1), |l| (l.pos.line, l.pos.col));
     let mut kept = None;
     let mut placed = false;
     let mut held = None;
+    let mut untold = false;
     let view = view_state(session);
     view.shown = Some(generation);
+    let told = view.reported;
     if root.is_some() {
         view.project_root = root;
     }
@@ -1962,6 +1977,21 @@ pub fn follow(session: &mut Session) {
                 // A place held while a job runs is the one to keep, not
                 // the one the text as written gives.
                 if !jumped {
+                    // A motion in the same catch-up as the reload was made
+                    // in the text the view shows still, and the session has
+                    // not heard of it: it is the reader's last, wherever
+                    // the session found its own location again. A directory
+                    // listed again says itself what entry is current.
+                    let position = shown.position();
+                    untold = !is_directory && told.is_some() && told != position;
+                    let moved_to = document
+                        .as_ref()
+                        .filter(|_| untold)
+                        .and_then(|document| shown.re_anchored(document));
+                    if let Some(pos) = moved_to {
+                        (line, offset, at) = (pos.line, Some(pos.offset), (pos.line, pos.col));
+                        hscroll = shown.hscroll;
+                    }
                     let carried = shown
                         .pending_held
                         .filter(|(anchor, _)| *anchor == shown.anchor())
@@ -2062,7 +2092,8 @@ pub fn follow(session: &mut Session) {
     {
         view.set_message(Some(crate::format::invalid_message(made)));
     }
-    view.reported = view.active().position();
+    // A place the session does not know is left for the client to report.
+    view.reported = view.active().position().filter(|_| !untold);
 }
 
 /// Lays the area's document out again from the session's current
