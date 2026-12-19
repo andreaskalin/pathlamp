@@ -4,7 +4,9 @@
 //! Four stages, in order:
 //!
 //! 1. **Exact**: the offset itself, when the [`CONTEXT`] bytes before
-//!    and after it are the same in both texts.
+//!    and after it are the same in both texts, and stage 2 does not find
+//!    the line somewhere else with a neighbour beside it. (In text that
+//!    repeats itself the same bytes can be another record's.)
 //! 2. **Snippet**: the line itself, found by its text, the anchor's
 //!    [snippet](Anchor::snippet), as a whole line without the whitespace
 //!    around it (a snippet cut from a longer line: as the start of one).
@@ -27,7 +29,7 @@
 use pathlamp_model::{Anchor, Location, View};
 use pathlamp_text::TextStore;
 
-use crate::lines::{Lines, line_at, line_start, line_text};
+use crate::lines::{Found, Lines, line_at, line_start, line_text};
 
 /// How many bytes on either side of an offset stage 1 compares.
 pub const CONTEXT: usize = 64;
@@ -111,16 +113,21 @@ impl<'a> ReAnchor<'a> {
     /// that found it. The result is always a valid position there.
     pub fn place(&self, offset: usize) -> (usize, Stage) {
         let offset = floor_boundary(self.old.text(), offset);
+        let line = line_at(self.old, offset);
+        let itself = self.lines.find(line);
         if exact(self.old.text(), self.new.text(), offset) {
-            return (offset, Stage::Exact);
+            let here = line_at(self.new, offset);
+            if itself.is_none_or(|found| !found.beside || found.line == here) {
+                return (offset, Stage::Exact);
+            }
         }
-        if let Some(found) = self.by_line(offset) {
+        if let Some(found) = self.by_line(offset, line, itself) {
             return (found, Stage::Snippet);
         }
         if let Some(found) = self.by_heading(offset) {
             return (found, Stage::Heading);
         }
-        let line = line_at(self.old, offset).min(self.new.line_count() - 1);
+        let line = line.min(self.new.line_count() - 1);
         (line_start(self.new, line), Stage::Line)
     }
 
@@ -149,16 +156,14 @@ impl<'a> ReAnchor<'a> {
         (located, stage)
     }
 
-    /// Stage 2: the line `offset` is on, or the nearest one above it that
-    /// has text when that is a blank one that is gone.
-    fn by_line(&self, offset: usize) -> Option<usize> {
-        let line = line_at(self.old, offset);
-        let found = |line| self.lines.find(line).map(|found| (line, found.line));
-        let (line, there) = found(line).or_else(|| {
+    /// Stage 2: the line `offset` is on, found as `itself`, or the nearest
+    /// one above it that has text when that is a blank one that is gone.
+    fn by_line(&self, offset: usize, line: usize, itself: Option<Found>) -> Option<usize> {
+        let (line, found) = itself.map(|found| (line, found)).or_else(|| {
             let above = line_with_text(self.old, line).filter(|&above| above != line)?;
-            found(above)
+            Some((above, self.lines.find(above)?))
         })?;
-        Some(in_line(self.old, self.new, offset, line, there))
+        Some(in_line(self.old, self.new, offset, line, found.line))
     }
 
     /// Stage 3: the heading `offset` is under, by its slug.
