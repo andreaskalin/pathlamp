@@ -20,9 +20,9 @@ after an edit above. Left: change marks.
   wait only for Andreas's demos (below).
 * **Phase 4 (0.2) open:** release 2 has thirteen stories open, release 3
   one. Term 5's stories are all done; the milestone is not ticked.
-  * Ready to do, release 2, one at a time, as they share code:
-    **record-cursor-random-42** (a flaky test), **relayout-keeps-place**,
-    **reload-then-command**, **goto-bottom-long-last-line**.
+  * In work: release 2 **relayout-keeps-place** (worktree
+    `../pathlamp-wt/relayout-keeps-place`). Then, one at a time, as they
+    share code: **reload-then-command**, **goto-bottom-long-last-line**.
   * Waiting for CI runs (no work), release 2:
     **cursor-definition-index-race** (tick when `cursor_definition`
     passes on `macos`) and **long-line-budgets-on-runners** (0 of 5
