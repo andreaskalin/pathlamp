@@ -46,3 +46,19 @@ so that I do not lose my place every time the file is saved.
 
 * **Crates:** pathlamp-tui. **Split roles** (P100).
 * **Points:** 3. **Model:** sonnet (writer), sonnet (implementer).
+
+## As built (2026-12-19)
+
+* `follow` (`crates/pathlamp-tui/src/view.rs`), in its branch for the
+  same document at another revision, now takes `DocView::held_place`
+  from the old layout before it is replaced: the cursor's row within its
+  source line and its row on the screen. After the layout,
+  `DocView::show_held` puts the cursor on that row of the line (kept
+  within the line's rows) and the top that many rows above it, then
+  settles; the cursor is never moved to fit the top. Other callers of
+  `show_line` and `show_place` are unchanged.
+* The offset of the location is used only where a later source line of a
+  joined paragraph starts no row of its own; otherwise it would put a
+  formatted record's cursor on the wrong row.
+* Only the line and two row counts are measured, through
+  `locate_from`, which slides the window: no whole-document pass.
