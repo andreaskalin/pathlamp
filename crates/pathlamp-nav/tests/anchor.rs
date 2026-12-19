@@ -500,3 +500,404 @@ proptest! {
         prop_assert!(new[..found].ends_with('\n') && new[found..].starts_with("Q line\n"));
     }
 }
+
+// A blank or repeated line is found again by the lines around it
+// (reanchor-repeated-line).
+//
+// The rule: of the occurrences of the line in the new text, the one whose
+// neighbours above and below agree with the old text's best is taken. The
+// tests below only ask for an exact line where the surrounding lines
+// identify it: the line and its existing neighbours (the one above unless
+// it is the first line, the one below unless it is the last) occur
+// together exactly once in the new text. They never ask for the answer of
+// a tie, which the story leaves to the place nearest the old one.
+
+/// The byte offset where 0-based line `index` of `lines` starts.
+fn start_of(lines: &[String], index: usize) -> usize {
+    lines[..index].iter().map(|l| l.len() + 1).sum()
+}
+
+fn joined_lines(lines: &[String]) -> String {
+    lines.iter().map(|l| format!("{l}\n")).collect()
+}
+
+/// The 0-based lines of `new` that equal `old[at]` and whose neighbours
+/// equal the ones `old[at]` has (where it has one).
+fn identified(old: &[String], new: &[String], at: usize) -> Vec<usize> {
+    (0..new.len())
+        .filter(|&k| {
+            new[k] == old[at]
+                && (at == 0 || (k > 0 && new[k - 1] == old[at - 1]))
+                && (at + 1 == old.len() || (k + 1 < new.len() && new[k + 1] == old[at + 1]))
+        })
+        .collect()
+}
+
+/// Re-anchors the offset `col` bytes into line `at` of `old` to `new`,
+/// where the line is `expected` in `new`, and asserts it lands there by
+/// text (or by exact match), with an assertion message naming `what`.
+fn assert_stays(
+    old: &[String],
+    new: &[String],
+    at: usize,
+    col: usize,
+    expected: usize,
+    what: &str,
+) {
+    assert_eq!(
+        identified(old, new, at),
+        vec![expected],
+        "{what}: the premise, the line and its neighbours occur once in the new text"
+    );
+    let (old_text, new_text) = (joined_lines(old), joined_lines(new));
+    let offset = start_of(old, at) + col;
+    let (found, stage) = moved(&old_text, &new_text, offset);
+    assert_eq!(
+        found,
+        start_of(new, expected) + col,
+        "{what}: line {} col {col} of {old_text:?} in {new_text:?}, stage {stage:?}",
+        at + 1
+    );
+    assert!(
+        matches!(stage, Stage::Exact | Stage::Snippet),
+        "{what}: stage {stage:?}"
+    );
+}
+
+fn owned(lines: &[&str]) -> Vec<String> {
+    lines.iter().map(|l| (*l).to_owned()).collect()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Op {
+    InsertTop,
+    RemoveTop,
+    ChangeTop,
+    InsertBottom,
+    RemoveBottom,
+    ChangeBottom,
+}
+
+/// The edits tried: each alone, and some on both sides at once.
+const OP_SETS: [&[Op]; 9] = [
+    &[Op::InsertTop],
+    &[Op::RemoveTop],
+    &[Op::ChangeTop],
+    &[Op::InsertBottom],
+    &[Op::RemoveBottom],
+    &[Op::ChangeBottom],
+    &[Op::InsertTop, Op::RemoveBottom],
+    &[Op::RemoveTop, Op::InsertBottom],
+    &[Op::ChangeTop, Op::ChangeBottom],
+];
+
+/// `lines` with the edits applied at the very top (line 1) and the very
+/// bottom, and where 0-based line `at` is afterwards.
+fn edited(lines: &[String], at: usize, ops: &[Op]) -> (Vec<String>, usize) {
+    let mut new = lines.to_vec();
+    let mut at = at;
+    for op in ops {
+        match op {
+            Op::InsertTop => {
+                new.splice(0..0, owned(&["added above 1", "added above 2"]));
+                at += 2;
+            }
+            Op::RemoveTop => {
+                new.remove(0);
+                at -= 1;
+            }
+            Op::ChangeTop => new[0] = "changed above".to_owned(),
+            Op::InsertBottom => new.extend(owned(&["added below 1", "added below 2"])),
+            Op::RemoveBottom => {
+                new.pop();
+            }
+            Op::ChangeBottom => *new.last_mut().unwrap() = "changed below".to_owned(),
+        }
+    }
+    (new, at)
+}
+
+/// Every edit of `allowed` (and those of the sets made only of them) in
+/// turn: line `at` of `lines`, `col` bytes in, stays on its own line.
+/// `lines` must have the line repeated, and be such that the line and its
+/// neighbours stay identifying under each edit.
+fn stays_under_edits(lines: &[&str], at: usize, col: usize, allowed: &[Op]) {
+    let old = owned(lines);
+    let line = &old[at];
+    assert!(
+        old.iter().filter(|l| *l == line).count() > 1,
+        "the premise: the line {line:?} is repeated"
+    );
+    for ops in OP_SETS
+        .iter()
+        .filter(|s| s.iter().all(|o| allowed.contains(o)))
+    {
+        let (new, new_at) = edited(&old, at, ops);
+        assert_stays(&old, &new, at, col, new_at, &format!("{ops:?}"));
+    }
+}
+
+const TOP_AND_BOTTOM: [Op; 6] = [
+    Op::InsertTop,
+    Op::RemoveTop,
+    Op::ChangeTop,
+    Op::InsertBottom,
+    Op::RemoveBottom,
+    Op::ChangeBottom,
+];
+
+#[test]
+fn a_blank_line_after_a_repeated_line_stays_on_itself_when_lines_are_inserted_above() {
+    // The blank line after the second `item`: the first has one too.
+    let old = owned(&["one", "item", "", "B", "item", "", "C", "end"]);
+    let new = owned(&["x", "y", "one", "item", "", "B", "item", "", "C", "end"]);
+    assert_stays(&old, &new, 5, 0, 7, "two lines inserted above");
+}
+
+#[test]
+fn a_blank_line_stays_on_itself_under_edits_above_and_below() {
+    let lines = [
+        "top 1", "top 2", "top 3", "item", "", "B", "item", "", "C", "bottom 1", "bottom 2",
+        "bottom 3",
+    ];
+    stays_under_edits(&lines, 7, 0, &TOP_AND_BOTTOM);
+    stays_under_edits(&lines, 4, 0, &TOP_AND_BOTTOM);
+}
+
+#[test]
+fn the_middle_blank_line_of_a_run_of_three_stays_on_itself() {
+    let lines = [
+        "top 1", "top 2", "top 3", "alpha", "", "", "", "omega", "", "beta", "bottom 1",
+        "bottom 2", "bottom 3",
+    ];
+    stays_under_edits(&lines, 5, 0, &TOP_AND_BOTTOM);
+}
+
+#[test]
+fn a_lone_closing_brace_stays_on_itself_under_edits_above_and_below() {
+    let lines = [
+        "fn a() {",
+        "    if x {",
+        "        one();",
+        "    }",
+        "}",
+        "",
+        "fn b() {",
+        "    if y {",
+        "        two();",
+        "    }",
+        "}",
+        "",
+        "fn c() {",
+        "    three();",
+        "}",
+    ];
+    // The inner `}` of `b`, with the cursor on the brace itself, and its
+    // outer one.
+    stays_under_edits(&lines, 9, 4, &TOP_AND_BOTTOM);
+    stays_under_edits(&lines, 10, 0, &TOP_AND_BOTTOM);
+}
+
+#[test]
+fn one_of_several_equal_list_items_stays_on_itself_under_edits_above_and_below() {
+    let lines = [
+        "top 1", "top 2", "top 3", "- item", "- item", "- item", "bottom 1", "bottom 2", "bottom 3",
+    ];
+    for at in [3, 4, 5] {
+        stays_under_edits(&lines, at, 2, &TOP_AND_BOTTOM);
+    }
+}
+
+#[test]
+fn an_item_of_the_second_of_two_equal_lists_stays_on_itself() {
+    let lines = [
+        "top 1", "top 2", "top 3", "## One", "- item", "- other", "", "## Two", "- item",
+        "- other", "bottom 1", "bottom 2", "bottom 3",
+    ];
+    stays_under_edits(&lines, 8, 0, &TOP_AND_BOTTOM);
+    stays_under_edits(&lines, 4, 0, &TOP_AND_BOTTOM);
+}
+
+#[test]
+fn the_first_line_of_the_file_stays_when_it_is_repeated_and_lines_change_below() {
+    let lines = [
+        "}",
+        "first body",
+        "x",
+        "}",
+        "y",
+        "z",
+        "}",
+        "w",
+        "bottom 1",
+        "bottom 2",
+    ];
+    let allowed = [
+        Op::InsertTop,
+        Op::InsertBottom,
+        Op::RemoveBottom,
+        Op::ChangeBottom,
+    ];
+    stays_under_edits(&lines, 0, 0, &allowed);
+}
+
+#[test]
+fn the_last_line_of_the_file_stays_when_it_is_repeated_and_lines_change_above() {
+    let lines = ["top 1", "top 2", "}", "a", "}", "b", "}", "last body", "}"];
+    let allowed = [
+        Op::InsertTop,
+        Op::RemoveTop,
+        Op::ChangeTop,
+        Op::InsertBottom,
+    ];
+    stays_under_edits(&lines, 8, 0, &allowed);
+}
+
+#[test]
+fn a_blank_first_line_and_a_blank_last_line_stay_on_themselves() {
+    let first = [
+        "",
+        "first body",
+        "",
+        "x",
+        "",
+        "y",
+        "",
+        "w",
+        "bottom 1",
+        "bottom 2",
+    ];
+    let allowed = [
+        Op::InsertTop,
+        Op::InsertBottom,
+        Op::RemoveBottom,
+        Op::ChangeBottom,
+    ];
+    stays_under_edits(&first, 0, 0, &allowed);
+    let last = ["top 1", "top 2", "", "a", "", "b", "", "last body", ""];
+    let allowed = [
+        Op::InsertTop,
+        Op::RemoveTop,
+        Op::ChangeTop,
+        Op::InsertBottom,
+    ];
+    stays_under_edits(&last, 8, 0, &allowed);
+}
+
+// The line itself removed: a neighbour, not a twin far away.
+
+/// The 1-based line of `found` in `text`.
+fn line_of(text: &str, found: usize) -> usize {
+    text[..found].matches('\n').count() + 1
+}
+
+#[test]
+fn a_removed_lone_brace_goes_to_a_neighbour_not_to_its_twin_far_below() {
+    let mut old = owned(&["top 1", "top 2", "alpha();", "}", "omega();"]);
+    old.extend((1..=30).map(|n| format!("filler {n}")));
+    old.extend(owned(&["beta();", "}", "tail"]));
+    let mut new = old.clone();
+    new.remove(3);
+    let (old_text, new_text) = (joined_lines(&old), joined_lines(&new));
+    let (found, stage) = moved(&old_text, &new_text, start_of(&old, 3));
+    let line = line_of(&new_text, found);
+    assert!(
+        (3..=4).contains(&line),
+        "the neighbours are lines 3 (alpha) and 4 (omega); landed on line {line} by {stage:?}"
+    );
+}
+
+#[test]
+fn a_removed_list_item_goes_to_a_neighbour_not_to_an_equal_item_far_below() {
+    let mut old = owned(&["top 1", "top 2", "intro", "- item", "outro"]);
+    old.extend((1..=30).map(|n| format!("filler {n}")));
+    old.extend(owned(&["- item", "tail"]));
+    let mut new = old.clone();
+    new.remove(3);
+    let (old_text, new_text) = (joined_lines(&old), joined_lines(&new));
+    let (found, stage) = moved(&old_text, &new_text, start_of(&old, 3));
+    let line = line_of(&new_text, found);
+    assert!(
+        (3..=4).contains(&line),
+        "the neighbours are lines 3 (intro) and 4 (outro); landed on line {line} by {stage:?}"
+    );
+}
+
+// The property: one edit away from the line and its neighbours.
+
+/// Lines drawn from a few that repeat a lot, blank and `}` most.
+fn few_lines() -> impl Strategy<Value = String> {
+    prop::sample::select(vec!["", "", "", "}", "}", "- item", "- item", "x", "end"])
+        .prop_map(str::to_owned)
+}
+
+#[derive(Debug, Clone)]
+enum LineEdit {
+    Insert(Vec<String>),
+    Remove,
+    Change(String),
+}
+
+fn line_edit() -> impl Strategy<Value = LineEdit> {
+    prop_oneof![
+        prop::collection::vec(few_lines(), 1..4).prop_map(LineEdit::Insert),
+        Just(LineEdit::Remove),
+        few_lines().prop_map(LineEdit::Change),
+    ]
+}
+
+proptest! {
+    /// The text has 3 to 24 lines of few kinds, so most lines repeat.
+    /// The cursor is on line `at`, `col` bytes in. One edit is made on
+    /// lines at least 3 lines above it or 3 below it (an insertion goes
+    /// between lines, not nearer than that). The line is asked for
+    /// exactly when it and its existing neighbours occur together exactly
+    /// once in the new text; a text where they do not is a tie or a
+    /// near-tie that the rule leaves to the place nearest the old one.
+    #[test]
+    fn an_edit_away_from_a_repeated_line_and_its_neighbours_lands_on_the_same_line(
+        old in prop::collection::vec(few_lines(), 3..24),
+        at in any::<prop::sample::Index>(),
+        col in any::<prop::sample::Index>(),
+        below in any::<bool>(),
+        place in any::<prop::sample::Index>(),
+        change in line_edit(),
+    ) {
+        let at = at.index(old.len());
+        let col = col.index(old[at].len() + 1);
+        // The part of the text the edit may touch.
+        let (lo, hi) = if below {
+            ((at + 3).min(old.len()), old.len())
+        } else {
+            (0, at.saturating_sub(2))
+        };
+        let mut new = old.clone();
+        let mut shift = 0isize;
+        match change {
+            LineEdit::Insert(lines) => {
+                // Between lines `lo` and `hi`, ends included.
+                let p = lo + place.index(hi - lo + 1);
+                if !below {
+                    shift = lines.len() as isize;
+                }
+                new.splice(p..p, lines);
+            }
+            LineEdit::Remove if hi > lo => {
+                let p = lo + place.index(hi - lo);
+                new.remove(p);
+                if !below {
+                    shift = -1;
+                }
+            }
+            LineEdit::Change(line) if hi > lo => {
+                let p = lo + place.index(hi - lo);
+                new[p] = line;
+            }
+            _ => {}
+        }
+        let expected = (at as isize + shift) as usize;
+        if identified(&old, &new, at) == vec![expected] {
+            assert_stays(&old, &new, at, col, expected, "a random edit");
+        }
+    }
+}
