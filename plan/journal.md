@@ -21,19 +21,27 @@ delivers the setup write late; two more `watch.rs` tests had the same
 weakness).
 In the afternoon run 50473976074 ticked **implicit-links-budget-on-runners**
 and, by a test that failed, led to a real bug: a reload moved the screen
-and could move the cursor when lines wrap or are formatted
-(**reload-keeps-screen**, split roles, merged). Filed on the way:
-**long-line-budgets-on-runners** (merged, waits for CI) and
-**reload-place-while-formatting** (split roles, merged). Run
-50495106883 ticked the morning's two fixes and found a race in a test
-(**cursor-definition-index-race**, merged). The day's review found two
-regressions in the reload fix (**reload-place-regressions**, fixed the
-same day; it filed **reload-then-command** and
-**goto-bottom-long-last-line**) and two older gaps beside it (**reload-place-markdown**, fixed too, which found
-**reanchor-repeated-line**, fixed as well;
-**relayout-keeps-place** and **goto-bottom-long-last-line** followed, and the
-evening's review, before the merge, filed **reanchor-twin-below**,
-**search-return-place** and **pane-close-place**; **relayout-keeps-place**).
+and could move the cursor. The rest of the day went to keeping the
+reader's place, split roles throughout: **reload-keeps-screen**,
+**reload-place-while-formatting**, **reload-place-regressions** (two
+regressions of the first, found by the day's review),
+**reload-place-markdown**, **reanchor-repeated-line** (a blank or repeated
+line is told from its twins by the lines around it),
+**relayout-keeps-place** (change marks, options, a resize: one mechanism,
+`held.rs`), **goto-bottom-long-last-line** and **reanchor-twin-below** (a
+regression of reanchor-repeated-line, found by the evening's review).
+Replayed on this repository's history, 795 of 112 655 lines near a change
+go to a wrong place (838 before the last of them). Decided on the way: a
+resize keeps the text, not the row number; `bottom` is the last row; a
+line with nothing changed above it keeps its number.
+
+Tests that failed now and then: **cursor-definition-index-race**,
+**record-cursor-random-42**, **tmux-record-marker-rejoined**, fixed;
+**long-line-budgets-on-runners** (bounds from measurements), waits for CI.
+Four acceptance tests had wrong premises that the orchestrator's red check
+did not show: read the failure messages, not only the result. Filed:
+**search-return-place**, **pane-close-place**, **heading-step-at-last-line**,
+**reload-then-command**, **long-line-not-ascii-heights**.
 
 **2026-12-17.** Andreas said "go ahead" on the morning's status and
 asked to "renice all tests" mid-morning (now `nice -n 19 ionice -c3`

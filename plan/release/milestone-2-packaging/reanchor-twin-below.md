@@ -84,3 +84,12 @@ so that new code does not carry me away from what I read.
   added or removed right below it: after `x`, `end`, `}` a copy of `x`,
   `end` above the first `end` or below it is the same. There the property
   takes the line's own number or the shifted one, and nothing else.
+
+## Verified (2026-12-19)
+
+Orchestrator: `xtask red`: 5 of 5 red commits red; `ci --affected` passed.
+Reviewed before the merge: the last line of a file without a final line
+break went to the end of appended text; tests by the orchestrator
+(`no_final_line_break.rs`), fixed. The evening review's examples: 22 of 22
+places right. The premise of one property of `anchor.rs` was changed with
+the orchestrator's leave. Merged and ticked.

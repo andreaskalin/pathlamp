@@ -8,22 +8,21 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-19, evening. The last CI run, 50495106883 on fb6b4a23,
+Updated 2026-12-19, 20:30. The last CI run, 50495106883 on fb6b4a23,
 failed on one test in `macos` (cursor-definition-index-race), fixed since.
-Everything merged after it has only been checked here (`ci --affected`).
-A reload, change marks, options and a resize now keep the reader's place;
-two reviews today, the last up to fb20aa03.
+Everything merged after it (twelve stories, most on how a reload, change
+marks, options and a resize keep the reader's place) has only been checked
+on this machine (`ci --affected`). Andreas's release binary is rebuilt.
 
 ## Now
 
 * **Phase 5 (0.3): every story done.** Code 3, code 6, ext 3 and git 2
   wait only for Andreas's demos (below).
-* **Phase 4 (0.2) open:** release 2 has fifteen stories open, release 3
+* **Phase 4 (0.2) open:** release 2 has fourteen stories open, release 3
   one. Term 5's stories are all done; the milestone is not ticked.
-  * In work: release 2 **reanchor-twin-below** (a bug of today on
-    `main`; worktree `../pathlamp-wt/reanchor-twin-below`).
-  * Ready to do, release 2: **search-return-place**,
-    **pane-close-place**, **reload-then-command**,
+  * Ready to do, release 2, one at a time, as they share code:
+    **search-return-place**, **pane-close-place**,
+    **heading-step-at-last-line**, **reload-then-command**,
     **long-line-not-ascii-heights**.
   * Waiting for CI runs (no work), release 2:
     **cursor-definition-index-race** (tick when `cursor_definition`
@@ -47,9 +46,12 @@ two reviews today, the last up to fb20aa03.
    stories ready to do.
 2. Andreas's demos, then tick the four phase 5 milestones.
 3. Release 2's rest when Andreas says so.
-4. Weekly stress next due 2026-12-23. The opus review of
-   2026-12-19 is done up to fb20aa03; left: goto-bottom-long-last-line
-   and what came after it.
+4. Weekly stress next due 2026-12-23. The opus reviews of
+   2026-12-19 cover that day's merges but for the last fix of
+   reanchor-twin-below (b9f5e1b9, the last line without an ending).
+5. A review **before** the merge of a change to the view or to
+   re-anchoring: on 2026-12-19 the reviews found four regressions that
+   the tests had missed, three of them already on `main`. Probes: `untracked/review-probes-2026-12-19*/`.
 
 ## Waiting on Andreas
 
