@@ -73,7 +73,7 @@ fn a_new_layout_while_typing_changes_nothing_for_the_reload_after_it() {
     for layout in [numbers(true), width(24)] {
         for pattern in [["z", "e", "b"], ["5", "backspace", "5"]] {
             let typed = pattern.map(Key);
-            let steps = [&typed[..], &[layout.clone()]].concat();
+            let steps = [&typed[..], std::slice::from_ref(&layout)].concat();
             for how in [Reload::Same, Reload::Nearer] {
                 let new = how.text(ZEBRA);
                 let (before, after) = over_reload(&steps, &new);
