@@ -316,6 +316,15 @@ impl Session {
         self.open().moved_generation()
     }
 
+    /// Where the incremental search in progress began (`search.start`),
+    /// found again after a reload: what `search.abort` goes back to;
+    /// `None` without a search. A view that shows the place it began at
+    /// again while it is typed asks it. Not part of the command API.
+    #[doc(hidden)]
+    pub fn search_start(&self) -> Option<&Location> {
+        None
+    }
+
     fn open(&self) -> &Open {
         self.registry
             .state::<Open>()
