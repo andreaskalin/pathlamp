@@ -1882,6 +1882,7 @@ pub fn follow(session: &mut Session) {
     let mut hscroll = restored.unwrap_or(0);
     let mut at = location.map_or((1, 1), |l| (l.pos.line, l.pos.col));
     let start = session.search_start().or(location).map(|l| l.pos);
+    let at_start = restored.filter(|_| start == location.map(|l| l.pos));
     let mut kept = None;
     let mut placed = false;
     let mut held = None;
@@ -1997,7 +1998,7 @@ pub fn follow(session: &mut Session) {
                         None => shown.held_place(from).map(|held| (held, 0)),
                     };
                     on_text = shown.column_place().is_some_and(|place| place.drawn);
-                } else if let Some(origin) = shown.search_origin(moved, restored) {
+                } else if let Some(origin) = shown.search_origin(moved, at_start) {
                     began = Some(origin);
                 } else if shown.keep_for_search(moved).is_some() {
                     // A search in the cursor mode starts from the screen,
@@ -2025,7 +2026,7 @@ pub fn follow(session: &mut Session) {
                 shown.selection = None;
                 placed = shown.column.is_some() && !jumped;
             } else {
-                began = shown.search_origin(moved, restored);
+                began = shown.search_origin(moved, at_start);
                 kept = shown.keep_for_search(moved);
             }
             // A jump leaves the cursor mode, and its selection with it;
@@ -2065,7 +2066,7 @@ pub fn follow(session: &mut Session) {
         view.relayout();
     }
     let rows = view.active_rows().ok();
-    let back = began.is_some() && restored.is_some();
+    let back = began.is_some() && at_start.is_some();
     if let (Some(rows), Some((origin, hscroll)), Some(start)) = (rows, began, start) {
         view.lay_out_sideways(hscroll);
         if back || !view.active().counts(&origin) {

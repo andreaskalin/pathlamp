@@ -48,13 +48,10 @@ pub(super) fn open(
     if same {
         // Back to where the search started, with nothing typed.
         let _ = ctx.dispatch("search.update", json!({ "pattern": "" }));
-    } else {
-        if restart {
-            let _ = ctx.dispatch("search.abort", json!({}));
-        }
-        if kind == PromptKind::Search {
-            start(ctx, backward)?;
-        }
+    } else if kind == PromptKind::Search {
+        start(ctx, backward)?;
+    } else if restart {
+        let _ = ctx.dispatch("search.abort", json!({}));
     }
     let prompt = ctx.state_mut();
     prompt.origin = None;
@@ -72,10 +69,11 @@ pub(super) fn open(
 /// Starts the session at the place the view shows: the session records
 /// it, with the view, for `search.abort`.
 fn start(ctx: &mut Context<'_, PromptState>, backward: bool) -> Result<(), Error> {
-    let position = ctx.other_state::<ViewState>().and_then(|view| {
-        view.begin_search();
-        view.active().position()
-    });
+    // One still in progress, which a script left, would give its own start.
+    let _ = ctx.dispatch("search.abort", json!({}));
+    let position = ctx
+        .other_state::<ViewState>()
+        .and_then(|view| view.active().position());
     if let Some(position) = position {
         ctx.dispatch("nav.update", position.params())?;
     }
