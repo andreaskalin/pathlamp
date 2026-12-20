@@ -1522,8 +1522,14 @@ impl ViewState {
     fn settle(&mut self) {
         let Some(size) = self.size else { return };
         let rows = usize::from(size.height).saturating_sub(CHROME_ROWS);
-        self.area.settle(rows);
-        self.dir.settle(rows.saturating_sub(1));
+        for (view, rows) in [
+            (&mut self.area, rows),
+            (&mut self.dir, rows.saturating_sub(1)),
+        ] {
+            let typed = view.stands_typed();
+            view.settle(rows);
+            view.still_typed(typed);
+        }
     }
 
     /// Opens the document `doc.parse` returned (its whole result,

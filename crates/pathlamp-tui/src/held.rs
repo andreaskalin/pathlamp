@@ -176,10 +176,7 @@ impl DocView {
         };
         let held = Held { hscroll, ..held };
         self.held = Some((self.anchor(), HeldPlace { held, ..place }));
-        let anchor = self.anchor();
-        if let Some(typed) = self.typed.as_mut().filter(|_| place.typed) {
-            typed.anchor = anchor;
-        }
+        self.still_typed(place.typed);
     }
 
     /// Whether the view stands where a line typed in the search prompt
@@ -187,6 +184,15 @@ impl DocView {
     pub(crate) fn stands_typed(&self) -> bool {
         self.typed
             .is_some_and(|typed| typed.anchor == self.anchor())
+    }
+
+    /// Has the view stand where a typed line left it, now that it was moved
+    /// by no motion of the reader, if it did before (`typed`).
+    pub(crate) fn still_typed(&mut self, typed: bool) {
+        let anchor = self.anchor();
+        if let Some(left) = self.typed.as_mut().filter(|_| typed) {
+            left.anchor = anchor;
+        }
     }
 
     /// Puts the view on `held` in the text of a reload, as
