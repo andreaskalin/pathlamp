@@ -25,18 +25,23 @@ pub fn texts(layout: &Layout) -> Vec<String> {
     layout.lines.iter().map(text).collect()
 }
 
-/// The graphemes of a line with the display column each starts at.
+/// The graphemes of a line with the display column each starts at. Each
+/// style run is measured on its own, as the renderer draws it and as
+/// `pathlamp_layout::line_width` measures it: a grapheme does not join
+/// the one before it across a run.
 pub fn cells(line: &Line) -> Vec<(usize, String)> {
     let mut col = 0;
     let mut out = Vec::new();
-    for g in graphemes(&text(line)) {
-        out.push((col, g.to_string()));
-        col += grapheme_width(g, WidthOptions::default());
+    for run in &line.runs {
+        for g in graphemes(&run.text) {
+            out.push((col, g.to_string()));
+            col += grapheme_width(g, WidthOptions::default());
+        }
     }
     out
 }
 
-/// Display width of a line.
+/// Display width of a line, its runs measured each on its own.
 pub fn width(line: &Line) -> usize {
     cells(line)
         .last()

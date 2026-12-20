@@ -210,6 +210,21 @@ fn no_line_exceeds_the_width_for_wide_characters() {
     }
 }
 
+/// Adjacent strong spans are one style run, so the cluster U+1933 U+11D93
+/// joins the space before it; at the start of a line it is a cell wider.
+#[test]
+fn no_line_exceeds_the_width_where_a_cluster_joined_the_space_before_it() {
+    let md = "**a ****\u{1933}\u{11D93}e\u{301}****x y**";
+    for (kind, prefix, lead) in [("paragraph", "", 0), ("list", "- ", 2), ("quote", "> ", 2)] {
+        for w in lead + 2..lead + 12 {
+            let l = at(&format!("{prefix}{md}"), w);
+            for line in &l.lines {
+                assert!(width(line) <= w, "{kind}, width {w}: {:?}", texts(&l));
+            }
+        }
+    }
+}
+
 #[test]
 fn headings_wrap_too_with_a_hanging_indent() {
     let l = at("# aaa bbb ccc", 7);

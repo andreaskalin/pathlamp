@@ -671,6 +671,17 @@ proptest! {
     }
 }
 
+/// A mark after a code span, at width 5 (a random case from the CI run
+/// of 2026-12-20 on linux-musl): the layout measures each style run on
+/// its own, as it is drawn, so the mark has a cell of its own.
+#[test]
+fn a_mark_after_a_code_span_has_its_own_cell() {
+    let d = doc("a`\u{1b164}`\u{9cb}");
+    let l = lay(&d, 5);
+    cells_round_trip(&d, &l, false).unwrap();
+    every_offset_maps_to_a_cell(&d, &l).unwrap();
+}
+
 #[test]
 fn fixtures_lay_out_exactly() {
     for md in [
