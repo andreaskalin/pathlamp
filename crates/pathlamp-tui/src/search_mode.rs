@@ -27,6 +27,11 @@
 //! after the rows have changed, before the view goes to the match: the
 //! cursor's row is counted anew, and the text stays put when the match is
 //! on the screen the search began on.
+//!
+//! A reload while the line is typed leaves the view as if the line had been
+//! typed in the new text ([`over_reload`]): where it is while the lines it
+//! shows and the match are the same, else where the search in the new text
+//! puts it, from the place it began at.
 
 use std::ops::Range;
 

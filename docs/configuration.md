@@ -985,7 +985,10 @@ section: the code blocks you wrapped or scrolled keep their mode, the
 cursor mode stays on at the place found again, a selection ends, and
 an open prompt stays open. A search being typed goes on in the new
 text: Escape returns to the place it began at, found again, and Enter
-goes to the match in the new text. Escape from the command prompt
+goes to the match in the new text. In the cursor mode the screen stays
+as it is while the lines on it and the match are unchanged, also when
+they have moved; else it is the one that typing the search in the new
+text shows. Escape from the command prompt
 returns to the place found again; if you scrolled with the wheel while
 the prompt was open, you are back at that place too, since the viewer
 cannot find a position of its own again. The status line says
