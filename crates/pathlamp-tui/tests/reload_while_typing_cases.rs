@@ -11,7 +11,7 @@ mod mouse_select_common;
 mod reload_while_typing_common;
 
 use mouse_select_common::{key, ok};
-use pathlamp_tui::EventLoop;
+use pathlamp_tui::{Event, EventLoop};
 use reload_while_typing_common::*;
 use serde_json::{Value, json};
 
@@ -98,5 +98,184 @@ fn a_new_layout_while_typing_keeps_the_cursor_on_its_text() {
             let offset = |seen: &Seen| seen.at["offset"].clone();
             assert_eq!(offset(&after), offset(&before), "{typed:?} {layout:?}");
         }
+    }
+}
+
+fn wheel(count: i32) -> Step {
+    Run("view.scroll", json!({ "unit": "line", "count": count }))
+}
+
+fn insert(text: &str) -> Step {
+    Run("prompt.edit", json!({ "action": "insert", "text": text }))
+}
+
+/// The commands in one request, which the view catches up with once.
+fn together(view: &mut EventLoop, steps: &[Step]) {
+    let request: Vec<Value> = (0..)
+        .zip(steps)
+        .map(|(id, step)| {
+            let Run(method, params) = step else {
+                panic!("{step:?} is no command");
+            };
+            json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })
+        })
+        .collect();
+    let (reply, answer) = std::sync::mpsc::channel();
+    let line = json!(request).to_string();
+    view.sender().send(Event::Line { line, reply }).unwrap();
+    view.turn().unwrap();
+    let answered = answer.try_recv().unwrap();
+    assert!(!answered.contains("\"error\""), "{steps:?}: {answered}");
+}
+
+/// The file written with `text`, and the step that reads it.
+fn rewritten(view: &mut EventLoop, text: &str) -> Step {
+    let info = ok(view, "doc.info", json!({}));
+    std::fs::write(info["path"].as_str().unwrap(), text).unwrap();
+    Run("doc.reload", json!({ "path": info["path"] }))
+}
+
+#[test]
+fn a_view_scrolled_while_typing_stays_where_the_reader_put_it() {
+    for pattern in ["zebra", "5", "qqq", ""] {
+        for count in [1, -1, 4, 9, -9] {
+            let typed = insert(pattern);
+            let (mut view, _dir) = viewer(true);
+            key(&mut view, "/");
+            take(&mut view, &[typed, wheel(count)]);
+            let before = seen_now(&mut view);
+            let (mut once, _other) = viewer(true);
+            key(&mut once, "/");
+            take(&mut once, &[insert(pattern)]);
+            reload(&mut view, &text(0));
+            assert_eq!(seen_now(&mut view), before, "/{pattern} {count}");
+            reload(&mut view, &text(3));
+            let after = seen_now(&mut view);
+            assert_eq!(after.rows, before.rows, "/{pattern} {count}");
+            assert_eq!(after.cells, before.cells, "/{pattern} {count}");
+            let read = rewritten(&mut once, &text(0));
+            together(&mut once, &[wheel(count), read]);
+            assert_eq!(seen_now(&mut once), before, "/{pattern} {count}, together");
+        }
+    }
+}
+
+#[test]
+fn several_reloads_are_as_the_last_alone() {
+    let texts = [
+        text(3),
+        Reload::Gone.text(ZEBRA),
+        Reload::Nearer.text(ZEBRA),
+        text(1),
+        text(0),
+    ];
+    for pattern in ["zebra", "plain 5", "qqq", ""] {
+        let steps = [insert(pattern)];
+        let (mut view, _dir) = viewer(true);
+        key(&mut view, "/");
+        take(&mut view, &steps);
+        for new in &texts {
+            reload(&mut view, new);
+            assert_eq!(seen_now(&mut view), had_first(&steps, new), "/{pattern}");
+        }
+        let began = over_reload(&[], &text(0)).0;
+        key(&mut view, "esc");
+        assert_eq!(seen_now(&mut view), began, "/{pattern}");
+    }
+}
+
+#[test]
+fn a_reload_and_a_typed_character_in_one_request_are_as_in_two() {
+    for how in [Reload::Same, Reload::Above, Reload::Gone, Reload::Nearer] {
+        for (first, last, pattern) in [("zeb", "ra", ZEBRA), ("plain ", "5", PLAIN)] {
+            let new = how.text(pattern);
+            let whole = had_first(&[insert(first), insert(last)], &new);
+            for reload_first in [true, false] {
+                let (mut view, _dir) = viewer(true);
+                key(&mut view, "/");
+                take(&mut view, &[insert(first)]);
+                let read = rewritten(&mut view, &new);
+                let mut steps = vec![read, insert(last)];
+                if !reload_first {
+                    steps.reverse();
+                }
+                together(&mut view, &steps);
+                assert_eq!(
+                    seen_now(&mut view),
+                    whole,
+                    "{how:?} {first}+{last} {reload_first}"
+                );
+            }
+        }
+    }
+}
+
+/// The prompt open with `pattern` typed, looking backward.
+fn looking(back: bool, pattern: &str) -> [Step; 2] {
+    let direction = if back { "backward" } else { "forward" };
+    let open = json!({ "kind": "search", "direction": direction });
+    [Run("prompt.open", open), insert(pattern)]
+}
+
+/// A match above the cursor, found backward or past the end.
+#[test]
+fn a_search_backward_and_one_past_the_end_go_on_in_the_new_text() {
+    let edits: [(&str, &str); 5] = [
+        ("", ""),
+        ("L1", "L9"),
+        ("L2", "L1"),
+        ("plain 45", "L1"),
+        ("L1 aaaa", "x\ny\nL1 aaaa"),
+    ];
+    for back in [false, true] {
+        for pattern in ["L1", "L2", "plain 4"] {
+            for (from, to) in edits {
+                let steps = looking(back, pattern);
+                let new = text(0).replacen(from, to, 1);
+                let (_, after) = over_reload(&steps, &new);
+                assert_eq!(
+                    after,
+                    had_first(&steps, &new),
+                    "{back} {pattern} {from}>{to}"
+                );
+            }
+        }
+    }
+}
+
+/// The line the search began at is changed or gone.
+#[test]
+fn a_search_goes_on_from_where_its_changed_line_is_found() {
+    let line = text(0).split_inclusive('\n').nth(2).unwrap().to_owned();
+    for to in [
+        "",
+        "L3 aaaa\n",
+        "other\n",
+        "L3 aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii zebra jjjj kkkk\n",
+    ] {
+        for pattern in ["zebra", "plain 5", "qqq", ""] {
+            let new = text(0).replace(&line, to);
+            let steps = [insert(pattern)];
+            let (_, after) = over_reload(&steps, &new);
+            assert_eq!(after, had_first(&steps, &new), "/{pattern} {to:?}");
+        }
+    }
+}
+
+/// A search by command with no prompt is at its match, and so is the
+/// cursor: it stays on the text.
+#[test]
+fn a_search_by_command_without_a_prompt_stays_on_the_text_it_found() {
+    for how in [Reload::Same, Reload::Above, Reload::Nearer] {
+        let (mut view, _dir) = viewer(true);
+        ok(&mut view, "search.start", json!({ "pattern": "zebra" }));
+        let before = seen_now(&mut view);
+        reload(&mut view, &how.text(ZEBRA));
+        let after = seen_now(&mut view);
+        assert_eq!(
+            (after.rows, after.cells),
+            (before.rows, before.cells),
+            "{how:?}"
+        );
     }
 }
