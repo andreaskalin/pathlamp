@@ -1697,7 +1697,7 @@ impl ViewState {
 
     /// [`Self::scroll_sideways`] for a caller that puts the view on its
     /// place after.
-    fn lay_out_sideways(&mut self, target: usize) {
+    pub(crate) fn lay_out_sideways(&mut self, target: usize) {
         let (offset, again) = self.sideways(target);
         self.active_mut().hscroll = offset;
         if again {
@@ -1888,6 +1888,7 @@ pub fn follow(session: &mut Session) {
     let mut on_text = false;
     let mut untold = false;
     let mut searched_from = None;
+    let mut began = None;
     let view = view_state(session);
     view.shown = Some(generation);
     let told = view.reported;
@@ -2022,6 +2023,7 @@ pub fn follow(session: &mut Session) {
                 shown.selection = None;
                 placed = shown.column.is_some() && !jumped;
             } else {
+                began = shown.search_origin(moved, top_line.is_some());
                 kept = shown.keep_for_search(moved);
             }
             // A jump leaves the cursor mode, and its selection with it;
@@ -2060,13 +2062,15 @@ pub fn follow(session: &mut Session) {
     } else {
         view.relayout();
     }
-    if let Ok(rows) = view.active_rows() {
+    let rows = view.active_rows().ok();
+    if let (Some(rows), Some(origin)) = (rows, began) {
+        view.show_origin(origin, hscroll, rows);
+    } else if let Some(rows) = rows {
         if let Some(((pos, from), hscroll)) = searched_from {
             view.lay_out_sideways(hscroll);
             let shown = view.active_mut();
             shown.show_held(pos.line, Some(pos.offset), from, rows);
-            let row = shown.global_cursor();
-            kept = shown.keep_for_search(moved.with_row(row));
+            kept = shown.keep_for_search(moved);
         }
         // A search that keeps the mode lands on rows of the layout it
         // left, so the document is laid out in that shape first (chopped

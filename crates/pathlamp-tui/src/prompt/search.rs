@@ -72,9 +72,10 @@ pub(super) fn open(
 /// Starts the session at the place the view shows: the session records
 /// it, with the view, for `search.abort`.
 fn start(ctx: &mut Context<'_, PromptState>, backward: bool) -> Result<(), Error> {
-    let position = ctx
-        .other_state::<ViewState>()
-        .and_then(|view| view.active().position());
+    let position = ctx.other_state::<ViewState>().and_then(|view| {
+        view.begin_search();
+        view.active().position()
+    });
     if let Some(position) = position {
         ctx.dispatch("nav.update", position.params())?;
     }
