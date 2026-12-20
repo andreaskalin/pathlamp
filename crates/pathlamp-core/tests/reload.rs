@@ -516,6 +516,36 @@ fn the_start_of_a_search_in_progress_is_found_again_by_a_reload() {
     assert_eq!(line(&session), None);
 }
 
+/// The location a client shows while the pattern is typed, after a reload
+/// that adds a nearer match, one that takes all away, and in another
+/// document.
+#[test]
+fn the_location_goes_to_where_a_search_in_progress_is_in_the_new_text() {
+    let (_dir, mut session, path) = searching("live-show");
+    let shown = |session: &mut Session| {
+        let moved = session.moved_generation();
+        session.show_search();
+        let location = session.current_location().unwrap().clone();
+        (location, session.moved_generation() > moved)
+    };
+    let nearer = rows(0, true).replace("row 45\n", "needle 45\n");
+    reload_with(&mut session, &path, &nearer);
+    let (location, moved) = shown(&mut session);
+    assert_eq!((location.pos.line, location.view, moved), (45, None, true));
+    reload_with(&mut session, &path, &rows(20, false));
+    let (location, moved) = shown(&mut session);
+    let top = location.view.map(|view| view.top_line);
+    assert_eq!((location.pos.line, top, moved), (60, Some(50), true));
+    let other = PathBuf::from(&path).with_file_name("other.txt");
+    fs::write(&other, "one\ntwo\n").unwrap();
+    call(&mut session, "doc.open", json!({"path": other}));
+    assert!(!shown(&mut session).1, "another document is current");
+    call(&mut session, "nav.goto", json!({"path": path, "line": 3}));
+    call(&mut session, "search.abort", json!({}));
+    let (location, moved) = shown(&mut session);
+    assert_eq!((location.pos.line, moved), (60, false), "no search");
+}
+
 #[test]
 fn search_accept_after_a_reload_jumps_to_the_match_in_the_new_text() {
     let (_dir, mut session, path) = searching("live-accept");

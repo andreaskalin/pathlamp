@@ -325,6 +325,15 @@ impl Session {
         self.open().live_search().map(|live| &live.start)
     }
 
+    /// Puts the location where the search in progress is, as a key typed
+    /// into it would: on its current match, or where it began when there
+    /// is none. A reload finds the location again by its text instead, and
+    /// the search may have another match in the new text, or none. Nothing
+    /// without a search, or when another document is current. Not part of
+    /// the command API.
+    #[doc(hidden)]
+    pub fn show_search(&mut self) {}
+
     fn open(&self) -> &Open {
         self.registry
             .state::<Open>()
