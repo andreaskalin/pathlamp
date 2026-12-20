@@ -212,6 +212,11 @@ pub(crate) fn over_reload(
         return None;
     }
     let generation = session.moved_generation();
+    // A character typed or a jump after the reload is where it is to be; one
+    // typed before it was found again by its text, which keeps its anchor.
+    let found_again = session
+        .current_location()
+        .is_some_and(|location| location.anchor.is_some());
     let view = view_state(session);
     let jumped = view.moved_since_shown(generation);
     let shown = view.active();
@@ -246,7 +251,12 @@ pub(crate) fn over_reload(
             stood,
         })
     });
-    if unmoved.is_none() && (jumped || stood) {
+    let again = if jumped {
+        found_again
+    } else {
+        stood && unmoved.is_none()
+    };
+    if again {
         session.show_search();
     }
     unmoved
