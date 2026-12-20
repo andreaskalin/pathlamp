@@ -41,8 +41,22 @@ machine only (the full suite, at the push). Andreas's release binary has them.
 
 ## Next
 
-1. After the reboot: `ssh-add ~/.ssh/id_ed25519-github` (Andreas), then
-   `git worktree list` and `git status` in both worktrees.
+1. **The next session is meant to run in an incus container** on the
+   upgraded machine (do-release-upgrade, 2026-12-20), with these files
+   shared into it. Check first, before any work:
+   * `git status` and `git worktree list` in the repository and in both
+     worktrees. Worktrees hold absolute paths: if the path is another in the
+     container, `git worktree repair`. "Dubious ownership" means the user ids
+     are not mapped; ask Andreas rather than change the owner of files.
+   * `nproc` and `taskset -c 0-7,10-31 true`: the container may have other
+     CPUs. CPUs 8 and 9 of the host must still be avoided.
+   * cargo, git, tmux, zellij, jq and gh are there; `gh api user -q .login`;
+     the ssh key (`ssh-add`, Andreas) reaches the container.
+   * Build output from before may not run against another glibc: delete
+     `target/` if a build script or test fails to start. Andreas's
+     `pathlamp` runs `target/release/pathlamp` on the host: ask where he
+     wants it built.
+   * Then the full suite on `main` once, as a baseline, before any change.
 2. The two stories under way, then panes-random-panics.
 3. Weekly stress due 2026-12-23; the machine will have been upgraded, so
    note the kernel and toolchain with the result.
