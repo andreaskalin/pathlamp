@@ -335,3 +335,37 @@ fn back_after_doc_open_in_the_middle_of_a_wrapped_line_shows_what_back_after_a_j
     assert_eq!(opened.0, jumped.0, "the cursor");
     assert_eq!(opened.1, jumped.1, "the screen");
 }
+
+#[test]
+fn starting_the_viewer_on_a_file_gives_one_entry() {
+    let f = viewing();
+    let mut view = started(&f.paths[2]);
+    assert_eq!(history(&mut view), (vec![named(&f.paths[2], 1)], 0));
+}
+
+#[test]
+fn starting_the_viewer_on_a_directory_gives_one_entry() {
+    let f = viewing();
+    let mut view = started(&f.dir);
+    let (entries, index) = history(&mut view);
+    assert_eq!(entries.len(), 1, "{entries:?}");
+    assert_eq!((entries[0].0.as_str(), index), (f.dir.to_str().unwrap(), 0));
+}
+
+#[test]
+fn the_directory_pane_opened_and_closed_gives_back_the_place_and_leaves_the_history() {
+    let mut f = viewing();
+    let view = &mut f.view;
+    let place = shown(view);
+    let (mut entries, _) = history(view);
+
+    ok(view, "pane.open", json!({"name": "dir"}));
+    ok(view, "pane.close", json!({"name": "dir"}));
+
+    assert_eq!(shown(view), place, "the place is given back");
+    // As before the decision: the pane's directory is an entry, and
+    // closing the pane goes back to the place left, as another entry.
+    entries.push((f.dir.to_str().unwrap().to_owned(), 5));
+    entries.push(place);
+    assert_eq!(history(view), (entries, 6));
+}

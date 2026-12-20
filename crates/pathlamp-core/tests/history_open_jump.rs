@@ -97,6 +97,14 @@ fn at(path: &str, line: u64) -> (String, u64) {
 }
 
 #[test]
+fn the_first_document_of_a_session_is_the_first_entry() {
+    let files = files();
+    let mut session = Session::new();
+    open(&mut session, &files.paths[0]);
+    assert_eq!(history(&mut session), (vec![at(&files.paths[0], 1)], 0));
+}
+
+#[test]
 fn back_after_doc_open_returns_to_the_place_left_with_its_cursor_and_view() {
     let files = files();
     let mut session = Session::new();
@@ -227,6 +235,51 @@ fn several_documents_opened_in_a_row_are_gone_back_through_one_by_one() {
         let forward = call(&mut session, "nav.forward", json!({}));
         assert_eq!(place(&forward), at(&files.paths[path], line));
     }
+}
+
+#[test]
+fn opening_the_current_document_adds_no_entry_and_keeps_the_entries_ahead() {
+    let files = files();
+    let mut session = Session::new();
+    open(&mut session, &files.paths[0]);
+    call(
+        &mut session,
+        "nav.goto",
+        json!({"path": files.paths[1], "line": 10}),
+    );
+    call(&mut session, "nav.back", json!({}));
+    let before = history(&mut session);
+    assert_eq!(before.0.len(), 2);
+
+    open(&mut session, &files.paths[0]);
+
+    assert_eq!(history(&mut session), before);
+    let forward = call(&mut session, "nav.forward", json!({}));
+    assert_eq!(place(&forward), at(&files.paths[1], 10));
+}
+
+#[test]
+fn opening_the_current_document_by_another_spelling_adds_no_entry_either() {
+    let files = files();
+    let mut session = Session::new();
+    open(&mut session, &files.paths[0]);
+    call(
+        &mut session,
+        "nav.goto",
+        json!({"path": files.paths[1], "line": 10}),
+    );
+    call(&mut session, "nav.back", json!({}));
+    let before = history(&mut session);
+
+    for spelling in [
+        format!("{}/./f0.txt", files.root),
+        format!("{}/d/../f0.txt", files.root),
+    ] {
+        open(&mut session, &spelling);
+        assert_eq!(history(&mut session), before, "{spelling}");
+    }
+    let forward = call(&mut session, "nav.forward", json!({}));
+    assert_eq!(place(&forward), at(&files.paths[1], 10));
 }
 
 #[test]
@@ -432,4 +485,40 @@ fn forward_after_the_current_file_was_closed_loses_no_entry() {
 
     assert_eq!(history(&mut session).0, before);
     assert_eq!(shown(&mut session), before[1].clone());
+}
+
+#[test]
+fn a_failed_open_changes_nothing() {
+    let files = files();
+    let mut session = Session::new();
+    open(&mut session, &files.paths[0]);
+    update(&mut session, 20, 15);
+    let before = (
+        history(&mut session),
+        shown(&mut session),
+        call(&mut session, "mark.list", json!({})),
+    );
+    let generation = session.generation();
+
+    for (method, path) in [
+        ("doc.open", format!("{}/missing.txt", files.root)),
+        ("doc.open", format!("{}/missing", files.sub)),
+        ("dir.open", format!("{}/missing", files.root)),
+    ] {
+        assert!(
+            session.dispatch(method, json!({ "path": path })).is_err(),
+            "{method} {path}"
+        );
+    }
+
+    assert_eq!(
+        (
+            history(&mut session),
+            shown(&mut session),
+            call(&mut session, "mark.list", json!({}))
+        ),
+        before
+    );
+    assert_eq!(session.generation(), generation);
+    assert_eq!(session.current_document().unwrap().path, files.paths[0]);
 }
