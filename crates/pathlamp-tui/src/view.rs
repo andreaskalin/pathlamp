@@ -1931,6 +1931,9 @@ pub fn follow(session: &mut Session) {
         session_line = back.line;
         moved = None;
     }
+    if kind_is("help") && view.area.id() != current.as_ref().map(|c| c.id.as_str()) {
+        view.put_aside();
+    }
     let marks = current
         .as_ref()
         .and_then(|c| view.change_marks.of(Some(&c.path), Some(c.revision)));
