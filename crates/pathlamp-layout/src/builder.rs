@@ -1357,6 +1357,28 @@ mod tests {
         }
     }
 
+    /// A unit can add the cells it did where it was collected and yet join
+    /// another grapheme: with the tab between them left out, the
+    /// second indicator makes a flag with the first, so the third is not
+    /// in that flag but starts the cluster the U+1933 joins. The word adds
+    /// 3 cells and does not fit in the 2 left at width 4.
+    #[test]
+    fn a_unit_that_joins_another_grapheme_for_as_many_cells_is_followed_up() {
+        let options = LayoutOptions {
+            tab_width: 8,
+            ..LayoutOptions::default()
+        };
+        let pieces = ["a\u{1f1f8}", "\t", "\u{1f1f8}", "\u{1f1f8}", "\u{1933}"]
+            .map(|text| (text.to_string(), "text"));
+        for width in 1..8 {
+            for row in styled_rows_of(&pieces, &options, width) {
+                let (sum, drawn) = row_sum_and_drawn_per_run(&row, &options);
+                assert_eq!(sum, drawn, "{:?} at {width}", row_text(&row));
+                assert!(drawn <= width.max(2), "{:?} at {width}", row_text(&row));
+            }
+        }
+    }
+
     /// Pieces that join across their boundaries: mostly spacing and
     /// prepended marks, spaces and wide characters, in two classes, so
     /// that a piece often goes on the style run of the one before it.
