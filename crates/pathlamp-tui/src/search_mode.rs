@@ -41,8 +41,10 @@ pub(crate) struct Moves {
 #[derive(Clone, Copy)]
 pub(crate) struct Origin {
     place: HeldPlace,
-    /// The layout line its cursor is on.
+    /// The layout line its cursor is on, in the view's layout number
+    /// `layout` ([`DocView::layouts`]).
     row: usize,
+    layout: usize,
 }
 
 /// How the session's location moved.
@@ -81,6 +83,19 @@ pub(crate) fn classify(session: &mut Session) -> Moved {
     Moved::Search { typing, origin }
 }
 
+impl Moved {
+    /// The same move with the search's origin as it is in a new layout.
+    pub(crate) fn from(self, origin: Origin) -> Self {
+        match self {
+            Moved::Jump => Moved::Jump,
+            Moved::Search { typing, .. } => Moved::Search {
+                typing,
+                origin: Some(origin),
+            },
+        }
+    }
+}
+
 impl ViewState {
     /// Keeps the place the active view shows as the one the search
     /// prompt that opens begins at.
@@ -91,8 +106,9 @@ impl ViewState {
     }
 
     /// Puts the active view back where a search began, in `rows` rows,
-    /// scrolled sideways to `hscroll` as far as it can be.
-    pub(crate) fn show_origin(&mut self, origin: Origin, hscroll: usize, rows: usize) {
+    /// scrolled sideways to `hscroll` as far as it can be. Returns the
+    /// origin in the layout shown.
+    pub(crate) fn show_origin(&mut self, origin: Origin, hscroll: usize, rows: usize) -> Origin {
         self.lay_out_sideways(hscroll);
         let shown = self.active_mut();
         shown.hscroll = hscroll;
@@ -101,6 +117,7 @@ impl ViewState {
         if let Some(kept) = &mut self.search.origin {
             *kept = origin;
         }
+        origin
     }
 }
 
@@ -127,18 +144,30 @@ impl DocView {
         Origin {
             place,
             row: self.global_cursor(),
+            layout: self.layouts,
         }
     }
 
-    /// Where the search that moved the location began, when it is to be
-    /// shown again for a move to a place `restored` with its view: in
-    /// the cursor mode, for a search that is back there.
-    pub(crate) fn search_origin(&self, moved: Moved, restored: bool) -> Option<Origin> {
-        let Moved::Search { origin, .. } = moved else {
+    /// Where the search that moved the location began, and the sideways
+    /// scroll to show it with, when the view is to be put back there: in
+    /// the cursor mode, for a search that is back at it (`restored`, the
+    /// sideways scroll its location was kept with), and for a match
+    /// typed after a new layout, which is gone to from there. `still`
+    /// says whether the view keeps its layout for the move.
+    pub(crate) fn search_origin(
+        &self,
+        moved: Moved,
+        restored: Option<usize>,
+        still: bool,
+    ) -> Option<(Origin, usize)> {
+        let Moved::Search { typing, origin } = moved else {
             return None;
         };
         self.column?;
-        origin.filter(|_| restored)
+        let origin = origin?;
+        let laid_out = !still || origin.layout != self.layouts;
+        let scroll = restored.or((typing && laid_out).then_some(self.hscroll))?;
+        Some((origin, scroll))
     }
 
     /// What to keep of this view for a search that moved the location,

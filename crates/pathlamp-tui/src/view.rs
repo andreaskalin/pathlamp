@@ -342,6 +342,9 @@ pub(crate) struct DocView {
     /// goto, also to where the view stands, or when another document is
     /// shown.
     pub(crate) held: Option<(Anchor, HeldPlace)>,
+    /// How often the view was laid out: a layout line counted in one
+    /// layout is another in the next.
+    pub(crate) layouts: usize,
     /// How often `view.wrap` has changed how a block is laid out: part of
     /// what decides where the lines break into rows.
     pub(crate) block_mode_changes: usize,
@@ -823,6 +826,7 @@ impl DocView {
     fn lay_out_keeping(&mut self, width: Option<u16>, kept: Option<crate::window::Kept>) {
         self.focus = None;
         self.hints = None;
+        self.layouts += 1;
         self.width = usize::from(width.unwrap_or(0));
         let options = self.layout_options();
         let (top, cursor) = (self.base + self.top, self.base + self.cursor);
@@ -1878,9 +1882,8 @@ pub fn follow(session: &mut Session) {
     let mut line = location.map_or(1, |l| l.pos.line);
     let mut offset = location.map(|l| l.pos.offset);
     let top_line = location.and_then(|l| l.view.as_ref()).map(|v| v.top_line);
-    let mut hscroll = location
-        .and_then(|l| l.view.as_ref())
-        .map_or(0, |v| v.hscroll);
+    let restored = location.and_then(|l| l.view.as_ref()).map(|v| v.hscroll);
+    let mut hscroll = restored.unwrap_or(0);
     let mut at = location.map_or((1, 1), |l| (l.pos.line, l.pos.col));
     let mut kept = None;
     let mut placed = false;
@@ -2023,7 +2026,7 @@ pub fn follow(session: &mut Session) {
                 shown.selection = None;
                 placed = shown.column.is_some() && !jumped;
             } else {
-                began = shown.search_origin(moved, top_line.is_some());
+                began = shown.search_origin(moved, restored, still);
                 kept = shown.keep_for_search(moved);
             }
             // A jump leaves the cursor mode, and its selection with it;
@@ -2063,9 +2066,12 @@ pub fn follow(session: &mut Session) {
         view.relayout();
     }
     let rows = view.active_rows().ok();
-    if let (Some(rows), Some(origin)) = (rows, began) {
-        view.show_origin(origin, hscroll, rows);
-    } else if let Some(rows) = rows {
+    let back = began.is_some() && restored.is_some();
+    if let (Some(rows), Some((origin, hscroll))) = (rows, began) {
+        let origin = view.show_origin(origin, hscroll, rows);
+        kept = view.active().keep_for_search(moved.from(origin));
+    }
+    if let Some(rows) = rows.filter(|_| !back) {
         if let Some(((pos, from), hscroll)) = searched_from {
             view.lay_out_sideways(hscroll);
             let shown = view.active_mut();
