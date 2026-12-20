@@ -220,7 +220,7 @@ backlog items):
 * [ ] [A reload keeps the cursor on its character when lines above it go away](milestone-2-packaging/reload-character-above-top.md) — 2 pts (found 2026-12-20 by search-return-place; split roles)
 * [ ] [Enter in the history pane after another file was opened goes to the entry chosen](milestone-2-packaging/history-pane-stale-entry.md) — 3 pts (found 2026-12-20 by the review of pane-close-place; split roles)
 * [ ] [The table of contents of a JSON file is not left blank](milestone-2-packaging/toc-blank-after-dir-pane.md) — 3 pts (found 2026-12-20 by pane-close-place; split roles)
-* [ ] [Closing the directory pane or the help keeps the row of a wrapped line](milestone-2-packaging/pane-close-place.md) — 5 pts (2 before its special cases; found 2026-12-19 by the evening's review; split roles)
+* [x] [Closing the directory pane or the help keeps the row of a wrapped line](milestone-2-packaging/pane-close-place.md) — 5 pts (2 before its special cases; found 2026-12-19 by the evening's review; split roles)
 * [ ] [The end of a long line that is not ASCII is reached quickly](milestone-2-packaging/long-line-not-ascii-heights.md) — 5 pts (found 2026-12-19 by goto-bottom-long-last-line; split roles)
 * [x] [Going to the bottom keeps the cursor on the screen](milestone-2-packaging/goto-bottom-long-last-line.md) — 2 pts (found 2026-12-19 by reload-place-regressions; split roles)
 * [x] [The record view test does not look for 42 in the directory's name](milestone-2-packaging/record-cursor-random-42.md) — 1 pt (found 2026-12-19 by reanchor-repeated-line)

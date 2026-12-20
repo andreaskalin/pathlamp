@@ -477,6 +477,10 @@ pub(crate) fn leave_unfocused(session: &mut pathlamp_core::Session) {
         .state_mut::<ViewState>()
         .expect("the session has the view extension (pathlamp_tui::register)");
     if view.cursor_applied && (prompt || view.panes.focused_context().is_some()) {
+        if view.panes.is_focused(crate::dir_pane::NAME) {
+            // The reader comes back to the place ([`crate::away`]).
+            view.area_mut().end_column();
+        }
         view.area_mut().leave_cursor_mode();
     }
 }
