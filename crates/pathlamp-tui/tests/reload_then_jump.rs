@@ -111,6 +111,9 @@ struct Viewer {
 /// scenario starts from, following if `follow`.
 fn viewer(text: &str, scenario: &Scenario, follow: bool) -> Viewer {
     let (dir, path) = file("notes.txt", text);
+    // The session knows the file by its real path (the temporary
+    // directory may be a symlink, as on macOS), and so must the watcher.
+    let path = path.canonicalize().unwrap();
     std::fs::create_dir_all(dir.path().join(".git")).unwrap();
     let sink: Sink = Arc::default();
     let mut session = Session::with_extensions(&[pathlamp_tui::register]);
