@@ -338,10 +338,11 @@ fn set(gate: &Gate, open: bool) {
     gate.1.notify_all();
 }
 
-/// Turns the loop until the rows are shown.
+/// Turns the loop until the plan is made and the rows are shown, or the
+/// text is as written for good.
 fn wait_formatted(view: &mut EventLoop) {
     let waiting = Instant::now();
-    while ok(view, "view.info", json!({}))["format"]["formatted"] != json!(true) {
+    while ok(view, "view.info", json!({}))["format"]["reason"] == json!("pending") {
         assert!(waiting.elapsed() < Duration::from_secs(60), "no plan");
         std::thread::sleep(Duration::from_millis(1));
     }
@@ -387,10 +388,12 @@ fn formatted() -> (EventLoop, tempfile::TempDir, Gate) {
 #[test]
 fn formatted_json_is_shown_as_if_typed_in_the_new_plan() {
     for pattern in ["r900", "r902", "qqq"] {
-        for (extra, changed) in [(0, false), (2, false), (0, true)] {
+        for (extra, changed) in [(0, ""), (2, ""), (0, "match"), (0, "invalid")] {
             let mut new = minified(extra);
-            if changed {
-                new = new.replace("r901", "s901").replace("r902", "r901");
+            match changed {
+                "match" => new = new.replace("r901", "s901").replace("r902", "r901"),
+                "invalid" => new.push_str("and more\n"),
+                _ => {}
             }
             let (mut first, _a, _) = formatted();
             reload(&mut first, &new);
@@ -405,7 +408,7 @@ fn formatted_json_is_shown_as_if_typed_in_the_new_plan() {
             wait_formatted(&mut view);
             let after = seen_now(&mut view);
             assert_eq!(after, seen_now(&mut first), "/{pattern} {extra} {changed}");
-            if (extra, changed) == (0, false) {
+            if (extra, changed) == (0, "") {
                 assert_eq!(after, before, "/{pattern}");
             }
         }
