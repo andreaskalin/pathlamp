@@ -190,12 +190,15 @@ pub(crate) fn refresh(session: &mut Session) {
         (decided.is_some(), decided.unwrap_or(Format::NotData))
     };
     let view = crate::view::view_state(session);
-    let typed = view.area().typed_as_written();
+    let as_written = view.area().typed_as_written();
     if view.resume_document_format(asked, &made).is_ok() {
         view.area_mut().format_chosen = chosen;
         let message = view.area().format_invalid.clone();
         view.set_message(message);
-        crate::search_mode::type_again(session, typed);
+        // The line was typed in other rows than these.
+        if as_written {
+            crate::search_mode::type_again(session);
+        }
     }
 }
 

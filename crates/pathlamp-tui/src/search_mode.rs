@@ -30,7 +30,7 @@
 
 use std::ops::Range;
 
-use pathlamp_core::Session;
+use pathlamp_core::{Format, Session};
 use pathlamp_text::Pos;
 use serde_json::{Value, json};
 
@@ -138,7 +138,7 @@ pub(crate) struct Typed {
     found: usize,
     /// Whether the search went there in the text as written, while the plan
     /// of a reloaded document is made: another screen has the match once it
-    /// is shown formatted ([`type_again`]).
+    /// is shown formatted ([`crate::format::refresh`]).
     as_written: bool,
 }
 
@@ -214,19 +214,26 @@ pub(crate) fn over_reload(
         let row = shown.global_cursor();
         Some((typed, shown.shown.clone()?, rows, offset, row))
     });
-    let place = left.and_then(|(typed, old, rows, offset, row)| {
-        let start = session.search_start()?.pos;
-        let found = session.search_location()?.pos.offset;
-        let text = &session.current_plain()?.text;
-        let began = old.text.offset_to_pos(typed.start).ok()?;
-        let bytes = typed.shift((start.offset, found), rows, old.text.text(), text.text())?;
-        Some(Unmoved {
-            pos: text.offset_to_pos(offset.checked_add_signed(bytes)?).ok()?,
-            bytes,
-            lines: start.line.cast_signed() - began.line.cast_signed(),
-            row,
-        })
-    });
+    // Formatted now, or no longer, the same line has other rows.
+    let was = shown.options.format.is_some() || shown.format_pending.is_some();
+    let asked = shown.format_asked;
+    let formats = |made| matches!(made, Format::Ready(_) | Format::Pending { .. });
+    let same_rows = !asked || formats(session.format()) == was;
+    let place = left
+        .filter(|_| same_rows)
+        .and_then(|(typed, old, rows, offset, row)| {
+            let start = session.search_start()?.pos;
+            let found = session.search_location()?.pos.offset;
+            let text = &session.current_plain()?.text;
+            let began = old.text.offset_to_pos(typed.start).ok()?;
+            let bytes = typed.shift((start.offset, found), rows, old.text.text(), text.text())?;
+            Some(Unmoved {
+                pos: text.offset_to_pos(offset.checked_add_signed(bytes)?).ok()?,
+                bytes,
+                lines: start.line.cast_signed() - began.line.cast_signed(),
+                row,
+            })
+        });
     if place.is_none() {
         session.show_search();
     }
@@ -263,14 +270,10 @@ impl Typed {
     }
 }
 
-/// Called when the document is shown formatted by the plan made after a
-/// reload: puts the view where the line typed leaves it in these rows, if
-/// `as_written` ([`DocView::typed_as_written`], before they were shown).
-pub(crate) fn type_again(session: &mut Session, as_written: bool) {
-    if as_written {
-        session.show_search();
-        crate::view::follow(session);
-    }
+/// Puts the view where the line typed leaves it in the rows shown now.
+pub(crate) fn type_again(session: &mut Session) {
+    session.show_search();
+    crate::view::follow(session);
 }
 
 impl ViewState {
