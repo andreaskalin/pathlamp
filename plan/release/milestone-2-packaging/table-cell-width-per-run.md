@@ -39,3 +39,16 @@ so that such a row does not stick out by a cell.
 * **Crates:** pathlamp-layout. **Split roles** (P100): the red step is the
   helpers and the case; the property is the writer's too.
 * **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+
+## As built (2026-12-20)
+
+* The cause was `Builder::scratch` setting a `follows` field to `" "`,
+  put there by b40bf6d8 (markdown/m3) on the premise that a table cell is
+  drawn after the padding space and joins it. The renderer draws each
+  style run on its own (join-within-run), so the premise was false and a
+  cluster such as U+1933 U+11D93 was measured one cell too narrow.
+* Only `scratch` ever set `follows`, so the field is removed, with the
+  places that read it (`begin_line`, `push`, `cells`). A scratch builder
+  now measures from an empty line, as any builder does.
+* The unit property in `builder.rs` keeps both the plain and the scratch
+  builder and checks the join rule from an empty line.

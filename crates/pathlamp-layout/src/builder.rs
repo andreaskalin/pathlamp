@@ -276,9 +276,6 @@ pub(crate) struct Builder<'a> {
     names: Names,
     /// The span styles of the items collected.
     styles: Styles,
-    /// What every line is drawn after: a mark that starts a line joins it
-    /// into one grapheme cluster, so it adds less than it does alone.
-    follows: &'static str,
     /// The last position `range` resolved, as (offset, line, column): the
     /// next one usually follows it on the same line, and counting from it
     /// keeps a very long line linear instead of quadratic.
@@ -305,19 +302,18 @@ impl<'a> Builder<'a> {
             open: None,
             names: Names::default(),
             styles: Styles::default(),
-            follows: "",
             last_pos: std::cell::Cell::new(None),
         }
     }
 
     /// An empty builder over the same text, options and glyph set, of
     /// layout width `width` and without containers: for laying out a
-    /// piece of a line (a table cell) on its own. The piece is drawn
-    /// after a space, the padding of the cell, and is measured so.
+    /// piece of a line (a table cell) on its own. The piece is measured
+    /// from an empty line: the renderer draws each style run on its own,
+    /// so a cell does not join the padding before it.
     pub fn scratch(&self, width: usize) -> Builder<'a> {
         let mut b = Builder::new(self.text, self.options.clone(), width);
         b.glyphs = self.glyphs;
-        b.follows = " ";
         b
     }
 
@@ -511,7 +507,7 @@ impl<'a> Builder<'a> {
             first,
             items: Vec::new(),
             col: 0,
-            last: self.follows.to_string(),
+            last: String::new(),
         });
     }
 
@@ -643,7 +639,7 @@ impl<'a> Builder<'a> {
                 (printable_ascii(g) && printable_ascii(&open.last)) || apart(g, &open.last)
             };
         let (text, width) = shown(g, open.col, &mut open.last, &self.options);
-        let alone = width_after(g, 0, self.follows, &self.options);
+        let alone = width_after(g, 0, "", &self.options);
         let open = self.open.as_mut().expect("a line is open");
         open.items.push(Item {
             text: text.into_owned(),
@@ -663,7 +659,7 @@ impl<'a> Builder<'a> {
     /// The graphemes of `s` as `push` would add them to a new line, with
     /// the text and display width of each. `s` holds no line ending.
     pub fn cells(&self, s: &str) -> Vec<(String, usize)> {
-        let (mut col, mut last) = (0, self.follows.to_string());
+        let (mut col, mut last) = (0, String::new());
         graphemes(s)
             .map(|g| {
                 let (text, width) = shown(g, col, &mut last, &self.options);
@@ -921,10 +917,10 @@ mod tests {
         (text, width, last)
     }
 
-    /// The (text, width, last) of each grapheme of `s` from column 0
-    /// after `follows`, as the join measures them.
-    fn joined_all(s: &str, follows: &str, options: &LayoutOptions) -> Vec<(String, usize, String)> {
-        let (mut col, mut last) = (0, follows.to_string());
+    /// The (text, width, last) of each grapheme of `s` from column 0 of a
+    /// new line, as the join measures them.
+    fn joined_all(s: &str, options: &LayoutOptions) -> Vec<(String, usize, String)> {
+        let (mut col, mut last) = (0, String::new());
         graphemes(s)
             .map(|g| {
                 let (text, width, next) = joined(g, col, &last, options);
@@ -960,7 +956,7 @@ mod tests {
             if none {
                 String::new()
             } else {
-                joined_all(u, "", &options)
+                joined_all(u, &options)
                     .pop()
                     .map(|(_, _, last)| last)
                     .unwrap_or_default()
@@ -996,10 +992,10 @@ mod tests {
             prop_assert_eq!(buffer, next, "{:?} after {:?}", g, last);
         }
 
-        /// Each grapheme of a line of units pushed into the builder, after
-        /// what lines follow (nothing, or a cell's space), is an item
-        /// whose text and width the join gives, and whose width alone is
-        /// what it adds after what lines follow at column 0.
+        /// Each grapheme of a line of units pushed into the builder, on a
+        /// line of its own or a table cell's, is an item whose text and
+        /// width the join gives, and whose width alone is what it adds at
+        /// column 0 of a new line.
         #[test]
         fn a_line_of_graphemes_is_pushed_as_the_join_measures_it(
             units in prop::collection::vec(unit(), 1..8),
@@ -1010,7 +1006,6 @@ mod tests {
             let store = TextStore::from_bytes(s.as_bytes());
             let plain = Builder::new(&store, options.clone(), 80);
             let mut b = if cell { plain.scratch(80) } else { plain };
-            let follows = b.follows;
             b.begin("b0", 0);
             let mut at = 0;
             for g in graphemes(&s) {
@@ -1018,12 +1013,12 @@ mod tests {
                 at += g.len();
             }
             let items = &b.open.as_ref().unwrap().items;
-            let want = joined_all(&s, follows, &options);
+            let want = joined_all(&s, &options);
             prop_assert_eq!(items.len(), want.len());
             for ((item, (text, width, _)), g) in items.iter().zip(&want).zip(graphemes(&s)) {
                 prop_assert_eq!(&item.text, text, "{:?} in {:?}", g, s);
                 prop_assert_eq!(item.width, *width, "{:?} in {:?}", g, s);
-                let alone = joined(g, 0, follows, &options).1;
+                let alone = joined(g, 0, "", &options).1;
                 prop_assert_eq!(item.alone, alone, "{:?} in {:?}", g, s);
             }
             let cells = b.cells(&s);
