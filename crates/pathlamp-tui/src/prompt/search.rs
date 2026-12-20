@@ -48,10 +48,13 @@ pub(super) fn open(
     if same {
         // Back to where the search started, with nothing typed.
         let _ = ctx.dispatch("search.update", json!({ "pattern": "" }));
-    } else if kind == PromptKind::Search {
-        start(ctx, backward)?;
-    } else if restart {
-        let _ = ctx.dispatch("search.abort", json!({}));
+    } else {
+        if restart {
+            let _ = ctx.dispatch("search.abort", json!({}));
+        }
+        if kind == PromptKind::Search {
+            start(ctx, backward)?;
+        }
     }
     let prompt = ctx.state_mut();
     prompt.origin = None;
@@ -69,11 +72,13 @@ pub(super) fn open(
 /// Starts the session at the place the view shows: the session records
 /// it, with the view, for `search.abort`.
 fn start(ctx: &mut Context<'_, PromptState>, backward: bool) -> Result<(), Error> {
-    // One still in progress, which a script left, would give its own start.
-    let _ = ctx.dispatch("search.abort", json!({}));
-    let position = ctx
-        .other_state::<ViewState>()
-        .and_then(|view| view.active().position());
+    let view = ctx.other_state::<ViewState>();
+    let position = view.and_then(|view| view.active().position());
+    if position.is_some_and(|position| position.offset.is_some()) {
+        // In the cursor mode the search begins at the cursor, not where
+        // one that a script left in progress did.
+        let _ = ctx.dispatch("search.abort", json!({}));
+    }
     if let Some(position) = position {
         ctx.dispatch("nav.update", position.params())?;
     }

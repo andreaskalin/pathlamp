@@ -131,9 +131,8 @@ impl Moved {
 
 impl ViewState {
     /// The place the active view shows as the origin of the search that
-    /// begins at `start` in the document
-    /// at `path`; `None` when the view is elsewhere. `revision` is
-    /// the session's: the view may show the text before a reload still.
+    /// begins at `start` in the document at `path`; `None` when the
+    /// view is elsewhere. `revision` is the session's: the view may show the text before a reload still.
     fn origin_of(&mut self, path: String, start: Pos, revision: Option<u64>) -> Option<Origin> {
         let shown = self.active_mut();
         let position = shown.position()?;

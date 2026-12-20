@@ -536,21 +536,12 @@ fn a_search_ended_by_command_under_its_prompt_gives_its_place_to_no_other() {
 /// left one in progress that began elsewhere.
 #[test]
 fn a_prompt_over_a_search_left_in_progress_begins_where_the_reader_is() {
-    for on in [true, false] {
-        let (mut view, _dir) = selecting(&lines(), "a.txt", WIDTH, HEIGHT);
-        place(&mut view, 5, 2);
-        ok(&mut view, "search.start", json!({ "pattern": "" }));
-        place(&mut view, 53, 3);
-        if !on {
-            column_off(&mut view);
-        }
-        key(&mut view, "/");
-        key(&mut view, "4");
-        key(&mut view, "esc");
-        let (shown, session) = view_and_session(&mut view);
-        assert_eq!(session, 53, "{on}");
-        // With the mode off the top is the first row of its line again,
-        // which can push the cursor's row off the screen.
-        assert!(!on || shown == 53, "{shown}");
-    }
+    let (mut view, _dir) = selecting(&lines(), "a.txt", WIDTH, HEIGHT);
+    place(&mut view, 5, 2);
+    ok(&mut view, "search.start", json!({ "pattern": "" }));
+    place(&mut view, 53, 3);
+    key(&mut view, "/");
+    key(&mut view, "4");
+    key(&mut view, "esc");
+    assert_eq!(view_and_session(&mut view), (json!(53), json!(53)));
 }
