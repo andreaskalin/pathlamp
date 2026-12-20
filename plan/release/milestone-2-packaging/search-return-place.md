@@ -18,7 +18,7 @@ so that a reload or a resize while I type does not lose my place.
 
 ## Acceptance criteria
 
-- [ ] In each of the cases, Escape and one more typed character go from
+- [x] In each of the cases, Escape and one more typed character go from
       the text the search began at, on the same row of the screen.
 
 ## Execution notes
@@ -74,3 +74,15 @@ The viewers of `mouse_select_common` no longer watch their file: the
 watcher's late event reloaded it once more in the middle of a comparison
 (4 of 150 runs failed; 0 of 300 after). What that reload did to the cursor
 is older than this story: reload-while-typing.
+
+## Verified (2026-12-20)
+
+Orchestrator: `xtask red`: 10 of 10 red commits red. `ci --affected`: 444 of
+445 test programs passed; `send_ui` failed because another program on the
+machine (a Codex sandbox) had a `.git` in `/tmp` for a tenth of a second, so
+that `/tmp` was the project root. Shown: five tests of `send_ui` fail the
+same way with a `.git` above the temporary directory, by exactly the bytes
+seen. Reviewed twice before the merge; the reviews found three regressions
+that the tests had missed, all fixed here. Merged and ticked. Left, filed:
+reload-while-typing, search-place-mode-off, format-and-abort-place,
+reload-character-above-top.
