@@ -473,3 +473,47 @@ fn a_code_block_that_wraps_again_after_the_help_has_the_cursor_on_its_text() {
     let after = agreed(&mut view, "back");
     assert!(after.cursor_row().contains("Cw20"), "{after:?}");
 }
+
+#[test]
+fn a_full_history_drops_its_oldest_entries_and_keeps_the_place() {
+    // `help`, `pane`, the help from the pane, and a folder entered there.
+    for way in 0..4 {
+        let (mut view, tmp) = prepared(false, Top::Middle, false);
+        std::fs::create_dir(tmp.path().join("folder")).unwrap();
+        let path = path_of(&mut view);
+        let jumps: Vec<(&str, Value)> = (0..1010)
+            .map(|n| ("nav.goto", json!({ "path": path, "line": 5 + n % 30 })))
+            .collect();
+        at_once(&mut view, &jumps);
+        let line = json!({ "target": "line", "value": 4 });
+        ok(&mut view, "view.goto", line);
+        let down = json!({ "unit": "line", "count": 3 });
+        ok(&mut view, "view.scroll", down);
+        let before = agreed(&mut view, "before");
+        assert!(before.cursor_row().starts_with("Lw19"), "{before:?}");
+        match way {
+            0 => {
+                f1(&mut view);
+                q(&mut view);
+            }
+            1 => {
+                dash(&mut view);
+                dash(&mut view);
+            }
+            2 => {
+                dash(&mut view);
+                f1(&mut view);
+                q(&mut view);
+                ok(&mut view, "pane.close", json!({ "name": "dir" }));
+            }
+            _ => {
+                dash(&mut view);
+                let folder = tmp.path().join("folder");
+                ok(&mut view, "dir.enter", json!({ "path": folder }));
+                assert_eq!(focus(&mut view), "dir");
+                dash(&mut view);
+            }
+        }
+        assert_eq!(agreed(&mut view, "back"), before, "way {way}");
+    }
+}
