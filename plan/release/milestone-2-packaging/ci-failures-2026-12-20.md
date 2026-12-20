@@ -34,12 +34,12 @@ so that a red job means a bug.
 
 ## Acceptance criteria
 
-- [ ] `reload_then_jump` passes with `TMPDIR` set to a symlink.
-- [ ] `cargo xtask mux-smoke` passes, and the snapshots show the last line
+- [x] `reload_then_jump` passes with `TMPDIR` set to a symlink.
+- [x] `cargo xtask mux-smoke` passes, and the snapshots show the last line
       of the document after the resize.
 - [x] (The layout case moved to table-cell-width-per-run: the corrected
       helpers show a real bug in tables.)
-- [ ] The history budget's bound is set from measurements, with the reason
+- [x] The history budget's bound is set from measurements, with the reason
       in the test's comment, and still fails on what it guards.
 - [ ] The four jobs pass in the next CI run.
 
@@ -70,3 +70,8 @@ so that a red job means a bug.
 * **History budget:** the debug bound is 6 s (was 4 s); the reason and
   the measurements are in the test's comment, which also had figures
   that did not hold (4.9 s and 0.57 s) and now has the measured ones.
+
+Orchestrator, 2026-12-20: `ci --affected` passed, the six multiplexer tests
+passed (tmux 3.8, not the pinned version), `reload_then_jump` passed with a
+symlinked `TMPDIR`. No behaviour (`xtask red --allow-none`). Merged; ticked
+after the next CI run.
