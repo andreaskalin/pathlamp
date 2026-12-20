@@ -41,7 +41,7 @@ so that a red job means a bug.
       helpers show a real bug in tables.)
 - [x] The history budget's bound is set from measurements, with the reason
       in the test's comment, and still fails on what it guards.
-- [ ] The four jobs pass in the next CI run.
+- [x] The four jobs pass in the next CI run.
 
 ## Execution notes
 
@@ -75,3 +75,5 @@ Orchestrator, 2026-12-20: `ci --affected` passed, the six multiplexer tests
 passed (tmux 3.8, not the pinned version), `reload_then_jump` passed with a
 symlinked `TMPDIR`. No behaviour (`xtask red --allow-none`). Merged; ticked
 after the next CI run.
+
+Ticked 2026-12-20: every job passed in run 50621026059 (8eebf349).

@@ -92,5 +92,5 @@ a row" waits for CI.
 
 * Orchestrator, 2026-12-19: `ci --affected` passed (no behaviour:
   `xtask red --allow-none`). Merged; ticked after five CI runs in a row.
-* Five runs in a row: 1 of 5, run 50602164190 (2026-12-20; both tests
-  passed in every Unix job).
+* Five runs in a row: 3 of 5, runs 50602164190, 50611606159 and
+  50621026059 (2026-12-20; both tests passed in every Unix job).

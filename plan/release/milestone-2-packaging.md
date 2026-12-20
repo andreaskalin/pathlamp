@@ -224,7 +224,7 @@ backlog items):
 * [x] [The record view test does not look for 42 in the directory's name](milestone-2-packaging/record-cursor-random-42.md) — 1 pt (found 2026-12-19 by reanchor-repeated-line)
 * [ ] [The long line budgets hold on a slow CI runner](milestone-2-packaging/long-line-budgets-on-runners.md) — 3 pts (found 2026-12-19, linux-musl job); merged 2026-12-19, ticked after five CI runs
 * [x] [The definition test reads the message before the index is done](milestone-2-packaging/cursor-definition-index-race.md) — 1 pt (found 2026-12-19, macOS job); merged 2026-12-19, ticked 2026-12-20 (run 50602164190)
-* [ ] [Four tests that failed in the CI run of 2026-12-20](milestone-2-packaging/ci-failures-2026-12-20.md) — 3 pts (found 2026-12-20, four jobs)
+* [x] [Four tests that failed in the CI run of 2026-12-20](milestone-2-packaging/ci-failures-2026-12-20.md) — 3 pts (found 2026-12-20, four jobs); ticked 2026-12-20 (run 50621026059)
 * [x] [search_headings' tests do not share a scratch file](milestone-2-packaging/search-headings-scratch-race.md) — 1 pt (found twice, 2026-12-13 and 12-16)
 * [x] [An error that ends pathlamp is said](milestone-2-packaging/silent-exit-error.md) — 2 pts (found 2026-12-16 by term 5's windows-pipe)
 * [x] [The zellij smoke test passes every time](milestone-2-packaging/mux-smoke-zellij-flaky.md) — 3 pts (failed twice, 2026-12-15 and 12-16)
