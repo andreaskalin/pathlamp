@@ -27,7 +27,7 @@ so that the screen does not jump under what I am typing.
 
 * **Crates:** pathlamp-tui. **Split roles** (P100). After
   search-return-place.
-* **Points:** 2. **Model:** sonnet (writer), opus (implementer).
+* **Points:** 5 (2 before its special cases). **Model:** sonnet (writer), opus (implementer).
 
 ## As built (2026-12-20)
 
@@ -68,3 +68,36 @@ so that the screen does not jump under what I am typing.
   * in a document of one line changed in many places the session and the
     view find the start apart, as on `main`.
 * Tests of this step: `crates/pathlamp-tui/tests/reload_while_typing_cases.rs`.
+
+## Review before the merge (2026-12-20): fix first
+
+`xtask red`: 13 of 13 red commits red. The full suite was not run to its end
+on the branch. The review was cut short by a reboot; of what it tried, the
+wanted behaviour works, the cursor mode off is as on `main` (0 of 2400
+random runs differ), and a reload costs at most about 5 ms more (release).
+To fix, each with a red test first:
+
+1. **A lower screen, then a reload, moves the view back to where the search
+   began.** 40x12, `a.txt` of the probe, cursor 9:50: `/`, `zebra` (no
+   match), `view.resize` to 40x7, a reload that changes a line on the
+   screen: line 6, top 6 becomes line 9, top 9; `main` and a viewer with the
+   new text first stay at line 6. From `still_typed` in `ViewState::settle`
+   (commit a4e89266); without it that commit's own test fails.
+2. **A place that another command gave the session is lost at a reload**
+   (a script only). `show_search` does not check that the session was at the
+   search's location before. (a) `nav.goto` and then `doc.reload` in one
+   request, when the history keeps its length; (b) `search.next` while
+   typing, then a reload; (c) `doc.open` of the current file while typing,
+   then a reload that removes the match. Idea, not tried: record the place
+   as typed only when the session's location is the search's; for one
+   request, decide it in `Open::reload`, which has both values. The comment
+   on `over_reload` says that this works already.
+
+Judged hard to follow: "typed" lives in four places (`DocView::typed`,
+`HeldPlace::typed`, `still_typed`, `as_written`). A simpler shape, which would
+also serve search-place-mode-off: `Open::reload` puts the location on the
+search's new one when it was on the old one. Consider it before fixing 2.
+
+Not covered: large JSON whose plan job ends late; `user.follow`; change marks
+while typing; a 16 MiB line with 730 000 matches, which did not end in many
+minutes on the branch (not measured on `main`: do that first).
