@@ -532,3 +532,34 @@ fn a_layout_changed_and_back_after_a_reload_of_the_line_keeps_its_row() {
         }
     }
 }
+
+/// A pane that opens ends the cursor mode, and a reload then knows the
+/// line only. The place is still the text in the line the reader was on,
+/// not the start of the row it was shown on: the rows of the pane's width
+/// break elsewhere.
+#[test]
+fn a_reload_beside_a_pane_keeps_the_text_the_reader_was_on_in_the_line() {
+    let text: String = (1..=60)
+        .map(|line| match line % 3 {
+            0 => format!("long {line} {}\n", "alpha beta gamma delta ".repeat(5)),
+            _ => format!("short {line}\n"),
+        })
+        .collect();
+    let (_dir, path) = temp_file("long.txt", &text);
+    let size = Size {
+        width: 40,
+        height: 12,
+    };
+    let (mut view, _) = viewing(&path, size, false);
+    for col in [78, 82, 118] {
+        ok(&mut view, "view.column", json!({"enabled": true}));
+        ok(&mut view, "view.cursor", json!({"line": 30, "col": col}));
+        let before = place(&mut view);
+        ok(&mut view, "pane.toggle", json!({"name": "history"}));
+        let old = std::fs::read_to_string(&path).unwrap();
+        std::fs::write(&path, old + "last line\n").unwrap();
+        ok(&mut view, "doc.reload", json!({"path": path}));
+        ok(&mut view, "pane.toggle", json!({"name": "history"}));
+        assert_eq!(place(&mut view), before, "column {col}");
+    }
+}
