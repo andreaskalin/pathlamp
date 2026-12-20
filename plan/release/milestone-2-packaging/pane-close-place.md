@@ -17,13 +17,13 @@ so that a look at the help does not move my place.
 
 ## Acceptance criteria
 
-- [ ] Both cases bring back cursor, top and screen, also when the terminal
+- [x] Both cases bring back cursor, top and screen, also when the terminal
       was resized meanwhile (then: the same text on the same row).
 
 ## Execution notes
 
 * **Crates:** pathlamp-tui. **Split roles** (P100).
-* **Points:** 2. **Model:** sonnet (writer), sonnet (implementer).
+* **Points:** 5 (2 before its special cases). **Model:** sonnet (writer), sonnet (implementer).
 
 ## As built (2026-12-20)
 
@@ -66,3 +66,12 @@ so that a look at the help does not move my place.
     (search-place-mode-off).
 * Tests of this step: `pane_close_place_cases.rs` and, for change marks,
   `pane_close_place_marks.rs` in `crates/pathlamp-tui/tests`.
+
+## Verified (2026-12-20)
+
+Orchestrator: `xtask red`: 8 of 8 red commits red; `ci --affected` passed.
+Reviewed before the merge: no old place comes back; of 140 random runs that
+differ from `main` about 25 were read and the rest sorted by script, and the
+branch was right in nearly all. The review's one gap, a save without a change
+while the help is shown, is fixed. Filed: history-pane-stale-entry and
+toc-blank-after-dir-pane. Merged and ticked.
