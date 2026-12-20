@@ -69,6 +69,22 @@ fn labels_are_padded_to_the_widest_header() {
     );
 }
 
+/// At widths of 1 to 3 the label column is one cell, and a wide grapheme
+/// takes two: the column is widened to it, for every field.
+#[test]
+fn a_label_wider_than_its_column_widens_the_column_of_every_field() {
+    let md = "| 界 | bc |\n|---|---|\n| x | y |";
+    for w in [0, 1, 2, 3] {
+        assert_eq!(
+            texts(&record(md, 1, w)),
+            vec!["界 │ x", "b  │ y", "c  │ "],
+            "width {w}"
+        );
+    }
+    // Nothing is widened where the label fits.
+    assert_eq!(texts(&record(md, 1, 4)), vec!["界 │ x", "bc │ y"]);
+}
+
 #[test]
 fn ascii_glyphs_use_a_pipe() {
     let d = doc(MD);

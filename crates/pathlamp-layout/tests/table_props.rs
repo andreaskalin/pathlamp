@@ -12,11 +12,10 @@
 //! exception. Only the record view's lines differ in width, since the
 //! value is not padded; there the rule's column is compared.
 //!
-//! Left out of the generator: widths at which a record's label column
-//! (at most half the width) is narrower than a wide grapheme of a label,
-//! and the reader's Ambiguous-wide option, where the divider's `─` are
-//! two cells each and the divider is wider than the rows. Both are
-//! faults of their own, not of the width a cell is measured at.
+//! Left out of the generator: the reader's Ambiguous-wide option, where
+//! the divider's `─` are two cells each and the divider is wider than the
+//! rows. That is a fault of its own, not of the width a cell is measured
+//! at.
 
 mod common;
 
@@ -127,9 +126,9 @@ fn table() -> impl Strategy<Value = Table> {
 /// the scroll stage to tables of one to four columns of such cells.
 const WIDTHS: &[usize] = &[1, 6, 10, 16, 24, 40, 80, 400];
 
-/// The widths for the record view: its label column is at most half the
-/// width, so a narrower layout cannot hold every wide grapheme of a label.
-const RECORD_WIDTHS: &[usize] = &[6, 10, 16, 24, 40, 80, 400];
+/// The widths for the record view: at 1 to 3 its label column is one cell,
+/// narrower than a wide grapheme of a label, and is widened to it.
+const RECORD_WIDTHS: &[usize] = &[1, 2, 3, 6, 10, 16, 24, 40, 80, 400];
 
 fn glyphs() -> impl Strategy<Value = Glyphs> {
     prop_oneof![
