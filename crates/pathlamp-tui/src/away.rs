@@ -51,6 +51,9 @@ pub(crate) struct Left {
     pub(crate) line: usize,
     /// Where the view was, as it told the session.
     position: Position,
+    /// Whether the session has the cursor on the character of the column
+    /// cursor, not on the start of the line.
+    pub(crate) in_cursor_mode: bool,
     /// The place and the text it is counted in, once another document is
     /// shown in the area; `None` while the area still stands there.
     pub(crate) kept: Option<(HeldPlace, Source)>,
@@ -144,6 +147,7 @@ pub(crate) fn depart(session: &mut Session, last: Option<u64>, once: bool) {
         location: known,
         line: view.session_line,
         position,
+        in_cursor_mode: position.offset.is_some(),
         kept: None,
     });
 }
@@ -205,6 +209,7 @@ impl ViewState {
             location,
             line: way.line,
             position: way.position,
+            in_cursor_mode: way.told.offset.is_some(),
             kept: None,
         });
     }

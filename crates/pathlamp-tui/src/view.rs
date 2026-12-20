@@ -1926,7 +1926,7 @@ pub fn follow(session: &mut Session) {
         .filter(|left| shows && left.is_at(entry, &here, same, once));
     let jumped = jumped && back.is_none();
     let stands = back.is_some() && same;
-    let mut came_back = back.is_some();
+    let mut came_back = back.as_ref().map(|left| left.in_cursor_mode);
     if let Some((back, now)) = back.zip(view.area.position()) {
         told = Some(back.told(now));
         session_line = back.line;
@@ -2008,6 +2008,7 @@ pub fn follow(session: &mut Session) {
                     shown.start_format(made);
                 }
                 if let Some((left, place, text, same)) = returned {
+                    came_back = Some(left.in_cursor_mode);
                     hscroll = place.hscroll();
                     shown.format_renewed = shown.format_pending.is_some();
                     shown.text = Some(text);
@@ -2017,7 +2018,6 @@ pub fn follow(session: &mut Session) {
                         let lines = place.line.cast_signed() - left.line.cast_signed();
                         held = Some((place.held, lines));
                     }
-                    came_back = true;
                 }
             } else if revised {
                 // The screen as the reader left it, before the layout goes.
@@ -2160,7 +2160,7 @@ pub fn follow(session: &mut Session) {
             // The cursor mode ended when the document was left.
             shown.end_column();
             told = shown.position().map(|now| left.told(now));
-        } else if let Some((held, lines)) = held {
+        } else if let Some((mut held, lines)) = held {
             // The column cursor of a reloaded document stays on.
             let pos = pathlamp_text::Pos {
                 offset: offset.unwrap_or(0),
@@ -2171,10 +2171,13 @@ pub fn follow(session: &mut Session) {
             let from = line.saturating_add_signed(lines);
             // The cursor mode ended when the document was left: the place
             // is the one of a reload in the mode, and then it ends.
-            let ended = came_back && shown.column.is_none() && held.in_cursor_mode();
+            let ended = came_back == Some(true) && shown.column.is_none();
             if ended {
                 shown.column = Some(pos.offset);
                 on_text = held.on_character;
+            } else if shown.column.is_none() {
+                // It ended before, and `pos` is the start of the line.
+                held.on_character = false;
             }
             shown.show_reloaded(held, from, pos, on_text, rows);
             if ended {

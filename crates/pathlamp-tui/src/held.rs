@@ -103,13 +103,6 @@ impl HeldPlace {
     }
 }
 
-impl Held {
-    /// Whether the cursor mode was on at the place.
-    pub(crate) fn in_cursor_mode(&self) -> bool {
-        self.column.is_some() || self.on_character
-    }
-}
-
 impl DocView {
     /// Where the view stands now.
     pub(crate) fn anchor(&self) -> Anchor {
