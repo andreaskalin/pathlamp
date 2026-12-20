@@ -421,3 +421,17 @@ fn the_record_view_is_shown_again_after_the_pane() {
     dash(&mut view);
     assert_eq!(agreed(&mut view, "back"), before);
 }
+
+#[test]
+fn a_jump_and_back_in_a_directory_the_document_area_shows_ends_the_cursor_mode() {
+    // No pane: a listing in the area is a document like any other.
+    let (mut view, _tmp) = prepared(false, Top::Line, false);
+    let path = path_of(&mut view);
+    ok(&mut view, "dir.up", json!({}));
+    ok(&mut view, "view.column", json!({ "enabled": true }));
+    ok(&mut view, "view.cursor", json!({ "line": 3, "col": 2 }));
+    let away = ("nav.goto", json!({ "path": path, "line": 20 }));
+    at_once(&mut view, &[away, ("nav.back", json!({}))]);
+    let at = agreed(&mut view, "back");
+    assert_eq!((at.line, at.col), (3, None));
+}
