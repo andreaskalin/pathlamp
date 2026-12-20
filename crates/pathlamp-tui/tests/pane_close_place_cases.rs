@@ -11,8 +11,8 @@ mod pane_close_common;
 
 use mouse_select_common::*;
 use pane_close_common::*;
-use pathlamp_tui::EventLoop;
-use serde_json::json;
+use pathlamp_tui::{Event, EventLoop};
+use serde_json::{Value, json};
 
 /// The line the session has the cursor on.
 fn session_line(view: &mut EventLoop) -> usize {
@@ -233,4 +233,191 @@ fn a_reload_meanwhile_on_a_tables_divider_agrees_with_the_session() {
         let after = agreed(&mut view, what);
         assert_eq!((after.index, after.top), (before.index, before.top));
     }
+}
+
+/// Several commands in one request: the view catches up once, after all
+/// of them.
+fn at_once(view: &mut EventLoop, commands: &[(&str, Value)]) {
+    let request: Vec<Value> = (0..)
+        .zip(commands)
+        .map(|(id, (method, params)): (i32, _)| {
+            json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })
+        })
+        .collect();
+    let (reply, answer) = std::sync::mpsc::channel();
+    let line = json!(request).to_string();
+    view.sender().send(Event::Line { line, reply }).unwrap();
+    view.turn().unwrap();
+    let answer = answer.try_recv().unwrap();
+    assert!(!answer.contains("\"error\""), "{answer}");
+}
+
+/// The way back by command.
+fn the_way_back(what: &str) -> (&'static str, Value) {
+    match what {
+        "pane" => ("pane.close", json!({ "name": "dir" })),
+        _ => ("nav.back", json!({})),
+    }
+}
+
+/// `line` of the file at the top of the screen, on its first row: what a
+/// jump to it shows.
+fn assert_jumped(at: &Seen, line: usize, what: &str) {
+    assert_eq!((at.line, at.screen_row()), (line, 0), "{what}: {at:?}");
+}
+
+#[test]
+fn a_jump_made_with_the_way_back_wins_also_one_to_the_line_left() {
+    for (what, there, _) in PANE_AND_HELP {
+        for line in [line_of_l(false), 2] {
+            let (mut view, _tmp) = prepared(false, Top::Middle, false);
+            let path = path_of(&mut view);
+            there(&mut view);
+            let jump = ("nav.goto", json!({ "path": path, "line": line }));
+            at_once(&mut view, &[the_way_back(what), jump]);
+            let at = agreed(&mut view, what);
+            assert_jumped(&at, line, what);
+            assert!(at.cursor_row().contains("w01"), "{what}: {at:?}");
+        }
+    }
+}
+
+#[test]
+fn a_jump_to_the_line_left_wins_when_the_session_had_no_view_of_the_place() {
+    // The place is where a jump put it, so its location says no view.
+    let (mut view, _tmp) = prepared(false, Top::Middle, false);
+    let path = path_of(&mut view);
+    let goto = |line| ("nav.goto", json!({ "path": path, "line": line }));
+    at_once(&mut view, &[goto(line_of_l(false))]);
+    let jumped = agreed(&mut view, "the jump");
+    f1(&mut view);
+    q(&mut view);
+    assert_eq!(agreed(&mut view, "back"), jumped);
+    f1(&mut view);
+    let back = the_way_back("help");
+    at_once(&mut view, &[back, goto(line_of_l(false))]);
+    assert_jumped(&agreed(&mut view, "jump"), line_of_l(false), "jump");
+}
+
+#[test]
+fn a_location_a_script_gives_the_session_with_the_way_back_wins() {
+    for (what, there, _) in PANE_AND_HELP {
+        let (mut view, _tmp) = prepared(false, Top::Middle, false);
+        there(&mut view);
+        let told = ("nav.update", json!({ "line": 2, "top_line": 2 }));
+        at_once(&mut view, &[the_way_back(what), told]);
+        assert_eq!(agreed(&mut view, what).line, 2, "{what}");
+    }
+}
+
+#[test]
+fn a_motion_made_with_closing_the_pane_wins() {
+    let (mut view, _tmp) = prepared(false, Top::Middle, false);
+    dash(&mut view);
+    let goto = ("view.goto", json!({ "target": "line", "value": 20 }));
+    at_once(&mut view, &[the_way_back("pane"), goto]);
+    assert_eq!(agreed(&mut view, "motion").line, 20);
+}
+
+#[test]
+fn a_jump_out_of_the_pane_or_the_help_ends_the_place() {
+    for (what, there, _) in PANE_AND_HELP {
+        let (mut view, _tmp) = prepared(false, Top::Line, false);
+        let path = path_of(&mut view);
+        there(&mut view);
+        ok(&mut view, "nav.goto", json!({ "path": path, "line": 20 }));
+        assert_jumped(&agreed(&mut view, what), 20, what);
+        // Back over the listing or the help to the line left: a step in
+        // the history like any other, not the place.
+        ok(&mut view, "nav.back", json!({}));
+        ok(&mut view, "nav.back", json!({}));
+        let at = agreed(&mut view, what);
+        assert_eq!(at.line, line_of_l(false), "{what}");
+        assert!(at.cursor_row().contains("Lw01"), "{what}: {at:?}");
+        // And aside again from there: that place.
+        ok(&mut view, "nav.forward", json!({}));
+        ok(&mut view, "nav.back", json!({}));
+        assert_eq!(agreed(&mut view, what), at, "{what}");
+    }
+}
+
+#[test]
+fn searches_and_jumps_within_the_help_leave_the_place() {
+    let (mut view, _tmp) = prepared(false, Top::Middle, false);
+    let before = agreed(&mut view, "before");
+    f1(&mut view);
+    key(&mut view, "/");
+    key(&mut view, "c");
+    key(&mut view, "o");
+    key(&mut view, "enter");
+    key(&mut view, "n");
+    ok(&mut view, "help.open", json!({}));
+    let mut steps = 0;
+    while in_help(&mut view) {
+        steps += 1;
+        assert!(steps < 5, "q leaves the help");
+        q(&mut view);
+    }
+    assert_eq!(agreed(&mut view, "back"), before);
+}
+
+#[test]
+fn the_help_opened_from_the_pane_comes_back_to_the_place() {
+    let (mut view, _tmp) = prepared(false, Top::Middle, false);
+    let before = agreed(&mut view, "before");
+    dash(&mut view);
+    key(&mut view, "j");
+    f1(&mut view);
+    assert!(in_help(&mut view));
+    q(&mut view);
+    ok(&mut view, "pane.close", json!({ "name": "dir" }));
+    assert_eq!(agreed(&mut view, "back"), before);
+}
+
+#[test]
+fn back_and_forward_through_the_listing_and_the_help_keep_the_place() {
+    let (mut view, _tmp) = prepared(false, Top::Middle, false);
+    dash(&mut view);
+    // The pane stays open, narrow: the place in that layout.
+    ok(&mut view, "pane.focus", json!({ "name": "document" }));
+    let before = agreed(&mut view, "in the narrow area");
+    assert!(before.cursor_row().contains("Lw19"), "{before:?}");
+    // Back into the listing, and forward out of it.
+    ok(&mut view, "nav.back", json!({}));
+    assert_eq!(focus(&mut view), "dir");
+    ok(&mut view, "nav.forward", json!({}));
+    assert_eq!(agreed(&mut view, "forward"), before);
+    f1(&mut view);
+    q(&mut view);
+    ok(&mut view, "nav.forward", json!({}));
+    assert!(in_help(&mut view));
+    q(&mut view);
+    assert_eq!(agreed(&mut view, "out of the help again"), before);
+}
+
+#[test]
+fn a_file_closed_and_changed_while_the_help_is_shown_is_shown_at_the_line_left() {
+    let (mut view, _tmp) = prepared(false, Top::Middle, false);
+    let path = path_of(&mut view);
+    f1(&mut view);
+    ok(&mut view, "doc.close", json!({ "path": path }));
+    std::fs::write(&path, "one\ntwo\nthree\nfour\nfive\n").unwrap();
+    q(&mut view);
+    let at = agreed(&mut view, "another text");
+    assert_eq!((at.line, at.cursor_row()), (4, "four"));
+}
+
+#[test]
+fn the_record_view_is_shown_again_after_the_pane() {
+    let (mut view, _tmp) = selecting(&table(), "doc.md", 40, HEIGHT);
+    ok(
+        &mut view,
+        "view.goto",
+        json!({ "target": "line", "value": 55 }),
+    );
+    ok(&mut view, "view.record", json!({ "enabled": true }));
+    let before = agreed(&mut view, "before");
+    dash(&mut view);
+    dash(&mut view);
+    assert_eq!(agreed(&mut view, "back"), before);
 }
