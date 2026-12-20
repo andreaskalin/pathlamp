@@ -181,6 +181,8 @@ pub(crate) struct Unmoved {
     /// How far the lines moved, in bytes and in lines.
     bytes: isize,
     lines: isize,
+    /// The offset the search began at, in the new text.
+    start: usize,
     /// The layout line the cursor was on, and the column cursor's offset.
     row: usize,
     column: Option<usize>,
@@ -246,6 +248,7 @@ pub(crate) fn over_reload(
             pos: text.offset_to_pos(offset.checked_add_signed(bytes)?).ok()?,
             bytes,
             lines: start.line.cast_signed() - began.line.cast_signed(),
+            start: start.offset,
             row,
             column,
             stood,
@@ -363,18 +366,25 @@ impl ViewState {
         let Some(origin) = &mut self.search.origin else {
             return;
         };
+        let Unmoved {
+            lines,
+            bytes,
+            start,
+            ..
+        } = *unmoved;
+        // An origin taken after a jump is where the view was, not the search.
+        let at_start = origin.offset.checked_add_signed(bytes) == Some(start);
         let began = origin.place.column();
-        if began.is_none() || origin.shape != Some(shape) {
+        if !at_start || began.is_none() || origin.shape != Some(shape) {
             return;
         }
         let chosen = unmoved.column != began && unmoved.column != origin.reloaded;
         origin.reloaded = column.filter(|_| !chosen);
         origin.revision = revision;
         origin.row = origin.row.saturating_add_signed(rows);
-        origin.line = origin.line.saturating_add_signed(unmoved.lines);
-        origin.offset = origin.offset.saturating_add_signed(unmoved.bytes);
-        let Unmoved { lines, bytes, .. } = *unmoved;
-        origin.place = origin.place.further(lines, bytes, origin.offset);
+        origin.line = origin.line.saturating_add_signed(lines);
+        origin.offset = start;
+        origin.place = origin.place.further(lines, bytes, start);
     }
 
     /// Puts the active view back where a search began, in `rows` rows,
