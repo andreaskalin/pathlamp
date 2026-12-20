@@ -24,6 +24,7 @@
 use pathlamp_text::Pos;
 
 use crate::view::DocView;
+use crate::window::row_holding;
 
 /// Where a view stands: its cursor and top layout lines (counted in the
 /// whole layout), its horizontal scroll and the offset of its column
@@ -81,35 +82,6 @@ pub(crate) struct Held {
     /// The horizontal scroll the reader chose; the view has less of it
     /// where the lines reach less far.
     hscroll: usize,
-}
-
-impl Held {
-    /// The place after a reload showed it, where it stands `now` in the
-    /// new text: the line may break into other rows than it did, so a row
-    /// counted in the old text is another text there. On a character the
-    /// place is the character's row, on the row of the screen it had
-    /// before if the cursor `stayed` on the row counted. Else the row
-    /// counted stays, and the text is the row's, where the two layouts
-    /// have the same shape and the line still has that row; a place of
-    /// another layout stays.
-    fn found(self, now: Option<Held>, on_character: bool, stayed: bool) -> Held {
-        match now {
-            Some(now) if on_character => Held {
-                screen_row: if stayed {
-                    self.screen_row
-                } else {
-                    now.screen_row
-                },
-                ..now
-            },
-            Some(now) if (now.shape, now.row) == (self.shape, self.row) => Held {
-                at: now.at,
-                within: now.within,
-                ..self
-            },
-            _ => self,
-        }
-    }
 }
 
 /// A [`Held`] with the source line its rows are counted from, and the
@@ -222,16 +194,52 @@ impl DocView {
         let on_character = on_character && self.column.is_some();
         let offset = self.column.filter(|_| on_character).or(Some(pos.offset));
         let stayed = self.global_cursor() == counted;
-        let now = self.held_place(line);
+        // The line may break into other rows than it did, so a row counted
+        // in the old text is another text in the new.
+        let held = match self.held_place(line) {
+            // The character's row, on the row of the screen it had before
+            // unless the cursor left the row counted for it.
+            Some(now) if on_character => Held {
+                screen_row: if stayed {
+                    held.screen_row
+                } else {
+                    now.screen_row
+                },
+                ..now
+            },
+            // The row counted, with its own text when the place's is on
+            // another row now.
+            Some(now)
+                if (now.shape, now.row) == (held.shape, held.row)
+                    && !self.on_row_shown(line, held) =>
+            {
+                Held {
+                    at: now.at,
+                    within: now.within,
+                    ..held
+                }
+            }
+            _ => held,
+        };
         let held = Held {
             column: self.column,
             on_character,
             hscroll,
-            ..held.found(now, on_character, stayed)
+            ..held
         };
         let place = HeldPlace { held, line, offset };
         self.held = Some((self.anchor(), place));
         place
+    }
+
+    /// Whether the text of `held`, counted from source line `line`, is on
+    /// the cursor's row.
+    fn on_row_shown(&self, line: usize, held: Held) -> bool {
+        let start = |row: usize| self.layout.lines[row].source.start.offset;
+        let text = self.text.as_ref().and_then(|text| text.line_text(line));
+        let shown = line.saturating_add_signed(held.shown);
+        text.and_then(|text| row_holding(&self.layout, shown, text.start + held.at))
+            .is_some_and(|row| start(row) == start(self.cursor))
     }
 
     /// Scrolls to `offset` sideways without a new layout: the place held

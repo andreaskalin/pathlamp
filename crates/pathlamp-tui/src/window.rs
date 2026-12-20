@@ -1053,7 +1053,7 @@ impl DocView {
 
 /// The line of `layout` that holds source offset `offset`, which is on
 /// source line `line`; see [`DocView::locate_holding`].
-fn row_holding(layout: &Layout, line: usize, offset: usize) -> Option<usize> {
+pub(crate) fn row_holding(layout: &Layout, line: usize, offset: usize) -> Option<usize> {
     let holds = |l: &Line| l.source.start.offset <= offset && l.source.start.line <= line;
     let found = layout.lines.iter().rposition(holds)?;
     (layout.lines[found].source.end.line >= line).then_some(found)
