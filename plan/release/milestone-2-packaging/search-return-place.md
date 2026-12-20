@@ -52,3 +52,9 @@ so that a reload or a resize while I type does not lose my place.
 * With the cursor mode off nothing changed.
 * Tests of this step:
   `crates/pathlamp-tui/tests/search_return_place_cases.rs`.
+
+Orchestrator, 2026-12-20: the two acceptance tests of a character typed
+after a reload had a wrong premise and were changed. They typed it with the
+command `prompt.edit`, which leaves the message `reloaded` on the screen,
+while the viewer they compare with had pressed a key, which clears it. They
+now press a key, as the reader does. The assertions are as they were.

@@ -214,7 +214,9 @@ fn typed(change: &Change, prefix: &str, rest: &str) {
     key(&mut view, "/");
     type_in(&mut view, prefix);
     (change.apply)(&mut view);
-    type_in(&mut view, rest);
+    // A key, as the reader types it: it clears the message of a reload,
+    // as the key that opens the prompt does above.
+    key(&mut view, rest);
     let after = seen(&mut view, change.width);
     assert_eq!(after.at, wanted.at, "the cursor, as if laid out first");
     assert_eq!(after.top, wanted.top, "the top");
