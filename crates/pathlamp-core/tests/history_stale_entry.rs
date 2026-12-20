@@ -173,6 +173,54 @@ fn jumping_to_the_entry_the_history_is_at_after_a_closed_current_file_shows_it()
     );
 }
 
+#[test]
+fn jumping_to_a_closed_file_in_the_history_reads_it_again_at_its_place() {
+    let files = files();
+    let mut session = Session::new();
+    open(&mut session, &files.paths[0]);
+    goto(&mut session, &files.paths[1], 20);
+    goto(&mut session, &files.paths[2], 30);
+    call(&mut session, "doc.close", json!({"path": files.paths[1]}));
+
+    jump(&mut session, 1);
+
+    assert_eq!(shown(&mut session), (files.paths[1].clone(), 20));
+}
+
+#[test]
+fn a_file_in_the_history_that_is_gone_is_an_error_and_nothing_moves() {
+    let files = files();
+    let mut session = Session::new();
+    open(&mut session, &files.paths[0]);
+    goto(&mut session, &files.paths[1], 20);
+    goto(&mut session, &files.paths[2], 30);
+    call(&mut session, "doc.close", json!({"path": files.paths[1]}));
+    std::fs::remove_file(&files.paths[1]).unwrap();
+    let before = (shown(&mut session), history(&mut session));
+
+    let error = session.dispatch("nav.jump", json!({"index": 1}));
+
+    assert!(error.is_err(), "the entry's file cannot be read: {error:?}");
+    assert_eq!((shown(&mut session), history(&mut session)), before);
+}
+
+#[test]
+fn back_and_forward_after_doc_open_of_another_file_show_the_entry_they_reach() {
+    let files = files();
+    let mut session = opened_another(&files);
+    call(&mut session, "nav.back", json!({}));
+    assert_at_its_entry(&mut session, "after nav.back");
+    assert_ne!(
+        shown(&mut session).0,
+        files.paths[1],
+        "left the file opened"
+    );
+
+    call(&mut session, "nav.forward", json!({}));
+
+    assert_at_its_entry(&mut session, "after nav.forward");
+}
+
 #[derive(Debug, Clone)]
 enum Op {
     Open(usize),

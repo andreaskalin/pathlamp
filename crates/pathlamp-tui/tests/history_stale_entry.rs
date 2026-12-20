@@ -187,6 +187,18 @@ fn enter_on_the_current_entry_after_doc_open_of_another_file_shows_that_entry() 
 }
 
 #[test]
+fn enter_on_an_earlier_entry_after_doc_open_of_another_file_shows_that_entry() {
+    let mut f = viewing();
+    let view = &mut f.view;
+    pane_on(view, 4);
+    ok(view, "doc.open", json!({"path": f.other}));
+    ok(view, "pane.focus", json!({"name": "history"}));
+    ok(view, "pane.move", json!({"index": 1}));
+
+    enter_shows(view, 1, named(&f.paths[1], 20));
+}
+
+#[test]
 fn enter_on_the_current_entry_after_a_directory_was_opened_shows_that_entry() {
     let mut f = viewing();
     let view = &mut f.view;
@@ -219,6 +231,20 @@ fn enter_on_the_current_entry_after_a_file_was_opened_beside_the_directory_pane_
 }
 
 #[test]
+fn a_file_entered_from_the_directory_pane_is_an_entry_the_history_pane_goes_to() {
+    let mut f = viewing();
+    let view = &mut f.view;
+    ok(view, "pane.toggle", json!({"name": "dir"}));
+    ok(view, "dir.enter", json!({}));
+    assert!(shown(view).0.ends_with(".txt"), "a file of the listing");
+    pane_on(view, -1);
+    let (entries, _) = history(view);
+    let last = entries.len() - 1;
+
+    enter_shows(view, last, entries[last].clone());
+}
+
+#[test]
 fn enter_on_the_current_entry_after_its_file_was_closed_shows_that_entry() {
     let mut f = viewing();
     let view = &mut f.view;
@@ -228,4 +254,29 @@ fn enter_on_the_current_entry_after_its_file_was_closed_shows_that_entry() {
     assert_eq!(listed, named(&f.paths[4], 50));
 
     enter_shows(view, 4, listed);
+}
+
+#[test]
+fn enter_on_a_closed_file_of_the_history_reads_it_again_at_its_place() {
+    let mut f = viewing();
+    let view = &mut f.view;
+    ok(view, "doc.close", json!({"path": f.paths[1]}));
+    pane_on(view, 1);
+
+    enter_shows(view, 1, named(&f.paths[1], 20));
+}
+
+#[test]
+fn enter_on_a_file_that_is_gone_is_an_error_and_nothing_moves() {
+    let mut f = viewing();
+    let view = &mut f.view;
+    ok(view, "doc.close", json!({"path": f.paths[1]}));
+    std::fs::remove_file(&f.paths[1]).unwrap();
+    pane_on(view, 1);
+    let before = (shown(view), history(view));
+
+    let error = dispatch(view, "pane.pick", json!({}));
+
+    assert!(error.is_err(), "the entry's file cannot be read: {error:?}");
+    assert_eq!((shown(view), history(view)), before);
 }
