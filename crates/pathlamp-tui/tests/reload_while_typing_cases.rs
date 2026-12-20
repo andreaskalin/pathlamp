@@ -411,3 +411,31 @@ fn formatted_json_is_shown_as_if_typed_in_the_new_plan() {
         }
     }
 }
+
+/// A reload that makes the JSON invalid shows it as written, and one that
+/// makes it valid shows it formatted: the line is the same, its rows are
+/// not.
+#[test]
+fn json_that_stops_or_starts_being_valid_is_shown_as_if_typed_in_its_rows() {
+    let records: Vec<String> = (10..50)
+        .map(|n| format!("{{\"id\":{n},\"text\":\"{}\"}}", "some words ".repeat(6)))
+        .collect();
+    let valid = format!("[{}]\n", records.join(","));
+    let invalid = format!("{valid}and more\n");
+    for (old, new) in [(&valid, &invalid), (&invalid, &valid)] {
+        for pattern in ["\"id\":3", "\"id\":21", "qqq"] {
+            let began = |text: &str| {
+                let (mut view, dir) = selecting(text, "a.json", WIDTH, HEIGHT);
+                place(&mut view, 1, old.find("\"id\":20").unwrap() + 1);
+                (view, dir)
+            };
+            let (mut first, _a) = began(old);
+            reload(&mut first, new);
+            take(&mut first, &looking(false, pattern));
+            let (mut view, _b) = began(old);
+            take(&mut view, &looking(false, pattern));
+            reload(&mut view, new);
+            assert_eq!(seen_now(&mut view), seen_now(&mut first), "/{pattern}");
+        }
+    }
+}
