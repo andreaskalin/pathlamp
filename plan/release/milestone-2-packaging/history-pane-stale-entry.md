@@ -32,6 +32,13 @@ so that a file opened meanwhile does not end the program or show the wrong one.
       Opening the current document adds no entry.
 - [ ] After `doc.close` of the current file no entry is lost by `nav.back`,
       `nav.forward` or `nav.jump`.
+- [ ] A jump from a place in another file than the history's current entry
+      (after `doc.close` of the current file, then any jump or open) records
+      the place left as an entry of its own before the destination, so
+      `nav.back` returns to it and the closed file's entry is kept behind it.
+      (Orchestrator, 2026-12-20, following P102: Back returns to the place
+      left. No test yet: the writer adds one, in pathlamp-nav for `push` and
+      through dispatch, before the implementer starts.)
 - [ ] A property: opening, closing, jumping and going through the history in
       any order never breaks the assertion, and after going through the
       history the document shown is that of the entry gone to.
