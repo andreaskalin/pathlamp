@@ -2072,7 +2072,7 @@ pub fn follow(session: &mut Session) {
     let back = began.is_some() && restored.is_some();
     if let (Some(rows), Some((origin, hscroll)), Some(start)) = (rows, began, start) {
         let origin = view.show_origin(origin, start, hscroll, rows);
-        kept = view.active().keep_for_search(moved.from(origin));
+        kept = view.active().keep_for_search(moved.with_origin(origin));
     }
     if let Some(rows) = rows.filter(|_| !back) {
         if let Some(((pos, from), hscroll)) = searched_from {

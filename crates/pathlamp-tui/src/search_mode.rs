@@ -18,6 +18,13 @@
 //! `n` and `N`, and cancelling puts it and the view back. The text
 //! stays put when the match is on the screen already; else the view
 //! scrolls as it does outside the mode.
+//!
+//! The place a search began at ([`Origin`]) is taken when its prompt
+//! opens and kept as any place is over a new layout ([`crate::held`]).
+//! Cancelling shows it again. So does the next match typed after a new
+//! layout, before the view goes to the match: the cursor's row is
+//! counted anew, and the text stays put when the match is on the screen
+//! the search began on.
 
 use pathlamp_core::Session;
 use pathlamp_text::Pos;
@@ -90,7 +97,7 @@ pub(crate) fn classify(session: &mut Session) -> Moved {
 
 impl Moved {
     /// The same move with the search's origin as it is in a new layout.
-    pub(crate) fn from(self, origin: Origin) -> Self {
+    pub(crate) fn with_origin(self, origin: Origin) -> Self {
         match self {
             Moved::Jump => Moved::Jump,
             Moved::Search { typing, .. } => Moved::Search {
