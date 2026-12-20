@@ -276,9 +276,6 @@ pub(crate) struct Builder<'a> {
     names: Names,
     /// The span styles of the items collected.
     styles: Styles,
-    /// What every line is drawn after: a mark that starts a line joins it
-    /// into one grapheme cluster, so it adds less than it does alone.
-    follows: &'static str,
     /// The last position `range` resolved, as (offset, line, column): the
     /// next one usually follows it on the same line, and counting from it
     /// keeps a very long line linear instead of quadratic.
@@ -305,19 +302,18 @@ impl<'a> Builder<'a> {
             open: None,
             names: Names::default(),
             styles: Styles::default(),
-            follows: "",
             last_pos: std::cell::Cell::new(None),
         }
     }
 
     /// An empty builder over the same text, options and glyph set, of
     /// layout width `width` and without containers: for laying out a
-    /// piece of a line (a table cell) on its own. The piece is drawn
-    /// after a space, the padding of the cell, and is measured so.
+    /// piece of a line (a table cell) on its own. The piece is measured
+    /// from an empty line: the renderer draws each style run on its own,
+    /// so a cell does not join the padding before it.
     pub fn scratch(&self, width: usize) -> Builder<'a> {
         let mut b = Builder::new(self.text, self.options.clone(), width);
         b.glyphs = self.glyphs;
-        b.follows = " ";
         b
     }
 
@@ -511,7 +507,7 @@ impl<'a> Builder<'a> {
             first,
             items: Vec::new(),
             col: 0,
-            last: self.follows.to_string(),
+            last: String::new(),
         });
     }
 
@@ -643,7 +639,7 @@ impl<'a> Builder<'a> {
                 (printable_ascii(g) && printable_ascii(&open.last)) || apart(g, &open.last)
             };
         let (text, width) = shown(g, open.col, &mut open.last, &self.options);
-        let alone = width_after(g, 0, self.follows, &self.options);
+        let alone = width_after(g, 0, "", &self.options);
         let open = self.open.as_mut().expect("a line is open");
         open.items.push(Item {
             text: text.into_owned(),
@@ -663,7 +659,7 @@ impl<'a> Builder<'a> {
     /// The graphemes of `s` as `push` would add them to a new line, with
     /// the text and display width of each. `s` holds no line ending.
     pub fn cells(&self, s: &str) -> Vec<(String, usize)> {
-        let (mut col, mut last) = (0, self.follows.to_string());
+        let (mut col, mut last) = (0, String::new());
         graphemes(s)
             .map(|g| {
                 let (text, width) = shown(g, col, &mut last, &self.options);
@@ -921,10 +917,10 @@ mod tests {
         (text, width, last)
     }
 
-    /// The (text, width, last) of each grapheme of `s` from column 0
-    /// after `follows`, as the join measures them.
-    fn joined_all(s: &str, follows: &str, options: &LayoutOptions) -> Vec<(String, usize, String)> {
-        let (mut col, mut last) = (0, follows.to_string());
+    /// The (text, width, last) of each grapheme of `s` from column 0 of a
+    /// new line, as the join measures them.
+    fn joined_all(s: &str, options: &LayoutOptions) -> Vec<(String, usize, String)> {
+        let (mut col, mut last) = (0, String::new());
         graphemes(s)
             .map(|g| {
                 let (text, width, next) = joined(g, col, &last, options);
@@ -960,7 +956,7 @@ mod tests {
             if none {
                 String::new()
             } else {
-                joined_all(u, "", &options)
+                joined_all(u, &options)
                     .pop()
                     .map(|(_, _, last)| last)
                     .unwrap_or_default()
@@ -996,10 +992,10 @@ mod tests {
             prop_assert_eq!(buffer, next, "{:?} after {:?}", g, last);
         }
 
-        /// Each grapheme of a line of units pushed into the builder, after
-        /// what lines follow (nothing, or a cell's space), is an item
-        /// whose text and width the join gives, and whose width alone is
-        /// what it adds after what lines follow at column 0.
+        /// Each grapheme of a line of units pushed into the builder, on a
+        /// line of its own or a table cell's, is an item whose text and
+        /// width the join gives, and whose width alone is what it adds at
+        /// column 0 of a new line.
         #[test]
         fn a_line_of_graphemes_is_pushed_as_the_join_measures_it(
             units in prop::collection::vec(unit(), 1..8),
@@ -1010,7 +1006,6 @@ mod tests {
             let store = TextStore::from_bytes(s.as_bytes());
             let plain = Builder::new(&store, options.clone(), 80);
             let mut b = if cell { plain.scratch(80) } else { plain };
-            let follows = b.follows;
             b.begin("b0", 0);
             let mut at = 0;
             for g in graphemes(&s) {
@@ -1018,12 +1013,12 @@ mod tests {
                 at += g.len();
             }
             let items = &b.open.as_ref().unwrap().items;
-            let want = joined_all(&s, follows, &options);
+            let want = joined_all(&s, &options);
             prop_assert_eq!(items.len(), want.len());
             for ((item, (text, width, _)), g) in items.iter().zip(&want).zip(graphemes(&s)) {
                 prop_assert_eq!(&item.text, text, "{:?} in {:?}", g, s);
                 prop_assert_eq!(item.width, *width, "{:?} in {:?}", g, s);
-                let alone = joined(g, 0, follows, &options).1;
+                let alone = joined(g, 0, "", &options).1;
                 prop_assert_eq!(item.alone, alone, "{:?} in {:?}", g, s);
             }
             let cells = b.cells(&s);
@@ -1234,13 +1229,9 @@ mod tests {
         )
     }
 
-    /// The rows the builder lays a line of styled `pieces` (text, class)
-    /// into at `width`, as [`rows_of`] does for one class.
-    fn styled_rows_of(
-        pieces: &[(String, &'static str)],
-        options: &LayoutOptions,
-        width: usize,
-    ) -> Vec<Vec<Item>> {
+    /// The items the builder collects for a line of styled `pieces`
+    /// (text, class).
+    fn styled_items_of(pieces: &[(String, &'static str)], options: &LayoutOptions) -> Vec<Item> {
         let text: String = pieces.iter().map(|(t, _)| t.as_str()).collect();
         let store = TextStore::from_bytes(text.as_bytes());
         let mut b = Builder::new(&store, options.clone(), 80);
@@ -1252,7 +1243,17 @@ mod tests {
                 at += g.len();
             }
         }
-        let mut items = b.open.take().unwrap().items;
+        b.open.take().unwrap().items
+    }
+
+    /// The rows the builder lays a line of styled `pieces` (text, class)
+    /// into at `width`, as [`rows_of`] does for one class.
+    fn styled_rows_of(
+        pieces: &[(String, &'static str)],
+        options: &LayoutOptions,
+        width: usize,
+    ) -> Vec<Vec<Item>> {
+        let mut items = styled_items_of(pieces, options);
         if width == usize::MAX {
             if let Some(first) = items.first_mut() {
                 first.width = first.alone;
@@ -1352,6 +1353,111 @@ mod tests {
             for row in styled_rows_of(&pieces, &options, width) {
                 let (sum, drawn) = row_sum_and_drawn_per_run(&row, &options);
                 prop_assert_eq!(sum, drawn, "{:?} at {}", pieces, width);
+            }
+        }
+    }
+
+    /// A unit can add the cells it did where it was collected and yet join
+    /// another grapheme: with the tab between them left out, the
+    /// second indicator makes a flag with the first, so the third is not
+    /// in that flag but starts the cluster the U+1933 joins. The word adds
+    /// 3 cells and does not fit in the 2 left at width 4.
+    #[test]
+    fn a_unit_that_joins_another_grapheme_for_as_many_cells_is_followed_up() {
+        let options = LayoutOptions {
+            tab_width: 8,
+            ..LayoutOptions::default()
+        };
+        let pieces = ["a\u{1f1f8}", "\t", "\u{1f1f8}", "\u{1f1f8}", "\u{1933}"]
+            .map(|text| (text.to_string(), "text"));
+        for width in 1..8 {
+            for row in styled_rows_of(&pieces, &options, width) {
+                let (sum, drawn) = row_sum_and_drawn_per_run(&row, &options);
+                assert_eq!(sum, drawn, "{:?} at {width}", row_text(&row));
+                assert!(drawn <= width.max(2), "{:?} at {width}", row_text(&row));
+            }
+        }
+    }
+
+    /// Pieces that join across their boundaries: mostly spacing and
+    /// prepended marks, spaces and wide characters, in two classes, so
+    /// that a piece often goes on the style run of the one before it.
+    fn joining_pieces() -> impl Strategy<Value = Vec<(String, &'static str)>> {
+        const JOINING: &[&str] = &[
+            "a",
+            "bc",
+            " ",
+            "a ",
+            "\t",
+            "\u{3000}",
+            "\u{1933}",
+            "\u{11D93}",
+            "\u{1933}\u{11D93}",
+            "\u{b47}",
+            "\u{301}",
+            "\u{200d}",
+            "\u{600}",
+            "\u{1f1f8}",
+            "世",
+            "😀",
+        ];
+        prop::collection::vec(
+            (
+                prop_oneof![
+                    4 => prop::sample::select(JOINING).prop_map(str::to_string),
+                    1 => unit().prop_map(str::to_string),
+                ],
+                prop_oneof![4 => Just("text"), 1 => Just("strong")],
+            ),
+            0..16,
+        )
+    }
+
+    /// A row as its text, for a readable failure.
+    fn row_text(row: &[Item]) -> String {
+        row.iter().map(|item| item.text.as_str()).collect()
+    }
+
+    /// A cluster that joined the space before it (two spans of one class,
+    /// so one style run) is a cell wider at the start of a row, and the
+    /// word it starts is fitted with that cell (table-cell-width-per-run):
+    /// the word is 3 cells, and was placed on a row of 2.
+    #[test]
+    fn a_word_that_joined_the_space_before_it_is_fitted_as_it_is_drawn() {
+        let options = LayoutOptions::default();
+        let pieces = [
+            ("a ".to_string(), "strong"),
+            ("\u{1933}\u{11D93}b".to_string(), "strong"),
+        ];
+        let rows = styled_rows_of(&pieces, &options, 2);
+        let texts: Vec<String> = rows.iter().map(|row| row_text(row)).collect();
+        assert_eq!(texts, ["a", "\u{1933}\u{11D93}", "b"]);
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(2048))]
+
+        /// No row is drawn wider than its width, broken softly or hard,
+        /// except a row of one unit that is.
+        #[test]
+        fn no_row_is_wider_than_its_width_but_for_one_unit_that_is(
+            pieces in joining_pieces(),
+            options in options(),
+            width in 1usize..12,
+        ) {
+            let items = styled_items_of(&pieces, &options);
+            let soft = wrap_items(items.clone(), width, 0, 0);
+            let hard = hard_wrap_items(items, width, 0, 0);
+            for (how, rows) in [("soft", soft), ("hard", hard)] {
+                for row in rows {
+                    let (_, drawn) = row_sum_and_drawn_per_run(&row, &options);
+                    let visible = row.iter().filter(|item| item.width > 0).count();
+                    prop_assert!(
+                        drawn <= width || visible == 1,
+                        "{} row {:?} is {} cells at {}: {:?}",
+                        how, row_text(&row), drawn, width, pieces
+                    );
+                }
             }
         }
     }

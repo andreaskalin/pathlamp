@@ -91,10 +91,13 @@
 //! the row's cell, so the columns of a row read down the screen. Labels
 //! are padded to the widest header, which is at most half the width; a
 //! label or value that does not fit wraps like a paragraph, so nothing
-//! is truncated. Values keep their inline classes and source mapping
-//! and are left-aligned. A line's source is its cell's, the first line
-//! of a field from the cell's start and the others at its end. The
-//! layout has no [`TableLayout`] entry.
+//! is truncated. At widths of 1 to 3 half the width is one cell, and a
+//! wide grapheme of a label takes two: the label column is then two
+//! cells for every field, so the bar stays in one column. Such lines are
+//! wider than the width, as all the record's lines are there. Values keep
+//! their inline classes and source mapping and are left-aligned. A line's
+//! source is its cell's, the first line of a field from the cell's start
+//! and the others at its end. The layout has no [`TableLayout`] entry.
 //!
 //! [`header_lines`]: crate::FrozenRegion::header_lines
 //! [`first_column_width`]: crate::FrozenRegion::first_column_width
@@ -293,11 +296,17 @@ pub(crate) fn lay_out_record(b: &mut Builder<'_>, text: &str, block: &Block, row
         .collect();
     let widest = labels.iter().map(|l| l.width).max().unwrap_or(0);
     let label_width = widest.clamp(1, (b.width() / 2).max(1));
+    let id = block.id.as_str();
+    let labels: Vec<Vec<Rendered>> = (0..columns)
+        .map(|c| wrap_cell(b, text, id, cell(headers, c), label_width))
+        .collect();
+    // A grapheme wider than the column overflows its line: the column is
+    // as wide as the widest line.
+    let widest = labels.iter().flatten().map(|l| l.width).max().unwrap_or(0);
+    let label_width = label_width.max(widest);
     let value_width = b.width().saturating_sub(label_width + 3).max(1);
     let g = glyph(b.glyphs());
-    let id = block.id.as_str();
-    for c in 0..columns {
-        let label = wrap_cell(b, text, id, cell(headers, c), label_width);
+    for (c, label) in labels.iter().enumerate() {
         let value = wrap_cell(b, text, id, cell(values, c), value_width);
         let (start, end) = match (cell(values, c).first(), cell(values, c).last()) {
             (Some(first), Some(last)) => (first.source.start.offset, last.source.end.offset),

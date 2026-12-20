@@ -154,6 +154,31 @@ fn it_wraps_as_a_text_line_does_not_as_a_paragraph_is() {
     assert_eq!(texts(&lay(&document, 8)), ["aaa bbb ", "ccc ddd ", "eee"]);
 }
 
+/// Sequences that leave the style as it is split a cluster (U+0600 and
+/// two U+1933) over spans of one run. At the start of a row the second
+/// U+1933 joins the first alone, and adds a cell it did not add before.
+#[test]
+fn no_row_exceeds_the_width_where_a_cluster_is_split_by_sequences() {
+    let reset = || hidden("\x1b[0m");
+    let lines = vec![vec![
+        shown("a\u{600}"),
+        reset(),
+        shown("\u{1933}"),
+        reset(),
+        shown("\u{1933}"),
+        reset(),
+        shown("bc"),
+    ]];
+    let (document, _) = coloured(&lines);
+    for width in 2..8 {
+        let l = lay(&document, width);
+        for line in &l.lines {
+            let cells = line_width(line, &LayoutOptions::default());
+            assert!(cells <= width, "at {width}: {:?}", texts(&l));
+        }
+    }
+}
+
 #[test]
 fn whitespace_and_tabs_are_kept_as_a_text_line_keeps_them() {
     let lines = vec![
