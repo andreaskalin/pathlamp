@@ -476,8 +476,9 @@ fn a_code_block_that_wraps_again_after_the_help_has_the_cursor_on_its_text() {
 
 #[test]
 fn a_full_history_drops_its_oldest_entries_and_keeps_the_place() {
-    // `help`, `pane`, the help from the pane, and a folder entered there.
-    for way in 0..4 {
+    // The help, the pane, the help from the pane, and a folder entered
+    // there in two ways.
+    for way in 0..5 {
         let (mut view, tmp) = prepared(false, Top::Middle, false);
         std::fs::create_dir(tmp.path().join("folder")).unwrap();
         let path = path_of(&mut view);
@@ -508,9 +509,16 @@ fn a_full_history_drops_its_oldest_entries_and_keeps_the_place() {
             }
             _ => {
                 dash(&mut view);
-                let folder = tmp.path().join("folder");
-                ok(&mut view, "dir.enter", json!({ "path": folder }));
-                assert_eq!(focus(&mut view), "dir");
+                ok(&mut view, "view.goto", json!({ "target": "top" }));
+                let enter = ("dir.enter", json!({}));
+                if way == 3 {
+                    at_once(&mut view, &[enter]);
+                } else {
+                    // The view sees none of the steps between.
+                    let up = ("dir.up", json!({}));
+                    at_once(&mut view, &[enter.clone(), up, enter]);
+                }
+                assert!(path_of(&mut view).ends_with("folder"));
                 dash(&mut view);
             }
         }

@@ -119,30 +119,32 @@ pub(crate) fn agree(session: &mut Session) {
 /// session moved since they agreed: the location left is then not what
 /// the area shows. `once` as in [`Left::is_at`].
 pub(crate) fn depart(session: &mut Session, last: Option<u64>, once: bool) {
-    let away = &view_state(session).away;
-    if away.aside || away.left.is_some() {
-        return;
-    }
     let Ok(list) = session.dispatch("nav.history", json!({})) else {
         return;
     };
     let view = view_state(session);
+    // A jump may have merged the entry with the one before it, or dropped
+    // the oldest of a full history.
+    let find = |location: &Value, from: [Option<u64>; 2]| {
+        let mut from = from.into_iter().flatten();
+        from.find(|&index| entry(&list, index) == location)
+    };
+    if let Some(left) = &mut view.away.left {
+        let near = [Some(left.index), left.index.checked_sub(1)];
+        left.index = find(&left.location, near).unwrap_or(left.index);
+        return;
+    }
+    if view.away.aside {
+        return;
+    }
     let Some((known, position)) = view.away.known.clone().zip(view.area().position()) else {
         return;
     };
     if stepped(view.reported, Some(position)) || (!once && known["view"].is_null()) {
         return;
     }
-    // The jump may have merged the entry with the one before it, or
-    // dropped the oldest: then it is the one before the entry reached.
-    let before = list["index"]
-        .as_u64()
-        .and_then(|index| index.checked_sub(1));
-    let index = [last, before]
-        .into_iter()
-        .flatten()
-        .find(|&index| *entry(&list, index) == known);
-    view.away.left = index.map(|index| Left {
+    let before = list["index"].as_u64().and_then(|now| now.checked_sub(1));
+    view.away.left = find(&known, [last, before]).map(|index| Left {
         index,
         location: known,
         line: view.session_line,
