@@ -242,7 +242,7 @@ fn a_reload_and_the_end_of_the_search_in_one_request_do_what_they_do_in_two() {
                             batch(view, &[reload, last.clone()]);
                         } else {
                             batch(view, &[reload]);
-                            batch(view, &[last.clone()]);
+                            batch(view, std::slice::from_ref(&last));
                         }
                     }
                 };
@@ -428,5 +428,25 @@ fn a_layout_changed_back_after_escape_is_the_screen_from_before() {
             after.chars().for_each(|what| change(&mut view, what));
             assert_eq!(seen(&mut view), began, "{name} {before} {during} {after}");
         }
+    }
+}
+
+/// The screen begins in the middle of a wrapped line.
+#[test]
+fn escape_without_a_new_layout_is_the_same_screen_to_the_row() {
+    let (mut view, _dir) = selecting(&lines(), "a.txt", WIDTH, HEIGHT);
+    place(&mut view, 30, 100);
+    ok(
+        &mut view,
+        "view.scroll",
+        json!({ "unit": "line", "count": 8 }),
+    );
+    let began = seen(&mut view);
+    assert!(began.3[1].starts_with("a gamma"), "{began:?}");
+    for typed in ["short 4", "qqq"] {
+        key(&mut view, "/");
+        type_in(&mut view, typed);
+        key(&mut view, "esc");
+        assert_eq!(seen(&mut view), began, "/{typed}");
     }
 }
