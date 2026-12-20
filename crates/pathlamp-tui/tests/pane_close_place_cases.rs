@@ -193,3 +193,44 @@ fn a_reload_that_moves_the_character_of_the_cursor_mode_to_another_row_goes_with
     });
     reloaded_meanwhile(true, |old| format!("new\n\n{old}"));
 }
+
+#[test]
+fn a_reload_during_the_second_look_after_the_cursor_mode_keeps_the_text_on_its_row() {
+    for (what, there, back) in PANE_AND_HELP {
+        let after = |look: bool| {
+            let (mut view, _tmp) = prepared(false, Top::Line, true);
+            by_words(&mut view, 5);
+            let path = path_of(&mut view);
+            if look {
+                there(&mut view);
+                back(&mut view);
+                there(&mut view);
+            } else {
+                ok(&mut view, "view.column", json!({ "enabled": false }));
+            }
+            rewrite(&mut view, &path, |old| format!("new\n\n{old}"));
+            if look {
+                back(&mut view);
+            }
+            agreed(&mut view, what)
+        };
+        assert_eq!(after(true), after(false), "{what}");
+    }
+}
+
+#[test]
+fn a_reload_meanwhile_on_a_tables_divider_agrees_with_the_session() {
+    for (what, there, back) in PANE_AND_HELP {
+        let (mut view, _tmp) = selecting(&table(), "doc.md", 40, HEIGHT);
+        ok(&mut view, "view.column", json!({ "enabled": true }));
+        let down = json!({ "unit": "line", "count": 4 });
+        ok(&mut view, "view.scroll", down);
+        let before = agreed(&mut view, what);
+        let path = path_of(&mut view);
+        there(&mut view);
+        rewrite(&mut view, &path, |old| format!("{old}\nmore\n"));
+        back(&mut view);
+        let after = agreed(&mut view, what);
+        assert_eq!((after.index, after.top), (before.index, before.top));
+    }
+}
