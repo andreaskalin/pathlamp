@@ -64,6 +64,10 @@ pub(crate) struct Origin {
     /// when rows changed in the same shape ([`ViewState::recount_origin`]).
     row: usize,
     shape: Option<Shape>,
+    /// The column the next match is gone to with, after a reload: the one
+    /// of the character the search began at, as a reload leaves it. `None`
+    /// for the one the view has.
+    pub(crate) column: Option<usize>,
 }
 
 /// A move of the session's location that is a search within the document.
@@ -160,6 +164,18 @@ pub(crate) fn keep_typed(session: &mut Session, moved: Option<Searched>, landed:
     });
 }
 
+/// What a reload left as it was around a line being typed
+/// ([`over_reload`]): the same lines, further down or up in the text.
+pub(crate) struct Unmoved {
+    /// The cursor's place in the new text.
+    pub(crate) pos: Pos,
+    /// How far the lines moved, in bytes and in lines.
+    bytes: isize,
+    lines: isize,
+    /// The layout line the cursor was on.
+    row: usize,
+}
+
 /// Called by [`crate::view::follow`] with what [`classify`] said, when the
 /// document `current` was reloaded while a line is typed in the cursor
 /// mode. The session has only found the text it was at again. The view is
@@ -167,7 +183,7 @@ pub(crate) fn keep_typed(session: &mut Session, moved: Option<Searched>, landed:
 ///
 /// * where the search and the screen are in lines that the reload did not
 ///   change, it would have done what it did in the old. The place is the
-///   one shown: returned as the cursor's in the new text;
+///   one shown, and returned;
 /// * else the session goes to where the search is in the new text, as when
 ///   a character is typed after the reload.
 ///
@@ -177,7 +193,7 @@ pub(crate) fn over_reload(
     session: &mut Session,
     moved: Option<Searched>,
     current: &Current,
-) -> Option<Pos> {
+) -> Option<Unmoved> {
     let searched = session.search_start().map(|start| &start.path);
     let here = searched == Some(&current.path) && !current.is_generated();
     if !here || !moved.is_some_and(|moved| moved.typing) {
@@ -194,14 +210,22 @@ pub(crate) fn over_reload(
     }
     let left = shown.typed.filter(|_| !jumped).and_then(|typed| {
         let rows = shown.source_shown()?;
-        Some((typed, shown.shown.clone()?, rows, shown.position()?.offset?))
+        let offset = shown.position()?.offset?;
+        let row = shown.global_cursor();
+        Some((typed, shown.shown.clone()?, rows, offset, row))
     });
-    let place = left.and_then(|(typed, old, rows, offset)| {
-        let start = session.search_start()?.pos.offset;
+    let place = left.and_then(|(typed, old, rows, offset, row)| {
+        let start = session.search_start()?.pos;
         let found = session.search_location()?.pos.offset;
         let text = &session.current_plain()?.text;
-        let shift = typed.shift((start, found), rows, old.text.text(), text.text())?;
-        text.offset_to_pos(offset.checked_add_signed(shift)?).ok()
+        let began = old.text.offset_to_pos(typed.start).ok()?;
+        let bytes = typed.shift((start.offset, found), rows, old.text.text(), text.text())?;
+        Some(Unmoved {
+            pos: text.offset_to_pos(offset.checked_add_signed(bytes)?).ok()?,
+            bytes,
+            lines: start.line.cast_signed() - began.line.cast_signed(),
+            row,
+        })
     });
     if place.is_none() {
         session.show_search();
@@ -303,6 +327,25 @@ impl ViewState {
         }
     }
 
+    /// After the place shown was held over a reload that left `unmoved` as
+    /// it was: the origin is of the new text, if its row was counted in rows
+    /// of the same shape. The next character then goes on from the screen
+    /// shown, as it does without a reload.
+    pub(crate) fn go_on_typing(&mut self, unmoved: &Unmoved) {
+        let shown = self.active();
+        let rows = shown.global_cursor().cast_signed() - unmoved.row.cast_signed();
+        let (shape, revision) = (shown.shape(), shown.revision());
+        let origin = self.search.origin.as_mut();
+        if let Some(origin) = origin.filter(|origin| origin.shape == Some(shape)) {
+            origin.revision = revision;
+            origin.row = origin.row.saturating_add_signed(rows);
+            origin.line = origin.line.saturating_add_signed(unmoved.lines);
+            origin.offset = origin.offset.saturating_add_signed(unmoved.bytes);
+            origin.place = origin.place.further(unmoved.lines, unmoved.bytes);
+            origin.column = Some(origin.offset);
+        }
+    }
+
     /// Puts the active view back where a search began, in `rows` rows,
     /// scrolled sideways to `hscroll` as far as it can be. `pos` is where
     /// the session has the search begin, found again when the document was
@@ -379,6 +422,7 @@ impl DocView {
             revision: self.revision(),
             row: self.global_cursor(),
             shape: Some(self.shape()),
+            column: None,
         }
     }
 

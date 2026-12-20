@@ -104,6 +104,24 @@ impl HeldPlace {
     pub(crate) fn hscroll(&self) -> usize {
         self.held.hscroll
     }
+
+    /// The place in a text where its lines are `lines` further down and
+    /// `bytes` further on.
+    pub(crate) fn further(self, lines: isize, bytes: isize) -> HeldPlace {
+        let offset = self.offset.map(|at| at.saturating_add_signed(bytes));
+        let column = self.held.column;
+        let column = column.map(|at| at.saturating_add_signed(bytes));
+        HeldPlace {
+            held: Held {
+                // A reload puts the column cursor on the character shown.
+                column: column.map(|at| offset.filter(|_| self.held.on_character).unwrap_or(at)),
+                ..self.held
+            },
+            line: self.line.saturating_add_signed(lines),
+            offset,
+            ..self
+        }
+    }
 }
 
 impl DocView {

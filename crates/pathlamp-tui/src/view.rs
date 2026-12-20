@@ -1901,7 +1901,7 @@ pub fn follow(session: &mut Session) {
         crate::away::depart(session, entry, once);
     }
     let mut moved = crate::search_mode::classify(session);
-    let typed_at = current
+    let unmoved = current
         .as_ref()
         .and_then(|current| crate::search_mode::over_reload(session, moved, current));
     let generation = session.generation();
@@ -2069,6 +2069,7 @@ pub fn follow(session: &mut Session) {
                     untold = told.is_some() && told != position;
                     let stepped = stepped(told, position);
                     let elsewhere = untold && stepped && !current.is_generated();
+                    let typed_at = unmoved.as_ref().map(|unmoved| unmoved.pos);
                     let moved_to = typed_at.or_else(|| {
                         let document = document.as_ref().filter(|_| elsewhere)?;
                         shown.re_anchored(document)
@@ -2174,6 +2175,8 @@ pub fn follow(session: &mut Session) {
                 moved.origin = Some(origin);
             }
             kept = view.active().keep_for_search(moved);
+        } else if origin.column.is_some() {
+            view.active_mut().column = origin.column;
         }
     }
     if let Some(rows) = rows.filter(|_| !back && !stands) {
@@ -2251,7 +2254,10 @@ pub fn follow(session: &mut Session) {
         None => shown.filter(|_| !untold),
     };
     view.session_line = line;
-    let typed = moved.filter(|_| jumped || typed_at.is_some());
+    if let Some(unmoved) = &unmoved {
+        view.go_on_typing(unmoved);
+    }
+    let typed = moved.filter(|_| jumped || unmoved.is_some());
     crate::search_mode::keep_typed(session, typed, jumped);
     crate::away::agree(session);
 }
