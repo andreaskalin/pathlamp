@@ -83,10 +83,13 @@ fn start(ctx: &mut Context<'_, PromptState>, backward: bool) -> Result<(), Error
         ctx.dispatch("nav.update", position.params())?;
     }
     let direction = if backward { "backward" } else { "forward" };
-    ctx.dispatch(
+    let found = ctx.dispatch(
         "search.start",
         json!({ "pattern": "", "direction": direction }),
     )?;
+    if let Some(view) = ctx.other_state::<ViewState>() {
+        view.begin_search(&found["location"]);
+    }
     Ok(())
 }
 

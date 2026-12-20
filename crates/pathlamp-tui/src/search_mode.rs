@@ -20,15 +20,17 @@
 //! scrolls as it does outside the mode.
 //!
 //! The place a search began at ([`Origin`]) is taken when its prompt
-//! opens and kept as any place is over a new layout ([`crate::held`]).
-//! Cancelling shows it again. So does the next match typed after a new
-//! layout, before the view goes to the match: the cursor's row is
-//! counted anew, and the text stays put when the match is on the screen
-//! the search began on.
+//! opens, or when the view first sees that a script has begun another
+//! search under it, and kept as any place is over a new layout
+//! ([`crate::held`]). It is of that one search of the session and of its
+//! document. Cancelling shows it again. So does the next match typed
+//! after the rows have changed, before the view goes to the match: the
+//! cursor's row is counted anew, and the text stays put when the match is
+//! on the screen the search began on.
 
 use pathlamp_core::Session;
 use pathlamp_text::Pos;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::held::{HeldPlace, Shape};
 use crate::view::{DocView, ViewState};
@@ -130,9 +132,21 @@ impl Moved {
 }
 
 impl ViewState {
+    /// Keeps the place shown as the origin of the search the prompt has
+    /// begun at `location`, before the view moves.
+    pub(crate) fn begin_search(&mut self, location: &Value) {
+        let path = location["path"].as_str().map(str::to_owned);
+        let pos = serde_json::from_value(location["pos"].clone()).ok();
+        let revision = self.active().revision();
+        self.search.origin = path
+            .zip(pos)
+            .and_then(|(path, pos)| self.origin_of(path, pos, revision));
+    }
+
     /// The place the active view shows as the origin of the search that
     /// begins at `start` in the document at `path`; `None` when the
-    /// view is elsewhere. `revision` is the session's: the view may show the text before a reload still.
+    /// view is elsewhere. `revision` is the session's: the view may show
+    /// the text before a reload still.
     fn origin_of(&mut self, path: String, start: Pos, revision: Option<u64>) -> Option<Origin> {
         let shown = self.active_mut();
         let position = shown.position()?;
