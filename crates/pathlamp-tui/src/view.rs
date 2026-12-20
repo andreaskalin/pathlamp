@@ -1925,15 +1925,14 @@ pub fn follow(session: &mut Session) {
     // no jump, but maybe a reload it has not seen.
     let same = view.area.revision() == current.as_ref().map(|c| c.revision);
     let shows = view.area.id() == current.as_ref().map(|c| c.id.as_str());
-    let back = left
+    let mut came_from = left
         .take_if(|left| left.kept.is_none())
         .filter(|left| shows && left.is_at(entry, &here, same, once));
-    let jumped = jumped && back.is_none();
-    let stands = back.is_some() && same;
-    let mut came_back = back.as_ref().map(|left| left.in_cursor_mode);
-    if let Some((back, now)) = back.zip(view.area.position()) {
-        told = Some(back.told(now));
-        session_line = back.line;
+    let jumped = jumped && came_from.is_none();
+    let stands = came_from.is_some() && same;
+    if let Some((left, now)) = came_from.as_ref().zip(view.area.position()) {
+        told = Some(left.told(now));
+        session_line = left.line;
         moved = None;
     }
     if kind_is("help") && view.area.id() != current.as_ref().map(|c| c.id.as_str()) {
@@ -2012,16 +2011,16 @@ pub fn follow(session: &mut Session) {
                     shown.start_format(made);
                 }
                 if let Some((left, place, text, same)) = returned {
-                    came_back = Some(left.in_cursor_mode);
                     hscroll = place.hscroll();
                     shown.format_renewed = shown.format_pending.is_some();
                     shown.text = Some(text);
                     if same {
-                        again = Some((left, place));
+                        again = Some(place);
                     } else {
                         let lines = place.line.cast_signed() - left.line.cast_signed();
                         held = Some((place.held, lines));
                     }
+                    came_from = Some(left);
                 }
             } else if revised {
                 // The screen as the reader left it, before the layout goes.
@@ -2161,12 +2160,11 @@ pub fn follow(session: &mut Session) {
             .map_or(hscroll, crate::search_mode::Kept::hscroll);
         view.lay_out_sideways(shape);
         let shown = view.active_mut();
-        if let Some((left, place)) = &again {
+        if let Some(place) = again {
             shown.hscroll = hscroll;
-            shown.show_again(*place, rows);
+            shown.show_again(place, rows);
             // The cursor mode ended when the document was left.
             shown.end_column();
-            told = shown.position().map(|now| left.told(now));
         } else if let Some((mut held, lines)) = held {
             // The column cursor of a reloaded document stays on.
             let pos = pathlamp_text::Pos {
@@ -2178,7 +2176,8 @@ pub fn follow(session: &mut Session) {
             let from = line.saturating_add_signed(lines);
             // The cursor mode ended when the document was left: the place
             // is the one of a reload in the mode, and then it ends.
-            let ended = came_back == Some(true) && shown.column.is_none();
+            let ended = came_from.as_ref().is_some_and(|left| left.in_cursor_mode)
+                && shown.column.is_none();
             if ended {
                 shown.column = Some(pos.offset);
                 on_text = held.on_character;
@@ -2187,7 +2186,7 @@ pub fn follow(session: &mut Session) {
                 held.on_character = false;
             }
             shown.show_reloaded(held, from, pos, on_text, rows);
-            if came_back.is_some() && shown.column.is_some() {
+            if came_from.is_some() && shown.column.is_some() {
                 shown.end_column();
                 untold |= shown.cursor_source_line() != Some(line);
             }
@@ -2214,10 +2213,10 @@ pub fn follow(session: &mut Session) {
         view.set_message(Some(crate::format::invalid_message(made)));
     }
     // A place the session does not know is left for the client to report.
-    view.reported = if stands || again.is_some() {
-        told
-    } else {
-        view.active().position().filter(|_| !untold)
+    let shown = view.active().position();
+    view.reported = match came_from.filter(|_| stands || again.is_some()) {
+        Some(left) => shown.map(|now| left.told(now)),
+        None => shown.filter(|_| !untold),
     };
     view.session_line = line;
     crate::away::agree(session);

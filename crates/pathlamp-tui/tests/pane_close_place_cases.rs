@@ -453,3 +453,23 @@ fn a_selection_started_while_the_pane_has_the_focus_ends_on_the_way_back() {
         assert_eq!(after, before, "no cursor mode, reload {reload}");
     }
 }
+
+#[test]
+fn a_code_block_that_wraps_again_after_the_help_has_the_cursor_on_its_text() {
+    let text = format!("```rust\n// {}```\n\nplain\n", long("C"));
+    let (mut view, _tmp) = selecting(&text, "doc.md", WIDTH, HEIGHT);
+    ok(
+        &mut view,
+        "view.goto",
+        json!({ "target": "line", "value": 2 }),
+    );
+    ok(&mut view, "view.wrap", json!({ "enabled": false }));
+    ok(&mut view, "view.column", json!({ "enabled": true }));
+    by_words(&mut view, 20);
+    assert!(!agreed(&mut view, "before").rows[2].contains("Cw"), "cut");
+    // The mode of a block lasts while the document is shown.
+    f1(&mut view);
+    q(&mut view);
+    let after = agreed(&mut view, "back");
+    assert!(after.cursor_row().contains("Cw20"), "{after:?}");
+}
