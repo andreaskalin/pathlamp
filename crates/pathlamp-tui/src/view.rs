@@ -1923,13 +1923,13 @@ pub fn follow(session: &mut Session) {
     let mut left = (!view.away.aside).then(|| view.away.left.take()).flatten();
     // Back from the directory pane the area stands on the place still:
     // no jump, but maybe a reload it has not seen.
-    let same = view.area.revision() == current.as_ref().map(|c| c.revision);
+    let revision = current.as_ref().map(|c| c.revision);
     let shows = view.area.id() == current.as_ref().map(|c| c.id.as_str());
     let mut came_from = left
         .take_if(|left| left.kept.is_none())
-        .filter(|left| shows && left.is_at(entry, &here, same, once));
+        .filter(|left| shows && left.is_at(entry, &here, revision, once));
     let jumped = jumped && came_from.is_none();
-    let stands = came_from.is_some() && same;
+    let stands = came_from.as_ref().is_some_and(|left| left.is_of(revision));
     if let Some((left, now)) = came_from.as_ref().zip(view.area.position()) {
         told = Some(left.told(now));
         session_line = left.line;
@@ -1966,10 +1966,13 @@ pub fn follow(session: &mut Session) {
     let returned = left
         .zip(document.as_ref())
         .and_then(|(mut left, document)| {
-            let (place, text) = left.kept.take()?;
-            let same = text.text() == document.text.text();
-            let at = left.is_at(entry, &here, same, once);
-            at.then_some((left, place, text, same))
+            let (place, text) = left
+                .kept
+                .take()
+                .filter(|_| left.is_at(entry, &here, revision, once))?;
+            // A file closed and opened again starts at the same revision.
+            let same = left.is_of(revision) && text.text() == document.text.text();
+            Some((left, place, text, same))
         });
     // A reload of a document shown formatted has its plan made again.
     let renewed = current

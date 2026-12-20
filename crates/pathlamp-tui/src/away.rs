@@ -47,6 +47,8 @@ pub(crate) struct Left {
     /// The history entry of the location left, and that location.
     index: u64,
     location: Value,
+    /// The revision of the file the area showed.
+    revision: Option<u64>,
     /// The source line the session had the cursor on, in the text shown.
     pub(crate) line: usize,
     /// Where the view was, as it told the session.
@@ -85,15 +87,29 @@ impl Left {
         told
     }
 
-    /// Whether the session, at `location` of history entry `index`, is
-    /// back where this was left. In a text that is not the `same` the
-    /// session has found the location again itself. `once` says that the
-    /// location moved only once since the view last followed: a location
-    /// with no view in it is also what a jump to its line would leave.
-    pub(crate) fn is_at(&self, index: u64, location: &Value, same: bool, once: bool) -> bool {
+    /// Whether this is of `revision` of its file. A reload gives another,
+    /// also one of the same text.
+    pub(crate) fn is_of(&self, revision: Option<u64>) -> bool {
+        self.revision == revision
+    }
+
+    /// Whether the session, at `location` of history entry `index` in
+    /// `revision` of the file, is back where this was left. In another
+    /// revision the session has found the location again itself, which
+    /// alters it (its anchor) also when it is the same place. `once` says
+    /// that the location moved only once since the view last followed: a
+    /// location with no view in it is also what a jump to its line would
+    /// leave.
+    pub(crate) fn is_at(
+        &self,
+        index: u64,
+        location: &Value,
+        revision: Option<u64>,
+        once: bool,
+    ) -> bool {
         index == self.index
             && (once || !location["view"].is_null())
-            && if same {
+            && if self.is_of(revision) {
                 *location == self.location
             } else {
                 location["path"] == self.location["path"]
@@ -147,6 +163,7 @@ pub(crate) fn depart(session: &mut Session, last: Option<u64>, once: bool) {
     view.away.left = find(&known, [last, before]).map(|index| Left {
         index,
         location: known,
+        revision: view.area().revision(),
         line: view.session_line,
         position,
         in_cursor_mode: position.offset.is_some(),
@@ -209,6 +226,7 @@ impl ViewState {
         self.away.left = Some(Left {
             index,
             location,
+            revision: self.area().revision(),
             line: way.line,
             position: way.position,
             in_cursor_mode: way.told.offset.is_some(),
