@@ -81,3 +81,22 @@ fn a_new_layout_while_typing_changes_nothing_for_the_reload_after_it() {
         }
     }
 }
+
+/// The same without a reload: the change marks of a reload are such a new
+/// layout, a moment after it.
+#[test]
+fn a_new_layout_while_typing_keeps_the_cursor_on_its_text() {
+    for layout in [numbers(true), width(24)] {
+        for pattern in [["z", "e", "b"], ["5", "backspace", "5"]] {
+            let typed = pattern.map(Key);
+            let (mut view, _dir) = viewer(true);
+            key(&mut view, "/");
+            take(&mut view, &typed);
+            let before = seen_now(&mut view);
+            take(&mut view, std::slice::from_ref(&layout));
+            let after = seen_now(&mut view);
+            let offset = |seen: &Seen| seen.at["offset"].clone();
+            assert_eq!(offset(&after), offset(&before), "{typed:?} {layout:?}");
+        }
+    }
+}
