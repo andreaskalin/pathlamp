@@ -502,3 +502,33 @@ fn only_a_format_the_reader_asks_for_goes_back_to_the_left_edge() {
         assert_eq!(place(&mut view).2, 0, "{enabled}");
     }
 }
+
+/// A reload that changes the line itself puts the cursor on another row
+/// of it: a later layout and back keeps that row, not the one counted in
+/// the text before. With the column cursor, and without.
+#[test]
+fn a_layout_changed_and_back_after_a_reload_of_the_line_keeps_its_row() {
+    for column in [true, false] {
+        for first in [false, true] {
+            let text: String = (1..=60)
+                .map(|line| format!("long {line} {}\n", "alpha beta gamma delta ".repeat(5)))
+                .collect();
+            let (_dir, path) = temp_file("long.txt", &text);
+            let (mut view, _) = viewing(&path, NARROW, false);
+            set(&mut view, "view.line_numbers", &json!(first));
+            ok(&mut view, "view.column", json!({"enabled": true}));
+            ok(&mut view, "view.cursor", json!({"line": 30, "col": 101}));
+            ok(&mut view, "view.column", json!({"enabled": column}));
+            set(&mut view, "view.line_numbers", &json!(false));
+            std::fs::write(&path, text.replace("gamma", "gam")).unwrap();
+            ok(&mut view, "doc.reload", json!({"path": path}));
+            let reloaded = (place(&mut view), rows(&mut view));
+            for _ in 0..2 {
+                set(&mut view, "view.line_numbers", &json!(true));
+                set(&mut view, "view.line_numbers", &json!(false));
+            }
+            let now = (place(&mut view), rows(&mut view));
+            assert_eq!(now, reloaded, "column {column}, numbers first {first}");
+        }
+    }
+}

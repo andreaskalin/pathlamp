@@ -450,3 +450,21 @@ fn escape_without_a_new_layout_is_the_same_screen_to_the_row() {
         assert_eq!(seen(&mut view), began, "/{typed}");
     }
 }
+
+/// The line itself is changed by a reload, then a character is typed.
+#[test]
+fn escape_after_a_changed_line_and_a_typed_character_is_where_the_reload_goes() {
+    let shorter = |view: &mut EventLoop| rewrite(view, |text| text.replace("gamma", "gam"));
+    let (mut alone, _dir) = selecting(&lines(), "a.txt", WIDTH, HEIGHT);
+    place(&mut alone, 30, 101);
+    shorter(&mut alone);
+    let (mut view, _dir) = selecting(&lines(), "a.txt", WIDTH, HEIGHT);
+    place(&mut view, 30, 101);
+    key(&mut view, "/");
+    key(&mut view, "4");
+    shorter(&mut view);
+    key(&mut view, "9");
+    key(&mut view, "esc");
+    let (now, wanted) = (seen(&mut view), seen(&mut alone));
+    assert_eq!((now.0, now.1, now.2), (wanted.0, wanted.1, wanted.2));
+}
