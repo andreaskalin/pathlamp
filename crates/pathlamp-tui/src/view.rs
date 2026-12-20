@@ -1924,7 +1924,6 @@ pub fn follow(session: &mut Session) {
     let restored = location.and_then(|l| l.view.as_ref()).map(|v| v.hscroll);
     let mut hscroll = restored.unwrap_or(0);
     let mut at = location.map_or((1, 1), |l| (l.pos.line, l.pos.col));
-    let searching = session.search_start().is_some();
     let start = session.search_start().or(location).map(|l| l.pos);
     let at_start = restored.filter(|_| start == location.map(|l| l.pos));
     let mut kept = None;
@@ -2252,13 +2251,8 @@ pub fn follow(session: &mut Session) {
         None => shown.filter(|_| !untold),
     };
     view.session_line = line;
-    (view.area.typed, view.dir.typed) = (None, None);
-    let shown = view.active();
-    let typing = searching && moved.is_some_and(|moved| moved.typing);
-    let typed = typing && shown.column.is_some() && (jumped || typed_at.is_some());
-    let anchor = typed.then(|| shown.anchor());
-    let typed = anchor.and_then(|anchor| crate::search_mode::Typed::at(session, anchor));
-    view_state(session).active_mut().typed = typed;
+    let typed = moved.filter(|_| jumped || typed_at.is_some());
+    crate::search_mode::keep_typed(session, typed, jumped);
     crate::away::agree(session);
 }
 

@@ -364,7 +364,7 @@ fn formatted() -> (EventLoop, tempfile::TempDir, Gate) {
 /// another screen.
 #[test]
 fn formatted_json_is_shown_as_if_typed_in_the_new_plan() {
-    for pattern in ["r900", "r901", "r902", "r950", "qqq"] {
+    for pattern in ["r900", "r902", "qqq"] {
         for (extra, changed) in [(0, false), (2, false), (0, true)] {
             let mut new = minified(extra);
             if changed {

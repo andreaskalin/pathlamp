@@ -132,17 +132,32 @@ pub(crate) struct Typed {
     /// The offsets the search began at and is at, in the text shown.
     start: usize,
     found: usize,
+    /// Whether the search went there in the text as written, while the plan
+    /// of a reloaded document is made: another screen has the match once it
+    /// is shown formatted ([`type_again`]).
+    as_written: bool,
 }
 
-impl Typed {
-    /// `anchor` as left by the search in progress in `session`, if any.
-    pub(crate) fn at(session: &Session, anchor: Anchor) -> Option<Typed> {
-        Some(Typed {
-            anchor,
-            start: session.search_start()?.pos.offset,
-            found: session.search_location()?.pos.offset,
-        })
-    }
+/// Keeps where the view stands now as where the line being typed left it,
+/// after [`crate::view::follow`] showed the search `moved`, or held its place
+/// over a reload (not `landed`); else, and with the cursor mode off, there is
+/// no such place.
+pub(crate) fn keep_typed(session: &mut Session, moved: Option<Searched>, landed: bool) {
+    let start = session.search_start().map(|start| start.pos.offset);
+    let found = session.search_location().map(|found| found.pos.offset);
+    let view = view_state(session);
+    let last = view.active().typed;
+    view.area_mut().typed = None;
+    let shown = view.active_mut();
+    let renewing = shown.format_renewed && shown.format_pending.is_some();
+    let typed = start.zip(found);
+    let typed = typed.filter(|_| shown.column.is_some() && moved.is_some_and(|m| m.typing));
+    shown.typed = typed.map(|(start, found)| Typed {
+        anchor: shown.anchor(),
+        start,
+        found,
+        as_written: renewing && (landed || last.is_some_and(|last| last.as_written)),
+    });
 }
 
 /// Called by [`crate::view::follow`] with what [`classify`] said, when the
@@ -182,9 +197,10 @@ pub(crate) fn over_reload(
         Some((typed, shown.shown.clone()?, rows, shown.position()?.offset?))
     });
     let place = left.and_then(|(typed, old, rows, offset)| {
-        let new = Typed::at(session, typed.anchor)?;
+        let start = session.search_start()?.pos.offset;
+        let found = session.search_location()?.pos.offset;
         let text = &session.current_plain()?.text;
-        let shift = typed.shift(new, rows, old.text.text(), text.text())?;
+        let shift = typed.shift((start, found), rows, old.text.text(), text.text())?;
         text.offset_to_pos(offset.checked_add_signed(shift)?).ok()
     });
     if place.is_none() {
@@ -195,11 +211,18 @@ pub(crate) fn over_reload(
 
 impl Typed {
     /// How far the lines from the first to the last of `rows` (offsets in
-    /// `old`) and of the search have moved in `new`, the text of the search
-    /// `to`; `None` when one of them changed, or the search is elsewhere.
-    fn shift(self, to: Typed, rows: Range<usize>, old: &str, new: &str) -> Option<isize> {
-        let shift = to.start.cast_signed() - self.start.cast_signed();
-        if self.found.checked_add_signed(shift) != Some(to.found) {
+    /// `old`) and of the search have moved in `new`, where the search began
+    /// at `start` and is at `found`; `None` when one of them changed, or the
+    /// search is elsewhere.
+    fn shift(
+        self,
+        (start, found): (usize, usize),
+        rows: Range<usize>,
+        old: &str,
+        new: &str,
+    ) -> Option<isize> {
+        let shift = start.cast_signed() - self.start.cast_signed();
+        if self.found.checked_add_signed(shift) != Some(found) {
             return None;
         }
         let first = rows.start.min(self.start).min(self.found);
@@ -213,6 +236,16 @@ impl Typed {
         let whole = (from == 0 || new.as_bytes().get(from - 1) == Some(&b'\n'))
             && new.as_bytes().get(to).is_none_or(|&end| end == b'\n');
         (whole && new.get(from..to)? == &old[first..last]).then_some(shift)
+    }
+}
+
+/// Called when the document is shown formatted by the plan made after a
+/// reload: puts the view where the line typed leaves it in these rows, if
+/// `as_written` ([`DocView::typed_as_written`], before they were shown).
+pub(crate) fn type_again(session: &mut Session, as_written: bool) {
+    if as_written {
+        session.show_search();
+        crate::view::follow(session);
     }
 }
 
@@ -323,6 +356,12 @@ impl Kept {
 }
 
 impl DocView {
+    /// Whether the view stands where a typed line left it in the text as
+    /// written, of a document that is formatted once its plan is made.
+    pub(crate) fn typed_as_written(&self) -> bool {
+        self.stands_typed() && self.typed.is_some_and(|typed| typed.as_written)
+    }
+
     /// The source from the top row to the cursor's.
     fn source_shown(&self) -> Option<Range<usize>> {
         let top = self.layout.lines.get(self.top)?.source.start.offset;
