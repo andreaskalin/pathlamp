@@ -402,3 +402,31 @@ fn a_jump_to_another_document_while_typing_ends_the_place() {
     key(&mut view, "esc");
     assert_eq!(seen(&mut view), before);
 }
+
+/// The place stays held after Escape, so that a layout changed before or
+/// during the search and back after it ends on the same screen; also in
+/// the rows of formatted JSON.
+#[test]
+fn a_layout_changed_back_after_escape_is_the_screen_from_before() {
+    let items: Vec<String> = (1..=40)
+        .map(|n| format!("{{\"id\":{n},\"text\":\"{}\"}}", "some words ".repeat(6)))
+        .collect();
+    let json = format!("[{}]\n", items.join(","));
+    for (name, text, at) in [("a.txt", lines(), (30, 100)), ("a.json", json, (1, 1000))] {
+        for (before, during, after) in [("n", "", "N"), ("", "n", "N"), ("n", "s", "SN")] {
+            let (mut view, _dir) = selecting(&text, name, WIDTH, HEIGHT);
+            if name == "a.json" {
+                ok(&mut view, "view.format", json!({ "enabled": true }));
+            }
+            place(&mut view, at.0, at.1);
+            let began = seen(&mut view);
+            before.chars().for_each(|what| change(&mut view, what));
+            key(&mut view, "/");
+            type_in(&mut view, "4");
+            during.chars().for_each(|what| change(&mut view, what));
+            key(&mut view, "esc");
+            after.chars().for_each(|what| change(&mut view, what));
+            assert_eq!(seen(&mut view), began, "{name} {before} {during} {after}");
+        }
+    }
+}
