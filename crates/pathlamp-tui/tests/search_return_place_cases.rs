@@ -12,7 +12,7 @@ mod mouse_select_common;
 
 use column_motions_common::*;
 use mouse_select_common::*;
-use pathlamp_tui::EventLoop;
+use pathlamp_tui::{Event, EventLoop};
 use serde_json::{Value, json};
 
 const WIDTH: u16 = 40;
@@ -201,4 +201,55 @@ fn a_character_typed_after_any_new_layouts_goes_on_as_if_they_were_made_first() 
         };
         (now, swept(at, |_| (), changes, whole))
     });
+}
+
+/// The commands in one request, which the view catches up with once.
+fn batch(view: &mut EventLoop, commands: &[(&str, Value)]) {
+    let request: Vec<Value> = (0..)
+        .zip(commands)
+        .map(|(id, (method, params))| {
+            json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })
+        })
+        .collect();
+    let (reply, answer) = std::sync::mpsc::channel();
+    let line = json!(request).to_string();
+    view.sender().send(Event::Line { line, reply }).unwrap();
+    view.turn().unwrap();
+    let answered: Value = serde_json::from_str(&answer.try_recv().unwrap()).unwrap();
+    for response in answered.as_array().unwrap() {
+        assert!(response.get("error").is_none(), "{commands:?}: {answered}");
+    }
+}
+
+#[test]
+fn a_reload_and_the_end_of_the_search_in_one_request_do_what_they_do_in_two() {
+    let insert = |text: &str| ("prompt.edit", json!({ "action": "insert", "text": text }));
+    for (name, text, places) in &fixtures() {
+        for &at in places {
+            for last in [insert("9"), ("prompt.abort", json!({}))] {
+                let typed = |view: &mut EventLoop| {
+                    key(view, "/");
+                    type_in(view, if at.0 % 2 == 0 { "short 4" } else { "Part " });
+                };
+                let end = |together: bool| {
+                    let last = last.clone();
+                    move |view: &mut EventLoop| {
+                        let path = path_of(view);
+                        let text = std::fs::read_to_string(&path).unwrap();
+                        std::fs::write(&path, format!("{}\n{text}", "above ".repeat(20))).unwrap();
+                        let reload = ("doc.reload", json!({ "path": path }));
+                        if together {
+                            batch(view, &[reload, last.clone()]);
+                        } else {
+                            batch(view, &[reload]);
+                            batch(view, &[last.clone()]);
+                        }
+                    }
+                };
+                let wanted = swept((name, text, at), typed, "", end(false));
+                let now = swept((name, text, at), typed, "", end(true));
+                assert_eq!(now, wanted, "{name} {at:?} {last:?}");
+            }
+        }
+    }
 }
