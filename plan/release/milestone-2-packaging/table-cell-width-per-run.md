@@ -33,12 +33,17 @@ so that such a row does not stick out by a cell.
       `line_width` says and the rules are in the same column on every
       line, over cells of marks, wide characters and styled spans.
 - [ ] `anything_lays_out_validly` passes 20 000 cases.
+- [ ] (Grown 2026-12-20: the fix turned a line one cell too wide into a
+      panic.) No wrapped line is wider than its width, except one that
+      holds a single grapheme that is; and the record view lays out at
+      every width from 1 without a panic, its rule in one column.
 
 ## Execution notes
 
 * **Crates:** pathlamp-layout. **Split roles** (P100): the red step is the
   helpers and the case; the property is the writer's too.
-* **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+* **Points:** 6 (3 before it grew). **Model:** sonnet (writer), opus
+  (implementer).
 
 ## As built (2026-12-20)
 

@@ -94,10 +94,10 @@
 //! is truncated. At widths of 1 to 3 half the width is one cell, and a
 //! wide grapheme of a label takes two: the label column is then two
 //! cells for every field, so the bar stays in one column. Such lines are
-//! wider than the width, as all the record's lines are there. Values keep their inline classes and source mapping
-//! and are left-aligned. A line's source is its cell's, the first line
-//! of a field from the cell's start and the others at its end. The
-//! layout has no [`TableLayout`] entry.
+//! wider than the width, as all the record's lines are there. Values keep
+//! their inline classes and source mapping and are left-aligned. A line's
+//! source is its cell's, the first line of a field from the cell's start
+//! and the others at its end. The layout has no [`TableLayout`] entry.
 //!
 //! [`header_lines`]: crate::FrozenRegion::header_lines
 //! [`first_column_width`]: crate::FrozenRegion::first_column_width
