@@ -19,7 +19,7 @@ so that a fast runner is not a red job.
 
 - [x] With a scratch sleep before the render the test fails before the
       change and passes after.
-- [ ] `cursor_definition` passes in the `macos` job of the next CI run.
+- [x] `cursor_definition` passes in the `macos` job of the next CI run.
 
 ## Execution notes
 
@@ -33,3 +33,6 @@ runner before, 3 of 3 passed after. The sleep is removed. A smaller
 window is left: the turn that applies the key also takes in what is
 queued when it ends, so an index done within that turn would still fail
 the test.
+
+Ticked 2026-12-20: passed in every Unix job, `macos` among them, of run
+50602164190.
