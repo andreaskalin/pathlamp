@@ -181,7 +181,7 @@ impl DocView {
         rows: usize,
     ) -> HeldPlace {
         let hscroll = self.hscroll;
-        self.show_held(line, Some(pos.offset), held, rows);
+        let has_row = self.show_held(line, Some(pos.offset), held, rows);
         let counted = self.global_cursor();
         if self.column.is_some() {
             if on_character {
@@ -199,7 +199,7 @@ impl DocView {
         // anew only then: far down a long line that costs.
         let same_shape = held.shape == self.shape();
         let counts = if on_character {
-            same_shape && stayed
+            same_shape && has_row && stayed
         } else {
             !same_shape || self.on_row_shown(line, held)
         };
@@ -300,14 +300,15 @@ impl DocView {
     /// on, on the same row of the screen where the document allows it;
     /// the cursor is never moved to fit the top. `offset` is the one the
     /// cursor is placed at, the column cursor's character when it is on
-    /// one.
+    /// one. Returns whether the line has the row counted; else the cursor
+    /// is on the nearest it has.
     pub(crate) fn show_held(
         &mut self,
         line: usize,
         offset: Option<usize>,
         held: Held,
         rows: usize,
-    ) {
+    ) -> bool {
         let shown = line.saturating_add_signed(held.shown);
         let source = |line| self.text.as_ref().and_then(|text| text.line_text(line));
         let text = source(line).map(|start| {
@@ -319,11 +320,15 @@ impl DocView {
         let start = source(shown).map(|text| text.start);
         let by_text =
             held.shape != self.shape() && held.shown >= 0 && (held.row > 0 || held.at > 0);
-        let cursor = match text.filter(|_| by_text && held.row >= 0) {
-            Some(text) => self.row_of_text(shown, text, held.within, held.on_character),
+        let (cursor, has_row) = match text.filter(|_| by_text && held.row >= 0) {
+            Some(text) => {
+                let row = self.row_of_text(shown, text, held.within, held.on_character);
+                (row, true)
+            }
             None => {
                 let first = self.row_starting(line);
-                self.row_of_line(first, line, held.row)
+                let row = self.row_of_line(first, line, held.row);
+                (row, row == first.saturating_add_signed(held.row))
             }
         };
         if self.hscroll > 0 {
@@ -338,6 +343,7 @@ impl DocView {
             // The row starts on a line before: the text says which.
             self.placed = text.map(|text| (cursor, text));
         }
+        has_row
     }
 
     /// Has the offset the cursor was placed at, if any, at the start of
