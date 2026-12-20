@@ -1926,6 +1926,7 @@ pub fn follow(session: &mut Session) {
         .filter(|left| shows && left.is_at(entry, &here, same, once));
     let jumped = jumped && back.is_none();
     let stands = back.is_some() && same;
+    let mut came_back = back.is_some();
     if let Some((back, now)) = back.zip(view.area.position()) {
         told = Some(back.told(now));
         session_line = back.line;
@@ -2016,6 +2017,7 @@ pub fn follow(session: &mut Session) {
                         let lines = place.line.cast_signed() - left.line.cast_signed();
                         held = Some((place.held, lines));
                     }
+                    came_back = true;
                 }
             } else if revised {
                 // The screen as the reader left it, before the layout goes.
@@ -2166,8 +2168,19 @@ pub fn follow(session: &mut Session) {
                 col: at.1,
             };
             shown.hscroll = hscroll;
-            let line = line.saturating_add_signed(lines);
-            shown.show_reloaded(held, line, pos, on_text, rows);
+            let from = line.saturating_add_signed(lines);
+            // The cursor mode ended when the document was left: the place
+            // is the one of a reload in the mode, and then it ends.
+            let ended = came_back && shown.column.is_none() && held.in_cursor_mode();
+            if ended {
+                shown.column = Some(pos.offset);
+                on_text = held.on_character;
+            }
+            shown.show_reloaded(held, from, pos, on_text, rows);
+            if ended {
+                shown.end_column();
+                untold |= shown.cursor_source_line() != Some(line);
+            }
         } else {
             // A jump, also one to where the view stands, ends the place.
             shown.show_place(line, offset, top_line, rows);

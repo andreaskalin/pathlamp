@@ -189,7 +189,7 @@ impl ViewState {
             way.line = left.line;
             way.told = Position {
                 line,
-                offset: None,
+                offset: left.position.offset.and(number(&now["pos"]["offset"])),
                 top_line: number(&now["view"]["top_line"]).unwrap_or(line),
                 ..position
             };
