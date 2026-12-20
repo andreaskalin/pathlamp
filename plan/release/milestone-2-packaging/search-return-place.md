@@ -25,3 +25,30 @@ so that a reload or a resize while I type does not lose my place.
 
 * **Crates:** pathlamp-tui. **Split roles** (P100).
 * **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+
+## As built (2026-12-20)
+
+* **The place a search began at is a held place**
+  (`crates/pathlamp-tui/src/held.rs`), not a row number. It is taken when
+  the prompt opens (`ViewState::begin_search` in `search_mode.rs`).
+  Escape, and a line with no match, show it again as any place is shown
+  over a new layout, so several changes and changes back do not drift.
+* **The next match typed after a new layout** is gone to from that place:
+  the view is put there first, then on the match. Without a new layout a
+  typed character does what it did.
+* **A reload:** the session finds the search's start again already; the
+  view asks it (`Session::search_start`, hidden, not a command) and does
+  not search for the text a second time. `DocView::show_reloaded` is the
+  one step that shows a place in the text of a reload.
+* **Changed for the reader beyond the criterion:**
+  * Escape also gives back the top when the screen began in the middle
+    of a wrapped line; it went to that line's first row.
+  * A typed character may scroll once after a new layout although the
+    match was on the screen, when it was not on the one the search began
+    on. Links woven into a markdown document are such a layout.
+  * On a screen made lower meanwhile, Escape goes to the text the search
+    began at. The same resize without a search leaves the cursor on the
+    nearest row that is left.
+* With the cursor mode off nothing changed.
+* Tests of this step:
+  `crates/pathlamp-tui/tests/search_return_place_cases.rs`.
