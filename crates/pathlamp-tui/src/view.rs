@@ -344,7 +344,7 @@ pub(crate) struct DocView {
     pub(crate) held: Option<(Anchor, HeldPlace)>,
     /// Where the line typed in the search prompt left the view, in the
     /// cursor mode; `None` when no line is typed.
-    pub(crate) typed: Option<Anchor>,
+    pub(crate) typed: Option<crate::search_mode::Typed>,
     /// How often `view.wrap` has changed how a block is laid out: part of
     /// what decides where the lines break into rows.
     pub(crate) block_mode_changes: usize,
@@ -1613,10 +1613,13 @@ impl ViewState {
     }
 
     /// The source line the session has the active view's cursor on, or
-    /// will have once it is told of a motion it has not heard of.
+    /// will have once it is told of a motion it has not heard of. While a
+    /// search is typed the session is at its match, so it is the line the
+    /// view has the cursor on.
     fn session_line_now(&self) -> Option<usize> {
         let position = self.active().position()?;
-        Some(if stepped(self.reported, Some(position)) {
+        let elsewhere = stepped(self.reported, Some(position)) || self.active().stands_typed();
+        Some(if elsewhere {
             self.active().told_line(position)
         } else {
             self.session_line
@@ -1892,9 +1895,9 @@ pub fn follow(session: &mut Session) {
         crate::away::depart(session, entry, once);
     }
     let mut moved = crate::search_mode::classify(session);
-    if let Some(current) = &current {
-        crate::search_mode::over_reload(session, moved, current);
-    }
+    let typed_at = current
+        .as_ref()
+        .and_then(|current| crate::search_mode::over_reload(session, moved, current));
     let generation = session.generation();
     // Whether a command moved the location since the view last caught up:
     // a reload does not, and a jump after it in the same catch-up (the
@@ -2061,17 +2064,17 @@ pub fn follow(session: &mut Session) {
                     untold = told.is_some() && told != position;
                     let stepped = stepped(told, position);
                     let elsewhere = untold && stepped && !current.is_generated();
-                    let moved_to = document
-                        .as_ref()
-                        .filter(|_| elsewhere)
-                        .and_then(|document| shown.re_anchored(document));
+                    let moved_to = typed_at.or_else(|| {
+                        let document = document.as_ref().filter(|_| elsewhere)?;
+                        shown.re_anchored(document)
+                    });
                     if let Some(pos) = moved_to {
                         (line, offset, at) = (pos.line, Some(pos.offset), (pos.line, pos.col));
                         hscroll = shown.hscroll;
                     }
                     // Counted from the line that is found again.
                     let from = position
-                        .filter(|_| stepped)
+                        .filter(|_| stepped || moved_to.is_some())
                         .map_or(session_line, |position| shown.told_line(position));
                     held = match shown.standing() {
                         Some(place) => {
@@ -2243,10 +2246,13 @@ pub fn follow(session: &mut Session) {
         None => shown.filter(|_| !untold),
     };
     view.session_line = line;
-    let typing = jumped && searching && moved.is_some_and(|moved| moved.typing);
     (view.area.typed, view.dir.typed) = (None, None);
-    let shown = view.active_mut();
-    shown.typed = (typing && shown.column.is_some()).then(|| shown.anchor());
+    let shown = view.active();
+    let typing = searching && moved.is_some_and(|moved| moved.typing);
+    let typed = typing && shown.column.is_some() && (jumped || typed_at.is_some());
+    let anchor = typed.then(|| shown.anchor());
+    let typed = anchor.and_then(|anchor| crate::search_mode::Typed::at(session, anchor));
+    view_state(session).active_mut().typed = typed;
     crate::away::agree(session);
 }
 

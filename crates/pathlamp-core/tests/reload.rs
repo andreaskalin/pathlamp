@@ -524,8 +524,12 @@ fn the_location_goes_to_where_a_search_in_progress_is_in_the_new_text() {
     let (_dir, mut session, path) = searching("live-show");
     let shown = |session: &mut Session| {
         let moved = session.moved_generation();
+        let found = session.search_location();
         session.show_search();
         let location = session.current_location().unwrap().clone();
+        if session.moved_generation() > moved {
+            assert_eq!(found.as_ref(), Some(&location));
+        }
         (location, session.moved_generation() > moved)
     };
     let nearer = rows(0, true).replace("row 45\n", "needle 45\n");

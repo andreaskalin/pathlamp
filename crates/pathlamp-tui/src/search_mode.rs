@@ -28,11 +28,13 @@
 //! cursor's row is counted anew, and the text stays put when the match is
 //! on the screen the search began on.
 
+use std::ops::Range;
+
 use pathlamp_core::Session;
 use pathlamp_text::Pos;
 use serde_json::{Value, json};
 
-use crate::held::{HeldPlace, Shape};
+use crate::held::{Anchor, HeldPlace, Shape};
 use crate::view::{Current, DocView, ViewState, view_state};
 
 /// The history as the view last saw it: the entry the session is at, and
@@ -121,17 +123,50 @@ pub(crate) fn classify(session: &mut Session) -> Option<Searched> {
     Some(Searched { typing, origin })
 }
 
-/// Called by [`crate::view::follow`] with what [`classify`] said: when the
-/// document was reloaded while a line is typed in the cursor mode, has the
-/// session go to where the search is in the new text. The session has only
-/// found the match it was on again; the line is then typed once more, in
-/// the new text. Not when the reader has moved the view since it was typed,
-/// or a command has moved the session elsewhere.
-pub(crate) fn over_reload(session: &mut Session, moved: Option<Searched>, current: &Current) {
+/// Where a line typed in the search prompt left a view, in the cursor
+/// mode. It is of the view while that stands there, also over new layouts
+/// ([`DocView::stands_typed`]).
+#[derive(Clone, Copy)]
+pub(crate) struct Typed {
+    pub(crate) anchor: Anchor,
+    /// The offsets the search began at and is at, in the text shown.
+    start: usize,
+    found: usize,
+}
+
+impl Typed {
+    /// `anchor` as left by the search in progress in `session`, if any.
+    pub(crate) fn at(session: &Session, anchor: Anchor) -> Option<Typed> {
+        Some(Typed {
+            anchor,
+            start: session.search_start()?.pos.offset,
+            found: session.search_location()?.pos.offset,
+        })
+    }
+}
+
+/// Called by [`crate::view::follow`] with what [`classify`] said, when the
+/// document `current` was reloaded while a line is typed in the cursor
+/// mode. The session has only found the text it was at again. The view is
+/// to be as if the line had been typed in the new text:
+///
+/// * where the search and the screen are in lines that the reload did not
+///   change, it would have done what it did in the old. The place is the
+///   one shown: returned as the cursor's in the new text;
+/// * else the session goes to where the search is in the new text, as when
+///   a character is typed after the reload.
+///
+/// Neither when the reader has moved the view since, or a command the
+/// session.
+pub(crate) fn over_reload(
+    session: &mut Session,
+    moved: Option<Searched>,
+    current: &Current,
+) -> Option<Pos> {
     let searched = session.search_start().map(|start| &start.path);
     let here = searched == Some(&current.path) && !current.is_generated();
     if !here || !moved.is_some_and(|moved| moved.typing) {
-        return;
+        return None;
     }
     let generation = session.moved_generation();
     let view = view_state(session);
@@ -139,9 +174,45 @@ pub(crate) fn over_reload(session: &mut Session, moved: Option<Searched>, curren
     let shown = view.active();
     let reloaded =
         shown.id() == Some(current.id.as_str()) && shown.revision() != Some(current.revision);
-    let typed = shown.typed == Some(shown.anchor());
-    if reloaded && shown.column.is_some() && (jumped || typed) {
+    if !reloaded || shown.column.is_none() || !(jumped || shown.stands_typed()) {
+        return None;
+    }
+    let left = shown.typed.filter(|_| !jumped).and_then(|typed| {
+        let rows = shown.source_shown()?;
+        Some((typed, shown.shown.clone()?, rows, shown.position()?.offset?))
+    });
+    let place = left.and_then(|(typed, old, rows, offset)| {
+        let new = Typed::at(session, typed.anchor)?;
+        let text = &session.current_plain()?.text;
+        let shift = typed.shift(new, rows, old.text.text(), text.text())?;
+        text.offset_to_pos(offset.checked_add_signed(shift)?).ok()
+    });
+    if place.is_none() {
         session.show_search();
+    }
+    place
+}
+
+impl Typed {
+    /// How far the lines from the first to the last of `rows` (offsets in
+    /// `old`) and of the search have moved in `new`, the text of the search
+    /// `to`; `None` when one of them changed, or the search is elsewhere.
+    fn shift(self, to: Typed, rows: Range<usize>, old: &str, new: &str) -> Option<isize> {
+        let shift = to.start.cast_signed() - self.start.cast_signed();
+        if self.found.checked_add_signed(shift) != Some(to.found) {
+            return None;
+        }
+        let first = rows.start.min(self.start).min(self.found);
+        let last = rows.end.max(self.start).max(self.found);
+        let first = old[..first].rfind('\n').map_or(0, |at| at + 1);
+        let last = old[last..].find('\n').map_or(old.len(), |at| last + at);
+        let (from, to) = (
+            first.checked_add_signed(shift)?,
+            last.checked_add_signed(shift)?,
+        );
+        let whole = (from == 0 || new.as_bytes().get(from - 1) == Some(&b'\n'))
+            && new.as_bytes().get(to).is_none_or(|&end| end == b'\n');
+        (whole && new.get(from..to)? == &old[first..last]).then_some(shift)
     }
 }
 
@@ -252,6 +323,13 @@ impl Kept {
 }
 
 impl DocView {
+    /// The source from the top row to the cursor's.
+    fn source_shown(&self) -> Option<Range<usize>> {
+        let top = self.layout.lines.get(self.top)?.source.start.offset;
+        let end = self.layout.lines.get(self.cursor)?.source.end.offset;
+        Some(top..end.max(top))
+    }
+
     /// The origin of a search with `place` shown as the view stands, which
     /// the session has at `pos`.
     fn origin_at(&self, place: HeldPlace, pos: Pos) -> Origin {

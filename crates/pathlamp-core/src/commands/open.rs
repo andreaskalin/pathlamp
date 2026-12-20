@@ -333,11 +333,17 @@ impl Open {
         self.search.as_ref()
     }
 
+    /// Where the search in progress is, if any.
+    pub(crate) fn search_location(&self) -> Option<Location> {
+        self.live_search().map(LiveSearch::location)
+    }
+
     /// Moves the cursor to where the search in progress is, when it is in
     /// the current document.
     pub(crate) fn show_search(&mut self) {
-        let live = self.live_search().map(LiveSearch::location);
-        let here = live.filter(|location| self.current.as_ref() == Some(&location.path));
+        let here = self
+            .search_location()
+            .filter(|location| self.current.as_ref() == Some(&location.path));
         if let Some(location) = here {
             self.move_cursor(location);
         }
