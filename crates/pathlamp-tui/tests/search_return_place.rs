@@ -280,3 +280,7 @@ fn a_nearer_match_typed_after_a_resize_goes_on_from_the_text_it_began_at() {
 fn a_nearer_match_typed_after_a_reload_with_lines_added_above_goes_on_from_the_text_it_began_at() {
     typed(&RELOAD, "plain 1", "2");
 }
+#[test]
+fn a_character_typed_after_a_resize_goes_on_from_the_text_it_began_at() {
+    typed(&RESIZE, "zebr", "a");
+}
