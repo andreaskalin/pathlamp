@@ -33,7 +33,7 @@ use pathlamp_text::Pos;
 use serde_json::{Value, json};
 
 use crate::held::{HeldPlace, Shape};
-use crate::view::{DocView, ViewState};
+use crate::view::{Current, DocView, ViewState, view_state};
 
 /// The history as the view last saw it: the entry the session is at, and
 /// how many there are.
@@ -68,7 +68,7 @@ pub(crate) struct Origin {
 #[derive(Clone, Copy)]
 pub(crate) struct Searched {
     /// Whether the prompt is open.
-    typing: bool,
+    pub(crate) typing: bool,
     /// Where the search of the prompt began.
     pub(crate) origin: Option<Origin>,
 }
@@ -119,6 +119,30 @@ pub(crate) fn classify(session: &mut Session) -> Option<Searched> {
     });
     view.search.origin = origin.filter(|_| begun);
     Some(Searched { typing, origin })
+}
+
+/// Called by [`crate::view::follow`] with what [`classify`] said: when the
+/// document was reloaded while a line is typed in the cursor mode, has the
+/// session go to where the search is in the new text. The session has only
+/// found the match it was on again; the line is then typed once more, in
+/// the new text. Not when the reader has moved the view since it was typed,
+/// or a command has moved the session elsewhere.
+pub(crate) fn over_reload(session: &mut Session, moved: Option<Searched>, current: &Current) {
+    let searched = session.search_start().map(|start| &start.path);
+    let here = searched == Some(&current.path) && !current.is_generated();
+    if !here || !moved.is_some_and(|moved| moved.typing) {
+        return;
+    }
+    let generation = session.moved_generation();
+    let view = view_state(session);
+    let jumped = view.moved_since_shown(generation);
+    let shown = view.active();
+    let reloaded =
+        shown.id() == Some(current.id.as_str()) && shown.revision() != Some(current.revision);
+    let typed = shown.typed == Some(shown.anchor());
+    if reloaded && shown.column.is_some() && (jumped || typed) {
+        session.show_search();
+    }
 }
 
 impl ViewState {
