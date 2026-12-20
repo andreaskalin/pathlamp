@@ -277,6 +277,39 @@ fn a_character_typed_after_a_scroll_and_a_reload_goes_on_from_the_screen_shown()
     }
 }
 
+/// A column the reader chose while typing is the one the next match is gone
+/// to with, as without a reload.
+#[test]
+fn a_column_chosen_while_typing_is_kept_over_the_reload() {
+    let chosen = Run("view.cursor", json!({ "line": 32, "col": 3 }));
+    let steps = [insert("plain 3"), chosen, Key("4")];
+    let (mut view, _dir) = viewer(true);
+    key(&mut view, "/");
+    take(&mut view, &steps[..2]);
+    reload(&mut view, &text(0));
+    take(&mut view, &steps[2..]);
+    assert_eq!(seen_now(&mut view), had_first(&steps, &text(0)));
+}
+
+/// The prompt opened with the cursor mode off, which a command turned on
+/// while the search was typed: Escape goes to where the search began.
+#[test]
+fn escape_after_the_cursor_mode_was_turned_on_and_a_reload_is_at_the_start() {
+    let (mut view, _dir) = viewer(true);
+    ok(&mut view, "view.column", json!({ "enabled": false }));
+    ok(&mut view, "view.cursor", json!({ "line": 30 }));
+    key(&mut view, "/");
+    take(&mut view, &[insert("plain 3")]);
+    ok(&mut view, "view.column", json!({ "enabled": true }));
+    take(&mut view, &[insert("4")]);
+    let chosen = Run("view.cursor", json!({ "line": 2, "col": 40 }));
+    take(&mut view, &[chosen]);
+    reload(&mut view, &text(0));
+    key(&mut view, "esc");
+    let at = seen_now(&mut view).at;
+    assert_eq!((&at["line"], &at["col"]), (&json!(30), &json!(1)));
+}
+
 /// The prompt open with `pattern` typed, looking backward.
 fn looking(back: bool, pattern: &str) -> [Step; 2] {
     let direction = if back { "backward" } else { "forward" };
