@@ -53,6 +53,7 @@
 //! ratatui is used for its buffer and its diffing only, never for a
 //! backend: only `pathlamp-term` writes escape sequences.
 
+mod away;
 mod breadcrumbs;
 pub mod client;
 mod column;

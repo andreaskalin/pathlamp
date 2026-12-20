@@ -1,0 +1,225 @@
+//! The place left for the directory pane or for the help, and the way
+//! back to it.
+//!
+//! Both are another document made current, a jump, and the way back is
+//! a jump too: `nav.goto` when the pane lets go of the focus
+//! ([`crate::dir_pane::leave`]), `nav.back` from the help. A location is
+//! a source line, so a jump shows the line's first row; but the reader
+//! only looked aside, and comes back to the place left. That place is
+//! one of [`crate::held`]:
+//!
+//! * the document area keeps its file while the directory pane shows the
+//!   listing, so its view still stands on the place, over every new layout
+//!   meanwhile, and the way back leaves it alone;
+//! * the help takes the file's place in the area: the [`HeldPlace`] is
+//!   put aside with the text it was counted in
+//!   ([`ViewState::put_aside`]) and shown again in the layout of the way
+//!   back.
+//!
+//! The place is of one entry of the history ([`Left`]), the one that has
+//! the location left. Coming back is being at that entry, at that
+//! location. Any other location is a jump and is shown as one; and the
+//! place ends as soon as the view shows a document in the area again,
+//! whether it was used or not, so it cannot come back later.
+
+use pathlamp_core::Session;
+use serde_json::{Value, json};
+
+use crate::held::HeldPlace;
+use crate::selection::Source;
+use crate::view::{Position, ViewState, stepped, view_state};
+
+/// What the view knows of where the reader looks aside from.
+#[derive(Default)]
+pub(crate) struct Away {
+    /// The session's location when the view last followed it or told it
+    /// of a motion.
+    known: Option<Value>,
+    /// Whether the document last followed was the help or the directory
+    /// pane's listing.
+    pub(crate) aside: bool,
+    /// The place to come back to.
+    pub(crate) left: Option<Left>,
+}
+
+/// The place in the document area that was left.
+pub(crate) struct Left {
+    /// The history entry of the location left, and that location.
+    index: u64,
+    location: Value,
+    /// The source line the session had the cursor on, in the text shown.
+    pub(crate) line: usize,
+    /// Where the view was, as it told the session.
+    position: Position,
+    /// The place and the text it is counted in, once another document is
+    /// shown in the area; `None` while the area still stands there.
+    pub(crate) kept: Option<(HeldPlace, Source)>,
+}
+
+impl Left {
+    /// Whether the view of the place, at `now`, was moved since. The
+    /// column cursor goes when the document loses the keys: no motion.
+    fn moved(&self, now: Position) -> bool {
+        let Position {
+            line,
+            offset,
+            hscroll,
+            ..
+        } = self.position;
+        (line, hscroll) != (now.line, now.hscroll) || (now.offset.is_some() && now.offset != offset)
+    }
+
+    /// The position the session was told of, to be compared with `now`,
+    /// the view's: they differ when the view was moved, or shows another
+    /// top line.
+    pub(crate) fn told(&self, now: Position) -> Position {
+        let offset = if self.moved(now) {
+            self.position.offset
+        } else {
+            now.offset
+        };
+        Position {
+            offset,
+            ..self.position
+        }
+    }
+
+    /// Whether the session, at `location` of history entry `index`, is
+    /// back where this was left. In a text that is not the `same` the
+    /// session has found the location again itself. `once` says that the
+    /// location moved only once since the view last followed: a location
+    /// with no view in it is also what a jump to its line would leave.
+    pub(crate) fn is_at(&self, index: u64, location: &Value, same: bool, once: bool) -> bool {
+        index == self.index
+            && (once || !location["view"].is_null())
+            && if same {
+                *location == self.location
+            } else {
+                location["path"] == self.location["path"]
+            }
+    }
+}
+
+/// The session's current location, as `nav.history` lists it.
+pub(crate) fn location(session: &Session) -> Value {
+    json!(session.current_location())
+}
+
+/// Remembers that the view and the session agree on the place.
+pub(crate) fn agree(session: &mut Session) {
+    let known = location(session);
+    view_state(session).away.known = Some(known);
+}
+
+/// Called by [`crate::view::follow`] when the help or a directory was
+/// made current: takes the place in the area as the one to come back to,
+/// unless the reader was aside already. `last` is the history entry the
+/// view last followed the session to. There is none when the view or the
+/// session moved since they agreed: the location left is then not what
+/// the area shows. `once` as in [`Left::is_at`].
+pub(crate) fn depart(session: &mut Session, last: Option<u64>, once: bool) {
+    let away = &view_state(session).away;
+    if away.aside || away.left.is_some() {
+        return;
+    }
+    let Ok(list) = session.dispatch("nav.history", json!({})) else {
+        return;
+    };
+    let view = view_state(session);
+    let Some((known, position)) = view.away.known.clone().zip(view.area().position()) else {
+        return;
+    };
+    if stepped(view.reported, Some(position)) || (!once && known["view"].is_null()) {
+        return;
+    }
+    // The jump may have merged the entry with the one before it, or
+    // dropped the oldest: then it is the one before the entry reached.
+    let before = list["index"]
+        .as_u64()
+        .and_then(|index| index.checked_sub(1));
+    let index = [last, before]
+        .into_iter()
+        .flatten()
+        .find(|&index| *entry(&list, index) == known);
+    view.away.left = index.map(|index| Left {
+        index,
+        location: known,
+        line: view.session_line,
+        position,
+        kept: None,
+    });
+}
+
+/// The location of entry `index` of what `nav.history` returned; null
+/// when there is none.
+fn entry(list: &Value, index: u64) -> &Value {
+    let index = usize::try_from(index).unwrap_or(usize::MAX);
+    &list["entries"][index]["location"]
+}
+
+/// Where the area's file is gone back to when the directory pane lets go
+/// of the focus ([`crate::dir_pane::leave`]).
+pub(crate) struct Return {
+    /// The line the place is counted from in the text the area shows.
+    line: usize,
+    position: Position,
+    /// What the session is told.
+    pub(crate) told: Position,
+}
+
+impl ViewState {
+    /// Where to go back to for the area at `position`, with `list` what
+    /// `nav.history` returned: the line the session had there, found
+    /// again by it when the file was reloaded meanwhile, unless the area
+    /// was moved since.
+    pub(crate) fn way_back(&mut self, position: Position, list: &Value) -> Return {
+        let mut way = Return {
+            line: position.line,
+            position,
+            told: position,
+        };
+        let left = self.away.left.take();
+        let Some(left) = left.filter(|left| left.kept.is_none() && !left.moved(position)) else {
+            return way;
+        };
+        let now = entry(list, left.index);
+        let number = |value: &Value| value.as_u64().and_then(|n| usize::try_from(n).ok());
+        let line = number(&now["pos"]["line"]).filter(|_| now["path"] == left.location["path"]);
+        let Some(line) = line else { return way };
+        way.line = left.line;
+        way.told.line = line;
+        if *now != left.location {
+            way.told.offset = None;
+            way.told.top_line = number(&now["view"]["top_line"]).unwrap_or(line);
+        }
+        way
+    }
+
+    /// Takes `way` as gone: the session is at `location`, entry `index`
+    /// of the history, and the area stands on the place still.
+    pub(crate) fn went_back(&mut self, way: &Return, index: u64, location: Value) {
+        self.away.left = Some(Left {
+            index,
+            location,
+            line: way.line,
+            position: way.position,
+            kept: None,
+        });
+    }
+
+    /// Puts the place aside before the area shows the help.
+    pub(crate) fn put_aside(&mut self) {
+        let Some(mut left) = self.away.left.take() else {
+            return;
+        };
+        if left.kept.is_none() {
+            let area = self.area_mut();
+            if area.position().is_none_or(|now| left.moved(now)) {
+                return;
+            }
+            let place = area.place_to_keep(Some(left.line));
+            left.kept = place.map(HeldPlace::without_column).zip(area.text.take());
+        }
+        self.away.left = Some(left);
+    }
+}

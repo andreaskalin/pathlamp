@@ -1161,6 +1161,8 @@ pub struct ViewState {
     pub(crate) marks: Vec<std::ops::Range<usize>>,
     /// What the history was when the location last moved.
     pub(crate) search: crate::search_mode::Moves,
+    /// The place to come back to from the directory pane or the help.
+    pub(crate) away: crate::away::Away,
     /// The open prompt, as the status row draws it.
     pub(crate) prompt: Option<crate::prompt::PromptLine>,
     /// The keys hint labels are made of.
@@ -1248,6 +1250,7 @@ impl Default for ViewState {
             cursor_applied: false,
             marks: Vec::new(),
             search: crate::search_mode::Moves::default(),
+            away: crate::away::Away::default(),
             prompt: None,
             hint_alphabet: DEFAULT_ALPHABET.chars().collect(),
             message: None,
@@ -1805,7 +1808,7 @@ impl ViewState {
 
 /// Whether the cursor of a view at `position` was moved since the session
 /// was told of `told`: the top alone differs after a new layout too.
-fn stepped(told: Option<Position>, position: Option<Position>) -> bool {
+pub(crate) fn stepped(told: Option<Position>, position: Option<Position>) -> bool {
     let cursor = |p: Position| (p.line, p.offset, p.hscroll);
     told.map(cursor) != position.map(cursor)
 }
@@ -1859,7 +1862,8 @@ pub fn follow(session: &mut Session) {
         let list = session.dispatch("nav.history", json!({})).ok();
         view_state(session).history.load(list.as_ref());
     }
-    let mut moved = crate::search_mode::classify(session);
+    let once = last.is_some_and(|last| session.moved_generation() == last + 1);
+    let entry = view_state(session).search.entry();
     let current = session.current_plain().map(|d| Current {
         id: d.id.clone(),
         path: d.path.clone(),
@@ -1869,6 +1873,11 @@ pub fn follow(session: &mut Session) {
             .and_then(|kind| kind.as_str().map(str::to_owned))
             .unwrap_or_default(),
     });
+    if (current.as_ref()).is_some_and(|c| matches!(c.kind.as_str(), "directory" | "help")) {
+        crate::away::depart(session, entry, once);
+    }
+    let mut moved = crate::search_mode::classify(session);
+    let here = crate::away::location(session);
     let root = current
         .as_ref()
         .filter(|c| c.kind == "directory")
@@ -1892,8 +1901,8 @@ pub fn follow(session: &mut Session) {
     let mut began = None;
     let view = view_state(session);
     view.shown = Some(generation);
-    let told = view.reported;
-    let session_line = view.session_line;
+    let mut told = view.reported;
+    let mut session_line = view.session_line;
     if root.is_some() {
         view.project_root = root;
     }
@@ -1902,6 +1911,25 @@ pub fn follow(session: &mut Session) {
     view.results_current = kind_is("results");
     if let Some(current) = &current {
         crate::dir_pane::follow_focus(view, &current.id);
+    }
+    view.away.aside = kind_is("help") || view.dir_shown();
+    let entry = view.search.entry().unwrap_or(0);
+    // The way back from the directory pane or the help ends the place
+    // left there, whether it leads to it or not.
+    let mut left = (!view.away.aside).then(|| view.away.left.take()).flatten();
+    // Back from the directory pane the area stands on the place still:
+    // no jump, but maybe a reload it has not seen.
+    let same = view.area.revision() == current.as_ref().map(|c| c.revision);
+    let shows = view.area.id() == current.as_ref().map(|c| c.id.as_str());
+    let back = left
+        .take_if(|left| left.kept.is_none())
+        .filter(|left| shows && left.is_at(entry, &here, same, once));
+    let jumped = jumped && back.is_none();
+    let stands = back.is_some() && same;
+    if let Some((back, now)) = back.zip(view.area.position()) {
+        told = Some(back.told(now));
+        session_line = back.line;
+        moved = None;
     }
     let marks = current
         .as_ref()
@@ -1912,19 +1940,30 @@ pub fn follow(session: &mut Session) {
     // changes, after what a layout ends. Laying a long document out
     // anew (and copying it to do so) at such a move cost each key typed
     // into `/` most of a second.
-    let still = current.as_ref().is_some_and(|c| {
-        let shown = view.active();
-        !view.dir_shown()
-            && shown.id() == Some(c.id.as_str())
-            && shown.revision() == Some(c.revision)
-            && !shown.record
-            && shown.marks == marks
-    });
+    let still = stands
+        || current.as_ref().is_some_and(|c| {
+            let shown = view.active();
+            !view.dir_shown()
+                && shown.id() == Some(c.id.as_str())
+                && shown.revision() == Some(c.revision)
+                && !shown.record
+                && shown.marks == marks
+        });
     let document = if still {
         None
     } else {
         session.current_document().map(std::borrow::Cow::into_owned)
     };
+    // Back from the help the place was put aside.
+    let mut again = None;
+    let returned = left
+        .zip(document.as_ref())
+        .and_then(|(mut left, document)| {
+            let (place, text) = left.kept.take()?;
+            let same = text.text() == document.text.text();
+            let at = left.is_at(entry, &here, same, once);
+            at.then_some((left, place, text, same))
+        });
     // A reload of a document shown formatted has its plan made again.
     let renewed = current
         .as_ref()
@@ -1953,13 +1992,27 @@ pub fn follow(session: &mut Session) {
             let revised = same && shown.revision() != Some(current.revision);
             let another = !same;
             if another {
-                shown.options.block_modes.clear();
+                if !shown.options.block_modes.is_empty() {
+                    shown.options.block_modes.clear();
+                    shown.block_mode_changes += 1;
+                }
                 // A directory document starts cut (one row to an entry),
                 // whatever the option `view.wrap` says.
                 shown.options.wrap_lines = shown.wrap_default() && !is_directory;
                 shown.reset_format();
                 if let Some(Some(made)) = &auto {
                     shown.start_format(made);
+                }
+                if let Some((left, place, text, same)) = returned {
+                    hscroll = place.hscroll();
+                    shown.format_renewed = shown.format_pending.is_some();
+                    shown.text = Some(text);
+                    if same {
+                        again = Some((left, place));
+                    } else {
+                        let lines = place.line.cast_signed() - left.line.cast_signed();
+                        held = Some((place.held, lines));
+                    }
                 }
             } else if revised {
                 // The screen as the reader left it, before the layout goes.
@@ -2031,7 +2084,8 @@ pub fn follow(session: &mut Session) {
             }
             // A jump leaves the cursor mode, and its selection with it;
             // a search within the document, and a reload, do not.
-            let stays = placed || kept.is_some() || began.is_some() || searched_from.is_some();
+            let stays =
+                stands || placed || kept.is_some() || began.is_some() || searched_from.is_some();
             if another || (shown.column.is_some() && !stays) {
                 shown.selection = None;
                 shown.column = None;
@@ -2047,7 +2101,9 @@ pub fn follow(session: &mut Session) {
                 None => {
                     shown.focus = None;
                     shown.hints = None;
-                    shown.placed = None;
+                    if !stands {
+                        shown.placed = None;
+                    }
                 }
             }
             if another {
@@ -2077,7 +2133,7 @@ pub fn follow(session: &mut Session) {
             kept = view.active().keep_for_search(moved);
         }
     }
-    if let Some(rows) = rows.filter(|_| !back) {
+    if let Some(rows) = rows.filter(|_| !back && !stands) {
         if let Some(((pos, from), hscroll)) = searched_from {
             view.lay_out_sideways(hscroll);
             let shown = view.active_mut();
@@ -2093,7 +2149,11 @@ pub fn follow(session: &mut Session) {
             .map_or(hscroll, crate::search_mode::Kept::hscroll);
         view.lay_out_sideways(shape);
         let shown = view.active_mut();
-        if let Some((held, lines)) = held {
+        if let Some((left, place)) = &again {
+            shown.hscroll = hscroll;
+            shown.show_again(*place, rows);
+            told = shown.position().map(|now| left.told(now));
+        } else if let Some((held, lines)) = held {
             // The column cursor of a reloaded document stays on.
             let pos = pathlamp_text::Pos {
                 offset: offset.unwrap_or(0),
@@ -2126,8 +2186,13 @@ pub fn follow(session: &mut Session) {
         view.set_message(Some(crate::format::invalid_message(made)));
     }
     // A place the session does not know is left for the client to report.
-    view.reported = view.active().position().filter(|_| !untold);
+    view.reported = if stands || again.is_some() {
+        told
+    } else {
+        view.active().position().filter(|_| !untold)
+    };
     view.session_line = line;
+    crate::away::agree(session);
 }
 
 /// Lays the area's document out again from the session's current

@@ -12,7 +12,8 @@
 //! * **Leaving.** Focus moving off the pane while the directory is
 //!   current dispatches `nav.goto` back to the area's file at its line,
 //!   then `nav.update` with its top line: a jump too, so `nav.back`
-//!   re-enters the listing. Never `doc.open`.
+//!   re-enters the listing. Never `doc.open`. The area stays on the
+//!   place it stands on ([`crate::away`]).
 //! * **Following.** A directory made current while the area shows a
 //!   file focuses the pane; a file made current while it has focus
 //!   returns focus to the document ([`follow_focus`]).
@@ -68,8 +69,16 @@ pub(crate) fn leave(context: &mut Context<'_, ViewState>) -> Result<(), Error> {
         view.refollow();
         return Ok(());
     };
-    context.dispatch("nav.goto", json!({ "path": path, "line": position.line }))?;
-    context.dispatch("nav.update", position.params())?;
+    let list = context.dispatch("nav.history", json!({}))?;
+    let way = context.state_mut().way_back(position, &list);
+    let told = way.told;
+    context.dispatch("nav.goto", json!({ "path": path, "line": told.line }))?;
+    context.dispatch("nav.update", told.params())?;
+    let list = context.dispatch("nav.history", json!({}))?;
+    let mut info = context.dispatch("session.info", json!({}))?;
+    let index = list["index"].as_u64().unwrap_or(0);
+    let state = context.state_mut();
+    state.went_back(&way, index, info["location"].take());
     Ok(())
 }
 

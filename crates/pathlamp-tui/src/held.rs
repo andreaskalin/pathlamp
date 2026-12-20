@@ -99,6 +99,14 @@ impl HeldPlace {
     pub(crate) fn hscroll(&self) -> usize {
         self.held.hscroll
     }
+
+    /// The place once the cursor mode has ended: the column cursor is
+    /// gone, and the cursor is the row with the text it was on.
+    pub(crate) fn without_column(mut self) -> Self {
+        self.held.column = None;
+        self.held.on_character = false;
+        self
+    }
 }
 
 impl DocView {
