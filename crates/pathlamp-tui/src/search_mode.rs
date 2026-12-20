@@ -127,7 +127,10 @@ impl ViewState {
         shown.hscroll = hscroll;
         let Origin { place, line, .. } = origin;
         let origin = if origin.revision == shown.revision() {
+            // The column cursor may have been turned on since.
+            let column = shown.column;
             shown.show_again(place, rows);
+            shown.column = shown.column.or(column);
             shown.origin_at((place, line))
         } else {
             let lines = place.line.cast_signed() - line.cast_signed();
