@@ -10,8 +10,11 @@ mod mouse_common;
 mod mouse_select_common;
 mod reload_while_typing_common;
 
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
+
 use column_motions_common::place;
-use mouse_select_common::{key, ok};
+use mouse_select_common::{key, ok, selecting};
 use pathlamp_tui::{Event, EventLoop};
 use reload_while_typing_common::*;
 use serde_json::{Value, json};
@@ -301,5 +304,88 @@ fn a_search_by_command_without_a_prompt_stays_on_the_text_it_found() {
             (before.rows, before.cells),
             "{how:?}"
         );
+    }
+}
+
+/// The gate a formatting job waits at before it makes its plan, open or
+/// not.
+type Gate = Arc<(Mutex<bool>, Condvar)>;
+
+fn set(gate: &Gate, open: bool) {
+    *gate.0.lock().unwrap() = open;
+    gate.1.notify_all();
+}
+
+/// Turns the loop until the rows are shown.
+fn wait_formatted(view: &mut EventLoop) {
+    let waiting = Instant::now();
+    while ok(view, "view.info", json!({}))["format"]["formatted"] != json!(true) {
+        assert!(waiting.elapsed() < Duration::from_secs(60), "no plan");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// A JSON file of one line, whose plan a job makes; `extra` records come
+/// before the first.
+fn minified(extra: usize) -> String {
+    let record = |tag: &str, n: usize| {
+        let words = "some words ".repeat(12);
+        format!("{{\"id\":\"{tag}{n}\",\"text\":\"{words}\"}}")
+    };
+    let records: Vec<String> = (0..extra)
+        .map(|n| record("new", n))
+        .chain((0..2000).map(|n| record("r", n)))
+        .collect();
+    format!("[{}]\n", records.join(","))
+}
+
+/// A viewer of [`minified`] shown formatted, the cursor in the record
+/// `r900`, and the gate of its jobs, which is open.
+fn formatted() -> (EventLoop, tempfile::TempDir, Gate) {
+    let text = minified(0);
+    assert!(text.len() > 256 * 1024, "the file needs a job");
+    let (mut view, dir) = selecting(&text, "big.json", WIDTH, HEIGHT);
+    let gate = Gate::new((Mutex::new(true), Condvar::new()));
+    let held = Arc::clone(&gate);
+    view.session_mut().hold_formatting(move || {
+        let open = held.0.lock().unwrap();
+        drop(held.1.wait_while(open, |open| !*open).unwrap());
+    });
+    let cap = json!({ "name": "format.max_line", "value": 16_000_000 });
+    ok(&mut view, "config.set", cap);
+    ok(&mut view, "view.format", json!({ "enabled": true }));
+    wait_formatted(&mut view);
+    place(&mut view, 1, text.find("r900").unwrap() + 1);
+    (view, dir, gate)
+}
+
+/// The plan of formatted JSON is made again after the reload, by a job:
+/// in between the text is shown as written, where the same match is on
+/// another screen.
+#[test]
+fn formatted_json_is_shown_as_if_typed_in_the_new_plan() {
+    for pattern in ["r900", "r901", "r902", "r950", "qqq"] {
+        for (extra, changed) in [(0, false), (2, false), (0, true)] {
+            let mut new = minified(extra);
+            if changed {
+                new = new.replace("r901", "s901").replace("r902", "r901");
+            }
+            let (mut first, _a, _) = formatted();
+            reload(&mut first, &new);
+            wait_formatted(&mut first);
+            take(&mut first, &looking(false, pattern));
+            let (mut view, _b, gate) = formatted();
+            take(&mut view, &looking(false, pattern));
+            let before = seen_now(&mut view);
+            set(&gate, false);
+            reload(&mut view, &new);
+            set(&gate, true);
+            wait_formatted(&mut view);
+            let after = seen_now(&mut view);
+            assert_eq!(after, seen_now(&mut first), "/{pattern} {extra} {changed}");
+            if (extra, changed) == (0, false) {
+                assert_eq!(after, before, "/{pattern}");
+            }
+        }
     }
 }
