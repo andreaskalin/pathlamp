@@ -2086,40 +2086,31 @@ pub fn follow(session: &mut Session) {
             .as_ref()
             .map_or(hscroll, crate::search_mode::Kept::hscroll);
         view.lay_out_sideways(shape);
-        match held {
-            Some((held, lines)) => {
-                let line = line.saturating_add_signed(lines);
-                view.active_mut().show_held(line, offset, held, rows);
+        let shown = view.active_mut();
+        if let Some((held, lines)) = held {
+            // The column cursor of a reloaded document stays on.
+            let pos = pathlamp_text::Pos {
+                offset: offset.unwrap_or(0),
+                line: at.0,
+                col: at.1,
+            };
+            shown.hscroll = hscroll;
+            let line = line.saturating_add_signed(lines);
+            shown.show_reloaded(held, line, pos, on_text, rows);
+        } else {
+            // A jump, also one to where the view stands, ends the place.
+            shown.show_place(line, offset, top_line, rows);
+            if placed {
+                shown.place_column(at.0, at.1);
+                shown.settle(rows);
             }
-            None => view.active_mut().show_place(line, offset, top_line, rows),
         }
         if let Some(kept) = kept {
             let wanted = view
                 .active_mut()
                 .land(kept, hscroll, at, top_line.is_some(), rows);
             view.scroll_sideways(wanted);
-        }
-        if placed {
-            // The column cursor of a reloaded document stays on, at
-            // the character the old one was found again at; on a row
-            // that draws none (a blank one, a table's divider), the row
-            // is the place.
-            if on_text || held.is_none() {
-                view.active_mut().place_column(at.0, at.1);
-            } else {
-                view.active_mut().column = offset;
-            }
-            view.active_mut().settle(rows);
-        }
-        // Where the reload left the view, with the column cursor placed.
-        // A jump, also one to where the view stands, ends the place.
-        let shown = view.active_mut();
-        match held {
-            Some((held, lines)) => {
-                let line = line.saturating_add_signed(lines);
-                shown.keep_reloaded(held, line, offset, hscroll, on_text);
-            }
-            None => shown.held = None,
+            view.active_mut().held = None;
         }
     }
     if let Some(Some(

@@ -21,6 +21,8 @@
 //!   the view off its anchor, and a jump ends the place, also one to
 //!   where the view stands.
 
+use pathlamp_text::Pos;
+
 use crate::view::DocView;
 
 /// Where a view stands: its cursor and top layout lines (counted in the
@@ -162,20 +164,32 @@ impl DocView {
         self.held = Some((self.anchor(), HeldPlace { held, ..place }));
     }
 
-    /// Keeps `held` after a reload put the view on it: `line` and
-    /// `offset` are where it is in the new text, `hscroll` the scroll
-    /// asked for, and the column cursor is placed already, on a
-    /// character if `on_character`.
-    pub(crate) fn keep_reloaded(
+    /// Puts the view on `held` in the text of a reload, as
+    /// [`Self::show_again`] does in the same text, and keeps it held:
+    /// `pos` is where the cursor was found again, and `line` the line
+    /// `held` is counted from. The column cursor, while it is on, goes to
+    /// the character at `pos` if it was `on_character`; on a row that
+    /// draws none (a blank one, a table's divider), the row is the place.
+    pub(crate) fn show_reloaded(
         &mut self,
         held: Held,
         line: usize,
-        offset: Option<usize>,
-        hscroll: usize,
+        pos: Pos,
         on_character: bool,
+        rows: usize,
     ) {
+        let hscroll = self.hscroll;
+        self.show_held(line, Some(pos.offset), held, rows);
+        if self.column.is_some() {
+            if on_character {
+                self.place_column(pos.line, pos.col);
+            } else {
+                self.column = Some(pos.offset);
+            }
+            self.settle(rows);
+        }
         let on_character = on_character && self.column.is_some();
-        let offset = if on_character { self.column } else { offset };
+        let offset = self.column.filter(|_| on_character).or(Some(pos.offset));
         let held = Held {
             column: self.column,
             on_character,
