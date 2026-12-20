@@ -8,7 +8,8 @@ so that a red job means a bug.
 
 * **Found 2026-12-20** in GitHub run 50602164190 on `main` (8723639d),
   the first with the reload stories. Four jobs failed, each on its own
-  cause, none of them in the product:
+  cause. (At first none was thought to be in the product; the layout one
+  led to a bug there.)
 * **`macos`:** five tests of `crates/pathlamp-tui/tests/reload_then_jump.rs`
   (`a_followed_change_…`). Their fake tree watcher reports the file by the
   path of the temporary directory, which on macOS goes through a symlink,
@@ -33,17 +34,44 @@ so that a red job means a bug.
 
 ## Acceptance criteria
 
-- [ ] `reload_then_jump` passes with `TMPDIR` set to a symlink.
-- [ ] `cargo xtask mux-smoke` passes, and the snapshots show the last line
+- [x] `reload_then_jump` passes with `TMPDIR` set to a symlink.
+- [x] `cargo xtask mux-smoke` passes, and the snapshots show the last line
       of the document after the resize.
-- [ ] The case above is a test of its own, fails before the change of the
-      helpers and passes after; the property passes 20 000 cases.
-- [ ] The history budget's bound is set from measurements, with the reason
+- [x] (The layout case moved to table-cell-width-per-run: the corrected
+      helpers show a real bug in tables.)
+- [x] The history budget's bound is set from measurements, with the reason
       in the test's comment, and still fails on what it guards.
 - [ ] The four jobs pass in the next CI run.
 
 ## Execution notes
 
-* **Crates:** tests only, in pathlamp-tui, pathlamp, pathlamp-layout and
-  pathlamp-nav (`xtask red --allow-none`).
+* **Crates:** tests only, in pathlamp-tui, pathlamp and pathlamp-nav
+  (`xtask red --allow-none`).
 * **Points:** 3. **Model:** sonnet.
+
+## As built (2026-12-20)
+
+* **`reload_then_jump`:** confirmed. With `TMPDIR` a symlink, five tests
+  failed (cursor and top (0, 0) against the jump alone's); the viewer
+  now canonicalises the file's path, as the other tests of the directory
+  do their roots. All nine pass both ways, and so do the whole
+  pathlamp-tui and pathlamp-core suites with the symlinked `TMPDIR`: no
+  other test has the weakness.
+* **`mux_smoke`:** the expectation is "99%" and the two `resized`
+  snapshots show lines 32 to 40, the last line of the document, at
+  83/84 99%. Run with tmux 3.8 (the pin is 3.5a, so `--any-version`)
+  and zellij 0.45.1: six tests pass.
+* **Layout:** the case is a test of its own (`a_mark_after_a_code_span_has_its_own_cell`
+  in `props.rs`), red: `every_offset_maps_to_a_cell` fails. Measuring
+  `cells` and `width` per style run makes it and the property pass
+  (20 000 cases, release), but three tests of `table_graphemes.rs`
+  then fail, rightly: a table pads such a cell for too few cells. That is
+  a bug in the product, so all of it is in table-cell-width-per-run.
+* **History budget:** the debug bound is 6 s (was 4 s); the reason and
+  the measurements are in the test's comment, which also had figures
+  that did not hold (4.9 s and 0.57 s) and now has the measured ones.
+
+Orchestrator, 2026-12-20: `ci --affected` passed, the six multiplexer tests
+passed (tmux 3.8, not the pinned version), `reload_then_jump` passed with a
+symlinked `TMPDIR`. No behaviour (`xtask red --allow-none`). Merged; ticked
+after the next CI run.

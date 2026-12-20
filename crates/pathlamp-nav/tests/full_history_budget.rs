@@ -4,9 +4,17 @@
 //! times. The entries are put in the history without opening the file for
 //! each, and found again as `doc.reload` does it.
 //!
-//! The bound is below what the same places took before lines were told
-//! apart by their neighbours: 4.9 s in a debug build and 0.57 s in a
-//! release build.
+//! The bound is set from measurements, for the slowest of the rewritten
+//! file's two tests (`changed on every other line`): the same places
+//! took about 9.5 s of processor time in a debug build and 1.2 s in a
+//! release build before lines were told apart by their neighbours (the
+//! algorithm of commit 041754fd's parent), against 2.3 s and 0.15 s now.
+//! The CI debug runs of 2026-12-20 took 1.4 to 2.3 s on x86 and 4.2 s
+//! on arm64, so the debug bound is 6 s: 1.4 times the slowest runner.
+//! The old algorithm, about 4 times as slow as today's here, fails it on
+//! every runner but the fastest (musl: 1.4 s now, about 5.8 s then);
+//! there only a release build guards. A reload that builds one index
+//! for each place instead of one for all takes 120 s in a debug build.
 
 use std::fmt::Write as _;
 use std::time::{Duration, Instant};
@@ -16,7 +24,7 @@ use pathlamp_nav::{HistoryStack, ReAnchor};
 use pathlamp_text::{PosSpec, TextStore};
 
 const BUDGET: Duration = if cfg!(debug_assertions) {
-    Duration::from_millis(4000)
+    Duration::from_millis(6000)
 } else {
     Duration::from_millis(400)
 };

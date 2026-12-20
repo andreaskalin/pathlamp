@@ -327,7 +327,7 @@ fn tmux_pane_shows_keys_resize_clipboard_and_quit() {
     assert_eq!(buffer, "hello");
 
     tmux.ok(&["resize-window", "-x", "60", "-y", "20"]);
-    let resized = tmux.wait_for("60x20", |p| shows(p, SMALLER, "94%"));
+    let resized = tmux.wait_for("60x20", |p| shows(p, SMALLER, "99%"));
     insta::assert_snapshot!("tmux_resized", resized);
 
     tmux.ok(&["send-keys", "q"]);
@@ -637,7 +637,7 @@ fn zellij_pane_shows_keys_resize_clipboard_and_quit() {
         .expect("OSC 52 on the terminal outside zellij");
 
     zellij.harness.resize(SMALLER).unwrap();
-    let resized = zellij.wait_for("60x20", |p| shows(p, SMALLER, "94%"));
+    let resized = zellij.wait_for("60x20", |p| shows(p, SMALLER, "99%"));
     insta::assert_snapshot!("zellij_resized", resized);
 
     zellij.write_chars("q");
