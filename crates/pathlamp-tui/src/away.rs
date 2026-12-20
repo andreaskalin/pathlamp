@@ -70,18 +70,16 @@ impl Left {
     }
 
     /// The position the session was told of, to be compared with `now`,
-    /// the view's: they differ when the view was moved, or shows another
-    /// top line.
+    /// the view's: they differ when the view was moved or shows another
+    /// top line, and when the line of the column cursor, gone since, is
+    /// not the one the cursor's row says (a table's divider).
     pub(crate) fn told(&self, now: Position) -> Position {
-        let offset = if self.moved(now) {
-            self.position.offset
-        } else {
-            now.offset
-        };
-        Position {
-            offset,
-            ..self.position
+        let mut told = self.position;
+        if !self.moved(now) && told.offset != now.offset {
+            told.line = self.line;
+            told.offset = now.offset;
         }
+        told
     }
 
     /// Whether the session, at `location` of history entry `index`, is
@@ -183,14 +181,18 @@ impl ViewState {
             return way;
         };
         let now = entry(list, left.index);
+        if *now == left.location || now["path"] != left.location["path"] {
+            return way;
+        }
         let number = |value: &Value| value.as_u64().and_then(|n| usize::try_from(n).ok());
-        let line = number(&now["pos"]["line"]).filter(|_| now["path"] == left.location["path"]);
-        let Some(line) = line else { return way };
-        way.line = left.line;
-        way.told.line = line;
-        if *now != left.location {
-            way.told.offset = None;
-            way.told.top_line = number(&now["view"]["top_line"]).unwrap_or(line);
+        if let Some(line) = number(&now["pos"]["line"]) {
+            way.line = left.line;
+            way.told = Position {
+                line,
+                offset: None,
+                top_line: number(&now["view"]["top_line"]).unwrap_or(line),
+                ..position
+            };
         }
         way
     }
