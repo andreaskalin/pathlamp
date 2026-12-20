@@ -74,10 +74,12 @@ pub(crate) struct Held {
     /// divider, which shows the line above and the line below as well.
     shown: isize,
     pub(crate) screen_row: usize,
-    /// The column cursor's offset ([`DocView::column`]).
+    /// The column cursor's offset ([`DocView::column`]); `None` also once
+    /// the cursor mode has ended on the place
+    /// ([`DocView::end_column`]).
     column: Option<usize>,
-    /// Whether the column cursor is on a character, which is then the
-    /// text the cursor is on.
+    /// Whether the column cursor is on a character, or was when the mode
+    /// ended: that is then the text the cursor is on.
     pub(crate) on_character: bool,
     /// The horizontal scroll the reader chose; the view has less of it
     /// where the lines reach less far.
@@ -157,7 +159,7 @@ impl DocView {
         let hscroll = self.hscroll;
         self.show_held(line, offset, held, rows);
         self.column = if held.on_character && held.shape != self.shape() {
-            offset
+            held.column.and(offset)
         } else {
             held.column
         };
@@ -236,6 +238,23 @@ impl DocView {
         let place = HeldPlace { held, line, offset };
         self.held = Some((self.anchor(), place));
         place
+    }
+
+    /// Takes the column cursor off and leaves the view on the place it
+    /// shows: the cursor is the row with the text the column cursor was
+    /// on, also in the next new layout.
+    pub(crate) fn end_column(&mut self) {
+        if self.column.is_none() {
+            return;
+        }
+        let place = self.place_to_keep(None);
+        self.column = None;
+        let Some(mut place) = place else { return };
+        place.held.column = None;
+        if place.held.on_character {
+            self.placed = place.offset.map(|offset| (self.global_cursor(), offset));
+        }
+        self.held = Some((self.anchor(), place));
     }
 
     /// How far into source line `line` the text at `offset` is, in bytes.

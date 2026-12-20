@@ -302,6 +302,7 @@ fn report_view(session: &mut Session) {
     view.reported = Some(position);
     view.session_line = view.active().told_line(position);
     let _ = session.dispatch("nav.update", position.params());
+    crate::away::agree(session);
 }
 
 /// Whether a command is `term.mouse` refused because the session has no

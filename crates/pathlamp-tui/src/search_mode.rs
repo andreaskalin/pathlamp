@@ -73,6 +73,13 @@ pub(crate) struct Searched {
     pub(crate) origin: Option<Origin>,
 }
 
+impl Moves {
+    /// The history entry the session was at when the view last followed.
+    pub(crate) fn entry(&self) -> Option<u64> {
+        self.history.map(|(entry, _)| entry)
+    }
+}
+
 /// Tells whether the location moved by a search, `None` for a jump of any
 /// other kind, and remembers the history for the next move.
 pub(crate) fn classify(session: &mut Session) -> Option<Searched> {
