@@ -342,7 +342,7 @@ pub(crate) struct DocView {
     /// goto, also to where the view stands, or when another document is
     /// shown.
     pub(crate) held: Option<(Anchor, HeldPlace)>,
-    /// Where the line typed in the search prompt left the view, in the
+    /// What the line typed in the search prompt did in the view, in the
     /// cursor mode; `None` when no line is typed.
     pub(crate) typed: Option<crate::search_mode::Typed>,
     /// How often `view.wrap` has changed how a block is laid out: part of
@@ -2257,8 +2257,7 @@ pub fn follow(session: &mut Session) {
     if let Some(unmoved) = &unmoved {
         view.go_on_typing(unmoved);
     }
-    let typed = moved.filter(|_| jumped || unmoved.is_some());
-    crate::search_mode::keep_typed(session, typed, jumped);
+    crate::search_mode::keep_typed(session, moved, jumped, unmoved.as_ref());
     crate::away::agree(session);
 }
 

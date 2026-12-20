@@ -127,12 +127,14 @@ pub(crate) fn classify(session: &mut Session) -> Option<Searched> {
     Some(Searched { typing, origin })
 }
 
-/// Where a line typed in the search prompt left a view, in the cursor
-/// mode. It is of the view while that stands there, also over new layouts
-/// ([`DocView::stands_typed`]).
+/// What a line typed in the search prompt did in a view, in the cursor
+/// mode.
 #[derive(Clone, Copy)]
 pub(crate) struct Typed {
-    pub(crate) anchor: Anchor,
+    /// Where it left the view, also over new layouts
+    /// ([`DocView::stands_typed`]); `None` when the reader had moved the
+    /// view before a reload.
+    pub(crate) anchor: Option<Anchor>,
     /// The offsets the search began at and is at, in the text shown.
     start: usize,
     found: usize,
@@ -143,10 +145,15 @@ pub(crate) struct Typed {
 }
 
 /// Keeps where the view stands now as where the line being typed left it,
-/// after [`crate::view::follow`] showed the search `moved`, or held its place
-/// over a reload (not `landed`); else, and with the cursor mode off, there is
-/// no such place.
-pub(crate) fn keep_typed(session: &mut Session, moved: Option<Searched>, landed: bool) {
+/// after [`crate::view::follow`] showed the search `moved` (`landed`), or held
+/// the place over a reload that left it `unmoved`; else, and with the cursor
+/// mode off, there is no such place.
+pub(crate) fn keep_typed(
+    session: &mut Session,
+    moved: Option<Searched>,
+    landed: bool,
+    unmoved: Option<&Unmoved>,
+) {
     let start = session.search_start().map(|start| start.pos.offset);
     let found = session.search_location().map(|found| found.pos.offset);
     let view = view_state(session);
@@ -155,9 +162,11 @@ pub(crate) fn keep_typed(session: &mut Session, moved: Option<Searched>, landed:
     let shown = view.active_mut();
     let renewing = shown.format_renewed && shown.format_pending.is_some();
     let typed = start.zip(found);
-    let typed = typed.filter(|_| shown.column.is_some() && moved.is_some_and(|m| m.typing));
+    let typing = shown.column.is_some() && moved.is_some_and(|moved| moved.typing);
+    let typed = typed.filter(|_| typing && (landed || unmoved.is_some()));
+    let stands = landed || unmoved.is_some_and(|unmoved| unmoved.stood);
     shown.typed = typed.map(|(start, found)| Typed {
-        anchor: shown.anchor(),
+        anchor: stands.then(|| shown.anchor()),
         start,
         found,
         as_written: renewing && (landed || last.is_some_and(|last| last.as_written)),
@@ -174,6 +183,8 @@ pub(crate) struct Unmoved {
     lines: isize,
     /// The layout line the cursor was on.
     row: usize,
+    /// Whether the view stood where typing left it.
+    stood: bool,
 }
 
 /// Called by [`crate::view::follow`] with what [`classify`] said, when the
@@ -187,8 +198,8 @@ pub(crate) struct Unmoved {
 /// * else the session goes to where the search is in the new text, as when
 ///   a character is typed after the reload.
 ///
-/// Neither when the reader has moved the view since, or a command the
-/// session.
+/// A view that the reader has moved since stays where it is, in the new text
+/// too, and so does one that a command has moved elsewhere.
 pub(crate) fn over_reload(
     session: &mut Session,
     moved: Option<Searched>,
@@ -205,39 +216,37 @@ pub(crate) fn over_reload(
     let shown = view.active();
     let reloaded =
         shown.id() == Some(current.id.as_str()) && shown.revision() != Some(current.revision);
-    if !reloaded || shown.column.is_none() || !(jumped || shown.stands_typed()) {
+    if !reloaded || shown.column.is_none() {
         return None;
     }
-    let left = shown.typed.filter(|_| !jumped).and_then(|typed| {
-        let rows = shown.source_shown()?;
-        let offset = shown.position()?.offset?;
-        let row = shown.global_cursor();
-        Some((typed, shown.shown.clone()?, rows, offset, row))
-    });
+    let (stood, row) = (shown.stands_typed(), shown.global_cursor());
     // Formatted now, or no longer, the same line has other rows.
-    let was = shown.options.format.is_some() || shown.format_pending.is_some();
     let asked = shown.format_asked;
-    let formats = |made| matches!(made, Format::Ready(_) | Format::Pending { .. });
-    let same_rows = !asked || formats(session.format()) == was;
-    let place = left
-        .filter(|_| same_rows)
-        .and_then(|(typed, old, rows, offset, row)| {
-            let start = session.search_start()?.pos;
-            let found = session.search_location()?.pos.offset;
-            let text = &session.current_plain()?.text;
-            let began = old.text.offset_to_pos(typed.start).ok()?;
-            let bytes = typed.shift((start.offset, found), rows, old.text.text(), text.text())?;
-            Some(Unmoved {
-                pos: text.offset_to_pos(offset.checked_add_signed(bytes)?).ok()?,
-                bytes,
-                lines: start.line.cast_signed() - began.line.cast_signed(),
-                row,
-            })
-        });
-    if place.is_none() {
+    let formatted = shown.options.format.is_some() || shown.format_pending.is_some();
+    let left = shown.typed.filter(|_| !jumped).and_then(|typed| {
+        let offset = shown.position()?.offset?;
+        Some((typed, shown.shown.clone()?, shown.source_shown()?, offset))
+    });
+    let will_be = |made| matches!(made, Format::Ready(_) | Format::Pending { .. });
+    let left = left.filter(|_| !asked || will_be(session.format()) == formatted);
+    let unmoved = left.and_then(|(typed, old, rows, offset)| {
+        let start = session.search_start()?.pos;
+        let found = session.search_location()?.pos.offset;
+        let text = &session.current_plain()?.text;
+        let began = old.text.offset_to_pos(typed.start).ok()?;
+        let bytes = typed.shift((start.offset, found), rows, old.text.text(), text.text())?;
+        Some(Unmoved {
+            pos: text.offset_to_pos(offset.checked_add_signed(bytes)?).ok()?,
+            bytes,
+            lines: start.line.cast_signed() - began.line.cast_signed(),
+            row,
+            stood,
+        })
+    });
+    if unmoved.is_none() && (jumped || stood) {
         session.show_search();
     }
-    place
+    unmoved
 }
 
 impl Typed {

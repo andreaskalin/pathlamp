@@ -201,7 +201,7 @@ impl DocView {
     /// left it, in the cursor mode, also over the new layouts since.
     pub(crate) fn stands_typed(&self) -> bool {
         self.typed
-            .is_some_and(|typed| typed.anchor == self.anchor())
+            .is_some_and(|typed| typed.anchor == Some(self.anchor()))
     }
 
     /// Has the view stand where a typed line left it, now that it was moved
@@ -209,7 +209,7 @@ impl DocView {
     pub(crate) fn still_typed(&mut self, typed: bool) {
         let anchor = self.anchor();
         if let Some(left) = self.typed.as_mut().filter(|_| typed) {
-            left.anchor = anchor;
+            left.anchor = Some(anchor);
         }
     }
 
