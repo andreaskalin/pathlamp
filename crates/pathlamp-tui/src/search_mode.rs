@@ -69,10 +69,6 @@ pub(crate) struct Origin {
     /// when rows changed in the same shape ([`ViewState::recount_origin`]).
     row: usize,
     shape: Option<Shape>,
-    /// The column a reload left the view with, which is the one of its row
-    /// shown. The next match is gone to with the one the search began with,
-    /// unless the reader has chosen another since.
-    reloaded: Option<usize>,
 }
 
 /// A move of the session's location that is a search within the document.
@@ -82,6 +78,15 @@ pub(crate) struct Searched {
     pub(crate) typing: bool,
     /// Where the search of the prompt began.
     pub(crate) origin: Option<Origin>,
+}
+
+impl Origin {
+    /// Whether this is where the search that began at `start` did, taken in
+    /// the cursor mode and counted in `revision`. An origin taken after a
+    /// jump is where the view was then.
+    fn is_at(&self, start: usize, revision: Option<u64>) -> bool {
+        self.offset == start && self.revision == revision && self.place.has_column()
+    }
 }
 
 impl Moves {
@@ -132,14 +137,12 @@ pub(crate) fn classify(session: &mut Session) -> Option<Searched> {
     Some(Searched { typing, origin })
 }
 
-/// What a line typed in the search prompt did in a view, in the cursor
-/// mode.
+/// Where a line typed in the search prompt left a view, in the cursor
+/// mode. It is of the view while that stands there, also over new layouts
+/// ([`DocView::stands_typed`]).
 #[derive(Clone, Copy)]
 pub(crate) struct Typed {
-    /// Where it left the view, also over new layouts
-    /// ([`DocView::stands_typed`]); `None` when the reader had moved the
-    /// view before a reload.
-    pub(crate) anchor: Option<Anchor>,
+    pub(crate) anchor: Anchor,
     /// The offsets the search began at and is at, in the text shown.
     start: usize,
     found: usize,
@@ -150,15 +153,10 @@ pub(crate) struct Typed {
 }
 
 /// Keeps where the view stands now as where the line being typed left it,
-/// after [`crate::view::follow`] showed the search `moved` (`landed`), or held
-/// the place over a reload that left it `unmoved`; else, and with the cursor
-/// mode off, there is no such place.
-pub(crate) fn keep_typed(
-    session: &mut Session,
-    moved: Option<Searched>,
-    landed: bool,
-    unmoved: Option<&Unmoved>,
-) {
+/// after [`crate::view::follow`] showed the search `moved` (`landed`), or
+/// `held` the place over a reload; else, and with the cursor mode off, there
+/// is no such place.
+pub(crate) fn keep_typed(session: &mut Session, moved: Option<Searched>, landed: bool, held: bool) {
     let start = session.search_start().map(|start| start.pos.offset);
     let found = session.search_location().map(|found| found.pos.offset);
     let view = view_state(session);
@@ -168,31 +166,13 @@ pub(crate) fn keep_typed(
     let renewing = shown.format_renewed && shown.format_pending.is_some();
     let typed = start.zip(found);
     let typing = shown.column.is_some() && moved.is_some_and(|moved| moved.typing);
-    let typed = typed.filter(|_| typing && (landed || unmoved.is_some()));
-    let stands = landed || unmoved.is_some_and(|unmoved| unmoved.stood);
+    let typed = typed.filter(|_| typing && (landed || held));
     shown.typed = typed.map(|(start, found)| Typed {
-        anchor: stands.then(|| shown.anchor()),
+        anchor: shown.anchor(),
         start,
         found,
         as_written: renewing && (landed || last.is_some_and(|last| last.as_written)),
     });
-}
-
-/// What a reload left as it was around a line being typed
-/// ([`over_reload`]): the same lines, further down or up in the text.
-pub(crate) struct Unmoved {
-    /// The cursor's place in the new text.
-    pub(crate) pos: Pos,
-    /// How far the lines moved, in bytes and in lines.
-    bytes: isize,
-    lines: isize,
-    /// The offset the search began at, in the new text.
-    start: usize,
-    /// The layout line the cursor was on, and the column cursor's offset.
-    row: usize,
-    column: Option<usize>,
-    /// Whether the view stood where typing left it.
-    stood: bool,
 }
 
 /// Called by [`crate::view::follow`] with what [`classify`] said, when the
@@ -202,17 +182,19 @@ pub(crate) struct Unmoved {
 ///
 /// * where the search and the screen are in lines that the reload did not
 ///   change, it would have done what it did in the old. The place is the
-///   one shown, and returned;
+///   one shown: returned as the cursor's in the new text;
 /// * else the session goes to where the search is in the new text, as when
 ///   a character is typed after the reload.
 ///
 /// A view that the reader has moved since stays where it is, in the new text
-/// too, and so does one that a command has moved elsewhere.
+/// too, and so does one that a command has moved elsewhere. After the same
+/// text read again the next character goes on from the screen shown, as it
+/// does without a reload; after another it goes on from the origin.
 pub(crate) fn over_reload(
     session: &mut Session,
     moved: Option<Searched>,
     current: &Current,
-) -> Option<Unmoved> {
+) -> Option<Pos> {
     let searched = session.search_start().map(|start| &start.path);
     let here = searched == Some(&current.path) && !current.is_generated();
     if !here || !moved.is_some_and(|moved| moved.typing) {
@@ -233,41 +215,37 @@ pub(crate) fn over_reload(
         return None;
     }
     let stood = shown.stands_typed();
-    let (row, column) = (shown.global_cursor(), shown.column);
+    let (was, old) = (shown.revision(), shown.shown.clone()?);
     // Formatted now, or no longer, the same line has other rows.
     let asked = shown.format_asked;
     let formatted = shown.options.format.is_some() || shown.format_pending.is_some();
-    let left = shown.typed.filter(|_| !jumped).and_then(|typed| {
+    let left = shown.typed.filter(|_| stood && !jumped).and_then(|typed| {
         let offset = shown.position()?.offset?;
-        Some((typed, shown.shown.clone()?, shown.source_shown()?, offset))
+        Some((typed, shown.source_shown()?, offset))
     });
     let will_be = |made| matches!(made, Format::Ready(_) | Format::Pending { .. });
     let left = left.filter(|_| !asked || will_be(session.format()) == formatted);
-    let unmoved = left.and_then(|(typed, old, rows, offset)| {
-        let start = session.search_start()?.pos;
+    let start = session.search_start()?.pos.offset;
+    let text = &session.current_plain()?.text;
+    let same = !jumped && text.text() == old.text.text();
+    let held = left.and_then(|(typed, rows, offset)| {
         let found = session.search_location()?.pos.offset;
-        let text = &session.current_plain()?.text;
-        let began = old.text.offset_to_pos(typed.start).ok()?;
-        let bytes = typed.shift((start.offset, found), rows, old.text.text(), text.text())?;
-        Some(Unmoved {
-            pos: text.offset_to_pos(offset.checked_add_signed(bytes)?).ok()?,
-            bytes,
-            lines: start.line.cast_signed() - began.line.cast_signed(),
-            start: start.offset,
-            row,
-            column,
-            stood,
-        })
+        let shift = typed.shift((start, found), rows, old.text.text(), text.text())?;
+        text.offset_to_pos(offset.checked_add_signed(shift)?).ok()
     });
+    let origin = view_state(session).search.origin.as_mut();
+    if let Some(origin) = origin.filter(|origin| same && origin.is_at(start, was)) {
+        origin.revision = Some(current.revision);
+    }
     let again = if jumped {
         found_again
     } else {
-        stood && unmoved.is_none()
+        stood && held.is_none()
     };
     if again {
         session.show_search();
     }
-    unmoved
+    held
 }
 
 impl Typed {
@@ -360,38 +338,6 @@ impl ViewState {
         }
     }
 
-    /// After the place shown was held over a reload that left `unmoved` as
-    /// it was: the origin is of the new text, if its row was counted in rows
-    /// of the same shape. The next character then goes on from the screen
-    /// shown, as it does without a reload.
-    pub(crate) fn go_on_typing(&mut self, unmoved: &Unmoved) {
-        let shown = self.active();
-        let (shape, revision, column) = (shown.shape(), shown.revision(), shown.column);
-        let rows = shown.global_cursor().cast_signed() - unmoved.row.cast_signed();
-        let Some(origin) = &mut self.search.origin else {
-            return;
-        };
-        let Unmoved {
-            lines,
-            bytes,
-            start,
-            ..
-        } = *unmoved;
-        // An origin taken after a jump is where the view was, not the search.
-        let at_start = origin.offset.checked_add_signed(bytes) == Some(start);
-        let began = origin.place.column();
-        if !at_start || began.is_none() || origin.shape != Some(shape) {
-            return;
-        }
-        let chosen = unmoved.column != began && unmoved.column != origin.reloaded;
-        origin.reloaded = column.filter(|_| !chosen);
-        origin.revision = revision;
-        origin.row = origin.row.saturating_add_signed(rows);
-        origin.line = origin.line.saturating_add_signed(lines);
-        origin.offset = start;
-        origin.place = origin.place.further(lines, bytes, start);
-    }
-
     /// Puts the active view back where a search began, in `rows` rows,
     /// scrolled sideways to `hscroll` as far as it can be. `pos` is where
     /// the session has the search begin, found again when the document was
@@ -468,7 +414,6 @@ impl DocView {
             revision: self.revision(),
             row: self.global_cursor(),
             shape: Some(self.shape()),
-            reloaded: None,
         }
     }
 
@@ -494,14 +439,6 @@ impl DocView {
     /// same text, laid out in the same shape.
     pub(crate) fn counts(&self, origin: &Origin) -> bool {
         origin.revision == self.revision() && origin.shape == Some(self.shape())
-    }
-
-    /// Puts the column cursor in the column the search of `origin` began
-    /// with, if the one it has is only what a reload left.
-    pub(crate) fn resume_column(&mut self, origin: &Origin) {
-        if origin.reloaded.is_some() && origin.reloaded == self.column {
-            self.column = origin.place.column();
-        }
     }
 
     /// What to keep of this view for a search that moved the location,

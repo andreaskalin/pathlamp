@@ -237,43 +237,27 @@ fn a_reload_and_a_typed_character_in_one_request_are_as_in_two() {
     }
 }
 
-/// The next character goes on from the screen shown, as it does without a
-/// reload: the text stays put when the match is on it.
+/// The next character after the same text was read again goes on from the
+/// screen shown, as it does without a reload, also when the reader had
+/// scrolled: the text stays put when the match is on it. (After another text
+/// it goes on from where the search began, `search_return_place.rs`.)
 #[test]
-fn a_character_typed_after_the_reload_goes_on_from_the_screen_shown() {
-    let typed = [insert("plain 3"), Key("4")];
-    for new in [text(0), text(3), text(0) + "a line\n"] {
+fn a_character_typed_after_the_same_text_is_read_goes_on_from_the_screen_shown() {
+    for scrolled in [None, Some(wheel(2)), Some(wheel(-2)), Some(wheel(9))] {
+        let typed = [insert("plain 3")];
+        let before: Vec<Step> = typed.into_iter().chain(scrolled).collect();
         let (mut view, _dir) = viewer(true);
         key(&mut view, "/");
-        take(&mut view, &typed[..1]);
-        for new in [&text(1), &new] {
-            reload(&mut view, new);
+        take(&mut view, &before);
+        for _ in 0..2 {
+            reload(&mut view, &text(0));
         }
-        take(&mut view, &typed[1..]);
-        let wanted = had_first(&typed, &new);
-        assert!(wanted.rows[5].contains("plain 34"), "{wanted:?}");
-        assert_eq!(seen_now(&mut view), wanted);
+        take(&mut view, &[Key("4")]);
+        let steps = [&before[..], &[Key("4")]].concat();
+        assert_eq!(seen_now(&mut view), had_first(&steps, &text(0)));
         key(&mut view, "esc");
-        let began = had_first(&[], &new);
+        let began = had_first(&[], &text(0));
         assert_eq!(seen_now(&mut view), began);
-    }
-}
-
-/// Also when the reader has scrolled: what typing does is the same with a
-/// reload of the same lines and without one.
-#[test]
-fn a_character_typed_after_a_scroll_and_a_reload_goes_on_from_the_screen_shown() {
-    for new in [text(0), text(0) + "a line\n"] {
-        for count in [2, -2, 9] {
-            let before = [insert("plain 3"), wheel(count)];
-            let (mut view, _dir) = viewer(true);
-            key(&mut view, "/");
-            take(&mut view, &before);
-            reload(&mut view, &new);
-            take(&mut view, &[Key("4")]);
-            let steps = [&before[..], &[Key("4")]].concat();
-            assert_eq!(seen_now(&mut view), had_first(&steps, &new), "{count}");
-        }
     }
 }
 

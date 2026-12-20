@@ -105,19 +105,9 @@ impl HeldPlace {
         self.held.hscroll
     }
 
-    /// The column cursor's offset, if the cursor mode was on.
-    pub(crate) fn column(&self) -> Option<usize> {
-        self.held.column
-    }
-
-    /// The place in a text where its lines are `lines` further down and
-    /// `bytes` further on, the column cursor at `column`.
-    pub(crate) fn further(self, lines: isize, bytes: isize, column: usize) -> HeldPlace {
-        let mut place = self;
-        place.held.column = Some(column);
-        place.line = place.line.saturating_add_signed(lines);
-        place.offset = place.offset.map(|at| at.saturating_add_signed(bytes));
-        place
+    /// Whether the cursor mode was on.
+    pub(crate) fn has_column(&self) -> bool {
+        self.held.column.is_some()
     }
 }
 
@@ -198,7 +188,7 @@ impl DocView {
     /// left it, in the cursor mode, also over the new layouts since.
     pub(crate) fn stands_typed(&self) -> bool {
         self.typed
-            .is_some_and(|typed| typed.anchor == Some(self.anchor()))
+            .is_some_and(|typed| typed.anchor == self.anchor())
     }
 
     /// Has the view stand where a typed line left it, now that it was moved
@@ -206,7 +196,7 @@ impl DocView {
     pub(crate) fn still_typed(&mut self, typed: bool) {
         let anchor = self.anchor();
         if let Some(left) = self.typed.as_mut().filter(|_| typed) {
-            left.anchor = Some(anchor);
+            left.anchor = anchor;
         }
     }
 

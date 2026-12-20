@@ -42,8 +42,9 @@ so that the screen does not jump under what I am typing.
   start, the match and the screen's top down to the cursor are the same in
   the new text, and as far from each other, the place shown is held, as
   over any reload. Else the same text read again could move the screen,
-  which depends on the order the characters were typed in. The origin
-  moves with the lines, so the next character goes on from the screen.
+  which depends on the order the characters were typed in. After the same
+  text the next character goes on from the screen shown; after another it
+  goes on from where the search began, as `search_return_place.rs` says.
 * **The reader's own motion wins.** The view remembers where typing left it
   (`DocView::typed`), over new layouts and a lower screen too. A view
   scrolled since is held, as before.

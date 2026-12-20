@@ -342,7 +342,7 @@ pub(crate) struct DocView {
     /// goto, also to where the view stands, or when another document is
     /// shown.
     pub(crate) held: Option<(Anchor, HeldPlace)>,
-    /// What the line typed in the search prompt did in the view, in the
+    /// Where the line typed in the search prompt left the view, in the
     /// cursor mode; `None` when no line is typed.
     pub(crate) typed: Option<crate::search_mode::Typed>,
     /// How often `view.wrap` has changed how a block is laid out: part of
@@ -1901,7 +1901,7 @@ pub fn follow(session: &mut Session) {
         crate::away::depart(session, entry, once);
     }
     let mut moved = crate::search_mode::classify(session);
-    let unmoved = current
+    let typed_at = current
         .as_ref()
         .and_then(|current| crate::search_mode::over_reload(session, moved, current));
     let generation = session.generation();
@@ -2069,7 +2069,6 @@ pub fn follow(session: &mut Session) {
                     untold = told.is_some() && told != position;
                     let stepped = stepped(told, position);
                     let elsewhere = untold && stepped && !current.is_generated();
-                    let typed_at = unmoved.as_ref().map(|unmoved| unmoved.pos);
                     let moved_to = typed_at.or_else(|| {
                         let document = document.as_ref().filter(|_| elsewhere)?;
                         shown.re_anchored(document)
@@ -2175,8 +2174,6 @@ pub fn follow(session: &mut Session) {
                 moved.origin = Some(origin);
             }
             kept = view.active().keep_for_search(moved);
-        } else {
-            view.active_mut().resume_column(&origin);
         }
     }
     if let Some(rows) = rows.filter(|_| !back && !stands) {
@@ -2254,10 +2251,7 @@ pub fn follow(session: &mut Session) {
         None => shown.filter(|_| !untold),
     };
     view.session_line = line;
-    if let Some(unmoved) = &unmoved {
-        view.go_on_typing(unmoved);
-    }
-    crate::search_mode::keep_typed(session, moved, jumped, unmoved.as_ref());
+    crate::search_mode::keep_typed(session, moved, jumped, typed_at.is_some());
     crate::away::agree(session);
 }
 
