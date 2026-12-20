@@ -10,7 +10,7 @@
 #![allow(dead_code)]
 
 #[path = "../no_watch/mod.rs"]
-mod no_watch;
+pub mod no_watch;
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;

@@ -58,3 +58,8 @@ after a reload had a wrong premise and were changed. They typed it with the
 command `prompt.edit`, which leaves the message `reloaded` on the screen,
 while the viewer they compare with had pressed a key, which clears it. They
 now press a key, as the reader does. The assertions are as they were.
+
+The viewers of `mouse_select_common` no longer watch their file: the
+watcher's late event reloaded it once more in the middle of a comparison
+(4 of 150 runs failed; 0 of 300 after). What that reload did to the cursor
+is older than this story: reload-while-typing.

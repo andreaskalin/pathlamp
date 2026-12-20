@@ -94,7 +94,10 @@ pub fn selecting(text: &str, name: &str, width: u16, height: u16) -> (EventLoop,
 
 pub fn selecting_path(path: &Path, width: u16, height: u16) -> EventLoop {
     COPIED.with(|copied| copied.borrow_mut().clear());
-    let session = Session::with_extensions(&[pathlamp_tui::register, stand_in_clip_copy]);
+    let mut session = Session::with_extensions(&[pathlamp_tui::register, stand_in_clip_copy]);
+    // Else a file a test rewrites and reloads is reloaded once more, when
+    // its watcher has heard of it.
+    no_watch::unwatched(&mut session);
     let size = Size { width, height };
     let mut event_loop = EventLoop::new(session, Client::new_virtual(caps(true)), size);
     event_loop
