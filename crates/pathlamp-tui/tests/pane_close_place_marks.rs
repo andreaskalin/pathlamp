@@ -118,7 +118,7 @@ impl Viewer {
     /// git command `wanted` picks by its `git.finished` has ended.
     fn wait_git(&mut self, wanted: impl Fn(&Value) -> bool) {
         let done = |event: Published| {
-            assert_ne!(event.data["state"], "failed", "{}", event.data);
+            assert_ne!(event.data["state"], "error", "{}", event.data);
             wanted(&event.data)
         };
         while !self.finished.try_iter().any(done) {
