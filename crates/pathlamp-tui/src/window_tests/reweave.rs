@@ -167,3 +167,45 @@ proptest! {
         prop_assert_eq!(view.position(), position, "a fresh layout shows the same lines");
     }
 }
+
+/// Links that come while a search is typed change no row here, so the
+/// next character goes on from the screen shown, as without them; and
+/// Escape goes back to where the search began.
+#[test]
+fn links_that_change_no_row_do_not_scroll_a_search_being_typed() {
+    let filler = |from: usize| (from..from + 12).map(|n| format!("filler {n}"));
+    let marks = ["mark a", "mark b"].map(str::to_owned);
+    let paragraphs: Vec<String> = std::iter::once("see other.md for the rest".to_owned())
+        .chain(filler(0))
+        .chain(marks)
+        .chain(filler(20))
+        .collect();
+    let size = Size {
+        width: 40,
+        height: 10,
+    };
+    let typed = |event_loop: &mut EventLoop, text: &str| {
+        let insert = json!({"action": "insert", "text": text});
+        ok(event_loop, "prompt.edit", insert);
+    };
+    let (_tmp, mut event_loop, finished) = viewer(&paragraphs.join("\n\n"), size);
+    ok(&mut event_loop, "view.column", json!({"enabled": true}));
+    let began = event_loop.view_mut().area().position();
+    ok(&mut event_loop, "prompt.open", json!({"kind": "search"}));
+    typed(&mut event_loop, "mark ");
+    let top = event_loop.view_mut().area().global_top();
+    assert!(top > 0, "the match scrolls");
+    ok(
+        &mut event_loop,
+        "config.set",
+        json!({"name": "nav.implicit_links", "value": true}),
+    );
+    ok(&mut event_loop, "doc.links", json!({}));
+    until_job_collected(&mut event_loop, &finished);
+    let links = event_loop.view_mut().area().uris.len();
+    assert_eq!(links, 1, "the link is woven in");
+    typed(&mut event_loop, "b");
+    assert_eq!(event_loop.view_mut().area().global_top(), top);
+    ok(&mut event_loop, "prompt.abort", json!({}));
+    assert_eq!(event_loop.view_mut().area().position(), began);
+}

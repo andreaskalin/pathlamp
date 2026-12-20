@@ -502,3 +502,91 @@ fn only_a_format_the_reader_asks_for_goes_back_to_the_left_edge() {
         assert_eq!(place(&mut view).2, 0, "{enabled}");
     }
 }
+
+/// A reload that changes the line itself puts the cursor on another row
+/// of it: a later layout and back keeps that row, not the one counted in
+/// the text before. With the column cursor, and without.
+#[test]
+fn a_layout_changed_and_back_after_a_reload_of_the_line_keeps_its_row() {
+    for column in [true, false] {
+        for first in [false, true] {
+            let text: String = (1..=60)
+                .map(|line| format!("long {line} {}\n", "alpha beta gamma delta ".repeat(5)))
+                .collect();
+            let (_dir, path) = temp_file("long.txt", &text);
+            let (mut view, _) = viewing(&path, NARROW, false);
+            set(&mut view, "view.line_numbers", &json!(first));
+            ok(&mut view, "view.column", json!({"enabled": true}));
+            ok(&mut view, "view.cursor", json!({"line": 30, "col": 101}));
+            ok(&mut view, "view.column", json!({"enabled": column}));
+            set(&mut view, "view.line_numbers", &json!(false));
+            std::fs::write(&path, text.replace("gamma", "gam")).unwrap();
+            ok(&mut view, "doc.reload", json!({"path": path}));
+            let reloaded = (place(&mut view), rows(&mut view));
+            for _ in 0..2 {
+                set(&mut view, "view.line_numbers", &json!(true));
+                set(&mut view, "view.line_numbers", &json!(false));
+            }
+            let now = (place(&mut view), rows(&mut view));
+            assert_eq!(now, reloaded, "column {column}, numbers first {first}");
+        }
+    }
+}
+
+/// A pane that opens ends the cursor mode, and a reload then knows the
+/// line only. The place is still the text in the line the reader was on,
+/// not the start of the row it was shown on: the rows of the pane's width
+/// break elsewhere.
+#[test]
+fn a_reload_beside_a_pane_keeps_the_text_the_reader_was_on_in_the_line() {
+    let text: String = (1..=60)
+        .map(|line| match line % 3 {
+            0 => format!("long {line} {}\n", "alpha beta gamma delta ".repeat(5)),
+            _ => format!("short {line}\n"),
+        })
+        .collect();
+    let (_dir, path) = temp_file("long.txt", &text);
+    let size = Size {
+        width: 40,
+        height: 12,
+    };
+    let (mut view, _) = viewing(&path, size, false);
+    for col in [78, 82, 118] {
+        ok(&mut view, "view.column", json!({"enabled": true}));
+        ok(&mut view, "view.cursor", json!({"line": 30, "col": col}));
+        let before = place(&mut view);
+        ok(&mut view, "pane.toggle", json!({"name": "history"}));
+        let old = std::fs::read_to_string(&path).unwrap();
+        std::fs::write(&path, old + "last line\n").unwrap();
+        ok(&mut view, "doc.reload", json!({"path": path}));
+        ok(&mut view, "pane.toggle", json!({"name": "history"}));
+        assert_eq!(place(&mut view), before, "column {col}");
+    }
+}
+
+/// A reload that leaves the line fewer rows than the one the cursor was
+/// on: the row it goes to, here a blank line, is the place, not the row
+/// counted in the text before.
+#[test]
+fn a_reload_that_leaves_the_line_fewer_rows_keeps_the_row_it_goes_to() {
+    let text = "alpha 1 beta gamma\ndelta epsilon zeta eta theta see src/a1.rs\n\
+                iota kappa\n\n- item 1 with **bold** words that go on for a while\n";
+    let (_dir, path) = temp_file("a.md", text);
+    let size = Size {
+        width: 25,
+        height: 7,
+    };
+    let (mut view, _) = viewing(&path, size, false);
+    ok(&mut view, "view.column", json!({"enabled": true}));
+    ok(&mut view, "view.cursor", json!({"line": 2, "col": 30}));
+    let left: String = text.split_inclusive('\n').skip(2).collect();
+    std::fs::write(&path, left).unwrap();
+    ok(&mut view, "doc.reload", json!({"path": path}));
+    let reloaded = place(&mut view);
+    assert!(reloaded.3.is_empty(), "the blank line: {reloaded:?}");
+    // A paragraph wraps whatever the option says.
+    for wrap in [false, true] {
+        set(&mut view, "view.wrap", &json!(wrap));
+        assert_eq!(place(&mut view), reloaded, "wrap {wrap}");
+    }
+}

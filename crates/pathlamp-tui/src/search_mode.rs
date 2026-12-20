@@ -18,10 +18,21 @@
 //! `n` and `N`, and cancelling puts it and the view back. The text
 //! stays put when the match is on the screen already; else the view
 //! scrolls as it does outside the mode.
+//!
+//! The place a search began at ([`Origin`]) is taken when its prompt
+//! opens, or when the view first sees that a script has begun another
+//! search under it, and kept as any place is over a new layout
+//! ([`crate::held`]). It is of that one search of the session and of its
+//! document. Cancelling shows it again. So does the next match typed
+//! after the rows have changed, before the view goes to the match: the
+//! cursor's row is counted anew, and the text stays put when the match is
+//! on the screen the search began on.
 
 use pathlamp_core::Session;
-use serde_json::json;
+use pathlamp_text::Pos;
+use serde_json::{Value, json};
 
+use crate::held::{HeldPlace, Shape};
 use crate::view::{DocView, ViewState};
 
 /// The history as the view last saw it: the entry the session is at, and
@@ -29,35 +40,42 @@ use crate::view::{DocView, ViewState};
 #[derive(Default)]
 pub(crate) struct Moves {
     history: Option<(u64, usize)>,
-    /// The layout line the cursor stood on when the search prompt
-    /// opened: a match typed on the way can scroll it off the screen,
-    /// which moves the cursor, but not the row to come back to.
-    row: Option<usize>,
+    /// The place the search in the open prompt began at: a match typed
+    /// on the way can scroll it off the screen, which moves the cursor,
+    /// but not the place to come back to.
+    origin: Option<Origin>,
+    /// The path of the document the origin is in.
+    path: String,
 }
 
-/// How the session's location moved.
+/// The place a search began at, kept over the new layouts made while it
+/// is typed ([`crate::held`]).
 #[derive(Clone, Copy)]
-pub(crate) enum Moved {
-    /// A jump of any other kind.
-    Jump,
-    /// A search within the document; `typing` while the prompt is open.
-    Search { typing: bool, row: usize },
+pub(crate) struct Origin {
+    place: HeldPlace,
+    /// The source line and the offset the session has it at, and the
+    /// revision of the document that these and `place` are counted in.
+    line: usize,
+    offset: usize,
+    revision: Option<u64>,
+    /// The layout line its cursor is on, in a layout of `shape`; `None`
+    /// when rows changed in the same shape ([`ViewState::recount_origin`]).
+    row: usize,
+    shape: Option<Shape>,
 }
 
-impl Moved {
-    /// The same move with the cursor on layout line `row` before it: the
-    /// document was laid out again since it was classified.
-    pub(crate) fn with_row(self, row: usize) -> Self {
-        match self {
-            Moved::Jump => Moved::Jump,
-            Moved::Search { typing, .. } => Moved::Search { typing, row },
-        }
-    }
+/// A move of the session's location that is a search within the document.
+#[derive(Clone, Copy)]
+pub(crate) struct Searched {
+    /// Whether the prompt is open.
+    typing: bool,
+    /// Where the search of the prompt began.
+    pub(crate) origin: Option<Origin>,
 }
 
-/// Tells how the location moved, and remembers the history for the
-/// next move.
-pub(crate) fn classify(session: &mut Session) -> Moved {
+/// Tells whether the location moved by a search, `None` for a jump of any
+/// other kind, and remembers the history for the next move.
+pub(crate) fn classify(session: &mut Session) -> Option<Searched> {
     let list = session.dispatch("nav.history", json!({})).ok();
     let now = list.map(|list| {
         let entries = list["entries"].as_array().map_or(0, Vec::len);
@@ -65,22 +83,124 @@ pub(crate) fn classify(session: &mut Session) -> Moved {
     });
     let searched = crate::prompt::take_searched(session);
     let typing = crate::prompt::is_open(session);
+    let live = session.search_start().is_some();
+    let current = session.current_location();
+    // A search just cancelled has put the location where it began.
+    let start = session.search_start().or(current);
+    let start = start
+        .filter(|start| current.is_some_and(|current| current.path == start.path))
+        .map(|start| (start.path.clone(), start.pos));
+    let revision = session.current_plain().map(|document| document.revision);
     let view = session
         .state_mut::<ViewState>()
         .expect("the session has the view extension (pathlamp_tui::register)");
     let unchanged = view.search.history.is_some() && view.search.history == now;
     view.search.history = now;
+    let origin = view.search.origin.take();
     if !(unchanged || searched) {
-        view.search.row = None;
-        return Moved::Jump;
+        return None;
     }
-    let here = view.active().global_cursor();
-    let row = if typing {
-        *view.search.row.get_or_insert(here)
-    } else {
-        view.search.row.take().unwrap_or(here)
-    };
-    Moved::Search { typing, row }
+    let begun = typing && live;
+    let origin = start.and_then(|(path, pos)| {
+        let same = |origin: &Origin| {
+            view.search.path == path && (origin.revision != revision || origin.offset == pos.offset)
+        };
+        match origin.filter(same) {
+            None if begun => view.origin_of(path, pos, revision),
+            origin => origin,
+        }
+    });
+    view.search.origin = origin.filter(|_| begun);
+    Some(Searched { typing, origin })
+}
+
+impl ViewState {
+    /// Keeps the place shown as the origin of the search the prompt has
+    /// begun at `location`, before the view moves.
+    pub(crate) fn begin_search(&mut self, location: &Value) {
+        let path = location["path"].as_str().map(str::to_owned);
+        let pos = serde_json::from_value(location["pos"].clone()).ok();
+        let revision = self.active().revision();
+        self.search.origin = path
+            .zip(pos)
+            .and_then(|(path, pos)| self.origin_of(path, pos, revision));
+    }
+
+    /// The place the active view shows as the origin of the search that
+    /// begins at `start` in the document at `path`; `None` when the
+    /// view is elsewhere. `revision` is the session's: the view may show
+    /// the text before a reload still.
+    fn origin_of(&mut self, path: String, start: Pos, revision: Option<u64>) -> Option<Origin> {
+        let shown = self.active_mut();
+        let position = shown.position()?;
+        let line = shown.told_line(position);
+        let offset = position.offset.unwrap_or(start.offset);
+        let here = (line, offset) == (start.line, start.offset);
+        if shown.path.as_ref() != Some(&path) || (shown.revision() == revision && !here) {
+            return None;
+        }
+        let place = shown.place_to_keep(Some(line))?;
+        let origin = shown.origin_at(
+            place,
+            Pos {
+                line,
+                offset,
+                ..start
+            },
+        );
+        self.search.path = path;
+        Some(origin)
+    }
+
+    /// The rows of the area to the end of the block a search began in.
+    pub(crate) fn origin_rows(&mut self) -> Option<usize> {
+        let row = self.search.origin?.row;
+        Some(self.area_mut().lines_through(row))
+    }
+
+    /// Has the row a search began on counted anew, unless the area has as
+    /// many rows to the end of its block as `before`
+    /// ([`Self::origin_rows`]), when more links were woven in.
+    pub(crate) fn recount_origin(&mut self, before: Option<usize>) {
+        let after = self.origin_rows();
+        if let Some(origin) = self.search.origin.as_mut().filter(|_| before != after) {
+            origin.shape = None;
+        }
+    }
+
+    /// Puts the active view back where a search began, in `rows` rows,
+    /// scrolled sideways to `hscroll` as far as it can be. `pos` is where
+    /// the session has the search begin, found again when the document was
+    /// reloaded since. Returns the origin in the layout shown.
+    pub(crate) fn show_origin(
+        &mut self,
+        origin: Origin,
+        pos: Pos,
+        hscroll: usize,
+        rows: usize,
+    ) -> Origin {
+        self.lay_out_sideways(hscroll);
+        let shown = self.active_mut();
+        shown.hscroll = hscroll;
+        let Origin { place, line, .. } = origin;
+        let origin = if origin.revision == shown.revision() {
+            // The column cursor may have been turned on since.
+            let column = shown.column;
+            shown.show_again(place, rows);
+            shown.column = shown.column.or(column);
+            shown.origin_at(place, pos)
+        } else {
+            let lines = place.line.cast_signed() - line.cast_signed();
+            let counted = pos.line.saturating_add_signed(lines);
+            let HeldPlace { held, .. } = place;
+            let place = shown.show_reloaded(held, counted, pos, held.on_character, rows);
+            shown.origin_at(place, pos)
+        };
+        if let Some(kept) = &mut self.search.origin {
+            *kept = origin;
+        }
+        origin
+    }
 }
 
 /// What the view had before a search moved the location, to be put on
@@ -101,13 +221,49 @@ impl Kept {
 }
 
 impl DocView {
+    /// The origin of a search with `place` shown as the view stands, which
+    /// the session has at `pos`.
+    fn origin_at(&self, place: HeldPlace, pos: Pos) -> Origin {
+        Origin {
+            place,
+            line: pos.line,
+            offset: pos.offset,
+            revision: self.revision(),
+            row: self.global_cursor(),
+            shape: Some(self.shape()),
+        }
+    }
+
+    /// Where the search that moved the location began, and the sideways
+    /// scroll to show it with, when the view may have to be put back
+    /// there: in the cursor mode, for a search that is back at it
+    /// (`restored`, the sideways scroll its location was kept with), and
+    /// for a match being typed, which is gone to from there when the rows
+    /// have changed since ([`Self::counts`]).
+    pub(crate) fn search_origin(
+        &self,
+        moved: Option<Searched>,
+        restored: Option<usize>,
+    ) -> Option<(Origin, usize)> {
+        let Searched { typing, origin } = moved?;
+        self.column?;
+        let origin = origin?;
+        let scroll = restored.or(typing.then_some(self.hscroll))?;
+        Some((origin, scroll))
+    }
+
+    /// Whether the row of `origin` is counted in the rows shown: in the
+    /// same text, laid out in the same shape.
+    pub(crate) fn counts(&self, origin: &Origin) -> bool {
+        origin.revision == self.revision() && origin.shape == Some(self.shape())
+    }
+
     /// What to keep of this view for a search that moved the location,
     /// if the cursor mode is on: its column and selection are kept.
-    pub(crate) fn keep_for_search(&self, moved: Moved) -> Option<Kept> {
-        let Moved::Search { typing, row } = moved else {
-            return None;
-        };
+    pub(crate) fn keep_for_search(&self, moved: Option<Searched>) -> Option<Kept> {
+        let Searched { typing, origin } = moved?;
         self.column?;
+        let row = origin.map_or(self.global_cursor(), |origin| origin.row);
         Some(Kept {
             typing,
             top: self.global_top(),

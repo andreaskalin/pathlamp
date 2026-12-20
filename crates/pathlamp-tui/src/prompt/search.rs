@@ -72,17 +72,24 @@ pub(super) fn open(
 /// Starts the session at the place the view shows: the session records
 /// it, with the view, for `search.abort`.
 fn start(ctx: &mut Context<'_, PromptState>, backward: bool) -> Result<(), Error> {
-    let position = ctx
-        .other_state::<ViewState>()
-        .and_then(|view| view.active().position());
+    let view = ctx.other_state::<ViewState>();
+    let position = view.and_then(|view| view.active().position());
+    if position.is_some_and(|position| position.offset.is_some()) {
+        // In the cursor mode the search begins at the cursor, not where
+        // one that a script left in progress did.
+        let _ = ctx.dispatch("search.abort", json!({}));
+    }
     if let Some(position) = position {
         ctx.dispatch("nav.update", position.params())?;
     }
     let direction = if backward { "backward" } else { "forward" };
-    ctx.dispatch(
+    let found = ctx.dispatch(
         "search.start",
         json!({ "pattern": "", "direction": direction }),
     )?;
+    if let Some(view) = ctx.other_state::<ViewState>() {
+        view.begin_search(&found["location"]);
+    }
     Ok(())
 }
 

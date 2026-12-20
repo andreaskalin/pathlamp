@@ -1697,7 +1697,7 @@ impl ViewState {
 
     /// [`Self::scroll_sideways`] for a caller that puts the view on its
     /// place after.
-    fn lay_out_sideways(&mut self, target: usize) {
+    pub(crate) fn lay_out_sideways(&mut self, target: usize) {
         let (offset, again) = self.sideways(target);
         self.active_mut().hscroll = offset;
         if again {
@@ -1859,7 +1859,7 @@ pub fn follow(session: &mut Session) {
         let list = session.dispatch("nav.history", json!({})).ok();
         view_state(session).history.load(list.as_ref());
     }
-    let moved = crate::search_mode::classify(session);
+    let mut moved = crate::search_mode::classify(session);
     let current = session.current_plain().map(|d| Current {
         id: d.id.clone(),
         path: d.path.clone(),
@@ -1878,16 +1878,18 @@ pub fn follow(session: &mut Session) {
     let mut line = location.map_or(1, |l| l.pos.line);
     let mut offset = location.map(|l| l.pos.offset);
     let top_line = location.and_then(|l| l.view.as_ref()).map(|v| v.top_line);
-    let mut hscroll = location
-        .and_then(|l| l.view.as_ref())
-        .map_or(0, |v| v.hscroll);
+    let restored = location.and_then(|l| l.view.as_ref()).map(|v| v.hscroll);
+    let mut hscroll = restored.unwrap_or(0);
     let mut at = location.map_or((1, 1), |l| (l.pos.line, l.pos.col));
+    let start = session.search_start().or(location).map(|l| l.pos);
+    let at_start = restored.filter(|_| start == location.map(|l| l.pos));
     let mut kept = None;
     let mut placed = false;
     let mut held = None;
     let mut on_text = false;
     let mut untold = false;
     let mut searched_from = None;
+    let mut began = None;
     let view = view_state(session);
     view.shown = Some(generation);
     let told = view.reported;
@@ -1996,6 +1998,8 @@ pub fn follow(session: &mut Session) {
                         None => shown.held_place(from).map(|held| (held, 0)),
                     };
                     on_text = shown.column_place().is_some_and(|place| place.drawn);
+                } else if let Some(origin) = shown.search_origin(moved, at_start) {
+                    began = Some(origin);
                 } else if shown.keep_for_search(moved).is_some() {
                     // A search in the cursor mode starts from the screen,
                     // which is shown in the new text first.
@@ -2022,11 +2026,12 @@ pub fn follow(session: &mut Session) {
                 shown.selection = None;
                 placed = shown.column.is_some() && !jumped;
             } else {
+                began = shown.search_origin(moved, at_start);
                 kept = shown.keep_for_search(moved);
             }
             // A jump leaves the cursor mode, and its selection with it;
             // a search within the document, and a reload, do not.
-            let stays = placed || kept.is_some() || searched_from.is_some();
+            let stays = placed || kept.is_some() || began.is_some() || searched_from.is_some();
             if another || (shown.column.is_some() && !stays) {
                 shown.selection = None;
                 shown.column = None;
@@ -2060,13 +2065,24 @@ pub fn follow(session: &mut Session) {
     } else {
         view.relayout();
     }
-    if let Ok(rows) = view.active_rows() {
+    let rows = view.active_rows().ok();
+    let back = began.is_some() && at_start.is_some();
+    if let (Some(rows), Some((origin, hscroll)), Some(start)) = (rows, began, start) {
+        view.lay_out_sideways(hscroll);
+        if back || !view.active().counts(&origin) {
+            let origin = view.show_origin(origin, start, hscroll, rows);
+            if let Some(moved) = &mut moved {
+                moved.origin = Some(origin);
+            }
+            kept = view.active().keep_for_search(moved);
+        }
+    }
+    if let Some(rows) = rows.filter(|_| !back) {
         if let Some(((pos, from), hscroll)) = searched_from {
             view.lay_out_sideways(hscroll);
             let shown = view.active_mut();
             shown.show_held(pos.line, Some(pos.offset), from, rows);
-            let row = shown.global_cursor();
-            kept = shown.keep_for_search(moved.with_row(row));
+            kept = shown.keep_for_search(moved);
         }
         // A search that keeps the mode lands on rows of the layout it
         // left, so the document is laid out in that shape first (chopped
@@ -2076,40 +2092,31 @@ pub fn follow(session: &mut Session) {
             .as_ref()
             .map_or(hscroll, crate::search_mode::Kept::hscroll);
         view.lay_out_sideways(shape);
-        match held {
-            Some((held, lines)) => {
-                let line = line.saturating_add_signed(lines);
-                view.active_mut().show_held(line, offset, held, rows);
+        let shown = view.active_mut();
+        if let Some((held, lines)) = held {
+            // The column cursor of a reloaded document stays on.
+            let pos = pathlamp_text::Pos {
+                offset: offset.unwrap_or(0),
+                line: at.0,
+                col: at.1,
+            };
+            shown.hscroll = hscroll;
+            let line = line.saturating_add_signed(lines);
+            shown.show_reloaded(held, line, pos, on_text, rows);
+        } else {
+            // A jump, also one to where the view stands, ends the place.
+            shown.show_place(line, offset, top_line, rows);
+            if placed {
+                shown.place_column(at.0, at.1);
+                shown.settle(rows);
             }
-            None => view.active_mut().show_place(line, offset, top_line, rows),
         }
         if let Some(kept) = kept {
             let wanted = view
                 .active_mut()
                 .land(kept, hscroll, at, top_line.is_some(), rows);
             view.scroll_sideways(wanted);
-        }
-        if placed {
-            // The column cursor of a reloaded document stays on, at
-            // the character the old one was found again at; on a row
-            // that draws none (a blank one, a table's divider), the row
-            // is the place.
-            if on_text || held.is_none() {
-                view.active_mut().place_column(at.0, at.1);
-            } else {
-                view.active_mut().column = offset;
-            }
-            view.active_mut().settle(rows);
-        }
-        // Where the reload left the view, with the column cursor placed.
-        // A jump, also one to where the view stands, ends the place.
-        let shown = view.active_mut();
-        match held {
-            Some((held, lines)) => {
-                let line = line.saturating_add_signed(lines);
-                shown.keep_reloaded(held, line, offset, hscroll, on_text);
-            }
-            None => shown.held = None,
+            view.active_mut().held = None;
         }
     }
     if let Some(Some(
@@ -2182,8 +2189,10 @@ pub(crate) fn reweave(session: &mut Session) {
         .focus
         .clone()
         .filter(|id| document.links().any(|link| &link.id == id));
+    let began = view.origin_rows();
     show_document!(shared view.area, document, glyphs);
     view.relayout_keeping(kept);
+    view.recount_origin(began);
     let shown = &mut view.area;
     shown.focus = focus;
     if shown.lines_through(reach) == before {

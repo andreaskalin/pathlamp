@@ -506,6 +506,17 @@ fn search_abort_after_a_reload_returns_to_the_text_of_the_old_start() {
 }
 
 #[test]
+fn the_start_of_a_search_in_progress_is_found_again_by_a_reload() {
+    let (_dir, mut session, path) = searching("live-start");
+    let line = |session: &Session| session.search_start().map(|start| start.pos.line);
+    let began = line(&session).unwrap();
+    reload_with(&mut session, &path, &rows(20, true));
+    assert_eq!(line(&session), Some(began + 20));
+    call(&mut session, "search.abort", json!({}));
+    assert_eq!(line(&session), None);
+}
+
+#[test]
 fn search_accept_after_a_reload_jumps_to_the_match_in_the_new_text() {
     let (_dir, mut session, path) = searching("live-accept");
     reload_with(&mut session, &path, &rows(20, true));
