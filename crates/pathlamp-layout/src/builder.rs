@@ -1229,13 +1229,9 @@ mod tests {
         )
     }
 
-    /// The rows the builder lays a line of styled `pieces` (text, class)
-    /// into at `width`, as [`rows_of`] does for one class.
-    fn styled_rows_of(
-        pieces: &[(String, &'static str)],
-        options: &LayoutOptions,
-        width: usize,
-    ) -> Vec<Vec<Item>> {
+    /// The items the builder collects for a line of styled `pieces`
+    /// (text, class).
+    fn styled_items_of(pieces: &[(String, &'static str)], options: &LayoutOptions) -> Vec<Item> {
         let text: String = pieces.iter().map(|(t, _)| t.as_str()).collect();
         let store = TextStore::from_bytes(text.as_bytes());
         let mut b = Builder::new(&store, options.clone(), 80);
@@ -1247,7 +1243,17 @@ mod tests {
                 at += g.len();
             }
         }
-        let mut items = b.open.take().unwrap().items;
+        b.open.take().unwrap().items
+    }
+
+    /// The rows the builder lays a line of styled `pieces` (text, class)
+    /// into at `width`, as [`rows_of`] does for one class.
+    fn styled_rows_of(
+        pieces: &[(String, &'static str)],
+        options: &LayoutOptions,
+        width: usize,
+    ) -> Vec<Vec<Item>> {
+        let mut items = styled_items_of(pieces, options);
         if width == usize::MAX {
             if let Some(first) = items.first_mut() {
                 first.width = first.alone;
@@ -1347,6 +1353,84 @@ mod tests {
             for row in styled_rows_of(&pieces, &options, width) {
                 let (sum, drawn) = row_sum_and_drawn_per_run(&row, &options);
                 prop_assert_eq!(sum, drawn, "{:?} at {}", pieces, width);
+            }
+        }
+    }
+
+    /// Pieces that join across their boundaries: mostly spacing and
+    /// prepended marks, spaces and wide characters, in two classes, so
+    /// that a piece often goes on the style run of the one before it.
+    fn joining_pieces() -> impl Strategy<Value = Vec<(String, &'static str)>> {
+        const JOINING: &[&str] = &[
+            "a",
+            "bc",
+            " ",
+            "a ",
+            "\t",
+            "\u{3000}",
+            "\u{1933}",
+            "\u{11D93}",
+            "\u{1933}\u{11D93}",
+            "\u{b47}",
+            "\u{301}",
+            "\u{200d}",
+            "\u{600}",
+            "\u{1f1f8}",
+            "世",
+            "😀",
+        ];
+        prop::collection::vec(
+            (
+                prop_oneof![
+                    4 => prop::sample::select(JOINING).prop_map(str::to_string),
+                    1 => unit().prop_map(str::to_string),
+                ],
+                prop_oneof![4 => Just("text"), 1 => Just("strong")],
+            ),
+            0..16,
+        )
+    }
+
+    /// A row as its text, for a readable failure.
+    fn row_text(row: &[Item]) -> String {
+        row.iter().map(|item| item.text.as_str()).collect()
+    }
+
+    /// A cluster that joined the space before it (two spans of one class,
+    /// so one style run) is a cell wider at the start of a row, and the
+    /// word it starts is fitted with that cell (table-cell-width-per-run):
+    /// the word is 3 cells, and was placed on a row of 2.
+    #[test]
+    fn a_word_that_joined_the_space_before_it_is_fitted_as_it_is_drawn() {
+        let options = LayoutOptions::default();
+        let pieces = [
+            ("a ".to_string(), "strong"),
+            ("\u{1933}\u{11D93}b".to_string(), "strong"),
+        ];
+        let rows = styled_rows_of(&pieces, &options, 2);
+        let texts: Vec<String> = rows.iter().map(|row| row_text(row)).collect();
+        assert_eq!(texts, ["a", "\u{1933}\u{11D93}", "b"]);
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(2048))]
+
+        /// No row is drawn wider than its width, except a row of one
+        /// unit that is.
+        #[test]
+        fn no_row_is_wider_than_its_width_but_for_one_unit_that_is(
+            pieces in joining_pieces(),
+            options in options(),
+            width in 1usize..12,
+        ) {
+            for row in styled_rows_of(&pieces, &options, width) {
+                let (_, drawn) = row_sum_and_drawn_per_run(&row, &options);
+                let visible = row.iter().filter(|item| item.width > 0).count();
+                prop_assert!(
+                    drawn <= width || visible == 1,
+                    "row {:?} is {} cells at {}: {:?}",
+                    row_text(&row), drawn, width, pieces
+                );
             }
         }
     }
