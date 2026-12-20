@@ -494,3 +494,63 @@ fn typing_in_the_directory_pane_goes_on_from_the_screen_shown() {
     key(&mut view, "esc");
     assert_eq!(top(&mut view), began);
 }
+
+/// The line of the cursor the view draws, and the one the session has.
+fn view_and_session(view: &mut EventLoop) -> (Value, Value) {
+    let shown = report(view)["line"].clone();
+    let info = ok(view, "session.info", json!({}));
+    (shown, info["location"]["pos"]["line"].clone())
+}
+
+/// The prompt left open, its search over or of another document: a
+/// search a script starts and gives up leaves the reader where it began.
+#[test]
+fn a_search_by_command_under_an_open_prompt_has_no_origin_of_the_prompt() {
+    let (mut view, dir) = searching("short 49");
+    let other = dir.path().join("b.txt");
+    let text: String = (1..=80).map(|n| format!("other {n} words\n")).collect();
+    std::fs::write(&other, text).unwrap();
+    ok(
+        &mut view,
+        "doc.open",
+        json!({ "path": other.to_str().unwrap() }),
+    );
+    place(&mut view, 70, 5);
+    ok(&mut view, "search.start", json!({ "pattern": "other 75" }));
+    ok(&mut view, "search.abort", json!({}));
+    assert_eq!(view_and_session(&mut view), (json!(70), json!(70)));
+}
+
+#[test]
+fn a_search_ended_by_command_under_its_prompt_gives_its_place_to_no_other() {
+    let (mut view, _dir) = searching("short 49");
+    ok(&mut view, "search.abort", json!({}));
+    place(&mut view, 11, 2);
+    change(&mut view, 'n');
+    ok(&mut view, "search.start", json!({ "pattern": "zz" }));
+    ok(&mut view, "search.abort", json!({}));
+    assert_eq!(view_and_session(&mut view), (json!(11), json!(11)));
+}
+
+/// The prompt begins a search at the place shown, also when a script has
+/// left one in progress that began elsewhere.
+#[test]
+fn a_prompt_over_a_search_left_in_progress_begins_where_the_reader_is() {
+    for on in [true, false] {
+        let (mut view, _dir) = selecting(&lines(), "a.txt", WIDTH, HEIGHT);
+        place(&mut view, 5, 2);
+        ok(&mut view, "search.start", json!({ "pattern": "" }));
+        place(&mut view, 53, 3);
+        if !on {
+            column_off(&mut view);
+        }
+        key(&mut view, "/");
+        key(&mut view, "4");
+        key(&mut view, "esc");
+        let (shown, session) = view_and_session(&mut view);
+        assert_eq!(session, 53, "{on}");
+        // With the mode off the top is the first row of its line again,
+        // which can push the cursor's row off the screen.
+        assert!(!on || shown == 53, "{shown}");
+    }
+}
