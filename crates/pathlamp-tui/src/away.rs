@@ -220,7 +220,7 @@ impl ViewState {
                 return;
             }
             let place = area.place_to_keep(Some(left.line));
-            left.kept = place.map(HeldPlace::without_column).zip(area.text.take());
+            left.kept = place.zip(area.text.take());
         }
         self.away.left = Some(left);
     }

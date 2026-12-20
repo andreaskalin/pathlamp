@@ -2155,6 +2155,8 @@ pub fn follow(session: &mut Session) {
         if let Some((left, place)) = &again {
             shown.hscroll = hscroll;
             shown.show_again(*place, rows);
+            // The cursor mode ended when the document was left.
+            shown.end_column();
             told = shown.position().map(|now| left.told(now));
         } else if let Some((held, lines)) = held {
             // The column cursor of a reloaded document stays on.
