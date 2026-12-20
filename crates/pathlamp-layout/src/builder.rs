@@ -1415,22 +1415,27 @@ mod tests {
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(2048))]
 
-        /// No row is drawn wider than its width, except a row of one
-        /// unit that is.
+        /// No row is drawn wider than its width, broken softly or hard,
+        /// except a row of one unit that is.
         #[test]
         fn no_row_is_wider_than_its_width_but_for_one_unit_that_is(
             pieces in joining_pieces(),
             options in options(),
             width in 1usize..12,
         ) {
-            for row in styled_rows_of(&pieces, &options, width) {
-                let (_, drawn) = row_sum_and_drawn_per_run(&row, &options);
-                let visible = row.iter().filter(|item| item.width > 0).count();
-                prop_assert!(
-                    drawn <= width || visible == 1,
-                    "row {:?} is {} cells at {}: {:?}",
-                    row_text(&row), drawn, width, pieces
-                );
+            let items = styled_items_of(&pieces, &options);
+            let soft = wrap_items(items.clone(), width, 0, 0);
+            let hard = hard_wrap_items(items, width, 0, 0);
+            for (how, rows) in [("soft", soft), ("hard", hard)] {
+                for row in rows {
+                    let (_, drawn) = row_sum_and_drawn_per_run(&row, &options);
+                    let visible = row.iter().filter(|item| item.width > 0).count();
+                    prop_assert!(
+                        drawn <= width || visible == 1,
+                        "{} row {:?} is {} cells at {}: {:?}",
+                        how, row_text(&row), drawn, width, pieces
+                    );
+                }
             }
         }
     }
