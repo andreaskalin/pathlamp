@@ -237,6 +237,28 @@ fn a_reload_and_a_typed_character_in_one_request_are_as_in_two() {
     }
 }
 
+/// The next character goes on from the screen shown, as it does without a
+/// reload: the text stays put when the match is on it.
+#[test]
+fn a_character_typed_after_the_reload_goes_on_from_the_screen_shown() {
+    let typed = [insert("plain 3"), Key("4")];
+    for new in [text(0), text(3), text(0) + "a line\n"] {
+        let (mut view, _dir) = viewer(true);
+        key(&mut view, "/");
+        take(&mut view, &typed[..1]);
+        for new in [&text(1), &new] {
+            reload(&mut view, new);
+        }
+        take(&mut view, &typed[1..]);
+        let wanted = had_first(&typed, &new);
+        assert!(wanted.rows[5].contains("plain 34"), "{wanted:?}");
+        assert_eq!(seen_now(&mut view), wanted);
+        key(&mut view, "esc");
+        let began = had_first(&[], &new);
+        assert_eq!(seen_now(&mut view), began);
+    }
+}
+
 /// The prompt open with `pattern` typed, looking backward.
 fn looking(back: bool, pattern: &str) -> [Step; 2] {
     let direction = if back { "backward" } else { "forward" };
