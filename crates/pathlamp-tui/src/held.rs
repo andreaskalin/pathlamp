@@ -88,9 +88,10 @@ impl Held {
     /// new text: the line may break into other rows than it did, so a row
     /// counted in the old text is another text there. On a character the
     /// place is the character's row, on the row of the screen it had
-    /// before if the cursor `stayed` on the row counted. Else the row counted stays, and the
-    /// text is the row's, where the two layouts have the same shape and
-    /// the line still has that row; a place of another layout stays.
+    /// before if the cursor `stayed` on the row counted. Else the row
+    /// counted stays, and the text is the row's, where the two layouts
+    /// have the same shape and the line still has that row; a place of
+    /// another layout stays.
     fn found(self, now: Option<Held>, on_character: bool, stayed: bool) -> Held {
         match now {
             Some(now) if on_character => Held {

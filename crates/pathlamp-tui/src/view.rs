@@ -1859,7 +1859,7 @@ pub fn follow(session: &mut Session) {
         let list = session.dispatch("nav.history", json!({})).ok();
         view_state(session).history.load(list.as_ref());
     }
-    let moved = crate::search_mode::classify(session);
+    let mut moved = crate::search_mode::classify(session);
     let current = session.current_plain().map(|d| Current {
         id: d.id.clone(),
         path: d.path.clone(),
@@ -2071,7 +2071,10 @@ pub fn follow(session: &mut Session) {
         view.lay_out_sideways(hscroll);
         if back || !view.active().counts(&origin) {
             let origin = view.show_origin(origin, start, hscroll, rows);
-            kept = view.active().keep_for_search(moved.with_origin(origin));
+            if let Some(moved) = &mut moved {
+                moved.origin = Some(origin);
+            }
+            kept = view.active().keep_for_search(moved);
         }
     }
     if let Some(rows) = rows.filter(|_| !back) {

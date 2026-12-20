@@ -64,22 +64,18 @@ pub(crate) struct Origin {
     shape: Option<Shape>,
 }
 
-/// How the session's location moved.
+/// A move of the session's location that is a search within the document.
 #[derive(Clone, Copy)]
-pub(crate) enum Moved {
-    /// A jump of any other kind.
-    Jump,
-    /// A search within the document; `typing` while the prompt is open.
-    /// `origin` is where the search of the prompt began.
-    Search {
-        typing: bool,
-        origin: Option<Origin>,
-    },
+pub(crate) struct Searched {
+    /// Whether the prompt is open.
+    typing: bool,
+    /// Where the search of the prompt began.
+    pub(crate) origin: Option<Origin>,
 }
 
-/// Tells how the location moved, and remembers the history for the
-/// next move.
-pub(crate) fn classify(session: &mut Session) -> Moved {
+/// Tells whether the location moved by a search, `None` for a jump of any
+/// other kind, and remembers the history for the next move.
+pub(crate) fn classify(session: &mut Session) -> Option<Searched> {
     let list = session.dispatch("nav.history", json!({})).ok();
     let now = list.map(|list| {
         let entries = list["entries"].as_array().map_or(0, Vec::len);
@@ -102,7 +98,7 @@ pub(crate) fn classify(session: &mut Session) -> Moved {
     view.search.history = now;
     let origin = view.search.origin.take();
     if !(unchanged || searched) {
-        return Moved::Jump;
+        return None;
     }
     let begun = typing && live;
     let origin = start.and_then(|(path, pos)| {
@@ -115,20 +111,7 @@ pub(crate) fn classify(session: &mut Session) -> Moved {
         }
     });
     view.search.origin = origin.filter(|_| begun);
-    Moved::Search { typing, origin }
-}
-
-impl Moved {
-    /// The same move with the search's origin as it is in a new layout.
-    pub(crate) fn with_origin(self, origin: Origin) -> Self {
-        match self {
-            Moved::Jump => Moved::Jump,
-            Moved::Search { typing, .. } => Moved::Search {
-                typing,
-                origin: Some(origin),
-            },
-        }
-    }
+    Some(Searched { typing, origin })
 }
 
 impl ViewState {
@@ -259,12 +242,10 @@ impl DocView {
     /// have changed since ([`Self::counts`]).
     pub(crate) fn search_origin(
         &self,
-        moved: Moved,
+        moved: Option<Searched>,
         restored: Option<usize>,
     ) -> Option<(Origin, usize)> {
-        let Moved::Search { typing, origin } = moved else {
-            return None;
-        };
+        let Searched { typing, origin } = moved?;
         self.column?;
         let origin = origin?;
         let scroll = restored.or(typing.then_some(self.hscroll))?;
@@ -279,10 +260,8 @@ impl DocView {
 
     /// What to keep of this view for a search that moved the location,
     /// if the cursor mode is on: its column and selection are kept.
-    pub(crate) fn keep_for_search(&self, moved: Moved) -> Option<Kept> {
-        let Moved::Search { typing, origin } = moved else {
-            return None;
-        };
+    pub(crate) fn keep_for_search(&self, moved: Option<Searched>) -> Option<Kept> {
+        let Searched { typing, origin } = moved?;
         self.column?;
         let row = origin.map_or(self.global_cursor(), |origin| origin.row);
         Some(Kept {
