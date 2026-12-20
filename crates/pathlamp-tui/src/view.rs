@@ -2175,8 +2175,8 @@ pub fn follow(session: &mut Session) {
                 moved.origin = Some(origin);
             }
             kept = view.active().keep_for_search(moved);
-        } else if origin.column.is_some() {
-            view.active_mut().column = origin.column;
+        } else {
+            view.active_mut().resume_column(&origin);
         }
     }
     if let Some(rows) = rows.filter(|_| !back && !stands) {

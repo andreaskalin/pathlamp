@@ -105,22 +105,19 @@ impl HeldPlace {
         self.held.hscroll
     }
 
+    /// The column cursor's offset, if the cursor mode was on.
+    pub(crate) fn column(&self) -> Option<usize> {
+        self.held.column
+    }
+
     /// The place in a text where its lines are `lines` further down and
-    /// `bytes` further on.
-    pub(crate) fn further(self, lines: isize, bytes: isize) -> HeldPlace {
-        let offset = self.offset.map(|at| at.saturating_add_signed(bytes));
-        let column = self.held.column;
-        let column = column.map(|at| at.saturating_add_signed(bytes));
-        HeldPlace {
-            held: Held {
-                // A reload puts the column cursor on the character shown.
-                column: column.map(|at| offset.filter(|_| self.held.on_character).unwrap_or(at)),
-                ..self.held
-            },
-            line: self.line.saturating_add_signed(lines),
-            offset,
-            ..self
-        }
+    /// `bytes` further on, the column cursor at `column`.
+    pub(crate) fn further(self, lines: isize, bytes: isize, column: usize) -> HeldPlace {
+        let mut place = self;
+        place.held.column = Some(column);
+        place.line = place.line.saturating_add_signed(lines);
+        place.offset = place.offset.map(|at| at.saturating_add_signed(bytes));
+        place
     }
 }
 

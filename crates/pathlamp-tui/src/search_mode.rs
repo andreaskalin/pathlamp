@@ -64,10 +64,10 @@ pub(crate) struct Origin {
     /// when rows changed in the same shape ([`ViewState::recount_origin`]).
     row: usize,
     shape: Option<Shape>,
-    /// The column the next match is gone to with, after a reload: the one
-    /// of the character the search began at, as a reload leaves it. `None`
-    /// for the one the view has.
-    pub(crate) column: Option<usize>,
+    /// The column a reload left the view with, which is the one of its row
+    /// shown. The next match is gone to with the one the search began with,
+    /// unless the reader has chosen another since.
+    reloaded: Option<usize>,
 }
 
 /// A move of the session's location that is a search within the document.
@@ -181,8 +181,9 @@ pub(crate) struct Unmoved {
     /// How far the lines moved, in bytes and in lines.
     bytes: isize,
     lines: isize,
-    /// The layout line the cursor was on.
+    /// The layout line the cursor was on, and the column cursor's offset.
     row: usize,
+    column: Option<usize>,
     /// Whether the view stood where typing left it.
     stood: bool,
 }
@@ -219,7 +220,8 @@ pub(crate) fn over_reload(
     if !reloaded || shown.column.is_none() {
         return None;
     }
-    let (stood, row) = (shown.stands_typed(), shown.global_cursor());
+    let stood = shown.stands_typed();
+    let (row, column) = (shown.global_cursor(), shown.column);
     // Formatted now, or no longer, the same line has other rows.
     let asked = shown.format_asked;
     let formatted = shown.options.format.is_some() || shown.format_pending.is_some();
@@ -240,6 +242,7 @@ pub(crate) fn over_reload(
             bytes,
             lines: start.line.cast_signed() - began.line.cast_signed(),
             row,
+            column,
             stood,
         })
     });
@@ -345,17 +348,23 @@ impl ViewState {
     /// shown, as it does without a reload.
     pub(crate) fn go_on_typing(&mut self, unmoved: &Unmoved) {
         let shown = self.active();
+        let (shape, revision, column) = (shown.shape(), shown.revision(), shown.column);
         let rows = shown.global_cursor().cast_signed() - unmoved.row.cast_signed();
-        let (shape, revision) = (shown.shape(), shown.revision());
-        let origin = self.search.origin.as_mut();
-        if let Some(origin) = origin.filter(|origin| origin.shape == Some(shape)) {
-            origin.revision = revision;
-            origin.row = origin.row.saturating_add_signed(rows);
-            origin.line = origin.line.saturating_add_signed(unmoved.lines);
-            origin.offset = origin.offset.saturating_add_signed(unmoved.bytes);
-            origin.place = origin.place.further(unmoved.lines, unmoved.bytes);
-            origin.column = Some(origin.offset);
+        let Some(origin) = &mut self.search.origin else {
+            return;
+        };
+        let began = origin.place.column();
+        if began.is_none() || origin.shape != Some(shape) {
+            return;
         }
+        let chosen = unmoved.column != began && unmoved.column != origin.reloaded;
+        origin.reloaded = column.filter(|_| !chosen);
+        origin.revision = revision;
+        origin.row = origin.row.saturating_add_signed(rows);
+        origin.line = origin.line.saturating_add_signed(unmoved.lines);
+        origin.offset = origin.offset.saturating_add_signed(unmoved.bytes);
+        let Unmoved { lines, bytes, .. } = *unmoved;
+        origin.place = origin.place.further(lines, bytes, origin.offset);
     }
 
     /// Puts the active view back where a search began, in `rows` rows,
@@ -434,7 +443,7 @@ impl DocView {
             revision: self.revision(),
             row: self.global_cursor(),
             shape: Some(self.shape()),
-            column: None,
+            reloaded: None,
         }
     }
 
@@ -460,6 +469,14 @@ impl DocView {
     /// same text, laid out in the same shape.
     pub(crate) fn counts(&self, origin: &Origin) -> bool {
         origin.revision == self.revision() && origin.shape == Some(self.shape())
+    }
+
+    /// Puts the column cursor in the column the search of `origin` began
+    /// with, if the one it has is only what a reload left.
+    pub(crate) fn resume_column(&mut self, origin: &Origin) {
+        if origin.reloaded.is_some() && origin.reloaded == self.column {
+            self.column = origin.place.column();
+        }
     }
 
     /// What to keep of this view for a search that moved the location,
