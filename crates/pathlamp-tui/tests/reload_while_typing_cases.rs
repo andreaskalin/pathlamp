@@ -259,6 +259,24 @@ fn a_character_typed_after_the_reload_goes_on_from_the_screen_shown() {
     }
 }
 
+/// Also when the reader has scrolled: what typing does is the same with a
+/// reload of the same lines and without one.
+#[test]
+fn a_character_typed_after_a_scroll_and_a_reload_goes_on_from_the_screen_shown() {
+    for new in [text(0), text(0) + "a line\n"] {
+        for count in [2, -2, 9] {
+            let before = [insert("plain 3"), wheel(count)];
+            let (mut view, _dir) = viewer(true);
+            key(&mut view, "/");
+            take(&mut view, &before);
+            reload(&mut view, &new);
+            take(&mut view, &[Key("4")]);
+            let steps = [&before[..], &[Key("4")]].concat();
+            assert_eq!(seen_now(&mut view), had_first(&steps, &new), "{count}");
+        }
+    }
+}
+
 /// The prompt open with `pattern` typed, looking backward.
 fn looking(back: bool, pattern: &str) -> [Step; 2] {
     let direction = if back { "backward" } else { "forward" };
