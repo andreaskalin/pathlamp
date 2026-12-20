@@ -43,7 +43,7 @@
 
 use std::ops::Range;
 
-use pathlamp_text::{WidthOptions, graphemes, width_of};
+use pathlamp_text::{WidthOptions, graphemes, joins, width_of};
 
 /// One unit of a logical line: a rendered grapheme.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,8 +88,12 @@ pub(crate) fn is_space(text: &str) -> bool {
 
 /// The cells `item` adds at the end of the line `row`, which may join
 /// the grapheme its style run ends with: a style run is drawn on its
-/// own, so `item` joins nothing of another.
-fn width_after_row(row: &[Item], item: &Item) -> usize {
+/// own, so `item` joins nothing of another. And whether what follows
+/// `item` is still to be measured on its row: `item` ends another cluster
+/// than it did where it was collected, unless it starts one of its own
+/// in both places. That it adds as many cells does not tell: a regional
+/// indicator does, whether it ends a flag or starts one.
+fn measure_after_row(row: &[Item], item: &Item) -> (usize, bool) {
     let style = |i: &Item| (i.class, i.link, i.style);
     let run: Vec<&str> = row
         .iter()
@@ -100,7 +104,8 @@ fn width_after_row(row: &[Item], item: &Item) -> usize {
     let run: String = run.into_iter().rev().collect();
     let last = graphemes(&run).last().unwrap_or_default();
     let joined = format!("{last}{}", item.text);
-    width_of(&joined, item.measure).saturating_sub(width_of(last, item.measure))
+    let added = width_of(&joined, item.measure).saturating_sub(width_of(last, item.measure));
+    (added, !item.new_cluster || joins(last, &item.text))
 }
 
 struct Wrapper {
@@ -135,25 +140,21 @@ impl Wrapper {
 
     /// The cells `item` adds if it is placed next on the line `cur`. What
     /// fits is decided by this and not by `item.width`, which is the cells
-    /// it added where it was collected.
-    fn added(&self, item: &Item) -> usize {
+    /// it added where it was collected. And what `stale` is after it.
+    fn added(&self, item: &Item) -> (usize, bool) {
         if self.cur.is_empty() {
-            item.alone
+            (item.alone, !item.new_cluster)
         } else if self.stale {
-            width_after_row(&self.cur, item)
+            measure_after_row(&self.cur, item)
         } else {
-            item.width
+            (item.width, false)
         }
     }
 
-    /// Place `item` next on the line, where it adds `added` cells
-    /// ([`Wrapper::added`]).
-    fn place(&mut self, mut item: Item, added: usize) {
-        self.stale = if self.cur.is_empty() {
-            !item.new_cluster
-        } else {
-            self.stale && (!item.new_cluster || item.width != added)
-        };
+    /// Place `item` next on the line, with what [`Wrapper::added`] gives
+    /// for it there.
+    fn place(&mut self, mut item: Item, (added, stale): (usize, bool)) {
+        self.stale = stale;
         item.width = added;
         self.cur_width += added;
         self.cur.push(item);
@@ -163,7 +164,7 @@ impl Wrapper {
         for item in units {
             let continuation_start = !self.lines.is_empty() && !self.has_word;
             let added = self.added(&item);
-            if !continuation_start && self.cur_width + added <= self.room() {
+            if !continuation_start && self.cur_width + added.0 <= self.room() {
                 self.place(item, added);
             } else {
                 self.stale = true;
@@ -184,9 +185,9 @@ impl Wrapper {
             }
             _ => {}
         }
-        // What the units add depends on the ones before them, until one
-        // adds what it did where it was collected: place them on a copy
-        // of the line, which is at most one line long.
+        // What the units add depends on the ones before them, until the
+        // line is no longer stale: place them on a copy of the line,
+        // which is at most one line long.
         let mut trial = Wrapper {
             room: [room; 2],
             lines: Vec::new(),
@@ -222,7 +223,7 @@ impl Wrapper {
         // is broken before each unit that does not fit.
         for item in units {
             let mut added = self.added(&item);
-            if self.cur_width + added > self.room() && !self.cur.is_empty() {
+            if self.cur_width + added.0 > self.room() && !self.cur.is_empty() {
                 self.new_line();
                 added = self.added(&item);
             }
@@ -330,9 +331,7 @@ pub(crate) fn hard_wrap_items(
     let mut stale = false;
     for mut item in items {
         if stale && let Some(row) = rows.last().filter(|row| !row.is_empty()) {
-            let added = width_after_row(row, &item);
-            stale = !item.new_cluster || item.width != added;
-            item.width = added;
+            (item.width, stale) = measure_after_row(row, &item);
         }
         let limit = |rows: &[Vec<Item>]| room[usize::from(rows.len() > 1)];
         // A row that holds only zero-width units (combining marks) has
