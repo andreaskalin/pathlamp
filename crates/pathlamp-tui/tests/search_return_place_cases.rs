@@ -11,7 +11,7 @@ mod mouse_common;
 mod mouse_select_common;
 
 use column_motions_common::*;
-use mouse_common::{file, top};
+use mouse_common::{dispatch, file, top};
 use mouse_select_common::*;
 use pathlamp_tui::{Event, EventLoop};
 use serde_json::{Value, json};
@@ -544,4 +544,26 @@ fn a_prompt_over_a_search_left_in_progress_begins_where_the_reader_is() {
     key(&mut view, "4");
     key(&mut view, "esc");
     assert_eq!(view_and_session(&mut view), (json!(53), json!(53)));
+}
+
+/// The place is the one the prompt opened at, whatever else its request
+/// does before the view catches up.
+#[test]
+fn a_motion_or_escape_in_the_request_that_opens_the_prompt_keeps_its_place() {
+    let open = ("prompt.open", json!({ "kind": "search" }));
+    let motion = ("view.cursor", json!({ "line": 10, "col": 2 }));
+    let escape = ("prompt.abort", json!({}));
+    for also in [
+        vec![motion.clone()],
+        vec![escape.clone()],
+        vec![motion, escape],
+    ] {
+        let (mut view, _dir) = selecting(&lines(), "a.txt", WIDTH, HEIGHT);
+        place(&mut view, 33, 100);
+        let began = seen(&mut view);
+        let commands: Vec<_> = std::iter::once(open.clone()).chain(also).collect();
+        batch(&mut view, &commands);
+        let _ = dispatch(&mut view, "prompt.abort", json!({}));
+        assert_eq!(seen(&mut view), began, "{commands:?}");
+    }
 }
