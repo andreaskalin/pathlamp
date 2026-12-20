@@ -14,17 +14,31 @@ so that a file opened meanwhile does not end the program or show the wrong one.
   no such check; what it does then is not known.
 * It ended 74 of 1500 random runs.
 
+* **Decided 2026-12-20** (P102 in `docs/decisions.md`, Andreas: A):
+  opening another document than the current one, by `doc.open` or
+  `dir.open`, is a jump, with a history entry. Where the current location is
+  in another file than the history's entry for another reason (`doc.close`
+  of the current file), the entry is never overwritten.
+* What a release build did: it stayed in the file opened, and the entry
+  chosen was lost from the history, without a message.
+
 ## Acceptance criteria
 
 - [ ] In that case Enter goes to the entry the cursor is on, in a debug and
-      a release build, and `nav.back` from there returns to the file that
-      was shown.
-- [ ] A property: opening, jumping and going through the history in any
-      order never breaks the assertion.
+      a release build.
+- [ ] After `doc.open` or `dir.open` of another document `nav.back` returns
+      to the place left, with its cursor and view, `nav.forward` to the
+      document opened, and `nav.history` and the history pane list it.
+      Opening the current document adds no entry.
+- [ ] After `doc.close` of the current file no entry is lost by `nav.back`,
+      `nav.forward` or `nav.jump`.
+- [ ] A property: opening, closing, jumping and going through the history in
+      any order never breaks the assertion, and after going through the
+      history the document shown is that of the entry gone to.
 
 ## Execution notes
 
-* **Crates:** pathlamp-core, pathlamp-tui. **Split roles** (P100). If the
-  right answer is that `doc.open` adds an entry, that is a contract
-  question: report it first.
-* **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+* **Crates:** pathlamp-core, pathlamp-nav, pathlamp-tui. **Split roles**
+  (P100). The contract texts are changed by the orchestrator.
+* **Points:** 5 (3 before P102). **Model:** sonnet (writer), opus
+  (implementer).

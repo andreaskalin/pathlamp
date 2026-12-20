@@ -449,9 +449,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Layer::Session,
             Stability::Unstable,
             "Opens a file and makes it the current document, moving the \
-             current location to its start. Opening is not a jump: it adds \
-             no history entry, except that an empty history gets the new \
-             location as its first. A path that is open already \
+             current location to its start. Opening another document than the \
+             current one is a jump, as with `nav.goto`: it adds a history \
+             entry, and `nav.back` returns to the place left. Opening the \
+             current one adds none. A path that is open already \
              keeps its document. The path is resolved to an absolute one, \
              which identifies the document; `-` reads standard input: to its \
              end, or, in a session with a change poster (the viewer, \

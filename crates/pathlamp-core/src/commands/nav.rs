@@ -229,7 +229,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Goes back `count` entries in the history, restoring the cursor \
              and view recorded there; the location left is recorded first, \
-             so `nav.forward` returns to it. Fewer than `count` entries back: \
+             so `nav.forward` returns to it (not when it is in another file \
+             than the entry left, as after `doc.close`: the entry is kept \
+             then). Fewer than `count` entries back: \
              nothing moves, error 1002. Returns the location.",
         ),
         |context: &mut Context<'_, Open>, p: StepParams| {
@@ -287,7 +289,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Moves to the history entry at `index` (see `nav.history`), \
              restoring the cursor and view recorded there. Adds and removes \
-             no entry; the location left is recorded first. An `index` \
+             no entry; the location left is recorded first, as by \
+             `nav.back`. An `index` \
              outside the history: error 1001, nothing moves. Returns the \
              location.",
         ),

@@ -289,8 +289,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              a link to the entry's path, which `nav.follow` opens; the \
              indent and an error are plain text. A snapshot: \
              opening a directory that is open already lists it afresh. \
-             Opening is not a jump: it adds no history entry, except that \
-             an empty history gets the new location as its first. A `path` \
+             Opening another document than the current one is a jump, as \
+             with `doc.open`; opening the current one adds no history \
+             entry. A `path` \
              that does not exist is error 1001, one that cannot be listed \
              1003. Publishes `doc.opened` with the path. Returns the \
              `document`.",
