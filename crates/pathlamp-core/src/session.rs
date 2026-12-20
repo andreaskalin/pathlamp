@@ -322,7 +322,7 @@ impl Session {
     /// again while it is typed asks it. Not part of the command API.
     #[doc(hidden)]
     pub fn search_start(&self) -> Option<&Location> {
-        None
+        self.open().live_search().map(|live| &live.start)
     }
 
     fn open(&self) -> &Open {
