@@ -174,6 +174,25 @@ fn a_reload_with_lines_added_above_meanwhile_keeps_the_text_on_its_row() {
 }
 
 #[test]
+fn a_reload_of_the_same_text_meanwhile_keeps_the_place() {
+    // A file saved without a change, also after a save that had one.
+    let fewer = |old: &str| old.replace("A3w21 A3w22 A3w23 ", "");
+    for mode in [false, true] {
+        reloaded_meanwhile(mode, str::to_owned);
+    }
+    for (what, there, back) in PANE_AND_HELP {
+        let (mut view, _tmp) = prepared(false, Top::Middle, false);
+        let path = path_of(&mut view);
+        rewrite(&mut view, &path, fewer);
+        let before = agreed(&mut view, what);
+        there(&mut view);
+        rewrite(&mut view, &path, str::to_owned);
+        back(&mut view);
+        assert_eq!(agreed(&mut view, what), before, "{what}");
+    }
+}
+
+#[test]
 fn a_reload_that_leaves_fewer_lines_than_the_place_had_keeps_the_text() {
     let tail = |old: &str| old[old.find("Lw01").unwrap()..].replace("plain", "p");
     reloaded_meanwhile(false, tail);
