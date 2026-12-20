@@ -2001,6 +2001,8 @@ pub fn follow(session: &mut Session) {
                         None => shown.held_place(from).map(|held| (held, 0)),
                     };
                     on_text = shown.column_place().is_some_and(|place| place.drawn);
+                } else if let Some(origin) = shown.search_origin(moved, restored, still) {
+                    began = Some(origin);
                 } else if shown.keep_for_search(moved).is_some() {
                     // A search in the cursor mode starts from the screen,
                     // which is shown in the new text first.
@@ -2032,7 +2034,7 @@ pub fn follow(session: &mut Session) {
             }
             // A jump leaves the cursor mode, and its selection with it;
             // a search within the document, and a reload, do not.
-            let stays = placed || kept.is_some() || searched_from.is_some();
+            let stays = placed || kept.is_some() || began.is_some() || searched_from.is_some();
             if another || (shown.column.is_some() && !stays) {
                 shown.selection = None;
                 shown.column = None;
