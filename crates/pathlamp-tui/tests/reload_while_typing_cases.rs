@@ -310,6 +310,23 @@ fn escape_after_the_cursor_mode_was_turned_on_and_a_reload_is_at_the_start() {
     assert_eq!((&at["line"], &at["col"]), (&json!(30), &json!(1)));
 }
 
+/// A jump after the reload in the same request, as `user.follow` makes, is
+/// shown, also one that leaves the history as long as it was: the entry
+/// left is at the place of the one before it.
+#[test]
+fn a_reload_and_a_jump_in_one_request_while_typing_show_the_jump() {
+    let (mut view, _dir) = viewer(true);
+    let path = ok(&mut view, "doc.info", json!({}))["path"].clone();
+    let goto = |line: u32| Run("nav.goto", json!({ "path": path, "line": line }));
+    take(&mut view, &[goto(3), goto(10)]);
+    place(&mut view, 3, 1);
+    key(&mut view, "/");
+    take(&mut view, &[insert("qqq")]);
+    let read = rewritten(&mut view, &text(1));
+    together(&mut view, &[read, goto(20)]);
+    assert_eq!(seen_now(&mut view).at["line"], json!(20));
+}
+
 /// The prompt open with `pattern` typed, looking backward.
 fn looking(back: bool, pattern: &str) -> [Step; 2] {
     let direction = if back { "backward" } else { "forward" };
