@@ -563,3 +563,30 @@ fn a_reload_beside_a_pane_keeps_the_text_the_reader_was_on_in_the_line() {
         assert_eq!(place(&mut view), before, "column {col}");
     }
 }
+
+/// A reload that leaves the line fewer rows than the one the cursor was
+/// on: the row it goes to, here a blank line, is the place, not the row
+/// counted in the text before.
+#[test]
+fn a_reload_that_leaves_the_line_fewer_rows_keeps_the_row_it_goes_to() {
+    let text = "alpha 1 beta gamma\ndelta epsilon zeta eta theta see src/a1.rs\n\
+                iota kappa\n\n- item 1 with **bold** words that go on for a while\n";
+    let (_dir, path) = temp_file("a.md", text);
+    let size = Size {
+        width: 25,
+        height: 7,
+    };
+    let (mut view, _) = viewing(&path, size, false);
+    ok(&mut view, "view.column", json!({"enabled": true}));
+    ok(&mut view, "view.cursor", json!({"line": 2, "col": 30}));
+    let left: String = text.split_inclusive('\n').skip(2).collect();
+    std::fs::write(&path, left).unwrap();
+    ok(&mut view, "doc.reload", json!({"path": path}));
+    let reloaded = place(&mut view);
+    assert!(reloaded.3.is_empty(), "the blank line: {reloaded:?}");
+    // A paragraph wraps whatever the option says.
+    for wrap in [false, true] {
+        set(&mut view, "view.wrap", &json!(wrap));
+        assert_eq!(place(&mut view), reloaded, "wrap {wrap}");
+    }
+}
