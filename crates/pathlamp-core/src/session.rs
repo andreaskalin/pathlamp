@@ -332,7 +332,12 @@ impl Session {
     /// without a search, or when another document is current. Not part of
     /// the command API.
     #[doc(hidden)]
-    pub fn show_search(&mut self) {}
+    pub fn show_search(&mut self) {
+        self.registry
+            .state_mut::<Open>()
+            .expect("the session slot is inserted at registration")
+            .show_search();
+    }
 
     fn open(&self) -> &Open {
         self.registry

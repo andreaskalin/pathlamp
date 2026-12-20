@@ -166,6 +166,17 @@ pub(crate) struct LiveSearch {
     pub(crate) start: Location,
 }
 
+impl LiveSearch {
+    /// Where the search is: at its current match, or where it began when
+    /// there is none.
+    pub(crate) fn location(&self) -> Location {
+        match self.session.current() {
+            Some(found) => Location::new(self.start.path.clone(), found.start),
+            None => self.start.clone(),
+        }
+    }
+}
+
 impl Open {
     /// Opens a directory document as [`open`](Open::open) does, but a
     /// directory already open is replaced by the fresh listing and its
@@ -320,6 +331,16 @@ impl Open {
     /// The incremental search in progress, if any.
     pub(crate) fn live_search(&self) -> Option<&LiveSearch> {
         self.search.as_ref()
+    }
+
+    /// Moves the cursor to where the search in progress is, when it is in
+    /// the current document.
+    pub(crate) fn show_search(&mut self) {
+        let live = self.live_search().map(LiveSearch::location);
+        let here = live.filter(|location| self.current.as_ref() == Some(&location.path));
+        if let Some(location) = here {
+            self.move_cursor(location);
+        }
     }
 
     /// Moves the cursor within the current document to `location`
