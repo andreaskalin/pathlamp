@@ -310,6 +310,31 @@ fn escape_after_the_cursor_mode_was_turned_on_and_a_reload_is_at_the_start() {
     assert_eq!((&at["line"], &at["col"]), (&json!(30), &json!(1)));
 }
 
+/// A jump while the prompt is open leaves the place the search began at,
+/// and typing goes on from there all the same: after a reload Escape is at
+/// that start, not where the view stood.
+#[test]
+fn escape_after_a_jump_while_typing_and_a_reload_is_at_the_start() {
+    let (mut view, _dir) = viewer(true);
+    let path = ok(&mut view, "doc.info", json!({}))["path"].clone();
+    key(&mut view, "/");
+    take(
+        &mut view,
+        &[
+            insert("zeb"),
+            Run("nav.goto", json!({ "path": path, "line": 30 })),
+            Run("view.column", json!({ "enabled": true })),
+            insert("ra"),
+        ],
+    );
+    reload(&mut view, &text(3));
+    key(&mut view, "esc");
+    let session = ok(&mut view, "session.info", json!({}));
+    let at = seen_now(&mut view).at;
+    assert_eq!(at["offset"], session["location"]["pos"]["offset"], "{at}");
+    assert_eq!(at["line"], json!(START.0 + 3), "{at}");
+}
+
 /// A jump after the reload in the same request, as `user.follow` makes, is
 /// shown, also one that leaves the history as long as it was: the entry
 /// left is at the place of the one before it.
