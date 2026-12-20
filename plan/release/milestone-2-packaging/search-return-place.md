@@ -30,26 +30,34 @@ so that a reload or a resize while I type does not lose my place.
 
 * **The place a search began at is a held place**
   (`crates/pathlamp-tui/src/held.rs`), not a row number. It is taken when
-  the prompt opens (`ViewState::begin_search` in `search_mode.rs`).
+  the prompt opens (`ViewState::begin_search` in `search_mode.rs`), and
+  is of that search and that document only: it ends when the session's
+  search is over, is another or is of another document.
   Escape, and a line with no match, show it again as any place is shown
   over a new layout, so several changes and changes back do not drift.
-* **The next match typed after a new layout** is gone to from that place:
-  the view is put there first, then on the match. Without a new layout a
-  typed character does what it did.
+* **The next match typed after the rows changed** is gone to from that
+  place: the view is put there first, then on the match. Changed means
+  another shape of the layout, another revision, or links woven in with
+  another number of rows. Else a typed character does what it did, also in
+  the directory pane, which is laid out anew at every character.
 * **A reload:** the session finds the search's start again already; the
   view asks it (`Session::search_start`, hidden, not a command) and does
   not search for the text a second time. `DocView::show_reloaded` is the
-  one step that shows a place in the text of a reload.
+  one step that shows a place in the text of a reload. It counts the
+  place anew there: the row counted in a line the reload changed was
+  another text at the next new layout, with a search and without one.
 * **Changed for the reader beyond the criterion:**
   * Escape also gives back the top when the screen began in the middle
     of a wrapped line; it went to that line's first row.
   * A typed character may scroll once after a new layout although the
     match was on the screen, when it was not on the one the search began
-    on. Links woven into a markdown document are such a layout.
+    on.
   * On a screen made lower meanwhile, Escape goes to the text the search
     began at. The same resize without a search leaves the cursor on the
     nearest row that is left.
-* With the cursor mode off nothing changed.
+  * In the cursor mode `/` begins at the cursor also when a script has
+    left a search of its own in progress; it began where that one did.
+* With the cursor mode off nothing changed for a search.
 * Tests of this step:
   `crates/pathlamp-tui/tests/search_return_place_cases.rs`.
 
