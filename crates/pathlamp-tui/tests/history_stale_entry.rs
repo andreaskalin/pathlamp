@@ -167,81 +167,82 @@ fn enter_shows(view: &mut EventLoop, entry: usize, listed: (String, u64)) {
     );
     let info = ok(view, "view.info", json!({}));
     assert_eq!(info["cursor"], listed.1, "the cursor is at its line");
+    if listed.0.ends_with(".txt") {
+        assert!(
+            screen(view).iter().any(|row| row.contains("row")),
+            "the document shows"
+        );
+    }
+}
+
+/// Enter on each entry of the history in turn shows that entry.
+fn enter_on_each_entry(view: &mut EventLoop) {
+    let count = history(view).0.len();
+    ok(view, "pane.open", json!({"name": "history"}));
+    for entry in 0..count {
+        ok(view, "pane.focus", json!({"name": "history"}));
+        ok(view, "pane.move", json!({"index": entry}));
+        let listed = history(view).0[entry].clone();
+        enter_shows(view, entry, listed);
+    }
+}
+
+#[test]
+fn enter_on_the_entry_the_cursor_is_on_right_after_doc_open_shows_that_entry() {
+    let mut f = viewing();
+    let view = &mut f.view;
+    pane_on(view, 4);
+    ok(view, "doc.open", json!({"path": f.other}));
+    ok(view, "pane.focus", json!({"name": "history"}));
+    let cursor = ok(view, "pane.move", json!({"count": 0, "direction": "next"}))["index"]
+        .as_u64()
+        .unwrap() as usize;
+    let listed = history(view).0[cursor].clone();
+
+    enter_shows(view, cursor, listed);
+}
+
+#[test]
+fn the_history_pane_lists_the_file_opened_and_enter_on_every_entry_shows_it() {
+    let mut f = viewing();
+    let view = &mut f.view;
+    pane_on(view, 4);
+    ok(view, "doc.open", json!({"path": f.other}));
+    let (entries, index) = history(view);
+    assert_eq!(entries.len(), 6);
+    assert_eq!(index, 5);
+    assert_eq!(entries[5], named(&f.other, 1));
     assert!(
-        screen(view).iter().any(|row| row.contains("row")),
-        "the document shows"
+        screen(view).iter().any(|row| row.contains("*g.txt:1")),
+        "the pane lists it as the current entry: {:?}",
+        screen(view)
     );
+
+    enter_on_each_entry(view);
 }
 
 #[test]
-fn enter_on_the_current_entry_after_doc_open_of_another_file_shows_that_entry() {
-    let mut f = viewing();
-    let view = &mut f.view;
-    pane_on(view, 4);
-    ok(view, "doc.open", json!({"path": f.other}));
-    ok(view, "pane.focus", json!({"name": "history"}));
-    let listed = history(view).0[4].clone();
-    assert_eq!(listed, named(&f.paths[4], 50));
-
-    enter_shows(view, 4, listed);
-}
-
-#[test]
-fn enter_on_an_earlier_entry_after_doc_open_of_another_file_shows_that_entry() {
-    let mut f = viewing();
-    let view = &mut f.view;
-    pane_on(view, 4);
-    ok(view, "doc.open", json!({"path": f.other}));
-    ok(view, "pane.focus", json!({"name": "history"}));
-    ok(view, "pane.move", json!({"index": 1}));
-
-    enter_shows(view, 1, named(&f.paths[1], 20));
-}
-
-#[test]
-fn enter_on_the_current_entry_after_a_directory_was_opened_shows_that_entry() {
+fn enter_on_every_entry_after_a_directory_was_opened_shows_that_entry() {
     let mut f = viewing();
     let view = &mut f.view;
     pane_on(view, 4);
     ok(view, "doc.open", json!({"path": f.dir}));
-    ok(view, "pane.focus", json!({"name": "history"}));
-    let listed = history(view).0[4].clone();
+    assert_eq!(history(view).0.len(), 6);
 
-    enter_shows(view, 4, listed);
+    enter_on_each_entry(view);
 }
 
 #[test]
-fn enter_on_the_current_entry_after_a_file_was_opened_beside_the_directory_pane_shows_it() {
+fn enter_on_every_entry_after_a_file_was_opened_beside_the_directory_pane_shows_it() {
     let mut f = viewing();
     let view = &mut f.view;
     // The directory pane makes the directory the current location with a
-    // jump: the history then has the directory as its last entry.
+    // jump, and the file opened is a jump too.
     ok(view, "pane.toggle", json!({"name": "dir"}));
     ok(view, "doc.open", json!({"path": f.other}));
-    pane_on(view, -1);
-    let (entries, _) = history(view);
-    let last = entries.len() - 1;
-    assert_ne!(
-        entries[last].0,
-        f.other.to_str().unwrap(),
-        "no entry for it"
-    );
+    assert_eq!(history(view).0.len(), 7);
 
-    enter_shows(view, last, entries[last].clone());
-}
-
-#[test]
-fn a_file_entered_from_the_directory_pane_is_an_entry_the_history_pane_goes_to() {
-    let mut f = viewing();
-    let view = &mut f.view;
-    ok(view, "pane.toggle", json!({"name": "dir"}));
-    ok(view, "dir.enter", json!({}));
-    assert!(shown(view).0.ends_with(".txt"), "a file of the listing");
-    pane_on(view, -1);
-    let (entries, _) = history(view);
-    let last = entries.len() - 1;
-
-    enter_shows(view, last, entries[last].clone());
+    enter_on_each_entry(view);
 }
 
 #[test]
@@ -279,4 +280,58 @@ fn enter_on_a_file_that_is_gone_is_an_error_and_nothing_moves() {
 
     assert!(error.is_err(), "the entry's file cannot be read: {error:?}");
     assert_eq!((shown(view), history(view)), before);
+}
+
+/// A viewer of 30 columns by 10 rows on `path`, started as the program
+/// starts it.
+fn started(path: &std::path::Path) -> EventLoop {
+    let mut session = Session::with_extensions(&[pathlamp_tui::register]);
+    no_watch::unwatched(&mut session);
+    let size = Size {
+        width: 30,
+        height: 10,
+    };
+    let mut view = EventLoop::new(session, Client::new_virtual(caps()), size);
+    view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
+    view.draw().unwrap();
+    view
+}
+
+/// What `nav.back` shows after the file `other` was left for: the
+/// cursor and the screen, when the cursor was in the middle of a line
+/// that wraps over several rows, and `leave` took the session to `other`.
+fn back_from(leave: &str) -> (Value, Vec<String>) {
+    let tmp = tempfile::Builder::new()
+        .prefix("pathlamp-tui-open-jump-")
+        .tempdir()
+        .unwrap();
+    let dir = std::fs::canonicalize(tmp.path()).unwrap();
+    let long: String = (1..=40).map(|n| format!("word{n} ")).collect();
+    let text = format!("first\n{long}\nlast\n");
+    let (a, b) = (dir.join("a.txt"), dir.join("b.txt"));
+    std::fs::write(&a, text).unwrap();
+    std::fs::write(&b, "other\n").unwrap();
+    let mut view = started(&a);
+    ok(&mut view, "view.column", json!({"enabled": true}));
+    let placed = ok(&mut view, "view.cursor", json!({"line": 2, "col": 100}));
+    assert_eq!(placed["line"], 2, "{placed}");
+
+    ok(&mut view, leave, json!({"path": b}));
+    let back = dispatch(&mut view, "nav.back", json!({}));
+    let back = back.unwrap_or_else(|e| panic!("nav.back after {leave}: {e}"));
+    assert_eq!(back["path"], a.to_str().unwrap());
+    let dir_name = dir.file_name().unwrap().to_str().unwrap().to_owned();
+    let screen = screen(&mut view)
+        .iter()
+        .map(|row| row.replace(&dir_name[dir_name.len() - 6..], "TMP"))
+        .collect();
+    (ok(&mut view, "view.cursor", json!({})), screen)
+}
+
+#[test]
+fn back_after_doc_open_in_the_middle_of_a_wrapped_line_shows_what_back_after_a_jump_shows() {
+    let jumped = back_from("nav.goto");
+    let opened = back_from("doc.open");
+    assert_eq!(opened.0, jumped.0, "the cursor");
+    assert_eq!(opened.1, jumped.1, "the screen");
 }

@@ -1,7 +1,8 @@
-//! The history after `doc.open` of another file. `doc.open` is not a jump
-//! and adds no history entry, so the current entry can be one of another
-//! file than the document shown. Going through the history from there
-//! must still show the entry gone to: its file, at its place.
+//! The history after `doc.open` of another file, which is a jump (P102),
+//! and after `doc.close` of the current file, which leaves the history's
+//! current entry at a file that is not the document shown. Going through
+//! the history from there must show the entry gone to: its file, at its
+//! place.
 //!
 //! The files are `f0.txt`, `f1.txt` and `f2.txt` of sixty lines each, in
 //! a temporary directory.
@@ -14,6 +15,7 @@ const LINES: usize = 60;
 
 struct Files {
     _dir: tempfile::TempDir,
+    root: String,
     paths: Vec<String>,
 }
 
@@ -31,7 +33,11 @@ fn files() -> Files {
             path.to_string_lossy().into_owned()
         })
         .collect();
-    Files { _dir: dir, paths }
+    Files {
+        _dir: dir,
+        root: root.to_string_lossy().into_owned(),
+        paths,
+    }
 }
 
 fn call(session: &mut Session, method: &str, params: Value) -> Value {
@@ -89,9 +95,9 @@ fn assert_at_its_entry(session: &mut Session, context: &str) {
     );
 }
 
-/// `f0` at line 1 and line 10 in the history (the session at the second),
-/// then `f1` opened with `doc.open`: the history is `[f0:1, f0:10]`, at
-/// the entry 1, and the session shows `f1`.
+/// `f0` at line 1 and line 10 in the history, then `f1` opened with
+/// `doc.open`, which is a jump (P102): the history is
+/// `[f0:1, f0:10, f1:1]`, at the entry 2, and the session shows `f1`.
 fn opened_another(files: &Files) -> Session {
     let mut session = Session::new();
     open(&mut session, &files.paths[0]);
@@ -101,12 +107,16 @@ fn opened_another(files: &Files) -> Session {
 }
 
 #[test]
-fn the_smallest_case_open_another_file_then_jump_to_the_only_entry_shows_it() {
+fn the_smallest_case_open_another_file_then_jump_to_the_first_entry_shows_it() {
     let files = files();
     let mut session = Session::new();
     open(&mut session, &files.paths[0]);
     open(&mut session, &files.paths[1]);
-    assert_eq!(history(&mut session).0, [(files.paths[0].clone(), 1)]);
+    assert_eq!(
+        history(&mut session).0,
+        [(files.paths[0].clone(), 1), (files.paths[1].clone(), 1)],
+        "the file opened is an entry"
+    );
 
     let reached = jump(&mut session, 0);
 
@@ -116,29 +126,29 @@ fn the_smallest_case_open_another_file_then_jump_to_the_only_entry_shows_it() {
 }
 
 #[test]
-fn jumping_to_the_entry_the_history_is_at_shows_it_after_doc_open_of_another_file() {
+fn jumping_to_the_entry_the_history_is_at_after_doc_open_shows_the_file_opened() {
     let files = files();
     let mut session = opened_another(&files);
     let (entries, index) = history(&mut session);
-    assert_eq!(index, 1);
-    assert_eq!(entries[1], (files.paths[0].clone(), 10));
+    assert_eq!(index, 2);
+    assert_eq!(entries[2], (files.paths[1].clone(), 1));
 
-    let reached = jump(&mut session, 1);
+    let reached = jump(&mut session, 2);
 
-    assert_eq!(place(&reached), (files.paths[0].clone(), 10));
-    assert_eq!(shown(&mut session), (files.paths[0].clone(), 10));
+    assert_eq!(place(&reached), (files.paths[1].clone(), 1));
+    assert_eq!(shown(&mut session), (files.paths[1].clone(), 1));
     assert_eq!(
-        history(&mut session).1,
-        1,
-        "the history is at the entry jumped to"
+        history(&mut session).0,
+        entries,
+        "no entry is lost or added"
     );
-    assert_at_its_entry(&mut session, "after nav.jump 1");
+    assert_at_its_entry(&mut session, "after nav.jump 2");
 }
 
 #[test]
 fn jumping_to_each_entry_after_doc_open_of_another_file_shows_that_entry() {
     let files = files();
-    for target in 0..2 {
+    for target in 0..3 {
         let mut session = opened_another(&files);
         let listed = history(&mut session).0[target].clone();
 
@@ -224,6 +234,7 @@ fn back_and_forward_after_doc_open_of_another_file_show_the_entry_they_reach() {
 #[derive(Debug, Clone)]
 enum Op {
     Open(usize),
+    OpenDir,
     Close(usize),
     Goto(usize, usize),
     Back(i64),
@@ -234,6 +245,7 @@ enum Op {
 fn op() -> impl Strategy<Value = Op> {
     prop_oneof![
         (0..3usize).prop_map(Op::Open),
+        Just(Op::OpenDir),
         (0..3usize).prop_map(Op::Close),
         (0..3usize, 1..=LINES).prop_map(|(f, l)| Op::Goto(f, l)),
         (1..3i64).prop_map(Op::Back),
@@ -256,6 +268,7 @@ proptest! {
         for op in &ops {
             let (method, params) = match op {
                 Op::Open(f) => ("doc.open", json!({"path": files.paths[*f]})),
+                Op::OpenDir => ("dir.open", json!({"path": files.root})),
                 Op::Close(f) => ("doc.close", json!({"path": files.paths[*f]})),
                 Op::Goto(f, l) => ("nav.goto", json!({"path": files.paths[*f], "line": l})),
                 Op::Back(n) => ("nav.back", json!({"count": n})),
@@ -263,6 +276,14 @@ proptest! {
                 Op::Jump(i) => ("nav.jump", json!({"index": i})),
             };
             let (listed, index) = history(&mut session);
+            // The place left, when the history is at an entry of the
+            // document shown: the one case in which the place left is the
+            // entry the history is at.
+            let left = session
+                .current_document()
+                .map(|d| d.path.clone())
+                .filter(|path| listed.get(index).is_some_and(|e| e.0 == *path))
+                .map(|_| shown(&mut session));
             let wanted = match op {
                 Op::Back(n) => index.checked_sub(*n as usize),
                 Op::Forward(n) => Some(index + *n as usize),
@@ -271,14 +292,52 @@ proptest! {
             };
             let moved = session.dispatch(method, params).is_ok();
             if let (true, Some(wanted)) = (moved, wanted) {
+                let mut expected = listed[wanted].clone();
+                if wanted == index {
+                    // The entry the history is at is rewritten with the
+                    // location left first, so its place is the cursor's.
+                    if let Some(left) = &left {
+                        expected.1 = left.1;
+                    }
+                }
                 prop_assert_eq!(
                     shown(&mut session),
-                    listed[wanted].clone(),
+                    expected,
                     "after {:?} of {:?}: the entry as it was listed",
                     op,
                     ops
                 );
                 assert_at_its_entry(&mut session, &format!("after {op:?} of {ops:?}"));
+            }
+            let target = match op {
+                Op::Open(f) => Some(files.paths[*f].clone()),
+                Op::OpenDir => Some(files.root.clone()),
+                _ => None,
+            };
+            if let (Some(target), Some(left), true) = (target, left, moved) {
+                // Opened a document other than the one shown: a jump, and
+                // back shows the place left.
+                if left.0 != target {
+                    prop_assert!(
+                        session.dispatch("nav.back", json!({})).is_ok(),
+                        "after {:?} of {:?}: back from the document opened",
+                        op,
+                        ops
+                    );
+                    prop_assert_eq!(
+                        shown(&mut session),
+                        left,
+                        "after {:?} of {:?}: back shows the place left",
+                        op,
+                        ops
+                    );
+                    prop_assert!(
+                        session.dispatch("nav.forward", json!({})).is_ok(),
+                        "after {:?} of {:?}: forward to the document opened",
+                        op,
+                        ops
+                    );
+                }
             }
         }
     }

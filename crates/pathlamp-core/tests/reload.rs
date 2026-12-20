@@ -367,7 +367,7 @@ fn lines_inserted_above_keep_the_location_history_and_marks_on_the_same_text() {
         |session: &mut Session| call(session, "nav.history", json!({}))["entries"].clone();
     let mark = |session: &mut Session, name: &str| call(session, "mark.get", json!({"name": name}));
     let before = history(&mut session);
-    assert_eq!(before.as_array().unwrap().len(), 3, "{before}");
+    assert_eq!(before.as_array().unwrap().len(), 4, "{before}");
     let old = parts();
     let current = call(&mut session, "session.info", json!({}))["location"].clone();
     let (mark_a, previous, global) = (
@@ -391,8 +391,8 @@ fn lines_inserted_above_keep_the_location_history_and_marks_on_the_same_text() {
     assert_eq!(location["view"]["hscroll"], current["view"]["hscroll"]);
 
     let after = history(&mut session);
-    assert_eq!(after[0], before[0], "the entry of the other document");
-    for i in 1..3 {
+    assert_eq!(after[1], before[1], "the entry of the other document");
+    for i in [0, 2, 3] {
         let (was, is) = (&before[i]["location"], &after[i]["location"]);
         assert_eq!(is["path"], a.as_str());
         assert_eq!(line_of(is), line_of(was) + 3, "entry {i}: {after}");
