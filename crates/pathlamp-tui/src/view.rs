@@ -1873,7 +1873,11 @@ pub fn follow(session: &mut Session) {
             .and_then(|kind| kind.as_str().map(str::to_owned))
             .unwrap_or_default(),
     });
-    if (current.as_ref()).is_some_and(|c| matches!(c.kind.as_str(), "directory" | "help")) {
+    let leaves = current.as_ref().is_some_and(|c| {
+        matches!(c.kind.as_str(), "directory" | "help")
+            && view_state(session).area.id() != Some(c.id.as_str())
+    });
+    if leaves {
         crate::away::depart(session, entry, once);
     }
     let mut moved = crate::search_mode::classify(session);
