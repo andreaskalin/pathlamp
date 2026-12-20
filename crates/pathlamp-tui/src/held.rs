@@ -195,8 +195,16 @@ impl DocView {
         let offset = self.column.filter(|_| on_character).or(Some(pos.offset));
         let stayed = self.global_cursor() == counted;
         // The line may break into other rows than it did, so a row counted
-        // in the old text is another text in the new.
-        let held = match self.held_place(line) {
+        // in the old text is another text in the new. The place is taken
+        // anew only then: far down a long line that costs.
+        let same_shape = held.shape == self.shape();
+        let counts = if on_character {
+            same_shape && stayed
+        } else {
+            !same_shape || self.on_row_shown(line, held)
+        };
+        let now = (!counts).then(|| self.held_place(line)).flatten();
+        let held = match now {
             // The character's row, on the row of the screen it had before
             // unless the cursor left the row counted for it.
             Some(now) if on_character => Held {
@@ -207,18 +215,16 @@ impl DocView {
                 },
                 ..now
             },
-            // The row counted, with its own text when the place's is on
-            // another row now.
-            Some(now)
-                if (now.shape, now.row) == (held.shape, held.row)
-                    && !self.on_row_shown(line, held) =>
-            {
-                Held {
-                    at: now.at,
-                    within: now.within,
-                    ..held
-                }
-            }
+            // The row counted, with its own text.
+            Some(now) if now.row == held.row => Held {
+                at: now.at,
+                within: now.within,
+                ..held
+            },
+            _ if on_character => Held {
+                at: self.offset_in(line, offset).unwrap_or(held.at),
+                ..held
+            },
             _ => held,
         };
         let held = Held {
@@ -230,6 +236,12 @@ impl DocView {
         let place = HeldPlace { held, line, offset };
         self.held = Some((self.anchor(), place));
         place
+    }
+
+    /// How far into source line `line` the text at `offset` is, in bytes.
+    fn offset_in(&self, line: usize, offset: Option<usize>) -> Option<usize> {
+        let start = self.text.as_ref()?.line_text(line)?.start;
+        Some(offset?.saturating_sub(start))
     }
 
     /// Whether the text of `held`, counted from source line `line`, is on
