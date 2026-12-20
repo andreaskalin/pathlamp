@@ -24,3 +24,37 @@ so that a look at the help does not move my place.
 
 * **Crates:** pathlamp-tui. **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet (writer), sonnet (implementer).
+
+## As built (2026-12-20)
+
+* **The way back is told from a jump by the history**
+  (`crates/pathlamp-tui/src/away.rs`): when the session goes to the help
+  or to the pane's listing, the view keeps which history entry the file's
+  location is and what it says. Being at that entry at that location again
+  is the way back, by `nav.back`, `nav.forward` or closing the pane (which
+  pushes an entry of its own). Anything else is a jump, also one to the
+  line left. The place ends when a document is shown in the area again,
+  used or not.
+* **The place is the one of `held.rs`.** The directory pane leaves the
+  file in the area, so its view stands on the place over every layout
+  meanwhile and is simply not moved. The help takes the area: the
+  `HeldPlace` is put aside with its text, and shown by `show_again`, or by
+  `show_reloaded` when the text is another by then.
+* **A reload while the pane has the focus:** the way back goes to the line
+  the session found again for the entry left. Before, it was the old line
+  number, and an error when the file had become shorter than that.
+* **The cursor mode** ends as before, but its character stays the text of
+  the place (`DocView::end_column`); so the row of a wrapped table cell
+  is right, and a resize keeps the word. Other panes and prompts that end
+  the mode are as they were.
+* **Changed for the reader beyond the criterion:** the record view is
+  still shown after the pane; a motion sent in one request with closing the
+  pane is no longer lost; with the terminal made lower while the help is
+  shown, the text left is shown, where a resize alone moves the cursor to
+  the nearest row that is left.
+* **As before:** leaving the help, like leaving any document, ends
+  `view.wrap` and `view.format` as chosen for it; then the cursor is on its
+  text and its row of the screen, in the rows shown then. `nav.back` after
+  any other jump shows the line's first row. A listing shown in the
+  document area, with no pane, is a document like any other.
+* Tests of this step: `crates/pathlamp-tui/tests/pane_close_place_cases.rs`.

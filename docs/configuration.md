@@ -765,7 +765,10 @@ of the screen, as far as the ends of the document allow, and setting the
 option back brings back the same screen unless you have moved. The same
 holds for the other options that change the layout (`view.wrap`,
 `view.line_numbers`, `view.code_line_numbers`, `tabs.width`) and for a
-terminal or a pane that changes its width.
+terminal or a pane that changes its width. Closing the directory pane
+and leaving the help bring you back to the place in the same way, also
+when the layout or the file changed meanwhile; a jump made from there goes
+where it goes.
 
 ### Long lines
 

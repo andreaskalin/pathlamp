@@ -177,7 +177,7 @@ fn a_reload_with_lines_added_above_meanwhile_keeps_the_text_on_its_row() {
 fn a_reload_that_leaves_fewer_lines_than_the_place_had_keeps_the_text() {
     let tail = |old: &str| old[old.find("Lw01").unwrap()..].replace("plain", "p");
     reloaded_meanwhile(false, tail);
-    reloaded_meanwhile(false, |old| tail_only(old));
+    reloaded_meanwhile(false, tail_only);
 }
 
 /// The long line `L` alone.
