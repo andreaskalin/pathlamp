@@ -83,6 +83,34 @@ pub(crate) struct Held {
     hscroll: usize,
 }
 
+impl Held {
+    /// The place after a reload showed it, where it stands `now` in the
+    /// new text: the line may break into other rows than it did, so a row
+    /// counted in the old text is another text there. On a character the
+    /// place is the character's row, on the row of the screen it had
+    /// before if the cursor `stayed` on the row counted. Else the row counted stays, and the
+    /// text is the row's, where the two layouts have the same shape and
+    /// the line still has that row; a place of another layout stays.
+    fn found(self, now: Option<Held>, on_character: bool, stayed: bool) -> Held {
+        match now {
+            Some(now) if on_character => Held {
+                screen_row: if stayed {
+                    self.screen_row
+                } else {
+                    now.screen_row
+                },
+                ..now
+            },
+            Some(now) if (now.shape, now.row) == (self.shape, self.row) => Held {
+                at: now.at,
+                within: now.within,
+                ..self
+            },
+            _ => self,
+        }
+    }
+}
+
 /// A [`Held`] with the source line its rows are counted from, and the
 /// offset the cursor is placed at: the column cursor's character, a
 /// search match or the start of the line.
@@ -181,6 +209,7 @@ impl DocView {
     ) -> HeldPlace {
         let hscroll = self.hscroll;
         self.show_held(line, Some(pos.offset), held, rows);
+        let counted = self.global_cursor();
         if self.column.is_some() {
             if on_character {
                 self.place_column(pos.line, pos.col);
@@ -191,11 +220,13 @@ impl DocView {
         }
         let on_character = on_character && self.column.is_some();
         let offset = self.column.filter(|_| on_character).or(Some(pos.offset));
+        let stayed = self.global_cursor() == counted;
+        let now = self.held_place(line);
         let held = Held {
             column: self.column,
             on_character,
             hscroll,
-            ..held
+            ..held.found(now, on_character, stayed)
         };
         let place = HeldPlace { held, line, offset };
         self.held = Some((self.anchor(), place));
