@@ -11,6 +11,7 @@ mod mouse_common;
 mod mouse_select_common;
 
 use column_motions_common::*;
+use mouse_common::{file, top};
 use mouse_select_common::*;
 use pathlamp_tui::{Event, EventLoop};
 use serde_json::{Value, json};
@@ -467,4 +468,29 @@ fn escape_after_a_changed_line_and_a_typed_character_is_where_the_reload_goes() 
     key(&mut view, "esc");
     let (now, wanted) = (seen(&mut view), seen(&mut alone));
     assert_eq!((now.0, now.1, now.2), (wanted.0, wanted.1, wanted.2));
+}
+
+/// The directory pane lays its listing out at every character typed, in
+/// the same rows: the screen goes on from the match before, as it does in
+/// the document.
+#[test]
+fn typing_in_the_directory_pane_goes_on_from_the_screen_shown() {
+    let (_tmp, path) = file("a.txt", &lines());
+    for n in 10..60 {
+        std::fs::write(path.with_file_name(format!("file-{n}.txt")), "x\n").unwrap();
+    }
+    let mut view = selecting_path(&path, 60, 14);
+    ok(&mut view, "pane.toggle", json!({ "name": "dir" }));
+    column_on(&mut view);
+    let began = top(&mut view);
+    ok(&mut view, "prompt.open", json!({ "kind": "search" }));
+    key(&mut view, "3");
+    key(&mut view, "5");
+    let shown = top(&mut view);
+    assert!(shown > began, "the match scrolls");
+    key(&mut view, "backspace");
+    let three = top(&mut view);
+    assert!(three > began, "not back on the screen it began on: {three}");
+    key(&mut view, "esc");
+    assert_eq!(top(&mut view), began);
 }
