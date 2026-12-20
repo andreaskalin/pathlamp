@@ -77,7 +77,7 @@ pub(crate) struct Held {
     column: Option<usize>,
     /// Whether the column cursor is on a character, which is then the
     /// text the cursor is on.
-    on_character: bool,
+    pub(crate) on_character: bool,
     /// The horizontal scroll the reader chose; the view has less of it
     /// where the lines reach less far.
     hscroll: usize,
@@ -170,6 +170,7 @@ impl DocView {
     /// `held` is counted from. The column cursor, while it is on, goes to
     /// the character at `pos` if it was `on_character`; on a row that
     /// draws none (a blank one, a table's divider), the row is the place.
+    /// Returns the place in the new text.
     pub(crate) fn show_reloaded(
         &mut self,
         held: Held,
@@ -177,7 +178,7 @@ impl DocView {
         pos: Pos,
         on_character: bool,
         rows: usize,
-    ) {
+    ) -> HeldPlace {
         let hscroll = self.hscroll;
         self.show_held(line, Some(pos.offset), held, rows);
         if self.column.is_some() {
@@ -196,7 +197,9 @@ impl DocView {
             hscroll,
             ..held
         };
-        self.held = Some((self.anchor(), HeldPlace { held, line, offset }));
+        let place = HeldPlace { held, line, offset };
+        self.held = Some((self.anchor(), place));
+        place
     }
 
     /// Scrolls to `offset` sideways without a new layout: the place held

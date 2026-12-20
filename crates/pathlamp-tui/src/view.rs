@@ -1885,6 +1885,7 @@ pub fn follow(session: &mut Session) {
     let restored = location.and_then(|l| l.view.as_ref()).map(|v| v.hscroll);
     let mut hscroll = restored.unwrap_or(0);
     let mut at = location.map_or((1, 1), |l| (l.pos.line, l.pos.col));
+    let start = session.search_start().or(location).map(|l| l.pos);
     let mut kept = None;
     let mut placed = false;
     let mut held = None;
@@ -2067,8 +2068,8 @@ pub fn follow(session: &mut Session) {
     }
     let rows = view.active_rows().ok();
     let back = began.is_some() && restored.is_some();
-    if let (Some(rows), Some((origin, hscroll))) = (rows, began) {
-        let origin = view.show_origin(origin, hscroll, rows);
+    if let (Some(rows), Some((origin, hscroll)), Some(start)) = (rows, began, start) {
+        let origin = view.show_origin(origin, start, hscroll, rows);
         kept = view.active().keep_for_search(moved.from(origin));
     }
     if let Some(rows) = rows.filter(|_| !back) {

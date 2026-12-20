@@ -20,6 +20,7 @@
 //! scrolls as it does outside the mode.
 
 use pathlamp_core::Session;
+use pathlamp_text::Pos;
 use serde_json::json;
 
 use crate::held::HeldPlace;
@@ -41,6 +42,10 @@ pub(crate) struct Moves {
 #[derive(Clone, Copy)]
 pub(crate) struct Origin {
     place: HeldPlace,
+    /// The source line the session has it on, and the revision of the
+    /// document that this and `place` are counted in.
+    line: usize,
+    revision: Option<u64>,
     /// The layout line its cursor is on, in the view's layout number
     /// `layout` ([`DocView::layouts`]).
     row: usize,
@@ -101,19 +106,36 @@ impl ViewState {
     /// prompt that opens begins at.
     pub(crate) fn begin_search(&mut self) {
         let shown = self.active_mut();
-        let place = shown.place_to_keep(None);
-        self.search.origin = place.map(|place| self.active().origin_at(place));
+        let line = shown.position().map(|position| shown.told_line(position));
+        let place = shown.place_to_keep(line);
+        self.search.origin = place.zip(line).map(|at| self.active().origin_at(at));
     }
 
     /// Puts the active view back where a search began, in `rows` rows,
-    /// scrolled sideways to `hscroll` as far as it can be. Returns the
-    /// origin in the layout shown.
-    pub(crate) fn show_origin(&mut self, origin: Origin, hscroll: usize, rows: usize) -> Origin {
+    /// scrolled sideways to `hscroll` as far as it can be. `pos` is where
+    /// the session has the search begin, found again when the document was
+    /// reloaded since. Returns the origin in the layout shown.
+    pub(crate) fn show_origin(
+        &mut self,
+        origin: Origin,
+        pos: Pos,
+        hscroll: usize,
+        rows: usize,
+    ) -> Origin {
         self.lay_out_sideways(hscroll);
         let shown = self.active_mut();
         shown.hscroll = hscroll;
-        shown.show_again(origin.place, rows);
-        let origin = shown.origin_at(origin.place);
+        let Origin { place, line, .. } = origin;
+        let origin = if origin.revision == shown.revision() {
+            shown.show_again(place, rows);
+            shown.origin_at((place, line))
+        } else {
+            let lines = place.line.cast_signed() - line.cast_signed();
+            let counted = pos.line.saturating_add_signed(lines);
+            let HeldPlace { held, .. } = place;
+            let place = shown.show_reloaded(held, counted, pos, held.on_character, rows);
+            shown.origin_at((place, pos.line))
+        };
         if let Some(kept) = &mut self.search.origin {
             *kept = origin;
         }
@@ -139,10 +161,13 @@ impl Kept {
 }
 
 impl DocView {
-    /// The origin of a search with `place` shown as the view stands.
-    fn origin_at(&self, place: HeldPlace) -> Origin {
+    /// The origin of a search with `place` shown as the view stands, which
+    /// the session has on source line `line`.
+    fn origin_at(&self, (place, line): (HeldPlace, usize)) -> Origin {
         Origin {
             place,
+            line,
+            revision: self.revision(),
             row: self.global_cursor(),
             layout: self.layouts,
         }
