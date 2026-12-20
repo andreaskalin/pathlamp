@@ -438,11 +438,18 @@ fn a_jump_and_back_in_a_directory_the_document_area_shows_ends_the_cursor_mode()
 
 #[test]
 fn a_selection_started_while_the_pane_has_the_focus_ends_on_the_way_back() {
-    let (mut view, _tmp) = prepared(false, Top::Middle, false);
-    let before = agreed(&mut view, "before");
-    dash(&mut view);
-    ok(&mut view, "sel.start", json!({}));
-    dash(&mut view);
-    assert_eq!(selected(&mut view), None);
-    assert_eq!(agreed(&mut view, "back"), before, "no cursor mode");
+    for reload in [false, true] {
+        let (mut view, _tmp) = prepared(false, Top::Middle, false);
+        let before = agreed(&mut view, "before");
+        let path = path_of(&mut view);
+        dash(&mut view);
+        ok(&mut view, "sel.start", json!({}));
+        if reload {
+            rewrite(&mut view, &path, |old| format!("{old}more\n"));
+        }
+        dash(&mut view);
+        assert_eq!(selected(&mut view), None, "reload {reload}");
+        let after = agreed(&mut view, "back");
+        assert_eq!(after, before, "no cursor mode, reload {reload}");
+    }
 }

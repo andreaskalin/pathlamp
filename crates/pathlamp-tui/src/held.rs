@@ -244,11 +244,12 @@ impl DocView {
     /// shows: the cursor is the row with the text the column cursor was
     /// on, also in the next new layout.
     pub(crate) fn end_column(&mut self) {
-        let Some(mut place) = self.column.and(self.place_to_keep(None)) else {
-            self.column = None;
+        if self.column.is_none() {
             return;
-        };
+        }
+        let place = self.place_to_keep(None);
         self.column = None;
+        let Some(mut place) = place else { return };
         place.held.column = None;
         if place.held.on_character {
             self.placed = place.offset.map(|offset| (self.global_cursor(), offset));

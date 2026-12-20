@@ -2093,11 +2093,14 @@ pub fn follow(session: &mut Session) {
             }
             // A jump leaves the cursor mode, and its selection with it;
             // a search within the document, and a reload, do not.
-            let stays =
-                stands || placed || kept.is_some() || began.is_some() || searched_from.is_some();
+            let stays = placed || kept.is_some() || began.is_some() || searched_from.is_some();
             if another || (shown.column.is_some() && !stays) {
                 shown.selection = None;
-                shown.column = None;
+                if stands {
+                    shown.end_column();
+                } else {
+                    shown.column = None;
+                }
             }
             match document {
                 Some(document) => {
@@ -2184,7 +2187,7 @@ pub fn follow(session: &mut Session) {
                 held.on_character = false;
             }
             shown.show_reloaded(held, from, pos, on_text, rows);
-            if ended {
+            if came_back.is_some() && shown.column.is_some() {
                 shown.end_column();
                 untold |= shown.cursor_source_line() != Some(line);
             }
