@@ -86,6 +86,23 @@ pub(crate) fn is_space(text: &str) -> bool {
             .all(|c| c.is_whitespace() && !matches!(c, '\u{a0}' | '\u{2007}' | '\u{202f}'))
 }
 
+/// The cells `item` adds at the end of the line `row`, which may join
+/// the grapheme its style run ends with: a style run is drawn on its
+/// own, so `item` joins nothing of another.
+fn width_after_row(row: &[Item], item: &Item) -> usize {
+    let style = |i: &Item| (i.class, i.link, i.style);
+    let run: Vec<&str> = row
+        .iter()
+        .rev()
+        .take_while(|i| style(i) == style(item))
+        .map(|i| i.text.as_str())
+        .collect();
+    let run: String = run.into_iter().rev().collect();
+    let last = graphemes(&run).last().unwrap_or_default();
+    let joined = format!("{last}{}", item.text);
+    width_of(&joined, item.measure).saturating_sub(width_of(last, item.measure))
+}
+
 struct Wrapper {
     /// Room for units on the first line and on the other lines: the
     /// width less the prefix.
@@ -116,24 +133,6 @@ impl Wrapper {
         self.stale = false;
     }
 
-    /// The cells `item` adds at the end of the line `cur`, which may join
-    /// the grapheme its style run ends with: a style run is drawn on its
-    /// own, so `item` joins nothing of another.
-    fn width_after_row(&self, item: &Item) -> usize {
-        let style = |i: &Item| (i.class, i.link, i.style);
-        let run: Vec<&str> = self
-            .cur
-            .iter()
-            .rev()
-            .take_while(|i| style(i) == style(item))
-            .map(|i| i.text.as_str())
-            .collect();
-        let row: String = run.into_iter().rev().collect();
-        let last = graphemes(&row).last().unwrap_or_default();
-        let joined = format!("{last}{}", item.text);
-        width_of(&joined, item.measure).saturating_sub(width_of(last, item.measure))
-    }
-
     /// The cells `item` adds if it is placed next on the line `cur`. What
     /// fits is decided by this and not by `item.width`, which is the cells
     /// it added where it was collected.
@@ -141,7 +140,7 @@ impl Wrapper {
         if self.cur.is_empty() {
             item.alone
         } else if self.stale {
-            self.width_after_row(item)
+            width_after_row(&self.cur, item)
         } else {
             item.width
         }
@@ -311,7 +310,8 @@ pub(crate) fn wrap_items(
 /// whitespace is kept, and nothing is dropped. A unit that does not fit
 /// the row it would join starts the next; the first unit of a row is
 /// placed even when wider than the room, with the cells it has alone (a
-/// tab is expanded again to them).
+/// tab is expanded again to them). A unit that follows a cluster split
+/// over the row start is measured on its row, as the word wrap does.
 /// Always returns at least one row, empty for no units.
 pub(crate) fn hard_wrap_items(
     items: Vec<Item>,
@@ -325,7 +325,15 @@ pub(crate) fn hard_wrap_items(
     ];
     let mut rows: Vec<Vec<Item>> = vec![Vec::new()];
     let mut used = 0;
+    // As `Wrapper::stale`: the cluster the row starts with began before
+    // the row.
+    let mut stale = false;
     for mut item in items {
+        if stale && let Some(row) = rows.last().filter(|row| !row.is_empty()) {
+            let added = width_after_row(row, &item);
+            stale = !item.new_cluster || item.width != added;
+            item.width = added;
+        }
         let limit = |rows: &[Vec<Item>]| room[usize::from(rows.len() > 1)];
         // A row that holds only zero-width units (combining marks) has
         // no visible width: it counts as empty when deciding whether a
@@ -343,6 +351,7 @@ pub(crate) fn hard_wrap_items(
             rows.last_mut().expect("there is a row").push(item);
             continue;
         }
+        stale = !item.new_cluster;
         let spaces = item.text.chars().all(|c| c == ' ');
         if spaces && item.alone > limit(&rows) {
             // A tab wider than a row is split over rows, the first
