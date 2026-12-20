@@ -39,7 +39,7 @@ pub(crate) struct Anchor {
 /// What decides where the lines of a text break into rows: in two
 /// layouts of the same shape a line has the same rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Shape {
+pub(crate) struct Shape {
     width: usize,
     tab_width: usize,
     wrap_lines: bool,
@@ -139,7 +139,7 @@ impl DocView {
         }
     }
 
-    fn shape(&self) -> Shape {
+    pub(crate) fn shape(&self) -> Shape {
         Shape {
             width: self.text_width,
             tab_width: self.tab_width(),

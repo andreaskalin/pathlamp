@@ -342,9 +342,6 @@ pub(crate) struct DocView {
     /// goto, also to where the view stands, or when another document is
     /// shown.
     pub(crate) held: Option<(Anchor, HeldPlace)>,
-    /// How often the view was laid out: a layout line counted in one
-    /// layout is another in the next.
-    pub(crate) layouts: usize,
     /// How often `view.wrap` has changed how a block is laid out: part of
     /// what decides where the lines break into rows.
     pub(crate) block_mode_changes: usize,
@@ -826,7 +823,6 @@ impl DocView {
     fn lay_out_keeping(&mut self, width: Option<u16>, kept: Option<crate::window::Kept>) {
         self.focus = None;
         self.hints = None;
-        self.layouts += 1;
         self.width = usize::from(width.unwrap_or(0));
         let options = self.layout_options();
         let (top, cursor) = (self.base + self.top, self.base + self.cursor);
@@ -2001,7 +1997,7 @@ pub fn follow(session: &mut Session) {
                         None => shown.held_place(from).map(|held| (held, 0)),
                     };
                     on_text = shown.column_place().is_some_and(|place| place.drawn);
-                } else if let Some(origin) = shown.search_origin(moved, restored, still) {
+                } else if let Some(origin) = shown.search_origin(moved, restored) {
                     began = Some(origin);
                 } else if shown.keep_for_search(moved).is_some() {
                     // A search in the cursor mode starts from the screen,
@@ -2029,7 +2025,7 @@ pub fn follow(session: &mut Session) {
                 shown.selection = None;
                 placed = shown.column.is_some() && !jumped;
             } else {
-                began = shown.search_origin(moved, restored, still);
+                began = shown.search_origin(moved, restored);
                 kept = shown.keep_for_search(moved);
             }
             // A jump leaves the cursor mode, and its selection with it;
@@ -2071,8 +2067,11 @@ pub fn follow(session: &mut Session) {
     let rows = view.active_rows().ok();
     let back = began.is_some() && restored.is_some();
     if let (Some(rows), Some((origin, hscroll)), Some(start)) = (rows, began, start) {
-        let origin = view.show_origin(origin, start, hscroll, rows);
-        kept = view.active().keep_for_search(moved.with_origin(origin));
+        view.lay_out_sideways(hscroll);
+        if back || !view.active().counts(&origin) {
+            let origin = view.show_origin(origin, start, hscroll, rows);
+            kept = view.active().keep_for_search(moved.with_origin(origin));
+        }
     }
     if let Some(rows) = rows.filter(|_| !back) {
         if let Some(((pos, from), hscroll)) = searched_from {
@@ -2186,8 +2185,10 @@ pub(crate) fn reweave(session: &mut Session) {
         .focus
         .clone()
         .filter(|id| document.links().any(|link| &link.id == id));
+    let began = view.origin_rows();
     show_document!(shared view.area, document, glyphs);
     view.relayout_keeping(kept);
+    view.recount_origin(began);
     let shown = &mut view.area;
     shown.focus = focus;
     if shown.lines_through(reach) == before {
