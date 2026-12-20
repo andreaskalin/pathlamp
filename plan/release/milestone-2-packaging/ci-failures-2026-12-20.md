@@ -8,7 +8,8 @@ so that a red job means a bug.
 
 * **Found 2026-12-20** in GitHub run 50602164190 on `main` (8723639d),
   the first with the reload stories. Four jobs failed, each on its own
-  cause, none of them in the product:
+  cause. (At first none was thought to be in the product; the layout one
+  led to a bug there.)
 * **`macos`:** five tests of `crates/pathlamp-tui/tests/reload_then_jump.rs`
   (`a_followed_change_…`). Their fake tree watcher reports the file by the
   path of the temporary directory, which on macOS goes through a symlink,
@@ -36,16 +37,16 @@ so that a red job means a bug.
 - [ ] `reload_then_jump` passes with `TMPDIR` set to a symlink.
 - [ ] `cargo xtask mux-smoke` passes, and the snapshots show the last line
       of the document after the resize.
-- [ ] The case above is a test of its own, fails before the change of the
-      helpers and passes after; the property passes 20 000 cases.
+- [x] (The layout case moved to table-cell-width-per-run: the corrected
+      helpers show a real bug in tables.)
 - [ ] The history budget's bound is set from measurements, with the reason
       in the test's comment, and still fails on what it guards.
 - [ ] The four jobs pass in the next CI run.
 
 ## Execution notes
 
-* **Crates:** tests only, in pathlamp-tui, pathlamp, pathlamp-layout and
-  pathlamp-nav (`xtask red --allow-none`).
+* **Crates:** tests only, in pathlamp-tui, pathlamp and pathlamp-nav
+  (`xtask red --allow-none`).
 * **Points:** 3. **Model:** sonnet.
 
 ## As built (2026-12-20)
@@ -64,11 +65,8 @@ so that a red job means a bug.
   in `props.rs`), red: `every_offset_maps_to_a_cell` fails. Measuring
   `cells` and `width` per style run makes it and the property pass
   (20 000 cases, release), but three tests of `table_graphemes.rs`
-  then fail: a table pads a cell as if a cluster joined the space
-  before it, while the renderer draws the two runs apart (`" "` and
-  `"ᤳ𑶓"`: 3 cells, padded as 2). That is the join-within-run bug in
-  tables and needs a change in product code, so the helper change is
-  not committed; it is the patch in the report of this story.
+  then fail, rightly: a table pads such a cell for too few cells. That is
+  a bug in the product, so all of it is in table-cell-width-per-run.
 * **History budget:** the debug bound is 6 s (was 4 s); the reason and
   the measurements are in the test's comment, which also had figures
   that did not hold (4.9 s and 0.57 s) and now has the measured ones.
