@@ -26,14 +26,14 @@ so that such a row does not stick out by a cell.
 
 ## Acceptance criteria
 
-- [ ] The helpers measure each style run on its own; the case above is a
+- [x] The helpers measure each style run on its own; the case above is a
       test of its own.
-- [ ] The tests of `table_graphemes.rs` pass with them, unchanged.
-- [ ] A property: in a laid-out table every line is as wide as its
+- [x] The tests of `table_graphemes.rs` pass with them, unchanged.
+- [x] A property: in a laid-out table every line is as wide as its
       `line_width` says and the rules are in the same column on every
       line, over cells of marks, wide characters and styled spans.
-- [ ] `anything_lays_out_validly` passes 20 000 cases.
-- [ ] (Grown 2026-12-20: the fix turned a line one cell too wide into a
+- [x] `anything_lays_out_validly` passes 20 000 cases.
+- [x] (Grown 2026-12-20: the fix turned a line one cell too wide into a
       panic.) No wrapped line is wider than its width, except one that
       holds a single grapheme that is; and the record view lays out at
       every width from 1 without a panic, its rule in one column.
@@ -80,3 +80,11 @@ so that such a row does not stick out by a cell.
     is widened to its widest line for every field, so the bar stays in
     one column (module documentation of `table.rs`); the property now has
     the widths 1 to 3.
+
+## Verified (2026-12-20)
+
+Orchestrator: `xtask red`: 6 of 6 red commits red; `ci --affected` passed on
+the second run. The first had one failure, in `keys_feed_sequence`: the two
+viewers it compares had different project roots, `/` and `/tmp`, so a `.git`
+was in `/tmp` for a moment. The same keys passed six times of six; not this
+story. Merged and ticked.
