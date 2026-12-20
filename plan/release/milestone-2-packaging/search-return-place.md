@@ -46,6 +46,9 @@ so that a reload or a resize while I type does not lose my place.
   one step that shows a place in the text of a reload. It counts the
   place anew there: the row counted in a line the reload changed was
   another text at the next new layout, with a search and without one.
+  Without the column cursor the session knows only the line, so the text
+  held (how far into the line the reader was) stays while it is still on
+  the row counted; only else it becomes the start of that row.
 * **Changed for the reader beyond the criterion:**
   * Escape also gives back the top when the screen began in the middle
     of a wrapped line; it went to that line's first row.
