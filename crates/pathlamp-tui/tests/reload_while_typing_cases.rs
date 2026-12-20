@@ -10,6 +10,7 @@ mod mouse_common;
 mod mouse_select_common;
 mod reload_while_typing_common;
 
+use column_motions_common::place;
 use mouse_select_common::{key, ok};
 use pathlamp_tui::{Event, EventLoop};
 use reload_while_typing_common::*;
@@ -157,6 +158,29 @@ fn a_view_scrolled_while_typing_stays_where_the_reader_put_it() {
             together(&mut once, &[wheel(count), read]);
             assert_eq!(seen_now(&mut once), before, "/{pattern} {count}, together");
         }
+    }
+}
+
+/// Also one that takes away the row the cursor was on: the match is far
+/// above, so the cursor is on the last row.
+#[test]
+fn a_lower_screen_while_typing_is_no_motion_either() {
+    let lower = Run("view.resize", json!({ "width": WIDTH, "height": 7 }));
+    // The rows of the document above the message of the reload.
+    let rows = 5;
+    for how in ["", "L1 near"] {
+        let (mut view, _dir) = viewer(true);
+        place(&mut view, 40, 3);
+        take(&mut view, &looking(true, "L1"));
+        take(&mut view, std::slice::from_ref(&lower));
+        let before = seen(&mut view, rows);
+        reload(&mut view, &text(0).replace("plain 37", how));
+        let after = seen(&mut view, rows);
+        if how.is_empty() {
+            assert_eq!(after, before);
+        }
+        let shown = after.rows.iter().any(|row| row == "L1 near");
+        assert_eq!(shown, !how.is_empty(), "{after:?}");
     }
 }
 
