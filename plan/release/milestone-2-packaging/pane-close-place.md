@@ -57,4 +57,12 @@ so that a look at the help does not move my place.
   text and its row of the screen, in the rows shown then. `nav.back` after
   any other jump shows the line's first row. A listing shown in the
   document area, with no pane, is a document like any other.
-* Tests of this step: `crates/pathlamp-tui/tests/pane_close_place_cases.rs`.
+* **Not met:**
+  * With a full history (1000 entries) and a search accepted inside the
+    help the way back is missed: the line's first row, as before this
+    story.
+  * After a search cancelled with the cursor mode off the return goes to
+    the session's line, a row from where the view stood
+    (search-place-mode-off).
+* Tests of this step: `pane_close_place_cases.rs` and, for change marks,
+  `pane_close_place_marks.rs` in `crates/pathlamp-tui/tests`.
