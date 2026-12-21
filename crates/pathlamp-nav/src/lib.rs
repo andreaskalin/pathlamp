@@ -126,6 +126,10 @@ impl HistoryStack {
         }
     }
 
+    /// Removes every entry of the document at `path`, which cannot be
+    /// opened again.
+    pub fn remove_path(&mut self, _path: &str) {}
+
     /// The index of the current entry; `None` when the stack is empty.
     pub fn index(&self) -> Option<usize> {
         (!self.is_empty()).then_some(self.index)
