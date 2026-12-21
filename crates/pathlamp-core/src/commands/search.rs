@@ -484,15 +484,12 @@ pub(super) fn results_document(id: String, entries: &[Entry]) -> Document {
 /// started when there is none, and keeps the search in progress.
 fn show(open: &mut Open, live: LiveSearch, pattern_valid: bool) -> Found {
     let current = live.session.current();
-    let location = match current {
-        Some(found) => Location::new(live.start.path.clone(), found.start),
-        None => live.start.clone(),
-    };
+    let location = live.location();
     let wrapped = live.session.wrapped();
     open.set_last_query(&live.start.path, live.session.query().clone());
     open.set_highlights(&live.start.path, live.session.matches().to_vec());
     open.set_search(Some(live));
-    open.move_cursor(location.clone());
+    open.move_to_search(location.clone());
     Found {
         current,
         location,

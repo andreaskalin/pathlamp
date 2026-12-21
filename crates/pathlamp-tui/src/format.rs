@@ -190,10 +190,20 @@ pub(crate) fn refresh(session: &mut Session) {
         (decided.is_some(), decided.unwrap_or(Format::NotData))
     };
     let view = crate::view::view_state(session);
+    let typed = view.area().stands_typed();
+    let as_written = view.area().typed_as_written();
+    let moved = view.area().typed_and_moved();
     if view.resume_document_format(asked, &made).is_ok() {
         view.area_mut().format_chosen = chosen;
         let message = view.area().format_invalid.clone();
         view.set_message(message);
+        // The line was typed in other rows than these.
+        let other_rows = as_written || view.area().options.format.is_none();
+        let rows = view.doc_rows().unwrap_or(0);
+        let stays = moved && view.area().shows_match(rows) != Some(false);
+        if typed && other_rows && !stays {
+            crate::search_mode::type_again(session);
+        }
     }
 }
 

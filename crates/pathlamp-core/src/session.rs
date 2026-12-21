@@ -325,6 +325,31 @@ impl Session {
         self.open().live_search().map(|live| &live.start)
     }
 
+    /// The location the search in progress is at: its current match, or
+    /// where it began when there is none. `None` without a search, and when
+    /// another command has moved the location since the search did
+    /// (`nav.update`, by which a client reports its view, does not). After a
+    /// reload it may be another than the current location, which is only
+    /// the same text found again. Not part of the command API.
+    #[doc(hidden)]
+    pub fn search_location(&self) -> Option<Location> {
+        self.open().search_location()
+    }
+
+    /// Puts the location at [`Session::search_location`], as a key typed
+    /// into the search would; nothing when there is none. Not part of the
+    /// command API.
+    #[doc(hidden)]
+    pub fn show_search(&mut self) {
+        let Some(location) = self.search_location() else {
+            return;
+        };
+        self.registry
+            .state_mut::<Open>()
+            .expect("the session slot is inserted at registration")
+            .move_to_search(location);
+    }
+
     fn open(&self) -> &Open {
         self.registry
             .state::<Open>()

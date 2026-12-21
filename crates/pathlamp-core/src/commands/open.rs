@@ -128,6 +128,10 @@ pub(crate) struct Open {
     cursor_memory: CursorMemory,
     /// The incremental search in progress, if any.
     search: Option<LiveSearch>,
+    /// The generation at which the search in progress last moved the
+    /// location: while it is the one of the last move, the location is
+    /// the search's ([`search_location`](Open::search_location)).
+    searched_at: u64,
     /// What each document last searched keeps, by path: a search
     /// belongs to the document it ran in.
     searched: HashMap<String, Searched>,
@@ -164,6 +168,17 @@ struct Searched {
 pub(crate) struct LiveSearch {
     pub(crate) session: pathlamp_search::Session,
     pub(crate) start: Location,
+}
+
+impl LiveSearch {
+    /// Where the search is: at its current match, or where it began when
+    /// there is none.
+    pub(crate) fn location(&self) -> Location {
+        match self.session.current() {
+            Some(found) => Location::new(self.start.path.clone(), found.start),
+            None => self.start.clone(),
+        }
+    }
 }
 
 impl Open {
@@ -320,6 +335,21 @@ impl Open {
     /// The incremental search in progress, if any.
     pub(crate) fn live_search(&self) -> Option<&LiveSearch> {
         self.search.as_ref()
+    }
+
+    /// Where the search in progress is in the text its document has now,
+    /// if the search moved the location last: a reload is no move, and
+    /// after another the place is not the search's.
+    pub(crate) fn search_location(&self) -> Option<Location> {
+        let live = self.search.as_ref();
+        live.filter(|_| self.searched_at == self.moved)
+            .map(LiveSearch::location)
+    }
+
+    /// Moves the cursor to `location`, where the search in progress is.
+    pub(crate) fn move_to_search(&mut self, location: Location) {
+        self.move_cursor(location);
+        self.searched_at = self.moved;
     }
 
     /// Moves the cursor within the current document to `location`

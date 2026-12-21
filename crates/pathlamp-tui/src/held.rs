@@ -94,12 +94,20 @@ pub(crate) struct HeldPlace {
     pub(crate) held: Held,
     pub(crate) line: usize,
     offset: Option<usize>,
+    /// Whether the view stands where a line typed in the search prompt
+    /// left it ([`DocView::typed`]), and so it does in the new layout.
+    typed: bool,
 }
 
 impl HeldPlace {
     /// The horizontal scroll to lay out and show the place with.
     pub(crate) fn hscroll(&self) -> usize {
         self.held.hscroll
+    }
+
+    /// Whether the cursor mode was on.
+    pub(crate) fn has_column(&self) -> bool {
+        self.held.column.is_some()
     }
 }
 
@@ -138,8 +146,9 @@ impl DocView {
     /// source line `line` (the cursor's own when `None`). Taken before
     /// anything the layout is made from changes. `None` without a layout.
     pub(crate) fn place_to_keep(&mut self, line: Option<usize>) -> Option<HeldPlace> {
+        let typed = self.stands_typed();
         if let Some(place) = self.standing() {
-            return Some(place);
+            return Some(HeldPlace { typed, ..place });
         }
         let line = match line {
             Some(line) => line,
@@ -148,14 +157,21 @@ impl DocView {
         let character = self.column_place().filter(|place| place.drawn);
         let offset = character.map_or(self.placed_in_row(), |place| Some(place.offset));
         let held = self.held_place(line)?;
-        Some(HeldPlace { held, line, offset })
+        Some(HeldPlace {
+            held,
+            line,
+            offset,
+            typed,
+        })
     }
 
     /// Puts the view back on `place` in a new layout of the same text, in
     /// `rows` rows, scrolled sideways as far as it is now and still can,
     /// and keeps it held.
     pub(crate) fn show_again(&mut self, place: HeldPlace, rows: usize) {
-        let HeldPlace { held, line, offset } = place;
+        let HeldPlace {
+            held, line, offset, ..
+        } = place;
         let hscroll = self.hscroll;
         self.show_held(line, offset, held, rows);
         self.column = if held.on_character && held.shape != self.shape() {
@@ -165,6 +181,25 @@ impl DocView {
         };
         let held = Held { hscroll, ..held };
         self.held = Some((self.anchor(), HeldPlace { held, ..place }));
+        // A sideways scroll is the reader's own motion.
+        self.still_typed(place.typed && hscroll == place.held.hscroll);
+    }
+
+    /// Whether the view stands where a line typed in the search prompt
+    /// left it, in the cursor mode, also over the new layouts since.
+    pub(crate) fn stands_typed(&self) -> bool {
+        self.typed
+            .is_some_and(|typed| typed.anchor == self.anchor())
+    }
+
+    /// Has the view stand where a typed line left it, now that it was moved
+    /// by no motion of the reader, if it did before (`typed`).
+    pub(crate) fn still_typed(&mut self, typed: bool) {
+        let anchor = self.anchor();
+        if let Some(left) = self.typed.as_mut().filter(|_| typed) {
+            left.moved |= left.anchor != anchor;
+            left.anchor = anchor;
+        }
     }
 
     /// Puts the view on `held` in the text of a reload, as
@@ -235,7 +270,12 @@ impl DocView {
             hscroll,
             ..held
         };
-        let place = HeldPlace { held, line, offset };
+        let place = HeldPlace {
+            held,
+            line,
+            offset,
+            typed: false,
+        };
         self.held = Some((self.anchor(), place));
         place
     }
