@@ -481,7 +481,6 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     None => load_stamped(open, threshold, &p.path)?,
                 };
                 let info = DocInfo::of(open.open(document));
-                open.seed_history();
                 open.take_entered();
                 if let (Some(read), Some(watch)) = (read, context.other_state::<Watch>()) {
                     watch.note_read(&info.path, read);

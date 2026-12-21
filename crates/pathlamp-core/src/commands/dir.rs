@@ -264,7 +264,6 @@ pub(super) fn open_path(open: &mut Open, bus: &Bus, path: &str) -> Result<Docume
     let mut view = DirView::default();
     let document = build(&resolved, &mut view)?;
     let opened = open.open_directory(document, view).clone();
-    open.seed_history();
     open.take_entered();
     bus.publish("doc.opened", json!({"path": opened.path}));
     Ok(opened)

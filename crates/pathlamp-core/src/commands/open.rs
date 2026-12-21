@@ -12,6 +12,7 @@ use pathlamp_nav::{CursorMemory, Heading, HistoryStack, Marks, Stage};
 use pathlamp_text::Pos;
 
 use super::doc::STDIN;
+use super::nav::START;
 use crate::watch::has_file;
 
 /// What a link resolver says about a link's target.
@@ -364,22 +365,18 @@ impl Open {
     }
 
     /// Adds `document` unless its path is open already, makes it current
-    /// and sets the location to its start, raising the generation.
-    /// Opening an open path keeps the document it has, and counts as
-    /// the most recent opening.
+    /// and sets the location to its start, raising the generation: a
+    /// [`jump`](Open::jump), unless it is the current document, which
+    /// adds no history entry. Opening an open path keeps the document it
+    /// has, and counts as the most recent opening.
     pub(crate) fn open(&mut self, document: Document) -> &Document {
-        let path = self.insert(document);
-        self.make_current(Some(path));
-        self.documents.last().expect("a document was just pushed")
-    }
-
-    /// Seeds the history with the current location when the history is
-    /// empty: what `doc.open` does after opening, since opening is not a
-    /// jump.
-    pub(crate) fn seed_history(&mut self) {
-        if let Some(location) = &self.location {
-            self.history.seed(location.clone());
+        if self.current.as_deref() == Some(document.path.as_str()) {
+            let path = self.insert(document);
+            self.make_current(Some(path));
+        } else {
+            self.jump(document, START);
         }
+        self.documents.last().expect("a document was just pushed")
     }
 
     /// A jump: adds `document` as [`open`](Open::open) does, makes it
@@ -459,7 +456,8 @@ impl Open {
     }
 
     /// Moves `delta` steps through the history, leaving the current
-    /// location in the entry it leaves, and makes the entry reached the
+    /// location in the entry it leaves (when it is in that entry's file,
+    /// see [`HistoryStack`]), and makes the entry reached the
     /// current location, its document `document` (which must be at the
     /// entry's path) added if it is not open. `None`, changing nothing,
     /// when there is no such entry. Raises the generation.
@@ -783,7 +781,6 @@ mod tests {
         for (name, go) in moves {
             let mut open = Open::default();
             open.open(text());
-            open.seed_history();
             let third = Pos {
                 offset: 4,
                 line: 3,
