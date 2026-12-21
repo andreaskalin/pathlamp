@@ -127,8 +127,28 @@ impl HistoryStack {
     }
 
     /// Removes every entry of the document at `path`, which cannot be
-    /// opened again.
-    pub fn remove_path(&mut self, _path: &str) {}
+    /// opened again. The current entry stays the current one; when it is
+    /// removed, the entry before it becomes current, or the first left.
+    /// Neighbours that are then at the same place are joined, the newer
+    /// kept.
+    pub fn remove_path(&mut self, path: &str) {
+        let mut index = 0;
+        let mut kept: Vec<Location> = Vec::with_capacity(self.entries.len());
+        for (i, entry) in self.entries.drain(..).enumerate() {
+            if entry.path == path {
+                continue;
+            }
+            match kept.last_mut() {
+                Some(last) if last.same_place(&entry) => *last = entry,
+                _ => kept.push(entry),
+            }
+            if i <= self.index {
+                index = kept.len() - 1;
+            }
+        }
+        self.entries = kept;
+        self.index = index;
+    }
 
     /// The index of the current entry; `None` when the stack is empty.
     pub fn index(&self) -> Option<usize> {
