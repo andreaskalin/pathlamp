@@ -489,7 +489,7 @@ fn show(open: &mut Open, live: LiveSearch, pattern_valid: bool) -> Found {
     open.set_last_query(&live.start.path, live.session.query().clone());
     open.set_highlights(&live.start.path, live.session.matches().to_vec());
     open.set_search(Some(live));
-    open.move_cursor(location.clone());
+    open.move_to_search(location.clone());
     Found {
         current,
         location,
