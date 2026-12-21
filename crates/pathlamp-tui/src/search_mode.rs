@@ -187,9 +187,12 @@ pub(crate) fn keep_typed(session: &mut Session, moved: Option<Searched>, landed:
 ///   a character is typed after the reload.
 ///
 /// A view that the reader has moved since stays where it is, in the new text
-/// too, and so does one that a command has moved elsewhere. After the same
-/// text read again the next character goes on from the screen shown, as it
-/// does without a reload; after another it goes on from the origin.
+/// too. A place that another command gave the session since the last
+/// character, also in the same catch-up, is not the search's
+/// ([`Session::search_location`]): it is found again as over any reload.
+/// After the same text read again the next character goes on from the screen
+/// shown, as it does without a reload; after another it goes on from the
+/// origin.
 pub(crate) fn over_reload(
     session: &mut Session,
     moved: Option<Searched>,
@@ -201,11 +204,6 @@ pub(crate) fn over_reload(
         return None;
     }
     let generation = session.moved_generation();
-    // A character typed or a jump after the reload is where it is to be; one
-    // typed before it was found again by its text, which keeps its anchor.
-    let found_again = session
-        .current_location()
-        .is_some_and(|location| location.anchor.is_some());
     let view = view_state(session);
     let jumped = view.moved_since_shown(generation);
     let shown = view.active();
@@ -237,12 +235,8 @@ pub(crate) fn over_reload(
     if let Some(origin) = origin.filter(|origin| same && origin.is_at(start, was)) {
         origin.revision = Some(current.revision);
     }
-    let again = if jumped {
-        found_again
-    } else {
-        stood && held.is_none()
-    };
-    if again {
+    // A character typed in the same catch-up, before the reload or after.
+    if jumped || (stood && held.is_none()) {
         session.show_search();
     }
     held
