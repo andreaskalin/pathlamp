@@ -567,6 +567,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              was current, the most recently opened remaining document becomes \
              current, or none. Its highlighting, its detection of implicit \
              links and its `dir.preview`, if running, are cancelled. \
+             A document with no file or directory to open again (standard \
+             input, the help, a results list, what a git command made) also \
+             leaves the history: its entries are removed, and when the \
+             current entry was one, the entry before it becomes the current \
+             one, or the first left. \
              Publishes `doc.closed` with the path.",
         ),
         move |context: &mut Context<'_, Open>, p: OptionalPath| {

@@ -39,6 +39,14 @@ so that a file opened meanwhile does not end the program or show the wrong one.
       (Orchestrator, 2026-12-20, following P102: Back returns to the place
       left. No test yet: the writer adds one, in pathlamp-nav for `push` and
       through dispatch, before the implementer starts.)
+- [ ] `doc.close` of a document with no file or directory to open again
+      (standard input, the help, a results list, what a git command made)
+      removes its entries from the history, whether it was current or not
+      (P103): `nav.back` and `nav.forward` go on to the entries beside them,
+      and Back never reads standard input again. Neighbours that are then at
+      the same place are one entry. When the current entry is removed the
+      one before it becomes the current one, or the first left.
+- [ ] Going to the entry of a closed directory lists the directory again.
 - [ ] A property: opening, closing, jumping and going through the history in
       any order never breaks the assertion, and after going through the
       history the document shown is that of the entry gone to.
@@ -68,3 +76,19 @@ so that a file opened meanwhile does not end the program or show the wrong one.
 * Going through the history from a place in another file than the current
   entry (after `doc.close`) does not record that place, as the text of
   `nav.back` says: `nav.forward` returns to the closed file's entry.
+
+## Review before the merge (2026-12-21): fix first
+
+1500 random runs on the branch: no panic, no wrong place (`main` ended in 366
+of 1500). One regression, and what it led to:
+
+* **Back stuck at a closed document that cannot be opened again**: `help.open`,
+  `doc.close`, `nav.goto` another file, Back twice: "cannot read `help:keys`"
+  each time. The same with a results list and a directory; standard input
+  still open stopped the session. Closing one that is not current did so on
+  `main` too. Decided: P103, the two criteria above.
+* Older or very rare, not of this story: a closed file replaced by a link to
+  another file still ends a debug build at Back; Escape from the `:` prompt
+  after `doc.close` and a script's jump goes to the closed file; with 1000
+  entries the help and a closed directory listing the view may start two rows
+  off.

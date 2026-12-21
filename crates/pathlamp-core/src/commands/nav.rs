@@ -164,7 +164,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              jump in the history. The location left keeps the cursor and view \
              last reported with `nav.update`. A jump made after `nav.back` \
              discards the entries ahead; a jump to the place the history is \
-             at (same path and line) adds no entry. Returns the location.",
+             at (same path and line) adds no entry. When the location left is \
+             in another file than the entry the history is at, as after \
+             `doc.close`, it is recorded as an entry of its own first. \
+             Returns the location.",
         ),
         |context: &mut Context<'_, Open>, p: GotoParams| {
             let threshold = long_line_threshold(context);

@@ -300,7 +300,7 @@ Result: object {blocks}
 
 Layer: session · Stability: unstable
 
-Closes an open document; without `path`, the current one. If it was current, the most recently opened remaining document becomes current, or none. Its highlighting, its detection of implicit links and its `dir.preview`, if running, are cancelled. Publishes `doc.closed` with the path.
+Closes an open document; without `path`, the current one. If it was current, the most recently opened remaining document becomes current, or none. Its highlighting, its detection of implicit links and its `dir.preview`, if running, are cancelled. A document with no file or directory to open again (standard input, the help, a results list, what a git command made) also leaves the history: its entries are removed, and when the current entry was one, the entry before it becomes the current one, or the first left. Publishes `doc.closed` with the path.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -836,7 +836,7 @@ Result: object {anchor, path, pos, view}
 
 Layer: session · Stability: unstable
 
-Jumps to a position in a file: opens the file if it is not open, makes it the current document at that position, and records the jump in the history. The location left keeps the cursor and view last reported with `nav.update`. A jump made after `nav.back` discards the entries ahead; a jump to the place the history is at (same path and line) adds no entry. Returns the location.
+Jumps to a position in a file: opens the file if it is not open, makes it the current document at that position, and records the jump in the history. The location left keeps the cursor and view last reported with `nav.update`. A jump made after `nav.back` discards the entries ahead; a jump to the place the history is at (same path and line) adds no entry. When the location left is in another file than the entry the history is at, as after `doc.close`, it is recorded as an entry of its own first. Returns the location.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
