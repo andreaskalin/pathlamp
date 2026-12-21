@@ -12,6 +12,23 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-21.** After the upgrade (Ubuntu 26.04.1): the two stories under way
+finished, nothing new begun, before the move to an incus container.
+**reload-while-typing**: the two regressions of its review fixed; the next
+review found that the first fix moved the cursor after a resize of both
+width and height, so it was replaced by a simpler rule (a view moved by
+something other than typing is held), and a third found nothing that blocks.
+**history-pane-stale-entry**: P102 implemented; its review found Back stuck
+at, or the session stopped by, a closed document that cannot be opened again,
+which led to P103 (Andreas: closing it removes its entries), and the review
+of that found that closing the help lost the place it was opened from. Two of
+the writer's tests had a wrong premise and were corrected; a test's claim
+"as on `main`" is now run on `main` before the implementer starts. The disk
+fell to 26 GB free during `xtask red` and stopped a review: a worktree's
+`target/debug` is deleted between steps. The plan's totals were 92 points
+behind and were counted again. Filed: **typed-place-after-resize**,
+**history-closed-corners**, **marks-behind-help-test-race**.
+
 **2026-12-20.** The first CI run with the reload stories (50602164190) failed
 in four jobs. Three causes were in the tests (**ci-failures-2026-12-20**);
 the fourth, a random case on `linux-musl`, led to a real bug, **table-cell-width-per-run**:

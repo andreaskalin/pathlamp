@@ -219,7 +219,7 @@ backlog items):
 * [ ] [With the cursor mode off, a search begins and ends without moving the screen](milestone-2-packaging/search-place-mode-off.md) — 3 pts (found 2026-12-20 by the review of search-return-place; split roles)
 * [ ] [A reload keeps the cursor on its character when lines above it go away](milestone-2-packaging/reload-character-above-top.md) — 2 pts (found 2026-12-20 by search-return-place; split roles)
 * [ ] [Panes, reloads and a narrow screen do not end the program](milestone-2-packaging/panes-random-panics.md) — 3 pts (found 2026-12-20 by the review of reload-while-typing; split roles)
-* [ ] [Enter in the history pane after another file was opened goes to the entry chosen](milestone-2-packaging/history-pane-stale-entry.md) — 5 pts (3 before P102; found 2026-12-20 by the review of pane-close-place; split roles)
+* [x] [Enter in the history pane after another file was opened goes to the entry chosen](milestone-2-packaging/history-pane-stale-entry.md) — 5 pts (3 before P102; found 2026-12-20 by the review of pane-close-place; split roles)
 * [ ] [A resize that moves nothing, then a reload, does not scroll the search](milestone-2-packaging/typed-place-after-resize.md) — 2 pts (found 2026-12-21 by the review of reload-while-typing; split roles)
 * [ ] [Back, Escape and marks go to a place that is there](milestone-2-packaging/history-closed-corners.md) — 5 pts (found 2026-12-21 by the review of history-pane-stale-entry; split roles)
 * [ ] [The test of change marks behind the help passes every time](milestone-2-packaging/marks-behind-help-test-race.md) — 1 pt (found 2026-12-21 by `cargo xtask red`)

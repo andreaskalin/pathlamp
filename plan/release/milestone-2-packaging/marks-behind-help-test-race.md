@@ -16,10 +16,18 @@ so that a busy machine does not fail it.
   answer took them away, or the view had not taken them yet. If the marks can
   stay away for a reader, it is a bug of the product.
 
+* **The same file also hung**, the same day, in `cargo xtask red` for
+  fa1683ba (which does not touch the marks): a test whose name begins with
+  `change_marks_th` waited for almost an hour without using the processor,
+  until it was stopped. `wait_git` turns the loop until a `git.finished` it
+  wants comes, with no limit: the one it waited for never came, or had come
+  for another revision. So `xtask red` has no time limit for a test either.
+
 ## Acceptance criteria
 
 - [ ] The cause is shown with a delay put in for the purpose, and fixed where
       it is; 200 runs under load pass.
+- [ ] `wait_git` gives up after a time, saying what it waited for.
 
 ## Execution notes
 

@@ -24,22 +24,22 @@ so that a file opened meanwhile does not end the program or show the wrong one.
 
 ## Acceptance criteria
 
-- [ ] In that case Enter goes to the entry the cursor is on, in a debug and
+- [x] In that case Enter goes to the entry the cursor is on, in a debug and
       a release build.
-- [ ] After `doc.open` or `dir.open` of another document `nav.back` returns
+- [x] After `doc.open` or `dir.open` of another document `nav.back` returns
       to the place left, with its cursor and view, `nav.forward` to the
       document opened, and `nav.history` and the history pane list it.
       Opening the current document adds no entry.
-- [ ] After `doc.close` of the current file no entry is lost by `nav.back`,
+- [x] After `doc.close` of the current file no entry is lost by `nav.back`,
       `nav.forward` or `nav.jump`.
-- [ ] A jump from a place in another file than the history's current entry
+- [x] A jump from a place in another file than the history's current entry
       (after `doc.close` of the current file, then any jump or open) records
       the place left as an entry of its own before the destination, so
       `nav.back` returns to it and the closed file's entry is kept behind it.
       (Orchestrator, 2026-12-20, following P102: Back returns to the place
       left. No test yet: the writer adds one, in pathlamp-nav for `push` and
       through dispatch, before the implementer starts.)
-- [ ] `doc.close` of a document with no file or directory to open again
+- [x] `doc.close` of a document with no file or directory to open again
       (standard input, the help, a results list, what a git command made)
       removes its entries from the history, whether it was current or not
       (P103): `nav.back` and `nav.forward` go on to the entries beside them,
@@ -49,8 +49,8 @@ so that a file opened meanwhile does not end the program or show the wrong one.
       in the document then shown, that is shown at the entry's place (second
       review: `help.open` at line 45, `doc.close` else showed line 1, and the
       next jump or Back lost line 45).
-- [ ] Going to the entry of a closed directory lists the directory again.
-- [ ] A property: opening, closing, jumping and going through the history in
+- [x] Going to the entry of a closed directory lists the directory again.
+- [x] A property: opening, closing, jumping and going through the history in
       any order never breaks the assertion, and after going through the
       history the document shown is that of the entry gone to.
 
@@ -114,3 +114,7 @@ of 1500). One regression, and what it led to:
 Two details of the P103 tests were corrected by the orchestrator: an empty
 history has index 0 (the schema of `nav.history`), and the test of standard
 input opens it with a change poster, since `doc.open` else reads it to its end.
+
+Tried on a release build on 2026-12-21 through the socket: Enter on each entry
+of the history pane after `doc.open`, the help closed at line 45, and standard
+input closed while its producer was still open.
