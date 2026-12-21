@@ -214,12 +214,7 @@ impl Open {
     pub(crate) fn jump_derived(&mut self, document: Document) -> &Location {
         self.documents.retain(|d| d.path != document.path);
         self.searched.remove(&document.path);
-        let start = Pos {
-            offset: 0,
-            line: 1,
-            col: 1,
-        };
-        self.jump(document, start)
+        self.jump(document, START)
     }
 
     /// Replaces the open document that has `document`'s path by
@@ -635,16 +630,7 @@ impl Open {
         if let Some(path) = &path {
             self.note_visit(path);
         }
-        self.location = path.as_ref().map(|path| {
-            Location::new(
-                path.clone(),
-                Pos {
-                    offset: 0,
-                    line: 1,
-                    col: 1,
-                },
-            )
-        });
+        self.location = path.as_ref().map(|path| Location::new(path.clone(), START));
         self.current = path;
         self.generation += 1;
         self.moved = self.generation;
