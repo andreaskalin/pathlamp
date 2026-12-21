@@ -550,6 +550,31 @@ fn the_location_goes_to_where_a_search_in_progress_is_in_the_new_text() {
     assert_eq!((location.pos.line, moved), (60, false), "no search");
 }
 
+/// A place that another command gave the session since the search last
+/// moved it is not the search's, also when a match is found nearer by.
+#[test]
+fn a_location_given_by_another_command_is_not_moved_to_the_search_in_progress() {
+    for (method, line) in [("nav.goto", 60), ("search.next", 90), ("doc.open", 1)] {
+        let two = rows(0, true).replace("row 90\n", "needle 90\n");
+        let (_dir, mut session, path) = searching("live-elsewhere");
+        reload_with(&mut session, &path, &two);
+        let params = match method {
+            "nav.goto" => json!({"path": path, "line": line}),
+            "search.next" => json!({}),
+            _ => json!({"path": path}),
+        };
+        call(&mut session, method, params);
+        reload_with(&mut session, &path, &two.replace("row 45\n", "needle 45\n"));
+        assert_eq!(session.search_location(), None, "{method}");
+        session.show_search();
+        let at = session.current_location().unwrap().pos.line;
+        assert_eq!(at, line, "{method}");
+        call(&mut session, "search.update", json!({"pattern": "needle"}));
+        let at = session.search_location().map(|at| at.pos.line);
+        assert_eq!(at, Some(45), "the search moved it again");
+    }
+}
+
 #[test]
 fn search_accept_after_a_reload_jumps_to_the_match_in_the_new_text() {
     let (_dir, mut session, path) = searching("live-accept");
