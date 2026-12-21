@@ -170,3 +170,11 @@ but moves none; before, after):
 The seven left all have a match. They were not traced one by one; what fits
 them is a match that the reload took off the screen, or a view that the resize
 had not moved, where the line is typed once more.
+
+## Second review (2026-12-21): merge
+
+1500 random runs with the cursor mode off: no difference from `main`. 2500
+with it on: no panic, no new kind of difference. Left, filed as
+typed-place-after-resize: after a resize that did not move the view, a reload
+that changes a line on the screen types the line once more, and may scroll
+although the match was on the screen already (18 of 2112 resize cases).
