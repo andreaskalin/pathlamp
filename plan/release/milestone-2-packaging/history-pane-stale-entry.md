@@ -80,7 +80,9 @@ so that a file opened meanwhile does not end the program or show the wrong one.
   entry (after `doc.close`) does not record that place, as the text of
   `nav.back` says: `nav.forward` returns to the closed file's entry.
 * **P103:** `Open::close` calls `HistoryStack::remove_path` for a document
-  that is neither a file (`watch::has_file`) nor a directory.
+  that is neither a file (`watch::has_file`) nor a directory, and then
+  goes to the entry the history is at when that is in the document that
+  becomes current.
 * `nav.back`, `nav.forward` and `nav.jump` get the document of an entry
   back by one function, `entry_document` in `commands/nav.rs`: the open
   one, the file read, or the directory listed as `dir.open` lists it (not
