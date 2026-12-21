@@ -269,6 +269,15 @@ pub(super) fn open_path(open: &mut Open, bus: &Bus, path: &str) -> Result<Docume
     Ok(opened)
 }
 
+/// The closed directory `path` listed again, as `dir.open` lists it, to
+/// go to its entry in the history.
+pub(super) fn reopen(open: &mut Open, path: &str) -> Result<Document, Error> {
+    let mut view = DirView::default();
+    let document = build(path, &mut view)?;
+    open.set_directory_view(path, view);
+    Ok(document)
+}
+
 pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     let bus = registry.bus().clone();
     registry.register_with_state(

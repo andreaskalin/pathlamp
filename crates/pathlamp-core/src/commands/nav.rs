@@ -306,7 +306,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     format!("the history has no entry {}", p.index),
                 ));
             };
-            let document = load_noted(open, threshold, &entry.path.clone())?;
+            let path = entry.path.clone();
+            let document = entry_document(open, threshold, &path)?;
             Ok(open
                 .jump_to(p.index, document)
                 .expect("the entry was there a moment ago")
@@ -666,11 +667,21 @@ fn step(open: &mut Open, threshold: usize, delta: i64) -> Result<Location, Error
         return Err(Error::nothing_to_do("nav.no_history", message));
     };
     let path = entry.path.clone();
-    let document = load_noted(open, threshold, &path)?;
+    let document = entry_document(open, threshold, &path)?;
     Ok(open
         .step(delta, document)
         .expect("the entry was there a moment ago")
         .clone())
+}
+
+/// The document of the history entry at `path`, for going to it: the open
+/// one, or the file read, or the directory listed, again.
+fn entry_document(open: &mut Open, threshold: usize, path: &str) -> Result<Document, Error> {
+    if open.get(path).is_none() && std::path::Path::new(path).is_dir() {
+        super::dir::reopen(open, path)
+    } else {
+        load_noted(open, threshold, path)
+    }
 }
 
 /// The start of a document.

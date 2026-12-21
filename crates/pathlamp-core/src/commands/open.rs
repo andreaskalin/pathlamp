@@ -192,6 +192,12 @@ impl Open {
         self.relisted(&path, was_open);
     }
 
+    /// Keeps `view` as the view state of the directory at `path`, about
+    /// to be opened again by going to its entry in the history.
+    pub(crate) fn set_directory_view(&mut self, path: &str, view: DirView) {
+        self.directories.insert(path.to_owned(), view);
+    }
+
     /// Takes the open directory at `path` out, so that a fresh listing
     /// replaces it; true when it was open.
     fn take_for_relisting(&mut self, path: &str) -> bool {
@@ -557,12 +563,17 @@ impl Open {
 
     /// Closes the document at `path`; false when it is not open. If it
     /// was current, the most recently opened remaining document, or
-    /// none, becomes current, and the location follows it.
+    /// none, becomes current, and the location follows it. One that is
+    /// neither a file nor a directory cannot be opened again, and leaves
+    /// the history too.
     pub(crate) fn close(&mut self, path: &str) -> bool {
         let Some(index) = self.documents.iter().position(|d| d.path == path) else {
             return false;
         };
-        self.documents.remove(index);
+        let kind = self.documents.remove(index).kind;
+        if kind != DocumentKind::Directory && !has_file(path, kind) {
+            self.history.remove_path(path);
+        }
         self.directories.remove(path);
         self.searched.remove(path);
         if self.current.as_deref() == Some(path) {
