@@ -154,3 +154,24 @@ fn in_the_cursor_mode_a_search_typed_after_a_list_was_closed_is_shown_as_without
     };
     assert_eq!(shown(true), shown(false));
 }
+
+#[test]
+fn the_history_pane_lists_the_entries_left_and_enter_goes_to_the_one_chosen() {
+    let (mut view, _tmp, list) = after_a_list(20);
+    ok(&mut view, "pane.open", json!({ "name": "history" }));
+    close(&mut view, &list);
+
+    let entries = ok(&mut view, "nav.history", json!({}))["entries"].clone();
+    let entries = entries.as_array().unwrap();
+    let rows = seen(&mut view).rows;
+    let listed = rows.iter().filter(|row| row.contains(".txt:")).count();
+    assert_eq!(listed, entries.len(), "{rows:?}");
+    let last = entries.len() - 1;
+    for index in (0..=last).rev() {
+        ok(&mut view, "pane.focus", json!({ "name": "history" }));
+        ok(&mut view, "pane.move", json!({ "index": index }));
+        key(&mut view, "enter");
+        let line = entries[index]["location"]["pos"]["line"].as_u64().unwrap();
+        assert_eq!(seen(&mut view).line as u64, line, "entry {index}");
+    }
+}
