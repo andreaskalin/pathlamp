@@ -341,7 +341,10 @@ fn a_push_from_another_file_than_the_current_entry_records_the_place_left_as_an_
         [at("/a", 1), at("/b", 7), viewed("/z", 3, 1), at("/c", 2)]
     );
     assert_eq!(history.index(), Some(3));
-    assert_eq!(history.step(Some(at("/c", 2)), -1), Some(&viewed("/z", 3, 1)));
+    assert_eq!(
+        history.step(Some(at("/c", 2)), -1),
+        Some(&viewed("/z", 3, 1))
+    );
     assert_eq!(history.step(None, -1), Some(&at("/b", 7)));
 }
 
