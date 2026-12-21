@@ -211,7 +211,7 @@ backlog items):
 * [x] [The tmux record test allows for a marker that forms again](milestone-2-packaging/tmux-record-marker-rejoined.md) — 1 pt (found 2026-12-19 by `ci --affected`)
 * [ ] [A step to the next heading at the end goes nowhere](milestone-2-packaging/heading-step-at-last-line.md) — 2 pts (found 2026-12-19 by the review of goto-bottom-long-last-line; split roles)
 * [x] [Escape from a search goes back to the place after a new layout](milestone-2-packaging/search-return-place.md) — 3 pts (found 2026-12-19 by the evening's review; split roles)
-* [ ] [A reload while a search is typed leaves the cursor where typing left it](milestone-2-packaging/reload-while-typing.md) — 5 pts (2 before its special cases; found 2026-12-20 by search-return-place; split roles)
+* [x] [A reload while a search is typed leaves the cursor where typing left it](milestone-2-packaging/reload-while-typing.md) — 5 pts (2 before its special cases; found 2026-12-20 by search-return-place; split roles)
 * [x] [A table cell is padded for the width it is drawn at](milestone-2-packaging/table-cell-width-per-run.md) — 6 pts (3 before the wrapper and the record view; found 2026-12-20 by ci-failures-2026-12-20; split roles)
 * [ ] [A wrapped line of code is not wider than its width](milestone-2-packaging/code-wrap-joined-cluster.md) — 2 pts (found 2026-12-20 by table-cell-width-per-run; split roles)
 * [ ] [A table's divider fits with ambiguous characters taken as wide](milestone-2-packaging/table-wide-divider.md) — 1 pt (found 2026-12-20 by table-cell-width-per-run; split roles)

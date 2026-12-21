@@ -19,7 +19,7 @@ so that the screen does not jump under what I am typing.
 
 ## Acceptance criteria
 
-- [ ] While a search is typed, a reload of the same text, and one that
+- [x] While a search is typed, a reload of the same text, and one that
       adds lines above, leaves the cursor on the text and the row of the
       screen where typing left it, and the match highlighted.
 
