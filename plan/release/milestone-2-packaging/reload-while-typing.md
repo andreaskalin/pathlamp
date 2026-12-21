@@ -48,10 +48,14 @@ so that the screen does not jump under what I am typing.
   goes on from where the search began, as `search_return_place.rs` says.
 * **The reader's own motion wins.** The view remembers where typing left it
   (`DocView::typed`), over new layouts and a lower screen too. A view
-  scrolled since is held, as before. A lower screen has taken the cursor
-  along: when the line is typed once more, the place is shown as on the
-  screen it was typed in, and the cursor then brought onto the lowest
-  screen since.
+  scrolled since is held, as before, also one scrolled sideways.
+* **A view that something else has moved keeps its place** (`Typed::moved`):
+  after a new layout or a lower screen the cursor is not where typing alone
+  would have it, so typing the line once more would undo that. The place is
+  found again by its text, as over any reload. Only a match that the reload
+  takes off the screen, or brings, is gone to, in the rows there are; one
+  that the lower screen had hidden stays hidden. The same when the plan of
+  formatted JSON is made.
 * **Formatted JSON:** a plan made by a job ends with the line typed once
   more if it was typed in the text as written meanwhile, and so does a
   reload that makes the text valid or invalid.
@@ -114,13 +118,8 @@ because the new text wraps to fewer rows.
 
 ### How the two items were fixed (2026-12-21)
 
-1. **The lower screen.** The view remembers the rows of the screen the line
-   was typed in, and of the lowest since (`Typed::rows`, `Typed::lowest`).
-   The place the search began at was fitted into the lower screen, which
-   moved the top to keep the cursor; now the top is the one of the screen
-   typed in, and the cursor is what moves, as when the screen became lower.
-   Also for a screen that is high again by the time of the reload. A match
-   is still gone to in the rows there are.
+1. **The lower screen.** First by remembering the rows of the screen typed in
+   and of the lowest since; replaced after the second review, below.
 2. **The place another command gave.** The session records when the search
    moved its location (`Open::searched_at`). `search_location` is `None`
    once another command has moved it, and `show_search` then does nothing;
@@ -143,3 +142,31 @@ when lines are added between it and the cursor (not tried).
 **Left:** a script's own `nav.update` while typing is not told from the
 view's report, so a reload that types the line once more takes the session
 back to the search.
+
+### Second review (2026-12-21): two findings, fixed
+
+1. **A resize of width and height together, then a reload, moved the cursor
+   off its line** (40x12 to 30x7: line 9 to 6), also after going back to the
+   old size, and in large JSON before the reload or the job's end. The first
+   fix took every lower screen to have moved the cursor by the rows it lost;
+   a new width lays the text out again and keeps the cursor on its line. Now
+   nothing is computed from sizes: a view that something else moved is held
+   (`Typed::moved`, above), and `Typed::rows`, `lowest` and `again` are gone.
+2. **`view.hscroll` while typing, then a reload of changed lines, went back
+   to 0.** The first sideways scroll lays the text out again and was taken
+   for a new layout. It ends the typed place now, as any other scroll.
+
+Runs of the review's `sizes` probe where the branch moves the cursor's line
+and `main` does not (a resize while typing, then a reload that changes lines
+but moves none; before, after):
+
+| Class | No match | Match |
+|---|---|---|
+| Narrower and lower (192 + 192 runs) | 123, 0 | 63, 2 |
+| Wider and lower (96 + 96) | 73, 0 | 33, 3 |
+| Narrower and lower, and back (48 + 48) | 37, 0 | 22, 1 |
+| Lower only (96 + 96) | 6, 0 | 22, 1 |
+
+The seven left all have a match. They were not traced one by one; what fits
+them is a match that the reload took off the screen, or a view that the resize
+had not moved, where the line is typed once more.

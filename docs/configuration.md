@@ -988,7 +988,9 @@ text: Escape returns to the place it began at, found again, and Enter
 goes to the match in the new text. In the cursor mode the screen stays
 as it is while the lines on it and the match are unchanged, also when
 they have moved; else it is the one that typing the search in the new
-text shows. Escape from the command prompt
+text shows. After a resize or another new layout while you type, the
+cursor stays on its text, and the screen moves only for a match that
+the new text would leave off it. Escape from the command prompt
 returns to the place found again; if you scrolled with the wheel while
 the prompt was open, you are back at that place too, since the viewer
 cannot find a position of its own again. The status line says
