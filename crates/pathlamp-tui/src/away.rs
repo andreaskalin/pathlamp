@@ -117,6 +117,24 @@ impl Left {
     }
 }
 
+impl Away {
+    /// Finds the entry of the place left again in `list`, what
+    /// `nav.history` returned, after entries were removed: it has the
+    /// location left, or, when a reload has altered that, one in the
+    /// same file, and no higher number than it had.
+    pub(crate) fn renumber(&mut self, list: &Value) {
+        let Some(left) = &mut self.left else {
+            return;
+        };
+        let last = |is: &dyn Fn(&Value) -> bool| {
+            (0..=left.index).rev().find(|&index| is(entry(list, index)))
+        };
+        left.index = last(&|location| *location == left.location)
+            .or_else(|| last(&|location| location["path"] == left.location["path"]))
+            .unwrap_or(left.index);
+    }
+}
+
 /// The session's current location, as `nav.history` lists it.
 pub(crate) fn location(session: &Session) -> Value {
     json!(session.current_location())

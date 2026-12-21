@@ -131,9 +131,9 @@ In a markdown document, links are followed with the keys below. A link
 to another file opens it. A link to a place in the same file goes there.
 A link to a web address is not opened: it is copied, or handed to a
 program of your choice, as `docs/configuration.md` describes under
-"External links". Following a link, going to a heading, to a search
-result or to a definition is a jump, and every jump is remembered in the
-history.
+"External links". Following a link, opening another file, going to a
+heading, to a search result or to a definition is a jump, and every jump
+is remembered in the history.
 
 <!-- keys: document -->
 | Key | What it does | Command |

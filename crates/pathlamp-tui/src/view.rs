@@ -1184,7 +1184,7 @@ pub struct ViewState {
     /// `None` to show it again; see [`follow`]. It starts at the
     /// session's first, 0: a document a client opened itself is not
     /// replaced until the session moves.
-    shown: Option<u64>,
+    pub(crate) shown: Option<u64>,
     /// Whether the session's current document is a directory, as
     /// [`follow`] last saw it.
     dir_current: bool,
@@ -1217,6 +1217,8 @@ pub struct ViewState {
     pub(crate) implicit: crate::implicit::Implicit,
     /// The reloads to tell ([`crate::reload`]).
     pub(crate) reload: crate::reload::Reload,
+    /// The `doc.closed` events: see [`crate::closed`].
+    pub(crate) closed: crate::closed::Closed,
     /// What finished user commands and hooks said ([`crate::user_output`]).
     pub(crate) user_output: crate::user_output::UserOutput,
     /// The change marks of the files shown ([`crate::marks`]).
@@ -1273,6 +1275,7 @@ impl Default for ViewState {
             following: crate::following::Following::default(),
             implicit: crate::implicit::Implicit::default(),
             reload: crate::reload::Reload::default(),
+            closed: crate::closed::Closed::default(),
             user_output: crate::user_output::UserOutput::default(),
             change_marks: crate::marks::Marks::default(),
         }

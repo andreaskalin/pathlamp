@@ -217,7 +217,7 @@ Result: object {location}
 
 Layer: session · Stability: unstable
 
-Opens the directory `path` as a document and makes it the current document, moving the current location to its first entry. The document has kind `directory` and one `line` block per entry, in `fs.list` order (directories first, natural order; dotfiles left out), over text with one name per line, a directory's with a trailing `/`. Each block carries `entry`: its `role` (`directory`, `symlink` or `file`), `depth`, and `expanded`, `hidden` (a dotfile) and `error` (the message) when they apply. Each line's name (with a directory's `/`) is a link to the entry's path, which `nav.follow` opens; the indent and an error are plain text. A snapshot: opening a directory that is open already lists it afresh. Opening is not a jump: it adds no history entry, except that an empty history gets the new location as its first. A `path` that does not exist is error 1001, one that cannot be listed 1003. Publishes `doc.opened` with the path. Returns the `document`.
+Opens the directory `path` as a document and makes it the current document, moving the current location to its first entry. The document has kind `directory` and one `line` block per entry, in `fs.list` order (directories first, natural order; dotfiles left out), over text with one name per line, a directory's with a trailing `/`. Each block carries `entry`: its `role` (`directory`, `symlink` or `file`), `depth`, and `expanded`, `hidden` (a dotfile) and `error` (the message) when they apply. Each line's name (with a directory's `/`) is a link to the entry's path, which `nav.follow` opens; the indent and an error are plain text. A snapshot: opening a directory that is open already lists it afresh. Opening another document than the current one is a jump, as with `doc.open`; opening the current one adds no history entry. A `path` that does not exist is error 1001, one that cannot be listed 1003. Publishes `doc.opened` with the path. Returns the `document`.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -300,7 +300,7 @@ Result: object {blocks}
 
 Layer: session · Stability: unstable
 
-Closes an open document; without `path`, the current one. If it was current, the most recently opened remaining document becomes current, or none. Its highlighting, its detection of implicit links and its `dir.preview`, if running, are cancelled. Publishes `doc.closed` with the path.
+Closes an open document; without `path`, the current one. If it was current, the most recently opened remaining document becomes current, or none. Its highlighting, its detection of implicit links and its `dir.preview`, if running, are cancelled. A document with no file or directory to open again (standard input, the help, a results list, what a git command made) also leaves the history: its entries are removed, and when the current entry was one, the entry before it becomes the current one, or the first left; when that is in the document that becomes current, the location is the entry's, with its cursor and view, not the start. Publishes `doc.closed` with the path.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -347,7 +347,7 @@ Result: object {documents}
 
 Layer: session · Stability: unstable
 
-Opens a file and makes it the current document, moving the current location to its start. Opening is not a jump: it adds no history entry, except that an empty history gets the new location as its first. A path that is open already keeps its document. The path is resolved to an absolute one, which identifies the document; `-` reads standard input: to its end, or, in a session with a change poster (the viewer, `serve`), what a reader thread has read within 100 ms (up to 64 KiB, possibly nothing: the one wait of `doc.open`, once per stream), the rest as it arrives (see `doc.reload`). A directory opens as a `directory` document, as `dir.open` makes it. Publishes `doc.opened` with the path.
+Opens a file and makes it the current document, moving the current location to its start. Opening another document than the current one is a jump, as with `nav.goto`: it adds a history entry, and `nav.back` returns to the place left. Opening the current one adds none. A path that is open already keeps its document. The path is resolved to an absolute one, which identifies the document; `-` reads standard input: to its end, or, in a session with a change poster (the viewer, `serve`), what a reader thread has read within 100 ms (up to 64 KiB, possibly nothing: the one wait of `doc.open`, once per stream), the rest as it arrives (see `doc.reload`). A directory opens as a `directory` document, as `dir.open` makes it. Publishes `doc.opened` with the path.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -790,7 +790,7 @@ Result: object
 
 Layer: session · Stability: unstable
 
-Goes back `count` entries in the history, restoring the cursor and view recorded there; the location left is recorded first, so `nav.forward` returns to it. Fewer than `count` entries back: nothing moves, error 1002. Returns the location.
+Goes back `count` entries in the history, restoring the cursor and view recorded there; the location left is recorded first, so `nav.forward` returns to it (not when it is in another file than the entry left, as after `doc.close`: the entry is kept then). Fewer than `count` entries back: nothing moves, error 1002. Returns the location.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -836,7 +836,7 @@ Result: object {anchor, path, pos, view}
 
 Layer: session · Stability: unstable
 
-Jumps to a position in a file: opens the file if it is not open, makes it the current document at that position, and records the jump in the history. The location left keeps the cursor and view last reported with `nav.update`. A jump made after `nav.back` discards the entries ahead; a jump to the place the history is at (same path and line) adds no entry. Returns the location.
+Jumps to a position in a file: opens the file if it is not open, makes it the current document at that position, and records the jump in the history. The location left keeps the cursor and view last reported with `nav.update`. A jump made after `nav.back` discards the entries ahead; a jump to the place the history is at (same path and line) adds no entry. When the location left is in another file than the entry the history is at, as after `doc.close`, it is recorded as an entry of its own first. Returns the location.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -861,7 +861,7 @@ Result: object {entries, index}
 
 Layer: session · Stability: unstable
 
-Moves to the history entry at `index` (see `nav.history`), restoring the cursor and view recorded there. Adds and removes no entry; the location left is recorded first. An `index` outside the history: error 1001, nothing moves. Returns the location.
+Moves to the history entry at `index` (see `nav.history`), restoring the cursor and view recorded there. Adds and removes no entry; the location left is recorded first, as by `nav.back`. An `index` outside the history: error 1001, nothing moves. Returns the location.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |

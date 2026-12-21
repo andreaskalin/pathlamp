@@ -56,6 +56,7 @@
 mod away;
 mod breadcrumbs;
 pub mod client;
+mod closed;
 mod column;
 mod column_motion;
 mod cursor;

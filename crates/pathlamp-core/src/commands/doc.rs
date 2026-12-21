@@ -449,9 +449,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Layer::Session,
             Stability::Unstable,
             "Opens a file and makes it the current document, moving the \
-             current location to its start. Opening is not a jump: it adds \
-             no history entry, except that an empty history gets the new \
-             location as its first. A path that is open already \
+             current location to its start. Opening another document than the \
+             current one is a jump, as with `nav.goto`: it adds a history \
+             entry, and `nav.back` returns to the place left. Opening the \
+             current one adds none. A path that is open already \
              keeps its document. The path is resolved to an absolute one, \
              which identifies the document; `-` reads standard input: to its \
              end, or, in a session with a change poster (the viewer, \
@@ -480,7 +481,6 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     None => load_stamped(open, threshold, &p.path)?,
                 };
                 let info = DocInfo::of(open.open(document));
-                open.seed_history();
                 open.take_entered();
                 if let (Some(read), Some(watch)) = (read, context.other_state::<Watch>()) {
                     watch.note_read(&info.path, read);
@@ -567,6 +567,13 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              was current, the most recently opened remaining document becomes \
              current, or none. Its highlighting, its detection of implicit \
              links and its `dir.preview`, if running, are cancelled. \
+             A document with no file or directory to open again (standard \
+             input, the help, a results list, what a git command made) also \
+             leaves the history: its entries are removed, and when the \
+             current entry was one, the entry before it becomes the current \
+             one, or the first left; when that is in the document that \
+             becomes current, the location is the entry's, with its cursor \
+             and view, not the start. \
              Publishes `doc.closed` with the path.",
         ),
         move |context: &mut Context<'_, Open>, p: OptionalPath| {

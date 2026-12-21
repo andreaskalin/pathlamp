@@ -28,8 +28,9 @@ pathlamp ctl nav.history | jq -r '.entries[] | "\(.index) \(.location.path):\(.l
   bottom, opening a document. Scrolling and moving the cursor by
   lines do not. Only `nav.goto` exists in this milestone; the other
   jump sources are wired to the same push function by the stories
-  that add them in later milestones. `doc.open` sets the current
-  location (it seeds the history when empty) but is not a jump.
+  that add them in later milestones. `doc.open` was not a
+  jump in this milestone; since P102 it is, for another document than the
+  current one.
 * Paths in locations and marks are normalised as `doc.open` keys
   documents (resolved absolute path, P4).
 * The session holds the current location: document, cursor `pos` and

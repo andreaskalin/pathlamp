@@ -12,6 +12,7 @@ use pathlamp_nav::{CursorMemory, Heading, HistoryStack, Marks, Stage};
 use pathlamp_text::Pos;
 
 use super::doc::STDIN;
+use super::nav::START;
 use crate::watch::has_file;
 
 /// What a link resolver says about a link's target.
@@ -206,6 +207,18 @@ impl Open {
         self.relisted(&path, was_open);
     }
 
+    /// Readies the closed directory `document`, listed again as `view`
+    /// says, for going to its entry in the history: every entry of it
+    /// keeps its line, or the last line the new listing has.
+    pub(crate) fn relist_closed(&mut self, document: &Document, view: DirView) {
+        self.directories.insert(document.path.clone(), view);
+        let lines = document.text.line_count().max(1);
+        self.history.map_path(&document.path, |entry| Location {
+            pos: pathlamp_nav::line_start(document, entry.pos.line.min(lines)),
+            ..entry.clone()
+        });
+    }
+
     /// Takes the open directory at `path` out, so that a fresh listing
     /// replaces it; true when it was open.
     fn take_for_relisting(&mut self, path: &str) -> bool {
@@ -228,12 +241,7 @@ impl Open {
     pub(crate) fn jump_derived(&mut self, document: Document) -> &Location {
         self.documents.retain(|d| d.path != document.path);
         self.searched.remove(&document.path);
-        let start = Pos {
-            offset: 0,
-            line: 1,
-            col: 1,
-        };
-        self.jump(document, start)
+        self.jump(document, START)
     }
 
     /// Replaces the open document that has `document`'s path by
@@ -394,22 +402,18 @@ impl Open {
     }
 
     /// Adds `document` unless its path is open already, makes it current
-    /// and sets the location to its start, raising the generation.
-    /// Opening an open path keeps the document it has, and counts as
-    /// the most recent opening.
+    /// and sets the location to its start, raising the generation: a
+    /// [`jump`](Open::jump), unless it is the current document, which
+    /// adds no history entry. Opening an open path keeps the document it
+    /// has, and counts as the most recent opening.
     pub(crate) fn open(&mut self, document: Document) -> &Document {
-        let path = self.insert(document);
-        self.make_current(Some(path));
-        self.documents.last().expect("a document was just pushed")
-    }
-
-    /// Seeds the history with the current location when the history is
-    /// empty: what `doc.open` does after opening, since opening is not a
-    /// jump.
-    pub(crate) fn seed_history(&mut self) {
-        if let Some(location) = &self.location {
-            self.history.seed(location.clone());
+        if self.current.as_deref() == Some(document.path.as_str()) {
+            let path = self.insert(document);
+            self.make_current(Some(path));
+        } else {
+            self.jump(document, START);
         }
+        self.documents.last().expect("a document was just pushed")
     }
 
     /// A jump: adds `document` as [`open`](Open::open) does, makes it
@@ -489,7 +493,8 @@ impl Open {
     }
 
     /// Moves `delta` steps through the history, leaving the current
-    /// location in the entry it leaves, and makes the entry reached the
+    /// location in the entry it leaves (when it is in that entry's file,
+    /// see [`HistoryStack`]), and makes the entry reached the
     /// current location, its document `document` (which must be at the
     /// entry's path) added if it is not open. `None`, changing nothing,
     /// when there is no such entry. Raises the generation.
@@ -594,17 +599,33 @@ impl Open {
 
     /// Closes the document at `path`; false when it is not open. If it
     /// was current, the most recently opened remaining document, or
-    /// none, becomes current, and the location follows it.
+    /// none, becomes current, and the location follows it. One that is
+    /// neither a file nor a directory cannot be opened again, and leaves
+    /// the history too: the location is then the entry the history is at,
+    /// when that is in the document that becomes current.
     pub(crate) fn close(&mut self, path: &str) -> bool {
         let Some(index) = self.documents.iter().position(|d| d.path == path) else {
             return false;
         };
-        self.documents.remove(index);
+        let kind = self.documents.remove(index).kind;
+        let leaves_history = kind != DocumentKind::Directory && !has_file(path, kind);
+        if leaves_history {
+            self.history.remove_path(path);
+        }
         self.directories.remove(path);
         self.searched.remove(path);
         if self.current.as_deref() == Some(path) {
             let fallback = self.documents.last().map(|d| d.path.clone());
-            self.make_current(fallback);
+            let entry = self
+                .history
+                .current()
+                .filter(|entry| leaves_history && fallback.as_deref() == Some(entry.path.as_str()));
+            match entry.cloned() {
+                Some(entry) => {
+                    self.move_to(entry);
+                }
+                None => self.make_current(fallback),
+            }
         }
         true
     }
@@ -667,16 +688,7 @@ impl Open {
         if let Some(path) = &path {
             self.note_visit(path);
         }
-        self.location = path.as_ref().map(|path| {
-            Location::new(
-                path.clone(),
-                Pos {
-                    offset: 0,
-                    line: 1,
-                    col: 1,
-                },
-            )
-        });
+        self.location = path.as_ref().map(|path| Location::new(path.clone(), START));
         self.current = path;
         self.generation += 1;
         self.moved = self.generation;
@@ -813,7 +825,6 @@ mod tests {
         for (name, go) in moves {
             let mut open = Open::default();
             open.open(text());
-            open.seed_history();
             let third = Pos {
                 offset: 4,
                 line: 3,

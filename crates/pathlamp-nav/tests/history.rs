@@ -153,13 +153,29 @@ fn pushing_the_same_place_twice_in_a_row_stores_it_once() {
 #[test]
 fn a_rewrite_onto_the_place_before_it_is_stored_once() {
     let mut history = HistoryStack::new();
+    history.seed(at("/f", 1));
+    history.push(None, at("/f", 7));
+    // The reader went back to /f line 1 without a jump (a `nav.update`
+    // and a move within the file), then jumped: the entry left now equals
+    // the one before it.
+    history.push(Some(viewed("/f", 1, 1)), at("/c", 1));
+    assert_eq!(places(&history), [("/f".into(), 1), ("/c".into(), 1)]);
+    assert_eq!(history.entries()[0], viewed("/f", 1, 1));
+}
+
+#[test]
+fn a_location_in_another_file_than_the_current_entry_never_overwrites_it() {
+    let mut history = HistoryStack::new();
     history.seed(at("/a", 1));
-    history.push(None, at("/b", 1));
-    // The reader went back to /a line 1 without a jump (`doc.open`), then
-    // jumped: the entry left now equals the one before it.
-    history.push(Some(viewed("/a", 1, 1)), at("/c", 1));
-    assert_eq!(places(&history), [("/a".into(), 1), ("/c".into(), 1)]);
-    assert_eq!(history.entries()[0], viewed("/a", 1, 1));
+    history.push(None, at("/b", 7));
+    let before = history.entries().to_vec();
+
+    // The current entry is /b:7; the location left is in /a (the current
+    // document was closed, and the session moved to another one).
+    history.step(Some(viewed("/a", 3, 1)), -1);
+    assert_eq!(history.entries(), before);
+    history.jump_to(Some(viewed("/z", 5, 1)), 1);
+    assert_eq!(history.entries(), before);
 }
 
 #[test]
@@ -308,4 +324,77 @@ fn map_path_remaps_the_entries_of_that_document_and_keeps_the_index() {
         [("/x".into(), 102), ("/y".into(), 4), ("/x".into(), 105)]
     );
     assert_eq!(history.index(), index);
+}
+
+#[test]
+fn a_push_from_another_file_than_the_current_entry_records_the_place_left_as_an_entry() {
+    let mut history = HistoryStack::new();
+    history.seed(at("/a", 1));
+    history.push(None, at("/b", 7));
+
+    // The current entry is /b:7; the location left is in /z (the current
+    // document was closed, and the session moved to another one).
+    history.push(Some(viewed("/z", 3, 1)), at("/c", 2));
+
+    assert_eq!(
+        history.entries(),
+        [at("/a", 1), at("/b", 7), viewed("/z", 3, 1), at("/c", 2)]
+    );
+    assert_eq!(history.index(), Some(3));
+    assert_eq!(
+        history.step(Some(at("/c", 2)), -1),
+        Some(&viewed("/z", 3, 1))
+    );
+    assert_eq!(history.step(None, -1), Some(&at("/b", 7)));
+}
+
+#[test]
+fn a_push_from_another_file_after_going_back_discards_only_the_entries_ahead() {
+    let mut history = HistoryStack::new();
+    history.seed(at("/a", 1));
+    history.push(None, at("/b", 1));
+    history.push(None, at("/c", 1));
+    history.step(None, -1);
+
+    history.push(Some(at("/z", 3)), at("/d", 1));
+
+    assert_eq!(
+        places(&history),
+        [
+            ("/a".into(), 1),
+            ("/b".into(), 1),
+            ("/z".into(), 3),
+            ("/d".into(), 1)
+        ]
+    );
+    assert_eq!(history.index(), Some(3));
+}
+
+#[test]
+fn a_push_from_another_file_to_the_place_left_records_it_once() {
+    let mut history = HistoryStack::new();
+    history.seed(at("/a", 1));
+    history.push(None, at("/b", 7));
+
+    history.push(Some(at("/z", 3)), at("/z", 3));
+
+    assert_eq!(
+        places(&history),
+        [("/a".into(), 1), ("/b".into(), 7), ("/z".into(), 3)]
+    );
+    assert_eq!(history.index(), Some(2));
+}
+
+#[test]
+fn a_push_from_the_file_of_the_current_entry_still_rewrites_it() {
+    let mut history = HistoryStack::new();
+    history.seed(at("/a", 1));
+    history.push(None, at("/b", 7));
+
+    history.push(Some(viewed("/b", 9, 4)), at("/c", 2));
+
+    assert_eq!(
+        history.entries(),
+        [at("/a", 1), viewed("/b", 9, 4), at("/c", 2)]
+    );
 }

@@ -164,7 +164,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              jump in the history. The location left keeps the cursor and view \
              last reported with `nav.update`. A jump made after `nav.back` \
              discards the entries ahead; a jump to the place the history is \
-             at (same path and line) adds no entry. Returns the location.",
+             at (same path and line) adds no entry. When the location left is \
+             in another file than the entry the history is at, as after \
+             `doc.close`, it is recorded as an entry of its own first. \
+             Returns the location.",
         ),
         |context: &mut Context<'_, Open>, p: GotoParams| {
             let threshold = long_line_threshold(context);
@@ -229,7 +232,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Goes back `count` entries in the history, restoring the cursor \
              and view recorded there; the location left is recorded first, \
-             so `nav.forward` returns to it. Fewer than `count` entries back: \
+             so `nav.forward` returns to it (not when it is in another file \
+             than the entry left, as after `doc.close`: the entry is kept \
+             then). Fewer than `count` entries back: \
              nothing moves, error 1002. Returns the location.",
         ),
         |context: &mut Context<'_, Open>, p: StepParams| {
@@ -287,7 +292,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Moves to the history entry at `index` (see `nav.history`), \
              restoring the cursor and view recorded there. Adds and removes \
-             no entry; the location left is recorded first. An `index` \
+             no entry; the location left is recorded first, as by \
+             `nav.back`. An `index` \
              outside the history: error 1001, nothing moves. Returns the \
              location.",
         ),
@@ -300,7 +306,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     format!("the history has no entry {}", p.index),
                 ));
             };
-            let document = load_noted(open, threshold, &entry.path.clone())?;
+            let path = entry.path.clone();
+            let document = entry_document(open, threshold, &path)?;
             Ok(open
                 .jump_to(p.index, document)
                 .expect("the entry was there a moment ago")
@@ -660,11 +667,21 @@ fn step(open: &mut Open, threshold: usize, delta: i64) -> Result<Location, Error
         return Err(Error::nothing_to_do("nav.no_history", message));
     };
     let path = entry.path.clone();
-    let document = load_noted(open, threshold, &path)?;
+    let document = entry_document(open, threshold, &path)?;
     Ok(open
         .step(delta, document)
         .expect("the entry was there a moment ago")
         .clone())
+}
+
+/// The document of the history entry at `path`, for going to it: the open
+/// one, or the file read, or the directory listed, again.
+fn entry_document(open: &mut Open, threshold: usize, path: &str) -> Result<Document, Error> {
+    if open.get(path).is_none() && std::path::Path::new(path).is_dir() {
+        super::dir::reopen(open, path)
+    } else {
+        load_noted(open, threshold, path)
+    }
 }
 
 /// The start of a document.

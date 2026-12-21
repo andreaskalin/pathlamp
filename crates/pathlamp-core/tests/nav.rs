@@ -215,20 +215,22 @@ fn doc_open_seeds_the_history_so_back_returns_to_the_opened_document() {
 }
 
 #[test]
-fn doc_open_is_not_a_jump_once_the_history_has_entries() {
+fn doc_open_of_another_document_is_a_jump_once_the_history_has_entries() {
     let mut session = Session::new();
     open(&mut session, A);
     goto(&mut session, B, 40);
     open(&mut session, C);
-    // The location left (C) replaces B's entry; A is one step back and
-    // there is nothing further.
+    // C is an entry of its own: B's entry is kept, A is two steps back
+    // and there is nothing further.
+    let back = call(&mut session, "nav.back", json!({}));
+    assert_eq!(place(&back), at(B, 40));
     let back = call(&mut session, "nav.back", json!({}));
     assert_eq!(place(&back), at(A, 1));
     assert_eq!(
         error(&mut session, "nav.back", json!({})).0,
         code::NOTHING_TO_DO
     );
-    let forward = call(&mut session, "nav.forward", json!({}));
+    let forward = call(&mut session, "nav.forward", json!({"count": 2}));
     assert_eq!(place(&forward), at(C, 1));
 }
 
