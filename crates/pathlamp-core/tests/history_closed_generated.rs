@@ -156,7 +156,7 @@ fn check_closed_while_current(
     assert_eq!(index, Some(1), "the entry before it is current");
 
     let left = shown(session);
-    assert_eq!(left.0, files.paths[1], "the file before is shown");
+    assert_eq!(left, at(&files.paths[1], 5), "the place before is shown");
     goto(session, &files.paths[2], 9);
     let expected = [at(&files.paths[0], 1), left.clone(), at(&files.paths[2], 9)];
     assert_eq!(history(session), (expected.to_vec(), Some(2)));
@@ -183,6 +183,55 @@ fn the_help_closed_while_current_leaves_the_history() {
     let git = BlameFixture::new("closed-help");
     let mut session = Session::new();
     check_closed_while_current(&mut session, &files, |s| make(s, Kind::Help, &files, &git));
+}
+
+#[test]
+fn closing_a_generated_document_returns_to_the_cursor_and_view_it_was_opened_from() {
+    each_kind(|kind, files, git| {
+        let mut session = Session::new();
+        open(&mut session, &files.paths[0]);
+        goto(&mut session, &files.paths[1], 5);
+        call(
+            &mut session,
+            "nav.update",
+            json!({"line": 45, "col": 3, "top_line": 40}),
+        );
+        let left = call(&mut session, "session.info", json!({}))["location"].clone();
+        let id = make(&mut session, kind, files, git);
+
+        close(&mut session, &id);
+
+        let now = call(&mut session, "session.info", json!({}))["location"].clone();
+        assert_eq!(now, left, "{kind:?}");
+        call(&mut session, "nav.back", json!({}));
+        assert_eq!(shown(&mut session), at(&files.paths[0], 1), "{kind:?}");
+        call(&mut session, "nav.forward", json!({}));
+        let again = call(&mut session, "session.info", json!({}))["location"].clone();
+        assert_eq!(again, left, "{kind:?}: the place is still in the history");
+    });
+}
+
+/// The entry before is in a file closed meanwhile: the document then
+/// shown is another one, at its start, and the entry is kept.
+#[test]
+fn closing_a_generated_document_opened_from_a_file_closed_since_keeps_its_entry() {
+    each_kind(|kind, files, git| {
+        let mut session = Session::new();
+        open(&mut session, &files.paths[0]);
+        goto(&mut session, &files.paths[1], 5);
+        let id = make(&mut session, kind, files, git);
+        close(&mut session, &files.paths[1]);
+
+        close(&mut session, &id);
+
+        assert_eq!(shown(&mut session), at(&files.paths[0], 1), "{kind:?}");
+        let entries = [at(&files.paths[0], 1), at(&files.paths[1], 5)];
+        assert_eq!(
+            history(&mut session),
+            (entries.to_vec(), Some(1)),
+            "{kind:?}"
+        );
+    });
 }
 
 #[test]
