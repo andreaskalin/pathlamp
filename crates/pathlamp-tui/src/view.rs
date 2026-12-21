@@ -2165,11 +2165,15 @@ pub fn follow(session: &mut Session) {
         view.relayout();
     }
     let rows = view.active_rows().ok();
+    let again_in = view.active().typed.filter(|typed| typed.again);
     let back = began.is_some() && at_start.is_some();
     if let (Some(rows), Some((origin, hscroll)), Some(start)) = (rows, began, start) {
         view.lay_out_sideways(hscroll);
         if back || !view.active().counts(&origin) {
-            let origin = view.show_origin(origin, start, hscroll, rows);
+            // The top is the one of the screen typed in: a lower one since
+            // has moved the cursor, not the top.
+            let typed_in = again_in.map_or(rows, |typed| typed.rows);
+            let origin = view.show_origin(origin, start, hscroll, typed_in);
             if let Some(moved) = &mut moved {
                 moved.origin = Some(origin);
             }
@@ -2237,6 +2241,9 @@ pub fn follow(session: &mut Session) {
             view.scroll_sideways(wanted);
             view.active_mut().held = None;
         }
+    }
+    if let Some(rows) = rows.filter(|_| again_in.is_some()) {
+        view.active_mut().settle(rows);
     }
     if let Some(Some(
         made @ (pathlamp_core::Format::Invalid { .. } | pathlamp_core::Format::TooLong { .. }),

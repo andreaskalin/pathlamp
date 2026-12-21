@@ -199,6 +199,7 @@ pub(crate) fn refresh(session: &mut Session) {
         // The line was typed in other rows than these.
         if typed && (as_written || view.area().options.format.is_none()) {
             crate::search_mode::type_again(session);
+            crate::view::follow(session);
         }
     }
 }
