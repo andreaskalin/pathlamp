@@ -175,3 +175,38 @@ fn the_history_pane_lists_the_entries_left_and_enter_goes_to_the_one_chosen() {
         assert_eq!(seen(&mut view).line as u64, line, "entry {index}");
     }
 }
+
+/// The help closed with `doc.close`, not left with `q`: the place it was
+/// opened from is shown as `nav.back` shows it.
+#[test]
+fn the_help_closed_by_command_shows_the_place_as_back_does() {
+    for md in FIXTURES {
+        for top in [Top::Line, Top::Middle] {
+            for mode in [false, true] {
+                for width in [None, Some(22)] {
+                    let after = |method: &str| {
+                        let (mut view, _tmp) = prepared(md, top, mode);
+                        f1(&mut view);
+                        assert!(in_help(&mut view), "the premise");
+                        if let Some(width) = width {
+                            resize(&mut view, width);
+                        }
+                        ok(&mut view, method, json!({}));
+                        let at = seen(&mut view);
+                        // A motion from there, and a jump and back.
+                        key(&mut view, "j");
+                        let moved = seen(&mut view);
+                        let path = path_of(&mut view);
+                        ok(&mut view, "nav.goto", json!({ "path": path, "line": 20 }));
+                        ok(&mut view, "nav.back", json!({}));
+                        (at, moved, seen(&mut view))
+                    };
+                    let what = format!("{} {top:?} mode {mode} {width:?}", name(md));
+                    let closed = after("doc.close");
+                    assert!(closed.0.cursor_row().contains("Lw19"), "{what}: {closed:?}");
+                    assert_eq!(closed, after("nav.back"), "{what}");
+                }
+            }
+        }
+    }
+}
