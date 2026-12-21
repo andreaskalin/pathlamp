@@ -213,6 +213,24 @@ fn a_screen_lower_for_a_while_is_no_motion_either() {
     }
 }
 
+/// A match that a lower screen has hidden is not gone to by a reload that
+/// changes a line on the screen: the reader sees what they saw.
+#[test]
+fn a_match_hidden_by_a_lower_screen_stays_hidden_over_a_reload() {
+    let lower = Run("view.resize", json!({ "width": WIDTH, "height": 7 }));
+    let (mut view, _dir) = viewer(true);
+    key(&mut view, "/");
+    take(&mut view, &[insert(PLAIN), lower]);
+    let rows = 5;
+    let before = seen(&mut view, rows);
+    let hidden = !before.rows.iter().any(|row| row.contains(PLAIN));
+    assert!(hidden, "the fixture: {before:?}");
+    reload(&mut view, &text(0).replace("L1 aaaa", "L1 aa"));
+    let after = seen(&mut view, rows);
+    let place = |seen: &Seen| (seen.at["line"].clone(), seen.at["col"].clone(), seen.top);
+    assert_eq!(place(&after), place(&before));
+}
+
 #[test]
 fn several_reloads_are_as_the_last_alone() {
     let texts = [
