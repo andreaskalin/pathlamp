@@ -153,6 +153,8 @@ pub(crate) struct Typed {
     /// The rows of the screen the line was typed in. The place it left the
     /// view at is counted from the top of that screen.
     pub(crate) rows: usize,
+    /// The rows of the lowest screen since, which took the cursor along.
+    pub(crate) lowest: usize,
     /// Whether the view is about to be put where the line leaves it in the
     /// text shown now ([`type_again`]).
     pub(crate) again: bool,
@@ -168,6 +170,7 @@ pub(crate) fn keep_typed(session: &mut Session, moved: Option<Searched>, landed:
     let view = view_state(session);
     let rows = view.active_rows().unwrap_or(0);
     let last = view.active().typed;
+    let before = last.filter(|last| held || last.again);
     view.area_mut().typed = None;
     let shown = view.active_mut();
     let renewing = shown.format_renewed && shown.format_pending.is_some();
@@ -179,9 +182,8 @@ pub(crate) fn keep_typed(session: &mut Session, moved: Option<Searched>, landed:
         start,
         found,
         as_written: renewing && (landed || last.is_some_and(|last| last.as_written)),
-        rows: last
-            .filter(|last| held || last.again)
-            .map_or(rows, |last| last.rows),
+        rows: before.map_or(rows, |last| last.rows),
+        lowest: before.map_or(rows, |last| last.lowest),
         again: false,
     });
 }

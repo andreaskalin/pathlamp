@@ -1529,6 +1529,9 @@ impl ViewState {
             let typed = view.stands_typed();
             view.settle(rows);
             view.still_typed(typed);
+            if let Some(typed) = &mut view.typed {
+                typed.lowest = typed.lowest.min(rows);
+            }
         }
     }
 
@@ -2242,8 +2245,8 @@ pub fn follow(session: &mut Session) {
             view.active_mut().held = None;
         }
     }
-    if let Some(rows) = rows.filter(|_| again_in.is_some()) {
-        view.active_mut().settle(rows);
+    if let Some(typed) = again_in {
+        view.active_mut().settle(typed.lowest);
     }
     if let Some(Some(
         made @ (pathlamp_core::Format::Invalid { .. } | pathlamp_core::Format::TooLong { .. }),
