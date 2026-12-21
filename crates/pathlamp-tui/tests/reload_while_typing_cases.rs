@@ -193,8 +193,8 @@ fn a_lower_screen_while_typing_is_no_motion_either() {
 #[test]
 fn a_screen_lower_for_a_while_is_no_motion_either() {
     let height = |rows: u16| Run("view.resize", json!({ "width": WIDTH, "height": rows }));
-    let changed = text(0).replace("L2 aaaa", "L2 aa");
-    let again = changed.replace("L2 aa", "L2 a");
+    let changed = text(0).replace("L1 aaaa", "L1 aa");
+    let again = changed.replace("L1 aa", "L1 a");
     for pattern in ["qqq", "L3"] {
         for heights in [vec![7], vec![7, HEIGHT], vec![6, 9], vec![9, 6, 14]] {
             let resized = heights.iter().copied().map(height);

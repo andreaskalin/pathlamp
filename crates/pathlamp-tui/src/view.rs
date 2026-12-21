@@ -1529,9 +1529,6 @@ impl ViewState {
             let typed = view.stands_typed();
             view.settle(rows);
             view.still_typed(typed);
-            if let Some(typed) = &mut view.typed {
-                typed.lowest = typed.lowest.min(rows);
-            }
         }
     }
 
@@ -2072,7 +2069,7 @@ pub fn follow(session: &mut Session) {
                     untold = told.is_some() && told != position;
                     let stepped = stepped(told, position);
                     let elsewhere = untold && stepped && !current.is_generated();
-                    let moved_to = typed_at.or_else(|| {
+                    let moved_to = typed_at.map(|stays| stays.at).or_else(|| {
                         let document = document.as_ref().filter(|_| elsewhere)?;
                         shown.re_anchored(document)
                     });
@@ -2168,15 +2165,11 @@ pub fn follow(session: &mut Session) {
         view.relayout();
     }
     let rows = view.active_rows().ok();
-    let again_in = view.active().typed.filter(|typed| typed.again);
     let back = began.is_some() && at_start.is_some();
     if let (Some(rows), Some((origin, hscroll)), Some(start)) = (rows, began, start) {
         view.lay_out_sideways(hscroll);
         if back || !view.active().counts(&origin) {
-            // The top is the one of the screen typed in: a lower one since
-            // has moved the cursor, not the top.
-            let typed_in = again_in.map_or(rows, |typed| typed.rows);
-            let origin = view.show_origin(origin, start, hscroll, typed_in);
+            let origin = view.show_origin(origin, start, hscroll, rows);
             if let Some(moved) = &mut moved {
                 moved.origin = Some(origin);
             }
@@ -2245,9 +2238,6 @@ pub fn follow(session: &mut Session) {
             view.active_mut().held = None;
         }
     }
-    if let Some(typed) = again_in {
-        view.active_mut().settle(typed.lowest);
-    }
     if let Some(Some(
         made @ (pathlamp_core::Format::Invalid { .. } | pathlamp_core::Format::TooLong { .. }),
     )) = &auto
@@ -2262,6 +2252,11 @@ pub fn follow(session: &mut Session) {
     };
     view.session_line = line;
     crate::search_mode::keep_typed(session, moved, jumped, typed_at.is_some());
+    if let (Some(rows), true) = (rows, typed_at.is_some_and(|stays| stays.shows))
+        && view_state(session).active().shows_match(rows) == Some(false)
+    {
+        crate::search_mode::type_again(session);
+    }
     crate::away::agree(session);
 }
 

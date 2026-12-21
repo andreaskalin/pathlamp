@@ -181,7 +181,8 @@ impl DocView {
         };
         let held = Held { hscroll, ..held };
         self.held = Some((self.anchor(), HeldPlace { held, ..place }));
-        self.still_typed(place.typed);
+        // A sideways scroll is the reader's own motion.
+        self.still_typed(place.typed && hscroll == place.held.hscroll);
     }
 
     /// Whether the view stands where a line typed in the search prompt
@@ -196,6 +197,7 @@ impl DocView {
     pub(crate) fn still_typed(&mut self, typed: bool) {
         let anchor = self.anchor();
         if let Some(left) = self.typed.as_mut().filter(|_| typed) {
+            left.moved |= left.anchor != anchor;
             left.anchor = anchor;
         }
     }

@@ -41,6 +41,7 @@ use serde_json::{Value, json};
 
 use crate::held::{Anchor, HeldPlace, Shape};
 use crate::view::{Current, DocView, ViewState, view_state};
+use crate::window::row_holding;
 
 /// The history as the view last saw it: the entry the session is at, and
 /// how many there are.
@@ -150,14 +151,9 @@ pub(crate) struct Typed {
     /// of a reloaded document is made: another screen has the match once it
     /// is shown formatted ([`crate::format::refresh`]).
     as_written: bool,
-    /// The rows of the screen the line was typed in. The place it left the
-    /// view at is counted from the top of that screen.
-    pub(crate) rows: usize,
-    /// The rows of the lowest screen since, which took the cursor along.
-    pub(crate) lowest: usize,
-    /// Whether the view is about to be put where the line leaves it in the
-    /// text shown now ([`type_again`]).
-    pub(crate) again: bool,
+    /// Whether a new layout or a lower screen has moved the view since: it
+    /// is no longer where the line typed alone would have it.
+    pub(crate) moved: bool,
 }
 
 /// Keeps where the view stands now as where the line being typed left it,
@@ -168,9 +164,7 @@ pub(crate) fn keep_typed(session: &mut Session, moved: Option<Searched>, landed:
     let start = session.search_start().map(|start| start.pos.offset);
     let found = session.search_location().map(|found| found.pos.offset);
     let view = view_state(session);
-    let rows = view.active_rows().unwrap_or(0);
     let last = view.active().typed;
-    let before = last.filter(|last| held || last.again);
     view.area_mut().typed = None;
     let shown = view.active_mut();
     let renewing = shown.format_renewed && shown.format_pending.is_some();
@@ -182,10 +176,18 @@ pub(crate) fn keep_typed(session: &mut Session, moved: Option<Searched>, landed:
         start,
         found,
         as_written: renewing && (landed || last.is_some_and(|last| last.as_written)),
-        rows: before.map_or(rows, |last| last.rows),
-        lowest: before.map_or(rows, |last| last.lowest),
-        again: false,
+        moved: held && last.is_some_and(|last| last.moved),
     });
+}
+
+/// A place that a reload leaves as it is ([`over_reload`]).
+#[derive(Clone, Copy)]
+pub(crate) struct Stays {
+    /// Where the cursor is in the new text.
+    pub(crate) at: Pos,
+    /// Whether the line is typed once more if the match is not on the
+    /// screen after the reload.
+    pub(crate) shows: bool,
 }
 
 /// Called by [`crate::view::follow`] with what [`classify`] said, when the
@@ -196,6 +198,10 @@ pub(crate) fn keep_typed(session: &mut Session, moved: Option<Searched>, landed:
 /// * where the search and the screen are in lines that the reload did not
 ///   change, it would have done what it did in the old. The place is the
 ///   one shown: returned as the cursor's in the new text;
+/// * where something else has moved the view since (a new layout, a lower
+///   screen), typing the line again would undo that: the place is the one
+///   shown too, found again by its text. Only a match that the reload takes
+///   off the screen, or brings, is gone to;
 /// * else the session goes to where the search is in the new text, as when
 ///   a character is typed after the reload.
 ///
@@ -210,7 +216,7 @@ pub(crate) fn over_reload(
     session: &mut Session,
     moved: Option<Searched>,
     current: &Current,
-) -> Option<Pos> {
+) -> Option<Stays> {
     let searched = session.search_start().map(|start| &start.path);
     let here = searched == Some(&current.path) && !current.is_generated();
     if !here || !moved.is_some_and(|moved| moved.typing) {
@@ -219,6 +225,7 @@ pub(crate) fn over_reload(
     let generation = session.moved_generation();
     let view = view_state(session);
     let jumped = view.moved_since_shown(generation);
+    let screen = view.active_rows().unwrap_or(0);
     let shown = view.active();
     let reloaded =
         shown.id() == Some(current.id.as_str()) && shown.revision() != Some(current.revision);
@@ -234,25 +241,31 @@ pub(crate) fn over_reload(
         let offset = shown.position()?.offset?;
         Some((typed, shown.source_shown()?, offset))
     });
+    let shows = left.as_ref().is_some_and(|(typed, ..)| typed.moved)
+        && shown.shows_match(screen) != Some(false);
     let will_be = |made| matches!(made, Format::Ready(_) | Format::Pending { .. });
-    let left = left.filter(|_| !asked || will_be(session.format()) == formatted);
+    let same_rows = !asked || will_be(session.format()) == formatted;
     let start = session.search_start()?.pos.offset;
     let text = &session.current_plain()?.text;
     let same = !jumped && text.text() == old.text.text();
     let held = left.and_then(|(typed, rows, offset)| {
         let found = session.search_location()?.pos.offset;
-        let shift = typed.shift((start, found), rows, old.text.text(), text.text())?;
-        text.offset_to_pos(offset.checked_add_signed(shift)?).ok()
+        let shift = typed.shift((start, found), rows, old.text.text(), text.text());
+        let at = match shift.filter(|_| same_rows) {
+            Some(shift) => offset.checked_add_signed(shift)?,
+            None if typed.moved => pathlamp_nav::re_anchor(&old.text, text, &[], &[], offset).0,
+            None => return None,
+        };
+        let at = text.offset_to_pos(at).ok()?;
+        Some(Stays { at, shows })
     });
     let origin = view_state(session).search.origin.as_mut();
     if let Some(origin) = origin.filter(|origin| same && origin.is_at(start, was)) {
         origin.revision = Some(current.revision);
     }
-    if jumped {
-        // A character typed in the same catch-up, before the reload or after.
+    // A character typed in the same catch-up, before the reload or after.
+    if jumped || (stood && held.is_none()) {
         session.show_search();
-    } else if stood && held.is_none() {
-        type_again(session);
     }
     held
 }
@@ -287,15 +300,10 @@ impl Typed {
     }
 }
 
-/// Has the session go to where the search is, and [`crate::view::follow`]
-/// put the view, which stands where the line typed left it, where typing it
-/// leaves it in the text and the rows shown now.
+/// Puts the view where the line typed leaves it in the rows shown now.
 pub(crate) fn type_again(session: &mut Session) {
     session.show_search();
-    let again = session.search_location().is_some();
-    if let Some(typed) = &mut view_state(session).active_mut().typed {
-        typed.again = again;
-    }
+    crate::view::follow(session);
 }
 
 impl ViewState {
@@ -409,6 +417,22 @@ impl DocView {
     /// written, of a document that is formatted once its plan is made.
     pub(crate) fn typed_as_written(&self) -> bool {
         self.stands_typed() && self.typed.is_some_and(|typed| typed.as_written)
+    }
+
+    /// Whether something else than typing has moved the view from where the
+    /// typed line left it.
+    pub(crate) fn typed_and_moved(&self) -> bool {
+        self.typed.is_some_and(|typed| typed.moved)
+    }
+
+    /// Whether the match of the line typed is on the `rows` rows shown;
+    /// `None` when it has none. The window holds them, so it need not slide.
+    pub(crate) fn shows_match(&self, rows: usize) -> Option<bool> {
+        let typed = self.typed.filter(|typed| typed.found != typed.start)?;
+        let text = &self.shown.as_ref()?.text;
+        let found = text.offset_to_pos(typed.found).ok()?;
+        let row = row_holding(&self.layout, found.line, found.offset);
+        Some(row.is_some_and(|row| (self.top..self.top + rows).contains(&row)))
     }
 
     /// The source from the top row to the cursor's.
