@@ -1,5 +1,5 @@
-//! The history pane after a file was opened with `doc.open`, which is
-//! not a jump and adds no history entry: Enter (`pane.pick`) goes to the
+//! The history pane after a file was opened with `doc.open`, which is a
+//! jump and adds a history entry (P102): Enter (`pane.pick`) goes to the
 //! entry the pane's cursor is on, its file at its place, whatever the
 //! document shown was.
 //!
