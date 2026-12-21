@@ -36,7 +36,8 @@ so that the screen does not jump under what I am typing.
   has only found its old match again by its text. In the cursor mode the
   view has it go to where the search is now (`Session::show_search` and
   `search_location`, hidden, not commands; the search is not made again),
-  and shows that as it shows a typed character after a reload: from the
+  but only while the search was the last to move the session (a `nav.update`
+  is no move), and shows that as it shows a typed character after a reload: from the
   origin of search-return-place.
 * **Unless nothing changed around it.** Where the lines from the search's
   start, the match and the screen's top down to the cursor are the same in
@@ -47,7 +48,10 @@ so that the screen does not jump under what I am typing.
   goes on from where the search began, as `search_return_place.rs` says.
 * **The reader's own motion wins.** The view remembers where typing left it
   (`DocView::typed`), over new layouts and a lower screen too. A view
-  scrolled since is held, as before.
+  scrolled since is held, as before. A lower screen has taken the cursor
+  along: when the line is typed once more, the place is shown as on the
+  screen it was typed in, and the cursor then brought onto the lowest
+  screen since.
 * **Formatted JSON:** a plan made by a job ends with the line typed once
   more if it was typed in the text as written meanwhile, and so does a
   reload that makes the text valid or invalid.
@@ -107,3 +111,35 @@ red on the branch. Those for 2 pass on `main`. The one for 1 also compared the
 top row with a viewer that had the new text first; the orchestrator took that
 out, since `main` holds the screen's text there and differs by a row only
 because the new text wraps to fewer rows.
+
+### How the two items were fixed (2026-12-21)
+
+1. **The lower screen.** The view remembers the rows of the screen the line
+   was typed in, and of the lowest since (`Typed::rows`, `Typed::lowest`).
+   The place the search began at was fitted into the lower screen, which
+   moved the top to keep the cursor; now the top is the one of the screen
+   typed in, and the cursor is what moves, as when the screen became lower.
+   Also for a screen that is high again by the time of the reload. A match
+   is still gone to in the rows there are.
+2. **The place another command gave.** The session records when the search
+   moved its location (`Open::searched_at`). `search_location` is `None`
+   once another command has moved it, and `show_search` then does nothing;
+   so neither is such a place kept as typed. Nothing in the view decides it
+   any more: the test for a place found again by its text, which could not
+   tell a `nav.goto` from a typed character, is gone.
+
+**The simpler shape was not taken as written.** `Open::reload` moving the
+location itself would change what `doc.reload` does with the cursor mode off
+and for a client without a view, which is search-place-mode-off's to decide.
+Comparing the two locations at the reload fails too: after a lower screen the
+view reports its cursor (`nav.update`), so the session is off the search's
+place though the reader did nothing. What was used of the idea is that the
+session, not the view, says whose the place is. Tried as well: holding the
+view whenever the search is at the same text after the reload, which would
+make `Typed::shift` unnecessary. It gives the wrong column when the line the
+search began at is gone, and by its design would leave a match off the screen
+when lines are added between it and the cursor (not tried).
+
+**Left:** a script's own `nav.update` while typing is not told from the
+view's report, so a reload that types the line once more takes the session
+back to the search.
