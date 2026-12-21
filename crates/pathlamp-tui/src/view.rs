@@ -342,6 +342,9 @@ pub(crate) struct DocView {
     /// goto, also to where the view stands, or when another document is
     /// shown.
     pub(crate) held: Option<(Anchor, HeldPlace)>,
+    /// Where the line typed in the search prompt left the view, in the
+    /// cursor mode; `None` when no line is typed.
+    pub(crate) typed: Option<crate::search_mode::Typed>,
     /// How often `view.wrap` has changed how a block is laid out: part of
     /// what decides where the lines break into rows.
     pub(crate) block_mode_changes: usize,
@@ -1384,6 +1387,12 @@ impl ViewState {
         self.shown = None;
     }
 
+    /// Whether the session, whose location was last moved at `generation`
+    /// (`Session::moved_generation`), was moved since the view followed it.
+    pub(crate) fn moved_since_shown(&self, generation: u64) -> bool {
+        self.shown.is_none_or(|last| generation > last)
+    }
+
     /// Attaches a client of `size`, or changes the size of the attached
     /// one. A view whose width changed is laid out again, on the place it
     /// showed ([`crate::held`]); with other rows only, the top stays and
@@ -1516,8 +1525,14 @@ impl ViewState {
     fn settle(&mut self) {
         let Some(size) = self.size else { return };
         let rows = usize::from(size.height).saturating_sub(CHROME_ROWS);
-        self.area.settle(rows);
-        self.dir.settle(rows.saturating_sub(1));
+        for (view, rows) in [
+            (&mut self.area, rows),
+            (&mut self.dir, rows.saturating_sub(1)),
+        ] {
+            let typed = view.stands_typed();
+            view.settle(rows);
+            view.still_typed(typed);
+        }
     }
 
     /// Opens the document `doc.parse` returned (its whole result,
@@ -1607,10 +1622,13 @@ impl ViewState {
     }
 
     /// The source line the session has the active view's cursor on, or
-    /// will have once it is told of a motion it has not heard of.
+    /// will have once it is told of a motion it has not heard of. While a
+    /// search is typed the session is at its match, so it is the line the
+    /// view has the cursor on.
     fn session_line_now(&self) -> Option<usize> {
         let position = self.active().position()?;
-        Some(if stepped(self.reported, Some(position)) {
+        let elsewhere = stepped(self.reported, Some(position)) || self.active().stands_typed();
+        Some(if elsewhere {
             self.active().told_line(position)
         } else {
             self.session_line
@@ -1818,12 +1836,20 @@ pub(crate) fn stepped(told: Option<Position>, position: Option<Position>) -> boo
 
 /// What [`follow`] reads of the session's current document before it
 /// knows whether the document is to be laid out.
-struct Current {
-    id: String,
-    path: String,
-    revision: u64,
+pub(crate) struct Current {
+    pub(crate) id: String,
+    pub(crate) path: String,
+    pub(crate) revision: u64,
     /// The kind as the protocol names it.
     kind: String,
+}
+
+impl Current {
+    /// Whether the document is made by the session, which says itself what
+    /// line is current when it makes it anew: a listing or the help.
+    pub(crate) fn is_generated(&self) -> bool {
+        matches!(self.kind.as_str(), "directory" | "help")
+    }
 }
 
 /// Brings the view up to date with the session's current location: if
@@ -1856,11 +1882,6 @@ pub fn follow(session: &mut Session) {
     if last == Some(generation) {
         return;
     }
-    // Whether a command moved the location since the view last caught up:
-    // a reload does not, and a jump after it in the same catch-up (the
-    // jump of `user.follow`, two commands in one request) is shown as the
-    // jump alone, also one to the line the cursor was on.
-    let jumped = last.is_none_or(|last| session.moved_generation() > last);
     if view_state(session).panes.is_open(crate::history::NAME) {
         let list = session.dispatch("nav.history", json!({})).ok();
         view_state(session).history.load(list.as_ref());
@@ -1876,14 +1897,23 @@ pub fn follow(session: &mut Session) {
             .and_then(|kind| kind.as_str().map(str::to_owned))
             .unwrap_or_default(),
     });
-    let leaves = current.as_ref().is_some_and(|c| {
-        matches!(c.kind.as_str(), "directory" | "help")
-            && view_state(session).area.id() != Some(c.id.as_str())
-    });
+    let leaves = current
+        .as_ref()
+        .is_some_and(|c| c.is_generated() && view_state(session).area.id() != Some(c.id.as_str()));
     if leaves {
         crate::away::depart(session, entry, once);
     }
     let mut moved = crate::search_mode::classify(session);
+    let typed_at = current
+        .as_ref()
+        .and_then(|current| crate::search_mode::over_reload(session, moved, current));
+    let generation = session.generation();
+    // Whether a command moved the location since the view last caught up:
+    // a reload does not, and a jump after it in the same catch-up (the
+    // jump of `user.follow`, two commands in one request) is shown as the
+    // jump alone, also one to the line the cursor was on.
+    let moved_generation = session.moved_generation();
+    let jumped = view_state(session).moved_since_shown(moved_generation);
     let here = crate::away::location(session);
     let root = current
         .as_ref()
@@ -2041,19 +2071,18 @@ pub fn follow(session: &mut Session) {
                     let position = shown.position();
                     untold = told.is_some() && told != position;
                     let stepped = stepped(told, position);
-                    let elsewhere =
-                        untold && stepped && !matches!(current.kind.as_str(), "directory" | "help");
-                    let moved_to = document
-                        .as_ref()
-                        .filter(|_| elsewhere)
-                        .and_then(|document| shown.re_anchored(document));
+                    let elsewhere = untold && stepped && !current.is_generated();
+                    let moved_to = typed_at.map(|stays| stays.at).or_else(|| {
+                        let document = document.as_ref().filter(|_| elsewhere)?;
+                        shown.re_anchored(document)
+                    });
                     if let Some(pos) = moved_to {
                         (line, offset, at) = (pos.line, Some(pos.offset), (pos.line, pos.col));
                         hscroll = shown.hscroll;
                     }
                     // Counted from the line that is found again.
                     let from = position
-                        .filter(|_| stepped)
+                        .filter(|_| stepped || moved_to.is_some())
                         .map_or(session_line, |position| shown.told_line(position));
                     held = match shown.standing() {
                         Some(place) => {
@@ -2225,6 +2254,12 @@ pub fn follow(session: &mut Session) {
         None => shown.filter(|_| !untold),
     };
     view.session_line = line;
+    crate::search_mode::keep_typed(session, moved, jumped, typed_at.is_some());
+    if let (Some(rows), true) = (rows, typed_at.is_some_and(|stays| stays.shows))
+        && view_state(session).active().shows_match(rows) == Some(false)
+    {
+        crate::search_mode::type_again(session);
+    }
     crate::away::agree(session);
 }
 

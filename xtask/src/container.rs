@@ -7,12 +7,14 @@ use std::time::Instant;
 
 use yaml_rust2::{Yaml, YamlLoader};
 
-/// Keys a container job may have: `runs-on`, `needs`, `environment` and
+/// Keys a container job may have: `runs-on`, `needs`, `environment`,
+/// `timeout-minutes` (a limit for the hosted runners) and
 /// `permissions` are accepted and ignored, the jobs run in file order.
 /// `if` only tells whether the job runs on tags alone (see
 /// `Job::tags_only`).
-const JOB_KEYS: [&str; 8] = [
+const JOB_KEYS: [&str; 9] = [
     "runs-on",
+    "timeout-minutes",
     "container",
     "env",
     "steps",
@@ -637,11 +639,11 @@ mod tests {
     #[test]
     fn a_job_with_an_unsupported_key_is_rejected_naming_job_and_key() {
         let yaml = workflow(
-            "  j:\n    runs-on: ubuntu-latest\n    container: rust:1\n    timeout-minutes: 2\n    steps:\n      - run: echo\n",
+            "  j:\n    runs-on: ubuntu-latest\n    container: rust:1\n    continue-on-error: true\n    steps:\n      - run: echo\n",
         );
         let err = parse_jobs(&yaml).unwrap_err();
         assert!(
-            err.contains("`j`") && err.contains("`timeout-minutes`"),
+            err.contains("`j`") && err.contains("`continue-on-error`"),
             "{err}"
         );
     }
