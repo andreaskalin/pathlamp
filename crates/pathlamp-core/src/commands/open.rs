@@ -601,20 +601,31 @@ impl Open {
     /// was current, the most recently opened remaining document, or
     /// none, becomes current, and the location follows it. One that is
     /// neither a file nor a directory cannot be opened again, and leaves
-    /// the history too.
+    /// the history too: the location is then the entry the history is at,
+    /// when that is in the document that becomes current.
     pub(crate) fn close(&mut self, path: &str) -> bool {
         let Some(index) = self.documents.iter().position(|d| d.path == path) else {
             return false;
         };
         let kind = self.documents.remove(index).kind;
-        if kind != DocumentKind::Directory && !has_file(path, kind) {
+        let leaves_history = kind != DocumentKind::Directory && !has_file(path, kind);
+        if leaves_history {
             self.history.remove_path(path);
         }
         self.directories.remove(path);
         self.searched.remove(path);
         if self.current.as_deref() == Some(path) {
             let fallback = self.documents.last().map(|d| d.path.clone());
-            self.make_current(fallback);
+            let entry = self
+                .history
+                .current()
+                .filter(|entry| leaves_history && fallback.as_deref() == Some(entry.path.as_str()));
+            match entry.cloned() {
+                Some(entry) => {
+                    self.move_to(entry);
+                }
+                None => self.make_current(fallback),
+            }
         }
         true
     }
