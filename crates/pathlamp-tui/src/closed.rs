@@ -5,7 +5,8 @@
 //! history with it (P103), so those after them get other numbers, and
 //! this is no move: the place left for the directory pane or the help
 //! ([`crate::away`]) is of the same entry still, and the search after it
-//! is a search ([`crate::search_mode`]). The client keeps this from the
+//! is a search ([`crate::search_mode`]). The open history pane lists what
+//! is left ([`crate::history`]). The client keeps this from the
 //! session's `doc.closed` events, as [`crate::reload`] does its own.
 
 use std::sync::mpsc::Receiver;
@@ -54,6 +55,9 @@ pub(crate) fn refresh(session: &mut Session) {
         return;
     };
     let view = view_state(session);
+    if view.panes.is_open(crate::history::NAME) {
+        view.history.load(Some(&list));
+    }
     view.away.renumber(&list);
     view.search.renumber((!moved).then_some(&list));
 }
