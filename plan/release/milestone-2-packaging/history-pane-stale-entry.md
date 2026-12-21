@@ -71,11 +71,24 @@ so that a file opened meanwhile does not end the program or show the wrong one.
   it is `Open::jump` to the start, so it also sets the `'` mark. The first
   document of a session becomes the first entry by the same push;
   `Open::seed_history` is gone.
-* Nothing changed in pathlamp-tui: the history pane, and the way back from
+* For P102 nothing changed in pathlamp-tui: the history pane, and the way back from
   the directory pane and the help (`away.rs`), read `nav.history`.
 * Going through the history from a place in another file than the current
   entry (after `doc.close`) does not record that place, as the text of
   `nav.back` says: `nav.forward` returns to the closed file's entry.
+* **P103:** `Open::close` calls `HistoryStack::remove_path` for a document
+  that is neither a file (`watch::has_file`) nor a directory.
+* `nav.back`, `nav.forward` and `nav.jump` get the document of an entry
+  back by one function, `entry_document` in `commands/nav.rs`: the open
+  one, the file read, or the directory listed as `dir.open` lists it (not
+  its tree or filter, which end with closing it). Its entries keep their
+  line, or the last line the new listing has.
+* **`crates/pathlamp-tui/src/closed.rs`** (new): closing a document that is
+  not shown is no move, so the view did not follow. On `doc.closed` of a
+  document that is no file it numbers anew what it keeps of the history:
+  the place left for the help or the directory pane, the history a search
+  is told from a jump by (`n` ended the cursor mode), and the open history
+  pane, which listed the old entries.
 
 ## Review before the merge (2026-12-21): fix first
 
