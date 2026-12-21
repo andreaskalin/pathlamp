@@ -325,3 +325,73 @@ fn map_path_remaps_the_entries_of_that_document_and_keeps_the_index() {
     );
     assert_eq!(history.index(), index);
 }
+
+#[test]
+fn a_push_from_another_file_than_the_current_entry_records_the_place_left_as_an_entry() {
+    let mut history = HistoryStack::new();
+    history.seed(at("/a", 1));
+    history.push(None, at("/b", 7));
+
+    // The current entry is /b:7; the location left is in /z (the current
+    // document was closed, and the session moved to another one).
+    history.push(Some(viewed("/z", 3, 1)), at("/c", 2));
+
+    assert_eq!(
+        history.entries(),
+        [at("/a", 1), at("/b", 7), viewed("/z", 3, 1), at("/c", 2)]
+    );
+    assert_eq!(history.index(), Some(3));
+    assert_eq!(history.step(Some(at("/c", 2)), -1), Some(&viewed("/z", 3, 1)));
+    assert_eq!(history.step(None, -1), Some(&at("/b", 7)));
+}
+
+#[test]
+fn a_push_from_another_file_after_going_back_discards_only_the_entries_ahead() {
+    let mut history = HistoryStack::new();
+    history.seed(at("/a", 1));
+    history.push(None, at("/b", 1));
+    history.push(None, at("/c", 1));
+    history.step(None, -1);
+
+    history.push(Some(at("/z", 3)), at("/d", 1));
+
+    assert_eq!(
+        places(&history),
+        [
+            ("/a".into(), 1),
+            ("/b".into(), 1),
+            ("/z".into(), 3),
+            ("/d".into(), 1)
+        ]
+    );
+    assert_eq!(history.index(), Some(3));
+}
+
+#[test]
+fn a_push_from_another_file_to_the_place_left_records_it_once() {
+    let mut history = HistoryStack::new();
+    history.seed(at("/a", 1));
+    history.push(None, at("/b", 7));
+
+    history.push(Some(at("/z", 3)), at("/z", 3));
+
+    assert_eq!(
+        places(&history),
+        [("/a".into(), 1), ("/b".into(), 7), ("/z".into(), 3)]
+    );
+    assert_eq!(history.index(), Some(2));
+}
+
+#[test]
+fn a_push_from_the_file_of_the_current_entry_still_rewrites_it() {
+    let mut history = HistoryStack::new();
+    history.seed(at("/a", 1));
+    history.push(None, at("/b", 7));
+
+    history.push(Some(viewed("/b", 9, 4)), at("/c", 2));
+
+    assert_eq!(
+        history.entries(),
+        [at("/a", 1), viewed("/b", 9, 4), at("/c", 2)]
+    );
+}
