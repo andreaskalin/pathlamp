@@ -9,7 +9,10 @@
 //! Its entries include the current one, at [`index`](HistoryStack::index).
 //! Each move first rewrites that entry with the location being left, as
 //! the client last reported it, so going back restores what was on
-//! screen and not just the cursor.
+//! screen and not just the cursor. A location left in another file than
+//! the entry's (the current document was closed, and the session fell
+//! back to another) never overwrites it: a jump records that place as an
+//! entry of its own, and going through the history leaves it out.
 //!
 //! # Marks
 //!
@@ -135,8 +138,7 @@ impl HistoryStack {
     }
 
     /// Makes `location` the one entry of an empty stack; does nothing to
-    /// a stack that has entries. Opening a document does this: it sets
-    /// the location without being a jump.
+    /// a stack that has entries.
     pub fn seed(&mut self, location: Location) {
         if self.is_empty() {
             self.entries.push(location);
@@ -147,22 +149,32 @@ impl HistoryStack {
     /// The entry point of every jump. Rewrites the current entry with
     /// `leaving`, the location being left (or, on an empty stack, makes
     /// it the first entry), discards every entry after the current one,
-    /// appends `destination` and makes it current. Consecutive entries
+    /// appends `destination` and makes it current. When `leaving` is in
+    /// another file than the current entry, that entry is kept and
+    /// `leaving` is appended before `destination`. Consecutive entries
     /// at the same place ([`Location::same_place`]) are stored once, the
     /// newer kept; past [`CAPACITY`] the oldest entries are evicted.
     pub fn push(&mut self, leaving: Option<Location>, destination: Location) {
         if let Some(leaving) = leaving {
             if self.is_empty() {
                 self.seed(leaving);
-            } else {
-                self.entries[self.index] = leaving;
+            } else if self.rewrite_current(&leaving) {
                 self.merge_with_previous();
+            } else {
+                self.append(leaving);
             }
         }
+        self.append(destination);
+    }
+
+    /// Discards every entry after the current one, adds `location` after
+    /// it (replacing it when it is at the same place) and makes that the
+    /// current entry, evicting the oldest past [`CAPACITY`].
+    fn append(&mut self, location: Location) {
         self.entries.truncate(self.index + 1);
         match self.entries.last_mut() {
-            Some(last) if last.same_place(&destination) => *last = destination,
-            _ => self.entries.push(destination),
+            Some(last) if last.same_place(&location) => *last = location,
+            _ => self.entries.push(location),
         }
         let excess = self.entries.len().saturating_sub(CAPACITY);
         self.entries.drain(..excess);
@@ -177,12 +189,13 @@ impl HistoryStack {
 
     /// Moves `delta` entries (negative: back) and returns the entry
     /// moved to. Before moving, the current entry is rewritten with
-    /// `leaving`, when there is one. When fewer than `delta` entries lie
-    /// in that direction, nothing changes and it returns `None`.
+    /// `leaving`, when there is one in the entry's file. When fewer than
+    /// `delta` entries lie in that direction, nothing changes and it
+    /// returns `None`.
     pub fn step(&mut self, leaving: Option<Location>, delta: i64) -> Option<&Location> {
         let target = self.target(delta)?;
-        if let Some(leaving) = leaving {
-            self.entries[self.index] = leaving;
+        if let Some(leaving) = &leaving {
+            self.rewrite_current(leaving);
         }
         self.index = target;
         self.entries.get(target)
@@ -190,17 +203,28 @@ impl HistoryStack {
 
     /// Moves to the entry at `index`, by absolute position, discarding
     /// nothing, and returns it. Before moving, the current entry is
-    /// rewritten with `leaving`, when there is one. `None`, changing
-    /// nothing, when `index` is out of range.
+    /// rewritten with `leaving`, when there is one in the entry's file.
+    /// `None`, changing nothing, when `index` is out of range.
     pub fn jump_to(&mut self, leaving: Option<Location>, index: usize) -> Option<&Location> {
         if index >= self.entries.len() {
             return None;
         }
-        if let Some(leaving) = leaving {
-            self.entries[self.index] = leaving;
+        if let Some(leaving) = &leaving {
+            self.rewrite_current(leaving);
         }
         self.index = index;
         self.entries.get(index)
+    }
+
+    /// Rewrites the current entry with `leaving`, the location being
+    /// left; false, changing nothing, when that is in another file.
+    fn rewrite_current(&mut self, leaving: &Location) -> bool {
+        let entry = &mut self.entries[self.index];
+        let same_file = entry.path == leaving.path;
+        if same_file {
+            entry.clone_from(leaving);
+        }
+        same_file
     }
 
     fn target(&self, delta: i64) -> Option<usize> {
