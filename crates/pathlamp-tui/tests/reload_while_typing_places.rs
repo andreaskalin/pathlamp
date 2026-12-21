@@ -169,3 +169,80 @@ fn a_doc_open_of_the_same_file_while_typing_then_a_reload_keeps_the_start() {
     let (line, col, top) = cursor_now(&mut view);
     assert_eq!((line, col, top), (1, 1, 0), "main: where doc.open put it");
 }
+
+fn viewer_at(line: u64, col: u64) -> (EventLoop, tempfile::TempDir, std::path::PathBuf) {
+    let (mut view, dir, path) = viewer(12);
+    ok(
+        &mut view,
+        "view.cursor",
+        json!({ "line": line, "col": col }),
+    );
+    (view, dir, path)
+}
+
+/// The cursor's line, and whether its row is on the screen (the body rows
+/// are all but the status row).
+fn line_and_shown(view: &mut EventLoop, height: u64) -> (u64, bool) {
+    let cursor = ok(view, "view.cursor", json!({}));
+    let top = ok(view, "view.info", json!({}))["top"].as_u64().unwrap();
+    let row = cursor["index"].as_u64().unwrap();
+    (
+        cursor["line"].as_u64().unwrap(),
+        (top..top + height - 1).contains(&row),
+    )
+}
+
+/// Finding 1 of the review of the implementation. A resize that changes the
+/// width and the height together is no motion by the reader: the cursor
+/// stays on its line, as in `main`, and its row is on the screen. The sizes
+/// are narrower and lower, narrower and lower and back, wider and lower.
+fn resized_then_reloaded(pattern: &str, line: u64, col: u64, sizes: &[(u16, u16)]) {
+    let changed = lines().replace("gamma", "gam");
+    let (mut view, _dir, path) = viewer_at(line, col);
+    key(&mut view, "/");
+    if !pattern.is_empty() {
+        let edit = json!({ "action": "insert", "text": pattern });
+        ok(&mut view, "prompt.edit", edit);
+    }
+    for (width, height) in sizes {
+        let size = json!({ "width": width, "height": height });
+        ok(&mut view, "view.resize", size);
+    }
+    let height = u64::from(sizes.last().unwrap().1);
+    reload_with(&mut view, &path, &changed);
+    let (at, shown) = line_and_shown(&mut view, height);
+    assert_eq!(at, line, "/{pattern} {sizes:?}: the line, as in main");
+    assert!(
+        shown,
+        "/{pattern} {sizes:?}: the cursor's row is on the screen"
+    );
+}
+
+#[test]
+fn narrower_and_lower_then_a_reload_keeps_the_cursor_on_its_line() {
+    resized_then_reloaded("zebra", 9, 50, &[(30, 7)]);
+}
+
+#[test]
+fn narrower_and_lower_and_back_then_a_reload_keeps_the_cursor_on_its_line() {
+    resized_then_reloaded("", 37, 59, &[(30, 7), (40, 12)]);
+}
+
+#[test]
+fn wider_and_lower_then_a_reload_keeps_the_cursor_on_its_line() {
+    resized_then_reloaded("zebra", 9, 50, &[(50, 7)]);
+}
+
+/// Finding 2. A horizontal scroll by the reader while typing (no match) is
+/// the reader's own motion: a reload that changes the lines around the
+/// cursor keeps it, as `main` does.
+#[test]
+fn a_horizontal_scroll_while_typing_survives_a_reload_of_changed_lines() {
+    let (mut view, _dir, path) = viewer(12);
+    typed(&mut view, "words");
+    ok(&mut view, "view.hscroll", json!({ "count": 5 }));
+    let hscroll = |view: &mut EventLoop| ok(view, "view.info", json!({}))["hscroll"].clone();
+    assert_eq!(hscroll(&mut view), json!(5), "the fixture");
+    reload_with(&mut view, &path, &lines().replace("gamma", "gam"));
+    assert_eq!(hscroll(&mut view), json!(5), "main keeps the scroll");
+}
