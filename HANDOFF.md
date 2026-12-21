@@ -82,8 +82,6 @@ stories merged today; GitHub's CI has not run on them yet.
   move by entry (the orchestrator recommends it)? Not filed.
 * **Before the first publish:** README "made with AI"; copyright holder
   (himself or Ctrlmeta AB).
-* **May we tidy?** 19 local branches that are merged, and a stash of
-  2026-12-17 (28 lines in `implicit_links_budget.rs`, not checked).
 * **Decided by the orchestrator with P103, to report:** closing the help, a
   list or a git page also returns to the place it was opened from.
 * **Decided by the orchestrator with P102, reported:** `dir.open` follows
