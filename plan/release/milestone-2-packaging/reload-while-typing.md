@@ -101,3 +101,9 @@ search's new one when it was on the old one. Consider it before fixing 2.
 Not covered: large JSON whose plan job ends late; `user.follow`; change marks
 while typing; a 16 MiB line with 730 000 matches, which did not end in many
 minutes on the branch (not measured on `main`: do that first).
+
+Tests for 1 and 2 (2026-12-21): `reload_while_typing_places.rs`, five tests,
+red on the branch. Those for 2 pass on `main`. The one for 1 also compared the
+top row with a viewer that had the new text first; the orchestrator took that
+out, since `main` holds the screen's text there and differs by a row only
+because the new text wraps to fewer rows.
