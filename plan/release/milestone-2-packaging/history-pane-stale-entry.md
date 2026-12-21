@@ -49,3 +49,22 @@ so that a file opened meanwhile does not end the program or show the wrong one.
   (P100). The contract texts are changed by the orchestrator.
 * **Points:** 5 (3 before P102). **Model:** sonnet (writer), opus
   (implementer).
+
+## As built (2026-12-21)
+
+* **The rule is in `HistoryStack`** (`crates/pathlamp-nav/src/lib.rs`): the
+  current entry is rewritten with the location left only when both are in
+  the same file. `push` otherwise appends the place left before the
+  destination; `step` and `jump_to` leave the entry as it is. So the entry
+  gone to is always the one listed, and the `debug_assert_eq!` in
+  `Open::step` and `Open::jump_to` holds unchanged.
+* **Opening is a jump in `Open::open`** (`commands/open.rs`), which
+  `doc.open` and `dir.open` share: of another document than the current one
+  it is `Open::jump` to the start, so it also sets the `'` mark. The first
+  document of a session becomes the first entry by the same push;
+  `Open::seed_history` is gone.
+* Nothing changed in pathlamp-tui: the history pane, and the way back from
+  the directory pane and the help (`away.rs`), read `nav.history`.
+* Going through the history from a place in another file than the current
+  entry (after `doc.close`) does not record that place, as the text of
+  `nav.back` says: `nav.forward` returns to the closed file's entry.
