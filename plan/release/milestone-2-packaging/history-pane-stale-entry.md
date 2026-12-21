@@ -105,3 +105,7 @@ of 1500). One regression, and what it led to:
   after `doc.close` and a script's jump goes to the closed file; with 1000
   entries the help and a closed directory listing the view may start two rows
   off.
+
+Two details of the P103 tests were corrected by the orchestrator: an empty
+history has index 0 (the schema of `nav.history`), and the test of standard
+input opens it with a change poster, since `doc.open` else reads it to its end.

@@ -66,8 +66,8 @@ fn shown(session: &mut Session) -> (String, u64) {
     place(&location)
 }
 
-/// The entries of `nav.history` as (path, line), and the index (`None`
-/// when the history is empty).
+/// The entries of `nav.history` as (path, line), and the index (0 when
+/// the history is empty).
 fn history(session: &mut Session) -> (Vec<(String, u64)>, Option<u64>) {
     let list = call(session, "nav.history", json!({}));
     let entries = list["entries"]
@@ -254,6 +254,8 @@ fn standard_input_closed_while_current_leaves_the_history() {
         || {
             let files = files();
             let mut session = Session::new();
+            // Else `doc.open` reads standard input to its end.
+            session.set_change_poster(|_| {});
             check_closed_while_current(&mut session, &files, |s| {
                 open(s, "-");
                 "-".to_owned()
@@ -420,7 +422,7 @@ fn the_only_entry_removed_leaves_an_empty_history_that_the_next_jump_starts() {
 
         close(&mut session, &id);
 
-        assert_eq!(history(&mut session), (vec![], None), "{kind:?}");
+        assert_eq!(history(&mut session), (vec![], Some(0)), "{kind:?}");
         assert!(session.dispatch("nav.back", json!({})).is_err());
         goto(&mut session, &files.paths[1], 5);
 
