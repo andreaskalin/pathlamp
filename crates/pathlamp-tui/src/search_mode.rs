@@ -78,16 +78,27 @@ impl Moves {
     pub(crate) fn entry(&self) -> Option<u64> {
         self.history.map(|(entry, _)| entry)
     }
+
+    /// Takes `list`, what `nav.history` returned, as the history the
+    /// location last moved in, after entries were removed from it. With
+    /// none, when the location has moved since, the next move is a jump.
+    pub(crate) fn renumber(&mut self, list: Option<&Value>) {
+        self.history = list.map(numbers);
+    }
+}
+
+/// The entry the session is at and how many there are, of what
+/// `nav.history` returned.
+fn numbers(list: &Value) -> (u64, usize) {
+    let entries = list["entries"].as_array().map_or(0, Vec::len);
+    (list["index"].as_u64().unwrap_or(0), entries)
 }
 
 /// Tells whether the location moved by a search, `None` for a jump of any
 /// other kind, and remembers the history for the next move.
 pub(crate) fn classify(session: &mut Session) -> Option<Searched> {
     let list = session.dispatch("nav.history", json!({})).ok();
-    let now = list.map(|list| {
-        let entries = list["entries"].as_array().map_or(0, Vec::len);
-        (list["index"].as_u64().unwrap_or(0), entries)
-    });
+    let now = list.as_ref().map(numbers);
     let searched = crate::prompt::take_searched(session);
     let typing = crate::prompt::is_open(session);
     let live = session.search_start().is_some();

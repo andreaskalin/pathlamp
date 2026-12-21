@@ -244,6 +244,7 @@ fn pasted(client: &mut Client, session: &mut Session, text: &str, cut: bool) -> 
 /// whether token colours are wanted; `None` leaves them to the next
 /// full catch-up.
 fn catch_up(session: &mut Session, coloured: Option<bool>) {
+    crate::closed::refresh(session);
     crate::indexing::reask(session);
     crate::help::fit(session);
     view::follow(session);
@@ -417,6 +418,7 @@ impl Viewing for EventLoop {
         crate::toc::subscribe(self.session_mut());
         crate::implicit::subscribe(self.session_mut());
         crate::reload::subscribe(self.session_mut());
+        crate::closed::subscribe(self.session_mut());
         crate::reload::unwatched(self.session_mut());
         crate::implicit::refresh(self.session_mut());
         let coloured = self.front_end().coloured();
