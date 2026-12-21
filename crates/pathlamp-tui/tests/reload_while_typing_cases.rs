@@ -187,6 +187,32 @@ fn a_lower_screen_while_typing_is_no_motion_either() {
     }
 }
 
+/// A lower screen takes the cursor along, and one as high as before does
+/// not bring it back; nor does a reload that changes a line on the screen,
+/// or a second one.
+#[test]
+fn a_screen_lower_for_a_while_is_no_motion_either() {
+    let height = |rows: u16| Run("view.resize", json!({ "width": WIDTH, "height": rows }));
+    let changed = text(0).replace("L2 aaaa", "L2 aa");
+    let again = changed.replace("L2 aa", "L2 a");
+    for pattern in ["qqq", "L3"] {
+        for heights in [vec![7], vec![7, HEIGHT], vec![6, 9], vec![9, 6, 14]] {
+            let resized = heights.iter().copied().map(height);
+            let steps: Vec<Step> = std::iter::once(insert(pattern)).chain(resized).collect();
+            let (mut view, _dir) = viewer(true);
+            key(&mut view, "/");
+            take(&mut view, &steps);
+            for new in [&changed, &again] {
+                reload(&mut view, new);
+                let wanted = had_first(&steps, new);
+                let after = seen_now(&mut view);
+                let place = |seen: &Seen| (seen.at.clone(), seen.top);
+                assert_eq!(place(&after), place(&wanted), "/{pattern} {heights:?}");
+            }
+        }
+    }
+}
+
 #[test]
 fn several_reloads_are_as_the_last_alone() {
     let texts = [
