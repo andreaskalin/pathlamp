@@ -300,7 +300,7 @@ Result: object {blocks}
 
 Layer: session · Stability: unstable
 
-Closes an open document; without `path`, the current one. If it was current, the most recently opened remaining document becomes current, or none. Its highlighting, its detection of implicit links and its `dir.preview`, if running, are cancelled. A document with no file or directory to open again (standard input, the help, a results list, what a git command made) also leaves the history: its entries are removed, and when the current entry was one, the entry before it becomes the current one, or the first left. Publishes `doc.closed` with the path.
+Closes an open document; without `path`, the current one. If it was current, the most recently opened remaining document becomes current, or none. Its highlighting, its detection of implicit links and its `dir.preview`, if running, are cancelled. A document with no file or directory to open again (standard input, the help, a results list, what a git command made) also leaves the history: its entries are removed, and when the current entry was one, the entry before it becomes the current one, or the first left; when that is in the document that becomes current, the location is the entry's, with its cursor and view, not the start. Publishes `doc.closed` with the path.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |

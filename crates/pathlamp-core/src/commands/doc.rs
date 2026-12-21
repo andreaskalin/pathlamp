@@ -571,7 +571,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              input, the help, a results list, what a git command made) also \
              leaves the history: its entries are removed, and when the \
              current entry was one, the entry before it becomes the current \
-             one, or the first left. \
+             one, or the first left; when that is in the document that \
+             becomes current, the location is the entry's, with its cursor \
+             and view, not the start. \
              Publishes `doc.closed` with the path.",
         ),
         move |context: &mut Context<'_, Open>, p: OptionalPath| {

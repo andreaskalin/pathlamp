@@ -45,7 +45,10 @@ so that a file opened meanwhile does not end the program or show the wrong one.
       (P103): `nav.back` and `nav.forward` go on to the entries beside them,
       and Back never reads standard input again. Neighbours that are then at
       the same place are one entry. When the current entry is removed the
-      one before it becomes the current one, or the first left.
+      one before it becomes the current one, or the first left; when it is
+      in the document then shown, that is shown at the entry's place (second
+      review: `help.open` at line 45, `doc.close` else showed line 1, and the
+      next jump or Back lost line 45).
 - [ ] Going to the entry of a closed directory lists the directory again.
 - [ ] A property: opening, closing, jumping and going through the history in
       any order never breaks the assertion, and after going through the
