@@ -223,12 +223,12 @@ fn an_unsupported_key_in_the_file_fails_the_command_naming_it() {
     let yaml = fs::read_to_string(scratch.dir.join(WORKFLOW)).unwrap();
     fs::write(
         scratch.dir.join(WORKFLOW),
-        format!("{yaml}    timeout-minutes: 2\n"),
+        format!("{yaml}    continue-on-error: true\n"),
     )
     .unwrap();
     let out = scratch.xtask(&[]);
     assert!(!out.status.success(), "{out:?}");
-    assert!(text(&out.stderr).contains("`timeout-minutes`"), "{out:?}");
+    assert!(text(&out.stderr).contains("`continue-on-error`"), "{out:?}");
 }
 
 #[test]

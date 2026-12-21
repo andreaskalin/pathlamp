@@ -12,6 +12,29 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-20.** The first CI run with the reload stories (50602164190) failed
+in four jobs. Three causes were in the tests (**ci-failures-2026-12-20**);
+the fourth, a random case on `linux-musl`, led to a real bug, **table-cell-width-per-run**:
+the test helpers measured a line as one string and had hidden that cells,
+and wrapped lines in general, were not measured as they are drawn. Run
+50621026059 was green in every job and ticked the first; **cursor-definition-index-race**
+was ticked too. **search-return-place**: Escape from a search goes back to the
+text it began at; two reviews before the merge found three regressions that
+the tests had missed. **pane-close-place**: the directory pane and the help
+give back the place. CI jobs end after 75 minutes.
+**history-pane-stale-entry** led to P102 (Andreas: opening another document
+is a jump); its tests are written. **reload-while-typing** is implemented and
+its review says fix first. Both are on their branches, the day was cut short
+by an upgrade of the machine.
+A `.git` that a Codex sandbox makes in `/tmp` for a tenth of a second broke
+two test runs: suites now run with `TMPDIR=/var/tmp`. Two acceptance tests had
+a wrong premise (a message left by a command, not by a key), and viewers that
+watched their file failed now and then. Filed: **reload-while-typing**,
+**search-place-mode-off**, **format-and-abort-place**,
+**reload-character-above-top**, **table-wide-divider**,
+**code-wrap-joined-cluster**, **history-pane-stale-entry**,
+**toc-blank-after-dir-pane**, **panes-random-panics**.
+
 **2026-12-19.** CI results of two days: run 50277223886 green, which
 ticked term 5's **macos-format-budget** (five runs); run 50036947085
 failed on two intermittent tests. Both were the tests' own setup, proven
