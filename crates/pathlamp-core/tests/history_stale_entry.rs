@@ -235,7 +235,10 @@ fn back_and_forward_after_doc_open_of_another_file_show_the_entry_they_reach() {
 enum Op {
     Open(usize),
     OpenDir,
+    OpenHelp,
     Close(usize),
+    CloseDir,
+    CloseHelp,
     Goto(usize, usize),
     Back(i64),
     Forward(i64),
@@ -246,7 +249,10 @@ fn op() -> impl Strategy<Value = Op> {
     prop_oneof![
         (0..3usize).prop_map(Op::Open),
         Just(Op::OpenDir),
+        Just(Op::OpenHelp),
         (0..3usize).prop_map(Op::Close),
+        Just(Op::CloseDir),
+        Just(Op::CloseHelp),
         (0..3usize, 1..=LINES).prop_map(|(f, l)| Op::Goto(f, l)),
         (1..3i64).prop_map(Op::Back),
         (1..3i64).prop_map(Op::Forward),
@@ -269,7 +275,10 @@ proptest! {
             let (method, params) = match op {
                 Op::Open(f) => ("doc.open", json!({"path": files.paths[*f]})),
                 Op::OpenDir => ("dir.open", json!({"path": files.root})),
+                Op::OpenHelp => ("help.open", json!({})),
                 Op::Close(f) => ("doc.close", json!({"path": files.paths[*f]})),
+                Op::CloseDir => ("doc.close", json!({"path": files.root})),
+                Op::CloseHelp => ("doc.close", json!({"path": "help:keys"})),
                 Op::Goto(f, l) => ("nav.goto", json!({"path": files.paths[*f], "line": l})),
                 Op::Back(n) => ("nav.back", json!({"count": n})),
                 Op::Forward(n) => ("nav.forward", json!({"count": n})),
@@ -291,6 +300,19 @@ proptest! {
                 _ => None,
             };
             let moved = session.dispatch(method, params).is_ok();
+            if let Some(wanted) = wanted.filter(|w| *w < listed.len()) {
+                // Every file and directory of the history exists, and
+                // the entries of a closed help are gone (P103): going
+                // to an entry that is listed never fails.
+                prop_assert!(moved, "{:?} of {:?}: the entry {} is listed", op, ops, wanted);
+            }
+            if moved && matches!(op, Op::CloseHelp) {
+                prop_assert!(
+                    history(&mut session).0.iter().all(|e| e.0 != "help:keys"),
+                    "after {:?}: the closed help has no entry",
+                    ops
+                );
+            }
             if let (true, Some(wanted)) = (moved, wanted) {
                 let mut expected = listed[wanted].clone();
                 if wanted == index {
