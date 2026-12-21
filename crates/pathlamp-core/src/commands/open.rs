@@ -192,10 +192,16 @@ impl Open {
         self.relisted(&path, was_open);
     }
 
-    /// Keeps `view` as the view state of the directory at `path`, about
-    /// to be opened again by going to its entry in the history.
-    pub(crate) fn set_directory_view(&mut self, path: &str, view: DirView) {
-        self.directories.insert(path.to_owned(), view);
+    /// Readies the closed directory `document`, listed again as `view`
+    /// says, for going to its entry in the history: every entry of it
+    /// keeps its line, or the last line the new listing has.
+    pub(crate) fn relist_closed(&mut self, document: &Document, view: DirView) {
+        self.directories.insert(document.path.clone(), view);
+        let lines = document.text.line_count().max(1);
+        self.history.map_path(&document.path, |entry| Location {
+            pos: pathlamp_nav::line_start(document, entry.pos.line.min(lines)),
+            ..entry.clone()
+        });
     }
 
     /// Takes the open directory at `path` out, so that a fresh listing
