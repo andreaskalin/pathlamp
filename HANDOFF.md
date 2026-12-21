@@ -59,8 +59,7 @@ stories merged today; GitHub's CI has not run on them yet.
      `pathlamp` runs `target/release/pathlamp` on the host: ask where he
      wants it built.
    * Then the full suite on `main` once, as a baseline, before any change.
-2. Andreas's questions, demos and crate-publish (below), then
-   panes-random-panics.
+2. Andreas's questions, demos and crate-publish; then panes-random-panics.
 3. Weekly stress due 2026-12-23; the machine has been upgraded, so
    note the kernel and toolchain with the result.
 4. Not reviewed as a whole: table-cell-width-per-run and the CI fixes of
