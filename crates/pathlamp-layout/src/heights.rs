@@ -276,3 +276,128 @@ pub(crate) fn summarise(lines: &[Line], options: &LayoutOptions) -> BlockHeight 
     }
     measured
 }
+
+/// The measure of `text`, a piece of a cut line or a line, wrapped hard
+/// at `width`, counted without laying it out.
+pub(crate) fn wrapped_measure(
+    _text: &str,
+    _width: usize,
+    _options: &LayoutOptions,
+) -> Option<BlockHeight> {
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pathlamp_model::Document;
+    use pathlamp_text::{AmbiguousWidth, TextStore, WidthOptions};
+    use proptest::prelude::*;
+
+    /// The measure the layout gives `text`, one line of a text document
+    /// of at most `PIECE_BYTES`, wrapped at `width`.
+    fn laid_out(text: &str, width: usize, options: &LayoutOptions) -> BlockHeight {
+        let d = Document::from_text("t.txt", TextStore::from_bytes(text.as_bytes()));
+        assert_eq!(d.blocks.len(), 1, "{text:?} is one line");
+        let b = build_block(&d, 0, width, options, Glyphs::Unicode);
+        summarise(&b.lines, options)
+    }
+
+    fn wrapped(tab_width: usize, wide: bool) -> LayoutOptions {
+        LayoutOptions {
+            tab_width,
+            wrap_lines: true,
+            width: WidthOptions {
+                ambiguous: if wide {
+                    AmbiguousWidth::Wide
+                } else {
+                    AmbiguousWidth::Narrow
+                },
+            },
+            ..LayoutOptions::default()
+        }
+    }
+
+    /// A line of printable ASCII and of what is not: wide characters,
+    /// combining marks alone and after a letter, tabs, ambiguous
+    /// characters, flags, joined emoji, a prepended mark, controls and
+    /// bidi characters sanitising replaces, spaces of every kind.
+    fn line() -> impl Strategy<Value = String> {
+        let atom = prop_oneof![
+            6 => "[ -~]{1,8}".boxed(),
+            2 => Just(" ".to_string()).boxed(),
+            3 => Just("\t".to_string()).boxed(),
+            2 => Just("\u{6f22}".to_string()).boxed(),
+            1 => Just("\u{ff21}".to_string()).boxed(),
+            2 => Just("\u{1f600}".to_string()).boxed(),
+            2 => Just("e\u{301}".to_string()).boxed(),
+            3 => Just("\u{301}".to_string()).boxed(),
+            1 => Just("\u{301}\u{301}".to_string()).boxed(),
+            1 => Just("\u{e9}".to_string()).boxed(),
+            2 => Just("\u{b1}".to_string()).boxed(),
+            2 => Just("\u{3b1}".to_string()).boxed(),
+            1 => Just("\u{2026}".to_string()).boxed(),
+            1 => Just("\u{1f1f8}\u{1f1ea}".to_string()).boxed(),
+            1 => Just("\u{1f1f8}".to_string()).boxed(),
+            1 => Just("\u{1f468}\u{200d}\u{1f469}".to_string()).boxed(),
+            1 => Just("\u{2764}\u{fe0f}".to_string()).boxed(),
+            1 => Just("\u{600}".to_string()).boxed(),
+            1 => Just("\u{200b}".to_string()).boxed(),
+            1 => Just("\u{a0}".to_string()).boxed(),
+            1 => Just("\x1b".to_string()).boxed(),
+            1 => Just("\x7f".to_string()).boxed(),
+            1 => Just("\u{202e}".to_string()).boxed(),
+            1 => Just("\u{85}".to_string()).boxed(),
+        ];
+        prop::collection::vec(atom, 1..40).prop_map(|atoms| atoms.concat())
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(512))]
+
+        /// A line wrapped hard measures as the layout lays it out, at
+        /// widths from one cell up, with any tab width and ambiguous
+        /// characters narrow or wide.
+        #[test]
+        fn a_wrapped_line_measures_as_laid_out(
+            text in line(),
+            width in 1usize..=24,
+            tab_width in 0usize..9,
+            wide in any::<bool>(),
+        ) {
+            let options = wrapped(tab_width, wide);
+            prop_assert_eq!(
+                wrapped_measure(&text, width, &options),
+                Some(laid_out(&text, width, &options))
+            );
+        }
+    }
+
+    #[test]
+    fn a_combining_mark_at_a_row_start_measures_as_laid_out() {
+        for text in ["ab\u{301}c", "a\u{6f22}\u{301}\u{301}x", "\u{301}\u{301}\u{301}a\t\u{301}b"] {
+            for width in 1..=4 {
+                let options = wrapped(4, false);
+                assert_eq!(
+                    wrapped_measure(text, width, &options),
+                    Some(laid_out(text, width, &options)),
+                    "{text:?} at {width}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_tab_wider_than_a_row_measures_as_laid_out() {
+        for text in ["\t", "a\tb", "\u{301}\tb", "\u{6f22}\t\t"] {
+            for (width, tab_width) in [(1, 8), (3, 8), (2, 3), (5, 8)] {
+                let options = wrapped(tab_width, true);
+                assert_eq!(
+                    wrapped_measure(text, width, &options),
+                    Some(laid_out(text, width, &options)),
+                    "{text:?} at {width}, tabs of {tab_width}"
+                );
+            }
+        }
+    }
+}
