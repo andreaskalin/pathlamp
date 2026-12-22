@@ -215,7 +215,7 @@ backlog items):
 * [x] [A table cell is padded for the width it is drawn at](milestone-2-packaging/table-cell-width-per-run.md) — 6 pts (3 before the wrapper and the record view; found 2026-12-20 by ci-failures-2026-12-20; split roles)
 * [x] [A wrapped line of code is not wider than its width](milestone-2-packaging/code-wrap-joined-cluster.md) — 2 pts (found 2026-12-20 by table-cell-width-per-run; split roles)
 * [x] [A table's divider fits with ambiguous characters taken as wide](milestone-2-packaging/table-wide-divider.md) — 1 pt (found 2026-12-20 by table-cell-width-per-run; split roles)
-* [ ] [Rules and frames fit with ambiguous characters taken as wide](milestone-2-packaging/ambiguous-wide-rules.md) — 2 pts (found 2026-12-22 by table-wide-divider; split roles)
+* [x] [Rules and frames fit with ambiguous characters taken as wide](milestone-2-packaging/ambiguous-wide-rules.md) — 2 pts (found 2026-12-22 by table-wide-divider; split roles)
 * [ ] [Formatting what is formatted, and cancelling a search by command, keep the place](milestone-2-packaging/format-and-abort-place.md) — 2 pts (found 2026-12-20 by the review of search-return-place; split roles)
 * [ ] [With the cursor mode off, a search begins and ends without moving the screen](milestone-2-packaging/search-place-mode-off.md) — 3 pts (found 2026-12-20 by the review of search-return-place; split roles)
 * [ ] [A reload keeps the cursor on its character when lines above it go away](milestone-2-packaging/reload-character-above-top.md) — 2 pts (found 2026-12-20 by search-return-place; split roles)
