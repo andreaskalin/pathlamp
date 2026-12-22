@@ -44,7 +44,9 @@ use pathlamp_model::{Block, Document};
 use pathlamp_text::{Pos, grapheme_boundary_at_or_after};
 
 use crate::builder::Builder;
-use crate::heights::{chopped_measure, measure, plain_cells, plain_measure, summarise};
+use crate::heights::{
+    chopped_measure, measure, plain_cells, plain_measure, summarise, wrapped_measure,
+};
 use crate::{
     BlockHeight, Glyphs, Layout, LayoutOptions, PositionMap, build_block, fallback, spacing,
     top_level,
@@ -408,10 +410,10 @@ pub fn heights_pieces(
             let mut measured = match plain_cells(text) {
                 Some(cells) => plain_measure(std::iter::once(cells), width, options),
                 None if !options.wrap_lines => chopped_measure(text, options),
-                None => {
+                None => wrapped_measure(text, width, options).unwrap_or_else(|| {
                     let b = build_piece(document, &piece, width, options, glyphs);
                     summarise(&b.lines, options)
-                }
+                }),
             };
             if !piece.first {
                 measured.first_text = None;
@@ -451,6 +453,8 @@ pub fn measure_laid_out(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pathlamp_text::{AmbiguousWidth, TextStore, WidthOptions};
+    use proptest::prelude::*;
 
     #[test]
     fn a_line_of_piece_bytes_or_less_has_one_start() {
@@ -467,5 +471,96 @@ mod tests {
     fn a_cut_before_a_combining_mark_moves_past_it() {
         let line = format!("{}e\u{301}{}", "a".repeat(PIECE_BYTES - 1), "b".repeat(9));
         assert_eq!(cut_starts(&line), [0, PIECE_BYTES + 2]);
+    }
+
+    /// The heights of every piece of `line`, one line of a text
+    /// document, wrapped at `width`: as measured, and as read off their
+    /// layout.
+    fn measured_and_laid_out(
+        line: &str,
+        width: usize,
+        options: &LayoutOptions,
+    ) -> (Vec<BlockHeight>, Vec<BlockHeight>) {
+        let d = Document::from_text("t.txt", TextStore::from_bytes(line.as_bytes()));
+        let table = pieces(&d, options);
+        let all = 0..table.len();
+        let glyphs = Glyphs::Unicode;
+        let layout = layout_pieces(&d, &table, width, options, glyphs, all.clone(), None);
+        (
+            heights_pieces(&d, &table, width, options, glyphs, all.clone()),
+            measure_laid_out(&d, &table, options, &layout, all),
+        )
+    }
+
+    fn wrapped(tab_width: usize, wide: bool) -> LayoutOptions {
+        LayoutOptions {
+            tab_width,
+            wrap_lines: true,
+            width: WidthOptions {
+                ambiguous: if wide {
+                    AmbiguousWidth::Wide
+                } else {
+                    AmbiguousWidth::Narrow
+                },
+            },
+            ..LayoutOptions::default()
+        }
+    }
+
+    /// A line of several pieces, each cut after a grapheme that is not
+    /// ASCII: a combining mark that the cut moves past, a wide
+    /// character, a tab, an ambiguous character, a flag.
+    #[test]
+    fn the_pieces_of_a_line_cut_beside_text_that_is_not_ascii_measure_as_laid_out() {
+        let around = [
+            "e\u{301}\u{301}",
+            "\u{6f22}\u{5b57}",
+            "\t\t",
+            "\u{b1}\u{3b1}",
+            "\u{1f1f8}\u{1f1ea}",
+            "\u{301}x",
+        ];
+        let mut line = String::new();
+        for (k, at) in around.iter().enumerate() {
+            let filler = if k % 2 == 0 { "a" } else { "\u{e9}" };
+            while line.len() + filler.len() < (k + 1) * PIECE_BYTES - 1 {
+                line.push_str(filler);
+            }
+            line.push_str(at);
+        }
+        line.push_str("tail");
+        for (width, tab_width, wide) in [(1, 4, false), (7, 8, true), (80, 3, false)] {
+            let options = wrapped(tab_width, wide);
+            let (measured, laid_out) = measured_and_laid_out(&line, width, &options);
+            assert!(measured.len() > around.len(), "{} pieces", measured.len());
+            assert_eq!(measured, laid_out, "at {width}");
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(24))]
+
+        /// A line of many pieces, of wide characters, combining marks
+        /// (alone too), tabs and ambiguous characters, measures piece by
+        /// piece as it is laid out.
+        #[test]
+        fn the_pieces_of_a_long_line_that_is_not_ascii_measure_as_laid_out(
+            atoms in prop::collection::vec(prop_oneof![
+                Just("abc "), Just("\t"), Just("\u{6f22}"), Just("\u{1f600}"),
+                Just("e\u{301}"), Just("\u{301}"), Just("\u{b1}"), Just("\u{e9}"),
+                Just(" "), Just("x"),
+            ], 1..30),
+            width in 1usize..=120,
+            tab_width in 0usize..9,
+            wide in any::<bool>(),
+        ) {
+            // A letter in each, so that the line is many graphemes.
+            let unit = format!("{}x", atoms.concat());
+            let line = unit.repeat((3 * PIECE_BYTES).div_ceil(unit.len()) + 1);
+            let (measured, laid_out) =
+                measured_and_laid_out(&line, width, &wrapped(tab_width, wide));
+            prop_assert!(measured.len() > 3);
+            prop_assert_eq!(measured, laid_out);
+        }
     }
 }

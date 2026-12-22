@@ -33,8 +33,12 @@
 //! laying it out: its printable ASCII from the bytes, the stretches
 //! between by their graphemes' widths, and a stretch with a tab or a
 //! character sanitising replaces from the text each grapheme shows, by
-//! the builder's own rule for a grapheme. With a plan of formatted data in the options
-//! ([`LayoutOptions::format`]) such a line is laid out as the plan's
+//! the builder's own rule for a grapheme. When the layout wraps lines,
+//! such a piece's rows are counted without laying it out too: its
+//! graphemes are collected as the builder collects them and placed in
+//! rows by the hard wrap's rules, keeping none, a run of printable ASCII
+//! a row at a time (`wrapped_measure`). With a plan of formatted data
+//! in the options ([`LayoutOptions::format`]) such a line is laid out as the plan's
 //! rows, so its height is counted from them instead: each row's cells
 //! (indent, pieces, the space after a key's colon) over the room its
 //! indent leaves (see the `format` module). Every other block is laid
@@ -42,15 +46,17 @@
 //! counts and widths are kept: the runs, the units and the position map
 //! are dropped with the builder.
 
+use std::borrow::Cow;
 use std::ops::Range;
 
-use crate::builder::shown;
+use crate::builder::{collect, shown};
+use crate::wrap::HardRows;
 use crate::{
     BlockId, Glyphs, LayoutOptions, Line, PIECE_BYTES, build_block, fallback, format, line_width,
     pieces,
 };
 use pathlamp_model::{BlockKind, Document};
-use pathlamp_text::{graphemes, is_printable_ascii, row_width, width_of};
+use pathlamp_text::{LineUnit, graphemes, is_printable_ascii, line_units, row_width, width_of};
 
 /// What the height pass measures of one top-level block. Line indices
 /// count from the block's first layout line, 0.
@@ -275,4 +281,206 @@ pub(crate) fn summarise(lines: &[Line], options: &LayoutOptions) -> BlockHeight 
         }
     }
     measured
+}
+
+/// The measure of `text`, a piece of a cut line, wrapped hard at
+/// `width` (the layout wraps lines), counted without laying it out:
+/// its units are collected as the builder collects them and placed in
+/// rows by the hard wrap's rules ([`HardRows`]), keeping none. Its
+/// graphemes come from [`line_units`], a run of printable ASCII placed
+/// from its bytes. A grapheme that follows the one before it shown as
+/// itself does not join it (both are graphemes of the text): when it is
+/// shown as itself too, it adds as many cells as it has alone and starts
+/// a cluster, as the builder finds; any other is collected by the
+/// builder's rule ([`collect`]). `None` when `text` has a line ending,
+/// which the builder breaks the line at.
+pub(crate) fn wrapped_measure(
+    text: &str,
+    width: usize,
+    options: &LayoutOptions,
+) -> Option<BlockHeight> {
+    if text.contains('\n') {
+        return None;
+    }
+    let mut wrapped = Wrapped {
+        rows: HardRows::new(width, options.width),
+        options,
+        col: 0,
+        own: Some(""),
+        last: String::new(),
+    };
+    line_units(text, options.width, &mut |unit| match unit {
+        LineUnit::Plain(run) => wrapped.plain(run),
+        LineUnit::Grapheme(g, itself) => wrapped.grapheme(g, itself),
+    });
+    Some(wrapped.rows.finish())
+}
+
+/// A line being measured by [`wrapped_measure`].
+struct Wrapped<'t, 'o> {
+    rows: HardRows,
+    options: &'o LayoutOptions,
+    /// The column of the logical line, as the builder counts it.
+    col: usize,
+    /// The grapheme before when it is shown as itself; else `last` is
+    /// the line's last grapheme as the builder has it.
+    own: Option<&'t str>,
+    last: String,
+}
+
+impl<'t> Wrapped<'t, '_> {
+    /// A run of printable ASCII, each byte a grapheme of the line: after
+    /// a grapheme shown as itself or printable ASCII (a tab's last space),
+    /// each byte is one cell that starts a cluster.
+    fn plain(&mut self, run: &'t str) {
+        let mut run = run;
+        let plain_last = |last: &str| matches!(last.as_bytes(), [b' '..=b'~']);
+        while self.own.is_none() && !plain_last(&self.last) && !run.is_empty() {
+            self.grapheme(&run[..1], Some(1));
+            run = &run[1..];
+        }
+        if !run.is_empty() {
+            self.rows.push_plain(run);
+            self.col += run.len();
+            self.own = Some(&run[run.len() - 1..]);
+        }
+    }
+
+    /// The grapheme `g`, as wide as `itself` when it is shown as itself.
+    fn grapheme(&mut self, g: &'t str, itself: Option<usize>) {
+        if let Some(before) = self.own {
+            if let Some(width) = itself {
+                self.rows.push(g, width, width, true);
+                self.col += width;
+                self.own = Some(g);
+                return;
+            }
+            self.last.clear();
+            self.last.push_str(before);
+        }
+        let unit = collect(g, self.col, &mut self.last, self.options);
+        self.rows
+            .push(&unit.text, unit.width, unit.alone, unit.new_cluster);
+        self.col += unit.width;
+        self.own = (g != "\t" && matches!(unit.text, Cow::Borrowed(_))).then_some(g);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pathlamp_model::Document;
+    use pathlamp_text::{AmbiguousWidth, TextStore, WidthOptions};
+    use proptest::prelude::*;
+
+    /// The measure the layout gives `text`, one line of a text document
+    /// of at most `PIECE_BYTES`, wrapped at `width`.
+    fn laid_out(text: &str, width: usize, options: &LayoutOptions) -> BlockHeight {
+        let d = Document::from_text("t.txt", TextStore::from_bytes(text.as_bytes()));
+        assert_eq!(d.blocks.len(), 1, "{text:?} is one line");
+        let b = build_block(&d, 0, width, options, Glyphs::Unicode);
+        summarise(&b.lines, options)
+    }
+
+    fn wrapped(tab_width: usize, wide: bool) -> LayoutOptions {
+        LayoutOptions {
+            tab_width,
+            wrap_lines: true,
+            width: WidthOptions {
+                ambiguous: if wide {
+                    AmbiguousWidth::Wide
+                } else {
+                    AmbiguousWidth::Narrow
+                },
+            },
+            ..LayoutOptions::default()
+        }
+    }
+
+    /// A line of printable ASCII and of what is not: wide characters,
+    /// combining marks alone and after a letter, tabs, ambiguous
+    /// characters, flags, joined emoji, a prepended mark, controls and
+    /// bidi characters sanitising replaces, spaces of every kind.
+    fn line() -> impl Strategy<Value = String> {
+        let atom = prop_oneof![
+            6 => "[ -~]{1,8}".boxed(),
+            2 => Just(" ".to_string()).boxed(),
+            3 => Just("\t".to_string()).boxed(),
+            2 => Just("\u{6f22}".to_string()).boxed(),
+            1 => Just("\u{ff21}".to_string()).boxed(),
+            2 => Just("\u{1f600}".to_string()).boxed(),
+            2 => Just("e\u{301}".to_string()).boxed(),
+            3 => Just("\u{301}".to_string()).boxed(),
+            1 => Just("\u{301}\u{301}".to_string()).boxed(),
+            1 => Just("\u{e9}".to_string()).boxed(),
+            2 => Just("\u{b1}".to_string()).boxed(),
+            2 => Just("\u{3b1}".to_string()).boxed(),
+            1 => Just("\u{2026}".to_string()).boxed(),
+            1 => Just("\u{1f1f8}\u{1f1ea}".to_string()).boxed(),
+            1 => Just("\u{1f1f8}".to_string()).boxed(),
+            1 => Just("\u{1f468}\u{200d}\u{1f469}".to_string()).boxed(),
+            1 => Just("\u{2764}\u{fe0f}".to_string()).boxed(),
+            1 => Just("\u{600}".to_string()).boxed(),
+            1 => Just("\u{200b}".to_string()).boxed(),
+            1 => Just("\u{a0}".to_string()).boxed(),
+            1 => Just("\x1b".to_string()).boxed(),
+            1 => Just("\x7f".to_string()).boxed(),
+            1 => Just("\u{202e}".to_string()).boxed(),
+            1 => Just("\u{85}".to_string()).boxed(),
+        ];
+        prop::collection::vec(atom, 1..40).prop_map(|atoms| atoms.concat())
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(512))]
+
+        /// A line wrapped hard measures as the layout lays it out, at
+        /// widths from one cell up, with any tab width and ambiguous
+        /// characters narrow or wide.
+        #[test]
+        fn a_wrapped_line_measures_as_laid_out(
+            text in line(),
+            width in 1usize..=24,
+            tab_width in 0usize..9,
+            wide in any::<bool>(),
+        ) {
+            let options = wrapped(tab_width, wide);
+            prop_assert_eq!(
+                wrapped_measure(&text, width, &options),
+                Some(laid_out(&text, width, &options))
+            );
+        }
+    }
+
+    #[test]
+    fn a_combining_mark_at_a_row_start_measures_as_laid_out() {
+        for text in [
+            "ab\u{301}c",
+            "a\u{6f22}\u{301}\u{301}x",
+            "\u{301}\u{301}\u{301}a\t\u{301}b",
+        ] {
+            for width in 1..=4 {
+                let options = wrapped(4, false);
+                assert_eq!(
+                    wrapped_measure(text, width, &options),
+                    Some(laid_out(text, width, &options)),
+                    "{text:?} at {width}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_tab_wider_than_a_row_measures_as_laid_out() {
+        for text in ["\t", "a\tb", "\u{301}\tb", "\u{6f22}\t\t"] {
+            for (width, tab_width) in [(1, 8), (3, 8), (2, 3), (5, 8)] {
+                let options = wrapped(tab_width, true);
+                assert_eq!(
+                    wrapped_measure(text, width, &options),
+                    Some(laid_out(text, width, &options)),
+                    "{text:?} at {width}, tabs of {tab_width}"
+                );
+            }
+        }
+    }
 }

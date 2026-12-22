@@ -464,6 +464,24 @@ fn laid_out_agrees(
     Ok(())
 }
 
+/// One long line of a text document made of wide characters, combining
+/// marks, tabs and ASCII, wrapped, with the pieces the table cuts it
+/// into (long-line-not-ascii-heights).
+fn not_ascii_line() -> impl Strategy<Value = String> {
+    let atom = prop_oneof![
+        6 => "[ -~]{1,12}".boxed(),
+        3 => lit("\u{6f22}\u{5b57}"),
+        2 => lit("\u{1f600}"),
+        3 => lit("e\u{301}"),
+        2 => lit("\u{301}"),
+        2 => lit("\t"),
+        1 => lit("\u{e9}"),
+        1 => lit(" "),
+    ];
+    (prop::collection::vec(atom, 1..24), 1usize..400)
+        .prop_map(|(atoms, times)| format!("{}\n", atoms.concat().repeat(times)))
+}
+
 /// The case count: 64 unless `PROPTEST_CASES` says otherwise.
 fn config() -> ProptestConfig {
     let mut config = ProptestConfig::default();
@@ -510,6 +528,19 @@ proptest! {
         end in any::<prop::sample::Index>(),
     ) {
         laid_out_agrees(&doc(&md), w, &p, start, end)?;
+    }
+
+    #[test]
+    fn a_long_line_that_is_not_ascii_measures_as_laid_out(
+        line in not_ascii_line(),
+        w in any_width(),
+        p in params(),
+        start in any::<prop::sample::Index>(),
+        end in any::<prop::sample::Index>(),
+    ) {
+        let mut p = p;
+        p.wrap_lines = true;
+        laid_out_agrees(&text_doc(&line), w, &p, start, end)?;
     }
 
     #[test]
