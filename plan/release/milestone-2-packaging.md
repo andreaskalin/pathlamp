@@ -224,7 +224,7 @@ backlog items):
 * [ ] [Back, Escape and marks go to a place that is there](milestone-2-packaging/history-closed-corners.md) — 5 pts (found 2026-12-21 by the review of history-pane-stale-entry; split roles)
 * [ ] [The test of change marks behind the help passes every time](milestone-2-packaging/marks-behind-help-test-race.md) — 1 pt (found 2026-12-21 by `cargo xtask red`)
 * [x] [The ANSI input test does not look for ok in the directory's name](milestone-2-packaging/ansi-input-random-ok.md) — 1 pt (found 2026-12-22 by the baseline run in the container)
-* [ ] [The compact map breaks a line where its oracle does](milestone-2-packaging/map-compact-mark-after-wide.md) — 3 pts (found 2026-12-21, three CI jobs; split roles)
+* [x] [The compact map breaks a line where its oracle does](milestone-2-packaging/map-compact-mark-after-wide.md) — 3 pts (found 2026-12-21, three CI jobs; split roles)
 * [ ] [The hostile tags test holds on a slow CI runner](milestone-2-packaging/tags-hostile-on-runners.md) — 2 pts (found 2026-12-21, linux-no-tree-sitter job)
 * [ ] [The table of contents of a JSON file is not left blank](milestone-2-packaging/toc-blank-after-dir-pane.md) — 3 pts (found 2026-12-20 by pane-close-place; split roles)
 * [x] [Closing the directory pane or the help keeps the row of a wrapped line](milestone-2-packaging/pane-close-place.md) — 5 pts (2 before its special cases; found 2026-12-19 by the evening's review; split roles)
