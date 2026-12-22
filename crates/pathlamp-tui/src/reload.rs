@@ -23,7 +23,8 @@
 //! A reload of a file that is gone fails (`1001`) and publishes nothing:
 //! the document stays and nothing is said, for it would flash on every
 //! atomic save the watcher's debounce did not cover. A reload of a
-//! document that is not the one shown says nothing either.
+//! document that is not the one shown says nothing either, but the open
+//! history pane lists the lines its entries have now.
 
 use std::sync::mpsc::Receiver;
 
@@ -69,6 +70,12 @@ pub(crate) fn refresh(session: &mut Session) {
         .flat_map(Receiver::try_iter)
         .collect();
     let automatic = std::mem::take(&mut view_of(session).reload.automatic);
+    if !events.is_empty()
+        && view_of(session).panes.is_open(crate::history::NAME)
+        && let Ok(list) = session.dispatch("nav.history", serde_json::json!({}))
+    {
+        view_of(session).history.relist(&list);
+    }
     let Some(path) = session.current_plain().map(|d| d.path.clone()) else {
         return;
     };

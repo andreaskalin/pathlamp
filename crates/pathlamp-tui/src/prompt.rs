@@ -120,11 +120,48 @@ pub struct PromptState {
     searched: bool,
 }
 
-/// What `prompt.abort` puts back: the history entry the session was at
-/// and the view in it.
+/// What `prompt.abort` puts back: the session's location, the history
+/// entry the session was at, and the view.
 struct Origin {
     index: usize,
+    /// The session's location, as `session.info` gives it: after a
+    /// `doc.close`, it can be in another file than the entry at `index`.
+    location: Value,
     position: Option<Position>,
+}
+
+impl Origin {
+    /// The entry of `list`, what `nav.history` returned, that has the
+    /// location: the one the session was at, or, when that is of another
+    /// file (after a `doc.close`), the one a jump since recorded it as,
+    /// right after it. `None` when neither is in its file.
+    fn entry(&self, list: &Value) -> Option<usize> {
+        let path = self.location["path"].as_str()?;
+        [self.index, self.index + 1]
+            .into_iter()
+            .find(|&index| entry(list, index)["path"].as_str() == Some(path))
+    }
+
+    /// Finds the entry the session was at again in `list` after
+    /// entries were removed (P103): the last up to its number that has
+    /// the location, else one in the same file. Unchanged when there is
+    /// none: the document is gone, and so is the way back to it.
+    fn renumber(&mut self, list: &Value) {
+        let Some(path) = self.location["path"].as_str() else {
+            return;
+        };
+        let last =
+            |is: &dyn Fn(&Value) -> bool| (0..=self.index).rev().find(|&i| is(entry(list, i)));
+        self.index = last(&|location| *location == self.location)
+            .or_else(|| last(&|location| location["path"].as_str() == Some(path)))
+            .unwrap_or(self.index);
+    }
+}
+
+/// The location of entry `index` of what `nav.history` returned; null
+/// when there is none.
+fn entry(list: &Value, index: usize) -> &Value {
+    &list["entries"][index]["location"]
 }
 
 /// The names of the `search.tree` options a project prompt has.
@@ -562,18 +599,22 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             }
             let origin = ctx.state_mut().origin.take();
             close(ctx);
-            if let Some(origin) = origin {
-                if history_index(ctx) == origin.index {
-                    if let (Some(view), Some(position)) =
-                        (ctx.other_state::<ViewState>(), origin.position)
-                    {
-                        view.restore(position);
-                    }
-                } else {
-                    // The entry recorded is where the view was; the
-                    // session shows it again with its view.
-                    ctx.dispatch("nav.jump", json!({ "index": origin.index }))?;
+            let Some(origin) = origin else {
+                return Ok(Empty {});
+            };
+            let list = ctx.dispatch("nav.history", json!({}))?;
+            let shown = ctx.dispatch("session.info", json!({}))?;
+            let index = list["index"].as_u64().and_then(|i| usize::try_from(i).ok());
+            if index == Some(origin.index) && shown["location"]["path"] == origin.location["path"] {
+                if let (Some(view), Some(position)) =
+                    (ctx.other_state::<ViewState>(), origin.position)
+                {
+                    view.restore(position);
                 }
+            } else if let Some(index) = origin.entry(&list) {
+                // The entry is where the view was; the session shows it
+                // again with its view.
+                ctx.dispatch("nav.jump", json!({ "index": index }))?;
             }
             Ok(Empty {})
         },
@@ -723,8 +764,13 @@ fn record_origin(ctx: &mut Context<'_, PromptState>, restored: Option<&Value>) {
         let shown = ctx
             .other_state::<ViewState>()
             .and_then(|view| view.active().position());
+        let location = ctx
+            .dispatch("session.info", json!({}))
+            .map(|info| info["location"].clone())
+            .unwrap_or_default();
         let origin = Origin {
             index: history_index(ctx),
+            location,
             position: restored
                 .and_then(|location| began(location, shown))
                 .or(shown),
@@ -938,6 +984,19 @@ pub(crate) fn reanchor_origin(session: &mut Session) {
         .and_then(|prompt| prompt.origin.as_mut())
     {
         origin.position = position;
+    }
+}
+
+/// `doc.close` took entries out of the history (P103): the command
+/// prompt or finder that is open finds the entry it was opened at again
+/// in `list`, what `nav.history` returns now ([`crate::closed`]).
+pub(crate) fn renumber_origin(session: &mut Session, list: &Value) {
+    if let Some(origin) = session
+        .state_mut::<PromptState>()
+        .filter(|prompt| prompt.open && keeps_origin(prompt.kind))
+        .and_then(|prompt| prompt.origin.as_mut())
+    {
+        origin.renumber(list);
     }
 }
 
@@ -1159,7 +1218,50 @@ fn candidate_rows(candidates: &[String], room: usize) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::candidate_rows;
+    use serde_json::{Value, json};
+
+    use super::{Origin, candidate_rows};
+
+    fn at(path: &str, line: u64) -> Value {
+        json!({"path": path, "pos": {"line": line}})
+    }
+
+    fn list(entries: &[Value], index: usize) -> Value {
+        let entries: Vec<Value> = entries.iter().map(|l| json!({"location": l})).collect();
+        json!({"entries": entries, "index": index})
+    }
+
+    fn origin(index: usize, location: Value) -> Origin {
+        Origin {
+            index,
+            location,
+            position: None,
+        }
+    }
+
+    #[test]
+    fn the_entry_of_the_origin_is_the_one_it_was_at_or_the_one_a_jump_added_after_it() {
+        let at_entry = origin(1, at("/b", 2));
+        let entries = [at("/a", 1), at("/b", 2), at("/c", 1)];
+        assert_eq!(at_entry.entry(&list(&entries, 2)), Some(1));
+        let after_a_close = origin(1, at("/a", 5));
+        assert_eq!(after_a_close.entry(&list(&entries, 2)), None);
+        let entries = [at("/a", 1), at("/b", 2), at("/a", 5), at("/g", 3)];
+        assert_eq!(after_a_close.entry(&list(&entries, 3)), Some(2));
+    }
+
+    #[test]
+    fn renumbering_finds_the_origin_below_its_number_or_leaves_it() {
+        let mut moved = origin(3, at("/b", 2));
+        moved.renumber(&list(&[at("/b", 1), at("/b", 2)], 1));
+        assert_eq!(moved.index, 1, "the same location");
+        let mut reloaded = origin(3, at("/b", 2));
+        reloaded.renumber(&list(&[at("/b", 1), at("/a", 7)], 1));
+        assert_eq!(reloaded.index, 0, "the same file");
+        let mut gone = origin(3, at("help:keys", 1));
+        gone.renumber(&list(&[at("/b", 1), at("/a", 7)], 1));
+        assert_eq!(gone.index, 3);
+    }
 
     fn names(count: usize) -> Vec<String> {
         (0..count)

@@ -5,7 +5,10 @@
 //!
 //! The list is read when the pane opens and whenever the session's
 //! generation changes while it is open ([`crate::view::follow`]), and
-//! the cursor then starts on the current entry. After a pick the pane
+//! the cursor then starts on the current entry. A reload of a file not
+//! shown moves the lines of its entries but not the generation: the
+//! lines are read again then ([`crate::reload::refresh`]), the cursor
+//! left where it is. After a pick the pane
 //! stays open, as the directory pane does, and focus goes back to the
 //! document.
 
@@ -50,31 +53,33 @@ impl History {
         self.filter.clear();
         self.kept = None;
         self.before = None;
-        self.rows = list
-            .and_then(|l| l["entries"].as_array())
-            .map(|entries| {
-                entries
-                    .iter()
-                    .map(|entry| {
-                        let path = entry["location"]["path"].as_str().unwrap_or_default();
-                        Row {
-                            name: path
-                                .rsplit('/')
-                                .find(|c| !c.is_empty())
-                                .unwrap_or(path)
-                                .into(),
-                            line: entry["location"]["pos"]["line"].as_u64().unwrap_or(1),
-                        }
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        self.rows = rows(list);
         self.current = list
             .and_then(|l| l["index"].as_u64())
             .and_then(|i| usize::try_from(i).ok())
             .unwrap_or(0)
             .min(self.rows.len().saturating_sub(1));
         self.cursor = self.current;
+    }
+
+    /// Takes a `nav.history` result that may differ from the rows only
+    /// in their lines, as after a reload of a file not shown: the cursor
+    /// and the filter stay when the entries are of the same files and
+    /// the current one is the same; otherwise it is
+    /// [`load`](History::load).
+    pub(crate) fn relist(&mut self, list: &Value) {
+        let rows = rows(Some(list));
+        let same_files = rows.len() == self.rows.len()
+            && rows
+                .iter()
+                .zip(&self.rows)
+                .all(|(new, old)| new.name == old.name);
+        let current = list["index"].as_u64().and_then(|i| usize::try_from(i).ok());
+        if same_files && current == Some(self.current) {
+            self.rows = rows;
+        } else {
+            self.load(Some(list));
+        }
     }
 
     /// The indices of the rows the pane lists: those matching the
@@ -165,6 +170,28 @@ impl History {
     }
 }
 
+/// The rows of a `nav.history` result; none without one.
+fn rows(list: Option<&Value>) -> Vec<Row> {
+    list.and_then(|l| l["entries"].as_array())
+        .map(|entries| {
+            entries
+                .iter()
+                .map(|entry| {
+                    let path = entry["location"]["path"].as_str().unwrap_or_default();
+                    Row {
+                        name: path
+                            .rsplit('/')
+                            .find(|c| !c.is_empty())
+                            .unwrap_or(path)
+                            .into(),
+                        line: entry["location"]["pos"]["line"].as_u64().unwrap_or(1),
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Draws the rows into the body of a pane `width` columns wide (the last
 /// is the divider) starting at column `x`, on the rows `1..rows`: a
 /// marker column (`*` on the current entry), the file name and the
@@ -202,4 +229,44 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, x: u16, width: u16, ro
         ellipsis: false,
     };
     pane_rows::draw(buffer, x, width, rows, &list, &look);
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn list(entries: &[(&str, u64)], index: u64) -> Value {
+        let entries: Vec<Value> = entries
+            .iter()
+            .map(|(path, line)| json!({"location": {"path": path, "pos": {"line": line}}}))
+            .collect();
+        json!({"entries": entries, "index": index})
+    }
+
+    #[test]
+    fn relisting_moved_lines_keeps_the_cursor_and_the_filter() {
+        let mut history = History::default();
+        history.load(Some(&list(&[("/a", 1), ("/b", 20), ("/c", 3)], 2)));
+        history.set_cursor(1);
+        history.set_filter("b", None);
+
+        history.relist(&list(&[("/a", 1), ("/b", 25), ("/c", 3)], 2));
+
+        assert_eq!(history.rows[1].line, 25);
+        assert_eq!((history.cursor(), history.filter.as_str()), (1, "b"));
+    }
+
+    #[test]
+    fn relisting_other_entries_lists_them_afresh() {
+        let mut history = History::default();
+        history.load(Some(&list(&[("/a", 1), ("/b", 20)], 1)));
+        history.set_cursor(0);
+
+        history.relist(&list(&[("/a", 1), ("/c", 20), ("/d", 2)], 2));
+
+        assert_eq!(history.names(), ["a", "c", "d"]);
+        assert_eq!(history.cursor(), 2, "on the current entry");
+    }
 }
