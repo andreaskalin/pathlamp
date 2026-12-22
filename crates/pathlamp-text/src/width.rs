@@ -212,12 +212,17 @@ fn stretch_end(bytes: &[u8], from: usize) -> usize {
 /// Whether `stretch` is not shown as itself: it has a tab, or a
 /// character [`sanitise`](crate::sanitise) replaces.
 fn needs_rule(stretch: &str) -> bool {
-    // Every such character is a byte below a space or DEL, or starts
-    // with one of these lead bytes: C1 controls with 0xC2, the bidi
-    // embeddings and isolates with 0xE2, tag characters with 0xF3.
-    let suspect = |byte: &u8| matches!(byte, 0x00..=0x1f | 0x7f | 0xc2 | 0xe2 | 0xf3);
-    stretch.as_bytes().iter().any(suspect)
+    // Every such character has a suspect byte.
+    stretch.bytes().any(suspect)
         && (stretch.contains('\t') || crate::pieces(stretch).any(|piece| piece.replaced))
+}
+
+/// Whether `byte` may be part of a character [`sanitise`](crate::sanitise)
+/// replaces: a byte below a space or DEL, or the lead byte of C1
+/// controls (0xC2), of the bidi embeddings and isolates (0xE2) or of tag
+/// characters (0xF3).
+fn suspect(byte: u8) -> bool {
+    matches!(byte, 0x00..=0x1f | 0x7f | 0xc2 | 0xe2 | 0xf3)
 }
 
 /// What [`width_of`] gives `stretch`, a printable ASCII grapheme counted
@@ -243,8 +248,98 @@ pub enum LineUnit<'t> {
 }
 
 /// Calls `f` with the graphemes of `text` in order, as [`graphemes`]
-/// gives them, runs of printable ASCII together.
-pub fn line_units<'t>(_text: &'t str, _options: WidthOptions, _f: &mut dyn FnMut(LineUnit<'t>)) {}
+/// gives them, runs of printable ASCII together, without segmenting
+/// most of the text.
+///
+/// There is a grapheme boundary between two characters when either is a
+/// tab (a control) or both are [`other`]. So a run of printable ASCII is
+/// a run of graphemes but for its last byte, which is one too when a tab
+/// or an `other` character follows it; any other character with such a
+/// boundary on each side is a grapheme alone. Only the text between two
+/// such boundaries is segmented, alone, as it may be: no rule of
+/// segmentation looks back past an `other` character or a tab.
+pub fn line_units<'t>(text: &'t str, options: WidthOptions, f: &mut dyn FnMut(LineUnit<'t>)) {
+    let bytes = text.as_bytes();
+    // The start of what is still to be walked, a grapheme boundary.
+    let mut at = 0;
+    while at < bytes.len() {
+        if printable(bytes[at]) {
+            let run = bytes[at..]
+                .iter()
+                .position(|&byte| !printable(byte))
+                .map_or(bytes.len(), |n| at + n);
+            let apart = text[run..]
+                .chars()
+                .next()
+                .is_none_or(|next| next == '\t' || other(next));
+            let end = if apart { run } else { run - 1 };
+            if end > at {
+                f(LineUnit::Plain(&text[at..end]));
+                at = end;
+                continue;
+            }
+        }
+        let mut chars = text[at..].char_indices();
+        let (_, mut before) = chars.next().expect("a character at a boundary");
+        let mut end = text.len();
+        for (i, c) in chars {
+            if before == '\t' || c == '\t' || (other(before) && other(c)) {
+                end = at + i;
+                break;
+            }
+            before = c;
+        }
+        let part = &text[at..end];
+        if part.chars().nth(1).is_none() {
+            f(line_unit(part, options));
+        } else {
+            graphemes(part).for_each(|g| f(line_unit(g, options)));
+        }
+        at = end;
+    }
+}
+
+/// The grapheme `g` as [`line_units`] gives it.
+fn line_unit(g: &str, options: WidthOptions) -> LineUnit<'_> {
+    let itself = g != "\t"
+        && (!g.bytes().any(suspect) || matches!(crate::sanitise(g), std::borrow::Cow::Borrowed(_)));
+    LineUnit::Grapheme(g, itself.then(|| grapheme_width(g, options)))
+}
+
+/// Whether `c` is one of a set of characters whose grapheme cluster
+/// break property is Other, so that no rule joins one to an `other`
+/// character before or after it: printable ASCII, and the letters,
+/// punctuation, symbols, kana, ideographs and emoji of the blocks below,
+/// without their marks and format characters.
+fn other(c: char) -> bool {
+    matches!(
+        u32::from(c),
+        0x20..=0x7e
+            | 0xa0..=0xac
+            | 0xae..=0x2ff
+            | 0x370..=0x482
+            | 0x48a..=0x52f
+            | 0x1e00..=0x1fff
+            | 0x2000..=0x200a
+            | 0x2010..=0x2027
+            | 0x202f..=0x205f
+            | 0x2070..=0x20cf
+            | 0x20f1..=0x2bff
+            | 0x3000..=0x3029
+            | 0x3030..=0x303f
+            | 0x3041..=0x3096
+            | 0x309b..=0x30ff
+            | 0x3400..=0x4dbf
+            | 0x4e00..=0x9fff
+            | 0xff01..=0xff9d
+            | 0xffa0..=0xffef
+            | 0x1f300..=0x1f3fa
+            | 0x1f400..=0x1f64f
+            | 0x1f680..=0x1f6ff
+            | 0x1f900..=0x1f9ff
+            | 0x20000..=0x2fa1f
+    )
+}
 
 /// Display width of `text`: the sum of the widths of its graphemes.
 pub fn width_of(text: &str, options: WidthOptions) -> usize {
@@ -303,6 +398,32 @@ mod tests {
     ));
 
     const FAMILY: &str = "👨\u{200d}👩\u{200d}👧\u{200d}👦";
+
+    /// Every character `other` holds has the grapheme cluster break
+    /// property Other: it is no extend, spacing mark or joiner (it does
+    /// not join a letter before it), no prepended mark (no letter after
+    /// it), no control (a combining mark joins it), no regional
+    /// indicator nor Hangul jamo or syllable (it does not join itself, a
+    /// vowel or a final jamo).
+    #[test]
+    fn every_other_character_breaks_as_other() {
+        let count = |s: String| graphemes(&s).count();
+        let others = (0..=0x2fa1f)
+            .filter_map(char::from_u32)
+            .filter(|&c| other(c));
+        for c in others {
+            assert!(
+                count(format!("x{c}")) == 2
+                    && count(format!("{c}x")) == 2
+                    && count(format!("{c}{c}")) == 2
+                    && count(format!("{c}\u{1161}")) == 2
+                    && count(format!("{c}\u{11a8}")) == 2
+                    && count(format!("{c}\u{301}")) == 1,
+                "U+{:04X}",
+                u32::from(c)
+            );
+        }
+    }
 
     #[test]
     fn zwj_family_is_one_grapheme() {
