@@ -33,8 +33,12 @@
 //! laying it out: its printable ASCII from the bytes, the stretches
 //! between by their graphemes' widths, and a stretch with a tab or a
 //! character sanitising replaces from the text each grapheme shows, by
-//! the builder's own rule for a grapheme. With a plan of formatted data in the options
-//! ([`LayoutOptions::format`]) such a line is laid out as the plan's
+//! the builder's own rule for a grapheme. When the layout wraps lines,
+//! such a piece's rows are counted without laying it out too: its
+//! graphemes are collected as the builder collects them and placed in
+//! rows by the hard wrap's rules, keeping none, a run of printable ASCII
+//! a row at a time (`wrapped_measure`). With a plan of formatted data
+//! in the options ([`LayoutOptions::format`]) such a line is laid out as the plan's
 //! rows, so its height is counted from them instead: each row's cells
 //! (indent, pieces, the space after a key's colon) over the room its
 //! indent leaves (see the `format` module). Every other block is laid
