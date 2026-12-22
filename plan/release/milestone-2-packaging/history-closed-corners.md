@@ -47,3 +47,31 @@ so that rare cases do not end the program or reopen a file I closed.
 * **Crates:** pathlamp-core, pathlamp-tui. **Split roles** (P100). After
   history-pane-stale-entry.
 * **Points:** 5. **Model:** sonnet (writer), opus (implementer).
+
+## Test writer's notes (2026-12-22)
+
+Tests are in `crates/pathlamp-core/tests/history_closed_corners.rs` and
+`crates/pathlamp-tui/tests/history_closed_corners.rs`.
+
+* **Link** (core): `back_to_the_entry_of_a_file_that_became_a_link_shows_the_file_it_leads_to`,
+  `jumping_to_the_entry_of_a_file_that_became_a_link_shows_the_file_it_leads_to`
+  (`nav.back` and `nav.jump`). Fail now: the `debug_assert_eq!` in
+  `Open::step` panics (debug build). Release behaviour not tried.
+* **Escape** (tui): `escape_from_the_{command_prompt,file_finder}_after_close_and_a_script_jump_goes_back_where_it_was_opened`
+  fail: Escape goes to the closed `f2` entry, not `f1`.
+  `escape_from_the_{command_prompt,file_finder}_after_a_script_closed_{the_help,a_results_list}_goes_back...`
+  (four tests) fail with error 1001 "the history has no entry 5".
+  Only the no-entry-ahead case; "an entry ahead, jumps to it" is not
+  tested separately.
+* **History pane** (tui): `the_open_history_pane_lists_what_nav_history_lists_after_a_reload_of_a_file_not_shown`
+  fails: after `doc.reload` of a file not shown, `nav.history` lists
+  `f2.txt:25`, the pane still lists `f2.txt:20`.
+* **Marks** (core): `mark_jump_to_a_closed_directory_lists_it_again`
+  fails (error 1003 "Is a directory"). Standard input:
+  `mark_jump_to_closed_standard_input_is_an_error_at_once_and_reads_nothing`
+  and `goto_standard_input_after_it_was_closed_is_an_error_and_the_session_goes_on`
+  run in a child process with an open pipe and fail by hanging 20 s
+  (killed), so each takes 20 s to fail.
+* **Not red:** `mark_jump_to_the_closed_help_is_an_error_and_nothing_moves`
+  passes already (error, nothing moves); it guards the criterion's help
+  half. The message wording is not asserted anywhere.
