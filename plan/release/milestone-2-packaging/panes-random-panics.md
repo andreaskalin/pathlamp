@@ -74,9 +74,12 @@ the current code.
   that empty layout. The stale state was the place itself, not `found` or
   `base`. Only the column cursor on a character (column 60) takes that
   path; from a line's start (column 1) the lookup already copes with no
-  rows. Fix: `ViewState::show_again` (`view.rs`) puts the directory view
-  back only while the pane is open. It keeps the lines it showed and is
-  laid out on them again when the pane opens. Not a clamp.
+  rows. Fix: `DocView::show_held` (`held.rs`) does not look for the row
+  of a character in a layout with no rows; it takes the line's start, as
+  from column 1. The view is still put on the place and keeps it held, so
+  the pane opened again shows the listing where it was left. Not a clamp.
+  (A first fix skipped the closed pane's view in `ViewState::show_again`;
+  it lost that held place, see the review follow-up below.)
 * **`size.width - left` overflow** (`view.rs`, `render_body`). With line
   numbers on, a screen narrower than the gutter left no room for the text.
   The text was already laid out one column wide then, as for any narrow
@@ -110,3 +113,7 @@ Failing tests, in `crates/pathlamp-tui/tests/panes_random_panics.rs`:
 * `the_directory_pane_opened_again_while_the_help_shows_is_where_it_was_left`
 
 Both pass with the `show_again` edit reverted, and fail with it.
+
+Fixed (2026-12-22): the `show_again` edit is reverted, and `show_held`
+skips the lookup by character on a layout with no rows instead (As built,
+first point). Both tests pass, with the first four.
