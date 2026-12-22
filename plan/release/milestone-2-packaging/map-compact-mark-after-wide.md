@@ -34,3 +34,22 @@ so that what I see does not depend on the size of the document.
 
 * **Crates:** pathlamp-layout. **Split roles** (P100).
 * **Points:** 3. **Model:** sonnet.
+
+## Test writer's notes (2026-12-22)
+
+* **Reproduces locally**, on the first try, with `md = "𱍐*ி*"` (U+3134D,
+  `*`, U+0BBF, `*`), `w = 2` and `Params { tab_width: 0, join_lines: false,
+  code_line_numbers: false, glyphs: 0, mode: 0 }`. The other fields are
+  not needed (the CI log cut them off; these defaults reproduce).
+* **Test:** `a_mark_after_a_wide_character_maps_as_the_oracle` in
+  `crates/pathlamp-layout/tests/map_compact.rs`, and the seed as a `cc`
+  line in `map_compact.proptest-regressions` (new file). Red commit
+  `36190f45`.
+* **Compact map** (`new.lines`): two lines, `[𱍐 (text)]` over source
+  0..5, and `[ி (emphasis)]` over source 5..9.
+* **Oracle:** one line with two runs, `𱍐` (text) and `ி` (emphasis),
+  source 0..9. The first assertion of `agrees_with_oracle` (the lines)
+  fails; the later ones were not reached.
+* **10 000 cases**, with the regressions file moved aside so the seed did
+  not stop the run: `anything_maps_as_the_oracle` passed, and so did the
+  other four properties at 10 000 cases each. No other failing input.
