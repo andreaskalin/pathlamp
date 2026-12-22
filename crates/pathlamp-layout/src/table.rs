@@ -139,6 +139,16 @@ fn glyph(glyphs: Glyphs) -> Glyph {
     }
 }
 
+/// `cells` cells of `glyph`, as many glyphs as fit when it is wider than
+/// one cell (ambiguous characters taken as wide), a space for a cell
+/// left over.
+fn fill(glyph: &str, cells: usize, options: WidthOptions) -> String {
+    let each = pathlamp_text::width_of(glyph, options).max(1);
+    let mut out = glyph.repeat(cells / each);
+    out.push_str(&" ".repeat(cells % each));
+    out
+}
+
 /// The narrowest a column shrinks to, if its longest word is shorter.
 const FLOOR: usize = 8;
 
@@ -268,12 +278,13 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
                 .rows
                 .get(1)
                 .map_or(block.source.end.offset, |r| cells_source(r, end).0);
+            let options = b.width_options();
             let divider = widths
                 .iter()
-                .map(|w| g.dash.repeat(w + 2))
+                .map(|w| fill(g.dash, w + 2, options))
                 .collect::<Vec<_>>()
                 .join(g.cross);
-            let mut line = Row::new(b.width_options());
+            let mut line = Row::new(options);
             line.text(&divider, "table.border");
             b.table_line(id, 0, line.runs, line.units, end, next.max(end));
         }
@@ -506,5 +517,28 @@ impl Row {
             ..u.clone()
         }));
         self.col += cell.width;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pathlamp_text::AmbiguousWidth;
+
+    fn wide() -> WidthOptions {
+        WidthOptions {
+            ambiguous: AmbiguousWidth::Wide,
+        }
+    }
+
+    #[test]
+    fn a_wide_glyph_fills_pairs_of_cells_and_a_space_the_odd_one() {
+        assert_eq!(fill("─", 5, wide()), "── ");
+    }
+
+    #[test]
+    fn a_narrow_glyph_fills_every_cell() {
+        assert_eq!(fill("─", 3, WidthOptions::default()), "───");
+        assert_eq!(fill("-", 3, wide()), "---");
     }
 }
