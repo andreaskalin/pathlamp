@@ -2497,7 +2497,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
             }
         }
     };
-    let avail = usize::from(size.width - left);
+    let avail = usize::from(size.width.saturating_sub(left));
     for (y, (index, line)) in (0..rows).zip(lines) {
         let previous = index.checked_sub(1).and_then(|i| layout.lines.get(i));
         if let Some(marks) = marks {

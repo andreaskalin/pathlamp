@@ -377,8 +377,13 @@ impl DocView {
                 .min(end.max(start.start))
         });
         let start = source(shown).map(|text| text.start);
-        let by_text =
-            held.shape != self.shape() && held.shown >= 0 && (held.row > 0 || held.at > 0);
+        // A layout with no rows (the directory pane's view while the pane
+        // is closed) has no row to find a character in; the place is
+        // still kept, to be shown when there are rows again.
+        let by_text = held.shape != self.shape()
+            && held.shown >= 0
+            && (held.row > 0 || held.at > 0)
+            && !self.layout.lines.is_empty();
         let (cursor, has_row) = match text.filter(|_| by_text && held.row >= 0) {
             Some(text) => {
                 let row = self.row_of_text(shown, text, held.within, held.on_character);
