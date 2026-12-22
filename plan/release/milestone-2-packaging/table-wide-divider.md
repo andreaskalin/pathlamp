@@ -52,10 +52,10 @@ so that it does not wrap or stick out.
   ambiguous width give what they gave before. The junction `┼` and the
   bars `│` are one glyph each, two cells wide in both the rows and the
   divider, so they needed no change.
-* The same fault was in the heading rule (`heading.rs`): it pushed
-  `RULE_WIDTH` dashes whatever their width. It now pushes as many as fit
-  in the width, up to `RULE_WIDTH`.
-* Not fixed, and left for its own story: the frame round a code block
-  (`code.rs`, its `┌ ─ ┐` border and `│` sides) counts cells as glyphs
-  too, so with ambiguous characters wide it is wider than its width. The
-  record view has no rules of its own.
+* The record view has no rules of its own.
+* Not fixed here, filed as ambiguous-wide-rules: the heading rule
+  (`heading.rs`, `RULE_WIDTH` dashes whatever their width) and the frame
+  round a code block (`code.rs`, its `┌ ─ ┐` border and `│` sides) count
+  cells as glyphs too, so with ambiguous characters wide they are wider
+  than their width. The implementer fixed the heading rule as well,
+  without a test; the orchestrator took it out of this story.
