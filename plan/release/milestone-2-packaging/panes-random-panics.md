@@ -93,3 +93,20 @@ the current code.
 runs 64 cases unless `PROPTEST_CASES` says otherwise, as `heights.rs` in
 pathlamp-layout does; the 2000 cases were run with `PROPTEST_CASES=2000`
 before the merge.
+
+## Review follow-up (2026-12-22)
+
+A review found a regression from the first fix (`ViewState::show_again`
+skips the directory pane's view while the pane is closed): the pane
+forgets its place when it is closed and opened again. With the cursor on
+`f14.txt` and the listing starting at `f12.txt`, `pane.close dir` then
+`pane.open {"name":"dir","focus":false}` shows the cursor on the first
+entry at the top; on main the listing comes back as it was. The same
+when the help is shown in the area while the pane opens.
+
+Failing tests, in `crates/pathlamp-tui/tests/panes_random_panics.rs`:
+
+* `the_directory_pane_opened_again_unfocused_is_where_it_was_left`
+* `the_directory_pane_opened_again_while_the_help_shows_is_where_it_was_left`
+
+Both pass with the `show_again` edit reverted, and fail with it.
