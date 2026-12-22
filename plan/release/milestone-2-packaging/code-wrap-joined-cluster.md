@@ -25,3 +25,19 @@ so that no cell is cut off.
 * **Crates:** pathlamp-layout. **Split roles** (P100). After
   table-cell-width-per-run: use its way of measuring.
 * **Points:** 2. **Model:** sonnet.
+
+## Test writer's notes (2026-12-22)
+
+* `crates/pathlamp-layout/tests/code_wrap_width.rs`, both red on current
+  code, measured per style run with `line_width` as the paragraph tests do.
+  A row is allowed to be wider only if its drawn text is one grapheme.
+* `a_cluster_that_joined_a_tab_does_not_widen_its_row`: the story's
+  `a<TAB>ᤳ𑶓bcdefghijklmnopq`, widths 1 to 14, with and without numbers.
+  Reproduces: unframed row `ᤳ𑶓bc` is 4 at width 3 and `ᤳ𑶓bcd` 5 at 4;
+  numbered (framed) the same rows are 1 wider at widths 9 and 10 (the
+  code room is the width less frame and gutter). Other widths hold.
+* `no_code_row_is_wider_than_its_width` (property, default cases): code
+  from `[a-d space TAB U+301 U+1933 U+11D93 U+4E2D]`, width 1 to 16,
+  numbers on or off. Minimal cases found: `中<TAB>𑶓𑶓 ` at width 2
+  (row `𑶓𑶓 ` is 3), and `aa<TAB>ᤳᤳ` numbered at width 8. A
+  `.proptest-regressions` file is committed beside it.
