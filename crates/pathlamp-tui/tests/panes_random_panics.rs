@@ -206,3 +206,75 @@ proptest! {
         run(kind, &steps);
     }
 }
+
+/// A directory of `a.txt` and thirty files, `f00.txt` to `f29.txt`, with
+/// the directory pane's cursor taken fifteen entries down (on `f14.txt`,
+/// the listing starting at `f12.txt`), and the pane closed again.
+fn closed_on_the_fifteenth_entry() -> (EventLoop, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    for n in 0..30 {
+        std::fs::write(dir.path().join(format!("f{n:02}.txt")), "x\n").unwrap();
+    }
+    let path = dir.path().join("a.txt");
+    std::fs::write(&path, "one\ntwo\n").unwrap();
+    let size = Size {
+        width: 40,
+        height: 12,
+    };
+    let mut viewer = viewing_path(&path, size, true);
+    ok(&mut viewer, "pane.toggle", json!({"name": "dir"}));
+    for _ in 0..15 {
+        key(&mut viewer, "j");
+    }
+    let listing = pane_listing(&mut viewer);
+    assert_eq!(listing[0], "   f12.txt", "set-up: the listing's top");
+    assert!(
+        listing.contains(&">  f14.txt".to_string()),
+        "set-up: the cursor"
+    );
+    ok(&mut viewer, "pane.close", json!({"name": "dir"}));
+    (viewer, dir)
+}
+
+/// The directory pane's listing as drawn: the screen's rows below the
+/// path row and the pane's title, left of its border, trailing blanks cut
+/// off.
+fn pane_listing(viewer: &mut EventLoop) -> Vec<String> {
+    let rows = screen(viewer);
+    rows[2..rows.len() - 1]
+        .iter()
+        .map(|row| row.split('\u{2502}').next().unwrap().trim_end().to_string())
+        .collect()
+}
+
+fn assert_back_where_it_was(viewer: &mut EventLoop) {
+    let listing = pane_listing(viewer);
+    assert_eq!(listing[0], "   f12.txt", "the listing starts where it did");
+    assert!(
+        listing.contains(&">  f14.txt".to_string()),
+        "the cursor is on the entry it was on: {listing:?}"
+    );
+}
+
+#[test]
+fn the_directory_pane_opened_again_unfocused_is_where_it_was_left() {
+    let (mut viewer, _dir) = closed_on_the_fifteenth_entry();
+    ok(
+        &mut viewer,
+        "pane.open",
+        json!({"name": "dir", "focus": false}),
+    );
+    assert_back_where_it_was(&mut viewer);
+}
+
+#[test]
+fn the_directory_pane_opened_again_while_the_help_shows_is_where_it_was_left() {
+    let (mut viewer, _dir) = closed_on_the_fifteenth_entry();
+    ok(&mut viewer, "help.open", json!({}));
+    ok(
+        &mut viewer,
+        "pane.open",
+        json!({"name": "dir", "focus": false}),
+    );
+    assert_back_where_it_was(&mut viewer);
+}
