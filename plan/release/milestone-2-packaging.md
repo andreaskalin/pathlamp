@@ -229,7 +229,7 @@ backlog items):
 * [ ] [The hostile tags test holds on a slow CI runner](milestone-2-packaging/tags-hostile-on-runners.md) — 2 pts (found 2026-12-21, linux-no-tree-sitter job); merged 2026-12-22, ticked after five CI runs
 * [ ] [The table of contents of a JSON file is not left blank](milestone-2-packaging/toc-blank-after-dir-pane.md) — 3 pts (found 2026-12-20 by pane-close-place; split roles)
 * [x] [Closing the directory pane or the help keeps the row of a wrapped line](milestone-2-packaging/pane-close-place.md) — 5 pts (2 before its special cases; found 2026-12-19 by the evening's review; split roles)
-* [ ] [The end of a long line that is not ASCII is reached quickly](milestone-2-packaging/long-line-not-ascii-heights.md) — 5 pts (found 2026-12-19 by goto-bottom-long-last-line; split roles)
+* [x] [The end of a long line that is not ASCII is reached quickly](milestone-2-packaging/long-line-not-ascii-heights.md) — 5 pts (found 2026-12-19 by goto-bottom-long-last-line; split roles)
 * [x] [Going to the bottom keeps the cursor on the screen](milestone-2-packaging/goto-bottom-long-last-line.md) — 2 pts (found 2026-12-19 by reload-place-regressions; split roles)
 * [x] [The record view test does not look for 42 in the directory's name](milestone-2-packaging/record-cursor-random-42.md) — 1 pt (found 2026-12-19 by reanchor-repeated-line)
 * [ ] [The long line budgets hold on a slow CI runner](milestone-2-packaging/long-line-budgets-on-runners.md) — 3 pts (found 2026-12-19, linux-musl job); merged 2026-12-19, ticked after five CI runs
