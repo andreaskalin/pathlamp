@@ -223,7 +223,7 @@ backlog items):
 * [x] [Enter in the history pane after another file was opened goes to the entry chosen](milestone-2-packaging/history-pane-stale-entry.md) — 5 pts (3 before P102; found 2026-12-20 by the review of pane-close-place; split roles)
 * [ ] [A resize that moves nothing, then a reload, does not scroll the search](milestone-2-packaging/typed-place-after-resize.md) — 2 pts (found 2026-12-21 by the review of reload-while-typing; split roles)
 * [ ] [Back, Escape and marks go to a place that is there](milestone-2-packaging/history-closed-corners.md) — 5 pts (found 2026-12-21 by the review of history-pane-stale-entry; split roles)
-* [ ] [The test of change marks behind the help passes every time](milestone-2-packaging/marks-behind-help-test-race.md) — 1 pt (found 2026-12-21 by `cargo xtask red`)
+* [x] [The test of change marks behind the help passes every time](milestone-2-packaging/marks-behind-help-test-race.md) — 1 pt (found 2026-12-21 by `cargo xtask red`)
 * [x] [The ANSI input test does not look for ok in the directory's name](milestone-2-packaging/ansi-input-random-ok.md) — 1 pt (found 2026-12-22 by the baseline run in the container)
 * [x] [The compact map breaks a line where its oracle does](milestone-2-packaging/map-compact-mark-after-wide.md) — 3 pts (found 2026-12-21, three CI jobs; split roles)
 * [ ] [The hostile tags test holds on a slow CI runner](milestone-2-packaging/tags-hostile-on-runners.md) — 2 pts (found 2026-12-21, linux-no-tree-sitter job); merged 2026-12-22, ticked after five CI runs
