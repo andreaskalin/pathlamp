@@ -1611,12 +1611,15 @@ impl ViewState {
     }
 
     /// Puts the views back on the places [`ViewState::places_to_keep`] took.
+    /// The directory pane's view is not when the pane has just closed: it
+    /// has no layout to put a place in, and is laid out again, on the
+    /// lines it showed, when the pane opens.
     fn show_again(&mut self, [area, dir]: [Option<HeldPlace>; 2]) {
         let Ok(rows) = self.doc_rows() else { return };
         if let Some(place) = area {
             self.area.show_again(place, rows);
         }
-        if let Some(place) = dir {
+        if let Some(place) = dir.filter(|_| self.dir_width().is_some()) {
             self.dir.show_again(place, rows.saturating_sub(1));
         }
     }
@@ -2497,7 +2500,7 @@ fn render_body(view: &ViewState, size: Size) -> Screen {
             }
         }
     };
-    let avail = usize::from(size.width - left);
+    let avail = usize::from(size.width.saturating_sub(left));
     for (y, (index, line)) in (0..rows).zip(lines) {
         let previous = index.checked_sub(1).and_then(|i| layout.lines.get(i));
         if let Some(marks) = marks {
