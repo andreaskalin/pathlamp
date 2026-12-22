@@ -22,8 +22,8 @@ so that I do not lose my place and my session.
 
 ## Acceptance criteria
 
-- [ ] Minimal steps for the first two, each a test that fails before its fix.
-- [ ] A property over panes, the help, resizes down to 1 column, reloads and
+- [x] Minimal steps for the first two, each a test that fails before its fix.
+- [x] A property over panes, the help, resizes down to 1 column, reloads and
       `view.format` never panics, in 2000 cases.
 
 ## Execution notes
@@ -64,3 +64,26 @@ the current code.
   debug build (many cases end early at a panic), so a green run may take
   4 minutes or more; the fix may want fewer cases or lighter documents.
   No persistence file for failures is written.
+
+## As built (2026-12-22)
+
+* **Index out of range** (`window.rs`, `DocView::row_of_text`). The
+  directory pane's view was put back on its place after the pane had
+  closed. Closing the pane lays its view out with no width, so it has no
+  rows; putting a place back in it looked for the row of a character in
+  that empty layout. The stale state was the place itself, not `found` or
+  `base`. Only the column cursor on a character (column 60) takes that
+  path; from a line's start (column 1) the lookup already copes with no
+  rows. Fix: `ViewState::show_again` (`view.rs`) puts the directory view
+  back only while the pane is open. It keeps the lines it showed and is
+  laid out on them again when the pane opens. Not a clamp.
+* **`size.width - left` overflow** (`view.rs`, `render_body`). With line
+  numbers on, a screen narrower than the gutter left no room for the text.
+  The text was already laid out one column wide then, as for any narrow
+  screen; only the room drawn in was counted without a floor. It is now
+  `saturating_sub`: the gutter is drawn as far as it fits and no text,
+  clipped at the screen's edge like the rest. The sibling sums nearby (the
+  pane widths, the search marks, the selection and the column cursor)
+  already saturate.
+* **No further panics:** with both fixes the property passed its 2000
+  cases, on text, markdown and JSON, in 251 s in a debug build.
