@@ -73,7 +73,8 @@ pub(crate) fn lay_out_rule(b: &mut Builder<'_>, block: &Block) {
         Glyphs::Unicode | Glyphs::Basic => "─",
     };
     b.begin(&block.id, start);
-    for _ in 0..RULE_WIDTH.min(b.width()) {
+    let each = pathlamp_text::width_of(dash, b.width_options()).max(1);
+    for _ in 0..RULE_WIDTH.min(b.width() / each) {
         b.push(dash, start..end, "rule", None);
     }
     b.end(end);

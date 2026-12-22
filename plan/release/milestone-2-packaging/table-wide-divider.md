@@ -17,7 +17,7 @@ so that it does not wrap or stick out.
 
 ## Acceptance criteria
 
-- [ ] The divider is as wide as the rows with ambiguous characters wide,
+- [x] The divider is as wide as the rows with ambiguous characters wide,
       also for an odd column width; `table_props.rs` takes the case in.
 
 ## Execution notes
@@ -42,3 +42,20 @@ so that it does not wrap or stick out.
   `the_divider_of_an_odd_width_column_is_as_wide_as_the_row_with_ambiguous_wide`
   (`| abc | de |` ...: 22 vs 12).
 * How the odd cell is filled is left to the implementer.
+
+## As built (2026-12-22)
+
+* The divider is built by measured width: each column's `w + 2` cells are
+  filled with as many `─` as fit (`fill` in `table.rs`), and a cell left
+  over, which only happens when a glyph is two cells wide, is a space at
+  the column's end. The Ascii and Basic glyph sets and the narrow
+  ambiguous width give what they gave before. The junction `┼` and the
+  bars `│` are one glyph each, two cells wide in both the rows and the
+  divider, so they needed no change.
+* The same fault was in the heading rule (`heading.rs`): it pushed
+  `RULE_WIDTH` dashes whatever their width. It now pushes as many as fit
+  in the width, up to `RULE_WIDTH`.
+* Not fixed, and left for its own story: the frame round a code block
+  (`code.rs`, its `┌ ─ ┐` border and `│` sides) counts cells as glyphs
+  too, so with ambiguous characters wide it is wider than its width. The
+  record view has no rules of its own.
