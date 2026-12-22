@@ -36,7 +36,13 @@
 use crate::oracle::map::Unit;
 use crate::oracle::wrap::{Item, wrap_items};
 use crate::oracle::{BlockId, CodeLayout, Glyphs, LayoutOptions, Line, Run, TableLayout};
-use pathlamp_text::{Range, TextStore, graphemes, next_tab_stop, sanitise, width_of};
+use pathlamp_text::{Range, TextStore, graphemes, joins, next_tab_stop, sanitise, width_of};
+
+/// Whether the grapheme `g`, shown as `text`, starts a cluster of its own
+/// after the grapheme `last`: it does not join it.
+fn last_is_apart(g: &str, text: &str, last: &str) -> bool {
+    last.is_empty() || (text == g || g == "\t") && !joins(last, text)
+}
 
 /// Text at the start of a wrapped line that is not from the source.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,9 +87,6 @@ pub(crate) struct Builder<'a> {
     pub tables: Vec<TableLayout>,
     pub code_blocks: Vec<CodeLayout>,
     open: Option<Open>,
-    /// What every line is drawn after: a mark that starts a line joins it
-    /// into one grapheme cluster, so it adds less than it does alone.
-    follows: &'static str,
 }
 
 impl<'a> Builder<'a> {
@@ -103,18 +106,17 @@ impl<'a> Builder<'a> {
             tables: Vec::new(),
             code_blocks: Vec::new(),
             open: None,
-            follows: "",
         }
     }
 
     /// An empty builder over the same text, options and glyph set, of
     /// layout width `width` and without containers: for laying out a
-    /// piece of a line (a table cell) on its own. The piece is drawn
-    /// after a space, the padding of the cell, and is measured so.
+    /// piece of a line (a table cell) on its own. The piece is measured
+    /// from an empty line: each style run is drawn on its own, so a cell
+    /// does not join the padding before it.
     pub fn scratch(&self, width: usize) -> Builder<'a> {
         let mut b = Builder::new(self.text, self.options.clone(), width);
         b.glyphs = self.glyphs;
-        b.follows = " ";
         b
     }
 
@@ -245,7 +247,7 @@ impl<'a> Builder<'a> {
             first,
             items: Vec::new(),
             col: 0,
-            last: self.follows.to_string(),
+            last: String::new(),
         });
     }
 
@@ -301,18 +303,29 @@ impl<'a> Builder<'a> {
             self.break_line(source.start, source.end);
             return;
         }
-        let (col, last) = {
-            let open = self.open.as_ref().expect("a line is open");
-            (open.col, open.last.clone())
-        };
-        let (text, width, last) = self.measure(g, col, &last);
-        let alone = self.measure(g, 0, self.follows).1;
+        // Every style run is drawn on its own, so a grapheme joins the one
+        // before it only inside the run.
         let open = self.open.as_mut().expect("a line is open");
-        open.last = last;
+        if open
+            .items
+            .last()
+            .is_some_and(|prev| (prev.class.as_str(), prev.link.as_deref()) != (class, link))
+        {
+            open.last.clear();
+        }
+        let (col, last) = (open.col, open.last.clone());
+        let (text, width, next) = self.measure(g, col, &last);
+        // Whether it starts a grapheme cluster of its own.
+        let new_cluster = last_is_apart(g, &text, &last);
+        let alone = self.measure(g, 0, "").1;
+        let open = self.open.as_mut().expect("a line is open");
+        open.last = next;
         open.items.push(Item {
             text,
             width,
             alone,
+            measure: self.options.width,
+            new_cluster,
             source,
             class: class.to_string(),
             link: link.map(str::to_string),
@@ -338,7 +351,7 @@ impl<'a> Builder<'a> {
     /// The graphemes of `s` as `push` would add them to a new line, with
     /// the text and display width of each. `s` holds no line ending.
     pub fn cells(&self, s: &str) -> Vec<(String, usize)> {
-        let (mut col, mut last) = (0, self.follows.to_string());
+        let (mut col, mut last) = (0, String::new());
         graphemes(s)
             .map(|g| {
                 let (text, width, next) = self.measure(g, col, &last);
