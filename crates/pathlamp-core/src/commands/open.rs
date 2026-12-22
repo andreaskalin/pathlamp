@@ -149,6 +149,9 @@ pub(crate) struct Open {
     /// What was read of the files opened since the session last took it;
     /// see [`take_reads`](Open::take_reads).
     reads: Vec<(String, Read)>,
+    /// Standard input has been opened: it is read once, so a closed one
+    /// cannot be read again ([`stdin_taken`](Open::stdin_taken)).
+    stdin_taken: bool,
 }
 
 /// What a document keeps of the search that ran in it.
@@ -495,14 +498,15 @@ impl Open {
     /// Moves `delta` steps through the history, leaving the current
     /// location in the entry it leaves (when it is in that entry's file,
     /// see [`HistoryStack`]), and makes the entry reached the
-    /// current location, its document `document` (which must be at the
-    /// entry's path) added if it is not open. `None`, changing nothing,
-    /// when there is no such entry. Raises the generation.
+    /// current location, its document `document` added if it is not
+    /// open. `document` is the entry's path read again; when that path
+    /// resolved to another (a file that has become a link), the entries
+    /// of the old path become `document`'s, see
+    /// [`arrive`](Open::arrive). `None`, changing nothing, when there is
+    /// no such entry. Raises the generation.
     pub(crate) fn step(&mut self, delta: i64, document: Document) -> Option<&Location> {
         let destination = self.history.step(self.location.clone(), delta)?.clone();
-        debug_assert_eq!(destination.path, document.path);
-        self.insert(document);
-        Some(self.move_to(destination))
+        Some(self.arrive(destination, document))
     }
 
     /// The whole history: the entries, the oldest first, and the index of
@@ -512,13 +516,33 @@ impl Open {
     }
 
     /// Like [`step`](Open::step), but to the absolute history `index`.
-    /// `document` must be at that entry's path. `None`, changing
-    /// nothing, when there is no such entry. Raises the generation.
+    /// `None`, changing nothing, when there is no such entry. Raises the
+    /// generation.
     pub(crate) fn jump_to(&mut self, index: usize, document: Document) -> Option<&Location> {
         let destination = self.history.jump_to(self.location.clone(), index)?.clone();
-        debug_assert_eq!(destination.path, document.path);
+        Some(self.arrive(destination, document))
+    }
+
+    /// Makes the history entry `destination`, which the history is at
+    /// now, the current location in `document`, added if it is not open.
+    /// When `document` has another path than the entry, every entry of
+    /// the entry's path is moved to `document`'s, each at the start of
+    /// its line, or the last line `document` has.
+    fn arrive(&mut self, destination: Location, document: Document) -> &Location {
+        let destination = if destination.path == document.path {
+            destination
+        } else {
+            let lines = document.text.line_count().max(1);
+            let moved = |entry: &Location| Location {
+                path: document.path.clone(),
+                pos: pathlamp_nav::line_start(&document, entry.pos.line.min(lines)),
+                ..entry.clone()
+            };
+            self.history.map_path(&destination.path, moved);
+            moved(&destination)
+        };
         self.insert(document);
-        Some(self.move_to(destination))
+        self.move_to(destination)
     }
 
     /// What the client reports (`nav.update`): sets the cursor and the
@@ -550,6 +574,7 @@ impl Open {
     /// recent opening either way, and returns its path.
     fn insert(&mut self, document: Document) -> String {
         let path = document.path.clone();
+        self.stdin_taken |= path == STDIN;
         match self.documents.iter().position(|d| d.path == path) {
             Some(index) => {
                 let existing = self.documents.remove(index);
@@ -563,6 +588,12 @@ impl Open {
             }
         }
         path
+    }
+
+    /// Whether standard input has been opened in this session, so that
+    /// it has been read, or is being read, and cannot be read again.
+    pub(crate) fn stdin_taken(&self) -> bool {
+        self.stdin_taken
     }
 
     /// Sets whether the files opened are watched.
@@ -840,6 +871,48 @@ mod tests {
             assert!(open.moved_generation() > reloaded, "{name}, then a reload");
             assert!(open.moved_generation() < open.generation(), "{name}");
         }
+    }
+
+    #[test]
+    fn a_step_to_an_entry_whose_document_has_another_path_goes_there_at_its_line() {
+        let text = |path| revised(path, "1\n2\n3\n4\n");
+        let third = Pos {
+            offset: 4,
+            line: 3,
+            col: 1,
+        };
+        let mut open = Open::default();
+        open.open(text("/a"));
+        open.jump(text("/link"), third);
+        open.jump(text("/b"), START);
+        assert!(open.close("/link"));
+
+        let reached = open.step(-1, revised("/target", "x\ny\nzz\n")).unwrap();
+
+        assert_eq!(reached.path, "/target");
+        assert_eq!((reached.pos.line, reached.pos.offset), (3, 4));
+        assert_eq!(open.current().unwrap().path, "/target");
+        let paths: Vec<_> = open
+            .history()
+            .entries()
+            .iter()
+            .map(|e| e.path.as_str())
+            .collect();
+        assert_eq!(paths, ["/a", "/target", "/b"], "the entry is the target's");
+        open.jump_to(2, text("/b")).unwrap();
+        let short = revised("/other", "x");
+        assert_eq!(open.jump_to(1, short).unwrap().pos.line, 1, "the last line");
+    }
+
+    #[test]
+    fn standard_input_is_taken_once_it_was_open_also_after_it_was_closed() {
+        let mut open = Open::default();
+        open.open(doc("/a"));
+        assert!(!open.stdin_taken());
+        open.open(doc(STDIN));
+        open.jump(doc("/b"), START);
+        assert!(open.close(STDIN));
+        assert!(open.stdin_taken());
     }
 
     #[test]
