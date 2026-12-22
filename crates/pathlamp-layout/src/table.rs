@@ -102,7 +102,7 @@
 //! [`header_lines`]: crate::FrozenRegion::header_lines
 //! [`first_column_width`]: crate::FrozenRegion::first_column_width
 
-use crate::builder::Builder;
+use crate::builder::{Builder, fill};
 use crate::map::Unit;
 use crate::wrap::is_space;
 use crate::{BlockMode, FrozenRegion, Glyphs, TableLayout, TableStage, fallback, inline};
@@ -137,16 +137,6 @@ fn glyph(glyphs: Glyphs) -> Glyph {
             cross: "+",
         },
     }
-}
-
-/// `cells` cells of `glyph`, as many glyphs as fit when it is wider than
-/// one cell (ambiguous characters taken as wide), a space for a cell
-/// left over.
-fn fill(glyph: &str, cells: usize, options: WidthOptions) -> String {
-    let each = pathlamp_text::width_of(glyph, options).max(1);
-    let mut out = glyph.repeat(cells / each);
-    out.push_str(&" ".repeat(cells % each));
-    out
 }
 
 /// The narrowest a column shrinks to, if its longest word is shorter.

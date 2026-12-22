@@ -24,7 +24,11 @@
 //! line, before wrapping.
 //!
 //! A frame needs `W >= 6` (two columns of code at least, room for any
-//! grapheme). Under that the code is laid out without a frame: the same
+//! grapheme). The borders' cells are measured: where ambiguous characters
+//! are taken as wide and the Unicode borders would leave the code under
+//! two columns (below `W` 8), the frame is drawn with the Ascii glyphs,
+//! which are one cell. A border is filled by cells, with a space for a
+//! cell left over, as a table's divider is. Under that the code is laid out without a frame: the same
 //! hard wrap at `W` columns (0 counts as 1), class `code.block` only, no
 //! borders and no label. No text is ever dropped.
 //!
@@ -82,13 +86,13 @@
 //! never anywhere but on a code character, a fence, or nothing. A line's
 //! `source` is its fence line, or the piece of the code line it shows.
 
-use crate::builder::Builder;
+use crate::builder::{Builder, fill};
 use crate::map::Unit;
 use crate::{BlockMode, CodeLayout, Glyphs, Run};
 use pathlamp_model::{Block, BlockKind};
 use pathlamp_text::{WidthOptions, graphemes, sanitise, width_of};
 
-/// The narrowest layout width that is framed.
+/// The narrowest layout width that is framed, with one-cell borders.
 const MIN_FRAME: usize = 6;
 
 const CODE: &str = "code.block";
@@ -116,6 +120,10 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
         _ => (None, None),
     };
     let glyphs = b.glyphs();
+    // The cells of a side border, and what both sides and the padding
+    // take of a row: the code's room is what is left.
+    let side = width_of(frame_glyphs(glyphs).vertical, b.width_options());
+    let chrome = 2 * side + 2;
     // The frame fills what the containers leave of the layout width.
     let width = b.width().saturating_sub(b.context_width());
     let (start, end) = (block.source.start.offset, block.source.end.offset);
@@ -138,19 +146,30 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
     // Scrolled, the frame grows to the longest line instead of wrapping
     // it, and to the gutter's room.
     let width = if scroll {
-        let least = if numbered { MIN_FRAME + gutter } else { 0 };
-        width.max(longest + 4 + gutter).max(least)
+        let least = if numbered {
+            (chrome + 2 + gutter).max(MIN_FRAME)
+        } else {
+            0
+        };
+        width.max(longest + chrome + gutter).max(least)
     } else {
         width
     };
     let framed = width >= MIN_FRAME;
-    let gutter = if width >= MIN_FRAME + gutter {
+    // Borders drawn two cells wide that would leave the code under two
+    // columns give way to the Ascii ones, which are never wide.
+    let (glyphs, chrome) = if framed && width < chrome + 2 {
+        (Glyphs::Ascii, 4)
+    } else {
+        (glyphs, chrome)
+    };
+    let gutter = if width >= (chrome + 2 + gutter).max(MIN_FRAME) {
         gutter
     } else {
         0
     };
     let room = if framed {
-        width - 4 - gutter
+        width - chrome - gutter
     } else {
         width.max(1)
     };
@@ -158,7 +177,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
     let id = block.id.as_str();
     if numbered {
         let frozen_width = if gutter > 0 {
-            b.context_width() + 2 + gutter
+            b.context_width() + side + 1 + gutter
         } else {
             0
         };
@@ -521,10 +540,13 @@ fn body_line(
     let mut units = Vec::new();
     let mut runs = Vec::new();
     let mut col = 0;
+    let edge = framed.as_ref().map_or(0, |&(_, glyphs, _)| {
+        width_of(frame_glyphs(glyphs).vertical, b.width_options())
+    });
     let side = framed.map(|(room, glyphs, number)| (room, frame_glyphs(glyphs).vertical, number));
     if let Some((_, v, number)) = &side {
         runs.push(run(v.to_string(), FRAME));
-        unmapped(&mut units, &mut col, 1);
+        unmapped(&mut units, &mut col, edge);
         unmapped(&mut units, &mut col, 1);
         // The padding is code; the gutter after it is not.
         match number {
@@ -546,11 +568,11 @@ fn body_line(
     }
     match side {
         Some((room, v, _)) => {
-            let fill = room - used + 1;
+            let fill = room.saturating_sub(used) + 1;
             runs.push(run(format!("{code}{}", " ".repeat(fill)), CODE));
             unmapped(&mut units, &mut col, fill);
             runs.push(run(v.to_string(), FRAME));
-            unmapped(&mut units, &mut col, 1);
+            unmapped(&mut units, &mut col, edge);
         }
         None if !code.is_empty() => runs.push(run(code, CODE)),
         None => {}
@@ -609,7 +631,8 @@ fn frame_line(
         Some(_) => (g.top_left, g.top_right),
         None => (g.bottom_left, g.bottom_right),
     };
-    let room = width - 2;
+    let options = b.width_options();
+    let room = width - width_of(left, options) - width_of(right, options);
     let mut shown = String::new();
     let mut label_width = 0;
     if let Some(cells) = label {
@@ -624,7 +647,7 @@ fn frame_line(
             label_width += 2;
         }
     }
-    let fill = g.horizontal.repeat(room - label_width);
+    let fill = fill(g.horizontal, room - label_width, options);
     let runs = if shown.is_empty() {
         vec![run(format!("{left}{fill}{right}"), FRAME)]
     } else {
