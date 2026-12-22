@@ -25,3 +25,20 @@ so that it does not wrap or stick out.
 * **Crates:** pathlamp-layout. **Split roles** (P100). After
   table-cell-width-per-run.
 * **Points:** 1. **Model:** sonnet.
+
+## Test writer's notes (2026-12-22)
+
+* `crates/pathlamp-layout/tests/table_props.rs`: the exclusion and its
+  comment are gone; `every_line_of_a_table_is_as_wide_with_its_rules_in_line`
+  now also draws `ambiguous_wide` (bool) and lays out with
+  `AmbiguousWidth::Wide`. Its shrunk failure is kept in
+  `table_props.proptest-regressions` (`|  |` / `|---|` at width 1: row 2
+  cells, divider 4).
+* New plain tests, both asserting divider width == first row width
+  (`line_width` with ambiguous wide) and that the divider holds only
+  `─`, `┼` and space:
+  `the_divider_of_a_one_cell_column_is_as_wide_as_the_row_with_ambiguous_wide`
+  (`| a |`: 6 vs 3) and
+  `the_divider_of_an_odd_width_column_is_as_wide_as_the_row_with_ambiguous_wide`
+  (`| abc | de |` ...: 22 vs 12).
+* How the odd cell is filled is left to the implementer.
