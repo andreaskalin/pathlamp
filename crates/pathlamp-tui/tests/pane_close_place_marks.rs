@@ -8,7 +8,8 @@
 //!
 //! The option `git.marks` is turned on once the pane or the help is
 //! shown, so that the marks cannot arrive before it, and the test goes on
-//! when they have: each wait is for an event of the loop, not for a time.
+//! when they have: each wait is for an event of the loop, not for a time,
+//! and gives up after a generous one.
 
 #![cfg(unix)]
 
@@ -16,6 +17,7 @@
 mod git_support;
 
 use std::sync::mpsc::{self, Receiver};
+use std::time::{Duration, Instant};
 
 use git_support::Repo;
 use pathlamp_core::Session;
@@ -29,6 +31,10 @@ const SIZE: Size = Size {
     width: 30,
     height: 12,
 };
+
+/// How long a git command may take before [`Viewer::wait_git`] gives up,
+/// as in the other git tests of the crate.
+const TIMEOUT: Duration = Duration::from_secs(20);
 
 /// The cursor's character: the last of a 57-character line, on its
 /// second row at 30 columns and on its third at 28 (the mark column
@@ -114,18 +120,30 @@ impl Viewer {
             .unwrap_or_else(|error| panic!("{method} {params}: {error}"))
     }
 
-    /// Turns the loop, which sleeps until something happens, until the
-    /// git command `wanted` picks by its `git.finished` has ended.
-    fn wait_git(&mut self, wanted: impl Fn(&Value) -> bool) {
-        let done = |event: Published| {
-            assert_ne!(event.data["state"], "error", "{}", event.data);
-            wanted(&event.data)
-        };
-        while !self.finished.try_iter().any(done) {
-            self.view.turn().unwrap();
+    /// Dispatches commands until the git command `wanted` picks by its
+    /// `git.finished` has ended, `what` it is; gives up after [`TIMEOUT`],
+    /// naming it and the `git.finished` events that came instead. Each
+    /// command's turn collects the jobs that finished, and the view takes
+    /// what came at a dispatch.
+    fn wait_git(&mut self, what: &str, wanted: impl Fn(&Value) -> bool) {
+        let give_up = Instant::now() + TIMEOUT;
+        let mut seen = Vec::new();
+        loop {
+            self.ok("job.list", json!({}));
+            for event in self.finished.try_iter() {
+                assert_ne!(event.data["state"], "error", "{}", event.data);
+                if wanted(&event.data) {
+                    self.ok("job.list", json!({}));
+                    return;
+                }
+                seen.push(event.data);
+            }
+            assert!(
+                Instant::now() < give_up,
+                "no git.finished for {what} in {TIMEOUT:?}; came instead: {seen:#?}"
+            );
+            std::thread::sleep(Duration::from_millis(5));
         }
-        // One more command: the view takes what came at a dispatch.
-        self.ok("job.list", json!({}));
     }
 
     /// Turns `git.marks` on and waits for the marks of `path` as it is.
@@ -133,7 +151,8 @@ impl Viewer {
         let on = json!({ "name": "git.marks", "value": true });
         self.ok("config.set", on);
         let revision = self.ok("doc.info", json!({ "path": path }))["revision"].clone();
-        self.wait_git(|data| {
+        let what = format!("git.marks done for {path} at revision {revision}");
+        self.wait_git(&what, |data| {
             data["command"] == "git.marks"
                 && data["state"] == "done"
                 && data["result"]["path"] == path
@@ -161,7 +180,7 @@ impl Viewer {
 
 /// A viewer on a file of a repository whose work tree has a changed
 /// line, git asked about, the option `git.marks` off (so no marks yet),
-/// and the cursor on [`START`].
+/// no reload but the test's own, and the cursor on [`START`].
 fn fixture(name: &str) -> (Viewer, String) {
     let mut repo = Repo::new(name);
     repo.write(
@@ -175,6 +194,11 @@ fn fixture(name: &str) -> (Viewer, String) {
     session.set_cache_dir(None);
     let finished = session.registry().bus().subscribe("git.finished");
     let mut view = EventLoop::new(session, Client::new_virtual(caps()), SIZE);
+    // The file watcher posts nothing: the test reloads the file itself,
+    // and a second reload, one revision higher, would come at a time of
+    // its own, take the marks away until their next job, and cancel the
+    // job of the revision a wait is for.
+    view.session_mut().set_change_poster(|_| {});
     view.open(&file, Glyphs::Unicode).unwrap();
     view.draw().unwrap();
     let mut viewer = Viewer {
@@ -184,7 +208,9 @@ fn fixture(name: &str) -> (Viewer, String) {
     };
     viewer.ok("config.set", json!({ "name": "git.marks", "value": false }));
     viewer.ok("git.status", json!({}));
-    viewer.wait_git(|data| data["command"] == "git.status" && data["state"] == "done");
+    viewer.wait_git("git.status done", |data| {
+        data["command"] == "git.status" && data["state"] == "done"
+    });
     viewer.ok("doc.open", json!({ "path": file }));
     let at = viewer.ok("view.cursor", json!({ "line": START.0, "col": START.1 }));
     assert_eq!(

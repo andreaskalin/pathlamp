@@ -77,6 +77,10 @@ impl Viewer {
         session.set_cache_dir(None);
         let finished = session.registry().bus().subscribe("git.finished");
         let mut view = EventLoop::new(session, Client::new_virtual(caps()), size);
+        // The tests reload by command; the watcher's own reload of the
+        // same write would make another revision whose marks are still to
+        // come (marks-behind-help-test-race).
+        view.session_mut().set_change_poster(|_| {});
         view.open(path, Glyphs::Unicode).unwrap();
         view.draw().unwrap();
         Viewer {
