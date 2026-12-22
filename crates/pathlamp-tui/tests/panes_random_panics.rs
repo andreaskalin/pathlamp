@@ -179,13 +179,24 @@ fn step() -> impl Strategy<Value = Step> {
     ]
 }
 
-proptest! {
-    #![proptest_config(ProptestConfig {
-        cases: 2000,
+/// The case count: 64 unless `PROPTEST_CASES` says otherwise. The story
+/// asks for 2000 cases, which take about four minutes in a debug build:
+/// run them with `PROPTEST_CASES=2000` after a change to panes, reloads or
+/// the narrow screen.
+fn config() -> ProptestConfig {
+    let mut config = ProptestConfig {
         max_shrink_iters: 300,
         failure_persistence: None,
         ..ProptestConfig::default()
-    })]
+    };
+    if std::env::var_os("PROPTEST_CASES").is_none() {
+        config.cases = 64;
+    }
+    config
+}
+
+proptest! {
+    #![proptest_config(config())]
 
     #[test]
     fn panes_the_help_resizes_reloads_and_formatting_never_panic(

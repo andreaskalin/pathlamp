@@ -87,3 +87,9 @@ the current code.
   already saturate.
 * **No further panics:** with both fixes the property passed its 2000
   cases, on text, markdown and JSON, in 251 s in a debug build.
+
+**Orchestrator, 2026-12-22: the property's case count.** 2000 cases took
+251 s in a debug build, too long for every run of the suite. The property
+runs 64 cases unless `PROPTEST_CASES` says otherwise, as `heights.rs` in
+pathlamp-layout does; the 2000 cases were run with `PROPTEST_CASES=2000`
+before the merge.
