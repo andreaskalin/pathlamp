@@ -175,3 +175,44 @@ fn a_line_of_16_mib_with_text_that_is_not_ascii_scrolls_sideways_within_the_budg
     let scrolled = within(&mut view, "view.hscroll", json!({"offset": 10}));
     assert_eq!(scrolled["offset"], json!(10), "{scrolled}");
 }
+
+/// A line of 16 MiB with wide characters, combining marks and tabs in
+/// every 64 bytes or so, and so in every piece.
+fn not_ascii_with_tabs() -> String {
+    one_line("na\u{ef}ve\tcaf\u{e9} \u{6f22}\u{5b57}\u{1f600} e\u{301}\tthe lazy dog 0123456789 ")
+}
+
+/// The end of a line that is not ASCII (`end`, `G`) and a reload with the
+/// cursor there: the heights of the pieces are counted without laying
+/// each out (long-line-not-ascii-heights; release before: 2.7 s, 1.5 to
+/// 2.9 s and 2.9 s).
+#[test]
+fn a_line_of_16_mib_with_text_that_is_not_ascii_goes_to_its_end_within_the_budget() {
+    let (mut view, _dir, _) = opened("long.txt", &not_ascii_with_tabs());
+    within(&mut view, "view.goto", json!({"target": "line"}));
+    assert!(top(&mut view) > 0, "at the end: {:?}", screen(&mut view));
+}
+
+#[test]
+fn a_line_of_16_mib_with_text_that_is_not_ascii_goes_to_the_bottom_within_the_budget() {
+    let (mut view, _dir, _) = opened("long.txt", &not_ascii_with_tabs());
+    within(&mut view, "view.goto", json!({"target": "bottom"}));
+    assert!(top(&mut view) > 0, "at the bottom: {:?}", screen(&mut view));
+}
+
+#[test]
+fn a_line_of_16_mib_with_text_that_is_not_ascii_reloads_at_its_end_within_the_budget() {
+    let (mut view, dir, _) = opened("long.txt", &not_ascii_with_tabs());
+    let path = dir.path().join("long.txt");
+    ok(&mut view, "view.goto", json!({"target": "line"}));
+    within(
+        &mut view,
+        "doc.reload",
+        json!({"path": path.to_str().unwrap()}),
+    );
+    assert!(
+        top(&mut view) > 0,
+        "after the reload: {:?}",
+        screen(&mut view)
+    );
+}
