@@ -18,11 +18,11 @@ so that no line wraps or is cut off.
 
 ## Acceptance criteria
 
-- [ ] A property: with ambiguous characters wide, no heading rule and no
+- [x] A property: with ambiguous characters wide, no heading rule and no
       line of a framed code block (numbered or not, also at an odd width)
       is wider than the width, and every line of a frame is as wide as the
       others.
-- [ ] Narrow ambiguous width and the Ascii glyphs give what they gave
+- [x] Narrow ambiguous width and the Ascii glyphs give what they gave
       before.
 
 ## Execution notes
@@ -56,3 +56,23 @@ Tests in `crates/pathlamp-layout/tests/ambiguous_wide_rules.rs`, all with
 Red: the four wide tests fail on current code (frame `┌────┐` is 12 wide
 at width 6; the rule `─────` is 10 wide at 7). Delete any generated
 `*.proptest-regressions` file for the new test before committing.
+
+## As built (2026-12-22)
+
+* `fill` moved from `table.rs` to `builder.rs` (`pub(crate)`), and the
+  table, the heading rule and the code frame all use it.
+* The rule is `RULE_WIDTH` cells, or the width if smaller, filled by
+  cells: with wide `─` that is two glyphs and a space at width 5 or more.
+* The code frame measures its side borders and corners. A body row is
+  two borders, two spaces and the code's room, so the room is the width
+  less that; a top or bottom border is filled by cells to the width, with
+  a space for a cell left over (odd widths). The gutter's and the
+  scrolled frame's minimum widths follow the measured room, and
+  `frozen_width` counts the measured left border.
+* Decision: a frame whose wide Unicode borders would leave the code under
+  two columns (below width 8) is drawn with the Ascii glyphs instead, so
+  it still fits, is even and is framed from width 6 as before. The test
+  writer's property needs this: at width 6 or 7 two-cell borders leave no
+  room for a one-cell character.
+* Narrow ambiguous width and the Ascii glyphs draw as before (the guard
+  test). No `.proptest-regressions` file was kept.
