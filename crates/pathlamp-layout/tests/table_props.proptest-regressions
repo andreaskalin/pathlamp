@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 76fa2505a77264cbfdf5102926eb0ad4d570ae1f92f4bd85a6932c1c5646554b # shrinks to t = Table { md: "|  |\n|---|", columns: 1, rows: 1 }, w = 1, glyphs = Unicode, ambiguous_wide = true

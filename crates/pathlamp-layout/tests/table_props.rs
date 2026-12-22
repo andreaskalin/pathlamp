@@ -12,10 +12,9 @@
 //! exception. Only the record view's lines differ in width, since the
 //! value is not padded; there the rule's column is compared.
 //!
-//! Left out of the generator: the reader's Ambiguous-wide option, where
-//! the divider's `─` are two cells each and the divider is wider than the
-//! rows. That is a fault of its own, not of the width a cell is measured
-//! at.
+//! The reader's Ambiguous-wide option is part of the property: the
+//! borders `│ ─ ┼` are two cells each then, and the divider is still as
+//! wide as the rows.
 
 mod common;
 
@@ -23,7 +22,7 @@ use common::doc;
 use pathlamp_layout::{
     Glyphs, Layout, LayoutOptions, Line, TableStage, layout, layout_record, line_width,
 };
-use pathlamp_text::{grapheme_width, graphemes, width_of};
+use pathlamp_text::{AmbiguousWidth, grapheme_width, graphemes, width_of};
 use proptest::prelude::*;
 
 /// Pieces a cell is made of: marks that join the grapheme before them
@@ -163,6 +162,14 @@ fn rules(line: &Line, bar: &str, cross: &str, options: &LayoutOptions) -> Vec<us
     out
 }
 
+fn options(ambiguous_wide: bool) -> LayoutOptions {
+    let mut options = LayoutOptions::default();
+    if ambiguous_wide {
+        options.width.ambiguous = AmbiguousWidth::Wide;
+    }
+    options
+}
+
 fn marks(glyphs: Glyphs) -> (&'static str, &'static str) {
     match glyphs {
         Glyphs::Unicode | Glyphs::Basic => ("│", "┼"),
@@ -218,8 +225,9 @@ proptest! {
         t in table(),
         w in prop::sample::select(WIDTHS),
         glyphs in glyphs(),
+        ambiguous_wide in any::<bool>(),
     ) {
-        let options = LayoutOptions::default();
+        let options = options(ambiguous_wide);
         let l = layout(&doc(&t.md), w, &options, glyphs);
         prop_assert_eq!(l.tables.len(), 1, "{:?}", shown(&l));
         aligned(&t, &l, glyphs, &options)?;
@@ -297,4 +305,40 @@ fn a_cell_that_starts_with_a_cluster_joining_a_space_is_padded_when_the_table_wr
         24,
         Glyphs::Unicode,
     );
+}
+
+/// The divider's width and the first row's, with ambiguous characters
+/// wide, and the divider's characters.
+fn divider_and_row(md: &str) -> (usize, usize, String) {
+    let options = options(true);
+    let l = layout(&doc(md), 80, &options, Glyphs::Unicode);
+    (
+        line_width(&l.lines[1], &options),
+        line_width(&l.lines[0], &options),
+        common::text(&l.lines[1]),
+    )
+}
+
+fn only_rule_glyphs(divider: &str) {
+    assert!(
+        divider.chars().all(|c| matches!(c, '─' | '┼' | ' ')),
+        "{divider:?}"
+    );
+}
+
+/// The smallest case: the row is three cells wide and the divider was
+/// six, made of `w + 2` rules of two cells each.
+#[test]
+fn the_divider_of_a_one_cell_column_is_as_wide_as_the_row_with_ambiguous_wide() {
+    let (divider, row, shown) = divider_and_row("| a |\n|---|");
+    assert_eq!(divider, row, "{shown:?}");
+    only_rule_glyphs(&shown);
+}
+
+/// A column of an odd width: two-cell rules cannot fill it alone.
+#[test]
+fn the_divider_of_an_odd_width_column_is_as_wide_as_the_row_with_ambiguous_wide() {
+    let (divider, row, shown) = divider_and_row("| abc | de |\n|---|---|\n| f | ghi |");
+    assert_eq!(divider, row, "{shown:?}");
+    only_rule_glyphs(&shown);
 }
