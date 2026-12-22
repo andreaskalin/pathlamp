@@ -52,7 +52,7 @@ use crate::{
     pieces,
 };
 use pathlamp_model::{BlockKind, Document};
-use pathlamp_text::{grapheme_width, graphemes, is_printable_ascii, row_width, sanitise, width_of};
+use pathlamp_text::{LineUnit, graphemes, is_printable_ascii, line_units, row_width, width_of};
 
 /// What the height pass measures of one top-level block. Line indices
 /// count from the block's first layout line, 0.
@@ -282,166 +282,84 @@ pub(crate) fn summarise(lines: &[Line], options: &LayoutOptions) -> BlockHeight 
 /// The measure of `text`, a piece of a cut line, wrapped hard at
 /// `width` (the layout wraps lines), counted without laying it out:
 /// its units are collected as the builder collects them and placed in
-/// rows by the hard wrap's rules ([`HardRows`]), keeping none. A run of
-/// printable ASCII is placed from its bytes, without segmenting it; the
-/// stretches between are cut as [`row_width`] cuts them, at a pair of
-/// printable ASCII bytes, and their graphemes found by [`each_grapheme`].
-/// A grapheme that follows the one before it shown as itself does not
-/// join it (it is a grapheme of the text): when it is shown as itself
-/// too, it adds as many cells as it has alone and starts a cluster,
-/// which is what the builder finds; any other grapheme is collected by
-/// the builder's rule ([`collect`]). `None` when `text` has a line
-/// ending, which the builder breaks the line at.
+/// rows by the hard wrap's rules ([`HardRows`]), keeping none. Its
+/// graphemes come from [`line_units`], a run of printable ASCII placed
+/// from its bytes. A grapheme that follows the one before it shown as
+/// itself does not join it (both are graphemes of the text): when it is
+/// shown as itself too, it adds as many cells as it has alone and starts
+/// a cluster, as the builder finds; any other is collected by the
+/// builder's rule ([`collect`]). `None` when `text` has a line ending,
+/// which the builder breaks the line at.
 pub(crate) fn wrapped_measure(
     text: &str,
     width: usize,
     options: &LayoutOptions,
 ) -> Option<BlockHeight> {
-    let bytes = text.as_bytes();
-    let mut rows = HardRows::new(width, options.width);
-    let (mut col, mut last) = (0, String::new());
-    // The grapheme before when it is shown as itself, else `last` is the
-    // line's last grapheme as the builder has it.
-    let mut own = Some("");
-    let mut at = 0;
-    while at < bytes.len() {
-        let run = bytes[at..]
-            .iter()
-            .position(|&byte| !printable(byte))
-            .unwrap_or(bytes.len() - at);
-        // The last printable byte before a stretch is segmented with it:
-        // a combining mark may join it.
-        let plain = if at + run == bytes.len() {
-            bytes.len()
-        } else {
-            at + run.saturating_sub(1)
-        };
-        if plain > at {
-            rows.push_plain(&text[at..plain]);
-            col += plain - at;
-            own = Some(&text[plain - 1..plain]);
-        }
-        if plain == bytes.len() {
-            break;
-        }
-        let end = stretch_end(bytes, at + run);
-        let stretch = &text[plain..end];
-        if stretch.contains('\n') {
-            return None;
-        }
-        each_grapheme(stretch, |g| {
-            let shows_itself = !g.bytes().any(suspect) || matches!(sanitise(g), Cow::Borrowed(_));
-            if let Some(before) = own {
-                if g != "\t" && shows_itself {
-                    let width = match g.as_bytes() {
-                        [_] => 1,
-                        _ => grapheme_width(g, options.width),
-                    };
-                    rows.push(g, width, width, true);
-                    col += width;
-                    own = Some(g);
-                    return;
-                }
-                last.clear();
-                last.push_str(before);
-            }
-            let unit = collect(g, col, &mut last, options);
-            rows.push(&unit.text, unit.width, unit.alone, unit.new_cluster);
-            col += unit.width;
-            own = (g != "\t" && matches!(unit.text, Cow::Borrowed(_))).then_some(g);
-        });
-        at = end;
+    if text.contains('\n') {
+        return None;
     }
-    Some(rows.finish())
-}
-
-/// Calls `f` with each grapheme of `stretch`, in order, as [`graphemes`]
-/// gives them. There is a boundary between two characters when either
-/// is a tab (a control) or both are [`other`]; a character with one on
-/// each side is a grapheme alone, without segmenting it, and the text
-/// between two boundaries is segmented alone, as it may be: no rule of
-/// segmentation looks back past a character that is `other`.
-fn each_grapheme<'t>(stretch: &'t str, mut f: impl FnMut(&'t str)) {
-    let mut whole = |part: &'t str| {
-        if part.chars().nth(1).is_none() {
-            f(part);
-        } else {
-            graphemes(part).for_each(&mut f);
-        }
+    let mut wrapped = Wrapped {
+        rows: HardRows::new(width, options.width),
+        options,
+        col: 0,
+        own: Some(""),
+        last: String::new(),
     };
-    let mut start = 0;
-    let mut chars = stretch.char_indices().peekable();
-    while let Some((_, c)) = chars.next() {
-        let Some(&(next, n)) = chars.peek() else {
-            break;
-        };
-        if c == '\t' || n == '\t' || (other(c) && other(n)) {
-            whole(&stretch[start..next]);
-            start = next;
+    line_units(text, options.width, &mut |unit| match unit {
+        LineUnit::Plain(run) => wrapped.plain(run),
+        LineUnit::Grapheme(g, itself) => wrapped.grapheme(g, itself),
+    });
+    Some(wrapped.rows.finish())
+}
+
+/// A line being measured by [`wrapped_measure`].
+struct Wrapped<'t, 'o> {
+    rows: HardRows,
+    options: &'o LayoutOptions,
+    /// The column of the logical line, as the builder counts it.
+    col: usize,
+    /// The grapheme before when it is shown as itself; else `last` is
+    /// the line's last grapheme as the builder has it.
+    own: Option<&'t str>,
+    last: String,
+}
+
+impl<'t> Wrapped<'t, '_> {
+    /// A run of printable ASCII, each byte a grapheme of the line: after
+    /// a grapheme shown as itself or printable ASCII (a tab's last space),
+    /// each byte is one cell that starts a cluster.
+    fn plain(&mut self, run: &'t str) {
+        let mut run = run;
+        let plain_last = |last: &str| matches!(last.as_bytes(), [b' '..=b'~']);
+        while self.own.is_none() && !plain_last(&self.last) && !run.is_empty() {
+            self.grapheme(&run[..1], Some(1));
+            run = &run[1..];
+        }
+        if !run.is_empty() {
+            self.rows.push_plain(run);
+            self.col += run.len();
+            self.own = Some(&run[run.len() - 1..]);
         }
     }
-    if start < stretch.len() {
-        whole(&stretch[start..]);
+
+    /// The grapheme `g`, as wide as `itself` when it is shown as itself.
+    fn grapheme(&mut self, g: &'t str, itself: Option<usize>) {
+        if let Some(before) = self.own {
+            if let Some(width) = itself {
+                self.rows.push(g, width, width, true);
+                self.col += width;
+                self.own = Some(g);
+                return;
+            }
+            self.last.clear();
+            self.last.push_str(before);
+        }
+        let unit = collect(g, self.col, &mut self.last, self.options);
+        self.rows
+            .push(&unit.text, unit.width, unit.alone, unit.new_cluster);
+        self.col += unit.width;
+        self.own = (g != "\t" && matches!(unit.text, Cow::Borrowed(_))).then_some(g);
     }
-}
-
-/// Whether `c` is one of a set of characters whose grapheme cluster
-/// break property is Other: no rule joins one to an `other` character
-/// before or after it. Printable ASCII, and the letters, punctuation,
-/// symbols, kana, ideographs and emoji of the blocks below, without
-/// their marks and format characters.
-fn other(c: char) -> bool {
-    matches!(
-        u32::from(c),
-        0x20..=0x7e
-            | 0xa0..=0xac
-            | 0xae..=0x2ff
-            | 0x370..=0x482
-            | 0x48a..=0x52f
-            | 0x1e00..=0x1fff
-            | 0x2000..=0x200a
-            | 0x2010..=0x2027
-            | 0x202f..=0x205f
-            | 0x2070..=0x20cf
-            | 0x20f1..=0x2bff
-            | 0x3000..=0x3029
-            | 0x3030..=0x303f
-            | 0x3041..=0x3096
-            | 0x309b..=0x30ff
-            | 0x3400..=0x4dbf
-            | 0x4e00..=0x9fff
-            | 0xff01..=0xff9d
-            | 0xffa0..=0xffef
-            | 0x1f300..=0x1f3fa
-            | 0x1f400..=0x1f64f
-            | 0x1f680..=0x1f6ff
-            | 0x1f900..=0x1f9ff
-            | 0x20000..=0x2fa1f
-    )
-}
-
-/// Whether `byte` is printable ASCII: a space or a visible character.
-fn printable(byte: u8) -> bool {
-    matches!(byte, b' '..=b'~')
-}
-
-/// Whether `byte` may be part of a character [`sanitise`] replaces: a
-/// byte below a space or DEL, or the lead byte of C1 controls (0xC2),
-/// of the bidi embeddings and isolates (0xE2) or of tag characters
-/// (0xF3), as [`row_width`] tells.
-fn suspect(byte: u8) -> bool {
-    matches!(byte, 0x00..=0x1f | 0x7f | 0xc2 | 0xe2 | 0xf3)
-}
-
-/// The end of the stretch that holds the byte at `from`, as
-/// [`row_width`] ends it: just after the first byte at or after it that
-/// a printable ASCII byte follows, when it is printable ASCII too; the
-/// end of `bytes` when there is none.
-fn stretch_end(bytes: &[u8], from: usize) -> usize {
-    bytes[from..]
-        .windows(2)
-        .position(|pair| printable(pair[0]) && printable(pair[1]))
-        .map_or(bytes.len(), |pair| from + pair + 1)
 }
 
 #[cfg(test)]
@@ -526,32 +444,6 @@ mod tests {
             prop_assert_eq!(
                 wrapped_measure(&text, width, &options),
                 Some(laid_out(&text, width, &options))
-            );
-        }
-    }
-
-    /// Every character `other` holds has the grapheme cluster break
-    /// property Other: it is no extend, spacing mark or joiner (it does
-    /// not join a letter before it), no prepended mark (no letter after
-    /// it), no control (a combining mark joins it), no regional
-    /// indicator nor Hangul jamo or syllable (it does not join itself, a
-    /// vowel or a final jamo).
-    #[test]
-    fn every_other_character_breaks_as_other() {
-        let count = |s: String| graphemes(&s).count();
-        for c in (0..=0x2fa1f)
-            .filter_map(char::from_u32)
-            .filter(|&c| other(c))
-        {
-            assert!(
-                count(format!("x{c}")) == 2
-                    && count(format!("{c}x")) == 2
-                    && count(format!("{c}{c}")) == 2
-                    && count(format!("{c}\u{1161}")) == 2
-                    && count(format!("{c}\u{11a8}")) == 2
-                    && count(format!("{c}\u{301}")) == 1,
-                "U+{:04X}",
-                u32::from(c)
             );
         }
     }
