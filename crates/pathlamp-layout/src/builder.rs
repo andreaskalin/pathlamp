@@ -146,7 +146,9 @@ pub(crate) fn shown<'g>(
     #[cfg(test)]
     tests::SHOWN.with(|count| count.set(count.get() + 1));
     let plain_last = last.is_empty() || printable_ascii(last);
-    if g == "\t" && plain_last {
+    // A tab whose first space does not join the grapheme before adds
+    // its spaces, which end the line: what the join measures.
+    if g == "\t" && (plain_last || !joins(last, " ")) {
         last.clear();
         last.push(' ');
         return tab(col, options);
