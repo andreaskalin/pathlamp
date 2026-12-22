@@ -222,7 +222,7 @@ backlog items):
 * [x] [Panes, reloads and a narrow screen do not end the program](milestone-2-packaging/panes-random-panics.md) — 3 pts (found 2026-12-20 by the review of reload-while-typing; split roles)
 * [x] [Enter in the history pane after another file was opened goes to the entry chosen](milestone-2-packaging/history-pane-stale-entry.md) — 5 pts (3 before P102; found 2026-12-20 by the review of pane-close-place; split roles)
 * [ ] [A resize that moves nothing, then a reload, does not scroll the search](milestone-2-packaging/typed-place-after-resize.md) — 2 pts (found 2026-12-21 by the review of reload-while-typing; split roles)
-* [ ] [Back, Escape and marks go to a place that is there](milestone-2-packaging/history-closed-corners.md) — 5 pts (found 2026-12-21 by the review of history-pane-stale-entry; split roles)
+* [x] [Back, Escape and marks go to a place that is there](milestone-2-packaging/history-closed-corners.md) — 5 pts (found 2026-12-21 by the review of history-pane-stale-entry; split roles)
 * [ ] [A place found again after a close, a move or a mark is the right one](milestone-2-packaging/history-corners-review.md) — 3 pts (found 2026-12-22 by the review of history-closed-corners; split roles)
 * [ ] [Standard input is never read on the main loop](milestone-2-packaging/stdin-read-on-loop.md) — 3 pts (found 2026-12-22 by the review of history-closed-corners; older; split roles)
 * [x] [The test of change marks behind the help passes every time](milestone-2-packaging/marks-behind-help-test-race.md) — 1 pt (found 2026-12-21 by `cargo xtask red`)
