@@ -41,3 +41,10 @@ so that no cell is cut off.
   numbers on or off. Minimal cases found: `中<TAB>𑶓𑶓 ` at width 2
   (row `𑶓𑶓 ` is 3), and `aa<TAB>ᤳᤳ` numbered at width 8. A
   `.proptest-regressions` file is committed beside it.
+
+**Orchestrator, 2026-12-22: the test's premise fixed.** A framed row always
+holds the borders, numbered or not (framing depends on the width only), so
+its drawn text was never "a single grapheme" and a joined cluster wider than
+a room of 2 could not be excused. The exception now looks at the row's code
+(`code.block` runs, padding spaces left out). Both tests still fail on the
+code as it was.
