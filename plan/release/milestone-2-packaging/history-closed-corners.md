@@ -32,13 +32,13 @@ so that rare cases do not end the program or reopen a file I closed.
 
 ## Acceptance criteria
 
-- [ ] Going to the entry of a file that has become a link never panics, and
+- [x] Going to the entry of a file that has become a link never panics, and
       shows the file the link leads to at the entry's line.
-- [ ] Escape from the prompt and the file finder goes to the place it was
+- [x] Escape from the prompt and the file finder goes to the place it was
       opened at, also after `doc.close`, with or without a jump, by a script.
-- [ ] The open history pane lists what `nav.history` lists after any reload.
+- [x] The open history pane lists what `nav.history` lists after any reload.
 
-- [ ] `mark.jump` to a closed directory lists it again, and to a closed
+- [x] `mark.jump` to a closed directory lists it again, and to a closed
       document that cannot be opened again says so at once; neither it nor `nav.goto`
       reads standard input again.
 
@@ -75,3 +75,45 @@ Tests are in `crates/pathlamp-core/tests/history_closed_corners.rs` and
 * **Not red:** `mark_jump_to_the_closed_help_is_an_error_and_nothing_moves`
   passes already (error, nothing moves); it guards the criterion's help
   half. The message wording is not asserted anywhere.
+
+## As built (2026-12-22)
+
+* **A file that has become a link:** `Open::step` and `Open::jump_to`
+  (`crates/pathlamp-core/src/commands/open.rs`) share `Open::arrive`, in
+  place of the `debug_assert_eq!`. When the document read for the entry has
+  another path than the entry (the link resolved), every history entry of
+  the old path moves to the document's path, each at the start of its line,
+  or the last line the file has. So Back shows the file the link leads to at
+  the entry's line, and the history lists that file from then on.
+* **Escape from the prompt and the finder:** the origin `record_origin`
+  keeps (`crates/pathlamp-tui/src/prompt.rs`) has the session's location
+  (from `session.info`) beside the history index. `prompt.abort` restores
+  the view as before when the session is still at that entry and in that
+  file; else it goes with `nav.jump` to the entry that has the location's
+  file: the one it was at, or the one right after it, which is where a
+  script's jump records a place left in another file than the entry (after
+  `doc.close`). When neither is in that file (the document was closed and
+  cannot be opened again), it leaves the session where the close put it,
+  the place before. `closed.rs` calls `prompt::renumber_origin` with the
+  new `nav.history`, which finds the entry again as `away.rs` does: the
+  last up to its number with the same location, else the same file.
+* **History pane after a reload:** a reload of a file not shown moves the
+  lines of its entries but not the generation, so `view::follow` did not
+  read the list again. `reload::refresh` now reads `nav.history` on any
+  `doc.reloaded` while the pane is open, and `History::relist`
+  (`crates/pathlamp-tui/src/history.rs`) takes the new lines, keeping the
+  cursor and the filter when the entries are of the same files and the
+  current one is the same, else lists afresh as `load` does.
+* **Marks and standard input:** `mark.jump` lists a closed directory again
+  (`dir::reopen`, as the history does) and jumps to the mark's line, or the
+  last line of the listing. `Open` remembers that standard input was
+  opened (`stdin_taken`); `load_stamped` in `commands/doc.rs`, which
+  `nav.goto`, `mark.jump` and the history use, then refuses `-` when it is
+  not open: error 1001 `doc.not_open`, "standard input was closed and
+  cannot be read again", and nothing is read. `mark.jump` reports it, as a
+  closed help or results list, as 1001 `mark.target_missing`. `doc.open
+  path=-` with a stream open still shows what the stream has read, as
+  before; without one it gets the same error.
+* No command text changed. `mark.target_missing` is in the text of
+  `mark.jump` already; `doc.not_open` is an existing kind (`doc.reload`),
+  not named in the text of `nav.goto` or `doc.open`.
