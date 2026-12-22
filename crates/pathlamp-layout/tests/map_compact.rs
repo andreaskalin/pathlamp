@@ -681,3 +681,15 @@ fn a_document_of_one_5_mb_line_has_no_unit_per_grapheme() {
     let c = l.map.to_cell(o).unwrap();
     assert_eq!(l.map.to_source(c), Some(o));
 }
+
+#[test]
+fn a_mark_after_a_wide_character_maps_as_the_oracle() {
+    let p = Params {
+        tab_width: 0,
+        join_lines: false,
+        code_line_numbers: false,
+        glyphs: 0,
+        mode: 0,
+    };
+    agrees_with_oracle(&doc("\u{3134D}*\u{0BBF}*"), 2, &p).unwrap();
+}
