@@ -153,8 +153,14 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let threshold = long_line_threshold(context);
             let open = context.state_mut();
             let mark = find(open, &p.name)?;
+            if open.get(&mark.path).is_none() && std::path::Path::new(&mark.path).is_dir() {
+                let document = super::dir::reopen(open, &mark.path)?;
+                let lines = document.text.line_count().max(1);
+                let pos = pathlamp_nav::line_start(&document, mark.pos.line.min(lines));
+                return Ok(open.jump(document, pos).clone());
+            }
             let document = load_noted(open, threshold, &mark.path).map_err(|e| {
-                if e.kind() == "doc.not_found" {
+                if matches!(e.kind(), "doc.not_found" | "doc.not_open") {
                     Error::not_found(
                         "mark.target_missing",
                         format!("the file of mark `{}` is gone: {}", p.name, mark.path),

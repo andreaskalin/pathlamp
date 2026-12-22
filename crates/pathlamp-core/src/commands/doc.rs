@@ -800,6 +800,9 @@ fn load_stamped(
         return Ok((open_already.clone(), None));
     }
     let key = if path == STDIN {
+        if open.stdin_taken() {
+            return Err(stdin_taken());
+        }
         STDIN.to_string()
     } else {
         resolve(path)?
@@ -1167,6 +1170,15 @@ pub(super) fn current(open: &Open) -> Result<&Document, Error> {
 pub(super) fn not_a_file(path: &str) -> Error {
     Error::not_permitted("doc.not_a_file", format!("`{path}` is not a file on disk"))
         .with_data("path", path.into())
+}
+
+/// Standard input, opened before and closed since: it is read once.
+fn stdin_taken() -> Error {
+    Error::not_found(
+        "doc.not_open",
+        "standard input was closed and cannot be read again",
+    )
+    .with_data("path", STDIN.into())
 }
 
 fn not_open(path: &str) -> Error {
