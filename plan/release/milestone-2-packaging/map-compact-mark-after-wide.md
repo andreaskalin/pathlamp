@@ -25,10 +25,10 @@ so that what I see does not depend on the size of the document.
 
 ## Acceptance criteria
 
-- [ ] The minimal input above is a regression case of the property (in its
+- [x] The minimal input above is a regression case of the property (in its
       `.proptest-regressions` file or as its own test), and passes.
-- [ ] Which side was wrong, and why, is recorded here.
-- [ ] `anything_maps_as_the_oracle` passes 10 000 cases locally.
+- [x] Which side was wrong, and why, is recorded here.
+- [x] `anything_maps_as_the_oracle` passes 10 000 cases locally (20 000 were run).
 
 ## Execution notes
 
@@ -53,3 +53,28 @@ so that what I see does not depend on the size of the document.
 * **10 000 cases**, with the regressions file moved aside so the seed did
   not stop the run: `anything_maps_as_the_oracle` passed, and so did the
   other four properties at 10 000 cases each. No other failing input.
+
+## As built (2026-12-22)
+
+* **The oracle was the wrong side.** `tests/map_compact/oracle/` was frozen
+  before join-within-run (a grapheme joins the one before it only inside a
+  style run) and before the per-run wrap fixes of table-cell-width-per-run.
+  Current `src/` follows the documented rules; `𱍐*ி*` at width 2 is two
+  rows, as `src/` gives, not one row 3 cells wide.
+* **Ported into the oracle**, keeping one unit per grapheme:
+  * `builder.rs`: a grapheme joins the one before it only when class and
+    link are the same (the join is reset at a run change); `follows`
+    removed, so a table cell is measured from an empty line; items carry
+    `measure` (width options) and `new_cluster`.
+  * `wrap.rs`: what fits is decided by the cells a unit has on the line it
+    goes on (`alone` at a row start, re-measured against the row's own
+    style run while the row is stale); a word is fitted by placing its
+    units on a copy of the line.
+  * The oracle's code blocks had their own hard wrap; no divergence showed
+    there, so it was left as it is.
+* **Result:** `--test map_compact` passes, also with the property cases
+  raised to 20 000 (the test hard-codes 128, so the count was raised in the
+  file for the run only and restored; `PROPTEST_CASES` does not override it).
+  `cargo test -p pathlamp-layout`, `cargo fmt --check` and clippy pass.
+* The orchestrator fixed the test's premise (P100 allows it); no change to
+  `src/`.
