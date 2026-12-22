@@ -76,3 +76,7 @@ so that a busy machine does not fail it.
 
 * **Crates:** pathlamp-tui.
 * **Points:** 1. **Model:** opus.
+
+**Orchestrator, 2026-12-22:** `git_marks.rs` had the same pattern; its
+`Viewer` now turns the watcher's reload off the same way. No test there
+relies on the watcher.
