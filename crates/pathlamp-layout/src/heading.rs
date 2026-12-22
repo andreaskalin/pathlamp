@@ -22,14 +22,16 @@
 //!
 //! A rule is a short line of `─` under the `unicode` and `basic` glyph
 //! sets and of `-` under `ascii`: [`RULE_WIDTH`] characters, or the
-//! layout width if that is smaller. The run has class `rule`. Every cell
+//! layout width if that is smaller. The length is in cells: where ambiguous
+//! characters are drawn wide, the rule is as many `─` as fit, and a space
+//! for a cell left over. The run has class `rule`. Every cell
 //! maps to the start of the rule's source, so a position in the source
 //! shows at the start of the rule.
 //!
 //! Ported in behaviour, not code, from markless (heading `#` prefix, the
 //! short rule); markless is MIT licensed.
 
-use crate::builder::{Builder, Prefix};
+use crate::builder::{Builder, Prefix, fill};
 use crate::{Glyphs, paragraph};
 use pathlamp_model::{Block, BlockKind};
 
@@ -73,8 +75,9 @@ pub(crate) fn lay_out_rule(b: &mut Builder<'_>, block: &Block) {
         Glyphs::Unicode | Glyphs::Basic => "─",
     };
     b.begin(&block.id, start);
-    for _ in 0..RULE_WIDTH.min(b.width()) {
-        b.push(dash, start..end, "rule", None);
+    let rule = fill(dash, RULE_WIDTH.min(b.width()), b.width_options());
+    for g in pathlamp_text::graphemes(&rule) {
+        b.push(g, start..end, "rule", None);
     }
     b.end(end);
 }

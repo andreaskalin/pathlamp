@@ -861,6 +861,16 @@ impl<'a> Builder<'a> {
     }
 }
 
+/// `cells` cells of `glyph`, as many glyphs as fit when it is wider than
+/// one cell (ambiguous characters taken as wide), a space for a cell
+/// left over.
+pub(crate) fn fill(glyph: &str, cells: usize, options: pathlamp_text::WidthOptions) -> String {
+    let each = width_of(glyph, options).max(1);
+    let mut out = glyph.repeat(cells / each);
+    out.push_str(&" ".repeat(cells % each));
+    out
+}
+
 #[cfg(test)]
 mod tests {
     //! A grapheme is measured as the join of the line's last grapheme and
