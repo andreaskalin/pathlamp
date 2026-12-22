@@ -31,3 +31,36 @@ so that I do not lose my place and my session.
 * **Crates:** pathlamp-tui. **Split roles** (P100). After
   reload-while-typing and history-pane-stale-entry.
 * **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+
+## Test writer's notes (2026-12-22)
+
+Tests: `crates/pathlamp-tui/tests/panes_random_panics.rs`. All four fail on
+the current code.
+
+* **Index out of range** (`window.rs`, `&self.layout.lines[..(found + 1) - base]`),
+  test `closing_the_directory_pane_after_a_resize_with_the_cursor_in_a_wrapped_line_does_not_panic`.
+  Minimal steps, on a 40-line text file with long wrapping lines, screen
+  40x12: open the directory pane (`pane.toggle dir`); `view.cursor` to line
+  28, column 60 (this switches on the column cursor); `view.resize` to
+  30x12; close the pane (`pane.toggle dir`). With column 1 instead of 60
+  there is no panic. A JSON file shown formatted was not needed: the
+  random search found the same panic on text, markdown and JSON.
+* **`size.width - left` overflow** (`view.rs`, `render_body`): with line
+  numbers on, a screen narrower than the line-number gutter. Test
+  `a_screen_narrower_than_the_line_number_gutter_does_not_panic`: line
+  numbers on, `view.resize` to 2 columns (text file). Test
+  `opening_the_directory_pane_on_a_narrow_screen_with_line_numbers_does_not_panic`:
+  resize to 3 columns, open the directory pane (`-`... via `pane.toggle`),
+  line numbers on. A 33-column screen alone did not reproduce it; widths
+  1 to 3 do, for text and JSON.
+* **Property** `panes_the_help_resizes_reloads_and_formatting_never_panic`:
+  2000 cases, 1 to 7 steps each, on a text, markdown or JSON file; steps
+  are keys (`-`, F1, q, esc, j, tab, enter), pane open/close/toggle, help,
+  `view.format`, line numbers, wrap, join lines, column cursor,
+  `view.cursor`, scroll, `nav.back`, reloads after the file changed, and
+  resizes down to 1x1. It fails on current code in 11 s (the overflow is
+  found first, then it shrinks). Runtime when it passes is not known: a
+  copy that swallowed the panics ran its 2000 cases in about 234 s in a
+  debug build (many cases end early at a panic), so a green run may take
+  4 minutes or more; the fix may want fewer cases or lighter documents.
+  No persistence file for failures is written.
