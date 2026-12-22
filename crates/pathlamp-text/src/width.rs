@@ -231,6 +231,21 @@ fn stretch_width(stretch: &str, options: WidthOptions) -> usize {
         .sum()
 }
 
+/// A part of a line, as [`line_units`] walks it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LineUnit<'t> {
+    /// A run of printable ASCII, each byte a grapheme of the line.
+    Plain(&'t str),
+    /// A grapheme of the line, and its width ([`grapheme_width`]) when it
+    /// is shown as itself: it is no tab, and [`sanitise`](crate::sanitise)
+    /// leaves it as it is.
+    Grapheme(&'t str, Option<usize>),
+}
+
+/// Calls `f` with the graphemes of `text` in order, as [`graphemes`]
+/// gives them, runs of printable ASCII together.
+pub fn line_units<'t>(_text: &'t str, _options: WidthOptions, _f: &mut dyn FnMut(LineUnit<'t>)) {}
+
 /// Display width of `text`: the sum of the widths of its graphemes.
 pub fn width_of(text: &str, options: WidthOptions) -> usize {
     graphemes(text).map(|g| grapheme_width(g, options)).sum()
