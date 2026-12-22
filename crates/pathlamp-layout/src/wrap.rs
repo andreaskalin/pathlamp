@@ -45,6 +45,8 @@ use std::ops::Range;
 
 use pathlamp_text::{WidthOptions, graphemes, joins, width_of};
 
+use crate::BlockHeight;
+
 /// One unit of a logical line: a rendered grapheme.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Item {
@@ -102,10 +104,22 @@ fn measure_after_row(row: &[Item], item: &Item) -> (usize, bool) {
         .map(|i| i.text.as_str())
         .collect();
     let run: String = run.into_iter().rev().collect();
-    let last = graphemes(&run).last().unwrap_or_default();
-    let joined = format!("{last}{}", item.text);
-    let added = width_of(&joined, item.measure).saturating_sub(width_of(last, item.measure));
-    (added, !item.new_cluster || joins(last, &item.text))
+    measure_after_run(&run, &item.text, item.new_cluster, item.measure)
+}
+
+/// What [`measure_after_row`] gives a unit of text `text` at the end of
+/// the style run `run`, measured with `measure`, that starts a cluster of
+/// its own where it was collected when `new_cluster`.
+fn measure_after_run(
+    run: &str,
+    text: &str,
+    new_cluster: bool,
+    measure: WidthOptions,
+) -> (usize, bool) {
+    let last = graphemes(run).last().unwrap_or_default();
+    let joined = format!("{last}{text}");
+    let added = width_of(&joined, measure).saturating_sub(width_of(last, measure));
+    (added, !new_cluster || joins(last, text))
 }
 
 struct Wrapper {
@@ -386,4 +400,141 @@ pub(crate) fn hard_wrap_items(
         rows.last_mut().expect("there is a row").push(item);
     }
     rows
+}
+
+/// The rows [`hard_wrap_items`] splits a logical line into, counted as
+/// its units come, without keeping them: for a line of one style run and
+/// no prefixes, as a piece of a cut line is. Each rule of
+/// [`hard_wrap_items`] is followed here as it is there, on the text and
+/// the widths a unit has as an [`Item`]; a stretch of printable ASCII is
+/// placed a row at a time ([`HardRows::push_plain`]).
+pub(crate) struct HardRows {
+    /// The room of every row: the width, at least 1.
+    room: usize,
+    measure: WidthOptions,
+    /// The rows before the current one.
+    done: usize,
+    /// The text of the current row while it is stale, all that is
+    /// measured of it.
+    row: String,
+    /// Whether the current row holds a unit.
+    filled: bool,
+    /// The cells of the current row.
+    used: usize,
+    /// As in [`hard_wrap_items`]: the cluster the row starts with began
+    /// before the row.
+    stale: bool,
+    widest: usize,
+    first_text: Option<usize>,
+}
+
+impl HardRows {
+    /// No rows yet of a line wrapped at `width`, its text measured with
+    /// `measure`.
+    pub(crate) fn new(width: usize, measure: WidthOptions) -> Self {
+        HardRows {
+            room: width.max(1),
+            measure,
+            done: 0,
+            row: String::new(),
+            filled: false,
+            used: 0,
+            stale: false,
+            widest: 0,
+            first_text: None,
+        }
+    }
+
+    fn new_row(&mut self) {
+        self.widest = self.widest.max(self.used);
+        self.done += 1;
+        self.row.clear();
+        self.filled = false;
+        self.used = 0;
+    }
+
+    /// Add a unit of `text` and `width` cells to the current row.
+    fn put(&mut self, text: &str, width: usize) {
+        if !text.is_empty() {
+            self.first_text.get_or_insert(self.done);
+        }
+        if self.stale {
+            self.row.push_str(text);
+        }
+        self.filled = true;
+        self.used += width;
+    }
+
+    /// Place the next unit: an item of `text`, `width`, `alone` and
+    /// `new_cluster`, as [`hard_wrap_items`] places it.
+    pub(crate) fn push(&mut self, text: &str, mut width: usize, alone: usize, new_cluster: bool) {
+        if self.stale && self.filled {
+            (width, self.stale) = measure_after_run(&self.row, text, new_cluster, self.measure);
+        }
+        let overflows = width > 0 && self.used + width > self.room;
+        let starts_row = !self.filled || (overflows && self.used == 0);
+        if !starts_row && overflows {
+            self.new_row();
+        }
+        if !starts_row && self.filled {
+            self.put(text, width);
+            return;
+        }
+        self.stale = !new_cluster;
+        let spaces = text.chars().all(|c| c == ' ');
+        if spaces && alone > self.room {
+            let mut left = alone;
+            let mut first = true;
+            while left > 0 {
+                if !first {
+                    self.new_row();
+                }
+                let width = left.min(self.room);
+                self.put(&" ".repeat(width), width);
+                left -= width;
+                first = false;
+            }
+        } else if spaces && width != alone {
+            self.put(&" ".repeat(alone), alone);
+        } else {
+            self.put(text, alone);
+        }
+    }
+
+    /// Place the units of `text`, printable ASCII that follows printable
+    /// ASCII or nothing on its line: each byte a unit of one cell that
+    /// starts a cluster of its own. Those after the row is no longer
+    /// stale fill rows of the room each.
+    pub(crate) fn push_plain(&mut self, text: &str) {
+        let mut rest = text;
+        while self.stale && self.filled && !rest.is_empty() {
+            self.push(&rest[..1], 1, 1, true);
+            rest = &rest[1..];
+        }
+        if rest.is_empty() {
+            return;
+        }
+        // The next unit either follows the row's or starts a row: the
+        // row is not stale after it.
+        self.stale = false;
+        while !rest.is_empty() {
+            if self.filled && self.used >= self.room {
+                self.new_row();
+            }
+            let take = (self.room - self.used).min(rest.len());
+            self.put(&rest[..take], take);
+            rest = &rest[take..];
+        }
+    }
+
+    /// The measure of the rows: how many, the first with text, the
+    /// widest.
+    pub(crate) fn finish(self) -> BlockHeight {
+        BlockHeight {
+            height: self.done + 1,
+            first_text: self.first_text,
+            heading_starts: Vec::new(),
+            widest: self.widest.max(self.used),
+        }
+    }
 }

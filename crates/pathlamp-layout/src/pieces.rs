@@ -44,7 +44,9 @@ use pathlamp_model::{Block, Document};
 use pathlamp_text::{Pos, grapheme_boundary_at_or_after};
 
 use crate::builder::Builder;
-use crate::heights::{chopped_measure, measure, plain_cells, plain_measure, summarise};
+use crate::heights::{
+    chopped_measure, measure, plain_cells, plain_measure, summarise, wrapped_measure,
+};
 use crate::{
     BlockHeight, Glyphs, Layout, LayoutOptions, PositionMap, build_block, fallback, spacing,
     top_level,
@@ -408,10 +410,10 @@ pub fn heights_pieces(
             let mut measured = match plain_cells(text) {
                 Some(cells) => plain_measure(std::iter::once(cells), width, options),
                 None if !options.wrap_lines => chopped_measure(text, options),
-                None => {
+                None => wrapped_measure(text, width, options).unwrap_or_else(|| {
                     let b = build_piece(document, &piece, width, options, glyphs);
                     summarise(&b.lines, options)
-                }
+                }),
             };
             if !piece.first {
                 measured.first_text = None;
@@ -470,7 +472,6 @@ mod tests {
         let line = format!("{}e\u{301}{}", "a".repeat(PIECE_BYTES - 1), "b".repeat(9));
         assert_eq!(cut_starts(&line), [0, PIECE_BYTES + 2]);
     }
-
 
     /// The heights of every piece of `line`, one line of a text
     /// document, wrapped at `width`: as measured, and as read off their

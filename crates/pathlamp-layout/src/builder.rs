@@ -221,6 +221,44 @@ fn width_after(g: &str, col: usize, last: &str, options: &LayoutOptions) -> usiz
     }
 }
 
+/// A grapheme as a line collects it: what [`Item`] has of it.
+pub(crate) struct Collected<'g> {
+    /// The text it shows.
+    pub text: Cow<'g, str>,
+    /// The display width it adds to the line.
+    pub width: usize,
+    /// The display width it has at the start of a line.
+    pub alone: usize,
+    /// Whether it starts a grapheme cluster of its own.
+    pub new_cluster: bool,
+}
+
+/// The grapheme `g` collected at column `col` of a line whose last
+/// grapheme so far is `last` (of the same style run), with `options`;
+/// `last` becomes the line's last grapheme, as in [`shown`].
+pub(crate) fn collect<'g>(
+    g: &'g str,
+    col: usize,
+    last: &mut String,
+    options: &LayoutOptions,
+) -> Collected<'g> {
+    // Whether it starts a grapheme cluster of its own, found before
+    // `shown` makes it the line's last grapheme.
+    let new_cluster = last.is_empty()
+        || if g == "\t" {
+            printable_ascii(last)
+        } else {
+            (printable_ascii(g) && printable_ascii(last)) || apart(g, last)
+        };
+    let (text, width) = shown(g, col, last, options);
+    Collected {
+        text,
+        width,
+        alone: width_after(g, 0, "", options),
+        new_cluster,
+    }
+}
+
 /// How the lines of the block being laid out are broken.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Breaking {
@@ -630,30 +668,20 @@ impl<'a> Builder<'a> {
         {
             open.last.clear();
         }
-        // Whether it starts a grapheme cluster of its own, found before
-        // `shown` makes it the line's last grapheme.
-        let new_cluster = open.last.is_empty()
-            || if g == "\t" {
-                printable_ascii(&open.last)
-            } else {
-                (printable_ascii(g) && printable_ascii(&open.last)) || apart(g, &open.last)
-            };
-        let (text, width) = shown(g, open.col, &mut open.last, &self.options);
-        let alone = width_after(g, 0, "", &self.options);
-        let open = self.open.as_mut().expect("a line is open");
+        let unit = collect(g, open.col, &mut open.last, &self.options);
         open.items.push(Item {
-            text: text.into_owned(),
-            width,
-            alone,
+            text: unit.text.into_owned(),
+            width: unit.width,
+            alone: unit.alone,
             source,
             class,
             link,
             style,
             mapped,
             measure: self.options.width,
-            new_cluster,
+            new_cluster: unit.new_cluster,
         });
-        open.col += width;
+        open.col += unit.width;
     }
 
     /// The graphemes of `s` as `push` would add them to a new line, with
