@@ -86,7 +86,7 @@ use crate::builder::Builder;
 use crate::map::Unit;
 use crate::{BlockMode, CodeLayout, Glyphs, Run};
 use pathlamp_model::{Block, BlockKind};
-use pathlamp_text::{graphemes, sanitise};
+use pathlamp_text::{WidthOptions, graphemes, sanitise, width_of};
 
 /// The narrowest layout width that is framed.
 const MIN_FRAME: usize = 6;
@@ -176,8 +176,15 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
         let range = open.unwrap_or((start, start));
         frame_line(b, id, width, glyphs, Some(&label), open.is_some(), range);
     }
+    // What a row's code is drawn after in its style run: the padding
+    // space of an unnumbered frame; the gutter and the frame's borders
+    // are runs of their own.
+    let lead = if framed && gutter == 0 { " " } else { "" };
     for (n, (&(s, e), cells)) in code.iter().zip(rendered).enumerate() {
-        for (i, (cells, from, to)) in rows(wrap(cells, room), s, e).into_iter().enumerate() {
+        for (i, (cells, from, to)) in rows(wrap(cells, room, lead, b.width_options()), s, e)
+            .into_iter()
+            .enumerate()
+        {
             let side = framed.then(|| {
                 let number = (gutter > 0).then(|| {
                     let shown = if i == 0 {
@@ -378,12 +385,28 @@ fn label_cells(b: &Builder<'_>, s: &str) -> Vec<Cell> {
         .collect()
 }
 
+/// The cells `text` adds after `last`, the last grapheme of what is
+/// drawn before it in its style run: the two are measured as one, as
+/// the paragraph wrapper does. And the new last grapheme.
+fn added(text: &str, last: &str, width: WidthOptions) -> (usize, String) {
+    let joined = format!("{last}{text}");
+    let added = width_of(&joined, width).saturating_sub(width_of(last, width));
+    (
+        added,
+        graphemes(&joined).last().unwrap_or_default().to_string(),
+    )
+}
+
 /// Hard-wrap `cells` into rows of at most `room` columns; a cell wider
 /// than the room (a tab) is split into space cells that fit, any other
-/// goes alone on its row. Always at least one row.
-fn wrap(cells: Vec<Cell>, room: usize) -> Vec<Vec<Cell>> {
+/// goes alone on its row. Always at least one row. A cell is as wide as
+/// it is after the one before it on its row, or after `lead` at the start
+/// of one: a cluster that joined what came before it in the line is
+/// another width where a row starts.
+fn wrap(cells: Vec<Cell>, room: usize, lead: &str, width: WidthOptions) -> Vec<Vec<Cell>> {
     let mut rows = vec![Vec::new()];
     let mut used = 0;
+    let mut last = lead.to_string();
     for cell in cells {
         let pieces = if cell.width > room && cell.text.chars().all(|c| c == ' ') {
             let mut left = cell.width;
@@ -402,13 +425,17 @@ fn wrap(cells: Vec<Cell>, room: usize) -> Vec<Vec<Cell>> {
         } else {
             vec![cell]
         };
-        for piece in pieces {
+        for mut piece in pieces {
             let row = rows.last_mut().expect("there is a row");
-            if !row.is_empty() && piece.width > 0 && used + piece.width > room {
+            let (mut w, mut next) = added(&piece.text, &last, width);
+            if !row.is_empty() && w > 0 && used + w > room {
                 rows.push(Vec::new());
                 used = 0;
+                (w, next) = added(&piece.text, lead, width);
             }
-            used += piece.width;
+            piece.width = w;
+            used += w;
+            last = next;
             rows.last_mut().expect("there is a row").push(piece);
         }
     }
