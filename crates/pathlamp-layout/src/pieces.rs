@@ -554,7 +554,8 @@ mod tests {
             tab_width in 0usize..9,
             wide in any::<bool>(),
         ) {
-            let unit = atoms.concat();
+            // A letter in each, so that the line is many graphemes.
+            let unit = format!("{}x", atoms.concat());
             let line = unit.repeat((3 * PIECE_BYTES).div_ceil(unit.len()) + 1);
             let (measured, laid_out) =
                 measured_and_laid_out(&line, width, &wrapped(tab_width, wide));

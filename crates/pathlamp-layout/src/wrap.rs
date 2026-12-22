@@ -414,8 +414,8 @@ pub(crate) struct HardRows {
     measure: WidthOptions,
     /// The rows before the current one.
     done: usize,
-    /// The text of the current row while it is stale, all that is
-    /// measured of it.
+    /// The text of the current row up to where it is neither stale nor
+    /// without width, all that is measured of it.
     row: String,
     /// Whether the current row holds a unit.
     filled: bool,
@@ -458,7 +458,9 @@ impl HardRows {
         if !text.is_empty() {
             self.first_text.get_or_insert(self.done);
         }
-        if self.stale {
+        // A row turns stale only at its start, or while it has no
+        // width (it holds only units of none).
+        if self.stale || self.used == 0 {
             self.row.push_str(text);
         }
         self.filled = true;
