@@ -73,11 +73,13 @@ fn rows(event_loop: &mut EventLoop) -> Vec<String> {
     serde_json::from_value(call(event_loop, "view.render")["lines"].clone()).unwrap()
 }
 
-/// The cell where `needle` starts on screen (it is ASCII, and so is
-/// what is before it on its row).
+/// The cell where `needle` starts in the document's rows (it is ASCII,
+/// and so is what is before it on its row). Not the breadcrumbs and the
+/// status line: they show the temporary directory, whose random name may
+/// hold a short needle such as `ok`.
 fn find(event_loop: &mut EventLoop, needle: &str) -> (u16, u16) {
     let rows = rows(event_loop);
-    for (y, row) in rows.iter().enumerate() {
+    for (y, row) in rows.iter().enumerate().take(rows.len() - 1).skip(1) {
         if let Some(at) = row.find(needle) {
             let x = row[..at].chars().count();
             return (u16::try_from(x).unwrap(), u16::try_from(y).unwrap());

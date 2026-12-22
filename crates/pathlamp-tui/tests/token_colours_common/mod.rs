@@ -200,13 +200,18 @@ impl Viewer {
             .collect()
     }
 
-    /// The cell where `needle` starts on the screen: its first row from
-    /// the top. The rows asked about hold narrow characters only.
+    /// The cell where `needle` starts in the document's rows: its first
+    /// row from the top. Not the breadcrumbs and the status line: they
+    /// show the temporary directory, whose random name may hold a short
+    /// needle such as `fn`. The rows asked about hold narrow characters
+    /// only.
     pub fn find(&mut self, needle: &str) -> (u16, u16) {
         let lines = self.lines();
         let (y, line) = lines
             .iter()
             .enumerate()
+            .take(lines.len() - 1)
+            .skip(1)
             .find(|(_, line)| line.contains(needle))
             .unwrap_or_else(|| panic!("{needle:?} is not on the screen: {lines:#?}"));
         let x = line[..line.find(needle).unwrap()].chars().count();
