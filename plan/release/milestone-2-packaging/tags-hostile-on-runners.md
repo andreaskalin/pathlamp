@@ -22,7 +22,7 @@ so that a slow machine is not a red job.
 
 ## Acceptance criteria
 
-- [ ] What the lookup spends its time on is recorded here, and either the
+- [x] What the lookup spends its time on is recorded here, and either the
       lookup is cheaper or the bound says why it is what it is.
 - [ ] The test passes five CI runs in a row in every job.
 
@@ -30,3 +30,37 @@ so that a slow machine is not a red job.
 
 * **Crates:** pathlamp-index (tests, maybe the tags lookup).
 * **Points:** 2. **Model:** sonnet.
+
+## As built (2026-12-22)
+
+Measured here (fast desktop, one test thread, three runs each): debug
+5.7-5.9 s, release 0.06-0.07 s. A runner 3-6 times slower than this
+machine in debug (see long-line-budgets-on-runners) comes to 17-35 s, so
+the one failure against the 20 s timeout is explained.
+
+Where the time went: not in matching. Each of the 1000 patterns is longer
+than `LONGEST_PATTERN` (512), so `Pattern::matches` answers "not given" at
+once. But `hints` called it from inside `text.split(|b| b == b'\n')`, and
+the first line of the source is 2 MiB: finding its end was done again for
+every one of the 1000 entries, 2 GB of closure calls (about 4.6 s of the
+5.8 s in debug). The same repeat happened for short patterns after the
+8 MiB scan budget was used up (budget 0), as each later entry again
+walked the first line before being refused.
+
+Done: a cheaper lookup, same results.
+* `hints` skips an entry whose pattern is oversized, or when the budget is
+  0, before it reads the source or splits a line.
+* `Pattern` records `oversized`; a raw pattern over `2 * LONGEST_PATTERN +
+  2` bytes (unescaping at most halves it) is not decoded at all.
+* `parse_address` finds the closing delimiter over bytes, not chars (the
+  delimiter and backslash are ASCII, and no byte of a multi-byte char is).
+* Result: debug 56-84 ms (about 70 times less), release 30-80 ms. The test
+  keeps its 20 s bound, which is now far from the cost and still catches
+  a stall.
+
+No new failing test: the cost here was 4-5 s, which no bound that is safe
+on a runner would turn red, so there is no `red:` commit (a change that
+makes it faster, not different; `xtask red --allow-none`). The existing
+tests, including the property tests of the bounded match, pass.
+
+The criterion "five CI runs in a row" waits for CI.

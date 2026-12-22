@@ -146,6 +146,9 @@ enum Address {
 /// An ex pattern, as `ctags` writes it.
 struct Pattern {
     text: Vec<u8>,
+    /// The pattern is longer than [`LONGEST_PATTERN`]; `text` is then
+    /// left empty, as it is never matched.
+    oversized: bool,
     from_start: bool,
     to_end: bool,
 }
@@ -153,6 +156,16 @@ struct Pattern {
 impl Pattern {
     /// The pattern between its delimiters, `raw`.
     fn new(raw: &str) -> Pattern {
+        // Unescaping at most halves a pattern, so this one is over the
+        // limit whatever it holds: not worth decoding.
+        if raw.len() > 2 * LONGEST_PATTERN + 2 {
+            return Pattern {
+                text: Vec::new(),
+                oversized: true,
+                from_start: false,
+                to_end: false,
+            };
+        }
         let from_start = raw.starts_with('^');
         let body = raw.strip_prefix('^').unwrap_or(raw);
         let to_end = body.ends_with('$') && !body.ends_with("\\$");
@@ -183,6 +196,7 @@ impl Pattern {
             }
         }
         Pattern {
+            oversized: text.len() > LONGEST_PATTERN,
             text,
             from_start,
             to_end,
@@ -194,7 +208,7 @@ impl Pattern {
     /// than [`LONGEST_PATTERN`], or the line costs more than what is
     /// left, which is then used up.
     fn matches(&self, line: &[u8], budget: &mut usize) -> Option<bool> {
-        if self.text.len() > LONGEST_PATTERN {
+        if self.oversized {
             return None;
         }
         let cost = line.len() + 1;
@@ -300,13 +314,16 @@ fn parse_address(rest: &str) -> Option<(Address, &str)> {
     if first != '/' && first != '?' {
         return None;
     }
+    // Bytes, not chars: the delimiter and the backslash are ASCII, and
+    // no byte of a multi-byte char is either.
+    let delimiter = first as u8;
     let mut escaped = false;
-    for (at, c) in rest.char_indices().skip(1) {
+    for (at, &c) in rest.as_bytes().iter().enumerate().skip(1) {
         if escaped {
             escaped = false;
-        } else if c == '\\' {
+        } else if c == b'\\' {
             escaped = true;
-        } else if c == first {
+        } else if c == delimiter {
             let pattern = Pattern::new(&rest[1..at]);
             return Some((Address::Pattern(pattern), &rest[at + 1..]));
         }
@@ -538,6 +555,11 @@ impl TagsFile {
                 (_, Some(line)) => Some(line),
                 (Address::Line(line), None) => Some(*line),
                 (Address::Pattern(pattern), None) => root.as_deref().and_then(|root| {
+                    // Nothing can be answered: do not even find the
+                    // end of the first line of the source.
+                    if pattern.oversized || budget == 0 {
+                        return None;
+                    }
                     let text = sources
                         .entry(entry.file.clone())
                         .or_insert_with(|| read_under(root, dir, &entry.file))
