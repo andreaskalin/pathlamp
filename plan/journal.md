@@ -12,6 +12,33 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-22.** The first session in the incus container (Ubuntu 26.04.1,
+kernel 7.0.0-48, rustc 1.98.1, 30 CPUs already pinned to 0-7,10-31). The
+checks of the handoff passed; tmux was missing (Andreas installed it) and the
+ssh key no longer needs `ssh-add` (no passphrase). The baseline full suite
+failed once in `ansi_input` (a short needle found in the temporary
+directory's random name), and the CI run of 12-21 had failed in
+`map_compact` and `tags_hostile`: filed and done as
+**ansi-input-random-ok**, **map-compact-mark-after-wide** (the oracle of the
+test was a copy of `src/` from before join-within-run; the oracle was
+brought up to date, no change to `src/`) and **tags-hostile-on-runners**
+(the lookup found the end of a 2 MiB first line once per entry; 70 times
+cheaper; ticked after five CI runs). Done too: **code-wrap-joined-cluster**
+(the writer's exception never applied to a framed row; the orchestrator
+fixed the premise), **table-wide-divider** (an untested change to the
+heading rule taken out and filed as **ambiguous-wide-rules**, also done),
+**panes-random-panics** (its review found the first fix lost the directory
+pane's place on close and open; fixed in `show_held` instead; the property
+runs 64 cases unless `PROPTEST_CASES`, 2000 took 251 s),
+**marks-behind-help-test-race** (the watcher reloaded the test's write a
+second time; `wait_git` now gives up after 20 s; `git_marks.rs` had the same
+pattern), **long-line-not-ascii-heights** (rows counted without laying
+out, `line_units` in pathlamp-text; 1.5 s to 80 ms in release) and
+**history-closed-corners** (its review: nothing that blocks; filed
+**history-corners-review** and **stdin-read-on-loop**). Disk fell to 57 GB
+once; `main`'s `target/debug` was deleted. Andreas stopped new work for the
+day.
+
 **2026-12-21.** After the upgrade (Ubuntu 26.04.1): the two stories under way
 finished, nothing new begun, before the move to an incus container.
 **reload-while-typing**: the two regressions of its review fixed; the next
