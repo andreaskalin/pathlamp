@@ -54,3 +54,14 @@ with front matter and with a heading.
 * So is `sniff_markdown` in `crates/pathlamp-core/src/commands/doc.rs`: a file
   without an extension that starts with the mark and then `---` or a heading
   opens as plain text. Red test through `doc.open` by the implementer.
+
+## Implementer's notes (2026-12-23)
+
+One helper, `byte_order_mark_len` in `pathlamp-text`, passes over the mark for
+front matter, the walk over a line's prefix (`prefix.rs`), `#!`, CSV and TSV,
+and `sniff_markdown`. `pathlamp-data` keeps its own constant: it depends on no
+other crate. One mark is passed over, not two.
+
+In the probe described in cells-without-leading-pipe, all front matter found
+after a mark, and the blocks after it, are what `main` gives without the mark,
+three bytes on.
