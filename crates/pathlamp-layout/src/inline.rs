@@ -737,4 +737,16 @@ mod tests {
         );
         assert_eq!(aligned("b", "`\nb\r\n`", true), [("b", "b")]);
     }
+
+    #[test]
+    fn emphasis_in_alt_text() {
+        alt_starts(
+            "a b c **d*e",
+            "![*a* _b_ ~~c~~ **d*e](y)",
+            "   ^ ^ ^ ^  ^  ^^^^^^",
+        );
+        // The delimiter shown is the escaped one.
+        alt_starts("*©b c", "![**\\*&copy;b** c](y)", "     ^^     ^  ^^");
+        alt_starts("**a", "![***\\*a**](y)", "  ^   ^^");
+    }
 }
