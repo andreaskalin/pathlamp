@@ -363,6 +363,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                             view.show_place(line, Some(offset), None, height);
                             return Ok(GotoResult::Moved(result(view)));
                         }
+                        // The cursor's own line: nowhere to go. Its first
+                        // row may be another than the cursor's.
+                        Some((line, None)) if Some(line) == view.cursor_source_line() => from,
                         Some((line, None)) => view.locate(line),
                         None => {
                             let headings = !matches!(p.target, Target::Block);
