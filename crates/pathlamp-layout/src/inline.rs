@@ -68,6 +68,7 @@
 //! stripped before it. Where a mark joins the last of the leading spaces,
 //! one was stripped when the source has more of them than are shown.
 
+use crate::alt::Alt;
 use crate::builder::Builder;
 use pathlamp_model::{Span, SpanKind};
 use pathlamp_text::graphemes;
@@ -158,13 +159,42 @@ fn align<'r>(
     }
     let base = source.start;
     let source = &text[source];
-    let mut reader = Reader::new(source, kind == SpanKind::Code);
-    if reader.code {
-        reader.at = source.bytes().take_while(|&b| b == b'`').count();
-        reader.at += stripped(&source[reader.at..], rendered);
-        reader.line_start = source[..reader.at].ends_with(['\r', '\n']);
+    let mut units = if kind == SpanKind::Image {
+        read_alt(rendered, source).unwrap_or_else(|| search(rendered, source, kind))
+    } else {
+        search(rendered, source, kind)
+    };
+    for (_, range) in &mut units {
+        *range = base + range.start..base + range.end;
     }
-    let end = base + source.len();
+    units
+}
+
+/// Each grapheme of `rendered`, the plain text of an image's alt text,
+/// with the range of the image's `source` it came from; `None` if the alt
+/// text as [`Alt`] reads it is not `rendered`.
+fn read_alt<'r>(rendered: &'r str, source: &str) -> Option<Vec<(&'r str, Range<usize>)>> {
+    let mut alt = Alt::new(source)?;
+    let mut at = 0;
+    graphemes(rendered)
+        .map(|g| {
+            let from = at;
+            at += g.len();
+            let range = grapheme(g, &rendered[from..], |c, rendered| alt.next(c, rendered))?;
+            Some((g, range))
+        })
+        .collect()
+}
+
+/// Each grapheme of `rendered` with the range of `source` it came from,
+/// searched for where it is not next.
+fn search<'r>(rendered: &'r str, source: &str, kind: SpanKind) -> Vec<(&'r str, Range<usize>)> {
+    let mut reader = Reader::new(source, 0, kind == SpanKind::Code);
+    if reader.code {
+        let content = source.bytes().take_while(|&b| b == b'`').count();
+        reader.open_code(content + stripped(&source[content..], rendered));
+    }
+    let end = source.len();
     let mut out: Vec<(&str, Range<usize>)> = Vec::new();
     let mut at = 0;
     let mut lost: Option<Range<usize>> = None;
@@ -179,9 +209,9 @@ fn align<'r>(
             out.push((g, range.clone()));
             continue;
         }
-        let cur = base + reader.at;
+        let cur = reader.at;
         match reader.grapheme(g, &rendered[from..]) {
-            Some(range) => out.push((g, base + range.start..base + range.end)),
+            Some(range) => out.push((g, range)),
             None => {
                 let range = match out.last() {
                     _ if newline => end..end,
@@ -196,10 +226,26 @@ fn align<'r>(
     out
 }
 
+/// Where the characters of the grapheme `g` are, each found by `next`:
+/// from the start of the first one's piece to the end of the last one's.
+/// `rendered` is the rendered text from `g` on.
+fn grapheme(
+    g: &str,
+    rendered: &str,
+    mut next: impl FnMut(char, &str) -> Option<Range<usize>>,
+) -> Option<Range<usize>> {
+    let mut chars = g.char_indices();
+    let mut whole = next(chars.next()?.1, rendered)?;
+    for (i, c) in chars {
+        whole.end = whole.end.max(next(c, &rendered[i..])?.end);
+    }
+    Some(whole)
+}
+
 /// The byte length of the blank the parser stripped from the start of
 /// `content`, a code span's source after its backticks, if it stripped
 /// one: the source then has more blanks before its text than `rendered`.
-fn stripped(content: &str, rendered: &str) -> usize {
+pub(crate) fn stripped(content: &str, rendered: &str) -> usize {
     let (mut blanks, mut at) = (0, 0);
     while let Some(n) = blank(&content[at..]) {
         blanks += 1;
@@ -229,7 +275,7 @@ fn blank(s: &str) -> Option<usize> {
 
 /// The byte length of the indent and the quote markers at the start of
 /// `line`, a line of a span after its first. They render nothing.
-fn line_prefix(line: &str) -> usize {
+pub(crate) fn line_prefix(line: &str) -> usize {
     line.bytes().take_while(in_prefix).count()
 }
 
@@ -266,11 +312,11 @@ fn second_grapheme(entity: &str, c: char) -> bool {
 
 /// Reads a span's source along with its rendered text: each character's
 /// piece of the source, in order.
-struct Reader<'s> {
-    source: &'s str,
+pub(crate) struct Reader<'s> {
+    pub(crate) source: &'s str,
     /// Where the source not read yet starts.
-    at: usize,
-    code: bool,
+    pub(crate) at: usize,
+    pub(crate) code: bool,
     /// Whether that is the start of a line after the first, before the
     /// line's indent and quote markers.
     line_start: bool,
@@ -280,50 +326,53 @@ struct Reader<'s> {
 }
 
 impl<'s> Reader<'s> {
-    fn new(source: &'s str, code: bool) -> Self {
+    pub(crate) fn new(source: &'s str, at: usize, code: bool) -> Self {
         Reader {
             source,
-            at: 0,
+            at,
             code,
             line_start: false,
             entity: None,
         }
     }
 
-    /// Where the characters of the grapheme `g` are: from the start of the
-    /// first one's piece to the end of the last one's. `rendered` is the
-    /// rendered text from `g` on.
-    fn grapheme(&mut self, g: &str, rendered: &str) -> Option<Range<usize>> {
-        let mut chars = g.char_indices();
-        let (_, c) = chars.next()?;
-        let first = self.next(c, rendered)?;
-        if chars.as_str().is_empty() {
-            return Some(first);
-        }
-        let mut end = first.end;
-        for (i, c) in chars {
-            end = end.max(self.next(c, &rendered[i..])?.end);
-        }
-        // Skipped source can hold the first character too: the grapheme
-        // starts where it is whole, but for a newline shown as a space,
-        // which is never skipped.
-        let newline = self.source[first.clone()].ends_with('\n');
-        if !newline && self.source[..end].ends_with(g) {
-            return Some(end - g.len()..end);
-        }
-        Some(first.start..end)
+    /// Go into a code span, whose shown content starts at `content`.
+    pub(crate) fn open_code(&mut self, content: usize) {
+        self.at = content;
+        self.code = true;
+        self.line_start = self.source[..content].ends_with(['\r', '\n']);
     }
 
-    /// The source of `c`, the first character of `rendered`: its piece
-    /// here, or else the next place that holds it.
-    fn next(&mut self, c: char, rendered: &str) -> Option<Range<usize>> {
-        if let Some(entity) = self.second(c) {
-            return Some(entity);
-        }
-        let range = self.piece(c, rendered).or_else(|| {
-            let from = self.at + self.source[self.at..].find(c)?;
-            Some(from..from + c.len_utf8())
+    /// Where the characters of the grapheme `g` are; `rendered` is the
+    /// rendered text from `g` on. What is not next is searched for.
+    fn grapheme(&mut self, g: &str, rendered: &str) -> Option<Range<usize>> {
+        let mut searched = false;
+        let range = grapheme(g, rendered, |c, rendered| {
+            self.second(c)
+                .or_else(|| self.known(c, rendered))
+                .or_else(|| {
+                    searched = true;
+                    let from = self.at + self.source[self.at..].find(c)?;
+                    Some(self.take(c, from..from + c.len_utf8()))
+                })
         })?;
+        // Skipped source can hold the first character too: the grapheme
+        // starts where it is whole.
+        if searched && self.source[..range.end].ends_with(g) {
+            return Some(range.end - g.len()..range.end);
+        }
+        Some(range)
+    }
+
+    /// The source of `c`, the first character of `rendered`, if the source
+    /// goes on with it.
+    pub(crate) fn known(&mut self, c: char, rendered: &str) -> Option<Range<usize>> {
+        let range = self.piece(c, rendered)?;
+        Some(self.take(c, range))
+    }
+
+    /// `c` was rendered from `range`: go on after it.
+    fn take(&mut self, c: char, range: Range<usize>) -> Range<usize> {
         self.at = range.end;
         self.line_start =
             matches!(c, ' ' | '\n') && self.source[range.clone()].ends_with(['\r', '\n']);
@@ -332,7 +381,7 @@ impl<'s> Reader<'s> {
         } else if !ENTITY_SECONDS.contains(&c) {
             self.entity = None;
         }
-        Some(range)
+        range
     }
 
     /// The piece that `c`, the first character of `rendered`, was rendered
@@ -352,7 +401,7 @@ impl<'s> Reader<'s> {
     }
 
     /// The entity before, if `c` is its second character.
-    fn second(&mut self, c: char) -> Option<Range<usize>> {
+    pub(crate) fn second(&mut self, c: char) -> Option<Range<usize>> {
         let entity = self.entity.clone()?;
         if second_grapheme(&self.source[entity.clone()], c) {
             return self.entity.take();

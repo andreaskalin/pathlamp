@@ -111,6 +111,7 @@
 //! Layout is deterministic: the same input always gives an equal
 //! [`Layout`].
 
+mod alt;
 mod builder;
 mod code;
 mod directory;
