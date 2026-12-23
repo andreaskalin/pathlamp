@@ -3,7 +3,7 @@
 //! Pure but for the stream of standard input it holds; the commands
 //! that read files and report it are in `doc`, `nav` and `session`.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
 use pathlamp_command::Registry;
@@ -532,7 +532,7 @@ impl Open {
                 path: document.path.clone(),
                 pos: pathlamp_nav::line_start(&document, entry.pos.line),
                 anchor: None,
-                ..within(&document, entry)
+                view: view_in(&document, entry.view),
             });
         }
         self.insert(document);
@@ -567,8 +567,8 @@ impl Open {
 
     /// Adds `document` unless its path is open already, as the most
     /// recent opening either way, and returns its path. The history's
-    /// entries of a document that is added are kept [`within`] it: it may
-    /// have changed since it was closed.
+    /// entries of a document that is added are kept within it
+    /// ([`places_in`]): it may have changed since it was closed.
     fn insert(&mut self, document: Document) -> String {
         let path = document.path.clone();
         self.stdin_taken |= path == STDIN;
@@ -581,8 +581,14 @@ impl Open {
                 if document.kind == DocumentKind::Directory || has_file(&path, document.kind) {
                     self.entered.push(path.clone());
                 }
-                self.history
-                    .map_path(&path, |entry| within(&document, entry));
+                let entries = self.history.entries().iter();
+                let of_it = entries.filter(|entry| entry.path == path);
+                let places = places_in(&document, of_it.map(|entry| entry.pos));
+                self.history.map_path(&path, |entry| Location {
+                    pos: places[&(entry.pos.line, entry.pos.col)],
+                    view: view_in(&document, entry.view),
+                    ..entry.clone()
+                });
                 self.documents.push(document);
             }
         }
@@ -777,23 +783,43 @@ pub fn held_history_entry(registry: &Registry) -> Option<usize> {
 /// now: the same line and column, or the start of the line when it no
 /// longer has the column, the last line when the document is shorter.
 pub(super) fn place_in(document: &Document, pos: Pos) -> Pos {
-    document
-        .text
-        .resolve(&PosSpec::at_line_col(pos.line, pos.col))
-        .unwrap_or_else(|_| pathlamp_nav::line_start(document, pos.line))
+    places_in(document, std::iter::once(pos))[&(pos.line, pos.col)]
 }
 
-/// `location` with its position ([`place_in`]) and the top line of its
-/// view in the text `document` has now.
-fn within(document: &Document, location: &Location) -> Location {
-    Location {
-        pos: place_in(document, location.pos),
-        view: location.view.map(|view| View {
-            top_line: pathlamp_nav::line_start(document, view.top_line).line,
-            ..view
-        }),
-        ..location.clone()
+/// [`place_in`] for each of `places`, by line and column. A line is
+/// walked once for all the places on it, whatever its length.
+fn places_in(
+    document: &Document,
+    places: impl Iterator<Item = Pos>,
+) -> BTreeMap<(usize, usize), Pos> {
+    let mut found: BTreeMap<_, _> = places
+        .map(|pos| {
+            let start = pathlamp_nav::line_start(document, pos.line);
+            ((pos.line, pos.col), start)
+        })
+        .collect();
+    // The place before, when the line has it; `None` once a line has
+    // ended, for all the places left on it.
+    let mut before: Option<Pos> = None;
+    let mut walked = 0;
+    for (&(line, col), place) in &mut found {
+        if line != walked {
+            walked = line;
+            let start = PosSpec::at_line_col(line, 1);
+            before = document.text.resolve(&start).ok();
+        }
+        before = before.and_then(|from| document.text.along_line(from, col).ok());
+        *place = before.unwrap_or(*place);
     }
+    found
+}
+
+/// `view` with its top line in the text `document` has now.
+fn view_in(document: &Document, view: Option<View>) -> Option<View> {
+    view.map(|view| View {
+        top_line: pathlamp_nav::line_start(document, view.top_line).line,
+        ..view
+    })
 }
 
 #[cfg(test)]
@@ -997,6 +1023,15 @@ mod tests {
             if name == "back" {
                 assert_eq!(open.location(), Some(entry));
             }
+        }
+    }
+
+    #[test]
+    fn a_place_the_document_still_has_is_kept_also_after_its_last_line_break() {
+        let document = revised("/f", "one\ntwo\n");
+        for offset in 0..=document.text.text().len() {
+            let pos = document.text.offset_to_pos(offset).unwrap();
+            assert_eq!(place_in(&document, pos), pos);
         }
     }
 
