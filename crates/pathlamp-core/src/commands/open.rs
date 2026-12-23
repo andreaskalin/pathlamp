@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use pathlamp_fs::{Read, SortKey};
 use pathlamp_model::{Document, DocumentKind, Link, Location, View};
 use pathlamp_nav::{CursorMemory, Heading, HistoryStack, Marks, Stage};
-use pathlamp_text::Pos;
+use pathlamp_text::{Pos, PosSpec};
 
 use super::doc::STDIN;
 use super::nav::START;
@@ -506,8 +506,8 @@ impl Open {
     /// [`arrive`](Open::arrive). `None`, changing nothing, when there is
     /// no such entry. Raises the generation.
     pub(crate) fn step(&mut self, delta: i64, document: Document) -> Option<&Location> {
-        let destination = self.history.step(self.location.clone(), delta)?.clone();
-        Some(self.arrive(destination, document))
+        let entry = self.history.step(self.location.clone(), delta)?.clone();
+        Some(self.arrive(entry, document))
     }
 
     /// The whole history: the entries, the oldest first, and the index of
@@ -520,34 +520,28 @@ impl Open {
     /// `None`, changing nothing, when there is no such entry. Raises the
     /// generation.
     pub(crate) fn jump_to(&mut self, index: usize, document: Document) -> Option<&Location> {
-        let destination = self.history.jump_to(self.location.clone(), index)?.clone();
-        Some(self.arrive(destination, document))
+        let entry = self.history.jump_to(self.location.clone(), index)?.clone();
+        Some(self.arrive(entry, document))
     }
 
-    /// Makes the history entry `destination`, which the history is at
-    /// now, the current location in `document`, added if it is not open.
-    /// When `document` has another path than the entry, every entry of
-    /// the entry's path is moved to `document`'s, each at the start of
-    /// its line, or the last line `document` has, with the top line of
-    /// its view kept within `document` too and no anchor, which is text
-    /// of the old file.
-    fn arrive(&mut self, destination: Location, document: Document) -> &Location {
-        let destination = if destination.path == document.path {
-            destination
-        } else {
-            let moved = |entry: &Location| Location {
+    /// Makes the history entry `entry`, which the history is at now, the
+    /// current location in `document`, added if it is not open. When
+    /// `document` has another path than the entry, every entry of the
+    /// entry's path is moved to `document`'s, each at the start of its
+    /// line, or the last line `document` has, with the top line of its
+    /// view kept within `document` too and no anchor, which is text of
+    /// the old file.
+    fn arrive(&mut self, entry: Location, document: Document) -> &Location {
+        if entry.path != document.path {
+            self.history.map_path(&entry.path, |entry| Location {
                 path: document.path.clone(),
                 pos: pathlamp_nav::line_start(&document, entry.pos.line),
                 anchor: None,
-                view: entry.view.map(|view| View {
-                    top_line: pathlamp_nav::line_start(&document, view.top_line).line,
-                    ..view
-                }),
-            };
-            self.history.map_path(&destination.path, moved);
-            moved(&destination)
-        };
+                ..within(&document, entry)
+            });
+        }
         self.insert(document);
+        let destination = self.history.current().cloned().unwrap_or(entry);
         self.move_to(destination)
     }
 
@@ -577,7 +571,9 @@ impl Open {
     }
 
     /// Adds `document` unless its path is open already, as the most
-    /// recent opening either way, and returns its path.
+    /// recent opening either way, and returns its path. The history's
+    /// entries of a document that is added are kept [`within`] it: it may
+    /// have changed since it was closed.
     fn insert(&mut self, document: Document) -> String {
         let path = document.path.clone();
         self.stdin_taken |= path == STDIN;
@@ -590,6 +586,8 @@ impl Open {
                 if document.kind == DocumentKind::Directory || has_file(&path, document.kind) {
                     self.entered.push(path.clone());
                 }
+                self.history
+                    .map_path(&path, |entry| within(&document, entry));
                 self.documents.push(document);
             }
         }
@@ -756,6 +754,29 @@ impl Open {
         self.current = Some(location.path.clone());
         self.generation += 1;
         self.location.insert(location)
+    }
+}
+
+/// `pos`, taken in an earlier text of `document`, in the text it has
+/// now: the same line and column, or the start of the line when it no
+/// longer has the column, the last line when the document is shorter.
+pub(super) fn place_in(document: &Document, pos: Pos) -> Pos {
+    document
+        .text
+        .resolve(&PosSpec::at_line_col(pos.line, pos.col))
+        .unwrap_or_else(|_| pathlamp_nav::line_start(document, pos.line))
+}
+
+/// `location` with its position ([`place_in`]) and the top line of its
+/// view in the text `document` has now.
+fn within(document: &Document, location: &Location) -> Location {
+    Location {
+        pos: place_in(document, location.pos),
+        view: location.view.map(|view| View {
+            top_line: pathlamp_nav::line_start(document, view.top_line).line,
+            ..view
+        }),
+        ..location.clone()
     }
 }
 

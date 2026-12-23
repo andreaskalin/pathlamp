@@ -5,15 +5,14 @@
 use pathlamp_command::{
     CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
-use pathlamp_model::{Document, Location};
+use pathlamp_model::Location;
 use pathlamp_nav::PREVIOUS;
-use pathlamp_text::{Pos, PosSpec};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::doc::{load, load_noted, long_line_threshold};
 use super::nav::{START, position};
-use super::open::Open;
+use super::open::{Open, place_in};
 
 #[derive(Deserialize, JsonSchema)]
 struct SetParams {
@@ -178,16 +177,6 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Ok::<Location, Error>(open.jump(document, pos).clone())
         },
     )
-}
-
-/// `pos`, taken in an earlier text of `document`'s file, in the text it
-/// has now: the same line and column, or the start of the line when it
-/// is shorter, the last line when the document is.
-fn place_in(document: &Document, pos: Pos) -> Pos {
-    document
-        .text
-        .resolve(&PosSpec::at_line_col(pos.line, pos.col))
-        .unwrap_or_else(|_| pathlamp_nav::line_start(document, pos.line))
 }
 
 /// The mark `name`, or `1001 mark.not_set`.
