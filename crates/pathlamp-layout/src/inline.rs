@@ -725,4 +725,15 @@ mod tests {
             [(" ", "\n"), (" ", "\0"), ("b", "b")]
         );
     }
+
+    #[test]
+    fn a_crlf_that_opens_a_code_span_is_not_stripped() {
+        // The parser strips a blank that is a space by then, and of a CRLF
+        // it has kept the CR.
+        assert_eq!(
+            aligned(" b ", "`\r\nb `", true),
+            [(" ", "\r\n"), ("b", "b"), (" ", " ")]
+        );
+        assert_eq!(aligned("b", "`\nb\r\n`", true), [("b", "b")]);
+    }
 }
