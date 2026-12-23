@@ -50,3 +50,29 @@ so that I am where I was.
 * **Crates:** pathlamp-tui. **Split roles** (P100). After
   search-return-place: use its origin (`search_mode.rs`, `held.rs`).
 * **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+
+## Test writer's notes
+
+Tests: `search_place_mode_off.rs` (29, all red on 31cdfe93) and
+`search_place_mode_off_guards.rs` (7, green), in
+`crates/pathlamp-tui/tests/`. No existing test was changed.
+
+* The top moves in wrapped text, Markdown paragraphs, code, results lists
+  and one-line formatted JSON (there to row 0). On a lower screen Escape
+  also leaves the view and the session on different lines.
+* Escape after a new layout is compared with a viewer that had the same
+  change and no prompt, as with the mode on (a guard shows that the mode
+  on passes that).
+* A reload is compared with a viewer that had the new text first
+  (`reload_while_typing_common`).
+* Directory pane: `dir.toggle_hidden` and `dir.sort` while typing, mode on
+  and off, compared with the same change and no prompt: same entry, same
+  screen. The session goes back to a line number, so the fix may need
+  more than pathlamp-tui.
+* Already right: typing on after a new layout, Enter to a far match, `n`
+  and `N`, the sideways scroll, the prompts of a pane.
+* Not pinned: `search.abort` after another document was shown and left
+  again. `nav.back` has lost the row already (it is line-based, as the
+  session's view is: `top_line`), before the abort; `docs/commands.md`
+  promises the location and view of `search.start`, which have no row. No
+  acceptance criterion asks for more.
