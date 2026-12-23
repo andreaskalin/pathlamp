@@ -10,7 +10,9 @@ use pathlamp_text::{Pos, PosSpec, TextStore};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::doc::{load_noted, long_line_threshold, markdown_of, parse_file, stored_links, woven};
+use super::doc::{
+    STDIN, load_noted, long_line_threshold, markdown_of, parse_file, stored_links, woven,
+};
 use super::fs::{project_root, resolve_path, resolve_target};
 use super::open::{Open, Resolution};
 use super::search::{Entry, flat, results_document};
@@ -203,7 +205,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              gives them, else omitted; a binary file is refused, error \
              1003 `fs.binary_file`, with `path`, `text` and \
              `document_kind` in the error data; any other file returns \
-             `kind` `location` and the `location`. An `implicit-path` link whose \
+             `kind` `location` and the `location`. A hit in standard input, \
+             a link `-:LINE` of a `results` document, goes to that line of \
+             `-` as `nav.goto path=-` does, opening it if it is closed, \
+             whatever the working directory holds under that name. An \
+             `implicit-path` link whose \
              name matches several files of the project opens the `results` \
              document `results:nav.follow:<name>` of them as a jump (one \
              line per file, each a link to it) and returns `kind` \
@@ -375,11 +381,13 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 /// the target markdown document has such a heading. External URLs are
 /// never looked up, and a footnote's target is an id, not a path.
 fn resolve_link(link: &Link, document: &Document) -> Resolution {
-    // An implicit link was verified when it was made.
+    // An implicit link was verified when it was made, and a hit in standard
+    // input was found there.
     if matches!(
         link.kind,
         LinkKind::Footnote | LinkKind::ImplicitPath | LinkKind::ImplicitSymbol
     ) || pathlamp_nav::is_external_url(&link.target)
+        || hit_in_stdin(document, link)
     {
         return Resolution { exists: true };
     }
@@ -505,7 +513,9 @@ fn follow(
     }
     let resolved = resolve_target(&link.target, std::path::Path::new(&current.path));
     let path = resolved.path.to_string_lossy().into_owned();
-    let document = if in_document(&resolved, &current.path) {
+    let document = if hit_in_stdin(&current, link) {
+        load_noted(open, threshold, STDIN)?
+    } else if in_document(&resolved, &current.path) {
         open.current()
             .expect("the link was found in the current document")
             .clone()
@@ -559,6 +569,16 @@ fn follow(
         location: Some(open.jump(document, pos).clone()),
         ..FollowResult::new("location")
     })
+}
+
+/// Whether `link`, in `current`, is a hit in standard input: `-:LINE`,
+/// with or without `:COL`, in a `results` document. Its links are all
+/// generated, and name a file, also one called `-`, by its absolute
+/// path, so nothing a file holds can be taken for one. In any other
+/// document `-` is a file's name, as written.
+fn hit_in_stdin(current: &Document, link: &Link) -> bool {
+    let (name, position) = pathlamp_nav::split_position(&link.target);
+    current.kind == DocumentKind::Results && name == STDIN && !position.is_empty()
 }
 
 /// An implicit link whose name matches several files of the project
@@ -747,6 +767,25 @@ mod tests {
         let mut open = Open::default();
         open.open(document);
         open
+    }
+
+    #[test]
+    fn a_hit_in_standard_input_goes_to_the_open_dash_document() {
+        let mut open = generated(DocumentKind::Results, "-:2:3");
+        open.open(Document::from_text(
+            "-",
+            TextStore::from_bytes(b"first\nsecond"),
+        ));
+        let results = open.get("generated:test").expect("still open").clone();
+        open.open(results);
+
+        let followed = follow(&mut open, usize::MAX, "l1", &[]).unwrap();
+
+        let location = followed.location.expect("a location");
+        assert_eq!(
+            (location.path.as_str(), location.pos.line, location.pos.col),
+            ("-", 2, 3)
+        );
     }
 
     #[test]
