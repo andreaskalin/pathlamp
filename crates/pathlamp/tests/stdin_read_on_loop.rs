@@ -1,0 +1,180 @@
+//! Standard input in a served session is never read on the main loop:
+//! `-` as a path, for the commands that open a document and for those
+//! that only read one. The real binary serving headless, a pipe the
+//! test holds, a server per case, every wait bounded, every child
+//! killed and reaped on drop.
+
+mod common;
+
+use std::fs;
+use std::io::{Read, Write};
+use std::path::PathBuf;
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use pathlamp_platform::ipc::Stream;
+use serde_json::Value;
+
+const TIMEOUT: Duration = Duration::from_secs(20);
+/// A command that has not answered by now is taken to be reading
+/// standard input to its end.
+const ANSWER: Duration = Duration::from_secs(5);
+
+const HEAD: &str = "# Head\n\nfirst\n\n";
+const TAIL: &str = "late words\n";
+
+/// What a command said: its result, its error object, or nothing within
+/// the bound.
+type Answer = Result<Result<Value, Value>, String>;
+
+struct Rig {
+    base: PathBuf,
+    _dir: tempfile::TempDir,
+    child: Child,
+    producer: Option<ChildStdin>,
+}
+
+impl Rig {
+    fn start() -> Rig {
+        let dir = common::scratch("cl-rol-", "/run/pathlamp/t1.sock");
+        let base = fs::canonicalize(dir.path()).unwrap();
+        fs::create_dir_all(base.join("run")).unwrap();
+        fs::create_dir_all(base.join("work")).unwrap();
+        fs::write(base.join("work/other.md"), "# Other\n\nbeside\n").unwrap();
+        let mut child = command(&base, &["serve", "--headless"])
+            .args(["--session", "t1", "--size", "100x30"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let producer = child.stdin.take();
+        let rig = Rig {
+            base,
+            _dir: dir,
+            child,
+            producer,
+        };
+        let socket = rig.base.join("run/pathlamp/t1.sock");
+        let give_up = Instant::now() + TIMEOUT;
+        while Stream::connect(&socket).is_err() {
+            assert!(Instant::now() < give_up, "the socket never accepted");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        rig
+    }
+
+    fn write(&mut self, text: &str) {
+        let producer = self.producer.as_mut().expect("the producer is open");
+        producer.write_all(text.as_bytes()).unwrap();
+        producer.flush().unwrap();
+    }
+
+    /// A `ctl` call that is killed when it has not answered in `ANSWER`.
+    /// The answers here are far smaller than what a pipe holds.
+    fn ask(&self, args: &[&str]) -> Answer {
+        let mut child = command(&self.base, &["ctl", "--session", "t1"])
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let give_up = Instant::now() + ANSWER;
+        let status = loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                break status;
+            }
+            if Instant::now() >= give_up {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("{args:?} did not answer within {ANSWER:?}"));
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        let mut said = String::new();
+        if status.success() {
+            child
+                .stdout
+                .take()
+                .unwrap()
+                .read_to_string(&mut said)
+                .unwrap();
+        } else {
+            child
+                .stderr
+                .take()
+                .unwrap()
+                .read_to_string(&mut said)
+                .unwrap();
+        }
+        let value = serde_json::from_str(&said)
+            .map_err(|e| format!("{args:?} said `{said}` ({status}): {e}"))?;
+        Ok(if status.success() {
+            Ok(value)
+        } else {
+            Err(value)
+        })
+    }
+
+    /// The result of a command that must succeed.
+    fn result(&self, args: &[&str]) -> Result<Value, String> {
+        self.ask(args)?
+            .map_err(|error| format!("{args:?} failed: {error}"))
+    }
+
+    /// Waits until the open document `-` holds every one of `wanted`.
+    fn shows(&self, wanted: &[&str]) -> Result<(), String> {
+        let give_up = Instant::now() + ANSWER;
+        loop {
+            let text = self.result(&["doc.text", "path=-"])?["text"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned();
+            if wanted.iter().all(|part| text.contains(part)) {
+                return Ok(());
+            }
+            if Instant::now() >= give_up {
+                return Err(format!("`-` never showed {wanted:?}; it shows {text:?}"));
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
+impl Drop for Rig {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn command(base: &std::path::Path, args: &[&str]) -> Command {
+    let mut command = common::pathlamp();
+    command
+        .args(args)
+        .env("XDG_RUNTIME_DIR", base.join("run"))
+        .env_remove("PATHLAMP_SOCKET")
+        .current_dir(base.join("work"));
+    command
+}
+
+/// Well under a second: the bound `doc.open` is held to in
+/// `stdin_idle_producer.rs`.
+const OPEN_WITHIN: Duration = Duration::from_millis(900);
+
+#[test]
+fn goto_of_dash_on_a_silent_pipe_answers_at_once_and_shows_later_output() {
+    let mut rig = Rig::start();
+    let started = Instant::now();
+    let location = rig.result(&["nav.goto", "path=-"]).unwrap();
+    let took = started.elapsed();
+    assert!(took < OPEN_WITHIN, "nav.goto took {took:?}");
+    assert_eq!(location["path"], "-", "{location}");
+    let info = rig.result(&["session.info"]).unwrap();
+    assert_eq!(info["current"], "-", "{info}");
+
+    rig.write(HEAD);
+    rig.shows(&[HEAD]).unwrap();
+    rig.write(TAIL);
+    rig.shows(&[HEAD, TAIL]).unwrap();
+}
