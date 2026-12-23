@@ -1031,7 +1031,7 @@ Result: object
 
 Layer: view · Stability: unstable
 
-Closes the prompt without running anything and puts back the location and view recorded by `prompt.open`, as `nav.back` does: the view as it was, even when the document was scrolled while the prompt was open. Error 1002 (prompt.not_open) when no prompt is open.
+Closes the prompt without running anything and puts back the location and view recorded by `prompt.open`, as `nav.back` does: the view as it was, even when the document was scrolled while the prompt was open. When the document the prompt was opened in is no longer open, the place shown stays as it is and the history is not touched. Error 1002 (prompt.not_open) when no prompt is open.
 
 No parameters.
 
