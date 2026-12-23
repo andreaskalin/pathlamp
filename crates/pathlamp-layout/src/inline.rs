@@ -477,4 +477,27 @@ mod tests {
             assert_eq!(units.last().unwrap().1, last, "{source:?}");
         }
     }
+
+    #[test]
+    fn a_shown_ampersand_followed_by_its_own_name_is_the_entity() {
+        for entity in ["&amp;", "&AMP;", "&#38;", "&#x26;"] {
+            let name = &entity[1..];
+            let units = align(
+                &format!("&{name}b"),
+                &format!("{entity}{name}b"),
+                0..entity.len() + name.len() + 1,
+                false,
+            )
+            .into_iter()
+            .map(|(_, range)| range)
+            .collect::<Vec<_>>();
+            assert_eq!(units[0], 0..entity.len(), "{entity}");
+            let last = entity.len() + name.len();
+            assert_eq!(units.last(), Some(&(last..last + 1)), "{entity}");
+        }
+        assert_eq!(
+            aligned("&foo;foo;", "&foo;foo;\\", false)[..2],
+            [("&", "&"), ("f", "f")]
+        );
+    }
 }
