@@ -70,3 +70,13 @@ Tests in `crates/pathlamp-core/tests`.
   It compares the current location and the matches, not the history.
 * **Guards** that pass today: `mark.jump` (it already brings the mark within
   the listing and keeps it) and abort while still filtered.
+
+**Orchestrator, 2026-12-23, on the writer's questions:**
+
+* "Keep the entry" covers leaving it again: Back, Forward, clear the filter,
+  Back gives the original line, unless the reader moved the cursor there
+  meanwhile; then the entry is the place moved to, as everywhere.
+* A filter cleared while standing at the entry: the cursor stays where
+  `dir.filter` puts it today. Nothing new.
+* A search begun before a folder is collapsed and expanded again is the same
+  as with a filter, and is in this story.
