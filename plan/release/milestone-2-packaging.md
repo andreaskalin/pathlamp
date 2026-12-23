@@ -230,7 +230,7 @@ backlog items):
 * [ ] [Opening standard input does not take the keys of the viewer](milestone-2-packaging/stdin-is-the-terminal.md) — 2 pts (found 2026-12-23 by the review of stdin-read-on-loop; older; Andreas's decision; split roles)
 * [ ] [Standard input is not mistaken for a file named -](milestone-2-packaging/file-named-dash.md) — 2 pts (found 2026-12-23 by the review of stdin-read-on-loop; older; split roles)
 * [ ] [A request in run --batch that reads standard input does not hang](milestone-2-packaging/run-batch-reads-dash.md) — 1 pt (found 2026-12-23 by the review of stdin-read-on-loop; older; split roles)
-* [ ] [Wrapping code measures plain cells without joining strings](milestone-2-packaging/code-wrap-cell-cost.md) — 2 pts (found 2026-12-23 by the review of 2026-12-22's merges; new, from code-wrap-joined-cluster; split roles)
+* [x] [Wrapping code measures plain cells without joining strings](milestone-2-packaging/code-wrap-cell-cost.md) — 2 pts (found 2026-12-23 by the review of 2026-12-22's merges; new, from code-wrap-joined-cluster; split roles)
 * [x] [Code rows, padding and label are measured as drawn after a prepended mark](milestone-2-packaging/code-prepended-marks.md) — 3 pts (found 2026-12-23 by the review of 2026-12-22's merges; older; split roles)
 * [ ] [A table measures its bars where ambiguous characters are wide](milestone-2-packaging/table-bars-ambiguous-wide.md) — 3 pts (found 2026-12-23 by the review of 2026-12-22's merges; older, no option sets that width yet; split roles)
 * [ ] [A rule in a quote or a list fits what the container leaves](milestone-2-packaging/rule-in-container.md) — 1 pt (found 2026-12-23 by the review of 2026-12-22's merges; older; split roles)
