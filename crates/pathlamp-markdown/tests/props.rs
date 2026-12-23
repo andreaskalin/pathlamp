@@ -58,6 +58,10 @@ fn markdownish() -> impl Strategy<Value = String> {
         lit("\\|"),
         lit("\\\\|"),
         lit("x | y\n--|--\n"),
+        // Rows that start elsewhere than their header.
+        lit(" h | i\n --|--\n"),
+        lit("   *a* \\| 日 | b\n"),
+        lit("\t*a* | b\n"),
         lit("`\r\n"),
         lit("\u{feff}"),
         lit("<a\nb>"),
