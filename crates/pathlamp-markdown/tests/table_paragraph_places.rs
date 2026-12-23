@@ -245,9 +245,8 @@ fn links_in_a_paragraph_above_a_table_have_their_kinds() {
 
 // Properties.
 
-/// What a line of the paragraph holds. No link over two lines (that is
-/// places-after-multiline-link) and no `\|`, which comrak reduces above a
-/// table with any line ending.
+/// What a line of the paragraph holds. No `\|`, which comrak reduces above
+/// a table with any line ending.
 const PIECES: &[&str] = &[
     "a",
     "b c",
@@ -267,6 +266,10 @@ const PIECES: &[&str] = &[
     "<a\nk='1'>",
     "<b\nk\n/>",
     "<!-- c\nd -->",
+    "[a](\nu)",
+    "[é](u \"x\ny\")",
+    "![*a* b](\ni\n)",
+    "[*a* 日][\ny]",
 ];
 
 /// Where the paragraph and the table stand: the prefix of the first line,
@@ -360,6 +363,9 @@ fn sample() -> impl Strategy<Value = Sample> {
                 let note = if first.starts_with("[^") { "[^1]" } else { "" };
                 all.insert(0, format!("# h{note}"));
             }
+            // What the references name, behind a line that is blank but
+            // not empty: an LF after a CR would be one ending with it.
+            all.extend([" ", "[y]: /y"].map(str::to_string));
             let at = usize::from(above);
             Sample {
                 lines: all,
@@ -380,7 +386,11 @@ fn shape(doc: &Document) -> String {
         for s in list {
             let text = s.text.replace("\r\n", "\n").replace('\r', "\n");
             let (kind, place) = (s.kind, at(s.source));
-            writeln!(out, "{:depth$}{kind:?} {place} {text:?} {:?}", "", s.link).unwrap();
+            // A title over two lines keeps the file's line ending.
+            let link = format!("{:?}", s.link)
+                .replace("\\r\\n", "\\n")
+                .replace("\\r", "\\n");
+            writeln!(out, "{:depth$}{kind:?} {place} {text:?} {link}", "").unwrap();
             spans(&s.children, depth + 1, out);
         }
     }

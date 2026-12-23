@@ -348,8 +348,7 @@ const DEFINITIONS: &[&str] = &[
 /// A line that looks like a definition and is text; none may follow.
 const INVALID: &[&str] = &["", "", "", "[n]: /n x", "[n] : /n", "[n]:"];
 
-/// What a line of the text holds. No link over two lines: that is
-/// places-after-multiline-link.
+/// What a line of the text holds.
 const PIECES: &[&str] = &[
     "a",
     "b c",
@@ -365,6 +364,10 @@ const PIECES: &[&str] = &[
     "[*a* 日][y]",
     "![*a* b](i)",
     "<http://a.b>",
+    "[a](\nu)",
+    "[a](u \"x\ny\")",
+    "![*a* b](i\n)",
+    "[a][\nz]",
 ];
 
 /// Where the paragraph stands: the prefix of its first line, and those
