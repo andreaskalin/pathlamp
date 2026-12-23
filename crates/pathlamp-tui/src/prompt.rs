@@ -124,6 +124,8 @@ pub struct PromptState {
 /// entry the session was at, and the view.
 struct Origin {
     index: usize,
+    /// The location of the entry at `index`, as `nav.history` gives it.
+    recorded: Value,
     /// The session's location, as `session.info` gives it: after a
     /// `doc.close`, it can be in another file than the entry at `index`.
     location: Value,
@@ -740,12 +742,12 @@ impl PromptState {
     }
 }
 
-/// The history entry the session is at.
-fn history_index(ctx: &mut Context<'_, PromptState>) -> usize {
-    ctx.dispatch("nav.history", json!({}))
-        .ok()
-        .and_then(|list| list["index"].as_u64())
-        .map_or(0, |index| usize::try_from(index).unwrap_or(0))
+/// The history entry the session is at, and its location.
+fn current_entry(ctx: &mut Context<'_, PromptState>) -> (usize, Value) {
+    let list = ctx.dispatch("nav.history", json!({})).unwrap_or_default();
+    let index = list["index"].as_u64().unwrap_or(0);
+    let index = usize::try_from(index).unwrap_or(0);
+    (index, entry(&list, index).clone())
 }
 
 /// Whether a prompt of `kind` records where the view was and puts it
@@ -768,8 +770,10 @@ fn record_origin(ctx: &mut Context<'_, PromptState>, restored: Option<&Value>) {
             .dispatch("session.info", json!({}))
             .map(|info| info["location"].clone())
             .unwrap_or_default();
+        let (index, recorded) = current_entry(ctx);
         let origin = Origin {
-            index: history_index(ctx),
+            index,
+            recorded,
             location,
             position: restored
                 .and_then(|location| began(location, shown))
@@ -1231,9 +1235,16 @@ mod tests {
         json!({"entries": entries, "index": index})
     }
 
+    /// An origin at an entry that has its location.
     fn origin(index: usize, location: Value) -> Origin {
+        origin_beside(index, location.clone(), location)
+    }
+
+    /// An origin at the entry `recorded`, with the session elsewhere.
+    fn origin_beside(index: usize, recorded: Value, location: Value) -> Origin {
         Origin {
             index,
+            recorded,
             location,
             position: None,
         }
@@ -1261,6 +1272,16 @@ mod tests {
         let mut gone = origin(3, at("help:keys", 1));
         gone.renumber(&list(&[at("/b", 1), at("/a", 7)], 1));
         assert_eq!(gone.index, 3);
+    }
+
+    #[test]
+    fn renumbering_finds_the_entry_by_its_own_path_when_another_file_was_shown() {
+        let mut origin = origin_beside(3, at("/g", 5), at("/a", 1));
+        origin.renumber(&list(&[at("/a", 30), at("/g", 5), at("/a", 70)], 1));
+        assert_eq!(origin.index, 1);
+        let mut reloaded = origin_beside(3, at("/g", 5), at("/a", 1));
+        reloaded.renumber(&list(&[at("/a", 30), at("/g", 7), at("/a", 70)], 1));
+        assert_eq!(reloaded.index, 1, "the entry has moved to another line");
     }
 
     fn names(count: usize) -> Vec<String> {
