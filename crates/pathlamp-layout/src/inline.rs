@@ -218,8 +218,11 @@ fn cluster(rest: &str, g: &str, rendered: &str, code: bool) -> Option<Range<usiz
     };
     let mut chars = g.char_indices();
     let (i, c) = chars.next()?;
-    let mut last = next(0, i, c)?;
-    let start = last.start;
+    let first = next(0, i, c)?;
+    if chars.as_str().is_empty() {
+        return Some(first);
+    }
+    let mut last = first.clone();
     let mut after_entity = false;
     for (i, c) in chars {
         after_entity |= entity(&rest[last.clone()]).is_some();
@@ -228,7 +231,14 @@ fn cluster(rest: &str, g: &str, rendered: &str, code: bool) -> Option<Range<usiz
         }
         last = next(last.end, i, c)?;
     }
-    Some(start..last.end)
+    // Skipped source can hold the first character too: the grapheme starts
+    // where it is whole, but for a newline shown as a space, which is
+    // never skipped.
+    let newline = rest[first.clone()].ends_with('\n');
+    if !newline && rest[..last.end].ends_with(g) {
+        return Some(last.end - g.len()..last.end);
+    }
+    Some(first.start..last.end)
 }
 
 /// The piece at the start of `rest` that is rendered as `c`, if one is;
