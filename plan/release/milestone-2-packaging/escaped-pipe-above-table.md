@@ -1,0 +1,32 @@
+# An escaped pipe in the lines above a table does not shift what follows
+
+As a reader
+I want the markup after `\|` right in a paragraph above a table too
+so that its links and emphasis are what I see.
+
+## Refinement
+
+* **Found 2026-12-23** by the test writer of places-above-crlf-table; both
+  older, and with every line ending.
+* In a paragraph right above a table, no blank line between, comrak reduces
+  `\|` to `|` before it places the inline nodes, as in a cell:
+  `a \| b *c* [d](u)` / `| a |` / `|---|` gives the emphasis `" *c"` and the
+  link `"[d](u"`. `Columns::cell` and `unescape_pipes` in
+  `crates/pathlamp-markdown/src/inlines.rs` do it for cells.
+* A table with a header only, in a footnote, ends too early: `[^1]: x` /
+  `    | a |` / `    |---|`, with a reference to it, has the source
+  `| a |` / `    |`.
+
+## Acceptance criteria
+
+- [ ] After `\|` and after `\\|` in such a paragraph, of one and of several
+      lines, every span has its own source.
+- [ ] A table with a header only has its whole source in a footnote, a quote
+      and a list.
+- [ ] The parser's range properties hold with both among their pieces.
+
+## Execution notes
+
+* **Crates:** pathlamp-markdown. **Split roles** (P100). After
+  places-above-crlf-table.
+* **Points:** 2. **Model:** sonnet (writer), sonnet (implementer).

@@ -102,10 +102,12 @@
 //! children. The walk itself is iterative.
 
 mod blocks;
+mod definitions;
 mod inlines;
 mod links;
 mod outline;
 mod places;
+mod prefix;
 pub use inlines::MAX_SPAN_DEPTH;
 pub use outline::{Heading, Slugger, outline};
 
