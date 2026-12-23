@@ -7,11 +7,20 @@
 //! spans found ([`marks`]); then the rendered characters are read in
 //! order, past the marks that hide something.
 //!
-//! What the source alone does not tell is taken from the rendered text: a
-//! delimiter of emphasis (`*`, `_`, `~`) is hidden when the character
-//! shown is another one, and so are the brackets of a reference
-//! (`[text][label]`), which is a link only if its label is defined. A
-//! reference to a footnote (`[^label]`) shows nothing in an alt text.
+//! What the source alone does not tell is taken from the rendered text:
+//!
+//! * A delimiter of emphasis (`*`, `_`, `~`) is hidden when the character
+//!   shown is another one, or is an escaped one after it (`**\*a**`).
+//!   Where only some of a run are hidden, the first ones are taken to be
+//!   shown.
+//! * The brackets of a reference (`[text][label]`) and its label are
+//!   hidden when the bracket is not shown: it is a link only if the label
+//!   is defined. A reference to a footnote (`[^label]`) shows nothing in
+//!   an alt text.
+//!
+//! A tag is read as text, which it is shown as. An alt text that shows
+//! something else than was read (markup in a tag's attribute, a link
+//! around a reference) is searched instead; see the `inline` module.
 
 use crate::inline::{Reader, shown_code};
 use std::ops::Range;
@@ -26,6 +35,9 @@ enum Mark {
     /// A `[` or `![` that no target follows. If it is not shown, it opens
     /// a reference, whose `]` is at `close` and whose label ends at `end`.
     Reference { close: usize, end: usize },
+    /// A `run` of delimiters of emphasis, and after it the same character
+    /// `escaped` that many times.
+    Delimiters { run: usize, escaped: usize },
     /// A `[` or `![` that nothing closes: itself.
     Text,
 }
@@ -39,9 +51,9 @@ pub(crate) struct Alt<'s> {
     end: usize,
     /// While in a code span, where its shown content and the span end.
     code: Option<(usize, usize)>,
-    /// The references that the reader is in: where the `]` and the whole
-    /// of each start and end.
-    references: Vec<(usize, usize)>,
+    /// Markup further on that is hidden as what came before it was: where
+    /// each starts and ends, the next one last.
+    hidden: Vec<(usize, usize)>,
 }
 
 impl<'s> Alt<'s> {
@@ -56,7 +68,7 @@ impl<'s> Alt<'s> {
             marks: marks.into_iter().peekable(),
             end,
             code: None,
-            references: Vec::new(),
+            hidden: Vec::new(),
         })
     }
 
@@ -76,7 +88,7 @@ impl<'s> Alt<'s> {
                 self.code = None;
                 self.reader.code = false;
                 self.reader.at = after;
-            } else if let Some((_, end)) = self.references.pop_if(|&mut (close, _)| close == at) {
+            } else if let Some((_, end)) = self.hidden.pop_if(|&mut (start, _)| start == at) {
                 self.skip_to(end);
             } else if let Some((_, mark)) = self.marks.next_if(|&(start, _)| start == at) {
                 match mark {
@@ -95,8 +107,15 @@ impl<'s> Alt<'s> {
                             self.skip_to(close + 1);
                         } else {
                             self.reader.at += bracket.len();
-                            self.references.push((close, end));
+                            self.hidden.push((close, end));
                         }
+                    }
+                    Mark::Delimiters { run, escaped } => {
+                        let delimiter = self.reader.source.as_bytes()[at];
+                        let shown = rendered.bytes().take(run + escaped);
+                        let shown = shown.take_while(|&b| b == delimiter).count();
+                        let shown = shown.saturating_sub(escaped).min(run);
+                        self.hidden.push((at + shown, at + run));
                     }
                     Mark::Text => {}
                 }
@@ -144,8 +163,18 @@ fn marks(source: &str) -> (Vec<(usize, Mark)>, usize) {
     while at < bytes.len() {
         match bytes[at] {
             b'\\' if bytes.get(at + 1).is_some_and(u8::is_ascii_punctuation) => at += 2,
+            b'*' | b'_' | b'~' => {
+                let run = run_length(&bytes[at..]);
+                let escape = [b'\\', bytes[at]];
+                let after = bytes[at + run..].chunks_exact(2);
+                let escaped = after.take_while(|&pair| pair == escape).count();
+                if escaped > 0 {
+                    marks.push((at, Mark::Delimiters { run, escaped }));
+                }
+                at += run;
+            }
             b'`' => {
-                let run = run_of_ticks(&bytes[at..]);
+                let run = run_length(&bytes[at..]);
                 let content = at + run;
                 at = content;
                 if let Some(close) = ticks.closing(bytes, content, run) {
@@ -224,11 +253,11 @@ impl Ticks {
         }
         let mut at = from;
         while at < bytes.len() {
-            let run = run_of_ticks(&bytes[at..]);
-            if run == length {
+            let run = run_length(&bytes[at..]);
+            if bytes[at] == b'`' && run == length {
                 return Some(at);
             }
-            at += run.max(1);
+            at += run;
         }
         self.none[length] = true;
         None
@@ -266,8 +295,10 @@ fn autolink(s: &str) -> Option<usize> {
     found.then_some(length)
 }
 
-fn run_of_ticks(bytes: &[u8]) -> usize {
-    bytes.iter().take_while(|&&b| b == b'`').count()
+/// How many times the first of `bytes` is repeated from there.
+fn run_length(bytes: &[u8]) -> usize {
+    let first = bytes.first();
+    bytes.iter().take_while(|&b| Some(b) == first).count()
 }
 
 /// The end of the `[label]` at `at`, if one is there.
