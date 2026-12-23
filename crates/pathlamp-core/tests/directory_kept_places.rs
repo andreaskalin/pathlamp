@@ -158,3 +158,24 @@ fn an_entry_is_kept_when_the_directory_is_opened_again_with_its_folders_collapse
         assert_eq!(line(&reached), 25, "closed: {close}, {reached}");
     }
 }
+
+/// The search begins at the last line, where an entry at line 25 was
+/// brought within the listing.
+#[test]
+fn a_search_begun_at_a_place_brought_within_goes_back_to_the_entry() {
+    for end in ["search.abort", "search.accept"] {
+        let (_dir, _root, mut session) = left_and_filtered();
+        call(&mut session, "nav.back", json!({}));
+        let started = call(&mut session, "search.start", json!({"pattern": "x17"}));
+        assert_eq!(line(&started["location"]), 9);
+        filter(&mut session, "");
+
+        let mut reached = call(&mut session, end, json!({}));
+        if end == "search.accept" {
+            reached = call(&mut session, "nav.back", json!({}));
+        }
+
+        assert_eq!(line(&reached), 25, "{end}: {reached}");
+        assert_eq!(reached["view"]["top_line"], 20, "{end}: {reached}");
+    }
+}
