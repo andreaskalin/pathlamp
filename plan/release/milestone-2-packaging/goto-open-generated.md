@@ -24,3 +24,15 @@ so that I can go to a line in it, as `doc.open` can show it.
 
 * **Crates:** pathlamp-core. **Split roles** (P100).
 * **Points:** 1. **Model:** sonnet.
+
+## Test writer's notes
+
+* Tests: `crates/pathlamp-core/tests/goto_open_generated.rs`.
+* With a document such as `help:keys` open and a file of that name beside
+  the current document, `doc.open` gives the open document (it looks among
+  the open ones before the disk), so `nav.goto` must too. `./help:keys`
+  stays the file.
+* A closed results list is 1001 `doc.not_found` today from both commands;
+  only code and kind are compared, not the path in the message.
+* An open directory already works by its absolute path. A closed directory
+  is left out: `doc.open` lists it again and does not refuse it.

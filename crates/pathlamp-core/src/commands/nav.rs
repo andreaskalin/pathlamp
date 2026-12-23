@@ -11,7 +11,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::doc::{
-    STDIN, load_noted, long_line_threshold, markdown_of, parse_file, stored_links, woven,
+    STDIN, load_noted, long_line_threshold, markdown_of, opens_by_name, parse_file, stored_links,
+    woven,
 };
 use super::fs::{project_root, resolve_path, resolve_target};
 use super::open::{Open, Resolution};
@@ -172,13 +173,19 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `doc.close`, it is recorded as an entry of its own first. `-` \
              is standard input, opened as `doc.open` opens it: a position \
              beyond what has arrived is error -32602 \
-             `nav.invalid_position`. Returns the location.",
+             `nav.invalid_position`. The path of an open document that is \
+             no file (a results list, the help, what a git command made) \
+             is that document, as to `doc.open`. Returns the location.",
         ),
         |context: &mut Context<'_, Open>, p: GotoParams| {
             let threshold = long_line_threshold(context);
             let open = context.state_mut();
-            let typed = resolve_path(open, &p.path);
-            let document = load_noted(open, threshold, &typed.to_string_lossy())?;
+            let path = if opens_by_name(open, &p.path) {
+                p.path
+            } else {
+                resolve_path(open, &p.path).to_string_lossy().into_owned()
+            };
+            let document = load_noted(open, threshold, &path)?;
             let pos = position(&document.text, p.offset, p.line, p.col)?.unwrap_or(START);
             Ok::<Location, Error>(open.jump(document, pos).clone())
         },
