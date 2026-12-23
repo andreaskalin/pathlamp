@@ -48,3 +48,36 @@ so that the rest of the text is not lost.
 
 * **Crates:** pathlamp-layout (the oracle too). **Split roles** (P100).
 * **Points:** 5 (3 before the review's findings). **Model:** sonnet (writer), opus (implementer).
+
+## Test writer's notes (2026-12-23)
+
+* **Tests** in `crates/pathlamp-layout/tests/`: `align_older_losses.rs`
+  (fixed cases, the source of every cell), `align_known_places.rs` (the
+  property) and `map_compact.rs` (new pieces in `paragraphish`, and
+  wrapped fixed cases). The oracle is left to the implementer.
+* **The strict law cannot hold as it was for an entity of two
+  graphemes.** `&fjlig;` wrapped at width 1 puts `j` on the line after
+  `f`, and both come from the whole entity, so `j` maps back to the
+  line above. `round_trips` now allows exactly that, for `&fjlig;` and
+  `&ThickSpace;`. The "same line" sentence of the module documentation
+  of `src/map.rs` needs the same exception.
+* **Two spaces.** CommonMark strips one space from each end of a span
+  that has both, so in two spaces, `a`, one space, the first space is
+  stripped and the second is shown. Without the trailing space nothing
+  is stripped and both are shown (a guard). A space, then a newline,
+  then `a `, is the same fault: the newline is what is shown.
+* **Found by the property and tested**, as criterion 4 covers it: a
+  character in alt text found earlier in skipped markup, a link's
+  target (`![[a](u)u](y)`) or the backslash of an escape (`![\\a](y)`).
+* **Found, outside the story, not tested:**
+  * A newline in a code span in alt text loses what follows
+    (``![a `b\nc` d](y)``). The generator puts no code span in alt text.
+  * A NUL in text before an escape loses the rest of the span (`a`,
+    NUL, `\&amp;`). `paragraphish` therefore has the NUL only before a
+    newline in a code span; a NUL alone stays in `nasty`.
+  * An image in an image's alt text finds letters in the inner target
+    (`![![x](x)x](y)`). The generator nests no image.
+* **The tests can pass:** a throwaway fix of `align` and the oracle,
+  outside the worktree, passed the fixed cases, 400 000 cases of the
+  property and 300 000 of the strict `paragraphs` law. It is not
+  committed and is no model for the implementation.
