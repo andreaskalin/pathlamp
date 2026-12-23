@@ -179,3 +179,71 @@ fn a_search_begun_at_a_place_brought_within_goes_back_to_the_entry() {
         assert_eq!(reached["view"]["top_line"], 20, "{end}: {reached}");
     }
 }
+
+/// Leaves the place the session is at for the entry after it, clears the
+/// filter there, and returns the line Back then reaches.
+fn line_once_cleared(session: &mut Session) -> u64 {
+    call(session, "nav.forward", json!({}));
+    filter(session, "");
+    line(&call(session, "nav.back", json!({})))
+}
+
+#[test]
+fn a_cursor_moved_away_and_back_to_the_place_shown_was_moved() {
+    let (_dir, _root, mut session) = left_and_filtered();
+    call(&mut session, "nav.back", json!({}));
+    cursor(&mut session, 4, 1);
+    cursor(&mut session, 11, 3);
+
+    assert_eq!(line_once_cleared(&mut session), 11);
+}
+
+/// The filter leaves one line, which is also where the entry at line 25
+/// would be shown.
+#[test]
+fn a_cursor_moved_before_the_filter_was_set_was_moved() {
+    let (_dir, root, mut session) = expanded();
+    cursor(&mut session, 25, 20);
+    goto(&mut session, &format!("{root}/y2"), 1);
+    call(&mut session, "nav.back", json!({}));
+    cursor(&mut session, 32, 28);
+    filter(&mut session, "y1");
+    call(&mut session, "dir.enter", json!({}));
+    call(&mut session, "dir.open", json!({ "path": root }));
+
+    let reached = call(&mut session, "nav.back", json!({"count": 2}));
+
+    assert_eq!(line(&reached), 1, "{reached}");
+}
+
+#[test]
+fn a_filter_changed_or_cleared_at_the_place_shown_does_not_move_the_entry() {
+    for texts in [&["y", "x2", "x1"][..], &["x0"], &[""], &["y", ""]] {
+        let (_dir, _root, mut session) = left_and_filtered();
+        call(&mut session, "nav.back", json!({}));
+        for text in texts {
+            filter(&mut session, text);
+        }
+
+        assert_eq!(line_once_cleared(&mut session), 25, "{texts:?}");
+    }
+}
+
+/// A search moves the cursor to its match; without one, or aborted, it is
+/// where the search began.
+#[test]
+fn a_search_that_is_back_where_it_began_does_not_move_the_entry() {
+    for end in [
+        ("search.update", json!({"pattern": "no"})),
+        ("search.abort", json!({})),
+    ] {
+        let (_dir, _root, mut session) = left_and_filtered();
+        call(&mut session, "nav.back", json!({}));
+        call(&mut session, "search.start", json!({"pattern": "x17"}));
+
+        call(&mut session, end.0, end.1);
+
+        assert_eq!(line(&here(&mut session)), 11);
+        assert_eq!(line_once_cleared(&mut session), 25, "{}", end.0);
+    }
+}
