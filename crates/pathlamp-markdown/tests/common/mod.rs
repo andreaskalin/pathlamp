@@ -269,8 +269,20 @@ fn verify_level(
                 }
             }
             SpanKind::Image => {
-                if !(own.starts_with("![") && s.children.is_empty() && s.link.is_some()) {
+                if !(own.starts_with("![") && s.text.is_empty() && s.link.is_some()) {
                     return Err(format!("image {own:?}"));
+                }
+                // Between the pieces of the alt text can be any markup.
+                let mut from = a + 2;
+                for c in &s.children {
+                    let (start, end) = (c.source.start.offset, c.source.end.offset);
+                    let leaf = matches!(c.kind, SpanKind::Text | SpanKind::Code | SpanKind::Break);
+                    if !leaf || start < from || end >= e {
+                        return Err(format!("alt text {c:?} of {own:?}"));
+                    }
+                    let one = std::slice::from_ref(c);
+                    verify_level(text, one, (start, end), &|_| false, cell)?;
+                    from = end;
                 }
             }
             SpanKind::Break => {
