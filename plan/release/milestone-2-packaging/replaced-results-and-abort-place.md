@@ -30,3 +30,26 @@ so that I see something where I land.
 * **Crates:** pathlamp-core. **Split roles** (P100). After
   history-corners-review.
 * **Points:** 2. **Model:** sonnet.
+
+## Test writer's notes (2026-12-23)
+
+Tests in `crates/pathlamp-core/tests`; "within" is in
+`places_support/mod.rs`: a line the text has, offset, line and column
+that are one position of it, and a view's top line not past the last
+line. A document that is not open is not checked.
+
+* **Replaced list:** `history_replaced_results.rs` (`nav.back`,
+  `nav.jump`, `nav.history` alone). The list is filtered again with
+  `path` naming the file; without it the current document, the list
+  itself, is filtered and a new list made. "Go to line 50" is
+  `nav.update`: `nav.goto` takes a results list's id for a relative
+  path (error 1001).
+* **Abort:** `search_abort_place.rs`, the file opened again shorter or
+  empty, and `search.start` over such a search, which restores the same
+  way. The test of an unchanged file passes already: a `test:` commit.
+* **Property:** `history_places_props.rs`. It finds both faults, but 256
+  random cases do not meet one every time; the two saved seeds do.
+* **Not covered, open:** after the same close and reopen,
+  `search.update` with a pattern that has no match puts the cursor at
+  line 55 of 2, and `search.accept` records line 55 as a history entry.
+  Neither is in the property's commands.
