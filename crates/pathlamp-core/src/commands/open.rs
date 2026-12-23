@@ -138,6 +138,12 @@ pub(crate) struct Open {
     /// location: while it is the one of the last move, the location is
     /// the search's ([`search_location`](Open::search_location)).
     searched_at: u64,
+    /// The number of the search that last put the location back where it
+    /// began, and the generation at which it did
+    /// ([`search_returned`](Open::search_returned)).
+    returned: Option<(u64, u64)>,
+    /// How many searches have been numbered ([`LiveSearch::number`]).
+    numbered: u64,
     /// What each document last searched keeps, by path: a search
     /// belongs to the document it ran in.
     searched: HashMap<String, Searched>,
@@ -177,6 +183,10 @@ struct Searched {
 /// An incremental search in progress: the matcher's session, and the
 /// location to return to, captured at `search.start`.
 pub(crate) struct LiveSearch {
+    /// Tells the place it began at from that of any other search: a search
+    /// started over one in progress begins where that did, and has its
+    /// number.
+    pub(crate) number: u64,
     pub(crate) session: pathlamp_search::Session,
     /// Where the search began, within what its document shows now.
     pub(crate) start: Location,
@@ -355,6 +365,7 @@ impl Open {
         self.set_last_query(&path, session.query().clone());
         self.set_highlights(&path, session.matches().to_vec());
         self.search = Some(LiveSearch {
+            number: live.number,
             session,
             start,
             kept,
@@ -381,6 +392,30 @@ impl Open {
         let kept = began.map_or(&location, |live| &live.kept).clone();
         self.show_kept(kept, location);
         self.searched_at = self.moved;
+        let live = self.search.as_ref();
+        if let Some(live) = live.filter(|live| live.session.current().is_none()) {
+            self.returned = Some((live.number, self.moved));
+        }
+    }
+
+    /// The number of a search that begins at a place of its own.
+    pub(crate) fn next_search(&mut self) -> u64 {
+        self.numbered += 1;
+        self.numbered
+    }
+
+    /// Returns to where the search `live`, which has ended, began.
+    pub(crate) fn return_from(&mut self, live: LiveSearch) {
+        self.show_kept(live.kept, live.start);
+        self.returned = Some((live.number, self.moved));
+    }
+
+    /// The number of the search that moved the location last, when it put it
+    /// back where it began: it was ended there or has no match. `None` at
+    /// a match, also one where it began, and after any other move.
+    pub(crate) fn search_returned(&self) -> Option<u64> {
+        let (number, at) = self.returned?;
+        (at == self.moved).then_some(number)
     }
 
     /// Moves the cursor within the current document to `location`
@@ -1281,6 +1316,7 @@ mod tests {
         open.open(document);
         let kept = start.clone();
         open.set_search(Some(LiveSearch {
+            number: 0,
             session,
             start,
             kept,

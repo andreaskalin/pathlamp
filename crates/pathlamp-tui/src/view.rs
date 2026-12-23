@@ -2174,7 +2174,7 @@ pub fn follow(session: &mut Session) {
         view.relayout();
     }
     let rows = view.active_rows().ok();
-    let by_command = began.is_some_and(|(origin, _)| origin.by_command);
+    let by_command = began.is_some_and(|(origin, _)| origin.is_by_command());
     let back = by_command || (began.is_some() && at_start.is_some());
     if let (Some(rows), Some((origin, hscroll)), Some(start)) = (rows, began, start) {
         view.lay_out_sideways(hscroll);

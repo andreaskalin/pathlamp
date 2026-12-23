@@ -302,9 +302,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 }
 
 fn start(open: &mut Open, p: StartParams) -> Result<Found, Error> {
-    if let Some(previous) = open.set_search(None) {
-        restore(open, previous);
-    }
+    let previous = open.set_search(None);
+    let number = previous.and_then(|previous| restore(open, previous));
     let (Some(document), Some(location), Some(kept)) =
         (open.current(), open.location(), open.leaving())
     else {
@@ -323,6 +322,7 @@ fn start(open: &mut Open, p: StartParams) -> Result<Found, Error> {
     .map_err(invalid_pattern)?;
     let start = location.clone();
     let live = LiveSearch {
+        number: number.unwrap_or_else(|| open.next_search()),
         session,
         start,
         kept,
@@ -506,11 +506,15 @@ fn show(open: &mut Open, live: LiveSearch, pattern_valid: bool) -> Found {
 }
 
 /// Returns to where the search `live` began, the location captured at
-/// `search.start`, when its document is still the current one.
-fn restore(open: &mut Open, live: LiveSearch) {
-    if open.current().is_some_and(|d| d.path == live.start.path) {
-        open.show_kept(live.kept, live.start);
-    }
+/// `search.start`, when its document is still the current one; its
+/// number then.
+fn restore(open: &mut Open, live: LiveSearch) -> Option<u64> {
+    let current = open.current().is_some_and(|d| d.path == live.start.path);
+    current.then(|| {
+        let number = live.number;
+        open.return_from(live);
+        number
+    })
 }
 
 fn no_session() -> Error {

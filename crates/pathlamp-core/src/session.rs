@@ -336,6 +336,24 @@ impl Session {
         self.open().search_location()
     }
 
+    /// The number of the search in progress, which stands for the place it
+    /// began at: `search.start` over a search in progress goes on from that
+    /// one's place and has its number. Not part of the command API.
+    #[doc(hidden)]
+    pub fn search_number(&self) -> Option<u64> {
+        self.open().live_search().map(|live| live.number)
+    }
+
+    /// The number of the search, in progress or just ended, that moved the
+    /// location last and put it back where it began, cancelled or without a
+    /// match. `None` when it is at a match, also one at that very place,
+    /// and when another command moved the location. Not part of the
+    /// command API.
+    #[doc(hidden)]
+    pub fn search_returned(&self) -> Option<u64> {
+        self.open().search_returned()
+    }
+
     /// Puts the location at [`Session::search_location`], as a key typed
     /// into the search would; nothing when there is none. Not part of the
     /// command API.

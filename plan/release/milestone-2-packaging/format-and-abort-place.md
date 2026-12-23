@@ -53,3 +53,11 @@ test was changed.
 
 * `search.start` and `search.abort` by command, with the cursor mode off, are
   this story's. The prompt with the mode off is search-place-mode-off.
+
+## As built (2026-12-23)
+
+* The session numbers the searches and says which one put the location back
+  where it began (`Session::search_number`, `Session::search_returned`,
+  hidden, no commands). So a jump to that very place is a jump, and a match
+  there costs no reading of the matches; both were found by the review
+  before the merge. The oracle of the window tests uses the same.
