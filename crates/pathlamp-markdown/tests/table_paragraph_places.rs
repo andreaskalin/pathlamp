@@ -209,6 +209,19 @@ fn a_paragraph_whose_last_line_alone_ends_in_crlf() {
     );
 }
 
+/// The table has its own range and cells already; they stay.
+#[test]
+fn the_table_under_such_a_paragraph_keeps_its_range_and_cells() {
+    for end in ENDINGS {
+        let md = ended("> p\n> q\n> | *a* |\n> |---|\n> | b |\n", end);
+        let doc = parse_str(&md);
+        let (_, table) = above_table(&doc.blocks).expect("a paragraph above a table");
+        let expected = ended("| *a* |\n> |---|\n> | b |", end);
+        assert_eq!(slice(&md, table.source), expected, "{md:?}");
+        assert_eq!(verify_table(&doc, table), Ok(()), "{md:?}");
+    }
+}
+
 #[test]
 fn links_in_a_paragraph_above_a_table_have_their_kinds() {
     let expected = [

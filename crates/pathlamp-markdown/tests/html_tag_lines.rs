@@ -119,9 +119,24 @@ fn a_tag_in_a_footnote() {
 }
 
 #[test]
+fn a_tag_after_a_definition() {
+    check(
+        "> [z]: /z\n> x\n> <a\nb> *c*\n",
+        &["x", "\n", "<a\nb>", " ", "*c*", "c"],
+    );
+}
+
+#[test]
 fn a_tag_in_a_paragraph_above_a_table() {
     check(
         "> x\n> <a\nb> *c*\n> | a |\n> |---|\n",
         &["x", "\n", "<a\nb>", " ", "*c*", "c"],
     );
+}
+
+/// A tag on the paragraph's first line is right already.
+#[test]
+fn a_tag_on_the_first_line() {
+    check("> <a\nb> *c*\n", &["<a\nb>", " ", "*c*", "c"]);
+    check("> <a\n> b> *c*\n", &["<a\n> b>", " ", "*c*", "c"]);
 }
