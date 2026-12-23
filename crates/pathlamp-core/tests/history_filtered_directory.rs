@@ -145,3 +145,25 @@ fn the_entry_left_again_while_collapsed_gives_its_line_once_the_folder_is_expand
 
     assert_eq!(reached["pos"]["line"], 25, "{reached}");
 }
+
+/// The entry is at line 5, column 3, below the folder `a/`, which is then
+/// expanded above it.
+#[test]
+fn after_a_folder_is_expanded_above_it_the_place_back_reaches_is_one_place() {
+    let files = [
+        "a/x1", "a/x2", "bbbbbbbb", "cccccccc", "dddddddd", "eeeeeeee",
+    ];
+    let tree = Tree::new(files.map(str::to_owned));
+    let mut session = Session::new();
+    call(&mut session, "dir.open", json!({"path": tree.root}));
+    cursor(&mut session, 5, 3, 1);
+    call(
+        &mut session,
+        "nav.goto",
+        json!({"path": tree.root, "line": 1}),
+    );
+    call(&mut session, "dir.expand", json!({"path": "a"}));
+
+    // `reach` compares offset, line and column with the listing.
+    reach(&mut session, "nav.back", json!({}));
+}
