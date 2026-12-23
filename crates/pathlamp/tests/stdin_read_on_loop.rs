@@ -232,3 +232,106 @@ fn mark_jump_to_a_mark_in_closed_dash_opens_it_again() {
 fn mark_jump_to_the_place_before_the_last_jump_opens_closed_dash_again() {
     opens_again(&[&["nav.goto", "path=other.md"]], &["mark.jump", "name='"]).unwrap();
 }
+
+/// Every command that only reads the file `path` names, with what it
+/// needs to get that far. `mark.set` is here twice: with and without a
+/// position. The `sym.*` ones read it to find the identifier at a
+/// position; with a `name` they do not.
+const READERS: &[&[&str]] = &[
+    &["doc.parse"],
+    &["doc.blocks"],
+    &["doc.links"],
+    &["doc.outline"],
+    &["doc.text"],
+    &["sym.outline"],
+    &["text.search", "pattern=first"],
+    &["mark.set", "name=a"],
+    &["mark.set", "name=b", "line=1"],
+    &["sym.definition", "line=1", "col=3"],
+    &["sym.references", "line=1", "col=3"],
+    &["sym.callers", "line=1", "col=3"],
+    &["sym.callees", "line=1", "col=3"],
+];
+
+fn on_dash<'a>(reader: &[&'a str]) -> Vec<&'a str> {
+    let mut args = reader.to_vec();
+    args.insert(1, "path=-");
+    args
+}
+
+/// Runs `case` for every reader, each on a thread and a server of its
+/// own, so that one that hangs blocks no other; all failures at once.
+fn every_reader(case: impl Fn(&[&str]) -> Result<(), String> + Sync) {
+    let failures: Vec<String> = std::thread::scope(|scope| {
+        let cases: Vec<_> = READERS
+            .iter()
+            .map(|reader| {
+                let case = &case;
+                scope.spawn(move || case(&on_dash(reader)).map_err(|e| format!("{reader:?}: {e}")))
+            })
+            .collect();
+        cases
+            .into_iter()
+            .filter_map(|case| case.join().unwrap().err())
+            .collect()
+    });
+    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+}
+
+fn refused(rig: &Rig, args: &[&str], code: u32, kind: &str) -> Result<(), String> {
+    match rig.ask(args)? {
+        Err(error) if error["code"] == code && error["data"]["kind"] == kind => Ok(()),
+        answer => Err(format!("{args:?}: expected {code} {kind}, got {answer:?}")),
+    }
+}
+
+#[test]
+fn a_reader_of_dash_never_opened_is_refused_and_takes_nothing() {
+    every_reader(|args| {
+        let mut rig = Rig::start();
+        rig.write(HEAD);
+        refused(&rig, args, 1001, "doc.not_open")?;
+        // No stream was started: there is nothing to reload.
+        refused(&rig, &["doc.reload", "path=-"], 1003, "doc.not_a_file")?;
+        rig.write(TAIL);
+        rig.result(&["doc.open", "path=-"])?;
+        rig.shows(&[HEAD, TAIL])
+    });
+}
+
+#[test]
+fn a_reader_of_dash_closed_is_refused_and_takes_nothing() {
+    every_reader(|args| {
+        let mut rig = Rig::start();
+        rig.result(&["doc.open", "path=-"])?;
+        rig.write(HEAD);
+        rig.shows(&[HEAD])?;
+        rig.result(&["doc.close", "path=-"])?;
+        refused(&rig, args, 1001, "doc.not_open")?;
+        rig.write(TAIL);
+        rig.result(&["doc.open", "path=-"])?;
+        rig.shows(&[HEAD, TAIL])
+    });
+}
+
+/// An open `-` is what its document holds: reading it takes nothing from
+/// standard input, which only the stream's reader reads.
+#[test]
+fn a_reader_of_open_dash_reads_it_and_takes_nothing() {
+    every_reader(|args| {
+        let mut rig = Rig::start();
+        rig.result(&["doc.open", "path=-"])?;
+        rig.write(HEAD);
+        rig.shows(&[HEAD])?;
+        match rig.ask(args)? {
+            Ok(_) => {}
+            // The identifier was found in it; nothing defines it.
+            Err(error) if error["data"]["kind"] == "sym.not_found" => {}
+            Err(error) => return Err(error.to_string()),
+        }
+        rig.write(TAIL);
+        // `sym.references` shows its results: back to `-`.
+        rig.result(&["doc.open", "path=-"])?;
+        rig.shows(&[HEAD, TAIL])
+    });
+}
