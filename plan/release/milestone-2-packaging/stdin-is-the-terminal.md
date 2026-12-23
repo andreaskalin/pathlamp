@@ -27,3 +27,32 @@ so that I can still quit.
 * **Crates:** pathlamp-core, pathlamp (PTY test); asking whether standard
   input is a terminal needs no `cfg`. **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet.
+
+## Test writer's notes (2026-12-23)
+
+Tests: `crates/pathlamp/tests/stdin_is_the_terminal.rs`.
+
+* **The error: 1003 `doc.unreadable`**, `data.path` `-`, the message holding
+  "standard input is a terminal" (for instance "cannot read stdin: standard
+  input is a terminal"). A terminal is a character device, and reading a
+  device is refused with that code and kind already (`/dev/null`: "cannot
+  read ...: is a device"), for the same reason: the read may not end. A
+  failed read of standard input uses it too. Not 1001 `doc.not_open` ("not
+  found"; the command asked to open) and not `doc.not_a_file` (what
+  `doc.reload` and `bookmark.set` say of `-`, terminal or not). The command
+  line has no such error: `render` and the viewer with no FILE give the usage
+  error "a FILE is required".
+* **`mark.jump` cannot reach `-` here**, and no history step can: a mark or
+  an entry in `-` needs `-` to have been open, and `mark.set` of a `-` that
+  is not open is 1001. No test.
+* **At the `:` prompt** the message shows above the prompt, which stays open
+  as after any error; the test closes it with Escape before typing on.
+* **Guards** (commit `test:`): pipe and file on a viewer's standard input,
+  `serve` with `/dev/null` (a device, but no terminal: it opens as before),
+  `run doc.text path=-` reading a terminal to its end.
+* **Not covered, not decided by the criteria:** `pathlamp -` with a terminal
+  on standard input. Today it starts the viewer on what is typed, the reader
+  thread sharing the terminal with the viewer. P104 read literally makes it
+  an error at start too.
+* **`pathlamp serve` run at a terminal** is a session with a poster, so P104
+  applies to it, though no keys are at stake there.
