@@ -385,3 +385,51 @@ fn mark_jump_to_closed_dash_opens_standard_input_beside_a_directory_named_dash()
         Ok(())
     });
 }
+
+/// Once `./-` has been opened, `-` is still standard input and not that
+/// document: a reader of `-` answers as in a session with nothing of
+/// that name, open or closed.
+#[test]
+fn dash_is_still_standard_input_when_the_file_or_directory_is_open_too() {
+    let commands: &[&[&str]] = &[
+        &["doc.info", "path=-"],
+        &["doc.close", "path=-"],
+        &["doc.text", "path=-"],
+        &["doc.blocks", "path=-"],
+        &["doc.outline", "path=-"],
+    ];
+    let mut cases = Vec::new();
+    for &args in commands {
+        for state in [State::Open, State::Closed] {
+            cases.push((args, state));
+        }
+    }
+    side_by_side(&cases, |&(args, state)| {
+        // The answer alone: the sessions differ in what else is open.
+        let without = asked(Named::Nothing, state, args)["answer"].take();
+        for &named in BOTH {
+            let mut rig = Rig::start(named);
+            rig.open_stdin();
+            if matches!(state, State::Closed) {
+                rig.result(&["doc.close"]);
+            }
+            rig.result(&["doc.open", "path=./-"]);
+            let mut with = rig.answer(args);
+            // Opening the other document raised no revision of `-`.
+            let answer = with["answer"].take();
+            if answer != without {
+                return Err(format!(
+                    "with an open {named:?} `-`:\n  {answer}\nwithout:\n  {without}"
+                ));
+            }
+            let other = "BASE/work/-";
+            let kept = with["documents"]
+                .as_array()
+                .is_some_and(|all| all.iter().any(|d| d["path"] == other));
+            if !kept {
+                return Err(format!("the {named:?} `./-` was closed: {with}"));
+            }
+        }
+        Ok(())
+    });
+}
