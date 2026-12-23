@@ -344,3 +344,58 @@ fn entries_moved_by_a_jump_have_no_anchor_of_the_old_file_and_a_view_within_the_
     assert_eq!(reached["path"], files.paths[3].as_str(), "{reached}");
     assert_moved_entries_are_of_the_new_file(&mut session, &files);
 }
+
+/// `mark.jump` to `name`, which points past the end of `f2` since it was
+/// closed and became two lines long: the place reached is in the file,
+/// and it is the place the history records.
+fn jumps_within_the_shorter_file(session: &mut Session, files: &Files, name: &str) {
+    let text = "new one\nnew two";
+    std::fs::write(&files.paths[2], text).unwrap();
+
+    let reached = call(session, "mark.jump", json!({"name": name}));
+
+    assert_eq!(reached["path"], files.paths[2].as_str(), "{reached}");
+    let within = |location: &Value| {
+        location["pos"]["line"]
+            .as_u64()
+            .is_some_and(|line| (1..=2).contains(&line))
+            && location["pos"]["offset"]
+                .as_u64()
+                .is_some_and(|offset| offset <= text.len() as u64)
+    };
+    assert!(within(&reached), "a place within two lines: {reached}");
+    let at = shown(session);
+    assert_eq!(at.1, reached["pos"]["line"].as_u64().unwrap());
+
+    call(session, "nav.back", json!({}));
+    let entries = entries_of(session, &files.paths[2]);
+    assert!(entries.iter().all(within), "the history: {entries:?}");
+    call(session, "nav.forward", json!({}));
+    assert_eq!(shown(session), at, "forward, to the place reached");
+}
+
+#[test]
+fn mark_jump_to_a_closed_file_that_became_shorter_goes_to_a_place_within_it() {
+    let files = files();
+    let mut session = Session::new();
+    open(&mut session, &files.paths[0]);
+    call(
+        &mut session,
+        "mark.set",
+        json!({"name": "A", "path": files.paths[2], "line": 55}),
+    );
+
+    jumps_within_the_shorter_file(&mut session, &files, "A");
+}
+
+#[test]
+fn mark_jump_to_the_previous_place_in_a_file_that_became_shorter_goes_within_it() {
+    let files = files();
+    let mut session = Session::new();
+    open(&mut session, &files.paths[0]);
+    goto(&mut session, &files.paths[2], 55);
+    goto(&mut session, &files.paths[1], 7);
+    close(&mut session, &files.paths[2]);
+
+    jumps_within_the_shorter_file(&mut session, &files, "'");
+}
