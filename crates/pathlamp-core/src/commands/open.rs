@@ -419,15 +419,17 @@ impl Open {
     /// A jump: adds `document` as [`open`](Open::open) does, makes it
     /// current at `pos`, and pushes the destination onto the history,
     /// leaving the current location there, and making that location the
-    /// `'` mark. Raises the generation.
+    /// `'` mark. Raises the generation. The location left is in the
+    /// history before `document` is added, which brings it within
+    /// `document` when that replaces the one left.
     pub(crate) fn jump(&mut self, document: Document, pos: Pos) -> &Location {
-        let path = self.insert(document);
-        let destination = Location::new(path, pos);
+        let destination = Location::new(document.path.clone(), pos);
         if let Some(leaving) = &self.location {
             self.marks.set_previous(leaving.clone());
         }
         self.history
             .push(self.location.clone(), destination.clone());
+        self.insert(document);
         self.move_to(destination)
     }
 
