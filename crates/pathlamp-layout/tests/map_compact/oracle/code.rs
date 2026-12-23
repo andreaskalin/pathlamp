@@ -24,9 +24,18 @@
 //! line, before wrapping.
 //!
 //! A frame needs `W >= 6` (two columns of code at least, room for any
-//! grapheme). Under that the code is laid out without a frame: the same
-//! hard wrap at `W` columns (0 counts as 1), class `code.block` only, no
-//! borders and no label. No text is ever dropped.
+//! grapheme). The borders' cells are measured: where ambiguous characters
+//! are taken as wide and the Unicode borders would leave the code under
+//! two columns (below `W` 8), the frame is drawn with the Ascii glyphs,
+//! which are one cell. A border is filled by cells, with a space for a
+//! cell left over, as a table's divider is. The code, its padding and the
+//! label are measured as drawn too, a style run at a time: a spacing mark
+//! joins the space before it, and a prepended mark the space after it,
+//! where the padding is a space longer if that space adds no cell.
+//!
+//! Below `W` 6 the code is laid out without a frame: the same hard wrap at
+//! `W` columns (0 counts as 1), class `code.block` only, no borders and no
+//! label. No text is ever dropped.
 //!
 //! With [`code_line_numbers`] a framed block is numbered:
 //! a body row is the left border, a space, the gutter, the code, a space
@@ -86,9 +95,9 @@ use crate::oracle::builder::Builder;
 use crate::oracle::map::Unit;
 use crate::oracle::{BlockMode, CodeLayout, Glyphs, Run};
 use pathlamp_model::{Block, BlockKind};
-use pathlamp_text::{graphemes, sanitise};
+use pathlamp_text::{WidthOptions, graphemes, joins, sanitise, width_of};
 
-/// The narrowest layout width that is framed.
+/// The narrowest layout width that is framed, with one-cell borders.
 const MIN_FRAME: usize = 6;
 
 const CODE: &str = "code.block";
@@ -116,6 +125,10 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
         _ => (None, None),
     };
     let glyphs = b.glyphs();
+    // The cells of a side border, and what both sides and the padding
+    // take of a row: the code's room is what is left.
+    let side = width_of(frame_glyphs(glyphs).vertical, b.width_options());
+    let chrome = 2 * side + 2;
     // The frame fills what the containers leave of the layout width.
     let width = b.width().saturating_sub(b.context_width());
     let (start, end) = (block.source.start.offset, block.source.end.offset);
@@ -138,19 +151,30 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
     // Scrolled, the frame grows to the longest line instead of wrapping
     // it, and to the gutter's room.
     let width = if scroll {
-        let least = if numbered { MIN_FRAME + gutter } else { 0 };
-        width.max(longest + 4 + gutter).max(least)
+        let least = if numbered {
+            (chrome + 2 + gutter).max(MIN_FRAME)
+        } else {
+            0
+        };
+        width.max(longest + chrome + gutter).max(least)
     } else {
         width
     };
     let framed = width >= MIN_FRAME;
-    let gutter = if width >= MIN_FRAME + gutter {
+    // Borders drawn two cells wide that would leave the code under two
+    // columns give way to the Ascii ones, which are never wide.
+    let (glyphs, chrome) = if framed && width < chrome + 2 {
+        (Glyphs::Ascii, 4)
+    } else {
+        (glyphs, chrome)
+    };
+    let gutter = if width >= (chrome + 2 + gutter).max(MIN_FRAME) {
         gutter
     } else {
         0
     };
     let room = if framed {
-        width - 4 - gutter
+        width - chrome - gutter
     } else {
         width.max(1)
     };
@@ -158,7 +182,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
     let id = block.id.as_str();
     if numbered {
         let frozen_width = if gutter > 0 {
-            b.context_width() + 2 + gutter
+            b.context_width() + side + 1 + gutter
         } else {
             0
         };
@@ -171,13 +195,20 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
     if framed {
         let label = lang
             .filter(|l| !l.is_empty())
-            .map(|l| label_cells(b, &sanitise(l)))
+            .map(|l| label_texts(b, &sanitise(l)))
             .unwrap_or_default();
         let range = open.unwrap_or((start, start));
         frame_line(b, id, width, glyphs, Some(&label), open.is_some(), range);
     }
+    // What a row's code is drawn after in its style run: the padding
+    // space of an unnumbered frame; the gutter and the frame's borders
+    // are runs of their own.
+    let lead = if framed && gutter == 0 { " " } else { "" };
     for (n, (&(s, e), cells)) in code.iter().zip(rendered).enumerate() {
-        for (i, (cells, from, to)) in rows(wrap(cells, room), s, e).into_iter().enumerate() {
+        for (i, (cells, from, to)) in rows(wrap(cells, room, lead, b.width_options()), s, e)
+            .into_iter()
+            .enumerate()
+        {
             let side = framed.then(|| {
                 let number = (gutter > 0).then(|| {
                     let shown = if i == 0 {
@@ -365,28 +396,55 @@ fn render(b: &Builder<'_>, s: &str, at: usize) -> Vec<Cell> {
         .collect()
 }
 
-/// The cells of a language label; they map to nothing.
-fn label_cells(b: &Builder<'_>, s: &str) -> Vec<Cell> {
-    b.cells(s)
-        .into_iter()
-        .map(|(text, width)| Cell {
-            text,
-            width,
-            source: 0..0,
-            mapped: false,
-        })
-        .collect()
+/// The graphemes of a language label as shown, sanitised and with tabs
+/// expanded.
+fn label_texts(b: &Builder<'_>, s: &str) -> Vec<String> {
+    b.cells(s).into_iter().map(|(text, _)| text).collect()
 }
 
-/// Hard-wrap `cells` into rows of at most `room` columns; a cell wider
-/// than the room (a tab) is split into space cells that fit, any other
-/// goes alone on its row. Always at least one row.
-fn wrap(cells: Vec<Cell>, room: usize) -> Vec<Vec<Cell>> {
+/// The cells `text` adds after `last`, the last grapheme of what is
+/// drawn before it in its style run: the two are measured as one. And
+/// the new last grapheme.
+fn added(text: &str, last: &str, width: WidthOptions) -> (usize, String) {
+    let joined = format!("{last}{text}");
+    let added = width_of(&joined, width).saturating_sub(width_of(last, width));
+    (
+        added,
+        graphemes(&joined).last().unwrap_or_default().to_string(),
+    )
+}
+
+/// The spaces that add `cells` cells, one at least, at the end of the
+/// style run `run`: a space each, and one more when the first joins a
+/// prepended mark `run` ends with and adds nothing.
+fn padding(run: &str, cells: usize, width: WidthOptions) -> String {
+    let lost = joins(run, " ") && added(" ", run, width).0 == 0;
+    " ".repeat(cells + usize::from(lost))
+}
+
+/// `glyph` over `cells` cells, with a space for a cell left over.
+fn fill(glyph: &str, cells: usize, options: WidthOptions) -> String {
+    let each = width_of(glyph, options).max(1);
+    let mut out = glyph.repeat(cells / each);
+    out.push_str(&" ".repeat(cells % each));
+    out
+}
+
+/// Hard-wrap `cells` into rows of at most `room` columns; a tab
+/// wider than the room is split into space cells that fit, any other
+/// cell wider than it goes alone on its row. Always at least one row. A
+/// cell is as wide as it is after the one before it on its row, or after
+/// `lead` at the start of one. Every cell is measured joined: the layout
+/// measures only those that can join.
+fn wrap(cells: Vec<Cell>, room: usize, lead: &str, width: WidthOptions) -> Vec<Vec<Cell>> {
     let mut rows = vec![Vec::new()];
     let mut used = 0;
+    let mut last = lead.to_string();
     for cell in cells {
-        let pieces = if cell.width > room && cell.text.chars().all(|c| c == ' ') {
-            let mut left = cell.width;
+        // A tab is split by the spaces it shows, not by what they added
+        // where it was collected.
+        let pieces = if cell.text.len() > room && cell.text.chars().all(|c| c == ' ') {
+            let mut left = cell.text.len();
             let mut pieces = Vec::new();
             while left > 0 {
                 let w = left.min(room);
@@ -402,13 +460,17 @@ fn wrap(cells: Vec<Cell>, room: usize) -> Vec<Vec<Cell>> {
         } else {
             vec![cell]
         };
-        for piece in pieces {
-            let row = rows.last_mut().expect("there is a row");
-            if !row.is_empty() && piece.width > 0 && used + piece.width > room {
+        for mut piece in pieces {
+            let taken = rows.last().is_some_and(|row| !row.is_empty());
+            let (mut w, mut next) = added(&piece.text, &last, width);
+            if taken && w > 0 && used + w > room {
                 rows.push(Vec::new());
                 used = 0;
+                (w, next) = added(&piece.text, lead, width);
             }
-            used += piece.width;
+            piece.width = w;
+            used += w;
+            last = next;
             rows.last_mut().expect("there is a row").push(piece);
         }
     }
@@ -497,10 +559,13 @@ fn body_line(
     let mut units = Vec::new();
     let mut runs = Vec::new();
     let mut col = 0;
+    let edge = framed.as_ref().map_or(0, |&(_, glyphs, _)| {
+        width_of(frame_glyphs(glyphs).vertical, b.width_options())
+    });
     let side = framed.map(|(room, glyphs, number)| (room, frame_glyphs(glyphs).vertical, number));
     if let Some((_, v, number)) = &side {
         runs.push(run(v.to_string(), FRAME));
-        unmapped(&mut units, &mut col, 1);
+        unmapped(&mut units, &mut col, edge);
         unmapped(&mut units, &mut col, 1);
         // The padding is code; the gutter after it is not.
         match number {
@@ -522,11 +587,12 @@ fn body_line(
     }
     match side {
         Some((room, v, _)) => {
-            let fill = room - used + 1;
-            runs.push(run(format!("{code}{}", " ".repeat(fill)), CODE));
+            let fill = room.saturating_sub(used) + 1;
+            code.push_str(&padding(&code, fill, b.width_options()));
+            runs.push(run(code, CODE));
             unmapped(&mut units, &mut col, fill);
             runs.push(run(v.to_string(), FRAME));
-            unmapped(&mut units, &mut col, 1);
+            unmapped(&mut units, &mut col, edge);
         }
         None if !code.is_empty() => runs.push(run(code, CODE)),
         None => {}
@@ -534,7 +600,30 @@ fn body_line(
     b.line(id, runs, units, span.0, span.1);
 }
 
-/// A border line of the frame: the top with the `label`'s cells, or,
+/// The style run of a label, its graphemes `texts`, with a cell of space
+/// on each side and cut to `room` cells, and its width as drawn. None
+/// when no grapheme of it fits.
+fn label_run(texts: &[String], room: usize, width: WidthOptions) -> Option<(String, usize)> {
+    let mut shown = String::from(" ");
+    let mut used = 1;
+    let mut last = shown.clone();
+    for text in texts {
+        let (w, next) = added(text, &last, width);
+        if used + w + 1 > room {
+            break;
+        }
+        shown.push_str(text);
+        used += w;
+        last = next;
+    }
+    if shown.len() == 1 {
+        return None;
+    }
+    shown.push_str(&padding(&shown, 1, width));
+    Some((shown, used + 1))
+}
+
+/// A border line of the frame: the top with the `label`'s graphemes, or,
 /// without one, the bottom. Its one unit maps to the start of the fence
 /// line in `range` when `fenced`, and to nothing otherwise.
 ///
@@ -576,7 +665,7 @@ fn frame_line(
     id: &str,
     width: usize,
     glyphs: Glyphs,
-    label: Option<&[Cell]>,
+    label: Option<&[String]>,
     fenced: bool,
     span: Span,
 ) {
@@ -585,30 +674,21 @@ fn frame_line(
         Some(_) => (g.top_left, g.top_right),
         None => (g.bottom_left, g.bottom_right),
     };
-    let room = width - 2;
-    let mut shown = String::new();
-    let mut label_width = 0;
-    if let Some(cells) = label {
-        for c in cells {
-            if label_width + c.width + 2 > room {
-                break;
-            }
-            shown.push_str(&c.text);
-            label_width += c.width;
+    let options = b.width_options();
+    let room = width - width_of(left, options) - width_of(right, options);
+    let runs = match label.and_then(|texts| label_run(texts, room, options)) {
+        None => {
+            let fill = fill(g.horizontal, room, options);
+            vec![run(format!("{left}{fill}{right}"), FRAME)]
         }
-        if !shown.is_empty() {
-            label_width += 2;
+        Some((shown, label_width)) => {
+            let fill = fill(g.horizontal, room - label_width, options);
+            vec![
+                run(left.to_string(), FRAME),
+                run(shown, LANG),
+                run(format!("{fill}{right}"), FRAME),
+            ]
         }
-    }
-    let fill = g.horizontal.repeat(room - label_width);
-    let runs = if shown.is_empty() {
-        vec![run(format!("{left}{fill}{right}"), FRAME)]
-    } else {
-        vec![
-            run(left.to_string(), FRAME),
-            run(format!(" {shown} "), LANG),
-            run(format!("{fill}{right}"), FRAME),
-        ]
     };
     let unit = Unit {
         col: 0,

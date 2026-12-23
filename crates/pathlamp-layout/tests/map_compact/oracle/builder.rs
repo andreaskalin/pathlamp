@@ -336,16 +336,23 @@ impl<'a> Builder<'a> {
     /// The text and display width `g` adds at column `col` of a line
     /// whose last grapheme so far is `last`, and the new last grapheme.
     fn measure(&self, g: &str, col: usize, last: &str) -> (String, usize, String) {
-        if g == "\t" {
-            let width = next_tab_stop(col, self.options.tab_width) - col;
-            return (" ".repeat(width), width, " ".to_string());
-        }
-        let text = sanitise(g).into_owned();
+        // A tab is shown as its spaces, which join the grapheme before
+        // as any text does.
+        let text = if g == "\t" {
+            " ".repeat(next_tab_stop(col, self.options.tab_width) - col)
+        } else {
+            sanitise(g).into_owned()
+        };
         let joined = format!("{last}{text}");
         let measure = |s: &str| width_of(s, self.options.width);
         let width = measure(&joined).saturating_sub(measure(last));
         let last = graphemes(&joined).last().unwrap_or_default().to_string();
         (text, width, last)
+    }
+
+    /// How text is measured.
+    pub fn width_options(&self) -> pathlamp_text::WidthOptions {
+        self.options.width
     }
 
     /// The graphemes of `s` as `push` would add them to a new line, with

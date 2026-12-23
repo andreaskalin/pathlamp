@@ -27,3 +27,27 @@ so that the property fails only when the map is wrong.
   Last of the code stories: after code-prepended-marks and
   code-wrap-cell-cost.
 * **Points:** 1. **Model:** sonnet.
+
+## As built (2026-12-23)
+
+* **The oracle lacked** (`tests/map_compact/oracle/`): the wrap by widths
+  on the row (a tab split by its width at the start of one), padding,
+  label and border fill measured as drawn, side borders wider than one
+  cell and the Ascii fallback (`code.rs`); a tab measured as its spaces
+  joined to what is before it (`builder.rs`). The wrap measures every
+  cell joined, without the layout's fast path.
+* **Tests:** the two cases above, U+0600 U+0600 TAB at tab width 5 and
+  width 6, a label of U+09CB U+09CB, and a property of code blocks at
+  widths 1 to 24. All failed on the old oracle and pass. The file passes
+  at 100 000 cases a property (the count raised in the file for the run).
+  No change to `src/`.
+* **Found, a product bug, not fixed:** alignment of rendered text with
+  source (`align` in `src/inline.rs`) stops where a mark joins another
+  character shown than in the source, and what follows maps to offset 0.
+  Seen with U+0600 before a backslash escape (`U+0600 \_bcd`, no space)
+  and with U+09CB first on the second line of a code span (the newline is
+  shown as a space). The oracle does the same, so the comparison passes;
+  the strict round-trip law fails. So the marks are not in the
+  `paragraphs` generator; `nasty`, the code and the text generators have
+  them. With the marks in `paragraphs` and the law relaxed for the run,
+  the comparison passed 100 000 cases.

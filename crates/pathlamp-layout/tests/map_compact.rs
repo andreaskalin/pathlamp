@@ -97,6 +97,14 @@ fn nasty() -> impl Strategy<Value = String> {
         1 => lit("[^1]\n\n[^1]: n\n"),
         1 => lit("<div>\n"),
         1 => lit("\0"),
+        // Marks, here and not in `paragraphish`: where one joins another
+        // character as shown than in the source (after an escape, after
+        // a newline shown as a space), alignment with the source stops
+        // and the strict round-trip law fails.
+        1 => lit("\u{600}"),
+        1 => lit("\u{9cb}"),
+        1 => lit("\u{1933}"),
+        1 => lit("\u{11d93}"),
         1 => any::<String>().boxed(),
     ];
     prop::collection::vec(piece, 0..12).prop_map(|v| v.concat())
@@ -210,9 +218,41 @@ fn textish() -> impl Strategy<Value = String> {
         1 => lit("\r"),
         1 => lit("\0"),
         1 => lit("\u{202e}"),
+        1 => lit("\u{600}"),
+        1 => lit("\u{9cb}"),
+        1 => lit("\u{1933}"),
+        1 => lit("\u{11d93}"),
         1 => any::<String>().boxed(),
     ];
     prop::collection::vec(piece, 0..40).prop_map(|v| v.concat())
+}
+
+/// One code block, fenced (with a language label or not), indented or in
+/// a quote, of what wraps unevenly: tabs, marks that join a space or the
+/// character before them, wide and clustered graphemes.
+fn codeish() -> impl Strategy<Value = String> {
+    let piece = prop_oneof![
+        3 => "[a-c]{1,3}".boxed(),
+        3 => lit(" "),
+        3 => lit("\t"),
+        2 => lit("\u{600}"),
+        2 => lit("\u{9cb}"),
+        1 => lit("\u{1933}"),
+        1 => lit("\u{11d93}"),
+        1 => lit("\u{301}"),
+        1 => lit("\u{200d}"),
+        1 => lit("👨\u{200d}👩"),
+        1 => lit("日"),
+        1 => lit("\x1b"),
+    ];
+    let line = prop::collection::vec(piece.clone(), 0..12).prop_map(|v| v.concat());
+    let lines = prop::collection::vec(line, 1..4);
+    let label = prop::collection::vec(piece, 0..4).prop_map(|v| v.concat());
+    (0u8..3, label, lines).prop_map(|(kind, label, lines)| match kind {
+        0 => format!("```{label}\n{}\n```", lines.join("\n")),
+        1 => format!("    x{}", lines.join("\n    ")),
+        _ => format!("> ```{label}\n> {}\n> ```", lines.join("\n> ")),
+    })
 }
 
 fn text_doc(text: &str) -> Document {
@@ -430,6 +470,12 @@ proptest! {
 
     #[test]
     fn anything_maps_as_the_oracle(md in nasty(), w in any_width(), p in params()) {
+        let l = agrees_with_oracle(&doc(&md), w, &p)?;
+        round_trips(&l, false)?;
+    }
+
+    #[test]
+    fn code_maps_as_the_oracle(md in codeish(), w in 1usize..=24, p in params()) {
         let l = agrees_with_oracle(&doc(&md), w, &p)?;
         round_trips(&l, false)?;
     }
@@ -692,4 +738,37 @@ fn a_mark_after_a_wide_character_maps_as_the_oracle() {
         mode: 0,
     };
     agrees_with_oracle(&doc("\u{3134D}*\u{0BBF}*"), 2, &p).unwrap();
+}
+
+/// `agrees_with_oracle` for a code block, Unicode frame, tabs of
+/// `tab_width`.
+fn code_agrees_with_oracle(md: &str, w: usize, tab_width: usize) {
+    let p = Params {
+        tab_width,
+        join_lines: false,
+        code_line_numbers: false,
+        glyphs: 0,
+        mode: 0,
+    };
+    agrees_with_oracle(&doc(md), w, &p).unwrap();
+}
+
+#[test]
+fn spacing_marks_in_a_fence_map_as_the_oracle() {
+    code_agrees_with_oracle("```\n\u{9cb}\u{9cb}\n```", 8, 0);
+}
+
+#[test]
+fn spacing_marks_in_indented_code_map_as_the_oracle() {
+    code_agrees_with_oracle("    \u{9cb}\u{9cb}", 8, 0);
+}
+
+#[test]
+fn a_tab_after_prepended_marks_in_code_maps_as_the_oracle() {
+    code_agrees_with_oracle("```\n\u{600}\u{600}\t\n```", 6, 5);
+}
+
+#[test]
+fn a_label_of_spacing_marks_maps_as_the_oracle() {
+    code_agrees_with_oracle("```\u{9cb}\u{9cb}\nx\n```", 20, 0);
 }
