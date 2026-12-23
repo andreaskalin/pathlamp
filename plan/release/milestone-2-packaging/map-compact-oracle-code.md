@@ -17,8 +17,8 @@ so that the property fails only when the map is wrong.
 
 ## Acceptance criteria
 
-- [ ] The two cases above are fixed examples in the test, and pass.
-- [ ] The oracle's `code.rs` wraps as `src/code.rs` does; no change to
+- [x] The two cases above are fixed examples in the test, and pass.
+- [x] The oracle's `code.rs` wraps as `src/code.rs` does; no change to
       `src/`.
 
 ## Execution notes
@@ -51,3 +51,8 @@ so that the property fails only when the map is wrong.
   `paragraphs` generator; `nasty`, the code and the text generators have
   them. With the marks in `paragraphs` and the law relaxed for the run,
   the comparison passed 100 000 cases.
+
+**Verified (orchestrator, 2026-12-23):** tests only, no red commits. The
+marks are in `nasty`, `textish` and the new code generator, not in the
+strict `paragraphs`: align-joined-marks. Run in the full suite together
+with history-corners-review.
