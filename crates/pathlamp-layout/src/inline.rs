@@ -279,7 +279,7 @@ pub(crate) fn shown_code(content: &str) -> Range<usize> {
     } else {
         return all;
     };
-    let mut text = first;
+    let mut text = 0;
     while let Some(n) = blank(&content[text..]) {
         text += n;
         if content[..text].ends_with(['\r', '\n']) {
