@@ -25,11 +25,11 @@
 //! above it. A terminal paste into an open prompt is an insert too
 //! ([`paste`]).
 
-use pathlamp_core::Session;
 use pathlamp_core::command::{
     CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
     parse_command_string,
 };
+use pathlamp_core::{Session, held_history_entry, hold_history_entry};
 use ratatui::buffer::Buffer;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -120,41 +120,26 @@ pub struct PromptState {
     searched: bool,
 }
 
-/// What `prompt.abort` puts back: the session's location, the history
-/// entry the session was at, and the view.
+/// What `prompt.abort` puts back: the session's location and the view.
+/// The core holds the history entry the session was at
+/// ([`hold_history_entry`]).
 struct Origin {
-    index: usize,
     /// The session's location, as `session.info` gives it: after a
-    /// `doc.close`, it can be in another file than the entry at `index`.
+    /// `doc.close`, it can be in another file than the entry held.
     location: Value,
     position: Option<Position>,
 }
 
 impl Origin {
     /// The entry of `list`, what `nav.history` returned, that has the
-    /// location: the one the session was at, or, when that is of another
-    /// file (after a `doc.close`), the one a jump since recorded it as,
-    /// right after it. `None` when neither is in its file.
-    fn entry(&self, list: &Value) -> Option<usize> {
+    /// location: `held`, the one the session was at, or, when that is of
+    /// another file (after a `doc.close`), the one a jump since recorded
+    /// it as, right after it. `None` when neither is in its file.
+    fn entry(&self, held: usize, list: &Value) -> Option<usize> {
         let path = self.location["path"].as_str()?;
-        [self.index, self.index + 1]
+        [held, held + 1]
             .into_iter()
             .find(|&index| entry(list, index)["path"].as_str() == Some(path))
-    }
-
-    /// Finds the entry the session was at again in `list` after
-    /// entries were removed (P103): the last up to its number that has
-    /// the location, else one in the same file. Unchanged when there is
-    /// none: the document is gone, and so is the way back to it.
-    fn renumber(&mut self, list: &Value) {
-        let Some(path) = self.location["path"].as_str() else {
-            return;
-        };
-        let last =
-            |is: &dyn Fn(&Value) -> bool| (0..=self.index).rev().find(|&i| is(entry(list, i)));
-        self.index = last(&|location| *location == self.location)
-            .or_else(|| last(&|location| location["path"].as_str() == Some(path)))
-            .unwrap_or(self.index);
     }
 }
 
@@ -605,13 +590,14 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let list = ctx.dispatch("nav.history", json!({}))?;
             let shown = ctx.dispatch("session.info", json!({}))?;
             let index = list["index"].as_u64().and_then(|i| usize::try_from(i).ok());
-            if index == Some(origin.index) && shown["location"]["path"] == origin.location["path"] {
+            let held = held_history_entry(ctx.registry_mut());
+            if index == held && shown["location"]["path"] == origin.location["path"] {
                 if let (Some(view), Some(position)) =
                     (ctx.other_state::<ViewState>(), origin.position)
                 {
                     view.restore(position);
                 }
-            } else if let Some(index) = origin.entry(&list) {
+            } else if let Some(index) = held.and_then(|held| origin.entry(held, &list)) {
                 // The entry is where the view was; the session shows it
                 // again with its view.
                 ctx.dispatch("nav.jump", json!({ "index": index }))?;
@@ -740,14 +726,6 @@ impl PromptState {
     }
 }
 
-/// The history entry the session is at.
-fn history_index(ctx: &mut Context<'_, PromptState>) -> usize {
-    ctx.dispatch("nav.history", json!({}))
-        .ok()
-        .and_then(|list| list["index"].as_u64())
-        .map_or(0, |index| usize::try_from(index).unwrap_or(0))
-}
-
 /// Whether a prompt of `kind` records where the view was and puts it
 /// back on `prompt.abort`: the command prompt and the finders.
 fn keeps_origin(kind: PromptKind) -> bool {
@@ -768,8 +746,8 @@ fn record_origin(ctx: &mut Context<'_, PromptState>, restored: Option<&Value>) {
             .dispatch("session.info", json!({}))
             .map(|info| info["location"].clone())
             .unwrap_or_default();
+        hold_history_entry(ctx.registry_mut());
         let origin = Origin {
-            index: history_index(ctx),
             location,
             position: restored
                 .and_then(|location| began(location, shown))
@@ -984,19 +962,6 @@ pub(crate) fn reanchor_origin(session: &mut Session) {
         .and_then(|prompt| prompt.origin.as_mut())
     {
         origin.position = position;
-    }
-}
-
-/// `doc.close` took entries out of the history (P103): the command
-/// prompt or finder that is open finds the entry it was opened at again
-/// in `list`, what `nav.history` returns now ([`crate::closed`]).
-pub(crate) fn renumber_origin(session: &mut Session, list: &Value) {
-    if let Some(origin) = session
-        .state_mut::<PromptState>()
-        .filter(|prompt| prompt.open && keeps_origin(prompt.kind))
-        .and_then(|prompt| prompt.origin.as_mut())
-    {
-        origin.renumber(list);
     }
 }
 
@@ -1231,9 +1196,8 @@ mod tests {
         json!({"entries": entries, "index": index})
     }
 
-    fn origin(index: usize, location: Value) -> Origin {
+    fn origin(location: Value) -> Origin {
         Origin {
-            index,
             location,
             position: None,
         }
@@ -1241,26 +1205,13 @@ mod tests {
 
     #[test]
     fn the_entry_of_the_origin_is_the_one_it_was_at_or_the_one_a_jump_added_after_it() {
-        let at_entry = origin(1, at("/b", 2));
+        let at_entry = origin(at("/b", 2));
         let entries = [at("/a", 1), at("/b", 2), at("/c", 1)];
-        assert_eq!(at_entry.entry(&list(&entries, 2)), Some(1));
-        let after_a_close = origin(1, at("/a", 5));
-        assert_eq!(after_a_close.entry(&list(&entries, 2)), None);
+        assert_eq!(at_entry.entry(1, &list(&entries, 2)), Some(1));
+        let after_a_close = origin(at("/a", 5));
+        assert_eq!(after_a_close.entry(1, &list(&entries, 2)), None);
         let entries = [at("/a", 1), at("/b", 2), at("/a", 5), at("/g", 3)];
-        assert_eq!(after_a_close.entry(&list(&entries, 3)), Some(2));
-    }
-
-    #[test]
-    fn renumbering_finds_the_origin_below_its_number_or_leaves_it() {
-        let mut moved = origin(3, at("/b", 2));
-        moved.renumber(&list(&[at("/b", 1), at("/b", 2)], 1));
-        assert_eq!(moved.index, 1, "the same location");
-        let mut reloaded = origin(3, at("/b", 2));
-        reloaded.renumber(&list(&[at("/b", 1), at("/a", 7)], 1));
-        assert_eq!(reloaded.index, 0, "the same file");
-        let mut gone = origin(3, at("help:keys", 1));
-        gone.renumber(&list(&[at("/b", 1), at("/a", 7)], 1));
-        assert_eq!(gone.index, 3);
+        assert_eq!(after_a_close.entry(1, &list(&entries, 3)), Some(2));
     }
 
     fn names(count: usize) -> Vec<String> {

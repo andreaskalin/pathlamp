@@ -274,7 +274,7 @@ pub(super) fn open_path(open: &mut Open, bus: &Bus, path: &str) -> Result<Docume
 pub(super) fn reopen(open: &mut Open, path: &str) -> Result<Document, Error> {
     let mut view = DirView::default();
     let document = build(path, &mut view)?;
-    open.relist_closed(&document, view);
+    open.relist_closed(&document.path, view);
     Ok(document)
 }
 

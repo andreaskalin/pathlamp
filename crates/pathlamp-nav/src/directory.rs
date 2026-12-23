@@ -265,8 +265,10 @@ pub fn parent_directory(path: &str) -> Option<String> {
         .map(|p| p.to_string_lossy().into_owned())
 }
 
-/// The position of the start of `line` in `document`, or its start.
+/// The position of the start of `line` in `document`, or of the nearest
+/// line it has: the last for a `line` past its end.
 pub fn line_start(document: &Document, line: usize) -> Pos {
+    let line = line.min(document.text.line_count());
     document
         .text
         .resolve(&pathlamp_text::PosSpec::at_line_col(line, 1))
@@ -404,6 +406,24 @@ mod tests {
         assert_eq!(cursor_after_relist(&old, &one, 3), 1);
         let none = directory_document("/d", &[]);
         assert_eq!(cursor_after_relist(&old, &none, 2), 1);
+    }
+
+    #[test]
+    fn the_start_of_a_line_past_the_end_is_that_of_the_last_line() {
+        let text =
+            |bytes: &[u8]| Document::from_text("/f", pathlamp_text::TextStore::from_bytes(bytes));
+        let place = |document: &Document, line| {
+            let pos = line_start(document, line);
+            (pos.line, pos.col, pos.offset)
+        };
+        for document in [text(b"one\ntwo"), text(b"one\ntwo\n")] {
+            assert_eq!(place(&document, 0), (1, 1, 0));
+            assert_eq!(place(&document, 1), (1, 1, 0));
+            assert_eq!(place(&document, 2), (2, 1, 4));
+            assert_eq!(place(&document, 3), (2, 1, 4));
+            assert_eq!(place(&document, 55), (2, 1, 4));
+        }
+        assert_eq!(place(&text(b""), 7), (1, 1, 0));
     }
 
     #[test]

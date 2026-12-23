@@ -6,9 +6,10 @@
 //! this is no move: the place left for the directory pane or the help
 //! ([`crate::away`]) is of the same entry still, and the search after it
 //! is a search ([`crate::search_mode`]). The open history pane lists what
-//! is left ([`crate::history`]), and the place the open command prompt
-//! or finder goes back to is of the same entry still ([`crate::prompt`]). The client keeps this from the
-//! session's `doc.closed` events, as [`crate::reload`] does its own.
+//! is left ([`crate::history`]). The client keeps this from the session's
+//! `doc.closed` events, as [`crate::reload`] does its own. The entry the
+//! open command prompt or finder goes back to is held by the core
+//! ([`crate::prompt`]).
 
 use std::sync::mpsc::Receiver;
 
@@ -55,7 +56,6 @@ pub(crate) fn refresh(session: &mut Session) {
     let Ok(list) = session.dispatch("nav.history", json!({})) else {
         return;
     };
-    crate::prompt::renumber_origin(session, &list);
     let view = view_state(session);
     if view.panes.is_open(crate::history::NAME) {
         view.history.load(Some(&list));

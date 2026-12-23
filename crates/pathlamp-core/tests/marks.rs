@@ -252,6 +252,38 @@ fn a_mark_whose_file_is_gone_is_target_missing() {
 }
 
 #[test]
+fn a_mark_in_a_closed_file_that_changed_keeps_its_line_and_the_column_it_still_has() {
+    let temp = tempfile::Builder::new()
+        .prefix("pathlamp-marks-")
+        .tempdir()
+        .unwrap();
+    let file = temp.path().join("changed.txt");
+    std::fs::write(&file, "one\ntwo\nthree\n").unwrap();
+    let path = std::fs::canonicalize(&file).unwrap();
+    for (now, col, offset) in [
+        ("one\ntwo\nthree\n", 4, 11),
+        ("a longer one\ntwo\nthree\n", 4, 20),
+        ("one\ntwo\n3\n", 1, 8),
+    ] {
+        std::fs::write(&file, "one\ntwo\nthree\n").unwrap();
+        let mut session = Session::new();
+        open(&mut session, A);
+        call(
+            &mut session,
+            "mark.set",
+            json!({"name": "G", "path": path.to_str().unwrap(), "line": 3, "col": 4}),
+        );
+        std::fs::write(&file, now).unwrap();
+        let reached = call(&mut session, "mark.jump", json!({"name": "G"}));
+        assert_eq!(
+            reached["pos"],
+            json!({"line": 3, "col": col, "offset": offset}),
+            "{now:?}"
+        );
+    }
+}
+
+#[test]
 fn bad_names_and_positions_are_invalid_params() {
     let mut session = Session::new();
     open(&mut session, A);

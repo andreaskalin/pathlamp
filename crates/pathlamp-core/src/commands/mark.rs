@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::doc::{load, load_noted, long_line_threshold};
 use super::nav::{START, position};
-use super::open::Open;
+use super::open::{Open, place_in};
 
 #[derive(Deserialize, JsonSchema)]
 struct SetParams {
@@ -145,7 +145,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Jumps to the mark `name`, as `nav.goto` does: opens its \
              document if it is not open (standard input as `doc.open` \
              opens it), moves to its position and records \
-             the jump in the history. `'` jumps to the position before the \
+             the jump in the history. In a file that changed while it was \
+             closed that is the mark's line and column, or the start of the \
+             line when it no longer has the column, the last line when the \
+             file is shorter. `'` jumps to the position before the \
              last jump, and the position left becomes the new `'`. A name \
              that is not set: error 1001, `mark.not_set`; a mark whose file \
              is gone: error 1001, `mark.target_missing`. Returns the \
@@ -157,8 +160,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let mark = find(open, &p.name)?;
             if open.get(&mark.path).is_none() && std::path::Path::new(&mark.path).is_dir() {
                 let document = super::dir::reopen(open, &mark.path)?;
-                let lines = document.text.line_count().max(1);
-                let pos = pathlamp_nav::line_start(&document, mark.pos.line.min(lines));
+                let pos = pathlamp_nav::line_start(&document, mark.pos.line);
                 return Ok(open.jump(document, pos).clone());
             }
             let document = load_noted(open, threshold, &mark.path).map_err(|e| {
@@ -171,7 +173,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     e
                 }
             })?;
-            Ok::<Location, Error>(open.jump(document, mark.pos).clone())
+            let pos = place_in(&document, mark.pos);
+            Ok::<Location, Error>(open.jump(document, pos).clone())
         },
     )
 }

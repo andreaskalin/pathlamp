@@ -359,21 +359,19 @@ impl TextStore {
         }
     }
 
-    fn line_col_to_pos(&self, line: Option<usize>, col: Option<usize>) -> Result<Pos, TextError> {
-        let line = line.ok_or(TextError::Incomplete)?;
-        let col = col.unwrap_or(1);
-        if line == 0 || line > self.line_starts.len() {
-            return Err(TextError::LineOutOfRange);
-        }
-        if col == 0 {
+    /// The position of column `col` on the line of `from`, a position in
+    /// this text at or before it, counting on from there: what
+    /// [`resolve`](TextStore::resolve) gives for that line and column,
+    /// at the cost of the characters between the two.
+    pub fn along_line(&self, from: Pos, col: usize) -> Result<Pos, TextError> {
+        if col < from.col {
             return Err(TextError::ColOutOfRange);
         }
-        let start = self.line_starts[line - 1];
-        let end = self.line_end(line - 1);
-        let is_last = line == self.line_starts.len();
-        let mut offset = start;
-        let mut chars = self.text[start..end].chars();
-        for _ in 1..col {
+        let end = self.line_end(from.line - 1);
+        let is_last = from.line == self.line_starts.len();
+        let mut offset = from.offset;
+        let mut chars = self.text[offset..end].chars();
+        for _ in from.col..col {
             offset += chars.next().ok_or(TextError::ColOutOfRange)?.len_utf8();
         }
         // Past the last character is only valid on the last line, where it
@@ -381,7 +379,25 @@ impl TextStore {
         if offset == end && !is_last && col > 1 {
             return Err(TextError::ColOutOfRange);
         }
-        Ok(Pos { offset, line, col })
+        Ok(Pos {
+            offset,
+            line: from.line,
+            col,
+        })
+    }
+
+    fn line_col_to_pos(&self, line: Option<usize>, col: Option<usize>) -> Result<Pos, TextError> {
+        let line = line.ok_or(TextError::Incomplete)?;
+        let col = col.unwrap_or(1);
+        if line == 0 || line > self.line_starts.len() {
+            return Err(TextError::LineOutOfRange);
+        }
+        let start = Pos {
+            offset: self.line_starts[line - 1],
+            line,
+            col: 1,
+        };
+        self.along_line(start, col)
     }
 
     /// Resolve a range spec; the start must not be after the end.
@@ -399,6 +415,27 @@ impl TextStore {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    #[test]
+    fn a_column_counted_on_from_an_earlier_one_is_the_one_resolved() {
+        for text in ["a\u{e4}b\nc\u{1f600}\r\n\nlast \u{e4}", "one\n", ""] {
+            let s = TextStore::from_bytes(text.as_bytes());
+            for line in 1..=s.line_count() {
+                for from in
+                    (1..=8).filter_map(|col| s.resolve(&PosSpec::at_line_col(line, col)).ok())
+                {
+                    for col in from.col..=9 {
+                        let resolved = s.resolve(&PosSpec::at_line_col(line, col));
+                        assert_eq!(s.along_line(from, col), resolved, "{text:?} {from:?} {col}");
+                    }
+                    assert_eq!(
+                        s.along_line(from, from.col - 1),
+                        Err(TextError::ColOutOfRange)
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn the_longest_line_leaves_out_terminators_and_counts_the_last_line() {

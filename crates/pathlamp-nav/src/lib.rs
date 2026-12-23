@@ -101,6 +101,8 @@ pub struct HistoryStack {
     entries: Vec<Location>,
     /// Meaningless while `entries` is empty, else always in range.
     index: usize,
+    /// The index of the entry held, see [`hold`](HistoryStack::hold).
+    held: Option<usize>,
 }
 
 impl HistoryStack {
@@ -133,6 +135,8 @@ impl HistoryStack {
     /// kept.
     pub fn remove_path(&mut self, path: &str) {
         let mut index = 0;
+        // Held in an empty stack, it is still to come.
+        let mut held = self.held.filter(|_| self.is_empty());
         let mut kept: Vec<Location> = Vec::with_capacity(self.entries.len());
         for (i, entry) in self.entries.drain(..).enumerate() {
             if entry.path == path {
@@ -145,9 +149,13 @@ impl HistoryStack {
             if i <= self.index {
                 index = kept.len() - 1;
             }
+            if self.held == Some(i) {
+                held = Some(kept.len() - 1);
+            }
         }
         self.entries = kept;
         self.index = index;
+        self.held = held;
     }
 
     /// The index of the current entry; `None` when the stack is empty.
@@ -159,6 +167,21 @@ impl HistoryStack {
     /// location being left.
     pub fn current(&self) -> Option<&Location> {
         self.entries.get(self.index)
+    }
+
+    /// Holds on to the current entry, instead of the one held before:
+    /// [`held`](HistoryStack::held) says where it is from now on. In an
+    /// empty stack that is the entry it gets first: the location left by
+    /// the next jump.
+    pub fn hold(&mut self) {
+        self.held = Some(self.index().unwrap_or(0));
+    }
+
+    /// The index the entry held has now, or will have when the stack was
+    /// empty and still is. `None` when it has left the stack, or when none
+    /// was held.
+    pub fn held(&self) -> Option<usize> {
+        self.held
     }
 
     /// Makes `location` the one entry of an empty stack; does nothing to
@@ -196,12 +219,14 @@ impl HistoryStack {
     /// current entry, evicting the oldest past [`CAPACITY`].
     fn append(&mut self, location: Location) {
         self.entries.truncate(self.index + 1);
+        self.held = self.held.filter(|&held| held <= self.index);
         match self.entries.last_mut() {
             Some(last) if last.same_place(&location) => *last = location,
             _ => self.entries.push(location),
         }
         let excess = self.entries.len().saturating_sub(CAPACITY);
         self.entries.drain(..excess);
+        self.held = self.held.and_then(|held| held.checked_sub(excess));
         self.index = self.entries.len() - 1;
     }
 
@@ -266,6 +291,9 @@ impl HistoryStack {
     fn merge_with_previous(&mut self) {
         if self.index > 0 && self.entries[self.index - 1].same_place(&self.entries[self.index]) {
             self.entries.remove(self.index - 1);
+            self.held = self
+                .held
+                .map(|held| if held >= self.index { held - 1 } else { held });
             self.index -= 1;
         }
     }

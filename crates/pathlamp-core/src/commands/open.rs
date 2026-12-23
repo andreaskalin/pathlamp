@@ -3,13 +3,14 @@
 //! Pure but for the stream of standard input it holds; the commands
 //! that read files and report it are in `doc`, `nav` and `session`.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
+use pathlamp_command::Registry;
 use pathlamp_fs::{Read, SortKey};
 use pathlamp_model::{Document, DocumentKind, Link, Location, View};
 use pathlamp_nav::{CursorMemory, Heading, HistoryStack, Marks, Stage};
-use pathlamp_text::Pos;
+use pathlamp_text::{Pos, PosSpec};
 
 use super::doc::STDIN;
 use super::nav::START;
@@ -213,16 +214,10 @@ impl Open {
         self.relisted(&path, was_open);
     }
 
-    /// Readies the closed directory `document`, listed again as `view`
-    /// says, for going to its entry in the history: every entry of it
-    /// keeps its line, or the last line the new listing has.
-    pub(crate) fn relist_closed(&mut self, document: &Document, view: DirView) {
-        self.directories.insert(document.path.clone(), view);
-        let lines = document.text.line_count().max(1);
-        self.history.map_path(&document.path, |entry| Location {
-            pos: pathlamp_nav::line_start(document, entry.pos.line.min(lines)),
-            ..entry.clone()
-        });
+    /// Sets the view state of the closed directory at `path`, listed again
+    /// as `view` says, for going to its entry in the history.
+    pub(crate) fn relist_closed(&mut self, path: &str, view: DirView) {
+        self.directories.insert(path.to_owned(), view);
     }
 
     /// Takes the open directory at `path` out, so that a fresh listing
@@ -267,8 +262,7 @@ impl Open {
         let Some(location) = self.location.clone() else {
             return;
         };
-        let line = location.pos.line.min(document.text.line_count().max(1));
-        let pos = pathlamp_nav::line_start(&document, line);
+        let pos = pathlamp_nav::line_start(&document, location.pos.line);
         *slot = document;
         self.re_place(Location { pos, ..location });
     }
@@ -508,8 +502,8 @@ impl Open {
     /// [`arrive`](Open::arrive). `None`, changing nothing, when there is
     /// no such entry. Raises the generation.
     pub(crate) fn step(&mut self, delta: i64, document: Document) -> Option<&Location> {
-        let destination = self.history.step(self.location.clone(), delta)?.clone();
-        Some(self.arrive(destination, document))
+        let entry = self.history.step(self.location.clone(), delta)?.clone();
+        Some(self.arrive(&entry.path, document))
     }
 
     /// The whole history: the entries, the oldest first, and the index of
@@ -522,30 +516,28 @@ impl Open {
     /// `None`, changing nothing, when there is no such entry. Raises the
     /// generation.
     pub(crate) fn jump_to(&mut self, index: usize, document: Document) -> Option<&Location> {
-        let destination = self.history.jump_to(self.location.clone(), index)?.clone();
-        Some(self.arrive(destination, document))
+        let entry = self.history.jump_to(self.location.clone(), index)?.clone();
+        Some(self.arrive(&entry.path, document))
     }
 
-    /// Makes the history entry `destination`, which the history is at
-    /// now, the current location in `document`, added if it is not open.
-    /// When `document` has another path than the entry, every entry of
-    /// the entry's path is moved to `document`'s, each at the start of
-    /// its line, or the last line `document` has.
-    fn arrive(&mut self, destination: Location, document: Document) -> &Location {
-        let destination = if destination.path == document.path {
-            destination
-        } else {
-            let lines = document.text.line_count().max(1);
-            let moved = |entry: &Location| Location {
+    /// Makes the entry the history is at now, which has `path`, the
+    /// current location in `document`, added if it is not open. When
+    /// `document` has another path, every entry of `path` is moved to
+    /// `document`'s, each at the start of its line, or the last line
+    /// `document` has, with the top line of its view kept within
+    /// `document` too and no anchor, which is text of the old file.
+    fn arrive(&mut self, path: &str, document: Document) -> &Location {
+        if path != document.path {
+            self.history.map_path(path, |entry| Location {
                 path: document.path.clone(),
-                pos: pathlamp_nav::line_start(&document, entry.pos.line.min(lines)),
-                ..entry.clone()
-            };
-            self.history.map_path(&destination.path, moved);
-            moved(&destination)
-        };
+                pos: pathlamp_nav::line_start(&document, entry.pos.line),
+                anchor: None,
+                view: view_in(&document, entry.view),
+            });
+        }
         self.insert(document);
-        self.move_to(destination)
+        let entry = self.history.current().expect("the history is at an entry");
+        self.move_to(entry.clone())
     }
 
     /// What the client reports (`nav.update`): sets the cursor and the
@@ -574,7 +566,9 @@ impl Open {
     }
 
     /// Adds `document` unless its path is open already, as the most
-    /// recent opening either way, and returns its path.
+    /// recent opening either way, and returns its path. The history's
+    /// entries of a document that is added are kept within it
+    /// ([`places_in`]): it may have changed since it was closed.
     fn insert(&mut self, document: Document) -> String {
         let path = document.path.clone();
         self.stdin_taken |= path == STDIN;
@@ -587,6 +581,14 @@ impl Open {
                 if document.kind == DocumentKind::Directory || has_file(&path, document.kind) {
                     self.entered.push(path.clone());
                 }
+                let entries = self.history.entries().iter();
+                let of_it = entries.filter(|entry| entry.path == path);
+                let places = places_in(&document, of_it.map(|entry| entry.pos));
+                self.history.map_path(&path, |entry| Location {
+                    pos: places[&(entry.pos.line, entry.pos.col)],
+                    view: view_in(&document, entry.view),
+                    ..entry.clone()
+                });
                 self.documents.push(document);
             }
         }
@@ -756,6 +758,70 @@ impl Open {
     }
 }
 
+/// Holds on to the history entry the session is at, instead of the one
+/// held before, for a client that will go back to it:
+/// [`held_history_entry`] says where it is. For a command handler of the
+/// client, which has the registry and no session. Not part of the
+/// command API.
+#[doc(hidden)]
+pub fn hold_history_entry(registry: &mut Registry) {
+    if let Some(open) = registry.state_mut::<Open>() {
+        open.history.hold();
+    }
+}
+
+/// The index in `nav.history` of the entry held by
+/// [`hold_history_entry`], right also after entries were added, evicted
+/// or removed; `None` when it has left the history. Not part of the
+/// command API.
+#[doc(hidden)]
+pub fn held_history_entry(registry: &Registry) -> Option<usize> {
+    registry.state::<Open>()?.history.held()
+}
+
+/// `pos`, taken in an earlier text of `document`, in the text it has
+/// now: the same line and column, or the start of the line when it no
+/// longer has the column, the last line when the document is shorter.
+pub(super) fn place_in(document: &Document, pos: Pos) -> Pos {
+    places_in(document, std::iter::once(pos))[&(pos.line, pos.col)]
+}
+
+/// [`place_in`] for each of `places`, by line and column. A line is
+/// walked once for all the places on it, whatever its length.
+fn places_in(
+    document: &Document,
+    places: impl Iterator<Item = Pos>,
+) -> BTreeMap<(usize, usize), Pos> {
+    let mut found: BTreeMap<_, _> = places
+        .map(|pos| {
+            let start = pathlamp_nav::line_start(document, pos.line);
+            ((pos.line, pos.col), start)
+        })
+        .collect();
+    // The place before, when the line has it; `None` once a line has
+    // ended, for all the places left on it.
+    let mut before: Option<Pos> = None;
+    let mut walked = 0;
+    for (&(line, col), place) in &mut found {
+        if line != walked {
+            walked = line;
+            let start = PosSpec::at_line_col(line, 1);
+            before = document.text.resolve(&start).ok();
+        }
+        before = before.and_then(|from| document.text.along_line(from, col).ok());
+        *place = before.unwrap_or(*place);
+    }
+    found
+}
+
+/// `view` with its top line in the text `document` has now.
+fn view_in(document: &Document, view: Option<View>) -> Option<View> {
+    view.map(|view| View {
+        top_line: pathlamp_nav::line_start(document, view.top_line).line,
+        ..view
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use pathlamp_text::TextStore;
@@ -915,6 +981,103 @@ mod tests {
         open.jump_to(2, text("/b")).unwrap();
         let short = revised("/other", "x");
         assert_eq!(open.jump_to(1, short).unwrap().pos.line, 1, "the last line");
+    }
+
+    #[test]
+    fn the_entries_of_a_closed_file_that_changed_lie_within_it_once_it_is_open_again() {
+        let fourth = Pos {
+            offset: 6,
+            line: 4,
+            col: 1,
+        };
+        let view = View {
+            top_line: 3,
+            hscroll: 2,
+        };
+        type Way = fn(&mut Open, Document);
+        let ways: [(&str, Way); 2] = [
+            ("back", |open, short| {
+                open.step(-1, short).unwrap();
+            }),
+            ("open", |open, short| {
+                open.open(short);
+            }),
+        ];
+        for (name, go) in ways {
+            let mut open = Open::default();
+            open.open(doc("/a"));
+            open.jump(revised("/f", "1\n2\n3\n4\n"), fourth);
+            open.update(None, Some(view.top_line), Some(view.hscroll));
+            open.jump(doc("/b"), START);
+            assert!(open.close("/f"));
+
+            go(&mut open, revised("/f", "one\ntwo"));
+
+            let entry = &open.history().entries()[1];
+            assert_eq!((entry.pos.line, entry.pos.offset), (2, 4), "{name}");
+            let kept = View {
+                top_line: 2,
+                ..view
+            };
+            assert_eq!(entry.view, Some(kept), "{name}");
+            if name == "back" {
+                assert_eq!(open.location(), Some(entry));
+            }
+        }
+    }
+
+    #[test]
+    fn a_place_the_document_still_has_is_kept_also_after_its_last_line_break() {
+        let document = revised("/f", "one\ntwo\n");
+        for offset in 0..=document.text.text().len() {
+            let pos = document.text.offset_to_pos(offset).unwrap();
+            assert_eq!(place_in(&document, pos), pos);
+        }
+    }
+
+    /// For opening a file with a full history of places in two lines of
+    /// 5 MB, each walked about once. Walked once for each place it takes
+    /// 2.6 s in a debug build and 1.5 s in a release build.
+    const LONG_LINES_BUDGET: std::time::Duration = std::time::Duration::from_millis(500);
+
+    #[test]
+    fn a_full_history_in_long_lines_is_kept_within_them_in_about_one_pass() {
+        let line = "a\u{e4}bc".repeat(1_000_000);
+        let long = revised("/f", &format!("{line}\n{line}"));
+        // The first half of the places are in the lines, the rest past
+        // their ends. Neighbours are in different lines, so none are joined.
+        let col = |n: usize| 3_999_000 + 2 * n;
+        let mut open = Open::default();
+        for n in 0..pathlamp_nav::CAPACITY {
+            // Its offset is of another text: the column is what is kept.
+            let pos = Pos {
+                offset: 7,
+                line: 1 + n % 2,
+                col: col(n),
+            };
+            open.history.push(None, Location::new("/f", pos));
+        }
+
+        let started = std::time::Instant::now();
+        open.insert(long);
+        let took = started.elapsed();
+
+        println!("a full history in two long lines: {took:?}");
+        let entries = open.history().entries();
+        assert_eq!(entries.len(), pathlamp_nav::CAPACITY);
+        for (n, entry) in entries.iter().enumerate() {
+            let start = (n % 2) * (line.len() + 1);
+            // Every fourth character, the second, is two bytes.
+            let within = (col(n) - 1) + (col(n) + 1) / 4;
+            let (offset, col) = if n <= 500 { (within, col(n)) } else { (0, 1) };
+            let wanted = Pos {
+                offset: start + offset,
+                line: 1 + n % 2,
+                col,
+            };
+            assert_eq!(entry.pos, wanted, "entry {n}");
+        }
+        assert!(took < LONG_LINES_BUDGET, "{took:?}");
     }
 
     #[test]
