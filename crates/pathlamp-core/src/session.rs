@@ -384,17 +384,16 @@ impl Session {
     /// standard input is read to its end.
     pub fn set_change_poster(&mut self, poster: impl Fn(String) + Send + Sync + 'static) {
         let poster: crate::stream::Poster = std::sync::Arc::new(poster);
-        self.registry
-            .state_mut::<crate::stream::Stream>()
-            .expect("the stream slot is inserted at registration")
-            .set_poster(std::sync::Arc::clone(&poster));
+        let open = self
+            .registry
+            .state_mut::<Open>()
+            .expect("the open documents are inserted at registration");
+        open.set_watching(true);
+        open.stream_mut().set_poster(std::sync::Arc::clone(&poster));
         self.registry
             .state_mut::<Watch>()
             .expect("the watch slot is inserted at registration")
             .set_poster(poster);
-        if let Some(open) = self.registry.state_mut::<Open>() {
-            open.set_watching(true);
-        }
         self.sync_watch();
     }
 

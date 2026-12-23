@@ -71,6 +71,27 @@ struct Active {
 }
 
 impl Active {
+    /// Starts the reader thread and waits at most one window for its
+    /// first read.
+    fn start(poster: &Poster) -> Active {
+        let shared = Arc::<Cell>::default();
+        let (reader, poster) = (Arc::clone(&shared), Arc::clone(poster));
+        // A failed spawn leaves an empty document.
+        let _ = thread::Builder::new()
+            .name("stdin".to_owned())
+            .spawn(move || read_all(&reader, &poster));
+        drop(
+            shared
+                .1
+                .wait_timeout_while(locked(&shared), WINDOW, |state| !state.first),
+        );
+        Active {
+            shared,
+            kind: None,
+            shown: 0,
+        }
+    }
+
     /// Everything that can be decoded, which the document shows from now
     /// on.
     fn show(&mut self) -> Taken {
@@ -109,12 +130,6 @@ impl Stream {
         self.poster = Some(poster);
     }
 
-    /// Whether `doc.open path=-` should stream: a poster is set and no
-    /// stream was started before.
-    pub(crate) fn should_start(&self) -> bool {
-        self.poster.is_some() && self.active.is_none()
-    }
-
     /// Whether a stream is open (running or ended).
     pub(crate) fn is_open(&self) -> bool {
         self.active.is_some()
@@ -126,34 +141,17 @@ impl Stream {
         Some(locked(&active.shared).ended)
     }
 
-    /// Starts the reader thread and waits at most one window for its
-    /// first read. Returns the text that has arrived, possibly none.
-    pub(crate) fn start(&mut self) -> TextStore {
-        let poster = self
-            .poster
-            .clone()
-            .expect("start is called when should_start says so");
-        let shared = Arc::new((Mutex::new(Shared::default()), Condvar::new()));
-        let reader = Arc::clone(&shared);
-        // A failed spawn leaves an empty document.
-        let _ = thread::Builder::new()
-            .name("stdin".to_owned())
-            .spawn(move || read_all(&reader, &poster));
-        let (ready, text) = {
-            let waited = shared
-                .1
-                .wait_timeout_while(locked(&shared), WINDOW, |state| !state.first)
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            let state = waited.0;
-            let ready = complete_prefix_len(&state.bytes);
-            (ready, TextStore::from_bytes(&state.bytes[..ready]))
-        };
-        self.active = Some(Active {
-            shared,
-            kind: None,
-            shown: ready,
-        });
-        text
+    /// The text to open `-` with: everything that has arrived and can
+    /// be decoded, possibly nothing, also what arrived while `-` was
+    /// closed. The first call starts the stream. `None` in a session
+    /// that does not stream.
+    pub(crate) fn open(&mut self) -> Option<Taken> {
+        let poster = self.poster.as_ref()?;
+        Some(
+            self.active
+                .get_or_insert_with(|| Active::start(poster))
+                .show(),
+        )
     }
 
     /// Records the kind found on the first non-empty text.
@@ -169,13 +167,6 @@ impl Stream {
         let active = self.active.as_mut()?;
         let ready = locked(&active.shared).ready();
         (ready != active.shown).then(|| active.show())
-    }
-
-    /// The text of everything that has arrived and can be decoded, for
-    /// opening `-` again while the stream is open: also what arrived
-    /// while `-` was closed.
-    pub(crate) fn shown(&mut self) -> Option<Taken> {
-        self.active.as_mut().map(Active::show)
     }
 }
 
@@ -242,7 +233,7 @@ mod tests {
     fn opening_again_holds_a_cut_character_back_until_the_rest_arrives() {
         let (mut stream, shared) = silent();
         arrive(&shared, b"caf\xc3");
-        assert_eq!(text(stream.shown()).unwrap(), "caf");
+        assert_eq!(text(stream.open()).unwrap(), "caf");
         assert_eq!(text(stream.take()), None, "it is shown already");
         arrive(&shared, b"\xa9 au lait");
         assert_eq!(text(stream.take()).unwrap(), "café au lait");
@@ -253,8 +244,8 @@ mod tests {
         let (mut stream, shared) = silent();
         arrive(&shared, b"caf\xc3");
         locked(&shared).ended = true;
-        assert_eq!(text(stream.shown()).unwrap(), "caf\u{fffd}");
+        assert_eq!(text(stream.open()).unwrap(), "caf\u{fffd}");
         assert_eq!(text(stream.take()), None, "nothing is left to show");
-        assert_eq!(text(stream.shown()).unwrap(), "caf\u{fffd}");
+        assert_eq!(text(stream.open()).unwrap(), "caf\u{fffd}");
     }
 }
