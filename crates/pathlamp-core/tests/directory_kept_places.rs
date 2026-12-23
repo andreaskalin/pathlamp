@@ -136,3 +136,25 @@ fn a_search_accepted_under_a_filter_records_the_place_it_began_at() {
 
     assert_eq!(line(&reached), 25, "{reached}");
 }
+
+/// `dir.open` lists every folder collapsed.
+#[test]
+fn an_entry_is_kept_when_the_directory_is_opened_again_with_its_folders_collapsed() {
+    for close in [false, true] {
+        let (_dir, root, mut session) = expanded();
+        cursor(&mut session, 25, 20);
+        goto(&mut session, &format!("{root}/y1"), 1);
+        if close {
+            call(&mut session, "doc.close", json!({ "path": root }));
+        }
+        call(&mut session, "dir.open", json!({ "path": root }));
+        call(&mut session, "nav.back", json!({"count": 2}));
+        assert_eq!(line(&here(&mut session)), 3, "the last line");
+        call(&mut session, "nav.forward", json!({"count": 2}));
+        call(&mut session, "dir.expand", json!({"path": "a"}));
+
+        let reached = call(&mut session, "nav.back", json!({"count": 2}));
+
+        assert_eq!(line(&reached), 25, "closed: {close}, {reached}");
+    }
+}
