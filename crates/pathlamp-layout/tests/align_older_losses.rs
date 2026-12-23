@@ -78,6 +78,11 @@ fn maps(md: &str, want: &[(&str, &str)]) {
 // An entity in an image's alt text.
 
 #[test]
+fn an_entity_in_alt_text() {
+    maps("![&copy;x](y)z", &[("©", "&copy;"), ("x", "x"), ("z", "z")]);
+}
+
+#[test]
 fn an_entity_inside_alt_text() {
     maps(
         "![x &amp; w](y)z",
@@ -89,6 +94,14 @@ fn an_entity_inside_alt_text() {
             ("w", "w"),
             ("z", "z"),
         ],
+    );
+}
+
+#[test]
+fn an_entity_of_two_graphemes_in_alt_text() {
+    maps(
+        "![&fjlig;x](y)z",
+        &[("f", "&fjlig;"), ("j", ""), ("x", "x"), ("z", "z")],
     );
 }
 
