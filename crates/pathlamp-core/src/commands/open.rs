@@ -634,9 +634,9 @@ impl Open {
 
     /// Adds `document` unless its path is open already, as the most
     /// recent opening either way, and returns its path. The history's
-    /// entries of a document that is added are kept within it, and the
-    /// search in progress in it is made again: it may have changed since it
-    /// was closed.
+    /// entries of a document that is added are kept within it (not in a
+    /// directory, see [`keeps_places`]), and the search in progress in it
+    /// is made again: it may have changed since it was closed.
     fn insert(&mut self, document: Document) -> String {
         let path = document.path.clone();
         self.stdin_taken |= path == STDIN;
@@ -658,8 +658,11 @@ impl Open {
     }
 
     /// Brings the history's entries of `document` within the text it has
-    /// now ([`places_in`]).
+    /// now ([`places_in`]), unless it [`keeps_places`].
     fn keep_entries_within(&mut self, document: &Document) {
+        if keeps_places(document) {
+            return;
+        }
         let entries = self.history.entries().iter();
         let of_it = entries.filter(|entry| entry.path == document.path);
         let places = places_in(document, of_it.map(|entry| entry.pos));
@@ -673,14 +676,15 @@ impl Open {
     /// Goes on with the search in progress, when it began in the open
     /// document at `index`, in the text that has now, from the place it
     /// began at brought within it: what a reload does with no old text to
-    /// find that place again by. A directory keeps the place itself too.
+    /// find that place again by. The place itself is kept in a document that
+    /// [`keeps_places`].
     fn search_again_within(&mut self, index: usize) {
         let document = &self.documents[index];
         let live = self.search.take_if(|live| live.start.path == document.path);
         let Some(live) = live else {
             return;
         };
-        let kept = if document.kind == DocumentKind::Directory {
+        let kept = if keeps_places(document) {
             live.kept.clone()
         } else {
             within(document, &live.kept)
@@ -901,6 +905,15 @@ fn places_in(
         *place = before.unwrap_or(*place);
     }
     found
+}
+
+/// Whether the places held in `document`, the history's entries and where a
+/// search began, stay as they are when it no longer has them, and only the
+/// one shown is brought [`within`] it. So in a directory: a filter or a
+/// collapsed folder is there for a while. In any other document that is
+/// opened again or replaced they are brought within it for good.
+fn keeps_places(document: &Document) -> bool {
+    document.kind == DocumentKind::Directory
 }
 
 /// `location`, taken in an earlier text of `document`, in the text it has
