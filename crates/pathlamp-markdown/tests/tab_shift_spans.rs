@@ -163,7 +163,12 @@ fn an_autolink_after_the_tab_covers_its_angle_brackets() {
 fn an_image_after_the_tab_covers_its_whole_syntax() {
     assert_eq!(
         tab_line(" * * é\n\tz ![i](u) z"),
-        [t(Text, 9, "z "), t(Image, 11, "![i](u)"), t(Text, 18, " z")]
+        [
+            t(Text, 9, "z "),
+            t(Image, 11, "![i](u)"),
+            t(Text, 13, "i"),
+            t(Text, 18, " z")
+        ]
     );
 }
 

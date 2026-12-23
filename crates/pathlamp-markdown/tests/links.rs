@@ -267,3 +267,108 @@ proptest! {
         }
     }
 }
+
+/// The pieces of the alt text of the one image of `md`: kind, text and
+/// source of each. Checks that the image has no text of its own.
+fn alt(md: &str) -> Vec<(SpanKind, String, String)> {
+    let doc = parse_str(md);
+    let spans = spans_with_links(&doc);
+    let image = spans.iter().find(|s| s.kind == SpanKind::Image).unwrap();
+    assert_eq!(image.text, "", "{md:?}");
+    image
+        .children
+        .iter()
+        .inspect(|s| assert!(s.children.is_empty() && s.link.is_none(), "{s:?}"))
+        .map(|s| (s.kind, s.text.clone(), src(&doc, s).to_string()))
+        .collect()
+}
+
+/// Checks the pieces of the alt text of the one image of `md`.
+fn check_alt(md: &str, want: &[(SpanKind, &str, &str)]) {
+    let want: Vec<_> = want
+        .iter()
+        .map(|&(kind, text, source)| (kind, text.to_string(), source.to_string()))
+        .collect();
+    assert_eq!(alt(md), want, "{md:?}");
+}
+
+#[test]
+fn an_image_holds_its_alt_text_as_leaves() {
+    use SpanKind::{Break, Code, Text};
+    check_alt(
+        "x ![a *b **c*** `d`](y)",
+        &[
+            (Text, "a ", "a "),
+            (Text, "b ", "b "),
+            (Text, "c", "c"),
+            (Text, " ", " "),
+            (Code, "d", "`d`"),
+        ],
+    );
+    check_alt(
+        "![[l&amp;](l) <xy:z> ![i](i)<b>  \nc](y)",
+        &[
+            (Text, "l&", "l&amp;"),
+            (Text, " ", " "),
+            (Text, "xy:z", "xy:z"),
+            (Text, " ", " "),
+            (Text, "i", "i"),
+            (Text, "<b>", "<b>"),
+            (Break, "\n", "  \n"),
+            (Text, "c", "c"),
+        ],
+    );
+    check_alt("![](y)", &[]);
+}
+
+#[test]
+fn a_footnote_reference_in_alt_text_is_dropped() {
+    use SpanKind::Text;
+    check_alt(
+        "![a[^r]b](y)\n\n[^r]: c",
+        &[(Text, "a", "a"), (Text, "b", "b")],
+    );
+}
+
+#[test]
+fn alt_text_in_a_table_cell_has_its_places_past_an_escaped_pipe() {
+    use SpanKind::{Code, Text};
+    let doc = parse_str("| h |\n|---|\n| ![a\\|`b\\|c`*d*](y) |\n");
+    let image = &doc.blocks[0].rows[1][0][0];
+    let got: Vec<_> = image
+        .children
+        .iter()
+        .map(|s| (s.kind, s.text.as_str(), src(&doc, s)))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (Text, "a|", "a\\|"),
+            (Code, "b|c", "`b\\|c`"),
+            (Text, "d", "d")
+        ]
+    );
+}
+
+/// Images nested deeper than containers are kept.
+#[test]
+fn deeply_nested_alt_text_is_kept_whole() {
+    let depth = 40;
+    let md = format!("{}x{}", "![a".repeat(depth), "b](y)".repeat(depth));
+    let text: String = alt(&md).into_iter().map(|(_, text, _)| text).collect();
+    let want = format!("{}x{}", "a".repeat(depth), "b".repeat(depth));
+    assert_eq!(text, want);
+}
+
+/// The positions the parser gives after escaped pipes and a wide character
+/// are off: the pieces of the alt text have no source of their
+/// own, and the cell must not lose its image for that.
+#[test]
+fn an_image_in_a_table_cell_whose_pieces_have_no_places_is_kept() {
+    let doc = parse_str("| h |\n|---|\n| ![\\|\\|世*x*](y) |\n");
+    let image = &doc.blocks[0].rows[1][0][0];
+    assert_eq!(image.kind, SpanKind::Image);
+    assert_eq!(src(&doc, image), "![\\|\\|世*x*](y)");
+    let pieces: Vec<_> = image.children.iter().map(|s| s.text.as_str()).collect();
+    assert_eq!(pieces, ["||世x"]);
+}

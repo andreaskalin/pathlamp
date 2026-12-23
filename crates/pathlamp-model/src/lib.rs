@@ -355,7 +355,8 @@ pub struct Span {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<Link>,
     /// Nested spans of a container span (`emphasis`, `strong`, `strike`,
-    /// and later `link`); empty for leaf spans.
+    /// `link`, and `image`, whose children are the leaves of its alt
+    /// text); empty for leaf spans.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<Span>,
     /// For a `break`, whether it is hard (two trailing spaces or a
