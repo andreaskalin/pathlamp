@@ -339,7 +339,7 @@ impl Open {
         let Some(document) = self.get(&kept.path) else {
             return;
         };
-        let start = within(document, &kept);
+        let start = shown_in(document, &kept);
         let query = live.session.query().clone();
         let direction = live.session.direction();
         // The query compiled when the search was started or updated.
@@ -576,7 +576,7 @@ impl Open {
     fn show_entry(&mut self) -> &Location {
         let entry = self.history.current().expect("the history is at an entry");
         let document = self.get(&entry.path).expect("its document is open");
-        self.move_to(within(document, entry))
+        self.move_to(shown_in(document, entry))
     }
 
     /// The place being left, as the history and the `'` mark record it: the
@@ -587,7 +587,7 @@ impl Open {
     pub(crate) fn leaving(&self) -> Option<Location> {
         let location = self.location.as_ref()?;
         let unmoved = self.history.current().filter(|entry| {
-            let document = self.get(&entry.path);
+            let document = self.get(&entry.path).filter(|d| keeps_places(d));
             document.is_some_and(|document| {
                 let shown = within(document, entry);
                 let place = |l: &Location| (l.pos.line, l.pos.col, l.view);
@@ -905,6 +905,17 @@ fn places_in(
 /// opened again or replaced they are brought within it for good.
 fn keeps_places(document: &Document) -> bool {
     document.kind == DocumentKind::Directory
+}
+
+/// Where `kept`, a place held in `document`, is shown now: brought
+/// [`within`] a document that [`keeps_places`], and itself in any other,
+/// where that was done when the text changed.
+fn shown_in(document: &Document, kept: &Location) -> Location {
+    if keeps_places(document) {
+        within(document, kept)
+    } else {
+        kept.clone()
+    }
 }
 
 /// `location`, taken in an earlier text of `document`, in the text it has
