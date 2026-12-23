@@ -218,7 +218,7 @@ fn stripped(content: &str, rendered: &str) -> usize {
 
 /// The byte length of what a code span shows as a space at the start of
 /// `s`, if one is there: a space, a line ending, or a NUL, which the
-/// parser reads as a space.
+/// parser reads as a space in text too.
 fn blank(s: &str) -> Option<usize> {
     match s.as_bytes() {
         [b'\r', b'\n', ..] => Some(2),
@@ -340,27 +340,11 @@ fn piece(rest: &str, c: char, rendered_after: &str, code: bool) -> Option<Range<
     }
     if rest.starts_with(c) {
         Some(0..c.len_utf8())
-    } else if let Some(n) = blank(rest).filter(|_| code && c == ' ') {
-        Some(0..n)
+    } else if c == ' ' && (code || rest.starts_with('\0')) {
+        blank(rest).map(|n| 0..n)
     } else {
-        substitute(rest, rendered_after).map(|n| 0..n)
+        None
     }
-}
-
-/// The byte length of the non-whitespace control character at the start
-/// of `rest` if the parser rendered it as another character (a NUL as
-/// U+FFFD): the source after it goes on with the rendered text after it.
-fn substitute(rest: &str, rendered_after: &str) -> Option<usize> {
-    let c = rest
-        .chars()
-        .next()
-        .filter(|c| c.is_control() && !c.is_ascii_whitespace())?;
-    let after = &rest[c.len_utf8()..];
-    let realigns = match rendered_after.chars().next() {
-        Some(next) => after.starts_with(next),
-        None => after.is_empty(),
-    };
-    realigns.then_some(c.len_utf8())
 }
 
 /// The character escaped by a backslash at the start of `s`, if any.
