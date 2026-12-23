@@ -251,10 +251,11 @@ fn grapheme(
 
 /// What a code span shows of `content`, its source between the
 /// backticks. The parser strips a blank from each end when both have one
-/// and something else is between them.
+/// and something else is between them; a CRLF at the start is none, as it
+/// still has its CR then.
 pub(crate) fn shown_code(content: &str) -> Range<usize> {
     let all = 0..content.len();
-    let Some(first) = blank(content) else {
+    let Some(first) = blank(content).filter(|&n| n == 1) else {
         return all;
     };
     // After the last line ending there can be only the line's prefix.
