@@ -364,3 +364,39 @@ proptest! {
         prop_assert_eq!(place(&mut view), before);
     }
 }
+
+// ----- guards: right already
+
+/// Guard: a document `view.format` does not apply to.
+#[test]
+fn a_format_of_what_is_not_data_is_an_error_and_keeps_the_place() {
+    for name in ["a.txt", "a.md", "a.rs"] {
+        for column in [false, true] {
+            let (mut view, _tmp) = open(name, &lines(), column);
+            go_to_row(&mut view, 7);
+            let before = place(&mut view);
+            for params in [
+                json!({}),
+                json!({"enabled": true}),
+                json!({"enabled": false}),
+            ] {
+                let error = dispatch(&mut view, "view.format", params).unwrap_err();
+                assert_eq!(error["code"], json!(1002), "{error}");
+                assert_eq!(place(&mut view), before, "{name}");
+            }
+        }
+    }
+}
+
+/// Guard: the keys' way, with the prompt open, in the cursor mode.
+/// Without the mode it is search-place-mode-off's.
+#[test]
+fn escape_from_the_search_prompt_goes_back() {
+    let (mut view, _tmp) = open("a.txt", &lines(), true);
+    go_to_row(&mut view, 17);
+    let before = place(&mut view);
+    for press in ["/", "z", "z", "space", "5", "6", "esc"] {
+        key(&mut view, press);
+    }
+    assert_eq!(place(&mut view), before);
+}

@@ -23,6 +23,9 @@ const SIZE: Size = Size {
     height: 10,
 };
 
+/// The rows of document the screen holds.
+const DOCUMENT: u64 = 8;
+
 fn words(n: usize) -> String {
     "word ".repeat(n)
 }
@@ -318,6 +321,91 @@ proptest! {
             prop_assert_eq!(place(&mut view), before);
         } else {
             prop_assert_eq!(after > row, next, "{} from {} to {}", direction, row, after);
+        }
+    }
+}
+
+// Guards: right already.
+
+#[test]
+fn a_block_step_with_nowhere_to_go_stays() {
+    for (name, text, format) in [
+        ("a.rs", code(), false),
+        ("a.txt", plain(), false),
+        ("a.json", json_long_ends(), true),
+        ("a.json", json_long_ends(), false),
+        ("a.jsonl", jsonl(), false),
+    ] {
+        let lines = text.lines().count();
+        let (mut view, _tmp) = open(name, &text, format);
+        let last = last_row(&mut view);
+        // Formatted, the last block of one line of JSON is its last row.
+        let from = if format {
+            last
+        } else {
+            row_of_line(&mut view, lines)
+        };
+        stays(&mut view, from..=last, "block", "next", 1);
+        stays(&mut view, from..=last, "block", "next", 100);
+        stays(&mut view, 0..=0, "block", "prev", 1);
+    }
+}
+
+#[test]
+fn a_step_with_nowhere_to_go_in_markdown_stays() {
+    let text = format!("{}\n\n# One\n\n{}\n", words(20), words(30));
+    let (mut view, _tmp) = open("a.md", &text, false);
+    let (from, last) = (row_of_line(&mut view, 5), last_row(&mut view));
+    several_rows(from, last);
+    for target in ["heading", "block"] {
+        stays(&mut view, from..=last, target, "next", 1);
+        stays(&mut view, from..=last, target, "next", 100);
+        stays(&mut view, 0..=0, target, "prev", 1);
+    }
+    let heading = row_of_line(&mut view, 3);
+    stays(&mut view, 0..=heading - 1, "heading", "prev", 1);
+}
+
+/// A count larger than what is left goes as far as there is.
+#[test]
+fn a_count_past_the_end_goes_to_the_last_one() {
+    for direction in ["next", "prev"] {
+        let (mut view, _tmp) = open("a.rs", &code(), false);
+        let last = last_row(&mut view);
+        let from = if direction == "next" { 0 } else { last };
+        go_to_row(&mut view, from);
+        goto(&mut view, "heading", direction, 100);
+        let line = if direction == "next" { 4 } else { 2 };
+        assert_eq!(cursor_at(&mut view)["line"], json!(line), "{direction}");
+    }
+}
+
+/// The story's second case, met by list-cursor-by-entry: `j` after `end`
+/// on a name longer than the screen, in a wrapped directory.
+#[test]
+fn j_after_end_in_a_wrapped_directory_keeps_the_cursor_on_the_screen() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.txt"), "x\n").unwrap();
+    std::fs::write(dir.path().join("z".repeat(200)), "x\n").unwrap();
+    for pane in [false, true] {
+        let shown = if pane {
+            dir.path().join("a.txt")
+        } else {
+            dir.path().to_path_buf()
+        };
+        let mut view = viewing_path(&shown, SIZE, false);
+        if pane {
+            ok(&mut view, "pane.toggle", json!({"name": "dir"}));
+            ok(&mut view, "pane.focus", json!({"name": "dir"}));
+        }
+        ok(&mut view, "view.wrap", json!({}));
+        for press in ["end", "j", "j"] {
+            key(&mut view, press);
+            let (from, row) = (top(&mut view), cursor_row(&mut view));
+            assert!(
+                (from..from + DOCUMENT).contains(&row),
+                "pane {pane}, {press}: row {row}, top {from}"
+            );
         }
     }
 }
