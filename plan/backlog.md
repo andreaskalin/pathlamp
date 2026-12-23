@@ -79,6 +79,15 @@ then mathematics, then images, then the rest.
   loads YAML syntaxes through `yaml-rust`, unmaintained (P34: revisit
   if pathlamp loads syntaxes at run time); the rule file alone covers
   every syntax two-face bundles (code 2, user-rules).
+* **Ink scripts** (`.ink`, inkle's language for interactive stories).
+  Wanted by Andreas (2026-12-23), not urgent. Today the ending is
+  unknown, so a script has no colours and no outline. Wanted: colours for
+  comments, tags (`# ...`), logic (`~ ...`, `{...}`), choices (`*`, `+`)
+  and diverts (`-> name`); an outline of knots (`=== name ===`), stitches
+  (`= name`) and functions; `g d` on a divert's target; perhaps `INCLUDE
+  file` as a link. The outline is a rule file; the colours need a syntax:
+  check whether two-face has one, otherwise one of our own (the entry
+  above). After "One language and extension table", below.
 * **Identifiers in code and in comments as links**: a verified call
   site or a name in a comment as an `implicit-symbol` link, so `f`
   and `enter` follow it. Waits because a source line is one `token`
