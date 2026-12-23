@@ -196,3 +196,82 @@ fn the_marks_of_a_file_a_mark_jump_opened_again_shorter_are_within_it_after_a_re
 
     assert_jumps_within(&mut session);
 }
+
+/// The line, column and offset of each of [`MARKS`].
+fn places(session: &mut Session) -> Vec<Value> {
+    MARKS
+        .iter()
+        .map(|name| get(session, name)["pos"].clone())
+        .collect()
+}
+
+/// `mark.jump` to each of [`MARKS`] goes to `pos`; `'` is first, before a
+/// jump sets it anew.
+fn assert_jumps_to(session: &mut Session, pos: &Value) {
+    for name in MARKS {
+        let reached = call(session, "mark.jump", json!({ "name": name }));
+        assert_eq!(&reached["pos"], pos, "mark.jump {name}");
+    }
+}
+
+#[test]
+fn a_mark_in_an_unchanged_file_stays_exact_over_close_open_and_reload() {
+    let (file, mut session) = marked();
+    let pos = get(&mut session, "a")["pos"].clone();
+    assert_eq!((&pos["line"], &pos["col"]), (&json!(55), &json!(3)));
+    let set = places(&mut session);
+    assert_eq!(set, vec![pos.clone(); 3]);
+
+    close(&mut session, &file);
+    open(&mut session, &file);
+    assert_eq!(places(&mut session), set, "opened again");
+    reload(&mut session, &file);
+
+    assert_eq!(places(&mut session), set, "reloaded");
+    assert_jumps_to(&mut session, &pos);
+}
+
+#[test]
+fn a_reload_finds_the_marks_of_a_file_opened_again_that_then_grew_above_them() {
+    let (file, mut session) = reopened(&rows(60));
+    file.write(&format!("new 1\nnew 2\nnew 3\n{}", rows(60)));
+    reload(&mut session, &file);
+
+    assert_read_within(&mut session);
+    for pos in places(&mut session) {
+        assert_eq!((&pos["line"], &pos["col"]), (&json!(58), &json!(3)));
+    }
+    let pos = get(&mut session, "a")["pos"].clone();
+    assert_jumps_to(&mut session, &pos);
+}
+
+/// The marks of a directory are kept as they are: a folder that is
+/// collapsed when the directory is listed again may be expanded again.
+#[test]
+fn a_mark_in_a_directory_listed_again_with_the_folder_collapsed_keeps_its_line() {
+    let dir = tempfile::Builder::new()
+        .prefix("pathlamp-mark-shorter-")
+        .tempdir()
+        .unwrap();
+    let root = std::fs::canonicalize(dir.path()).unwrap();
+    std::fs::create_dir(root.join("a")).unwrap();
+    for n in 1..=30 {
+        std::fs::write(root.join(format!("a/x{n:02}")), "").unwrap();
+    }
+    let root = root.to_string_lossy().into_owned();
+    let mut session = Session::new();
+    call(&mut session, "dir.open", json!({"path": root}));
+    call(&mut session, "dir.expand", json!({"path": "a"}));
+    call(&mut session, "nav.update", json!({"line": 25}));
+    call(&mut session, "mark.set", json!({"name": "a"}));
+    call(&mut session, "mark.set", json!({"name": "B"}));
+    call(&mut session, "doc.close", json!({"path": root}));
+
+    call(&mut session, "dir.open", json!({"path": root}));
+    call(&mut session, "dir.expand", json!({"path": "a"}));
+
+    for name in ["a", "B"] {
+        let reached = call(&mut session, "mark.jump", json!({ "name": name }));
+        assert_eq!(reached["pos"]["line"], 25, "mark.jump {name}: {reached}");
+    }
+}
