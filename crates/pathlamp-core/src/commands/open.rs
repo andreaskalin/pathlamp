@@ -921,6 +921,49 @@ mod tests {
     }
 
     #[test]
+    fn the_entries_of_a_closed_file_that_changed_lie_within_it_once_it_is_open_again() {
+        let fourth = Pos {
+            offset: 6,
+            line: 4,
+            col: 1,
+        };
+        let view = View {
+            top_line: 3,
+            hscroll: 2,
+        };
+        type Way = fn(&mut Open, Document);
+        let ways: [(&str, Way); 2] = [
+            ("back", |open, short| {
+                open.step(-1, short).unwrap();
+            }),
+            ("open", |open, short| {
+                open.open(short);
+            }),
+        ];
+        for (name, go) in ways {
+            let mut open = Open::default();
+            open.open(doc("/a"));
+            open.jump(revised("/f", "1\n2\n3\n4\n"), fourth);
+            open.update(None, Some(view.top_line), Some(view.hscroll));
+            open.jump(doc("/b"), START);
+            assert!(open.close("/f"));
+
+            go(&mut open, revised("/f", "one\ntwo"));
+
+            let entry = &open.history().entries()[1];
+            assert_eq!((entry.pos.line, entry.pos.offset), (2, 4), "{name}");
+            let kept = View {
+                top_line: 2,
+                ..view
+            };
+            assert_eq!(entry.view, Some(kept), "{name}");
+            if name == "back" {
+                assert_eq!(open.location(), Some(entry));
+            }
+        }
+    }
+
+    #[test]
     fn standard_input_is_taken_once_it_was_open_also_after_it_was_closed() {
         let mut open = Open::default();
         open.open(doc("/a"));
