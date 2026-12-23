@@ -218,9 +218,8 @@ impl Open {
     /// keeps its line, or the last line the new listing has.
     pub(crate) fn relist_closed(&mut self, document: &Document, view: DirView) {
         self.directories.insert(document.path.clone(), view);
-        let lines = document.text.line_count().max(1);
         self.history.map_path(&document.path, |entry| Location {
-            pos: pathlamp_nav::line_start(document, entry.pos.line.min(lines)),
+            pos: pathlamp_nav::line_start(document, entry.pos.line),
             ..entry.clone()
         });
     }
@@ -267,8 +266,7 @@ impl Open {
         let Some(location) = self.location.clone() else {
             return;
         };
-        let line = location.pos.line.min(document.text.line_count().max(1));
-        let pos = pathlamp_nav::line_start(&document, line);
+        let pos = pathlamp_nav::line_start(&document, location.pos.line);
         *slot = document;
         self.re_place(Location { pos, ..location });
     }
@@ -535,10 +533,9 @@ impl Open {
         let destination = if destination.path == document.path {
             destination
         } else {
-            let lines = document.text.line_count().max(1);
             let moved = |entry: &Location| Location {
                 path: document.path.clone(),
-                pos: pathlamp_nav::line_start(&document, entry.pos.line.min(lines)),
+                pos: pathlamp_nav::line_start(&document, entry.pos.line),
                 ..entry.clone()
             };
             self.history.map_path(&destination.path, moved);

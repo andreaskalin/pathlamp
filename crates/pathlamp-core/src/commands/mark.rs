@@ -157,8 +157,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let mark = find(open, &p.name)?;
             if open.get(&mark.path).is_none() && std::path::Path::new(&mark.path).is_dir() {
                 let document = super::dir::reopen(open, &mark.path)?;
-                let lines = document.text.line_count().max(1);
-                let pos = pathlamp_nav::line_start(&document, mark.pos.line.min(lines));
+                let pos = pathlamp_nav::line_start(&document, mark.pos.line);
                 return Ok(open.jump(document, pos).clone());
             }
             let document = load_noted(open, threshold, &mark.path).map_err(|e| {
