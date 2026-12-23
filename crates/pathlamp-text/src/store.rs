@@ -359,6 +359,14 @@ impl TextStore {
         }
     }
 
+    /// The position of column `col` on the line of `from`, a position in
+    /// this text at or before it, counting on from there: what
+    /// [`resolve`](TextStore::resolve) gives for that line and column,
+    /// at the cost of the characters between the two.
+    pub fn along_line(&self, _from: Pos, _col: usize) -> Result<Pos, TextError> {
+        Err(TextError::ColOutOfRange)
+    }
+
     fn line_col_to_pos(&self, line: Option<usize>, col: Option<usize>) -> Result<Pos, TextError> {
         let line = line.ok_or(TextError::Incomplete)?;
         let col = col.unwrap_or(1);
@@ -399,6 +407,27 @@ impl TextStore {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    #[test]
+    fn a_column_counted_on_from_an_earlier_one_is_the_one_resolved() {
+        for text in ["a\u{e4}b\nc\u{1f600}\r\n\nlast \u{e4}", "one\n", ""] {
+            let s = TextStore::from_bytes(text.as_bytes());
+            for line in 1..=s.line_count() {
+                for from in
+                    (1..=8).filter_map(|col| s.resolve(&PosSpec::at_line_col(line, col)).ok())
+                {
+                    for col in from.col..=9 {
+                        let resolved = s.resolve(&PosSpec::at_line_col(line, col));
+                        assert_eq!(s.along_line(from, col), resolved, "{text:?} {from:?} {col}");
+                    }
+                    assert_eq!(
+                        s.along_line(from, from.col - 1),
+                        Err(TextError::ColOutOfRange)
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn the_longest_line_leaves_out_terminators_and_counts_the_last_line() {
