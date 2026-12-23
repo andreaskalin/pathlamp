@@ -119,3 +119,20 @@ fn abort_after_a_folder_was_collapsed_and_expanded_restores_the_place_and_view()
 
     assert_eq!(reached, start);
 }
+
+#[test]
+fn a_search_accepted_under_a_filter_records_the_place_it_began_at() {
+    let (_dir, _root, mut session) = expanded();
+    cursor(&mut session, 25, 20);
+    call(&mut session, "search.start", json!({"pattern": "x15"}));
+    filter(&mut session, "x1");
+    call(&mut session, "search.accept", json!({}));
+    call(&mut session, "nav.back", json!({}));
+    assert_eq!(line(&here(&mut session)), 11, "the last line");
+    call(&mut session, "nav.forward", json!({}));
+    filter(&mut session, "");
+
+    let reached = call(&mut session, "nav.back", json!({}));
+
+    assert_eq!(line(&reached), 25, "{reached}");
+}
