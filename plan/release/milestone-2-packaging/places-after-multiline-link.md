@@ -19,10 +19,10 @@ so that a wrapped URL or title does not spoil the rest of the paragraph.
 
 ## Acceptance criteria
 
-- [ ] Every span after such a link has its own source, in paragraphs and
+- [x] Every span after such a link has its own source, in paragraphs and
       headings, also in quotes and lists, with LF and CRLF; `doc.links` gives
       the right kinds.
-- [ ] The parser's range properties hold with such links, and code spans over
+- [x] The parser's range properties hold with such links, and code spans over
       two lines after them, among their pieces.
 
 ## Execution notes
@@ -155,3 +155,10 @@ links in one paragraph 23 / 50 / 102 / 257; images nested in each other
 lines 2 / 4 / 7 / 18; a title of `\"` 0 / 1 / 2 / 4. `main` takes about the
 same. Slower is a paragraph of lazy lines in 45 nested tasks, 64 / 129 / 259 /
 651 against 5 / 9 / 20 / 54: its prefixes are now always worked out.
+
+**Verified (orchestrator, 2026-12-23):** `xtask red` passed; full `xtask ci`
+passed. The acceptance tests are unchanged by the implementer; the diff was
+read by the orchestrator, who asked for `Joined::put_right` to hold for any
+place comrak may give: a block whose places do not fit keeps comrak's. 54
+million random and hostile documents: no panic. What is left is in
+escaped-pipe-above-table.
