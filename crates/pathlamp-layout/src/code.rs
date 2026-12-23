@@ -416,6 +416,12 @@ fn added(text: &str, last: &str, width: WidthOptions) -> (usize, String) {
     )
 }
 
+/// The spaces that add `cells` cells, one at least, at the end of the
+/// style run `run`.
+fn padding(_run: &str, cells: usize, _width: WidthOptions) -> String {
+    " ".repeat(cells)
+}
+
 /// Hard-wrap `cells` into rows of at most `room` columns; a cell wider
 /// than the room (a tab) is split into space cells that fit, any other
 /// goes alone on its row. Always at least one row. A cell is as wide as
@@ -698,5 +704,25 @@ mod tests {
         );
         let mapped: Vec<bool> = rows.iter().map(|r| r[0].mapped).collect();
         assert_eq!(mapped, [true, true, false]);
+    }
+
+    #[test]
+    fn padding_is_a_space_a_cell_but_for_one_that_joins_without_adding() {
+        let width = WidthOptions::default();
+        for (run, cells, spaces) in [
+            (" ab", 3, 3),
+            (" ", 3, 3),
+            ("", 1, 1),
+            // One prepended mark and a space are a cluster of two cells.
+            (" \u{600}", 1, 1),
+            // Two are two cells, with the space after them or without.
+            (" \u{600}\u{600}", 1, 2),
+            (" \u{600}\u{600}", 3, 4),
+        ] {
+            let padding = padding(run, cells, width);
+            assert_eq!(padding, " ".repeat(spaces), "{run:?}, {cells}");
+            let drawn = width_of(&format!("{run}{padding}"), width);
+            assert_eq!(drawn, width_of(run, width) + cells, "{run:?}, {cells}");
+        }
     }
 }
