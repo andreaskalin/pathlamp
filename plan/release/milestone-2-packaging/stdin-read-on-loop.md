@@ -45,19 +45,19 @@ so that a terminal or a pipe that is still open cannot hang it.
 
 ## Acceptance criteria
 
-- [ ] In a streaming session whose standard input is an open pipe with
+- [x] In a streaming session whose standard input is an open pipe with
       nothing written, `nav.goto path=-` answers within the bound the test
       of `doc.open` uses (`stdin_idle_producer.rs`), opens `-`, and shows
       what the producer writes later.
-- [ ] After `doc.close -` in a streaming session, `doc.open -`,
+- [x] After `doc.close -` in a streaming session, `doc.open -`,
       `nav.goto -`, a history step to `-` where the history has one, and
       `mark.jump` to a mark in `-` agree: each opens it again with what has
       arrived.
-- [ ] In such a session with `-` not open, each command that only reads a
+- [x] In such a session with `-` not open, each command that only reads a
       path answers at once with 1001 `doc.not_open`; a `doc.open -` after
       it still gets every byte.
-- [ ] `pathlamp run` with `path=-` reads its input as before.
-- [ ] The commands' documentation says so, and the generated reference is
+- [x] `pathlamp run` with `path=-` reads its input as before.
+- [x] The commands' documentation says so, and the generated reference is
       up to date.
 
 ## Execution notes
@@ -134,3 +134,14 @@ Tests: `crates/pathlamp/tests/stdin_read_on_loop.rs`.
   directory still confuses the commands that resolve the path first
   (`resolve_lenient`: `doc.close`, `doc.info`, `sym.*` at a position), and
   `mark.jump`, which looks for a directory first.
+
+## Verified (orchestrator, 2026-12-23)
+
+`xtask red`: 6 of 6. Full `xtask ci` on the branch: 722 of 722 test
+binaries. The contract text is in `docs/command-signatures.md`. An opus
+review before the merge found nothing that blocks: no other read of
+standard input on the main loop, no bytes lost or repeated, `pathlamp run`
+the same as `main` in 80 one-shot runs and 48 sessions. Filed from it:
+reopen-in-one-request-stale, stdin-is-the-terminal, file-named-dash,
+run-batch-reads-dash. The history step of the second criterion has no case:
+closing `-` removes its entries (P103).
