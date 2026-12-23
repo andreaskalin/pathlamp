@@ -233,7 +233,7 @@ backlog items):
 * [x] [Wrapping code measures plain cells without joining strings](milestone-2-packaging/code-wrap-cell-cost.md) — 2 pts (found 2026-12-23 by the review of 2026-12-22's merges; new, from code-wrap-joined-cluster; split roles)
 * [x] [Code rows, padding and label are measured as drawn after a prepended mark](milestone-2-packaging/code-prepended-marks.md) — 3 pts (found 2026-12-23 by the review of 2026-12-22's merges; older; split roles)
 * [ ] [A table measures its bars where ambiguous characters are wide](milestone-2-packaging/table-bars-ambiguous-wide.md) — 3 pts (found 2026-12-23 by the review of 2026-12-22's merges; older, no option sets that width yet; split roles)
-* [ ] [A rule in a quote or a list fits what the container leaves](milestone-2-packaging/rule-in-container.md) — 1 pt (found 2026-12-23 by the review of 2026-12-22's merges; older; split roles)
+* [x] [A rule in a quote or a list fits what the container leaves](milestone-2-packaging/rule-in-container.md) — 1 pt (found 2026-12-23 by the review of 2026-12-22's merges; older; split roles)
 * [x] [The compact map's oracle wraps code as the layout does](milestone-2-packaging/map-compact-oracle-code.md) — 1 pt (found 2026-12-23 by the review of 2026-12-22's merges; tests only)
 * [ ] [Text after a mark that joins as shown still maps to its source](milestone-2-packaging/align-joined-marks.md) — 3 pts (found 2026-12-23 by map-compact-oracle-code; older; split roles)
 * [x] [The test of change marks behind the help passes every time](milestone-2-packaging/marks-behind-help-test-race.md) — 1 pt (found 2026-12-21 by `cargo xtask red`)

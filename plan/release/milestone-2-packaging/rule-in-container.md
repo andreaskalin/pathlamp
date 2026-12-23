@@ -16,7 +16,7 @@ so that it is not cut off.
 
 ## Acceptance criteria
 
-- [ ] A rule in a quote, a list item and a quote in a list is no wider
+- [x] A rule in a quote, a list item and a quote in a list is no wider
       than the width, prefix included, at widths 4 to 100 and both
       ambiguous widths, where the container leaves room; where it leaves
       none it is one glyph, as other blocks are one character a line. A
@@ -51,3 +51,7 @@ width, as tables do, and draws one glyph where a container leaves no
 room. At the top level nothing changes, width 0 included (an empty
 rule). No snapshot changed, and the `map_compact` oracle was left as it
 is.
+
+**Verified (orchestrator, 2026-12-23):** `xtask red` 1 of 1, `xtask ci
+--affected` passed. The `map_compact` oracle had the old rule and would have
+failed in a random case; brought up to date, with a fixed test.
