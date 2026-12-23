@@ -71,7 +71,9 @@ impl DocView {
         };
         let down = count > 0;
         let mut left = usize::try_from(count.unsigned_abs()).unwrap_or(usize::MAX);
-        let (mut top, mut cursor) = (self.global_top(), self.global_cursor());
+        let mut cursor = self.global_cursor();
+        // With no row for the document the bottom leaves the top below it.
+        let mut top = self.global_top().min(cursor);
         if down {
             // A press goes a row on at least: measured in one go.
             self.lines_upto(cursor.saturating_add(left).saturating_add(rows));
