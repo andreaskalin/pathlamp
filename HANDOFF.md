@@ -8,24 +8,26 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-22, end of the first session in the incus container. No
-story is under way, there is no story worktree or branch. Andreas stopped
-new work for the day. Ten stories were merged today (journal); the full
-suite on `main` ran before the last push.
+Updated 2026-12-23, midday, second day in the incus container. Five stories
+merged and pushed today (journal), the last push after a full suite (725 of
+725). Two stories are under way in `../pathlamp-wt/`:
+replaced-results-and-abort-place and rule-in-container (test writers first).
 
 ## Now
 
 * **Phase 5 (0.3): every story done.** Code 3, code 6, ext 3 and git 2
   wait only for Andreas's demos (below).
-* **Ready to do, release 2, one at a time where they share code** (most are
-  in pathlamp-tui's view): typed-place-after-resize, search-place-mode-off,
+* **Ready to do, release 2, one at a time where they share code.**
+  View: typed-place-after-resize, search-place-mode-off,
   format-and-abort-place, reload-character-above-top,
-  toc-blank-after-dir-pane, heading-step-at-last-line, reload-then-command;
-  from today's review of history-closed-corners: history-corners-review
-  (three small wrong places), stdin-read-on-loop (`nav.goto -` can read
-  standard input on the main loop, against a hard rule; older).
+  toc-blank-after-dir-pane, heading-step-at-last-line, reload-then-command,
+  reopen-in-one-request-stale. Layout: table-bars-ambiguous-wide,
+  align-joined-marks. Core and CLI: file-named-dash, run-batch-reads-dash.
 * **Waiting for CI runs (no work):** long-line-budgets-on-runners (3 of 5
-  runs in a row), tags-hostile-on-runners (0 of 5; merged 2026-12-22).
+  runs in a row), tags-hostile-on-runners (0 of 5). The runs of 12-22 and
+  12-23 passed on Linux and Windows, but GitHub gave no macOS machine
+  ("not acquired by Runner"), so they are not counted. macOS last ran on
+  12-21; its job of run 51321140471 was asked for again on 12-23.
 * **crate-publish: Andreas wants 0.1.0 on crates.io** (2026-12-21). First
   his answers on the copyright holder and the README (below), then his
   go-ahead and token: a published version cannot be taken back.
@@ -36,21 +38,18 @@ suite on `main` ran before the last push.
 
 ## Next
 
-1. **The daily opus review of 2026-12-22's merges** was not done: each
-   merge of the view had its own review before merging (panes-random-panics,
-   history-closed-corners); the layout and text merges did not
-   (code-wrap-joined-cluster, table-wide-divider, ambiguous-wide-rules,
-   long-line-not-ascii-heights: `line_units` in pathlamp-text and the row
-   counter in `wrap.rs` are the parts to read).
-2. Weekly stress due 2026-12-23, the first in the container: note the kernel
-   (7.0.0-48) and toolchain (rustc 1.98.1) with the result.
-3. Look at the scheduled CI run of 2026-12-23 (the first with today's
-   merges); tick the runner stories as their runs come in.
-4. Then the ready list above, history-corners-review and stdin-read-on-loop
-   first (core and prompt, not the view's place code).
-5. A change to the view is reviewed **before** its merge, with random
-   sequences compared with `main`: every review has found something (today
-   too: panes-random-panics lost the directory pane's place).
+1. The macOS result (above); tomorrow's scheduled CI run is the first with
+   today's later merges.
+2. The two stories under way, then the ready list.
+3. The daily opus review of 2026-12-23's merges: stdin-read-on-loop and
+   history-corners-review had their own reviews (the latter two);
+   code-prepended-marks and code-wrap-cell-cost were read by the
+   orchestrator only (`code.rs` in pathlamp-layout, `joins` in
+   pathlamp-text).
+4. Weekly stress: done 2026-12-23, 10 of 10; next due 2026-12-30.
+5. A change to the view or the history is reviewed **before** its merge,
+   with random sequences compared with `main`: every review has found
+   something (today three regressions in history-corners-review).
 
 ## Waiting on Andreas
 
@@ -66,15 +65,20 @@ suite on `main` ran before the last push.
   entries) and is better than `main` (which put f5's screen place on f4),
   but a reader who closed a file may not expect it back. Keep, or stay on
   the file shown?
+* **`-` when standard input is the terminal** (stdin-is-the-terminal):
+  opening it takes the viewer's keys. An error at once? The orchestrator
+  recommends it; asked 12-23.
 * **A list's cursor moves by screen row**, so in a results list whose
   entries wrap (long paths) `j` moves within an entry. Should lists move by
   entry (the orchestrator recommends it)? Not filed.
 * **Before the first publish:** README "made with AI"; copyright holder
   (himself or Ctrlmeta AB).
-* **Decided by the orchestrator 2026-12-22, to report:**
-  * Standard input closed and asked for again (`doc.open -`, `nav.goto -`,
-    `mark.jump`) is error 1001 `doc.not_open`, "standard input was closed
-    and cannot be read again", not a second read (history-closed-corners).
+* **Decided by the orchestrator 2026-12-22 and 23, to report:**
+  * **Changed 2026-12-23** (stdin-read-on-loop): in the viewer and `serve`,
+    a closed standard input opens again with all that has arrived, by
+    `doc.open`, `nav.goto` and `mark.jump`; commands that only read a path
+    are error 1001 when `-` is not open. Only `pathlamp run` still says
+    "standard input was closed and cannot be read again".
   * With ambiguous characters wide (no option sets it yet), a code block 6
     or 7 cells wide is framed with the Ascii glyphs, as the wide ones leave
     no room for code (ambiguous-wide-rules).
@@ -106,6 +110,8 @@ suite on `main` ran before the last push.
 * Pushing: `git push origin main` over ssh (`github-private`); the key has
   no passphrase now, no `ssh-add` needed. `gh auth status` shows only
   `andreaskalin`; check it before every `gh` call.
+* Agents share the session's scratchpad: give each its own subdirectory in
+  the brief (two overwrote each other's script on 12-23).
 * Kill by PID only; never SIGSTOP a background job's top process; no
   stress, soak or mutants runs overnight.
 

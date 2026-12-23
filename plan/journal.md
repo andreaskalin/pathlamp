@@ -12,6 +12,21 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-23.** The opus review of 2026-12-22's merges: nothing to revert,
+five stories filed. The weekly stress, the first in the container: 10 of 10
+in 2 h 57 min. Done: **stdin-read-on-loop** (grown from 3 to 5 points: every
+command that reads a path had the fault, three of them also with `-` open;
+the stream moved into `Open`, and one function decides what `-` is),
+**code-prepended-marks**, **code-wrap-cell-cost** (code blocks laid out 1.6
+to 1.9 times slower since the day before; back to the old times, with an
+early answer in `joins`), **map-compact-oracle-code** (found
+align-joined-marks) and **history-corners-review** (two reviews found three
+regressions; the prompt's entry is now held by the history itself, not
+looked for by its content, which also fixed Escape with a full history).
+Filed from the reviews: reopen-in-one-request-stale, stdin-is-the-terminal,
+file-named-dash, run-batch-reads-dash, replaced-results-and-abort-place. CI
+passed on Linux and Windows; GitHub had no macOS machine, two days in a row.
+
 **2026-12-22.** The first session in the incus container (Ubuntu 26.04.1,
 kernel 7.0.0-48, rustc 1.98.1, 30 CPUs already pinned to 0-7,10-31). The
 checks of the handoff passed; tmux was missing (Andreas installed it) and the
