@@ -28,3 +28,47 @@ so that a results list works for standard input as for a file.
 
 * **Crates:** pathlamp-core, pathlamp-tui (test). **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet.
+
+## Test writer's notes (2026-12-23)
+
+Tests: `follow_hit_in_stdin.rs` in `crates/pathlamp-core/tests` and in
+`crates/pathlamp-tui/tests`. Each case is a child process with a pipe on
+standard input, beside nothing, a file and a directory named `-`.
+
+* **Fail today:** nothing there, `nav.no_target`; a directory `-`, it is
+  listed. With a file `-` the follow already reaches standard input, by
+  chance: the relative target `-` exists, and `-` is then the open
+  document, or is opened again.
+* **Where:** `follow` in `commands/nav.rs` resolves the target `-:LINE`
+  as a file. The generated link's form is free: the tests go by behaviour.
+* **Which lists can hit standard input:** `search.filter_lines`;
+  `sym.definition` and `sym.references`, and with the feature
+  `tree-sitter` also `sym.callers` and `sym.callees` (piped source, known
+  by its `#!` line, open and highlighted). The call lists are only asked
+  for with the feature, which the workspace's tests have; run them with
+  `--features tree-sitter` when testing the crate alone.
+* **Which cannot:** `search.tree` searches files; `git.status`,
+  `user.changes`, `user.send_panes`, the lists of `nav.follow` and of the
+  command line name files or panes; `text.search` and `search.headings`
+  make no results document.
+* **Preview:** no results list has one (`dir.preview` is for directory
+  documents, and the results pane has no body). Nothing to test.
+* **`pathlamp run`** runs one command in a new session, so a list made
+  there is never followed; `--batch` reads its requests from standard
+  input. A library session without a change poster: after
+  `search.filter_lines path=-` the input is read and nothing is open, and
+  `nav.follow` today gives `nav.no_target`, `nav.invalid_position` (file
+  `-`) or lists the directory. Sensible: go to the line when `-` is open,
+  else 1001 `doc.not_open`, and never the file. Not settled, not tested.
+
+Questions for the orchestrator:
+
+* A link `[x](-)` in **piped** markdown goes to the start of standard
+  input today, with or without a file `-`. "A link to `-` in a markdown
+  document is to the file" says otherwise. Not tested either way.
+* `view.yank target=link` / `sel.yank target=link` on such a hit ask
+  `fs.resolve` for `-`, so they fail or take the file (from reading). Out
+  of the criteria; not tested.
+* `search.tree scope=visited` with a file `-` and standard input visited
+  searches that file (from reading: `visited` asks `is_file` of the path
+  `-`). Another story.
