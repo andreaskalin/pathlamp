@@ -54,3 +54,46 @@ fn abort_while_filtered_goes_to_a_place_in_the_listing() {
     assert_eq!(current(&mut session), reached);
     assert_eq!(outside(&mut session, &reached), None);
 }
+
+/// The name on the line of `location` in the listing.
+fn entry(session: &mut Session, location: &Value) -> String {
+    let line = location["pos"]["line"].as_u64().unwrap();
+    let text = call(session, "doc.text", json!({}))["text"].clone();
+    let mut names = text.as_str().unwrap().lines();
+    names.nth(line as usize - 1).unwrap().to_owned()
+}
+
+/// Dotfiles shown while a search is in progress push the entry it began at
+/// down, the view with it, and `search.abort` goes back to the entry.
+#[test]
+fn abort_after_the_listing_changed_goes_back_to_the_entry() {
+    let (dir, mut session, start) = searching_filtered();
+    call(&mut session, "dir.filter", json!({"text": ""}));
+    for n in 1..=5 {
+        std::fs::write(dir.path().join(format!(".h{n}")), "").unwrap();
+    }
+    let entry_left = entry(&mut session, &start);
+    call(&mut session, "dir.toggle_hidden", json!({}));
+
+    let reached = call(&mut session, "search.abort", json!({}));
+
+    assert_eq!(entry(&mut session, &reached), entry_left);
+    assert_eq!(reached["pos"]["line"], 45);
+    assert_eq!(reached["view"]["top_line"], 35);
+}
+
+/// Under a filter that shows the entry, the search goes back to it, and
+/// accepting records its line in the whole listing.
+#[test]
+fn a_filter_that_shows_the_entry_keeps_the_search_on_it() {
+    let (_dir, mut session, start) = searching_filtered();
+    call(&mut session, "dir.filter", json!({"text": "0"}));
+    let update = call(&mut session, "search.update", json!({"pattern": "q"}));
+    assert_eq!(entry(&mut session, &update["location"]), "f40");
+
+    call(&mut session, "search.update", json!({"pattern": "f5"}));
+    call(&mut session, "search.accept", json!({}));
+    call(&mut session, "dir.filter", json!({"text": ""}));
+    let back = call(&mut session, "nav.back", json!({}));
+    assert_eq!(back["pos"], start["pos"]);
+}
