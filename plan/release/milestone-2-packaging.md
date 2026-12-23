@@ -234,7 +234,7 @@ backlog items):
 * [ ] [In a list, j moves to the next entry](milestone-2-packaging/list-cursor-by-entry.md) — 3 pts (P105, decided by Andreas 2026-12-23; split roles)
 * [ ] [Escape does not open a file again that was closed](milestone-2-packaging/escape-after-origin-closed.md) — 2 pts (P106, decided 2026-12-23; split roles)
 * [x] [Standard input is not mistaken for a file named -](milestone-2-packaging/file-named-dash.md) — 3 pts (2 before the command line; found 2026-12-23 by the review of stdin-read-on-loop; older; split roles)
-* [ ] [Enter on a hit in piped input goes to the line](milestone-2-packaging/follow-hit-in-stdin.md) — 2 pts (found 2026-12-23 by file-named-dash; older; split roles)
+* [x] [Enter on a hit in piped input goes to the line](milestone-2-packaging/follow-hit-in-stdin.md) — 2 pts (found 2026-12-23 by file-named-dash; older; split roles)
 * [ ] [A request in run --batch that reads standard input does not hang](milestone-2-packaging/run-batch-reads-dash.md) — 1 pt (found 2026-12-23 by the review of stdin-read-on-loop; older; split roles)
 * [x] [Wrapping code measures plain cells without joining strings](milestone-2-packaging/code-wrap-cell-cost.md) — 2 pts (found 2026-12-23 by the review of 2026-12-22's merges; new, from code-wrap-joined-cluster; split roles)
 * [x] [Code rows, padding and label are measured as drawn after a prepended mark](milestone-2-packaging/code-prepended-marks.md) — 3 pts (found 2026-12-23 by the review of 2026-12-22's merges; older; split roles)
