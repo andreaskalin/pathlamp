@@ -572,8 +572,8 @@ impl Open {
 
     /// Adds `document` unless its path is open already, as the most
     /// recent opening either way, and returns its path. The history's
-    /// entries of a document that is added are kept within it: it may
-    /// have changed since it was closed.
+    /// entries of a document that is added, and the search in progress in
+    /// it, are kept within it: it may have changed since it was closed.
     fn insert(&mut self, document: Document) -> String {
         let path = document.path.clone();
         self.stdin_taken |= path == STDIN;
@@ -587,6 +587,7 @@ impl Open {
                     self.entered.push(path.clone());
                 }
                 self.keep_entries_within(&document);
+                self.keep_search_within(&document);
                 self.documents.push(document);
             }
         }
@@ -604,6 +605,19 @@ impl Open {
             view: view_in(document, entry.view),
             ..entry.clone()
         });
+    }
+
+    /// Brings the start of the search in progress within the text
+    /// `document` has now, when it began there. Its matches were found in
+    /// the text before, so it has none until it is updated.
+    fn keep_search_within(&mut self, document: &Document) {
+        let live = self.search.as_mut();
+        let Some(live) = live.filter(|live| live.start.path == document.path) else {
+            return;
+        };
+        live.start.pos = place_in(document, live.start.pos);
+        live.start.view = view_in(document, live.start.view);
+        live.session.move_to_text(live.start.pos.offset);
     }
 
     /// Standard input as it arrives.
