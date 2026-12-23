@@ -80,3 +80,26 @@ Tests in `crates/pathlamp-core/tests`.
   `dir.filter` puts it today. Nothing new.
 * A search begun before a folder is collapsed and expanded again is the same
   as with a filter, and is in this story.
+
+## As built (2026-12-23)
+
+All in `crates/pathlamp-core/src/commands/open.rs`.
+
+* **The rule:** the history's entries and the start of a search in a
+  directory are kept as they were (`keeps_places`), and the place shown is
+  computed from the kept one, line, column, offset and view, when it is gone
+  to (`within`). In every other document they are brought within for good,
+  as before.
+* **Leaving** (`Open::leaving`): when the entry was brought within the
+  listing and the cursor is still where that put it, the entry stays, its
+  view too, also if the reader only scrolled. Else it is the place left.
+* **A filter set, changed or cleared while standing at an entry** counts as
+  moving when it puts the cursor elsewhere than going to the entry would.
+* **Search:** `LiveSearch` has the place kept beside the start shown.
+  `search.accept` records the one kept.
+* **`doc.close`** that falls back to an entry of a filtered directory used to
+  go past its end; it takes the same way as Back now.
+* **Listed again** (`dir.open`, `dir.up`, or Back to a closed one): a new
+  revision when it was open, so the old matches are gone, also when nothing
+  changed. Its entries are kept too, since `dir.open` collapses the folders;
+  if its files are gone, `nav.history` still lists the old line.
