@@ -1059,6 +1059,21 @@ mod tests {
     }
 
     #[test]
+    fn the_view_of_a_derived_document_replaced_in_place_starts_within_it() {
+        let mut open = Open::default();
+        open.jump(revised("results:x", "1\n2\n3\n4\n"), START);
+        open.update(None, Some(4), Some(2));
+
+        open.replace_derived(revised("results:x", "one\ntwo"));
+
+        let kept = View {
+            top_line: 2,
+            hscroll: 2,
+        };
+        assert_eq!(open.location().unwrap().view, Some(kept));
+    }
+
+    #[test]
     fn a_place_the_document_still_has_is_kept_also_after_its_last_line_break() {
         let document = revised("/f", "one\ntwo\n");
         for offset in 0..=document.text.text().len() {
