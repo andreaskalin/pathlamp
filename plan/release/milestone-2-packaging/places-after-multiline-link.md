@@ -80,3 +80,9 @@ reads it from the cut source (`[a](u` is taken for a reference).
   comrak starts an HTML block), and `\|` above a table
   (escaped-pipe-above-table).
 
+
+## Settled by the orchestrator (2026-12-23)
+
+* A link's source holds the prefixes of its later lines, as a code span's.
+* A title over two lines keeps the file's line ending, as inline HTML does:
+  it is what the file says.
