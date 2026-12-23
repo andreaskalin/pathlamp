@@ -31,8 +31,18 @@ have failed in a random case some day), **replaced-results-and-abort-place**
 orchestrator's first brief said to drop the match, and the implementer
 stopped at the test that contradicted it) and **align-joined-marks** (source
 found character by character, not grapheme by grapheme). Filed from them:
-goto-open-generated, back-to-filtered-directory, align-older-losses. CI
-passed on Linux and Windows; GitHub had no macOS machine, two days in a row.
+goto-open-generated, align-older-losses. The day's layout merges were
+reviewed in the afternoon: one rare regression, the rest the same as before
+on 9 million random layouts. Later: **back-to-filtered-directory** (a filter
+or a collapsed folder hides a place and does not lose it; two rounds),
+**stale-mark-after-reload** (found by a property, could fail CI by chance),
+**file-named-dash** and **align-older-losses**: a first version read alt text
+with a second parser of 400 lines in the layout; the orchestrator changed the
+document model instead (an image holds the pieces of its alt text), and that
+went. Filed: inline-markup-quadratic, inline-places-parser,
+follow-hit-in-stdin. The disk fell to 14 GB with two worktrees rebuilding
+everything; one build was deleted in time. CI passed on Linux and Windows;
+GitHub had no macOS machine, two days in a row.
 
 **2026-12-22.** The first session in the incus container (Ubuntu 26.04.1,
 kernel 7.0.0-48, rustc 1.98.1, 30 CPUs already pinned to 0-7,10-31). The

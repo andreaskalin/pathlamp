@@ -34,12 +34,12 @@ so that the rest of the text is not lost.
 
 ## Acceptance criteria
 
-- [ ] In each of the four the text after the unusual part maps to its own
+- [x] In each of the four the text after the unusual part maps to its own
       source, and the entity's characters to the whole entity.
-- [ ] The strict round-trip law of `tests/map_compact.rs` holds with these
+- [x] The strict round-trip law of `tests/map_compact.rs` holds with these
       among the pieces of `paragraphs`.
-- [ ] The link in alt text above maps as it did before align-joined-marks.
-- [ ] A property builds inline markdown piece by piece with the source offset
+- [x] The link in alt text above maps as it did before align-joined-marks.
+- [x] A property builds inline markdown piece by piece with the source offset
       of every shown character (text, escapes, entities, code spans, links,
       images with links and entities in their alt text, joining marks), and
       every cell maps to its own.
@@ -159,3 +159,8 @@ is empty; the alt text as a whole stays the `title` of its link.
 * What an image shows, its class, its hit box and its outline text are as
   before. A CRLF in a code span in alt text is shown as in any code span.
 * **Points:** 8 with this.
+
+**Verified (orchestrator, 2026-12-23):** every red commit red; full `xtask
+ci` with `main` and file-named-dash merged in passed (744 test binaries).
+The diff was read by the orchestrator; it goes to the next daily review
+(a change of the document model, and of parser and layout).

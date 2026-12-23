@@ -18,10 +18,10 @@ so that they agree.
 
 ## Acceptance criteria
 
-- [ ] With a file, and with a directory, named `-` in the working
+- [x] With a file, and with a directory, named `-` in the working
       directory: `doc.info`, `doc.close`, `sym.definition` at a position
       and `mark.jump` mean standard input by `-`, as without it.
-- [ ] `./-` opens the file or the directory.
+- [x] `./-` opens the file or the directory.
 
 ## Execution notes
 
@@ -86,3 +86,7 @@ Tests: `crates/pathlamp/tests/stdin_named_dash.rs`.
   input are `-:LINE`, which `nav.follow` takes as a file's name: with
   nothing called `-` it is `nav.no_target`, with a directory it opens
   that.
+
+**Verified (orchestrator, 2026-12-23):** `xtask red` 6 of 6; full `xtask ci`
+together with align-older-losses passed. The diff was read by the
+orchestrator. The contract text is in `docs/command-signatures.md`.
