@@ -209,21 +209,26 @@ const ENTITY_SECONDS: [char; 6] = [
 /// aligned yet: from the start of the first one's piece to the end of the
 /// last one's. `rendered` is the rendered text from `g` on.
 fn cluster(rest: &str, g: &str, rendered: &str, code: bool) -> Option<Range<usize>> {
-    let mut source: Option<Range<usize>> = None;
+    // The piece of the character `c`, `i` bytes into `g`, at `from` or after.
+    let next = |from: usize, i: usize, c: char| {
+        let (ahead, len) = (&rest[from..], c.len_utf8());
+        piece(ahead, c, &rendered[i + len..], code)
+            .or_else(|| ahead.find(c).map(|at| at..at + len))
+            .map(|p| from + p.start..from + p.end)
+    };
+    let mut chars = g.char_indices();
+    let (i, c) = chars.next()?;
+    let mut last = next(0, i, c)?;
+    let start = last.start;
     let mut after_entity = false;
-    for (i, c) in g.char_indices() {
-        let from = source.as_ref().map_or(0, |s| s.end);
-        let ahead = &rest[from..];
-        if after_entity && ENTITY_SECONDS.contains(&c) && !ahead.starts_with(c) {
+    for (i, c) in chars {
+        after_entity |= entity(&rest[last.clone()]).is_some();
+        if after_entity && ENTITY_SECONDS.contains(&c) && !rest[last.end..].starts_with(c) {
             continue;
         }
-        let piece = piece(ahead, c, &rendered[i + c.len_utf8()..], code)
-            .or_else(|| ahead.find(c).map(|at| at..at + c.len_utf8()))?;
-        after_entity |= entity(&ahead[piece.clone()]).is_some();
-        let start = source.map_or(piece.start, |s| s.start);
-        source = Some(start..from + piece.end);
+        last = next(last.end, i, c)?;
     }
-    source
+    Some(start..last.end)
 }
 
 /// The piece at the start of `rest` that is rendered as `c`, if one is;
