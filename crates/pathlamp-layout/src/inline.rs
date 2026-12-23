@@ -685,4 +685,24 @@ mod tests {
             .collect();
         assert_eq!(starts, [2, 4, 9, 10, 17, 23, 31, 34, 36, 38, 39]);
     }
+
+    #[test]
+    fn the_indent_that_a_lazy_line_of_a_code_span_keeps() {
+        // Under a quote, whose marker the second line leaves out.
+        assert_eq!(
+            aligned("a   b", "`a\n  b`", true)[1..],
+            [(" ", "\n"), (" ", " "), (" ", " "), ("b", "b")]
+        );
+        assert_eq!(
+            align("  b", "`\n  b `", 0..7, SpanKind::Code)
+                .into_iter()
+                .map(|(_, range)| range.start)
+                .collect::<Vec<_>>(),
+            [2, 3, 4]
+        );
+        assert_eq!(
+            aligned("a  b", "`a\n\0b`", true)[1..],
+            [(" ", "\n"), (" ", "\0"), ("b", "b")]
+        );
+    }
 }
