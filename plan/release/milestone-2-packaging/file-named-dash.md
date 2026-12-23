@@ -28,3 +28,32 @@ so that they agree.
 * **Crates:** pathlamp-core; black-box test in pathlamp (its own working
   directory). **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet.
+
+## Test writer's notes (2026-12-23)
+
+Tests: `crates/pathlamp/tests/stdin_named_dash.rs`.
+
+* **Fail today:** `doc.info`, `doc.close`; `sym.definition`,
+  `sym.references`, `sym.callers`, `sym.callees` at a position (also in
+  `pathlamp run`); `mark.jump` to closed `-` with a directory.
+* **Also fails, wider than the story:** once `./-` is open, `doc.info`,
+  `doc.close`, `doc.text`, `doc.blocks` and `doc.outline` (`-` not open)
+  give or close that document by `-`: they look it up under the resolved
+  name before they look at `-`.
+* **Outside pathlamp-core:** with a directory `-`, `pathlamp -`,
+  `pathlamp render -` and no FILE at all, output piped on, print its
+  listing (`render_file` in `crates/pathlamp/src/render.rs` asks
+  `is_dir`).
+* **Already right (guards):** `doc.reload`, `doc.parse`, `doc.text`,
+  `doc.blocks`, `doc.links`, `doc.outline`, `sym.outline`, `text.search`,
+  `mark.set`, `doc.open`, `nav.goto`, and `mark.jump` with a file `-`.
+* **Links:** `./-` and `-` in a markdown document both lead to the file or
+  directory, which is right for a link; guarded.
+* **`nav.goto ./-` cannot open a directory:** `nav.goto` refuses every
+  directory with 1003 `doc.unreadable`. The guard asks for that.
+* **`pathlamp serve` takes no FILE**, so `./-` on a command line is tested
+  with `run`, `render` and the viewer's piped form.
+* **Not tested, take no standard input but read a file `-` as `-`:**
+  `search.filter_lines` (1001 without the file, filters it with it) and
+  `bookmark.set` (bookmarks it). `user.open_with` hands `-` on as typed;
+  `git.blame` and `git.diff` refuse it. A decision for the orchestrator.
