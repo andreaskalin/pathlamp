@@ -219,3 +219,15 @@ fn a_link_in_alt_text_with_the_accent_in_its_target_and_after_it() {
         ],
     );
 }
+
+/// The `a` and the `u` shown are not the letters of the link's target.
+#[test]
+fn a_letter_after_a_link_in_alt_text_that_its_target_holds() {
+    maps_at("![[a](u)u](y)", &[("a", 3..4), ("u", 8..9)]);
+}
+
+/// The backslash shown is the second one of the escape.
+#[test]
+fn an_escaped_backslash_first_in_alt_text() {
+    maps_at("![\\\\a](y)", &[("\\", 3..4), ("a", 4..5)]);
+}
