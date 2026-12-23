@@ -292,7 +292,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |open: &mut Open, _: NoParams| {
             let live = open.set_search(None).ok_or_else(no_session)?;
             open.set_highlights(&live.start.path, Vec::new());
-            restore(open, live.start);
+            restore(open, live);
             open.location()
                 .cloned()
                 .ok_or_else(|| Error::not_found("nav.no_document", "no document is open"))
@@ -302,7 +302,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 
 fn start(open: &mut Open, p: StartParams) -> Result<Found, Error> {
     if let Some(previous) = open.set_search(None) {
-        restore(open, previous.start);
+        restore(open, previous);
     }
     let (Some(document), Some(location), Some(kept)) =
         (open.current(), open.location(), open.leaving())
@@ -351,9 +351,7 @@ fn accept(open: &mut Open) -> Result<Location, Error> {
         ));
     };
     let document = document.clone();
-    // The place the jump leaves, for the history: the one kept, which a
-    // directory that is filtered may not show now.
-    open.move_cursor(live.kept);
+    open.show_kept(live.kept, live.start);
     Ok(open.jump(document, found.start).clone())
 }
 
@@ -512,11 +510,11 @@ fn show(open: &mut Open, live: LiveSearch, pattern_valid: bool) -> Found {
     }
 }
 
-/// Returns to `start`, the location captured at `search.start`, when
-/// its document is still the current one.
-fn restore(open: &mut Open, start: Location) {
-    if open.current().is_some_and(|d| d.path == start.path) {
-        open.move_cursor(start);
+/// Returns to where the search `live` began, the location captured at
+/// `search.start`, when its document is still the current one.
+fn restore(open: &mut Open, live: LiveSearch) {
+    if open.current().is_some_and(|d| d.path == live.start.path) {
+        open.show_kept(live.kept, live.start);
     }
 }
 

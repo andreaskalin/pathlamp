@@ -118,6 +118,9 @@ pub(crate) struct Open {
     documents: Vec<Document>,
     current: Option<String>,
     location: Option<Location>,
+    /// The place `location` was brought from, when it is another one, until
+    /// the reader moves the cursor; see [`show_kept`](Open::show_kept).
+    brought_from: Option<Location>,
     generation: u64,
     /// The generation of the last move of the location that was not its
     /// document being replaced in place; see
@@ -374,7 +377,9 @@ impl Open {
 
     /// Moves the cursor to `location`, where the search in progress is.
     pub(crate) fn move_to_search(&mut self, location: Location) {
-        self.move_cursor(location);
+        let began = self.search.as_ref().filter(|live| live.start == location);
+        let kept = began.map_or(&location, |live| &live.kept).clone();
+        self.show_kept(kept, location);
         self.searched_at = self.moved;
     }
 
@@ -401,7 +406,9 @@ impl Open {
     /// `document.path` in place, with the new `view`, raising its
     /// revision; the document keeps its place among the open ones. When
     /// it is the current document, the location moves to the start of
-    /// `line` and the generation is raised. The search in progress in it is
+    /// `line` and the generation is raised, which does not count as the
+    /// reader moving it from where it was brought
+    /// ([`show_kept`](Open::show_kept)). The search in progress in it is
     /// made again.
     pub(crate) fn replace_directory(&mut self, mut document: Document, view: DirView, line: usize) {
         let Some(index) = self.documents.iter().position(|d| d.path == document.path) else {
@@ -416,6 +423,8 @@ impl Open {
         self.directories.insert(document.path.clone(), view);
         self.documents[index] = document;
         if moves {
+            self.brought_from
+                .take_if(|kept| same_line_and_col(kept, &location));
             self.re_place(location);
         }
         self.search_again_within(index);
@@ -451,8 +460,7 @@ impl Open {
 
     /// Records a jump from the current location to `destination`: in the
     /// history, and the place left as the `'` mark. Before the document of
-    /// `destination` is added, which may replace the one left: the place is
-    /// one in the text shown until now.
+    /// `destination` is added, which brings the history's entries within it.
     fn leave_for(&mut self, destination: &Location) {
         let leaving = self.leaving();
         if let Some(leaving) = &leaving {
@@ -576,26 +584,27 @@ impl Open {
     fn show_entry(&mut self) -> &Location {
         let entry = self.history.current().expect("the history is at an entry");
         let document = self.get(&entry.path).expect("its document is open");
-        self.move_to(shown_in(document, entry))
+        let (kept, shown) = (entry.clone(), shown_in(document, entry));
+        self.show_kept(kept, shown)
+    }
+
+    /// Makes `shown` the current location: `kept`, a history entry or where
+    /// a search began, brought within what its open document shows now
+    /// ([`shown_in`]). Until the reader moves the cursor from there, `kept`
+    /// is the place that is left ([`leaving`](Open::leaving)): a directory
+    /// that is filtered, or has a folder collapsed, may show it again.
+    pub(crate) fn show_kept(&mut self, kept: Location, shown: Location) -> &Location {
+        let brought = !same_line_and_col(&kept, &shown);
+        self.move_to(shown);
+        self.brought_from = brought.then_some(kept);
+        self.location.as_ref().expect("it was just set")
     }
 
     /// The place being left, as the history and the `'` mark record it: the
-    /// current location. But when the entry the history is at was brought
-    /// within its document to be shown ([`within`]), and the cursor is
-    /// still where that put it, the entry as it is: a directory that is
-    /// filtered, or has a folder collapsed, may show its place again.
+    /// current location, or the one it was brought from
+    /// ([`show_kept`](Open::show_kept)).
     pub(crate) fn leaving(&self) -> Option<Location> {
-        let location = self.location.as_ref()?;
-        let unmoved = self.history.current().filter(|entry| {
-            let document = self.get(&entry.path).filter(|d| keeps_places(d));
-            document.is_some_and(|document| {
-                let shown = within(document, entry);
-                let place = |l: &Location| (l.pos.line, l.pos.col, l.view);
-                place(&shown) != place(entry)
-                    && (&shown.path, shown.pos) == (&location.path, location.pos)
-            })
-        });
-        Some(unmoved.unwrap_or(location).clone())
+        self.brought_from.as_ref().or(self.location()).cloned()
     }
 
     /// What the client reports (`nav.update`): sets the cursor and the
@@ -611,6 +620,9 @@ impl Open {
             return;
         };
         if let Some(pos) = pos {
+            if pos != location.pos {
+                self.brought_from = None;
+            }
             location.pos = pos;
         }
         if top_line.is_some() || hscroll.is_some() {
@@ -819,6 +831,7 @@ impl Open {
             self.note_visit(path);
         }
         self.location = path.as_ref().map(|path| Location::new(path.clone(), START));
+        self.brought_from = None;
         self.current = path;
         self.generation += 1;
         self.moved = self.generation;
@@ -828,6 +841,7 @@ impl Open {
     /// `location`, raising the generation.
     fn move_to(&mut self, location: Location) -> &Location {
         self.moved = self.generation + 1;
+        self.brought_from = None;
         self.re_place(location)
     }
 
@@ -905,6 +919,10 @@ fn places_in(
 /// opened again or replaced they are brought within it for good.
 fn keeps_places(document: &Document) -> bool {
     document.kind == DocumentKind::Directory
+}
+
+fn same_line_and_col(a: &Location, b: &Location) -> bool {
+    (a.pos.line, a.pos.col) == (b.pos.line, b.pos.col)
 }
 
 /// Where `kept`, a place held in `document`, is shown now: brought
@@ -1156,7 +1174,9 @@ mod tests {
         let mut open = Open::default();
         open.open_directory(listing(full), DirView::default());
         open.jump(listing(full), fourth);
+        open.jump(listing(full), START);
         open.replace_directory(listing("4"), DirView::default(), 1);
+        open.step(-1, listing("4")).unwrap();
 
         open.jump_directory(listing(full), DirView::default(), 2);
 
