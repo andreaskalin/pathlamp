@@ -751,4 +751,14 @@ mod tests {
         alt_starts("*©b c", "![**\\*&copy;b** c](y)", "     ^^     ^  ^^");
         alt_starts("**a", "![***\\*a**](y)", "  ^   ^^");
     }
+
+    #[test]
+    fn an_alt_text_that_is_read_otherwise_is_searched() {
+        // The parser reads no markup in a tag.
+        alt_starts(
+            "©<a b=\"[x](y)\">c",
+            "![&copy;<a b=\"[x](y)\">c](z)",
+            "  ^     ^^^^^^^^^^^^^^^",
+        );
+    }
 }
