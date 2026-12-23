@@ -46,7 +46,7 @@ Result: object {bookmarks}
 
 Layer: session · Stability: unstable
 
-Bookmarks a directory or file of the current project under `name`, replacing a bookmark of that name. `path` is resolved as `nav.goto` resolves a typed path and stored absolute; omitted, it is the current directory, or the directory of the current file (with no document open: error 1001, `nav.no_document`). A path that does not exist: error 1001, `bookmark.target_missing`, and nothing is stored. A `name` that is empty or has a control character: error -32602, `bookmark.invalid_name`. The project is that of the current document, else of the working directory. Bookmarks are written to the user's state directory, so a later session on the project has them. Returns an empty object.
+Bookmarks a directory or file of the current project under `name`, replacing a bookmark of that name. `path` is resolved as `nav.goto` resolves a typed path and stored absolute; omitted, it is the current directory, or the directory of the current file (with no document open: error 1001, `nav.no_document`). A path that does not exist: error 1001, `bookmark.target_missing`, and nothing is stored. `-`, standard input, cannot be opened by a later session: error 1003, `doc.not_a_file` (the file of that name is `./-`). A `name` that is empty or has a control character: error -32602, `bookmark.invalid_name`. The project is that of the current document, else of the working directory. Bookmarks are written to the user's state directory, so a later session on the project has them. Returns an empty object.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
