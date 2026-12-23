@@ -179,7 +179,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              search started, recorded in the history as `nav.goto` \
              records one, so `nav.back` returns there. No search in \
              progress, or no current match: error 1002, and the search \
-             goes on. Returns the location.",
+             goes on. In a file closed and opened again since the match \
+             was found there is none until `search.update`. Returns the \
+             location.",
         ),
         |open: &mut Open, _: NoParams| accept(open),
     )?;
@@ -281,8 +283,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Layer::Session,
             Stability::Unstable,
             "Ends the search and restores the location and view captured \
-             at `search.start`, exactly, with no history entry. No search \
-             in progress: error 1002. Returns the location.",
+             at `search.start`, exactly, with no history entry; in a file \
+             closed and opened again since, the nearest place it still \
+             has. No search in progress: error 1002. Returns the \
+             location.",
         ),
         |open: &mut Open, _: NoParams| {
             let live = open.set_search(None).ok_or_else(no_session)?;

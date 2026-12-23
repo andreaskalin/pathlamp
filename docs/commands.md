@@ -1122,7 +1122,7 @@ Result: object
 
 Layer: session · Stability: unstable
 
-Ends the search and restores the location and view captured at `search.start`, exactly, with no history entry. No search in progress: error 1002. Returns the location.
+Ends the search and restores the location and view captured at `search.start`, exactly, with no history entry; in a file closed and opened again since, the nearest place it still has. No search in progress: error 1002. Returns the location.
 
 No parameters.
 
@@ -1132,7 +1132,7 @@ Result: object {anchor, path, pos, view}
 
 Layer: session · Stability: unstable
 
-Ends the search at the current match: a jump from where the search started, recorded in the history as `nav.goto` records one, so `nav.back` returns there. No search in progress, or no current match: error 1002, and the search goes on. Returns the location.
+Ends the search at the current match: a jump from where the search started, recorded in the history as `nav.goto` records one, so `nav.back` returns there. No search in progress, or no current match: error 1002, and the search goes on. In a file closed and opened again since the match was found there is none until `search.update`. Returns the location.
 
 No parameters.
 
