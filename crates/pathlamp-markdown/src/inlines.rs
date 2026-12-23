@@ -78,34 +78,63 @@
 
 use crate::blocks::{Ctx, sound};
 use crate::links;
+use crate::places::{Places, places};
 use comrak::Node;
-use comrak::nodes::NodeValue;
+use comrak::nodes::{NodeValue, Sourcepos};
 use pathlamp_model::{Span, SpanKind};
 use pathlamp_text::Range;
+use std::collections::HashMap;
 
 /// Containers nested this deep (the top level is 0) keep their own span
 /// but are flattened into a literal text leaf.
 pub const MAX_SPAN_DEPTH: usize = 16;
 
+/// How the columns comrak reports for the nodes of a block or a cell differ
+/// from the bytes of the source.
+struct Columns {
+    /// The first source byte of a table cell, whose `\|` escapes comrak
+    /// reduces.
+    cell: Option<usize>,
+    /// The shift of each line in bytes, by its number (see
+    /// [`Ctx::line_shifts`]).
+    shifts: HashMap<usize, usize>,
+}
+
+/// Where the texts of a run of siblings on one line are found.
+struct Ahead {
+    /// The end of the part of the line searched.
+    to: usize,
+    /// The places of a text, by the index of its node.
+    places: HashMap<usize, Places>,
+}
+
 impl Ctx<'_> {
     /// The inline spans of a paragraph or heading `node` whose block
     /// covers `block`.
     pub(crate) fn spans(&self, node: Node<'_>, block: Range) -> Vec<Span> {
-        self.level(node, block, 0, None, &self.line_shifts(node))
+        let columns = Columns {
+            cell: None,
+            shifts: self.line_shifts(node),
+        };
+        self.level(node, block, 0, &columns)
     }
 
     /// The inline spans of a table cell `node` whose first source byte is
     /// `start` (see the crate docs for the escaped pipe repair).
     pub(crate) fn cell_spans(&self, node: Node<'_>, within: Range, start: usize) -> Vec<Span> {
-        self.level(node, within, 0, Some(start), &[])
+        let columns = Columns {
+            cell: Some(start),
+            shifts: HashMap::new(),
+        };
+        self.level(node, within, 0, &columns)
     }
 
     /// How far comrak reports the columns of each line below `node` that
-    /// follows a break shifted, as `(line, bytes)`. Only such a line can
+    /// follows a break shifted, in bytes by line. Only such a line can
     /// be: its first node, at any depth, is the evidence (see
     /// [`Ctx::line_shift`]).
-    fn line_shifts(&self, node: Node<'_>) -> Vec<(usize, usize)> {
-        let mut shifts = Vec::new();
+    fn line_shifts(&self, node: Node<'_>) -> HashMap<usize, usize> {
+        let mut shifts = HashMap::new();
         let mut after_break = false;
         for n in node.descendants().skip(1) {
             let ast = n.data.borrow();
@@ -114,7 +143,9 @@ impl Ctx<'_> {
             } else if std::mem::take(&mut after_break) {
                 let at = ast.sourcepos.start;
                 let text = matches!(ast.value, NodeValue::Text(_));
-                shifts.push((at.line, self.line_shift(at.line, at.column, text)));
+                shifts
+                    .entry(at.line)
+                    .or_insert_with(|| self.line_shift(at.line, at.column, text));
             }
         }
         shifts
@@ -148,56 +179,56 @@ impl Ctx<'_> {
             .unwrap_or(0)
     }
 
-    fn level(
-        &self,
-        parent: Node<'_>,
-        within: Range,
-        depth: usize,
-        cell: Option<usize>,
-        shifts: &[(usize, usize)],
-    ) -> Vec<Span> {
-        let shift = |line| {
-            shifts
-                .iter()
-                .find(|&&(l, _)| l == line)
-                .map_or(0, |&(_, bytes)| bytes)
-        };
+    /// The source bytes of a node comrak reports at `sp`.
+    fn reported(&self, sp: Sourcepos, columns: &Columns) -> (usize, usize) {
+        let shift = |line| columns.shifts.get(&line).copied().unwrap_or(0);
+        // The shift comes off before `offsets` clamps the end into its
+        // line: a shifted end can lie past the end of the line.
+        let (a, b) = self.offsets(
+            (
+                sp.start.line,
+                sp.start.column.saturating_sub(shift(sp.start.line)),
+            ),
+            (
+                sp.end.line,
+                sp.end.column.saturating_sub(shift(sp.end.line)),
+            ),
+        );
+        match columns.cell {
+            Some(start) => (self.unescape_pipes(a, start), self.unescape_pipes(b, start)),
+            None => (a, b),
+        }
+    }
+
+    fn level(&self, parent: Node<'_>, within: Range, depth: usize, columns: &Columns) -> Vec<Span> {
         let mut out: Vec<Span> = Vec::new();
         // The last span came from a comrak `Text` node and may absorb the
         // next one.
         let mut mergeable = false;
-        for node in parent.children() {
+        let mut ahead: Option<Ahead> = None;
+        for (i, node) in parent.children().enumerate() {
             let ast = node.data.borrow();
-            let sp = ast.sourcepos;
             let floor = out
                 .last()
                 .map_or(within.start.offset, |s| s.source.end.offset);
             let lo = floor.max(within.start.offset);
-            // The shift comes off before `offsets` clamps the end into its
-            // line: a shifted end can lie past the end of the line.
-            let mut offsets = self.offsets(
-                (
-                    sp.start.line,
-                    sp.start.column.saturating_sub(shift(sp.start.line)),
-                ),
-                (
-                    sp.end.line,
-                    sp.end.column.saturating_sub(shift(sp.end.line)),
-                ),
-            );
-            if let Some(start) = cell {
-                offsets = (
-                    self.unescape_pipes(offsets.0, start),
-                    self.unescape_pipes(offsets.1, start),
-                );
-            }
+            let mut offsets = self.reported(ast.sourcepos, columns);
             match &ast.value {
                 NodeValue::Text(t) => {
-                    offsets = self.anchor_literal(t, offsets, lo, within.end.offset);
+                    offsets = self.anchor_literal(t, offsets, lo, within.end.offset, |from, to| {
+                        let known = ahead.as_ref().filter(|known| known.to == to);
+                        if let Some(places) = known.and_then(|known| known.places.get(&i)) {
+                            return *places;
+                        }
+                        let found = self.look_ahead(node, i, (from, to), columns);
+                        let places = found.places[&i];
+                        ahead = Some(found);
+                        places
+                    });
                     offsets.0 = self.include_escape(offsets.0, lo);
                 }
-                NodeValue::SoftBreak => offsets = self.break_offsets(lo, false),
-                NodeValue::LineBreak => offsets = self.break_offsets(lo, true),
+                NodeValue::SoftBreak => offsets = self.break_offsets(lo, within.end.offset, false),
+                NodeValue::LineBreak => offsets = self.break_offsets(lo, within.end.offset, true),
                 NodeValue::Code(c) => {
                     offsets.1 = self.code_end(offsets.0, c.num_backticks, offsets.1);
                 }
@@ -241,8 +272,7 @@ impl Ctx<'_> {
                             node,
                             range,
                             depth + 1,
-                            cell,
-                            shifts,
+                            columns,
                         ))
                     }
                 }
@@ -253,7 +283,7 @@ impl Ctx<'_> {
                         Span::new(SpanKind::Text, range, plain_text(node))
                     } else {
                         Span::new(SpanKind::Link, range, "")
-                            .with_children(self.level(node, range, depth + 1, cell, shifts))
+                            .with_children(self.level(node, range, depth + 1, columns))
                             .with_link(link)
                     }
                 }
@@ -261,7 +291,7 @@ impl Ctx<'_> {
                     let alt = plain_text(node);
                     let link = links::image(&l.url, &alt);
                     let pieces = (depth < MAX_SPAN_DEPTH)
-                        .then(|| leaves(self.level(node, range, depth + 1, cell, shifts)))
+                        .then(|| leaves(self.level(node, range, depth + 1, columns)))
                         .filter(|pieces| sound(pieces));
                     let children =
                         pieces.unwrap_or_else(|| vec![Span::new(SpanKind::Text, range, alt)]);
@@ -287,32 +317,6 @@ impl Ctx<'_> {
         out
     }
 
-    /// comrak parses a table cell with its `\|` escapes already reduced to
-    /// `|`, so every position after one in the cell is one byte too early.
-    /// `offset` counts bytes of the reduced cell from `start`, the cell's
-    /// first source byte; return the offset in the source.
-    fn unescape_pipes(&self, offset: usize, start: usize) -> usize {
-        let s = self.text.text();
-        let bytes = s.as_bytes();
-        let mut pos = start.min(s.len());
-        if offset <= pos {
-            return offset;
-        }
-        let mut reduced = pos;
-        while reduced < offset && pos < s.len() {
-            pos += if bytes[pos..].starts_with(b"\\|") {
-                2
-            } else {
-                1
-            };
-            reduced += 1;
-        }
-        while !s.is_char_boundary(pos) {
-            pos += 1;
-        }
-        pos
-    }
-
     /// comrak counts the columns of a line after a tab in expanded columns
     /// and a tab inside a list indent is consumed, so a text node's
     /// `(start, end)` can be shifted from the bytes that hold its text. The
@@ -329,12 +333,19 @@ impl Ctx<'_> {
     /// `lo` or past `hi`. The range then holds exactly `text`. Siblings
     /// cannot get the same occurrence: the previous one ends at `lo`. A
     /// text that is not found (unescaped or decoded) keeps comrak's range.
+    ///
+    /// Nearly every text is at comrak's start. For the others `look_up`
+    /// gives the places of `text` around `a` in the part of the line it is
+    /// given, which it searches once for all the siblings on the line (see
+    /// [`Ctx::look_ahead`]): a search for each would cost the square of the
+    /// line's length.
     fn anchor_literal(
         &self,
         text: &str,
         (a, b): (usize, usize),
         lo: usize,
         hi: usize,
+        look_up: impl FnOnce(usize, usize) -> Places,
     ) -> (usize, usize) {
         let s = self.text.text();
         let n = text.len();
@@ -343,26 +354,79 @@ impl Ctx<'_> {
         if n == 0 || b.saturating_sub(a) > n {
             return (a, b);
         }
+        if (lo..=b).contains(&a)
+            && a + n <= hi
+            && s[a..].starts_with(text)
+            && !text.contains(['\n', '\r'])
+        {
+            return (a, a + n);
+        }
         // `b` is clamped into its own line by `offsets`, and `lo`, `hi`
         // and `b` are character boundaries, so the slices below are safe.
         debug_assert!(s.is_char_boundary(b.min(s.len())));
-        let b = b.min(s.len());
+        let (start, end) = self.line_around(b.min(s.len()));
         // Start at the line ending before the line, if any: `text` has none.
-        let from = s[..b].rfind(['\n', '\r']).unwrap_or(0).max(lo);
-        let to = s[b..].find(['\n', '\r']).map_or(s.len(), |i| b + i).min(hi);
-        let mut best: Option<usize> = None;
-        let mut at = from;
-        while at <= to
-            && let Some(i) = s[at..to].find(text)
-        {
-            let x = at + i;
-            if best.is_none_or(|y| x.abs_diff(a) < y.abs_diff(a)) {
-                best = Some(x);
-            }
-            // Occurrences may overlap: go on one character after this one.
-            at = x + s[x..].chars().next().map_or(1, char::len_utf8);
+        let from = start.saturating_sub(1).max(lo);
+        let to = end.min(hi);
+        if from + n > to {
+            return (a, b);
         }
-        best.map_or((a, b), |x| (x, x + n))
+        let places = look_up(from, to);
+        let before = places.before.filter(|&x| x >= from);
+        let after = if a >= from {
+            places.after
+        } else if places.last.is_some_and(|x| x >= from) {
+            // The previous sibling ends after comrak's start. The search
+            // ends at a place, and the next sibling's starts after it.
+            s[from..to].find(text).map(|i| from + i)
+        } else {
+            None
+        };
+        let nearest = match (before, after) {
+            (Some(x), Some(y)) if a - x <= y - a => Some(x),
+            (before, None) => before,
+            (_, after) => after,
+        };
+        nearest.map_or((a, b), |x| (x, x + n))
+    }
+
+    /// Where the text of `node`, the child with index `i` of its parent, and
+    /// the texts of the siblings after it on its line are found in the source
+    /// `from..to`, around the places comrak reports for them.
+    fn look_ahead(
+        &self,
+        node: Node<'_>,
+        i: usize,
+        (from, to): (usize, usize),
+        columns: &Columns,
+    ) -> Ahead {
+        let line = node.data.borrow().sourcepos.end.line;
+        let mut indexes = Vec::new();
+        let mut wanted = Vec::new();
+        for (i, node) in (i..).zip(node.following_siblings()) {
+            let ast = node.data.borrow();
+            if ast.sourcepos.end.line != line {
+                break;
+            }
+            if let NodeValue::Text(text) = &ast.value
+                && !text.is_empty()
+            {
+                let near = self.reported(ast.sourcepos, columns).0;
+                indexes.push(i);
+                wanted.push((text.to_string(), near.saturating_sub(from)));
+            }
+        }
+        let found = places(&self.text.text()[from..to], &wanted);
+        let in_text = |place: Option<usize>| place.map(|x| from + x);
+        let found = found.into_iter().map(|p| Places {
+            before: in_text(p.before),
+            after: in_text(p.after),
+            last: in_text(p.last),
+        });
+        Ahead {
+            to,
+            places: indexes.into_iter().zip(found).collect(),
+        }
     }
 
     /// comrak starts the text of an escaped punctuation character
@@ -378,8 +442,13 @@ impl Ctx<'_> {
     /// The source of the break after the previous sibling, which ends at
     /// `lo`: only trailing spaces or a backslash can lie before the line
     /// ending. comrak's own break positions are off after some inputs
-    /// (an empty range, or a range one space short).
-    fn break_offsets(&self, lo: usize, hard: bool) -> (usize, usize) {
+    /// (an empty range, or a range one space short). At the parent's end,
+    /// `hi`, no source is left for a break: it is not searched for past it,
+    /// again for every sibling.
+    fn break_offsets(&self, lo: usize, hi: usize, hard: bool) -> (usize, usize) {
+        if lo >= hi {
+            return (hi, hi);
+        }
         let s = self.text.text();
         let nl = s[lo..].find(['\n', '\r']).map_or(s.len(), |i| lo + i);
         let end = if s[nl..].starts_with("\r\n") {
