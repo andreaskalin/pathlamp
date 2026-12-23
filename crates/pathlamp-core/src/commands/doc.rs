@@ -31,13 +31,13 @@ use crate::format::{Formats, INLINE_BYTES};
 use crate::highlight::{Highlights, symbol_source};
 use crate::jobs::{Jobs, State};
 use crate::links::{self, Known, Links};
-use crate::stream::{Stream, Taken};
+use crate::stream::Taken;
 use crate::symbols::Outline;
 use crate::watch::{self, Watch};
 
 #[derive(Deserialize, JsonSchema)]
 struct ParseParams {
-    /// The file to parse.
+    /// The file to parse; `-` is standard input.
     path: String,
 }
 
@@ -114,7 +114,8 @@ struct BlocksResult {
 
 #[derive(Deserialize, JsonSchema)]
 struct OutlineParams {
-    /// The file. Omitted: the current document.
+    /// The file; `-` is standard input, as `doc.text` reads it.
+    /// Omitted: the current document.
     #[serde(default)]
     path: Option<String>,
 }
@@ -153,7 +154,8 @@ struct HeadingLocation {
 
 #[derive(Deserialize, JsonSchema)]
 struct TextParams {
-    /// The file to read. Omitted: the current document.
+    /// The file to read; `-` is standard input. Omitted: the current
+    /// document.
     #[serde(default)]
     path: Option<String>,
     /// The range to return, by `offset` or `line`/`col` bounds; `end` is
@@ -171,8 +173,8 @@ struct TextResult {
 
 #[derive(Deserialize, JsonSchema)]
 struct LinksParams {
-    /// The markdown file whose links to list. Omitted: the current
-    /// document. Parsed as markdown whatever the extension. `range` is
+    /// The markdown file whose links to list; `-` is standard input, as
+    /// `doc.text` reads it. Omitted: the current document. Parsed as markdown whatever the extension. `range` is
     /// not implemented yet and is rejected as an unknown parameter.
     #[serde(default)]
     path: Option<String>,
@@ -222,7 +224,6 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
     registry.insert_state(Formats::default())?;
     registry.insert_state(DataOutlines::new(bus.clone()))?;
     registry.insert_state(Watch::default())?;
-    registry.insert_state(Stream::default())?;
     registry.register_with_context(
         CommandSpec::new(
             "doc.parse",
@@ -232,15 +233,16 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              Markdown files (by extension, or by content when the file has \
              no extension) get kind `markdown` and their block tree; any \
              other file is kind `text` and gets one `line` block per line. \
-             The path `-` is standard input, read to its end once and \
-             sniffed by content, as a file with no extension is; it \
-             cannot be reloaded. A character or block device is refused \
+             The path `-` is standard input, sniffed by content, as a file \
+             with no extension is: in a session that streams it (see \
+             `doc.open`) the open document, 1001 `doc.not_open` when `-` is \
+             not open; in any other it is read to its end, once. A character or block device is refused \
              with `1003 doc.unreadable`; a FIFO is read as a file is.",
         ),
         |context: &mut Context<'_, Open>, p: ParseParams| {
             let threshold = long_line_threshold(context);
             Ok(ParseResult {
-                document: parse(&p.path, threshold)?,
+                document: parse(context.state_mut(), &p.path, threshold)?,
             })
         },
     )?;
@@ -253,7 +255,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              the current document when `path` is omitted: the same blocks, \
              without the text and metadata. A file that is open gives the \
              open document's blocks, as loaded or last reloaded, not what \
-             the file holds now. The current document's blocks \
+             the file holds now. `-` is standard input, as for \
+             `doc.parse`. The current document's blocks \
              also have the implicit links found so far (see `doc.links`) on \
              spans of their own.",
         ),
@@ -262,7 +265,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let blocks = match p.path {
                 Some(path) => match open_document(context.state_mut(), &path) {
                     Some(open_already) => open_already.blocks.clone(),
-                    None => parse(&path, threshold)?.blocks,
+                    None => parse(context.state_mut(), &path, threshold)?.blocks,
                 },
                 None => {
                     let found = stored_links(context);
@@ -419,13 +422,18 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Returns the sanitised text of a file, or of the current document \
              when `path` is omitted, in a range, or all of it. A `path` \
              that is open (a file, or the id of a `results` document) gives \
-             the open document's text, as loaded or last reloaded.",
+             the open document's text, as loaded or last reloaded. The \
+             `path` `-` is standard input. In a session that streams it \
+             (see `doc.open`) only an open `-` can be read: when it is not \
+             open, the error is 1001 `doc.not_open`, at once, and nothing is \
+             taken from standard input. In any other session it is read to \
+             its end, once.",
         ),
         |open: &mut Open, p: TextParams| {
             let store = match p.path {
                 Some(path) => match open_document(open, &path) {
                     Some(open_already) => open_already.text.clone(),
-                    None => read(&path)?,
+                    None => read(open, &path)?,
                 },
                 None => current(open)?.text.clone(),
             };
@@ -454,11 +462,15 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              entry, and `nav.back` returns to the place left. Opening the \
              current one adds none. A path that is open already \
              keeps its document. The path is resolved to an absolute one, \
-             which identifies the document; `-` reads standard input: to its \
-             end, or, in a session with a change poster (the viewer, \
-             `serve`), what a reader thread has read within 100 ms (up to \
-             64 KiB, possibly nothing: the one wait of `doc.open`, once \
-             per stream), the rest as it arrives (see `doc.reload`). A \
+             which identifies the document. `-` is standard input. A session \
+             with a change poster (the viewer, `serve`) streams it: the \
+             first command that opens it starts a reader thread, the only \
+             reader of standard input there, and shows what that has read \
+             within 100 ms (up to 64 KiB, possibly nothing: the one wait, \
+             once per stream), the rest as it arrives (see `doc.reload`); \
+             after `doc.close`, opening it again shows everything that has \
+             arrived, also while it was closed. Any other session reads it \
+             to its end, once: after `doc.close` it is 1001 `doc.not_open`. A \
              directory opens as a `directory` document, as `dir.open` \
              makes it. Publishes `doc.opened` with the path.",
         ),
@@ -466,25 +478,14 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let bus = bus.clone();
             move |context: &mut Context<'_, Open>, p: OpenParams| {
                 let threshold = long_line_threshold(context);
-                let streamed = if p.path == STDIN && context.state_mut().get(STDIN).is_none() {
-                    stream_document(context, threshold)
-                } else {
-                    None
-                };
                 let open = context.state_mut();
                 if p.path != STDIN && std::path::Path::new(&p.path).is_dir() {
                     let document = super::dir::open_path(open, &bus, &p.path)?;
                     return Ok(DocInfo::of(&document));
                 }
-                let (document, read) = match streamed {
-                    Some(document) => (document, None),
-                    None => load_stamped(open, threshold, &p.path)?,
-                };
+                let document = load_noted(open, threshold, &p.path)?;
                 let info = DocInfo::of(open.open(document));
                 open.take_entered();
-                if let (Some(read), Some(watch)) = (read, context.other_state::<Watch>()) {
-                    watch.note_read(&info.path, read);
-                }
                 bus.publish("doc.opened", json!({"path": info.path}));
                 Ok(info)
             }
@@ -627,9 +628,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             };
             let info = DocInfo::of(document);
             let complete = if info.path == STDIN {
-                context
-                    .other_state::<Stream>()
-                    .and_then(|stream| stream.is_complete())
+                open.stream().is_complete()
             } else {
                 None
             };
@@ -708,32 +707,24 @@ fn replace(
     Ok(info)
 }
 
-/// The document of standard input for `doc.open path=-` in a session
-/// with a change poster: the first chunk of a new stream, or what an
-/// open stream shows now. `None` when the session reads to the end.
-fn stream_document(context: &mut Context<'_, Open>, threshold: usize) -> Option<Document> {
-    let stream = context.other_state::<Stream>()?;
-    let taken = if stream.should_start() {
-        Taken {
-            text: stream.start(),
-            kind: None,
-        }
-    } else {
-        stream.shown()?
-    };
-    Some(stream_parse(context, taken, threshold))
+/// The document to open `-` with in a session with a change poster: the
+/// first chunk of a new stream, or everything an open stream has.
+/// `None` when the session reads to the end.
+fn stream_document(open: &mut Open, threshold: usize) -> Option<Document> {
+    let taken = open.stream_mut().open()?;
+    Some(stream_parse(open, taken, threshold))
 }
 
 /// Parses what a stream gave as the kind found on its first non-empty
 /// text, which this finds, once, when `taken` has none yet.
-fn stream_parse(context: &mut Context<'_, Open>, taken: Taken, threshold: usize) -> Document {
+fn stream_parse(open: &mut Open, taken: Taken, threshold: usize) -> Document {
     if let Some(kind) = taken.kind {
         return parse_as(kind, STDIN, taken.text, threshold);
     }
     let found = !taken.text.text().is_empty();
     let document = parse_text(STDIN, taken.text, threshold);
-    if let (true, Some(stream)) = (found, context.other_state::<Stream>()) {
-        stream.set_kind(document.kind);
+    if found {
+        open.stream_mut().set_kind(document.kind);
     }
     document
 }
@@ -744,25 +735,19 @@ fn reload_stdin(
     threshold: usize,
     bus: &pathlamp_command::Bus,
 ) -> Result<ReloadInfo, Error> {
-    if !context
-        .other_state::<Stream>()
-        .is_some_and(|stream| stream.is_open())
-    {
+    let open = context.state_mut();
+    if !open.stream().is_open() {
         return Err(not_a_file(STDIN));
     }
-    if context.state_mut().get(STDIN).is_none() {
+    if open.get(STDIN).is_none() {
         return Err(not_open(STDIN));
     }
-    let taken = context
-        .other_state::<Stream>()
-        .and_then(|stream| stream.take());
-    match taken {
+    match open.stream_mut().take() {
         Some(taken) => {
-            let document = stream_parse(context, taken, threshold);
+            let document = stream_parse(open, taken, threshold);
             replace(context, bus, document)
         }
-        None => context
-            .state_mut()
+        None => open
             .get(STDIN)
             .map(|document| ReloadInfo {
                 info: DocInfo::of(document),
@@ -782,8 +767,16 @@ pub(super) fn load(open: &Open, threshold: usize, path: &str) -> Result<Document
 }
 
 /// [`load`] for a document about to be opened: what was read of its file
-/// is kept in `open` for the watch of it, which compares with that.
+/// is kept in `open` for the watch of it, which compares with that. A
+/// `-` that is not open comes from the stream of standard input, started
+/// if it was not, in a session that streams it.
 pub(super) fn load_noted(open: &mut Open, threshold: usize, path: &str) -> Result<Document, Error> {
+    if path == STDIN
+        && open.get(STDIN).is_none()
+        && let Some(document) = stream_document(open, threshold)
+    {
+        return Ok(document);
+    }
     let (document, read) = load_stamped(open, threshold, path)?;
     open.keep_read(&document.path, read);
     Ok(document)
@@ -799,14 +792,13 @@ fn load_stamped(
     if let Some(open_already) = open.get(path) {
         return Ok((open_already.clone(), None));
     }
-    let key = if path == STDIN {
+    if path == STDIN {
         if open.stdin_taken() {
             return Err(stdin_taken());
         }
-        STDIN.to_string()
-    } else {
-        resolve(path)?
-    };
+        return parse(open, STDIN, threshold).map(|document| (document, None));
+    }
+    let key = resolve(path)?;
     match open.get(&key) {
         Some(existing) => Ok((existing.clone(), None)),
         None => parse_stamped(&key, threshold, open.is_watching()),
@@ -1193,7 +1185,7 @@ fn not_open(path: &str) -> Error {
 /// build.
 pub(super) fn markdown_of(open: &Open, path: Option<&str>) -> Result<Document, Error> {
     match path {
-        Some(path) => read_markdown(path),
+        Some(path) => read_markdown(open, path),
         None => {
             let document = current(open)?;
             if matches!(
@@ -1365,7 +1357,7 @@ fn start_detection(
 }
 
 /// The absolute path of an existing file, symlinks resolved. Errors as
-/// [`read`] does.
+/// [`read_file`] does.
 pub(super) fn resolve(path: &str) -> Result<String, Error> {
     std::fs::canonicalize(path)
         .map(|p| p.to_string_lossy().into_owned())
@@ -1403,10 +1395,47 @@ pub(super) fn resolve_lenient(path: &str) -> String {
     resolve(path).unwrap_or_else(|_| path.to_string())
 }
 
-/// Reads and decodes a file, or standard input for `-`. Missing is
-/// `1001 doc.not_found`; present but unreadable (a directory, no
-/// permission, a device) is `1003 doc.unreadable`.
-pub(super) fn read(path: &str) -> Result<TextStore, Error> {
+/// `-` as a command that only reads it gets it.
+enum Stdin<'a> {
+    /// The open document of a session that streams standard input.
+    Open(&'a Document),
+    /// Read to its end, in a session that does not.
+    Read(TextStore),
+}
+
+/// Standard input for a command that only reads `-`: `1001
+/// doc.not_open` when the session streams it and it is not open. Every
+/// such command gets it here, through [`read`] or [`parse`]; one that
+/// opens it, through [`load_noted`].
+fn stdin(open: &Open) -> Result<Stdin<'_>, Error> {
+    match open.stream().read_to_end() {
+        Some(read) => read.map(Stdin::Read).map_err(|e| {
+            Error::not_permitted("doc.unreadable", format!("cannot read stdin: {e}"))
+                .with_data("path", STDIN.into())
+        }),
+        None => open
+            .get(STDIN)
+            .map(Stdin::Open)
+            .ok_or_else(|| not_open(STDIN)),
+    }
+}
+
+/// The text of `path` for a command that only reads it: a file as
+/// [`read_file`] reads it, or standard input for `-`, see [`stdin`].
+pub(super) fn read(open: &Open, path: &str) -> Result<TextStore, Error> {
+    if path != STDIN {
+        return read_file(path);
+    }
+    Ok(match stdin(open)? {
+        Stdin::Open(document) => document.text.clone(),
+        Stdin::Read(text) => text,
+    })
+}
+
+/// Reads and decodes a file. Missing is `1001 doc.not_found`; present
+/// but unreadable (a directory, no permission, a device) is `1003
+/// doc.unreadable`. `-` is a file's name here, never standard input.
+pub(super) fn read_file(path: &str) -> Result<TextStore, Error> {
     read_as_declared(path).map(|(text, _)| text)
 }
 
@@ -1414,18 +1443,8 @@ pub(super) fn read(path: &str) -> Result<TextStore, Error> {
 /// ISO 8859-1 under `charset = latin1`, lossy UTF-8 otherwise. Also
 /// returns the tab width the `.editorconfig` gives the file. The
 /// `.editorconfig` files are read again on every call. The errors are
-/// those of [`read`]. Standard input is read to its end, once: a
-/// second read finds it empty, as `cat -` does; no `.editorconfig`
-/// applies to it.
+/// those of [`read_file`].
 fn read_as_declared(path: &str) -> Result<(TextStore, Option<u8>), Error> {
-    if path == STDIN {
-        let mut bytes = Vec::new();
-        io::Read::read_to_end(&mut io::stdin(), &mut bytes).map_err(|e| {
-            Error::not_permitted("doc.unreadable", format!("cannot read stdin: {e}"))
-                .with_data("path", path.into())
-        })?;
-        return Ok((TextStore::from_bytes(&bytes), None));
-    }
     Ok(decode(path, &read_bytes(path)?))
 }
 
@@ -1503,12 +1522,25 @@ pub(super) fn long_line_threshold<S: 'static>(context: &mut Context<'_, S>) -> u
         })
 }
 
+/// The document of `path` for a command that only reads it: a file as
+/// [`parse_file`] parses it, or standard input for `-`, see [`stdin`]; no
+/// `.editorconfig` applies to that.
+pub(super) fn parse(open: &Open, path: &str, threshold: usize) -> Result<Document, Error> {
+    if path != STDIN {
+        return parse_file(path, threshold);
+    }
+    Ok(match stdin(open)? {
+        Stdin::Open(document) => document.clone(),
+        Stdin::Read(text) => parse_text(STDIN, text, threshold),
+    })
+}
+
 /// Reads a file and parses it by its detected kind: table (`.csv`,
 /// `.tsv`), markdown, coloured text (SGR sequences in its first 4 096
 /// bytes), source or text. A line of a source file longer
 /// than `threshold` bytes is guarded. The document has the tab width
 /// the file's `.editorconfig` gives it.
-pub(super) fn parse(path: &str, threshold: usize) -> Result<Document, Error> {
+pub(super) fn parse_file(path: &str, threshold: usize) -> Result<Document, Error> {
     Ok(parse_decoded(path, read_as_declared(path)?, threshold))
 }
 
@@ -1520,20 +1552,16 @@ fn parse_decoded(path: &str, decoded: (TextStore, Option<u8>), threshold: usize)
     document
 }
 
-/// [`parse`], and what was read: the stamp the file had just before the
+/// [`parse_file`], and what was read: the stamp the file had just before the
 /// read, so that a write during or after it is a change to the stamp, and
-/// a hash of the very bytes the document was parsed from. No read for
-/// standard input, a file that cannot be examined, or when nothing is
-/// `watched`: the read would be dropped, and a racy one is not hashed
+/// a hash of the very bytes the document was parsed from. No read for a
+/// file that cannot be examined, or when nothing is `watched`: the read would be dropped, and a racy one is not hashed
 /// for nothing.
 fn parse_stamped(
     path: &str,
     threshold: usize,
     watched: bool,
 ) -> Result<(Document, Option<Read>), Error> {
-    if path == STDIN {
-        return parse(path, threshold).map(|document| (document, None));
-    }
     let started = SystemTime::now();
     let stamp = pathlamp_fs::stamp_of(Path::new(path));
     let bytes = read_bytes(path)?;
@@ -1610,10 +1638,10 @@ fn is_atx_heading(line: &str) -> bool {
     (1..=6).contains(&hashes) && rest.starts_with([' ', '\t'])
 }
 
-/// Reads a file and parses it as markdown, whatever its extension. The
-/// errors are those of [`read`].
-pub(crate) fn read_markdown(path: &str) -> Result<Document, Error> {
-    Ok(pathlamp_markdown::parse(path, read(path)?))
+/// What [`read`] gives for `path` parsed as markdown, whatever its
+/// extension.
+fn read_markdown(open: &Open, path: &str) -> Result<Document, Error> {
+    Ok(pathlamp_markdown::parse(path, read(open, path)?))
 }
 
 /// The links of `blocks` with their spans' ranges, in the order of

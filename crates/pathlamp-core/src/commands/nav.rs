@@ -10,14 +10,15 @@ use pathlamp_text::{Pos, PosSpec, TextStore};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::doc::{load_noted, long_line_threshold, markdown_of, parse, stored_links, woven};
+use super::doc::{load_noted, long_line_threshold, markdown_of, parse_file, stored_links, woven};
 use super::fs::{project_root, resolve_path, resolve_target};
 use super::open::{Open, Resolution};
 use super::search::{Entry, flat, results_document};
 
 #[derive(Deserialize, JsonSchema)]
 struct GotoParams {
-    /// The file to go to; opened if it is not open.
+    /// The file to go to; opened if it is not open. `-` is standard
+    /// input.
     path: String,
     /// 1-based line. Omitted, with `offset` omitted too: the start.
     #[serde(default)]
@@ -166,8 +167,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              discards the entries ahead; a jump to the place the history is \
              at (same path and line) adds no entry. When the location left is \
              in another file than the entry the history is at, as after \
-             `doc.close`, it is recorded as an entry of its own first. \
-             Returns the location.",
+             `doc.close`, it is recorded as an entry of its own first. `-` \
+             is standard input, opened as `doc.open` opens it: a position \
+             beyond what has arrived is error -32602 \
+             `nav.invalid_position`. Returns the location.",
         ),
         |context: &mut Context<'_, Open>, p: GotoParams| {
             let threshold = long_line_threshold(context);
@@ -400,7 +403,7 @@ fn has_heading(path: &std::path::Path, current: &Document, slug: &str) -> bool {
         return headings_of(current);
     }
     // Only the kind and the headings matter here, so no line is guarded.
-    match parse(&path.to_string_lossy(), usize::MAX) {
+    match parse_file(&path.to_string_lossy(), usize::MAX) {
         Ok(target) if target.kind == DocumentKind::Markdown => headings_of(&target),
         _ => true,
     }

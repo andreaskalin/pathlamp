@@ -288,7 +288,7 @@ Result: object {location}
 
 Layer: primitive · Stability: unstable
 
-Returns just the block list of `doc.parse` for a file, or for the current document when `path` is omitted: the same blocks, without the text and metadata. A file that is open gives the open document's blocks, as loaded or last reloaded, not what the file holds now. The current document's blocks also have the implicit links found so far (see `doc.links`) on spans of their own.
+Returns just the block list of `doc.parse` for a file, or for the current document when `path` is omitted: the same blocks, without the text and metadata. A file that is open gives the open document's blocks, as loaded or last reloaded, not what the file holds now. `-` is standard input, as for `doc.parse`. The current document's blocks also have the implicit links found so far (see `doc.links`) on spans of their own.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -329,7 +329,7 @@ Lists every link of a markdown file, or of the current document when `path` is o
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `check` | no | boolean | `false` | Ask the link resolver whether each link's target exists, and report `broken` on every link. Default false. |
-| `path` | no | string | - | The markdown file whose links to list. Omitted: the current document. Parsed as markdown whatever the extension. `range` is not implemented yet and is rejected as an unknown parameter. |
+| `path` | no | string | - | The markdown file whose links to list; `-` is standard input, as `doc.text` reads it. Omitted: the current document. Parsed as markdown whatever the extension. `range` is not implemented yet and is rejected as an unknown parameter. |
 
 Result: object {complete, links}
 
@@ -347,7 +347,7 @@ Result: object {documents}
 
 Layer: session · Stability: unstable
 
-Opens a file and makes it the current document, moving the current location to its start. Opening another document than the current one is a jump, as with `nav.goto`: it adds a history entry, and `nav.back` returns to the place left. Opening the current one adds none. A path that is open already keeps its document. The path is resolved to an absolute one, which identifies the document; `-` reads standard input: to its end, or, in a session with a change poster (the viewer, `serve`), what a reader thread has read within 100 ms (up to 64 KiB, possibly nothing: the one wait of `doc.open`, once per stream), the rest as it arrives (see `doc.reload`). A directory opens as a `directory` document, as `dir.open` makes it. Publishes `doc.opened` with the path.
+Opens a file and makes it the current document, moving the current location to its start. Opening another document than the current one is a jump, as with `nav.goto`: it adds a history entry, and `nav.back` returns to the place left. Opening the current one adds none. A path that is open already keeps its document. The path is resolved to an absolute one, which identifies the document. `-` is standard input. A session with a change poster (the viewer, `serve`) streams it: the first command that opens it starts a reader thread, the only reader of standard input there, and shows what that has read within 100 ms (up to 64 KiB, possibly nothing: the one wait, once per stream), the rest as it arrives (see `doc.reload`); after `doc.close`, opening it again shows everything that has arrived, also while it was closed. Any other session reads it to its end, once: after `doc.close` it is 1001 `doc.not_open`. A directory opens as a `directory` document, as `dir.open` makes it. Publishes `doc.opened` with the path.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -363,7 +363,7 @@ Returns the headings of a file, or of the current document when `path` is omitte
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `path` | no | string | - | The file. Omitted: the current document. |
+| `path` | no | string | - | The file; `-` is standard input, as `doc.text` reads it. Omitted: the current document. |
 
 Result: object {complete, headings}
 
@@ -371,11 +371,11 @@ Result: object {complete, headings}
 
 Layer: primitive · Stability: unstable
 
-Parses a file into a document: its text and a tree of blocks. Markdown files (by extension, or by content when the file has no extension) get kind `markdown` and their block tree; any other file is kind `text` and gets one `line` block per line. The path `-` is standard input, read to its end once and sniffed by content, as a file with no extension is; it cannot be reloaded. A character or block device is refused with `1003 doc.unreadable`; a FIFO is read as a file is.
+Parses a file into a document: its text and a tree of blocks. Markdown files (by extension, or by content when the file has no extension) get kind `markdown` and their block tree; any other file is kind `text` and gets one `line` block per line. The path `-` is standard input, sniffed by content, as a file with no extension is: in a session that streams it (see `doc.open`) the open document, 1001 `doc.not_open` when `-` is not open; in any other it is read to its end, once. A character or block device is refused with `1003 doc.unreadable`; a FIFO is read as a file is.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `path` | yes | string | - | The file to parse. |
+| `path` | yes | string | - | The file to parse; `-` is standard input. |
 
 Result: object {document}
 
@@ -395,11 +395,11 @@ Result: object {blocks, kind, line, path, revision, stage}
 
 Layer: primitive · Stability: unstable
 
-Returns the sanitised text of a file, or of the current document when `path` is omitted, in a range, or all of it. A `path` that is open (a file, or the id of a `results` document) gives the open document's text, as loaded or last reloaded.
+Returns the sanitised text of a file, or of the current document when `path` is omitted, in a range, or all of it. A `path` that is open (a file, or the id of a `results` document) gives the open document's text, as loaded or last reloaded. The `path` `-` is standard input. In a session that streams it (see `doc.open`) only an open `-` can be read: when it is not open, the error is 1001 `doc.not_open`, at once, and nothing is taken from standard input. In any other session it is read to its end, once.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `path` | no | string | - | The file to read. Omitted: the current document. |
+| `path` | no | string | - | The file to read; `-` is standard input. Omitted: the current document. |
 | `range` | no | object | - | The range to return, by `offset` or `line`/`col` bounds; `end` is exclusive. Omitted: the whole file. |
 
 Result: object {text}
@@ -751,7 +751,7 @@ Result: object {anchor, path, pos, view}
 
 Layer: session · Stability: unstable
 
-Jumps to the mark `name`, as `nav.goto` does: opens its document if it is not open, moves to its position and records the jump in the history. `'` jumps to the position before the last jump, and the position left becomes the new `'`. A name that is not set: error 1001, `mark.not_set`; a mark whose file is gone: error 1001, `mark.target_missing`. Returns the location.
+Jumps to the mark `name`, as `nav.goto` does: opens its document if it is not open (standard input as `doc.open` opens it), moves to its position and records the jump in the history. `'` jumps to the position before the last jump, and the position left becomes the new `'`. A name that is not set: error 1001, `mark.not_set`; a mark whose file is gone: error 1001, `mark.target_missing`. Returns the location.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -780,7 +780,7 @@ Sets the mark `name` (one letter) to the current location, as the client last re
 | `col` | no | integer | - | 1-based column in Unicode scalar values; needs `line`. Default 1. |
 | `line` | no | integer | - | 1-based line. With no `path` and no `line`, the mark is set to the current location. |
 | `name` | yes | string | - | One letter: lower-case is local to the document, upper-case is global. |
-| `path` | no | string | - | The file to mark. Omitted: the current document. |
+| `path` | no | string | - | The file to mark; `-` is standard input, as `doc.text` reads it. Omitted: the current document. |
 
 Result: object
 
@@ -836,14 +836,14 @@ Result: object {anchor, path, pos, view}
 
 Layer: session · Stability: unstable
 
-Jumps to a position in a file: opens the file if it is not open, makes it the current document at that position, and records the jump in the history. The location left keeps the cursor and view last reported with `nav.update`. A jump made after `nav.back` discards the entries ahead; a jump to the place the history is at (same path and line) adds no entry. When the location left is in another file than the entry the history is at, as after `doc.close`, it is recorded as an entry of its own first. Returns the location.
+Jumps to a position in a file: opens the file if it is not open, makes it the current document at that position, and records the jump in the history. The location left keeps the cursor and view last reported with `nav.update`. A jump made after `nav.back` discards the entries ahead; a jump to the place the history is at (same path and line) adds no entry. When the location left is in another file than the entry the history is at, as after `doc.close`, it is recorded as an entry of its own first. `-` is standard input, opened as `doc.open` opens it: a position beyond what has arrived is error -32602 `nav.invalid_position`. Returns the location.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `col` | no | integer | - | 1-based column in Unicode scalar values; needs `line`. Default 1. |
 | `line` | no | integer | - | 1-based line. Omitted, with `offset` omitted too: the start. |
 | `offset` | no | integer | - | Byte offset; must agree with `line` and `col` when both are given. |
-| `path` | yes | string | - | The file to go to; opened if it is not open. |
+| `path` | yes | string | - | The file to go to; opened if it is not open. `-` is standard input. |
 
 Result: object {anchor, path, pos, view}
 
@@ -1423,7 +1423,7 @@ Lists what a function calls, one level: `name`, or the identifier at a position,
 | `col` | no | integer | - | The position's 1-based column; needs `line`. Default 1. |
 | `line` | no | integer | - | The position's 1-based line. Omitted: the session cursor in the current document, the start of the file `path` names. |
 | `name` | no | string | - | The name. Omitted: the identifier at the position. |
-| `path` | no | string | - | The file of the position. Omitted: the current document. |
+| `path` | no | string | - | The file of the position; `-` is standard input, as `doc.text` reads it. Omitted: the current document. |
 
 Result: object {complete, document, job, name, source, state, waiting_for}
 
@@ -1438,7 +1438,7 @@ Lists what calls a function, one level: `name`, or the identifier at a position 
 | `col` | no | integer | - | The position's 1-based column; needs `line`. Default 1. |
 | `line` | no | integer | - | The position's 1-based line. Omitted: the session cursor in the current document, the start of the file `path` names. |
 | `name` | no | string | - | The name. Omitted: the identifier at the position. |
-| `path` | no | string | - | The file of the position. Omitted: the current document. |
+| `path` | no | string | - | The file of the position; `-` is standard input, as `doc.text` reads it. Omitted: the current document. |
 
 Result: object {complete, document, job, name, source, state, waiting_for}
 
@@ -1453,7 +1453,7 @@ Goes to the definition of a name: `name`, or the identifier at a position (`line
 | `col` | no | integer | - | The position's 1-based column; needs `line`. Default 1. |
 | `line` | no | integer | - | The position's 1-based line. Omitted: the session cursor in the current document, the start of the file `path` names. |
 | `name` | no | string | - | The name. Omitted: the identifier at the position. |
-| `path` | no | string | - | The file of the position. Omitted: the current document. |
+| `path` | no | string | - | The file of the position; `-` is standard input, as `doc.text` reads it. Omitted: the current document. |
 
 Result: object {candidates, complete, followed, job, name, source, state, waiting_for}
 
@@ -1478,7 +1478,7 @@ Returns the definitions of a source file, or of the current document when `path`
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `path` | no | string | - | The file. Omitted: the current document. |
+| `path` | no | string | - | The file; `-` is standard input, as `doc.text` reads it. Omitted: the current document. |
 
 Result: object {complete, source, symbols}
 
@@ -1493,7 +1493,7 @@ Lists the uses of a name: `name`, or the identifier at a position (`line` and `c
 | `col` | no | integer | - | The position's 1-based column; needs `line`. Default 1. |
 | `line` | no | integer | - | The position's 1-based line. Omitted: the session cursor in the current document, the start of the file `path` names. |
 | `name` | no | string | - | The name. Omitted: the identifier at the position. |
-| `path` | no | string | - | The file of the position. Omitted: the current document. |
+| `path` | no | string | - | The file of the position; `-` is standard input, as `doc.text` reads it. Omitted: the current document. |
 
 Result: object {complete, document, name, source}
 
@@ -1583,7 +1583,7 @@ Finds the matches of `pattern` in the file at `path`, as `ranges` over its decod
 | --- | --- | --- | --- | --- |
 | `case` | no | one of `sensitive`, `insensitive` or string | - | `smart` (the default), `sensitive` or `insensitive`. |
 | `mode` | no | one of `plain`, `regex` | - | `plain` (the default) or `regex`. |
-| `path` | yes | string | - | The file to search. |
+| `path` | yes | string | - | The file to search; `-` is standard input, as `doc.text` reads it. |
 | `pattern` | yes | string | - | What to look for; an empty pattern matches nothing. |
 | `word` | no | boolean | `false` | Match only on word boundaries. |
 

@@ -12,7 +12,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Map;
 
-use super::doc::{current, not_a_file, read, resolve};
+use super::doc::{current, not_a_file, read_file, resolve};
 use super::git::{self, Built};
 use super::open::Open;
 use crate::watch::has_file;
@@ -80,7 +80,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 "git.blame",
                 call,
                 dir,
-                move || read(&before_path),
+                move || read_file(&before_path),
                 move |text, stdout| {
                     let ranges = parse_incremental(stdout).map_err(|e| {
                         Error::internal(

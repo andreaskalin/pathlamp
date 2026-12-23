@@ -21,7 +21,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use super::doc::{current, not_a_file, read, resolve_gone};
+use super::doc::{current, not_a_file, read_file, resolve_gone};
 use super::git::{self, Built, Runner};
 use super::open::Open;
 use crate::watch::has_file;
@@ -135,7 +135,7 @@ pub(super) fn file_change(git: &Runner<'_>, path: &str, root: &Path) -> Result<F
     if !Path::new(path).exists() && entry.is_none() {
         // Nothing of the name, and nothing git knows changed: the error
         // a read gives.
-        read(path)?;
+        read_file(path)?;
     }
     let old = entry.and_then(|e| e.old_path.as_deref());
     let named = |relative: &str| format!(":(top,literal){relative}");
@@ -153,7 +153,7 @@ fn build(git: &Runner<'_>, path: &str, root: &Path) -> Result<Built, Error> {
     let mut extra = Map::new();
     let (document, text) = match file_change(git, path, root)? {
         FileChange::New => {
-            let text = read(path)?;
+            let text = read_file(path)?;
             (diff_document_added(path, text.text()), Some(text))
         }
         FileChange::Diff { stdout, old_path } => {
@@ -169,7 +169,7 @@ fn build(git: &Runner<'_>, path: &str, root: &Path) -> Result<Built, Error> {
             let diff = String::from_utf8_lossy(&stdout.bytes);
             let document = diff_document(path, &diff, &parse(&diff));
             let text = if Path::new(path).exists() {
-                read(path).ok()
+                read_file(path).ok()
             } else {
                 None
             };

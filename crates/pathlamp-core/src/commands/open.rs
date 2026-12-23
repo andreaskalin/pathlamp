@@ -1,7 +1,7 @@
 //! The session's navigation state: the open documents, which one is
 //! current, the current location with its generation, and the history.
-//! Pure; the commands that read files and report it are in `doc`,
-//! `nav` and `session`.
+//! Pure but for the stream of standard input it holds; the commands
+//! that read files and report it are in `doc`, `nav` and `session`.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
@@ -13,6 +13,7 @@ use pathlamp_text::Pos;
 
 use super::doc::STDIN;
 use super::nav::START;
+use crate::stream::Stream;
 use crate::watch::has_file;
 
 /// What a link resolver says about a link's target.
@@ -152,6 +153,8 @@ pub(crate) struct Open {
     /// Standard input has been opened: it is read once, so a closed one
     /// cannot be read again ([`stdin_taken`](Open::stdin_taken)).
     stdin_taken: bool,
+    /// Standard input as it arrives, in a session that streams it.
+    stream: Stream,
 }
 
 /// What a document keeps of the search that ran in it.
@@ -590,10 +593,20 @@ impl Open {
         path
     }
 
+    /// Standard input as it arrives.
+    pub(crate) fn stream(&self) -> &Stream {
+        &self.stream
+    }
+
+    pub(crate) fn stream_mut(&mut self) -> &mut Stream {
+        &mut self.stream
+    }
+
     /// Whether standard input has been opened in this session, so that
-    /// it has been read, or is being read, and cannot be read again.
+    /// it has been read and cannot be read again; never in a session
+    /// that streams it, which keeps what it has read.
     pub(crate) fn stdin_taken(&self) -> bool {
-        self.stdin_taken
+        self.stdin_taken && !self.stream.is_streaming()
     }
 
     /// Sets whether the files opened are watched.

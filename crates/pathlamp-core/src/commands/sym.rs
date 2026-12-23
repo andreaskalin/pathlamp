@@ -60,7 +60,8 @@ mod calls;
 
 #[derive(Deserialize, JsonSchema)]
 struct OutlineParams {
-    /// The file. Omitted: the current document.
+    /// The file; `-` is standard input, as `doc.text` reads it.
+    /// Omitted: the current document.
     #[serde(default)]
     path: Option<String>,
 }
@@ -134,7 +135,7 @@ pub(super) fn asked(context: &mut Context<'_, Open>, path: Option<&str>) -> Resu
         }
         (None, None) => Asked::Other(None),
         (None, Some(path)) => {
-            let document = parse(path, threshold)?;
+            let document = parse(open, path, threshold)?;
             if let Some(kind) = data_kind(&document) {
                 Asked::Data(Data::Parsed(Box::new(document), kind))
             } else if document.kind == DocumentKind::Source {
@@ -679,7 +680,8 @@ struct NameParams {
     /// The name. Omitted: the identifier at the position.
     #[serde(default)]
     name: Option<String>,
-    /// The file of the position. Omitted: the current document.
+    /// The file of the position; `-` is standard input, as `doc.text`
+    /// reads it. Omitted: the current document.
     #[serde(default)]
     path: Option<String>,
     /// The position's 1-based line. Omitted: the session cursor in the
@@ -723,7 +725,7 @@ fn named(open: &Open, p: &NameParams, last_indexed: Option<&Path>) -> Result<Nam
             let (text, cursor) = match &file {
                 Some(file) => match open.get(file) {
                     Some(document) => (document.text.clone(), 0),
-                    None => (read(file)?, 0),
+                    None => (read(open, file)?, 0),
                 },
                 None => {
                     let cursor = open.location().map_or(0, |location| location.pos.offset);
