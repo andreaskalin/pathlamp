@@ -783,6 +783,25 @@ fn a_name_with_underscores_digits_and_unicode_letters_is_an_identifier() {
 }
 
 #[test]
+fn nothing_in_an_alt_text_is_a_path_or_an_identifier() {
+    let markdown = "![docs/a.md `b/c.rs` `main` [d/e.rs `run`](u) *f/g.rs*](y)\n";
+    let mut document = parse(markdown);
+    assert!(candidates(&document).is_empty());
+    assert!(identifiers(&document).is_empty());
+    let before = document.clone();
+    let start = markdown.find("docs").unwrap();
+    let inside = Found {
+        start,
+        end: start + "docs/a.md".len(),
+        target: "docs/a.md".to_owned(),
+        candidates: Vec::new(),
+        kind: LinkKind::ImplicitPath,
+    };
+    weave(&mut document, &[inside]);
+    assert_eq!(document, before);
+}
+
+#[test]
 fn only_inline_code_is_scanned_for_identifiers() {
     assert_eq!(names("a bare dispatch here\n"), []);
     assert_eq!(names("```\ndispatch\n```\n"), []);
