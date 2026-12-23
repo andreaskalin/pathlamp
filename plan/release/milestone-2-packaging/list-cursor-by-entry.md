@@ -80,3 +80,12 @@ stepping by row in a results list.
   `n` entries.
 * Paging, `gg`, `G`, search, `view.cursor` and clicks are as before;
   text, markdown, source and help move by row.
+
+## Settled by the orchestrator (2026-12-23)
+
+* The rules above hold. The mouse wheel runs the command `j` runs and steps
+  entries too, as it does in a wrapped directory already; "the mouse as
+  before" is about clicks.
+* The row highlighted stays the cursor's row in the document view.
+* With the column cursor on, `j` is `view.goto target=row` and stays by row:
+  that mode reads characters, also in a list.
