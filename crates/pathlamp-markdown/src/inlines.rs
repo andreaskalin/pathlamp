@@ -182,9 +182,9 @@ impl Ctx<'_> {
     /// The source bytes of a node comrak reports at `sp`.
     fn reported(&self, sp: Sourcepos, columns: &Columns) -> (usize, usize) {
         let shift = |line| columns.shifts.get(&line).copied().unwrap_or(0);
-        // The shift comes off before `offsets` clamps the end into its
+        // The shift comes off before `bytes` clamps the end into its
         // line: a shifted end can lie past the end of the line.
-        let (a, b) = self.offsets(
+        let (a, b) = self.bytes(
             (
                 sp.start.line,
                 sp.start.column.saturating_sub(shift(sp.start.line)),
@@ -194,10 +194,10 @@ impl Ctx<'_> {
                 sp.end.column.saturating_sub(shift(sp.end.line)),
             ),
         );
-        match columns.cell {
+        self.on_characters(match columns.cell {
             Some(start) => (self.unescape_pipes(a, start), self.unescape_pipes(b, start)),
             None => (a, b),
-        }
+        })
     }
 
     fn level(&self, parent: Node<'_>, within: Range, depth: usize, columns: &Columns) -> Vec<Span> {

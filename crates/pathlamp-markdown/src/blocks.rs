@@ -473,12 +473,24 @@ impl<'t> Ctx<'t> {
     /// counts columns after tabs and list indents in expanded columns, so a
     /// block's end can name a column past the end of the line it ends on.
     pub(crate) fn offsets(&self, start: (usize, usize), end: (usize, usize)) -> (usize, usize) {
-        let s = self.text.text();
-        let mut a = self.offset(start.0, start.1);
+        self.on_characters(self.bytes(start, end))
+    }
+
+    /// As [`Ctx::offsets`], the byte offsets as they are, which can lie
+    /// inside a character.
+    pub(crate) fn bytes(&self, start: (usize, usize), end: (usize, usize)) -> (usize, usize) {
+        let a = self.offset(start.0, start.1);
         // The end is inclusive: the last byte of the last character.
         let end_line = end.0.clamp(1, self.text.line_count());
         let line_end = self.offset(end_line, 1) + self.text.line_text(end_line).map_or(0, str::len);
-        let mut b = (self.offset(end.0, 1) + end.1).min(line_end.max(self.offset(end.0, 1)));
+        let b = (self.offset(end.0, 1) + end.1).min(line_end.max(self.offset(end.0, 1)));
+        (a, b)
+    }
+
+    /// `(a, b)` with a place inside a character moved out of the range: `a`
+    /// back to the start of its character, `b` on to its end.
+    pub(crate) fn on_characters(&self, (mut a, mut b): (usize, usize)) -> (usize, usize) {
+        let s = self.text.text();
         while !s.is_char_boundary(a) {
             a -= 1;
         }
@@ -619,7 +631,9 @@ impl<'t> Ctx<'t> {
     /// comrak parses a table cell with its `\|` escapes already reduced to
     /// `|`, so every position after one in the cell is one byte too early.
     /// `offset` counts bytes of the reduced cell from `start`, the cell's
-    /// first source byte; return the offset in the source.
+    /// first source byte; return the offset in the source. Both count
+    /// bytes, so the escapes are put back before a place is moved onto a
+    /// character: the bytes of the reduced cell are other bytes here.
     pub(crate) fn unescape_pipes(&self, offset: usize, start: usize) -> usize {
         let s = self.text.text();
         if offset <= start.min(s.len()) {
@@ -637,11 +651,7 @@ impl<'t> Ctx<'t> {
         let first = pipes.partition_point(|p| p.at < start);
         // In the cell only the pipes from `first` on are reduced.
         let reduced = pipes[first..].partition_point(|p| p.reduced + first < offset);
-        let mut pos = (offset + reduced).min(s.len());
-        while !s.is_char_boundary(pos) {
-            pos += 1;
-        }
-        pos
+        (offset + reduced).min(s.len())
     }
 }
 
@@ -686,9 +696,6 @@ mod tests {
                 1
             };
             reduced += 1;
-        }
-        while !s.is_char_boundary(pos) {
-            pos += 1;
         }
         pos
     }
