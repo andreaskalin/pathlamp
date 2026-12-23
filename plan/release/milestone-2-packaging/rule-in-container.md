@@ -18,7 +18,9 @@ so that it is not cut off.
 
 - [ ] A rule in a quote, a list item and a quote in a list is no wider
       than the width, prefix included, at widths 4 to 100 and both
-      ambiguous widths; a rule at the top level is unchanged.
+      ambiguous widths, where the container leaves room; where it leaves
+      none it is one glyph, as other blocks are one character a line. A
+      rule at the top level is unchanged.
 
 ## Execution notes
 
