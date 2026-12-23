@@ -18,13 +18,13 @@ so that I do not step through the rows of one.
 
 ## Acceptance criteria
 
-- [ ] In a results list and a directory listing whose entries wrap, `j` and
+- [x] In a results list and a directory listing whose entries wrap, `j` and
       `k`, with and without a count, move by entry, and the whole entry is
       shown where it fits.
-- [ ] Enter, the preview and the highlight are of the entry the cursor is on,
+- [x] Enter, the preview and the highlight are of the entry the cursor is on,
       whichever of its rows it was put on by a click or by paging.
-- [ ] A markdown, source or text document moves by row as before.
-- [ ] The commands' descriptions say what a step is.
+- [x] A markdown, source or text document moves by row as before.
+- [x] The commands' descriptions say what a step is.
 
 ## Execution notes
 
@@ -89,3 +89,13 @@ stepping by row in a results list.
 * The row highlighted stays the cursor's row in the document view.
 * With the column cursor on, `j` is `view.goto target=row` and stays by row:
   that mode reads characters, also in a list.
+
+**Verified (orchestrator, 2026-12-23):** `xtask red` 2 of 2; full `xtask ci`
+passed. The acceptance tests are unchanged by the implementer. An opus review
+compared 33,600 random steps in documents that are not lists with `main`: no
+difference; in lists 1,641 random cases held the rules. It found a subtraction
+below zero in a view with no document rows (a script only; fixed, red test
+first) and an older fault filed as back-keeps-cursor-entry. Known and kept:
+from an entry that paging left cut at the bottom, `j` goes on to the next
+entry, so the cut row is seen with `k` only; a first count over 100,000
+unmeasured entries costs what `G` does, about 0.8 s.
