@@ -1,4 +1,4 @@
-//! `text.*`: pure queries on the text of a file. No session state.
+//! `text.*`: pure queries on the text of a file, or of standard input.
 
 use pathlamp_command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
 use pathlamp_search::{Case, Mode, PatternError, Query};
@@ -7,6 +7,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::doc;
+use super::open::Open;
 
 /// How the pattern is read.
 #[derive(Deserialize, JsonSchema, Clone, Copy, Default)]
@@ -105,7 +106,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Ok::<FuzzyResult, Error>(FuzzyResult { matches })
         },
     )?;
-    registry.register(
+    registry.register_with_state(
         CommandSpec::new(
             "text.search",
             Layer::Primitive,
@@ -118,8 +119,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              insensitive unless the pattern has an upper-case letter. \
              `word=true` requires word boundaries around the match.",
         ),
-        |p: SearchParams| {
-            let text = doc::read(&p.path)?;
+        |open: &mut Open, p: SearchParams| {
+            let text = doc::read(open, &p.path)?;
             let query = query(p.pattern, p.mode, p.case, p.word);
             let ranges = pathlamp_search::find(&text, &query).map_err(invalid_pattern)?;
             Ok::<SearchResult, Error>(SearchResult { ranges })

@@ -134,7 +134,7 @@ pub(super) fn asked(context: &mut Context<'_, Open>, path: Option<&str>) -> Resu
         }
         (None, None) => Asked::Other(None),
         (None, Some(path)) => {
-            let document = parse(path, threshold)?;
+            let document = parse(open, path, threshold)?;
             if let Some(kind) = data_kind(&document) {
                 Asked::Data(Data::Parsed(Box::new(document), kind))
             } else if document.kind == DocumentKind::Source {
@@ -723,7 +723,7 @@ fn named(open: &Open, p: &NameParams, last_indexed: Option<&Path>) -> Result<Nam
             let (text, cursor) = match &file {
                 Some(file) => match open.get(file) {
                     Some(document) => (document.text.clone(), 0),
-                    None => (read(file)?, 0),
+                    None => (read(open, file)?, 0),
                 },
                 None => {
                     let cursor = open.location().map_or(0, |location| location.pos.offset);

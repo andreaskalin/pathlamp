@@ -239,7 +239,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |context: &mut Context<'_, Open>, p: ParseParams| {
             let threshold = long_line_threshold(context);
             Ok(ParseResult {
-                document: parse(&p.path, threshold)?,
+                document: parse(context.state_mut(), &p.path, threshold)?,
             })
         },
     )?;
@@ -261,7 +261,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let blocks = match p.path {
                 Some(path) => match open_document(context.state_mut(), &path) {
                     Some(open_already) => open_already.blocks.clone(),
-                    None => parse(&path, threshold)?.blocks,
+                    None => parse(context.state_mut(), &path, threshold)?.blocks,
                 },
                 None => {
                     let found = stored_links(context);
@@ -424,7 +424,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let store = match p.path {
                 Some(path) => match open_document(open, &path) {
                     Some(open_already) => open_already.text.clone(),
-                    None => read(&path)?,
+                    None => read(open, &path)?,
                 },
                 None => current(open)?.text.clone(),
             };
@@ -779,14 +779,13 @@ fn load_stamped(
     if let Some(open_already) = open.get(path) {
         return Ok((open_already.clone(), None));
     }
-    let key = if path == STDIN {
+    if path == STDIN {
         if open.stdin_taken() {
             return Err(stdin_taken());
         }
-        STDIN.to_string()
-    } else {
-        resolve(path)?
-    };
+        return parse(open, STDIN, threshold).map(|document| (document, None));
+    }
+    let key = resolve(path)?;
     match open.get(&key) {
         Some(existing) => Ok((existing.clone(), None)),
         None => parse_stamped(&key, threshold, open.is_watching()),
@@ -1173,7 +1172,7 @@ fn not_open(path: &str) -> Error {
 /// build.
 pub(super) fn markdown_of(open: &Open, path: Option<&str>) -> Result<Document, Error> {
     match path {
-        Some(path) => read_markdown(path),
+        Some(path) => read_markdown(open, path),
         None => {
             let document = current(open)?;
             if matches!(
@@ -1345,7 +1344,7 @@ fn start_detection(
 }
 
 /// The absolute path of an existing file, symlinks resolved. Errors as
-/// [`read`] does.
+/// [`read_file`] does.
 pub(super) fn resolve(path: &str) -> Result<String, Error> {
     std::fs::canonicalize(path)
         .map(|p| p.to_string_lossy().into_owned())
@@ -1383,10 +1382,47 @@ pub(super) fn resolve_lenient(path: &str) -> String {
     resolve(path).unwrap_or_else(|_| path.to_string())
 }
 
-/// Reads and decodes a file, or standard input for `-`. Missing is
-/// `1001 doc.not_found`; present but unreadable (a directory, no
-/// permission, a device) is `1003 doc.unreadable`.
-pub(super) fn read(path: &str) -> Result<TextStore, Error> {
+/// `-` as a command that only reads it gets it.
+enum Stdin<'a> {
+    /// The open document of a session that streams standard input.
+    Open(&'a Document),
+    /// Read to its end, in a session that does not.
+    Read(TextStore),
+}
+
+/// Standard input for a command that only reads `-`: `1001
+/// doc.not_open` when the session streams it and it is not open. Every
+/// such command gets it here, through [`read`] or [`parse`]; one that
+/// opens it, through [`load_noted`].
+fn stdin(open: &Open) -> Result<Stdin<'_>, Error> {
+    match open.stream().read_to_end() {
+        Some(read) => read.map(Stdin::Read).map_err(|e| {
+            Error::not_permitted("doc.unreadable", format!("cannot read stdin: {e}"))
+                .with_data("path", STDIN.into())
+        }),
+        None => open
+            .get(STDIN)
+            .map(Stdin::Open)
+            .ok_or_else(|| not_open(STDIN)),
+    }
+}
+
+/// The text of `path` for a command that only reads it: a file as
+/// [`read_file`] reads it, or standard input for `-`, see [`stdin`].
+pub(super) fn read(open: &Open, path: &str) -> Result<TextStore, Error> {
+    if path != STDIN {
+        return read_file(path);
+    }
+    Ok(match stdin(open)? {
+        Stdin::Open(document) => document.text.clone(),
+        Stdin::Read(text) => text,
+    })
+}
+
+/// Reads and decodes a file. Missing is `1001 doc.not_found`; present
+/// but unreadable (a directory, no permission, a device) is `1003
+/// doc.unreadable`. `-` is a file's name here, never standard input.
+pub(super) fn read_file(path: &str) -> Result<TextStore, Error> {
     read_as_declared(path).map(|(text, _)| text)
 }
 
@@ -1394,18 +1430,8 @@ pub(super) fn read(path: &str) -> Result<TextStore, Error> {
 /// ISO 8859-1 under `charset = latin1`, lossy UTF-8 otherwise. Also
 /// returns the tab width the `.editorconfig` gives the file. The
 /// `.editorconfig` files are read again on every call. The errors are
-/// those of [`read`]. Standard input is read to its end, once: a
-/// second read finds it empty, as `cat -` does; no `.editorconfig`
-/// applies to it.
+/// those of [`read_file`].
 fn read_as_declared(path: &str) -> Result<(TextStore, Option<u8>), Error> {
-    if path == STDIN {
-        let mut bytes = Vec::new();
-        io::Read::read_to_end(&mut io::stdin(), &mut bytes).map_err(|e| {
-            Error::not_permitted("doc.unreadable", format!("cannot read stdin: {e}"))
-                .with_data("path", path.into())
-        })?;
-        return Ok((TextStore::from_bytes(&bytes), None));
-    }
     Ok(decode(path, &read_bytes(path)?))
 }
 
@@ -1483,12 +1509,25 @@ pub(super) fn long_line_threshold<S: 'static>(context: &mut Context<'_, S>) -> u
         })
 }
 
+/// The document of `path` for a command that only reads it: a file as
+/// [`parse_file`] parses it, or standard input for `-`, see [`stdin`]; no
+/// `.editorconfig` applies to that.
+pub(super) fn parse(open: &Open, path: &str, threshold: usize) -> Result<Document, Error> {
+    if path != STDIN {
+        return parse_file(path, threshold);
+    }
+    Ok(match stdin(open)? {
+        Stdin::Open(document) => document.clone(),
+        Stdin::Read(text) => parse_text(STDIN, text, threshold),
+    })
+}
+
 /// Reads a file and parses it by its detected kind: table (`.csv`,
 /// `.tsv`), markdown, coloured text (SGR sequences in its first 4 096
 /// bytes), source or text. A line of a source file longer
 /// than `threshold` bytes is guarded. The document has the tab width
 /// the file's `.editorconfig` gives it.
-pub(super) fn parse(path: &str, threshold: usize) -> Result<Document, Error> {
+pub(super) fn parse_file(path: &str, threshold: usize) -> Result<Document, Error> {
     Ok(parse_decoded(path, read_as_declared(path)?, threshold))
 }
 
@@ -1500,20 +1539,16 @@ fn parse_decoded(path: &str, decoded: (TextStore, Option<u8>), threshold: usize)
     document
 }
 
-/// [`parse`], and what was read: the stamp the file had just before the
+/// [`parse_file`], and what was read: the stamp the file had just before the
 /// read, so that a write during or after it is a change to the stamp, and
-/// a hash of the very bytes the document was parsed from. No read for
-/// standard input, a file that cannot be examined, or when nothing is
-/// `watched`: the read would be dropped, and a racy one is not hashed
+/// a hash of the very bytes the document was parsed from. No read for a
+/// file that cannot be examined, or when nothing is `watched`: the read would be dropped, and a racy one is not hashed
 /// for nothing.
 fn parse_stamped(
     path: &str,
     threshold: usize,
     watched: bool,
 ) -> Result<(Document, Option<Read>), Error> {
-    if path == STDIN {
-        return parse(path, threshold).map(|document| (document, None));
-    }
     let started = SystemTime::now();
     let stamp = pathlamp_fs::stamp_of(Path::new(path));
     let bytes = read_bytes(path)?;
@@ -1590,10 +1625,10 @@ fn is_atx_heading(line: &str) -> bool {
     (1..=6).contains(&hashes) && rest.starts_with([' ', '\t'])
 }
 
-/// Reads a file and parses it as markdown, whatever its extension. The
-/// errors are those of [`read`].
-pub(crate) fn read_markdown(path: &str) -> Result<Document, Error> {
-    Ok(pathlamp_markdown::parse(path, read(path)?))
+/// What [`read`] gives for `path` parsed as markdown, whatever its
+/// extension.
+fn read_markdown(open: &Open, path: &str) -> Result<Document, Error> {
+    Ok(pathlamp_markdown::parse(path, read(open, path)?))
 }
 
 /// The links of `blocks` with their spans' ranges, in the order of

@@ -10,7 +10,7 @@ use pathlamp_text::{Pos, PosSpec, TextStore};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::doc::{load_noted, long_line_threshold, markdown_of, parse, stored_links, woven};
+use super::doc::{load_noted, long_line_threshold, markdown_of, parse_file, stored_links, woven};
 use super::fs::{project_root, resolve_path, resolve_target};
 use super::open::{Open, Resolution};
 use super::search::{Entry, flat, results_document};
@@ -400,7 +400,7 @@ fn has_heading(path: &std::path::Path, current: &Document, slug: &str) -> bool {
         return headings_of(current);
     }
     // Only the kind and the headings matter here, so no line is guarded.
-    match parse(&path.to_string_lossy(), usize::MAX) {
+    match parse_file(&path.to_string_lossy(), usize::MAX) {
         Ok(target) if target.kind == DocumentKind::Markdown => headings_of(&target),
         _ => true,
     }

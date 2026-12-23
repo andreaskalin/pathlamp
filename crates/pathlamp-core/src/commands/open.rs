@@ -603,9 +603,10 @@ impl Open {
     }
 
     /// Whether standard input has been opened in this session, so that
-    /// it has been read, or is being read, and cannot be read again.
+    /// it has been read and cannot be read again; never in a session
+    /// that streams it, which keeps what it has read.
     pub(crate) fn stdin_taken(&self) -> bool {
-        self.stdin_taken
+        self.stdin_taken && !self.stream.is_streaming()
     }
 
     /// Sets whether the files opened are watched.

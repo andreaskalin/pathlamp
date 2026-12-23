@@ -397,7 +397,7 @@ fn filter_lines(open: &mut Open, p: FilterParams) -> Result<Filtered, Error> {
                 .into_owned();
             let text = match open.get(&path) {
                 Some(document) => document.text.clone(),
-                None => doc::read(&path)?,
+                None => doc::read_file(&path)?,
             };
             (path, text)
         }

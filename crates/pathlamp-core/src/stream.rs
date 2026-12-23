@@ -154,9 +154,21 @@ impl Stream {
         )
     }
 
-    /// Standard input read to its end, in a session that does not stream.
+    /// Whether standard input is read as it arrives: a poster is set.
+    pub(crate) fn is_streaming(&self) -> bool {
+        self.poster.is_some()
+    }
+
+    /// Standard input read to its end, in the calling thread: a second
+    /// read finds it empty, as `cat -` does. `None`, reading nothing, in
+    /// a session that streams it, where only the reader thread reads.
     pub(crate) fn read_to_end(&self) -> Option<io::Result<TextStore>> {
-        Some(Ok(TextStore::from_bytes(b"")))
+        if self.is_streaming() {
+            return None;
+        }
+        let mut bytes = Vec::new();
+        let read = io::stdin().read_to_end(&mut bytes);
+        Some(read.map(|_| TextStore::from_bytes(&bytes)))
     }
 
     /// Records the kind found on the first non-empty text.
