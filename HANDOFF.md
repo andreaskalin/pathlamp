@@ -8,9 +8,14 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-23, end of the second day in the incus container. Twelve
-stories merged and pushed today (journal), the last push after a full suite
-(744 of 744). No story is under way, there is no story worktree or branch.
+Updated 2026-12-23, evening. Twelve stories merged and pushed today
+(journal). **Under way**, test writers first, in `../pathlamp-wt/`:
+inline-markup-quadratic and stdin-is-the-terminal. Andreas keeps the machine
+on tonight and agreed to the order: those two, follow-hit-in-stdin,
+escape-after-origin-closed, list-cursor-by-entry (review before its merge),
+then the ready list. Ordinary builds and tests only, no stress or mutants.
+Per story: writer, `xtask red`, implementer, `xtask red` and full `xtask ci`
+with `main` merged in, merge, tick, push, rebuild the release binary.
 
 ## Now
 
