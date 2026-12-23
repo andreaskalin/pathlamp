@@ -175,6 +175,15 @@ fn marks(source: &str) -> (Vec<(usize, Mark)>, usize) {
                     at = close + run;
                 }
             }
+            b'<' => {
+                at += 1;
+                if let Some(length) = autolink(&source[at..]) {
+                    marks.push((at - 1, Mark::Hidden { end: at }));
+                    at += length;
+                    marks.push((at, Mark::Hidden { end: at + 1 }));
+                    at += 1;
+                }
+            }
             b'!' if source[at..].starts_with(OPENING) && bytes.get(at + 2) != Some(&b'^') => {
                 open.push(marks.len());
                 marks.push((at, Mark::Text));
@@ -249,6 +258,29 @@ impl Default for Ticks {
             none: [false; Ticks::MAX + 1],
         }
     }
+}
+
+/// The byte length of the address in angle brackets that `s` starts with,
+/// after its `<` and up to its `>`: a URI or an e-mail address.
+fn autolink(s: &str) -> Option<usize> {
+    let length = s
+        .bytes()
+        .position(|b| b <= b' ' || matches!(b, b'<' | b'>'))?;
+    let address = s[..length].as_bytes();
+    let is_uri = address.first()?.is_ascii_alphabetic()
+        && address.iter().position(|&b| b == b':').is_some_and(|n| {
+            (2..=32).contains(&n)
+                && address[..n]
+                    .iter()
+                    .all(|b| b.is_ascii_alphanumeric() || b"+-.".contains(b))
+        });
+    let is_email = || {
+        let (user, host) = s[..length].split_once('@')?;
+        let in_host = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'.';
+        Some(!user.is_empty() && !host.is_empty() && host.bytes().all(in_host))
+    };
+    let found = s.as_bytes()[length] == b'>' && (is_uri || is_email() == Some(true));
+    found.then_some(length)
 }
 
 fn run_of_ticks(bytes: &[u8]) -> usize {
