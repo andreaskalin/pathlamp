@@ -21,7 +21,8 @@ tick, push, rebuild the release binary.
 
 * **Phase 5 (0.3): every story done;** four milestones wait for demos.
 * **Ready to do, release 2, one at a time where they share code.** After the
-  two under way: places-after-multiline-link (parser),
+  two under way: places-above-crlf-table (a paragraph right above a table in a
+  CRLF file has no places), places-after-multiline-link (parser),
   table-bars-ambiguous-wide (layout); in the view
   reopen-in-one-request-stale, back-keeps-cursor-entry,
   typed-place-after-resize, search-place-mode-off,
