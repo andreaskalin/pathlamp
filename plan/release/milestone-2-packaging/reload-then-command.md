@@ -17,6 +17,9 @@ so that I do not need a second request to be right.
   keeps its layout.
 * The tests of reload-place-regressions that state the old-text line
   numbers change with this story.
+* From the review of search-place-mode-off, the same cause: `view.scroll` then
+  `search.start` in one request loses the scroll, and `nav.goto` then
+  `prompt.open` puts the old view's line into the new document.
 
 ## Acceptance criteria
 
