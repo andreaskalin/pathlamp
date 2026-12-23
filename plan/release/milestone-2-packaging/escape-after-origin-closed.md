@@ -27,3 +27,33 @@ so that a file someone closed stays closed.
 
 * **Crates:** pathlamp-tui. **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet.
+
+## Test writer's notes (2026-12-23)
+
+Tests are in `crates/pathlamp-tui/tests/escape_after_origin_closed.rs`, for
+the command prompt, the file finder and the heading finder (which shares
+their way back).
+
+* **Red (21):** closed; then a script's jump; then a script's `nav.back`;
+  closed while the history is at another closed file's entry; the only
+  document, with and without history; a directory. Each opens it again today.
+* **Guards:** open, with and without a jump; closed and opened again; the
+  help and a results list closed; a results list replaced; the search
+  prompt. With the file opened again, Escape goes to the entry held.
+* **A directory is a document:** closed, it is not listed again, as a file
+  is not opened (the Refinement says "document"; P106 says "file").
+* **Help and results lists** leave the history when closed (P103), so there
+  is nothing to go back to and the place shown stays. Already so.
+* **The only document:** nothing open and no location, before and after.
+* **`nav.back` does not open f5 right after Escape** in the case without a
+  jump: the history is still at f5's entry, and `nav.back` goes to the one
+  before (f4:40) without overwriting it (P102). Escape adds no entry, so the
+  test reaches f5 by Back after one jump on from the place shown (two steps
+  back). The first criterion's wording is left for the orchestrator.
+* **Not tested:** the help closed and opened again under the prompt. It
+  counts as open, but its old entry has left the history (P103); today the
+  help stays as the script left it.
+* **Old tests changed:** none. With a throwaway version of the rule every
+  test of pathlamp-tui passed.
+* The text of `prompt.abort` (in `prompt.rs`) says it puts the location
+  back; it needs the exception.
