@@ -207,9 +207,9 @@ impl Open {
     /// Opens a directory document as [`open`](Open::open) does, but a
     /// directory already open is replaced by the fresh listing and its
     /// view state by `view`: opening takes a new snapshot.
-    pub(crate) fn open_directory(&mut self, document: Document, view: DirView) -> &Document {
+    pub(crate) fn open_directory(&mut self, mut document: Document, view: DirView) -> &Document {
         let path = document.path.clone();
-        let was_open = self.take_for_relisting(&path);
+        let was_open = self.take_for_relisting(&mut document);
         self.directories.insert(path.clone(), view);
         self.open(document);
         self.relisted(&path, was_open);
@@ -219,9 +219,14 @@ impl Open {
     /// A jump to the directory document `document`, listed as `view` says,
     /// with the cursor at the start of `line`: [`open_directory`] and
     /// [`jump`](Open::jump) in one. Raises the generation.
-    pub(crate) fn jump_directory(&mut self, document: Document, view: DirView, line: usize) {
+    pub(crate) fn jump_directory(
+        &mut self,
+        mut document: Document,
+        view: DirView,
+        line: usize,
+    ) {
         let path = document.path.clone();
-        let was_open = self.take_for_relisting(&path);
+        let was_open = self.take_for_relisting(&mut document);
         self.directories.insert(path.clone(), view);
         let pos = pathlamp_nav::line_start(&document, line);
         self.jump(document, pos);
@@ -234,12 +239,16 @@ impl Open {
         self.directories.insert(path.to_owned(), view);
     }
 
-    /// Takes the open directory at `path` out, so that a fresh listing
-    /// replaces it; true when it was open.
-    fn take_for_relisting(&mut self, path: &str) -> bool {
-        let before = self.documents.len();
-        self.documents.retain(|d| d.path != path);
-        self.documents.len() != before
+    /// Takes the open directory at `document`'s path out, so that the fresh
+    /// listing `document` replaces it, one revision higher: the matches of a
+    /// search in the old one are not its own
+    /// ([`highlights`](Open::highlights)). True when it was open.
+    fn take_for_relisting(&mut self, document: &mut Document) -> bool {
+        let Some(index) = self.documents.iter().position(|d| d.path == document.path) else {
+            return false;
+        };
+        document.revision = self.documents.remove(index).revision + 1;
+        true
     }
 
     /// A directory that was open and is listed afresh did not enter the
