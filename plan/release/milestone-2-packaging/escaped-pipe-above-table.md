@@ -87,3 +87,11 @@ wrong place.
 the table properties with 60,000 cases). Its per-place count of the pipes
 taken out of a line failed the one-line budget: count in proportion. The
 places taken out of a line start after the spaces of a split tab.
+
+## Settled by the orchestrator (2026-12-23)
+
+* A table with body rows in a quote, a list or a footnote is cut at its end by
+  the same cause (`| b` without its last ` |`), and that is common: it is part
+  of this story, with a test added by the orchestrator.
+* Front matter after a byte order mark, and two faults of tables without a
+  leading pipe, are stories of their own.
