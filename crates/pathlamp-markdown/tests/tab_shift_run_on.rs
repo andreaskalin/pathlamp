@@ -49,3 +49,36 @@ fn emphasis_after_a_code_span_that_runs_onto_a_shifted_line() {
 fn emphasis_after_an_html_tag_that_runs_onto_a_shifted_line() {
     check("1. - x <i\n\tn='1'>*b* c");
 }
+
+// Each of these lines closes a link and stops in the middle of its tab:
+// after the item's three columns, a task item's three, a footnote's four and
+// an item's two, and an item's two before a quote without its marker.
+#[test]
+fn emphasis_after_a_closed_link_in_each_kind_of_block() {
+    check("1. - [a\n\t](u)*b* c");
+    check(" - [ ] a\n   - [a\n\t](u)*b* c");
+    check("1. [x] a\n   - [a\n\t](u)*b* c");
+    check("-\t[ ] a\n\n    - [a\n\t  \t](u)*b* c");
+    check("[^1]: - - [a\n\t\t](u)*b* c\n\nx[^1]\n");
+    check("- > [a\n\t](u)*b* c");
+}
+
+// The marker takes the rest of the tab.
+#[test]
+fn emphasis_after_a_quote_marker_that_follows_a_tab() {
+    check("- > a\n\t> *b* c");
+    check("- > a\n\t>*b* c");
+}
+
+// Six columns into the item: no marker, but text of the quote's paragraph.
+#[test]
+fn emphasis_after_an_angle_bracket_that_is_text() {
+    check("- > a\n\t\t> *b* c");
+}
+
+// A NUL is a space to comrak, also in the indent of a line.
+#[test]
+fn emphasis_after_a_nul_in_the_indent_of_a_line() {
+    check("- - - a\n\t\0*b* c");
+    check("[^1]: - a\n\t\0*b* c\n\nx[^1]\n");
+}

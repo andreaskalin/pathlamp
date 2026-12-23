@@ -1,7 +1,7 @@
-//! Where the shift of a tab-indented continuation line is read from: the
-//! first inline node after the line's break starts at the first byte after
-//! the line's indent, whatever it is (an escape, an entity, inline HTML,
-//! markup), and a node that spans lines takes each end's own line's shift.
+//! The shift of a tab-indented continuation line is the same whatever the
+//! line starts with: its first inline node starts at the first byte after
+//! the line's indent (an escape, an entity, inline HTML, markup), and a
+//! node that spans lines takes each end's own line's shift.
 //! Lines whose columns are right, with or without a tab, do not move.
 
 use pathlamp_markdown::parse;

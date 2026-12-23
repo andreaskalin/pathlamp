@@ -64,8 +64,8 @@
 //! A tab in the indent of a continuation line inside a nested list makes
 //! comrak report every column of that line, start and end, of every node,
 //! too far right by the same one to three bytes. The shift of a line is
-//! read from its first node, which starts right after the line's indent
-//! (see `line_shift`), and taken off every position on that line; a node
+//! found from its indent and the blocks around it (see `line_shifts`), and
+//! taken off every position on that line; a node
 //! that spans lines takes each end's own line's shift. After that a text
 //! span that is a literal slice of the source is still placed by its
 //! content (see `anchor_literal`): its range holds exactly its text, where
@@ -81,14 +81,21 @@ use crate::blocks::{Ctx, sound};
 use crate::links;
 use crate::places::{Places, places};
 use comrak::Node;
-use comrak::nodes::{NodeValue, Sourcepos};
+use comrak::nodes::{LineColumn, NodeValue, Sourcepos};
 use pathlamp_model::{Span, SpanKind};
 use pathlamp_text::Range;
+use std::cell::LazyCell;
 use std::collections::HashMap;
 
 /// Containers nested this deep (the top level is 0) keep their own span
 /// but are flattened into a literal text leaf.
 pub const MAX_SPAN_DEPTH: usize = 16;
+
+/// The columns a tab leads to are multiples of this.
+const TAB_STOP: usize = 4;
+
+/// Text this many columns into a block starts no other block in it.
+const CODE_INDENT: usize = 4;
 
 /// How the columns comrak reports for the nodes of a block or a cell differ
 /// from the bytes of the source.
@@ -96,7 +103,7 @@ struct Columns {
     /// The first source byte of a table cell, whose `\|` escapes comrak
     /// reduces.
     cell: Option<usize>,
-    /// The shift of each line in bytes, by its number (see
+    /// The shift of each shifted line in bytes, by its number (see
     /// [`Ctx::line_shifts`]).
     shifts: HashMap<usize, usize>,
 }
@@ -130,54 +137,100 @@ impl Ctx<'_> {
         self.level(node, within, 0, &columns)
     }
 
-    /// How far comrak reports the columns of each line below `node` that
-    /// follows a break shifted, in bytes by line. Only such a line can
-    /// be: its first node, at any depth, is the evidence (see
-    /// [`Ctx::line_shift`]).
+    /// How far comrak reports the columns of each line of `node` shifted, in
+    /// bytes by line; lines that are right are left out.
+    ///
+    /// A lazy continuation line is shifted (one that is not indented to the
+    /// innermost block around it) when a block further out takes a part of a
+    /// tab in its indent. comrak puts spaces in the text for the rest of the
+    /// tab and counts them besides the tab itself.
     fn line_shifts(&self, node: Node<'_>) -> HashMap<usize, usize> {
-        let mut shifts = HashMap::new();
-        let mut after_break = false;
-        for n in node.descendants().skip(1) {
-            let ast = n.data.borrow();
-            if matches!(ast.value, NodeValue::SoftBreak | NodeValue::LineBreak) {
-                after_break = true;
-            } else if std::mem::take(&mut after_break) {
-                let at = ast.sourcepos.start;
-                let text = matches!(ast.value, NodeValue::Text(_));
-                shifts
-                    .entry(at.line)
-                    .or_insert_with(|| self.line_shift(at.line, at.column, text));
-            }
-        }
-        shifts
+        let lines = node.data.borrow().sourcepos;
+        let contents = LazyCell::new(|| self.content_columns(node));
+        (lines.start.line + 1..=lines.end.line)
+            .filter_map(|line| {
+                let text = self.read_line(line);
+                let indent = &text[..text.len() - text.trim_start_matches([' ', '\t']).len()];
+                if !indent.contains('\t') {
+                    return None;
+                }
+                let width = columns_after(0, indent);
+                let reached = contents.partition_point(|&column| column <= width);
+                if reached == contents.len() {
+                    return None;
+                }
+                let content = *contents[..reached].last()?;
+                // A `>` is a quote's marker, which takes the indent before
+                // it, unless it is indented as code would be.
+                if text[indent.len()..].starts_with('>') && width - content < CODE_INDENT {
+                    return None;
+                }
+                let shift = split_tab(indent, content);
+                (shift > 0).then_some((line, shift))
+            })
+            .collect()
     }
 
-    /// How many bytes too far right comrak reports the columns of `line`,
-    /// whose first node it reports at `column`.
-    ///
-    /// That node starts at the first byte after the line's indent, so the
-    /// difference is the shift. A text that starts with an escaped
-    /// character (`\*`) is reported after its backslash, which is not a
-    /// shift. Only a tab in the indent shifts a line, by at most three
-    /// bytes; any other difference (a quote marker before the node) is
-    /// none.
-    fn line_shift(&self, line: usize, column: usize, text: bool) -> usize {
-        let s = self.text.text();
+    /// The text of `line` as comrak reads it.
+    fn read_line(&self, line: usize) -> &str {
         let start = self.offsets((line, 1), (line, 1)).0;
-        let indent = s[start..]
-            .bytes()
-            .take_while(|b| matches!(b, b' ' | b'\t'))
-            .count();
-        if !s[start..start + indent].contains('\t') {
-            return 0;
+        let len = self.text.line_text(line).map_or(0, str::len);
+        &self.read[start..start + len]
+    }
+
+    /// The columns (counted from 0, tabs expanded) at which the contents of
+    /// the list items and footnote definitions around `node` start, from the
+    /// outermost in. No indent leads into a quote, which has the last one.
+    fn content_columns(&self, node: Node<'_>) -> Vec<usize> {
+        let mut around: Vec<_> = node.ancestors().skip(1).collect();
+        around.reverse();
+        let mut columns = Vec::new();
+        let mut column = 0;
+        for block in around {
+            let ast = block.data.borrow();
+            column = match &ast.value {
+                NodeValue::Item(list) => column + list.marker_offset + list.padding,
+                NodeValue::TaskItem(_) => self.task_content(ast.sourcepos.start, column),
+                NodeValue::FootnoteDefinition(_) => column + 4,
+                NodeValue::BlockQuote | NodeValue::Alert(_) => usize::MAX,
+                _ => continue,
+            };
+            columns.push(column);
+            if column == usize::MAX {
+                break;
+            }
         }
-        let escaped = text
-            && matches!(s.as_bytes()[start + indent..], [b'\\', c, ..] if c.is_ascii_punctuation());
-        let first = indent + 1 + usize::from(escaped);
-        column
-            .checked_sub(first)
-            .filter(|&shift| shift <= 3)
-            .unwrap_or(0)
+        columns
+    }
+
+    /// The column at which the content of the task item that starts at
+    /// `start` begins, in a block whose content begins at `outer`. comrak
+    /// does not say it, as it does for other items.
+    fn task_content(&self, start: LineColumn, outer: usize) -> usize {
+        let line = self.read_line(start.line);
+        let at = start.column.saturating_sub(1);
+        let before = line.get(..at).unwrap_or("");
+        let item = line.get(at..).unwrap_or("");
+        // A bullet, or digits and a delimiter.
+        let marker = item.bytes().take_while(u8::is_ascii_digit).count() + 1;
+        let rest = item.get(marker..).unwrap_or("");
+        let content = rest.trim_start_matches([' ', '\t']);
+        let end = columns_after(0, before) + marker;
+        let space = columns_after(end, &rest[..rest.len() - content.len()]) - end;
+        // More than four columns, or a blank rest of the line: one is the
+        // marker's.
+        let space = if content.is_empty() || space > 4 {
+            1
+        } else {
+            space
+        };
+        // An item that does not start its line starts its parent's content.
+        let marker_at = if before.trim_matches([' ', '\t']).is_empty() {
+            columns_after(0, before)
+        } else {
+            outer
+        };
+        marker_at + marker + space
     }
 
     /// The source bytes of a node comrak reports at `sp`.
@@ -318,14 +371,11 @@ impl Ctx<'_> {
         out
     }
 
-    /// comrak counts the columns of a line after a tab in expanded columns
-    /// and a tab inside a list indent is consumed, so a text node's
-    /// `(start, end)` can be shifted from the bytes that hold its text. The
-    /// shift of its line is already taken off (see `line_shift`); this is
-    /// the check after it, and it leaves a range that holds `text` alone
-    /// (no occurrence is nearer than the one at comrak's start). It places
-    /// a text on a line whose shift has no evidence: one a code span runs
-    /// onto, which has no first node of its own.
+    /// comrak does not count some line endings (one inside the destination
+    /// of a link), so a text node's `(start, end)` can be off from the bytes
+    /// that hold its text. This is the check after the shift of its line is
+    /// taken off (see `line_shifts`), and it leaves a range that holds `text`
+    /// alone (no occurrence is nearer than the one at comrak's start).
     ///
     /// A text node that is a literal slice of the source (no escape or
     /// entity in it, so comrak's range is no longer than the text) is
@@ -506,6 +556,32 @@ impl Ctx<'_> {
             end: self.pos(b),
         }
     }
+}
+
+/// The column, counted from 0, that `text` leads to from `column`.
+fn columns_after(column: usize, text: &str) -> usize {
+    text.bytes().fold(column, column_after)
+}
+
+/// The column after `byte` at `column`: a tab leads to the next tab stop.
+fn column_after(column: usize, byte: u8) -> usize {
+    match byte {
+        b'\t' => (column / TAB_STOP + 1) * TAB_STOP,
+        _ => column + 1,
+    }
+}
+
+/// How many columns are left after `column` of the tab in `indent` that it
+/// splits, or 0 when it splits none.
+fn split_tab(indent: &str, column: usize) -> usize {
+    let mut from = 0;
+    for byte in indent.bytes() {
+        if from >= column {
+            break;
+        }
+        from = column_after(from, byte);
+    }
+    from.saturating_sub(column)
 }
 
 /// The leaves of `spans` that an alt text shows, without the containers
