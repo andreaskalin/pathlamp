@@ -59,6 +59,10 @@ fn open(session: &mut Session, path: &str) {
     call(session, "doc.open", json!({ "path": path }));
 }
 
+fn close(session: &mut Session, path: &str) {
+    call(session, "doc.close", json!({ "path": path }));
+}
+
 fn current(session: &mut Session) -> String {
     session.current_document().unwrap().path.clone()
 }
@@ -242,4 +246,82 @@ fn an_open_document_is_taken_before_a_file_of_its_name() {
     let at = call(&mut session, "nav.goto", json!({"path": id, "line": 2}));
     assert_eq!(at["path"], id.as_str());
     assert_eq!(current(&mut session), id);
+}
+
+#[test]
+fn a_file_with_a_generated_looking_name_is_the_file_when_none_is_open() {
+    let files = files();
+    for name in ["results:x", "help:keys"] {
+        fs::write(files.root.join(name), "a file\nof that name\n").unwrap();
+        let mut session = Session::new();
+        open(&mut session, &files.paths[0]);
+        let at = call(&mut session, "nav.goto", json!({"path": name, "line": 2}));
+        assert_eq!(at["path"], files.root.join(name).to_str().unwrap());
+        assert_eq!(at["pos"]["line"], 2);
+    }
+}
+
+#[test]
+fn dot_slash_names_the_file_while_the_document_is_open() {
+    let files = files();
+    let mut session = Session::new();
+    open(&mut session, &files.paths[0]);
+    let id = help(&mut session);
+    fs::write(files.root.join(&id), "a file\n").unwrap();
+    open(&mut session, &files.paths[0]);
+
+    let typed = format!("./{id}");
+    let at = call(&mut session, "nav.goto", json!({ "path": typed }));
+    let path = at["path"].as_str().unwrap();
+    assert!(
+        path.starts_with(files.root.to_str().unwrap()),
+        "{path} is not the file"
+    );
+}
+
+#[test]
+fn a_closed_results_list_is_an_error() {
+    let files = files();
+    let mut session = Session::new();
+    open(&mut session, &files.paths[0]);
+    let id = results(&mut session, &files);
+    close(&mut session, &id);
+    let left = location(&mut session);
+
+    let by_open = refused(&mut session, "doc.open", json!({ "path": id }));
+    let by_goto = refused(&mut session, "nav.goto", json!({"path": id, "line": 1}));
+    assert_eq!(by_goto.code(), by_open.code(), "{by_goto:?}");
+    assert_eq!(by_goto.kind(), by_open.kind(), "{by_goto:?}");
+    assert_eq!(location(&mut session), left);
+}
+
+#[test]
+fn goto_a_line_of_an_open_directory() {
+    let files = files();
+    let mut session = Session::new();
+    let root = files.root.to_str().unwrap();
+    open(&mut session, root);
+    open(&mut session, &files.paths[0]);
+
+    let at = call(&mut session, "nav.goto", json!({"path": root, "line": 2}));
+    assert_eq!(at["path"], root);
+    assert_eq!(at["pos"]["line"], 2);
+}
+
+#[test]
+fn goto_in_markdown_and_source_files_is_unchanged() {
+    let files = files();
+    for (name, text) in [
+        ("notes.md", "# Head\n\nwords\n"),
+        ("main.rs", "fn main() {\n    let x = 1;\n}\n"),
+    ] {
+        let path = files.root.join(name);
+        fs::write(&path, text).unwrap();
+        let mut session = Session::new();
+        open(&mut session, &files.paths[0]);
+        let at = call(&mut session, "nav.goto", json!({"path": name, "line": 3}));
+        assert_eq!(at["path"], path.to_str().unwrap());
+        assert_eq!(at["pos"]["line"], 3);
+        assert_eq!(history(&mut session).len(), 2);
+    }
 }
