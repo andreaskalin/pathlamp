@@ -202,3 +202,20 @@ fn a_space_and_a_newline_at_the_start_of_a_code_span() {
 fn two_spaces_that_are_both_shown() {
     maps_at("`  a`", &[(" ", 1..2), (" ", 2..3), ("a", 3..4)]);
 }
+
+// A link in an image's alt text, with decomposed accents.
+
+#[test]
+fn a_link_in_alt_text_with_the_accent_in_its_target_and_after_it() {
+    let md = "![[s](ea\u{301}bcd)e\u{301}bcd](y)";
+    maps_at(
+        md,
+        &[
+            ("s", 3..4),
+            ("e\u{301}", 14..17),
+            ("b", 17..18),
+            ("c", 18..19),
+            ("d", 19..20),
+        ],
+    );
+}
