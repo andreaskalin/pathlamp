@@ -313,16 +313,21 @@ fn in_prefix(b: &u8) -> bool {
 /// is the line's own text, as an indent is where the line leaves out the
 /// markers of its quote, and a `>` after a deep indent.
 fn hidden_prefix(line: &str, rendered: &str) -> usize {
-    let prefix = line.as_bytes()[..line_prefix(line)].iter();
-    let own = rendered.bytes().take(prefix.len()).take_while(in_prefix);
-    let hidden = prefix.len() - own.clone().count();
-    let same = prefix.clone().skip(hidden).zip(own);
-    let shown = |(&b, c): (&u8, u8)| b == c || b == b'\0' && c == b' ';
-    if same.clone().all(shown) && (hidden > 0 || !rendered.starts_with('>')) {
-        hidden
-    } else {
-        prefix.len()
-    }
+    /// The longest text of its own that is looked for.
+    const OWN: usize = 64;
+    let prefix = &line.as_bytes()[..line_prefix(line)];
+    let shown = |own: &[u8]| {
+        own.len() <= rendered.len()
+            && own
+                .iter()
+                .zip(rendered.bytes())
+                .all(|(&b, c)| b == c || b == b'\0' && c == b' ')
+    };
+    // With nothing before it, a `>` is a marker.
+    let from = usize::from(rendered.starts_with('>')).max(prefix.len().saturating_sub(OWN));
+    (from..prefix.len())
+        .find(|&hidden| shown(&prefix[hidden..]))
+        .unwrap_or(prefix.len())
 }
 
 /// The characters that are the second one of an HTML entity of two
