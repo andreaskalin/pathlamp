@@ -192,7 +192,14 @@ fn search<'r>(rendered: &'r str, source: &str, kind: SpanKind) -> Vec<(&'r str, 
     let mut reader = Reader::new(source, 0, kind == SpanKind::Code);
     if reader.code {
         let content = source.bytes().take_while(|&b| b == b'`').count();
-        reader.open_code(content + stripped(&source[content..], rendered));
+        let ticks = &source[..content];
+        let end = source.len()
+            - if source[content..].ends_with(ticks) {
+                content
+            } else {
+                0
+            };
+        reader.open_code(content + shown_code(&source[content..end]).start);
     }
     let end = source.len();
     let mut out: Vec<(&str, Range<usize>)> = Vec::new();
@@ -242,23 +249,34 @@ fn grapheme(
     Some(whole)
 }
 
-/// The byte length of the blank the parser stripped from the start of
-/// `content`, a code span's source after its backticks, if it stripped
-/// one: the source then has more blanks before its text than `rendered`.
-pub(crate) fn stripped(content: &str, rendered: &str) -> usize {
-    let (mut blanks, mut at) = (0, 0);
-    while let Some(n) = blank(&content[at..]) {
-        blanks += 1;
-        at += n;
-        if content[..at].ends_with(['\r', '\n']) {
-            at += line_prefix(&content[at..]);
+/// What a code span shows of `content`, its source between the
+/// backticks. The parser strips a blank from each end when both have one
+/// and something else is between them.
+pub(crate) fn shown_code(content: &str) -> Range<usize> {
+    let all = 0..content.len();
+    let Some(first) = blank(content) else {
+        return all;
+    };
+    // After the last line ending there can be only the line's prefix.
+    let line = content.rfind(['\r', '\n']).map_or(0, |at| at + 1);
+    let last = if line > 0 && line + line_prefix(&content[line..]) == content.len() {
+        line - 1 - usize::from(content[..line].ends_with("\r\n"))
+    } else if content.ends_with([' ', '\0']) {
+        content.len() - 1
+    } else {
+        return all;
+    };
+    let mut text = first;
+    while let Some(n) = blank(&content[text..]) {
+        text += n;
+        if content[..text].ends_with(['\r', '\n']) {
+            text += line_prefix(&content[text..]);
         }
     }
-    let shown = rendered.bytes().take(blanks).take_while(|&b| b == b' ');
-    if shown.count() == blanks {
-        0
+    if text < content.len() {
+        first..last
     } else {
-        blank(content).unwrap_or(0)
+        all
     }
 }
 
@@ -275,7 +293,7 @@ fn blank(s: &str) -> Option<usize> {
 
 /// The byte length of the indent and the quote markers at the start of
 /// `line`, a line of a span after its first. They render nothing.
-pub(crate) fn line_prefix(line: &str) -> usize {
+fn line_prefix(line: &str) -> usize {
     line.bytes().take_while(in_prefix).count()
 }
 
@@ -283,17 +301,19 @@ fn in_prefix(b: &u8) -> bool {
     matches!(b, b' ' | b'\t' | b'\0' | b'>')
 }
 
-/// Like [`line_prefix`], for a line rendered as `rendered`: without the
-/// markers that are its own text, as they are after a deep indent.
+/// Like [`line_prefix`], for a line rendered as `rendered`: without what
+/// is the line's own text, as an indent is where the line leaves out the
+/// markers of its quote, and a `>` after a deep indent.
 fn hidden_prefix(line: &str, rendered: &str) -> usize {
-    let prefix = line_prefix(line);
-    if !rendered.starts_with('>') {
-        return prefix;
-    }
-    let own = rendered.bytes().take(prefix).take_while(in_prefix).count();
-    match line[..prefix].strip_suffix(&rendered[..own]) {
-        Some(hidden) if !hidden.is_empty() => hidden.len(),
-        _ => prefix,
+    let prefix = line.as_bytes()[..line_prefix(line)].iter();
+    let own = rendered.bytes().take(prefix.len()).take_while(in_prefix);
+    let hidden = prefix.len() - own.clone().count();
+    let same = prefix.clone().skip(hidden).zip(own);
+    let shown = |(&b, c): (&u8, u8)| b == c || b == b'\0' && c == b' ';
+    if same.clone().all(shown) && (hidden > 0 || !rendered.starts_with('>')) {
+        hidden
+    } else {
+        prefix.len()
     }
 }
 

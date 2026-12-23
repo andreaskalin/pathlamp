@@ -13,7 +13,7 @@
 //! (`[text][label]`), which is a link only if its label is defined. A
 //! reference to a footnote (`[^label]`) shows nothing in an alt text.
 
-use crate::inline::{Reader, line_prefix, stripped};
+use crate::inline::{Reader, shown_code};
 use std::ops::Range;
 
 /// Markup in an alt text.
@@ -21,7 +21,7 @@ use std::ops::Range;
 enum Mark {
     /// It renders nothing up to `end`.
     Hidden { end: usize },
-    /// A code span up to `end`, with its `content`.
+    /// A code span up to `end`, which shows its `content`.
     Code { content: Range<usize>, end: usize },
     /// A `[` or `![` that no target follows. If it is not shown, it opens
     /// a reference, whose `]` is at `close` and whose label ends at `end`.
@@ -81,7 +81,11 @@ impl<'s> Alt<'s> {
             } else if let Some((_, mark)) = self.marks.next_if(|&(start, _)| start == at) {
                 match mark {
                     Mark::Hidden { end } => self.reader.at = end,
-                    Mark::Code { content, end } => self.open_code(content, end, rendered),
+                    Mark::Code { content, end } => {
+                        self.reader.open_code(content.start);
+                        self.code = Some((content.end, end));
+                        self.reader.start_line(rendered);
+                    }
                     Mark::Reference { close, end } => {
                         let source = &self.reader.source[at..];
                         let bracket = &source[..opening(source)];
@@ -113,16 +117,6 @@ impl<'s> Alt<'s> {
         self.reader.at = end;
         while self.marks.next_if(|&(start, _)| start < end).is_some() {}
     }
-
-    /// Go into a code span that ends at `end`, before its first character
-    /// in `rendered`.
-    fn open_code(&mut self, content: Range<usize>, end: usize, rendered: &str) {
-        let source = &self.reader.source[content.clone()];
-        let first = stripped(source, rendered);
-        let last = if first > 0 { padding(source) } else { 0 };
-        self.reader.open_code(content.start + first);
-        self.code = Some((content.end - last, end));
-    }
 }
 
 const OPENING: &str = "![";
@@ -131,19 +125,6 @@ const OPENING: &str = "![";
 fn opening(source: &str) -> usize {
     if source.starts_with(OPENING) {
         OPENING.len()
-    } else {
-        1
-    }
-}
-
-/// The byte length of the last blank of `content`, a code span's source
-/// between its backticks: a line ending with the prefix of the last line
-/// after it, or one character.
-fn padding(content: &str) -> usize {
-    let line = content.rfind(['\r', '\n']).map_or(0, |at| at + 1);
-    if line > 0 && line + line_prefix(&content[line..]) == content.len() {
-        let ending = 1 + usize::from(content[..line].ends_with("\r\n"));
-        content.len() - line + ending
     } else {
         1
     }
@@ -168,8 +149,9 @@ fn marks(source: &str) -> (Vec<(usize, Mark)>, usize) {
                 let content = at + run;
                 at = content;
                 if let Some(close) = ticks.closing(bytes, content, run) {
+                    let shown = shown_code(&source[content..close]);
                     let mark = Mark::Code {
-                        content: content..close,
+                        content: content + shown.start..content + shown.end,
                         end: close + run,
                     };
                     marks.push((content - run, mark));
@@ -267,7 +249,7 @@ fn autolink(s: &str) -> Option<usize> {
     let length = s
         .bytes()
         .position(|b| b <= b' ' || matches!(b, b'<' | b'>'))?;
-    let address = s[..length].as_bytes();
+    let address = &s.as_bytes()[..length];
     let is_uri = address.first()?.is_ascii_alphabetic()
         && address.iter().position(|&b| b == b':').is_some_and(|n| {
             (2..=32).contains(&n)
