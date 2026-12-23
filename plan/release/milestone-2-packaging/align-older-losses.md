@@ -81,3 +81,13 @@ so that the rest of the text is not lost.
   outside the worktree, passed the fixed cases, 400 000 cases of the
   property and 300 000 of the strict `paragraphs` law. It is not
   committed and is no model for the implementation.
+
+**Orchestrator, 2026-12-23, on the writer's questions:**
+
+* The exception in the strict law for `&fjlig;` and `&ThickSpace;` is
+  accepted: one entity shown as two graphemes can be on two rows, and maps
+  back to the first. The module doc of `map.rs` says so too.
+* Taken into the story, as the same cause (alt text and skipped markup are
+  searched, not read): a newline in a code span in alt text, a NUL in plain
+  text before an escape, and an image inside alt text. The implementer
+  writes their tests.
