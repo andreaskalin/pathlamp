@@ -9,7 +9,9 @@
 //!
 //! What the source alone does not tell is taken from the rendered text: a
 //! delimiter of emphasis (`*`, `_`, `~`) is hidden when the character
-//! shown is another one.
+//! shown is another one, and so are the brackets of a reference
+//! (`[text][label]`), which is a link only if its label is defined. A
+//! reference to a footnote (`[^label]`) shows nothing in an alt text.
 
 use crate::inline::{Reader, line_prefix, stripped};
 use std::ops::Range;
@@ -21,7 +23,10 @@ enum Mark {
     Hidden { end: usize },
     /// A code span up to `end`, with its `content`.
     Code { content: Range<usize>, end: usize },
-    /// A `[` or `![` that no target follows: itself.
+    /// A `[` or `![` that no target follows. If it is not shown, it opens
+    /// a reference, whose `]` is at `close` and whose label ends at `end`.
+    Reference { close: usize, end: usize },
+    /// A `[` or `![` that nothing closes: itself.
     Text,
 }
 
@@ -34,6 +39,9 @@ pub(crate) struct Alt<'s> {
     end: usize,
     /// While in a code span, where its shown content and the span end.
     code: Option<(usize, usize)>,
+    /// The references that the reader is in: where the `]` and the whole
+    /// of each start and end.
+    references: Vec<(usize, usize)>,
 }
 
 impl<'s> Alt<'s> {
@@ -48,6 +56,7 @@ impl<'s> Alt<'s> {
             marks: marks.into_iter().peekable(),
             end,
             code: None,
+            references: Vec::new(),
         })
     }
 
@@ -66,10 +75,24 @@ impl<'s> Alt<'s> {
                 self.code = None;
                 self.reader.code = false;
                 self.reader.at = after;
+            } else if let Some((_, end)) = self.references.pop_if(|&mut (close, _)| close == at) {
+                self.skip_to(end);
             } else if let Some((_, mark)) = self.marks.next_if(|&(start, _)| start == at) {
                 match mark {
                     Mark::Hidden { end } => self.reader.at = end,
                     Mark::Code { content, end } => self.open_code(content, end, rendered),
+                    Mark::Reference { close, end } => {
+                        let source = &self.reader.source[at..];
+                        let bracket = &source[..opening(source)];
+                        if rendered.starts_with(bracket) {
+                            // Not defined, so text.
+                        } else if source.starts_with("[^") {
+                            self.skip_to(close + 1);
+                        } else {
+                            self.reader.at += bracket.len();
+                            self.references.push((close, end));
+                        }
+                    }
                     Mark::Text => {}
                 }
             } else if at >= self.end {
@@ -84,6 +107,12 @@ impl<'s> Alt<'s> {
         }
     }
 
+    /// Go on at `end`, past the markup before it.
+    fn skip_to(&mut self, end: usize) {
+        self.reader.at = end;
+        while self.marks.next_if(|&(start, _)| start < end).is_some() {}
+    }
+
     /// Go into a code span that ends at `end`, before its first character
     /// in `rendered`.
     fn open_code(&mut self, content: Range<usize>, end: usize, rendered: &str) {
@@ -96,6 +125,15 @@ impl<'s> Alt<'s> {
 }
 
 const OPENING: &str = "![";
+
+/// The byte length of the `[` or `![` that `source` starts with.
+fn opening(source: &str) -> usize {
+    if source.starts_with(OPENING) {
+        OPENING.len()
+    } else {
+        1
+    }
+}
 
 /// The byte length of the last blank of `content`, a code span's source
 /// between its backticks: a line ending with the prefix of the last line
@@ -149,20 +187,25 @@ fn marks(source: &str) -> (Vec<(usize, Mark)>, usize) {
                 at += 1;
             }
             b']' => {
-                let Some(opening) = open.pop() else {
+                let Some(bracket) = open.pop() else {
                     return (marks, at);
                 };
-                let start = marks[opening].0;
+                let start = marks[bracket].0;
                 let image = bytes[start] == b'!';
                 let target = target(bytes, at + 1).filter(|_| image || !in_link);
                 if let Some(end) = target {
-                    let text = start + if image { OPENING.len() } else { 1 };
-                    marks[opening].1 = Mark::Hidden { end: text };
+                    let text = start + opening(&source[start..]);
+                    marks[bracket].1 = Mark::Hidden { end: text };
                     marks.push((at, Mark::Hidden { end }));
                     in_link |= !image;
                     at = end;
                 } else {
+                    let close = at;
                     at += 1;
+                    if image || !in_link {
+                        let end = label(bytes, at).unwrap_or(at);
+                        marks[bracket].1 = Mark::Reference { close, end };
+                    }
                 }
             }
             _ => at += 1,
@@ -210,6 +253,25 @@ impl Default for Ticks {
 
 fn run_of_ticks(bytes: &[u8]) -> usize {
     bytes.iter().take_while(|&&b| b == b'`').count()
+}
+
+/// The end of the `[label]` at `at`, if one is there.
+fn label(bytes: &[u8], at: usize) -> Option<usize> {
+    if bytes.get(at) != Some(&b'[') {
+        return None;
+    }
+    // The parser takes a label of a thousand bytes.
+    let limit = at + 1002;
+    let mut at = at + 1;
+    while at < limit {
+        match bytes.get(at)? {
+            b']' => return Some(at + 1),
+            b'[' => return None,
+            b'\\' if bytes.get(at + 1).is_some_and(u8::is_ascii_punctuation) => at += 2,
+            _ => at += 1,
+        }
+    }
+    None
 }
 
 /// The end of the `(target "title")` at `at`, if one is there.
