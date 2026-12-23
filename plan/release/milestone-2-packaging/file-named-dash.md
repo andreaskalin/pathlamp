@@ -27,7 +27,7 @@ so that they agree.
 
 * **Crates:** pathlamp-core; black-box test in pathlamp (its own working
   directory). **Split roles** (P100).
-* **Points:** 2. **Model:** sonnet.
+* **Points:** 3 (2 before the command line and the two commands below). **Model:** sonnet.
 
 ## Test writer's notes (2026-12-23)
 
@@ -57,3 +57,15 @@ Tests: `crates/pathlamp/tests/stdin_named_dash.rs`.
   `search.filter_lines` (1001 without the file, filters it with it) and
   `bookmark.set` (bookmarks it). `user.open_with` hands `-` on as typed;
   `git.blame` and `git.diff` refuse it. A decision for the orchestrator.
+
+**Orchestrator, 2026-12-23, on the writer's questions:**
+
+* The command line (`pathlamp -`, `pathlamp render -`, piped input) is in the
+  story: `crates/pathlamp` is touched too. So is `./-` open beside `-`.
+* `nav.goto` refuses every directory, `./-` too: right as it is.
+* `search.filter_lines` takes `-` as the open document of standard input;
+  not open, it is 1001 `doc.not_open`, as for the other readers.
+  `bookmark.set` refuses `-` with 1003 `doc.not_a_file`: standard input
+  cannot be opened by a later session. The implementer writes both tests.
+* A link to `-` or `./-` in a document leads to the file, as today.
+  `user.open_with` is left as it is.
