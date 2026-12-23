@@ -105,3 +105,43 @@ fn jumping_to_an_entry_of_a_filtered_directory_goes_to_a_place_and_keeps_it() {
     let reached = reach(&mut session, "nav.jump", json!({"index": 0}));
     assert_eq!(reached["pos"]["line"], 25, "{reached}");
 }
+
+/// The folder `a/` of thirty files and two files beside it. The listing,
+/// `a/` expanded, is left at line 25 by a jump to its own first line, and
+/// `a/` then collapsed: three lines.
+fn collapsed() -> (Tree, Session) {
+    let inner = (1..=30).map(|n| format!("a/x{n:02}"));
+    let tree = Tree::new(inner.chain(["y1".to_owned(), "y2".to_owned()]));
+    let mut session = Session::new();
+    call(&mut session, "dir.open", json!({"path": tree.root}));
+    call(&mut session, "dir.expand", json!({"path": "a"}));
+    cursor(&mut session, 25, 1, 20);
+    call(
+        &mut session,
+        "nav.goto",
+        json!({"path": tree.root, "line": 1}),
+    );
+    call(&mut session, "dir.collapse", json!({"path": "a"}));
+    (tree, session)
+}
+
+#[test]
+fn back_to_an_entry_in_a_collapsed_folder_goes_to_a_place_in_the_listing() {
+    let (tree, mut session) = collapsed();
+
+    let reached = reach(&mut session, "nav.back", json!({}));
+
+    assert_eq!(reached["path"], tree.root.as_str(), "{reached}");
+}
+
+#[test]
+fn the_entry_left_again_while_collapsed_gives_its_line_once_the_folder_is_expanded() {
+    let (_tree, mut session) = collapsed();
+    reach(&mut session, "nav.back", json!({}));
+    reach(&mut session, "nav.forward", json!({}));
+    call(&mut session, "dir.expand", json!({"path": "a"}));
+
+    let reached = reach(&mut session, "nav.back", json!({}));
+
+    assert_eq!(reached["pos"]["line"], 25, "{reached}");
+}
