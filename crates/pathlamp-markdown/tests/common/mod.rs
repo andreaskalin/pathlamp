@@ -93,6 +93,12 @@ pub fn spans_of(doc: &Document) -> Vec<Vec<Span>> {
     out
 }
 
+/// A NUL is parsed as a space (see the crate docs), so it is one in a
+/// span's text.
+pub fn read_nul(raw: &str) -> String {
+    raw.replace('\0', " ")
+}
+
 /// Decode backslash escapes and the few entities the corpora use.
 pub fn decode(raw: &str) -> String {
     let mut out = String::new();
@@ -229,7 +235,8 @@ fn verify_level(
                 } else {
                     own.to_string()
                 };
-                if norm(&unquote(&s.text)) != norm(&unquote(own.trim_matches('`'))) {
+                let own_read = read_nul(own.trim_matches('`'));
+                if norm(&unquote(&s.text)) != norm(&unquote(&own_read)) {
                     return Err(format!("code text {:?} vs {own:?}", s.text));
                 }
             }
@@ -250,7 +257,15 @@ fn verify_level(
                     // `[text](..)`, `[text][..]`, `[text]`: the text, then `]`.
                     let l = last.unwrap_or(a + 1);
                     verify_level(text, &s.children, (a + 1, l), &|c| c.is_whitespace(), cell)?;
-                    if !text[l..e].starts_with(']') || !(own.ends_with(')') || own.ends_with(']')) {
+                    // A line ending in the link text can be followed by
+                    // the indent of the line that closes it.
+                    let broken = s.children.last().is_some_and(|c| c.kind == SpanKind::Break);
+                    let close = if broken {
+                        text[l..e].trim_start_matches([' ', '\t'])
+                    } else {
+                        &text[l..e]
+                    };
+                    if !close.starts_with(']') || !(own.ends_with(')') || own.ends_with(']')) {
                         return Err(format!("link syntax {own:?}"));
                     }
                 } else if own.starts_with('<') {
@@ -301,7 +316,7 @@ fn verify_level(
                 }
             }
             SpanKind::Text => {
-                if decode(own) != s.text {
+                if read_nul(&decode(own)) != s.text {
                     return Err(format!(
                         "text {own:?} decodes to {:?}, span {:?}",
                         decode(own),

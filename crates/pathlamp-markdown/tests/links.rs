@@ -360,15 +360,16 @@ fn deeply_nested_alt_text_is_kept_whole() {
     assert_eq!(text, want);
 }
 
-/// The positions the parser gives after escaped pipes and a wide character
-/// are off: the pieces of the alt text have no source of their
-/// own, and the cell must not lose its image for that.
 #[test]
-fn an_image_in_a_table_cell_whose_pieces_have_no_places_is_kept() {
+fn an_image_in_a_table_cell_after_escaped_pipes_has_pieces_with_their_source() {
     let doc = parse_str("| h |\n|---|\n| ![\\|\\|世*x*](y) |\n");
     let image = &doc.blocks[0].rows[1][0][0];
     assert_eq!(image.kind, SpanKind::Image);
     assert_eq!(src(&doc, image), "![\\|\\|世*x*](y)");
-    let pieces: Vec<_> = image.children.iter().map(|s| s.text.as_str()).collect();
-    assert_eq!(pieces, ["||世x"]);
+    let pieces: Vec<_> = image
+        .children
+        .iter()
+        .map(|s| (s.text.as_str(), src(&doc, s)))
+        .collect();
+    assert_eq!(pieces, [("||世", "\\|\\|世"), ("x", "x")]);
 }

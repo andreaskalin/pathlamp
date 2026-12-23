@@ -244,7 +244,7 @@ backlog items):
 * [x] [Text after a mark that joins as shown still maps to its source](milestone-2-packaging/align-joined-marks.md) — 3 pts (found 2026-12-23 by map-compact-oracle-code; older; split roles)
 * [x] [Entities in alt text, and rare characters in code spans, keep their place](milestone-2-packaging/align-older-losses.md) — 8 pts (5 before the parser handed the places over; 3 before the review's findings; found 2026-12-23 by align-joined-marks; older; split roles)
 * [x] [A long line full of markup opens in time in proportion to its length](milestone-2-packaging/inline-markup-quadratic.md) — 5 pts (found 2026-12-23 by align-older-losses; older; do it early; split roles)
-* [ ] [The parser gives inline text its place in cells, tabbed lists and beside a NUL](milestone-2-packaging/inline-places-parser.md) — 3 pts (found 2026-12-23 by align-older-losses; older; split roles)
+* [x] [The parser gives inline text its place in cells, tabbed lists and beside a NUL](milestone-2-packaging/inline-places-parser.md) — 3 pts (found 2026-12-23 by align-older-losses; older; split roles)
 * [ ] [Text after a link definition in the same paragraph has its own source](milestone-2-packaging/places-after-definition.md) — 3 pts (found 2026-12-23 by inline-places-parser; older; split roles)
 * [ ] [Markup after a link written over two lines has its own source](milestone-2-packaging/places-after-multiline-link.md) — 5 pts (found 2026-12-23 by inline-places-parser; older; split roles)
 * [ ] [Back returns the cursor to the line it was on](milestone-2-packaging/back-keeps-cursor-entry.md) — 3 pts (found 2026-12-23 by the review of list-cursor-by-entry; older; split roles)
