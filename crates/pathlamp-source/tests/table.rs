@@ -240,3 +240,18 @@ proptest! {
         }
     }
 }
+
+/// Release 2, front-matter-after-bom: spreadsheets write CSV with a byte
+/// order mark, which is no part of the first field.
+#[test]
+fn a_byte_order_mark_is_no_part_of_the_first_field() {
+    for (text, first) in [
+        ("\u{feff}name,n\r\nx,1\r\n", "name"),
+        ("\u{feff}\"a,b\",n\r\nx,1\r\n", "a,b"),
+    ] {
+        let d = doc("t.csv", text);
+        assert_eq!(grid(&d), strings(&[&[first, "n"], &["x", "1"]]), "{text:?}");
+        let cell = d.blocks[0].rows[0][0][0].source;
+        assert_eq!(cell.start.offset, 3, "{text:?}");
+    }
+}
