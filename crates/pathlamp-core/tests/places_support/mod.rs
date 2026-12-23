@@ -1,6 +1,9 @@
 //! Whether a location is a place in the document the session has open,
 //! and the calls the tests of that share.
 
+// Each test that uses this uses a part of it.
+#![allow(dead_code)]
+
 use pathlamp_core::Session;
 use pathlamp_text::{PosSpec, TextStore};
 use serde_json::{Value, json};
