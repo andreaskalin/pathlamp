@@ -36,3 +36,14 @@ so that its links and emphasis are what I see.
 * **Crates:** pathlamp-markdown. **Split roles** (P100). After
   places-above-crlf-table.
 * **Points:** 2. **Model:** sonnet (writer), sonnet (implementer).
+
+## Added by places-after-multiline-link (2026-12-23)
+
+* The search in `anchor_literal` and `code_end` are now reached almost only
+  after `\|` above a table and in some cells without a leading pipe. When this
+  story gives those their places, take both out if a probe shows that nothing
+  reaches them; that also corrects `&nGt;` followed by the same characters
+  written out.
+* Older, rare, and left: definitions, then `===` as text, then text right
+  above a table (`[z]: /z` / `===` / `a` / `| h |` / `|---|`): comrak puts the
+  table too on too early a line. Such a paragraph keeps comrak's places.
