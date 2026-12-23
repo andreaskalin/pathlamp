@@ -35,7 +35,8 @@ so that its links and emphasis are what I see.
 
 * **Crates:** pathlamp-markdown. **Split roles** (P100). After
   places-above-crlf-table.
-* **Points:** 2. **Model:** sonnet (writer), sonnet (implementer).
+* **Points:** 3 (2 before what was added). **Model:** sonnet (writer), opus
+  (implementer).
 
 ## Added by places-after-multiline-link (2026-12-23)
 
