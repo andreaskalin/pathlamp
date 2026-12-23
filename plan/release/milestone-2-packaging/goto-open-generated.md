@@ -16,7 +16,7 @@ so that I can go to a line in it, as `doc.open` can show it.
 
 ## Acceptance criteria
 
-- [ ] `nav.goto` with the path of an open results list, help document or
+- [x] `nav.goto` with the path of an open results list, help document or
       git document goes to the line given in it; a path that is not open is
       a file path as before, and a closed one is an error.
 
@@ -36,3 +36,9 @@ so that I can go to a line in it, as `doc.open` can show it.
   only code and kind are compared, not the path in the message.
 * An open directory already works by its absolute path. A closed directory
   is left out: `doc.open` lists it again and does not refuse it.
+
+**Verified (orchestrator, 2026-12-23):** done together with its neighbour
+(goto-open-generated and run-batch-reads-dash, one branch): `xtask red` 2 of
+2; full `xtask ci` passed. The acceptance tests are unchanged by the
+implementer; the diff was read by the orchestrator. The contract text is in
+`docs/command-signatures.md`.

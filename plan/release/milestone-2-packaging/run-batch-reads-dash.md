@@ -18,7 +18,7 @@ so that my script does not hang.
 
 ## Acceptance criteria
 
-- [ ] Such a request is answered with an error at once, and the requests
+- [x] Such a request is answered with an error at once, and the requests
       after it are answered; `run` without `--batch` is unchanged.
 
 ## Execution notes
@@ -36,3 +36,9 @@ so that my script does not hang.
 * The message must say both "standard input" and "requests".
 * `doc.reload`, `doc.close` and `doc.info` with `path=-` read nothing and
   are not tested.
+
+**Verified (orchestrator, 2026-12-23):** done together with its neighbour
+(goto-open-generated and run-batch-reads-dash, one branch): `xtask red` 2 of
+2; full `xtask ci` passed. The acceptance tests are unchanged by the
+implementer; the diff was read by the orchestrator. The contract text is in
+`docs/command-signatures.md`.
