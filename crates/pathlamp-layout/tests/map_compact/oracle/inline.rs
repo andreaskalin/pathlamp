@@ -204,9 +204,14 @@ fn search<'r>(rendered: &'r str, source: &str, kind: SpanKind) -> Vec<(&'r str, 
     let mut reader = Reader::new(source, from, kind == SpanKind::Code);
     if reader.code {
         let content = source.bytes().take_while(|&b| b == b'`').count();
-        let shown = &source[content..];
-        let shown = shown.strip_suffix(&source[..content]).unwrap_or(shown);
-        reader.open_code(content + shown_code(shown).start);
+        let (ticks, rest) = source.split_at(content);
+        let stripped = match rest.strip_suffix(ticks) {
+            Some(content) => shown_code(content).start,
+            // The parser's range can end too early, before a table.
+            None if rendered.starts_with(' ') => 0,
+            None => blank(rest).unwrap_or(0),
+        };
+        reader.open_code(content + stripped);
     }
     let end = source.len();
     let mut out: Vec<(&str, Range<usize>)> = Vec::new();
@@ -274,7 +279,7 @@ pub(crate) fn shown_code(content: &str) -> Range<usize> {
     } else {
         return all;
     };
-    let mut text = first;
+    let mut text = 0;
     while let Some(n) = blank(&content[text..]) {
         text += n;
         if content[..text].ends_with(['\r', '\n']) {
@@ -313,16 +318,21 @@ fn in_prefix(b: &u8) -> bool {
 /// is the line's own text, as an indent is where the line leaves out the
 /// markers of its quote, and a `>` after a deep indent.
 fn hidden_prefix(line: &str, rendered: &str) -> usize {
-    let prefix = line.as_bytes()[..line_prefix(line)].iter();
-    let own = rendered.bytes().take(prefix.len()).take_while(in_prefix);
-    let hidden = prefix.len() - own.clone().count();
-    let same = prefix.clone().skip(hidden).zip(own);
-    let shown = |(&b, c): (&u8, u8)| b == c || b == b'\0' && c == b' ';
-    if same.clone().all(shown) && (hidden > 0 || !rendered.starts_with('>')) {
-        hidden
-    } else {
-        prefix.len()
-    }
+    /// The longest text of its own that is looked for.
+    const OWN: usize = 64;
+    let prefix = &line.as_bytes()[..line_prefix(line)];
+    let shown = |own: &[u8]| {
+        own.len() <= rendered.len()
+            && own
+                .iter()
+                .zip(rendered.bytes())
+                .all(|(&b, c)| b == c || b == b'\0' && c == b' ')
+    };
+    // With nothing before it, a `>` is a marker.
+    let from = usize::from(rendered.starts_with('>')).max(prefix.len().saturating_sub(OWN));
+    (from..prefix.len())
+        .find(|&hidden| shown(&prefix[hidden..]))
+        .unwrap_or(prefix.len())
 }
 
 /// The characters that are the second one of an HTML entity of two
@@ -412,11 +422,11 @@ impl<'s> Reader<'s> {
     /// `c` was rendered from `range`: go on after it.
     fn take(&mut self, c: char, range: Range<usize>) -> Range<usize> {
         self.at = range.end;
-        self.line_start =
-            matches!(c, ' ' | '\n') && self.source[range.clone()].ends_with(['\r', '\n']);
-        if !self.code && self.source[range.clone()].starts_with('&') && range.len() > 1 {
+        let bytes = &self.source.as_bytes()[range.clone()];
+        self.line_start = matches!(c, ' ' | '\n') && matches!(bytes, [.., b'\r' | b'\n']);
+        if !self.code && matches!(bytes, [b'&', _, ..]) {
             self.entity = Some(range.clone());
-        } else if !ENTITY_SECONDS.contains(&c) {
+        } else if self.entity.is_some() && !ENTITY_SECONDS.contains(&c) {
             self.entity = None;
         }
         range
