@@ -51,3 +51,20 @@ so that no cell is cut off and no border moves.
 * Both files passed 200 000 random cases against a throwaway fix outside
   the worktree, so no failure from another cause was seen and no generator
   is narrowed.
+
+## As built (2026-12-23)
+
+* All in `crates/pathlamp-layout/src/code.rs`. `wrap` splits a tab by its
+  spaces, its width at the start of a row, not by the cells it added where
+  it was collected.
+* `padding` gives the padding on the right of a code row and after the
+  label: a space a cell, and one more where the first joins a prepended
+  mark and adds nothing. Only the seam is looked at, once a row.
+* `label_run` cuts and counts the label as drawn, after its leading space.
+* `added` and the work per cell are untouched. A 2 MiB fence of
+  55-character lines, release, medians of three runs of nine layouts each:
+  376 to 383 ms before, 373 to 385 ms after.
+* Left as it was: a scrolled frame grows to the longest line measured
+  without the padding space before it, so where that line starts with a
+  spacing mark the frame can be a cell wider than it needs. Its rows are
+  equally wide.
