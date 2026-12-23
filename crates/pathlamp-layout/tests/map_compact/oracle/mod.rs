@@ -1,9 +1,10 @@
-//! **The oracle of `map_compact.rs`: a frozen copy of this crate's
-//! source as of `main` at 17b7170, before the compact layout.** Every
-//! `crate::` path is rewritten to `crate::oracle::`, and the in-source
-//! unit tests are left out; nothing else is changed. It keeps one unit
-//! per grapheme, and is what the compact layout must answer like. Do
-//! not change it to make a test pass.
+//! **The oracle of `map_compact.rs`: a copy of this crate's source from
+//! before the compact layout** (`main` at 17b7170). Every `crate::` path
+//! is rewritten to `crate::oracle::`, and the in-source unit tests are
+//! left out. It keeps one unit per grapheme, and is what the compact
+//! layout's map must answer like. A story that changes what is drawn, or
+//! which source it is given, changes it here too; how lines map to
+//! source, the thing under test, is never changed to make a test pass.
 //!
 //! Layout: a document model, a width and a glyph set become laid-out
 //! lines of styled runs, with a two-way position map.
