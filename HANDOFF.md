@@ -8,10 +8,9 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-23, late evening. Twenty stories merged and pushed today
-(journal). **Under way** in `../pathlamp-wt/`, both with an implementer:
-places-after-definition, and heading-end-and-format-place (one branch for
-heading-step-at-last-line and format-and-abort-place). Andreas keeps the
+Updated 2026-12-23, night. 25 stories merged and pushed today (journal).
+**Under way** in `../pathlamp-wt/`: search-place-mode-off (implementer; to be
+reviewed before its merge) and escaped-pipe-above-table (test writer). Andreas keeps the
 machine on tonight: the ready list goes on in its order, ordinary builds and
 tests only, no stress or mutants. Per story: writer, `xtask red`,
 implementer, `xtask red` and full `xtask ci` with `main` merged in, merge,
@@ -21,12 +20,10 @@ tick, push, rebuild the release binary.
 
 * **Phase 5 (0.3): every story done;** four milestones wait for demos.
 * **Ready to do, release 2, one at a time where they share code.** After the
-  two under way: places-above-crlf-table (a paragraph right above a table in a
-  CRLF file has no places), places-after-multiline-link (parser),
-  table-bars-ambiguous-wide (layout); in the view
+  two under way: table-bars-ambiguous-wide (layout); in the view
   reopen-in-one-request-stale, back-keeps-cursor-entry,
-  typed-place-after-resize, search-place-mode-off,
-  reload-character-above-top, toc-blank-after-dir-pane, reload-then-command.
+  typed-place-after-resize, reload-character-above-top,
+  toc-blank-after-dir-pane, reload-then-command.
 * **Waiting for CI runs (no work):** long-line-budgets-on-runners (3 of 5
   runs in a row), tags-hostile-on-runners (0 of 5). The runs of 12-22 and
   12-23 are not counted: GitHub gave no macOS machine (last run 12-21).
@@ -45,7 +42,8 @@ tick, push, rebuild the release binary.
 2. The daily opus review: align-older-losses (an image is now a container
    of its alt text), file-named-dash, stale-mark-after-reload, and the
    evening's: follow-hit-in-stdin, escape-after-origin-closed,
-   inline-places-parser (list-cursor-by-entry is reviewed).
+   and the parser's five (inline-places-parser to places-after-multiline-link).
+   Reviewed already: list-cursor-by-entry, format-and-abort-place.
 3. The ready list, in its order.
 4. Weekly stress: done 2026-12-23, 10 of 10; next due 2026-12-30.
 5. A change to the view or the history is reviewed **before** its merge,
