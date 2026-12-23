@@ -91,3 +91,47 @@ misplaced. `| a | `` `a\|b` `` a\|b 日本 *a* |`: the emphasis starts one
 byte late. `| a | a\|b [*日* a\|b](u "t") |`: a text in the link ends
 past it. The property for cells therefore has lines with one or the
 other, never both. "The same as before" keeps these places as they are.
+
+## Implementer's notes (2026-12-23)
+
+All in `crates/pathlamp-markdown`; no contract, no dependency.
+
+* `anchor_literal`: a text that is at comrak's place is taken there. For
+  the others, the texts of all siblings to come on the line are found in one
+  walk over it (new `places.rs`, an Aho-Corasick automaton). A cursor was
+  not enough: a text that is nowhere on the line (`&nGt;1`, or a NUL read
+  as a space) is searched for to the line's end every time, and after some
+  links and code spans over lines comrak's columns are off by any length.
+* `unescape_pipes`: every `\|` of the text is found once, and a place is a
+  binary search in them.
+* `Ctx::pos`: a column is counted on, or back, from the last position asked
+  for, when that is on the same line.
+* `shifts` is a map by line. A break is not looked for at its parent's end,
+  where its range is empty anyway (a hostile shape scanned on every time).
+
+Release, one `parse`, milliseconds (before at 100 kB, on a loaded machine;
+after at 100 kB, 200 kB, 400 kB and 1 MB):
+
+| input | before | after |
+|---|---|---|
+| emphasis, paragraph | 6318 | 15 / 40 / 90 / 245 |
+| emphasis, cell | 20278 | 14 / 39 / 85 / 258 |
+| links, paragraph | 6473 | 8 / 23 / 39 / 128 |
+| links, cell | 13811 | 9 / 20 / 46 / 143 |
+| code spans, cell | 14626 | 7 / 15 / 31 / 105 |
+| images with markup, cell | 13202 | 12 / 25 / 54 / 172 |
+| escaped pipes, cell | 8702 | 12 / 25 / 53 / 170 |
+| many cells in a row | 655 | 9 / 19 / 41 / 84 |
+| many lines | 339 | 15 / 36 / 104 / 292 |
+| different texts that are nowhere on the line | 1606 | 11 / 21 / 46 / 155 |
+| columns off by a third of the line | 314 | 4 / 7 / 14 / 47 |
+| texts that are all each other's ends | not run | 35 / 94 / 263 / 1071 |
+
+The last one grows with the length to the power of one and a half: up to
+some 800 different texts (runs of spaces after a NUL) end at the same place.
+
+The spans are the same as before: a probe (not committed) compared the
+parser of 1cf93b7e with this one over 5,000,000 random documents and the
+729 markdown files of the repository, with 145,800 pieces of them changed
+at random. No document differed; a tie broken the wrong way on purpose was
+found within 36,000 documents.
