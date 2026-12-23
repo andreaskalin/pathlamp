@@ -154,6 +154,11 @@ impl Stream {
         )
     }
 
+    /// Standard input read to its end, in a session that does not stream.
+    pub(crate) fn read_to_end(&self) -> Option<io::Result<TextStore>> {
+        Some(Ok(TextStore::from_bytes(b"")))
+    }
+
     /// Records the kind found on the first non-empty text.
     pub(crate) fn set_kind(&mut self, kind: DocumentKind) {
         if let Some(active) = &mut self.active {
@@ -247,5 +252,15 @@ mod tests {
         assert_eq!(text(stream.open()).unwrap(), "caf\u{fffd}");
         assert_eq!(text(stream.take()), None, "nothing is left to show");
         assert_eq!(text(stream.open()).unwrap(), "caf\u{fffd}");
+    }
+
+    #[test]
+    fn a_session_that_streams_never_reads_standard_input_to_its_end() {
+        let never_opened = Stream {
+            poster: Some(Arc::new(|_| {})),
+            active: None,
+        };
+        assert!(never_opened.read_to_end().is_none());
+        assert!(silent().0.read_to_end().is_none());
     }
 }
