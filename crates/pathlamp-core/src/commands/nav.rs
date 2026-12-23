@@ -270,7 +270,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Lists the whole history, the oldest entry first, the current \
              entry included: `entries`, each with its `index` and \
-             `location`, and `index`, the entry the session is at.",
+             `location`, and `index`, the entry the session is at. When a \
+             file that changed while it was closed is opened again, its \
+             entries are kept within its text: a line past the end becomes \
+             the last line.",
         ),
         |open: &mut Open, _: NoParams| {
             let history = open.history();

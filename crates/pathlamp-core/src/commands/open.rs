@@ -213,15 +213,10 @@ impl Open {
         self.relisted(&path, was_open);
     }
 
-    /// Readies the closed directory `document`, listed again as `view`
-    /// says, for going to its entry in the history: every entry of it
-    /// keeps its line, or the last line the new listing has.
-    pub(crate) fn relist_closed(&mut self, document: &Document, view: DirView) {
-        self.directories.insert(document.path.clone(), view);
-        self.history.map_path(&document.path, |entry| Location {
-            pos: pathlamp_nav::line_start(document, entry.pos.line),
-            ..entry.clone()
-        });
+    /// Sets the view state of the closed directory at `path`, listed again
+    /// as `view` says, for going to its entry in the history.
+    pub(crate) fn relist_closed(&mut self, path: &str, view: DirView) {
+        self.directories.insert(path.to_owned(), view);
     }
 
     /// Takes the open directory at `path` out, so that a fresh listing
@@ -507,7 +502,7 @@ impl Open {
     /// no such entry. Raises the generation.
     pub(crate) fn step(&mut self, delta: i64, document: Document) -> Option<&Location> {
         let entry = self.history.step(self.location.clone(), delta)?.clone();
-        Some(self.arrive(entry, document))
+        Some(self.arrive(&entry.path, document))
     }
 
     /// The whole history: the entries, the oldest first, and the index of
@@ -521,19 +516,18 @@ impl Open {
     /// generation.
     pub(crate) fn jump_to(&mut self, index: usize, document: Document) -> Option<&Location> {
         let entry = self.history.jump_to(self.location.clone(), index)?.clone();
-        Some(self.arrive(entry, document))
+        Some(self.arrive(&entry.path, document))
     }
 
-    /// Makes the history entry `entry`, which the history is at now, the
+    /// Makes the entry the history is at now, which has `path`, the
     /// current location in `document`, added if it is not open. When
-    /// `document` has another path than the entry, every entry of the
-    /// entry's path is moved to `document`'s, each at the start of its
-    /// line, or the last line `document` has, with the top line of its
-    /// view kept within `document` too and no anchor, which is text of
-    /// the old file.
-    fn arrive(&mut self, entry: Location, document: Document) -> &Location {
-        if entry.path != document.path {
-            self.history.map_path(&entry.path, |entry| Location {
+    /// `document` has another path, every entry of `path` is moved to
+    /// `document`'s, each at the start of its line, or the last line
+    /// `document` has, with the top line of its view kept within
+    /// `document` too and no anchor, which is text of the old file.
+    fn arrive(&mut self, path: &str, document: Document) -> &Location {
+        if path != document.path {
+            self.history.map_path(path, |entry| Location {
                 path: document.path.clone(),
                 pos: pathlamp_nav::line_start(&document, entry.pos.line),
                 anchor: None,
@@ -541,8 +535,8 @@ impl Open {
             });
         }
         self.insert(document);
-        let destination = self.history.current().cloned().unwrap_or(entry);
-        self.move_to(destination)
+        let entry = self.history.current().expect("the history is at an entry");
+        self.move_to(entry.clone())
     }
 
     /// What the client reports (`nav.update`): sets the cursor and the

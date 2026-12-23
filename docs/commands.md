@@ -851,7 +851,7 @@ Result: object {anchor, path, pos, view}
 
 Layer: session · Stability: unstable
 
-Lists the whole history, the oldest entry first, the current entry included: `entries`, each with its `index` and `location`, and `index`, the entry the session is at.
+Lists the whole history, the oldest entry first, the current entry included: `entries`, each with its `index` and `location`, and `index`, the entry the session is at. When a file that changed while it was closed is opened again, its entries are kept within its text: a line past the end becomes the last line.
 
 No parameters.
 
