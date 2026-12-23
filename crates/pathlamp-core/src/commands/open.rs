@@ -528,7 +528,9 @@ impl Open {
     /// now, the current location in `document`, added if it is not open.
     /// When `document` has another path than the entry, every entry of
     /// the entry's path is moved to `document`'s, each at the start of
-    /// its line, or the last line `document` has.
+    /// its line, or the last line `document` has, with the top line of
+    /// its view kept within `document` too and no anchor, which is text
+    /// of the old file.
     fn arrive(&mut self, destination: Location, document: Document) -> &Location {
         let destination = if destination.path == document.path {
             destination
@@ -536,7 +538,11 @@ impl Open {
             let moved = |entry: &Location| Location {
                 path: document.path.clone(),
                 pos: pathlamp_nav::line_start(&document, entry.pos.line),
-                ..entry.clone()
+                anchor: None,
+                view: entry.view.map(|view| View {
+                    top_line: pathlamp_nav::line_start(&document, view.top_line).line,
+                    ..view
+                }),
             };
             self.history.map_path(&destination.path, moved);
             moved(&destination)
