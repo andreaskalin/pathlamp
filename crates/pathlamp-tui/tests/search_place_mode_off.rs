@@ -530,10 +530,11 @@ fn enter_over_a_search_left_running_searches_from_the_place_shown() {
             let from = shown(&mut view).line.as_u64().unwrap();
             // The short lines are those whose number is not a multiple of 3.
             let next = |n: &u64| !n.is_multiple_of(3);
+            // The search wraps at the ends of the document.
             let wanted = if how == "/" {
-                (from + 1..=60).find(next)
+                (from + 1..=60).chain(1..=from).find(next)
             } else {
-                (1..from).rev().find(next)
+                (from..=60).chain(1..from).rev().find(next)
             };
             key(&mut view, how);
             type_in(&mut view, "short");
