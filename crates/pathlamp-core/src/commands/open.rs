@@ -1138,6 +1138,31 @@ mod tests {
         }
     }
 
+    /// `dir.enter` on a link to the directory itself.
+    #[test]
+    fn a_jump_to_the_directory_shown_listed_again_keeps_the_entry_left() {
+        let listing = |text| Document {
+            kind: DocumentKind::Directory,
+            ..revised("/d", text)
+        };
+        let full = "1\n2\n3\n4";
+        let fourth = Pos {
+            offset: 6,
+            line: 4,
+            col: 1,
+        };
+        let mut open = Open::default();
+        open.open_directory(listing(full), DirView::default());
+        open.jump(listing(full), fourth);
+        open.replace_directory(listing("4"), DirView::default(), 1);
+
+        open.jump_directory(listing(full), DirView::default(), 2);
+
+        let entries = open.history().entries().iter();
+        let lines: Vec<_> = entries.map(|entry| entry.pos.line).collect();
+        assert_eq!(lines, [1, 4, 2]);
+    }
+
     #[test]
     fn the_entries_of_a_derived_document_replaced_in_place_lie_within_it() {
         let fourth = Pos {
