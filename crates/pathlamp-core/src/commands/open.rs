@@ -1088,18 +1088,16 @@ mod tests {
         assert_eq!(open.location().unwrap().view, Some(kept));
     }
 
-    /// The match found in the old text is still within the new one, where
-    /// it is other text.
-    #[test]
-    fn a_search_in_a_file_opened_again_has_its_start_and_no_match_in_the_new_text() {
-        let mut open = Open::default();
-        let document = revised("/f", "x\nab\nx\nx\n");
+    /// `open` with the document `path` searched for `ab`, begun at its
+    /// line 4 in a view from line 3.
+    fn searching(path: &str) -> Open {
+        let document = revised(path, "x\nab\nx\nx\n");
         let start = Location {
             view: Some(View {
                 top_line: 3,
                 hscroll: 1,
             }),
-            ..Location::new("/f", document.text.offset_to_pos(7).unwrap())
+            ..Location::new(path, document.text.offset_to_pos(7).unwrap())
         };
         let query = pathlamp_search::Query {
             pattern: "ab".into(),
@@ -1107,22 +1105,35 @@ mod tests {
         };
         let direction = pathlamp_search::Direction::Forward;
         let session = pathlamp_search::Session::start(&document.text, query, 7, direction).unwrap();
-        assert!(session.current().is_some());
+        let mut open = Open::default();
         open.open(document);
         open.set_search(Some(LiveSearch { session, start }));
-        assert!(open.close("/f"));
+        open
+    }
 
-        open.open(revised("/f", "one\ntwo"));
-
+    fn assert_searched_again_in_two_lines(open: &Open, matched: Option<usize>) {
         let live = open.live_search().unwrap();
-        assert_eq!(live.session.current(), None);
         assert_eq!((live.start.pos.line, live.start.pos.offset), (2, 4));
         let kept = View {
             top_line: 2,
             hscroll: 1,
         };
         assert_eq!(live.start.view, Some(kept));
-        assert_eq!(live.location(), live.start);
+        let current = live.session.current().map(|found| found.start.offset);
+        assert_eq!(current, matched);
+        assert_eq!(open.highlights(), live.session.matches());
+    }
+
+    #[test]
+    fn a_search_in_a_file_opened_again_is_made_again_from_its_start_in_the_new_text() {
+        for (text, matched) in [("one\ntwo", None), ("one\nab", Some(4))] {
+            let mut open = searching("/f");
+            assert!(open.close("/f"));
+
+            open.open(revised("/f", text));
+
+            assert_searched_again_in_two_lines(&open, matched);
+        }
     }
 
     #[test]
