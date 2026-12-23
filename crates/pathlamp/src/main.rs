@@ -783,6 +783,7 @@ fn raw_item(text: &str) -> String {
 
 fn batch() -> io::Result<i32> {
     let mut session = term_commands::session();
+    session.set_stdin_holds_requests();
     let mut stdin = io::stdin().lock();
     let mut stdout = io::stdout().lock();
     let mut line = Vec::new();

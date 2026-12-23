@@ -43,6 +43,17 @@ went. Filed: inline-markup-quadratic, inline-places-parser,
 follow-hit-in-stdin. The disk fell to 14 GB with two worktrees rebuilding
 everything; one build was deleted in time. CI passed on Linux and Windows;
 GitHub had no macOS machine, two days in a row.
+In the evening, with Andreas's three decisions (P104 to P106):
+**stdin-is-the-terminal** (covers `pathlamp -` at a terminal too),
+**inline-markup-quadratic** (100 kB of markup in a cell from 8 s to under
+0.2 s; the same result as before on 5 million random documents),
+**follow-hit-in-stdin**, **escape-after-origin-closed**,
+**list-cursor-by-entry** (the review found a subtraction below zero, and
+back-keeps-cursor-entry), **inline-places-parser** (found two more faults
+with one root, comrak not counting some line endings:
+places-after-definition and places-after-multiline-link),
+**goto-open-generated** and **run-batch-reads-dash**. Andreas asked for Ink
+scripts: in the backlog.
 
 **2026-12-22.** The first session in the incus container (Ubuntu 26.04.1,
 kernel 7.0.0-48, rustc 1.98.1, 30 CPUs already pinned to 0-7,10-31). The

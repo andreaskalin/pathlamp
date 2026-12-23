@@ -125,7 +125,8 @@ When standard input is a terminal, opening `-` in a session with a change
 poster is 1003 `doc.unreadable` ("standard input is a terminal") and reads
 nothing, so the viewer's keys stay its own (release 2, stdin-is-the-terminal).
 In `pathlamp run --batch`, where standard input holds the requests, a command
-that would read `-` is the same error (release 2, run-batch-reads-dash).
+that would read `-` is 1003 `doc.unreadable` too, saying that standard input
+holds the requests (release 2, run-batch-reads-dash).
 
 A `path` of `-` is standard input to every command that takes it, whatever
 the working directory holds; a file or directory of that name is `./-`.
