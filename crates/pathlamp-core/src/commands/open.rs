@@ -183,16 +183,6 @@ pub(crate) struct LiveSearch {
 }
 
 impl LiveSearch {
-    /// The search `session` begun at `start`.
-    pub(crate) fn new(session: pathlamp_search::Session, start: Location) -> Self {
-        let kept = start.clone();
-        LiveSearch {
-            session,
-            start,
-            kept,
-        }
-    }
-
     /// Where the search is: at its current match, or where it began when
     /// there is none.
     pub(crate) fn location(&self) -> Location {
@@ -594,7 +584,7 @@ impl Open {
     /// within its document to be shown ([`within`]), and the cursor is
     /// still where that put it, the entry as it is: a directory that is
     /// filtered, or has a folder collapsed, may show its place again.
-    fn leaving(&self) -> Option<Location> {
+    pub(crate) fn leaving(&self) -> Option<Location> {
         let location = self.location.as_ref()?;
         let unmoved = self.history.current().filter(|entry| {
             let document = self.get(&entry.path);
@@ -1220,7 +1210,12 @@ mod tests {
         let session = pathlamp_search::Session::start(&document.text, query, 7, direction).unwrap();
         let mut open = Open::default();
         open.open(document);
-        open.set_search(Some(LiveSearch::new(session, start)));
+        let kept = start.clone();
+        open.set_search(Some(LiveSearch {
+            session,
+            start,
+            kept,
+        }));
         open
     }
 

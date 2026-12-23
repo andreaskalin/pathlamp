@@ -304,7 +304,9 @@ fn start(open: &mut Open, p: StartParams) -> Result<Found, Error> {
     if let Some(previous) = open.set_search(None) {
         restore(open, previous.start);
     }
-    let (Some(document), Some(location)) = (open.current(), open.location()) else {
+    let (Some(document), Some(location), Some(kept)) =
+        (open.current(), open.location(), open.leaving())
+    else {
         return Err(Error::not_found("nav.no_document", "no document is open"));
     };
     let direction = match p.direction {
@@ -319,7 +321,12 @@ fn start(open: &mut Open, p: StartParams) -> Result<Found, Error> {
     )
     .map_err(invalid_pattern)?;
     let start = location.clone();
-    Ok(show(open, LiveSearch::new(session, start), true))
+    let live = LiveSearch {
+        session,
+        start,
+        kept,
+    };
+    Ok(show(open, live, true))
 }
 
 fn update(open: &mut Open, pattern: &str) -> Result<Found, Error> {
