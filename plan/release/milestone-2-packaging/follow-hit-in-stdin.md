@@ -20,9 +20,8 @@ so that a results list works for standard input as for a file.
 - [ ] `nav.follow`, a hint and Enter on a hit of `search.filter_lines` over
       standard input, open or closed since, go to that line of it, also with
       a file and with a directory named `-` beside.
-- [ ] The preview of such a hit shows it. Other results documents (symbols,
-      references) with a hit in standard input do the same, where there are
-      any.
+- [ ] Other results documents with a hit in standard input (definitions,
+      references, callers, callees) do the same.
 
 ## Execution notes
 
@@ -72,3 +71,13 @@ Questions for the orchestrator:
 * `search.tree scope=visited` with a file `-` and standard input visited
   searches that file (from reading: `visited` asks `is_file` of the path
   `-`). Another story.
+
+## Settled by the orchestrator (2026-12-23)
+
+* No results list has a preview, so that half of the second criterion is
+  dropped.
+* Such a hit is gone to as `nav.goto path=- line=N` goes, also in a session
+  without a change poster. It is never the file.
+* A link `[x](-)` in markdown that was itself piped in goes to the start of
+  standard input today, not to a file `-`. Left as it is: not a results
+  document. So is `yank` with `target=link` on such a hit.
