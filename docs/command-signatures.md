@@ -114,6 +114,14 @@ No session. Each takes `path`.
 usable in a session without `path`, on the current document (core 2,
 session-state).
 
+For a command that only reads a `path` (`doc.parse`, `doc.blocks`,
+`doc.links`, `doc.outline`, `doc.text`, `text.search`, `mark.set`,
+`sym.outline`, and `sym.definition`, `sym.references`, `sym.callers` and
+`sym.callees` at a position), `-` in a session with a change poster (the
+viewer, `serve`) is the open document, and 1001 `doc.not_open` when it is
+not open. In a session without one (`pathlamp run`), `-` is standard
+input read to its end, once (release 2, stdin-read-on-loop).
+
 ## Layer 2: session
 
 | Command | Parameters | Result | Owner |
@@ -124,7 +132,7 @@ session-state).
 | `session.rename` | `name` | `name`, `socket`: the session's socket file renamed, connected clients staying connected; programs started afterwards get the new `PATHLAMP_SESSION` and `PATHLAMP_SOCKET`; its own name changes nothing; 1001 `session.invalid_name` for a name that is not a plain file name or is too long for a socket path, 1003 `session.name_taken` for the name of another running session or of a file that is not a socket, 1004 `session.no_socket` in a session without a socket, 1000 `session.rename_failed` when the file system refuses the rename | ext 3, session-names |
 | `session.register` | `name`, `schema?` | — | ext 5, client-commands |
 | `session.unregister` | `name` | — | ext 5, client-commands |
-| `doc.open` | `path` (`-` for standard input) | the document's info; a directory opens as a `directory` document (tui 8) | core 2, session-state; tui 8, open-directory |
+| `doc.open` | `path` (`-` for standard input) | the document's info; a directory opens as a `directory` document (tui 8). In a session with a change poster `-` is streamed: only a reader thread reads it, and opening it again after `doc.close` shows everything that has arrived (release 2, stdin-read-on-loop) | core 2, session-state; tui 8, open-directory |
 | `doc.close` | `path?` | — | core 2, session-state |
 | `doc.list` | — | open documents | core 2, session-state |
 | `doc.info` | `path?` | `path`, `kind`, `revision`, block count; for standard input (`-`) also `complete`, false until the stream has ended; `unwatched?`: why the file is not watched for changes, so it is shown without live reload (`inotify watch limit reached`, or the system's own text), absent when it is watched, for what is no file, and in a session with no change poster; retried after every command, and gone once watching succeeds. The viewer says `not watched: <reason>` in the status line, once per file and reason | core 2, session-state; release 1, pager-mode |
@@ -140,7 +148,7 @@ session-state).
 | `dir.find` | `text`, `direction=next\|prev` | — | nav 3, filter-and-find |
 | `dir.sibling` | `direction=next\|prev` | the location | nav 5, sibling-step |
 | `dir.preview` | — | a job | nav 5, preview |
-| `nav.goto` | `path`, `line?`, `col?`, `offset?` | the location | nav 1, history |
+| `nav.goto` | `path`, `line?`, `col?`, `offset?` | the location; `-` is opened as `doc.open` opens it | nav 1, history |
 | `nav.follow` | `link` | `kind`, and `location`, `url`, or for an image `path`, `width`, `height` | nav 2, follow |
 | `nav.update` | `line?`, `col?`, `offset?`, `top_line?`, `hscroll?` | — | nav 1, history (the client reports its cursor and view; no history entry) |
 | `nav.back`, `nav.forward` | `count=1` | the location | nav 1, history |
@@ -149,7 +157,7 @@ session-state).
 | `nav.breadcrumbs` | — | `segments[]`, `heading_trail[]` | nav 3, breadcrumbs |
 | `nav.visited` | — | `entries[]` | nav 5, visited |
 | `mark.set` | `name`, `path?`, `line?`, `col?` | — | nav 1, marks |
-| `mark.get`, `mark.jump` | `name` | the location | nav 1, marks |
+| `mark.get`, `mark.jump` | `name` | the location; `mark.jump` to a mark in `-` opens it as `doc.open` does | nav 1, marks |
 | `mark.delete` | `name` | — | nav 1, marks |
 | `mark.list` | — | marks | nav 1, marks |
 | `bookmark.set` | `name`, `path?` | — | nav 5, bookmarks |
