@@ -196,28 +196,44 @@ fn align<'r>(
     out
 }
 
-/// The byte length of the space or line ending the parser stripped from
-/// the start of `content`, a code span's source after its backticks, if
-/// it stripped one.
+/// The byte length of the blank the parser stripped from the start of
+/// `content`, a code span's source after its backticks, if it stripped
+/// one: the source then has more blanks before its text than `rendered`.
 fn stripped(content: &str, rendered: &str) -> usize {
-    let spaces = |s: &str| s.bytes().take_while(|&b| b == b' ').count();
-    let shown = spaces(rendered);
-    let first = graphemes(rendered).next().unwrap_or("");
-    let kept = if shown > 0 && graphemes(&rendered[shown - 1..]).next() != Some(" ") {
-        // A mark joins the last space, and its source is found only when
-        // every space before it has its own.
-        let blank = spaces(content);
-        blank + usize::from(content[blank..].starts_with(['\r', '\n'])) <= shown
-    } else {
-        content.starts_with(first) || first == " " && content.starts_with(['\r', '\n'])
-    };
-    if kept {
-        0
-    } else if content.starts_with("\r\n") {
-        2
-    } else {
-        usize::from(content.starts_with([' ', '\n']))
+    let (mut blanks, mut at) = (0, 0);
+    while let Some(n) = blank(&content[at..]) {
+        blanks += 1;
+        at += n;
+        if content[..at].ends_with(['\r', '\n']) {
+            at += line_prefix(&content[at..]);
+        }
     }
+    let shown = rendered.bytes().take(blanks).take_while(|&b| b == b' ');
+    if shown.count() == blanks {
+        0
+    } else {
+        blank(content).unwrap_or(0)
+    }
+}
+
+/// The byte length of what a code span shows as a space at the start of
+/// `s`, if one is there: a space, a line ending, or a NUL, which the
+/// parser reads as a space.
+fn blank(s: &str) -> Option<usize> {
+    match s.as_bytes() {
+        [b'\r', b'\n', ..] => Some(2),
+        [b' ' | b'\r' | b'\n' | b'\0', ..] => Some(1),
+        _ => None,
+    }
+}
+
+/// The byte length of the indent and the quote markers at the start of
+/// `line`, a line of a span after its first. They render nothing: a line
+/// whose own text starts with `>` would be a quote.
+fn line_prefix(line: &str) -> usize {
+    line.bytes()
+        .take_while(|b| matches!(b, b' ' | b'\t' | b'\0' | b'>'))
+        .count()
 }
 
 /// The characters that are the second one of an HTML entity of two
@@ -324,10 +340,8 @@ fn piece(rest: &str, c: char, rendered_after: &str, code: bool) -> Option<Range<
     }
     if rest.starts_with(c) {
         Some(0..c.len_utf8())
-    } else if code && c == ' ' && rest.starts_with("\r\n") {
-        Some(0..2)
-    } else if code && c == ' ' && rest.starts_with('\n') {
-        Some(0..1)
+    } else if let Some(n) = blank(rest).filter(|_| code && c == ' ') {
+        Some(0..n)
     } else {
         substitute(rest, rendered_after).map(|n| 0..n)
     }
