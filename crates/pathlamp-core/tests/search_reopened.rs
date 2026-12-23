@@ -4,7 +4,7 @@
 mod places_support;
 
 use pathlamp_core::Session;
-use places_support::{call, current};
+use places_support::{assert_all_within, call, current};
 use serde_json::{Value, json};
 
 fn rows(from: usize, to: usize) -> String {
@@ -100,4 +100,29 @@ fn after_lines_put_in_above_only_the_start_differs_from_a_reload() {
 
     assert_eq!(matches(&mut reopened), matches(&mut reloaded));
     assert_eq!((start_line(&reloaded), start_line(&reopened)), (33, 30));
+}
+
+#[test]
+fn abort_in_a_directory_filtered_during_the_search_goes_to_a_place_within_it() {
+    let dir = tempfile::Builder::new()
+        .prefix("pathlamp-search-dir-")
+        .tempdir()
+        .unwrap();
+    for n in 10..40 {
+        std::fs::write(dir.path().join(format!("f{n}.txt")), "").unwrap();
+    }
+    let mut session = Session::new();
+    call(&mut session, "dir.open", json!({"path": dir.path()}));
+    call(
+        &mut session,
+        "nav.update",
+        json!({"line": 25, "top_line": 20}),
+    );
+    call(&mut session, "search.start", json!({"pattern": "f1"}));
+    call(&mut session, "dir.filter", json!({"text": "f12"}));
+    assert_eq!(matches(&mut session).len(), 1);
+
+    call(&mut session, "search.abort", json!({}));
+
+    assert_all_within(&mut session);
 }

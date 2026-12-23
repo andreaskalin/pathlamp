@@ -1145,6 +1145,17 @@ mod tests {
     }
 
     #[test]
+    fn a_search_in_a_derived_document_replaced_in_place_is_made_again_in_the_new_text() {
+        for (text, matched) in [("one\ntwo", None), ("one\nab", Some(4))] {
+            let mut open = searching("results:x");
+
+            open.replace_derived(revised("results:x", text));
+
+            assert_searched_again_in_two_lines(&open, matched);
+        }
+    }
+
+    #[test]
     fn a_place_the_document_still_has_is_kept_also_after_its_last_line_break() {
         let document = revised("/f", "one\ntwo\n");
         for offset in 0..=document.text.text().len() {
