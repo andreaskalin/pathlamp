@@ -47,3 +47,6 @@ so that its links and emphasis are what I see.
 * Older, rare, and left: definitions, then `===` as text, then text right
   above a table (`[z]: /z` / `===` / `a` / `| h |` / `|---|`): comrak puts the
   table too on too early a line. Such a paragraph keeps comrak's places.
+* Older: in a file that starts with a byte order mark and then a link
+  definition (`[z]: /z` / `*b* c`), what follows the definition is placed one
+  line too early. Correct it here if it is small.
