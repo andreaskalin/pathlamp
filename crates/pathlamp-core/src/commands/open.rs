@@ -1000,6 +1000,51 @@ mod tests {
         }
     }
 
+    /// For opening a file with a full history of places in two lines of
+    /// 5 MB, each walked about once. Walked once for each place it takes
+    /// 2.6 s in a debug build and 1.5 s in a release build.
+    const LONG_LINES_BUDGET: std::time::Duration = std::time::Duration::from_millis(500);
+
+    #[test]
+    fn a_full_history_in_long_lines_is_kept_within_them_in_about_one_pass() {
+        let line = "a\u{e4}bc".repeat(1_000_000);
+        let long = revised("/f", &format!("{line}\n{line}"));
+        // The first half of the places are in the lines, the rest past
+        // their ends. Neighbours are in different lines, so none are joined.
+        let col = |n: usize| 3_999_000 + 2 * n;
+        let mut open = Open::default();
+        for n in 0..pathlamp_nav::CAPACITY {
+            // Its offset is of another text: the column is what is kept.
+            let pos = Pos {
+                offset: 7,
+                line: 1 + n % 2,
+                col: col(n),
+            };
+            open.history.push(None, Location::new("/f", pos));
+        }
+
+        let started = std::time::Instant::now();
+        open.insert(long);
+        let took = started.elapsed();
+
+        println!("a full history in two long lines: {took:?}");
+        let entries = open.history().entries();
+        assert_eq!(entries.len(), pathlamp_nav::CAPACITY);
+        for (n, entry) in entries.iter().enumerate() {
+            let start = (n % 2) * (line.len() + 1);
+            // Every fourth character, the second, is two bytes.
+            let within = (col(n) - 1) + (col(n) + 1) / 4;
+            let (offset, col) = if n <= 500 { (within, col(n)) } else { (0, 1) };
+            let wanted = Pos {
+                offset: start + offset,
+                line: 1 + n % 2,
+                col,
+            };
+            assert_eq!(entry.pos, wanted, "entry {n}");
+        }
+        assert!(took < LONG_LINES_BUDGET, "{took:?}");
+    }
+
     #[test]
     fn standard_input_is_taken_once_it_was_open_also_after_it_was_closed() {
         let mut open = Open::default();
