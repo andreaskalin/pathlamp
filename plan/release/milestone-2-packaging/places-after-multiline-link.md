@@ -153,5 +153,5 @@ Release, one `parse`, milliseconds at 100 kB / 200 kB / 400 kB / 1 MB: many
 links in one paragraph 23 / 50 / 102 / 257; images nested in each other
 7 / 38 / 56 / 251; `[a](` never closed 14 / 34 / 74 / 380; one title over
 lines 2 / 4 / 7 / 18; a title of `\"` 0 / 1 / 2 / 4. `main` takes about the
-same. Slower is a paragraph of lazy lines in 45 nested tasks, 64 / 127 / 251 /
-288 against 5 / 9 / 18 / 29: its prefixes are now always worked out.
+same. Slower is a paragraph of lazy lines in 45 nested tasks, 64 / 129 / 259 /
+651 against 5 / 9 / 20 / 54: its prefixes are now always worked out.
