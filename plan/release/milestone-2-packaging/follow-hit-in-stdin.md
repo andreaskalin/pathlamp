@@ -17,10 +17,10 @@ so that a results list works for standard input as for a file.
 
 ## Acceptance criteria
 
-- [ ] `nav.follow`, a hint and Enter on a hit of `search.filter_lines` over
+- [x] `nav.follow`, a hint and Enter on a hit of `search.filter_lines` over
       standard input, open or closed since, go to that line of it, also with
       a file and with a directory named `-` beside.
-- [ ] Other results documents with a hit in standard input (definitions,
+- [x] Other results documents with a hit in standard input (definitions,
       references, callers, callees) do the same.
 
 ## Execution notes
@@ -81,3 +81,9 @@ Questions for the orchestrator:
 * A link `[x](-)` in markdown that was itself piped in goes to the start of
   standard input today, not to a file `-`. Left as it is: not a results
   document. So is `yank` with `target=link` on such a hit.
+
+**Verified (orchestrator, 2026-12-23):** `xtask red` 2 of 2; full `xtask ci`
+passed. The acceptance tests are unchanged by the implementer; the diff was
+read by the orchestrator, who added a test and its fix: `doc.links
+check=true` had called such a hit broken. One place decides, `hit_in_stdin`
+in `nav.rs`. The contract text is in `docs/command-signatures.md`.
