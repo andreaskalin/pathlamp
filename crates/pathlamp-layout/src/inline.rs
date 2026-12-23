@@ -163,6 +163,7 @@ fn align<'r>(
     if code {
         reader.at = source.bytes().take_while(|&b| b == b'`').count();
         reader.at += stripped(&source[reader.at..], rendered);
+        reader.line_start = source[..reader.at].ends_with(['\r', '\n']);
     }
     let end = base + source.len();
     let mut out: Vec<(&str, Range<usize>)> = Vec::new();
@@ -228,12 +229,27 @@ fn blank(s: &str) -> Option<usize> {
 }
 
 /// The byte length of the indent and the quote markers at the start of
-/// `line`, a line of a span after its first. They render nothing: a line
-/// whose own text starts with `>` would be a quote.
+/// `line`, a line of a span after its first. They render nothing.
 fn line_prefix(line: &str) -> usize {
-    line.bytes()
-        .take_while(|b| matches!(b, b' ' | b'\t' | b'\0' | b'>'))
-        .count()
+    line.bytes().take_while(in_prefix).count()
+}
+
+fn in_prefix(b: &u8) -> bool {
+    matches!(b, b' ' | b'\t' | b'\0' | b'>')
+}
+
+/// Like [`line_prefix`], for a line rendered as `rendered`: without the
+/// markers that are its own text, as they are after a deep indent.
+fn hidden_prefix(line: &str, rendered: &str) -> usize {
+    let prefix = line_prefix(line);
+    if !rendered.starts_with('>') {
+        return prefix;
+    }
+    let own = rendered.bytes().take(prefix).take_while(in_prefix).count();
+    match line[..prefix].strip_suffix(&rendered[..own]) {
+        Some(hidden) if !hidden.is_empty() => hidden.len(),
+        _ => prefix,
+    }
 }
 
 /// The characters that are the second one of an HTML entity of two
@@ -256,6 +272,9 @@ struct Reader<'s> {
     /// Where the source not read yet starts.
     at: usize,
     code: bool,
+    /// Whether that is the start of a line after the first, before the
+    /// line's indent and quote markers.
+    line_start: bool,
     /// The entity that the character before was read from, while its
     /// second character can follow.
     entity: Option<Range<usize>>,
@@ -267,6 +286,7 @@ impl<'s> Reader<'s> {
             source,
             at: 0,
             code,
+            line_start: false,
             entity: None,
         }
     }
@@ -301,17 +321,35 @@ impl<'s> Reader<'s> {
         if let Some(entity) = self.second(c) {
             return Some(entity);
         }
-        let (rest, len) = (&self.source[self.at..], c.len_utf8());
-        let piece = piece(rest, c, &rendered[len..], self.code)
-            .or_else(|| rest.find(c).map(|at| at..at + len))?;
-        let range = self.at + piece.start..self.at + piece.end;
+        let range = self.piece(c, rendered).or_else(|| {
+            let from = self.at + self.source[self.at..].find(c)?;
+            Some(from..from + c.len_utf8())
+        })?;
         self.at = range.end;
+        self.line_start =
+            matches!(c, ' ' | '\n') && self.source[range.clone()].ends_with(['\r', '\n']);
         if !self.code && self.source[range.clone()].starts_with('&') && range.len() > 1 {
             self.entity = Some(range.clone());
         } else if !ENTITY_SECONDS.contains(&c) {
             self.entity = None;
         }
         Some(range)
+    }
+
+    /// The piece that `c`, the first character of `rendered`, was rendered
+    /// from, if it is the next one.
+    fn piece(&self, c: char, rendered: &str) -> Option<Range<usize>> {
+        let mut from = self.at;
+        if self.line_start {
+            from += hidden_prefix(&self.source[from..], rendered);
+        }
+        let piece = piece(
+            &self.source[from..],
+            c,
+            &rendered[c.len_utf8()..],
+            self.code,
+        )?;
+        Some(from + piece.start..from + piece.end)
     }
 
     /// The entity before, if `c` is its second character.
