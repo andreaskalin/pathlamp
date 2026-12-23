@@ -20,6 +20,8 @@ so that I can still quit.
 - [ ] In a viewer whose standard input is the terminal, `doc.open -` and
       `nav.goto -` are an error at once, and every key after them reaches
       the viewer (PTY test).
+- [ ] `pathlamp -` with a terminal on standard input prints that error and
+      ends with status 1, as for a file that cannot be read.
 - [ ] A viewer with a pipe on standard input is unchanged.
 
 ## Execution notes
@@ -50,9 +52,8 @@ Tests: `crates/pathlamp/tests/stdin_is_the_terminal.rs`.
 * **Guards** (commit `test:`): pipe and file on a viewer's standard input,
   `serve` with `/dev/null` (a device, but no terminal: it opens as before),
   `run doc.text path=-` reading a terminal to its end.
-* **Not covered, not decided by the criteria:** `pathlamp -` with a terminal
-  on standard input. Today it starts the viewer on what is typed, the reader
-  thread sharing the terminal with the viewer. P104 read literally makes it
-  an error at start too.
-* **`pathlamp serve` run at a terminal** is a session with a poster, so P104
-  applies to it, though no keys are at stake there.
+* **Settled by the orchestrator (2026-12-23):** P104 says opening `-`, so it
+  covers `pathlamp -` in a terminal (an error at start; its test was added by
+  the orchestrator) and `pathlamp serve` at a terminal, both sessions with a
+  change poster. `pathlamp render -`, `pathlamp - | cat` and `pathlamp run`
+  read what is typed to its end, as `cat -` does.

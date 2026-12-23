@@ -121,6 +121,9 @@ For a command that only reads a `path` (`doc.parse`, `doc.blocks`,
 viewer, `serve`) is the open document, and 1001 `doc.not_open` when it is
 not open. In a session without one (`pathlamp run`), `-` is standard
 input read to its end, once (release 2, stdin-read-on-loop).
+When standard input is a terminal, opening `-` in a session with a change
+poster is 1003 `doc.unreadable` ("standard input is a terminal") and reads
+nothing, so the viewer's keys stay its own (release 2, stdin-is-the-terminal).
 
 A `path` of `-` is standard input to every command that takes it, whatever
 the working directory holds; a file or directory of that name is `./-`.
