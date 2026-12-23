@@ -642,4 +642,19 @@ mod tests {
         alt_starts("ab c", "![[a![b](c) c](u)](y)", "   ^  ^    ^^");
         alt_starts("ab", "![[a![](b)](u)b](y)", "   ^          ^");
     }
+
+    #[test]
+    fn a_reference_in_alt_text() {
+        // Defined, so a link: its brackets and label are not shown.
+        alt_starts("rr r", "![r[r][r] r](y)", "  ^ ^    ^^");
+        alt_starts(
+            "rr rrrr<",
+            "![r[r][] r![r][r]r[r]&lt;](y)",
+            "  ^ ^   ^^  ^    ^ ^ ^",
+        );
+        alt_starts("ar", "![a[^r]r](y)", "  ^    ^");
+        // Not defined, so text.
+        alt_starts("[a][r]<", "![[a][r]&lt;](y)", "  ^^^^^^^");
+        alt_starts("[a] b<", "![[[a] b](u)&lt;](y)", "   ^^^^^    ^");
+    }
 }
