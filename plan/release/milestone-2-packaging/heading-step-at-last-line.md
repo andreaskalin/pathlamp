@@ -21,10 +21,10 @@ so that the key does not throw me back.
 
 ## Acceptance criteria
 
-- [ ] A next heading or block with nowhere to go moves neither cursor nor
+- [x] A next heading or block with nowhere to go moves neither cursor nor
       top, in code, text, JSON and JSON Lines; the same for the previous
       one at the start.
-- [ ] `j` on the last entry of a wrapped directory keeps the cursor on the
+- [x] `j` on the last entry of a wrapped directory keeps the cursor on the
       screen.
 
 ## Execution notes
@@ -60,3 +60,12 @@ test was changed.
 * From a later row of the first entry's line, "previous heading" goes
   nowhere: the entry shown is the one the cursor is on.
 * "Previous block" inside the first block goes to its first row, as today.
+
+**Verified (orchestrator, 2026-12-23):** done together with its neighbour
+(heading-step-at-last-line and format-and-abort-place, one branch): `xtask
+red` 3 of 3; full `xtask ci` passed. The implementer left the acceptance tests
+unchanged; the orchestrator corrected one that asked a step to pass by a real
+heading. An opus review found two defects in the search part (a jump taken for
+the end of the search, and all matches read as JSON on the main loop), fixed
+with red tests first; its cases and 205 random sequences were run again: every
+difference from `main` is one the stories ask for.

@@ -16,8 +16,8 @@ so that the screen does not move for no reason.
 
 ## Acceptance criteria
 
-- [ ] `view.format` that changes nothing moves neither cursor nor top.
-- [ ] After `search.start` and `search.abort` without a prompt the view is
+- [x] `view.format` that changes nothing moves neither cursor nor top.
+- [x] After `search.start` and `search.abort` without a prompt the view is
       as before, and agrees with the session on the line.
 
 ## Execution notes
@@ -61,3 +61,12 @@ test was changed.
   hidden, no commands). So a jump to that very place is a jump, and a match
   there costs no reading of the matches; both were found by the review
   before the merge. The oracle of the window tests uses the same.
+
+**Verified (orchestrator, 2026-12-23):** done together with its neighbour
+(heading-step-at-last-line and format-and-abort-place, one branch): `xtask
+red` 3 of 3; full `xtask ci` passed. The implementer left the acceptance tests
+unchanged; the orchestrator corrected one that asked a step to pass by a real
+heading. An opus review found two defects in the search part (a jump taken for
+the end of the search, and all matches read as JSON on the main loop), fixed
+with red tests first; its cases and 205 random sequences were run again: every
+difference from `main` is one the stories ask for.
