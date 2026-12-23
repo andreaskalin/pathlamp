@@ -25,7 +25,10 @@ fn options() -> Options<'static> {
 pub fn oracle_plain_text(md: &str) -> Vec<String> {
     let arena = Arena::new();
     let o = options();
-    let root = comrak::parse_document(&arena, &md.replace('\0', " "), &o);
+    // comrak keeps the `\r` of a CRLF in a code span, where it hides the
+    // space that is stripped from each end, so it is given LF.
+    let md = md.replace("\r\n", "\n").replace('\0', " ");
+    let root = comrak::parse_document(&arena, &md, &o);
     root.descendants()
         .filter(|n| {
             matches!(
@@ -51,8 +54,6 @@ fn strip(html: &str) -> String {
         rest = &rest[j + 1..];
     }
     out.push_str(rest);
-    // The renderer keeps the `\r` of a CRLF inside a code span, which
-    // CommonMark reads as one space, as the spans do.
     let out = out.trim_end_matches('\n').replace('\r', "");
     out.replace("&lt;", "<")
         .replace("&gt;", ">")
@@ -155,10 +156,41 @@ pub fn verify_ranges(doc: &Document, spans: &[Span], parent: (usize, usize)) -> 
     )
 }
 
+/// Like [`verify_ranges`] for a paragraph right above a table, where
+/// comrak reads `\|` as `|`, as in a cell.
+pub fn verify_ranges_above_table(
+    doc: &Document,
+    spans: &[Span],
+    parent: (usize, usize),
+) -> Result<(), String> {
+    verify_level(
+        doc.text.text(),
+        spans,
+        parent,
+        &|c| c.is_whitespace() || c == '>',
+        true,
+    )
+}
+
+/// `raw` as comrak reads it where it reduces `\|` to `|`: a backslash
+/// that is escaped itself escapes nothing.
+pub fn reduce_pipes(raw: &str) -> String {
+    let mut out = String::new();
+    let mut escaping = false;
+    for c in raw.chars() {
+        if escaping && c == '|' {
+            out.pop();
+        }
+        escaping = c == '\\' && !escaping;
+        out.push(c);
+    }
+    out
+}
+
 /// Like [`verify_ranges`] for the spans of one table cell. `parent` runs
 /// from the cell's first source byte to the start of the next cell (or the
 /// end of the row), so only whitespace and pipes may lie around the spans,
-/// and an escaped pipe in code (`\|`) is a pipe in its text.
+/// and an escaped pipe in code or in a tag (`\|`) is a pipe in its text.
 pub fn verify_cell_ranges(
     doc: &Document,
     spans: &[Span],
@@ -231,7 +263,7 @@ fn verify_level(
                 // Quote prefixes inside a multi-line span are part of its source.
                 let unquote = |t: &str| t.replace('>', "");
                 let own = if cell {
-                    own.replace("\\|", "|")
+                    reduce_pipes(own)
                 } else {
                     own.to_string()
                 };
@@ -311,7 +343,12 @@ fn verify_level(
                 }
             }
             SpanKind::Text if s.class.as_deref() == Some("html.inline") => {
-                if !is_tag_source(own, &s.text) {
+                let read = if cell {
+                    reduce_pipes(own)
+                } else {
+                    own.to_string()
+                };
+                if !is_tag_source(&read, &s.text) {
                     return Err(format!("html {own:?} vs {:?}", s.text));
                 }
             }
