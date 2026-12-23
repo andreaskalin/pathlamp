@@ -1,0 +1,105 @@
+//! The places kept of a directory whose listing is reduced for a while,
+//! by a filter or a collapsed folder, beyond Back and Forward: what the
+//! reader did there meanwhile, a document closed, and a search.
+
+mod places_support;
+
+use pathlamp_core::Session;
+use places_support::{call, current, outside};
+use serde_json::{Value, json};
+
+/// The folder `a/` of thirty files `x01` to `x30`, and the files `y1` and
+/// `y2` beside it; its listing open with `a/` expanded.
+fn expanded() -> (tempfile::TempDir, String, Session) {
+    let dir = tempfile::Builder::new()
+        .prefix("pathlamp-kept-places-")
+        .tempdir()
+        .unwrap();
+    let root = std::fs::canonicalize(dir.path()).unwrap();
+    std::fs::create_dir(root.join("a")).unwrap();
+    for n in 1..=30 {
+        std::fs::write(root.join(format!("a/x{n:02}")), "").unwrap();
+    }
+    for name in ["y1", "y2"] {
+        std::fs::write(root.join(name), "").unwrap();
+    }
+    let root = root.to_string_lossy().into_owned();
+    let mut session = Session::new();
+    call(&mut session, "dir.open", json!({ "path": root }));
+    call(&mut session, "dir.expand", json!({"path": "a"}));
+    (dir, root, session)
+}
+
+fn cursor(session: &mut Session, line: usize, top_line: usize) {
+    let at = json!({"line": line, "top_line": top_line});
+    call(session, "nav.update", at);
+}
+
+fn goto(session: &mut Session, path: &str, line: usize) {
+    call(session, "nav.goto", json!({"path": path, "line": line}));
+}
+
+fn filter(session: &mut Session, text: &str) {
+    call(session, "dir.filter", json!({ "text": text }));
+}
+
+fn line(location: &Value) -> u64 {
+    location["pos"]["line"].as_u64().unwrap()
+}
+
+/// The current location, which is a place in the listing.
+fn here(session: &mut Session) -> Value {
+    let here = current(session);
+    assert_eq!(outside(session, &here), None);
+    here
+}
+
+/// The history is the listing at line 25, and at line 1, where the session
+/// is; filtered to `a/` and the ten files `x10` to `x19`.
+fn left_and_filtered() -> (tempfile::TempDir, String, Session) {
+    let (dir, root, mut session) = expanded();
+    cursor(&mut session, 25, 20);
+    goto(&mut session, &root, 1);
+    filter(&mut session, "x1");
+    (dir, root, session)
+}
+
+#[test]
+fn an_entry_left_after_the_cursor_was_moved_under_a_filter_is_the_place_moved_to() {
+    let (_dir, _root, mut session) = left_and_filtered();
+    let reached = call(&mut session, "nav.back", json!({}));
+    assert_eq!(line(&reached), 11, "the last line");
+    cursor(&mut session, 4, 1);
+    call(&mut session, "nav.forward", json!({}));
+    filter(&mut session, "");
+
+    let reached = call(&mut session, "nav.back", json!({}));
+
+    assert_eq!(line(&reached), 4, "{reached}");
+}
+
+#[test]
+fn a_scroll_reported_at_the_place_shown_does_not_move_the_entry() {
+    let (_dir, _root, mut session) = left_and_filtered();
+    call(&mut session, "nav.back", json!({}));
+    cursor(&mut session, 11, 3);
+    call(&mut session, "nav.forward", json!({}));
+    filter(&mut session, "");
+
+    let reached = call(&mut session, "nav.back", json!({}));
+
+    assert_eq!(line(&reached), 25, "{reached}");
+    assert_eq!(reached["view"]["top_line"], 20, "{reached}");
+}
+
+#[test]
+fn a_document_closed_over_a_filtered_directory_leaves_a_place_in_the_listing() {
+    let (_dir, _root, mut session) = left_and_filtered();
+    call(&mut session, "nav.back", json!({}));
+    call(&mut session, "help.open", json!({}));
+
+    let help = session.current_document().unwrap().path.clone();
+    call(&mut session, "doc.close", json!({ "path": help }));
+
+    assert_eq!(line(&here(&mut session)), 11);
+}
