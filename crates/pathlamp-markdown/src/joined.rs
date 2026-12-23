@@ -70,9 +70,25 @@ impl Joined {
     /// Put the places of the nodes below `block`, which starts on line
     /// `first`, where they are in the source.
     ///
+    /// `false`, with every place as comrak has it, if one of them does not fit
+    /// the text: then the lines are not the ones comrak had.
+    pub(crate) fn put_right(&self, block: Node<'_>, first: usize) -> bool {
+        let Some(places) = self.places(block, first) else {
+            return false;
+        };
+        for (node, place) in places {
+            node.data_mut().sourcepos = place;
+        }
+        true
+    }
+
+    /// The places in the source of the nodes below `block`, or `None` if one
+    /// that comrak reports does not fit the text ([`Joined::byte`] decides).
+    ///
     /// comrak ends a link or an image at its destination, not at its `)`,
     /// when a line ending is between the two; it is made to end at the `)`.
-    pub(crate) fn put_right(&self, block: Node<'_>, first: usize) {
+    fn places<'n>(&self, block: Node<'n>, first: usize) -> Option<Vec<(Node<'n>, Sourcepos)>> {
+        let mut places = Vec::new();
         // The line of the text that each line comrak counts is.
         let mut counted = vec![self.definitions];
         // Where the text of a link is read up to: the end of the last node
@@ -83,10 +99,10 @@ impl Joined {
             if node.same_node(block) {
                 continue;
             }
-            let mut ast = node.data_mut();
+            let ast = node.data();
             let Sourcepos { start, end } = ast.sourcepos;
-            let (named, last) = (start.line - first, end.line - first);
-            let from = self.byte(counted[named], named, start.column) - 1;
+            let named = start.line.checked_sub(first)?;
+            let from = self.byte(*counted.get(named)?, named, start.column.checked_sub(1)?)?;
             if let NodeEdge::Start(_) = edge {
                 let opening = if matches!(ast.value, NodeValue::Image(_)) {
                     "!["
@@ -96,41 +112,57 @@ impl Joined {
                 read = from + opening.len();
                 continue;
             }
-            let to = match &ast.value {
-                NodeValue::SoftBreak | NodeValue::LineBreak => {
-                    let to = self.byte(counted[named], named, end.column);
-                    counted.push(self.line_of(to - 1) + 1);
-                    to
-                }
+            let last = end.line.checked_sub(first)?;
+            // The line of the text, and the one whose prefix is counted.
+            let (line, prefixed) = match &ast.value {
                 NodeValue::Code(_) | NodeValue::HtmlInline(_) if last > named => {
-                    let line = self.line_of(from);
-                    counted.extend(line + 1..=line + last - named);
-                    self.byte(counted[last], last - named, end.column)
+                    let (own, endings) = (self.line_of(from), last - named);
+                    // As many lines as the block has, at the most.
+                    self.lines.get(own.checked_add(endings)?)?;
+                    counted.extend(own + 1..=own + endings);
+                    (own + endings, endings)
+                }
+                _ => (*counted.get(last)?, last),
+            };
+            let mut to = self.byte(line, prefixed, end.column)?;
+            match &ast.value {
+                NodeValue::SoftBreak | NodeValue::LineBreak => {
+                    counted.push(self.line_of(to.checked_sub(1)?) + 1);
                 }
                 NodeValue::Link(_) | NodeValue::Image(_) => {
-                    let to = self.byte(counted[last], last, end.column);
-                    self.link_end(read, to).unwrap_or(to)
+                    to = self.link_end(read, to).unwrap_or(to);
                 }
-                _ => self.byte(counted[last], last, end.column),
-            };
+                _ => {}
+            }
             read = to;
-            ast.sourcepos = Sourcepos {
+            let place = Sourcepos {
                 start: self.place(from, first),
-                end: self.place(to - 1, first),
+                end: self.place(to.checked_sub(1)?, first),
             };
+            places.push((node, place));
         }
+        Some(places)
     }
 
     /// How many bytes of the text there are up to and with the one in
     /// `column` of line `line`, a column that counts the prefix of the line
-    /// `named`.
-    fn byte(&self, line: usize, named: usize, column: usize) -> usize {
-        self.lines[line].start + column - self.lines[named].prefix
+    /// `named`. `None` if the text has no such lines or not as many bytes.
+    ///
+    /// It can lie inside a character: comrak counts a `\|` above a table as
+    /// one byte. So the text is only read by its bytes from there, and
+    /// [`Ctx::on_characters`](crate::blocks::Ctx::on_characters) moves the
+    /// place out of the character.
+    fn byte(&self, line: usize, named: usize, column: usize) -> Option<usize> {
+        let in_line = column.checked_sub(self.lines.get(named)?.prefix)?;
+        let at = self.lines.get(line)?.start.checked_add(in_line)?;
+        (at <= self.text.len()).then_some(at)
     }
 
     /// The index of the line the byte at `at` is on.
     fn line_of(&self, at: usize) -> usize {
-        self.lines.partition_point(|line| line.start <= at) - 1
+        self.lines
+            .partition_point(|line| line.start <= at)
+            .saturating_sub(1)
     }
 
     /// The place in the source of the byte at `at`, in a block that starts
@@ -149,7 +181,7 @@ impl Joined {
     fn link_end(&self, read: usize, to: usize) -> Option<usize> {
         // A break ends before the blanks at the start of the next line.
         let close = skip_spaces(&self.text, read);
-        if !self.text.as_bytes()[close..].starts_with(b"](") {
+        if !self.text.as_bytes().get(close..)?.starts_with(b"](") {
             return None;
         }
         closing_end(&self.text, close + 1, to)
@@ -292,5 +324,12 @@ mod tests {
             joined.put_right(block, 1);
             assert_eq!(before, places(), "{lines} lines");
         }
+    }
+
+    /// comrak counts the `\|` as one byte, so the tag starts in the `\u{65e5}`.
+    #[test]
+    fn a_place_inside_a_character_fits() {
+        let md = "x\n\\|\u{65e5}<k\nl>\n| h |\n|---|\n";
+        assert_eq!(sources(md).last(), Some(&"<k\nl>"));
     }
 }

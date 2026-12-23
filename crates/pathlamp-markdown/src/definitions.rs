@@ -156,26 +156,26 @@ fn skip_gap(s: &str, at: usize) -> usize {
 /// text.
 fn line_end(s: &str, at: usize) -> Option<usize> {
     let at = skip_spaces(s, at);
-    let rest = &s[at..];
-    if rest.starts_with("\r\n") {
+    let rest = s.as_bytes().get(at..)?;
+    if rest.starts_with(b"\r\n") {
         Some(at + 2)
     } else if rest.is_empty() {
         Some(at)
     } else {
-        rest.starts_with(['\r', '\n']).then_some(at + 1)
+        matches!(rest[0], b'\r' | b'\n').then_some(at + 1)
     }
 }
 
 /// Past spaces and tabs.
 pub(crate) fn skip_spaces(s: &str, at: usize) -> usize {
-    let spaces = s.as_bytes()[at..].iter();
+    let spaces = s.bytes().skip(at);
     at + spaces.take_while(|b| matches!(b, b' ' | b'\t')).count()
 }
 
 /// Past white space and line endings.
 fn skip_white(s: &str, at: usize) -> usize {
-    let white = |b: &&u8| is_space(**b) || matches!(b, b'\x0b' | b'\x0c');
-    at + s.as_bytes()[at..].iter().take_while(white).count()
+    let white = |b: &u8| is_space(*b) || matches!(b, b'\x0b' | b'\x0c');
+    at + s.bytes().skip(at).take_while(white).count()
 }
 
 /// What comrak takes for white space round a label.

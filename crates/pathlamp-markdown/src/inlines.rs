@@ -91,7 +91,7 @@ use crate::definitions::definition_lines;
 use crate::joined::Joined;
 use crate::links;
 use crate::places::{Places, places};
-use crate::prefix::{Container, ContainerKind, prefix, task_indent};
+use crate::prefix::{Container, ContainerKind, Prefix, prefix, task_indent};
 use comrak::Node;
 use comrak::nodes::{NodeValue, Sourcepos};
 use pathlamp_model::{Span, SpanKind};
@@ -138,7 +138,7 @@ impl Ctx<'_> {
         let (first, end) = (ast.sourcepos.start.line, ast.sourcepos.end.line);
         let last = match &ast.value {
             // The last line is the underline.
-            NodeValue::Heading(heading) if heading.setext => end - 1,
+            NodeValue::Heading(heading) if heading.setext => end.saturating_sub(1),
             _ => end,
         };
         (first < last).then_some((first, last))
@@ -148,9 +148,11 @@ impl Ctx<'_> {
     /// is on lines `first..=last`, where they are in the source, and give the
     /// byte where the text starts, behind any definitions.
     ///
-    /// `None`, with nothing done, for a paragraph above a table that starts
-    /// with definitions and then the underline of a heading: comrak names too
-    /// early a line for its end and for the table as well.
+    /// `None`, with nothing done, when the lines are not the ones comrak had:
+    /// a place does not fit them (see [`Joined::put_right`]), or a paragraph
+    /// above a table starts with definitions and then the underline of a
+    /// heading, where comrak names too early a line for its end and for the
+    /// table as well.
     fn put_right(&self, node: Node<'_>, first: usize, last: usize) -> Option<usize> {
         let around = self.around(node);
         let mut joined = Joined::default();
@@ -161,7 +163,7 @@ impl Ctx<'_> {
             joined.push(
                 prefix.len,
                 prefix.spaces,
-                &self.read[start + prefix.len..end],
+                self.read.get(start + prefix.len..end)?,
             );
             prefixes.push(prefix);
         }
@@ -174,12 +176,14 @@ impl Ctx<'_> {
             // header without taking the definitions out.
             definitions = 0;
         }
-        let prefix = &prefixes[definitions];
-        if definitions > 0 {
-            joined.define(definitions);
-            drop_indent(node, prefix.spaces + prefix.indent);
+        joined.define(definitions);
+        let prefix = prefixes.get(definitions)?;
+        if !joined.put_right(node, first) {
+            return None;
         }
-        joined.put_right(node, first);
+        if definitions > 0 {
+            drop_indent(node, prefix);
+        }
         Some(self.line_bytes(first + definitions).0 + prefix.len + prefix.indent)
     }
 
@@ -554,9 +558,10 @@ fn starts_with_underline(node: Node<'_>) -> bool {
     })
 }
 
-/// Take the first `indent` bytes off the text of `node`: comrak left the
-/// indent of its first line there.
-fn drop_indent(node: Node<'_>, indent: usize) {
+/// Take the indent of the first line, whose prefix is `prefix`, off the text of
+/// `node`: comrak left it there. The spaces for a part of a tab are not in the
+/// source, where the places are already.
+fn drop_indent(node: Node<'_>, prefix: &Prefix) {
     // The marker of a task item is taken off already, the indent with it.
     let is_task = |item: Node<'_>| matches!(item.data().value, NodeValue::TaskItem(_));
     if node.previous_sibling().is_none() && node.parent().is_some_and(is_task) {
@@ -570,10 +575,10 @@ fn drop_indent(node: Node<'_>, indent: usize) {
         return;
     };
     let rest = text.trim_start_matches([' ', '\t']);
-    let dropped = indent.min(text.len() - rest.len());
+    let dropped = (prefix.spaces + prefix.indent).min(text.len() - rest.len());
     *text = text[dropped..].to_string().into();
     let empty = text.is_empty();
-    ast.sourcepos.start.column += dropped;
+    ast.sourcepos.start.column += dropped.saturating_sub(prefix.spaces);
     drop(ast);
     if empty {
         first.detach();
