@@ -1,6 +1,7 @@
 //! Block structure: walks comrak's tree into model blocks with source
 //! ranges. See the crate docs for the range rules and repairs.
 
+use std::borrow::Cow;
 use std::cell::{Cell, OnceCell};
 
 use comrak::nodes::{AlertType, NodeValue, TableAlignment};
@@ -17,7 +18,8 @@ pub(crate) struct Parsed {
 }
 
 pub(crate) fn blocks(text: &TextStore) -> Parsed {
-    let mut input = text.text().replace('\0', " ");
+    let ctx = Ctx::new(text);
+    let mut input = ctx.read.to_string();
     let front_matter = front_matter_end(&input).inspect(|&end| {
         // comrak would drop or shift positions after front matter, and
         // picks a later closing line when line endings are mixed. Blank it
@@ -33,7 +35,6 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
     });
     let arena = Arena::new();
     let root = comrak::parse_document(&arena, &input, &options());
-    let ctx = Ctx::new(text);
     let whole = Range {
         start: text.offset_to_pos(0).expect("0 is a boundary"),
         end: text
@@ -245,6 +246,8 @@ fn plain_text(spans: &[Span]) -> String {
 
 pub(crate) struct Ctx<'t> {
     pub(crate) text: &'t TextStore,
+    /// The text as comrak reads it, byte for byte: a NUL is a space.
+    pub(crate) read: Cow<'t, str>,
     /// The last position given: the next is counted on from there.
     known: Cell<Pos>,
     /// The escaped pipes of the text, found once for all table cells (see
@@ -261,8 +264,14 @@ struct EscapedPipe {
 
 impl<'t> Ctx<'t> {
     pub(crate) fn new(text: &'t TextStore) -> Self {
+        let read = if text.text().contains('\0') {
+            text.text().replace('\0', " ").into()
+        } else {
+            text.text().into()
+        };
         Ctx {
             text,
+            read,
             known: Cell::new(Pos {
                 offset: 0,
                 line: 1,

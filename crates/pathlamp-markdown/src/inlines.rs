@@ -68,7 +68,8 @@
 //! (see `line_shift`), and taken off every position on that line; a node
 //! that spans lines takes each end's own line's shift. After that a text
 //! span that is a literal slice of the source is still placed by its
-//! content (see `anchor_literal`): its range holds exactly its text.
+//! content (see `anchor_literal`): its range holds exactly its text, where
+//! a NUL is a space.
 //!
 //! # Nesting cap
 //!
@@ -333,6 +334,8 @@ impl Ctx<'_> {
     /// `lo` or past `hi`. The range then holds exactly `text`. Siblings
     /// cannot get the same occurrence: the previous one ends at `lo`. A
     /// text that is not found (unescaped or decoded) keeps comrak's range.
+    /// The source is compared as comrak reads it: the space it makes of a
+    /// NUL is found at the NUL.
     ///
     /// Nearly every text is at comrak's start. For the others `look_up`
     /// gives the places of `text` around `a` in the part of the line it is
@@ -347,7 +350,7 @@ impl Ctx<'_> {
         hi: usize,
         look_up: impl FnOnce(usize, usize) -> Places,
     ) -> (usize, usize) {
-        let s = self.text.text();
+        let s = self.read.as_ref();
         let n = text.len();
         // A range longer than the text is an entity or similar: the text
         // is decoded and the range is right.
@@ -416,7 +419,7 @@ impl Ctx<'_> {
                 wanted.push((text.to_string(), near.saturating_sub(from)));
             }
         }
-        let found = places(&self.text.text()[from..to], &wanted);
+        let found = places(&self.read[from..to], &wanted);
         let in_text = |place: Option<usize>| place.map(|x| from + x);
         let found = found.into_iter().map(|p| Places {
             before: in_text(p.before),
