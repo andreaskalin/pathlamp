@@ -71,3 +71,10 @@ tag's literal for the rest of a split tab.
   crates; 200,000 property cases).
 * **Kept out of the properties** (other faults): `\|` in a paragraph above a
   table, header-only tables in footnotes, links over two lines.
+
+## Settled by the orchestrator (2026-12-23)
+
+* The HTML tag fails from the paragraph's second line on, as the notes say;
+  the refinement's example was wrong.
+* An inline HTML span's text keeps the file's line ending: it is the source.
+* The two other faults found are escaped-pipe-above-table.
