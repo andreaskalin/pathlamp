@@ -76,15 +76,22 @@ nothing to do.
 
 ## As built (2026-12-23)
 
-* **Escape:** the prompt's `Origin` (`crates/pathlamp-tui/src/prompt.rs`)
-  also keeps the location of the history's entry it was opened at.
-  `Origin::renumber` looks only among the entries of that entry's file: the
-  last that is as it was or has the session's location, else the last in the
-  file. So a later entry of the same file is not taken for it either.
+* **Escape:** the history keeps the number of one entry a client holds
+  (`HistoryStack::hold` and `held` in `crates/pathlamp-nav/src/lib.rs`), and
+  moves it when entries are added, joined, evicted or removed. The prompt
+  (`crates/pathlamp-tui/src/prompt.rs`) holds the entry it was opened at and
+  asks where it is, through `hold_history_entry` and `held_history_entry` of
+  pathlamp-core: Rust functions for the client, no command. The search by
+  content (`Origin::renumber`) is gone: it could take an older entry that
+  looked the same. Escape now also goes back when a jump evicted the oldest
+  entry of a full history.
 * **One clamp:** `pathlamp_nav::line_start` takes a line past the end as the
   last line (it was the start of the document); its callers no longer do it
   themselves. `place_in` in `crates/pathlamp-core/src/commands/open.rs` keeps
   the line and column while the text has them, else uses `line_start`.
+  `places_in` does it for many places and walks each line once: a full
+  history in two lines of 5 MB takes 3 ms, against 1.5 s one by one
+  (release build).
 * **A moved entry:** `Open::arrive` drops the anchor and keeps the view's top
   line within the new file. The horizontal scroll stays, as after a reload.
 * **`mark.jump`** goes to `place_in` of the mark. The byte offset is always
@@ -94,5 +101,6 @@ nothing to do.
   brings the entries of a document that enters the open set into its text,
   whichever command opens it, so `nav.back` to a closed file that became
   shorter no longer goes to a line it does not have. A directory listed
-  again uses the same code.
+  again uses the same code. If a file is opened again while it is briefly
+  empty, and closed before it grows back, its entries stay at line 1.
 * The texts of `mark.jump` and `nav.history` say this.
