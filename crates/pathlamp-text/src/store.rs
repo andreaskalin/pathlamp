@@ -363,8 +363,27 @@ impl TextStore {
     /// this text at or before it, counting on from there: what
     /// [`resolve`](TextStore::resolve) gives for that line and column,
     /// at the cost of the characters between the two.
-    pub fn along_line(&self, _from: Pos, _col: usize) -> Result<Pos, TextError> {
-        Err(TextError::ColOutOfRange)
+    pub fn along_line(&self, from: Pos, col: usize) -> Result<Pos, TextError> {
+        if col < from.col {
+            return Err(TextError::ColOutOfRange);
+        }
+        let end = self.line_end(from.line - 1);
+        let is_last = from.line == self.line_starts.len();
+        let mut offset = from.offset;
+        let mut chars = self.text[offset..end].chars();
+        for _ in from.col..col {
+            offset += chars.next().ok_or(TextError::ColOutOfRange)?.len_utf8();
+        }
+        // Past the last character is only valid on the last line, where it
+        // is the end of the text; elsewhere that offset is the next line.
+        if offset == end && !is_last && col > 1 {
+            return Err(TextError::ColOutOfRange);
+        }
+        Ok(Pos {
+            offset,
+            line: from.line,
+            col,
+        })
     }
 
     fn line_col_to_pos(&self, line: Option<usize>, col: Option<usize>) -> Result<Pos, TextError> {
@@ -373,23 +392,12 @@ impl TextStore {
         if line == 0 || line > self.line_starts.len() {
             return Err(TextError::LineOutOfRange);
         }
-        if col == 0 {
-            return Err(TextError::ColOutOfRange);
-        }
-        let start = self.line_starts[line - 1];
-        let end = self.line_end(line - 1);
-        let is_last = line == self.line_starts.len();
-        let mut offset = start;
-        let mut chars = self.text[start..end].chars();
-        for _ in 1..col {
-            offset += chars.next().ok_or(TextError::ColOutOfRange)?.len_utf8();
-        }
-        // Past the last character is only valid on the last line, where it
-        // is the end of the text; elsewhere that offset is the next line.
-        if offset == end && !is_last && col > 1 {
-            return Err(TextError::ColOutOfRange);
-        }
-        Ok(Pos { offset, line, col })
+        let start = Pos {
+            offset: self.line_starts[line - 1],
+            line,
+            col: 1,
+        };
+        self.along_line(start, col)
     }
 
     /// Resolve a range spec; the start must not be after the end.
