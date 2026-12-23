@@ -787,4 +787,21 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn a_code_span_whose_range_ends_before_its_backticks() {
+        // As the parser gives it in a paragraph before a table.
+        assert_eq!(
+            aligned(" b``a bc", "`\nb``a\n ", true)[..7],
+            [
+                (" ", "\n"),
+                ("b", "b"),
+                ("`", "`"),
+                ("`", "`"),
+                ("a", "a"),
+                (" ", "\n"),
+                ("b", " ")
+            ]
+        );
+    }
 }
