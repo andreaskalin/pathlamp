@@ -29,9 +29,9 @@ so that a rare character before them does not matter.
 
 ## Acceptance criteria
 
-- [ ] In each of the three, the spans after the unusual part have their own
+- [x] In each of the three, the spans after the unusual part have their own
       source, and the cell shows a link.
-- [ ] The parser's range properties hold with these among their pieces.
+- [x] The parser's range properties hold with these among their pieces.
 
 ## Execution notes
 
@@ -131,3 +131,9 @@ NULs between emphasis 56 / 62 / 123 / 322, in a cell 19 / 51 / 120 / 330;
 `\|世[x](v)` in a cell 9 / 20 / 44 / 120; lines in a tabbed list
 14 / 32 / 74 / 234, each closing a link 12 / 25 / 58 / 173, under 90 items
 28 / 57 / 196 / 662.
+
+**Verified (orchestrator, 2026-12-23):** `xtask red` 4 of 4; full `xtask ci`
+passed. The acceptance tests are unchanged by the implementer; the diff was
+read by the orchestrator. The pipe after an escaped backslash is accepted as
+part of the story. The fourth and fifth faults are places-after-multiline-link
+and places-after-definition.
