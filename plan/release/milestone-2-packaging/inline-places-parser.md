@@ -84,3 +84,50 @@ what we give, and what is right:
 * **New:** `tests/rare_places.rs` (markdown and layout),
   `tests/rare_places_guard.rs` (right today). The tests were seen to
   pass together with a rough fix, not committed.
+
+## Implementer's notes (2026-12-23)
+
+All in `crates/pathlamp-markdown`; no contract, no dependency. The
+acceptance tests are unchanged.
+
+* **Escaped pipes:** the `\|` are put back (`unescape_pipes`) before a place
+  is moved onto a character boundary, not after.
+* **NUL:** `Ctx::read` is the text as comrak reads it, byte for byte, and
+  `anchor_literal` compares and searches in that. A text that is a space has
+  the NUL as its source.
+* **Closing line:** `line_shifts` no longer looks at comrak's nodes. It
+  works the shift out from the line's indent and the widths of the items and
+  footnotes around the block: only a lazy continuation line is shifted, by
+  what is left of the tab that a block further out splits. This covers the
+  line that a code span or an HTML tag runs onto (`tests/tab_shift_run_on.rs`,
+  red first), and takes away a shift that was made up after a tab and a quote
+  marker (`- > a` / tab `> b *c*`: the emphasis was `*`).
+* **Added, found by the probe:** a pipe after an escaped backslash (`\\|`)
+  is not an escaped pipe to comrak, but was counted as one, so in
+  `| \\| *b* c |` the emphasis was `b* `. Red test first
+  (`tests/escaped_backslash_cell.rs`).
+* **The fallback for an alt text without places** can still be reached, in a
+  paragraph and in a cell: ``![&nGt;*a*≫⃒](u)``, where the entity is taken for
+  the same character further on. `tests/alt_text_fallback.rs`.
+* **A fifth fault, older, not fixed:** in a paragraph that starts with a link
+  reference definition and goes on with text on the next line (`[z]: /z` /
+  `b *c* d`), comrak gives every place on too early a line, as it does not
+  count the lines of the definition. All spans of the paragraph are
+  misplaced. It needs a story of its own.
+
+A probe (not committed) compared the parser before with this one. Every
+difference was put in a class, and a span whose source plainly is not its own
+was counted. Random documents, mixed: 2,000,000, of which 521,194 differ
+(NULs and escaped pipes are in most of them). Random tabbed lists: 6,000,000,
+of which 123,966 differ. The 729 markdown files of the repository: none
+differs; of 145,800 pieces of them changed at random, 18 do. Without the
+fourth and fifth faults, every difference is one of the above, and in the
+tabbed lists no document has more misplaced spans than before. In paragraphs
+with the fourth or fifth fault, misplaced spans are misplaced differently:
+fewer in all, more in some documents.
+
+Release, one `parse`, milliseconds at 100 kB / 200 kB / 400 kB / 1 MB:
+NULs between emphasis 56 / 62 / 123 / 322, in a cell 19 / 51 / 120 / 330;
+`\|世[x](v)` in a cell 9 / 20 / 44 / 120; lines in a tabbed list
+14 / 32 / 74 / 234, each closing a link 12 / 25 / 58 / 173, under 90 items
+28 / 57 / 196 / 662.
