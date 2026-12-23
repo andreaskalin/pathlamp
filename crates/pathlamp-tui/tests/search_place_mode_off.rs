@@ -546,3 +546,77 @@ fn enter_over_a_search_left_running_searches_from_the_place_shown() {
         }
     }
 }
+
+// ----- the directory pane, its listing changed while typing
+
+/// `a.txt` among fifty more files and five hidden ones.
+fn directory() -> (TempDir, std::path::PathBuf) {
+    let (tmp, path) = mouse_common::file("a.txt", &lines());
+    for n in 10..60 {
+        std::fs::write(path.with_file_name(format!("file-{n}.txt")), "x\n").unwrap();
+    }
+    for n in 0..5 {
+        std::fs::write(path.with_file_name(format!(".h{n}")), "x\n").unwrap();
+    }
+    (tmp, path)
+}
+
+/// The top, the rows of the pane, the one with the cursor marked, and
+/// the session's line.
+fn listed(view: &mut EventLoop) -> (u64, Vec<String>, Value) {
+    let mut rows = screen(view);
+    rows.pop();
+    rows.remove(0);
+    let pane: Vec<String> = rows
+        .iter()
+        .map(|row| row.split('│').next().unwrap().trim_end().to_owned())
+        .collect();
+    (top(view), pane, session_line(view))
+}
+
+/// The directory pane with the cursor `rows` entries down.
+fn pane(path: &std::path::Path, column: bool, rows: i64) -> EventLoop {
+    let mut view = selecting_path(path, 60, 14);
+    ok(&mut view, "pane.toggle", json!({ "name": "dir" }));
+    if column {
+        ok(&mut view, "view.column", json!({ "enabled": true }));
+    }
+    scroll(&mut view, rows);
+    view
+}
+
+fn escape_in_the_pane_goes_back_to_the_entry(column: bool, change: &str, params: &Value) {
+    let (_tmp, path) = directory();
+    for rows in [1, 10, 30] {
+        let mut alone = pane(&path, column, rows);
+        ok(&mut alone, change, params.clone());
+        let wanted = listed(&mut alone);
+        // No match, one near, one far.
+        for typed in ["", "zzzz", "3", "35"] {
+            let mut view = pane(&path, column, rows);
+            ok(&mut view, "prompt.open", json!({ "kind": "search" }));
+            type_in(&mut view, typed);
+            ok(&mut view, change, params.clone());
+            key(&mut view, "esc");
+            assert_eq!(listed(&mut view), wanted, "{rows} down, /{typed}");
+        }
+    }
+}
+
+#[test]
+fn escape_after_hidden_files_are_shown_goes_back_to_the_entry() {
+    escape_in_the_pane_goes_back_to_the_entry(false, "dir.toggle_hidden", &json!({}));
+}
+
+#[test]
+fn escape_after_hidden_files_are_shown_goes_back_to_the_entry_in_the_cursor_mode() {
+    escape_in_the_pane_goes_back_to_the_entry(true, "dir.toggle_hidden", &json!({}));
+}
+
+#[test]
+fn escape_after_the_listing_is_sorted_anew_goes_back_to_the_entry() {
+    let reversed = json!({ "by": "name", "reverse": true });
+    for column in [false, true] {
+        escape_in_the_pane_goes_back_to_the_entry(column, "dir.sort", &reversed);
+    }
+}
