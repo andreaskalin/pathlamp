@@ -29,26 +29,34 @@
 //! A span's `text` is its rendered form, which can differ from its
 //! `source`: delimiters, escapes and entities in text, backticks and
 //! stripped padding in code spans, the destination of a link or image.
-//! [`align`] walks the rendered graphemes and the source together and
-//! gives each grapheme its source range. Text equal to its source slice
-//! (plain text, inline HTML, footnote references) maps grapheme by
-//! grapheme; otherwise, in order:
+//! [`align`] walks the rendered characters and the source together and
+//! gives each grapheme the source of its characters, from the start of
+//! the first one's piece to the end of the last one's: a mark can join
+//! another character as shown than in the source (a prepended mark before
+//! an escape or an entity, a spacing mark after a newline shown as a
+//! space), so the grapheme need not be in the source as it stands. Text
+//! equal to its source slice (plain text, inline HTML, footnote
+//! references) maps grapheme by grapheme; otherwise, for each character,
+//! in order:
 //!
 //! 1. In text (not code), an entity at the source position (`&copy;`,
-//!    `&#35;`, `&#x1F600;`) is one unit for the grapheme it decodes to,
-//!    unless the grapheme is a literal `&` followed by the entity's name,
-//!    as for an escaped `\&amp;` or inline HTML.
+//!    `&#35;`, `&#x1F600;`) is the character it decodes to, unless the
+//!    character is a literal `&` followed by the entity's name, as for an
+//!    escaped `\&amp;` or inline HTML. The second character of an entity
+//!    of two that join (`&nGt;`) has no piece of its own.
 //! 2. In text, an escaped punctuation character (`\*`, `\\`) is the
 //!    character after the backslash; the backslash renders nothing.
-//! 3. Source that starts with the grapheme is that grapheme.
+//! 3. Source that starts with the character is that character.
 //! 4. In code, a space may stand for a line ending (`\n` or `\r\n`).
 //! 5. A control character rendered as another character (a NUL the
 //!    parser replaced) is that character, when the source after it goes
 //!    on with the rendered text after it.
-//! 6. Otherwise the source is searched forward for the grapheme, and the
+//! 6. Otherwise the source is searched forward for the character, and the
 //!    source skipped renders nothing: the `![` of an image, a container
-//!    prefix inside a code span.
-//! 7. If the grapheme is not found, alignment stops: that grapheme and
+//!    prefix inside a code span. Source skipped inside a grapheme is in
+//!    its range, unless the grapheme is whole after it; what follows a
+//!    newline shown as a space always is.
+//! 7. If a character is not found, alignment stops: its grapheme and
 //!    the rest of the span map to the source from where it stopped to
 //!    the span's end or, when no source is left, to the source of the
 //!    last aligned grapheme. After a line ending the rest maps to the
@@ -57,7 +65,8 @@
 //! A code span first skips its opening backticks and, when the source
 //! does not start with the first rendered grapheme (nor with a line
 //! ending shown as a leading space), the one space or line ending
-//! stripped before it.
+//! stripped before it. Where a mark joins the last of the leading spaces,
+//! one was stripped when the source has more of them than are shown.
 
 use crate::builder::Builder;
 use pathlamp_model::{Span, SpanKind};
@@ -241,7 +250,9 @@ fn cluster(rest: &str, g: &str, rendered: &str, code: bool) -> Option<Range<usiz
     let mut after_entity = false;
     for (i, c) in chars {
         after_entity |= entity(&rest[last.clone()]).is_some();
-        if after_entity && ENTITY_SECONDS.contains(&c) && !rest[last.end..].starts_with(c) {
+        let ahead = &rest[last.end..];
+        let own = ahead.starts_with(c) || numeric(ahead) == Some(c);
+        if after_entity && ENTITY_SECONDS.contains(&c) && !own {
             continue;
         }
         last = next(last.end, i, c)?;
@@ -318,6 +329,17 @@ fn entity(s: &str) -> Option<usize> {
             && name.bytes().all(|b| b.is_ascii_alphanumeric())
     };
     valid.then_some(semi + 2)
+}
+
+/// The character of the numeric entity at the start of `s`, if one is
+/// there.
+fn numeric(s: &str) -> Option<char> {
+    let number = s[..entity(s)? - 1].strip_prefix("&#")?;
+    let code = match number.strip_prefix(['x', 'X']) {
+        Some(hex) => u32::from_str_radix(hex, 16),
+        None => number.parse(),
+    };
+    char::from_u32(code.ok()?)
 }
 
 #[cfg(test)]
