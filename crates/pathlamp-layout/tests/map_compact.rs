@@ -77,6 +77,16 @@ fn paragraphish() -> impl Strategy<Value = String> {
         1 => lit("\u{9cb}"),
         1 => lit("\u{1933}"),
         1 => lit("\u{11d93}"),
+        1 => lit("&fjlig;"),
+        1 => lit("&ThickSpace;"),
+        1 => lit("\r"),
+        // A NUL alone is in `nasty` only: before an escape or an entity
+        // it loses the text after it, which the strict law shows.
+        1 => lit("`a\0\nb`"),
+        1 => lit("`  "),
+        1 => lit("![&copy;x](y)"),
+        1 => lit("![&fjlig;](y)"),
+        1 => lit("![[s](ea\u{301}b)e\u{301}b](y)"),
     ];
     prop::collection::vec(piece, 0..30).prop_map(|v| v.concat())
 }
@@ -412,7 +422,11 @@ fn agrees_with_oracle(d: &Document, w: usize, p: &Params) -> Result<Layout, Test
 /// two spans of a table cell overlapping ranges, so one offset is shown
 /// on two lines; there only the first law is checked, for the offsets
 /// cells show.
-fn round_trips(l: &Layout, strict: bool) -> Result<(), TestCaseError> {
+///
+/// One exception to the second law: both graphemes of an entity of two
+/// (`TWO_GRAPHEMES`) come from the whole entity, so where the layout
+/// wraps between them, the second one's cells map back to the line above.
+fn round_trips(l: &Layout, src: &str, strict: bool) -> Result<(), TestCaseError> {
     for line in 0..l.lines.len() {
         let units = units_of(&l.map, line);
         for u in units.iter().filter(|u| u.width > 0) {
@@ -430,7 +444,9 @@ fn round_trips(l: &Layout, strict: bool) -> Result<(), TestCaseError> {
             };
             let first = l.map.to_cell(o).expect("a shown offset has a cell");
             prop_assert_eq!(l.map.to_source(first), Some(o), "cell {:?}", at);
-            if strict {
+            let wrapped_entity =
+                first.line < line && TWO_GRAPHEMES.iter().any(|e| src[o..].starts_with(e));
+            if strict && !wrapped_entity {
                 prop_assert_eq!(first.line, line, "cell {:?}", at);
                 prop_assert!(first.col <= col, "cell {:?} back to {:?}", at, first);
             }
@@ -438,6 +454,9 @@ fn round_trips(l: &Layout, strict: bool) -> Result<(), TestCaseError> {
     }
     Ok(())
 }
+
+/// The named entities shown as two graphemes.
+const TWO_GRAPHEMES: [&str; 2] = ["&fjlig;", "&ThickSpace;"];
 
 fn any_width() -> impl Strategy<Value = usize> {
     1usize..=200
@@ -449,37 +468,37 @@ proptest! {
     #[test]
     fn paragraphs_map_as_the_oracle(md in paragraphish(), w in any_width(), p in params()) {
         let l = agrees_with_oracle(&doc(&md), w, &p)?;
-        round_trips(&l, true)?;
+        round_trips(&l, &md, true)?;
     }
 
     #[test]
     fn lists_map_as_the_oracle(md in listish(), w in any_width(), p in params()) {
         let l = agrees_with_oracle(&doc(&md), w, &p)?;
-        round_trips(&l, true)?;
+        round_trips(&l, &md, true)?;
     }
 
     #[test]
     fn quotes_and_alerts_map_as_the_oracle(md in quoteish(), w in any_width(), p in params()) {
         let l = agrees_with_oracle(&doc(&md), w, &p)?;
-        round_trips(&l, true)?;
+        round_trips(&l, &md, true)?;
     }
 
     #[test]
     fn anything_maps_as_the_oracle(md in nasty(), w in any_width(), p in params()) {
         let l = agrees_with_oracle(&doc(&md), w, &p)?;
-        round_trips(&l, false)?;
+        round_trips(&l, &md, false)?;
     }
 
     #[test]
     fn code_maps_as_the_oracle(md in codeish(), w in 1usize..=24, p in params()) {
         let l = agrees_with_oracle(&doc(&md), w, &p)?;
-        round_trips(&l, false)?;
+        round_trips(&l, &md, false)?;
     }
 
     #[test]
     fn text_documents_map_as_the_oracle(t in textish(), w in any_width(), p in params()) {
         let l = agrees_with_oracle(&text_doc(&t), w, &p)?;
-        round_trips(&l, true)?;
+        round_trips(&l, &t, true)?;
     }
 }
 
@@ -796,7 +815,7 @@ fn wrapped_round_trips(md: &str) {
         mode: 0,
     };
     let l = agrees_with_oracle(&doc(md), 1, &p).unwrap();
-    round_trips(&l, true).unwrap();
+    round_trips(&l, md, true).unwrap();
 }
 
 #[test]
@@ -837,4 +856,25 @@ fn a_wrapped_spacing_mark_after_an_indented_newline_in_code_round_trips() {
 #[test]
 fn a_wrapped_spacing_mark_after_a_quoted_newline_in_code_round_trips() {
     wrapped_round_trips("> `a\n>\u{9cb}bcd`");
+}
+
+#[test]
+fn a_wrapped_entity_in_alt_text_round_trips() {
+    wrapped_round_trips("![&copy;bcd](y)");
+}
+
+#[test]
+fn a_wrapped_entity_of_two_graphemes_round_trips() {
+    wrapped_round_trips("&fjlig;bcd");
+    wrapped_round_trips("&ThickSpace;bcd");
+}
+
+#[test]
+fn a_wrapped_lone_cr_in_a_code_span_round_trips() {
+    wrapped_round_trips("`a\rbcd`");
+}
+
+#[test]
+fn a_wrapped_nul_before_a_newline_in_a_code_span_round_trips() {
+    wrapped_round_trips("`a\0\nbcd`");
 }

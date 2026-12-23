@@ -6,3 +6,4 @@
 # everyone who runs the test benefits from these saved cases.
 cc 0f6e7bbc999ca25197ae0ca07cda445e7773a667b179ed2840db961ee4394180 # shrinks to md = "𱍐*ி*", w = 2, p = Params { tab_width: 0, join_lines: false, .. }
 cc 1431b0e2264e71c2132c958faace0e02489ff13f0eb866a0cd8316c8496a9185 # shrinks to md = "\u{600}&copy;日本aaaaaaa", w = 1, p = Params { tab_width: 0, join_lines: false, code_line_numbers: false, glyphs: 0, mode: 0 }
+cc bab205ce694208d6c7ff48152986729639a4b102c5fa50de2e2141c3235a8a59 # shrinks to md = "&fjlig;日本日本éaa", w = 1, p = Params { tab_width: 0, join_lines: false, code_line_numbers: false, glyphs: 0, mode: 0 }
