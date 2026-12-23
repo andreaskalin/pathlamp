@@ -38,6 +38,7 @@
 //! * `tokens`: the colours of code, from the highlighting job's token spans.
 //! * `dir_pane`: the directory pane, where the current directory is
 //!   drawn while the pane has focus.
+//! * `entries`: stepping a list (results, a directory) by entry.
 //! * `history`: the history pane, with a cursor of its own.
 //! * [`prompt`]: the prompt's line, and `prompt.edit` that edits it.
 //! * `redraw`: `view.redraw`, a full redraw on demand.
@@ -61,6 +62,7 @@ mod column;
 mod column_motion;
 mod cursor;
 mod dir_pane;
+mod entries;
 mod external;
 mod following;
 mod format;
