@@ -247,7 +247,7 @@ backlog items):
 * [x] [The parser gives inline text its place in cells, tabbed lists and beside a NUL](milestone-2-packaging/inline-places-parser.md) — 3 pts (found 2026-12-23 by align-older-losses; older; split roles)
 * [x] [Text after a link definition in the same paragraph has its own source](milestone-2-packaging/places-after-definition.md) — 3 pts (found 2026-12-23 by inline-places-parser; older; split roles)
 * [x] [A paragraph right above a table has its places in a file with CRLF](milestone-2-packaging/places-above-crlf-table.md) — 3 pts (found 2026-12-23 by places-after-definition; older; split roles)
-* [ ] [An escaped pipe in the lines above a table does not shift what follows](milestone-2-packaging/escaped-pipe-above-table.md) — 3 pts (found 2026-12-23 by places-above-crlf-table; older; split roles)
+* [x] [An escaped pipe in the lines above a table does not shift what follows](milestone-2-packaging/escaped-pipe-above-table.md) — 3 pts (found 2026-12-23 by places-above-crlf-table; older; split roles)
 * [ ] [Front matter is found after a byte order mark](milestone-2-packaging/front-matter-after-bom.md) — 1 pt (found 2026-12-23 by escaped-pipe-above-table; older; split roles)
 * [ ] [Cells of a row that starts elsewhere than the header have their places](milestone-2-packaging/cells-without-leading-pipe.md) — 3 pts (found 2026-12-23 by escaped-pipe-above-table; older; split roles)
 * [x] [Markup after a link written over two lines has its own source](milestone-2-packaging/places-after-multiline-link.md) — 5 pts (found 2026-12-23 by inline-places-parser; older; split roles)

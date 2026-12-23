@@ -24,12 +24,12 @@ so that its links and emphasis are what I see.
 
 ## Acceptance criteria
 
-- [ ] After `\|` and after `\\|` in such a paragraph, of one and of several
+- [x] After `\|` and after `\\|` in such a paragraph, of one and of several
       lines, every span has its own source.
-- [ ] A table with a header only has its whole source in a footnote, a quote
+- [x] A table with a header only has its whole source in a footnote, a quote
       and a list.
-- [ ] A code span over two lines has the same text with CRLF as with LF.
-- [ ] The parser's range properties hold with both among their pieces.
+- [x] A code span over two lines has the same text with CRLF as with LF.
+- [x] The parser's range properties hold with both among their pieces.
 
 ## Execution notes
 
@@ -155,3 +155,8 @@ markdown. No panic; one block of 81 million kept comrak's places.
 Release, one `parse`, 100 kB to 1 MB, all in proportion and about as on
 `main`: one line of `\|` 2 to 26 ms, one line of markup with `\|` 36 to
 655 ms, many lines 16 to 428 ms, tables that end 90 nested items 43 to 502 ms.
+
+**Verified (orchestrator, 2026-12-24):** `xtask red` 2 of 2; full `xtask ci`
+passed. The acceptance tests are unchanged by the implementer; the diff was
+read by the orchestrator. `anchor_literal`'s search and `code_end` stay until
+cells-without-leading-pipe: the probe counted what still reaches them.
