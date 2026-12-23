@@ -657,4 +657,18 @@ mod tests {
         alt_starts("[a][r]<", "![[a][r]&lt;](y)", "  ^^^^^^^");
         alt_starts("[a] b<", "![[[a] b](u)&lt;](y)", "   ^^^^^    ^");
     }
+
+    #[test]
+    fn an_autolink_in_alt_text() {
+        alt_starts("xy:b>", "![<xy:b>>](y)", "   ^^^^ ^");
+        let uri = "x-y://[a](b)`_&[c`";
+        alt_starts(
+            &format!("{uri}>"),
+            &format!("![<{}>>](y)", uri.replace('&', "&amp;")),
+            "   ^^^^^^^^^^^^^^^    ^^^ ^",
+        );
+        alt_starts("a.b@c.d>", "![<a.b@c.d>>](y)", "   ^^^^^^^ ^");
+        // Not one.
+        alt_starts("<a: b>©", "![<a: [b](u)>&copy;](y)", "  ^^^^ ^    ^^");
+    }
 }
