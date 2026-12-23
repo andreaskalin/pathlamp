@@ -22,9 +22,9 @@ so that one unusual character does not lose it.
 
 ## Acceptance criteria
 
-- [ ] In both inputs, and with an entity in place of the escape, the text
+- [x] In both inputs, and with an entity in place of the escape, the text
       after the mark maps to its own source.
-- [ ] The strict round-trip law holds with the four marks among the
+- [x] The strict round-trip law holds with the four marks among the
       characters of `paragraphs`.
 
 ## Execution notes
@@ -98,3 +98,8 @@ so that one unusual character does not lose it.
   (two graphemes) misplaces what follows; a lone CR, or a NUL before a
   newline, in a code span loses the rest; in `` `  a ` `` the shown space
   maps to the stripped one.
+
+**Verified (orchestrator, 2026-12-23):** every red commit red; full `xtask
+ci` with `main` merged in passed. The diff was read by the orchestrator; no
+separate review (one function of pure layout, old and new compared by the
+implementer on 5 million random documents).

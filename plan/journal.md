@@ -24,7 +24,14 @@ align-joined-marks) and **history-corners-review** (two reviews found three
 regressions; the prompt's entry is now held by the history itself, not
 looked for by its content, which also fixed Escape with a full history).
 Filed from the reviews: reopen-in-one-request-stale, stdin-is-the-terminal,
-file-named-dash, run-batch-reads-dash, replaced-results-and-abort-place. CI
+file-named-dash, run-batch-reads-dash. In the afternoon:
+**rule-in-container** (the `map_compact` oracle had the old rule and would
+have failed in a random case some day), **replaced-results-and-abort-place**
+(a file opened again during a search is searched again, as by a reload; the
+orchestrator's first brief said to drop the match, and the implementer
+stopped at the test that contradicted it) and **align-joined-marks** (source
+found character by character, not grapheme by grapheme). Filed from them:
+goto-open-generated, back-to-filtered-directory, align-older-losses. CI
 passed on Linux and Windows; GitHub had no macOS machine, two days in a row.
 
 **2026-12-22.** The first session in the incus container (Ubuntu 26.04.1,

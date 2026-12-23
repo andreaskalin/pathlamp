@@ -8,10 +8,9 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-23, midday, second day in the incus container. Five stories
-merged and pushed today (journal), the last push after a full suite (725 of
-725). Two stories are under way in `../pathlamp-wt/`:
-replaced-results-and-abort-place and rule-in-container (test writers first).
+Updated 2026-12-23, afternoon, second day in the incus container. Eight
+stories merged and pushed today (journal), the last push after a full suite.
+No story is under way, there is no story worktree or branch.
 
 ## Now
 
@@ -22,7 +21,8 @@ replaced-results-and-abort-place and rule-in-container (test writers first).
   format-and-abort-place, reload-character-above-top,
   toc-blank-after-dir-pane, heading-step-at-last-line, reload-then-command,
   reopen-in-one-request-stale. Layout: table-bars-ambiguous-wide,
-  align-joined-marks. Core and CLI: file-named-dash, run-batch-reads-dash.
+  align-older-losses. Core and CLI: file-named-dash, run-batch-reads-dash,
+  goto-open-generated, back-to-filtered-directory.
 * **Waiting for CI runs (no work):** long-line-budgets-on-runners (3 of 5
   runs in a row), tags-hostile-on-runners (0 of 5). The runs of 12-22 and
   12-23 are not counted: GitHub gave no macOS machine. macOS last ran on
@@ -38,11 +38,12 @@ replaced-results-and-abort-place and rule-in-container (test writers first).
 ## Next
 
 1. The macOS result (above); tomorrow's scheduled CI run is the first with
-   today's later merges.
-2. The two stories under way, then the ready list.
-3. The daily opus review of 2026-12-23's merges: code-prepended-marks and
-   code-wrap-cell-cost had none of their own (`code.rs` in pathlamp-layout,
-   `joins` in pathlamp-text).
+   today's later merges. No macOS machine again: try another runner type.
+2. The ready list; back-to-filtered-directory early, it has a small
+   regression of 12-23.
+3. The daily opus review of 2026-12-23's merges: the layout ones had none
+   of their own (code-prepended-marks, code-wrap-cell-cost,
+   rule-in-container, align-joined-marks).
 4. Weekly stress: done 2026-12-23, 10 of 10; next due 2026-12-30.
 5. A change to the view or the history is reviewed **before** its merge,
    with random sequences compared with `main`: each has found something.
