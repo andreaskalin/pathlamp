@@ -35,12 +35,12 @@ fn files() -> (tempfile::TempDir, Vec<PathBuf>) {
     (tmp, paths)
 }
 
-/// The viewer on `path`, after `jumps` in its session.
-fn viewing(path: &Path, jumps: impl Iterator<Item = Value>) -> EventLoop {
+/// The viewer on `path`, after `commands` in its session.
+fn viewing(path: &Path, commands: impl Iterator<Item = (&'static str, Value)>) -> EventLoop {
     let mut session = Session::with_extensions(&[pathlamp_tui::register]);
     no_watch::unwatched(&mut session);
-    for jump in jumps {
-        session.dispatch("nav.goto", jump).unwrap();
+    for (method, params) in commands {
+        session.dispatch(method, params).unwrap();
     }
     let size = Size {
         width: 80,
@@ -113,7 +113,7 @@ fn escape_goes_back_also_when_a_jump_evicted_the_oldest_entry_of_a_full_history(
         // Neighbours in different files and lines: none are joined.
         let jumps = (1..FULL).map(|n| {
             let path = &paths[usize::try_from(n % 2).unwrap()];
-            json!({"path": path, "line": 1 + n % 50})
+            ("nav.goto", json!({"path": path, "line": 1 + n % 50}))
         });
         let mut view = viewing(&paths[2], jumps);
         let view = &mut view;
@@ -125,5 +125,57 @@ fn escape_goes_back_also_when_a_jump_evicted_the_oldest_entry_of_a_full_history(
 
         let opened_at = (json!(paths[2]), json!(1), FULL - 2);
         assert_eq!(place(view), opened_at, "{kind}");
+    }
+}
+
+/// The viewer on `f0` with an empty history: the entry of `f0` was
+/// discarded by a jump from the help, the first entry, to a results list,
+/// and both of these were then closed.
+fn viewing_with_an_empty_history(paths: &[PathBuf]) -> EventLoop {
+    let mut view = viewing(&paths[0], std::iter::once(("help.open", json!({}))));
+    ok(&mut view, "nav.back", json!({}));
+    let help = ok(&mut view, "doc.info", json!({}))["path"].clone();
+    let filter = json!({"path": paths[3], "pattern": "row"});
+    ok(&mut view, "search.filter_lines", filter);
+    let list = ok(&mut view, "doc.info", json!({}))["path"].clone();
+    for path in [list, help] {
+        ok(&mut view, "doc.close", json!({"path": path}));
+    }
+    let entries = ok(&mut view, "nav.history", json!({}))["entries"].clone();
+    assert_eq!(entries, json!([]));
+    assert_eq!(place(&mut view), (json!(paths[0]), json!(1), 0));
+    view
+}
+
+#[test]
+fn escape_goes_back_after_a_jump_also_when_the_history_was_empty() {
+    for kind in ["command", "files"] {
+        let (_tmp, paths) = files();
+        let mut view = viewing_with_an_empty_history(&paths);
+        let view = &mut view;
+        ok(view, "prompt.open", json!({"kind": kind}));
+
+        ok(view, "nav.goto", json!({"path": paths[2], "line": 5}));
+        ok(view, "prompt.abort", json!({}));
+
+        assert_eq!(place(view), (json!(paths[0]), json!(1), 0), "{kind}");
+    }
+}
+
+#[test]
+fn escape_puts_a_scrolled_view_back_also_when_the_history_is_empty() {
+    for kind in ["command", "files"] {
+        let (_tmp, paths) = files();
+        let mut view = viewing_with_an_empty_history(&paths);
+        let view = &mut view;
+        let screen = |view: &mut EventLoop| ok(view, "view.render", json!({}))["lines"].clone();
+        let before = screen(view);
+        ok(view, "prompt.open", json!({"kind": kind}));
+
+        ok(view, "view.scroll", json!({"count": 20, "unit": "line"}));
+        assert_ne!(screen(view)[1], before[1], "{kind}: it scrolled");
+        ok(view, "prompt.abort", json!({}));
+
+        assert_eq!(screen(view), before, "{kind}");
     }
 }

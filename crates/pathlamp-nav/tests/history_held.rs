@@ -28,10 +28,30 @@ fn held(places: &[(&str, usize)]) -> HistoryStack {
 }
 
 #[test]
-fn nothing_is_held_at_first_nor_in_an_empty_stack() {
+fn nothing_is_held_at_first() {
+    assert_eq!(HistoryStack::new().held(), None);
+}
+
+#[test]
+fn held_in_an_empty_stack_it_is_the_entry_the_stack_gets_first() {
     let mut stack = HistoryStack::new();
-    assert_eq!(stack.held(), None);
     stack.hold();
+    // Closing a document that has no entry changes nothing.
+    stack.remove_path("help");
+    assert_eq!(stack.held(), Some(0));
+    stack.push(Some(at("/a", 1)), at("/b", 5));
+    assert_eq!(stack.held(), Some(0));
+    assert_eq!(stack.entries()[0], at("/a", 1));
+}
+
+#[test]
+fn removed_as_the_last_entry_it_stays_gone_when_another_is_added() {
+    let mut stack = held(&[("help", 1)]);
+    stack.remove_path("help");
+    assert!(stack.is_empty());
+    assert_eq!(stack.held(), None);
+    stack.remove_path("help");
+    stack.push(Some(at("/a", 1)), at("/b", 5));
     assert_eq!(stack.held(), None);
 }
 
