@@ -17,11 +17,11 @@ so that a file someone closed stays closed.
 
 ## Acceptance criteria
 
-- [ ] After the steps above Escape leaves the place shown as it is, in the
+- [x] After the steps above Escape leaves the place shown as it is, in the
       command prompt and the file finder. The history is as before the
       Escape: f5's entry stays and Back reaches it as after any close.
-- [ ] The same when a script closed the file and then jumped elsewhere.
-- [ ] With the file still open, Escape goes back to where the prompt was
+- [x] The same when a script closed the file and then jumped elsewhere.
+- [x] With the file still open, Escape goes back to where the prompt was
       opened, also after a script's jump.
 
 ## Execution notes
@@ -66,3 +66,8 @@ their way back).
   test of pathlamp-tui passed.
 * The text of `prompt.abort` (in `prompt.rs`) says it puts the location
   back; it needs the exception.
+
+**Verified (orchestrator, 2026-12-23):** `xtask red` 1 of 1 (21 tests); full
+`xtask ci` passed. The acceptance tests are unchanged by the implementer; the
+diff was read by the orchestrator: one check in `prompt.abort`, whether
+`doc.list` has the document the prompt was opened in.

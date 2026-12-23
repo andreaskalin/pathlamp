@@ -232,7 +232,7 @@ backlog items):
 * [ ] [A document closed and opened again in one request shows its new text](milestone-2-packaging/reopen-in-one-request-stale.md) — 2 pts (found 2026-12-23 by the review of stdin-read-on-loop; new for standard input; split roles)
 * [x] [Opening standard input does not take the keys of the viewer](milestone-2-packaging/stdin-is-the-terminal.md) — 2 pts (found 2026-12-23 by the review of stdin-read-on-loop; older; Andreas's decision; split roles)
 * [ ] [In a list, j moves to the next entry](milestone-2-packaging/list-cursor-by-entry.md) — 3 pts (P105, decided by Andreas 2026-12-23; split roles)
-* [ ] [Escape does not open a file again that was closed](milestone-2-packaging/escape-after-origin-closed.md) — 2 pts (P106, decided 2026-12-23; split roles)
+* [x] [Escape does not open a file again that was closed](milestone-2-packaging/escape-after-origin-closed.md) — 2 pts (P106, decided 2026-12-23; split roles)
 * [x] [Standard input is not mistaken for a file named -](milestone-2-packaging/file-named-dash.md) — 3 pts (2 before the command line; found 2026-12-23 by the review of stdin-read-on-loop; older; split roles)
 * [x] [Enter on a hit in piped input goes to the line](milestone-2-packaging/follow-hit-in-stdin.md) — 2 pts (found 2026-12-23 by file-named-dash; older; split roles)
 * [ ] [A request in run --batch that reads standard input does not hang](milestone-2-packaging/run-batch-reads-dash.md) — 1 pt (found 2026-12-23 by the review of stdin-read-on-loop; older; split roles)
