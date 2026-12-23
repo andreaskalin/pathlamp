@@ -322,7 +322,8 @@ impl Open {
     }
 
     /// The search `live`, begun in a document that was just reloaded,
-    /// goes on in the new text: its start is `start`, and it searches
+    /// opened again or replaced, goes on in the new text: its start is
+    /// `start`, and it searches
     /// again from there with the last valid query, so the matches
     /// (which are also the highlights) and the current match are of the
     /// new revision.
@@ -339,6 +340,7 @@ impl Open {
             return;
         };
         let path = start.path.clone();
+        self.set_last_query(&path, session.query().clone());
         self.set_highlights(&path, session.matches().to_vec());
         self.search = Some(LiveSearch { session, start });
     }
@@ -572,8 +574,9 @@ impl Open {
 
     /// Adds `document` unless its path is open already, as the most
     /// recent opening either way, and returns its path. The history's
-    /// entries of a document that is added, and the search in progress in
-    /// it, are kept within it: it may have changed since it was closed.
+    /// entries of a document that is added are kept within it, and the
+    /// search in progress in it is made again: it may have changed since it
+    /// was closed.
     fn insert(&mut self, document: Document) -> String {
         let path = document.path.clone();
         self.stdin_taken |= path == STDIN;
@@ -587,8 +590,8 @@ impl Open {
                     self.entered.push(path.clone());
                 }
                 self.keep_entries_within(&document);
-                self.keep_search_within(&document);
                 self.documents.push(document);
+                self.search_again_within(self.documents.len() - 1);
             }
         }
         path
@@ -607,17 +610,22 @@ impl Open {
         });
     }
 
-    /// Brings the start of the search in progress within the text
-    /// `document` has now, when it began there. Its matches were found in
-    /// the text before, so it has none until it is updated.
-    fn keep_search_within(&mut self, document: &Document) {
-        let live = self.search.as_mut();
-        let Some(live) = live.filter(|live| live.start.path == document.path) else {
+    /// Goes on with the search in progress, when it began in the open
+    /// document at `index`, in the text that has now, from the place it
+    /// began at kept within it: what a reload does with no old text to
+    /// find that place again by.
+    fn search_again_within(&mut self, index: usize) {
+        let document = &self.documents[index];
+        let live = self.search.take_if(|live| live.start.path == document.path);
+        let Some(live) = live else {
             return;
         };
-        live.start.pos = place_in(document, live.start.pos);
-        live.start.view = view_in(document, live.start.view);
-        live.session.move_to_text(live.start.pos.offset);
+        let start = Location {
+            pos: place_in(document, live.start.pos),
+            view: view_in(document, live.start.view),
+            ..live.start.clone()
+        };
+        self.research(live, start);
     }
 
     /// Standard input as it arrives.

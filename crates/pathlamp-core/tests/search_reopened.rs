@@ -60,7 +60,7 @@ fn an_unchanged_file_opened_again_keeps_the_matches_and_the_current_one() {
     let next = call(&mut session, "search.next", json!({}));
     assert_eq!(next["pos"]["line"], 20, "{next}");
     let back = call(&mut session, "nav.back", json!({}));
-    assert_eq!(back["pos"]["line"], 2, "the match left: {back}");
+    assert_eq!(back["pos"]["line"], 30, "where it began: {back}");
 }
 
 /// The start is on a line that the change leaves where it was, so both

@@ -68,15 +68,6 @@ impl Session {
         true
     }
 
-    /// Goes on in another text, from the byte offset `origin` there: the
-    /// matches were found in the old one, so there are none, and no
-    /// current one, until [`update`](Session::update).
-    pub fn move_to_text(&mut self, origin: usize) {
-        self.origin = origin;
-        self.matches.clear();
-        self.settle();
-    }
-
     /// The last valid query.
     pub fn query(&self) -> &Query {
         &self.query
@@ -186,23 +177,6 @@ mod tests {
 
     fn line_of(session: &Session) -> Option<usize> {
         session.current().map(|r| r.start.line)
-    }
-
-    #[test]
-    fn in_another_text_there_is_no_match_until_an_update_from_the_new_origin() {
-        let mut session =
-            Session::start(&store(), query("markless"), 35, Direction::Forward).unwrap();
-        assert_eq!((line_of(&session), session.wrapped()), (Some(1), true));
-        let text = TextStore::from_bytes(b"two\none two\nthree two\n");
-
-        session.move_to_text(5);
-
-        assert_eq!(session.current(), None);
-        assert!(session.matches().is_empty());
-        assert!(!session.wrapped());
-        assert_eq!(session.query(), &query("markless"), "the query stays");
-        assert!(session.update(&text, "two"));
-        assert_eq!(line_of(&session), Some(2), "the first from the new origin");
     }
 
     #[test]
