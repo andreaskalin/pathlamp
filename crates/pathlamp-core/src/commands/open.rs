@@ -207,30 +207,25 @@ impl Open {
     /// Opens a directory document as [`open`](Open::open) does, but a
     /// directory already open is replaced by the fresh listing and its
     /// view state by `view`: opening takes a new snapshot.
-    pub(crate) fn open_directory(&mut self, mut document: Document, view: DirView) -> &Document {
-        let path = document.path.clone();
-        let was_open = self.take_for_relisting(&mut document);
-        self.directories.insert(path.clone(), view);
-        self.open(document);
-        self.relisted(&path, was_open);
+    pub(crate) fn open_directory(&mut self, document: Document, view: DirView) -> &Document {
+        if self.current.as_deref() == Some(document.path.as_str()) {
+            let path = self.insert_listing(document, view);
+            self.make_current(Some(path));
+        } else {
+            self.jump_directory(document, view, 1);
+        }
         self.documents.last().expect("a document was just pushed")
     }
 
     /// A jump to the directory document `document`, listed as `view` says,
     /// with the cursor at the start of `line`: [`open_directory`] and
     /// [`jump`](Open::jump) in one. Raises the generation.
-    pub(crate) fn jump_directory(
-        &mut self,
-        mut document: Document,
-        view: DirView,
-        line: usize,
-    ) {
-        let path = document.path.clone();
-        let was_open = self.take_for_relisting(&mut document);
-        self.directories.insert(path.clone(), view);
+    pub(crate) fn jump_directory(&mut self, document: Document, view: DirView, line: usize) {
         let pos = pathlamp_nav::line_start(&document, line);
-        self.jump(document, pos);
-        self.relisted(&path, was_open);
+        let destination = Location::new(document.path.clone(), pos);
+        self.leave_for(&destination);
+        self.insert_listing(document, view);
+        self.move_to(destination);
     }
 
     /// Sets the view state of the closed directory at `path`, listed again
@@ -239,24 +234,22 @@ impl Open {
         self.directories.insert(path.to_owned(), view);
     }
 
-    /// Takes the open directory at `document`'s path out, so that the fresh
-    /// listing `document` replaces it, one revision higher: the matches of a
-    /// search in the old one are not its own
-    /// ([`highlights`](Open::highlights)). True when it was open.
-    fn take_for_relisting(&mut self, document: &mut Document) -> bool {
-        let Some(index) = self.documents.iter().position(|d| d.path == document.path) else {
-            return false;
-        };
-        document.revision = self.documents.remove(index).revision + 1;
-        true
-    }
-
-    /// A directory that was open and is listed afresh did not enter the
-    /// open set: no `doc.opened` for it.
-    fn relisted(&mut self, path: &str, was_open: bool) {
-        if was_open {
-            self.entered.retain(|entered| entered != path);
+    /// Adds the directory document `document`, listed as `view` says, as
+    /// [`insert`](Open::insert) does, but in the place of an open one of its
+    /// path, one revision higher: the matches of a search in the old listing
+    /// are not its own ([`highlights`](Open::highlights)). A directory that
+    /// was open did not enter the open set: no `doc.opened` for it.
+    fn insert_listing(&mut self, mut document: Document, view: DirView) -> String {
+        self.directories.insert(document.path.clone(), view);
+        let open = self.documents.iter().position(|d| d.path == document.path);
+        if let Some(index) = open {
+            document.revision = self.documents.remove(index).revision + 1;
         }
+        let path = self.insert(document);
+        if open.is_some() {
+            self.entered.retain(|entered| *entered != path);
+        }
+        path
     }
 
     /// A jump to the derived document `document` at its first line,
@@ -461,13 +454,21 @@ impl Open {
     /// `document` when that replaces the one left.
     pub(crate) fn jump(&mut self, document: Document, pos: Pos) -> &Location {
         let destination = Location::new(document.path.clone(), pos);
+        self.leave_for(&destination);
+        self.insert(document);
+        self.move_to(destination)
+    }
+
+    /// Records a jump from the current location to `destination`: in the
+    /// history, and the place left as the `'` mark. Before the document of
+    /// `destination` is added, which may replace the one left: the place is
+    /// one in the text shown until now.
+    fn leave_for(&mut self, destination: &Location) {
         let leaving = self.leaving();
         if let Some(leaving) = &leaving {
             self.marks.set_previous(leaving.clone());
         }
         self.history.push(leaving, destination.clone());
-        self.insert(document);
-        self.move_to(destination)
     }
 
     /// Registers the link resolver, replacing any earlier one.
