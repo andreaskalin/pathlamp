@@ -64,9 +64,21 @@
 //! A tab in the indent of a continuation line inside a nested list makes
 //! comrak report every column of that line, start and end, of every node,
 //! too far right by the same one to three bytes. The shift of a line is
-//! found from its indent and the blocks around it (see `line_shifts`), and
+//! found from its indent and the blocks around it (see `crate::prefix`), and
 //! taken off every position on that line; a node
-//! that spans lines takes each end's own line's shift. After that a text
+//! that spans lines takes each end's own line's shift.
+//!
+//! comrak takes the link reference definitions at the start of a paragraph,
+//! or of a setext heading, out of its text without counting their lines, so
+//! it reports every place that many lines too early, in a column counted on
+//! from the prefix (`> `, an indent) of the line it names. The definitions
+//! are read again to count their lines (see `crate::definitions`), and each
+//! place is put on its own line, behind that line's prefix. The indent that
+//! comrak keeps before a first line of text that is a lazy continuation is
+//! no text. The block keeps the lines of the definitions; its spans start
+//! after them.
+//!
+//! After that a text
 //! span that is a literal slice of the source is still placed by its
 //! content (see `anchor_literal`): its range holds exactly its text, where
 //! a NUL is a space.
@@ -78,8 +90,10 @@
 //! so recursion in the model stays bounded and no text is lost.
 
 use crate::blocks::{Ctx, sound};
+use crate::definitions::definition_lines;
 use crate::links;
 use crate::places::{Places, places};
+use crate::prefix::{Container, ContainerKind, Prefix, prefix, task_indent};
 use comrak::Node;
 use comrak::nodes::{LineColumn, NodeValue, Sourcepos};
 use pathlamp_model::{Span, SpanKind};
@@ -91,21 +105,33 @@ use std::collections::HashMap;
 /// but are flattened into a literal text leaf.
 pub const MAX_SPAN_DEPTH: usize = 16;
 
-/// The columns a tab leads to are multiples of this.
-const TAB_STOP: usize = 4;
-
-/// Text this many columns into a block starts no other block in it.
-const CODE_INDENT: usize = 4;
-
-/// How the columns comrak reports for the nodes of a block or a cell differ
-/// from the bytes of the source.
+/// How the lines and columns comrak reports for the nodes of a block or a
+/// cell differ from those of the source.
 struct Columns {
     /// The first source byte of a table cell, whose `\|` escapes comrak
     /// reduces.
     cell: Option<usize>,
-    /// The shift of each shifted line in bytes, by its number (see
-    /// [`Ctx::line_shifts`]).
-    shifts: HashMap<usize, usize>,
+    /// Where the lines comrak names are, by their number; a line that is
+    /// right is left out.
+    lines: HashMap<usize, Line>,
+}
+
+/// Where a line that comrak names is in the source.
+struct Line {
+    number: usize,
+    /// How far into the line comrak's columns count what it takes for its
+    /// prefix, in bytes.
+    counted: usize,
+    /// The bytes of the prefix it has.
+    prefix: usize,
+}
+
+/// The link reference definitions at the start of a block.
+struct Definitions {
+    /// How many lines they take.
+    lines: usize,
+    /// The prefixes of the block's lines, theirs included.
+    prefixes: Vec<Prefix>,
 }
 
 /// Where the texts of a run of siblings on one line are found.
@@ -120,11 +146,26 @@ impl Ctx<'_> {
     /// The inline spans of a paragraph or heading `node` whose block
     /// covers `block`.
     pub(crate) fn spans(&self, node: Node<'_>, block: Range) -> Vec<Span> {
+        let Some(definitions) = self.definitions(node) else {
+            let columns = Columns {
+                cell: None,
+                lines: self.shifted_lines(node),
+            };
+            return self.level(node, block, 0, &columns);
+        };
+        let first = node.data().sourcepos.start.line + definitions.lines;
+        let prefix = &definitions.prefixes[definitions.lines];
+        drop_indent(node, prefix.spaces + prefix.indent);
+        let start = self.line_bytes(first).0 + prefix.len + prefix.indent;
+        let text = Range {
+            start: self.pos(start.clamp(block.start.offset, block.end.offset)),
+            end: block.end,
+        };
         let columns = Columns {
             cell: None,
-            shifts: self.line_shifts(node),
+            lines: moved_lines(first, &definitions),
         };
-        self.level(node, block, 0, &columns)
+        self.level(node, text, 0, &columns)
     }
 
     /// The inline spans of a table cell `node` whose first source byte is
@@ -132,122 +173,125 @@ impl Ctx<'_> {
     pub(crate) fn cell_spans(&self, node: Node<'_>, within: Range, start: usize) -> Vec<Span> {
         let columns = Columns {
             cell: Some(start),
-            shifts: HashMap::new(),
+            lines: HashMap::new(),
         };
         self.level(node, within, 0, &columns)
     }
 
-    /// How far comrak reports the columns of each line of `node` shifted, in
-    /// bytes by line; lines that are right are left out.
+    /// The lines of `node`, a block that starts with no definition, whose
+    /// columns comrak reports shifted.
     ///
     /// A lazy continuation line is shifted (one that is not indented to the
     /// innermost block around it) when a block further out takes a part of a
     /// tab in its indent. comrak puts spaces in the text for the rest of the
     /// tab and counts them besides the tab itself.
-    fn line_shifts(&self, node: Node<'_>) -> HashMap<usize, usize> {
-        let lines = node.data.borrow().sourcepos;
-        let contents = LazyCell::new(|| self.content_columns(node));
+    fn shifted_lines(&self, node: Node<'_>) -> HashMap<usize, Line> {
+        let around = LazyCell::new(|| self.around(node));
+        let lines = node.data().sourcepos;
         (lines.start.line + 1..=lines.end.line)
-            .filter_map(|line| {
-                let text = self.read_line(line);
+            .filter_map(|number| {
+                let text = self.read_line(number);
                 let indent = &text[..text.len() - text.trim_start_matches([' ', '\t']).len()];
                 if !indent.contains('\t') {
                     return None;
                 }
-                let width = columns_after(0, indent);
-                let reached = contents.partition_point(|&column| column <= width);
-                if reached == contents.len() {
-                    return None;
-                }
-                let content = *contents[..reached].last()?;
-                // A `>` is a quote's marker, which takes the indent before
-                // it, unless it is indented as code would be.
-                if text[indent.len()..].starts_with('>') && width - content < CODE_INDENT {
-                    return None;
-                }
-                let shift = split_tab(indent, content);
-                (shift > 0).then_some((line, shift))
+                let counted = prefix(text, number, &around).spaces;
+                let line = Line {
+                    number,
+                    counted,
+                    prefix: 0,
+                };
+                (counted > 0).then_some((number, line))
             })
             .collect()
     }
 
+    /// The definitions that comrak took out of the start of `node`, unless
+    /// there are none.
+    ///
+    /// Nothing comrak says shows how many lines they took: after a link over
+    /// two lines its last line is too early as well, and the text can look
+    /// like a definition. So they are read from the source, by comrak's
+    /// rules and in the text it had.
+    fn definitions(&self, node: Node<'_>) -> Option<Definitions> {
+        let (first, last) = self.defining_lines(node)?;
+        let around = self.around(node);
+        let mut content = String::new();
+        let mut prefixes = Vec::new();
+        for number in first..=last {
+            let (start, end) = self.line_bytes(number);
+            let prefix = prefix(self.read_line(number), number, &around);
+            let text = &self.read[start + prefix.len..end];
+            if number == first && !text.starts_with('[') {
+                return None;
+            }
+            content.extend(std::iter::repeat_n(' ', prefix.spaces));
+            content.push_str(text);
+            prefixes.push(prefix);
+        }
+        let lines = definition_lines(&content);
+        (0 < lines && lines < prefixes.len()).then_some(Definitions { lines, prefixes })
+    }
+
+    /// The first and the last line of the text of `node` if comrak takes
+    /// definitions out of it and it can start with one.
+    fn defining_lines(&self, node: Node<'_>) -> Option<(usize, usize)> {
+        let ast = node.data();
+        let (first, end) = (ast.sourcepos.start.line, ast.sourcepos.end.line);
+        let last = match &ast.value {
+            // comrak made a paragraph of the lines right above a table's
+            // header without taking the definitions out.
+            NodeValue::Paragraph if starts_table(node.next_sibling(), end + 1) => return None,
+            NodeValue::Paragraph => end,
+            // The last line is the underline.
+            NodeValue::Heading(heading) if heading.setext => end - 1,
+            _ => return None,
+        };
+        self.read_line(first).contains('[').then_some((first, last))
+    }
+
     /// The text of `line` as comrak reads it.
     fn read_line(&self, line: usize) -> &str {
-        let start = self.offsets((line, 1), (line, 1)).0;
+        let start = self.line_bytes(line).0;
         let len = self.text.line_text(line).map_or(0, str::len);
         &self.read[start..start + len]
     }
 
-    /// The columns (counted from 0, tabs expanded) at which the contents of
-    /// the list items and footnote definitions around `node` start, from the
-    /// outermost in. No indent leads into a quote, which has the last one.
-    fn content_columns(&self, node: Node<'_>) -> Vec<usize> {
-        let mut around: Vec<_> = node.ancestors().skip(1).collect();
-        around.reverse();
-        let mut columns = Vec::new();
-        let mut column = 0;
-        for block in around {
-            let ast = block.data.borrow();
-            column = match &ast.value {
-                NodeValue::Item(list) => column + list.marker_offset + list.padding,
-                NodeValue::TaskItem(_) => self.task_content(ast.sourcepos.start, column),
-                NodeValue::FootnoteDefinition(_) => column + 4,
-                NodeValue::BlockQuote | NodeValue::Alert(_) => usize::MAX,
+    /// The quotes, list items and footnote definitions around `node`, from
+    /// the outermost in.
+    fn around(&self, node: Node<'_>) -> Vec<Container> {
+        let mut blocks: Vec<_> = node.ancestors().skip(1).collect();
+        blocks.reverse();
+        let mut around = Vec::new();
+        for block in blocks {
+            let ast = block.data();
+            let line = ast.sourcepos.start.line;
+            let kind = match &ast.value {
+                NodeValue::Item(list) => ContainerKind::Item(list.marker_offset + list.padding),
+                NodeValue::TaskItem(_) => {
+                    ContainerKind::Item(task_indent(self.read_line(line), line, &around))
+                }
+                NodeValue::FootnoteDefinition(_) => ContainerKind::Footnote,
+                NodeValue::BlockQuote | NodeValue::Alert(_) => ContainerKind::Quote,
                 _ => continue,
             };
-            columns.push(column);
-            if column == usize::MAX {
-                break;
-            }
+            around.push(Container { kind, line });
         }
-        columns
-    }
-
-    /// The column at which the content of the task item that starts at
-    /// `start` begins, in a block whose content begins at `outer`. comrak
-    /// does not say it, as it does for other items.
-    fn task_content(&self, start: LineColumn, outer: usize) -> usize {
-        let line = self.read_line(start.line);
-        let at = start.column.saturating_sub(1);
-        let before = line.get(..at).unwrap_or("");
-        let item = line.get(at..).unwrap_or("");
-        // A bullet, or digits and a delimiter.
-        let marker = item.bytes().take_while(u8::is_ascii_digit).count() + 1;
-        let rest = item.get(marker..).unwrap_or("");
-        let content = rest.trim_start_matches([' ', '\t']);
-        let end = columns_after(0, before) + marker;
-        let space = columns_after(end, &rest[..rest.len() - content.len()]) - end;
-        // More than four columns, or a blank rest of the line: one is the
-        // marker's.
-        let space = if content.is_empty() || space > 4 {
-            1
-        } else {
-            space
-        };
-        // An item that does not start its line starts its parent's content.
-        let marker_at = if before.trim_matches([' ', '\t']).is_empty() {
-            columns_after(0, before)
-        } else {
-            outer
-        };
-        marker_at + marker + space
+        around
     }
 
     /// The source bytes of a node comrak reports at `sp`.
     fn reported(&self, sp: Sourcepos, columns: &Columns) -> (usize, usize) {
-        let shift = |line| columns.shifts.get(&line).copied().unwrap_or(0);
-        // The shift comes off before `bytes` clamps the end into its
+        let place = |at: LineColumn| match columns.lines.get(&at.line) {
+            Some(line) => (
+                line.number,
+                at.column.saturating_sub(line.counted) + line.prefix,
+            ),
+            None => (at.line, at.column),
+        };
+        // The column is put right before `bytes` clamps the end into its
         // line: a shifted end can lie past the end of the line.
-        let (a, b) = self.bytes(
-            (
-                sp.start.line,
-                sp.start.column.saturating_sub(shift(sp.start.line)),
-            ),
-            (
-                sp.end.line,
-                sp.end.column.saturating_sub(shift(sp.end.line)),
-            ),
-        );
+        let (a, b) = self.bytes(place(sp.start), place(sp.end));
         self.on_characters(match columns.cell {
             Some(start) => (self.unescape_pipes(a, start), self.unescape_pipes(b, start)),
             None => (a, b),
@@ -374,7 +418,7 @@ impl Ctx<'_> {
     /// comrak does not count some line endings (one inside the destination
     /// of a link), so a text node's `(start, end)` can be off from the bytes
     /// that hold its text. This is the check after the shift of its line is
-    /// taken off (see `line_shifts`), and it leaves a range that holds `text`
+    /// taken off (see [`Ctx::shifted_lines`]), and it leaves a range that holds `text`
     /// alone (no occurrence is nearer than the one at comrak's start).
     ///
     /// A text node that is a literal slice of the source (no escape or
@@ -558,30 +602,57 @@ impl Ctx<'_> {
     }
 }
 
-/// The column, counted from 0, that `text` leads to from `column`.
-fn columns_after(column: usize, text: &str) -> usize {
-    text.bytes().fold(column, column_after)
+/// Whether `node` is a table that starts on `line`.
+fn starts_table(node: Option<Node<'_>>, line: usize) -> bool {
+    node.is_some_and(|node| {
+        let ast = node.data();
+        matches!(ast.value, NodeValue::Table(_)) && ast.sourcepos.start.line == line
+    })
 }
 
-/// The column after `byte` at `column`: a tab leads to the next tab stop.
-fn column_after(column: usize, byte: u8) -> usize {
-    match byte {
-        b'\t' => (column / TAB_STOP + 1) * TAB_STOP,
-        _ => column + 1,
-    }
+/// Where the lines comrak names in a block are, whose text starts on line
+/// `first` after `definitions`: `k` lines further on, `k` being the lines
+/// comrak did not count. Its columns count the prefix of the line it names.
+fn moved_lines(first: usize, definitions: &Definitions) -> HashMap<usize, Line> {
+    let named = definitions.prefixes.iter();
+    let own = definitions.prefixes[definitions.lines..].iter();
+    (first..)
+        .zip(named.zip(own))
+        .map(|(number, (named, own))| {
+            let line = Line {
+                number,
+                counted: named.len + own.spaces,
+                prefix: own.len,
+            };
+            (number - definitions.lines, line)
+        })
+        .collect()
 }
 
-/// How many columns are left after `column` of the tab in `indent` that it
-/// splits, or 0 when it splits none.
-fn split_tab(indent: &str, column: usize) -> usize {
-    let mut from = 0;
-    for byte in indent.bytes() {
-        if from >= column {
-            break;
-        }
-        from = column_after(from, byte);
+/// Take the first `indent` bytes off the text of `node`: comrak left the
+/// indent of its first line there.
+fn drop_indent(node: Node<'_>, indent: usize) {
+    // The marker of a task item is taken off already, the indent with it.
+    let is_task = |item: Node<'_>| matches!(item.data().value, NodeValue::TaskItem(_));
+    if node.previous_sibling().is_none() && node.parent().is_some_and(is_task) {
+        return;
     }
-    from.saturating_sub(column)
+    let Some(first) = node.first_child() else {
+        return;
+    };
+    let mut ast = first.data_mut();
+    let NodeValue::Text(text) = &mut ast.value else {
+        return;
+    };
+    let rest = text.trim_start_matches([' ', '\t']);
+    let dropped = indent.min(text.len() - rest.len());
+    *text = text[dropped..].to_string().into();
+    let empty = text.is_empty();
+    ast.sourcepos.start.column += dropped;
+    drop(ast);
+    if empty {
+        first.detach();
+    }
 }
 
 /// The leaves of `spans` that an alt text shows, without the containers

@@ -613,6 +613,13 @@ impl<'t> Ctx<'t> {
         start.ok().map(|p| p.offset)
     }
 
+    /// The first byte of 1-based `line` and the one after its terminator.
+    pub(crate) fn line_bytes(&self, line: usize) -> (usize, usize) {
+        let len = self.text.text().len();
+        let start = self.line_start(line).unwrap_or(len);
+        (start, self.line_start(line + 1).unwrap_or(len))
+    }
+
     /// The start and the end, before its terminator, of the line `offset`
     /// is on. Any line ending byte ends a line here, so between the two
     /// of a CRLF is an empty one.
