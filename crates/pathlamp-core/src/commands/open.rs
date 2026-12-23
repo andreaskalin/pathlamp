@@ -1074,6 +1074,43 @@ mod tests {
         assert_eq!(open.location().unwrap().view, Some(kept));
     }
 
+    /// The match found in the old text is still within the new one, where
+    /// it is other text.
+    #[test]
+    fn a_search_in_a_file_opened_again_has_its_start_and_no_match_in_the_new_text() {
+        let mut open = Open::default();
+        let document = revised("/f", "x\nab\nx\nx\n");
+        let start = Location {
+            view: Some(View {
+                top_line: 3,
+                hscroll: 1,
+            }),
+            ..Location::new("/f", document.text.offset_to_pos(7).unwrap())
+        };
+        let query = pathlamp_search::Query {
+            pattern: "ab".into(),
+            ..Default::default()
+        };
+        let direction = pathlamp_search::Direction::Forward;
+        let session = pathlamp_search::Session::start(&document.text, query, 7, direction).unwrap();
+        assert!(session.current().is_some());
+        open.open(document);
+        open.set_search(Some(LiveSearch { session, start }));
+        assert!(open.close("/f"));
+
+        open.open(revised("/f", "one\ntwo"));
+
+        let live = open.live_search().unwrap();
+        assert_eq!(live.session.current(), None);
+        assert_eq!((live.start.pos.line, live.start.pos.offset), (2, 4));
+        let kept = View {
+            top_line: 2,
+            hscroll: 1,
+        };
+        assert_eq!(live.start.view, Some(kept));
+        assert_eq!(live.location(), live.start);
+    }
+
     #[test]
     fn a_place_the_document_still_has_is_kept_also_after_its_last_line_break() {
         let document = revised("/f", "one\ntwo\n");
