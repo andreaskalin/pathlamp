@@ -462,7 +462,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              entry, and `nav.back` returns to the place left. Opening the \
              current one adds none. A path that is open already \
              keeps its document. The path is resolved to an absolute one, \
-             which identifies the document. `-` is standard input. A session \
+             which identifies the document. `-` is standard input, to every \
+             command, also where a file or directory has that name: `./-` \
+             names that one. A session \
              with a change poster (the viewer, `serve`) streams it: the \
              first command that opens it starts a reader thread, the only \
              reader of standard input there, and shows what that has read \
@@ -1357,8 +1359,14 @@ fn start_detection(
 }
 
 /// The absolute path of an existing file, symlinks resolved. Errors as
-/// [`read_file`] does.
+/// [`read_file`] does. `-` is standard input and stays `-`, whatever the
+/// working directory holds under that name, which is `./-`. So a typed
+/// path goes through here before it is looked up. A link's target is not
+/// typed: `nav.follow` joins it to its document's directory first.
 pub(super) fn resolve(path: &str) -> Result<String, Error> {
+    if path == STDIN {
+        return Ok(STDIN.to_owned());
+    }
     std::fs::canonicalize(path)
         .map(|p| p.to_string_lossy().into_owned())
         .map_err(|e| io_error(path, &e))

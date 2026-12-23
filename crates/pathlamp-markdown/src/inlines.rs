@@ -29,10 +29,14 @@
 //!   `text`; `source` covers the whole `[text](url "title")`, `[text][id]`,
 //!   `[text][]`, `[text]`, `<url>` or bare URL. Its [`Link`] has the
 //!   resolved target and title and the kind (see [`crate::links`]).
-//! * `image`: a leaf whose `text` is the alt text and whose [`Link`] is of
-//!   kind `explicit`, target the image source and `title` the alt text
-//!   (plain text: markup in the alt text is dropped). The image's own
-//!   title attribute is not kept. `source` covers `![alt](src "t")`.
+//! * `image`: a container with an empty `text` whose `children` are the
+//!   alt text: its `text`, `code` and `break` leaves, each with its
+//!   source, also those in emphasis, a link or an image in it. Those
+//!   containers are dropped, and so is a footnote reference, which an alt
+//!   text does not show. Where comrak's positions leave a leaf without a
+//!   source, the alt text is one `text` leaf with the image's. Its [`Link`] is of kind `explicit`, target the
+//!   image source and `title` the whole alt text. The image's own title
+//!   attribute is not kept. `source` covers `![alt](src "t")`.
 //! * A footnote reference (`[^id]`, only when the footnote is defined) is
 //!   a `link` leaf of class `footnote.ref` whose `text` is its raw source
 //!   and whose [`Link`] is of kind `footnote` with the footnote id as
@@ -72,7 +76,7 @@
 //! one literal `text` leaf that holds their plain text (breaks as `"\n"`),
 //! so recursion in the model stays bounded and no text is lost.
 
-use crate::blocks::Ctx;
+use crate::blocks::{Ctx, sound};
 use crate::links;
 use comrak::Node;
 use comrak::nodes::NodeValue;
@@ -256,7 +260,14 @@ impl Ctx<'_> {
                 NodeValue::Image(l) => {
                     let alt = plain_text(node);
                     let link = links::image(&l.url, &alt);
-                    Span::new(SpanKind::Image, range, alt).with_link(link)
+                    let pieces = (depth < MAX_SPAN_DEPTH)
+                        .then(|| leaves(self.level(node, range, depth + 1, cell, shifts)))
+                        .filter(|pieces| sound(pieces));
+                    let children =
+                        pieces.unwrap_or_else(|| vec![Span::new(SpanKind::Text, range, alt)]);
+                    Span::new(SpanKind::Image, range, "")
+                        .with_children(children)
+                        .with_link(link)
                 }
                 NodeValue::FootnoteReference(r) => {
                     let raw = &self.text.text()[range.start.offset..range.end.offset];
@@ -423,6 +434,18 @@ impl Ctx<'_> {
             end: self.pos(b),
         }
     }
+}
+
+/// The leaves of `spans` that an alt text shows, without the containers
+/// around them and without footnote references.
+fn leaves(spans: Vec<Span>) -> Vec<Span> {
+    spans
+        .into_iter()
+        .flat_map(|span| match span.kind {
+            SpanKind::Text | SpanKind::Code | SpanKind::Break => vec![span],
+            _ => leaves(span.children),
+        })
+        .collect()
 }
 
 /// The plain text below `node`: text and code literals, breaks as `"\n"`,

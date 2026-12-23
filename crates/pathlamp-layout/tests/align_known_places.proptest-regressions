@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc bb20fd11e9a0c967e16c3f0b8bf5e2d60ddd814006f2e4d5c4f4244fa9c20261 # shrinks to pieces = [(" ", Image([Text([Item { prepended: false, base: Token { written: "&copy;", shown: "©", skip: 0 }, mark: None }])], "a"))]

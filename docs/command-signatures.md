@@ -122,6 +122,11 @@ viewer, `serve`) is the open document, and 1001 `doc.not_open` when it is
 not open. In a session without one (`pathlamp run`), `-` is standard
 input read to its end, once (release 2, stdin-read-on-loop).
 
+A `path` of `-` is standard input to every command that takes it, whatever
+the working directory holds; a file or directory of that name is `./-`.
+`bookmark.set` refuses it with 1003 `doc.not_a_file`. A link's target is not
+such a path (release 2, file-named-dash).
+
 ## Layer 2: session
 
 | Command | Parameters | Result | Owner |

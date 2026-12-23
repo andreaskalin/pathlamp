@@ -20,7 +20,8 @@
 //!   inline layout (see the `inline` module): a resolved entity
 //!   (`&copy;` → `©`) is one unit covering the whole entity; an escaped
 //!   character (`\*`) is a unit covering only the `*`, and its backslash
-//!   renders nothing; where rendered text cannot be aligned with its
+//!   renders nothing; an entity shown as two graphemes (`&fjlig;`) is two
+//!   units, each covering the whole entity; where rendered text cannot be aligned with its
 //!   source at all, the rest of the span maps to where alignment
 //!   stopped.
 //!
@@ -54,7 +55,10 @@
 //! Round trip: for the start offset `o` of every unit at least one cell
 //! wide, `to_source(to_cell(o)) == Some(o)`. Every cell `c` with a source
 //! maps back to the first cell of its unit: `to_cell(to_source(c))` is
-//! `c` or a cell to its left on the same line. A zero-width unit (a lone
+//! `c` or a cell to its left on the same line. The exception is an entity
+//! shown as two graphemes (`&fjlig;`, `&ThickSpace;`): both are from the
+//! whole entity, so where a line is wrapped between them the second one
+//! maps back to the first, on the line above. A zero-width unit (a lone
 //! zero-width character) has no cell of its own; its offset maps to the
 //! cell after it.
 //!

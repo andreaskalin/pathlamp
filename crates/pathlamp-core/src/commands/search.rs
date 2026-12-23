@@ -270,7 +270,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              a search in progress on the file, else the defaults. The \
              results document becomes the current document, a jump \
              pushed onto the history, and a new call replaces it. The \
-             file is never written. No line matching is an empty \
+             file is never written. `-` is standard input, read as \
+             `doc.text` reads it. No line matching is an empty \
              document, not an error. A pattern that does not compile is \
              error -32602 `search.invalid_pattern`; no `path` and no \
              document open, error 1001. Returns the `document`.",
@@ -400,16 +401,10 @@ fn matches(open: &Open, range: Option<RangeSpec>) -> Result<Matches, Error> {
 fn filter_lines(open: &mut Open, p: FilterParams) -> Result<Filtered, Error> {
     let (path, text) = match &p.path {
         Some(given) => {
-            let path = std::fs::canonicalize(given)
-                .map_err(|e| {
-                    Error::not_found("doc.not_found", format!("cannot read `{given}`: {e}"))
-                        .with_data("path", given.as_str().into())
-                })?
-                .to_string_lossy()
-                .into_owned();
+            let path = doc::resolve(given)?;
             let text = match open.get(&path) {
                 Some(document) => document.text.clone(),
-                None => doc::read_file(&path)?,
+                None => doc::read(open, &path)?,
             };
             (path, text)
         }

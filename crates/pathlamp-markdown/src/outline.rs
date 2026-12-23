@@ -71,12 +71,15 @@ fn collect(blocks: &[Block], slugger: &mut Slugger, out: &mut Vec<Heading>) {
 
 fn plain_text(spans: &[Span], out: &mut String) {
     for span in spans {
-        if span.kind == SpanKind::Break {
-            out.push(' ');
-        } else {
-            out.push_str(&span.text);
+        match (span.kind, &span.link) {
+            (SpanKind::Break, _) => out.push(' '),
+            // The whole alt text, its line endings as they are.
+            (SpanKind::Image, Some(link)) => out.push_str(link.title.as_deref().unwrap_or("")),
+            _ => {
+                out.push_str(&span.text);
+                plain_text(&span.children, out);
+            }
         }
-        plain_text(&span.children, out);
     }
 }
 

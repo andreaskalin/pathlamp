@@ -20,6 +20,8 @@ use std::collections::HashMap;
 use std::io::{self, IsTerminal};
 use std::path::Path;
 
+use crate::opening;
+
 use pathlamp_command::Error;
 use pathlamp_core::Session;
 use pathlamp_layout::{
@@ -64,7 +66,7 @@ pub fn render_file(
     struct Parsed {
         document: Document,
     }
-    let result = if std::path::Path::new(path).is_dir() {
+    let result = if path != opening::STDIN && std::path::Path::new(path).is_dir() {
         session.dispatch("dir.open", json!({ "path": path }))?
     } else {
         session.dispatch("doc.parse", json!({ "path": path }))?

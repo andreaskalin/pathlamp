@@ -19,7 +19,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::dir;
-use super::doc::long_line_threshold;
+use super::doc::{STDIN, long_line_threshold, not_a_file};
 use super::fs::{default_root, document_base, resolve_path};
 use super::nav::{Readable, START, readable_file};
 use super::open::Open;
@@ -124,6 +124,8 @@ fn target_missing(path: &str) -> Error {
 /// The absolute, canonical path to bookmark, or an error.
 fn target(open: &Open, path: Option<&str>) -> Result<String, Error> {
     let typed = match path {
+        // A later session has no way to open this one's input again.
+        Some(STDIN) => return Err(not_a_file(STDIN)),
         Some(path) => resolve_path(open, path),
         None => document_base(open)
             .ok_or_else(|| Error::not_found("nav.no_document", "no document is open"))?,
@@ -209,7 +211,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              omitted, it is the current directory, or the directory of the \
              current file (with no document open: error 1001, \
              `nav.no_document`). A path that does not exist: error 1001, \
-             `bookmark.target_missing`, and nothing is stored. A `name` \
+             `bookmark.target_missing`, and nothing is stored. `-`, \
+             standard input, cannot be opened by a later session: error \
+             1003, `doc.not_a_file` (the file of that name is `./-`). A `name` \
              that is empty or has a control character: error -32602, \
              `bookmark.invalid_name`. The project is that of the current \
              document, else of the working directory. Bookmarks are \
