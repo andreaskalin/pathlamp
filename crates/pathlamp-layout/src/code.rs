@@ -592,19 +592,27 @@ fn body_line(
     b.line(id, runs, units, span.0, span.1);
 }
 
-/// The style run of the label `cells`, between spaces and cut to `room`
-/// cells, and its width. None when no cell of it fits.
-fn label_run(cells: &[Cell], room: usize, _width: WidthOptions) -> Option<(String, usize)> {
+/// The style run of the label `cells`, with a cell of space on each side
+/// and cut to `room` cells, and its width as drawn. None when no cell of
+/// it fits.
+fn label_run(cells: &[Cell], room: usize, width: WidthOptions) -> Option<(String, usize)> {
     let mut shown = String::from(" ");
     let mut used = 1;
+    let mut last = shown.clone();
     for c in cells {
-        if used + c.width + 1 > room {
+        let (w, next) = added(&c.text, &last, width);
+        if used + w + 1 > room {
             break;
         }
         shown.push_str(&c.text);
-        used += c.width;
+        used += w;
+        last = next;
     }
-    (shown.len() > 1).then(|| (shown + " ", used + 1))
+    if shown.len() == 1 {
+        return None;
+    }
+    shown.push_str(&padding(&shown, 1, width));
+    Some((shown, used + 1))
 }
 
 /// A border line of the frame: the top with the `label`'s cells, or,
