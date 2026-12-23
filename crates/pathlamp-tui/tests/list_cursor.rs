@@ -11,9 +11,11 @@
 mod mouse_common;
 
 use std::collections::BTreeSet;
+use std::sync::mpsc::Receiver;
 
 use mouse_common::*;
 use pathlamp_core::Session;
+use pathlamp_core::command::Event as Published;
 use pathlamp_layout::Glyphs;
 use pathlamp_tui::{Client, EventLoop, Size, Viewing};
 use proptest::prelude::*;
@@ -46,7 +48,8 @@ struct List {
     view: EventLoop,
     /// The words of each entry.
     words: Vec<usize>,
-    _dir: TempDir,
+    finished: Receiver<Published>,
+    dir: TempDir,
 }
 
 impl List {
@@ -75,6 +78,10 @@ impl List {
         };
         let mut session = Session::with_extensions(&[pathlamp_tui::register]);
         no_watch::unwatched(&mut session);
+        let finished = session
+            .registry()
+            .bus()
+            .subscribe_in_process("dir.finished");
         let size = Size { width, height };
         let mut view = EventLoop::new(session, Client::new_virtual(caps(true)), size);
         view.open(path.to_str().unwrap(), Glyphs::Unicode).unwrap();
@@ -93,7 +100,8 @@ impl List {
         Self {
             view,
             words: words.to_vec(),
-            _dir: dir,
+            finished,
+            dir,
         }
     }
 
@@ -145,6 +153,22 @@ impl List {
 
     fn all_words(&self, entry: usize) -> BTreeSet<Word> {
         (0..self.words[entry - 1]).map(|k| (entry, k)).collect()
+    }
+
+    /// The entries of the rows drawn with the cursor's overlay.
+    fn highlighted(&mut self) -> BTreeSet<usize> {
+        let body = self.body();
+        self.view.draw().unwrap();
+        (0..body.len())
+            .filter(|&y| {
+                let y = u16::try_from(y + 1).unwrap();
+                self.view
+                    .front_end()
+                    .style_at(0, y)
+                    .is_some_and(|style| style.bold)
+            })
+            .flat_map(|y| words_of(&body[y]).into_iter().map(|word| word.0))
+            .collect()
     }
 
     /// The layout line each entry starts on; the view is left at the top.
@@ -329,6 +353,76 @@ fn j_and_k_from_a_later_row_of_a_results_entry_go_to_its_neighbours() {
     from_a_later_row_j_is_the_next_entry_and_k_the_previous(Kind::Results);
 }
 
+#[test]
+fn j_and_k_from_a_later_row_of_a_directory_entry_go_to_its_neighbours() {
+    from_a_later_row_j_is_the_next_entry_and_k_the_previous(Kind::Directory);
+}
+
+fn the_highlight_is_of_the_entry_the_cursor_is_on(kind: Kind) {
+    let mut list = List::new(kind, &[8; 9], 20, HEIGHT);
+    let entry = list.page_to_a_later_row();
+    assert_eq!(list.highlighted(), BTreeSet::from([entry]));
+}
+
+#[test]
+fn a_later_row_of_a_results_entry_is_highlighted_as_that_entry() {
+    the_highlight_is_of_the_entry_the_cursor_is_on(Kind::Results);
+}
+
+#[test]
+fn a_later_row_of_a_directory_entry_is_highlighted_as_that_entry() {
+    the_highlight_is_of_the_entry_the_cursor_is_on(Kind::Directory);
+}
+
+#[test]
+fn enter_on_a_later_row_of_a_results_entry_follows_that_entry() {
+    let mut list = List::new(Kind::Results, &[8; 9], 20, HEIGHT);
+    let entry = list.page_to_a_later_row();
+    ok(&mut list.view, "keys.feed", json!({"keys": "enter"}));
+    assert_eq!(current(&mut list.view), "lines.txt");
+    assert_eq!(list.entry(), entry);
+}
+
+#[test]
+fn enter_on_a_later_row_of_a_directory_entry_opens_that_entry() {
+    let mut list = List::new(Kind::Directory, &[8; 9], 20, HEIGHT);
+    let entry = list.page_to_a_later_row();
+    ok(&mut list.view, "keys.feed", json!({"keys": "enter"}));
+    assert_eq!(current(&mut list.view), entry_text(entry, 8));
+}
+
+#[test]
+fn a_click_on_a_later_row_of_a_results_entry_follows_that_entry() {
+    let mut list = List::new(Kind::Results, &[8; 9], 20, HEIGHT);
+    // The last of the first entry's three rows holds words 6 and 7.
+    let (col, row) = cell_of(&mut list.view, "01w006", 1);
+    click(&mut list.view, col, row);
+    assert_eq!(current(&mut list.view), "lines.txt");
+    assert_eq!(list.entry(), 1);
+}
+
+#[test]
+fn the_preview_from_a_later_row_of_a_directory_entry_is_of_that_entry() {
+    let mut list = List::new(Kind::Directory, &[8; 9], 20, HEIGHT);
+    ok(
+        &mut list.view,
+        "config.set",
+        json!({"name": "dir.preview_delay", "value": 0}),
+    );
+    let entry = list.page_to_a_later_row();
+    ok(&mut list.view, "dir.preview", json!({}));
+    let result = loop {
+        if let Ok(event) = list.finished.try_recv() {
+            break event.data;
+        }
+        list.view.turn().unwrap();
+    };
+    let path = std::fs::canonicalize(list.dir.path())
+        .unwrap()
+        .join(entry_text(entry, 8));
+    assert_eq!(result["result"]["path"], json!(path), "{result}");
+}
+
 // ----- an entry taller than the screen
 
 /// Three entries, the second of ten rows on a screen of six.
@@ -400,8 +494,35 @@ fn a_tall_entry_is_read_to_its_start_by_k(kind: Kind) {
 }
 
 #[test]
+fn k_reads_a_tall_results_entry_to_its_start_and_then_steps() {
+    a_tall_entry_is_read_to_its_start_by_k(Kind::Results);
+}
+
+#[test]
 fn k_reads_a_tall_directory_entry_to_its_start_and_then_steps() {
     a_tall_entry_is_read_to_its_start_by_k(Kind::Directory);
+}
+
+/// A count is that many presses, also through a tall entry.
+fn a_count_through_a_tall_entry_is_that_many_presses(kind: Kind) {
+    for count in [1, 2, 5, 9, 14, 30] {
+        let (mut counted, mut pressed) = (tall(kind), tall(kind));
+        counted.step(count);
+        for _ in 0..count {
+            pressed.step(1);
+        }
+        assert_eq!(counted.place(), pressed.place(), "count {count}");
+    }
+}
+
+#[test]
+fn a_count_through_a_tall_results_entry_is_that_many_presses() {
+    a_count_through_a_tall_entry_is_that_many_presses(Kind::Results);
+}
+
+#[test]
+fn a_count_through_a_tall_directory_entry_is_that_many_presses() {
+    a_count_through_a_tall_entry_is_that_many_presses(Kind::Directory);
 }
 
 // ----- random lists
@@ -531,4 +652,97 @@ fn a_file_name_line_of_a_wrapped_project_search_is_a_step_of_its_own() {
     let (mut view, _dir) = searched(20);
     assert_eq!(visited(&mut view, 1, 4), [2, 3, 4, 4]);
     assert_eq!(visited(&mut view, -1, 4), [3, 2, 1, 1]);
+}
+
+#[test]
+fn a_file_name_line_of_an_unwrapped_project_search_is_a_step_of_its_own() {
+    let (mut view, _dir) = searched(100);
+    assert_eq!(visited(&mut view, 1, 4), [2, 3, 4, 4]);
+    assert_eq!(visited(&mut view, -1, 4), [3, 2, 1, 1]);
+}
+
+// ----- as before: text is read by row
+
+fn moves_by_row(name: &str, text: &str) {
+    let (mut view, _dir) = viewing_file(
+        name,
+        text,
+        Size {
+            width: 20,
+            height: HEIGHT,
+        },
+        true,
+    );
+    let index = |view: &mut EventLoop| ok(view, "view.cursor", json!({}))["index"].clone();
+    for (count, want) in [(1, 1), (1, 2), (1, 3), (4, 7), (-1, 6), (-3, 3)] {
+        ok(
+            &mut view,
+            "view.scroll",
+            json!({"unit": "line", "count": count}),
+        );
+        assert_eq!(index(&mut view), json!(want), "{name}: count {count}");
+    }
+}
+
+#[test]
+fn markdown_source_and_text_move_by_row() {
+    let long = entry_text(1, 40);
+    moves_by_row("doc.md", &format!("{long}\n\n{long}\n"));
+    moves_by_row("code.rs", &format!("// {long}\nfn main() {{}}\n"));
+    moves_by_row("plain.txt", &format!("{long}\n{long}\n"));
+}
+
+#[test]
+fn the_help_moves_by_row() {
+    let (mut view, _dir) = viewing_file(
+        "doc.md",
+        "text\n",
+        Size {
+            width: 20,
+            height: HEIGHT,
+        },
+        true,
+    );
+    ok(&mut view, "help.open", json!({}));
+    for want in 1..30 {
+        ok(&mut view, "view.scroll", json!({"unit": "line"}));
+        let index = ok(&mut view, "view.cursor", json!({}))["index"].clone();
+        assert_eq!(index, json!(want));
+    }
+}
+
+#[test]
+fn an_unwrapped_results_list_moves_by_line() {
+    let mut list = List::new(Kind::Results, &MIXED, 200, HEIGHT);
+    for want in 2..=list.len() {
+        list.step(1);
+        assert_eq!((list.entry(), list.index()), (want, want as u64 - 1));
+    }
+}
+
+// ----- as before: paging, the ends and search in a wrapped list
+
+#[test]
+fn paging_and_the_ends_of_a_results_list_go_by_rows() {
+    let mut list = List::new(Kind::Results, &MIXED, 20, HEIGHT);
+    // 26 rows of entries, seven of document.
+    ok(&mut list.view, "keys.feed", json!({"keys": "space"}));
+    assert_eq!(top(&mut list.view), 7);
+    ok(&mut list.view, "keys.feed", json!({"keys": "G"}));
+    let end = list.place();
+    assert!(list.shown().contains(&(9, 8)), "{:#?}", list.body());
+    ok(&mut list.view, "keys.feed", json!({"keys": "j"}));
+    assert_eq!(list.place(), end, "j at the bottom leaves the screen");
+    ok(&mut list.view, "keys.feed", json!({"keys": "g g"}));
+    assert_eq!(list.place(), (1, 0, 0));
+}
+
+#[test]
+fn a_search_in_a_results_list_stops_on_the_row_of_the_match() {
+    let mut list = List::new(Kind::Results, &MIXED, 20, HEIGHT);
+    let starts = list.starts();
+    ok(&mut list.view, "search.start", json!({"pattern": "04w009"}));
+    ok(&mut list.view, "search.accept", json!({}));
+    // Word 9 is on the fourth row of entry 4.
+    assert_eq!((list.entry(), list.index()), (4, starts[3] + 3));
 }
