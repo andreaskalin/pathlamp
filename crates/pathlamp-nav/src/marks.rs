@@ -47,6 +47,15 @@ impl Marks {
         self.previous = Some(location);
     }
 
+    /// Every mark in the document at `path`, `'` included.
+    pub fn in_path<'a>(&'a self, path: &'a str) -> impl Iterator<Item = &'a Location> {
+        self.local
+            .values()
+            .chain(self.global.values())
+            .chain(self.previous.as_ref())
+            .filter(move |location| location.path == path)
+    }
+
     /// Replaces every mark in the document at `path`, `'` included, by
     /// what `f` makes of it, as a reload re-anchors them.
     pub fn map_path(&mut self, path: &str, mut f: impl FnMut(&Location) -> Location) {

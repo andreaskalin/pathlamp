@@ -739,7 +739,7 @@ Result: object
 
 Layer: session · Stability: unstable
 
-Returns the location of the mark `name`; `'` is the position before the last jump. A name that is not set: error 1001, `mark.not_set`.
+Returns the location of the mark `name`; `'` is the position before the last jump. When a file that changed while it was closed is opened again, the marks in it are kept within its text: a line past the end becomes the last line. A mark in a directory stays as it was set, also when a filter or a collapsed folder leaves the listing without that line. A name that is not set: error 1001, `mark.not_set`.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -763,7 +763,7 @@ Result: object {anchor, path, pos, view}
 
 Layer: session · Stability: unstable
 
-Lists the marks: every global mark, then the local marks of the current document, each as `name` and `location`. Local marks of other documents are not listed.
+Lists the marks: every global mark, then the local marks of the current document, each as `name` and `location`, the one `mark.get` gives. Local marks of other documents are not listed.
 
 No parameters.
 
