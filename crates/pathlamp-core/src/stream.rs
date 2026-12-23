@@ -12,6 +12,8 @@
 //! opening `-` again after it was closed does.
 //! The thread ends at end of file. Nothing joins it: it may stay
 //! blocked in `read` while the process exits.
+//! When standard input is a terminal no stream is started (P104): the
+//! thread would take the keys typed to the viewer.
 //!
 //! A session without a poster reads standard input to its end in the
 //! calling thread ([`Stream::read_to_end`]). Nothing outside this module
@@ -19,7 +21,7 @@
 //!
 //! [`Session::set_change_poster`]: crate::Session::set_change_poster
 
-use std::io::{self, Read};
+use std::io::{self, IsTerminal, Read};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
@@ -148,15 +150,18 @@ impl Stream {
 
     /// The text to open `-` with: everything that has arrived and can
     /// be decoded, possibly nothing, also what arrived while `-` was
-    /// closed. The first call starts the stream. `None` in a session
-    /// that does not stream.
-    pub(crate) fn open(&mut self) -> Option<Taken> {
+    /// closed. The first call starts the stream, or is an error,
+    /// starting and reading nothing, when standard input is a terminal.
+    /// `None` in a session that does not stream.
+    pub(crate) fn open(&mut self) -> Option<io::Result<Taken>> {
         let poster = self.poster.as_ref()?;
-        Some(
-            self.active
-                .get_or_insert_with(|| Active::start(poster))
-                .show(),
-        )
+        if self.active.is_none() && io::stdin().is_terminal() {
+            return Some(Err(io::Error::other("standard input is a terminal")));
+        }
+        Some(Ok(self
+            .active
+            .get_or_insert_with(|| Active::start(poster))
+            .show()))
     }
 
     /// Whether standard input is read as it arrives: a poster is set.
@@ -255,7 +260,7 @@ mod tests {
     fn opening_again_holds_a_cut_character_back_until_the_rest_arrives() {
         let (mut stream, shared) = silent();
         arrive(&shared, b"caf\xc3");
-        assert_eq!(text(stream.open()).unwrap(), "caf");
+        assert_eq!(text(stream.open().map(Result::unwrap)).unwrap(), "caf");
         assert_eq!(text(stream.take()), None, "it is shown already");
         arrive(&shared, b"\xa9 au lait");
         assert_eq!(text(stream.take()).unwrap(), "café au lait");
@@ -266,9 +271,15 @@ mod tests {
         let (mut stream, shared) = silent();
         arrive(&shared, b"caf\xc3");
         locked(&shared).ended = true;
-        assert_eq!(text(stream.open()).unwrap(), "caf\u{fffd}");
+        assert_eq!(
+            text(stream.open().map(Result::unwrap)).unwrap(),
+            "caf\u{fffd}"
+        );
         assert_eq!(text(stream.take()), None, "nothing is left to show");
-        assert_eq!(text(stream.open()).unwrap(), "caf\u{fffd}");
+        assert_eq!(
+            text(stream.open().map(Result::unwrap)).unwrap(),
+            "caf\u{fffd}"
+        );
     }
 
     #[test]

@@ -710,11 +710,22 @@ fn replace(
 }
 
 /// The document to open `-` with in a session with a change poster: the
-/// first chunk of a new stream, or everything an open stream has.
-/// `None` when the session reads to the end.
-fn stream_document(open: &mut Open, threshold: usize) -> Option<Document> {
+/// first chunk of a new stream, or everything an open stream has; an
+/// error when no stream can be started. `None` when the session reads
+/// to the end.
+fn stream_document(open: &mut Open, threshold: usize) -> Option<Result<Document, Error>> {
     let taken = open.stream_mut().open()?;
-    Some(stream_parse(open, taken, threshold))
+    Some(
+        taken
+            .map(|taken| stream_parse(open, taken, threshold))
+            .map_err(|e| stdin_unreadable(&e)),
+    )
+}
+
+/// `1003 doc.unreadable` for standard input.
+fn stdin_unreadable(e: &io::Error) -> Error {
+    Error::not_permitted("doc.unreadable", format!("cannot read stdin: {e}"))
+        .with_data("path", STDIN.into())
 }
 
 /// Parses what a stream gave as the kind found on its first non-empty
@@ -777,7 +788,7 @@ pub(super) fn load_noted(open: &mut Open, threshold: usize, path: &str) -> Resul
         && open.get(STDIN).is_none()
         && let Some(document) = stream_document(open, threshold)
     {
-        return Ok(document);
+        return document;
     }
     let (document, read) = load_stamped(open, threshold, path)?;
     open.keep_read(&document.path, read);
@@ -1417,10 +1428,7 @@ enum Stdin<'a> {
 /// opens it, through [`load_noted`].
 fn stdin(open: &Open) -> Result<Stdin<'_>, Error> {
     match open.stream().read_to_end() {
-        Some(read) => read.map(Stdin::Read).map_err(|e| {
-            Error::not_permitted("doc.unreadable", format!("cannot read stdin: {e}"))
-                .with_data("path", STDIN.into())
-        }),
+        Some(read) => read.map(Stdin::Read).map_err(|e| stdin_unreadable(&e)),
         None => open
             .get(STDIN)
             .map(Stdin::Open)
