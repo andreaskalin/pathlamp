@@ -407,6 +407,24 @@ mod tests {
     }
 
     #[test]
+    fn the_start_of_a_line_past_the_end_is_that_of_the_last_line() {
+        let text =
+            |bytes: &[u8]| Document::from_text("/f", pathlamp_text::TextStore::from_bytes(bytes));
+        let place = |document: &Document, line| {
+            let pos = line_start(document, line);
+            (pos.line, pos.col, pos.offset)
+        };
+        for document in [text(b"one\ntwo"), text(b"one\ntwo\n")] {
+            assert_eq!(place(&document, 0), (1, 1, 0));
+            assert_eq!(place(&document, 1), (1, 1, 0));
+            assert_eq!(place(&document, 2), (2, 1, 4));
+            assert_eq!(place(&document, 3), (2, 1, 4));
+            assert_eq!(place(&document, 55), (2, 1, 4));
+        }
+        assert_eq!(place(&text(b""), 7), (1, 1, 0));
+    }
+
+    #[test]
     fn memory_is_by_directory_and_entry_name() {
         let mut memory = CursorMemory::default();
         assert_eq!(memory.recall("/d"), None);
