@@ -18,7 +18,8 @@ so that a file someone closed stays closed.
 ## Acceptance criteria
 
 - [ ] After the steps above Escape leaves the place shown as it is, in the
-      command prompt and the file finder; `nav.back` opens f5 at its line.
+      command prompt and the file finder. The history is as before the
+      Escape: f5's entry stays and Back reaches it as after any close.
 - [ ] The same when a script closed the file and then jumped elsewhere.
 - [ ] With the file still open, Escape goes back to where the prompt was
       opened, also after a script's jump.
@@ -27,6 +28,14 @@ so that a file someone closed stays closed.
 
 * **Crates:** pathlamp-tui. **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet.
+
+## Settled by the orchestrator (2026-12-23)
+
+* "`nav.back` opens f5 at its line" was wrong: after a close the history is
+  still at f5's entry (P102, P103), so the first Back goes to the entry
+  before it, with or without a prompt. Escape changes nothing in it.
+* A directory is a document as a file is: closed, Escape stays.
+* Help closed and opened again under the prompt: stays where it is, as today.
 
 ## Test writer's notes (2026-12-23)
 
