@@ -319,4 +319,27 @@ mod tests {
             [("\u{600}\u{226b}\u{20d2}", "\u{600}&nGt;"), ("b", "b")]
         );
     }
+
+    #[test]
+    fn a_grapheme_whole_in_the_source_is_not_joined_from_skipped_source() {
+        assert_eq!(
+            aligned("te\u{301}b", "![[t](eurl)e\u{301}b](x)", false),
+            [("t", "t"), ("e\u{301}", "e\u{301}"), ("b", "b")]
+        );
+        assert_eq!(
+            aligned("a>\u{338}b", "![<a>>\u{338}b](x)", false),
+            [("a", "a"), (">\u{338}", ">\u{338}"), ("b", "b")]
+        );
+    }
+
+    #[test]
+    fn a_newline_joined_by_a_mark_starts_the_grapheme_past_a_space_in_the_prefix() {
+        for source in ["`a\n> \u{9cb}b`", "`a\r\n  \u{9cb}b`"] {
+            let joined = &source[2..source.len() - 2];
+            assert_eq!(
+                aligned("a \u{9cb}b", source, true),
+                [("a", "a"), (" \u{9cb}", joined), ("b", "b")]
+            );
+        }
+    }
 }
