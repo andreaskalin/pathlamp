@@ -1289,6 +1289,15 @@ mod tests {
         assert_eq!(reloaded.index, 1, "the entry has moved to another line");
     }
 
+    #[test]
+    fn renumbering_takes_the_entry_as_it_was_before_a_later_one_of_the_same_file() {
+        // The reader moved to line 55 since; the entry says so only when
+        // the session leaves it.
+        let mut origin = origin_beside(2, at("/a", 50), at("/a", 55));
+        origin.renumber(&list(&[at("/a", 30), at("/a", 50), at("/a", 70)], 1));
+        assert_eq!(origin.index, 1);
+    }
+
     fn names(count: usize) -> Vec<String> {
         (0..count)
             .map(|n| char::from(b'a' + n as u8).to_string())
