@@ -175,10 +175,24 @@ struct Searched {
 /// location to return to, captured at `search.start`.
 pub(crate) struct LiveSearch {
     pub(crate) session: pathlamp_search::Session,
+    /// Where the search began, within what its document shows now.
     pub(crate) start: Location,
+    /// The place `start` was brought from: another one while a directory is
+    /// filtered, or has a folder collapsed.
+    kept: Location,
 }
 
 impl LiveSearch {
+    /// The search `session` begun at `start`.
+    pub(crate) fn new(session: pathlamp_search::Session, start: Location) -> Self {
+        let kept = start.clone();
+        LiveSearch {
+            session,
+            start,
+            kept,
+        }
+    }
+
     /// Where the search is: at its current match, or where it began when
     /// there is none.
     pub(crate) fn location(&self) -> Location {
@@ -324,15 +338,16 @@ impl Open {
     }
 
     /// The search `live`, begun in a document that was just reloaded,
-    /// opened again or replaced, goes on in the new text: its start is
-    /// `start`, and it searches
-    /// again from there with the last valid query, so the matches
-    /// (which are also the highlights) and the current match are of the
-    /// new revision.
-    fn research(&mut self, live: LiveSearch, start: Location) {
-        let Some(document) = self.get(&start.path) else {
+    /// opened again or replaced, goes on in the new text: the place it
+    /// keeps as its start is `kept`, and it searches again from there,
+    /// brought within the document ([`within`]), with the last valid query,
+    /// so the matches (which are also the highlights) and the current match
+    /// are of the new revision.
+    fn research(&mut self, live: LiveSearch, kept: Location) {
+        let Some(document) = self.get(&kept.path) else {
             return;
         };
+        let start = within(document, &kept);
         let query = live.session.query().clone();
         let direction = live.session.direction();
         // The query compiled when the search was started or updated.
@@ -344,7 +359,11 @@ impl Open {
         let path = start.path.clone();
         self.set_last_query(&path, session.query().clone());
         self.set_highlights(&path, session.matches().to_vec());
-        self.search = Some(LiveSearch { session, start });
+        self.search = Some(LiveSearch {
+            session,
+            start,
+            kept,
+        });
     }
 
     /// The incremental search in progress, if any.
@@ -644,16 +663,20 @@ impl Open {
 
     /// Goes on with the search in progress, when it began in the open
     /// document at `index`, in the text that has now, from the place it
-    /// began at kept within it: what a reload does with no old text to
-    /// find that place again by.
+    /// began at brought within it: what a reload does with no old text to
+    /// find that place again by. A directory keeps the place itself too.
     fn search_again_within(&mut self, index: usize) {
         let document = &self.documents[index];
         let live = self.search.take_if(|live| live.start.path == document.path);
         let Some(live) = live else {
             return;
         };
-        let start = within(document, &live.start);
-        self.research(live, start);
+        let kept = if document.kind == DocumentKind::Directory {
+            live.kept.clone()
+        } else {
+            within(document, &live.kept)
+        };
+        self.research(live, kept);
     }
 
     /// Standard input as it arrives.
@@ -1149,7 +1172,7 @@ mod tests {
         let session = pathlamp_search::Session::start(&document.text, query, 7, direction).unwrap();
         let mut open = Open::default();
         open.open(document);
-        open.set_search(Some(LiveSearch { session, start }));
+        open.set_search(Some(LiveSearch::new(session, start)));
         open
     }
 

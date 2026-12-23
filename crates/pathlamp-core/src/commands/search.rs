@@ -318,7 +318,7 @@ fn start(open: &mut Open, p: StartParams) -> Result<Found, Error> {
     )
     .map_err(invalid_pattern)?;
     let start = location.clone();
-    Ok(show(open, LiveSearch { session, start }, true))
+    Ok(show(open, LiveSearch::new(session, start), true))
 }
 
 fn update(open: &mut Open, pattern: &str) -> Result<Found, Error> {
