@@ -457,3 +457,92 @@ fn enter_after_a_far_match_was_removed_is_enter_in_the_new_text() {
 fn enter_after_a_near_match_was_removed_is_enter_in_the_new_text() {
     then_key(false, PLAIN, PLAIN, Reload::Gone, "enter");
 }
+
+// ----- after a search by command was left running
+
+/// Ways a script leaves a search: on a match, with no pattern, and
+/// stepped on.
+const LEFT: [&[(&str, &str)]; 3] = [
+    &[("search.start", "short")],
+    &[("search.start", "")],
+    &[("search.start", "short 49"), ("search.next", "")],
+];
+
+/// A search begun by command and left running, then `rows` rows read on;
+/// and a viewer that only reads there.
+fn left_running(commands: &[(&str, &str)], rows: i64) -> (EventLoop, TempDir) {
+    let (mut view, dir) = viewer("a.txt", &lines(), 40);
+    for &(method, pattern) in commands {
+        let params = if method == "search.start" {
+            json!({ "pattern": pattern })
+        } else {
+            json!({})
+        };
+        ok(&mut view, method, params);
+    }
+    scroll(&mut view, rows);
+    (view, dir)
+}
+
+/// The rows read on after the search was left: none, to a line's start,
+/// and into the middle of one.
+const READ_ON: [i64; 3] = [0, 40, 45];
+
+#[test]
+fn a_prompt_after_a_search_left_running_begins_at_the_place_shown() {
+    for commands in LEFT {
+        for rows in READ_ON {
+            for how in OPENERS {
+                let (mut view, _dir) = left_running(commands, rows);
+                let before = shown(&mut view);
+                let context = format!("{commands:?}, {rows} rows on, {how}");
+                open(&mut view, how);
+                assert_screen(&mut view, &before, &context);
+                key(&mut view, "esc");
+                assert_screen(&mut view, &before, &context);
+            }
+        }
+    }
+}
+
+#[test]
+fn escape_after_typing_over_a_search_left_running_goes_back_to_the_place_shown() {
+    for commands in LEFT {
+        for rows in READ_ON {
+            for typed in ["4", "short 49", "qqq"] {
+                let (mut view, _dir) = left_running(commands, rows);
+                let before = shown(&mut view);
+                key(&mut view, "/");
+                type_in(&mut view, typed);
+                key(&mut view, "esc");
+                let context = format!("{commands:?}, {rows} rows on, /{typed}");
+                assert_screen(&mut view, &before, &context);
+            }
+        }
+    }
+}
+
+#[test]
+fn enter_over_a_search_left_running_searches_from_the_place_shown() {
+    for commands in LEFT {
+        for how in ["/", "?"] {
+            let (mut view, _dir) = left_running(commands, 40);
+            let from = shown(&mut view).line.as_u64().unwrap();
+            // The short lines are those whose number is not a multiple of 3.
+            let next = |n: &u64| n % 3 != 0;
+            let wanted = if how == "/" {
+                (from + 1..=60).find(next)
+            } else {
+                (1..from).rev().find(next)
+            };
+            key(&mut view, how);
+            type_in(&mut view, "short");
+            key(&mut view, "enter");
+            assert_eq!(
+                shown(&mut view).line,
+                json!(wanted.unwrap()),
+                "{commands:?} {how} from line {from}"
+            );
+        }
+    }
+}
