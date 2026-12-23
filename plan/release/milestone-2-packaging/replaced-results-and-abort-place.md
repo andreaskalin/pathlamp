@@ -54,10 +54,14 @@ line. A document that is not open is not checked.
   way. The test of an unchanged file passes already: a `test:` commit.
 * **Property:** `history_places_props.rs`. It finds both faults, but 256
   random cases do not meet one every time; the two saved seeds do.
-* **Not covered, open:** after the same close and reopen,
-  `search.update` with a pattern that has no match puts the cursor at
-  line 55 of 2, and `search.accept` records line 55 as a history entry.
-  Neither is in the property's commands.
+* **Out of a search, added:** `search_abort_place.rs` also has
+  `search.update` with no match and `search.accept`, and the property
+  has both commands. Its saved seeds are new, the generator having
+  changed: one for the replaced list, two for a stale search.
+* **The stale match:** `search.accept` also goes past the end by the
+  match found in the old text (line 56 of 2), so bringing the start
+  within the new text is not enough for it. That test lets the command
+  refuse.
 
 **Orchestrator, 2026-12-23:** `search.update` and `search.accept` are taken
 into the story: the same cause, the search's stale start. Preferred: bring
