@@ -452,3 +452,115 @@ fn the_command_line_renders_its_input_by_dash_beside_a_directory_named_dash() {
         Ok(())
     });
 }
+
+// Guards: these hold before the change and must hold after it.
+
+/// The commands that already mean standard input by `-` beside a file or
+/// directory of that name.
+#[test]
+fn the_other_commands_already_mean_standard_input_by_dash() {
+    as_without(
+        BOTH,
+        STATES,
+        &[
+            &["doc.reload", "path=-"],
+            &["doc.text", "path=-"],
+            &["doc.parse", "path=-"],
+            &["doc.blocks", "path=-"],
+            &["doc.links", "path=-"],
+            &["doc.outline", "path=-"],
+            &["sym.outline", "path=-"],
+            &["text.search", "path=-", "pattern=first"],
+            &["mark.set", "name=a", "path=-"],
+            &["mark.set", "name=b", "path=-", "line=3"],
+            &["doc.open", "path=-"],
+            &["nav.goto", "path=-"],
+            &["nav.goto", "path=-", "line=1"],
+        ],
+    );
+}
+
+#[test]
+fn mark_jump_already_opens_dash_beside_a_file_named_dash() {
+    side_by_side(&["open", "closed"], |&state| {
+        let jumped = |named| {
+            let mut rig = Rig::start(named);
+            rig.result(&["doc.open", "path=other.md"]);
+            rig.open_stdin();
+            rig.result(&["mark.set", "name=A", "path=-", "line=3"]);
+            if state == "closed" {
+                rig.result(&["doc.close"]);
+            } else {
+                rig.result(&["doc.open", "path=other.md"]);
+            }
+            rig.answer(&["mark.jump", "name=A"])
+        };
+        let (without, with) = (jumped(Named::Nothing), jumped(Named::File));
+        if with != without {
+            return Err(format!("{with}\nwithout:\n  {without}"));
+        }
+        Ok(())
+    });
+}
+
+/// `./-` names the file or the directory, to a command and on the
+/// command line. `nav.goto` goes to a place in a file, so it refuses the
+/// directory as it refuses any other.
+#[test]
+fn dot_slash_dash_names_the_file_or_directory() {
+    side_by_side(BOTH, |&named| {
+        let (kind, shows) = match named {
+            Named::Directory => ("directory", "inside.txt"),
+            _ => ("markdown", "from the file"),
+        };
+        let mut rig = Rig::start(named);
+        rig.open_stdin();
+        let opened = rig.result(&["doc.open", "path=./-"]);
+        let path = rig.base.join("work/-").to_string_lossy().into_owned();
+        if opened["path"] != *path || opened["kind"] != kind {
+            return Err(format!("doc.open: {opened}"));
+        }
+        rig.result(&["doc.close"]);
+        match (named, rig.ask(&["nav.goto", "path=./-"])) {
+            (Named::File, Ok(location)) if location["path"] == *path => {}
+            (Named::Directory, Err(error)) if error["data"]["kind"] == "doc.unreadable" => {}
+            (_, answer) => return Err(format!("nav.goto: {answer:?}")),
+        }
+        for args in [
+            &["run", "doc.open", "path=./-"][..],
+            &["./-"],
+            &["render", "./-"],
+        ] {
+            let (status, said) = piped(named, args);
+            let wanted = if args[0] == "run" { kind } else { shows };
+            if status != Some(0) || !said.contains(wanted) {
+                return Err(format!("{args:?} ({status:?}): {said}"));
+            }
+        }
+        Ok(())
+    });
+}
+
+/// A link names a file, also one written `-`: there is no standard input
+/// in a document's links.
+#[test]
+fn a_link_to_dash_or_dot_slash_dash_leads_to_the_file_or_directory() {
+    let mut cases = Vec::new();
+    for &named in BOTH {
+        for link in ["l1", "l2"] {
+            cases.push((named, link));
+        }
+    }
+    side_by_side(&cases, |&(named, link)| {
+        let mut rig = Rig::start(named);
+        fs::write(rig.base.join("work/links.md"), "[a](./-) [b](-)\n").unwrap();
+        rig.open_stdin();
+        rig.result(&["doc.open", "path=links.md"]);
+        let followed = rig.result(&["nav.follow", &format!("link={link}")]);
+        let path = rig.base.join("work/-").to_string_lossy().into_owned();
+        if followed["location"]["path"] != *path {
+            return Err(format!("{followed}"));
+        }
+        Ok(())
+    });
+}
