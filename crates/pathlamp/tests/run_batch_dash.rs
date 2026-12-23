@@ -5,11 +5,12 @@
 
 mod common;
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
+use pathlamp_platform::ipc::Stream;
 use serde_json::{Value, json};
 
 /// A request that is not answered by now is taken never to be.
@@ -192,4 +193,78 @@ fn requests_written_ahead_are_all_answered() {
     assert_eq!(fourth["id"], 4);
     assert_eq!(fourth["result"]["documents"], json!([]), "{fourth}");
     assert_eq!(batch.end(), Some(0));
+}
+
+/// `run <command>` without `--batch`, with `text` as standard input.
+fn run_on(args: &[&str], text: &str) -> Value {
+    let mut command = common::pathlamp();
+    command
+        .arg("run")
+        .args(args)
+        .env_remove("PATHLAMP")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let mut child = Killed::spawn(&mut command);
+    let mut input = child.0.stdin.take().unwrap();
+    input.write_all(text.as_bytes()).unwrap();
+    drop(input);
+    assert_eq!(child.exit(), Some(0), "{args:?}");
+    let mut output = String::new();
+    let mut stdout = child.0.stdout.take().unwrap();
+    stdout.read_to_string(&mut output).unwrap();
+    serde_json::from_str(&output).unwrap()
+}
+
+#[test]
+fn run_without_batch_reads_standard_input() {
+    let result = run_on(&["doc.text", "path=-"], "one\ntwo\n");
+    assert_eq!(result["text"], "one\ntwo\n");
+}
+
+#[test]
+fn run_without_batch_goes_to_a_line_of_standard_input() {
+    let result = run_on(&["nav.goto", "path=-", "line=2"], "one\ntwo\n");
+    assert_eq!(result["path"], "-");
+    assert_eq!(result["pos"]["line"], 2);
+}
+
+/// `ctl --batch` asks a served session, where `-` is the open document.
+#[test]
+fn ctl_batch_still_asks_the_session() {
+    let dir = common::scratch("cl-rbd-", "/pathlamp/t1.sock");
+    let pathlamp = |args: &[&str]| {
+        let mut command = common::pathlamp();
+        command
+            .args(args)
+            .env("XDG_RUNTIME_DIR", dir.path())
+            .env_remove("PATHLAMP")
+            .env_remove("PATHLAMP_SOCKET")
+            .stderr(Stdio::null());
+        command
+    };
+    let _server = Killed::spawn(
+        pathlamp(&["serve", "--headless", "--session", "t1", "--size", "80x24"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null()),
+    );
+    let socket = dir.path().join("pathlamp/t1.sock");
+    let give_up = Instant::now() + ANSWER;
+    while Stream::connect(&socket).is_err() {
+        assert!(Instant::now() < give_up, "the socket never accepted");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let mut client = Killed::spawn(
+        pathlamp(&["ctl", "--session", "t1", "--batch"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped()),
+    );
+    let request = json!({"jsonrpc": "2.0", "id": 1, "method": "doc.text", "params": {"path": "-"}});
+    writeln!(client.0.stdin.take().unwrap(), "{request}").unwrap();
+    assert_eq!(client.exit(), Some(0));
+    let mut output = String::new();
+    let mut stdout = client.0.stdout.take().unwrap();
+    stdout.read_to_string(&mut output).unwrap();
+    let answer: Value = serde_json::from_str(&output).unwrap();
+    assert_eq!(answer["error"]["data"]["kind"], "doc.not_open", "{answer}");
 }
