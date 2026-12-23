@@ -187,6 +187,16 @@ fn a_nul_before_a_crlf_in_a_code_span() {
 // from each end, so of the two spaces at the start the first is stripped
 // and the second is shown.
 
+#[test]
+fn two_spaces_before_the_text_of_a_code_span() {
+    maps_at("`  a `", &[(" ", 2..3), ("a", 3..4)]);
+}
+
+#[test]
+fn a_space_and_a_newline_at_the_start_of_a_code_span() {
+    maps_at("` \na `", &[(" ", 2..3), ("a", 3..4)]);
+}
+
 /// The same span with nothing to strip at its end: both spaces are shown.
 #[test]
 fn two_spaces_that_are_both_shown() {
