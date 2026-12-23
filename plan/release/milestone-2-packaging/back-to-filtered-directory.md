@@ -44,3 +44,29 @@ so that I see something where I land.
 
 * **Crates:** pathlamp-core. **Split roles** (P100).
 * **Points:** 3 (1 before the review's three). **Model:** sonnet.
+
+## Test writer's notes (2026-12-23)
+
+Tests in `crates/pathlamp-core/tests`.
+
+* **Filtered and collapsed:** `history_filtered_directory.rs`. Only the
+  location reached is compared with the listing, not `nav.history`. "Keep
+  the entry" is read as: also after the entry has been gone to and left
+  again, the cursor not moved (`nav.back`, `nav.forward`, clear,
+  `nav.back` gives line 25). A fix that only clamps fails there, since
+  leaving writes the current location into the entry.
+* **Not specified:** the filter cleared while standing at the entry. The
+  cursor then goes where `dir.filter` puts it, and what the entry gets
+  when it is left is not tested.
+* **Search:** `search_filtered_directory.rs`. The start must be kept for a
+  directory filtered, but brought within for good in a file opened again
+  and a derived document (unit tests in `commands/open.rs`, and
+  `accept_after_the_file_was_opened_again_records_no_place_past_its_end`).
+  A search begun before a folder is collapsed and expanded again has no
+  criterion and no test of its own.
+* **Matches:** `search_matches_relisted.rs`; no matches at all passes.
+* **Property:** `directory_places_props.rs`, apart from
+  `history_places_props.rs` so that the saved seeds there stay as they are.
+  It compares the current location and the matches, not the history.
+* **Guards** that pass today: `mark.jump` (it already brings the mark within
+  the listing and keeps it) and abort while still filtered.
