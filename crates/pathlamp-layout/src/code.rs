@@ -427,8 +427,11 @@ fn wrap(cells: Vec<Cell>, room: usize, lead: &str, width: WidthOptions) -> Vec<V
     let mut used = 0;
     let mut last = lead.to_string();
     for cell in cells {
-        let pieces = if cell.width > room && cell.text.chars().all(|c| c == ' ') {
-            let mut left = cell.width;
+        // A tab's spaces are what it is wide at the start of a row, which
+        // is where one wider than the room goes: a space more than it
+        // added where its first one joined a prepended mark.
+        let pieces = if cell.text.len() > room && cell.text.chars().all(|c| c == ' ') {
+            let mut left = cell.text.len();
             let mut pieces = Vec::new();
             while left > 0 {
                 let w = left.min(room);
