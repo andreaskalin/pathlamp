@@ -152,16 +152,7 @@ fn align<'r>(
     let mut cur = source.start;
     if code {
         cur += text[cur..end].bytes().take_while(|&b| b == b'`').count();
-        let first = graphemes(rendered).next().unwrap_or("");
-        let rest = &text[cur..end];
-        let newline_as_space = first.starts_with(' ') && rest.starts_with(['\r', '\n']);
-        if !rest.starts_with(first) && !newline_as_space {
-            if rest.starts_with("\r\n") {
-                cur += 2;
-            } else if rest.starts_with([' ', '\n']) {
-                cur += 1;
-            }
-        }
+        cur += stripped(&text[cur..end], rendered);
     }
     let mut out: Vec<(&str, Range<usize>)> = Vec::new();
     let mut at = 0;
@@ -196,6 +187,30 @@ fn align<'r>(
         }
     }
     out
+}
+
+/// The byte length of the space or line ending the parser stripped from
+/// the start of `content`, a code span's source after its backticks, if
+/// it stripped one.
+fn stripped(content: &str, rendered: &str) -> usize {
+    let spaces = |s: &str| s.bytes().take_while(|&b| b == b' ').count();
+    let shown = spaces(rendered);
+    let first = graphemes(rendered).next().unwrap_or("");
+    let kept = if shown > 0 && graphemes(&rendered[shown - 1..]).next() != Some(" ") {
+        // A mark joins the last space, and its source is found only when
+        // every space before it has its own.
+        let blank = spaces(content);
+        blank + usize::from(content[blank..].starts_with(['\r', '\n'])) <= shown
+    } else {
+        content.starts_with(first) || first == " " && content.starts_with(['\r', '\n'])
+    };
+    if kept {
+        0
+    } else if content.starts_with("\r\n") {
+        2
+    } else {
+        usize::from(content.starts_with([' ', '\n']))
+    }
 }
 
 /// The characters that are the second one of an HTML entity of two
