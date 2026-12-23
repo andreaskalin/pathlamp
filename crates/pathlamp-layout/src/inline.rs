@@ -422,11 +422,11 @@ impl<'s> Reader<'s> {
     /// `c` was rendered from `range`: go on after it.
     fn take(&mut self, c: char, range: Range<usize>) -> Range<usize> {
         self.at = range.end;
-        self.line_start =
-            matches!(c, ' ' | '\n') && self.source[range.clone()].ends_with(['\r', '\n']);
-        if !self.code && self.source[range.clone()].starts_with('&') && range.len() > 1 {
+        let bytes = &self.source.as_bytes()[range.clone()];
+        self.line_start = matches!(c, ' ' | '\n') && matches!(bytes, [.., b'\r' | b'\n']);
+        if !self.code && matches!(bytes, [b'&', _, ..]) {
             self.entity = Some(range.clone());
-        } else if !ENTITY_SECONDS.contains(&c) {
+        } else if self.entity.is_some() && !ENTITY_SECONDS.contains(&c) {
             self.entity = None;
         }
         range
