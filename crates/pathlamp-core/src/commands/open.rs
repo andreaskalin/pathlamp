@@ -4,7 +4,7 @@
 //! that read files and report it are in `doc`, `nav` and `session`.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use pathlamp_command::Registry;
 use pathlamp_fs::{Read, SortKey};
@@ -105,6 +105,16 @@ impl DirView {
             None => self.nodes.clone(),
         }
     }
+
+    /// The line of the entry at `path` in the document, and in the listing
+    /// that is there without the filter; `None` where it is not listed.
+    fn lines_of(&self, path: &Path) -> (Option<usize>, Option<usize>) {
+        let line_in = |nodes: &[pathlamp_nav::TreeNode]| {
+            let rows = pathlamp_nav::rows(nodes);
+            Some(rows.iter().position(|(_, entry)| entry.path == path)? + 1)
+        };
+        (line_in(&self.visible()), line_in(&self.nodes))
+    }
 }
 
 /// The open documents, keyed by resolved absolute path (`docs/decisions.md`,
@@ -193,6 +203,9 @@ pub(crate) struct LiveSearch {
     /// The place `start` was brought from: another one while a directory is
     /// filtered, or has a folder collapsed.
     pub(crate) kept: Location,
+    /// The path of the entry it began on, in a directory
+    /// ([`Open::entry_here`]).
+    pub(crate) entry: Option<PathBuf>,
 }
 
 impl LiveSearch {
@@ -337,39 +350,33 @@ impl Open {
             self.re_place(location);
         }
         if let Some((live, start)) = live {
-            self.research(live, start);
+            let kept = start.clone();
+            self.research(LiveSearch { start, kept, ..live });
         }
         Some((&self.documents[index], stage))
     }
 
     /// The search `live`, begun in a document that was just reloaded,
-    /// opened again or replaced, goes on in the new text: the place it
-    /// keeps as its start is `kept`, and it searches again from there,
-    /// brought within the document ([`within`]), with the last valid query,
-    /// so the matches (which are also the highlights) and the current match
-    /// are of the new revision.
-    fn research(&mut self, live: LiveSearch, kept: Location) {
-        let Some(document) = self.get(&kept.path) else {
+    /// opened again or replaced, goes on in the new text: it searches again
+    /// from its start, which is a place in that text, with the last valid
+    /// query, so the matches (which are also the highlights) and the current
+    /// match are of the new revision.
+    fn research(&mut self, live: LiveSearch) {
+        let path = live.start.path.clone();
+        let Some(document) = self.get(&path) else {
             return;
         };
-        let start = shown_in(document, &kept);
         let query = live.session.query().clone();
         let direction = live.session.direction();
+        let from = live.start.pos.offset;
         // The query compiled when the search was started or updated.
-        let Ok(session) =
-            pathlamp_search::Session::start(&document.text, query, start.pos.offset, direction)
+        let Ok(session) = pathlamp_search::Session::start(&document.text, query, from, direction)
         else {
             return;
         };
-        let path = start.path.clone();
         self.set_last_query(&path, session.query().clone());
         self.set_highlights(&path, session.matches().to_vec());
-        self.search = Some(LiveSearch {
-            number: live.number,
-            session,
-            start,
-            kept,
-        });
+        self.search = Some(LiveSearch { session, ..live });
     }
 
     /// The incremental search in progress, if any.
@@ -720,19 +727,42 @@ impl Open {
     /// document at `index`, in the text that has now, from the place it
     /// began at brought within it: what a reload does with no old text to
     /// find that place again by. The place itself is kept in a document that
-    /// [`keeps_places`].
+    /// [`keeps_places`]; there the search goes on from the entry it began
+    /// on, while that is listed.
     fn search_again_within(&mut self, index: usize) {
         let document = &self.documents[index];
         let live = self.search.take_if(|live| live.start.path == document.path);
         let Some(live) = live else {
             return;
         };
-        let kept = if keeps_places(document) {
-            live.kept.clone()
+        let (start, kept) = if keeps_places(document) {
+            let listing = self.directories.get(&document.path);
+            let lines = listing.zip(live.entry.as_ref());
+            let (shown, listed) = lines.map_or((None, None), |(view, entry)| view.lines_of(entry));
+            let on = |line: Option<usize>| line.map(|line| on_line(&live.kept, line));
+            let kept = on(listed).unwrap_or_else(|| live.kept.clone());
+            let start = on(shown).unwrap_or_else(|| kept.clone());
+            (within(document, &start), kept)
         } else {
-            within(document, &live.kept)
+            let place = within(document, &live.kept);
+            (place.clone(), place)
         };
-        self.research(live, kept);
+        self.research(LiveSearch {
+            start,
+            kept,
+            ..live
+        });
+    }
+
+    /// The path of the directory entry the current location is on, unless
+    /// that is only where another place was brought
+    /// ([`show_kept`](Open::show_kept)); `None` in any other document.
+    pub(crate) fn entry_here(&self) -> Option<PathBuf> {
+        let location = self.location().filter(|_| self.brought_from.is_none())?;
+        let document = self.get(&location.path).filter(|d| keeps_places(d))?;
+        let nodes = self.directories.get(&document.path)?.visible();
+        let row = location.pos.line.checked_sub(1)?;
+        Some(pathlamp_nav::rows(&nodes).get(row)?.1.path.clone())
     }
 
     /// Standard input as it arrives.
@@ -963,6 +993,17 @@ fn keeps_places(document: &Document) -> bool {
 
 fn same_line_and_col(a: &Location, b: &Location) -> bool {
     (a.pos.line, a.pos.col) == (b.pos.line, b.pos.col)
+}
+
+/// `location` moved to `line`, its view by as many lines.
+fn on_line(location: &Location, line: usize) -> Location {
+    let mut moved = location.clone();
+    if let Some(view) = &mut moved.view {
+        let top = view.top_line + line;
+        view.top_line = top.saturating_sub(location.pos.line).max(1);
+    }
+    moved.pos.line = line;
+    moved
 }
 
 /// Where `kept`, a place held in `document`, is shown now: brought
@@ -1320,6 +1361,7 @@ mod tests {
             session,
             start,
             kept,
+            entry: None,
         }));
         open
     }

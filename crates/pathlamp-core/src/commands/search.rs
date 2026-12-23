@@ -326,6 +326,7 @@ fn start(open: &mut Open, p: StartParams) -> Result<Found, Error> {
         session,
         start,
         kept,
+        entry: open.entry_here(),
     };
     Ok(show(open, live, true))
 }
