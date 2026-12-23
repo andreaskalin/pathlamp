@@ -97,3 +97,16 @@ Tests: `crates/pathlamp/tests/stdin_read_on_loop.rs`.
   entry and no mark in `-`.
 * **`mark.jump`:** a lower-case mark belongs to the current document, so
   the cases use an upper-case one and `'`.
+
+**Orchestrator, 2026-12-23, on the writer's questions:**
+
+* The two tests of history-closed-corners that expected an error from
+  `mark.jump` and `nav.goto` to a closed `-` in a streaming session
+  describe the behaviour this story changes; they now expect it to open
+  again. That a closed `-` has no history entry (P103) stays.
+* Agreed: `doc.parse`, `doc.links` and `text.search` read an open `-` from
+  its document, and opening `-` again shows everything that has arrived,
+  also what came while it was closed and after the end of input.
+* `git.blame` and `git.diff` refuse `-` with 1003 already: nothing to do.
+* `search.filter_lines` with a path that is `-` gives 1001 `doc.not_found`
+  and reads nothing: not in this story.

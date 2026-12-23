@@ -211,42 +211,41 @@ fn closed_standard_input(files: &Files) -> Session {
     session
 }
 
+/// The session reads standard input as it arrives, so what has arrived
+/// is still there after the close.
+fn shows_standard_input_again(session: &mut Session, method: &str, params: Value) {
+    let reached = call(session, method, params);
+
+    assert_eq!(reached["path"], "-", "{reached}");
+    assert_eq!(shown(session).0, "-");
+    let text = session.current_document().unwrap().text.text().to_owned();
+    assert_eq!(text, "one\ntwo\nthree\n");
+}
+
 #[test]
-fn mark_jump_to_closed_standard_input_is_an_error_at_once_and_reads_nothing() {
+fn mark_jump_to_closed_standard_input_shows_what_has_arrived_again() {
     with_open_stdin(
-        "mark_jump_to_closed_standard_input_is_an_error_at_once_and_reads_nothing",
+        "mark_jump_to_closed_standard_input_shows_what_has_arrived_again",
         "one\ntwo\nthree\n",
         Duration::from_secs(20),
         || {
             let files = files();
             let mut session = closed_standard_input(&files);
-            let before = shown(&mut session);
-
-            let error = session.dispatch("mark.jump", json!({"name": "'"}));
-
-            assert!(error.is_err(), "standard input is gone: {error:?}");
-            assert_eq!(shown(&mut session), before);
-            call(&mut session, "session.info", json!({}));
+            shows_standard_input_again(&mut session, "mark.jump", json!({"name": "'"}));
         },
     );
 }
 
 #[test]
-fn goto_standard_input_after_it_was_closed_is_an_error_and_the_session_goes_on() {
+fn goto_standard_input_after_it_was_closed_shows_what_has_arrived_again() {
     with_open_stdin(
-        "goto_standard_input_after_it_was_closed_is_an_error_and_the_session_goes_on",
+        "goto_standard_input_after_it_was_closed_shows_what_has_arrived_again",
         "one\ntwo\nthree\n",
         Duration::from_secs(20),
         || {
             let files = files();
             let mut session = closed_standard_input(&files);
-            let before = shown(&mut session);
-
-            let error = session.dispatch("nav.goto", json!({"path": "-"}));
-
-            assert!(error.is_err(), "standard input is gone: {error:?}");
-            assert_eq!(shown(&mut session), before);
-            call(&mut session, "session.info", json!({}));
+            shows_standard_input_again(&mut session, "nav.goto", json!({"path": "-"}));
         },
     );
 }
