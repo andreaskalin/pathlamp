@@ -512,4 +512,13 @@ mod tests {
             [("&", "&"), ("f", "f")]
         );
     }
+
+    #[test]
+    fn a_shown_quote_marker_is_not_the_marker_before_its_line() {
+        let starts: Vec<usize> = align("a > b", "`a\n>     > b`", 0..13, true)
+            .into_iter()
+            .map(|(_, range)| range.start)
+            .collect();
+        assert_eq!(starts, [1, 2, 9, 10, 11]);
+    }
 }
