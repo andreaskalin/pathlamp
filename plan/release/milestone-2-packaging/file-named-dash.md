@@ -69,3 +69,20 @@ Tests: `crates/pathlamp/tests/stdin_named_dash.rs`.
   cannot be opened by a later session. The implementer writes both tests.
 * A link to `-` or `./-` in a document leads to the file, as today.
   `user.open_with` is left as it is.
+
+## As built (2026-12-23)
+
+* **The decision is in `resolve`** (`commands/doc.rs`): `-` resolves to
+  `-`. `resolve_lenient` (`doc.info`, `doc.close`, the open document a
+  reader or a symbol command looks up) follows from that.
+* **Apart from it**, because they ask whether a name is a directory:
+  `mark.jump` and `render_file` (`crates/pathlamp/src/render.rs`).
+* `search.filter_lines` reads `-` as the other readers do: the open
+  document, 1001 `doc.not_open` in a streaming session that has none,
+  its input in `pathlamp run`.
+* `bookmark.set path=-` is 1003 `doc.not_a_file`.
+* Own tests: `crates/pathlamp-core/tests/stdin_by_dash.rs`.
+* **Left, older:** the links of a results document made from standard
+  input are `-:LINE`, which `nav.follow` takes as a file's name: with
+  nothing called `-` it is `nav.no_target`, with a directory it opens
+  that.

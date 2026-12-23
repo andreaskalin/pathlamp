@@ -1360,9 +1360,9 @@ fn start_detection(
 
 /// The absolute path of an existing file, symlinks resolved. Errors as
 /// [`read_file`] does. `-` is standard input and stays `-`, whatever the
-/// working directory holds under that name, which is `./-`. So a path
-/// a user typed is resolved here before it is looked up; a link's target
-/// is not typed, and reaches `-` only from standard input itself.
+/// working directory holds under that name, which is `./-`. So a typed
+/// path goes through here before it is looked up. A link's target is not
+/// typed: `nav.follow` joins it to its document's directory first.
 pub(super) fn resolve(path: &str) -> Result<String, Error> {
     if path == STDIN {
         return Ok(STDIN.to_owned());
