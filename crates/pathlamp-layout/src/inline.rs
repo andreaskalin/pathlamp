@@ -809,4 +809,10 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn a_code_span_of_blanks_only_is_not_stripped() {
+        assert_eq!(aligned(" ", "`\n\t`", true), [(" ", "\n")]);
+        assert_eq!(aligned("  ", "` \n> `", true), [(" ", " "), (" ", "\n")]);
+    }
 }
