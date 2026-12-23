@@ -251,7 +251,8 @@ impl Open {
     /// `document` has, and its view, and the generation is raised; a
     /// document left behind is just replaced, so going back to it shows
     /// `document`. The history's entries of it are kept within `document`
-    /// either way. Nothing when no such document is open.
+    /// either way, and the search in progress in it is made again. Nothing
+    /// when no such document is open.
     pub(crate) fn replace_derived(&mut self, document: Document) {
         let Some(index) = self.documents.iter().position(|d| d.path == document.path) else {
             return;
@@ -268,6 +269,7 @@ impl Open {
         if let Some(location) = location {
             self.re_place(location);
         }
+        self.search_again_within(index);
     }
 
     /// Replaces the open document that has `document`'s path by
@@ -388,22 +390,24 @@ impl Open {
     /// `document.path` in place, with the new `view`, raising its
     /// revision; the document keeps its place among the open ones. When
     /// it is the current document, the location moves to the start of
-    /// `line` and the generation is raised.
+    /// `line` and the generation is raised. The search in progress in it is
+    /// made again.
     pub(crate) fn replace_directory(&mut self, mut document: Document, view: DirView, line: usize) {
-        let Some(slot) = self.documents.iter_mut().find(|d| d.path == document.path) else {
+        let Some(index) = self.documents.iter().position(|d| d.path == document.path) else {
             return;
         };
-        document.revision = slot.revision + 1;
+        document.revision = self.documents[index].revision + 1;
         let moves = self.current.as_deref() == Some(document.path.as_str());
         let location = Location::new(
             document.path.clone(),
             pathlamp_nav::line_start(&document, line),
         );
         self.directories.insert(document.path.clone(), view);
-        *slot = document;
+        self.documents[index] = document;
         if moves {
             self.re_place(location);
         }
+        self.search_again_within(index);
     }
 
     /// Adds `document` unless its path is open already, makes it current
