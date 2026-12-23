@@ -3,9 +3,13 @@
 //! definitions out of the paragraph without counting their lines. A
 //! setext heading is such a paragraph with an underline.
 
+mod common;
+
+use common::{read_nul, verify_ranges};
 use pathlamp_markdown::parse;
-use pathlamp_model::{Block, BlockKind, Document, LinkKind, Span};
+use pathlamp_model::{Block, BlockKind, Document, LinkKind, Span, SpanKind};
 use pathlamp_text::TextStore;
+use proptest::prelude::*;
 use std::fmt::Write;
 
 fn parse_str(s: &str) -> Document {
@@ -313,4 +317,156 @@ fn links_after_definitions_have_their_kinds() {
     assert_eq!(links(quote), kinds, "quote");
     let list = "- [z]: /z\n  [y]:\n  /y\n  b [z] <http://a.b>\n\t[e](u) [f][y]\n";
     assert_eq!(links(list), kinds, "list");
+}
+
+// Properties.
+
+/// Every text leaf whose text is in the source has exactly that source.
+fn check_leaves(doc: &Document, spans: &[Span]) -> Result<(), TestCaseError> {
+    let all = read_nul(doc.text.text());
+    for s in spans {
+        if s.kind == SpanKind::Text && s.children.is_empty() && all.contains(&s.text) {
+            let own = &doc.text.text()[s.source.start.offset..s.source.end.offset];
+            prop_assert_eq!(&read_nul(own), &s.text, "source {:?} of {:?}", own, s);
+        }
+        check_leaves(doc, &s.children)?;
+    }
+    Ok(())
+}
+
+/// Definitions, one or more lines each.
+const DEFINITIONS: &[&str] = &[
+    "[z]: /z",
+    "[y]: /y \"t\"",
+    "[x]:\n/x",
+    "[w]: /w\n'a title'",
+    "[v]: /v \"a\ntitle\"",
+    "[u\nu]: <a b>",
+    "[日]: /日",
+];
+
+/// A line that looks like a definition and is text; none may follow.
+const INVALID: &[&str] = &["", "", "", "[n]: /n x", "[n] : /n", "[n]:"];
+
+/// What a line of the text holds. No link over two lines: that is
+/// places-after-multiline-link.
+const PIECES: &[&str] = &[
+    "a",
+    "b c",
+    "日本",
+    "é",
+    "*a*",
+    "**b**",
+    "~~a~~",
+    "`a`",
+    "`a\nx b`",
+    "[a](u)",
+    "[z]",
+    "[*a* 日][y]",
+    "![*a* b](i)",
+    "<http://a.b>",
+];
+
+/// Where the paragraph stands: the prefix of its first line, and those
+/// that a later line can have (an empty one is a lazy line).
+const CONTAINERS: &[(&str, &[&str])] = &[
+    ("", &["", "  ", "      ", "\t"]),
+    ("> ", &["> ", ">", ">    ", ""]),
+    ("> > ", &["> > ", ">>", ""]),
+    ("- ", &["  ", "\t", "      ", ""]),
+    ("12. ", &["    ", "\t", ""]),
+    ("- - ", &["    ", "\t", ""]),
+    ("1. - ", &["     ", "\t", "\t\t", ""]),
+    ("> - ", &[">   ", ""]),
+];
+
+/// A document that is one paragraph, or one setext heading, of
+/// definitions and lines of text, and the byte where the text starts.
+fn paragraph() -> impl Strategy<Value = (String, usize)> {
+    let words = prop::collection::vec(prop::sample::select(PIECES), 1..4);
+    let line = (
+        words,
+        any::<prop::sample::Index>(),
+        prop::sample::select(vec!["", "", "  ", "\\"]),
+    );
+    (
+        prop::sample::select(CONTAINERS),
+        prop::collection::vec(prop::sample::select(DEFINITIONS), 1..4),
+        prop::sample::select(INVALID),
+        prop::collection::vec(line, 1..5),
+        prop::sample::select(vec!["", "", "===", "---"]),
+        any::<bool>(),
+    )
+        .prop_map(
+            |((first, later), definitions, invalid, lines, underline, crlf)| {
+                // A line of a quote cannot be lazy where it underlines.
+                let under = format!("{}{underline}", later[0]);
+                let mut all: Vec<String> = definitions
+                    .iter()
+                    .flat_map(|d| d.split('\n'))
+                    .map(str::to_string)
+                    .collect();
+                // The line, counted from 0, at which the text starts.
+                let text_line = all.len();
+                if !invalid.is_empty() {
+                    all.push(invalid.to_string());
+                }
+                let last = lines.len() - 1;
+                for (i, (words, _, end)) in lines.iter().enumerate() {
+                    let end = if i == last { "" } else { end };
+                    // Each line starts with a word, so none starts a block.
+                    let line = format!("x {} y{end}", words.join(" "));
+                    all.extend(line.split('\n').map(str::to_string));
+                }
+                for (i, line) in all.iter_mut().enumerate() {
+                    let prefix = if i == 0 {
+                        first
+                    } else {
+                        let (_, at, _) = &lines[i % lines.len()];
+                        later[at.index(later.len())]
+                    };
+                    // comrak takes a definition on a line that a tab leads
+                    // into a list for text.
+                    let prefix = if i < text_line {
+                        prefix.trim_end_matches('\t')
+                    } else {
+                        prefix
+                    };
+                    line.insert_str(0, prefix);
+                }
+                if !underline.is_empty() {
+                    all.push(under);
+                }
+                let end = if crlf { "\r\n" } else { "\n" };
+                let mut md = String::new();
+                let mut start = 0;
+                for (i, line) in all.iter().enumerate() {
+                    // The text starts after the prefix of its first line.
+                    if i == text_line {
+                        start = md.len() + line.find(['x', '[']).expect("a word");
+                    }
+                    md.push_str(line);
+                    md.push_str(end);
+                }
+                (md, start)
+            },
+        )
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(512))]
+
+    #[test]
+    fn spans_of_paragraphs_that_start_with_definitions_are_exact(
+        (md, start) in paragraph(),
+    ) {
+        let doc = parse_str(&md);
+        let block = text_block(&doc.blocks).expect("a paragraph");
+        let spans = &block.spans;
+        prop_assert_eq!(spans.first().map(|s| s.source.start.offset), Some(start));
+        let within = (start, block.source.end.offset);
+        let exact = verify_ranges(&doc, spans, within);
+        prop_assert!(exact.is_ok(), "{:?}", exact);
+        check_leaves(&doc, spans)?;
+    }
 }
