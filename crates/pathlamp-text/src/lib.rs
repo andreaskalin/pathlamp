@@ -22,7 +22,7 @@ pub use sanitise::{
 };
 pub use store::{
     LineEnding, Pos, PosSpec, Range, RangeSpec, Replacement, TextError, TextStore,
-    complete_prefix_len,
+    byte_order_mark_len, complete_prefix_len,
 };
 pub use width::{
     AmbiguousWidth, LineUnit, WidthOptions, expand_tabs, grapheme_boundary_at_or_after,

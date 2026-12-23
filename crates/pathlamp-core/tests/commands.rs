@@ -486,6 +486,28 @@ fn extensionless_files_are_sniffed() {
     }
 }
 
+/// Release 2, front-matter-after-bom.
+#[test]
+fn an_extensionless_file_is_sniffed_after_a_byte_order_mark() {
+    let cases = [
+        ("\u{feff}---\r\ntitle: x\r\n---\r\nbody\r\n", "markdown"),
+        ("\u{feff}# Heading\ntext\n", "markdown"),
+        ("\u{feff}\n## Heading\n", "markdown"),
+        ("\u{feff}#!/bin/sh\necho\n", "source"),
+        ("\u{feff}plain words\n", "text"),
+        // Only one is a mark.
+        ("\u{feff}\u{feff}# Heading\n", "text"),
+    ];
+    for (text, expected) in cases {
+        let (_dir, path) = temp_file("NOTES", text.as_bytes());
+        let mut session = Session::new();
+        let path = path.to_str().unwrap();
+        session.dispatch("doc.open", json!({"path": path})).unwrap();
+        let info = session.dispatch("doc.info", json!({})).unwrap();
+        assert_eq!(info["kind"], expected, "{text:?}");
+    }
+}
+
 #[test]
 fn an_empty_markdown_file_has_zero_blocks_and_no_error() {
     let (_dir, path) = temp_file("empty.md", b"");

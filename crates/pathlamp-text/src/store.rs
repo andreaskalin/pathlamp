@@ -176,6 +176,13 @@ impl JsonSchema for TextStore {
     }
 }
 
+/// The bytes of the byte order mark that `text`, the start of a file,
+/// starts with: 0 without one. It is no part of the file's content, so
+/// what the first line is told by starts after it.
+pub fn byte_order_mark_len(_text: &str) -> usize {
+    0
+}
+
 /// How many leading bytes of `bytes`, a chunk of a stream, can be
 /// decoded now: all of them, except an incomplete multi-byte character
 /// at the end, which may be completed by the next chunk. Bytes that
@@ -414,6 +421,14 @@ impl TextStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_byte_order_mark_at_the_start_is_counted() {
+        assert_eq!(byte_order_mark_len("\u{feff}a"), 3);
+        assert_eq!(byte_order_mark_len("\u{feff}\u{feff}a"), 3);
+        assert_eq!(byte_order_mark_len("a\u{feff}"), 0);
+        assert_eq!(byte_order_mark_len(""), 0);
+    }
     use proptest::prelude::*;
 
     #[test]
