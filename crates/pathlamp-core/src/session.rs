@@ -397,6 +397,18 @@ impl Session {
         self.sync_watch();
     }
 
+    /// Says that standard input carries the requests the client gives
+    /// this session, so that there is no document there: in a session
+    /// without a change poster, a command that would read `-` is then
+    /// 1003 `doc.unreadable`, at once.
+    pub fn set_stdin_holds_requests(&mut self) {
+        self.registry
+            .state_mut::<Open>()
+            .expect("the open documents are inserted at registration")
+            .stream_mut()
+            .set_holds_requests();
+    }
+
     /// Replaces what starts the file watcher, which is the system's
     /// own by default: for a test that needs a watcher that fails, or
     /// an embedder with a watcher of its own. Watching starts again

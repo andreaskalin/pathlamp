@@ -427,7 +427,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              (see `doc.open`) only an open `-` can be read: when it is not \
              open, the error is 1001 `doc.not_open`, at once, and nothing is \
              taken from standard input. In any other session it is read to \
-             its end, once.",
+             its end, once; where standard input holds the requests \
+             (`run --batch`) it is 1003 `doc.unreadable`.",
         ),
         |open: &mut Open, p: TextParams| {
             let store = match p.path {
@@ -472,7 +473,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              once per stream), the rest as it arrives (see `doc.reload`); \
              after `doc.close`, opening it again shows everything that has \
              arrived, also while it was closed. Any other session reads it \
-             to its end, once: after `doc.close` it is 1001 `doc.not_open`. A \
+             to its end, once: after `doc.close` it is 1001 `doc.not_open`. \
+             Where standard input holds the requests (`run --batch`), every \
+             command that would read `-` is 1003 `doc.unreadable`. A \
              directory opens as a `directory` document, as `dir.open` \
              makes it. Publishes `doc.opened` with the path.",
         ),

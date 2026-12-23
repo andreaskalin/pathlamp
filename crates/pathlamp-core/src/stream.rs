@@ -17,9 +17,11 @@
 //!
 //! A session without a poster reads standard input to its end in the
 //! calling thread ([`Stream::read_to_end`]). Nothing outside this module
-//! reads it.
+//! reads it for a document. Where it holds the session's requests
+//! ([`Session::set_stdin_holds_requests`]), nothing is read.
 //!
 //! [`Session::set_change_poster`]: crate::Session::set_change_poster
+//! [`Session::set_stdin_holds_requests`]: crate::Session::set_stdin_holds_requests
 
 use std::io::{self, IsTerminal, Read};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -116,6 +118,8 @@ impl Active {
 pub(crate) struct Stream {
     poster: Option<Poster>,
     active: Option<Active>,
+    /// Standard input holds the session's requests: no document there.
+    holds_requests: bool,
 }
 
 /// What the session takes of the stream.
@@ -133,6 +137,10 @@ fn locked(shared: &Cell) -> MutexGuard<'_, Shared> {
 }
 
 impl Stream {
+    pub(crate) fn set_holds_requests(&mut self) {
+        self.holds_requests = true;
+    }
+
     pub(crate) fn set_poster(&mut self, poster: Poster) {
         self.poster = Some(poster);
     }
@@ -171,10 +179,14 @@ impl Stream {
 
     /// Standard input read to its end, in the calling thread: a second
     /// read finds it empty, as `cat -` does. `None`, reading nothing, in
-    /// a session that streams it, where only the reader thread reads.
+    /// a session that streams it, where only the reader thread reads. An
+    /// error, reading nothing, when it holds the session's requests.
     pub(crate) fn read_to_end(&self) -> Option<io::Result<TextStore>> {
         if self.is_streaming() {
             return None;
+        }
+        if self.holds_requests {
+            return Some(Err(io::Error::other("standard input holds the requests")));
         }
         let mut bytes = Vec::new();
         let read = io::stdin().read_to_end(&mut bytes);
@@ -244,6 +256,7 @@ mod tests {
                 kind: None,
                 shown: 0,
             }),
+            holds_requests: false,
         };
         (stream, shared)
     }
@@ -287,8 +300,17 @@ mod tests {
         let never_opened = Stream {
             poster: Some(Arc::new(|_| {})),
             active: None,
+            holds_requests: false,
         };
         assert!(never_opened.read_to_end().is_none());
         assert!(silent().0.read_to_end().is_none());
+    }
+
+    #[test]
+    fn standard_input_that_holds_the_requests_is_not_read() {
+        let mut stream = Stream::default();
+        stream.set_holds_requests();
+        let error = stream.read_to_end().unwrap().err().unwrap();
+        assert_eq!(error.to_string(), "standard input holds the requests");
     }
 }
