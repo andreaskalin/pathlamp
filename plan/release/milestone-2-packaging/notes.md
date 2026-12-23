@@ -297,3 +297,14 @@ that test no longer shows that a finished job wakes the loop, which
 container (kernel 7.0.0-56, rustc 1.98.1): 10 of 10 runs passed, pinned
 to one CPU, 2 h 57 min (06:32-09:29 UTC; an agent's probes ran beside it
 for the first quarter of an hour). Next weekly run due 2026-12-30.
+
+## Review of 2026-12-23's layout merges (opus, the same day)
+
+code-prepended-marks, code-wrap-cell-cost, rule-in-container and
+align-joined-marks, against the layout before them. Without joining marks
+about 9 million random layouts were the same but for rules in containers
+and text after `&fjlig;`. No panic, no uneven frame, no wrong height; cost
+linear on 36 hostile inputs; the early answer of `joins` right for the whole
+table. One regression (a link with decomposed accents in alt text) and a gap
+in the tests, both in align-older-losses; a list's indent with wide
+ambiguous characters (older), in table-bars-ambiguous-wide.
