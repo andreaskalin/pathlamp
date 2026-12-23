@@ -37,6 +37,8 @@ enum Op {
     /// `search.filter_lines` of a file, or of the current document.
     Filter(Option<usize>, &'static str),
     Search(&'static str),
+    Update(&'static str),
+    Accept,
     Abort,
     Reload(Option<usize>),
     /// The file written anew on disk with this many lines.
@@ -64,7 +66,9 @@ fn op() -> impl Strategy<Value = Op> {
         2 => previous.prop_map(Op::JumpMark),
         3 => (prop::option::of(file.clone()), pattern.clone())
             .prop_map(|(f, p)| Op::Filter(f, p)),
-        2 => pattern.prop_map(Op::Search),
+        2 => pattern.clone().prop_map(Op::Search),
+        1 => pattern.prop_map(Op::Update),
+        1 => Just(Op::Accept),
         2 => Just(Op::Abort),
         1 => prop::option::of(file.clone()).prop_map(Op::Reload),
         3 => (file, size).prop_map(|(f, n)| Op::Write(f, n)),
@@ -108,6 +112,8 @@ fn step(session: &mut Session, paths: &[String], op: &Op) {
             (method, params)
         }
         Op::Search(pattern) => ("search.start", json!({ "pattern": pattern })),
+        Op::Update(pattern) => ("search.update", json!({ "pattern": pattern })),
+        Op::Accept => ("search.accept", json!({})),
         Op::Abort => ("search.abort", json!({})),
         Op::Reload(file) => with_path("doc.reload", file),
         Op::Write(f, lines) => return write(&paths[*f], *lines),

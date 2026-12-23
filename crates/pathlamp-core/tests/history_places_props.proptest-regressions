@@ -4,5 +4,6 @@
 #
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
-cc 4c1d119a4cd63e4939cef569a5b7d3338f87d89ba26264b3871ce367ecd78007 # shrinks to ops = [Write(0, 0), Goto(0, 2), Search("row"), Goto(0, 1), Close(0), Jump(0), Search("row")]
-cc c98d7c63c236977d3b2dba68d289e22139dd61c2bf112808503ba16129134c9f # shrinks to ops = [Filter(None, "row"), Cursor(2), Filter(Some(0), "row 7")]
+cc 1ac49c06d52ccd9d6b4581b415450e24d36e9632026c3baafe08709f83bf2f0d # shrinks to ops = [Filter(None, "row"), Cursor(2), Filter(Some(0), "row 7")]
+cc c7db560806578738efdb67f6780b262f7ef36070b3577005fdc49f9bcdc9d402 # shrinks to ops = [Open(2), Open(0), Cursor(1), Search("row 7"), Close(0), Write(0, 0), Goto(0, 1), Accept]
+cc 94d0bfe1c7708f2ca44c29f2f8a8968f504bcddaf8c2f53c79737ac99e16a120 # shrinks to ops = [Goto(1, 7), Write(1, 0), Search("row"), Close(1), Open(1), Search("row")]

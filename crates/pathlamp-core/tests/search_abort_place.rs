@@ -103,3 +103,45 @@ fn abort_in_an_unchanged_file_restores_the_exact_place_and_view() {
         assert_eq!(current(&mut session), start, "opened again: {reopen}");
     }
 }
+
+/// `search.update` with no match goes back to where the search began.
+#[test]
+fn update_with_no_match_after_the_file_was_opened_again_stays_within_it() {
+    for text in [rows(2), String::new()] {
+        let (file, mut session) = searching();
+        reopen_as(&file, &mut session, &text);
+
+        let found = call(&mut session, "search.update", json!({"pattern": "zz"}));
+
+        assert_eq!(found["match"], Value::Null, "{found}");
+        assert_all_within(&mut session);
+    }
+}
+
+/// `search.accept` records where the search began.
+#[test]
+fn accept_after_the_file_was_opened_again_records_no_place_past_its_end() {
+    let (file, mut session) = searching();
+    reopen_as(&file, &mut session, &rows(2));
+
+    call(&mut session, "search.accept", json!({}));
+
+    assert_all_within(&mut session);
+}
+
+/// The match accepted was found in the text the file had: here on line
+/// 56, which the file no longer has. There may be nothing left to
+/// accept, so the command may refuse.
+#[test]
+fn accept_of_a_match_the_file_no_longer_has_goes_to_a_place_within_it() {
+    for text in [rows(2), String::new()] {
+        let (file, mut session) = searching();
+        let found = call(&mut session, "search.update", json!({"pattern": "row 5"}));
+        assert_eq!(found["location"]["pos"]["line"], 56, "{found}");
+        reopen_as(&file, &mut session, &text);
+
+        let _ = session.dispatch("search.accept", json!({}));
+
+        assert_all_within(&mut session);
+    }
+}
