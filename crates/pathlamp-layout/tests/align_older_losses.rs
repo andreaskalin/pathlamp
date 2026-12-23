@@ -105,6 +105,36 @@ fn an_entity_of_two_graphemes_in_alt_text() {
     );
 }
 
+// An entity shown as two graphemes.
+
+#[test]
+fn the_fj_ligature_entity() {
+    maps(
+        "&fjlig;bcd",
+        &[
+            ("f", "&fjlig;"),
+            ("j", ""),
+            ("b", "b"),
+            ("c", "c"),
+            ("d", "d"),
+        ],
+    );
+}
+
+#[test]
+fn the_thick_space_entity() {
+    maps(
+        "&ThickSpace;bcd",
+        &[
+            ("\u{205f}", "&ThickSpace;"),
+            ("\u{200a}", ""),
+            ("b", "b"),
+            ("c", "c"),
+            ("d", "d"),
+        ],
+    );
+}
+
 // Two spaces before the text of a code span. CommonMark strips one space
 // from each end, so of the two spaces at the start the first is stripped
 // and the second is shown.
