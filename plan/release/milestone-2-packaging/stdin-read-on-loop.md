@@ -66,3 +66,34 @@ so that a terminal or a pipe that is still open cannot hang it.
   (P100).
 * **Points:** 5 (3 before the readers). **Model:** sonnet (writer), opus
   (implementer).
+
+## Test writer's notes (2026-12-23)
+
+Tests: `crates/pathlamp/tests/stdin_read_on_loop.rs`.
+
+* **The path readers that take `-`:** `doc.parse`, `doc.blocks`,
+  `doc.links`, `doc.outline`, `doc.text`, `sym.outline`, `text.search`,
+  `mark.set`, and `sym.definition`, `sym.references`, `sym.callers`,
+  `sym.callees` when given a position and no `name`.
+* **Never read standard input** and keep their own error for `-`:
+  `git.blame` and `git.diff` (1003 `doc.not_a_file`, so the adjusted
+  section is wrong about `git_blame.rs`), `search.filter_lines` (1001
+  `doc.not_found`, also when `-` is open), `bookmark.set`,
+  `user.open_with`. No tests; unchanged.
+* **Two existing tests contradict the decision** and fail once it is
+  implemented: in `crates/pathlamp-core/tests/history_closed_corners.rs`,
+  `mark_jump_to_closed_standard_input_is_an_error_at_once_and_reads_nothing`
+  and `goto_standard_input_after_it_was_closed_is_an_error_and_the_session_goes_on`
+  set a change poster, so theirs is a streaming session. Not edited.
+* **An open `-` is not read as it should be today:** `doc.parse`,
+  `doc.links` and `text.search` read standard input even then. The test
+  asks for an answer that takes nothing from the stream.
+* **What arrives while `-` is closed** does not show when it is opened
+  again, `doc.open` included (`Stream::shown`), until more arrives, and
+  never after the end. The tests ask for all of it.
+* **No history step case:** closing `-` removes its entries (P103).
+  "Starts the stream when never started" can be reached only through
+  `doc.open` and `nav.goto`: without an earlier open there is no history
+  entry and no mark in `-`.
+* **`mark.jump`:** a lower-case mark belongs to the current document, so
+  the cases use an upper-case one and `'`.
