@@ -481,7 +481,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             move |context: &mut Context<'_, Open>, p: OpenParams| {
                 let threshold = long_line_threshold(context);
                 let open = context.state_mut();
-                if p.path != STDIN && std::path::Path::new(&p.path).is_dir() {
+                if is_directory_to_open(&p.path) {
                     let document = super::dir::open_path(open, &bus, &p.path)?;
                     return Ok(DocInfo::of(&document));
                 }
@@ -769,6 +769,18 @@ fn reload_stdin(
             })
             .ok_or_else(|| not_open(STDIN)),
     }
+}
+
+/// Whether `doc.open` lists `path`, as typed, as a directory.
+fn is_directory_to_open(path: &str) -> bool {
+    path != STDIN && Path::new(path).is_dir()
+}
+
+/// Whether `doc.open` of `path`, as typed, gives the document open under
+/// that very name, such as a results list or the help, whatever file of
+/// that name the disk holds.
+pub(super) fn opens_by_name(open: &Open, path: &str) -> bool {
+    !is_directory_to_open(path) && open.get(path).is_some()
 }
 
 /// The document `path` names, as `doc.open` keys it: the open one if

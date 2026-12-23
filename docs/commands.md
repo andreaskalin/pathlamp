@@ -836,7 +836,7 @@ Result: object {anchor, path, pos, view}
 
 Layer: session · Stability: unstable
 
-Jumps to a position in a file: opens the file if it is not open, makes it the current document at that position, and records the jump in the history. The location left keeps the cursor and view last reported with `nav.update`. A jump made after `nav.back` discards the entries ahead; a jump to the place the history is at (same path and line) adds no entry. When the location left is in another file than the entry the history is at, as after `doc.close`, it is recorded as an entry of its own first. `-` is standard input, opened as `doc.open` opens it: a position beyond what has arrived is error -32602 `nav.invalid_position`. Returns the location.
+Jumps to a position in a file: opens the file if it is not open, makes it the current document at that position, and records the jump in the history. The location left keeps the cursor and view last reported with `nav.update`. A jump made after `nav.back` discards the entries ahead; a jump to the place the history is at (same path and line) adds no entry. When the location left is in another file than the entry the history is at, as after `doc.close`, it is recorded as an entry of its own first. `-` is standard input, opened as `doc.open` opens it: a position beyond what has arrived is error -32602 `nav.invalid_position`. The path of an open document that is no file (a results list, the help, what a git command made) is that document, as to `doc.open`. Returns the location.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
