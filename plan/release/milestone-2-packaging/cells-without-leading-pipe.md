@@ -75,3 +75,8 @@ tests of the three crates, both table properties with 40,000 cases).
 
 **Left to the implementer:** taking out `anchor_literal`'s search,
 `code_end` and `places.rs` if a probe agrees; no test asks for it.
+
+## Settled by the orchestrator (2026-12-24)
+
+* A lazy header line with an indent is part of the story, as the tests have it.
+* A header on a task item's line losing its checkbox is comrak's reading: left.

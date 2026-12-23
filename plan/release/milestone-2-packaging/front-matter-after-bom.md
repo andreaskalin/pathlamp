@@ -46,3 +46,11 @@ without an extension that starts with a byte order mark opens as plain text.
 first line with `---`, or looks for a `#` heading, with the mark still there.
 Passing over one U+FEFF there is the whole fix; test it through `doc.open`,
 with front matter and with a heading.
+
+## Settled by the orchestrator (2026-12-24)
+
+* Front matter after the mark starts at byte 3, column 2, like every block.
+* `#!` and CSV after the mark are part of this story, as the tests have it.
+* So is `sniff_markdown` in `crates/pathlamp-core/src/commands/doc.rs`: a file
+  without an extension that starts with the mark and then `---` or a heading
+  opens as plain text. Red test through `doc.open` by the implementer.
