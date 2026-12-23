@@ -179,9 +179,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              search started, recorded in the history as `nav.goto` \
              records one, so `nav.back` returns there. No search in \
              progress, or no current match: error 1002, and the search \
-             goes on. In a file closed and opened again since the match \
-             was found there is none until `search.update`. Returns the \
-             location.",
+             goes on. A file closed and opened again is searched again, \
+             as by `doc.reload`, so the match is one of its text now. \
+             Returns the location.",
         ),
         |open: &mut Open, _: NoParams| accept(open),
     )?;

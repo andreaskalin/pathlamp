@@ -1132,7 +1132,7 @@ Result: object {anchor, path, pos, view}
 
 Layer: session · Stability: unstable
 
-Ends the search at the current match: a jump from where the search started, recorded in the history as `nav.goto` records one, so `nav.back` returns there. No search in progress, or no current match: error 1002, and the search goes on. In a file closed and opened again since the match was found there is none until `search.update`. Returns the location.
+Ends the search at the current match: a jump from where the search started, recorded in the history as `nav.goto` records one, so `nav.back` returns there. No search in progress, or no current match: error 1002, and the search goes on. A file closed and opened again is searched again, as by `doc.reload`, so the match is one of its text now. Returns the location.
 
 No parameters.
 
