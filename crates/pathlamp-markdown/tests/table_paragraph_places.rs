@@ -6,7 +6,7 @@
 
 mod common;
 
-use common::{verify_ranges, verify_table};
+use common::{verify_ranges_above_table, verify_table};
 use pathlamp_markdown::parse;
 use pathlamp_model::{Block, BlockKind, Document, LinkKind, Span};
 use pathlamp_text::{Range, TextStore};
@@ -245,8 +245,7 @@ fn links_in_a_paragraph_above_a_table_have_their_kinds() {
 
 // Properties.
 
-/// What a line of the paragraph holds. No `\|`, which comrak reduces above
-/// a table with any line ending.
+/// What a line of the paragraph holds. comrak reads `\|` as `|` there.
 const PIECES: &[&str] = &[
     "a",
     "b c",
@@ -270,6 +269,30 @@ const PIECES: &[&str] = &[
     "[é](u \"x\ny\")",
     "![*a* b](\ni\n)",
     "[*a* 日][\ny]",
+    "\\|",
+    "a\\|b",
+    "\\\\|",
+    "\\\\\\|é",
+    "*\\|a*",
+    "**a\\|**",
+    "`a\\|b`",
+    "`a\\|\nb`",
+    "`\nb\n`",
+    "![`\na\n`](i)",
+    "[a\\|](u\\|v \"t\\|\")",
+    "<http://a\\|b>",
+    "<k a='\\|'>",
+    "![a\\|b *c*](i\\|)",
+];
+
+/// The header, the delimiter row and a body row of a table, with leading
+/// pipes and without. A body row without one is indented as the header
+/// is, so both get the same prefix.
+const TABLES: &[[&str; 3]] = &[
+    ["| a |", "|---|", "| *b* |"],
+    ["| a\\|b |", "|---|", "| \\| *b* |"],
+    ["a | h", "--|--", "*b* | c"],
+    ["a\\|b | h", "--|--", "c\\|d *b* | \\| [e](u)"],
 ];
 
 /// Where the paragraph and the table stand: the prefix of the first line,
@@ -296,9 +319,17 @@ struct Sample {
     start: (usize, usize),
     /// The last line of the paragraph.
     last: usize,
+    /// The delimiter row of a table that has no other row.
+    header_only: Option<usize>,
 }
 
 impl Sample {
+    /// The byte where line `line` of [`Sample::text`] ends.
+    fn line_end(&self, line: usize, end: &str) -> usize {
+        let lines = self.lines[..=line].iter();
+        lines.map(|l| l.len() + end.len()).sum::<usize>() - end.len()
+    }
+
     /// The document with `endings` taken in turn, and the bytes of the
     /// paragraph above the table.
     fn text(&self, endings: &[&str]) -> (String, (usize, usize)) {
@@ -329,50 +360,55 @@ fn sample() -> impl Strategy<Value = Sample> {
         prop::sample::select(CONTAINERS),
         prop::collection::vec(line, 1..5),
         prop::collection::vec(any::<prop::sample::Index>(), 4),
-        // A footnote without a body row has a range of its own fault.
-        1..3usize,
+        0..3usize,
         any::<bool>(),
+        prop::sample::select(TABLES),
     )
-        .prop_map(|((first, later, table), lines, picks, rows, heading)| {
-            let mut all = Vec::new();
-            for (i, (words, _, end)) in lines.iter().enumerate() {
-                let end = if i == lines.len() - 1 { "" } else { end };
-                // Each line starts with a word, so none starts a block.
-                let line = format!("x {} y{end}", words.join(" "));
-                all.extend(line.split('\n').map(str::to_string));
-            }
-            for (i, line) in all.iter_mut().enumerate() {
-                let (_, at, _) = &lines[i % lines.len()];
-                let prefix = if i == 0 {
-                    first
-                } else {
-                    later[at.index(later.len())]
-                };
-                line.insert_str(0, prefix);
-            }
-            let paragraph = all.len();
-            let rows = ["| a |", "|---|"]
-                .into_iter()
-                .chain(std::iter::repeat_n("| *b* |", rows));
-            for (row, pick) in rows.zip(&picks) {
-                all.push(format!("{}{row}", table[pick.index(table.len())]));
-            }
-            // Something to refer to the footnote, and a block above.
-            let above = heading || first.starts_with("[^");
-            if above {
-                let note = if first.starts_with("[^") { "[^1]" } else { "" };
-                all.insert(0, format!("# h{note}"));
-            }
-            // What the references name, behind a line that is blank but
-            // not empty: an LF after a CR would be one ending with it.
-            all.extend([" ", "[y]: /y"].map(str::to_string));
-            let at = usize::from(above);
-            Sample {
-                lines: all,
-                start: (at, first.len()),
-                last: at + paragraph - 1,
-            }
-        })
+        .prop_map(
+            |((first, later, table), lines, picks, rows, heading, parts)| {
+                let mut all = Vec::new();
+                for (i, (words, _, end)) in lines.iter().enumerate() {
+                    let end = if i == lines.len() - 1 { "" } else { end };
+                    // Each line starts with a word, so none starts a block.
+                    let line = format!("x {} y{end}", words.join(" "));
+                    all.extend(line.split('\n').map(str::to_string));
+                }
+                for (i, line) in all.iter_mut().enumerate() {
+                    let (_, at, _) = &lines[i % lines.len()];
+                    let prefix = if i == 0 {
+                        first
+                    } else {
+                        later[at.index(later.len())]
+                    };
+                    line.insert_str(0, prefix);
+                }
+                let paragraph = all.len();
+                let [header, delimiter, row] = parts;
+                let body = std::iter::repeat_n(row, rows);
+                let piped = header.starts_with('|');
+                for (row, pick) in [header, delimiter].into_iter().chain(body).zip(&picks) {
+                    let pick = if piped { pick } else { &picks[0] };
+                    all.push(format!("{}{row}", table[pick.index(table.len())]));
+                }
+                let delimiter_line = all.len() - 1 - rows;
+                // Something to refer to the footnote, and a block above.
+                let above = heading || first.starts_with("[^");
+                if above {
+                    let note = if first.starts_with("[^") { "[^1]" } else { "" };
+                    all.insert(0, format!("# h{note}"));
+                }
+                // What the references name, behind a line that is blank but
+                // not empty: an LF after a CR would be one ending with it.
+                all.extend([" ", "[y]: /y"].map(str::to_string));
+                let at = usize::from(above);
+                Sample {
+                    lines: all,
+                    start: (at, first.len()),
+                    last: at + paragraph - 1,
+                    header_only: (rows == 0).then_some(at + delimiter_line),
+                }
+            },
+        )
 }
 
 /// Every block and span with its kind, text, link and places as lines and
@@ -440,9 +476,13 @@ proptest! {
         let spans = &block.spans;
         prop_assert_eq!(spans.first().map(|s| s.source.start.offset), Some(start));
         prop_assert_eq!(spans.last().map(|s| s.source.end.offset), Some(last), "{:?}", md);
-        let exact = verify_ranges(&doc, spans, (start, last));
+        let exact = verify_ranges_above_table(&doc, spans, (start, last));
         prop_assert!(exact.is_ok(), "{:?} in {:?}", exact, md);
         let exact = verify_table(&doc, table);
         prop_assert!(exact.is_ok(), "{:?} in {:?}", exact, md);
+        if let Some(line) = sample.header_only {
+            let ends = sample.line_end(line, end);
+            prop_assert_eq!(table.source.end.offset, ends, "{:?}", md);
+        }
     }
 }

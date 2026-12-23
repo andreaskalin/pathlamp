@@ -53,3 +53,20 @@ fn a_tabbed_line_after_a_link_that_is_not_shifted() {
 fn a_shifted_line_that_starts_with_no_closing() {
     assert_eq!(sources("1. - x\n\ty *c*\n"), ["x", "\n", "y ", "*c*", "c"]);
 }
+
+/// `\\|` above a table is a backslash and a pipe, which comrak leaves as
+/// they are (release 2, escaped-pipe-above-table).
+#[test]
+fn an_escaped_backslash_before_a_pipe_above_a_table() {
+    for end in ["\n", "\r\n", "\r"] {
+        let md = "a \\\\| *b*\n`c\\\\|d` \\\\| [e](u)\n| t |\n|---|\n".replace('\n', end);
+        let doc = parse("t.md", TextStore::from_bytes(md.as_bytes()));
+        let spans = &doc.blocks[0].spans;
+        let found: Vec<_> = spans
+            .iter()
+            .map(|s| &md[s.source.start.offset..s.source.end.offset])
+            .collect();
+        let expected = [r"a \\| ", "*b*", end, r"`c\\|d`", r" \\| ", "[e](u)"];
+        assert_eq!(found, expected, "{md:?}");
+    }
+}
