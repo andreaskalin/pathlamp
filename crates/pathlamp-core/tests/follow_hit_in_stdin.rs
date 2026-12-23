@@ -293,3 +293,86 @@ fn a_symbol_hit_in_standard_input_closed_since_opens_it_again_at_the_line() {
         || follows_symbol_hits(true),
     );
 }
+
+// Guards: these hold before the change and must hold after it. `-` is
+// open beside them, so that standard input is there to be mistaken for
+// the file.
+
+const BESIDE: [Named; 1] = [Named::File];
+
+/// Follows the link number `n` of the current document and checks that
+/// this is line `line` of the file `-` of the working directory.
+fn follows_to_the_file(session: &mut Session, n: usize, line: u64) {
+    let file = std::env::current_dir().unwrap().join("-");
+    let id = links(session)[n].0.clone();
+    let followed = call(session, "nav.follow", json!({"link": id}));
+
+    assert_eq!(
+        followed["location"]["path"],
+        file.to_str().unwrap(),
+        "{followed}"
+    );
+    assert_eq!(followed["location"]["pos"]["line"], line, "{followed}");
+}
+
+#[test]
+fn a_link_to_dash_in_a_markdown_document_leads_to_the_file() {
+    in_child(
+        "a_link_to_dash_in_a_markdown_document_leads_to_the_file",
+        &lines(),
+        &BESIDE,
+        || {
+            let mut session = opened();
+            std::fs::write("links.md", "[a](-) [b](-:40) [c](./-)\n").unwrap();
+            for (n, line) in [(0, 1), (1, 40), (2, 1)] {
+                call(&mut session, "doc.open", json!({"path": "links.md"}));
+                follows_to_the_file(&mut session, n, line);
+            }
+        },
+    );
+}
+
+#[test]
+fn a_hit_in_a_file_named_dot_slash_dash_leads_to_the_file() {
+    in_child(
+        "a_hit_in_a_file_named_dot_slash_dash_leads_to_the_file",
+        &lines(),
+        &BESIDE,
+        || {
+            let mut session = opened();
+            call(
+                &mut session,
+                "search.filter_lines",
+                json!({"path": "./-", "pattern": "file 40"}),
+            );
+            follows_to_the_file(&mut session, 0, 40);
+        },
+    );
+}
+
+#[test]
+fn a_hit_of_a_tree_search_in_a_file_named_dash_leads_to_the_file() {
+    in_child(
+        "a_hit_of_a_tree_search_in_a_file_named_dash_leads_to_the_file",
+        &lines(),
+        &BESIDE,
+        || {
+            let mut session = opened();
+            let job = call(
+                &mut session,
+                "search.tree",
+                json!({"pattern": "file 40", "path": "."}),
+            );
+            session
+                .wait_job(job["job"].as_str().unwrap(), Some(LIMIT))
+                .unwrap();
+            call(
+                &mut session,
+                "doc.open",
+                json!({"path": "results:search.tree"}),
+            );
+            // The line naming the file, then its match.
+            follows_to_the_file(&mut session, 1, 40);
+        },
+    );
+}
