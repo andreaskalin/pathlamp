@@ -290,3 +290,10 @@ emoji may be up to 1.8 times slower to count (single, noisy runs);
 `wait_git` in `pane_close_place_marks.rs` now asks for the job list, so
 that test no longer shows that a finished job wakes the loop, which
 `toc_code.rs` and `token_colours.rs` do for their jobs.
+
+## Weekly stress, 2026-12-23
+
+`cargo xtask stress` on `main` at f7a763b0, the first in the incus
+container (kernel 7.0.0-56, rustc 1.98.1): 10 of 10 runs passed, pinned
+to one CPU, 2 h 57 min (06:32-09:29 UTC; an agent's probes ran beside it
+for the first quarter of an hour). Next weekly run due 2026-12-30.
