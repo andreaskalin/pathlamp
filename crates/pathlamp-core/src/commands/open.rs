@@ -1310,6 +1310,48 @@ mod tests {
     }
 
     #[test]
+    fn a_scroll_in_a_file_is_recorded_also_after_a_view_past_its_end() {
+        let text = || revised("/f", "1\n2\n");
+        let mut open = Open::default();
+        open.open(text());
+        open.update(None, Some(4), None);
+        open.jump(doc("/b"), START);
+        open.step(-1, text()).unwrap();
+        open.update(None, Some(1), None);
+
+        open.step(1, doc("/b")).unwrap();
+
+        let view = open.history().entries()[0].view.unwrap();
+        assert_eq!(view.top_line, 1);
+    }
+
+    /// For forty steps to and from a place at the end of a line of 25 MB.
+    /// Walking the line for each takes 0.6 s in a debug build, not walking
+    /// it some milliseconds.
+    const STEPS_BUDGET: std::time::Duration = std::time::Duration::from_millis(100);
+
+    #[test]
+    fn a_step_to_or_from_a_far_column_of_a_file_does_not_walk_the_line() {
+        let long = revised("/f", &"a\u{e4}bc".repeat(5_000_000));
+        let end = long.text.offset_to_pos(long.text.text().len()).unwrap();
+        let short = doc("/b");
+        let mut open = Open::default();
+        open.open(short.clone());
+        open.jump(long.clone(), end);
+
+        let started = std::time::Instant::now();
+        for _ in 0..20 {
+            open.step(-1, short.clone()).unwrap();
+            open.step(1, long.clone()).unwrap();
+        }
+        let took = started.elapsed();
+
+        println!("forty steps to and from a far column: {took:?}");
+        assert_eq!(open.location().unwrap().pos, end);
+        assert!(took < STEPS_BUDGET, "{took:?}");
+    }
+
+    #[test]
     fn standard_input_is_taken_once_it_was_open_also_after_it_was_closed() {
         let mut open = Open::default();
         open.open(doc("/a"));
