@@ -129,3 +129,17 @@ fn map_path_leaves_a_previous_mark_in_another_document_alone() {
     marks.map_path("/x", |l| at(&l.path, l.pos.line + 100));
     assert_eq!(marks.get('\'', None), Some(&at("/y", 5)));
 }
+
+#[test]
+fn in_path_gives_every_mark_of_that_document_and_no_other() {
+    let mut marks = Marks::new();
+    marks.set('a', at("/x", 1)).unwrap();
+    marks.set('b', at("/y", 2)).unwrap();
+    marks.set('A', at("/x", 3)).unwrap();
+    marks.set('B', at("/y", 4)).unwrap();
+    marks.set_previous(at("/x", 5));
+    let lines = |path| -> Vec<usize> { marks.in_path(path).map(|l| l.pos.line).collect() };
+    assert_eq!(lines("/x"), [1, 3, 5]);
+    assert_eq!(lines("/y"), [2, 4]);
+    assert!(lines("/z").is_empty());
+}
