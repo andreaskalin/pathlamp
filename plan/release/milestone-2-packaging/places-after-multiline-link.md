@@ -116,6 +116,21 @@ then more text right above a table (`[z]: /z` / `===` / `a` / `| h |` /
 `|---|`): comrak names too early a line for the paragraph's end and for the
 table as well. Such a paragraph keeps comrak's places.
 
+Likewise a file that starts with a byte order mark and then a definition: its
+lines are not taken for one, so what follows is on too early a line.
+
+**Places that do not fit** (asked for in review): the places of a block are
+all worked out before any is written. If a line or a column does not fit the
+joined text, `Joined::byte` says so and the whole block keeps comrak's places.
+A place inside a character does fit: `\|` above a table gives such places in
+sound files, and falling back there misplaced more than before. The text is
+only read by its bytes from them, and `on_characters` moves them out, as
+before. Fuzzed for panics through the whole `parse`, overflow checks on, two
+minutes: 10,031,181 documents of the pieces, 37,261,642 of random bytes and
+characters, 6,660,463 cut and joined from the repository's markdown. No panic;
+the fallback was taken twice, both for a byte order mark, a definition and an
+underline above a table.
+
 A probe (not committed) compared the parser of `main` with this one on random
 documents with LF, CRLF, lone CR and all three mixed, links and images over
 lines among the pieces, and counted spans whose source plainly is not theirs.
