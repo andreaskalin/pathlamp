@@ -352,4 +352,24 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn a_space_stripped_before_spaces_the_last_of_which_a_mark_joins() {
+        for (source, joined) in [
+            ("`  \n\u{9cb}b `", "\n\u{9cb}"),
+            ("`  \r\n\t\u{9cb}b `", "\r\n\t\u{9cb}"),
+            ("`   \u{9cb}b `", " \u{9cb}"),
+        ] {
+            let ranges: Vec<_> = align("  \u{9cb}b", source, 0..source.len(), true)
+                .into_iter()
+                .map(|(_, range)| range)
+                .collect();
+            let end = 3 + joined.len();
+            assert_eq!(ranges, [2..3, 3..end, end..end + 1], "{source:?}");
+        }
+        assert_eq!(
+            aligned("\u{20}\u{9cb}b", "` \n\t\u{9cb}b `", true),
+            [(" \u{9cb}", "\n\t\u{9cb}"), ("b", "b")]
+        );
+    }
 }
