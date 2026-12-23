@@ -21,6 +21,11 @@ so that I see something where I land.
 
 - [ ] After the steps above the place reached, and every history entry, is
       within its document.
+- [ ] A search begun in a file that was then closed, made shorter and
+      opened again: `search.abort`, `search.start` over it, `search.update`
+      with no match and `search.accept` leave the location, the view and
+      every history entry within the document. In an unchanged file an
+      abort restores the exact place and view.
 - [ ] A random sequence of the core's navigation commands over files that
       change leaves no location or history entry outside its document
       (property).
@@ -53,3 +58,8 @@ line. A document that is not open is not checked.
   `search.update` with a pattern that has no match puts the cursor at
   line 55 of 2, and `search.accept` records line 55 as a history entry.
   Neither is in the property's commands.
+
+**Orchestrator, 2026-12-23:** `search.update` and `search.accept` are taken
+into the story: the same cause, the search's stale start. Preferred: bring
+that start within the document where the document is opened again
+(`Open::insert`), as the history's entries are, rather than in each command.
