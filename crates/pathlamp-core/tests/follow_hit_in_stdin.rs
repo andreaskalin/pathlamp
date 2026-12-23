@@ -221,6 +221,27 @@ fn a_hit_in_standard_input_closed_since_opens_it_again_at_the_line() {
     );
 }
 
+#[test]
+fn a_hit_in_standard_input_is_no_broken_link() {
+    in_child(
+        "a_hit_in_standard_input_is_no_broken_link",
+        &lines(),
+        &ALL,
+        || {
+            let mut session = opened();
+            call(
+                &mut session,
+                "search.filter_lines",
+                json!({"path": "-", "pattern": "hit"}),
+            );
+            let checked = call(&mut session, "doc.links", json!({"check": true}));
+            for link in checked["links"].as_array().unwrap() {
+                assert_ne!(link["broken"], true, "{checked}");
+            }
+        },
+    );
+}
+
 /// Has the symbols of the current document extracted, as its
 /// highlighting job does.
 fn extracted(session: &mut Session) {
