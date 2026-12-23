@@ -255,7 +255,7 @@ pub(crate) struct Ctx<'t> {
     pipes: OnceCell<Vec<EscapedPipe>>,
 }
 
-/// A `\|` in the text.
+/// A `\|` in the text that comrak reduces to `|` in a cell.
 struct EscapedPipe {
     at: usize,
     /// Its place in the text with every `\|` before it reduced to `|`.
@@ -650,6 +650,11 @@ impl<'t> Ctx<'t> {
         }
         let pipes = self.pipes.get_or_init(|| {
             s.match_indices("\\|")
+                // A backslash that is escaped itself escapes nothing.
+                .filter(|&(at, _)| {
+                    let before = s[..at].bytes().rev();
+                    before.take_while(|&b| b == b'\\').count() % 2 == 0
+                })
                 .enumerate()
                 .map(|(before, (at, _))| EscapedPipe {
                     at,
@@ -699,11 +704,12 @@ mod tests {
     fn walked(s: &str, offset: usize, start: usize) -> usize {
         let (mut pos, mut reduced) = (start, start);
         while reduced < offset && pos < s.len() {
-            pos += if s.as_bytes()[pos..].starts_with(b"\\|") {
-                2
-            } else {
-                1
-            };
+            let rest = &s.as_bytes()[pos..];
+            if rest.starts_with(b"\\\\") && reduced + 1 < offset {
+                (pos, reduced) = (pos + 2, reduced + 2);
+                continue;
+            }
+            pos += if rest.starts_with(b"\\|") { 2 } else { 1 };
             reduced += 1;
         }
         pos
