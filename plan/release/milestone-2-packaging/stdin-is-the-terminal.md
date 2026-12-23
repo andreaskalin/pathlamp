@@ -17,12 +17,12 @@ so that I can still quit.
 
 ## Acceptance criteria
 
-- [ ] In a viewer whose standard input is the terminal, `doc.open -` and
+- [x] In a viewer whose standard input is the terminal, `doc.open -` and
       `nav.goto -` are an error at once, and every key after them reaches
       the viewer (PTY test).
-- [ ] `pathlamp -` with a terminal on standard input prints that error and
+- [x] `pathlamp -` with a terminal on standard input prints that error and
       ends with status 1, as for a file that cannot be read.
-- [ ] A viewer with a pipe on standard input is unchanged.
+- [x] A viewer with a pipe on standard input is unchanged.
 
 ## Execution notes
 
@@ -57,3 +57,8 @@ Tests: `crates/pathlamp/tests/stdin_is_the_terminal.rs`.
   the orchestrator) and `pathlamp serve` at a terminal, both sessions with a
   change poster. `pathlamp render -`, `pathlamp - | cat` and `pathlamp run`
   read what is typed to its end, as `cat -` does.
+
+**Verified (orchestrator, 2026-12-23):** `xtask red` 2 of 2 (six tests); full
+`xtask ci` passed. The acceptance tests are unchanged by the implementer; the
+diff was read by the orchestrator. The one check is in `Stream::open`, where a
+stream starts. The contract text is in `docs/command-signatures.md`.
