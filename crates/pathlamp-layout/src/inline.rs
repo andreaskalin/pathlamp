@@ -123,8 +123,7 @@ fn walk(b: &mut Builder<'_>, text: &str, spans: &[Span], style: Style<'_>) {
                 _ => style.class,
             });
             let source = s.source.start.offset..s.source.end.offset;
-            let code = s.kind == SpanKind::Code;
-            for (g, range) in align(&s.text, text, source, code) {
+            for (g, range) in align(&s.text, text, source, s.kind) {
                 b.push(g, range, class, link);
             }
         }
@@ -146,7 +145,7 @@ fn align<'r>(
     rendered: &'r str,
     text: &str,
     source: Range<usize>,
-    code: bool,
+    kind: SpanKind,
 ) -> Vec<(&'r str, Range<usize>)> {
     if text.get(source.clone()) == Some(rendered) {
         let mut at = source.start;
@@ -159,8 +158,8 @@ fn align<'r>(
     }
     let base = source.start;
     let source = &text[source];
-    let mut reader = Reader::new(source, code);
-    if code {
+    let mut reader = Reader::new(source, kind == SpanKind::Code);
+    if reader.code {
         reader.at = source.bytes().take_while(|&b| b == b'`').count();
         reader.at += stripped(&source[reader.at..], rendered);
         reader.line_start = source[..reader.at].ends_with(['\r', '\n']);
@@ -440,7 +439,8 @@ mod tests {
     /// Each grapheme of `rendered` with the slice of `source` it is
     /// aligned with.
     fn aligned<'a>(rendered: &'a str, source: &'a str, code: bool) -> Vec<(&'a str, &'a str)> {
-        align(rendered, source, 0..source.len(), code)
+        let kind = if code { SpanKind::Code } else { SpanKind::Text };
+        align(rendered, source, 0..source.len(), kind)
             .into_iter()
             .map(|(g, range)| (g, &source[range]))
             .collect()
@@ -488,7 +488,7 @@ mod tests {
             ("`  \r\n\t\u{9cb}b `", "\r\n\t\u{9cb}"),
             ("`   \u{9cb}b `", " \u{9cb}"),
         ] {
-            let ranges: Vec<_> = align("  \u{9cb}b", source, 0..source.len(), true)
+            let ranges: Vec<_> = align("  \u{9cb}b", source, 0..source.len(), SpanKind::Code)
                 .into_iter()
                 .map(|(_, range)| range)
                 .collect();
@@ -536,7 +536,7 @@ mod tests {
                 &format!("&{name}b"),
                 &format!("{entity}{name}b"),
                 0..entity.len() + name.len() + 1,
-                false,
+                SpanKind::Text,
             )
             .into_iter()
             .map(|(_, range)| range)
@@ -553,7 +553,7 @@ mod tests {
 
     #[test]
     fn a_shown_quote_marker_is_not_the_marker_before_its_line() {
-        let starts: Vec<usize> = align("a > b", "`a\n>     > b`", 0..13, true)
+        let starts: Vec<usize> = align("a > b", "`a\n>     > b`", 0..13, SpanKind::Code)
             .into_iter()
             .map(|(_, range)| range.start)
             .collect();
