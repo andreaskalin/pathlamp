@@ -178,3 +178,57 @@ fn goto_of_dash_on_a_silent_pipe_answers_at_once_and_shows_later_output() {
     rig.write(TAIL);
     rig.shows(&[HEAD, TAIL]).unwrap();
 }
+
+/// Time for the server to read what was just written while `-` is
+/// closed, which nothing reports. A fixed wait that only shapes the
+/// case: an implementation that is right passes however it ends.
+const SETTLE: Duration = Duration::from_millis(800);
+
+/// Opens `-` with `HEAD`, runs `before`, closes it, lets the producer
+/// write `TAIL`, and opens it again by `opener`: it is the current
+/// document and holds both. A history step has no case: closing `-`
+/// removes its history entries (P103).
+fn opens_again(before: &[&[&str]], opener: &[&str]) -> Result<(), String> {
+    let mut rig = Rig::start();
+    rig.result(&["doc.open", "path=other.md"])?;
+    rig.result(&["doc.open", "path=-"])?;
+    rig.write(HEAD);
+    rig.shows(&[HEAD])?;
+    for args in before {
+        rig.result(args)?;
+    }
+    rig.result(&["doc.close", "path=-"])?;
+    rig.write(TAIL);
+    std::thread::sleep(SETTLE);
+    rig.result(opener)?;
+    let info = rig.result(&["session.info"])?;
+    if info["current"] != "-" {
+        return Err(format!("`-` is not current: {info}"));
+    }
+    rig.shows(&[HEAD, TAIL])
+}
+
+#[test]
+fn doc_open_of_dash_after_a_close_shows_all_that_has_arrived() {
+    opens_again(&[], &["doc.open", "path=-"]).unwrap();
+}
+
+#[test]
+fn goto_of_dash_after_a_close_opens_it_again() {
+    opens_again(&[], &["nav.goto", "path=-"]).unwrap();
+}
+
+#[test]
+fn mark_jump_to_a_mark_in_closed_dash_opens_it_again() {
+    // Upper case: a lower-case mark belongs to the current document.
+    opens_again(
+        &[&["mark.set", "name=A", "path=-", "line=3"]],
+        &["mark.jump", "name=A"],
+    )
+    .unwrap();
+}
+
+#[test]
+fn mark_jump_to_the_place_before_the_last_jump_opens_closed_dash_again() {
+    opens_again(&[&["nav.goto", "path=other.md"]], &["mark.jump", "name='"]).unwrap();
+}
