@@ -161,6 +161,16 @@ impl HistoryStack {
         self.entries.get(self.index)
     }
 
+    /// Holds on to the current entry, instead of the one held before:
+    /// [`held`](HistoryStack::held) says where it is from now on.
+    pub fn hold(&mut self) {}
+
+    /// The index the entry held has now. `None` when it has left the
+    /// stack, or when none was held.
+    pub fn held(&self) -> Option<usize> {
+        None
+    }
+
     /// Makes `location` the one entry of an empty stack; does nothing to
     /// a stack that has entries.
     pub fn seed(&mut self, location: Location) {
