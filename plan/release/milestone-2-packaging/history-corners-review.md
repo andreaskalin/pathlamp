@@ -84,7 +84,8 @@ nothing to do.
   pathlamp-core: Rust functions for the client, no command. The search by
   content (`Origin::renumber`) is gone: it could take an older entry that
   looked the same. Escape now also goes back when a jump evicted the oldest
-  entry of a full history.
+  entry of a full history. In an empty history the entry held is the first
+  it gets, the place the next jump leaves.
 * **One clamp:** `pathlamp_nav::line_start` takes a line past the end as the
   last line (it was the start of the document); its callers no longer do it
   themselves. `place_in` in `crates/pathlamp-core/src/commands/open.rs` keeps

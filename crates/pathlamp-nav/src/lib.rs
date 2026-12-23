@@ -135,7 +135,8 @@ impl HistoryStack {
     /// kept.
     pub fn remove_path(&mut self, path: &str) {
         let mut index = 0;
-        let mut held = None;
+        // Held in an empty stack, it is still to come.
+        let mut held = self.held.filter(|_| self.is_empty());
         let mut kept: Vec<Location> = Vec::with_capacity(self.entries.len());
         for (i, entry) in self.entries.drain(..).enumerate() {
             if entry.path == path {
@@ -169,13 +170,16 @@ impl HistoryStack {
     }
 
     /// Holds on to the current entry, instead of the one held before:
-    /// [`held`](HistoryStack::held) says where it is from now on.
+    /// [`held`](HistoryStack::held) says where it is from now on. In an
+    /// empty stack that is the entry it gets first: the location left by
+    /// the next jump.
     pub fn hold(&mut self) {
-        self.held = self.index();
+        self.held = Some(self.index().unwrap_or(0));
     }
 
-    /// The index the entry held has now. `None` when it has left the
-    /// stack, or when none was held.
+    /// The index the entry held has now, or will have when the stack was
+    /// empty and still is. `None` when it has left the stack, or when none
+    /// was held.
     pub fn held(&self) -> Option<usize> {
         self.held
     }
