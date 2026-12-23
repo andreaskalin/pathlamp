@@ -1,6 +1,7 @@
 //! Block structure: walks comrak's tree into model blocks with source
 //! ranges. See the crate docs for the range rules and repairs.
 
+use std::borrow::Cow;
 use std::cell::{Cell, OnceCell};
 
 use comrak::nodes::{AlertType, NodeValue, TableAlignment};
@@ -17,7 +18,8 @@ pub(crate) struct Parsed {
 }
 
 pub(crate) fn blocks(text: &TextStore) -> Parsed {
-    let mut input = text.text().replace('\0', " ");
+    let ctx = Ctx::new(text);
+    let mut input = ctx.read.to_string();
     let front_matter = front_matter_end(&input).inspect(|&end| {
         // comrak would drop or shift positions after front matter, and
         // picks a later closing line when line endings are mixed. Blank it
@@ -33,7 +35,6 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
     });
     let arena = Arena::new();
     let root = comrak::parse_document(&arena, &input, &options());
-    let ctx = Ctx::new(text);
     let whole = Range {
         start: text.offset_to_pos(0).expect("0 is a boundary"),
         end: text
@@ -245,6 +246,8 @@ fn plain_text(spans: &[Span]) -> String {
 
 pub(crate) struct Ctx<'t> {
     pub(crate) text: &'t TextStore,
+    /// The text as comrak reads it, byte for byte: a NUL is a space.
+    pub(crate) read: Cow<'t, str>,
     /// The last position given: the next is counted on from there.
     known: Cell<Pos>,
     /// The escaped pipes of the text, found once for all table cells (see
@@ -252,7 +255,7 @@ pub(crate) struct Ctx<'t> {
     pipes: OnceCell<Vec<EscapedPipe>>,
 }
 
-/// A `\|` in the text.
+/// A `\|` in the text that comrak reduces to `|` in a cell.
 struct EscapedPipe {
     at: usize,
     /// Its place in the text with every `\|` before it reduced to `|`.
@@ -261,8 +264,14 @@ struct EscapedPipe {
 
 impl<'t> Ctx<'t> {
     pub(crate) fn new(text: &'t TextStore) -> Self {
+        let read = if text.text().contains('\0') {
+            text.text().replace('\0', " ").into()
+        } else {
+            text.text().into()
+        };
         Ctx {
             text,
+            read,
             known: Cell::new(Pos {
                 offset: 0,
                 line: 1,
@@ -473,12 +482,24 @@ impl<'t> Ctx<'t> {
     /// counts columns after tabs and list indents in expanded columns, so a
     /// block's end can name a column past the end of the line it ends on.
     pub(crate) fn offsets(&self, start: (usize, usize), end: (usize, usize)) -> (usize, usize) {
-        let s = self.text.text();
-        let mut a = self.offset(start.0, start.1);
+        self.on_characters(self.bytes(start, end))
+    }
+
+    /// As [`Ctx::offsets`], the byte offsets as they are, which can lie
+    /// inside a character.
+    pub(crate) fn bytes(&self, start: (usize, usize), end: (usize, usize)) -> (usize, usize) {
+        let a = self.offset(start.0, start.1);
         // The end is inclusive: the last byte of the last character.
         let end_line = end.0.clamp(1, self.text.line_count());
         let line_end = self.offset(end_line, 1) + self.text.line_text(end_line).map_or(0, str::len);
-        let mut b = (self.offset(end.0, 1) + end.1).min(line_end.max(self.offset(end.0, 1)));
+        let b = (self.offset(end.0, 1) + end.1).min(line_end.max(self.offset(end.0, 1)));
+        (a, b)
+    }
+
+    /// `(a, b)` with a place inside a character moved out of the range: `a`
+    /// back to the start of its character, `b` on to its end.
+    pub(crate) fn on_characters(&self, (mut a, mut b): (usize, usize)) -> (usize, usize) {
+        let s = self.text.text();
         while !s.is_char_boundary(a) {
             a -= 1;
         }
@@ -619,7 +640,9 @@ impl<'t> Ctx<'t> {
     /// comrak parses a table cell with its `\|` escapes already reduced to
     /// `|`, so every position after one in the cell is one byte too early.
     /// `offset` counts bytes of the reduced cell from `start`, the cell's
-    /// first source byte; return the offset in the source.
+    /// first source byte; return the offset in the source. Both count
+    /// bytes, so the escapes are put back before a place is moved onto a
+    /// character: the bytes of the reduced cell are other bytes here.
     pub(crate) fn unescape_pipes(&self, offset: usize, start: usize) -> usize {
         let s = self.text.text();
         if offset <= start.min(s.len()) {
@@ -627,6 +650,11 @@ impl<'t> Ctx<'t> {
         }
         let pipes = self.pipes.get_or_init(|| {
             s.match_indices("\\|")
+                // A backslash that is escaped itself escapes nothing.
+                .filter(|&(at, _)| {
+                    let before = s[..at].bytes().rev();
+                    before.take_while(|&b| b == b'\\').count() % 2 == 0
+                })
                 .enumerate()
                 .map(|(before, (at, _))| EscapedPipe {
                     at,
@@ -637,11 +665,7 @@ impl<'t> Ctx<'t> {
         let first = pipes.partition_point(|p| p.at < start);
         // In the cell only the pipes from `first` on are reduced.
         let reduced = pipes[first..].partition_point(|p| p.reduced + first < offset);
-        let mut pos = (offset + reduced).min(s.len());
-        while !s.is_char_boundary(pos) {
-            pos += 1;
-        }
-        pos
+        (offset + reduced).min(s.len())
     }
 }
 
@@ -680,15 +704,13 @@ mod tests {
     fn walked(s: &str, offset: usize, start: usize) -> usize {
         let (mut pos, mut reduced) = (start, start);
         while reduced < offset && pos < s.len() {
-            pos += if s.as_bytes()[pos..].starts_with(b"\\|") {
-                2
-            } else {
-                1
-            };
+            let rest = &s.as_bytes()[pos..];
+            if rest.starts_with(b"\\\\") && reduced + 1 < offset {
+                (pos, reduced) = (pos + 2, reduced + 2);
+                continue;
+            }
+            pos += if rest.starts_with(b"\\|") { 2 } else { 1 };
             reduced += 1;
-        }
-        while !s.is_char_boundary(pos) {
-            pos += 1;
         }
         pos
     }
