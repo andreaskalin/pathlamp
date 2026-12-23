@@ -135,3 +135,15 @@ fn pos_is_the_source_start_of_the_heading_block() {
     let quoted = hs.iter().find(|h| h.slug == "quoted-heading").unwrap();
     assert!(text[quoted.pos.offset..].starts_with("## Quoted heading"));
 }
+
+#[test]
+fn an_image_in_a_heading_is_its_alt_text() {
+    let hs = outline(&parse_str(
+        "# A ![b *c* `d` [e](u)](y) f\n\nA ![b\nc](y)\n---\n",
+    ));
+    let got: Vec<(&str, &str)> = hs
+        .iter()
+        .map(|h| (h.text.as_str(), h.slug.as_str()))
+        .collect();
+    assert_eq!(got, [("A b c d e f", "a-b-c-d-e-f"), ("A b\nc", "a-bc")]);
+}
