@@ -259,14 +259,14 @@ impl Open {
     /// the current one, the location keeps its line, or the last line
     /// `document` has, and its view, and the generation is raised; a
     /// document left behind is just replaced, so going back to it shows
-    /// `document`. The history's entries of it are kept within `document`
-    /// either way, and the search in progress in it is made again. Nothing
-    /// when no such document is open.
+    /// `document`. The history's entries and the marks in it are brought
+    /// within `document` either way, and the search in progress in it is
+    /// made again. Nothing when no such document is open.
     pub(crate) fn replace_derived(&mut self, document: Document) {
         let Some(index) = self.documents.iter().position(|d| d.path == document.path) else {
             return;
         };
-        self.keep_entries_within(&document);
+        self.bring_within(&document);
         let is_current = self.current.as_deref() == Some(document.path.as_str());
         let location = self.location.clone().filter(|_| is_current);
         let location = location.map(|location| Location {
@@ -637,9 +637,9 @@ impl Open {
 
     /// Adds `document` unless its path is open already, as the most
     /// recent opening either way, and returns its path. The history's
-    /// entries of a document that is added are kept within it (not in a
-    /// directory, see [`keeps_places`]), and the search in progress in it
-    /// is made again: it may have changed since it was closed.
+    /// entries and the marks in a document that is added are brought within
+    /// it (not in a directory, see [`keeps_places`]), and the search in
+    /// progress in it is made again: it may have changed since it was closed.
     fn insert(&mut self, document: Document) -> String {
         let path = document.path.clone();
         self.stdin_taken |= path == STDIN;
@@ -652,7 +652,7 @@ impl Open {
                 if document.kind == DocumentKind::Directory || has_file(&path, document.kind) {
                     self.entered.push(path.clone());
                 }
-                self.keep_entries_within(&document);
+                self.bring_within(&document);
                 self.documents.push(document);
                 self.search_again_within(self.documents.len() - 1);
             }
@@ -660,20 +660,25 @@ impl Open {
         path
     }
 
-    /// Brings the history's entries of `document` within the text it has
-    /// now ([`places_in`]), unless it [`keeps_places`].
-    fn keep_entries_within(&mut self, document: &Document) {
+    /// Brings the history's entries and the marks, `'` included, in
+    /// `document` within the text it has now ([`places_in`]), unless it
+    /// [`keeps_places`].
+    fn bring_within(&mut self, document: &Document) {
         if keeps_places(document) {
             return;
         }
+        let path = &document.path;
         let entries = self.history.entries().iter();
-        let of_it = entries.filter(|entry| entry.path == document.path);
-        let places = places_in(document, of_it.map(|entry| entry.pos));
-        self.history.map_path(&document.path, |entry| Location {
-            pos: places[&(entry.pos.line, entry.pos.col)],
-            view: view_in(document, entry.view),
-            ..entry.clone()
-        });
+        let of_it = entries.filter(|entry| entry.path == *path);
+        let held = of_it.chain(self.marks.in_path(path));
+        let places = places_in(document, held.map(|location| location.pos));
+        let brought = |location: &Location| Location {
+            pos: places[&(location.pos.line, location.pos.col)],
+            view: view_in(document, location.view),
+            ..location.clone()
+        };
+        self.history.map_path(path, brought);
+        self.marks.map_path(path, brought);
     }
 
     /// Goes on with the search in progress, when it began in the open
@@ -912,11 +917,11 @@ fn places_in(
     found
 }
 
-/// Whether the places held in `document`, the history's entries and where a
-/// search began, stay as they are when it no longer has them, and only the
-/// one shown is brought [`within`] it. So in a directory: a filter or a
-/// collapsed folder is there for a while. In any other document that is
-/// opened again or replaced they are brought within it for good.
+/// Whether the places held in `document`, the history's entries, the marks
+/// and where a search began, stay as they are when it no longer has them,
+/// and only the one shown is brought [`within`] it. So in a directory: a
+/// filter or a collapsed folder is there for a while. In any other document
+/// that is opened again or replaced they are brought within it for good.
 fn keeps_places(document: &Document) -> bool {
     document.kind == DocumentKind::Directory
 }
