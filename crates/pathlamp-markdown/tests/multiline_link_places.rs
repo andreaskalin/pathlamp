@@ -123,6 +123,17 @@ fn the_text_and_the_closing_part_both_over_two_lines() {
     );
 }
 
+/// Right today: the line ending is in the text, not in what closes it.
+#[test]
+fn a_collapsed_or_shortcut_reference_over_two_lines() {
+    for link in ["[a\nb][]", "[a\nb]"] {
+        check_referring(
+            &format!("{link} *c*\nd"),
+            &[link, "a", "\n", "b", " ", "*c*", "c", "\n", "d"],
+        );
+    }
+}
+
 #[test]
 fn an_image_over_two_lines() {
     for image in ["![a](\ni)", "![a](i\n\"t\")", "![a][\nr]", "![a][\n]"] {
@@ -266,6 +277,17 @@ fn emphasis_autolinks_and_footnotes_around_and_after_a_link() {
         "[a](\nu) x[^1] *y*\n\n[^1]: n\n",
         &["[a](\nu)", "a", " x", "[^1]", " ", "*y*", "y"],
     );
+}
+
+/// `[a](` and a blank line is no link: two paragraphs.
+#[test]
+fn a_blank_line_closes_nothing() {
+    let md = "[a](\n\nu) *b*\n";
+    let doc = parse_str(md);
+    assert_eq!(doc.links().count(), 0);
+    let mut found = Vec::new();
+    walk(md, &doc.blocks[1].spans, &mut found);
+    assert_eq!(found, ["u) ", "*b*", "b"]);
 }
 
 // Blocks.
