@@ -49,7 +49,7 @@ so that I am where I was.
 
 * **Crates:** pathlamp-tui. **Split roles** (P100). After
   search-return-place: use its origin (`search_mode.rs`, `held.rs`).
-* **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+* **Points:** 5 (3 before the directory pane and the search left running). **Model:** sonnet (writer), opus (implementer).
 
 ## Test writer's notes
 

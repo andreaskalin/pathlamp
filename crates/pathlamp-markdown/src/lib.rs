@@ -104,6 +104,7 @@
 mod blocks;
 mod definitions;
 mod inlines;
+mod joined;
 mod links;
 mod outline;
 mod places;

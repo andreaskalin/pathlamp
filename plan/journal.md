@@ -53,7 +53,15 @@ back-keeps-cursor-entry), **inline-places-parser** (found two more faults
 with one root, comrak not counting some line endings:
 places-after-definition and places-after-multiline-link),
 **goto-open-generated** and **run-batch-reads-dash**. Andreas asked for Ink
-scripts: in the backlog.
+scripts: in the backlog. In the night: **places-after-definition**,
+**places-above-crlf-table** (a paragraph right above a table in a CRLF file
+had no places at all) and **places-after-multiline-link**, which replaced four
+repairs by one map of a block's joined lines, made safe for any place comrak
+may give (54 million hostile documents, no panic);
+**heading-step-at-last-line** and **format-and-abort-place** (the review found
+a jump taken for the end of a search, and all matches read on the main loop;
+the session now numbers its searches). Twice an implementer stopped at a wrong
+acceptance test, rightly.
 
 **2026-12-22.** The first session in the incus container (Ubuntu 26.04.1,
 kernel 7.0.0-48, rustc 1.98.1, 30 CPUs already pinned to 0-7,10-31). The
