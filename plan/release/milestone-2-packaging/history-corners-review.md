@@ -43,3 +43,27 @@ so that I do not land on an old line or one that does not exist.
 
 * **Crates:** pathlamp-core, pathlamp-tui. **Split roles** (P100).
 * **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+
+## Test writer's notes (2026-12-23)
+
+Tests are added to `history_closed_corners.rs` in
+`crates/pathlamp-tui/tests` and `crates/pathlamp-core/tests`.
+
+* **Escape** (tui), four tests
+  `escape_after_a_close_of_*`: the help and a results list closed by the
+  script, their entry before or ahead of the origin, and a script jump
+  after the close. All fail at `f1:30` instead of `f1:1`; without the
+  script's close all four places come out at `f1:1` (run).
+* **Moved entry** (core), `entries_moved_by_{back,a_jump}_*`: fail on
+  the anchor `file 1 row 30` on the entry of `f3`; the view's top line
+  is 20 in two lines. **The effect on reload did not reproduce:** a
+  reload builds an entry's anchor anew from the old text
+  (`ReAnchor::location`) and nothing reads the stored one, so a leftover
+  snippet pulls nothing. It is only reported, by `nav.history`, which is
+  where the tests look.
+* **Marks** (core), `mark_jump_to_*_became_shorter_*`, a mark `A` and
+  `'`: fail at line 55 in a two-line file.
+* **The stale comment** is not gone, it moved: the words are now on
+  `Stream::read_to_end` (`crates/pathlamp-core/src/stream.rs`), not on
+  `read_as_declared`. Of that function they hold (a second call reads an
+  empty stream); it is the `doc.open -` command that answers 1001.
