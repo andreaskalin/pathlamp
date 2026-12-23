@@ -25,3 +25,14 @@ so that my script does not hang.
 
 * **Crates:** pathlamp, pathlamp-core. **Split roles** (P100).
 * **Points:** 1. **Model:** sonnet.
+
+## Test writer's notes
+
+* Tests: `crates/pathlamp/tests/run_batch_dash.rs`.
+* Commands that hang today: `doc.open`, `nav.goto`, `doc.text`,
+  `doc.parse`, `doc.blocks`, `doc.links`, `doc.outline`, `text.search`,
+  `search.filter_lines`, `mark.set`, `sym.outline`, and `sym.definition`,
+  `sym.references`, `sym.callers`, `sym.callees` at a position.
+* The message must say both "standard input" and "requests".
+* `doc.reload`, `doc.close` and `doc.info` with `path=-` read nothing and
+  are not tested.
