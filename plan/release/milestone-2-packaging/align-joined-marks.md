@@ -65,3 +65,36 @@ so that one unusual character does not lose it.
   oracle's), outside the worktree, passed all the tests here and then
   ran the strict `paragraphs` property for some 9 minutes with no
   failure. It is not committed and is no model for the implementation.
+
+## As built (2026-12-23)
+
+* `align` finds each character of a grapheme with the rules it had for
+  graphemes; the grapheme's range runs from the start of the first piece
+  to the end of the last. No case for each kind of input. Text equal to
+  its source takes the same fast path as before.
+* Rules that the characters needed:
+  * An entity of two characters that join (`&nGt;`, `&bne;`) is the
+    source of both; the six possible second characters are listed in
+    `inline.rs`. A mark or a numeric entity after an entity is a piece of
+    its own.
+  * Source skipped inside a grapheme is in its range, unless the grapheme
+    is whole after it (as an alt text's `é` after a skipped link target).
+    What follows a newline shown as a space always is, also a quote
+    prefix with a space (`> U+09CB`).
+  * Where a mark joins the last leading space of a code span, a stripped
+    space is found by counting the spaces.
+* **Changed besides the story's inputs:** a mark after an entity
+  (`&copy;&#769;`, `&copy;` and a literal mark) is in the grapheme's
+  range; before, a numeric one became the source of the next character.
+* **Compared with the old `align`** on 5 million random documents without
+  the joining marks: 62 of 16.7 million spans differ, those looked at in
+  text the old one had already lost or misplaced (after `&fjlig;` or a
+  NUL).
+* **Time** (release, whole layout, old and new alternating): prose
+  1.7 MB, 147 ms, no difference; 1.5 MB dense with escapes, entities and
+  code spans, 114 to 117 ms, about 3 % slower.
+* **Older faults seen, without a mark, left as they are:** an alt text
+  with an entity (`![&copy;x](y)`) loses all of its places; `&fjlig;`
+  (two graphemes) misplaces what follows; a lone CR, or a NUL before a
+  newline, in a code span loses the rest; in `` `  a ` `` the shown space
+  maps to the stripped one.
