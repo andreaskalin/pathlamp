@@ -660,3 +660,40 @@ fn frame_line(
     let unit = Unit::single(0, width, fenced.then_some(span.0..span.1));
     b.line(id, runs, vec![unit], span.0, span.1);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A tab shown as `text` that adds `width` cells where it was
+    /// collected.
+    fn cell(text: &str, width: usize) -> Cell {
+        Cell {
+            text: text.to_string(),
+            width,
+            source: 0..1,
+            mapped: true,
+        }
+    }
+
+    fn texts(rows: &[Vec<Cell>]) -> Vec<Vec<&str>> {
+        rows.iter()
+            .map(|row| row.iter().map(|c| c.text.as_str()).collect())
+            .collect()
+    }
+
+    /// Two prepended marks and the first space of the tab after them are
+    /// one cluster of two cells, so the tab's three spaces add two there.
+    /// They are three at the start of the next row, wider than it.
+    #[test]
+    fn a_tab_that_joined_is_split_by_its_width_at_the_start_of_a_row() {
+        let cells = vec![cell("\u{600}\u{600}", 2), cell("   ", 2)];
+        let rows = wrap(cells, 2, " ", WidthOptions::default());
+        assert_eq!(
+            texts(&rows),
+            [vec!["\u{600}\u{600}"], vec!["  "], vec![" "]]
+        );
+        let mapped: Vec<bool> = rows.iter().map(|r| r[0].mapped).collect();
+        assert_eq!(mapped, [true, true, false]);
+    }
+}
