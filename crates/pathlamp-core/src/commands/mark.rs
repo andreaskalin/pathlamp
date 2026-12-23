@@ -19,7 +19,8 @@ struct SetParams {
     /// One letter: lower-case is local to the document, upper-case is
     /// global.
     name: String,
-    /// The file to mark. Omitted: the current document.
+    /// The file to mark; `-` is standard input, as `doc.text` reads it.
+    /// Omitted: the current document.
     #[serde(default)]
     path: Option<String>,
     /// 1-based line. With no `path` and no `line`, the mark is set to the
@@ -142,7 +143,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Layer::Session,
             Stability::Unstable,
             "Jumps to the mark `name`, as `nav.goto` does: opens its \
-             document if it is not open, moves to its position and records \
+             document if it is not open (standard input as `doc.open` \
+             opens it), moves to its position and records \
              the jump in the history. `'` jumps to the position before the \
              last jump, and the position left becomes the new `'`. A name \
              that is not set: error 1001, `mark.not_set`; a mark whose file \

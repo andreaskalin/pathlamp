@@ -17,7 +17,8 @@ use super::search::{Entry, flat, results_document};
 
 #[derive(Deserialize, JsonSchema)]
 struct GotoParams {
-    /// The file to go to; opened if it is not open.
+    /// The file to go to; opened if it is not open. `-` is standard
+    /// input.
     path: String,
     /// 1-based line. Omitted, with `offset` omitted too: the start.
     #[serde(default)]
@@ -166,8 +167,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              discards the entries ahead; a jump to the place the history is \
              at (same path and line) adds no entry. When the location left is \
              in another file than the entry the history is at, as after \
-             `doc.close`, it is recorded as an entry of its own first. \
-             Returns the location.",
+             `doc.close`, it is recorded as an entry of its own first. `-` \
+             is standard input, opened as `doc.open` opens it: a position \
+             beyond what has arrived is error -32602 \
+             `nav.invalid_position`. Returns the location.",
         ),
         |context: &mut Context<'_, Open>, p: GotoParams| {
             let threshold = long_line_threshold(context);

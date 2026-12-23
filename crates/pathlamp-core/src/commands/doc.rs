@@ -37,7 +37,7 @@ use crate::watch::{self, Watch};
 
 #[derive(Deserialize, JsonSchema)]
 struct ParseParams {
-    /// The file to parse.
+    /// The file to parse; `-` is standard input.
     path: String,
 }
 
@@ -114,7 +114,8 @@ struct BlocksResult {
 
 #[derive(Deserialize, JsonSchema)]
 struct OutlineParams {
-    /// The file. Omitted: the current document.
+    /// The file; `-` is standard input, as `doc.text` reads it.
+    /// Omitted: the current document.
     #[serde(default)]
     path: Option<String>,
 }
@@ -153,7 +154,8 @@ struct HeadingLocation {
 
 #[derive(Deserialize, JsonSchema)]
 struct TextParams {
-    /// The file to read. Omitted: the current document.
+    /// The file to read; `-` is standard input. Omitted: the current
+    /// document.
     #[serde(default)]
     path: Option<String>,
     /// The range to return, by `offset` or `line`/`col` bounds; `end` is
@@ -171,8 +173,8 @@ struct TextResult {
 
 #[derive(Deserialize, JsonSchema)]
 struct LinksParams {
-    /// The markdown file whose links to list. Omitted: the current
-    /// document. Parsed as markdown whatever the extension. `range` is
+    /// The markdown file whose links to list; `-` is standard input, as
+    /// `doc.text` reads it. Omitted: the current document. Parsed as markdown whatever the extension. `range` is
     /// not implemented yet and is rejected as an unknown parameter.
     #[serde(default)]
     path: Option<String>,
@@ -231,9 +233,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              Markdown files (by extension, or by content when the file has \
              no extension) get kind `markdown` and their block tree; any \
              other file is kind `text` and gets one `line` block per line. \
-             The path `-` is standard input, read to its end once and \
-             sniffed by content, as a file with no extension is; it \
-             cannot be reloaded. A character or block device is refused \
+             The path `-` is standard input, sniffed by content, as a file \
+             with no extension is: in a session that streams it (see \
+             `doc.open`) the open document, 1001 `doc.not_open` when `-` is \
+             not open; in any other it is read to its end, once. A character or block device is refused \
              with `1003 doc.unreadable`; a FIFO is read as a file is.",
         ),
         |context: &mut Context<'_, Open>, p: ParseParams| {
@@ -252,7 +255,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              the current document when `path` is omitted: the same blocks, \
              without the text and metadata. A file that is open gives the \
              open document's blocks, as loaded or last reloaded, not what \
-             the file holds now. The current document's blocks \
+             the file holds now. `-` is standard input, as for \
+             `doc.parse`. The current document's blocks \
              also have the implicit links found so far (see `doc.links`) on \
              spans of their own.",
         ),
@@ -418,7 +422,12 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Returns the sanitised text of a file, or of the current document \
              when `path` is omitted, in a range, or all of it. A `path` \
              that is open (a file, or the id of a `results` document) gives \
-             the open document's text, as loaded or last reloaded.",
+             the open document's text, as loaded or last reloaded. The \
+             `path` `-` is standard input. In a session that streams it \
+             (see `doc.open`) only an open `-` can be read: when it is not \
+             open, the error is 1001 `doc.not_open`, at once, and nothing is \
+             taken from standard input. In any other session it is read to \
+             its end, once.",
         ),
         |open: &mut Open, p: TextParams| {
             let store = match p.path {
@@ -453,11 +462,15 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              entry, and `nav.back` returns to the place left. Opening the \
              current one adds none. A path that is open already \
              keeps its document. The path is resolved to an absolute one, \
-             which identifies the document; `-` reads standard input: to its \
-             end, or, in a session with a change poster (the viewer, \
-             `serve`), what a reader thread has read within 100 ms (up to \
-             64 KiB, possibly nothing: the one wait of `doc.open`, once \
-             per stream), the rest as it arrives (see `doc.reload`). A \
+             which identifies the document. `-` is standard input. A session \
+             with a change poster (the viewer, `serve`) streams it: the \
+             first command that opens it starts a reader thread, the only \
+             reader of standard input there, and shows what that has read \
+             within 100 ms (up to 64 KiB, possibly nothing: the one wait, \
+             once per stream), the rest as it arrives (see `doc.reload`); \
+             after `doc.close`, opening it again shows everything that has \
+             arrived, also while it was closed. Any other session reads it \
+             to its end, once: after `doc.close` it is 1001 `doc.not_open`. A \
              directory opens as a `directory` document, as `dir.open` \
              makes it. Publishes `doc.opened` with the path.",
         ),

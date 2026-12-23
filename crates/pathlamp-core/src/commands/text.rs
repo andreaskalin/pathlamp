@@ -33,7 +33,7 @@ pub(super) enum CaseParam {
 
 #[derive(Deserialize, JsonSchema)]
 struct SearchParams {
-    /// The file to search.
+    /// The file to search; `-` is standard input, as `doc.text` reads it.
     path: String,
     /// What to look for; an empty pattern matches nothing.
     pattern: String,

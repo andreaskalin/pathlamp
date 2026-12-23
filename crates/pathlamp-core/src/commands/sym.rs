@@ -60,7 +60,8 @@ mod calls;
 
 #[derive(Deserialize, JsonSchema)]
 struct OutlineParams {
-    /// The file. Omitted: the current document.
+    /// The file; `-` is standard input, as `doc.text` reads it.
+    /// Omitted: the current document.
     #[serde(default)]
     path: Option<String>,
 }
@@ -679,7 +680,8 @@ struct NameParams {
     /// The name. Omitted: the identifier at the position.
     #[serde(default)]
     name: Option<String>,
-    /// The file of the position. Omitted: the current document.
+    /// The file of the position; `-` is standard input, as `doc.text`
+    /// reads it. Omitted: the current document.
     #[serde(default)]
     path: Option<String>,
     /// The position's 1-based line. Omitted: the session cursor in the

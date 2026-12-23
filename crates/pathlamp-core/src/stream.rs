@@ -1,16 +1,21 @@
 //! Standard input as a document that grows while it is written.
 //!
 //! In a session with a change poster ([`Session::set_change_poster`]),
-//! `doc.open path=-` starts a reader thread, which does all the
-//! reading, and waits for the first chunk for at most one debounce
-//! window (the one bounded wait at open, once per stream): the chunk is
-//! what the first read finds, up to 64 KiB, or end of file. It opens
-//! what has arrived, which may be nothing. The thread appends to a
+//! the first command that opens `-` starts a reader thread, which does
+//! all the reading, and waits for the first chunk for at most one
+//! debounce window (the one bounded wait at open, once per stream): the
+//! chunk is what the first read finds, up to 64 KiB, or end of file. It
+//! opens what has arrived, which may be nothing. The thread appends to a
 //! buffer shared with the session and, once per window with arrivals,
 //! posts `-` through the poster; the main loop turns that into a
-//! `doc.reload`, which rebuilds the document from the whole buffer.
+//! `doc.reload`, which rebuilds the document from the whole buffer, as
+//! opening `-` again after it was closed does.
 //! The thread ends at end of file. Nothing joins it: it may stay
 //! blocked in `read` while the process exits.
+//!
+//! A session without a poster reads standard input to its end in the
+//! calling thread ([`Stream::read_to_end`]). Nothing outside this module
+//! reads it.
 //!
 //! [`Session::set_change_poster`]: crate::Session::set_change_poster
 
