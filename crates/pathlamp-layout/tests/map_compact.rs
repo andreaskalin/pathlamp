@@ -772,3 +772,19 @@ fn a_tab_after_prepended_marks_in_code_maps_as_the_oracle() {
 fn a_label_of_spacing_marks_maps_as_the_oracle() {
     code_agrees_with_oracle("```\u{9cb}\u{9cb}\nx\n```", 20, 0);
 }
+
+#[test]
+fn a_rule_in_a_container_maps_as_the_oracle() {
+    let p = Params {
+        tab_width: 4,
+        join_lines: false,
+        code_line_numbers: false,
+        glyphs: 0,
+        mode: 0,
+    };
+    for md in ["---\n", "> ---\n", "> > ---\n", "- ***\n", "- > ---\n"] {
+        for w in 0..=12 {
+            agrees_with_oracle(&doc(md), w, &p).unwrap();
+        }
+    }
+}
