@@ -351,7 +351,11 @@ impl Open {
         }
         if let Some((live, start)) = live {
             let kept = start.clone();
-            self.research(LiveSearch { start, kept, ..live });
+            self.research(LiveSearch {
+                start,
+                kept,
+                ..live
+            });
         }
         Some((&self.documents[index], stage))
     }
@@ -945,6 +949,14 @@ pub fn hold_history_entry(registry: &mut Registry) {
 #[doc(hidden)]
 pub fn held_history_entry(registry: &Registry) -> Option<usize> {
     registry.state::<Open>()?.history.held()
+}
+
+/// `Session::search_number`, for a command handler of the client. Not part
+/// of the command API.
+#[doc(hidden)]
+pub fn search_number(registry: &Registry) -> Option<u64> {
+    let live = registry.state::<Open>()?.live_search();
+    live.map(|live| live.number)
 }
 
 /// `pos`, taken in an earlier text of `document`, in the text it has

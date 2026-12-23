@@ -17,11 +17,12 @@
 //!   before, so there is nothing to put back.
 
 use pathlamp_core::command::{Context, Error};
+use pathlamp_core::search_number;
 use serde_json::{Value, json};
 
 use super::{Accepted, PromptKind, PromptState, close, mirror, refused};
 use crate::pane::target;
-use crate::view::ViewState;
+use crate::view::{Position, ViewState};
 
 /// Opens a `search`, `find`, `filter` or `project` prompt; the line
 /// starts empty.
@@ -73,12 +74,14 @@ pub(super) fn open(
 /// it, with the view, for `search.abort`.
 fn start(ctx: &mut Context<'_, PromptState>, backward: bool) -> Result<(), Error> {
     let view = ctx.other_state::<ViewState>();
-    let position = view.and_then(|view| view.active().position());
-    if position.is_some_and(|position| position.offset.is_some()) {
-        // In the cursor mode the search begins at the cursor, not where
-        // one that a script left in progress did.
-        let _ = ctx.dispatch("search.abort", json!({}));
-    }
+    let position = view.and_then(|view| {
+        let line = view.session_line_now()?;
+        let position = view.active().position()?;
+        Some(Position { line, ..position })
+    });
+    // The search begins at the place shown, not where one that a command
+    // left in progress did.
+    let _ = ctx.dispatch("search.abort", json!({}));
     if let Some(position) = position {
         ctx.dispatch("nav.update", position.params())?;
     }
@@ -87,8 +90,9 @@ fn start(ctx: &mut Context<'_, PromptState>, backward: bool) -> Result<(), Error
         "search.start",
         json!({ "pattern": "", "direction": direction }),
     )?;
+    let number = search_number(ctx.registry_mut());
     if let Some(view) = ctx.other_state::<ViewState>() {
-        view.begin_search(&found["location"]);
+        view.begin_search(number, &found["location"]);
     }
     Ok(())
 }

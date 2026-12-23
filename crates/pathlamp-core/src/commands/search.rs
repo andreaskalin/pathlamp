@@ -284,10 +284,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Layer::Session,
             Stability::Unstable,
             "Ends the search and restores the location and view captured \
-             at `search.start`, exactly, with no history entry; in a file \
-             closed and opened again since, or a directory that is \
-             filtered or has a folder collapsed, the nearest place it \
-             has. No search in progress: error 1002. Returns the \
+             at `search.start`, exactly, with no history entry; in a \
+             directory listed otherwise since, on the entry the search \
+             started at; in a file closed and opened again since, or a \
+             directory that no longer lists the entry, the nearest place \
+             it has. No search in progress: error 1002. Returns the \
              location.",
         ),
         |open: &mut Open, _: NoParams| {

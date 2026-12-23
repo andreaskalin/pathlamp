@@ -1,0 +1,156 @@
+//! The place a search began at (release 2, search-place-mode-off): when the
+//! view goes back to it, and when it does not, over jumps, other documents,
+//! panes and reloads. With the cursor mode on and off the rule is the same.
+
+mod column_motions_common;
+mod mouse_common;
+mod mouse_select_common;
+
+use column_motions_common::report;
+use mouse_select_common::*;
+use pathlamp_tui::EventLoop;
+use serde_json::{Value, json};
+use tempfile::TempDir;
+
+/// Lines 1 to 60, every third of them long enough for several rows.
+fn lines() -> String {
+    (1..=60)
+        .map(|n| match n % 3 {
+            0 => format!("long {n} {}\n", "alpha beta gamma delta ".repeat(5)),
+            _ => format!("short {n}\n"),
+        })
+        .collect()
+}
+
+/// A viewer on `a.txt`, with `b.txt` beside it, scrolled `rows` rows down.
+fn viewer(column: bool, rows: i64) -> (EventLoop, TempDir) {
+    let (mut view, dir) = selecting(&lines(), "a.txt", 40, 12);
+    if column {
+        ok(&mut view, "view.column", json!({ "enabled": true }));
+    }
+    scroll(&mut view, rows);
+    (view, dir)
+}
+
+fn scroll(view: &mut EventLoop, rows: i64) {
+    let params = json!({ "unit": "line", "count": rows });
+    ok(view, "view.scroll", params);
+}
+
+fn path(view: &mut EventLoop) -> String {
+    let info = ok(view, "doc.info", json!({}));
+    info["path"].as_str().unwrap().to_owned()
+}
+
+/// The top, the cursor's row, the sideways scroll and the cursor.
+fn shown(view: &mut EventLoop) -> Value {
+    let info = info(view);
+    json!([info["top"], info["cursor"], info["hscroll"], report(view)])
+}
+
+#[track_caller]
+fn assert_agree(view: &mut EventLoop, context: &str) {
+    let session = ok(view, "session.info", json!({}))["location"]["pos"]["line"].clone();
+    assert_eq!(report(view)["line"], session, "{context}");
+}
+
+/// Another document shown while the line is typed ends the place; the view
+/// is then where the session is, not on some row of the screen.
+#[test]
+fn a_search_back_after_another_document_was_shown_is_where_the_session_is() {
+    for column in [true, false] {
+        let (mut view, _dir) = viewer(column, 0);
+        let here = path(&mut view);
+        let other = here.replace("a.txt", "b.txt");
+        std::fs::write(&other, "other\n").unwrap();
+        key(&mut view, "/");
+        ok(&mut view, "doc.open", json!({ "path": other }));
+        key(&mut view, "q");
+        assert_eq!(path(&mut view), here, "the premise: typing goes back");
+        // Going to the other document has ended the cursor mode.
+        ok(&mut view, "view.column", json!({ "enabled": column }));
+        ok(&mut view, "view.goto", json!({ "target": "bottom" }));
+        key(&mut view, "q");
+        assert_eq!(report(&mut view)["line"], 1, "column {column}");
+        assert_agree(&mut view, &format!("column {column}"));
+    }
+}
+
+/// A jump within the document while the line is typed does not end the
+/// search: Escape goes back to where it began, as `search.abort` does.
+#[test]
+fn escape_after_a_jump_within_the_document_shows_the_screen_the_search_began_on() {
+    for rows in [5, 31, 59] {
+        let (mut view, _dir) = viewer(false, rows);
+        let before = shown(&mut view);
+        let path = path(&mut view);
+        key(&mut view, "/");
+        key(&mut view, "4");
+        let far = json!({ "path": path, "line": 55 });
+        ok(&mut view, "nav.goto", far);
+        assert_eq!(report(&mut view)["line"], 55, "the jump is shown");
+        key(&mut view, "esc");
+        assert_eq!(shown(&mut view), before, "{rows} rows down");
+        assert_agree(&mut view, &format!("{rows} rows down"));
+    }
+}
+
+/// A search with no match has put the view where it began once. Focus that
+/// moves to a pane and back shows the document again, with no search made:
+/// the reader who has read on stays there.
+#[test]
+fn a_pane_opened_and_closed_after_reading_on_does_not_go_back() {
+    for prompt in [false, true] {
+        let (mut view, _dir) = viewer(false, 5);
+        if prompt {
+            key(&mut view, "/");
+            key(&mut view, "q");
+        } else {
+            ok(&mut view, "search.start", json!({ "pattern": "qqq" }));
+        }
+        scroll(&mut view, 40);
+        let read_on = report(&mut view)["line"].clone();
+        for _ in 0..2 {
+            ok(&mut view, "pane.toggle", json!({ "name": "dir" }));
+        }
+        assert_eq!(report(&mut view)["line"], read_on, "prompt {prompt}");
+        assert_agree(&mut view, &format!("prompt {prompt}"));
+    }
+}
+
+/// In the directory pane too: opened on a listing where a search with no
+/// match is in progress, it shows the entry the session is on.
+#[test]
+fn a_listing_given_to_the_pane_shows_the_entry_the_session_is_on() {
+    let (mut view, dir) = viewer(false, 0);
+    for n in 10..40 {
+        std::fs::write(dir.path().join(format!("f{n}")), "").unwrap();
+    }
+    ok(&mut view, "doc.open", json!({ "path": dir.path() }));
+    scroll(&mut view, 4);
+    ok(&mut view, "search.start", json!({ "pattern": "qqq" }));
+    ok(&mut view, "pane.toggle", json!({ "name": "dir" }));
+    assert_eq!(report(&mut view)["line"], 5);
+    assert_agree(&mut view, "in the pane");
+}
+
+/// A place is not taken for where the search began because the text has
+/// changed: the session's is another line.
+#[test]
+fn a_reload_after_reading_on_does_not_make_the_place_the_origin() {
+    for column in [true, false] {
+        let (mut view, _dir) = viewer(column, 0);
+        let here = path(&mut view);
+        let other = here.replace("a.txt", "b.txt");
+        std::fs::write(&other, "other\n").unwrap();
+        key(&mut view, "/");
+        ok(&mut view, "doc.open", json!({ "path": other }));
+        key(&mut view, "q");
+        scroll(&mut view, 40);
+        std::fs::write(&here, format!("new\n{}", lines())).unwrap();
+        ok(&mut view, "doc.reload", json!({ "path": here }));
+        key(&mut view, "esc");
+        assert_eq!(report(&mut view)["line"], 2, "column {column}");
+        assert_agree(&mut view, &format!("column {column}"));
+    }
+}

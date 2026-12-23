@@ -186,7 +186,7 @@ impl DocView {
     }
 
     /// Whether the view stands where a line typed in the search prompt
-    /// left it, in the cursor mode, also over the new layouts since.
+    /// left it, also over the new layouts since.
     pub(crate) fn stands_typed(&self) -> bool {
         self.typed
             .is_some_and(|typed| typed.anchor == self.anchor())

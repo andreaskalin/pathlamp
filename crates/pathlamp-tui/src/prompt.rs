@@ -419,8 +419,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `:` prompt: it records the history entry and the view to put \
              back on `prompt.abort`. `search` is the `/` and `?` prompt \
              (`direction` `forward`, the default, or `backward`): it \
-             starts a search (`search.start`), each change of the line \
-             calls `search.update`, `prompt.accept` is `search.accept` \
+             starts a search (`search.start`) at the place shown, ending \
+             one left in progress, and moves nothing; each change of the \
+             line calls `search.update`, `prompt.accept` is `search.accept` \
              and `prompt.abort` is `search.abort`. `find` and `filter` \
              work on the focused pane (error 1002, pane.no_focus, when \
              none has focus): `filter` calls `pane.filter` as the line \
