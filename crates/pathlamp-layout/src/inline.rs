@@ -387,4 +387,18 @@ mod tests {
             [(" \u{9cb}", "\n\t\u{9cb}"), ("b", "b")]
         );
     }
+
+    #[test]
+    fn a_numeric_entity_that_joins_an_entity_is_a_piece_of_its_own() {
+        for joined in ["&lt;&#824;", "&lt;&#x338;", "&lt;&#X338;", "&lt;\u{338}"] {
+            assert_eq!(
+                aligned("<\u{338}=b", &format!("{joined}=b"), false),
+                [("<\u{338}", joined), ("=", "="), ("b", "b")]
+            );
+        }
+        assert_eq!(
+            aligned("\u{226b}\u{20d2}&b", "&nGt;&#38;b", false),
+            [("\u{226b}\u{20d2}", "&nGt;"), ("&", "&#38;"), ("b", "b")]
+        );
+    }
 }
