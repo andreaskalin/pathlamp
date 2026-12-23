@@ -83,3 +83,35 @@ Tests: `search_place_mode_off.rs` (29, all red on 31cdfe93) and
   `docs/commands.md` is what the session keeps, a top line. No criterion.
 * In the directory pane Escape goes back to the entry the search began at, on
   the row it would have had without the prompt, as the tests have it.
+
+## Implementer's notes
+
+* **One rule** (`search_mode.rs`, its module comment): each search of the
+  session has one place it began at, taken when the prompt opens or when the
+  view first sees a search a command began. The view shows it again when the
+  session says that this search is back (`Session::search_returned`), and for
+  nothing else. The cursor mode and who began the search make no difference.
+  The prompt always ends a search left running and begins its own.
+* **Gone:** the origin's two kinds and their two ways of being taken and
+  shown, and the comparison of locations that told Escape. The reload code of
+  reload-while-typing now serves the mode off too, unchanged but for the line's
+  start standing in for the cursor's character.
+* **The directory pane:** the session remembers the path of the entry
+  (`LiveSearch::entry` in pathlamp-core) and finds it in the new listing, as
+  the start, the view and the history entry of an accepted search. So a next
+  character is searched from the entry as well. A filter that hides the entry
+  works as before.
+* **Changed with the cursor mode on,** found by the comparison:
+  * Escape after a jump within the document made by a script while typing is
+    the exact screen; it was the line at the top.
+  * A search that is back after another document was shown puts the cursor
+    where the session is; it could stay on another row, with view and session
+    on different lines.
+  * Escape gives back a top past the last full screen.
+* A pane that takes or gives back the focus lays the document out again with no
+  search made: the view does not go back then (`Moves::back_at`).
+* **Seen, not changed** (older): formatted one-line JSON after another document
+  was shown, and a place left on a taller screen, can leave the view a line off
+  the session.
+* Tests of this step: `search_origin.rs` (pathlamp-tui) and
+  `search_filtered_directory.rs` (pathlamp-core).
