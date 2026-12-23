@@ -68,6 +68,73 @@ fn sources<'a>(l: &Layout, line: &'a [(usize, String)]) -> Vec<(&'a str, Vec<Opt
         .collect()
 }
 
+#[test]
+fn a_prepended_mark_before_an_escape() {
+    maps(
+        "\u{600}\\_bcd",
+        &[
+            ("\u{600}_", "\u{600}\\_"),
+            ("b", "b"),
+            ("c", "c"),
+            ("d", "d"),
+        ],
+    );
+}
+
+#[test]
+fn a_prepended_mark_before_an_entity() {
+    maps(
+        "\u{600}&copy;bcd",
+        &[
+            ("\u{600}©", "\u{600}&copy;"),
+            ("b", "b"),
+            ("c", "c"),
+            ("d", "d"),
+        ],
+    );
+}
+
+#[test]
+fn a_prepended_mark_before_an_entity_followed_by_the_letters_of_its_name() {
+    maps(
+        "\u{600}&amp;amp",
+        &[
+            ("\u{600}&", "\u{600}&amp;"),
+            ("a", "a"),
+            ("m", "m"),
+            ("p", "p"),
+        ],
+    );
+}
+
+#[test]
+fn a_spacing_mark_first_on_the_second_line_of_a_code_span() {
+    maps(
+        "`a\n\u{9cb}bcd`",
+        &[
+            ("a", "a"),
+            (" \u{9cb}", "\n\u{9cb}"),
+            ("b", "b"),
+            ("c", "c"),
+            ("d", "d"),
+        ],
+    );
+}
+
+#[test]
+fn a_spacing_mark_first_on_the_second_line_of_a_code_span_with_crlf() {
+    maps(
+        "`a\r\n\u{9cb}bcd`",
+        &[
+            ("a", "a"),
+            (" \u{9cb}", "\r\n\u{9cb}"),
+            ("b", "b"),
+            ("c", "c"),
+            ("d", "d"),
+        ],
+    );
+}
+
 // The same texts without the mark.
 
 #[test]
