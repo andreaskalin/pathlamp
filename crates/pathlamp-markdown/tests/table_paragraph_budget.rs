@@ -63,3 +63,17 @@ fn many_tags_over_two_lines() {
         format!("> x\r\n{}", "> y <a\r\nb> *c*\r\n".repeat(count))
     });
 }
+
+#[test]
+fn many_escaped_pipes_on_one_line_above_a_table() {
+    proportional(2_000, |count| {
+        format!("{}\n| c |\n|---|\n", r"a \| *b* `c\|d` ".repeat(count))
+    });
+}
+
+#[test]
+fn many_lines_with_escaped_pipes_above_a_table() {
+    proportional(2_000, |count| {
+        format!("{}| c |\n|---|\n", "a \\| *b*\n".repeat(count))
+    });
+}
