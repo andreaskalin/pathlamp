@@ -110,3 +110,27 @@ Tests: `crates/pathlamp/tests/stdin_read_on_loop.rs`.
 * `git.blame` and `git.diff` refuse `-` with 1003 already: nothing to do.
 * `search.filter_lines` with a path that is `-` gives 1001 `doc.not_found`
   and reads nothing: not in this story.
+
+## As built (2026-12-23)
+
+* **Only `stream.rs` reads standard input.** The slot `Stream` is held by
+  `Open` (it was a state of its own), so what loads a document always has
+  it at hand. `Stream::read_to_end`, the read of a session without a
+  poster, gives nothing and reads nothing when a poster is set.
+* **Two ways to `-`** in `commands/doc.rs`: a command that opens goes
+  through `load_noted` (`doc.open` too, now), which takes a `-` that is not
+  open from `Stream::open`; one that only reads goes through `read` or
+  `parse`, which take the open documents and get `-` from `stdin`: the open
+  document, or 1001 `doc.not_open`. `read_file` and `parse_file`, for a
+  job's thread and for resolved paths, know files only: `-` is a file's
+  name there.
+* **`Stream::open`** starts the stream the first time and always gives
+  everything that has arrived. An incomplete character at the end waits
+  for its rest, until the stream has ended.
+* `doc.parse` of an open `-` gives the open document, with its revision.
+* `nav.goto` with a position beyond what has arrived is -32602
+  `nav.invalid_position`; it does not wait for more.
+* **Left as it was:** a file or directory whose name is `-` in the working
+  directory still confuses the commands that resolve the path first
+  (`resolve_lenient`: `doc.close`, `doc.info`, `sym.*` at a position), and
+  `mark.jump`, which looks for a directory first.
