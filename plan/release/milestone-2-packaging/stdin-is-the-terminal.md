@@ -11,7 +11,7 @@ so that I can still quit.
 * `pathlamp o.txt` in a terminal, then `:doc.open path=-`: the reader
   thread reads the terminal beside the viewer. Of 20 `j`, 12 went into the
   `-` document; quitting took one to five presses of `q`.
-* ⚠️ **Andreas to decide.** Recommended: when standard input is a terminal,
+* **Decided (P104, Andreas 2026-12-23):** when standard input is a terminal,
   opening `-` in a session with a change poster is an error at once
   ("standard input is a terminal"), and starts no stream.
 

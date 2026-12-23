@@ -23,7 +23,8 @@ stories merged and pushed today (journal), the last push after a full suite
   the view typed-place-after-resize, search-place-mode-off,
   format-and-abort-place, reload-character-above-top,
   toc-blank-after-dir-pane, heading-step-at-last-line, reload-then-command,
-  reopen-in-one-request-stale.
+  reopen-in-one-request-stale. Newly decided: stdin-is-the-terminal,
+  list-cursor-by-entry, escape-after-origin-closed.
 * **Waiting for CI runs (no work):** long-line-budgets-on-runners (3 of 5
   runs in a row), tags-hostile-on-runners (0 of 5). The runs of 12-22 and
   12-23 are not counted: GitHub gave no macOS machine (last run 12-21).
@@ -54,18 +55,10 @@ stories merged and pushed today (journal), the last push after a full suite
   (`untracked/demos-2026-12-16.md`). The ext 3 findings of 12-15 (the
   selection lost after `user.send_panes`; two blank lines before
   `path:line`) still want his call.
-* **Escape may reopen a file a script closed** (review of
-  history-closed-corners): at f5, open `:`, a script runs `doc.close f5`,
-  Escape opens f5 again at its line. It follows P103 (a file keeps its
-  entries), but a reader may not expect it back. Keep, or stay on the file
-  shown?
-* **`-` when standard input is the terminal** (stdin-is-the-terminal):
-  opening it takes the viewer's keys. An error at once? The orchestrator
-  recommends it; asked 12-23.
-* **A list's cursor moves by screen row**, so in a results list whose
-  entries wrap (long paths) `j` moves within an entry. Should lists move by
-  entry (the orchestrator recommends it)? Not filed.
-* **Before the first publish:** README "made with AI"; copyright holder
+* **Decided 2026-12-23:** P104 (`-` on a terminal is an error), P105 (a step
+  in a list is an entry), P106 (Escape does not open a closed file again;
+  the orchestrator's judgement at his request). Stories filed for each.
+* **Before the first publish** (he decides then, "soon"; holidays now): README "made with AI"; copyright holder
   (himself or Ctrlmeta AB).
 * **Decided by the orchestrator 2026-12-22 and 23, to report:**
   * **Changed 2026-12-23** (stdin-read-on-loop): in the viewer and `serve`,
@@ -114,5 +107,5 @@ stories merged and pushed today (journal), the last push after a full suite
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P104). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P107). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.
