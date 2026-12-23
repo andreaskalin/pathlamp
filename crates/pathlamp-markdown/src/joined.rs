@@ -158,7 +158,9 @@ impl Joined {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use crate::parse;
+    use comrak::Arena;
     use pathlamp_model::Span;
     use pathlamp_text::TextStore;
 
@@ -229,5 +231,66 @@ mod tests {
         let spans = &doc.blocks[0].children[0].children[0].spans;
         let last = spans.last().expect("spans").source;
         assert_eq!(&md[last.start.offset..last.end.offset], "*b*");
+    }
+
+    /// The places of the nodes of ``é *b* `c` `` / ``[d](u) <e>``, a paragraph
+    /// on lines 3 and 4 behind prefixes of two bytes, once `spoil` has changed
+    /// the place of node `index`, and what [`Joined::put_right`] makes of them.
+    fn spoiled(index: usize, spoil: impl Fn(&mut Sourcepos)) -> [Vec<Sourcepos>; 2] {
+        let arena = Arena::new();
+        let md = "\n\n> \u{e9} *b* `c`\n> [d](u) <e>";
+        let root = comrak::parse_document(&arena, md, &crate::options());
+        let quote = root.first_child().expect("a quote");
+        let block = quote.first_child().expect("a paragraph");
+        let mut joined = Joined::default();
+        joined.push(2, 0, "\u{e9} *b* `c`\n");
+        joined.push(2, 0, "[d](u) <e>");
+        let nodes: Vec<_> = block.descendants().skip(1).collect();
+        spoil(&mut nodes[index].data_mut().sourcepos);
+        let places = || nodes.iter().map(|node| node.data().sourcepos).collect();
+        let before = places();
+        joined.put_right(block, 3);
+        [before, places()]
+    }
+
+    /// The whole block keeps comrak's places when one does not fit the text.
+    #[test]
+    fn places_that_do_not_fit_the_text_are_left_alone() {
+        let nodes = spoiled(0, |_| ())[0].len();
+        let far = usize::MAX;
+        for index in 0..nodes {
+            let spoils: [&dyn Fn(&mut Sourcepos); 9] = [
+                &|sp| sp.start.line = 2,
+                &|sp| sp.start.line = 0,
+                &|sp| sp.start.line = 5,
+                &|sp| sp.start.line = far,
+                &|sp| sp.end.line = 2,
+                &|sp| sp.end.line = far,
+                &|sp| sp.start.column = 1,
+                &|sp| sp.end.column = 1,
+                &|sp| sp.end.column = far,
+            ];
+            for (i, spoil) in spoils.iter().enumerate() {
+                let [before, after] = spoiled(index, spoil);
+                assert_eq!(before, after, "node {index}, spoil {i}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_block_with_fewer_lines_than_comrak_counts_keeps_its_places() {
+        let arena = Arena::new();
+        let root = comrak::parse_document(&arena, "a\nb\n`c\nd`", &crate::options());
+        let block = root.first_child().expect("a paragraph");
+        for lines in 0..4 {
+            let mut joined = Joined::default();
+            for line in ["a\n", "b\n", "`c\n"].iter().take(lines) {
+                joined.push(0, 0, line);
+            }
+            let places = || -> Vec<_> { block.descendants().map(|n| n.data().sourcepos).collect() };
+            let before = places();
+            joined.put_right(block, 1);
+            assert_eq!(before, places(), "{lines} lines");
+        }
     }
 }
