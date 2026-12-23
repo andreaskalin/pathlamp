@@ -790,7 +790,7 @@ Result: object
 
 Layer: session · Stability: unstable
 
-Goes back `count` entries in the history, restoring the cursor and view recorded there; the location left is recorded first, so `nav.forward` returns to it (not when it is in another file than the entry left, as after `doc.close`: the entry is kept then). Fewer than `count` entries back: nothing moves, error 1002. Returns the location.
+Goes back `count` entries in the history, restoring the cursor and view recorded there; the location left is recorded first, so `nav.forward` returns to it (not when it is in another file than the entry left, as after `doc.close`: the entry is kept then). In a directory that is filtered, or has a folder collapsed, an entry it does not show now goes to the nearest line it has, and is kept as it was unless the cursor is moved there. Fewer than `count` entries back: nothing moves, error 1002. Returns the location.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -851,7 +851,7 @@ Result: object {anchor, path, pos, view}
 
 Layer: session · Stability: unstable
 
-Lists the whole history, the oldest entry first, the current entry included: `entries`, each with its `index` and `location`, and `index`, the entry the session is at. When a file that changed while it was closed is opened again, its entries are kept within its text: a line past the end becomes the last line.
+Lists the whole history, the oldest entry first, the current entry included: `entries`, each with its `index` and `location`, and `index`, the entry the session is at. When a file that changed while it was closed is opened again, its entries are kept within its text: a line past the end becomes the last line. An entry in a directory stays as it was recorded, also when a filter or a collapsed folder leaves the listing without that line.
 
 No parameters.
 
@@ -1122,7 +1122,7 @@ Result: object
 
 Layer: session · Stability: unstable
 
-Ends the search and restores the location and view captured at `search.start`, exactly, with no history entry; in a file closed and opened again since, the nearest place it still has. No search in progress: error 1002. Returns the location.
+Ends the search and restores the location and view captured at `search.start`, exactly, with no history entry; in a file closed and opened again since, or a directory that is filtered or has a folder collapsed, the nearest place it has. No search in progress: error 1002. Returns the location.
 
 No parameters.
 
