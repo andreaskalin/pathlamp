@@ -14,7 +14,8 @@
 //! view is; `prompt.accept` parses the line as a command string
 //! (`method key=value ...`, as `pathlamp ctl` takes it) and runs it, a
 //! failure staying on the status line with the prompt open and the line
-//! as typed; `prompt.abort` closes the prompt and puts the view back.
+//! as typed; `prompt.abort` closes the prompt and puts the view back,
+//! unless the document it was opened in was closed meanwhile.
 //! `prompt.open kind=search`, `find`, `filter` and `project` open the
 //! prompts of the [`search`] submodule, which hand the line to the
 //! core's search session, to the focused pane or to a project search.
@@ -131,6 +132,15 @@ struct Origin {
 }
 
 impl Origin {
+    /// Whether the document of the location is among those of
+    /// `documents`, what `doc.list` returned.
+    fn is_open(&self, documents: &Value) -> bool {
+        documents["documents"].as_array().is_some_and(|open| {
+            open.iter()
+                .any(|document| document["path"] == self.location["path"])
+        })
+    }
+
     /// The entry of `list`, what `nav.history` returned, that has the
     /// location: `held`, the one the session was at, or, when that is of
     /// another file (after a `doc.close`), the one a jump since recorded
@@ -573,7 +583,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Closes the prompt without running anything and puts back the \
              location and view recorded by `prompt.open`, as `nav.back` \
              does: the view as it was, even when the document was scrolled \
-             while the prompt was open. Error 1002 (prompt.not_open) when \
+             while the prompt was open. When the document the prompt was \
+             opened in is no longer open, the place shown stays as it is \
+             and the history is not touched. Error 1002 (prompt.not_open) when \
              no prompt is open.",
         ),
         |ctx: &mut Context<'_, PromptState>, _: NoParams| {
@@ -587,6 +599,10 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let Some(origin) = origin else {
                 return Ok(Empty {});
             };
+            // A document closed meanwhile stays closed (P106).
+            if !origin.is_open(&ctx.dispatch("doc.list", json!({}))?) {
+                return Ok(Empty {});
+            }
             let list = ctx.dispatch("nav.history", json!({}))?;
             let shown = ctx.dispatch("session.info", json!({}))?;
             let index = list["index"].as_u64().and_then(|i| usize::try_from(i).ok());
@@ -1212,6 +1228,14 @@ mod tests {
         assert_eq!(after_a_close.entry(1, &list(&entries, 2)), None);
         let entries = [at("/a", 1), at("/b", 2), at("/a", 5), at("/g", 3)];
         assert_eq!(after_a_close.entry(1, &list(&entries, 3)), Some(2));
+    }
+
+    #[test]
+    fn the_document_of_the_origin_is_open_while_it_is_listed() {
+        let listed = json!({"documents": [{"path": "/a"}, {"path": "/b"}]});
+        assert!(origin(at("/b", 2)).is_open(&listed));
+        assert!(!origin(at("/c", 2)).is_open(&listed));
+        assert!(!origin(Value::Null).is_open(&listed));
     }
 
     fn names(count: usize) -> Vec<String> {
