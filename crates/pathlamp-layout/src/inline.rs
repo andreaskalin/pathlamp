@@ -154,7 +154,7 @@ fn align<'r>(
         cur += text[cur..end].bytes().take_while(|&b| b == b'`').count();
         let first = graphemes(rendered).next().unwrap_or("");
         let rest = &text[cur..end];
-        let newline_as_space = first == " " && rest.starts_with(['\r', '\n']);
+        let newline_as_space = first.starts_with(' ') && rest.starts_with(['\r', '\n']);
         if !rest.starts_with(first) && !newline_as_space {
             if rest.starts_with("\r\n") {
                 cur += 2;
@@ -176,27 +176,11 @@ fn align<'r>(
             out.push((g, range.clone()));
             continue;
         }
-        let rest = &text[cur..end];
-        let unit = if let Some(n) = entity(rest).filter(|&n| {
-            let literal = g == "&" && rendered[at..].starts_with(&rest[1..n]);
-            !code && !literal
-        }) {
-            Some(cur..cur + n)
-        } else if !code && escaped(rest) == Some(g) {
-            Some(cur + 1..cur + 1 + g.len())
-        } else if rest.starts_with(g) {
-            Some(cur..cur + g.len())
-        } else if code && g == " " && rest.starts_with("\r\n") {
-            Some(cur..cur + 2)
-        } else if code && g == " " && rest.starts_with('\n') {
-            Some(cur..cur + 1)
-        } else if let Some(n) = substitute(rest, &rendered[at..]) {
-            Some(cur..cur + n)
-        } else {
-            rest.find(g).map(|i| cur + i..cur + i + g.len())
-        };
+        let from = at - g.len();
+        let unit = cluster(&text[cur..end], g, &rendered[from..], code);
         match unit {
             Some(range) => {
+                let range = cur + range.start..cur + range.end;
                 cur = range.end;
                 out.push((g, range));
             }
@@ -214,6 +198,45 @@ fn align<'r>(
     out
 }
 
+/// Where the characters of the grapheme `g` are in `rest`, the source not
+/// aligned yet: from the start of the first one's piece to the end of the
+/// last one's. `rendered` is the rendered text from `g` on.
+fn cluster(rest: &str, g: &str, rendered: &str, code: bool) -> Option<Range<usize>> {
+    let mut source: Option<Range<usize>> = None;
+    for (i, c) in g.char_indices() {
+        let from = source.as_ref().map_or(0, |s| s.end);
+        let ahead = &rest[from..];
+        let piece = piece(ahead, c, &rendered[i + c.len_utf8()..], code)
+            .or_else(|| ahead.find(c).map(|at| at..at + c.len_utf8()))?;
+        let start = source.map_or(piece.start, |s| s.start);
+        source = Some(start..from + piece.end);
+    }
+    source
+}
+
+/// The piece at the start of `rest` that is rendered as `c`, if one is;
+/// `rendered_after` is the rendered text after `c`.
+fn piece(rest: &str, c: char, rendered_after: &str, code: bool) -> Option<Range<usize>> {
+    if !code {
+        let literal = |n: usize| c == '&' && rendered_after.starts_with(&rest[1..n]);
+        if let Some(n) = entity(rest).filter(|&n| !literal(n)) {
+            return Some(0..n);
+        }
+        if escaped(rest) == Some(c) {
+            return Some(1..1 + c.len_utf8());
+        }
+    }
+    if rest.starts_with(c) {
+        Some(0..c.len_utf8())
+    } else if code && c == ' ' && rest.starts_with("\r\n") {
+        Some(0..2)
+    } else if code && c == ' ' && rest.starts_with('\n') {
+        Some(0..1)
+    } else {
+        substitute(rest, rendered_after).map(|n| 0..n)
+    }
+}
+
 /// The byte length of the non-whitespace control character at the start
 /// of `rest` if the parser rendered it as another character (a NUL as
 /// U+FFFD): the source after it goes on with the rendered text after it.
@@ -223,7 +246,7 @@ fn substitute(rest: &str, rendered_after: &str) -> Option<usize> {
         .next()
         .filter(|c| c.is_control() && !c.is_ascii_whitespace())?;
     let after = &rest[c.len_utf8()..];
-    let realigns = match graphemes(rendered_after).next() {
+    let realigns = match rendered_after.chars().next() {
         Some(next) => after.starts_with(next),
         None => after.is_empty(),
     };
@@ -231,9 +254,9 @@ fn substitute(rest: &str, rendered_after: &str) -> Option<usize> {
 }
 
 /// The character escaped by a backslash at the start of `s`, if any.
-fn escaped(s: &str) -> Option<&str> {
+fn escaped(s: &str) -> Option<char> {
     let c = s.strip_prefix('\\')?.chars().next()?;
-    c.is_ascii_punctuation().then(|| &s[1..1 + c.len_utf8()])
+    c.is_ascii_punctuation().then_some(c)
 }
 
 /// The byte length of the entity at the start of `s`, if one is there:
