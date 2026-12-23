@@ -201,6 +201,22 @@ fn a_shorter_list_in_place_of_the_one_stepped_is_stepped_from_its_own_top() {
     assert_eq!(cursor(&mut view), 11);
 }
 
+/// A terminal of two rows has none for the document, and the bottom puts
+/// the top past the last row there.
+#[test]
+fn stepping_back_from_the_bottom_of_a_view_with_no_rows_ends_at_the_first_entry() {
+    for count in [-1, -100] {
+        let entry = "word ".repeat(12).trim_end().to_owned();
+        let (mut view, _dir) = results(&[entry], "word", 20, 9);
+        ok(&mut view, "view.resize", json!({"width": 20, "height": 2}));
+        ok(&mut view, "view.goto", json!({"target": "bottom"}));
+        for _ in 0..8 {
+            step(&mut view, count);
+        }
+        assert_eq!(place(&mut view), (1, 0, 0), "count {count}");
+    }
+}
+
 /// Prints and returns what `count` costs in `view`.
 fn took(view: &mut EventLoop, count: i64, what: &str) -> Duration {
     let started = Instant::now();
