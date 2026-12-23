@@ -174,6 +174,7 @@ macro_rules! show_document {
         $view.source = kind == "source" || kind == "text" || kind == "blame";
         $view.diff = kind == "diff";
         $view.help = kind == "help";
+        $view.list = kind == "results" || kind == "directory";
         // A reweave shows the same text: finding its line starts again
         // took 1.6 ms of the turn in a release build.
         $view.text = Some(crate::selection::Source::renewed(
@@ -370,6 +371,9 @@ pub(crate) struct DocView {
     pub(crate) diff: bool,
     /// Whether the document is the generated help (kind `help`).
     help: bool,
+    /// Whether the document is a list, results or a directory: a step of
+    /// a line is a step of an entry ([`crate::entries`]).
+    pub(crate) list: bool,
     /// Whether line numbers are on (`view.line_numbers`).
     pub(crate) numbered: bool,
     /// The columns of the gutter the layout was made without: the mark
@@ -728,12 +732,6 @@ impl DocView {
         self.options.wrap_lines
     }
 
-    /// Whether the document is a directory whose names wrap: an entry
-    /// takes more than one row, so the cursor moves by entry.
-    pub(crate) fn lists_wrapped_entries(&self) -> bool {
-        self.options.wrap_lines && !self.entries.is_empty()
-    }
-
     /// Shows the document from the top, with the record view off; it is
     /// laid out at the next [`DocView::lay_out`]. [`show_document!`]
     /// has set the document.
@@ -768,6 +766,7 @@ impl DocView {
         self.source = false;
         self.diff = false;
         self.help = false;
+        self.list = false;
         self.own_tab_width = None;
         self.reach = None;
         self.options.block_modes.clear();

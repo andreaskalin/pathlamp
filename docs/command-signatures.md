@@ -231,7 +231,7 @@ document, wherever the client draws it (P29).
 
 | Command | Parameters | Result | Owner |
 |---|---|---|---|
-| `view.scroll` | `unit=line\|half_page\|page`, `count=1` | top line | tui 1, motions |
+| `view.scroll` | `unit=line\|half_page\|page`, `count=1` | top line. In a list (a `results` or `directory` document) `unit=line` steps whole entries and shows the entry gone to whole; one taller than the view is scrolled through first (P105) | tui 1, motions; release 2, list-cursor-by-entry |
 | `view.goto` | `target`, `direction?`, `value?`, `count=1` | the position; for `target=result` (a jump to the next or previous match of the project search, through `nav.goto`) the location, error 1002 `view.no_result` | tui 1, motions; tui 7, results-view |
 | `view.follow` | — | the location; with no focused link, a directory document enters the entry under the cursor and a `results` document follows the first link on the cursor line (P72); error 1002 if no link is focused and there is none to fall back to | tui 2, link-focus; tui 7, results-enter |
 | `view.cursor` | `line?`, `col?` | the cursor line; with the column cursor on also `col` and `offset`. `col` (from 1, in characters of the source line) places the column cursor and turns it on; a place that is not drawn is the nearest drawn one | tui 1, cursor-line; tui 11, column-cursor |

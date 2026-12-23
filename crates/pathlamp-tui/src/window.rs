@@ -478,6 +478,21 @@ impl DocView {
             .saturating_sub(1)
     }
 
+    /// The global lines of the top-level block that global line `row` is
+    /// in, all its pieces, in a view that lays out a window; `None` past
+    /// the end. Nothing is laid out.
+    pub(crate) fn block_rows(&mut self, row: usize) -> Option<Range<usize>> {
+        let at = self.block_at(row);
+        if self.measure.lines() <= row {
+            return None;
+        }
+        let block = self.piece(at)?.block;
+        let pieces = self.pieces.of_block(block);
+        self.measure_to(pieces.end);
+        let starts = &self.measure.starts;
+        Some(*starts.get(pieces.start)?..*starts.get(pieces.end)?)
+    }
+
     /// Slides the window, if the view lays out one, so that it holds the
     /// global lines `lines` with [`SLACK`] screens around them, as far as
     /// the document has them, and the pieces `blocks`; `force` places it

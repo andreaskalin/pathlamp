@@ -12,7 +12,8 @@
 //!   it is pushed out to the margin (the margin does not apply at the
 //!   ends of the document, where the viewport cannot move). What the
 //!   viewport could not scroll, because it is at the end, the cursor
-//!   moves instead, so holding `j` walks it to the last line. A goto
+//!   moves instead, so holding `j` walks it to the last line. In a list
+//!   a scroll by line steps whole entries ([`crate::entries`]). A goto
 //!   puts the cursor on the line it goes to: the top of the screen, as
 //!   the top line always was, for `top`, `line`, `percent`, `block` and
 //!   `heading`, and the document's last row for `bottom`; `line` with no
@@ -230,7 +231,13 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Layer::View,
             Stability::Unstable,
             "Scrolls the view by `count` (default 1, negative for up) lines, \
-             half pages or pages, and stops at the ends of the document. \
+             half pages or pages, and stops at the ends of the document. In \
+             a list (a results document or a directory) a step of \
+             `unit=line` is an entry, however many rows it wraps to: the \
+             cursor goes to the next or previous entry and the view shows \
+             it whole; an entry taller than the view is scrolled through a \
+             row at a time, to its end (going up, to its start), before \
+             the step to the next. Elsewhere it is a row. \
              Returns the new top layout line (from 0) and its source line. \
              Error 1006 (view.no_client) when no client is attached.",
         ),
@@ -444,25 +451,6 @@ fn outline_target(view: &ViewState, p: &GotoParams) -> Option<toc::Target> {
     Some(view.toc.step(place, signed(p.count, direction)))
 }
 
-/// The rows from the cursor at `cursor` (a global layout line) to the
-/// first row of the entry `count` entries on, or back, in a directory
-/// that wraps: an entry is a source line and takes more than one row,
-/// so a step of a line is a step of an entry. A step down from a later
-/// row of the last entry, where the bottom is, goes nowhere, not up to
-/// its first row.
-fn entry_delta(view: &mut DocView, count: i64, cursor: usize) -> i128 {
-    let line = view.cursor_source_line().unwrap_or(1);
-    let last = view.source_lines.max(1);
-    let target = i128::try_from(line)
-        .expect("a line fits")
-        .saturating_add(i128::from(count))
-        .clamp(1, i128::try_from(last).expect("a line fits"));
-    let target = view.locate(usize::try_from(target).expect("clamped"));
-    let delta =
-        i128::try_from(target).expect("a line fits") - i128::try_from(cursor).expect("a line fits");
-    if count > 0 { delta.max(0) } else { delta }
-}
-
 /// Puts the view on source line `line`: the cursor on the layout line
 /// that shows it, the top there too, but not past the last full screen
 /// of `height` rows.
@@ -580,6 +568,12 @@ pub(crate) fn percent_of_line(line: usize, lines: usize) -> u8 {
 /// Scrolls the view by `count` of `unit`: what `view.scroll` does.
 fn scroll(view: &mut ViewState, unit: Unit, count: i64) -> Result<MotionResult, Error> {
     let height = view.active_rows()?;
+    if matches!(unit, Unit::Line) && view.active().list {
+        let margin = view.effective_margin(height);
+        let view = view.active_mut();
+        view.step_entries(count, height, margin);
+        return Ok(result(view));
+    }
     let step = match unit {
         Unit::Line => 1,
         Unit::HalfPage => (height / 2).max(1),
@@ -589,12 +583,6 @@ fn scroll(view: &mut ViewState, unit: Unit, count: i64) -> Result<MotionResult, 
     let margin = view.effective_margin(height);
     let view = view.active_mut();
     let (old_top, old_cursor) = (view.global_top(), view.global_cursor());
-    let by_entry = matches!(unit, Unit::Line) && view.lists_wrapped_entries();
-    let delta = if by_entry {
-        entry_delta(view, count, old_cursor)
-    } else {
-        delta
-    };
     let (old_cursor, delta) = if matches!(unit, Unit::Line) {
         let lines = view.lines_upto(old_top.saturating_add(height));
         walked_to_margin(old_top, old_cursor, delta, lines, height, margin)
@@ -612,16 +600,11 @@ fn scroll(view: &mut ViewState, unit: Unit, count: i64) -> Result<MotionResult, 
     let total = view.lines_upto(cursor.max(top.saturating_add(height)));
     let cursor = kept_in_margin(top, cursor, total, height, margin);
     view.place(top, cursor);
-    if by_entry {
-        let entry = view
-            .cursor_source_line()
-            .map_or(cursor, |line| view.locate(line));
-        view.place(top, entry);
-    }
     Ok(result(view))
 }
 
-/// Scrolls the view by `count` lines: `view.scroll unit=line`.
+/// Scrolls the view by `count` lines, or entries in a list:
+/// `view.scroll unit=line`.
 pub(crate) fn scroll_lines(view: &mut ViewState, count: i64) -> Result<(), Error> {
     scroll(view, Unit::Line, count).map(drop)
 }
