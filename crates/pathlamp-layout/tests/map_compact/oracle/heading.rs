@@ -73,7 +73,10 @@ pub(crate) fn lay_out_rule(b: &mut Builder<'_>, block: &Block) {
         Glyphs::Unicode | Glyphs::Basic => "─",
     };
     b.begin(&block.id, start);
-    for _ in 0..RULE_WIDTH.min(b.width()) {
+    let prefix = b.context_width();
+    let room = b.width().saturating_sub(prefix);
+    let least = usize::from(prefix > 0);
+    for _ in 0..RULE_WIDTH.min(room).max(least) {
         b.push(dash, start..end, "rule", None);
     }
     b.end(end);

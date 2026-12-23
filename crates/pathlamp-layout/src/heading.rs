@@ -21,10 +21,11 @@
 //! # Rules
 //!
 //! A rule is a short line of `─` under the `unicode` and `basic` glyph
-//! sets and of `-` under `ascii`: [`RULE_WIDTH`] characters, or the
-//! layout width if that is smaller. The length is in cells: where ambiguous
-//! characters are drawn wide, the rule is as many `─` as fit, and a space
-//! for a cell left over. The run has class `rule`. Every cell
+//! sets and of `-` under `ascii`: [`RULE_WIDTH`] characters, or the room
+//! that the containers' prefix leaves of the layout width if that is
+//! smaller, and one glyph where it leaves none. The length is in cells:
+//! where ambiguous characters are drawn wide, the rule is as many `─` as
+//! fit, and a space for a cell left over. The run has class `rule`. Every cell
 //! maps to the start of the rule's source, so a position in the source
 //! shows at the start of the rule.
 //!
@@ -75,7 +76,13 @@ pub(crate) fn lay_out_rule(b: &mut Builder<'_>, block: &Block) {
         Glyphs::Unicode | Glyphs::Basic => "─",
     };
     b.begin(&block.id, start);
-    let rule = fill(dash, RULE_WIDTH.min(b.width()), b.width_options());
+    let prefix = b.context_width();
+    let room = b.width().saturating_sub(prefix);
+    let rule = if room == 0 && prefix > 0 {
+        dash.to_string()
+    } else {
+        fill(dash, RULE_WIDTH.min(room), b.width_options())
+    };
     for g in pathlamp_text::graphemes(&rule) {
         b.push(g, start..end, "rule", None);
     }
