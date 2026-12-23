@@ -242,3 +242,19 @@ fn a_motion_while_the_job_runs_wins_over_the_place_held() {
         "the top is where the reader went, not at the held place {held:?}: top {top}"
     );
 }
+
+/// Asking for what the reader has asked for already changes nothing: the
+/// place held is still the one from before the reload.
+#[test]
+fn formatting_asked_for_again_while_the_job_runs_keeps_the_place_held() {
+    let (mut view, _dir, path, gate) = formatted_mid_record(&one_line());
+    let before = state_of(&mut view);
+    grow(&path);
+    gate.set(false);
+    reload(&mut view, &path);
+    let again = ok(&mut view, "view.format", json!({"enabled": true}));
+    assert_eq!(again["reason"], json!("pending"));
+    gate.set(true);
+    wait_formatted(&mut view);
+    assert_eq!(state_of(&mut view), before);
+}

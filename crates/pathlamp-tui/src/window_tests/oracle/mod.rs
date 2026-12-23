@@ -10,8 +10,10 @@
 //! a change of meaning made in the view after the freeze is made here
 //! too, and only those (each in its own commit): a line scroll walks
 //! the cursor to the margin first (`view.rs`, release 2
-//! scroll-skips-rows), and a jump lands on the row that holds the place
-//! (`show_place`, release 2 window-property-flaky).
+//! scroll-skips-rows), a jump lands on the row that holds the place
+//! (`show_place`, release 2 window-property-flaky), and a search begun by
+//! command goes back to the screen it began on (`search_mode.rs`, release
+//! 2 format-and-abort-place).
 //!
 //! The terminal front-end: the view commands, and the clients that show
 //! the view as front ends of the core's main loop.

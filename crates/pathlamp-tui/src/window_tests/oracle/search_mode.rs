@@ -33,6 +33,24 @@ pub(crate) struct Moves {
     /// opened: a match typed on the way can scroll it off the screen,
     /// which moves the cursor, but not the row to come back to.
     row: Option<usize>,
+    /// Where the search in progress began, when a command began it. Added
+    /// after the freeze, as the window view has it
+    /// ([`DocView::back_at`]).
+    began: Option<Began>,
+    /// The number of the search in progress when the view last followed.
+    live: Option<u64>,
+}
+
+/// The screen a search begun by command began on: rows of the layout,
+/// which no step of the window tests changes.
+#[derive(Clone, Copy)]
+pub(crate) struct Began {
+    /// The number of the search (`Session::search_number`).
+    number: u64,
+    top: usize,
+    cursor: usize,
+    hscroll: usize,
+    column: Option<usize>,
 }
 
 /// How the session's location moved.
@@ -72,6 +90,32 @@ pub(crate) fn classify(session: &mut Session) -> Moved {
     Moved::Search { typing, row }
 }
 
+/// After [`classify`], before the view moves: the screen to go back to
+/// when a search begun by command is back where it began, cancelled or
+/// without a match, not at a match there.
+pub(crate) fn back(session: &mut Session, moved: Moved) -> Option<Began> {
+    let live = session.search_number();
+    let returned = session.search_returned();
+    let searched = matches!(moved, Moved::Search { typing: false, .. });
+    let view = session.state_mut::<ViewState>()?;
+    let seen = std::mem::replace(&mut view.search.live, live);
+    if let Some(number) = live.filter(|_| searched && live != seen) {
+        let shown = view.active();
+        view.search.began = Some(Began {
+            number,
+            top: shown.top,
+            cursor: shown.cursor,
+            hscroll: shown.hscroll,
+            column: shown.column,
+        });
+    }
+    let began = view.search.began;
+    if live.is_none() {
+        view.search.began = None;
+    }
+    began.filter(|began| searched && returned == Some(began.number))
+}
+
 /// What the view had before a search moved the location, to be put on
 /// the place the search went to ([`DocView::land`]).
 pub(crate) struct Kept {
@@ -82,6 +126,22 @@ pub(crate) struct Kept {
 }
 
 impl DocView {
+    /// Shows the screen a search began on again; the cursor mode stays on
+    /// or off. Returns whether it was turned on or off since. Added after
+    /// the freeze, as the window view has it: the oracle is the reference
+    /// for windowing, not for where a search goes back to.
+    pub(crate) fn back_at(&mut self, began: Began) -> bool {
+        self.top = began.top;
+        self.cursor = began.cursor;
+        self.hscroll = began.hscroll;
+        let on = self.column.is_some();
+        self.column = began.column.filter(|_| on);
+        if on {
+            self.column_on(&[]);
+        }
+        on != began.column.is_some()
+    }
+
     /// What to keep of this view for a search that moved the location,
     /// if the cursor mode is on: its column and selection are kept.
     pub(crate) fn keep_for_search(&self, moved: Moved) -> Option<Kept> {
