@@ -547,8 +547,16 @@ impl Open {
             });
         }
         self.insert(document);
+        self.show_entry()
+    }
+
+    /// Makes the entry the history is at, whose document is open, the
+    /// current location, brought within what the document shows now
+    /// ([`within`]). The entry stays as it is; see
+    /// [`leaving`](Open::leaving).
+    fn show_entry(&mut self) -> &Location {
         let entry = self.history.current().expect("the history is at an entry");
-        let document = self.get(&entry.path).expect("it was just inserted");
+        let document = self.get(&entry.path).expect("its document is open");
         self.move_to(within(document, entry))
     }
 
@@ -715,15 +723,11 @@ impl Open {
         self.searched.remove(path);
         if self.current.as_deref() == Some(path) {
             let fallback = self.documents.last().map(|d| d.path.clone());
-            let entry = self
-                .history
-                .current()
-                .filter(|entry| leaves_history && fallback.as_deref() == Some(entry.path.as_str()));
-            match entry.cloned() {
-                Some(entry) => {
-                    self.move_to(entry);
-                }
-                None => self.make_current(fallback),
+            let entry = self.history.current().map(|entry| entry.path.as_str());
+            if leaves_history && entry.is_some() && entry == fallback.as_deref() {
+                self.show_entry();
+            } else {
+                self.make_current(fallback);
             }
         }
         true
