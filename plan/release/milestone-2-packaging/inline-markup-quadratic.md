@@ -18,12 +18,12 @@ so that no file can hang it.
 
 ## Acceptance criteria
 
-- [ ] What costs the time is recorded here, for a paragraph and a cell.
-- [ ] Twice the length takes about twice the time, from 100 kB to 1 MB, for
+- [x] What costs the time is recorded here, for a paragraph and a cell.
+- [x] Twice the length takes about twice the time, from 100 kB to 1 MB, for
       emphasis, links, code spans, images with markup in the alt text, and
       escaped pipes, in a paragraph and in a table cell (a budget with a wide
       margin, as the other cost tests have).
-- [ ] The spans and their places are the same as before (property against
+- [x] The spans and their places are the same as before (property against
       the old way, kept in the tests or in a probe).
 
 ## Execution notes
@@ -135,3 +135,10 @@ parser of 1cf93b7e with this one over 5,000,000 random documents and the
 729 markdown files of the repository, with 145,800 pieces of them changed
 at random. No document differed; a tie broken the wrong way on purpose was
 found within 36,000 documents.
+
+**Verified (orchestrator, 2026-12-23):** `xtask red` 2 of 2 (16 tests); full
+`xtask ci` passed. The acceptance tests are unchanged by the implementer; the
+diff was read by the orchestrator. "Twice the length, twice the time" holds
+for every input of the criteria; one contrived input (hundreds of texts that
+are each other's ends, each after a NUL) grows as the length to the power 1.5,
+1 s at 1 MB, and is left. The places of inline-places-parser are unchanged.
