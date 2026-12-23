@@ -59,7 +59,9 @@
 //!   or all trailing spaces (comrak's range is empty or a space short
 //!   after some inputs, notably with CRLF);
 //! * a code span that spans lines ends in comrak before its closing
-//!   backticks; it ends with the next backtick run of the same length.
+//!   backticks; it ends with the next backtick run of the same length;
+//! * an HTML tag that spans lines ends in comrak behind the prefix of
+//!   another line; it ends where its text does behind its last line's own.
 //!
 //! A tab in the indent of a continuation line inside a nested list makes
 //! comrak report every column of that line, start and end, of every node,
@@ -98,7 +100,7 @@ use comrak::Node;
 use comrak::nodes::{LineColumn, NodeValue, Sourcepos};
 use pathlamp_model::{Span, SpanKind};
 use pathlamp_text::Range;
-use std::cell::LazyCell;
+use std::cell::{LazyCell, OnceCell};
 use std::collections::HashMap;
 
 /// Containers nested this deep (the top level is 0) keep their own span
@@ -114,6 +116,8 @@ struct Columns {
     /// Where the lines comrak names are, by their number; a line that is
     /// right is left out.
     lines: HashMap<usize, Line>,
+    /// The blocks around the block, once a node has asked for them.
+    around: OnceCell<Vec<Container>>,
 }
 
 /// Where a line that comrak names is in the source.
@@ -150,6 +154,7 @@ impl Ctx<'_> {
             let columns = Columns {
                 cell: None,
                 lines: self.shifted_lines(node),
+                around: OnceCell::new(),
             };
             return self.level(node, block, 0, &columns);
         };
@@ -164,6 +169,7 @@ impl Ctx<'_> {
         let columns = Columns {
             cell: None,
             lines: moved_lines(first, &definitions),
+            around: OnceCell::new(),
         };
         self.level(node, text, 0, &columns)
     }
@@ -174,6 +180,7 @@ impl Ctx<'_> {
         let columns = Columns {
             cell: Some(start),
             lines: HashMap::new(),
+            around: OnceCell::new(),
         };
         self.level(node, within, 0, &columns)
     }
@@ -330,6 +337,11 @@ impl Ctx<'_> {
                 NodeValue::LineBreak => offsets = self.break_offsets(lo, within.end.offset, true),
                 NodeValue::Code(c) => {
                     offsets.1 = self.code_end(offsets.0, c.num_backticks, offsets.1);
+                }
+                NodeValue::HtmlInline(tag) => {
+                    if let Some(end) = self.tag_end(node, tag, columns) {
+                        offsets.1 = end;
+                    }
                 }
                 _ => {}
             }
@@ -588,6 +600,25 @@ impl Ctx<'_> {
         end
     }
 
+    /// comrak ends a tag that spans lines behind the prefix of another line
+    /// of the block than the tag's last. It ends where its last line in
+    /// `tag`, the tag's text, does behind that line's own prefix. `None` for
+    /// a tag on one line, and where the source has another text there: after
+    /// a link over two lines comrak names too early a line.
+    fn tag_end(&self, node: Node<'_>, tag: &str, columns: &Columns) -> Option<usize> {
+        let (_, last) = tag.rsplit_once(['\n', '\r'])?;
+        // The rest of a split tab is spaces in the tag.
+        let last = last.trim_start_matches([' ', '\t']);
+        let named = node.data().sourcepos.end.line;
+        let number = columns.lines.get(&named).map_or(named, |line| line.number);
+        let around = columns.around.get_or_init(|| self.around(node));
+        let line = self.read_line(number);
+        let prefix = prefix(line, number, around);
+        let at = prefix.len + prefix.indent;
+        let holds = line[at..].starts_with(last);
+        holds.then(|| self.line_bytes(number).0 + at + last.len())
+    }
+
     /// Turn byte offsets into a range inside `within` and not before
     /// `floor`.
     fn fit(&self, (a, b): (usize, usize), floor: usize, within: Range) -> Range {
@@ -682,4 +713,32 @@ fn plain_text(node: Node<'_>) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::parse;
+    use pathlamp_text::TextStore;
+
+    /// The sources of the top spans of the first block in `s`, a quote.
+    fn quoted(s: &str) -> Vec<&str> {
+        let doc = parse("t.md", TextStore::from_bytes(s.as_bytes()));
+        let spans = &doc.blocks[0].children[0].spans;
+        spans
+            .iter()
+            .map(|span| &s[span.source.start.offset..span.source.end.offset])
+            .collect()
+    }
+
+    #[test]
+    fn a_tag_ends_at_its_own_bracket_not_at_a_quote_marker_or_a_later_one() {
+        assert_eq!(
+            quoted("> x\n> y <a\n>      > > z\n"),
+            ["x", "\n", "y ", "<a\n>      >", " > z"]
+        );
+        assert_eq!(
+            quoted("> x\n> y <a\n    > > z\n"),
+            ["x", "\n", "y ", "<a\n    >", " > z"]
+        );
+    }
 }

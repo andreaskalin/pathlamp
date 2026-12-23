@@ -311,7 +311,7 @@ fn verify_level(
                 }
             }
             SpanKind::Text if s.class.as_deref() == Some("html.inline") => {
-                if own != s.text {
+                if !is_tag_source(own, &s.text) {
                     return Err(format!("html {own:?} vs {:?}", s.text));
                 }
             }
@@ -341,6 +341,22 @@ fn verify_level(
         return Err(format!("trailing gap {gap:?}"));
     }
     Ok(())
+}
+
+/// Whether `own` is the source of the tag `tag`: the same lines, each
+/// later one perhaps behind a quote marker or an indent. What comrak
+/// leaves of a tab that a list splits is spaces in the tag, not compared.
+fn is_tag_source(own: &str, tag: &str) -> bool {
+    let lines = |t: &str| t.replace("\r\n", "\n").replace('\r', "\n");
+    let (own, tag) = (lines(own), lines(tag));
+    let mut pairs = own.split('\n').zip(tag.split('\n'));
+    let first = pairs.next().is_some_and(|(own, tag)| own == tag);
+    own.split('\n').count() == tag.split('\n').count()
+        && first
+        && pairs.all(|(own, tag)| {
+            own.strip_suffix(tag.trim_start())
+                .is_some_and(|prefix| prefix.chars().all(|c| "> \t".contains(c)))
+        })
 }
 
 /// Exactness of the cell spans of a table block: every cell's spans are

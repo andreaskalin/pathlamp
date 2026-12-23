@@ -16,6 +16,11 @@ so that its links and emphasis are what I see.
 * A table with a header only, in a footnote, ends too early: `[^1]: x` /
   `    | a |` / `    |---|`, with a reference to it, has the source
   `| a |` / `    |`.
+* From the implementer of places-above-crlf-table, older: a code span with a
+  line ending just inside its backticks keeps its spaces with CRLF: `" b "`
+  where LF gives `"b"`.
+* Left as they are, as no program writes such files now: with a lone CR a
+  footnote ends at its first blank line, and front matter is not found.
 
 ## Acceptance criteria
 
@@ -23,6 +28,7 @@ so that its links and emphasis are what I see.
       lines, every span has its own source.
 - [ ] A table with a header only has its whole source in a footnote, a quote
       and a list.
+- [ ] A code span over two lines has the same text with CRLF as with LF.
 - [ ] The parser's range properties hold with both among their pieces.
 
 ## Execution notes

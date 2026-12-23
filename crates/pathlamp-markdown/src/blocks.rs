@@ -35,6 +35,7 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
     });
     let arena = Arena::new();
     let root = comrak::parse_document(&arena, &input, &options());
+    ctx.end_paragraphs_above_tables(root);
     let whole = Range {
         start: text.offset_to_pos(0).expect("0 is a boundary"),
         end: text
@@ -212,6 +213,24 @@ fn is_container(node: Node<'_>) -> bool {
     )
 }
 
+/// Whether `node`, which a table follows, is a paragraph whose last line is
+/// `above`, the one above the table: comrak made both of one paragraph.
+/// Otherwise a blank line is between them.
+fn reaches_line(node: Node<'_>, above: usize) -> bool {
+    let ast = node.data();
+    let (start, end) = (ast.sourcepos.start, ast.sourcepos.end);
+    // comrak moved the end to the start, which a task's marker moves on
+    // later, unless the text is one byte and does end there.
+    let moved = (end.line, end.column) <= (start.line, start.column);
+    let one_byte = || {
+        node.first_child().is_some_and(|only| {
+            let is_byte = matches!(&only.data().value, NodeValue::Text(t) if t.len() == 1);
+            is_byte && only.next_sibling().is_none()
+        })
+    };
+    matches!(ast.value, NodeValue::Paragraph) && (end.line == above || moved && !one_byte())
+}
+
 /// Number of columns of a table `node`.
 fn widths_len(node: Node<'_>) -> usize {
     match &node.data.borrow().value {
@@ -280,6 +299,27 @@ impl<'t> Ctx<'t> {
             pipes: OnceCell::new(),
         }
     }
+
+    /// Put right the end of every paragraph that comrak made of the lines
+    /// above a table's header. When the last of them ends in CRLF, comrak
+    /// counts none of its bytes; when it is a lazy line of a list item
+    /// besides, the end is then moved to the paragraph's start.
+    fn end_paragraphs_above_tables(&self, root: Node<'_>) {
+        for table in root.descendants() {
+            let ast = table.data();
+            if !matches!(ast.value, NodeValue::Table(_)) {
+                continue;
+            }
+            let above = ast.sourcepos.start.line.saturating_sub(1);
+            if let Some(paragraph) = table.previous_sibling()
+                && reaches_line(paragraph, above)
+            {
+                let column = self.text.line_text(above).map_or(0, str::len);
+                paragraph.data_mut().sourcepos.end = (above, column).into();
+            }
+        }
+    }
+
     /// The block for `node`, or `None` for a node that is not a block of
     /// the model (inline nodes, front matter, and so on).
     fn block(&self, node: Node<'_>, parent: Range) -> Option<Block> {
@@ -514,14 +554,9 @@ impl<'t> Ctx<'t> {
     /// leaf (a lazy paragraph line) reaches is its text, not a marker.
     ///
     /// A paragraph is asked itself, as its inline nodes can be reported on
-    /// too early a line (see `crate::inlines`). Not so one that comrak made
-    /// of the lines above a table: it can end that too early.
+    /// too early a line (see `crate::inlines`).
     fn content_end(&self, node: Node<'_>) -> usize {
-        let whole = |node: Node<'_>| {
-            let table = |next: Node<'_>| matches!(next.data().value, NodeValue::Table(_));
-            matches!(node.data().value, NodeValue::Paragraph)
-                && !node.next_sibling().is_some_and(table)
-        };
+        let whole = |node: Node<'_>| matches!(node.data().value, NodeValue::Paragraph);
         let mut leaf = node;
         while !whole(leaf)
             && let Some(last) = leaf.last_child()
@@ -717,6 +752,36 @@ fn trim_end(s: &str, start: usize, mut end: usize, markers: usize, floor: usize)
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    /// The sources of the paragraphs right before a table in `s`.
+    fn before_tables(s: &str) -> Vec<&str> {
+        fn find<'s>(s: &'s str, blocks: &[Block], out: &mut Vec<&'s str>) {
+            for pair in blocks.windows(2) {
+                if let (BlockKind::Paragraph, BlockKind::Table { .. }) =
+                    (&pair[0].kind, &pair[1].kind)
+                {
+                    out.push(&s[pair[0].source.start.offset..pair[0].source.end.offset]);
+                }
+            }
+            blocks.iter().for_each(|b| find(s, &b.children, out));
+        }
+        let mut out = Vec::new();
+        let parsed = blocks(&TextStore::from_bytes(s.as_bytes()));
+        find(s, &parsed.blocks, &mut out);
+        out
+    }
+
+    #[test]
+    fn a_paragraph_ends_on_the_line_above_the_table_only_if_it_reaches_it() {
+        let table = "  | h |\r\n  |---|\r\n";
+        let above = |lines: &str| format!("{lines}{table}");
+        // The end is moved to the start, a task's before its marker.
+        assert_eq!(before_tables(&above("- a\r\nb\r\n")), ["a\r\nb"]);
+        assert_eq!(before_tables(&above("- [ ] a\r\nb\r\n")), ["a\r\nb"]);
+        // One byte that ends where it starts, with a blank line under it.
+        assert_eq!(before_tables(&above("- a\r\n\r\n")), ["a"]);
+        assert_eq!(before_tables(&above("- [ ] a\r\n\r\n")), ["a"]);
+    }
 
     /// The place in the source found by walking the cell from its start.
     fn walked(s: &str, offset: usize, start: usize) -> usize {

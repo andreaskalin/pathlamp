@@ -22,6 +22,14 @@ so that I am where I was.
   leaves the view at the old match (line 41, top 38). A viewer that had the
   new text from the start goes back to where the search began, or to the
   nearer match. Enter after a removed match differs in the same way.
+* From the review of format-and-abort-place (2026-12-23), older: a search
+  begun by command and left running, cursor mode off: `search.start` at line
+  40, read on to line 90, then `/` and Escape: the view is at line 40, and
+  `/z` Enter searches from line 40. The prompt has to begin a search of its
+  own at the place shown. With the mode on it is right.
+* Also there, older, scripts only: after another document was shown,
+  `search.abort` puts the top one row off, in one-line JSON at row 0 instead
+  of 20, where `docs/commands.md` says "exactly".
 
 ## Acceptance criteria
 
@@ -32,6 +40,8 @@ so that I am where I was.
       began at, as with the mode on.
 - [ ] A reload that removes the match, or adds a nearer one, while a search
       is typed shows what typing it in the new text shows.
+- [ ] `/` after a search by command was left running begins at the place
+      shown, and Escape goes back there.
 - [ ] In the directory pane Escape goes back to the entry the search began
       at when the listing has changed.
 

@@ -246,7 +246,7 @@ backlog items):
 * [x] [A long line full of markup opens in time in proportion to its length](milestone-2-packaging/inline-markup-quadratic.md) — 5 pts (found 2026-12-23 by align-older-losses; older; do it early; split roles)
 * [x] [The parser gives inline text its place in cells, tabbed lists and beside a NUL](milestone-2-packaging/inline-places-parser.md) — 3 pts (found 2026-12-23 by align-older-losses; older; split roles)
 * [x] [Text after a link definition in the same paragraph has its own source](milestone-2-packaging/places-after-definition.md) — 3 pts (found 2026-12-23 by inline-places-parser; older; split roles)
-* [ ] [A paragraph right above a table has its places in a file with CRLF](milestone-2-packaging/places-above-crlf-table.md) — 3 pts (found 2026-12-23 by places-after-definition; older; split roles)
+* [x] [A paragraph right above a table has its places in a file with CRLF](milestone-2-packaging/places-above-crlf-table.md) — 3 pts (found 2026-12-23 by places-after-definition; older; split roles)
 * [ ] [An escaped pipe in the lines above a table does not shift what follows](milestone-2-packaging/escaped-pipe-above-table.md) — 2 pts (found 2026-12-23 by places-above-crlf-table; older; split roles)
 * [ ] [Markup after a link written over two lines has its own source](milestone-2-packaging/places-after-multiline-link.md) — 5 pts (found 2026-12-23 by inline-places-parser; older; split roles)
 * [ ] [Back returns the cursor to the line it was on](milestone-2-packaging/back-keeps-cursor-entry.md) — 3 pts (found 2026-12-23 by the review of list-cursor-by-entry; older; split roles)
