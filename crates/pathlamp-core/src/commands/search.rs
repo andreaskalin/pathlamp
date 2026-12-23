@@ -284,14 +284,15 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Ends the search and restores the location and view captured \
              at `search.start`, exactly, with no history entry; in a file \
-             closed and opened again since, the nearest place it still \
+             closed and opened again since, or a directory that is \
+             filtered or has a folder collapsed, the nearest place it \
              has. No search in progress: error 1002. Returns the \
              location.",
         ),
         |open: &mut Open, _: NoParams| {
             let live = open.set_search(None).ok_or_else(no_session)?;
             open.set_highlights(&live.start.path, Vec::new());
-            restore(open, live.start);
+            restore(open, live);
             open.location()
                 .cloned()
                 .ok_or_else(|| Error::not_found("nav.no_document", "no document is open"))
@@ -301,9 +302,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 
 fn start(open: &mut Open, p: StartParams) -> Result<Found, Error> {
     if let Some(previous) = open.set_search(None) {
-        restore(open, previous.start);
+        restore(open, previous);
     }
-    let (Some(document), Some(location)) = (open.current(), open.location()) else {
+    let (Some(document), Some(location), Some(kept)) =
+        (open.current(), open.location(), open.leaving())
+    else {
         return Err(Error::not_found("nav.no_document", "no document is open"));
     };
     let direction = match p.direction {
@@ -318,7 +321,12 @@ fn start(open: &mut Open, p: StartParams) -> Result<Found, Error> {
     )
     .map_err(invalid_pattern)?;
     let start = location.clone();
-    Ok(show(open, LiveSearch { session, start }, true))
+    let live = LiveSearch {
+        session,
+        start,
+        kept,
+    };
+    Ok(show(open, live, true))
 }
 
 fn update(open: &mut Open, pattern: &str) -> Result<Found, Error> {
@@ -343,7 +351,7 @@ fn accept(open: &mut Open) -> Result<Location, Error> {
         ));
     };
     let document = document.clone();
-    open.move_cursor(live.start);
+    open.show_kept(live.kept, live.start);
     Ok(open.jump(document, found.start).clone())
 }
 
@@ -502,11 +510,11 @@ fn show(open: &mut Open, live: LiveSearch, pattern_valid: bool) -> Found {
     }
 }
 
-/// Returns to `start`, the location captured at `search.start`, when
-/// its document is still the current one.
-fn restore(open: &mut Open, start: Location) {
-    if open.current().is_some_and(|d| d.path == start.path) {
-        open.move_cursor(start);
+/// Returns to where the search `live` began, the location captured at
+/// `search.start`, when its document is still the current one.
+fn restore(open: &mut Open, live: LiveSearch) {
+    if open.current().is_some_and(|d| d.path == live.start.path) {
+        open.show_kept(live.kept, live.start);
     }
 }
 

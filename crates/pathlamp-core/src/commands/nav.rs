@@ -237,7 +237,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              and view recorded there; the location left is recorded first, \
              so `nav.forward` returns to it (not when it is in another file \
              than the entry left, as after `doc.close`: the entry is kept \
-             then). Fewer than `count` entries back: \
+             then). In a directory that is filtered, or has a folder \
+             collapsed, an entry it does not show now goes to the nearest \
+             line it has, and is kept as it was unless the cursor is moved \
+             there. Fewer than `count` entries back: \
              nothing moves, error 1002. Returns the location.",
         ),
         |context: &mut Context<'_, Open>, p: StepParams| {
@@ -273,7 +276,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `location`, and `index`, the entry the session is at. When a \
              file that changed while it was closed is opened again, its \
              entries are kept within its text: a line past the end becomes \
-             the last line.",
+             the last line. An entry in a directory stays as it was \
+             recorded, also when a filter or a collapsed folder leaves the \
+             listing without that line.",
         ),
         |open: &mut Open, _: NoParams| {
             let history = open.history();
