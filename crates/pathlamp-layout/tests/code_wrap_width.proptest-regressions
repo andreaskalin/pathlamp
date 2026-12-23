@@ -6,3 +6,4 @@
 # everyone who runs the test benefits from these saved cases.
 cc dcc3b6d1cc16cf06f9f416dc471a9559da5f324d166af05bdc9648e5027fe326 # shrinks to code = "aa\tᤳᤳ", w = 8, numbers = true
 cc 0fd521e25840f32da8bfa31294d10b112734138deab30e27fcfaaec288bb2970 # shrinks to code = "\t\t𑶓𑶓中", w = 14, numbers = true
+cc af8f495ed86c4c3744222464b97e787a86e761372c53cdaef40cd2362a9bb4b3 # shrinks to code = "\u{600} \u{600}\u{600}\t", w = 2, numbers = false, tab = 7, wide = false

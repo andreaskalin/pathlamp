@@ -28,9 +28,14 @@
 //! are taken as wide and the Unicode borders would leave the code under
 //! two columns (below `W` 8), the frame is drawn with the Ascii glyphs,
 //! which are one cell. A border is filled by cells, with a space for a
-//! cell left over, as a table's divider is. Under that the code is laid out without a frame: the same
-//! hard wrap at `W` columns (0 counts as 1), class `code.block` only, no
-//! borders and no label. No text is ever dropped.
+//! cell left over, as a table's divider is. The code, its padding and the
+//! label are measured as drawn too, a style run at a time: a spacing mark
+//! joins the space before it, and a prepended mark the space after it,
+//! where the padding is a space longer if that space adds no cell.
+//!
+//! Below `W` 6 the code is laid out without a frame: the same hard wrap at
+//! `W` columns (0 counts as 1), class `code.block` only, no borders and no
+//! label. No text is ever dropped.
 //!
 //! With [`code_line_numbers`] a framed block is numbered:
 //! a body row is the left border, a space, the gutter, the code, a space
@@ -90,7 +95,7 @@ use crate::builder::{Builder, fill};
 use crate::map::Unit;
 use crate::{BlockMode, CodeLayout, Glyphs, Run};
 use pathlamp_model::{Block, BlockKind};
-use pathlamp_text::{WidthOptions, graphemes, sanitise, width_of};
+use pathlamp_text::{WidthOptions, graphemes, joins, sanitise, width_of};
 
 /// The narrowest layout width that is framed, with one-cell borders.
 const MIN_FRAME: usize = 6;
@@ -190,7 +195,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
     if framed {
         let label = lang
             .filter(|l| !l.is_empty())
-            .map(|l| label_cells(b, &sanitise(l)))
+            .map(|l| label_texts(b, &sanitise(l)))
             .unwrap_or_default();
         let range = open.unwrap_or((start, start));
         frame_line(b, id, width, glyphs, Some(&label), open.is_some(), range);
@@ -391,17 +396,10 @@ fn render(b: &Builder<'_>, s: &str, at: usize) -> Vec<Cell> {
         .collect()
 }
 
-/// The cells of a language label; they map to nothing.
-fn label_cells(b: &Builder<'_>, s: &str) -> Vec<Cell> {
-    b.cells(s)
-        .into_iter()
-        .map(|(text, width)| Cell {
-            text,
-            width,
-            source: 0..0,
-            mapped: false,
-        })
-        .collect()
+/// The graphemes of a language label as shown, sanitised and with tabs
+/// expanded.
+fn label_texts(b: &Builder<'_>, s: &str) -> Vec<String> {
+    b.cells(s).into_iter().map(|(text, _)| text).collect()
 }
 
 /// The cells `text` adds after `last`, the last grapheme of what is
@@ -416,9 +414,34 @@ fn added(text: &str, last: &str, width: WidthOptions) -> (usize, String) {
     )
 }
 
-/// Hard-wrap `cells` into rows of at most `room` columns; a cell wider
-/// than the room (a tab) is split into space cells that fit, any other
-/// goes alone on its row. Always at least one row. A cell is as wide as
+/// The cells `cell` adds after `last`, the end of what is drawn before
+/// it in its style run, which becomes that of the run with the cell.
+/// `before` is the text before it in the code line. A cell that joins
+/// neither is as wide as where it was collected, and is not measured
+/// again.
+fn on_row(cell: &Cell, before: &str, last: &mut String, width: WidthOptions) -> usize {
+    if joins(last, &cell.text) || (last != before && joins(before, &cell.text)) {
+        let (cells, next) = added(&cell.text, last, width);
+        *last = next;
+        cells
+    } else {
+        last.clear();
+        last.push_str(&cell.text);
+        cell.width
+    }
+}
+
+/// The spaces that add `cells` cells, one at least, at the end of the
+/// style run `run`: a space each, and one more when the first joins a
+/// prepended mark `run` ends with and adds nothing.
+fn padding(run: &str, cells: usize, width: WidthOptions) -> String {
+    let lost = joins(run, " ") && added(" ", run, width).0 == 0;
+    " ".repeat(cells + usize::from(lost))
+}
+
+/// Hard-wrap `cells` into rows of at most `room` columns; a tab
+/// wider than the room is split into space cells that fit, any other
+/// cell wider than it goes alone on its row. Always at least one row. A cell is as wide as
 /// it is after the one before it on its row, or after `lead` at the start
 /// of one: a cluster that joined what came before it in the line is
 /// another width where a row starts.
@@ -427,8 +450,11 @@ fn wrap(cells: Vec<Cell>, room: usize, lead: &str, width: WidthOptions) -> Vec<V
     let mut used = 0;
     let mut last = lead.to_string();
     for cell in cells {
-        let pieces = if cell.width > room && cell.text.chars().all(|c| c == ' ') {
-            let mut left = cell.width;
+        // A tab's spaces are what it is wide at the start of a row, which
+        // is where one wider than the room goes: a space more than it
+        // added where its first one joined a prepended mark.
+        let pieces = if cell.text.len() > room && cell.text.chars().all(|c| c == ' ') {
+            let mut left = cell.text.len();
             let mut pieces = Vec::new();
             while left > 0 {
                 let w = left.min(room);
@@ -445,16 +471,19 @@ fn wrap(cells: Vec<Cell>, room: usize, lead: &str, width: WidthOptions) -> Vec<V
             vec![cell]
         };
         for mut piece in pieces {
-            let row = rows.last_mut().expect("there is a row");
-            let (mut w, mut next) = added(&piece.text, &last, width);
-            if !row.is_empty() && w > 0 && used + w > room {
+            let before = rows.iter().rev().find_map(|row| row.last());
+            let before = before.map_or("", |c: &Cell| c.text.as_str());
+            let mut w = on_row(&piece, before, &mut last, width);
+            let taken = rows.last().is_some_and(|row| !row.is_empty());
+            if taken && w > 0 && used + w > room {
+                last.clear();
+                last.push_str(lead);
+                w = on_row(&piece, before, &mut last, width);
                 rows.push(Vec::new());
                 used = 0;
-                (w, next) = added(&piece.text, lead, width);
             }
             piece.width = w;
             used += w;
-            last = next;
             rows.last_mut().expect("there is a row").push(piece);
         }
     }
@@ -569,7 +598,8 @@ fn body_line(
     match side {
         Some((room, v, _)) => {
             let fill = room.saturating_sub(used) + 1;
-            runs.push(run(format!("{code}{}", " ".repeat(fill)), CODE));
+            code.push_str(&padding(&code, fill, b.width_options()));
+            runs.push(run(code, CODE));
             unmapped(&mut units, &mut col, fill);
             runs.push(run(v.to_string(), FRAME));
             unmapped(&mut units, &mut col, edge);
@@ -580,7 +610,30 @@ fn body_line(
     b.line(id, runs, units, span.0, span.1);
 }
 
-/// A border line of the frame: the top with the `label`'s cells, or,
+/// The style run of a label, its graphemes `texts`, with a cell of space
+/// on each side and cut to `room` cells, and its width as drawn. None
+/// when no grapheme of it fits.
+fn label_run(texts: &[String], room: usize, width: WidthOptions) -> Option<(String, usize)> {
+    let mut shown = String::from(" ");
+    let mut used = 1;
+    let mut last = shown.clone();
+    for text in texts {
+        let (w, next) = added(text, &last, width);
+        if used + w + 1 > room {
+            break;
+        }
+        shown.push_str(text);
+        used += w;
+        last = next;
+    }
+    if shown.len() == 1 {
+        return None;
+    }
+    shown.push_str(&padding(&shown, 1, width));
+    Some((shown, used + 1))
+}
+
+/// A border line of the frame: the top with the `label`'s graphemes, or,
 /// without one, the bottom. Its one unit maps to the start of the fence
 /// line in `range` when `fenced`, and to nothing otherwise.
 ///
@@ -622,7 +675,7 @@ fn frame_line(
     id: &str,
     width: usize,
     glyphs: Glyphs,
-    label: Option<&[Cell]>,
+    label: Option<&[String]>,
     fenced: bool,
     span: Span,
 ) {
@@ -633,30 +686,200 @@ fn frame_line(
     };
     let options = b.width_options();
     let room = width - width_of(left, options) - width_of(right, options);
-    let mut shown = String::new();
-    let mut label_width = 0;
-    if let Some(cells) = label {
-        for c in cells {
-            if label_width + c.width + 2 > room {
-                break;
-            }
-            shown.push_str(&c.text);
-            label_width += c.width;
+    let runs = match label.and_then(|texts| label_run(texts, room, options)) {
+        None => {
+            let fill = fill(g.horizontal, room, options);
+            vec![run(format!("{left}{fill}{right}"), FRAME)]
         }
-        if !shown.is_empty() {
-            label_width += 2;
+        Some((shown, label_width)) => {
+            let fill = fill(g.horizontal, room - label_width, options);
+            vec![
+                run(left.to_string(), FRAME),
+                run(shown, LANG),
+                run(format!("{fill}{right}"), FRAME),
+            ]
         }
-    }
-    let fill = fill(g.horizontal, room - label_width, options);
-    let runs = if shown.is_empty() {
-        vec![run(format!("{left}{fill}{right}"), FRAME)]
-    } else {
-        vec![
-            run(left.to_string(), FRAME),
-            run(format!(" {shown} "), LANG),
-            run(format!("{fill}{right}"), FRAME),
-        ]
     };
     let unit = Unit::single(0, width, fenced.then_some(span.0..span.1));
     b.line(id, runs, vec![unit], span.0, span.1);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pathlamp_text::AmbiguousWidth;
+    use proptest::prelude::*;
+
+    /// A cell of `text` that adds `width` cells where it was collected.
+    fn cell(text: &str, width: usize) -> Cell {
+        Cell {
+            text: text.to_string(),
+            width,
+            source: 0..1,
+            mapped: true,
+        }
+    }
+
+    fn texts(rows: &[Vec<Cell>]) -> Vec<Vec<&str>> {
+        rows.iter()
+            .map(|row| row.iter().map(|c| c.text.as_str()).collect())
+            .collect()
+    }
+
+    /// Two prepended marks and the first space of the tab after them are
+    /// one cluster of two cells, so the tab's three spaces add two there.
+    /// They are three at the start of the next row, wider than it.
+    #[test]
+    fn a_tab_that_joined_is_split_by_its_width_at_the_start_of_a_row() {
+        let cells = vec![cell("\u{600}\u{600}", 2), cell("   ", 2)];
+        let rows = wrap(cells, 2, " ", WidthOptions::default());
+        assert_eq!(
+            texts(&rows),
+            [vec!["\u{600}\u{600}"], vec!["  "], vec![" "]]
+        );
+        let mapped: Vec<bool> = rows.iter().map(|r| r[0].mapped).collect();
+        assert_eq!(mapped, [true, true, false]);
+    }
+
+    /// `texts` as the cells of a code line: each as wide as it is after
+    /// the ones before it, as the builder collects them.
+    fn collected(texts: &[String], width: WidthOptions) -> Vec<Cell> {
+        let mut last = String::new();
+        texts
+            .iter()
+            .map(|text| {
+                let (cells, next) = added(text, &last, width);
+                last = next;
+                cell(text, cells)
+            })
+            .collect()
+    }
+
+    /// What [`wrap`] gives, every cell measured joined: the text and
+    /// width of each, by row.
+    fn joined_wrap(
+        cells: Vec<Cell>,
+        room: usize,
+        lead: &str,
+        width: WidthOptions,
+    ) -> Vec<Vec<(String, usize)>> {
+        let mut rows: Vec<Vec<(String, usize)>> = vec![Vec::new()];
+        let mut used = 0;
+        let mut last = lead.to_string();
+        for cell in cells {
+            let mut pieces = vec![cell.text];
+            if pieces[0].len() > room && pieces[0].chars().all(|c| c == ' ') {
+                let left = pieces[0].len();
+                pieces = (0..left)
+                    .step_by(room)
+                    .map(|at| " ".repeat(room.min(left - at)))
+                    .collect();
+            }
+            for text in pieces {
+                let taken = rows.last().is_some_and(|row| !row.is_empty());
+                let (mut w, mut next) = added(&text, &last, width);
+                if taken && w > 0 && used + w > room {
+                    rows.push(Vec::new());
+                    used = 0;
+                    (w, next) = added(&text, lead, width);
+                }
+                used += w;
+                last = next;
+                rows.last_mut().expect("there is a row").push((text, w));
+            }
+        }
+        rows
+    }
+
+    /// A piece of a code line as shown: what joins and what does not, and
+    /// a tab's spaces.
+    fn shown_piece() -> impl Strategy<Value = String> {
+        prop_oneof![
+            3 => "[a-c ]",
+            1 => (1..9usize).prop_map(|n| " ".repeat(n)),
+            3 => prop::sample::select(vec![
+                "\u{301}", "\u{9cb}", "\u{600}", "\u{1933}", "\u{11d93}", "\u{200d}",
+                "👨", "👨\u{200d}👩", "🇸", "🇸🇪", "\u{1100}", "\u{1161}",
+                "\u{11a8}", "\u{4e2d}", "①",
+            ])
+            .prop_map(str::to_string),
+        ]
+    }
+
+    proptest! {
+        /// Cells that cannot join are not measured again, and the rows
+        /// are those of measuring every cell joined.
+        #[test]
+        fn rows_are_those_of_every_cell_measured_joined(
+            pieces in prop::collection::vec(shown_piece(), 0..24),
+            graphemes_of_the_line in any::<bool>(),
+            room in 1..12usize,
+            lead in prop::sample::select(vec!["", " "]),
+            wide in any::<bool>(),
+        ) {
+            let mut width = WidthOptions::default();
+            if wide {
+                width.ambiguous = AmbiguousWidth::Wide;
+            }
+            // The graphemes of one text, or pieces that may join: what
+            // is shown for a tab or a control joins what follows it.
+            let texts: Vec<String> = if graphemes_of_the_line {
+                graphemes(&pieces.concat()).map(str::to_string).collect()
+            } else {
+                pieces
+            };
+            let cells = collected(&texts, width);
+            let expected = joined_wrap(cells.clone(), room, lead, width);
+            let rows: Vec<Vec<(String, usize)>> = wrap(cells, room, lead, width)
+                .into_iter()
+                .map(|row| row.into_iter().map(|c| (c.text, c.width)).collect())
+                .collect();
+            prop_assert_eq!(rows, expected);
+        }
+    }
+
+    #[test]
+    fn padding_is_a_space_a_cell_but_for_one_that_joins_without_adding() {
+        let width = WidthOptions::default();
+        for (run, cells, spaces) in [
+            (" ab", 3, 3),
+            (" ", 3, 3),
+            ("", 1, 1),
+            // One prepended mark and a space are a cluster of two cells.
+            (" \u{600}", 1, 1),
+            // Two are two cells, with the space after them or without.
+            (" \u{600}\u{600}", 1, 2),
+            (" \u{600}\u{600}", 3, 4),
+        ] {
+            let padding = padding(run, cells, width);
+            assert_eq!(padding, " ".repeat(spaces), "{run:?}, {cells}");
+            let drawn = width_of(&format!("{run}{padding}"), width);
+            assert_eq!(drawn, width_of(run, width) + cells, "{run:?}, {cells}");
+        }
+    }
+
+    /// Spacing marks take a cell less after the space before the label,
+    /// and prepended marks may take the space after it: the width is that
+    /// of the run as drawn, with a cell of space at its end, and the label
+    /// is cut by it.
+    #[test]
+    fn a_label_is_cut_and_counted_by_the_cells_it_is_drawn_with() {
+        let width = WidthOptions::default();
+        let marks = ["\u{9cb}\u{9cb}".to_string()];
+        let prepended = ["\u{600}\u{600}".to_string()];
+        let plain = ["a".to_string(), "b".to_string()];
+        for (texts, room, expected) in [
+            (&plain[..], 4, Some((" ab ", 4))),
+            (&plain, 3, Some((" a ", 3))),
+            (&plain, 2, None),
+            (&marks, 3, Some((" \u{9cb}\u{9cb} ", 3))),
+            (&marks, 2, None),
+            (&prepended, 4, Some((" \u{600}\u{600}  ", 4))),
+            (&prepended, 3, None),
+        ] {
+            let shown = label_run(texts, room, width);
+            let expected = expected.map(|(text, cells)| (text.to_string(), cells));
+            assert_eq!(shown, expected, "room {room}");
+        }
+    }
 }
