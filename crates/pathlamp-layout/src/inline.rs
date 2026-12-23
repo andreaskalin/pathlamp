@@ -405,7 +405,7 @@ mod tests {
             assert_eq!(ranges, [2..3, 3..end, end..end + 1], "{source:?}");
         }
         assert_eq!(
-            aligned("\u{20}\u{9cb}b", "` \n\t\u{9cb}b `", true),
+            aligned(" \u{9cb}b", "` \n\t\u{9cb}b `", true),
             [(" \u{9cb}", "\n\t\u{9cb}"), ("b", "b")]
         );
     }
