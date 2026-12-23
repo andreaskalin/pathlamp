@@ -480,4 +480,17 @@ mod tests {
             [("\u{226b}\u{20d2}", "&nGt;"), ("&", "&#38;"), ("b", "b")]
         );
     }
+
+    #[test]
+    fn a_nul_in_text_is_the_source_of_its_space() {
+        for (rendered, source, last) in [
+            ("a &amp;b", "a\0\\&amp;b", "b"),
+            ("a ©", "a\0&copy;", "&copy;"),
+            ("a  \\*", "a\0\0\\\\\\*", "*"),
+        ] {
+            let units = aligned(rendered, source, false);
+            assert_eq!(units[..2], [("a", "a"), (" ", "\0")], "{source:?}");
+            assert_eq!(units.last().unwrap().1, last, "{source:?}");
+        }
+    }
 }
