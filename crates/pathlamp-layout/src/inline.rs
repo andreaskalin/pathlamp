@@ -157,16 +157,19 @@ fn align<'r>(
             })
             .collect();
     }
-    let end = source.end;
-    let mut cur = source.start;
+    let base = source.start;
+    let source = &text[source];
+    let mut reader = Reader::new(source, code);
     if code {
-        cur += text[cur..end].bytes().take_while(|&b| b == b'`').count();
-        cur += stripped(&text[cur..end], rendered);
+        reader.at = source.bytes().take_while(|&b| b == b'`').count();
+        reader.at += stripped(&source[reader.at..], rendered);
     }
+    let end = base + source.len();
     let mut out: Vec<(&str, Range<usize>)> = Vec::new();
     let mut at = 0;
     let mut lost: Option<Range<usize>> = None;
     for g in graphemes(rendered) {
+        let from = at;
         at += g.len();
         let newline = g == "\n" || g == "\r\n";
         if let Some(range) = &mut lost {
@@ -176,14 +179,9 @@ fn align<'r>(
             out.push((g, range.clone()));
             continue;
         }
-        let from = at - g.len();
-        let unit = cluster(&text[cur..end], g, &rendered[from..], code);
-        match unit {
-            Some(range) => {
-                let range = cur + range.start..cur + range.end;
-                cur = range.end;
-                out.push((g, range));
-            }
+        let cur = base + reader.at;
+        match reader.grapheme(g, &rendered[from..]) {
+            Some(range) => out.push((g, base + range.start..base + range.end)),
             None => {
                 let range = match out.last() {
                     _ if newline => end..end,
@@ -229,42 +227,87 @@ const ENTITY_SECONDS: [char; 6] = [
     '\u{331}', '\u{333}', '\u{338}', '\u{20d2}', '\u{20e5}', '\u{fe00}',
 ];
 
-/// Where the characters of the grapheme `g` are in `rest`, the source not
-/// aligned yet: from the start of the first one's piece to the end of the
-/// last one's. `rendered` is the rendered text from `g` on.
-fn cluster(rest: &str, g: &str, rendered: &str, code: bool) -> Option<Range<usize>> {
-    // The piece of the character `c`, `i` bytes into `g`, at `from` or after.
-    let next = |from: usize, i: usize, c: char| {
-        let (ahead, len) = (&rest[from..], c.len_utf8());
-        piece(ahead, c, &rendered[i + len..], code)
-            .or_else(|| ahead.find(c).map(|at| at..at + len))
-            .map(|p| from + p.start..from + p.end)
-    };
-    let mut chars = g.char_indices();
-    let (i, c) = chars.next()?;
-    let first = next(0, i, c)?;
-    if chars.as_str().is_empty() {
-        return Some(first);
-    }
-    let mut last = first.clone();
-    let mut after_entity = false;
-    for (i, c) in chars {
-        after_entity |= entity(&rest[last.clone()]).is_some();
-        let ahead = &rest[last.end..];
-        let own = ahead.starts_with(c) || numeric(ahead) == Some(c);
-        if after_entity && ENTITY_SECONDS.contains(&c) && !own {
-            continue;
+/// Whether `c` is the second character of `entity`, one of the two
+/// entities shown as two graphemes.
+fn second_grapheme(entity: &str, c: char) -> bool {
+    matches!((entity, c), ("&fjlig;", 'j') | ("&ThickSpace;", '\u{200a}'))
+}
+
+/// Reads a span's source along with its rendered text: each character's
+/// piece of the source, in order.
+struct Reader<'s> {
+    source: &'s str,
+    /// Where the source not read yet starts.
+    at: usize,
+    code: bool,
+    /// The entity that the character before was read from, while its
+    /// second character can follow.
+    entity: Option<Range<usize>>,
+}
+
+impl<'s> Reader<'s> {
+    fn new(source: &'s str, code: bool) -> Self {
+        Reader {
+            source,
+            at: 0,
+            code,
+            entity: None,
         }
-        last = next(last.end, i, c)?;
     }
-    // Skipped source can hold the first character too: the grapheme starts
-    // where it is whole, but for a newline shown as a space, which is
-    // never skipped.
-    let newline = rest[first.clone()].ends_with('\n');
-    if !newline && rest[..last.end].ends_with(g) {
-        return Some(last.end - g.len()..last.end);
+
+    /// Where the characters of the grapheme `g` are: from the start of the
+    /// first one's piece to the end of the last one's. `rendered` is the
+    /// rendered text from `g` on.
+    fn grapheme(&mut self, g: &str, rendered: &str) -> Option<Range<usize>> {
+        let mut chars = g.char_indices();
+        let (_, c) = chars.next()?;
+        let first = self.next(c, rendered)?;
+        if chars.as_str().is_empty() {
+            return Some(first);
+        }
+        let mut end = first.end;
+        for (i, c) in chars {
+            end = end.max(self.next(c, &rendered[i..])?.end);
+        }
+        // Skipped source can hold the first character too: the grapheme
+        // starts where it is whole, but for a newline shown as a space,
+        // which is never skipped.
+        let newline = self.source[first.clone()].ends_with('\n');
+        if !newline && self.source[..end].ends_with(g) {
+            return Some(end - g.len()..end);
+        }
+        Some(first.start..end)
     }
-    Some(first.start..last.end)
+
+    /// The source of `c`, the first character of `rendered`: its piece
+    /// here, or else the next place that holds it.
+    fn next(&mut self, c: char, rendered: &str) -> Option<Range<usize>> {
+        if let Some(entity) = self.second(c) {
+            return Some(entity);
+        }
+        let (rest, len) = (&self.source[self.at..], c.len_utf8());
+        let piece = piece(rest, c, &rendered[len..], self.code)
+            .or_else(|| rest.find(c).map(|at| at..at + len))?;
+        let range = self.at + piece.start..self.at + piece.end;
+        self.at = range.end;
+        if !self.code && self.source[range.clone()].starts_with('&') && range.len() > 1 {
+            self.entity = Some(range.clone());
+        } else if !ENTITY_SECONDS.contains(&c) {
+            self.entity = None;
+        }
+        Some(range)
+    }
+
+    /// The entity before, if `c` is its second character.
+    fn second(&mut self, c: char) -> Option<Range<usize>> {
+        let entity = self.entity.clone()?;
+        if second_grapheme(&self.source[entity.clone()], c) {
+            return self.entity.take();
+        }
+        let rest = &self.source[self.at..];
+        let own = rest.starts_with(c) || numeric(rest) == Some(c);
+        (ENTITY_SECONDS.contains(&c) && !own).then_some(entity)
+    }
 }
 
 /// The piece at the start of `rest` that is rendered as `c`, if one is;
