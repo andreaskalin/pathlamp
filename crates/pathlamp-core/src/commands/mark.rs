@@ -5,8 +5,9 @@
 use pathlamp_command::{
     CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
-use pathlamp_model::Location;
+use pathlamp_model::{Document, Location};
 use pathlamp_nav::PREVIOUS;
+use pathlamp_text::{Pos, PosSpec};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -145,7 +146,10 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Jumps to the mark `name`, as `nav.goto` does: opens its \
              document if it is not open (standard input as `doc.open` \
              opens it), moves to its position and records \
-             the jump in the history. `'` jumps to the position before the \
+             the jump in the history. In a file that changed while it was \
+             closed that is the mark's line and column, or the start of the \
+             line when it no longer has the column, the last line when the \
+             file is shorter. `'` jumps to the position before the \
              last jump, and the position left becomes the new `'`. A name \
              that is not set: error 1001, `mark.not_set`; a mark whose file \
              is gone: error 1001, `mark.target_missing`. Returns the \
@@ -170,9 +174,20 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     e
                 }
             })?;
-            Ok::<Location, Error>(open.jump(document, mark.pos).clone())
+            let pos = place_in(&document, mark.pos);
+            Ok::<Location, Error>(open.jump(document, pos).clone())
         },
     )
+}
+
+/// `pos`, taken in an earlier text of `document`'s file, in the text it
+/// has now: the same line and column, or the start of the line when it
+/// is shorter, the last line when the document is.
+fn place_in(document: &Document, pos: Pos) -> Pos {
+    document
+        .text
+        .resolve(&PosSpec::at_line_col(pos.line, pos.col))
+        .unwrap_or_else(|_| pathlamp_nav::line_start(document, pos.line))
 }
 
 /// The mark `name`, or `1001 mark.not_set`.

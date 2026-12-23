@@ -751,7 +751,7 @@ Result: object {anchor, path, pos, view}
 
 Layer: session · Stability: unstable
 
-Jumps to the mark `name`, as `nav.goto` does: opens its document if it is not open (standard input as `doc.open` opens it), moves to its position and records the jump in the history. `'` jumps to the position before the last jump, and the position left becomes the new `'`. A name that is not set: error 1001, `mark.not_set`; a mark whose file is gone: error 1001, `mark.target_missing`. Returns the location.
+Jumps to the mark `name`, as `nav.goto` does: opens its document if it is not open (standard input as `doc.open` opens it), moves to its position and records the jump in the history. In a file that changed while it was closed that is the mark's line and column, or the start of the line when it no longer has the column, the last line when the file is shorter. `'` jumps to the position before the last jump, and the position left becomes the new `'`. A name that is not set: error 1001, `mark.not_set`; a mark whose file is gone: error 1001, `mark.target_missing`. Returns the location.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
