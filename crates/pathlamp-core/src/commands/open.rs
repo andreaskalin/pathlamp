@@ -1358,8 +1358,8 @@ mod tests {
 
     /// For forty steps to and from a place at the end of a line of 25 MB.
     /// Walking the line for each takes 0.6 s in a debug build, not walking
-    /// it some milliseconds.
-    const STEPS_BUDGET: std::time::Duration = std::time::Duration::from_millis(100);
+    /// it 20 ms; a hosted CI runner is up to six times slower.
+    const STEPS_BUDGET: std::time::Duration = std::time::Duration::from_millis(300);
 
     #[test]
     fn a_step_to_or_from_a_far_column_of_a_file_does_not_walk_the_line() {
