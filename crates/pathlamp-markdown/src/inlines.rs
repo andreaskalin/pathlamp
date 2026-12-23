@@ -88,7 +88,7 @@
 //! one literal `text` leaf that holds their plain text (breaks as `"\n"`),
 //! so recursion in the model stays bounded and no text is lost.
 
-use crate::blocks::{Ctx, sound};
+use crate::blocks::{CellPlace, Ctx, sound};
 use crate::definitions::definition_lines;
 use crate::joined::Joined;
 use crate::links;
@@ -127,10 +127,10 @@ impl Ctx<'_> {
         self.level(node, text, 0, None)
     }
 
-    /// The inline spans of a table cell `node` whose first source byte is
-    /// `start` (see the crate docs for the escaped pipe repair).
-    pub(crate) fn cell_spans(&self, node: Node<'_>, within: Range, start: usize) -> Vec<Span> {
-        self.level(node, within, 0, Some(start))
+    /// The inline spans of a table cell `node` that is at `cell` (see the
+    /// crate docs for the escaped pipe repair).
+    pub(crate) fn cell_spans(&self, node: Node<'_>, within: Range, cell: CellPlace) -> Vec<Span> {
+        self.level(node, within, 0, Some(cell))
     }
 
     /// The first and the last line of the text of `node` if there are more
@@ -196,7 +196,7 @@ impl Ctx<'_> {
     }
 
     /// The text of `line` as comrak reads it.
-    fn read_line(&self, line: usize) -> &str {
+    pub(crate) fn read_line(&self, line: usize) -> &str {
         let start = self.line_bytes(line).0;
         let len = self.text.line_text(line).map_or(0, str::len);
         &self.read[start..start + len]
@@ -204,7 +204,7 @@ impl Ctx<'_> {
 
     /// The quotes, list items and footnote definitions around `node`, from
     /// the outermost in.
-    fn around(&self, node: Node<'_>) -> Vec<Container> {
+    pub(crate) fn around(&self, node: Node<'_>) -> Vec<Container> {
         let mut blocks: Vec<_> = node.ancestors().skip(1).collect();
         blocks.reverse();
         let mut around = Vec::new();
@@ -225,14 +225,20 @@ impl Ctx<'_> {
         around
     }
 
-    /// The source bytes of a node at `sp`: in a table cell whose first source
-    /// byte is `cell`, where comrak reduces `\|` escapes, or else in a block.
-    fn reported(&self, sp: Sourcepos, cell: Option<usize>) -> (usize, usize) {
+    /// The source bytes of a node at `sp`: in a block, or in the table cell
+    /// at `cell`, where comrak reduces `\|` escapes.
+    fn reported(&self, sp: Sourcepos, cell: Option<CellPlace>) -> (usize, usize) {
         let (start, end) = (sp.start, sp.end);
-        let (a, b) = self.bytes((start.line, start.column), (end.line, end.column));
+        let places = |shift: isize| {
+            let on = |column: usize| column.saturating_add_signed(shift);
+            self.bytes((start.line, on(start.column)), (end.line, on(end.column)))
+        };
         self.on_characters(match cell {
-            Some(start) => (self.unescape_pipes(a, start), self.unescape_pipes(b, start)),
-            None => (a, b),
+            Some(CellPlace { start, shift }) => {
+                let (a, b) = places(shift);
+                (self.unescape_pipes(a, start), self.unescape_pipes(b, start))
+            }
+            None => places(0),
         })
     }
 
@@ -241,7 +247,7 @@ impl Ctx<'_> {
         parent: Node<'_>,
         within: Range,
         depth: usize,
-        cell: Option<usize>,
+        cell: Option<CellPlace>,
     ) -> Vec<Span> {
         let mut out: Vec<Span> = Vec::new();
         // The last span came from a comrak `Text` node and may absorb the
@@ -361,10 +367,9 @@ impl Ctx<'_> {
     }
 
     /// A text node's `(start, end)` can be off from the bytes that hold its
-    /// text: in a table row that starts further in or out than the header,
-    /// where comrak counts from the header's start (mostly in a cell without
-    /// a leading pipe), and in a paragraph above a table that starts with
-    /// definitions and the underline of a heading. This leaves a range that
+    /// text: in a paragraph above a table that starts with definitions and
+    /// the underline of a heading, and in that table's header, where comrak
+    /// names too early a line. This leaves a range that
     /// holds `text` alone (no occurrence is nearer than the one at comrak's
     /// start).
     ///
@@ -442,7 +447,7 @@ impl Ctx<'_> {
         node: Node<'_>,
         i: usize,
         (from, to): (usize, usize),
-        cell: Option<usize>,
+        cell: Option<CellPlace>,
     ) -> Ahead {
         let line = node.data.borrow().sourcepos.end.line;
         let mut indexes = Vec::new();
