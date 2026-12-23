@@ -274,3 +274,19 @@ docs say.
 to term 5 macos's local parts),
 10 of 10 runs passed, pinned to one CPU, 2 h 13 min (10:20-12:34,
 beside a mutants run). Next weekly run due 2026-12-23.
+
+## The day's review, 2026-12-23 (opus, the ten merges of 2026-12-22)
+
+Nothing to revert. Findings filed: code-wrap-cell-cost (new: code blocks
+lay out 1.6 to 1.75 times slower since code-wrap-joined-cluster),
+code-prepended-marks, table-bars-ambiguous-wide and rule-in-container
+(older), map-compact-oracle-code (tests only). Found sound:
+long-line-not-ascii-heights (counted heights against the real layout over
+about 48 million rows; `line_units` against `graphemes` for every
+character up to U+E0FFF beside 28 others), tags-hostile-on-runners (36,000
+random patterns, the same answers as before), and the test-only changes
+(read). Noted, not filed: a 2 MiB line of only prepended marks or only ZWJ
+emoji may be up to 1.8 times slower to count (single, noisy runs);
+`wait_git` in `pane_close_place_marks.rs` now asks for the job list, so
+that test no longer shows that a finished job wakes the loop, which
+`toc_code.rs` and `token_colours.rs` do for their jobs.
