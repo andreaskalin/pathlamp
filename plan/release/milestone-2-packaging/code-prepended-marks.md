@@ -20,9 +20,9 @@ so that no cell is cut off and no border moves.
 
 ## Acceptance criteria
 
-- [ ] That property holds with prepended marks (U+0600) added, and at
+- [x] That property holds with prepended marks (U+0600) added, and at
       several tab widths.
-- [ ] A property: every row of a framed block, borders included, has the
+- [x] A property: every row of a framed block, borders included, has the
       same width, over the same characters in the code and in the label;
       the exception for a single grapheme wider than the room stays.
 
@@ -68,3 +68,7 @@ so that no cell is cut off and no border moves.
   without the padding space before it, so where that line starts with two
   spacing marks the frame is a cell wider than it needs. Its rows are
   equally wide.
+
+**Verified (orchestrator, 2026-12-23):** `xtask red` 5 of 5; `xtask ci
+--affected` 512 of 512 test binaries. The diff was read by the
+orchestrator; no separate review (one file of pure layout).
