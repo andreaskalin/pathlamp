@@ -33,7 +33,8 @@
 //!   alt text: its `text`, `code` and `break` leaves, each with its
 //!   source, also those in emphasis, a link or an image in it. Those
 //!   containers are dropped, and so is a footnote reference, which an alt
-//!   text does not show. Its [`Link`] is of kind `explicit`, target the
+//!   text does not show. Where comrak's positions leave a leaf without a
+//!   source, the alt text is one `text` leaf with the image's. Its [`Link`] is of kind `explicit`, target the
 //!   image source and `title` the whole alt text. The image's own title
 //!   attribute is not kept. `source` covers `![alt](src "t")`.
 //! * A footnote reference (`[^id]`, only when the footnote is defined) is
@@ -75,7 +76,7 @@
 //! one literal `text` leaf that holds their plain text (breaks as `"\n"`),
 //! so recursion in the model stays bounded and no text is lost.
 
-use crate::blocks::Ctx;
+use crate::blocks::{Ctx, sound};
 use crate::links;
 use comrak::Node;
 use comrak::nodes::NodeValue;
@@ -259,11 +260,11 @@ impl Ctx<'_> {
                 NodeValue::Image(l) => {
                     let alt = plain_text(node);
                     let link = links::image(&l.url, &alt);
-                    let children = if depth >= MAX_SPAN_DEPTH {
-                        vec![Span::new(SpanKind::Text, range, alt)]
-                    } else {
-                        leaves(self.level(node, range, depth + 1, cell, shifts))
-                    };
+                    let pieces = (depth < MAX_SPAN_DEPTH)
+                        .then(|| leaves(self.level(node, range, depth + 1, cell, shifts)))
+                        .filter(|pieces| sound(pieces));
+                    let children =
+                        pieces.unwrap_or_else(|| vec![Span::new(SpanKind::Text, range, alt)]);
                     Span::new(SpanKind::Image, range, "")
                         .with_children(children)
                         .with_link(link)

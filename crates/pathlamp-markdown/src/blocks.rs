@@ -161,7 +161,7 @@ fn cell_bounds(s: &str, lo: usize, hi: usize) -> Vec<(usize, usize, bool)> {
 }
 
 /// No span with text has an empty range, and siblings are in order.
-fn sound(spans: &[Span]) -> bool {
+pub(crate) fn sound(spans: &[Span]) -> bool {
     let mut prev = 0;
     spans.iter().all(|s| {
         let (a, e) = (s.source.start.offset, s.source.end.offset);
