@@ -10,11 +10,13 @@
 mod column_motions_common;
 mod mouse_common;
 mod mouse_select_common;
+mod reload_while_typing_common;
 
 use column_motions_common::report;
 use mouse_select_common::*;
 use pathlamp_tui::EventLoop;
 use proptest::prelude::*;
+use reload_while_typing_common::{PLAIN, Reload, ZEBRA, after_reload, then_key};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -422,4 +424,36 @@ fn escape_after_view_wrap_shows_the_text_the_search_began_at() {
 #[test]
 fn escape_after_a_reload_with_lines_above_shows_the_text_the_search_began_at() {
     escape_is_where_the_changes_alone_leave_the_reader("r");
+}
+
+// ----- a reload that removes the match, or adds a nearer one
+
+#[test]
+fn a_reload_that_removes_a_far_match_shows_what_typing_in_the_new_text_shows() {
+    after_reload(false, ZEBRA, Reload::Gone);
+}
+
+#[test]
+fn a_reload_that_removes_a_near_match_shows_what_typing_in_the_new_text_shows() {
+    after_reload(false, PLAIN, Reload::Gone);
+}
+
+#[test]
+fn a_reload_that_adds_a_match_nearer_than_a_far_one_shows_it() {
+    after_reload(false, ZEBRA, Reload::Nearer);
+}
+
+#[test]
+fn a_reload_that_adds_a_match_nearer_than_a_near_one_shows_it() {
+    after_reload(false, PLAIN, Reload::Nearer);
+}
+
+#[test]
+fn enter_after_a_far_match_was_removed_is_enter_in_the_new_text() {
+    then_key(false, ZEBRA, ZEBRA, Reload::Gone, "enter");
+}
+
+#[test]
+fn enter_after_a_near_match_was_removed_is_enter_in_the_new_text() {
+    then_key(false, PLAIN, PLAIN, Reload::Gone, "enter");
 }
