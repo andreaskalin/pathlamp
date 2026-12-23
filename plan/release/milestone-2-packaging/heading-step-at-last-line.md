@@ -31,3 +31,32 @@ so that the key does not throw me back.
 
 * **Crates:** pathlamp-tui. **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet (writer), sonnet (implementer).
+
+## Test writer's notes
+
+Tests: `crates/pathlamp-tui/tests/heading_step_at_end.rs`. No existing
+test was changed.
+
+### Today
+
+* Only `heading` in documents whose entries come from the outline (code,
+  text, JSON, JSON Lines) is wrong: with no entry that way the view goes
+  to the first row of the cursor's line. Also with `count=0`, in the
+  contents pane (`j`), and with the column cursor.
+* `block` everywhere and both targets in markdown are right: guards.
+* A count larger than what is left goes to the last one: kept (guard).
+* The second criterion (`j` in a wrapped directory) is met by
+  list-cursor-by-entry: guard.
+
+### Rules the tests hold
+
+* A previous heading from a later row of the first entry's line, or of
+  the lines above it, stays: it does not go to that line's first row.
+* A previous `block` from a later row of the first block goes to the
+  block's first row today, as in markdown. Not pinned either way.
+
+## Settled by the orchestrator (2026-12-23)
+
+* From a later row of the first entry's line, "previous heading" goes
+  nowhere: the entry shown is the one the cursor is on.
+* "Previous block" inside the first block goes to its first row, as today.

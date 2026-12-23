@@ -45,6 +45,8 @@ enum Step {
     /// `search.start` for the token of the line an index picks, forward
     /// or backward.
     Search(Index, bool),
+    /// `search.abort`: back to where the search began, or error 1002.
+    SearchAbort,
     /// `mark.set name=a` where the reader is.
     MarkSet,
     /// `mark.jump name=a`.
@@ -136,6 +138,7 @@ impl Step {
                     "direction": if *forward { "forward" } else { "backward" },
                 }),
             ),
+            Step::SearchAbort => ("search.abort", json!({})),
             Step::MarkSet => ("mark.set", json!({"name": "a"})),
             Step::MarkJump => ("mark.jump", json!({"name": "a"})),
             Step::Back => ("nav.back", json!({})),
@@ -171,6 +174,7 @@ fn step() -> impl Strategy<Value = Step> {
         1 => any::<bool>().prop_map(Step::Block),
         2 => any::<Index>().prop_map(Step::Cursor),
         2 => (any::<Index>(), any::<bool>()).prop_map(|(index, forward)| Step::Search(index, forward)),
+        2 => Just(Step::SearchAbort),
         1 => Just(Step::MarkSet),
         1 => Just(Step::MarkJump),
         2 => Just(Step::Back),

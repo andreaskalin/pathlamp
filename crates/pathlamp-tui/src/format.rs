@@ -247,7 +247,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "Shows the JSON, JSON Lines or XML document as rows, one value \
              or element to a row and indented by depth, with `enabled` \
              true, or as written with false, or flips it without. The view stays on the place \
-             it showed, and every position stays a position in the file, \
+             it showed, exactly as it was when the rows do not change, and \
+             every position stays a position in the file, \
              which is never changed. The choice is kept while the same \
              document is shown, a reload included, and ends when another \
              is shown. Returns the `kind` (`json`, `jsonl` or `xml`), whether it \

@@ -1664,7 +1664,8 @@ impl ViewState {
     /// Shows the document area formatted (`view.format`) or as written,
     /// as `made` says it can be, from the left edge, and puts the view
     /// back on the source line it showed: the reader asked for other
-    /// rows, so this is not a place to keep ([`crate::held`]).
+    /// rows, so this is not a place to keep ([`crate::held`]). When the
+    /// rows stay as they are, so does the view.
     pub(crate) fn set_document_format(
         &mut self,
         asked: bool,
@@ -1672,7 +1673,13 @@ impl ViewState {
     ) -> Result<(), Error> {
         let rows = self.doc_rows()?;
         let place = self.area.cursor_place();
+        let (shown, renewed) = (self.area.options.format.clone(), self.area.format_renewed);
         self.area.choose_format(asked, made);
+        if self.area.options.format == shown {
+            // A plan that is made after a reload still is.
+            self.area.format_renewed = renewed && self.area.format_pending.is_some();
+            return Ok(());
+        }
         self.area.hscroll = 0;
         self.relayout();
         self.area.held = None;
@@ -2167,7 +2174,8 @@ pub fn follow(session: &mut Session) {
         view.relayout();
     }
     let rows = view.active_rows().ok();
-    let back = began.is_some() && at_start.is_some();
+    let by_command = began.is_some_and(|(origin, _)| origin.is_by_command());
+    let back = by_command || (began.is_some() && at_start.is_some());
     if let (Some(rows), Some((origin, hscroll)), Some(start)) = (rows, began, start) {
         view.lay_out_sideways(hscroll);
         if back || !view.active().counts(&origin) {
@@ -2175,6 +2183,9 @@ pub fn follow(session: &mut Session) {
             if let Some(moved) = &mut moved {
                 moved.origin = Some(origin);
             }
+            // The cursor mode was turned on or off since: the session is
+            // told what the view says of the place now.
+            untold |= by_command && origin.has_column() != view.active().column.is_some();
             kept = view.active().keep_for_search(moved);
         }
     }

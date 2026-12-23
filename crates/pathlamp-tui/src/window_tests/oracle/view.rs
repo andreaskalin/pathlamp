@@ -1095,6 +1095,7 @@ pub fn follow(session: &mut Session) {
         view_state(session).history.load(list.as_ref());
     }
     let moved = crate::window_tests::oracle::search_mode::classify(session);
+    let back = crate::window_tests::oracle::search_mode::back(session, moved);
     let document = session.current_document().map(std::borrow::Cow::into_owned);
     let location = session.current_location();
     let line = location.map_or(1, |l| l.pos.line);
@@ -1147,6 +1148,11 @@ pub fn follow(session: &mut Session) {
         }
     }
     view.relayout();
+    if let Some(back) = back {
+        let turned = view.active_mut().back_at(back);
+        view.reported = view.active().position().filter(|_| !turned);
+        return;
+    }
     if let Ok(rows) = view.active_rows() {
         view.active_mut().hscroll = hscroll;
         view.active_mut().show_place(line, offset, top_line, rows);

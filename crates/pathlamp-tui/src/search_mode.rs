@@ -28,6 +28,12 @@
 //! cursor's row is counted anew, and the text stays put when the match is
 //! on the screen the search began on.
 //!
+//! A search begun by command, with no prompt, has an origin as well
+//! ([`ViewState::origin_by_command`]), with the cursor mode on and off.
+//! The view goes back to it when the search is back where it began,
+//! cancelled or without a match, and to nothing else. It outlives a jump
+//! within the document.
+//!
 //! A reload while the line is typed leaves the view as if the line had been
 //! typed in the new text ([`over_reload`]): where it is while the lines it
 //! shows and the match are the same, else where the search in the new text
@@ -54,6 +60,8 @@ pub(crate) struct Moves {
     origin: Option<Origin>,
     /// The path of the document the origin is in.
     path: String,
+    /// The number of the search in progress, as the view last saw it.
+    live: Option<u64>,
 }
 
 /// The place a search began at, kept over the new layouts made while it
@@ -70,6 +78,11 @@ pub(crate) struct Origin {
     /// when rows changed in the same shape ([`ViewState::recount_origin`]).
     row: usize,
     shape: Option<Shape>,
+    /// The layout line at the top of the screen, in the same layout.
+    top: usize,
+    /// The number of the search, when a command began it, not the search
+    /// prompt (`Session::search_number`).
+    by_command: Option<u64>,
 }
 
 /// A move of the session's location that is a search within the document.
@@ -77,11 +90,24 @@ pub(crate) struct Origin {
 pub(crate) struct Searched {
     /// Whether the prompt is open.
     pub(crate) typing: bool,
-    /// Where the search of the prompt began.
+    /// Where the search began.
     pub(crate) origin: Option<Origin>,
+    /// Whether a search begun by command is back at its origin, not at a
+    /// match there.
+    back: bool,
 }
 
 impl Origin {
+    /// Whether a command began the search, not the search prompt.
+    pub(crate) fn is_by_command(&self) -> bool {
+        self.by_command.is_some()
+    }
+
+    /// Whether the cursor mode was on where the search began.
+    pub(crate) fn has_column(&self) -> bool {
+        self.place.has_column()
+    }
+
     /// Whether this is where the search that began at `start` did, taken in
     /// the cursor mode and counted in `revision`. An origin taken after a
     /// jump is where the view was then.
@@ -118,7 +144,9 @@ pub(crate) fn classify(session: &mut Session) -> Option<Searched> {
     let now = list.as_ref().map(numbers);
     let searched = crate::prompt::take_searched(session);
     let typing = crate::prompt::is_open(session);
-    let live = session.search_start().is_some();
+    let prompted = typing && !crate::prompt::leaves_cursor_mode(session);
+    let live = session.search_number();
+    let returned = session.search_returned();
     let current = session.current_location();
     // A search just cancelled has put the location where it began.
     let start = session.search_start().or(current);
@@ -126,27 +154,44 @@ pub(crate) fn classify(session: &mut Session) -> Option<Searched> {
         .filter(|start| current.is_some_and(|current| current.path == start.path))
         .map(|start| (start.path.clone(), start.pos));
     let revision = session.current_plain().map(|document| document.revision);
-    let view = session
-        .state_mut::<ViewState>()
-        .expect("the session has the view extension (pathlamp_tui::register)");
+    let generation = session.moved_generation();
+    let view = view_state(session);
+    let jumped = view.moved_since_shown(generation);
     let unchanged = view.search.history.is_some() && view.search.history == now;
     view.search.history = now;
-    let origin = view.search.origin.take();
+    let seen = std::mem::replace(&mut view.search.live, live);
+    let path = &view.search.path;
+    let origin = view.search.origin.take().filter(|origin| {
+        let of_search = origin
+            .by_command
+            .is_none_or(|number| live.or(returned) == Some(number));
+        of_search
+            && start.as_ref().is_some_and(|(of, pos)| {
+                path == of && (origin.revision != revision || origin.offset == pos.offset)
+            })
+    });
+    let begun = live.is_some();
     if !(unchanged || searched) {
+        view.search.origin = origin.filter(|origin| begun && origin.is_by_command());
         return None;
     }
-    let begun = typing && live;
-    let origin = start.and_then(|(path, pos)| {
-        let same = |origin: &Origin| {
-            view.search.path == path && (origin.revision != revision || origin.offset == pos.offset)
-        };
-        match origin.filter(same) {
-            None if begun => view.origin_of(path, pos, revision),
-            origin => origin,
+    let origin = origin.or_else(|| {
+        let (path, pos) = start?;
+        if prompted {
+            begun.then(|| view.origin_of(path, pos, revision))?
+        } else {
+            let number = live.filter(|_| live != seen)?;
+            view.origin_by_command(number, path, pos, revision)
         }
     });
-    view.search.origin = origin.filter(|_| begun);
-    Some(Searched { typing, origin })
+    view.search.origin = origin.filter(|origin| begun && (typing || origin.is_by_command()));
+    let number = origin.and_then(|origin| origin.by_command);
+    let back = jumped && number.is_some() && number == returned;
+    Some(Searched {
+        typing,
+        origin,
+        back,
+    })
 }
 
 /// Where a line typed in the search prompt left a view, in the cursor
@@ -355,6 +400,33 @@ impl ViewState {
         Some(origin)
     }
 
+    /// The place the active view shows as the origin of the search a
+    /// command has begun at `start`, which has `number`; `None` unless the
+    /// view and the session agree on the place.
+    fn origin_by_command(
+        &mut self,
+        number: u64,
+        path: String,
+        start: Pos,
+        revision: Option<u64>,
+    ) -> Option<Origin> {
+        let (reported, line) = (self.reported, self.session_line);
+        let shown = self.active_mut();
+        let position = shown.position()?;
+        let offset = position.offset.unwrap_or(start.offset);
+        let agreed = reported == Some(position) && (line, offset) == (start.line, start.offset);
+        if !agreed || shown.path.as_ref() != Some(&path) || shown.revision() != revision {
+            return None;
+        }
+        let place = shown.place_to_keep(Some(line))?;
+        let origin = Origin {
+            by_command: Some(number),
+            ..shown.origin_at(place, start)
+        };
+        self.search.path = path;
+        Some(origin)
+    }
+
     /// The rows of the area to the end of the block a search began in.
     pub(crate) fn origin_rows(&mut self) -> Option<usize> {
         let row = self.search.origin?.row;
@@ -385,11 +457,26 @@ impl ViewState {
         self.lay_out_sideways(hscroll);
         let shown = self.active_mut();
         shown.hscroll = hscroll;
-        let Origin { place, line, .. } = origin;
+        let Origin {
+            place,
+            line,
+            by_command,
+            ..
+        } = origin;
+        // The place is shown in the mode it was taken in; a mode turned on
+        // or off since the command stays so.
+        let (was, is) = (place.has_column(), shown.column.is_some());
+        let turned = by_command.is_some() && was != is;
+        if turned {
+            shown.column = was.then_some(pos.offset);
+        }
         let origin = if origin.revision == shown.revision() {
             // The column cursor may have been turned on since.
             let column = shown.column;
             shown.show_again(place, rows);
+            if by_command.is_some() && shown.counts(&origin) {
+                shown.show_top(origin.top, rows);
+            }
             shown.column = shown.column.or(column);
             shown.origin_at(place, pos)
         } else {
@@ -398,6 +485,16 @@ impl ViewState {
             let HeldPlace { held, .. } = place;
             let place = shown.show_reloaded(held, counted, pos, held.on_character, rows);
             shown.origin_at(place, pos)
+        };
+        if turned && was {
+            shown.end_column();
+        } else if turned {
+            // A record without a value to be on leaves it off.
+            let _ = shown.column_on(&[]);
+        }
+        let origin = Origin {
+            by_command,
+            ..origin
         };
         if let Some(kept) = &mut self.search.origin {
             *kept = origin;
@@ -463,12 +560,15 @@ impl DocView {
             revision: self.revision(),
             row: self.global_cursor(),
             shape: Some(self.shape()),
+            top: self.global_top(),
+            by_command: None,
         }
     }
 
     /// Where the search that moved the location began, and the sideways
     /// scroll to show it with, when the view may have to be put back
-    /// there: in the cursor mode, for a search that is back at it
+    /// there. A search begun by command: when it is back. One of the
+    /// prompt: in the cursor mode, for a search that is back at it
     /// (`restored`, the sideways scroll its location was kept with), and
     /// for a match being typed, which is gone to from there when the rows
     /// have changed since ([`Self::counts`]).
@@ -477,11 +577,34 @@ impl DocView {
         moved: Option<Searched>,
         restored: Option<usize>,
     ) -> Option<(Origin, usize)> {
-        let Searched { typing, origin } = moved?;
-        self.column?;
+        let Searched {
+            typing,
+            origin,
+            back,
+        } = moved?;
         let origin = origin?;
+        if origin.is_by_command() {
+            let hscroll = restored.unwrap_or(origin.place.hscroll());
+            return back.then_some((origin, hscroll));
+        }
+        self.column?;
         let scroll = restored.or(typing.then_some(self.hscroll))?;
         Some((origin, scroll))
+    }
+
+    /// Puts global line `top` at the top of the `rows` rows, also past the
+    /// last full screen, where a step to a heading may put it, if the
+    /// cursor is on the screen then. The place held is the same.
+    fn show_top(&mut self, top: usize, rows: usize) {
+        let cursor = self.global_cursor();
+        if !(top..top + rows).contains(&cursor) {
+            return;
+        }
+        self.place(top, cursor);
+        let anchor = self.anchor();
+        if let Some((held, _)) = &mut self.held {
+            *held = anchor;
+        }
     }
 
     /// Whether the row of `origin` is counted in the rows shown: in the
@@ -493,8 +616,10 @@ impl DocView {
     /// What to keep of this view for a search that moved the location,
     /// if the cursor mode is on: its column and selection are kept.
     pub(crate) fn keep_for_search(&self, moved: Option<Searched>) -> Option<Kept> {
-        let Searched { typing, origin } = moved?;
+        let Searched { typing, origin, .. } = moved?;
         self.column?;
+        // One begun by command only has the view go back to it.
+        let origin = origin.filter(|origin| !origin.is_by_command());
         let row = origin.map_or(self.global_cursor(), |origin| origin.row);
         Some(Kept {
             typing,
