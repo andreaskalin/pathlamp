@@ -5,10 +5,10 @@
 //! A leaf span's text becomes units in the [`Builder`], which groups them
 //! into runs by class and link. A leaf's class is
 //!
-//! * its own `class` if it has one (`code.inline`, `html.inline`,
+//! * `image` in an image, whatever is in its alt text;
+//! * otherwise its own `class` if it has one (`code.inline`, `html.inline`,
 //!   `footnote.ref`, `token.*`), passed through unchanged;
-//! * otherwise, for a `code`, `image` or `link` leaf, `code.inline`,
-//!   `image` or `link`;
+//! * otherwise, for a `code` or `link` leaf, `code.inline` or `link`;
 //! * otherwise the class of the innermost enclosing container: the
 //!   container's own `class` if set, else `emphasis`, `strong`, `strike`
 //!   or `link` by kind, except that a link directly inside emphasis,
@@ -16,11 +16,11 @@
 //!   link, and the theme draws it as one);
 //! * otherwise `text`.
 //!
-//! A leaf inside a link, or a link or image leaf itself, carries the
+//! A leaf inside a link or an image, or a link leaf itself, carries the
 //! link's id. A hard `break` span ends the line. A soft one is one
 //! space unit whose source is the line ending, so wrapping joins the
-//! lines around it; with [`LayoutOptions::join_lines`] off it ends the
-//! line as a hard one does.
+//! lines around it; with [`LayoutOptions::join_lines`] off, and always in
+//! an image, it ends the line as a hard one does.
 //!
 //! [`LayoutOptions::join_lines`]: crate::LayoutOptions::join_lines
 //!
@@ -28,7 +28,7 @@
 //!
 //! A span's `text` is its rendered form, which can differ from its
 //! `source`: delimiters, escapes and entities in text, backticks and
-//! stripped padding in code spans, the destination of a link or image.
+//! stripped padding in code spans.
 //! [`align`] walks the rendered characters and the source together and
 //! gives each grapheme the source of its characters, from the start of
 //! the first one's piece to the end of the last one's: a mark can join
@@ -48,15 +48,13 @@
 //!    `&foo;`, which is none, or inline HTML.
 //! 3. In text, an escaped punctuation character (`\*`, `\\`) is the
 //!    character after the backslash; the backslash renders nothing.
-//! 4. In text, a newline is a break's line ending; the spaces or the
-//!    backslash before it render nothing.
-//! 5. Source that starts with the character is that character.
-//! 6. In code, a space may stand for a line ending (`\n`, `\r\n` or
+//! 4. Source that starts with the character is that character.
+//! 5. In code, a space may stand for a line ending (`\n`, `\r\n` or
 //!    `\r`), and anywhere for a NUL, which the parser reads as a space.
-//! 7. Otherwise the source is searched forward for the character, and the
+//! 6. Otherwise the source is searched forward for the character, and the
 //!    source skipped renders nothing. Source skipped inside a grapheme is
 //!    in its range, unless the grapheme is whole after it.
-//! 8. If a character is not found, alignment stops: its grapheme and
+//! 7. If a character is not found, alignment stops: its grapheme and
 //!    the rest of the span map to the source from where it stopped to
 //!    the span's end or, when no source is left, to the source of the
 //!    last aligned grapheme. After a line ending the rest maps to the
@@ -67,15 +65,8 @@
 //! rendered text goes on with.
 //!
 //! A code span shows what is between its backticks, without the blank the
-//! parser strips from each end when both have one ([`shown_code`]).
-//!
-//! An image's alt text holds markup, which must be read and not searched:
-//! a link's target or an escape's backslash can hold the character looked
-//! for. [`Alt`] reads it, with the rules above for its text and code but
-//! no search. Only if that does not give the rendered text is the image
-//! searched like other text.
+//! parser strips from each end when both have one ([`code_start`]).
 
-use crate::alt::{Alt, OPENING};
 use crate::builder::Builder;
 use pathlamp_model::{Span, SpanKind};
 use pathlamp_text::graphemes;
@@ -106,37 +97,38 @@ pub(crate) fn spans(b: &mut Builder<'_>, text: &str, spans: &[Span]) {
 fn walk(b: &mut Builder<'_>, text: &str, spans: &[Span], style: Style<'_>) {
     for s in spans {
         let link = s.link.as_ref().map(|l| l.id.as_str()).or(style.link);
-        if s.is_soft_break() && b.joins_lines() {
-            let source = s.source.start.offset..s.source.end.offset;
+        let source = s.source.start.offset..s.source.end.offset;
+        let in_image = style.class == IMAGE;
+        if s.is_soft_break() && b.joins_lines() && !in_image {
             b.push(" ", source, style.class, link);
+            continue;
         } else if s.kind == SpanKind::Break {
-            b.break_line(s.source.start.offset, s.source.end.offset);
-        } else if !s.children.is_empty() {
-            let class = s.class.as_deref().unwrap_or(match s.kind {
-                SpanKind::Emphasis => "emphasis",
-                SpanKind::Strong => "strong",
-                SpanKind::Strike => "strike",
-                SpanKind::Link => link_class(style.class),
-                _ => style.class,
-            });
-            walk(b, text, &s.children, Style { class, link });
-        } else {
-            let class = s.class.as_deref().unwrap_or(match s.kind {
-                SpanKind::Code => "code.inline",
-                SpanKind::Image => "image",
-                SpanKind::Link => link_class(style.class),
-                SpanKind::Emphasis => "emphasis",
-                SpanKind::Strong => "strong",
-                SpanKind::Strike => "strike",
-                _ => style.class,
-            });
-            let source = s.source.start.offset..s.source.end.offset;
-            for (g, range) in align(&s.text, text, source, s.kind) {
+            b.break_line(source.start, source.end);
+            continue;
+        }
+        let class = match (s.class.as_deref(), s.kind) {
+            _ if in_image => IMAGE,
+            (Some(class), _) => class,
+            (_, SpanKind::Code) => "code.inline",
+            (_, SpanKind::Image) => IMAGE,
+            (_, SpanKind::Link) => link_class(style.class),
+            (_, SpanKind::Emphasis) => "emphasis",
+            (_, SpanKind::Strong) => "strong",
+            (_, SpanKind::Strike) => "strike",
+            _ => style.class,
+        };
+        if s.children.is_empty() {
+            for (g, range) in align(&s.text, text, source, s.kind == SpanKind::Code) {
                 b.push(g, range, class, link);
             }
+        } else {
+            walk(b, text, &s.children, Style { class, link });
         }
     }
 }
+
+/// The class of all that an image shows.
+const IMAGE: &str = "image";
 
 /// The class of a link inside a span of class `enclosing`: that class
 /// when it is emphasis, strong or strike, else `link`.
@@ -153,7 +145,7 @@ fn align<'r>(
     rendered: &'r str,
     text: &str,
     source: Range<usize>,
-    kind: SpanKind,
+    code: bool,
 ) -> Vec<(&'r str, Range<usize>)> {
     if text.get(source.clone()) == Some(rendered) {
         let mut at = source.start;
@@ -164,56 +156,8 @@ fn align<'r>(
             })
             .collect();
     }
-    let base = source.start;
-    let source = &text[source];
-    let mut units = if kind == SpanKind::Image {
-        read_alt(rendered, source).unwrap_or_else(|| search(rendered, source, kind))
-    } else {
-        search(rendered, source, kind)
-    };
-    for (_, range) in &mut units {
-        *range = base + range.start..base + range.end;
-    }
-    units
-}
-
-/// Each grapheme of `rendered`, the plain text of an image's alt text,
-/// with the range of the image's `source` it came from; `None` if the alt
-/// text as [`Alt`] reads it is not `rendered`.
-fn read_alt<'r>(rendered: &'r str, source: &str) -> Option<Vec<(&'r str, Range<usize>)>> {
-    let mut alt = Alt::new(source)?;
-    let mut at = 0;
-    graphemes(rendered)
-        .map(|g| {
-            let from = at;
-            at += g.len();
-            let range = grapheme(g, &rendered[from..], |c, rendered| alt.next(c, rendered))?;
-            Some((g, range))
-        })
-        .collect()
-}
-
-/// Each grapheme of `rendered` with the range of `source` it came from,
-/// searched for where it is not next.
-fn search<'r>(rendered: &'r str, source: &str, kind: SpanKind) -> Vec<(&'r str, Range<usize>)> {
-    let from = if kind == SpanKind::Image && source.starts_with(OPENING) {
-        OPENING.len()
-    } else {
-        0
-    };
-    let mut reader = Reader::new(source, from, kind == SpanKind::Code);
-    if reader.code {
-        let content = source.bytes().take_while(|&b| b == b'`').count();
-        let (ticks, rest) = source.split_at(content);
-        let stripped = match rest.strip_suffix(ticks) {
-            Some(content) => shown_code(content).start,
-            // The parser's range can end too early, before a table.
-            None if rendered.starts_with(' ') => 0,
-            None => blank(rest).unwrap_or(0),
-        };
-        reader.open_code(content + stripped);
-    }
-    let end = source.len();
+    let end = source.end;
+    let mut reader = Reader::new(rendered, text, source, code);
     let mut out: Vec<(&str, Range<usize>)> = Vec::new();
     let mut at = 0;
     let mut lost: Option<Range<usize>> = None;
@@ -245,40 +189,32 @@ fn search<'r>(rendered: &'r str, source: &str, kind: SpanKind) -> Vec<(&'r str, 
     out
 }
 
-/// Where the characters of the grapheme `g` are, each found by `next`:
-/// from the start of the first one's piece to the end of the last one's.
-/// `rendered` is the rendered text from `g` on.
-fn grapheme(
-    g: &str,
-    rendered: &str,
-    mut next: impl FnMut(char, &str) -> Option<Range<usize>>,
-) -> Option<Range<usize>> {
-    let mut chars = g.char_indices();
-    let mut whole = next(chars.next()?.1, rendered)?;
-    for (i, c) in chars {
-        whole.end = whole.end.max(next(c, &rendered[i..])?.end);
-    }
-    Some(whole)
+/// Where what the code span `source` shows starts, rendered as
+/// `rendered`: after its backticks and the blank the parser strips.
+fn code_start(source: &str, rendered: &str) -> usize {
+    let content = source.bytes().take_while(|&b| b == b'`').count();
+    let (ticks, rest) = source.split_at(content);
+    let stripped = match rest.strip_suffix(ticks) {
+        Some(content) => usize::from(is_stripped(content)),
+        // The parser's range can end too early, before a table.
+        None if rendered.starts_with(' ') => 0,
+        None => blank(rest).unwrap_or(0),
+    };
+    content + stripped
 }
 
-/// What a code span shows of `content`, its source between the
-/// backticks. The parser strips a blank from each end when both have one
-/// and something else is between them; a CRLF at the start is none, as it
-/// still has its CR then.
-pub(crate) fn shown_code(content: &str) -> Range<usize> {
-    let all = 0..content.len();
-    let Some(first) = blank(content).filter(|&n| n == 1) else {
-        return all;
-    };
+/// Whether the parser strips a blank from each end of `content`, a code
+/// span's source between the backticks: both have one and something else
+/// is between them. A CRLF at the start is none, as it still has its CR
+/// then.
+fn is_stripped(content: &str) -> bool {
     // After the last line ending there can be only the line's prefix.
     let line = content.rfind(['\r', '\n']).map_or(0, |at| at + 1);
-    let last = if line > 0 && line + line_prefix(&content[line..]) == content.len() {
-        line - 1 - usize::from(content[..line].ends_with("\r\n"))
-    } else if content.ends_with([' ', '\0']) {
-        content.len() - 1
-    } else {
-        return all;
-    };
+    let ends_blank = content.ends_with([' ', '\0'])
+        || line > 0 && line + line_prefix(&content[line..]) == content.len();
+    if blank(content) != Some(1) || !ends_blank {
+        return false;
+    }
     let mut text = 0;
     while let Some(n) = blank(&content[text..]) {
         text += n;
@@ -286,11 +222,7 @@ pub(crate) fn shown_code(content: &str) -> Range<usize> {
             text += line_prefix(&content[text..]);
         }
     }
-    if text < content.len() {
-        first..last
-    } else {
-        all
-    }
+    text < content.len()
 }
 
 /// The byte length of what a code span shows as a space at the start of
@@ -350,11 +282,12 @@ fn second_grapheme(entity: &str, c: char) -> bool {
 
 /// Reads a span's source along with its rendered text: each character's
 /// piece of the source, in order.
-pub(crate) struct Reader<'s> {
-    pub(crate) source: &'s str,
+struct Reader<'s> {
+    /// The document text up to the span's end.
+    source: &'s str,
     /// Where the source not read yet starts.
-    pub(crate) at: usize,
-    pub(crate) code: bool,
+    at: usize,
+    code: bool,
     /// Whether that is the start of a line after the first, before the
     /// line's indent and quote markers.
     line_start: bool,
@@ -364,59 +297,61 @@ pub(crate) struct Reader<'s> {
 }
 
 impl<'s> Reader<'s> {
-    pub(crate) fn new(source: &'s str, at: usize, code: bool) -> Self {
+    /// Reads the span at `span` of `text`, rendered as `rendered`.
+    fn new(rendered: &str, text: &'s str, span: Range<usize>, code: bool) -> Self {
+        let hidden = if code {
+            code_start(&text[span.clone()], rendered)
+        } else {
+            0
+        };
+        let at = span.start + hidden;
         Reader {
-            source,
+            source: &text[..span.end],
             at,
             code,
-            line_start: false,
+            line_start: text[span.start..at].ends_with(['\r', '\n']),
             entity: None,
         }
     }
 
-    /// Go into a code span, whose shown content starts at `content`.
-    pub(crate) fn open_code(&mut self, content: usize) {
-        self.at = content;
-        self.code = true;
-        self.line_start = self.source[..content].ends_with(['\r', '\n']);
-    }
-
-    /// Where the characters of the grapheme `g` are; `rendered` is the
-    /// rendered text from `g` on. What is not next is searched for.
+    /// Where the characters of the grapheme `g` are: from the start of the
+    /// first one's piece to the end of the last one's. `rendered` is the
+    /// rendered text from `g` on.
     fn grapheme(&mut self, g: &str, rendered: &str) -> Option<Range<usize>> {
         let mut searched = false;
-        let range = grapheme(g, rendered, |c, rendered| {
-            self.second(c)
-                .or_else(|| self.known(c, rendered))
+        let mut whole: Option<Range<usize>> = None;
+        for (i, c) in g.char_indices() {
+            let range = self
+                .second(c)
+                .or_else(|| self.next(c, &rendered[i..]))
                 .or_else(|| {
                     searched = true;
                     let from = self.at + self.source[self.at..].find(c)?;
                     Some(self.take(c, from..from + c.len_utf8()))
-                })
-        })?;
+                })?;
+            let start = whole.map_or(range.start, |whole| whole.start);
+            whole = Some(start..range.end);
+        }
         // Skipped source can hold the first character too: the grapheme
         // starts where it is whole.
-        if searched && self.source[..range.end].ends_with(g) {
-            return Some(range.end - g.len()..range.end);
-        }
-        Some(range)
+        whole.map(|whole| {
+            if searched && self.source[..whole.end].ends_with(g) {
+                whole.end - g.len()..whole.end
+            } else {
+                whole
+            }
+        })
     }
 
     /// The source of `c`, the first character of `rendered`, if the source
     /// goes on with it.
-    pub(crate) fn known(&mut self, c: char, rendered: &str) -> Option<Range<usize>> {
-        self.start_line(rendered);
-        let after = &rendered[c.len_utf8()..];
-        let piece = piece(&self.source[self.at..], c, after, self.code)?;
-        Some(self.take(c, self.at + piece.start..self.at + piece.end))
-    }
-
-    /// At the start of a line, go past what is before its text, which is
-    /// rendered as `rendered`.
-    pub(crate) fn start_line(&mut self, rendered: &str) {
+    fn next(&mut self, c: char, rendered: &str) -> Option<Range<usize>> {
         if std::mem::take(&mut self.line_start) {
             self.at += hidden_prefix(&self.source[self.at..], rendered);
         }
+        let after = &rendered[c.len_utf8()..];
+        let piece = piece(&self.source[self.at..], c, after, self.code)?;
+        Some(self.take(c, self.at + piece.start..self.at + piece.end))
     }
 
     /// `c` was rendered from `range`: go on after it.
@@ -433,7 +368,7 @@ impl<'s> Reader<'s> {
     }
 
     /// The entity before, if `c` is its second character.
-    pub(crate) fn second(&mut self, c: char) -> Option<Range<usize>> {
+    fn second(&mut self, c: char) -> Option<Range<usize>> {
         let entity = self.entity.clone()?;
         if second_grapheme(&self.source[entity.clone()], c) {
             return self.entity.take();
@@ -463,17 +398,7 @@ fn piece(rest: &str, c: char, rendered_after: &str, code: bool) -> Option<Range<
             return Some(1..1 + c.len_utf8());
         }
     }
-    if c == '\n' && !code {
-        // A break: the backslash or the spaces before it render nothing.
-        let spaces = rest
-            .bytes()
-            .take_while(|b| matches!(b, b' ' | b'\t' | b'\0'));
-        let at = spaces.count();
-        let at = at + usize::from(rest[at..].starts_with('\\'));
-        let ending = &rest[at..];
-        let length = blank(ending).filter(|_| ending.starts_with(['\r', '\n']))?;
-        Some(at..at + length)
-    } else if rest.starts_with(c) {
+    if rest.starts_with(c) {
         Some(0..c.len_utf8())
     } else if c == ' ' && (code || rest.starts_with('\0')) {
         blank(rest).map(|n| 0..n)
@@ -530,8 +455,7 @@ mod tests {
     /// Each grapheme of `rendered` with the slice of `source` it is
     /// aligned with.
     fn aligned<'a>(rendered: &'a str, source: &'a str, code: bool) -> Vec<(&'a str, &'a str)> {
-        let kind = if code { SpanKind::Code } else { SpanKind::Text };
-        align(rendered, source, 0..source.len(), kind)
+        align(rendered, source, 0..source.len(), code)
             .into_iter()
             .map(|(g, range)| (g, &source[range]))
             .collect()
@@ -579,7 +503,7 @@ mod tests {
             ("`  \r\n\t\u{9cb}b `", "\r\n\t\u{9cb}"),
             ("`   \u{9cb}b `", " \u{9cb}"),
         ] {
-            let ranges: Vec<_> = align("  \u{9cb}b", source, 0..source.len(), SpanKind::Code)
+            let ranges: Vec<_> = align("  \u{9cb}b", source, 0..source.len(), true)
                 .into_iter()
                 .map(|(_, range)| range)
                 .collect();
@@ -627,7 +551,7 @@ mod tests {
                 &format!("&{name}b"),
                 &format!("{entity}{name}b"),
                 0..entity.len() + name.len() + 1,
-                SpanKind::Text,
+                false,
             )
             .into_iter()
             .map(|(_, range)| range)
@@ -644,84 +568,11 @@ mod tests {
 
     #[test]
     fn a_shown_quote_marker_is_not_the_marker_before_its_line() {
-        let starts: Vec<usize> = align("a > b", "`a\n>     > b`", 0..13, SpanKind::Code)
+        let starts: Vec<usize> = align("a > b", "`a\n>     > b`", 0..13, true)
             .into_iter()
             .map(|(_, range)| range.start)
             .collect();
         assert_eq!(starts, [1, 2, 9, 10, 11]);
-    }
-
-    /// Checks where the graphemes of the alt text `rendered` start in the
-    /// image `source`: under the marks of `starts`.
-    fn alt_starts(rendered: &str, source: &str, starts: &str) {
-        let units = align(rendered, source, 0..source.len(), SpanKind::Image);
-        let mut marked = vec![b' '; source.len()];
-        for (_, range) in &units {
-            marked[range.start] = b'^';
-        }
-        let marked = String::from_utf8(marked).unwrap();
-        assert_eq!(marked.trim_end(), starts, "{source:?}");
-        assert_eq!(
-            units.len(),
-            starts.matches('^').count(),
-            "{source:?}: every grapheme has a source of its own"
-        );
-    }
-
-    #[test]
-    fn a_code_span_in_alt_text() {
-        alt_starts(
-            "a b c d](y)e",
-            "![a `b\nc` d``](y)``e](y)",
-            "  ^^ ^^^ ^^  ^^^^  ^",
-        );
-        alt_starts("x a b", "![x`  a ` b](y)", "  ^  ^^  ^^");
-    }
-
-    #[test]
-    fn an_image_in_alt_text() {
-        alt_starts("xx", "![![x](x)x](y)", "    ^    ^");
-        alt_starts("ab c", "![[a![b](c) c](u)](y)", "   ^  ^    ^^");
-        alt_starts("ab", "![[a![](b)](u)b](y)", "   ^          ^");
-    }
-
-    #[test]
-    fn a_reference_in_alt_text() {
-        // Defined, so a link: its brackets and label are not shown.
-        alt_starts("rr r", "![r[r][r] r](y)", "  ^ ^    ^^");
-        alt_starts(
-            "rr rrrr<",
-            "![r[r][] r![r][r]r[r]&lt;](y)",
-            "  ^ ^   ^^  ^    ^ ^ ^",
-        );
-        alt_starts("ar", "![a[^r]r](y)", "  ^    ^");
-        // Not defined, so text.
-        alt_starts("[a][r]<", "![[a][r]&lt;](y)", "  ^^^^^^^");
-        alt_starts("[a] b<", "![[[a] b](u)&lt;](y)", "   ^^^^^    ^");
-    }
-
-    #[test]
-    fn an_autolink_in_alt_text() {
-        alt_starts("xy:b>", "![<xy:b>>](y)", "   ^^^^ ^");
-        let uri = "x-y://[a](b)`_&[c`";
-        alt_starts(
-            &format!("{uri}>"),
-            &format!("![<{}>>](y)", uri.replace('&', "&amp;")),
-            "   ^^^^^^^^^^^^^^^    ^^^ ^",
-        );
-        alt_starts("a.b@c.d>", "![<a.b@c.d>>](y)", "   ^^^^^^^ ^");
-        // Not one.
-        alt_starts("<a: b>©", "![<a: [b](u)>&copy;](y)", "  ^^^^ ^    ^^");
-    }
-
-    #[test]
-    fn the_lines_of_an_alt_text() {
-        let source = "![a \r\n> \\>&copy;\\\n> > [b](u)*  \n\t*c*\r`d\n> `](y)";
-        let starts: Vec<usize> = align("a\n>©\nb\nc\nd ", source, 0..source.len(), SpanKind::Image)
-            .into_iter()
-            .map(|(_, range)| range.start)
-            .collect();
-        assert_eq!(starts, [2, 4, 9, 10, 17, 23, 31, 34, 36, 38, 39]);
     }
 
     #[test]
@@ -732,7 +583,7 @@ mod tests {
             [(" ", "\n"), (" ", " "), (" ", " "), ("b", "b")]
         );
         assert_eq!(
-            align("  b", "`\n  b `", 0..7, SpanKind::Code)
+            align("  b", "`\n  b `", 0..7, true)
                 .into_iter()
                 .map(|(_, range)| range.start)
                 .collect::<Vec<_>>(),
@@ -753,28 +604,6 @@ mod tests {
             [(" ", "\r\n"), ("b", "b"), (" ", " ")]
         );
         assert_eq!(aligned("b", "`\nb\r\n`", true), [("b", "b")]);
-    }
-
-    #[test]
-    fn emphasis_in_alt_text() {
-        alt_starts(
-            "a b c **d*e",
-            "![*a* _b_ ~~c~~ **d*e](y)",
-            "   ^ ^ ^ ^  ^  ^^^^^^",
-        );
-        // The delimiter shown is the escaped one.
-        alt_starts("*©b c", "![**\\*&copy;b** c](y)", "     ^^     ^  ^^");
-        alt_starts("**a", "![***\\*a**](y)", "  ^   ^^");
-    }
-
-    #[test]
-    fn an_alt_text_that_is_read_otherwise_is_searched() {
-        // The parser reads no markup in a tag.
-        alt_starts(
-            "©<a b=\"[x](y)\">c",
-            "![&copy;<a b=\"[x](y)\">c](z)",
-            "  ^     ^^^^^^^^^^^^^^^",
-        );
     }
 
     #[test]
