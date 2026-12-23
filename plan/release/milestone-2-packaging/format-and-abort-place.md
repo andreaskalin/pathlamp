@@ -25,3 +25,26 @@ so that the screen does not move for no reason.
 * **Crates:** pathlamp-tui. **Split roles** (P100). After
   search-return-place.
 * **Points:** 2. **Model:** sonnet (writer), opus (implementer).
+
+## Test writer's notes
+
+Tests: `crates/pathlamp-tui/tests/format_abort_place.rs`. No existing
+test was changed.
+
+### Today
+
+* `view.format` that changes nothing lays out again: the top moves to a
+  source line's first row, and the sideways scroll goes to 0. Also while
+  the plan is being made, for a text that is not valid and for a line
+  too long.
+* A document that is not data is error 1002 and keeps the place (guard).
+* `search.start` then `search.abort` moves the cursor or the top, with
+  the cursor mode on and off; also after `search.next`, `search.prev`,
+  `search.update` or a second `search.start`.
+
+### Open
+
+* The tests with the cursor mode off are by command only. With a prompt
+  and the mode off Escape moves the cursor today:
+  search-place-mode-off, not pinned here. The keys' guard is with the
+  mode on.
