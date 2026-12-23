@@ -67,3 +67,23 @@ line. A document that is not open is not checked.
 into the story: the same cause, the search's stale start. Preferred: bring
 that start within the document where the document is opened again
 (`Open::insert`), as the history's entries are, rather than in each command.
+
+## As built (2026-12-23)
+
+* **Replaced list:** `Open::jump` writes the place left into the history
+  before the new document is added, so `Open::insert` brings it within the
+  new list with the other entries. The place left and the new list are two
+  entries, also when both are then line 1.
+* **Replaced in place** (`Open::replace_derived`: the help, the changes and
+  symbol lists built afresh): its history entries, and the top line of the
+  view shown, are kept within the new text too. Found while building; an
+  older fault.
+* **A search in a document opened again:** `Open::insert` brings the
+  search's start and view within the text, and drops its matches
+  (`Session::move_to_text` in pathlamp-search), so there is no current match
+  until `search.update`. `doc.reload` instead searches again at once. The
+  same goes for a directory listed again by opening it.
+* **Open:** the acceptance test
+  `accept_after_the_file_was_opened_again_records_no_place_past_its_end`
+  fails: it requires `search.accept` to succeed after the reopen, and with
+  no match it answers 1002. For the orchestrator to decide.
