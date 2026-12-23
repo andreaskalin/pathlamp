@@ -45,3 +45,9 @@ Unicode and Ascii glyphs, measured by `line_width`.
 * Guard `a_rule_at_the_top_level_is_unchanged`, widths 1 to 100.
 * A heading has no underline (it keeps its `#` marker), so there is no
   second place with this fault in `heading.rs`.
+
+As built (2026-12-23): `lay_out_rule` takes `context_width` off the
+width, as tables do, and draws one glyph where a container leaves no
+room. At the top level nothing changes, width 0 included (an empty
+rule). No snapshot changed, and the `map_compact` oracle was left as it
+is.
