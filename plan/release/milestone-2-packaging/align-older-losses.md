@@ -47,7 +47,8 @@ so that the rest of the text is not lost.
 ## Execution notes
 
 * **Crates:** pathlamp-layout (the oracle too). **Split roles** (P100).
-* **Points:** 5 (3 before the review's findings). **Model:** sonnet (writer), opus (implementer).
+* **Points:** 8 (5 before the parser handed the places over; 3 before the
+  review's findings). **Model:** sonnet (writer), opus (implementer).
 
 ## Test writer's notes (2026-12-23)
 
@@ -129,3 +130,22 @@ so that the rest of the text is not lost.
   off. Containers nested deeper than 16 levels, flattened to text, are still
   searched. A CRLF in a code span in alt text is shown as `^M` and a space:
   the parser crate drops the CR in code spans, not in alt text.
+
+## Orchestrator's decision (2026-12-23): the parser hands the places over
+
+The reading above works and passes every test, but it is a second markdown
+parser of 400 lines in the layout crate, and once more in the oracle, for
+what comrak has already found: each piece of an alt text is a node with a
+place. So the document model is changed (`docs/architecture.md`, "Spans
+nest"): an `image` is a container as a `link` is. Its children are the
+pieces of its alt text as leaf spans, each with its source; its own `text`
+is empty; the alt text as a whole stays the `title` of its link.
+
+* `alt.rs` goes, here and in the oracle, with what serves only it. The rest
+  of the work on `inline.rs` stays: entities of two graphemes, NUL, CR, the
+  stripped blank, the prefix of a following line.
+* A link in an alt text is not a link of the document: `doc.links`, hints
+  and link ids are as before, and no implicit link is found in an alt text.
+* What an image shows, its class, its hit box and its outline text are as
+  before. A CRLF in a code span in alt text is shown as in any code span.
+* **Points:** 8 with this.

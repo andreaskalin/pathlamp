@@ -188,9 +188,11 @@ Document
   work in them without special cases.
 - **Every block and link has a stable id** within a revision. Ids are
   index paths (`b3.1.2`, `l17`), so they are reproducible.
-- **Spans nest.** `emphasis`, `strong`, `strike` and `link` are
+- **Spans nest.** `emphasis`, `strong`, `strike`, `link` and `image` are
   containers: their `children` hold the spans inside them and their
-  own `text` is empty. Leaf spans (`text`, `code`, `break`, `token`)
+  own `text` is empty. An image's children are its alt text as leaf spans
+  (`text`, `code`, `break`), without the markup in it: no container and no
+  link among them; the whole alt text is its link's `title`. Leaf spans (`text`, `code`, `break`, `token`)
   carry the text. A `break` says whether it is `hard`; a soft break is
   a line ending that layout joins as a space unless `view.join_lines`
   is off (tui 8, join-soft-breaks).
