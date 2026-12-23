@@ -95,41 +95,51 @@ so that the rest of the text is not lost.
 
 ## As built (2026-12-23)
 
-* **Alt text is read, not searched** (`crates/pathlamp-layout/src/alt.rs`).
-  Its brackets are paired as the parser pairs them (targets with titles,
-  no link in a link, images in it), its code spans and autolinks are found,
-  and the shown characters are read in order past what is hidden. What the
-  source does not tell is taken from the shown text: which `*`, `_`, `~`
-  are emphasis, and whether a reference's label is defined. If the reading
-  does not give the shown text (markup in a tag's attribute, a link around
-  a reference), the image is searched as before, from its alt text on.
-* **The parser cannot hand the places over** without a change to the
-  document model: an image is a leaf with one text and one range.
+* **The parser hands the places over.** An image's `children` are the
+  leaves of its alt text (`text`, `code`, `break`), each with its source;
+  containers in it are dropped, and so is a footnote reference, as before.
+  The layout lays them out as a link's children, all with the image's class
+  and link. The reader of alt text in the layout is gone, here and in the
+  oracle: 294 lines of code for 682 in the layout crate, 18 more in the
+  parser crate.
+* **A line ending in an alt text ends the line**, joined or not, as it did.
+* **One piece where there are no places:** nested deeper than 16 levels, or
+  where the parser's positions leave a piece without a source, the alt text
+  is one `text` leaf with the image's range, and is searched. Without this a
+  table cell lost its image (an escaped pipe before a wide character).
+* **The outline** takes an image's text from its link's `title`, so that a
+  heading's text and slug are as before. No other reader of spans changed.
+* **Shown otherwise:** a CRLF in a code span in alt text is one space, not
+  `^M` and a space. A combining mark right after markup in alt text is a
+  unit of its own, as after markup in a link's text, so a word broken in
+  the middle can break before it.
 * **Other text** keeps the search as the last resort. An entity of two
   graphemes is the source of both; a NUL is the source of its space, in
   text too; the blank stripped from a code span is found by the parser's
   own rule; the indent and quote markers of a span's next line are skipped
   as such.
 * **Older faults found and mended besides:** `&amp;amp;` (shown as `&amp;`)
-  misplaced what follows; a `>` shown first on a line of a code span or an
-  alt text in a quote mapped to the quote's marker; an escaped delimiter
-  after emphasis in alt text (`![**\*&copy;a**](y)`) lost what follows.
-* **Compared with the old `align`** on random documents: without the
-  story's inputs 277 of 1 million differ, all of them with a code span that
-  opens with two blanks. In 400 000 full of alt text 2 938 differ; cells
-  whose source does not hold what they show went from 4 230 to 29, the rest
-  in three documents where the parser gives a span the wrong range (`[x](`,
-  a newline and `)`).
-* **Time** (release, whole layout, old and new alternating): prose 1.6 MB
-  about 270 ms, no difference; 1.5 MB dense, 114 ms after 111 (3 %), as one
-  line per paragraph 3 to 4 %. Hostile alt texts of 100 000 and 200 000
-  bytes (open brackets, unclosed targets and titles, code spans) take twice
-  the time for twice the length.
-* **Left:** where only some of a run of `*` are hidden, the first ones are
-  taken to be shown, so the one left of `*a**` in alt text can be a byte
-  off. Containers nested deeper than 16 levels, flattened to text, are still
-  searched. A CRLF in a code span in alt text is shown as `^M` and a space:
-  the parser crate drops the CR in code spans, not in alt text.
+  misplaced what follows; a `>` shown first on a line of a code span in a
+  quote mapped to the quote's marker.
+* **Compared with the reader** on 2 million random documents full of alt
+  text: links, outline and shown text the same but for those two. Cells that
+  are misplaced or lost went down in all kinds of documents, by half or more
+  in paragraphs, quotes and headings without a NUL. In 0.1 % of the
+  documents some are worse, nearly all from positions that are as wrong in
+  text outside an image:
+  * after an escaped pipe and a wide character in a table cell. Outside an
+    image such a cell can be shown as its raw source
+    (`| \|\|世[x](v) |`), which is so on `main` too;
+  * on a line in a nested list with a tab for indent that starts with the
+    end of a link or an image (`](u)`): its shift is read from the wrong
+    node (`line_shift`);
+  * a NUL alone between markup, which is taken for a space further on
+    (`anchor_literal`).
+* **Time** (release, medians): 1.8 MB dense, parsed and laid out, 329 ms
+  after 330 on `main`; prose the same. 1.4 MB of images with markup 315 ms
+  after 182. Markup in the alt text on a line of 100 000 bytes costs what it
+  does outside an image, which grows with the square of the line: 0.5 s,
+  8 s in a table cell.
 
 ## Orchestrator's decision (2026-12-23): the parser hands the places over
 
