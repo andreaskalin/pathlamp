@@ -766,4 +766,20 @@ mod tests {
             "  ^     ^^^^^^^^^^^^^^^",
         );
     }
+
+    #[test]
+    fn a_line_that_shows_only_a_quote_marker() {
+        // Indented so deep that the markers are the text's own.
+        assert_eq!(
+            aligned("a > > b", "`a\n     >\n     > b`", true)[1..],
+            [
+                (" ", "\n"),
+                (">", ">"),
+                (" ", "\n"),
+                (">", ">"),
+                (" ", " "),
+                ("b", "b")
+            ]
+        );
+    }
 }
