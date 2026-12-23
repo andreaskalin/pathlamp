@@ -33,10 +33,10 @@ so that I do not land on an old line or one that does not exist.
 
 ## Acceptance criteria
 
-- [ ] Escape after the steps above goes to where the prompt was opened.
-- [ ] A moved entry has no anchor of the old file and a view within the new
+- [x] Escape after the steps above goes to where the prompt was opened.
+- [x] A moved entry has no anchor of the old file and a view within the new
       one.
-- [ ] `mark.jump` to a closed file that has become shorter goes to a place
+- [x] `mark.jump` to a closed file that has become shorter goes to a place
       within it, and records that place in the history.
 
 ## Execution notes
@@ -105,3 +105,13 @@ nothing to do.
   again uses the same code. If a file is opened again while it is briefly
   empty, and closed before it grows back, its entries stay at line 1.
 * The texts of `mark.jump` and `nav.history` say this.
+
+**Verified (orchestrator, 2026-12-23):** every red commit red; the full
+suite passed with the day's other stories merged in. Two opus reviews
+before the merge, with random sequences compared with `main`. The first
+found two regressions (Escape to an older entry of the same file; opening
+again cost entries times column), the second one (Escape after a prompt
+opened with an empty history); all fixed here. Older faults filed:
+replaced-results-and-abort-place. Noted, not filed: `away.rs` finds its
+entry by content too, which could only misplace the view on the way back
+from the help.
