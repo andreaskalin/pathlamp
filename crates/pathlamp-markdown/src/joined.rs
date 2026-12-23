@@ -3,8 +3,10 @@
 //!
 //! comrak joins the lines of a paragraph or a setext heading without what the
 //! blocks around it take off their start (see [`crate::prefix`]), takes the
-//! link reference definitions at the start out, and parses the rest. It gives
-//! the place of a node as a line and a column, and both can be wrong:
+//! link reference definitions at the start out, and parses the rest. In the
+//! lines right above a table, which it splits off the table's header, it reads
+//! `\|` as `|` first, as in a cell. It gives the place of a node as a line and
+//! a column, and both can be wrong:
 //!
 //! * The line is counted: one on for each break, and for each line ending in
 //!   a code span or a tag. The lines of the definitions are not counted, nor
@@ -15,6 +17,7 @@
 //!   the prefix of the line it names. The end of a code span or a tag over
 //!   lines is the exception: that is on from the prefix of the block's line
 //!   with the number of line endings in it.
+//! * The backslashes taken out above a table are not counted.
 //!
 //! So a place is known once the line in the text is known that each counted
 //! line is. [`Joined::put_right`] finds those in one walk over the nodes, in
@@ -28,6 +31,10 @@ use comrak::Node;
 use comrak::arena_tree::NodeEdge;
 use comrak::nodes::{LineColumn, NodeValue, Sourcepos};
 
+/// A node with its place in the source, and its content if it is a code span
+/// that comrak has another one of.
+type Place<'n> = (Node<'n>, Sourcepos, Option<String>);
+
 /// The joined lines of a block.
 #[derive(Debug, Default)]
 pub(crate) struct Joined {
@@ -37,6 +44,11 @@ pub(crate) struct Joined {
     lines: Vec<Line>,
     /// How many lines the definitions take.
     definitions: usize,
+    /// Whether comrak reads `\|` as `|` in it, as it does above a table.
+    above_table: bool,
+    /// The places in the text of the pipes that a backslash is taken out
+    /// before.
+    pipes: Vec<usize>,
 }
 
 #[derive(Debug)]
@@ -47,9 +59,19 @@ struct Line {
     prefix: usize,
     /// The spaces at its start in the text that are not in the source.
     spaces: usize,
+    /// How many backslashes are taken out of the lines before it.
+    taken: usize,
 }
 
 impl Joined {
+    /// The lines right above the header of a table, to be added.
+    pub(crate) fn above_table() -> Self {
+        Joined {
+            above_table: true,
+            ..Joined::default()
+        }
+    }
+
     /// Add a line, `rest` of which is behind a prefix of `prefix` bytes, with
     /// `spaces` before it that stand for the rest of a split tab.
     pub(crate) fn push(&mut self, prefix: usize, spaces: usize, rest: &str) {
@@ -57,9 +79,29 @@ impl Joined {
             start: self.text.len(),
             prefix,
             spaces,
+            taken: self.pipes.len(),
         });
         self.text.extend(std::iter::repeat_n(' ', spaces));
-        self.text.push_str(rest);
+        if self.above_table {
+            self.push_reduced(rest);
+        } else {
+            self.text.push_str(rest);
+        }
+    }
+
+    /// Add `rest` to the text with each `\|` in it as `|`. A backslash that
+    /// is escaped itself escapes nothing.
+    fn push_reduced(&mut self, rest: &str) {
+        let (mut from, mut escaping) = (0, false);
+        for (at, byte) in rest.bytes().enumerate() {
+            if escaping && byte == b'|' {
+                self.text.push_str(&rest[from..at - 1]);
+                self.pipes.push(self.text.len());
+                from = at;
+            }
+            escaping = byte == b'\\' && !escaping;
+        }
+        self.text.push_str(&rest[from..]);
     }
 
     /// Take the first `lines` lines for definitions.
@@ -76,8 +118,12 @@ impl Joined {
         let Some(places) = self.places(block, first) else {
             return false;
         };
-        for (node, place) in places {
-            node.data_mut().sourcepos = place;
+        for (node, place, code) in places {
+            let mut ast = node.data_mut();
+            ast.sourcepos = place;
+            if let (NodeValue::Code(own), Some(code)) = (&mut ast.value, code) {
+                own.literal = code;
+            }
         }
         true
     }
@@ -87,7 +133,7 @@ impl Joined {
     ///
     /// comrak ends a link or an image at its destination, not at its `)`,
     /// when a line ending is between the two; it is made to end at the `)`.
-    fn places<'n>(&self, block: Node<'n>, first: usize) -> Option<Vec<(Node<'n>, Sourcepos)>> {
+    fn places<'n>(&self, block: Node<'n>, first: usize) -> Option<Vec<Place<'n>>> {
         let mut places = Vec::new();
         // The line of the text that each line comrak counts is.
         let mut counted = vec![self.definitions];
@@ -139,7 +185,13 @@ impl Joined {
                 start: self.place(from, first),
                 end: self.place(to.checked_sub(1)?, first),
             };
-            places.push((node, place));
+            let code = match &ast.value {
+                NodeValue::Code(code) if code.literal.contains('\r') => {
+                    self.code(from, to, code.num_backticks)
+                }
+                _ => None,
+            };
+            places.push((node, place, code));
         }
         Some(places)
     }
@@ -148,10 +200,10 @@ impl Joined {
     /// `column` of line `line`, a column that counts the prefix of the line
     /// `named`. `None` if the text has no such lines or not as many bytes.
     ///
-    /// It can lie inside a character: comrak counts a `\|` above a table as
-    /// one byte. So the text is only read by its bytes from there, and
-    /// [`Ctx::on_characters`](crate::blocks::Ctx::on_characters) moves the
-    /// place out of the character.
+    /// It is not checked to lie between two characters: the text is only read
+    /// by its bytes from there, and
+    /// [`Ctx::on_characters`](crate::blocks::Ctx::on_characters) moves a
+    /// place out of a character.
     fn byte(&self, line: usize, named: usize, column: usize) -> Option<usize> {
         let in_line = column.checked_sub(self.lines.get(named)?.prefix)?;
         let at = self.lines.get(line)?.start.checked_add(in_line)?;
@@ -170,9 +222,22 @@ impl Joined {
     fn place(&self, at: usize, first: usize) -> LineColumn {
         let index = self.line_of(at);
         let line = &self.lines[index];
+        let taken = self.pipes.partition_point(|&pipe| pipe <= at) - line.taken;
         // A space that stands for a part of a tab is where the prefix ends.
-        let column = (at - line.start).saturating_sub(line.spaces) + 1;
+        let column = (at - line.start).saturating_sub(line.spaces) + taken + 1;
         (first + index, line.prefix + column).into()
+    }
+
+    /// The content of the code span at `from..to`, between runs of `ticks`
+    /// backticks. comrak keeps the `\r` of a CRLF, and then does not see
+    /// that the content starts with a space to be stripped.
+    fn code(&self, from: usize, to: usize, ticks: usize) -> Option<String> {
+        let content = from.checked_add(ticks)?..to.checked_sub(ticks)?;
+        let code = self.text.get(content)?;
+        let code = code.replace("\r\n", " ").replace(['\r', '\n'], " ");
+        let stripped = code.strip_prefix(' ').and_then(|c| c.strip_suffix(' '));
+        let stripped = stripped.filter(|c| c.contains(|c| c != ' '));
+        Some(stripped.map_or_else(|| code.clone(), str::to_string))
     }
 
     /// The end, after its `)`, of a link or an image that has its text read
@@ -326,10 +391,48 @@ mod tests {
         }
     }
 
-    /// comrak counts the `\|` as one byte, so the tag starts in the `\u{65e5}`.
+    /// comrak counts the `\|` as one byte, so the column it gives for the tag
+    /// is in the `\u{65e5}` of the source.
     #[test]
-    fn a_place_inside_a_character_fits() {
+    fn a_wide_character_after_an_escaped_pipe_above_a_table() {
         let md = "x\n\\|\u{65e5}<k\nl>\n| h |\n|---|\n";
         assert_eq!(sources(md).last(), Some(&"<k\nl>"));
+    }
+
+    #[test]
+    fn the_backslashes_taken_out_above_a_table_are_counted_line_by_line() {
+        let mut joined = Joined::above_table();
+        joined.push(0, 0, "\\|a\\\\|\n");
+        joined.push(1, 2, "\\|\\\\\\|b\n");
+        assert_eq!(joined.text, "|a\\\\|\n  |\\\\|b\n");
+        let column = |at| joined.place(at, 1).column;
+        // The first line: the pipe and what follows it.
+        assert_eq!([0, 1, 5].map(column), [2, 3, 7]);
+        // The second: the rest of a tab, then `|`, `\\` and `|b`.
+        assert_eq!([6, 7, 8, 9, 11, 12].map(column), [2, 2, 3, 4, 7, 8]);
+    }
+
+    #[test]
+    fn a_code_span_with_crlf_is_read_as_with_lf() {
+        let code = |text: &str, ticks| {
+            let joined = Joined {
+                text: text.to_string(),
+                ..Joined::default()
+            };
+            joined.code(0, text.len(), ticks)
+        };
+        for (text, read) in [
+            ("`\r\nb\r\n`", "b"),
+            ("` \r\nb  `", " b "),
+            ("`\r\nb`", " b"),
+            ("` \r\n `", "   "),
+            ("`\r\n`", " "),
+            ("`\rb\n`", "b"),
+        ] {
+            assert_eq!(code(text, 1).as_deref(), Some(read), "{text:?}");
+        }
+        // A place that does not fit.
+        assert_eq!(code("`\r\n`", 3), None);
+        assert_eq!(code("`\r\n`", usize::MAX), None);
     }
 }
