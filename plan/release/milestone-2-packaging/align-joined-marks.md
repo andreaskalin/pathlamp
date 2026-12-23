@@ -51,12 +51,12 @@ so that one unusual character does not lose it.
   * `` `\n U+09CB bcd` `` (no space): the newline opens the code span.
     The opening step of `align` strips it, because it asks for the first
     grapheme to be exactly a space; here it is the space and the mark.
-  * ``"`  \n U+09CB bcd `"``: the one space stripped before the text is
+  * `` `  \n U+09CB bcd ` ``: the one space stripped before the text is
     not seen as stripped when the text starts with a space too, so the
     search for the cluster starts one byte early and does not find it.
   * Source skipped between the newline and the mark: `` `a\n\t U+09CB` ``
     (indentation the parser strips) and `` > `a\n> U+09CB` `` written
-    with no space after the second `>`. The cluster's two pieces are not
+    with no space after the `>` of the second line. The cluster's two pieces are not
     adjacent; the unit covers what is between them.
 * **`&amp;bcd`** maps `bcd` rightly today, by the search forward; only
   the marked cell's range is short. The tests use `&copy;bcd` and
