@@ -381,11 +381,13 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 /// the target markdown document has such a heading. External URLs are
 /// never looked up, and a footnote's target is an id, not a path.
 fn resolve_link(link: &Link, document: &Document) -> Resolution {
-    // An implicit link was verified when it was made.
+    // An implicit link was verified when it was made, and a hit in standard
+    // input was found there.
     if matches!(
         link.kind,
         LinkKind::Footnote | LinkKind::ImplicitPath | LinkKind::ImplicitSymbol
     ) || pathlamp_nav::is_external_url(&link.target)
+        || hit_in_stdin(document, link)
     {
         return Resolution { exists: true };
     }

@@ -129,6 +129,9 @@ A `path` of `-` is standard input to every command that takes it, whatever
 the working directory holds; a file or directory of that name is `./-`.
 `bookmark.set` refuses it with 1003 `doc.not_a_file`. A link's target is not
 such a path (release 2, file-named-dash).
+The one exception is a hit in standard input, a link `-:LINE[:COL]` of a
+`results` document: `nav.follow` goes to that line of `-` (release 2,
+follow-hit-in-stdin).
 
 ## Layer 2: session
 
