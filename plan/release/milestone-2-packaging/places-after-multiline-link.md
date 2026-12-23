@@ -86,3 +86,57 @@ reads it from the cut source (`[a](u` is taken for a reference).
 * A link's source holds the prefixes of its later lines, as a code span's.
 * A title over two lines keeps the file's line ending, as inline HTML does:
   it is what the file says.
+
+## Implementer's notes (2026-12-23)
+
+All in `crates/pathlamp-markdown`; no contract, no dependency. The
+acceptance tests are unchanged.
+
+* **One map per block** (new `joined.rs`): the lines of a paragraph or setext
+  heading of more than one line are joined as comrak joins them, and the
+  places of its nodes put right in comrak's tree before spans are made. It
+  covers definitions, split tabs, uncounted line endings and the ends of code
+  spans and tags over lines, and replaces the code for each of them.
+* **Uncounted line endings are not searched for.** Every ending comrak counts
+  is in a node of the tree (a break, a code span, a tag), so the next counted
+  line is the one after the line that node is on. No look-alike in the source
+  can fool it, as the source is not read for it.
+* **The `)` of a link** is read (`closing_end` in `definitions.rs`, sharing
+  the readers of destinations and titles), from the `]` behind the last node
+  in the link's text, and only taken when the destination ends where comrak
+  ends the link. A property holds it against comrak: 1,000,000 cases.
+* **Left as they are:** `anchor_literal`'s search and `code_end`. Outside
+  cells they now only matter after a `\|` above a table, so
+  escaped-pipe-above-table can look at removing them. The search does harm in
+  one case: the text of `&nGt;` is longer than its source and is taken from a
+  later place with the same characters.
+
+**Older faults seen, not fixed:** definitions, then `===` or `---` as text,
+then more text right above a table (`[z]: /z` / `===` / `a` / `| h |` /
+`|---|`): comrak names too early a line for the paragraph's end and for the
+table as well. Such a paragraph keeps comrak's places.
+
+A probe (not committed) compared the parser of `main` with this one on random
+documents with LF, CRLF, lone CR and all three mixed, links and images over
+lines among the pieces, and counted spans whose source plainly is not theirs.
+
+| input | documents | differ |
+|---|---|---|
+| definitions | 3,653,019 | 2,558,520 |
+| paragraphs and tags in containers, most above a table | 3,491,727 | 2,358,557 |
+| mixed markdown | 1,316,977 | 745,185 |
+| tabbed lists | 6,473,897 | 1,235,443 |
+| 779 markdown files, as they are and with LF, CRLF and CR | 3,116 | 0 |
+
+Every difference is in a block with a link or an image over lines (some in an
+image's alt text), or in a paragraph above a table with a `\|`. Some 130
+documents have more misplaced spans than before, all with a `\|` above a
+table: the whole image or link is found now, and the `\|` shifts what is in
+it.
+
+Release, one `parse`, milliseconds at 100 kB / 200 kB / 400 kB / 1 MB: many
+links in one paragraph 23 / 50 / 102 / 257; images nested in each other
+7 / 38 / 56 / 251; `[a](` never closed 14 / 34 / 74 / 380; one title over
+lines 2 / 4 / 7 / 18; a title of `\"` 0 / 1 / 2 / 4. `main` takes about the
+same. Slower is a paragraph of lazy lines in 45 nested tasks, 64 / 127 / 251 /
+288 against 5 / 9 / 18 / 29: its prefixes are now always worked out.
