@@ -433,3 +433,22 @@ fn dash_is_still_standard_input_when_the_file_or_directory_is_open_too() {
         Ok(())
     });
 }
+
+/// The command line: `pathlamp -` piped on, `pathlamp render -` and no
+/// FILE at all render the input, not a directory named `-`.
+#[test]
+fn the_command_line_renders_its_input_by_dash_beside_a_directory_named_dash() {
+    let commands: &[&[&str]] = &[&["-"], &["render", "-"], &[]];
+    side_by_side(commands, |args| {
+        let without = piped(Named::Nothing, args);
+        for &named in BOTH {
+            let with = piped(named, args);
+            if with != without {
+                return Err(format!(
+                    "with a {named:?} `-`: {with:?}, without: {without:?}"
+                ));
+            }
+        }
+        Ok(())
+    });
+}
