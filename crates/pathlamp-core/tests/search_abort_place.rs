@@ -80,3 +80,26 @@ fn a_new_search_after_the_file_was_opened_again_shorter_starts_within_it() {
     call(&mut session, "search.abort", json!({}));
     assert_all_within(&mut session);
 }
+
+/// Passes before the fix, and guards it: in a file that is as it was,
+/// abort restores the place and the view exactly.
+#[test]
+fn abort_in_an_unchanged_file_restores_the_exact_place_and_view() {
+    for reopen in [false, true] {
+        let (file, mut session) = searching();
+        let start = json!({
+            "path": file.path,
+            "pos": {"offset": 371, "line": 55, "col": 3},
+            "view": {"top_line": 50, "hscroll": 0},
+        });
+        assert_ne!(current(&mut session), start, "the search moved");
+        if reopen {
+            reopen_as(&file, &mut session, &rows(60));
+        }
+
+        let reached = call(&mut session, "search.abort", json!({}));
+
+        assert_eq!(reached, start, "opened again: {reopen}");
+        assert_eq!(current(&mut session), start, "opened again: {reopen}");
+    }
+}
