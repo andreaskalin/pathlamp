@@ -61,3 +61,23 @@ Tests in `crates/pathlamp-core/tests`; the seed is added to
 into the story (the implementer writes its test). As for history entries, a
 file opened again while it is briefly empty leaves its marks at line 1:
 accepted.
+
+## As built (2026-12-23)
+
+* **One helper:** `Open::bring_within` (was `keep_entries_within`) in
+  `crates/pathlamp-core/src/commands/open.rs` brings the marks, `'` included,
+  within a document with the history's entries: when it enters the open set,
+  whichever command opens it, and when a derived one is replaced in place.
+  The line and column are kept where the text has them, the offset is that of
+  the new text, and the view's top line is kept within it. A long line is
+  walked once for all of them.
+* **Directories** keep their marks, as their entries; the jump brings the
+  place within the listing, as before.
+* `Marks::in_path` in `crates/pathlamp-nav/src/marks.rs` is new: the marks in
+  one document.
+* **A file that grew while it was closed:** the marks keep line and column,
+  not the text they were at (there is no old text to find it by), and a
+  reload follows the line they are on then (`mark_reopened_grown.rs`).
+* **Nothing on disk:** marks live in the session only. Bookmarks are a name
+  and a path, with no position, and do not pass through this code.
+* The texts of `mark.get` and `mark.list` say this.
