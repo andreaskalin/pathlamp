@@ -65,6 +65,6 @@ so that no cell is cut off and no border moves.
   55-character lines, release, medians of three runs of nine layouts each:
   376 to 383 ms before, 373 to 385 ms after.
 * Left as it was: a scrolled frame grows to the longest line measured
-  without the padding space before it, so where that line starts with a
-  spacing mark the frame can be a cell wider than it needs. Its rows are
+  without the padding space before it, so where that line starts with two
+  spacing marks the frame is a cell wider than it needs. Its rows are
   equally wide.
