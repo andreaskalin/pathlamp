@@ -198,16 +198,28 @@ fn align<'r>(
     out
 }
 
+/// The characters that are the second one of an HTML entity of two
+/// characters (`&nGt;`, `&bne;`, `&caps;`) and join the first. No named
+/// entity is one of them alone.
+const ENTITY_SECONDS: [char; 6] = [
+    '\u{331}', '\u{333}', '\u{338}', '\u{20d2}', '\u{20e5}', '\u{fe00}',
+];
+
 /// Where the characters of the grapheme `g` are in `rest`, the source not
 /// aligned yet: from the start of the first one's piece to the end of the
 /// last one's. `rendered` is the rendered text from `g` on.
 fn cluster(rest: &str, g: &str, rendered: &str, code: bool) -> Option<Range<usize>> {
     let mut source: Option<Range<usize>> = None;
+    let mut after_entity = false;
     for (i, c) in g.char_indices() {
         let from = source.as_ref().map_or(0, |s| s.end);
         let ahead = &rest[from..];
+        if after_entity && ENTITY_SECONDS.contains(&c) && !ahead.starts_with(c) {
+            continue;
+        }
         let piece = piece(ahead, c, &rendered[i + c.len_utf8()..], code)
             .or_else(|| ahead.find(c).map(|at| at..at + c.len_utf8()))?;
+        after_entity |= entity(&ahead[piece.clone()]).is_some();
         let start = source.map_or(piece.start, |s| s.start);
         source = Some(start..from + piece.end);
     }
