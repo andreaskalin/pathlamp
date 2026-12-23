@@ -195,7 +195,8 @@ Document
   link among them; the whole alt text is its link's `title`. Leaf spans (`text`, `code`, `break`, `token`)
   carry the text. A `break` says whether it is `hard`; a soft break is
   a line ending that layout joins as a space unless `view.join_lines`
-  is off (tui 8, join-soft-breaks).
+  is off (tui 8, join-soft-breaks), except in an image's alt text, where
+  it always ends the line.
 - **Every block and span carries its source range.** Layout keeps a map
   in both directions between source ranges and screen cells. This is
   what markless lacks, and what makes precise link hit-testing,
