@@ -47,6 +47,18 @@ struct Shared {
     ended: bool,
 }
 
+impl Shared {
+    /// How many of the bytes can be decoded: an incomplete character at
+    /// their end waits for its rest, until the stream has ended.
+    fn ready(&self) -> usize {
+        if self.ended {
+            self.bytes.len()
+        } else {
+            complete_prefix_len(&self.bytes)
+        }
+    }
+}
+
 type Cell = (Mutex<Shared>, Condvar);
 
 /// The stream of standard input of a session, once opened.
@@ -56,6 +68,19 @@ struct Active {
     kind: Option<DocumentKind>,
     /// How many bytes the document shows.
     shown: usize,
+}
+
+impl Active {
+    /// Everything that can be decoded, which the document shows from now
+    /// on.
+    fn show(&mut self) -> Taken {
+        let state = locked(&self.shared);
+        self.shown = state.ready();
+        Taken {
+            text: TextStore::from_bytes(&state.bytes[..self.shown]),
+            kind: self.kind,
+        }
+    }
 }
 
 /// The slot of a session holding its standard input stream.
@@ -139,35 +164,18 @@ impl Stream {
     }
 
     /// The text of everything that has arrived and can be decoded, when
-    /// that is more than the document shows; `None` when it is not. At
-    /// the end of the stream an incomplete tail is decoded as it is.
+    /// that is more than the document shows; `None` when it is not.
     pub(crate) fn take(&mut self) -> Option<Taken> {
         let active = self.active.as_mut()?;
-        let state = locked(&active.shared);
-        let ready = if state.ended {
-            state.bytes.len()
-        } else {
-            complete_prefix_len(&state.bytes)
-        };
-        if ready == active.shown {
-            return None;
-        }
-        let text = TextStore::from_bytes(&state.bytes[..ready]);
-        active.shown = ready;
-        Some(Taken {
-            text,
-            kind: active.kind,
-        })
+        let ready = locked(&active.shared).ready();
+        (ready != active.shown).then(|| active.show())
     }
 
-    /// The text shown now, for opening `-` again while the stream is open.
-    pub(crate) fn shown(&self) -> Option<Taken> {
-        let active = self.active.as_ref()?;
-        let state = locked(&active.shared);
-        Some(Taken {
-            text: TextStore::from_bytes(&state.bytes[..active.shown]),
-            kind: active.kind,
-        })
+    /// The text of everything that has arrived and can be decoded, for
+    /// opening `-` again while the stream is open: also what arrived
+    /// while `-` was closed.
+    pub(crate) fn shown(&mut self) -> Option<Taken> {
+        self.active.as_mut().map(Active::show)
     }
 }
 
