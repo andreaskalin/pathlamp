@@ -353,3 +353,35 @@ fn run_means_its_input_by_dash_beside_a_file_or_directory_named_dash() {
         Ok(())
     });
 }
+
+/// A mark in `-`, the stream closed: the jump opens standard input
+/// again, not the directory.
+#[test]
+fn mark_jump_to_closed_dash_opens_standard_input_beside_a_directory_named_dash() {
+    side_by_side(&["name=A", "name='"], |&name| {
+        let jumped = |named| {
+            let mut rig = Rig::start(named);
+            rig.result(&["doc.open", "path=other.md"]);
+            rig.open_stdin();
+            // Upper case: a lower-case mark belongs to the current
+            // document. `'` is the place left by the jump.
+            rig.result(&["mark.set", "name=A", "path=-", "line=3"]);
+            rig.result(&["nav.goto", "path=other.md"]);
+            // Without a path, `doc.close` closes the current document:
+            // first `other.md`, then `-`.
+            rig.result(&["doc.close"]);
+            rig.result(&["doc.close"]);
+            rig.answer(&["mark.jump", name])
+        };
+        let without = jumped(Named::Nothing);
+        for &named in BOTH {
+            let with = jumped(named);
+            if with != without {
+                return Err(format!(
+                    "with a {named:?} `-`:\n  {with}\nwithout:\n  {without}"
+                ));
+            }
+        }
+        Ok(())
+    });
+}
