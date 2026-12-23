@@ -559,4 +559,31 @@ mod tests {
             .collect();
         assert_eq!(starts, [1, 2, 9, 10, 11]);
     }
+
+    /// Checks where the graphemes of the alt text `rendered` start in the
+    /// image `source`: under the marks of `starts`.
+    fn alt_starts(rendered: &str, source: &str, starts: &str) {
+        let units = align(rendered, source, 0..source.len(), SpanKind::Image);
+        let mut marked = vec![b' '; source.len()];
+        for (_, range) in &units {
+            marked[range.start] = b'^';
+        }
+        let marked = String::from_utf8(marked).unwrap();
+        assert_eq!(marked.trim_end(), starts, "{source:?}");
+        assert_eq!(
+            units.len(),
+            starts.matches('^').count(),
+            "{source:?}: every grapheme has a source of its own"
+        );
+    }
+
+    #[test]
+    fn a_code_span_in_alt_text() {
+        alt_starts(
+            "a b c d](y)e",
+            "![a `b\nc` d``](y)``e](y)",
+            "  ^^ ^^^ ^^  ^^^^  ^",
+        );
+        alt_starts("x a b", "![x`  a ` b](y)", "  ^  ^^  ^^");
+    }
 }
