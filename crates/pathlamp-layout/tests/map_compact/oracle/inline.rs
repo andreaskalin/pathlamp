@@ -39,35 +39,43 @@
 //! references) maps grapheme by grapheme; otherwise, for each character,
 //! in order:
 //!
-//! 1. In text (not code), an entity at the source position (`&copy;`,
+//! 1. The second character of an entity of two is from the whole entity
+//!    too, whether it joins the first (`&nGt;`) or is a grapheme of its
+//!    own (`&fjlig;`, `&ThickSpace;`).
+//! 2. In text (not code), an entity at the source position (`&copy;`,
 //!    `&#35;`, `&#x1F600;`) is the character it decodes to, unless the
-//!    character is a literal `&` followed by the entity's name, as for an
-//!    escaped `\&amp;` or inline HTML. The second character of an entity
-//!    of two that join (`&nGt;`) has no piece of its own.
-//! 2. In text, an escaped punctuation character (`\*`, `\\`) is the
+//!    character is a literal `&` followed by the entity's name, as for
+//!    `&foo;`, which is none, or inline HTML.
+//! 3. In text, an escaped punctuation character (`\*`, `\\`) is the
 //!    character after the backslash; the backslash renders nothing.
-//! 3. Source that starts with the character is that character.
-//! 4. In code, a space may stand for a line ending (`\n` or `\r\n`).
-//! 5. A control character rendered as another character (a NUL the
-//!    parser replaced) is that character, when the source after it goes
-//!    on with the rendered text after it.
-//! 6. Otherwise the source is searched forward for the character, and the
-//!    source skipped renders nothing: the `![` of an image, a container
-//!    prefix inside a code span. Source skipped inside a grapheme is in
-//!    its range, unless the grapheme is whole after it; what follows a
-//!    newline shown as a space always is.
-//! 7. If a character is not found, alignment stops: its grapheme and
+//! 4. In text, a newline is a break's line ending; the spaces or the
+//!    backslash before it render nothing.
+//! 5. Source that starts with the character is that character.
+//! 6. In code, a space may stand for a line ending (`\n`, `\r\n` or
+//!    `\r`), and anywhere for a NUL, which the parser reads as a space.
+//! 7. Otherwise the source is searched forward for the character, and the
+//!    source skipped renders nothing. Source skipped inside a grapheme is
+//!    in its range, unless the grapheme is whole after it.
+//! 8. If a character is not found, alignment stops: its grapheme and
 //!    the rest of the span map to the source from where it stopped to
 //!    the span's end or, when no source is left, to the source of the
 //!    last aligned grapheme. After a line ending the rest maps to the
 //!    span's end, so that no source position has cells on two lines.
 //!
-//! A code span first skips its opening backticks and, when the source
-//! does not start with the first rendered grapheme (nor with a line
-//! ending shown as a leading space), the one space or line ending
-//! stripped before it. Where a mark joins the last of the leading spaces,
-//! one was stripped when the source has more of them than are shown.
+//! After a line ending in a span, the indent and the quote markers of the
+//! next line render nothing and are skipped, but for those that the
+//! rendered text goes on with.
+//!
+//! A code span shows what is between its backticks, without the blank the
+//! parser strips from each end when both have one ([`shown_code`]).
+//!
+//! An image's alt text holds markup, which must be read and not searched:
+//! a link's target or an escape's backslash can hold the character looked
+//! for. [`Alt`] reads it, with the rules above for its text and code but
+//! no search. Only if that does not give the rendered text is the image
+//! searched like other text.
 
+use crate::oracle::alt::{Alt, OPENING};
 use crate::oracle::builder::Builder;
 use pathlamp_model::{Span, SpanKind};
 use pathlamp_text::graphemes;
@@ -123,8 +131,7 @@ fn walk(b: &mut Builder<'_>, text: &str, spans: &[Span], style: Style<'_>) {
                 _ => style.class,
             });
             let source = s.source.start.offset..s.source.end.offset;
-            let code = s.kind == SpanKind::Code;
-            for (g, range) in align(&s.text, text, source, code) {
+            for (g, range) in align(&s.text, text, source, s.kind) {
                 b.push(g, range, class, link);
             }
         }
@@ -146,7 +153,7 @@ fn align<'r>(
     rendered: &'r str,
     text: &str,
     source: Range<usize>,
-    code: bool,
+    kind: SpanKind,
 ) -> Vec<(&'r str, Range<usize>)> {
     if text.get(source.clone()) == Some(rendered) {
         let mut at = source.start;
@@ -157,16 +164,56 @@ fn align<'r>(
             })
             .collect();
     }
-    let end = source.end;
-    let mut cur = source.start;
-    if code {
-        cur += text[cur..end].bytes().take_while(|&b| b == b'`').count();
-        cur += stripped(&text[cur..end], rendered);
+    let base = source.start;
+    let source = &text[source];
+    let mut units = if kind == SpanKind::Image {
+        read_alt(rendered, source).unwrap_or_else(|| search(rendered, source, kind))
+    } else {
+        search(rendered, source, kind)
+    };
+    for (_, range) in &mut units {
+        *range = base + range.start..base + range.end;
     }
+    units
+}
+
+/// Each grapheme of `rendered`, the plain text of an image's alt text,
+/// with the range of the image's `source` it came from; `None` if the alt
+/// text as [`Alt`] reads it is not `rendered`.
+fn read_alt<'r>(rendered: &'r str, source: &str) -> Option<Vec<(&'r str, Range<usize>)>> {
+    let mut alt = Alt::new(source)?;
+    let mut at = 0;
+    graphemes(rendered)
+        .map(|g| {
+            let from = at;
+            at += g.len();
+            let range = grapheme(g, &rendered[from..], |c, rendered| alt.next(c, rendered))?;
+            Some((g, range))
+        })
+        .collect()
+}
+
+/// Each grapheme of `rendered` with the range of `source` it came from,
+/// searched for where it is not next.
+fn search<'r>(rendered: &'r str, source: &str, kind: SpanKind) -> Vec<(&'r str, Range<usize>)> {
+    let from = if kind == SpanKind::Image && source.starts_with(OPENING) {
+        OPENING.len()
+    } else {
+        0
+    };
+    let mut reader = Reader::new(source, from, kind == SpanKind::Code);
+    if reader.code {
+        let content = source.bytes().take_while(|&b| b == b'`').count();
+        let shown = &source[content..];
+        let shown = shown.strip_suffix(&source[..content]).unwrap_or(shown);
+        reader.open_code(content + shown_code(shown).start);
+    }
+    let end = source.len();
     let mut out: Vec<(&str, Range<usize>)> = Vec::new();
     let mut at = 0;
     let mut lost: Option<Range<usize>> = None;
     for g in graphemes(rendered) {
+        let from = at;
         at += g.len();
         let newline = g == "\n" || g == "\r\n";
         if let Some(range) = &mut lost {
@@ -176,14 +223,9 @@ fn align<'r>(
             out.push((g, range.clone()));
             continue;
         }
-        let from = at - g.len();
-        let unit = cluster(&text[cur..end], g, &rendered[from..], code);
-        match unit {
-            Some(range) => {
-                let range = cur + range.start..cur + range.end;
-                cur = range.end;
-                out.push((g, range));
-            }
+        let cur = reader.at;
+        match reader.grapheme(g, &rendered[from..]) {
+            Some(range) => out.push((g, range)),
             None => {
                 let range = match out.last() {
                     _ if newline => end..end,
@@ -198,27 +240,88 @@ fn align<'r>(
     out
 }
 
-/// The byte length of the space or line ending the parser stripped from
-/// the start of `content`, a code span's source after its backticks, if
-/// it stripped one.
-fn stripped(content: &str, rendered: &str) -> usize {
-    let spaces = |s: &str| s.bytes().take_while(|&b| b == b' ').count();
-    let shown = spaces(rendered);
-    let first = graphemes(rendered).next().unwrap_or("");
-    let kept = if shown > 0 && graphemes(&rendered[shown - 1..]).next() != Some(" ") {
-        // A mark joins the last space, and its source is found only when
-        // every space before it has its own.
-        let blank = spaces(content);
-        blank + usize::from(content[blank..].starts_with(['\r', '\n'])) <= shown
-    } else {
-        content.starts_with(first) || first == " " && content.starts_with(['\r', '\n'])
+/// Where the characters of the grapheme `g` are, each found by `next`:
+/// from the start of the first one's piece to the end of the last one's.
+/// `rendered` is the rendered text from `g` on.
+fn grapheme(
+    g: &str,
+    rendered: &str,
+    mut next: impl FnMut(char, &str) -> Option<Range<usize>>,
+) -> Option<Range<usize>> {
+    let mut chars = g.char_indices();
+    let mut whole = next(chars.next()?.1, rendered)?;
+    for (i, c) in chars {
+        whole.end = whole.end.max(next(c, &rendered[i..])?.end);
+    }
+    Some(whole)
+}
+
+/// What a code span shows of `content`, its source between the
+/// backticks. The parser strips a blank from each end when both have one
+/// and something else is between them; a CRLF at the start is none, as it
+/// still has its CR then.
+pub(crate) fn shown_code(content: &str) -> Range<usize> {
+    let all = 0..content.len();
+    let Some(first) = blank(content).filter(|&n| n == 1) else {
+        return all;
     };
-    if kept {
-        0
-    } else if content.starts_with("\r\n") {
-        2
+    // After the last line ending there can be only the line's prefix.
+    let line = content.rfind(['\r', '\n']).map_or(0, |at| at + 1);
+    let last = if line > 0 && line + line_prefix(&content[line..]) == content.len() {
+        line - 1 - usize::from(content[..line].ends_with("\r\n"))
+    } else if content.ends_with([' ', '\0']) {
+        content.len() - 1
     } else {
-        usize::from(content.starts_with([' ', '\n']))
+        return all;
+    };
+    let mut text = first;
+    while let Some(n) = blank(&content[text..]) {
+        text += n;
+        if content[..text].ends_with(['\r', '\n']) {
+            text += line_prefix(&content[text..]);
+        }
+    }
+    if text < content.len() {
+        first..last
+    } else {
+        all
+    }
+}
+
+/// The byte length of what a code span shows as a space at the start of
+/// `s`, if one is there: a space, a line ending, or a NUL, which the
+/// parser reads as a space in text too.
+fn blank(s: &str) -> Option<usize> {
+    match s.as_bytes() {
+        [b'\r', b'\n', ..] => Some(2),
+        [b' ' | b'\r' | b'\n' | b'\0', ..] => Some(1),
+        _ => None,
+    }
+}
+
+/// The byte length of the indent and the quote markers at the start of
+/// `line`, a line of a span after its first. They render nothing.
+fn line_prefix(line: &str) -> usize {
+    line.bytes().take_while(in_prefix).count()
+}
+
+fn in_prefix(b: &u8) -> bool {
+    matches!(b, b' ' | b'\t' | b'\0' | b'>')
+}
+
+/// Like [`line_prefix`], for a line rendered as `rendered`: without what
+/// is the line's own text, as an indent is where the line leaves out the
+/// markers of its quote, and a `>` after a deep indent.
+fn hidden_prefix(line: &str, rendered: &str) -> usize {
+    let prefix = line.as_bytes()[..line_prefix(line)].iter();
+    let own = rendered.bytes().take(prefix.len()).take_while(in_prefix);
+    let hidden = prefix.len() - own.clone().count();
+    let same = prefix.clone().skip(hidden).zip(own);
+    let shown = |(&b, c): (&u8, u8)| b == c || b == b'\0' && c == b' ';
+    if same.clone().all(shown) && (hidden > 0 || !rendered.starts_with('>')) {
+        hidden
+    } else {
+        prefix.len()
     }
 }
 
@@ -229,49 +332,120 @@ const ENTITY_SECONDS: [char; 6] = [
     '\u{331}', '\u{333}', '\u{338}', '\u{20d2}', '\u{20e5}', '\u{fe00}',
 ];
 
-/// Where the characters of the grapheme `g` are in `rest`, the source not
-/// aligned yet: from the start of the first one's piece to the end of the
-/// last one's. `rendered` is the rendered text from `g` on.
-fn cluster(rest: &str, g: &str, rendered: &str, code: bool) -> Option<Range<usize>> {
-    // The piece of the character `c`, `i` bytes into `g`, at `from` or after.
-    let next = |from: usize, i: usize, c: char| {
-        let (ahead, len) = (&rest[from..], c.len_utf8());
-        piece(ahead, c, &rendered[i + len..], code)
-            .or_else(|| ahead.find(c).map(|at| at..at + len))
-            .map(|p| from + p.start..from + p.end)
-    };
-    let mut chars = g.char_indices();
-    let (i, c) = chars.next()?;
-    let first = next(0, i, c)?;
-    if chars.as_str().is_empty() {
-        return Some(first);
-    }
-    let mut last = first.clone();
-    let mut after_entity = false;
-    for (i, c) in chars {
-        after_entity |= entity(&rest[last.clone()]).is_some();
-        let ahead = &rest[last.end..];
-        let own = ahead.starts_with(c) || numeric(ahead) == Some(c);
-        if after_entity && ENTITY_SECONDS.contains(&c) && !own {
-            continue;
+/// Whether `c` is the second character of `entity`, one of the two
+/// entities shown as two graphemes.
+fn second_grapheme(entity: &str, c: char) -> bool {
+    matches!((entity, c), ("&fjlig;", 'j') | ("&ThickSpace;", '\u{200a}'))
+}
+
+/// Reads a span's source along with its rendered text: each character's
+/// piece of the source, in order.
+pub(crate) struct Reader<'s> {
+    pub(crate) source: &'s str,
+    /// Where the source not read yet starts.
+    pub(crate) at: usize,
+    pub(crate) code: bool,
+    /// Whether that is the start of a line after the first, before the
+    /// line's indent and quote markers.
+    line_start: bool,
+    /// The entity that the character before was read from, while its
+    /// second character can follow.
+    entity: Option<Range<usize>>,
+}
+
+impl<'s> Reader<'s> {
+    pub(crate) fn new(source: &'s str, at: usize, code: bool) -> Self {
+        Reader {
+            source,
+            at,
+            code,
+            line_start: false,
+            entity: None,
         }
-        last = next(last.end, i, c)?;
     }
-    // Skipped source can hold the first character too: the grapheme starts
-    // where it is whole, but for a newline shown as a space, which is
-    // never skipped.
-    let newline = rest[first.clone()].ends_with('\n');
-    if !newline && rest[..last.end].ends_with(g) {
-        return Some(last.end - g.len()..last.end);
+
+    /// Go into a code span, whose shown content starts at `content`.
+    pub(crate) fn open_code(&mut self, content: usize) {
+        self.at = content;
+        self.code = true;
+        self.line_start = self.source[..content].ends_with(['\r', '\n']);
     }
-    Some(first.start..last.end)
+
+    /// Where the characters of the grapheme `g` are; `rendered` is the
+    /// rendered text from `g` on. What is not next is searched for.
+    fn grapheme(&mut self, g: &str, rendered: &str) -> Option<Range<usize>> {
+        let mut searched = false;
+        let range = grapheme(g, rendered, |c, rendered| {
+            self.second(c)
+                .or_else(|| self.known(c, rendered))
+                .or_else(|| {
+                    searched = true;
+                    let from = self.at + self.source[self.at..].find(c)?;
+                    Some(self.take(c, from..from + c.len_utf8()))
+                })
+        })?;
+        // Skipped source can hold the first character too: the grapheme
+        // starts where it is whole.
+        if searched && self.source[..range.end].ends_with(g) {
+            return Some(range.end - g.len()..range.end);
+        }
+        Some(range)
+    }
+
+    /// The source of `c`, the first character of `rendered`, if the source
+    /// goes on with it.
+    pub(crate) fn known(&mut self, c: char, rendered: &str) -> Option<Range<usize>> {
+        self.start_line(rendered);
+        let after = &rendered[c.len_utf8()..];
+        let piece = piece(&self.source[self.at..], c, after, self.code)?;
+        Some(self.take(c, self.at + piece.start..self.at + piece.end))
+    }
+
+    /// At the start of a line, go past what is before its text, which is
+    /// rendered as `rendered`.
+    pub(crate) fn start_line(&mut self, rendered: &str) {
+        if std::mem::take(&mut self.line_start) {
+            self.at += hidden_prefix(&self.source[self.at..], rendered);
+        }
+    }
+
+    /// `c` was rendered from `range`: go on after it.
+    fn take(&mut self, c: char, range: Range<usize>) -> Range<usize> {
+        self.at = range.end;
+        self.line_start =
+            matches!(c, ' ' | '\n') && self.source[range.clone()].ends_with(['\r', '\n']);
+        if !self.code && self.source[range.clone()].starts_with('&') && range.len() > 1 {
+            self.entity = Some(range.clone());
+        } else if !ENTITY_SECONDS.contains(&c) {
+            self.entity = None;
+        }
+        range
+    }
+
+    /// The entity before, if `c` is its second character.
+    pub(crate) fn second(&mut self, c: char) -> Option<Range<usize>> {
+        let entity = self.entity.clone()?;
+        if second_grapheme(&self.source[entity.clone()], c) {
+            return self.entity.take();
+        }
+        let rest = &self.source[self.at..];
+        let own = rest.starts_with(c) || numeric(rest) == Some(c);
+        (ENTITY_SECONDS.contains(&c) && !own).then_some(entity)
+    }
 }
 
 /// The piece at the start of `rest` that is rendered as `c`, if one is;
 /// `rendered_after` is the rendered text after `c`.
 fn piece(rest: &str, c: char, rendered_after: &str, code: bool) -> Option<Range<usize>> {
     if !code {
-        let literal = |n: usize| c == '&' && rendered_after.starts_with(&rest[1..n]);
+        // The entity as it stands: `&foo;`, which is none, or in a tag. But
+        // `&amp;` followed by `amp;` is an entity, shown as `&amp;`.
+        let literal = |n: usize| {
+            let (name, after) = (&rest[1..n], &rest[n..]);
+            c == '&'
+                && rendered_after.starts_with(name)
+                && !(after.starts_with(name) && is_ampersand(&rest[..n]))
+        };
         if let Some(n) = entity(rest).filter(|&n| !literal(n)) {
             return Some(0..n);
         }
@@ -279,31 +453,23 @@ fn piece(rest: &str, c: char, rendered_after: &str, code: bool) -> Option<Range<
             return Some(1..1 + c.len_utf8());
         }
     }
-    if rest.starts_with(c) {
+    if c == '\n' && !code {
+        // A break: the backslash or the spaces before it render nothing.
+        let spaces = rest
+            .bytes()
+            .take_while(|b| matches!(b, b' ' | b'\t' | b'\0'));
+        let at = spaces.count();
+        let at = at + usize::from(rest[at..].starts_with('\\'));
+        let ending = &rest[at..];
+        let length = blank(ending).filter(|_| ending.starts_with(['\r', '\n']))?;
+        Some(at..at + length)
+    } else if rest.starts_with(c) {
         Some(0..c.len_utf8())
-    } else if code && c == ' ' && rest.starts_with("\r\n") {
-        Some(0..2)
-    } else if code && c == ' ' && rest.starts_with('\n') {
-        Some(0..1)
+    } else if c == ' ' && (code || rest.starts_with('\0')) {
+        blank(rest).map(|n| 0..n)
     } else {
-        substitute(rest, rendered_after).map(|n| 0..n)
+        None
     }
-}
-
-/// The byte length of the non-whitespace control character at the start
-/// of `rest` if the parser rendered it as another character (a NUL as
-/// U+FFFD): the source after it goes on with the rendered text after it.
-fn substitute(rest: &str, rendered_after: &str) -> Option<usize> {
-    let c = rest
-        .chars()
-        .next()
-        .filter(|c| c.is_control() && !c.is_ascii_whitespace())?;
-    let after = &rest[c.len_utf8()..];
-    let realigns = match rendered_after.chars().next() {
-        Some(next) => after.starts_with(next),
-        None => after.is_empty(),
-    };
-    realigns.then_some(c.len_utf8())
 }
 
 /// The character escaped by a backslash at the start of `s`, if any.
@@ -329,6 +495,11 @@ fn entity(s: &str) -> Option<usize> {
             && name.bytes().all(|b| b.is_ascii_alphanumeric())
     };
     valid.then_some(semi + 2)
+}
+
+/// Whether `entity` is one for `&` itself.
+fn is_ampersand(entity: &str) -> bool {
+    matches!(entity, "&amp;" | "&AMP;") || numeric(entity) == Some('&')
 }
 
 /// The character of the numeric entity at the start of `s`, if one is
