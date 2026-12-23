@@ -135,6 +135,33 @@ fn a_spacing_mark_first_on_the_second_line_of_a_code_span_with_crlf() {
     );
 }
 
+#[test]
+fn a_spacing_mark_after_a_newline_that_opens_a_code_span() {
+    maps(
+        "`\n\u{9cb}bcd`",
+        &[
+            (" \u{9cb}", "\n\u{9cb}"),
+            ("b", "b"),
+            ("c", "c"),
+            ("d", "d"),
+        ],
+    );
+}
+
+#[test]
+fn a_spacing_mark_after_an_indented_newline_in_a_code_span() {
+    maps(
+        "`a\n\t\u{9cb}bcd`",
+        &[
+            ("a", "a"),
+            (" \u{9cb}", "\n\t\u{9cb}"),
+            ("b", "b"),
+            ("c", "c"),
+            ("d", "d"),
+        ],
+    );
+}
+
 // The same texts without the mark.
 
 #[test]

@@ -818,3 +818,23 @@ fn a_wrapped_code_span_with_a_spacing_mark_after_its_newline_round_trips() {
 fn a_wrapped_code_span_with_a_spacing_mark_after_its_crlf_round_trips() {
     wrapped_round_trips("`a\r\n\u{9cb}bcd`");
 }
+
+#[test]
+fn a_wrapped_spacing_mark_after_a_newline_that_opens_a_code_span_round_trips() {
+    wrapped_round_trips("`\n\u{9cb}bcd`");
+}
+
+#[test]
+fn a_wrapped_spacing_mark_after_a_stripped_space_and_two_more_round_trips() {
+    wrapped_round_trips("`  \n\u{9cb}bcd `");
+}
+
+#[test]
+fn a_wrapped_spacing_mark_after_an_indented_newline_in_code_round_trips() {
+    wrapped_round_trips("`a\n\t\u{9cb}bcd`");
+}
+
+#[test]
+fn a_wrapped_spacing_mark_after_a_quoted_newline_in_code_round_trips() {
+    wrapped_round_trips("> `a\n>\u{9cb}bcd`");
+}
