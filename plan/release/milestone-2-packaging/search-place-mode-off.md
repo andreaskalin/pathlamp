@@ -76,3 +76,10 @@ Tests: `search_place_mode_off.rs` (29, all red on 31cdfe93) and
   session's view is: `top_line`), before the abort; `docs/commands.md`
   promises the location and view of `search.start`, which have no row. No
   acceptance criterion asks for more.
+
+## Settled by the orchestrator (2026-12-23)
+
+* `search.abort` after another document was shown stays as it is: "exactly" in
+  `docs/commands.md` is what the session keeps, a top line. No criterion.
+* In the directory pane Escape goes back to the entry the search began at, on
+  the row it would have had without the prompt, as the tests have it.
