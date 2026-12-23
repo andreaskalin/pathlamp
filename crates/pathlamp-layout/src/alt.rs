@@ -21,7 +21,7 @@ enum Mark {
     Hidden { end: usize },
     /// A code span up to `end`, with its `content`.
     Code { content: Range<usize>, end: usize },
-    /// A `[` that no destination follows: itself.
+    /// A `[` or `![` that no target follows: itself.
     Text,
 }
 
@@ -66,7 +66,7 @@ impl<'s> Alt<'s> {
                 self.code = None;
                 self.reader.code = false;
                 self.reader.at = after;
-            } else if let Some((_, mark)) = self.marks.next_if(|&(start, _)| start <= at) {
+            } else if let Some((_, mark)) = self.marks.next_if(|&(start, _)| start == at) {
                 match mark {
                     Mark::Hidden { end } => self.reader.at = end,
                     Mark::Code { content, end } => self.open_code(content, end, rendered),
@@ -117,7 +117,7 @@ fn marks(source: &str) -> (Vec<(usize, Mark)>, usize) {
     let mut marks: Vec<(usize, Mark)> = Vec::new();
     // The brackets open here, as indexes into `marks`.
     let mut open: Vec<usize> = Vec::new();
-    // A link holds no link: whether the brackets open here are text.
+    // A link holds no link: whether the `[` open here are text.
     let mut in_link = false;
     let mut ticks = Ticks::default();
     let mut at = OPENING.len();
@@ -137,6 +137,11 @@ fn marks(source: &str) -> (Vec<(usize, Mark)>, usize) {
                     at = close + run;
                 }
             }
+            b'!' if source[at..].starts_with(OPENING) && bytes.get(at + 2) != Some(&b'^') => {
+                open.push(marks.len());
+                marks.push((at, Mark::Text));
+                at += OPENING.len();
+            }
             b'[' => {
                 open.push(marks.len());
                 marks.push((at, Mark::Text));
@@ -147,12 +152,14 @@ fn marks(source: &str) -> (Vec<(usize, Mark)>, usize) {
                 let Some(opening) = open.pop() else {
                     return (marks, at);
                 };
-                let target = target(bytes, at + 1).filter(|_| !in_link);
+                let start = marks[opening].0;
+                let image = bytes[start] == b'!';
+                let target = target(bytes, at + 1).filter(|_| image || !in_link);
                 if let Some(end) = target {
-                    let start = marks[opening].0;
-                    marks[opening].1 = Mark::Hidden { end: start + 1 };
+                    let text = start + if image { OPENING.len() } else { 1 };
+                    marks[opening].1 = Mark::Hidden { end: text };
                     marks.push((at, Mark::Hidden { end }));
-                    in_link = true;
+                    in_link |= !image;
                     at = end;
                 } else {
                     at += 1;
