@@ -91,3 +91,41 @@ so that the rest of the text is not lost.
   searched, not read): a newline in a code span in alt text, a NUL in plain
   text before an escape, and an image inside alt text. The implementer
   writes their tests.
+
+## As built (2026-12-23)
+
+* **Alt text is read, not searched** (`crates/pathlamp-layout/src/alt.rs`).
+  Its brackets are paired as the parser pairs them (targets with titles,
+  no link in a link, images in it), its code spans and autolinks are found,
+  and the shown characters are read in order past what is hidden. What the
+  source does not tell is taken from the shown text: which `*`, `_`, `~`
+  are emphasis, and whether a reference's label is defined. If the reading
+  does not give the shown text (markup in a tag's attribute, a link around
+  a reference), the image is searched as before, from its alt text on.
+* **The parser cannot hand the places over** without a change to the
+  document model: an image is a leaf with one text and one range.
+* **Other text** keeps the search as the last resort. An entity of two
+  graphemes is the source of both; a NUL is the source of its space, in
+  text too; the blank stripped from a code span is found by the parser's
+  own rule; the indent and quote markers of a span's next line are skipped
+  as such.
+* **Older faults found and mended besides:** `&amp;amp;` (shown as `&amp;`)
+  misplaced what follows; a `>` shown first on a line of a code span or an
+  alt text in a quote mapped to the quote's marker; an escaped delimiter
+  after emphasis in alt text (`![**\*&copy;a**](y)`) lost what follows.
+* **Compared with the old `align`** on random documents: without the
+  story's inputs 277 of 1 million differ, all of them with a code span that
+  opens with two blanks. In 400 000 full of alt text 2 938 differ; cells
+  whose source does not hold what they show went from 4 230 to 29, the rest
+  in three documents where the parser gives a span the wrong range (`[x](`,
+  a newline and `)`).
+* **Time** (release, whole layout, old and new alternating): prose 1.6 MB
+  about 270 ms, no difference; 1.5 MB dense, 114 ms after 111 (3 %), as one
+  line per paragraph 3 to 4 %. Hostile alt texts of 100 000 and 200 000
+  bytes (open brackets, unclosed targets and titles, code spans) take twice
+  the time for twice the length.
+* **Left:** where only some of a run of `*` are hidden, the first ones are
+  taken to be shown, so the one left of `*a**` in alt text can be a byte
+  off. Containers nested deeper than 16 levels, flattened to text, are still
+  searched. A CRLF in a code span in alt text is shown as `^M` and a space:
+  the parser crate drops the CR in code spans, not in alt text.
