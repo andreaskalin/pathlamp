@@ -79,7 +79,9 @@ runs.
 | `:` | type a command | `prompt.open kind=command` |
 | `q` | quit | `session.close` |
 
-A number before a key is a count: `5 j` goes five lines down. A search
+A number before a key is a count: `5 j` goes five lines down. In a
+directory and in a list of results `j` and `k` go to the next and the
+previous entry, also when a long one wraps over several rows. A search
 takes a regular expression. These are only the first keys you need. The
 whole list is in the [key sheet](keys.md), and `f1` shows it inside the
 program.
