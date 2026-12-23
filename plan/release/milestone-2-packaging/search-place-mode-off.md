@@ -115,3 +115,14 @@ Tests: `search_place_mode_off.rs` (29, all red on 31cdfe93) and
   the session.
 * Tests of this step: `search_origin.rs` (pathlamp-tui) and
   `search_filtered_directory.rs` (pathlamp-core).
+* **After the independent review:** a search begins at the line shown when the
+  view had to bring its cursor onto the screen, off the session's line
+  (`ViewState::tell_place_shown`). A top past the last full screen comes back
+  only on a screen of the same height (`Origin::past_end`). A search started
+  over one in progress keeps its directory entry. A held place is also of the
+  line in its row, so scrolling away and back does not bring an old one back
+  (`Anchor::placed`; found by the twin probe). Left as on `main`: Escape gives
+  back the sideways scroll after `view.wrap` or `view.format` while typing, and
+  on a lower screen keeps the text the search began at. Such a top past the
+  end also comes back after a reload of the same text, where a viewer with no
+  prompt shows the last full screen.
