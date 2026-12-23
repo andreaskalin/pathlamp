@@ -18,10 +18,10 @@ so that a missing blank line does not spoil a paragraph.
 
 ## Acceptance criteria
 
-- [ ] After one and after several definitions, also with a title or a
+- [x] After one and after several definitions, also with a title or a
       destination on its own line, in paragraphs, quotes and lists, with LF
       and CRLF, every span has its own source and `doc.links` the right kinds.
-- [ ] The parser's range properties hold with such paragraphs among their
+- [x] The parser's range properties hold with such paragraphs among their
       pieces.
 
 ## Execution notes
@@ -131,3 +131,10 @@ in 40 lists 11 / 25 / 59 / 213; paragraphs of a definition and a line
 8 / 16 / 33 / 112; a title over many lines 2 / 3 / 7 / 18; a title that never
 ends 16 / 46 / 103 / 313; a label that is too long 20 / 54 / 113 / 302;
 tabbed lines under 90 items 24 / 57 / 190 / 669 (as before).
+
+**Verified (orchestrator, 2026-12-23):** `xtask red` 3 of 3; full `xtask ci`
+passed. The acceptance tests are unchanged by the implementer; the diff was
+read by the orchestrator. The two corrections outside paragraphs with
+definitions (a last lazy `>` line, a tab split behind a quote marker) are
+accepted. "Every span" has one exception, an HTML tag over two lines, which is
+in places-above-crlf-table.
