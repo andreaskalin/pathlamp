@@ -635,4 +635,11 @@ mod tests {
         );
         alt_starts("x a b", "![x`  a ` b](y)", "  ^  ^^  ^^");
     }
+
+    #[test]
+    fn an_image_in_alt_text() {
+        alt_starts("xx", "![![x](x)x](y)", "    ^    ^");
+        alt_starts("ab c", "![[a![b](c) c](u)](y)", "   ^  ^    ^^");
+        alt_starts("ab", "![[a![](b)](u)b](y)", "   ^          ^");
+    }
 }
