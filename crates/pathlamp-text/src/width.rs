@@ -92,17 +92,24 @@ const SEAM_CONTEXT: usize = 60;
 /// one grapheme cluster: whether `last` followed by `next` has no
 /// grapheme boundary between the two. Never when either is empty.
 ///
-/// Asked of a grapheme cursor at the seam, with `last` as all the text
-/// before it: the end of `last` and the first character of `next` are
-/// copied into a buffer on the stack, so nothing is allocated. The
-/// cursor reads the character before the seam from that chunk, never
-/// from a context it asks for: given only as context, a prepended mark
-/// is taken to join whatever follows it, a control too.
+/// Two [`other`] characters at the seam, as printable ASCII and CJK
+/// ideographs are, have a boundary between them: that is answered from
+/// the two alone. Else a grapheme cursor is asked at the seam, with
+/// `last` as all the text before it: the end of `last` and the first
+/// character of `next` are copied into a buffer on the stack, so
+/// nothing is allocated. The cursor reads the character before the seam
+/// from that chunk, never from a context it asks for: given only as
+/// context, a prepended mark is taken to join whatever follows it, a
+/// control too.
 pub fn joins(last: &str, next: &str) -> bool {
     let Some(after) = next.chars().next() else {
         return false;
     };
-    if last.is_empty() {
+    // Also when `last` is empty.
+    let Some(before) = last.chars().next_back() else {
+        return false;
+    };
+    if other(before) && other(after) {
         return false;
     }
     let mut from = last.len().saturating_sub(SEAM_CONTEXT);

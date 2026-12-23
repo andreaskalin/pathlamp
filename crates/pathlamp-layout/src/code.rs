@@ -414,6 +414,23 @@ fn added(text: &str, last: &str, width: WidthOptions) -> (usize, String) {
     )
 }
 
+/// The cells `cell` adds after `last`, the end of what is drawn before
+/// it in its style run, which becomes that of the run with the cell.
+/// `before` is the text before it in the code line. A cell that joins
+/// neither is as wide as where it was collected, and is not measured
+/// again.
+fn on_row(cell: &Cell, before: &str, last: &mut String, width: WidthOptions) -> usize {
+    if joins(last, &cell.text) || (last != before && joins(before, &cell.text)) {
+        let (cells, next) = added(&cell.text, last, width);
+        *last = next;
+        cells
+    } else {
+        last.clear();
+        last.push_str(&cell.text);
+        cell.width
+    }
+}
+
 /// The spaces that add `cells` cells, one at least, at the end of the
 /// style run `run`: a space each, and one more when the first joins a
 /// prepended mark `run` ends with and adds nothing.
@@ -454,16 +471,19 @@ fn wrap(cells: Vec<Cell>, room: usize, lead: &str, width: WidthOptions) -> Vec<V
             vec![cell]
         };
         for mut piece in pieces {
-            let row = rows.last_mut().expect("there is a row");
-            let (mut w, mut next) = added(&piece.text, &last, width);
-            if !row.is_empty() && w > 0 && used + w > room {
+            let before = rows.iter().rev().find_map(|row| row.last());
+            let before = before.map_or("", |c: &Cell| c.text.as_str());
+            let mut w = on_row(&piece, before, &mut last, width);
+            let taken = rows.last().is_some_and(|row| !row.is_empty());
+            if taken && w > 0 && used + w > room {
+                last.clear();
+                last.push_str(lead);
+                w = on_row(&piece, before, &mut last, width);
                 rows.push(Vec::new());
                 used = 0;
-                (w, next) = added(&piece.text, lead, width);
             }
             piece.width = w;
             used += w;
-            last = next;
             rows.last_mut().expect("there is a row").push(piece);
         }
     }
@@ -687,9 +707,10 @@ fn frame_line(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pathlamp_text::AmbiguousWidth;
+    use proptest::prelude::*;
 
-    /// A tab shown as `text` that adds `width` cells where it was
-    /// collected.
+    /// A cell of `text` that adds `width` cells where it was collected.
     fn cell(text: &str, width: usize) -> Cell {
         Cell {
             text: text.to_string(),
@@ -718,6 +739,103 @@ mod tests {
         );
         let mapped: Vec<bool> = rows.iter().map(|r| r[0].mapped).collect();
         assert_eq!(mapped, [true, true, false]);
+    }
+
+    /// `texts` as the cells of a code line: each as wide as it is after
+    /// the ones before it, as the builder collects them.
+    fn collected(texts: &[String], width: WidthOptions) -> Vec<Cell> {
+        let mut last = String::new();
+        texts
+            .iter()
+            .map(|text| {
+                let (cells, next) = added(text, &last, width);
+                last = next;
+                cell(text, cells)
+            })
+            .collect()
+    }
+
+    /// What [`wrap`] gives, every cell measured joined: the text and
+    /// width of each, by row.
+    fn joined_wrap(
+        cells: Vec<Cell>,
+        room: usize,
+        lead: &str,
+        width: WidthOptions,
+    ) -> Vec<Vec<(String, usize)>> {
+        let mut rows: Vec<Vec<(String, usize)>> = vec![Vec::new()];
+        let mut used = 0;
+        let mut last = lead.to_string();
+        for cell in cells {
+            let mut pieces = vec![cell.text];
+            if pieces[0].len() > room && pieces[0].chars().all(|c| c == ' ') {
+                let left = pieces[0].len();
+                pieces = (0..left)
+                    .step_by(room)
+                    .map(|at| " ".repeat(room.min(left - at)))
+                    .collect();
+            }
+            for text in pieces {
+                let taken = rows.last().is_some_and(|row| !row.is_empty());
+                let (mut w, mut next) = added(&text, &last, width);
+                if taken && w > 0 && used + w > room {
+                    rows.push(Vec::new());
+                    used = 0;
+                    (w, next) = added(&text, lead, width);
+                }
+                used += w;
+                last = next;
+                rows.last_mut().expect("there is a row").push((text, w));
+            }
+        }
+        rows
+    }
+
+    /// A piece of a code line as shown: what joins and what does not, and
+    /// a tab's spaces.
+    fn shown_piece() -> impl Strategy<Value = String> {
+        prop_oneof![
+            3 => "[a-c ]",
+            1 => (1..9usize).prop_map(|n| " ".repeat(n)),
+            3 => prop::sample::select(vec![
+                "\u{301}", "\u{9cb}", "\u{600}", "\u{1933}", "\u{11d93}", "\u{200d}",
+                "👨", "👨\u{200d}👩", "🇸", "🇸🇪", "\u{1100}", "\u{1161}",
+                "\u{11a8}", "\u{4e2d}", "①",
+            ])
+            .prop_map(str::to_string),
+        ]
+    }
+
+    proptest! {
+        /// Cells that cannot join are not measured again, and the rows
+        /// are those of measuring every cell joined.
+        #[test]
+        fn rows_are_those_of_every_cell_measured_joined(
+            pieces in prop::collection::vec(shown_piece(), 0..24),
+            graphemes_of_the_line in any::<bool>(),
+            room in 1..12usize,
+            lead in prop::sample::select(vec!["", " "]),
+            wide in any::<bool>(),
+        ) {
+            let mut width = WidthOptions::default();
+            if wide {
+                width.ambiguous = AmbiguousWidth::Wide;
+            }
+            // The graphemes of one text, or pieces that may join: what
+            // is shown for a tab or a control joins what follows it.
+            let texts: Vec<String> = if graphemes_of_the_line {
+                graphemes(&pieces.concat()).map(str::to_string).collect()
+            } else {
+                pieces
+            };
+            let cells = collected(&texts, width);
+            let expected = joined_wrap(cells.clone(), room, lead, width);
+            let rows: Vec<Vec<(String, usize)>> = wrap(cells, room, lead, width)
+                .into_iter()
+                .map(|row| row.into_iter().map(|c| (c.text, c.width)).collect())
+                .collect();
+            prop_assert_eq!(rows, expected);
+        }
     }
 
     #[test]
