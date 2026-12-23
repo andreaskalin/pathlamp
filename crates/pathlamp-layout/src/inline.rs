@@ -75,7 +75,7 @@
 //! no search. Only if that does not give the rendered text is the image
 //! searched like other text.
 
-use crate::alt::Alt;
+use crate::alt::{Alt, OPENING};
 use crate::builder::Builder;
 use pathlamp_model::{Span, SpanKind};
 use pathlamp_text::graphemes;
@@ -196,7 +196,12 @@ fn read_alt<'r>(rendered: &'r str, source: &str) -> Option<Vec<(&'r str, Range<u
 /// Each grapheme of `rendered` with the range of `source` it came from,
 /// searched for where it is not next.
 fn search<'r>(rendered: &'r str, source: &str, kind: SpanKind) -> Vec<(&'r str, Range<usize>)> {
-    let mut reader = Reader::new(source, 0, kind == SpanKind::Code);
+    let from = if kind == SpanKind::Image && source.starts_with(OPENING) {
+        OPENING.len()
+    } else {
+        0
+    };
+    let mut reader = Reader::new(source, from, kind == SpanKind::Code);
     if reader.code {
         let content = source.bytes().take_while(|&b| b == b'`').count();
         let shown = &source[content..];

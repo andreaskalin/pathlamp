@@ -138,7 +138,8 @@ impl<'s> Alt<'s> {
     }
 }
 
-const OPENING: &str = "![";
+/// What opens an image.
+pub(crate) const OPENING: &str = "![";
 
 /// The byte length of the `[` or `![` that `source` starts with.
 fn opening(source: &str) -> usize {
