@@ -265,8 +265,10 @@ pub fn parent_directory(path: &str) -> Option<String> {
         .map(|p| p.to_string_lossy().into_owned())
 }
 
-/// The position of the start of `line` in `document`, or its start.
+/// The position of the start of `line` in `document`, or of the nearest
+/// line it has: the last for a `line` past its end.
 pub fn line_start(document: &Document, line: usize) -> Pos {
+    let line = line.min(document.text.line_count());
     document
         .text
         .resolve(&pathlamp_text::PosSpec::at_line_col(line, 1))
