@@ -179,3 +179,19 @@ fn a_code_span_of_two_lines_without_the_mark_with_crlf() {
         ],
     );
 }
+
+#[test]
+fn a_code_span_opened_by_a_newline_without_the_mark() {
+    maps(
+        "`\nbcd`",
+        &[(" ", "\n"), ("b", "b"), ("c", "c"), ("d", "d")],
+    );
+}
+
+#[test]
+fn an_indented_newline_in_a_code_span_without_the_mark() {
+    maps(
+        "`a\n\tbcd`",
+        &[("a", "a"), (" ", "\n"), ("b", "b"), ("c", "c"), ("d", "d")],
+    );
+}
