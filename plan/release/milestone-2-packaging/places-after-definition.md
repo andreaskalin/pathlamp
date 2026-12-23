@@ -29,3 +29,39 @@ so that a missing blank line does not spoil a paragraph.
 * **Crates:** pathlamp-markdown. **Split roles** (P100). After
   inline-places-parser.
 * **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+
+## Test writer's notes (2026-12-23)
+
+**What comrak reports** (0.55). The paragraph keeps the lines of the
+definitions: it starts at the first one and ends at the last line of
+text. It takes the definitions out of the content and then reports line
+`k` of what is left on line `start + k`, and its column with what was
+stripped from line `k` of the paragraph, not from line `start + k + n`
+(`n`: the lines of the definitions). So for a text position `(L, C)` the
+source is on line `L + n`, at column
+`C - stripped(L) + stripped(L + n)`; `stripped` of the first line is the
+paragraph's start column, of a later one its prefix and indent (then the
+tab shift of `line_shifts`, of line `L + n`).
+
+| paragraph | comrak |
+|---|---|
+| one or several definitions; destination, title or label over two lines; LF or CRLF; quote, list, footnote, lazy lines | as above |
+| an invalid definition after valid ones | the valid ones go, the rest is text; same fault |
+| setext heading (`===`, `---`) | the heading keeps the lines; same fault |
+| only definitions, then `===` or `---` | the underline line is the first line of text; same fault |
+| before a table header | the definitions stay text and define nothing; right today |
+| after a task marker | the same; right today |
+| a tab that a list takes a part of, on the first line of text | the rest of the tab is spaces at the start of the text (`" b "`, not shifted back) |
+| the same on a later definition line | that definition is text |
+
+* **Block range:** it holds the definitions' lines, as today. They have
+  no block of their own, no rule says the range is wrong, and the guard
+  pins it. The first span starts where the text does.
+* **Tests:** `tests/definition_places.rs` (markdown and layout),
+  `definition_places_guard.rs` and `definition_lines_budget.rs` (right
+  today). They ask that the spaces left of a split tab are no text. The
+  property leaves tabs off definition lines (the last row of the table)
+  and has no link over two lines. No older test pins a wrong place.
+* **Seen to pass** with a rough fix, not committed (40,000 property
+  cases; all tests of both crates but the cost of many definitions, which
+  the rough fix, quadratic, was not run on).
