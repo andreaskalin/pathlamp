@@ -1,9 +1,10 @@
 //! How many lines at the start of a paragraph are link reference
-//! definitions.
+//! definitions, and where the `(...)` of a link ends.
 //!
-//! comrak takes them out of the paragraph without saying so. They are read
-//! here once more, by the rules comrak reads them by, from the text it reads
-//! them in (see [`crate::prefix`]). Its rules differ from CommonMark's in
+//! comrak takes the definitions out of the paragraph without saying so, and
+//! ends some links at their destination. Both are read here once more, by the
+//! rules comrak reads them by, from the text it reads them in (see
+//! [`crate::joined`]). Its rules differ from CommonMark's in
 //! small things (a destination in `<>` at the very end of the text is none),
 //! and those are kept: a property below compares the two.
 
@@ -46,6 +47,22 @@ fn definition_end(s: &str) -> Option<usize> {
     titled.or_else(|| line_end(s, destination))
 }
 
+/// The end, after its `)`, of the `(destination "title")` at `open` that
+/// closes a link or an image, if its destination ends at `destination`.
+pub(crate) fn closing_end(s: &str, open: usize, destination: usize) -> Option<usize> {
+    if destination_end(s, skip_white(s, open + 1)) != Some(destination) {
+        return None;
+    }
+    let title = skip_white(s, destination);
+    let titled = if title > destination {
+        title_end(s, title)
+    } else {
+        None
+    };
+    let close = skip_white(s, titled.unwrap_or(title));
+    (s.as_bytes().get(close) == Some(&b')')).then_some(close + 1)
+}
+
 /// The end of the label, brackets included, that `s` starts with.
 fn label_end(s: &str) -> Option<usize> {
     let bytes = s.as_bytes();
@@ -67,7 +84,7 @@ fn label_end(s: &str) -> Option<usize> {
     None
 }
 
-/// The end of the destination at `start`.
+/// The end of the destination at `start`, which is empty only before a `)`.
 fn destination_end(s: &str, start: usize) -> Option<usize> {
     let bytes = s.as_bytes();
     let mut at = start;
@@ -97,7 +114,7 @@ fn destination_end(s: &str, start: usize) -> Option<usize> {
         }
         at += 1;
     }
-    (open == 0 && at > start).then_some(at)
+    (open == 0 && (at > start || bytes.get(at) == Some(&b')'))).then_some(at)
 }
 
 /// The end of the title, quotes included, at `start`.
@@ -149,9 +166,16 @@ fn line_end(s: &str, at: usize) -> Option<usize> {
     }
 }
 
-fn skip_spaces(s: &str, at: usize) -> usize {
+/// Past spaces and tabs.
+pub(crate) fn skip_spaces(s: &str, at: usize) -> usize {
     let spaces = s.as_bytes()[at..].iter();
     at + spaces.take_while(|b| matches!(b, b' ' | b'\t')).count()
+}
+
+/// Past white space and line endings.
+fn skip_white(s: &str, at: usize) -> usize {
+    let white = |b: &&u8| is_space(**b) || matches!(b, b'\x0b' | b'\x0c');
+    at + s.as_bytes()[at..].iter().take_while(white).count()
 }
 
 /// What comrak takes for white space round a label.
@@ -273,8 +297,53 @@ mod tests {
         out
     }
 
+    #[test]
+    fn a_link_closes_after_its_destination_and_title() {
+        fn end<'s>(s: &'s str, destination: &str) -> Option<&'s str> {
+            let to = s.find(destination).unwrap() + destination.len();
+            closing_end(s, 0, to).map(|end| &s[..end])
+        }
+        assert_eq!(end("(u\n) b)", "u"), Some("(u\n)"));
+        assert_eq!(end("(\n)", "\n"), Some("(\n)"));
+        assert_eq!(
+            end("(\r\n<v>\x0b\n'\n)' )", "<v>"),
+            Some("(\r\n<v>\x0b\n'\n)' )")
+        );
+        assert_eq!(end("(u\n\"t\\\")\")", "u"), Some("(u\n\"t\\\")\")"));
+        // The destination ends elsewhere, or no `)` follows.
+        assert_eq!(end("(u(1)\n)", "u"), None);
+        assert_eq!(end("(u\n\"t\" x)", "u"), None);
+        assert_eq!(end("(u\n(t)", "u"), None);
+    }
+
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(1024))]
+
+        /// What follows a link in comrak follows it here.
+        #[test]
+        fn a_link_closes_where_comrak_closes_it(
+            pieces in prop::collection::vec(prop::sample::select(PIECES), 0..10),
+        ) {
+            let link = one_paragraph(&format!("[a]({})", pieces.concat()));
+            let md = format!("{link}.\n\n[a]: /a\n");
+            let arena = Arena::new();
+            let root = comrak::parse_document(&arena, &md, &crate::options());
+            // `[a](` can be cut off by a block that the next line starts.
+            let first = root.first_child().and_then(|block| block.first_child());
+            let link = first.filter(|node| matches!(node.data().value, NodeValue::Link(_)));
+            if let Some(link) = link {
+                // Nothing before its end is counted as a line.
+                let to = link.data().sourcepos.end.column;
+                let end = closing_end(&md, "[a]".len(), to).unwrap_or(to);
+                prop_assert!(md[..end].ends_with([')', ']']), "{:?} of {:?}", &md[..end], md);
+                let next = link.next_sibling().expect("a full stop").data().sourcepos.start;
+                // comrak leaves out blanks before a line ending, and a
+                // backslash.
+                let between = &md[end..next.column - 1];
+                prop_assert!(between.trim_matches([' ', '\t']).len() <= 1, "{:?} in {:?}", between, md);
+                prop_assert!(!between.contains(')'), "{:?} in {:?}", between, md);
+            }
+        }
 
         /// comrak keeps the definitions as text in a paragraph right above
         /// a table: so it shows the lines left, whatever they look like.
