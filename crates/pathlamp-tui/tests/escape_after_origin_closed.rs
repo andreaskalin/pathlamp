@@ -115,6 +115,11 @@ fn top_rows(view: &mut EventLoop) -> Vec<String> {
     rows
 }
 
+/// The whole screen.
+fn screen(view: &mut EventLoop) -> Value {
+    ok(view, "view.render", json!({}))["lines"].clone()
+}
+
 /// The path and line the session is at.
 fn shown(view: &mut EventLoop) -> (String, u64) {
     let location = ok(view, "session.info", json!({}))["location"].clone();
@@ -248,6 +253,59 @@ fn closed_with_the_history_at_another_closed_file(kind: &str) {
     escape_stays(view, kind);
 }
 
+// The file is open.
+
+fn still_open(kind: &str) {
+    let mut f = viewing();
+    let view = &mut f.view;
+    let rows = top_rows(view);
+    ok(view, "prompt.open", json!({"kind": kind}));
+    ok(view, "doc.close", json!({"path": f.paths[1]}));
+    ok(view, "view.scroll", json!({"count": -5, "unit": "line"}));
+    assert_ne!(top_rows(view), rows, "{kind}: it scrolled");
+
+    ok(view, "prompt.abort", json!({}));
+
+    assert_eq!(shown(view), at(&f.paths[4], 50), "{kind}");
+    assert_eq!(top_rows(view), rows, "{kind}: the view as it was");
+}
+
+fn still_open_after_a_jump(kind: &str) {
+    let mut f = viewing();
+    let view = &mut f.view;
+    let rows = top_rows(view);
+    ok(view, "prompt.open", json!({"kind": kind}));
+    ok(view, "nav.goto", json!({"path": f.other, "line": 3}));
+    let entries = history(view).0;
+
+    ok(view, "prompt.abort", json!({}));
+
+    assert_eq!(shown(view), at(&f.paths[4], 50), "{kind}");
+    assert_eq!(top_rows(view), rows, "{kind}");
+    assert_eq!(history(view), (entries, 4), "{kind}: none added or lost");
+}
+
+fn closed_and_opened_again(kind: &str) {
+    for then_jump in [false, true] {
+        let context = format!("{kind}, then a jump: {then_jump}");
+        let mut f = viewing();
+        let view = &mut f.view;
+        ok(view, "prompt.open", json!({"kind": kind}));
+        ok(view, "doc.close", json!({"path": f.paths[4]}));
+        ok(view, "doc.open", json!({"path": f.paths[4]}));
+        assert_eq!(current_path(view), f.paths[4].to_str().unwrap());
+        if then_jump {
+            ok(view, "nav.goto", json!({"path": f.other, "line": 3}));
+        }
+        let entries = history(view).0;
+
+        ok(view, "prompt.abort", json!({}));
+
+        assert_eq!(shown(view), at(&f.paths[4], 50), "{context}");
+        assert_eq!(history(view).0, entries, "{context}");
+    }
+}
+
 // The file was the only document.
 
 /// Closes `f1.txt`, the only document, under the prompt, and presses
@@ -309,6 +367,60 @@ fn closed_directory(kind: &str) {
     }
 }
 
+/// Opens the help or a results list of `f4.txt`; returns its path.
+fn derived(f: &mut Fixture, document: &str) -> String {
+    match document {
+        "help" => ok(&mut f.view, "help.open", json!({})),
+        _ => ok(
+            &mut f.view,
+            "search.filter_lines",
+            json!({"path": f.paths[3], "pattern": "row"}),
+        ),
+    };
+    current_path(&mut f.view)
+}
+
+/// The help and a results list leave the history when closed (P103):
+/// Escape stays where the close, or the script after it, went.
+fn closed_derived_document(kind: &str) {
+    for document in ["help", "results"] {
+        for then_jump in [false, true] {
+            let context = format!("{kind} over {document}, then a jump: {then_jump}");
+            let mut f = viewing();
+            let id = derived(&mut f, document);
+            let view = &mut f.view;
+            ok(view, "prompt.open", json!({"kind": kind}));
+            ok(view, "doc.close", json!({"path": id}));
+            if then_jump {
+                ok(view, "nav.goto", json!({"path": f.other, "line": 3}));
+            }
+
+            escape_stays(view, &context);
+        }
+    }
+}
+
+/// A results list filtered again is the same document, still open:
+/// Escape goes to the entry the prompt was opened at, which is within the
+/// new list.
+fn replaced_results_list(kind: &str) {
+    let mut f = viewing();
+    let id = derived(&mut f, "results");
+    let view = &mut f.view;
+    ok(view, "nav.update", json!({"line": 50}));
+    ok(view, "prompt.open", json!({"kind": kind}));
+    ok(
+        view,
+        "search.filter_lines",
+        json!({"path": f.paths[3], "pattern": "row 7"}),
+    );
+    assert_eq!(current_path(view), id, "{kind}: the same list");
+
+    ok(view, "prompt.abort", json!({}));
+
+    assert_eq!(shown(view), (id, 1), "{kind}");
+}
+
 macro_rules! for_the_prompt {
     ($module:ident, $kind:literal) => {
         mod $module {
@@ -333,6 +445,21 @@ macro_rules! for_the_prompt {
             }
 
             #[test]
+            fn escape_with_the_file_open_goes_back_where_it_was_opened() {
+                super::still_open($kind);
+            }
+
+            #[test]
+            fn escape_with_the_file_open_goes_back_after_a_script_jump() {
+                super::still_open_after_a_jump($kind);
+            }
+
+            #[test]
+            fn escape_goes_back_to_a_file_closed_and_opened_again() {
+                super::closed_and_opened_again($kind);
+            }
+
+            #[test]
             fn escape_after_the_only_document_was_closed_opens_nothing() {
                 super::closed_the_only_document($kind);
             }
@@ -346,6 +473,16 @@ macro_rules! for_the_prompt {
             fn escape_after_the_directory_was_closed_stays() {
                 super::closed_directory($kind);
             }
+
+            #[test]
+            fn escape_after_the_help_or_a_results_list_was_closed_stays() {
+                super::closed_derived_document($kind);
+            }
+
+            #[test]
+            fn escape_after_a_results_list_was_replaced_goes_back_into_it() {
+                super::replaced_results_list($kind);
+            }
         }
     };
 }
@@ -353,3 +490,31 @@ macro_rules! for_the_prompt {
 for_the_prompt!(command_prompt, "command");
 for_the_prompt!(file_finder, "files");
 for_the_prompt!(heading_finder, "headings");
+
+/// The search prompt has its own way back (`search.abort`), which goes
+/// only to a document that is shown.
+#[test]
+fn escape_from_the_search_prompt_after_the_file_was_closed_stays() {
+    for then_jump in [false, true] {
+        let context = format!("search, then a jump: {then_jump}");
+        let mut f = viewing();
+        let view = &mut f.view;
+        ok(view, "prompt.open", json!({"kind": "search"}));
+        ok(
+            view,
+            "prompt.edit",
+            json!({"action": "insert", "text": "row 55"}),
+        );
+        ok(view, "doc.close", json!({"path": f.paths[4]}));
+        if then_jump {
+            ok(view, "nav.goto", json!({"path": f.other, "line": 3}));
+        }
+        let before = (shown(view), open_paths(view), history(view));
+
+        ok(view, "prompt.abort", json!({}));
+
+        let after = (shown(view), open_paths(view), history(view));
+        assert_eq!(after, before, "{context}");
+        assert!(!screen(view).to_string().contains("f5.txt"), "{context}");
+    }
+}
