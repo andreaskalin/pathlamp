@@ -465,25 +465,14 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let bus = bus.clone();
             move |context: &mut Context<'_, Open>, p: OpenParams| {
                 let threshold = long_line_threshold(context);
-                let streamed = if p.path == STDIN && context.state_mut().get(STDIN).is_none() {
-                    stream_document(context.state_mut(), threshold)
-                } else {
-                    None
-                };
                 let open = context.state_mut();
                 if p.path != STDIN && std::path::Path::new(&p.path).is_dir() {
                     let document = super::dir::open_path(open, &bus, &p.path)?;
                     return Ok(DocInfo::of(&document));
                 }
-                let (document, read) = match streamed {
-                    Some(document) => (document, None),
-                    None => load_stamped(open, threshold, &p.path)?,
-                };
+                let document = load_noted(open, threshold, &p.path)?;
                 let info = DocInfo::of(open.open(document));
                 open.take_entered();
-                if let (Some(read), Some(watch)) = (read, context.other_state::<Watch>()) {
-                    watch.note_read(&info.path, read);
-                }
                 bus.publish("doc.opened", json!({"path": info.path}));
                 Ok(info)
             }
@@ -705,9 +694,9 @@ fn replace(
     Ok(info)
 }
 
-/// The document of standard input for `doc.open path=-` in a session
-/// with a change poster: the first chunk of a new stream, or what an
-/// open stream shows now. `None` when the session reads to the end.
+/// The document to open `-` with in a session with a change poster: the
+/// first chunk of a new stream, or everything an open stream has.
+/// `None` when the session reads to the end.
 fn stream_document(open: &mut Open, threshold: usize) -> Option<Document> {
     let taken = open.stream_mut().open()?;
     Some(stream_parse(open, taken, threshold))
@@ -765,8 +754,16 @@ pub(super) fn load(open: &Open, threshold: usize, path: &str) -> Result<Document
 }
 
 /// [`load`] for a document about to be opened: what was read of its file
-/// is kept in `open` for the watch of it, which compares with that.
+/// is kept in `open` for the watch of it, which compares with that. A
+/// `-` that is not open comes from the stream of standard input, started
+/// if it was not, in a session that streams it.
 pub(super) fn load_noted(open: &mut Open, threshold: usize, path: &str) -> Result<Document, Error> {
+    if path == STDIN
+        && open.get(STDIN).is_none()
+        && let Some(document) = stream_document(open, threshold)
+    {
+        return Ok(document);
+    }
     let (document, read) = load_stamped(open, threshold, path)?;
     open.keep_read(&document.path, read);
     Ok(document)
