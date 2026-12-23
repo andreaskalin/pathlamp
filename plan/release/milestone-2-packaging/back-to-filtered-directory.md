@@ -30,15 +30,15 @@ so that I see something where I land.
 
 ## Acceptance criteria
 
-- [ ] After the steps above the location is within the listing, and after
+- [x] After the steps above the location is within the listing, and after
       the filter is cleared going to the entry gives line 25.
-- [ ] The same for an entry in a directory whose folders were collapsed.
-- [ ] A search begun in a directory, a filter set and cleared, then
+- [x] The same for an entry in a directory whose folders were collapsed.
+- [x] A search begun in a directory, a filter set and cleared, then
       `search.abort`: the place and view the search began at. While the
       filter is on, an abort goes to a place within the listing.
-- [ ] After a folder is expanded, line, column and offset of a place reached
+- [x] After a folder is expanded, line, column and offset of a place reached
       by Back agree.
-- [ ] `search.matches` of a directory listed again lie within it.
+- [x] `search.matches` of a directory listed again lie within it.
 
 ## Execution notes
 
@@ -111,3 +111,10 @@ All in `crates/pathlamp-core/src/commands/open.rs`.
   revision when it was open, so the old matches are gone, also when nothing
   changed. Its entries are kept too, since `dir.open` collapses the folders;
   if its files are gone, `nav.history` still lists the old line.
+
+**Verified (orchestrator, 2026-12-23):** `xtask red` 14 of 14; full `xtask
+ci` with `main` merged in passed (737 test binaries); after it only the
+budget of one test was widened, 100 to 300 ms. An opus review before the
+merge (45,000 random steps compared with `main`) found two regressions and
+two smaller faults, fixed here. Accepted: under a filter several entries can
+be shown at one line, so Back may seem to do nothing.
