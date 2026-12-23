@@ -179,7 +179,7 @@ pub(crate) struct LiveSearch {
     pub(crate) start: Location,
     /// The place `start` was brought from: another one while a directory is
     /// filtered, or has a folder collapsed.
-    kept: Location,
+    pub(crate) kept: Location,
 }
 
 impl LiveSearch {

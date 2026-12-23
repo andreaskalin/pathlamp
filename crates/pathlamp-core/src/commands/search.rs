@@ -343,7 +343,9 @@ fn accept(open: &mut Open) -> Result<Location, Error> {
         ));
     };
     let document = document.clone();
-    open.move_cursor(live.start);
+    // The place the jump leaves, for the history: the one kept, which a
+    // directory that is filtered may not show now.
+    open.move_cursor(live.kept);
     Ok(open.jump(document, found.start).clone())
 }
 
