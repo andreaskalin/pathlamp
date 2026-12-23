@@ -160,3 +160,22 @@ fn a_rule_with_no_room_left_is_one_glyph() {
         wrong[..wrong.len().min(6)].join("\n")
     );
 }
+
+/// A rule in no container: five cells or the width if less, as many
+/// glyphs as fit and a space for a cell left over, and nothing before it.
+#[test]
+fn a_rule_at_the_top_level_is_unchanged() {
+    for ambiguous in [AmbiguousWidth::Narrow, AmbiguousWidth::Wide] {
+        let o = options(ambiguous);
+        for (glyphs, dash) in [(Glyphs::Unicode, "─"), (Glyphs::Ascii, "-")] {
+            let glyph = width_of(dash, o.width);
+            for width in 1..=100 {
+                let l = layout(&doc("---\n"), width, &o, glyphs);
+                let cells = RULE_CELLS.min(width);
+                let want = dash.repeat(cells / glyph) + &" ".repeat(cells % glyph);
+                let got: Vec<String> = l.lines.iter().map(text).collect();
+                assert_eq!(got, [want], "width {width}, {ambiguous:?}, {glyphs:?}");
+            }
+        }
+    }
+}
