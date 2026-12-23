@@ -31,3 +31,12 @@ fn filter_lines_of_open_dash_filters_its_document() {
 
     assert_eq!(filtered["document"]["path"], "results:filter_lines:-");
 }
+
+#[test]
+fn bookmark_set_of_dash_is_not_a_file() {
+    let error = streaming()
+        .dispatch("bookmark.set", json!({"name": "in", "path": "-"}))
+        .expect_err("standard input cannot be opened again later");
+
+    assert_eq!(error.kind(), "doc.not_a_file", "{error:?}");
+}
