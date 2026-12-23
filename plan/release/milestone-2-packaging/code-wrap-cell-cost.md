@@ -31,3 +31,28 @@ so that opening and resizing stay quick.
 * **Crates:** pathlamp-layout. **Split roles** (P100). After
   code-prepended-marks, which changes the same function.
 * **Points:** 2. **Model:** sonnet.
+
+## As built (2026-12-23)
+
+* `wrap` in `crates/pathlamp-layout/src/code.rs` keeps the width a cell was
+  collected with unless it joins what is before it on its row, or joined
+  what is before it in the code line (`on_row`). Only then is it measured
+  joined, as before. The end of the row is kept in one reused string.
+* **Outside the story's crate:** `joins` in `pathlamp-text` now answers two
+  characters of break class Other (printable ASCII, CJK ideographs) from
+  the two alone, without a grapheme cursor. With a test for printable ASCII
+  only, the CJK line stayed 15% slower than before 0c4ec30e; the cursor
+  was all of that difference. `joins` gives the same answers.
+* One agent, no split roles: speed only, no behaviour, so no red commit.
+  A property in the test module of `code.rs` compares the rows with those
+  of every cell measured joined; 600 000 random layouts of code gave the
+  same hash as `main`.
+* Release, layout of one fenced block at width 80, ms. Median of nine runs,
+  each the median of nine layouts, the three binaries alternating; in
+  brackets the lowest and highest run.
+
+  | 2 MiB | before 0c4ec30e | `main` | now |
+  |---|---|---|---|
+  | fence of 55-character lines | 204 (199-216) | 385 (381-396) | 211 (208-230) |
+  | one ASCII line | 251 (248-502) | 448 (438-508) | 231 (230-267) |
+  | one CJK line | 100 (98-105) | 187 (184-190) | 95 (94-98) |
