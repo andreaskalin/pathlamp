@@ -225,7 +225,12 @@ fn a_next_heading_on_a_later_row_of_one_line_of_json_stays() {
 
     let (mut view, _tmp) = open("a.json", &json_long_ends(), false);
     let last = last_row(&mut view);
-    stays(&mut view, 1..=last, "heading", "next", 1);
+    // Above the last key's row there is a next heading, on the same line.
+    go_to_row(&mut view, 0);
+    goto(&mut view, "heading", "next", 1);
+    let key = cursor_row(&mut view);
+    several_rows(key, last);
+    stays(&mut view, key..=last, "heading", "next", 1);
 }
 
 #[test]
