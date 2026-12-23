@@ -8,28 +8,24 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-23, evening. Twelve stories merged and pushed today
-(journal). **Under way**, test writers first, in `../pathlamp-wt/`:
-inline-markup-quadratic and stdin-is-the-terminal. Andreas keeps the machine
-on tonight and agreed to the order: those two, follow-hit-in-stdin,
-escape-after-origin-closed, list-cursor-by-entry (review before its merge),
-then the ready list. Ordinary builds and tests only, no stress or mutants.
-Per story: writer, `xtask red`, implementer, `xtask red` and full `xtask ci`
-with `main` merged in, merge, tick, push, rebuild the release binary.
+Updated 2026-12-23, late evening. Twenty stories merged and pushed today
+(journal). **Under way** in `../pathlamp-wt/`, both with an implementer:
+places-after-definition, and heading-end-and-format-place (one branch for
+heading-step-at-last-line and format-and-abort-place). Andreas keeps the
+machine on tonight: the ready list goes on in its order, ordinary builds and
+tests only, no stress or mutants. Per story: writer, `xtask red`,
+implementer, `xtask red` and full `xtask ci` with `main` merged in, merge,
+tick, push, rebuild the release binary.
 
 ## Now
 
 * **Phase 5 (0.3): every story done;** four milestones wait for demos.
-* **Ready to do, release 2, one at a time where they share code.** First
-  **inline-markup-quadratic** (a long line of markup freezes the viewer:
-  8 s for 100 kB in a table cell) and follow-hit-in-stdin (Enter on a hit
-  in piped input is an error). Then inline-places-parser (after the first),
-  goto-open-generated, run-batch-reads-dash, table-bars-ambiguous-wide; in
-  the view typed-place-after-resize, search-place-mode-off,
-  format-and-abort-place, reload-character-above-top,
-  toc-blank-after-dir-pane, heading-step-at-last-line, reload-then-command,
-  reopen-in-one-request-stale. Newly decided: stdin-is-the-terminal,
-  list-cursor-by-entry, escape-after-origin-closed.
+* **Ready to do, release 2, one at a time where they share code.** After the
+  two under way: places-after-multiline-link (parser),
+  table-bars-ambiguous-wide (layout); in the view
+  reopen-in-one-request-stale, back-keeps-cursor-entry,
+  typed-place-after-resize, search-place-mode-off,
+  reload-character-above-top, toc-blank-after-dir-pane, reload-then-command.
 * **Waiting for CI runs (no work):** long-line-budgets-on-runners (3 of 5
   runs in a row), tags-hostile-on-runners (0 of 5). The runs of 12-22 and
   12-23 are not counted: GitHub gave no macOS machine (last run 12-21).
@@ -46,7 +42,9 @@ with `main` merged in, merge, tick, push, rebuild the release binary.
 1. Tomorrow's scheduled CI run, the first with most of today's merges. No
    macOS machine a third day: try another runner type for that job.
 2. The daily opus review: align-older-losses (an image is now a container
-   of its alt text), file-named-dash, stale-mark-after-reload.
+   of its alt text), file-named-dash, stale-mark-after-reload, and the
+   evening's: follow-hit-in-stdin, escape-after-origin-closed,
+   inline-places-parser (list-cursor-by-entry is reviewed).
 3. The ready list, in its order.
 4. Weekly stress: done 2026-12-23, 10 of 10; next due 2026-12-30.
 5. A change to the view or the history is reviewed **before** its merge,
@@ -62,7 +60,7 @@ with `main` merged in, merge, tick, push, rebuild the release binary.
   `path:line`) still want his call.
 * **Decided 2026-12-23:** P104 (`-` on a terminal is an error), P105 (a step
   in a list is an entry), P106 (Escape does not open a closed file again;
-  the orchestrator's judgement at his request). Stories filed for each.
+  the orchestrator's judgement at his request). All done the same evening.
 * **Before the first publish** (he decides then, "soon"; holidays now): README "made with AI"; copyright holder
   (himself or Ctrlmeta AB).
 * **Decided by the orchestrator 2026-12-22 and 23, to report:**
@@ -77,6 +75,9 @@ with `main` merged in, merge, tick, push, rebuild the release binary.
   * **2026-12-23, the document model:** an image's alt text is in its
     `children` and its link's `title`; its own `text` is empty
     (`doc.blocks`). `-` is standard input everywhere, `./-` the file.
+  * **2026-12-23, lists:** the mouse wheel steps entries as `j` does; an
+    entry taller than the screen is scrolled through first; with the column
+    cursor on `j` stays by row.
 
 ## How to verify on this machine (the incus container)
 
