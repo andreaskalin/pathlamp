@@ -250,21 +250,23 @@ impl Open {
     /// the current one, the location keeps its line, or the last line
     /// `document` has, and its view, and the generation is raised; a
     /// document left behind is just replaced, so going back to it shows
-    /// `document`. Nothing when no such document is open.
+    /// `document`. The history's entries of it are kept within `document`
+    /// either way. Nothing when no such document is open.
     pub(crate) fn replace_derived(&mut self, document: Document) {
-        let Some(slot) = self.documents.iter_mut().find(|d| d.path == document.path) else {
+        let Some(index) = self.documents.iter().position(|d| d.path == document.path) else {
             return;
         };
-        if self.current.as_deref() != Some(document.path.as_str()) {
-            *slot = document;
-            return;
+        self.keep_entries_within(&document);
+        let is_current = self.current.as_deref() == Some(document.path.as_str());
+        let location = self.location.clone().filter(|_| is_current);
+        let location = location.map(|location| Location {
+            pos: pathlamp_nav::line_start(&document, location.pos.line),
+            ..location
+        });
+        self.documents[index] = document;
+        if let Some(location) = location {
+            self.re_place(location);
         }
-        let Some(location) = self.location.clone() else {
-            return;
-        };
-        let pos = pathlamp_nav::line_start(&document, location.pos.line);
-        *slot = document;
-        self.re_place(Location { pos, ..location });
     }
 
     /// Replaces the open document that has `document`'s path by
@@ -569,8 +571,8 @@ impl Open {
 
     /// Adds `document` unless its path is open already, as the most
     /// recent opening either way, and returns its path. The history's
-    /// entries of a document that is added are kept within it
-    /// ([`places_in`]): it may have changed since it was closed.
+    /// entries of a document that is added are kept within it: it may
+    /// have changed since it was closed.
     fn insert(&mut self, document: Document) -> String {
         let path = document.path.clone();
         self.stdin_taken |= path == STDIN;
@@ -583,18 +585,24 @@ impl Open {
                 if document.kind == DocumentKind::Directory || has_file(&path, document.kind) {
                     self.entered.push(path.clone());
                 }
-                let entries = self.history.entries().iter();
-                let of_it = entries.filter(|entry| entry.path == path);
-                let places = places_in(&document, of_it.map(|entry| entry.pos));
-                self.history.map_path(&path, |entry| Location {
-                    pos: places[&(entry.pos.line, entry.pos.col)],
-                    view: view_in(&document, entry.view),
-                    ..entry.clone()
-                });
+                self.keep_entries_within(&document);
                 self.documents.push(document);
             }
         }
         path
+    }
+
+    /// Brings the history's entries of `document` within the text it has
+    /// now ([`places_in`]).
+    fn keep_entries_within(&mut self, document: &Document) {
+        let entries = self.history.entries().iter();
+        let of_it = entries.filter(|entry| entry.path == document.path);
+        let places = places_in(document, of_it.map(|entry| entry.pos));
+        self.history.map_path(&document.path, |entry| Location {
+            pos: places[&(entry.pos.line, entry.pos.col)],
+            view: view_in(document, entry.view),
+            ..entry.clone()
+        });
     }
 
     /// Standard input as it arrives.
