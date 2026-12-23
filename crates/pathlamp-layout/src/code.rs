@@ -90,7 +90,7 @@ use crate::builder::{Builder, fill};
 use crate::map::Unit;
 use crate::{BlockMode, CodeLayout, Glyphs, Run};
 use pathlamp_model::{Block, BlockKind};
-use pathlamp_text::{WidthOptions, graphemes, sanitise, width_of};
+use pathlamp_text::{WidthOptions, graphemes, joins, sanitise, width_of};
 
 /// The narrowest layout width that is framed, with one-cell borders.
 const MIN_FRAME: usize = 6;
@@ -417,9 +417,11 @@ fn added(text: &str, last: &str, width: WidthOptions) -> (usize, String) {
 }
 
 /// The spaces that add `cells` cells, one at least, at the end of the
-/// style run `run`.
-fn padding(_run: &str, cells: usize, _width: WidthOptions) -> String {
-    " ".repeat(cells)
+/// style run `run`: a space each, and one more when the first joins a
+/// prepended mark `run` ends with and adds nothing.
+fn padding(run: &str, cells: usize, width: WidthOptions) -> String {
+    let lost = joins(run, " ") && added(" ", run, width).0 == 0;
+    " ".repeat(cells + usize::from(lost))
 }
 
 /// Hard-wrap `cells` into rows of at most `room` columns; a cell wider
@@ -578,7 +580,8 @@ fn body_line(
     match side {
         Some((room, v, _)) => {
             let fill = room.saturating_sub(used) + 1;
-            runs.push(run(format!("{code}{}", " ".repeat(fill)), CODE));
+            code.push_str(&padding(&code, fill, b.width_options()));
+            runs.push(run(code, CODE));
             unmapped(&mut units, &mut col, fill);
             runs.push(run(v.to_string(), FRAME));
             unmapped(&mut units, &mut col, edge);
