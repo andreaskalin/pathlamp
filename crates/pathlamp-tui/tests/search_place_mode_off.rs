@@ -529,7 +529,7 @@ fn enter_over_a_search_left_running_searches_from_the_place_shown() {
             let (mut view, _dir) = left_running(commands, 40);
             let from = shown(&mut view).line.as_u64().unwrap();
             // The short lines are those whose number is not a multiple of 3.
-            let next = |n: &u64| n % 3 != 0;
+            let next = |n: &u64| !n.is_multiple_of(3);
             let wanted = if how == "/" {
                 (from + 1..=60).find(next)
             } else {
