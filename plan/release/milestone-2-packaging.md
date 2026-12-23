@@ -224,7 +224,7 @@ backlog items):
 * [ ] [A resize that moves nothing, then a reload, does not scroll the search](milestone-2-packaging/typed-place-after-resize.md) — 2 pts (found 2026-12-21 by the review of reload-while-typing; split roles)
 * [x] [Back, Escape and marks go to a place that is there](milestone-2-packaging/history-closed-corners.md) — 5 pts (found 2026-12-21 by the review of history-pane-stale-entry; split roles)
 * [x] [A place found again after a close, a move or a mark is the right one](milestone-2-packaging/history-corners-review.md) — 3 pts (found 2026-12-22 by the review of history-closed-corners; split roles)
-* [ ] [Back to a replaced results list, and out of a search, go to a place that is there](milestone-2-packaging/replaced-results-and-abort-place.md) — 2 pts (found 2026-12-23 by the review of history-corners-review; older; split roles)
+* [x] [Back to a replaced results list, and out of a search, go to a place that is there](milestone-2-packaging/replaced-results-and-abort-place.md) — 2 pts (found 2026-12-23 by the review of history-corners-review; older; split roles)
 * [ ] [nav.goto finds an open document that has no file](milestone-2-packaging/goto-open-generated.md) — 1 pt (found 2026-12-23 by replaced-results-and-abort-place; older; split roles)
 * [ ] [Back to a filtered directory goes to a place that is there](milestone-2-packaging/back-to-filtered-directory.md) — 3 pts (1 before the review's three; found 2026-12-23 by replaced-results-and-abort-place; older; split roles)
 * [x] [Standard input is never read on the main loop](milestone-2-packaging/stdin-read-on-loop.md) — 5 pts (3 before the commands that only read a path; found 2026-12-22 by the review of history-closed-corners; older; split roles)

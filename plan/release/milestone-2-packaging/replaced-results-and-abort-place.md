@@ -19,14 +19,14 @@ so that I see something where I land.
 
 ## Acceptance criteria
 
-- [ ] After the steps above the place reached, and every history entry, is
+- [x] After the steps above the place reached, and every history entry, is
       within its document.
-- [ ] A search begun in a file that was then closed, made shorter and
+- [x] A search begun in a file that was then closed, made shorter and
       opened again: `search.abort`, `search.start` over it, `search.update`
       with no match and `search.accept` leave the location, the view and
       every history entry within the document. In an unchanged file an
       abort restores the exact place and view.
-- [ ] A random sequence of the core's navigation commands over files that
+- [x] A random sequence of the core's navigation commands over files that
       change leaves no location or history entry outside its document
       (property).
 
@@ -91,3 +91,10 @@ that start within the document where the document is opened again
 * **Left:** the history's entries of a directory that is filtered may lie
   past the end of the filtered list. Bringing them within it would lose
   their places when the filter is cleared.
+
+**Verified (orchestrator, 2026-12-23):** every red commit red; full `xtask
+ci` with `main` merged in passed. An opus review before the merge, 1200
+random sequences compared with `main`: no place outside its document but in
+filtered or expanded directories (back-to-filtered-directory, which also
+has the one regression found: a filter set during a search moves the place
+the search began).
