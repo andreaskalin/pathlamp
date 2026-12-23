@@ -29,26 +29,34 @@
 //! A span's `text` is its rendered form, which can differ from its
 //! `source`: delimiters, escapes and entities in text, backticks and
 //! stripped padding in code spans, the destination of a link or image.
-//! [`align`] walks the rendered graphemes and the source together and
-//! gives each grapheme its source range. Text equal to its source slice
-//! (plain text, inline HTML, footnote references) maps grapheme by
-//! grapheme; otherwise, in order:
+//! [`align`] walks the rendered characters and the source together and
+//! gives each grapheme the source of its characters, from the start of
+//! the first one's piece to the end of the last one's: a mark can join
+//! another character as shown than in the source (a prepended mark before
+//! an escape or an entity, a spacing mark after a newline shown as a
+//! space), so the grapheme need not be in the source as it stands. Text
+//! equal to its source slice (plain text, inline HTML, footnote
+//! references) maps grapheme by grapheme; otherwise, for each character,
+//! in order:
 //!
 //! 1. In text (not code), an entity at the source position (`&copy;`,
-//!    `&#35;`, `&#x1F600;`) is one unit for the grapheme it decodes to,
-//!    unless the grapheme is a literal `&` followed by the entity's name,
-//!    as for an escaped `\&amp;` or inline HTML.
+//!    `&#35;`, `&#x1F600;`) is the character it decodes to, unless the
+//!    character is a literal `&` followed by the entity's name, as for an
+//!    escaped `\&amp;` or inline HTML. The second character of an entity
+//!    of two that join (`&nGt;`) has no piece of its own.
 //! 2. In text, an escaped punctuation character (`\*`, `\\`) is the
 //!    character after the backslash; the backslash renders nothing.
-//! 3. Source that starts with the grapheme is that grapheme.
+//! 3. Source that starts with the character is that character.
 //! 4. In code, a space may stand for a line ending (`\n` or `\r\n`).
 //! 5. A control character rendered as another character (a NUL the
 //!    parser replaced) is that character, when the source after it goes
 //!    on with the rendered text after it.
-//! 6. Otherwise the source is searched forward for the grapheme, and the
+//! 6. Otherwise the source is searched forward for the character, and the
 //!    source skipped renders nothing: the `![` of an image, a container
-//!    prefix inside a code span.
-//! 7. If the grapheme is not found, alignment stops: that grapheme and
+//!    prefix inside a code span. Source skipped inside a grapheme is in
+//!    its range, unless the grapheme is whole after it; what follows a
+//!    newline shown as a space always is.
+//! 7. If a character is not found, alignment stops: its grapheme and
 //!    the rest of the span map to the source from where it stopped to
 //!    the span's end or, when no source is left, to the source of the
 //!    last aligned grapheme. After a line ending the rest maps to the
@@ -57,7 +65,8 @@
 //! A code span first skips its opening backticks and, when the source
 //! does not start with the first rendered grapheme (nor with a line
 //! ending shown as a leading space), the one space or line ending
-//! stripped before it.
+//! stripped before it. Where a mark joins the last of the leading spaces,
+//! one was stripped when the source has more of them than are shown.
 
 use crate::oracle::builder::Builder;
 use pathlamp_model::{Span, SpanKind};
@@ -152,16 +161,7 @@ fn align<'r>(
     let mut cur = source.start;
     if code {
         cur += text[cur..end].bytes().take_while(|&b| b == b'`').count();
-        let first = graphemes(rendered).next().unwrap_or("");
-        let rest = &text[cur..end];
-        let newline_as_space = first == " " && rest.starts_with(['\r', '\n']);
-        if !rest.starts_with(first) && !newline_as_space {
-            if rest.starts_with("\r\n") {
-                cur += 2;
-            } else if rest.starts_with([' ', '\n']) {
-                cur += 1;
-            }
-        }
+        cur += stripped(&text[cur..end], rendered);
     }
     let mut out: Vec<(&str, Range<usize>)> = Vec::new();
     let mut at = 0;
@@ -176,27 +176,11 @@ fn align<'r>(
             out.push((g, range.clone()));
             continue;
         }
-        let rest = &text[cur..end];
-        let unit = if let Some(n) = entity(rest).filter(|&n| {
-            let literal = g == "&" && rendered[at..].starts_with(&rest[1..n]);
-            !code && !literal
-        }) {
-            Some(cur..cur + n)
-        } else if !code && escaped(rest) == Some(g) {
-            Some(cur + 1..cur + 1 + g.len())
-        } else if rest.starts_with(g) {
-            Some(cur..cur + g.len())
-        } else if code && g == " " && rest.starts_with("\r\n") {
-            Some(cur..cur + 2)
-        } else if code && g == " " && rest.starts_with('\n') {
-            Some(cur..cur + 1)
-        } else if let Some(n) = substitute(rest, &rendered[at..]) {
-            Some(cur..cur + n)
-        } else {
-            rest.find(g).map(|i| cur + i..cur + i + g.len())
-        };
+        let from = at - g.len();
+        let unit = cluster(&text[cur..end], g, &rendered[from..], code);
         match unit {
             Some(range) => {
+                let range = cur + range.start..cur + range.end;
                 cur = range.end;
                 out.push((g, range));
             }
@@ -214,6 +198,98 @@ fn align<'r>(
     out
 }
 
+/// The byte length of the space or line ending the parser stripped from
+/// the start of `content`, a code span's source after its backticks, if
+/// it stripped one.
+fn stripped(content: &str, rendered: &str) -> usize {
+    let spaces = |s: &str| s.bytes().take_while(|&b| b == b' ').count();
+    let shown = spaces(rendered);
+    let first = graphemes(rendered).next().unwrap_or("");
+    let kept = if shown > 0 && graphemes(&rendered[shown - 1..]).next() != Some(" ") {
+        // A mark joins the last space, and its source is found only when
+        // every space before it has its own.
+        let blank = spaces(content);
+        blank + usize::from(content[blank..].starts_with(['\r', '\n'])) <= shown
+    } else {
+        content.starts_with(first) || first == " " && content.starts_with(['\r', '\n'])
+    };
+    if kept {
+        0
+    } else if content.starts_with("\r\n") {
+        2
+    } else {
+        usize::from(content.starts_with([' ', '\n']))
+    }
+}
+
+/// The characters that are the second one of an HTML entity of two
+/// characters (`&nGt;`, `&bne;`, `&caps;`) and join the first. No named
+/// entity is one of them alone.
+const ENTITY_SECONDS: [char; 6] = [
+    '\u{331}', '\u{333}', '\u{338}', '\u{20d2}', '\u{20e5}', '\u{fe00}',
+];
+
+/// Where the characters of the grapheme `g` are in `rest`, the source not
+/// aligned yet: from the start of the first one's piece to the end of the
+/// last one's. `rendered` is the rendered text from `g` on.
+fn cluster(rest: &str, g: &str, rendered: &str, code: bool) -> Option<Range<usize>> {
+    // The piece of the character `c`, `i` bytes into `g`, at `from` or after.
+    let next = |from: usize, i: usize, c: char| {
+        let (ahead, len) = (&rest[from..], c.len_utf8());
+        piece(ahead, c, &rendered[i + len..], code)
+            .or_else(|| ahead.find(c).map(|at| at..at + len))
+            .map(|p| from + p.start..from + p.end)
+    };
+    let mut chars = g.char_indices();
+    let (i, c) = chars.next()?;
+    let first = next(0, i, c)?;
+    if chars.as_str().is_empty() {
+        return Some(first);
+    }
+    let mut last = first.clone();
+    let mut after_entity = false;
+    for (i, c) in chars {
+        after_entity |= entity(&rest[last.clone()]).is_some();
+        let ahead = &rest[last.end..];
+        let own = ahead.starts_with(c) || numeric(ahead) == Some(c);
+        if after_entity && ENTITY_SECONDS.contains(&c) && !own {
+            continue;
+        }
+        last = next(last.end, i, c)?;
+    }
+    // Skipped source can hold the first character too: the grapheme starts
+    // where it is whole, but for a newline shown as a space, which is
+    // never skipped.
+    let newline = rest[first.clone()].ends_with('\n');
+    if !newline && rest[..last.end].ends_with(g) {
+        return Some(last.end - g.len()..last.end);
+    }
+    Some(first.start..last.end)
+}
+
+/// The piece at the start of `rest` that is rendered as `c`, if one is;
+/// `rendered_after` is the rendered text after `c`.
+fn piece(rest: &str, c: char, rendered_after: &str, code: bool) -> Option<Range<usize>> {
+    if !code {
+        let literal = |n: usize| c == '&' && rendered_after.starts_with(&rest[1..n]);
+        if let Some(n) = entity(rest).filter(|&n| !literal(n)) {
+            return Some(0..n);
+        }
+        if escaped(rest) == Some(c) {
+            return Some(1..1 + c.len_utf8());
+        }
+    }
+    if rest.starts_with(c) {
+        Some(0..c.len_utf8())
+    } else if code && c == ' ' && rest.starts_with("\r\n") {
+        Some(0..2)
+    } else if code && c == ' ' && rest.starts_with('\n') {
+        Some(0..1)
+    } else {
+        substitute(rest, rendered_after).map(|n| 0..n)
+    }
+}
+
 /// The byte length of the non-whitespace control character at the start
 /// of `rest` if the parser rendered it as another character (a NUL as
 /// U+FFFD): the source after it goes on with the rendered text after it.
@@ -223,7 +299,7 @@ fn substitute(rest: &str, rendered_after: &str) -> Option<usize> {
         .next()
         .filter(|c| c.is_control() && !c.is_ascii_whitespace())?;
     let after = &rest[c.len_utf8()..];
-    let realigns = match graphemes(rendered_after).next() {
+    let realigns = match rendered_after.chars().next() {
         Some(next) => after.starts_with(next),
         None => after.is_empty(),
     };
@@ -231,9 +307,9 @@ fn substitute(rest: &str, rendered_after: &str) -> Option<usize> {
 }
 
 /// The character escaped by a backslash at the start of `s`, if any.
-fn escaped(s: &str) -> Option<&str> {
+fn escaped(s: &str) -> Option<char> {
     let c = s.strip_prefix('\\')?.chars().next()?;
-    c.is_ascii_punctuation().then(|| &s[1..1 + c.len_utf8()])
+    c.is_ascii_punctuation().then_some(c)
 }
 
 /// The byte length of the entity at the start of `s`, if one is there:
@@ -253,4 +329,15 @@ fn entity(s: &str) -> Option<usize> {
             && name.bytes().all(|b| b.is_ascii_alphanumeric())
     };
     valid.then_some(semi + 2)
+}
+
+/// The character of the numeric entity at the start of `s`, if one is
+/// there.
+fn numeric(s: &str) -> Option<char> {
+    let number = s[..entity(s)? - 1].strip_prefix("&#")?;
+    let code = match number.strip_prefix(['x', 'X']) {
+        Some(hex) => u32::from_str_radix(hex, 16),
+        None => number.parse(),
+    };
+    char::from_u32(code.ok()?)
 }
