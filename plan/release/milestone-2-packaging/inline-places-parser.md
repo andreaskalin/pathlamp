@@ -18,6 +18,14 @@ so that a rare character before them does not matter.
     the changes looked at were corrections.
   * **A line that starts with `](u)` in a nested list indented with a tab:**
     `line_shift` reads the shift from the wrong node.
+* **Also seen by inline-markup-quadratic (2026-12-23), kept as they were:**
+  * A cell with both wide characters and escaped pipes, in either order:
+    ``| a | `a\|b` a\|b 日本 *a* |`` starts the emphasis a byte late, and
+    `| a | a\|b [*日* a\|b](u "t") |` ends a text past its link. The cell
+    property in `tests/span_places.rs` leaves the mix out; put it in.
+  * After a link over two lines, then a code span over two lines, comrak's
+    columns are off by any length: ``[](\n)xxx`\n`*a* `` (`\n` a line
+    ending). A fourth fault; if it is not small, file it by itself.
 
 ## Acceptance criteria
 

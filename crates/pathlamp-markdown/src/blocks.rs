@@ -1,6 +1,8 @@
 //! Block structure: walks comrak's tree into model blocks with source
 //! ranges. See the crate docs for the range rules and repairs.
 
+use std::cell::{Cell, OnceCell};
+
 use comrak::nodes::{AlertType, NodeValue, TableAlignment};
 use comrak::{Arena, Node};
 use pathlamp_model::{AlertKind, Alignment, Block, BlockKind, Span, SpanKind};
@@ -31,7 +33,7 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
     });
     let arena = Arena::new();
     let root = comrak::parse_document(&arena, &input, &options());
-    let ctx = Ctx { text };
+    let ctx = Ctx::new(text);
     let whole = Range {
         start: text.offset_to_pos(0).expect("0 is a boundary"),
         end: text
@@ -243,9 +245,32 @@ fn plain_text(spans: &[Span]) -> String {
 
 pub(crate) struct Ctx<'t> {
     pub(crate) text: &'t TextStore,
+    /// The last position given: the next is counted on from there.
+    known: Cell<Pos>,
+    /// The escaped pipes of the text, found once for all table cells (see
+    /// [`Ctx::unescape_pipes`]).
+    pipes: OnceCell<Vec<EscapedPipe>>,
 }
 
-impl Ctx<'_> {
+/// A `\|` in the text.
+struct EscapedPipe {
+    at: usize,
+    /// Its place in the text with every `\|` before it reduced to `|`.
+    reduced: usize,
+}
+
+impl<'t> Ctx<'t> {
+    pub(crate) fn new(text: &'t TextStore) -> Self {
+        Ctx {
+            text,
+            known: Cell::new(Pos {
+                offset: 0,
+                line: 1,
+                col: 1,
+            }),
+            pipes: OnceCell::new(),
+        }
+    }
     /// The block for `node`, or `None` for a node that is not a block of
     /// the model (inline nodes, front matter, and so on).
     fn block(&self, node: Node<'_>, parent: Range) -> Option<Block> {
@@ -527,10 +552,96 @@ impl Ctx<'_> {
         }
     }
 
+    /// The position of `offset`, a character boundary inside the text.
+    ///
+    /// The store counts a column from the start of its line. The positions
+    /// asked for lie close together, so on the line of the last one the
+    /// column is counted from there, on or back.
     pub(crate) fn pos(&self, offset: usize) -> Pos {
-        self.text
-            .offset_to_pos(offset)
-            .expect("offset is a character boundary inside the text")
+        let known = self.known.get();
+        let on_its_line = self
+            .line_start(known.line)
+            .is_some_and(|start| start <= offset)
+            && self
+                .line_start(known.line + 1)
+                .is_none_or(|next| offset < next);
+        let pos = if on_its_line {
+            let s = self.text.text();
+            let col = if offset >= known.offset {
+                known.col + s[known.offset..offset].chars().count()
+            } else {
+                known.col - s[offset..known.offset].chars().count()
+            };
+            Pos {
+                offset,
+                line: known.line,
+                col,
+            }
+        } else {
+            self.text
+                .offset_to_pos(offset)
+                .expect("offset is a character boundary inside the text")
+        };
+        self.known.set(pos);
+        pos
+    }
+
+    /// The first byte of 1-based `line`, or `None` past the last line.
+    fn line_start(&self, line: usize) -> Option<usize> {
+        let start = self.text.resolve(&PosSpec::at_line_col(line, 1));
+        start.ok().map(|p| p.offset)
+    }
+
+    /// The start and the end, before its terminator, of the line `offset`
+    /// is on. Any line ending byte ends a line here, so between the two
+    /// of a CRLF is an empty one.
+    pub(crate) fn line_around(&self, offset: usize) -> (usize, usize) {
+        let (mut line, mut past) = (1, self.text.line_count() + 1);
+        while past - line > 1 {
+            let middle = line + (past - line) / 2;
+            if self.line_start(middle).is_some_and(|start| start <= offset) {
+                line = middle;
+            } else {
+                past = middle;
+            }
+        }
+        let start = self.line_start(line).unwrap_or(0);
+        let end = start + self.text.line_text(line).map_or(0, str::len);
+        // Past the line's end is inside its CRLF, or the empty line after
+        // the last line ending.
+        if offset > end {
+            (offset, offset)
+        } else {
+            (start, end)
+        }
+    }
+
+    /// comrak parses a table cell with its `\|` escapes already reduced to
+    /// `|`, so every position after one in the cell is one byte too early.
+    /// `offset` counts bytes of the reduced cell from `start`, the cell's
+    /// first source byte; return the offset in the source.
+    pub(crate) fn unescape_pipes(&self, offset: usize, start: usize) -> usize {
+        let s = self.text.text();
+        if offset <= start.min(s.len()) {
+            return offset;
+        }
+        let pipes = self.pipes.get_or_init(|| {
+            s.match_indices("\\|")
+                .enumerate()
+                .map(|(before, (at, _))| EscapedPipe {
+                    at,
+                    reduced: at - before,
+                })
+                .collect()
+        });
+        let first = pipes.partition_point(|p| p.at < start);
+        // In the cell only the pipes from `first` on are reduced.
+        let reduced = pipes[first..].partition_point(|p| p.reduced + first < offset);
+        let mut pos = (offset + reduced).min(s.len());
+        while !s.is_char_boundary(pos) {
+            pos += 1;
+        }
+        pos
     }
 }
 
@@ -556,6 +667,78 @@ fn trim_end(s: &str, start: usize, mut end: usize, markers: usize, floor: usize)
             end = line_start;
         } else {
             return end;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    /// The place in the source found by walking the cell from its start.
+    fn walked(s: &str, offset: usize, start: usize) -> usize {
+        let (mut pos, mut reduced) = (start, start);
+        while reduced < offset && pos < s.len() {
+            pos += if s.as_bytes()[pos..].starts_with(b"\\|") {
+                2
+            } else {
+                1
+            };
+            reduced += 1;
+        }
+        while !s.is_char_boundary(pos) {
+            pos += 1;
+        }
+        pos
+    }
+
+    /// The character boundary at or before `at`, taken into the text.
+    fn boundary(s: &str, at: usize) -> usize {
+        (0..=at % (s.len() + 1))
+            .rev()
+            .find(|&i| s.is_char_boundary(i))
+            .unwrap()
+    }
+
+    proptest! {
+        #[test]
+        fn a_position_is_the_one_the_store_gives_whatever_came_before(
+            s in "[a日\n\r]{0,30}",
+            offsets in prop::collection::vec(any::<usize>(), 1..20),
+        ) {
+            let store = TextStore::from_bytes(s.as_bytes());
+            let ctx = Ctx::new(&store);
+            for at in offsets {
+                let at = boundary(&s, at);
+                prop_assert_eq!(ctx.pos(at), store.offset_to_pos(at).unwrap());
+            }
+        }
+
+        #[test]
+        fn the_line_around_an_offset_reaches_to_the_nearest_line_endings(
+            s in "[a日\n\r]{0,30}",
+            at in any::<usize>(),
+        ) {
+            let store = TextStore::from_bytes(s.as_bytes());
+            let at = boundary(&s, at);
+            let start = s[..at].rfind(['\n', '\r']).map_or(0, |i| i + 1);
+            let end = s[at..].find(['\n', '\r']).map_or(s.len(), |i| at + i);
+            prop_assert_eq!(Ctx::new(&store).line_around(at), (start, end));
+        }
+
+        #[test]
+        fn a_place_in_a_reduced_cell_is_found_as_by_walking(
+            s in r"[a日|\\]{0,30}",
+            start in any::<usize>(),
+            offset in 0usize..120,
+        ) {
+            let start = boundary(&s, start);
+            // No cell starts inside an escape.
+            prop_assume!(!s[..start].ends_with('\\'));
+            let store = TextStore::from_bytes(s.as_bytes());
+            let expected = if offset <= start { offset } else { walked(&s, offset, start) };
+            prop_assert_eq!(Ctx::new(&store).unescape_pipes(offset, start), expected);
         }
     }
 }

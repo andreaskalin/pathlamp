@@ -243,7 +243,7 @@ backlog items):
 * [x] [The compact map's oracle wraps code as the layout does](milestone-2-packaging/map-compact-oracle-code.md) — 1 pt (found 2026-12-23 by the review of 2026-12-22's merges; tests only)
 * [x] [Text after a mark that joins as shown still maps to its source](milestone-2-packaging/align-joined-marks.md) — 3 pts (found 2026-12-23 by map-compact-oracle-code; older; split roles)
 * [x] [Entities in alt text, and rare characters in code spans, keep their place](milestone-2-packaging/align-older-losses.md) — 8 pts (5 before the parser handed the places over; 3 before the review's findings; found 2026-12-23 by align-joined-marks; older; split roles)
-* [ ] [A long line full of markup opens in time in proportion to its length](milestone-2-packaging/inline-markup-quadratic.md) — 5 pts (found 2026-12-23 by align-older-losses; older; do it early; split roles)
+* [x] [A long line full of markup opens in time in proportion to its length](milestone-2-packaging/inline-markup-quadratic.md) — 5 pts (found 2026-12-23 by align-older-losses; older; do it early; split roles)
 * [ ] [The parser gives inline text its place in cells, tabbed lists and beside a NUL](milestone-2-packaging/inline-places-parser.md) — 3 pts (found 2026-12-23 by align-older-losses; older; split roles)
 * [x] [The test of change marks behind the help passes every time](milestone-2-packaging/marks-behind-help-test-race.md) — 1 pt (found 2026-12-21 by `cargo xtask red`)
 * [x] [The ANSI input test does not look for ok in the directory's name](milestone-2-packaging/ansi-input-random-ok.md) — 1 pt (found 2026-12-22 by the baseline run in the container)
