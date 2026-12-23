@@ -21,15 +21,15 @@ so that I see something where I land, and the tests do not fail by chance.
 
 ## Acceptance criteria
 
-- [ ] The case above, with the seed committed.
-- [ ] A mark set by name, and `'`, in a file closed, made shorter, opened
+- [x] The case above, with the seed committed.
+- [x] A mark set by name, and `'`, in a file closed, made shorter, opened
       again and reloaded: `mark.jump` and `mark.list` give a place within it.
       A mark in an unchanged file stays exact.
-- [ ] `mark.get` and `mark.list` give a place within the file, with line,
+- [x] `mark.get` and `mark.list` give a place within the file, with line,
       column and offset agreeing, as soon as it is open again, also when it
       grew while it was closed; a reload after that finds the line the mark
       was on when the file was opened again.
-- [ ] The property passes 20000 cases.
+- [x] The property passes 20000 cases.
 
 ## Execution notes
 
@@ -81,3 +81,7 @@ accepted.
 * **Nothing on disk:** marks live in the session only. Bookmarks are a name
   and a path, with no position, and do not pass through this code.
 * The texts of `mark.get` and `mark.list` say this.
+
+**Verified (orchestrator, 2026-12-23):** every red commit red, full `xtask
+ci` passed. The diff was read by the orchestrator; no separate review (it
+extends the helper reviewed the same day to the marks).
