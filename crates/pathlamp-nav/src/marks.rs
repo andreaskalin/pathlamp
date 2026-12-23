@@ -48,8 +48,12 @@ impl Marks {
     }
 
     /// Every mark in the document at `path`, `'` included.
-    pub fn in_path<'a>(&'a self, _path: &'a str) -> impl Iterator<Item = &'a Location> {
-        std::iter::empty()
+    pub fn in_path<'a>(&'a self, path: &'a str) -> impl Iterator<Item = &'a Location> {
+        self.local
+            .values()
+            .chain(self.global.values())
+            .chain(self.previous.as_ref())
+            .filter(move |location| location.path == path)
     }
 
     /// Replaces every mark in the document at `path`, `'` included, by
