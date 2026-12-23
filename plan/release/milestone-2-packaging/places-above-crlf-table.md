@@ -19,11 +19,11 @@ so that a file's line endings do not matter.
 
 ## Acceptance criteria
 
-- [ ] A paragraph of one and of several lines right above a table has the
+- [x] A paragraph of one and of several lines right above a table has the
       range and the spans with CRLF, and with a lone CR, that it has with LF;
       in quotes and lists too.
-- [ ] An HTML tag over two lines has its own source whatever the prefixes.
-- [ ] The parser's range properties hold with both among their pieces, with
+- [x] An HTML tag over two lines has its own source whatever the prefixes.
+- [x] The parser's range properties hold with both among their pieces, with
       all three line endings.
 
 ## Execution notes
@@ -127,3 +127,9 @@ short paragraphs above tables 12 / 27 / 52 / 149; the same with a lazy last
 line in items 9 / 20 / 61 / 160; one paragraph of many lines 14 / 38 / 84 /
 240; tags over two lines 8 / 17 / 45 / 125, in 40 lists 15 / 35 / 86 / 287.
 `main` takes the same, within the noise.
+
+**Verified (orchestrator, 2026-12-23):** `xtask red` 2 of 2; full `xtask ci`
+passed. The acceptance tests are unchanged by the implementer; the diff was
+read by the orchestrator. The paragraph's end is put right once, in comrak's
+tree. What the notes list as still wrong is in escaped-pipe-above-table and
+places-after-multiline-link.
