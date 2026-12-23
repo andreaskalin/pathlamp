@@ -261,6 +261,7 @@ impl Open {
         let location = self.location.clone().filter(|_| is_current);
         let location = location.map(|location| Location {
             pos: pathlamp_nav::line_start(&document, location.pos.line),
+            view: view_in(&document, location.view),
             ..location
         });
         self.documents[index] = document;
