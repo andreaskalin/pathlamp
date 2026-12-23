@@ -335,3 +335,73 @@ fn a_reader_of_open_dash_reads_it_and_takes_nothing() {
         rig.shows(&[HEAD, TAIL])
     });
 }
+
+// Guards: these hold before the change and must hold after it.
+
+/// `pathlamp run` with `input` on standard input: the status and what it
+/// printed, on standard output or else on standard error.
+fn run(args: &[&str], input: &str) -> (Option<i32>, String) {
+    let dir = common::scratch("cl-rol-", "/run/pathlamp/t1.sock");
+    let base = fs::canonicalize(dir.path()).unwrap();
+    fs::create_dir_all(base.join("run")).unwrap();
+    fs::create_dir_all(base.join("work")).unwrap();
+    let mut child = command(&base, &["run"])
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // Smaller than what a pipe holds, so the write does not block.
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    let give_up = Instant::now() + TIMEOUT;
+    while child.try_wait().unwrap().is_none() {
+        if Instant::now() >= give_up {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("run {args:?} did not end within {TIMEOUT:?}");
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let output = child.wait_with_output().unwrap();
+    let said = if output.status.success() {
+        output.stdout
+    } else {
+        output.stderr
+    };
+    (output.status.code(), String::from_utf8(said).unwrap())
+}
+
+#[test]
+fn run_reads_dash_from_its_input() {
+    let markdown = "# Head\n\nfirst [beside](other.md)\n";
+    let script = "#!/bin/sh\nshout() {\n  echo hi\n}\n";
+    // The command, its input, the status and what shows it read it.
+    let cases: &[(&[&str], &str, i32, &str)] = &[
+        (&["doc.parse"], markdown, 0, "beside"),
+        (&["doc.blocks"], markdown, 0, "beside"),
+        (&["doc.links"], markdown, 0, "other.md"),
+        (&["doc.outline"], markdown, 0, "Head"),
+        (&["doc.text"], markdown, 0, "first"),
+        (&["sym.outline"], script, 0, "shout"),
+        (&["text.search", "pattern=first"], markdown, 0, "\"line\":3"),
+        (&["mark.set", "name=a"], markdown, 0, "{}"),
+        (&["mark.set", "name=b", "line=3"], markdown, 0, "{}"),
+        (&["sym.definition", "line=1", "col=3"], markdown, 1, "Head"),
+        (&["sym.references", "line=1", "col=3"], markdown, 0, "Head"),
+        (&["sym.callers", "line=1", "col=3"], markdown, 0, "Head"),
+        (&["sym.callees", "line=1", "col=3"], markdown, 0, "Head"),
+        (&["doc.open"], markdown, 0, "\"markdown\""),
+        (&["nav.goto", "line=3"], markdown, 0, "\"line\":3"),
+    ];
+    for (reader, input, status, shows) in cases {
+        let (code, said) = run(&on_dash(reader), input);
+        assert_eq!(code, Some(*status), "{reader:?}: {said}");
+        assert!(said.contains(shows), "{reader:?}: {said}");
+    }
+}
