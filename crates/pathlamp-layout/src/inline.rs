@@ -367,8 +367,18 @@ impl<'s> Reader<'s> {
     /// The source of `c`, the first character of `rendered`, if the source
     /// goes on with it.
     pub(crate) fn known(&mut self, c: char, rendered: &str) -> Option<Range<usize>> {
-        let range = self.piece(c, rendered)?;
-        Some(self.take(c, range))
+        self.start_line(rendered);
+        let after = &rendered[c.len_utf8()..];
+        let piece = piece(&self.source[self.at..], c, after, self.code)?;
+        Some(self.take(c, self.at + piece.start..self.at + piece.end))
+    }
+
+    /// At the start of a line, go past what is before its text, which is
+    /// rendered as `rendered`.
+    pub(crate) fn start_line(&mut self, rendered: &str) {
+        if std::mem::take(&mut self.line_start) {
+            self.at += hidden_prefix(&self.source[self.at..], rendered);
+        }
     }
 
     /// `c` was rendered from `range`: go on after it.
@@ -382,22 +392,6 @@ impl<'s> Reader<'s> {
             self.entity = None;
         }
         range
-    }
-
-    /// The piece that `c`, the first character of `rendered`, was rendered
-    /// from, if it is the next one.
-    fn piece(&self, c: char, rendered: &str) -> Option<Range<usize>> {
-        let mut from = self.at;
-        if self.line_start {
-            from += hidden_prefix(&self.source[from..], rendered);
-        }
-        let piece = piece(
-            &self.source[from..],
-            c,
-            &rendered[c.len_utf8()..],
-            self.code,
-        )?;
-        Some(from + piece.start..from + piece.end)
     }
 
     /// The entity before, if `c` is its second character.
@@ -431,7 +425,17 @@ fn piece(rest: &str, c: char, rendered_after: &str, code: bool) -> Option<Range<
             return Some(1..1 + c.len_utf8());
         }
     }
-    if rest.starts_with(c) {
+    if c == '\n' && !code {
+        // A break: the backslash or the spaces before it render nothing.
+        let spaces = rest
+            .bytes()
+            .take_while(|b| matches!(b, b' ' | b'\t' | b'\0'));
+        let at = spaces.count();
+        let at = at + usize::from(rest[at..].starts_with('\\'));
+        let ending = &rest[at..];
+        let length = blank(ending).filter(|_| ending.starts_with(['\r', '\n']))?;
+        Some(at..at + length)
+    } else if rest.starts_with(c) {
         Some(0..c.len_utf8())
     } else if c == ' ' && (code || rest.starts_with('\0')) {
         blank(rest).map(|n| 0..n)

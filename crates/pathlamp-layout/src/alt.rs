@@ -66,6 +66,7 @@ impl<'s> Alt<'s> {
         if let Some(entity) = self.reader.second(c) {
             return Some(entity);
         }
+        self.reader.start_line(rendered);
         loop {
             let at = self.reader.at;
             if let Some((end, after)) = self.code {
