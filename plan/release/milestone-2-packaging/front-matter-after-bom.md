@@ -27,3 +27,22 @@ so that it is not shown as a rule and a heading.
 * **Crates:** pathlamp-markdown, perhaps pathlamp-source. **Split roles**
   (P100).
 * **Points:** 1. **Model:** sonnet.
+
+## Test writer's notes (2026-12-23)
+
+**Red:** front matter (`front_matter_mark.rs` in markdown and layout; it
+starts after the mark, at byte 3, as every block does), `#!` after the mark
+(`pathlamp-source/tests/detect.rs`), and CSV or TSV, where the mark is part
+of the first field and a quoted first field is split at its comma
+(`pathlamp-source/tests/table.rs`). The last two go beyond "Crates: markdown".
+
+**Right today:** headings, lists, quotes, alerts, code, tables and footnotes
+on the first line of markdown (table rows: cells-without-leading-pipe); mode
+lines; JSON, JSON Lines and XML. There is no YAML data reader.
+
+**Not in the red tests, for a story** (pathlamp-core): a markdown file
+without an extension that starts with a byte order mark opens as plain text.
+`sniff_markdown` in `crates/pathlamp-core/src/commands/doc.rs` compares the
+first line with `---`, or looks for a `#` heading, with the mark still there.
+Passing over one U+FEFF there is the whole fix; test it through `doc.open`,
+with front matter and with a heading.

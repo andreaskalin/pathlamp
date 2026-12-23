@@ -35,3 +35,43 @@ so that its cells are not raw source.
 * **Crates:** pathlamp-markdown. **Split roles** (P100). After
   escaped-pipe-above-table.
 * **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+
+## Test writer's notes (2026-12-23)
+
+**What comrak reports** (0.55). Let T be the column where it takes the table
+to start: where the header's paragraph starts on that line. The column of a
+cell of **every** row is T plus the place of the cell (just after its pipe,
+or the start of the row) counted from the row's own first byte that is no
+space, tab or quote or list prefix. The inline columns follow the cell's:
+past its leading spaces, then in the text with `\|` as `|`. The true column
+has the row's own start in the place of T. So a whole row is off by (row's
+start - T) bytes. That difference comes from:
+
+* another indent, a quote marker without its space, tabs (they are one byte
+  each), in quotes, lists and footnotes;
+* a byte order mark: it counts in T on line 1 and in no later row;
+* a lazy header line with an indent: T is where the block starts, and comrak
+  trims the indent off the first cell without counting it. Only that cell of
+  the header is off.
+
+CRLF and CR give the same columns as LF. Wide characters change nothing in
+the columns; a shifted place can fall inside one. A body row cannot be lazy,
+and one indented four columns past its block ends the table.
+
+`rows` in `blocks.rs` accepts comrak's places when they happen to lie in the
+cell (a cell without a leading pipe), so some rows get wrong places (the
+source `l* ` for `l`) and not only raw source. `cell_bounds` takes a byte
+order mark for text of the first cell; this shows only if comrak's places are
+corrected.
+
+**Tests:** `tests/cell_places.rs` (markdown and layout). In
+`table_paragraph_places.rs` the property no longer indents rows without a
+leading pipe as the header is (where the pieces kept them out). Guards:
+`cells_budget.rs`, new pieces in `props.rs`. No older test pins a wrong place.
+
+**Seen to pass** with a rough fix, not committed (move the columns of a
+cell's nodes by the difference between the cell's start and comrak's; all
+tests of the three crates, both table properties with 40,000 cases).
+
+**Left to the implementer:** taking out `anchor_literal`'s search,
+`code_end` and `places.rs` if a probe agrees; no test asks for it.
