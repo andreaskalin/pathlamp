@@ -31,3 +31,24 @@ so that I see something where I land, and the tests do not fail by chance.
 
 * **Crates:** pathlamp-core, perhaps pathlamp-nav. **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet (writer), opus (implementer).
+
+## Test writer's notes (2026-12-23)
+
+Tests in `crates/pathlamp-core/tests`; the seed is added to
+`history_places_props.proptest-regressions` and replays the case above.
+
+* **`mark_reopened_shorter.rs`**, seven red tests: `'`, a local and a global
+  mark at line 55 of 60 (the shrunk case: `'` at line 7). `mark.get` and
+  `mark.list` are asked for a place within the file as soon as it is opened
+  again, also with no reload; today they give line 55 of 2.
+* **Guards** that pass today: unchanged file over close, open and reload; a
+  file grown above its marks after it was opened again, found by the reload;
+  a directory's marks, listed again with the folder collapsed, keep their
+  line. `mark.jump` in a filtered directory is guarded already
+  (`history_filtered_directory.rs`).
+* **Not covered by a criterion:** a file that grew, or changed otherwise,
+  *while closed* and was opened again: `mark.get` still gives the old offset
+  with the old line and column, which are not one position any more (probe:
+  three lines added above, line 55 column 3 keeps offset 371). A later
+  `doc.reload` takes the offset, so the mark moves to another line.
+* The property without the new seed passed one run of 5000 cases.
