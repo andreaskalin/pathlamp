@@ -284,7 +284,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Ends the search and restores the location and view captured \
              at `search.start`, exactly, with no history entry; in a file \
-             closed and opened again since, the nearest place it still \
+             closed and opened again since, or a directory that is \
+             filtered or has a folder collapsed, the nearest place it \
              has. No search in progress: error 1002. Returns the \
              location.",
         ),
