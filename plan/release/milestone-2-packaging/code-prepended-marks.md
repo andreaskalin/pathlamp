@@ -30,3 +30,24 @@ so that no cell is cut off and no border moves.
 
 * **Crates:** pathlamp-layout. **Split roles** (P100).
 * **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+
+## Test writer's notes (2026-12-23)
+
+* `crates/pathlamp-layout/tests/code_wrap_width.rs` (first criterion): the
+  property now has U+0600, tab widths 1 to 8 and both ambiguous widths;
+  `a_tab_after_prepended_marks_does_not_widen_its_row` is the story's case
+  (a row of 7 at width 6). Minimal random case: code
+  `U+0600 space U+0600 U+0600 TAB`, width 2, tab width 7 (unframed, a row
+  of 3 spaces).
+* The exception there is tightened: a grapheme is at most two cells, so it
+  is wider than the room only at width 1. Before, a framed row whose code
+  was one short cluster was excused at any width.
+* `crates/pathlamp-layout/tests/code_frame_rows.rs` (second criterion):
+  all rows of a framed block are equally wide; both ambiguous widths,
+  wrapped and scrolled. No framed row is excused, for the reason above.
+  Fixed cases: the story's label (top border 7, the rest 8) and its code
+  (rows 6, 5, 7, 6). Minimal random case: language `U+11D93 U+09CB`,
+  empty code, width 6 (top border 5).
+* Both files passed 200 000 random cases against a throwaway fix outside
+  the worktree, so no failure from another cause was seen and no generator
+  is narrowed.
