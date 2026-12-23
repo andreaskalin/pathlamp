@@ -106,6 +106,18 @@ fn jumping_to_an_entry_of_a_filtered_directory_goes_to_a_place_and_keeps_it() {
     assert_eq!(reached["pos"]["line"], 25, "{reached}");
 }
 
+#[test]
+fn a_mark_in_a_filtered_directory_goes_to_a_place_in_the_listing_and_is_kept() {
+    let (_tree, mut session) = filtered(true);
+
+    let reached = reach(&mut session, "mark.jump", json!({"name": "a"}));
+    assert_eq!(reached["pos"]["line"], 1, "of one line: {reached}");
+    call(&mut session, "dir.filter", json!({"text": ""}));
+
+    let reached = reach(&mut session, "mark.jump", json!({"name": "a"}));
+    assert_eq!(reached["pos"]["line"], 25, "{reached}");
+}
+
 /// The folder `a/` of thirty files and two files beside it. The listing,
 /// `a/` expanded, is left at line 25 by a jump to its own first line, and
 /// `a/` then collapsed: three lines.

@@ -44,3 +44,13 @@ fn abort_after_a_filter_was_set_and_cleared_restores_the_place_and_view() {
     assert_eq!(reached, start);
     assert_eq!(current(&mut session), start);
 }
+
+#[test]
+fn abort_while_filtered_goes_to_a_place_in_the_listing() {
+    let (_dir, mut session, _) = searching_filtered();
+
+    let reached = call(&mut session, "search.abort", json!({}));
+
+    assert_eq!(current(&mut session), reached);
+    assert_eq!(outside(&mut session, &reached), None);
+}
