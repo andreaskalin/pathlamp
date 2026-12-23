@@ -180,9 +180,11 @@ fn resize(view: &mut EventLoop, width: u16, height: u16) {
 #[track_caller]
 fn assert_a_search_moves_nothing(view: &mut EventLoop, context: &str) {
     let before = shown(view);
-    for open in ["/", "?"] {
+    for open in ["forward", "back"] {
         for typed in ["", "q", "3"] {
-            key(view, open);
+            // By command: a pane has other prompts on the keys.
+            let params = json!({ "kind": "search", "direction": open });
+            ok(view, "prompt.open", params);
             assert_eq!(shown(view), before, "{context}: {open}");
             assert_agree(view, context);
             for key_typed in typed.chars() {
@@ -259,4 +261,23 @@ fn going_back_on_a_higher_screen_leaves_no_rows_blank_under_the_end() {
             assert_eq!(shown(&mut view), wanted, "no match: {context}");
         }
     }
+}
+
+/// The last row shows two joined lines. `view.goto` goes to the second of
+/// them, a scroll to the row, which is the first: a place kept from before
+/// the reader scrolled away and back is not the one shown now.
+#[test]
+fn a_search_keeps_the_line_of_a_row_scrolled_away_from_and_back_to() {
+    let text: String = (1..=30)
+        .map(|n| format!("### Part {n}\n\nshort {n}\nlazy line\n\n"))
+        .collect();
+    let (mut view, _dir) = selecting(&text, "a.md", 40, 12);
+    ok(&mut view, "view.goto", json!({ "target": "bottom" }));
+    let last = report(&mut view)["line"].clone();
+    key(&mut view, "?");
+    key(&mut view, "esc");
+    scroll(&mut view, -14);
+    scroll(&mut view, 26);
+    assert_ne!(report(&mut view)["line"], last, "the premise: the first");
+    assert_a_search_moves_nothing(&mut view, "scrolled away and back");
 }
