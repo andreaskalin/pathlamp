@@ -73,3 +73,26 @@ is wrong: a reload makes a new anchor and never reads the stored one, so a
 leftover snippet shows only in `nav.history`. It is still dropped. The
 "stale comment" now sits on `Stream::read_to_end`, where it is true:
 nothing to do.
+
+## As built (2026-12-23)
+
+* **Escape:** the prompt's `Origin` (`crates/pathlamp-tui/src/prompt.rs`)
+  also keeps the location of the history's entry it was opened at.
+  `Origin::renumber` looks only among the entries of that entry's file: the
+  last that is as it was or has the session's location, else the last in the
+  file. So a later entry of the same file is not taken for it either.
+* **One clamp:** `pathlamp_nav::line_start` takes a line past the end as the
+  last line (it was the start of the document); its callers no longer do it
+  themselves. `place_in` in `crates/pathlamp-core/src/commands/open.rs` keeps
+  the line and column while the text has them, else uses `line_start`.
+* **A moved entry:** `Open::arrive` drops the anchor and keeps the view's top
+  line within the new file. The horizontal scroll stays, as after a reload.
+* **`mark.jump`** goes to `place_in` of the mark. The byte offset is always
+  that of the text now, also when the file changed but is not shorter.
+* **Entries of a file opened again:** the test for `'` also asks that the
+  older entry of the shorter file lies within it. `Open::insert` therefore
+  brings the entries of a document that enters the open set into its text,
+  whichever command opens it, so `nav.back` to a closed file that became
+  shorter no longer goes to a line it does not have. A directory listed
+  again uses the same code.
+* The texts of `mark.jump` and `nav.history` say this.
