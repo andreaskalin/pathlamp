@@ -145,17 +145,22 @@ impl Origin {
     }
 
     /// Finds the entry the session was at again in `list` after
-    /// entries were removed (P103): the last up to its number that has
-    /// the location, else one in the same file. Unchanged when there is
-    /// none: the document is gone, and so is the way back to it.
+    /// entries were removed (P103): the last up to its number in the
+    /// entry's own file, which after a `doc.close` is not the location's,
+    /// that has the location; else the last in that file. Unchanged when there is none:
+    /// the document is gone, and so is the way back to it.
     fn renumber(&mut self, list: &Value) {
-        let Some(path) = self.location["path"].as_str() else {
+        let Some(path) = self.recorded["path"].as_str() else {
             return;
         };
-        let last =
-            |is: &dyn Fn(&Value) -> bool| (0..=self.index).rev().find(|&i| is(entry(list, i)));
+        let last = |is: &dyn Fn(&Value) -> bool| {
+            (0..=self.index).rev().find(|&index| {
+                let location = entry(list, index);
+                location["path"].as_str() == Some(path) && is(location)
+            })
+        };
         self.index = last(&|location| *location == self.location)
-            .or_else(|| last(&|location| location["path"].as_str() == Some(path)))
+            .or_else(|| last(&|_| true))
             .unwrap_or(self.index);
     }
 }
