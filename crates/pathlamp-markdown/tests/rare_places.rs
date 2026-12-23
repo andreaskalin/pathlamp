@@ -5,9 +5,13 @@
 //! source holds its own text and markup, siblings are in order and do
 //! not overlap, and children lie inside their parent.
 
+mod common;
+
+use common::{read_nul, verify_cell_ranges, verify_ranges};
 use pathlamp_markdown::parse;
-use pathlamp_model::{Block, BlockKind, Document, LinkKind, Span};
+use pathlamp_model::{Block, BlockKind, Document, LinkKind, Span, SpanKind};
 use pathlamp_text::TextStore;
+use proptest::prelude::*;
 use std::fmt::Write;
 
 fn parse_str(s: &str) -> Document {
@@ -292,4 +296,152 @@ Emphasis 11 "*c*" ""
     let first = &doc.blocks[0].children[0].children[0].children[0].children[0];
     assert_eq!(dumped(&doc, &first.spans), expected);
     assert_eq!(links(md), [link(LinkKind::Reference, "/x")]);
+}
+
+// Properties.
+
+/// Every text leaf whose text is in the source has exactly that source.
+/// `read` is how the parser reads a source: a NUL as a space, and in a
+/// cell an escaped pipe as a pipe.
+fn check_leaves(
+    doc: &Document,
+    spans: &[Span],
+    read: &dyn Fn(&str) -> String,
+) -> Result<(), TestCaseError> {
+    let all = read(doc.text.text());
+    for s in spans {
+        if s.kind == SpanKind::Text && s.children.is_empty() && all.contains(&s.text) {
+            let own = &doc.text.text()[s.source.start.offset..s.source.end.offset];
+            prop_assert_eq!(&read(own), &s.text, "source {:?} of {:?}", own, s);
+        }
+        check_leaves(doc, &s.children, read)?;
+    }
+    Ok(())
+}
+
+fn read_cell(raw: &str) -> String {
+    read_nul(raw).replace("\\|", "|")
+}
+
+/// The spans of every paragraph and heading are exact.
+fn check_blocks(doc: &Document, blocks: &[Block]) -> Result<(), TestCaseError> {
+    for b in blocks {
+        if !b.spans.is_empty() {
+            let within = (b.source.start.offset, b.source.end.offset);
+            let exact = verify_ranges(doc, &b.spans, within);
+            prop_assert!(exact.is_ok(), "{:?}", exact);
+            check_leaves(doc, &b.spans, &read_nul)?;
+        }
+        check_blocks(doc, &b.children)?;
+    }
+    Ok(())
+}
+
+/// The spans of the one cell of `| {line} |` are exact.
+fn check_cell(line: &str) -> Result<(), TestCaseError> {
+    let md = format!("| h |\n|---|\n| {line} |\n");
+    let doc = parse_str(&md);
+    let spans = &doc.blocks[0].rows[1][0];
+    let exact = verify_cell_ranges(&doc, spans, (13, md.len() - 1));
+    prop_assert!(exact.is_ok(), "{:?}", exact);
+    check_leaves(&doc, spans, &read_cell)
+}
+
+/// Pieces joined by the separators, between two words, so that nothing
+/// is at an end of the line.
+fn joined(
+    pieces: Vec<&'static str>,
+    separators: Vec<&'static str>,
+) -> impl Strategy<Value = String> {
+    let pair = (
+        prop::sample::select(pieces),
+        prop::sample::select(separators),
+    );
+    prop::collection::vec(pair, 1..12).prop_map(|v| {
+        let middle: String = v.iter().flat_map(|(p, s)| [*p, *s]).collect();
+        format!("x {middle}y")
+    })
+}
+
+const MARKUP: &[&str] = &[
+    "a",
+    "b c",
+    "日本",
+    "*a*",
+    "**b**",
+    "~~a~~",
+    "`a`",
+    "[a](u)",
+    "![*a* b](i)",
+    "<http://a.b>",
+];
+
+/// A list of two levels whose lines close a link: the text before the
+/// list's paragraph.
+const LISTS: &[&str] = &["- - ", "1. - ", "- a\n  - ", "1. a\n   - "];
+
+/// A link over two lines, the second starting with what closes it.
+const CLOSED_ON_THE_NEXT_LINE: &[&str] = &[
+    "[a\n\t](u)",
+    "[*a* b\n\t](u \"t\")",
+    "[日\n\t](u)",
+    "![a\n\t](u)",
+    "[r\n\t]",
+];
+
+/// What follows on the line that closes a link.
+const AFTER: &[&str] = &[
+    "",
+    "b",
+    " b",
+    "*b*",
+    "*b* c",
+    "日 *本*",
+    " `c` d",
+    "\n\t*d* e",
+];
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(256))]
+
+    #[test]
+    fn spans_around_nuls_are_exact(
+        line in joined(MARKUP.to_vec(), vec!["\0", "\0", "\0\0", " "]),
+    ) {
+        for md in [line.clone(), format!("# {line}"), format!("- {line}")] {
+            let doc = parse_str(&md);
+            check_blocks(&doc, &doc.blocks)?;
+        }
+        check_cell(&line)?;
+    }
+
+    #[test]
+    fn spans_of_cells_with_wide_characters_and_escaped_pipes_are_exact(
+        line in joined(
+            [MARKUP, &[r"\|", r"é\|é", r"日\|", r"`a\|b`", r"[日\|a](u)"]].concat(),
+            vec!["", " ", " ", "\0"],
+        ),
+    ) {
+        check_cell(&line)?;
+    }
+
+    #[test]
+    fn spans_after_a_link_closed_at_the_start_of_a_tabbed_line_are_exact(
+        list in prop::sample::select(LISTS),
+        links in prop::collection::vec(
+            (
+                prop::sample::select(CLOSED_ON_THE_NEXT_LINE),
+                prop::sample::select(AFTER),
+            ),
+            1..4,
+        ),
+    ) {
+        let lines: String = links
+            .iter()
+            .map(|(link, after)| format!(" {link}{after}"))
+            .collect();
+        let md = format!("{list}x{lines}\n\n[r]: /x\n");
+        let doc = parse_str(&md);
+        check_blocks(&doc, &doc.blocks)?;
+    }
 }

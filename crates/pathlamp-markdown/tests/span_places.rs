@@ -194,18 +194,8 @@ const CONSTRUCTS: &[&str] = &[
 
 /// A long line of constructs, apart by spaces.
 fn long_line() -> impl Strategy<Value = String> {
-    line_of(CONSTRUCTS.to_vec())
-}
-
-fn line_of(constructs: Vec<&'static str>) -> impl Strategy<Value = String> {
-    prop::collection::vec(prop::sample::select(constructs), 1..120).prop_map(|v| v.join(" "))
-}
-
-/// A long line for a cell (see `long_cells_have_exact_spans`).
-fn cell_line() -> impl Strategy<Value = String> {
-    let kept =
-        |keep: fn(&str) -> bool| line_of(CONSTRUCTS.iter().copied().filter(|c| keep(c)).collect());
-    prop_oneof![kept(|c| c.is_ascii()), kept(|c| !c.contains('|'))]
+    prop::collection::vec(prop::sample::select(CONSTRUCTS.to_vec()), 1..120)
+        .prop_map(|v| v.join(" "))
 }
 
 /// Every position is what the store says of its offset.
@@ -242,11 +232,10 @@ proptest! {
         }
     }
 
-    /// Spans of long cells, two in a row, are exact. A cell has either
-    /// wide characters or escaped pipes: with both, a later span can be
-    /// misplaced today. `escaped_pipes_in_cells` pins one that is right.
+    /// Spans of long cells, two in a row, are exact, with wide
+    /// characters and escaped pipes in one cell in any order.
     #[test]
-    fn long_cells_have_exact_spans(one in cell_line(), two in cell_line()) {
+    fn long_cells_have_exact_spans(one in long_line(), two in long_line()) {
         let head = "| h | h |\n|---|---|\n";
         let md = format!("{head}| {one} | {two} |\n");
         let doc = parse_str(&md);
