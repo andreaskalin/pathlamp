@@ -67,3 +67,9 @@ Tests are added to `history_closed_corners.rs` in
   `Stream::read_to_end` (`crates/pathlamp-core/src/stream.rs`), not on
   `read_as_declared`. Of that function they hold (a second call reads an
   empty stream); it is the `doc.open -` command that answers 1001.
+
+**Orchestrator, 2026-12-23:** the anchor's effect in the Refinement above
+is wrong: a reload makes a new anchor and never reads the stored one, so a
+leftover snippet shows only in `nav.history`. It is still dropped. The
+"stale comment" now sits on `Stream::read_to_end`, where it is true:
+nothing to do.
