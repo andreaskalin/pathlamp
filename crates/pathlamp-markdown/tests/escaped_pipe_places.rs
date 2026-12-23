@@ -208,7 +208,7 @@ fn texts_above_a_table_have_no_backslash_before_a_pipe() {
     assert_eq!(reduce_pipes(slice(md, spans[0].source)), "a | ");
 }
 
-// A table with a header only, followed by more.
+// A table in a container, followed by more.
 
 /// What stands around the table: the text before it, its own two lines
 /// with the prefix of the second, the block that holds it.
@@ -223,8 +223,9 @@ const HOLDERS: &[(&str, &str, &str, &str)] = &[
     ("", "- - ", "| a |", "    "),
 ];
 
-#[test]
-fn a_table_with_a_header_only_has_its_whole_source_in_its_container() {
+/// A table with `rows` body rows in each of the holders, and the holder,
+/// have their whole source.
+fn has_its_whole_source(rows: usize) {
     for &(before, first, header, prefix) in HOLDERS {
         let delimiter = if header.starts_with('|') {
             "|---|"
@@ -232,13 +233,14 @@ fn a_table_with_a_header_only_has_its_whole_source_in_its_container() {
             "--|--"
         };
         for end in ENDINGS {
-            let held = format!("{first}{header}\n{prefix}{delimiter}");
+            let body = format!("\n{prefix}{header}").repeat(rows);
+            let held = format!("{first}{header}\n{prefix}{delimiter}{body}");
             let md = format!("{before}{held}\n\np\n").replace('\n', end);
             let held = held.replace('\n', end);
             let doc = parse_str(&md);
             let table = find(&doc.blocks, &|b| matches!(b.kind, BlockKind::Table { .. }))
                 .unwrap_or_else(|| panic!("no table: {md:?}"));
-            let expected = format!("{header}\n{prefix}{delimiter}").replace('\n', end);
+            let expected = format!("{header}\n{prefix}{delimiter}{body}").replace('\n', end);
             assert_eq!(slice(&md, table.source), expected, "{md:?}");
             let holder = doc
                 .blocks
@@ -248,6 +250,17 @@ fn a_table_with_a_header_only_has_its_whole_source_in_its_container() {
             assert_eq!(slice(&md, holder.source), held, "{md:?}");
         }
     }
+}
+
+#[test]
+fn a_table_with_a_header_only_has_its_whole_source_in_its_container() {
+    has_its_whole_source(0);
+}
+
+#[test]
+fn a_table_with_rows_has_its_whole_source_in_its_container() {
+    has_its_whole_source(1);
+    has_its_whole_source(3);
 }
 
 // A code span over two lines.
