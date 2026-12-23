@@ -7,6 +7,7 @@
 mod common;
 
 use std::fs;
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
@@ -234,4 +235,103 @@ fn a_second_try_is_about_the_terminal_again_and_no_stream_was_started() {
     let text = scratch.error(&["doc.text", "path=-"]);
     assert_eq!(text["data"]["kind"], "doc.not_open", "{text}");
     every_key_reaches_the_viewer(&scratch, &harness);
+}
+
+/// A guard: a viewer whose standard input is not the terminal opens `-`
+/// and shows what it holds.
+fn not_a_terminal_case(before: &str, redirect: &str) {
+    let scratch = Scratch::new();
+    fs::write(scratch.path("input.txt"), "from the input\n").unwrap();
+    let dir = scratch.0.path().display().to_string();
+    let harness = scratch.view(&before.replace("DIR", &dir), &redirect.replace("DIR", &dir));
+    scratch.listening();
+    assert_eq!(scratch.result(&["doc.open", "path=-"])["path"], "-");
+    harness
+        .wait_for(|s| s.contains("from the input"), TIMEOUT)
+        .unwrap();
+    assert_eq!(scratch.result(&["nav.goto", "path=-"])["path"], "-");
+    harness.send_keys("q").unwrap();
+    assert_eq!(harness.wait_exit(TIMEOUT).unwrap().exit_code(), 0);
+}
+
+#[test]
+fn a_viewer_with_a_regular_file_on_standard_input_opens_dash() {
+    not_a_terminal_case("", "< 'DIR/input.txt'");
+}
+
+#[test]
+fn a_viewer_with_a_pipe_on_standard_input_opens_dash() {
+    // A named pipe, so that the viewer is still the harness's own child;
+    // the writer ends by itself.
+    not_a_terminal_case(
+        "/usr/bin/mkfifo 'DIR/pipe' || exit 9; printf 'from the input\\n' > 'DIR/pipe' & ",
+        "< 'DIR/pipe'",
+    );
+}
+
+/// A served session, killed and reaped on drop.
+struct Server(Child);
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[test]
+fn serve_with_the_null_device_on_standard_input_opens_dash() {
+    let scratch = Scratch::new();
+    let mut server = Server(
+        common::pathlamp()
+            .args([
+                "serve",
+                "--headless",
+                "--session",
+                SESSION,
+                "--size",
+                "80x24",
+            ])
+            .env("XDG_RUNTIME_DIR", scratch.0.path())
+            .env_remove("PATHLAMP_SOCKET")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    scratch.listening();
+    assert_eq!(scratch.result(&["doc.open", "path=-"])["path"], "-");
+    assert_eq!(scratch.result(&["nav.goto", "path=-"])["path"], "-");
+    scratch.result(&["session.close"]);
+    // The server says nothing that could fill the pipe; its end is seen.
+    let mut stdout = BufReader::new(server.0.stdout.take().unwrap());
+    wait(&mut server.0, "serve");
+    let mut line = String::new();
+    while stdout.read_line(&mut line).unwrap() > 0 {}
+    assert_eq!(server.0.wait().unwrap().code(), Some(0), "{line}");
+}
+
+#[test]
+fn run_on_a_terminal_reads_what_is_typed_to_its_end() {
+    let harness = Harness::spawn(
+        pathlamp(),
+        &["run", "doc.text", "path=-"],
+        SIZE,
+        Options {
+            no_query: false,
+            ..Options::default()
+        },
+    )
+    .unwrap();
+    // A line, then end of file as the reader types it (Ctrl-D).
+    harness.send_keys("typed line\r\x04").unwrap();
+    let status = harness.wait_exit(TIMEOUT).unwrap();
+    assert_eq!(status.exit_code(), 0, "{status:?}");
+    // The echo has no quoted line ending; the result has.
+    harness
+        .wait_for_output(
+            |bytes| String::from_utf8_lossy(bytes).contains(r#"typed line\n""#),
+            TIMEOUT,
+        )
+        .unwrap();
 }
