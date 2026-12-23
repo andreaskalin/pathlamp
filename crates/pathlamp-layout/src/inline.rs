@@ -330,7 +330,14 @@ impl<'s> Reader<'s> {
 /// `rendered_after` is the rendered text after `c`.
 fn piece(rest: &str, c: char, rendered_after: &str, code: bool) -> Option<Range<usize>> {
     if !code {
-        let literal = |n: usize| c == '&' && rendered_after.starts_with(&rest[1..n]);
+        // The entity as it stands: `&foo;`, which is none, or in a tag. An
+        // `&amp;` followed by `amp;` is an entity, shown as `&amp;`.
+        let literal = |n: usize| {
+            let (name, after) = (&rest[1..n], &rest[n..]);
+            c == '&'
+                && rendered_after.starts_with(name)
+                && !(after.starts_with(name) && is_ampersand(&rest[..n]))
+        };
         if let Some(n) = entity(rest).filter(|&n| !literal(n)) {
             return Some(0..n);
         }
@@ -370,6 +377,11 @@ fn entity(s: &str) -> Option<usize> {
             && name.bytes().all(|b| b.is_ascii_alphanumeric())
     };
     valid.then_some(semi + 2)
+}
+
+/// Whether `entity` is one for `&` itself.
+fn is_ampersand(entity: &str) -> bool {
+    matches!(entity, "&amp;" | "&AMP;") || numeric(entity) == Some('&')
 }
 
 /// The character of the numeric entity at the start of `s`, if one is
