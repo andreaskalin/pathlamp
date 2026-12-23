@@ -124,6 +124,8 @@ input read to its end, once (release 2, stdin-read-on-loop).
 When standard input is a terminal, opening `-` in a session with a change
 poster is 1003 `doc.unreadable` ("standard input is a terminal") and reads
 nothing, so the viewer's keys stay its own (release 2, stdin-is-the-terminal).
+In `pathlamp run --batch`, where standard input holds the requests, a command
+that would read `-` is the same error (release 2, run-batch-reads-dash).
 
 A `path` of `-` is standard input to every command that takes it, whatever
 the working directory holds; a file or directory of that name is `./-`.
@@ -159,7 +161,7 @@ follow-hit-in-stdin).
 | `dir.find` | `text`, `direction=next\|prev` | — | nav 3, filter-and-find |
 | `dir.sibling` | `direction=next\|prev` | the location | nav 5, sibling-step |
 | `dir.preview` | — | a job | nav 5, preview |
-| `nav.goto` | `path`, `line?`, `col?`, `offset?` | the location; `-` is opened as `doc.open` opens it | nav 1, history |
+| `nav.goto` | `path`, `line?`, `col?`, `offset?` | the location; `-` is opened as `doc.open` opens it; the path of an open document that is no file (results, help, git) is that document (release 2, goto-open-generated) | nav 1, history |
 | `nav.follow` | `link` | `kind`, and `location`, `url`, or for an image `path`, `width`, `height` | nav 2, follow |
 | `nav.update` | `line?`, `col?`, `offset?`, `top_line?`, `hscroll?` | — | nav 1, history (the client reports its cursor and view; no history entry) |
 | `nav.back`, `nav.forward` | `count=1` | the location | nav 1, history |

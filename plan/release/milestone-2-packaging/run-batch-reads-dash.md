@@ -11,6 +11,10 @@ so that my script does not hang.
   in `crates/pathlamp/src/main.rs` holds the lock of standard input, which
   the command then waits for (cause from reading). The requests themselves
   come on standard input, so there is no document there to read.
+* **Settled (orchestrator, 2026-12-23):** the error is 1003 `doc.unreadable`,
+  `data.path` `-`, saying that standard input holds the requests: the code
+  that stdin-is-the-terminal gave to a standard input that cannot be a
+  document. It is so for every command that takes `path=-`.
 
 ## Acceptance criteria
 
