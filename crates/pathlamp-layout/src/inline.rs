@@ -204,9 +204,14 @@ fn search<'r>(rendered: &'r str, source: &str, kind: SpanKind) -> Vec<(&'r str, 
     let mut reader = Reader::new(source, from, kind == SpanKind::Code);
     if reader.code {
         let content = source.bytes().take_while(|&b| b == b'`').count();
-        let shown = &source[content..];
-        let shown = shown.strip_suffix(&source[..content]).unwrap_or(shown);
-        reader.open_code(content + shown_code(shown).start);
+        let (ticks, rest) = source.split_at(content);
+        let stripped = match rest.strip_suffix(ticks) {
+            Some(content) => shown_code(content).start,
+            // The parser's range can end too early, before a table.
+            None if rendered.starts_with(' ') => 0,
+            None => blank(rest).unwrap_or(0),
+        };
+        reader.open_code(content + stripped);
     }
     let end = source.len();
     let mut out: Vec<(&str, Range<usize>)> = Vec::new();
