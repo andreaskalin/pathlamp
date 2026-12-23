@@ -335,3 +335,25 @@ fn run_on_a_terminal_reads_what_is_typed_to_its_end() {
         )
         .unwrap();
 }
+
+#[test]
+fn starting_on_dash_at_a_terminal_is_the_error_and_no_viewer() {
+    let harness = Harness::spawn(
+        pathlamp(),
+        &["--no-query", "--no-socket", "-"],
+        SIZE,
+        Options {
+            no_query: false,
+            ..Options::default()
+        },
+    )
+    .unwrap();
+    harness
+        .wait_for_output(
+            |bytes| String::from_utf8_lossy(bytes).contains(MESSAGE),
+            TIMEOUT,
+        )
+        .unwrap();
+    let status = harness.wait_exit(TIMEOUT).unwrap();
+    assert_eq!(status.exit_code(), 1, "{status:?}");
+}
