@@ -249,3 +249,98 @@ fn goto_standard_input_after_it_was_closed_shows_what_has_arrived_again() {
         },
     );
 }
+
+/// The entries of the history of the file `path`, as `nav.history`
+/// lists their locations.
+fn entries_of(session: &mut Session, path: &str) -> Vec<Value> {
+    call(session, "nav.history", json!({}))["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["location"].clone())
+        .filter(|location| location["path"] == path)
+        .collect()
+}
+
+/// Two entries of `f1`, each with its view, at lines 55 and 30; a reload
+/// gives them the anchor of their line. `f1` is then closed and replaced
+/// by a link to `f3`, which has two lines.
+#[cfg(unix)]
+fn entries_about_to_move(files: &Files) -> Session {
+    let mut session = Session::new();
+    open(&mut session, &files.paths[0]);
+    for (line, top_line) in [(30, 20), (55, 40)] {
+        goto(&mut session, &files.paths[1], line);
+        call(
+            &mut session,
+            "nav.update",
+            json!({"line": line, "top_line": top_line}),
+        );
+        goto(&mut session, &files.paths[2], line);
+    }
+    call(&mut session, "doc.reload", json!({"path": files.paths[1]}));
+    let entries = entries_of(&mut session, &files.paths[1]);
+    assert_eq!(entries.len(), 2);
+    for entry in entries {
+        assert!(
+            entry["anchor"]["snippet"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("file 1 row ")),
+            "the reload gave the entry an anchor: {entry}"
+        );
+    }
+    close(&mut session, &files.paths[1]);
+    std::fs::write(&files.paths[3], "new one\nnew two").unwrap();
+    link_to(&files.paths[3], &files.paths[1]);
+    session
+}
+
+/// Every entry that moved to `f3` is a place in `f3`: no anchor taken
+/// from `f1`, and a view whose top line `f3` has.
+fn assert_moved_entries_are_of_the_new_file(session: &mut Session, files: &Files) {
+    let moved = entries_of(session, &files.paths[3]);
+    assert_eq!(moved.len(), 2, "{moved:?}");
+    for entry in moved {
+        assert!(
+            !entry["anchor"]["snippet"]
+                .as_str()
+                .is_some_and(|s| s.contains("file 1")),
+            "an anchor of the old file: {entry}"
+        );
+        let top_line = entry["view"]["top_line"].as_u64();
+        assert!(
+            top_line.is_some_and(|line| (1..=2).contains(&line)),
+            "a view within the two lines: {entry}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn entries_moved_by_back_have_no_anchor_of_the_old_file_and_a_view_within_the_new_one() {
+    let files = files();
+    let mut session = entries_about_to_move(&files);
+
+    // Past the entry of `f2` to the newer of the two entries of `f1`.
+    let back = call(&mut session, "nav.back", json!({}));
+
+    assert_eq!(back["path"], files.paths[3].as_str(), "{back}");
+    assert_moved_entries_are_of_the_new_file(&mut session, &files);
+    let location = call(&mut session, "session.info", json!({}))["location"].clone();
+    assert!(
+        location["view"]["top_line"].as_u64().unwrap() <= 2,
+        "the view shown: {location}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn entries_moved_by_a_jump_have_no_anchor_of_the_old_file_and_a_view_within_the_new_one() {
+    let files = files();
+    let mut session = entries_about_to_move(&files);
+
+    let reached = call(&mut session, "nav.jump", json!({"index": 1}));
+
+    assert_eq!(reached["path"], files.paths[3].as_str(), "{reached}");
+    assert_moved_entries_are_of_the_new_file(&mut session, &files);
+}
