@@ -93,6 +93,9 @@
 //!   columns beyond the four of indent are code: a line indented eight
 //!   spaces under an item whose content starts at column 3 keeps one
 //!   leading space.
+//! * comrak ends a table without counting what the blocks around it take off
+//!   the start of its last line. The table ends with that line, and the
+//!   blocks that end with it reach it too.
 //!
 //! # Nesting cap
 //!

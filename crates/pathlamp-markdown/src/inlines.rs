@@ -58,23 +58,25 @@
 //!   previous sibling, and a hard break reaches back over the backslash
 //!   or all trailing spaces (comrak's range is empty or a space short
 //!   after some inputs, notably with CRLF);
-//! * a code span in the lines above a table can end too early there, as
-//!   comrak reduces the `\|` in them; it ends with the next backtick run of
-//!   the same length.
+//! * a code span ends with the next backtick run of the length of its first
+//!   one, which only matters where comrak's place for it is wrong (see
+//!   `anchor_literal`).
 //!
-//! Before that, the places in a text of more than one line are put right in
-//! comrak's tree (see `crate::joined`). comrak does not count the lines of
-//! the link reference definitions at the start of a paragraph or a setext
-//! heading, nor a line ending in what closes a link or an image, and it puts
-//! the end of a code span or a tag over lines behind the prefix of another
-//! line. It also counts the rest of a tab, which a nested list takes a part
-//! of, besides the tab. The lines are joined again as comrak joins them, by
-//! the prefixes the blocks around them give them (see `crate::prefix`), and
-//! the definitions read again to count their lines (see
-//! `crate::definitions`). The indent that comrak keeps before a first line of
-//! text that is a lazy continuation is no text. The block keeps the lines of
-//! the definitions; its spans start after them. A link's or an image's source
-//! holds the prefixes of the later lines it is on, as a code span's does.
+//! Before that, the places in a text of more than one line, and in one of any
+//! length right above a table, are put right in comrak's tree (see
+//! `crate::joined`). comrak does not count the lines of the link reference
+//! definitions at the start of a paragraph or a setext heading, nor a line
+//! ending in what closes a link or an image, and it puts the end of a code
+//! span or a tag over lines behind the prefix of another line. It also counts
+//! the rest of a tab, which a nested list takes a part of, besides the tab,
+//! and in the lines above a table it reads `\|` as `|` and counts one byte for
+//! it. The lines are joined again as comrak joins them, by the prefixes the
+//! blocks around them give them (see `crate::prefix`), and the definitions
+//! read again to count their lines (see `crate::definitions`). The indent that
+//! comrak keeps before a first line of text that is a lazy continuation is no
+//! text. The block keeps the lines of the definitions; its spans start after
+//! them. A link's or an image's source holds the prefixes of the later lines
+//! it is on, as a code span's does.
 //!
 //! After that a text span that is a literal slice of the source is still
 //! placed by its content (see `anchor_literal`): its range holds exactly its
@@ -132,7 +134,8 @@ impl Ctx<'_> {
     }
 
     /// The first and the last line of the text of `node` if there are more
-    /// than one. comrak has the places in one line right.
+    /// than one, or if it is right above a table. comrak has the places in
+    /// any other line right.
     fn text_lines(&self, node: Node<'_>) -> Option<(usize, usize)> {
         let ast = node.data();
         let (first, end) = (ast.sourcepos.start.line, ast.sourcepos.end.line);
@@ -141,7 +144,7 @@ impl Ctx<'_> {
             NodeValue::Heading(heading) if heading.setext => end.saturating_sub(1),
             _ => end,
         };
-        (first < last).then_some((first, last))
+        (first < last || is_above_table(node, last)).then_some((first, last))
     }
 
     /// Put the places comrak reports for the nodes below `node`, whose text
@@ -155,7 +158,12 @@ impl Ctx<'_> {
     /// table as well.
     fn put_right(&self, node: Node<'_>, first: usize, last: usize) -> Option<usize> {
         let around = self.around(node);
-        let mut joined = Joined::default();
+        let above_table = is_above_table(node, last);
+        let mut joined = if above_table {
+            Joined::above_table()
+        } else {
+            Joined::default()
+        };
         let mut prefixes = Vec::new();
         for number in first..=last {
             let (start, end) = self.line_bytes(number);
@@ -168,7 +176,7 @@ impl Ctx<'_> {
             prefixes.push(prefix);
         }
         let mut definitions = definition_lines(&joined.text);
-        if definitions > 0 && starts_table(node.next_sibling(), last + 1) {
+        if definitions > 0 && above_table {
             if starts_with_underline(node) {
                 return None;
             }
@@ -286,7 +294,8 @@ impl Ctx<'_> {
                 NodeValue::LineBreak => Span::line_break(range, true),
                 NodeValue::Code(c) => {
                     // comrak turns the `\n` of a CRLF into a space and keeps
-                    // the `\r`: the pair is one space, as a bare LF is.
+                    // the `\r`: where the places were not put right, and the
+                    // text with them, it is taken out here.
                     Span::new(SpanKind::Code, range, c.literal.replace('\r', ""))
                         .with_class("code.inline")
                 }
@@ -352,8 +361,10 @@ impl Ctx<'_> {
     }
 
     /// A text node's `(start, end)` can be off from the bytes that hold its
-    /// text: after a `\|` in the lines above a table, which comrak reduces to
-    /// `|`, and in some cells without a leading pipe. This leaves a range that
+    /// text: in a table row that starts further in or out than the header,
+    /// where comrak counts from the header's start (mostly in a cell without
+    /// a leading pipe), and in a paragraph above a table that starts with
+    /// definitions and the underline of a heading. This leaves a range that
     /// holds `text` alone (no occurrence is nearer than the one at comrak's
     /// start).
     ///
@@ -502,8 +513,8 @@ impl Ctx<'_> {
         (start, end)
     }
 
-    /// comrak ends a code span with a `\|` in it, or after one, too early in
-    /// the lines above a table. The span ends with the next backtick run of
+    /// The end of a code span is off where its start is (see
+    /// [`Ctx::anchor_literal`]). The span ends with the next backtick run of
     /// exactly `ticks` backticks after its opening run at `start`; keep
     /// comrak's `end` if there is none.
     fn code_end(&self, start: usize, ticks: usize, end: usize) -> usize {
@@ -539,12 +550,14 @@ impl Ctx<'_> {
     }
 }
 
-/// Whether `node` is a table that starts on `line`.
-fn starts_table(node: Option<Node<'_>>, line: usize) -> bool {
-    node.is_some_and(|node| {
-        let ast = node.data();
-        matches!(ast.value, NodeValue::Table(_)) && ast.sourcepos.start.line == line
-    })
+/// Whether `node` is a paragraph with its last line, `last`, right above a
+/// table: comrak made both of one paragraph.
+fn is_above_table(node: Node<'_>, last: usize) -> bool {
+    matches!(node.data().value, NodeValue::Paragraph)
+        && node.next_sibling().is_some_and(|next| {
+            let ast = next.data();
+            matches!(ast.value, NodeValue::Table(_)) && ast.sourcepos.start.line == last + 1
+        })
 }
 
 /// Whether the text of `node`, a paragraph with definitions at its start,

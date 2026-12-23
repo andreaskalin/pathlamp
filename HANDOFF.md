@@ -22,7 +22,8 @@ tick, push, rebuild the release binary.
 * **Ready to do, release 2, one at a time where they share code.** After the
   two under way: front-matter-after-bom, cells-without-leading-pipe (parser);
   table-bars-ambiguous-wide (layout); in the view
-  reopen-in-one-request-stale, back-keeps-cursor-entry,
+  search-prompt-gives-back, reopen-in-one-request-stale,
+  back-keeps-cursor-entry,
   typed-place-after-resize, reload-character-above-top,
   toc-blank-after-dir-pane, reload-then-command.
 * **Waiting for CI runs (no work):** long-line-budgets-on-runners (3 of 5

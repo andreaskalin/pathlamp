@@ -13,6 +13,8 @@ const CODE_INDENT: usize = 4;
 /// The columns of indent that lead into a footnote definition.
 const FOOTNOTE_INDENT: usize = 4;
 
+const BYTE_ORDER_MARK: char = '\u{feff}';
+
 /// A block around a paragraph.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Container {
@@ -46,7 +48,7 @@ pub(crate) struct Prefix {
 /// The prefix of line number `number`, `line`, in a paragraph in `around`,
 /// the blocks around it from the outermost in.
 pub(crate) fn prefix(line: &str, number: usize, around: &[Container]) -> Prefix {
-    let mut walk = Walk::new(line);
+    let mut walk = Walk::new(line, number);
     let lazy = !around.iter().all(|block| walk.enter(block, number));
     let indent = walk.blanks();
     if !lazy {
@@ -69,7 +71,7 @@ pub(crate) fn prefix(line: &str, number: usize, around: &[Container]) -> Prefix 
 /// is on `line`, number `number`, is into its parent's. comrak does not say
 /// it, as it does for other items.
 pub(crate) fn task_indent(line: &str, number: usize, around: &[Container]) -> usize {
-    let mut walk = Walk::new(line);
+    let mut walk = Walk::new(line, number);
     for block in around {
         walk.enter(block, number);
     }
@@ -101,10 +103,13 @@ struct Walk<'a> {
 }
 
 impl<'a> Walk<'a> {
-    fn new(line: &'a str) -> Self {
+    /// At the start of `line`, number `number`: after a byte order mark,
+    /// which comrak passes over on the first line only.
+    fn new(line: &'a str, number: usize) -> Self {
+        let mark = number == 1 && line.starts_with(BYTE_ORDER_MARK);
         Walk {
             line: line.as_bytes(),
-            at: 0,
+            at: if mark { BYTE_ORDER_MARK.len_utf8() } else { 0 },
             column: 0,
             left: 0,
         }
@@ -225,6 +230,19 @@ mod tests {
             later("> \t\ta", &[Quote, Item(3), Item(2), Item(2)]),
             (4, 1, 0)
         );
+    }
+
+    #[test]
+    fn a_byte_order_mark_is_passed_over_on_the_first_line() {
+        let quote = [Container {
+            kind: Quote,
+            line: 1,
+        }];
+        assert_eq!(prefix("\u{feff}> a", 1, &quote).len, 5);
+        assert_eq!(prefix("\u{feff}a", 1, &[]).len, 3);
+        assert_eq!(prefix("\u{feff}a", 2, &[]).len, 0);
+        // It has no width.
+        assert_eq!(task_indent("\u{feff}- [ ] a", 1, &[]), 2);
     }
 
     #[test]

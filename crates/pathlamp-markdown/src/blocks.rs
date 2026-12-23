@@ -4,7 +4,7 @@
 use std::borrow::Cow;
 use std::cell::{Cell, OnceCell};
 
-use comrak::nodes::{AlertType, NodeValue, TableAlignment};
+use comrak::nodes::{AlertType, LineColumn, NodeValue, TableAlignment};
 use comrak::{Arena, Node};
 use pathlamp_model::{AlertKind, Alignment, Block, BlockKind, Span, SpanKind};
 use pathlamp_text::{Pos, PosSpec, Range, TextStore, WidthOptions, width_of};
@@ -35,7 +35,7 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
     });
     let arena = Arena::new();
     let root = comrak::parse_document(&arena, &input, &options());
-    ctx.end_paragraphs_above_tables(root);
+    ctx.end_tables(root);
     let whole = Range {
         start: text.offset_to_pos(0).expect("0 is a boundary"),
         end: text
@@ -175,20 +175,6 @@ pub(crate) fn sound(spans: &[Span]) -> bool {
     })
 }
 
-/// Stretch a table's `source` to the last source byte any of its cells
-/// uses: comrak's table end can stop before its last rows.
-fn cover_rows(source: &mut Range, rows: &[Vec<Vec<Span>>]) {
-    let end = rows
-        .iter()
-        .flatten()
-        .flatten()
-        .map(|s| s.source.end)
-        .max_by_key(|p| p.offset);
-    if let Some(end) = end.filter(|e| e.offset > source.end.offset) {
-        source.end = end;
-    }
-}
-
 fn quote_depth(node: Node<'_>) -> usize {
     node.ancestors()
         .skip(1)
@@ -300,24 +286,48 @@ impl<'t> Ctx<'t> {
         }
     }
 
-    /// Put right the end of every paragraph that comrak made of the lines
-    /// above a table's header. When the last of them ends in CRLF, comrak
-    /// counts none of its bytes; when it is a lazy line of a list item
-    /// besides, the end is then moved to the paragraph's start.
-    fn end_paragraphs_above_tables(&self, root: Node<'_>) {
+    /// Put right the end of every table, and of the paragraph that comrak
+    /// made of the lines above its header.
+    fn end_tables(&self, root: Node<'_>) {
         for table in root.descendants() {
-            let ast = table.data();
-            if !matches!(ast.value, NodeValue::Table(_)) {
-                continue;
-            }
-            let above = ast.sourcepos.start.line.saturating_sub(1);
-            if let Some(paragraph) = table.previous_sibling()
-                && reaches_line(paragraph, above)
-            {
-                let column = self.text.line_text(above).map_or(0, str::len);
-                paragraph.data_mut().sourcepos.end = (above, column).into();
+            if matches!(table.data().value, NodeValue::Table(_)) {
+                self.end_paragraph_above(table);
+                self.end_table(table);
             }
         }
+    }
+
+    /// When the last line above the header of `table` ends in CRLF, comrak
+    /// counts none of its bytes; when it is a lazy line of a list item
+    /// besides, the end is then moved to the paragraph's start.
+    fn end_paragraph_above(&self, table: Node<'_>) {
+        let above = table.data().sourcepos.start.line.saturating_sub(1);
+        if let Some(paragraph) = table.previous_sibling()
+            && reaches_line(paragraph, above)
+        {
+            paragraph.data_mut().sourcepos.end = self.last_column(above);
+        }
+    }
+
+    /// comrak ends a table without counting what the blocks around it take
+    /// off the start of its last line, and those that end with it can end
+    /// there too, or on its header.
+    fn end_table(&self, table: Node<'_>) {
+        let end = self.last_column(table.data().sourcepos.end.line);
+        table.data_mut().sourcepos.end = end;
+        let mut last = table;
+        while last.next_sibling().is_none()
+            && let Some(around) = last.parent()
+        {
+            let mut ast = around.data_mut();
+            ast.sourcepos.end = ast.sourcepos.end.max(end);
+            last = around;
+        }
+    }
+
+    /// The place of the last byte of `line`.
+    fn last_column(&self, line: usize) -> LineColumn {
+        (line, self.text.line_text(line).map_or(0, str::len)).into()
     }
 
     /// The block for `node`, or `None` for a node that is not a block of
@@ -400,7 +410,6 @@ impl<'t> Ctx<'t> {
         if let BlockKind::Table { widths, .. } = &mut block.kind {
             block.rows = self.rows(node, range);
             *widths = natural_widths(&block.rows, widths_len(node));
-            cover_rows(&mut block.source, &block.rows);
         }
         Some(block)
     }
@@ -416,8 +425,8 @@ impl<'t> Ctx<'t> {
     /// header, then the line each row's own source position names), split on
     /// unescaped pipes. A row's line is taken from comrak when it lies after
     /// the previous row's line and the delimiter row, which is how a row
-    /// after a lazy line or past the table's own (too short) end is found;
-    /// otherwise it is the line after the previous row. comrak's spans are used where its cell start agrees
+    /// after a lazy line is found; otherwise it is the line after the
+    /// previous row. comrak's spans are used where its cell start agrees
     /// with that line and the ranges come out sound; otherwise the cell is
     /// one text span of its own source (`\|` read as `|`).
     fn rows(&self, node: Node<'_>, table: Range) -> Vec<Vec<Vec<Span>>> {
@@ -470,8 +479,7 @@ impl<'t> Ctx<'t> {
     }
 
     /// The part of `line` that follows the start of `table`, as byte
-    /// offsets. comrak's table end can stop before its last rows, so it is
-    /// not a bound.
+    /// offsets.
     fn row_bounds(&self, line: usize, table: Range) -> (usize, usize) {
         let len = self.text.text().len();
         let start = self

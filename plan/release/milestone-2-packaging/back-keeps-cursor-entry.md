@@ -15,6 +15,10 @@ so that I can go on with the next hit.
 * Width 20, height 7, entries of 6, 5, 1 and 1 rows: `G`, go to another file,
   `nav.back`: the cursor was on entry 4 and is on entry 2. About 2% of follows
   in random small views; none in 468 at 80x24 with entries of up to 4 rows.
+* From the review of search-place-mode-off: in one-line JSON, after `/` and
+  Escape, leaving the document and going Back shows row 0; without the prompt
+  it shows the place left. After Back on a lower screen the view and the
+  session can be a line or more apart.
 
 ## Acceptance criteria
 
