@@ -512,12 +512,23 @@ impl<'t> Ctx<'t> {
     /// The end of the last leaf under `node`, or 0 for a leaf: what a
     /// container's own end can never be trimmed back past. A `>` line that a
     /// leaf (a lazy paragraph line) reaches is its text, not a marker.
+    ///
+    /// A paragraph is asked itself, as its inline nodes can be reported on
+    /// too early a line (see `crate::inlines`). Not so one that comrak made
+    /// of the lines above a table: it can end that too early.
     fn content_end(&self, node: Node<'_>) -> usize {
+        let whole = |node: Node<'_>| {
+            let table = |next: Node<'_>| matches!(next.data().value, NodeValue::Table(_));
+            matches!(node.data().value, NodeValue::Paragraph)
+                && !node.next_sibling().is_some_and(table)
+        };
         let mut leaf = node;
-        while let Some(last) = leaf.last_child() {
+        while !whole(leaf)
+            && let Some(last) = leaf.last_child()
+        {
             leaf = last;
         }
-        if leaf.same_node(node) {
+        if leaf.same_node(node) && !whole(node) {
             return 0;
         }
         let sp = leaf.data.borrow().sourcepos;
@@ -611,6 +622,13 @@ impl<'t> Ctx<'t> {
     fn line_start(&self, line: usize) -> Option<usize> {
         let start = self.text.resolve(&PosSpec::at_line_col(line, 1));
         start.ok().map(|p| p.offset)
+    }
+
+    /// The first byte of 1-based `line` and the one after its terminator.
+    pub(crate) fn line_bytes(&self, line: usize) -> (usize, usize) {
+        let len = self.text.text().len();
+        let start = self.line_start(line).unwrap_or(len);
+        (start, self.line_start(line + 1).unwrap_or(len))
     }
 
     /// The start and the end, before its terminator, of the line `offset`
