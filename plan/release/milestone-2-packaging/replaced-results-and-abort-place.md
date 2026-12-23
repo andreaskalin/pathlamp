@@ -78,12 +78,16 @@ that start within the document where the document is opened again
   symbol lists built afresh): its history entries, and the top line of the
   view shown, are kept within the new text too. Found while building; an
   older fault.
-* **A search in a document opened again:** `Open::insert` brings the
-  search's start and view within the text, and drops its matches
-  (`Session::move_to_text` in pathlamp-search), so there is no current match
-  until `search.update`. `doc.reload` instead searches again at once. The
-  same goes for a directory listed again by opening it.
-* **Open:** the acceptance test
-  `accept_after_the_file_was_opened_again_records_no_place_past_its_end`
-  fails: it requires `search.accept` to succeed after the reopen, and with
-  no match it answers 1002. For the orchestrator to decide.
+* **A search in a file opened again** is made again, as over `doc.reload`
+  and by the same code (`Open::research`): the matches, the current match
+  and the pattern of `search.next` are of the text now. The start keeps its
+  line and column, or the nearest place the text has. A reload has the old
+  text and finds the start's line again after lines were put in above it;
+  that is the one difference (`search_reopened.rs`). The cost is that of a
+  reload, on the main loop: with 20 MB and a regex 0.8 s more in a debug
+  build, both ways; nothing without a search in the file.
+* **A search in a document replaced in place** (a derived one, or a
+  directory filtered, expanded or collapsed) is made again in the same way.
+* **Left:** the history's entries of a directory that is filtered may lie
+  past the end of the filtered list. Bringing them within it would lose
+  their places when the filter is cleared.
