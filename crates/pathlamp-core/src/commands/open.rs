@@ -6,6 +6,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
+use pathlamp_command::Registry;
 use pathlamp_fs::{Read, SortKey};
 use pathlamp_model::{Document, DocumentKind, Link, Location, View};
 use pathlamp_nav::{CursorMemory, Heading, HistoryStack, Marks, Stage};
@@ -749,6 +750,27 @@ impl Open {
         self.generation += 1;
         self.location.insert(location)
     }
+}
+
+/// Holds on to the history entry the session is at, instead of the one
+/// held before, for a client that will go back to it:
+/// [`held_history_entry`] says where it is. For a command handler of the
+/// client, which has the registry and no session. Not part of the
+/// command API.
+#[doc(hidden)]
+pub fn hold_history_entry(registry: &mut Registry) {
+    if let Some(open) = registry.state_mut::<Open>() {
+        open.history.hold();
+    }
+}
+
+/// The index in `nav.history` of the entry held by
+/// [`hold_history_entry`], right also after entries were added, evicted
+/// or removed; `None` when it has left the history. Not part of the
+/// command API.
+#[doc(hidden)]
+pub fn held_history_entry(registry: &Registry) -> Option<usize> {
+    registry.state::<Open>()?.history.held()
 }
 
 /// `pos`, taken in an earlier text of `document`, in the text it has
