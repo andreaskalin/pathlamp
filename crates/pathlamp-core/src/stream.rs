@@ -202,3 +202,51 @@ fn read_all(shared: &Arc<Cell>, poster: &Poster) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A stream opened before anything had arrived, whose reader thread
+    /// the test stands in for.
+    fn silent() -> (Stream, Arc<Cell>) {
+        let shared = Arc::<Cell>::default();
+        let stream = Stream {
+            poster: Some(Arc::new(|_| {})),
+            active: Some(Active {
+                shared: Arc::clone(&shared),
+                kind: None,
+                shown: 0,
+            }),
+        };
+        (stream, shared)
+    }
+
+    fn arrive(shared: &Cell, bytes: &[u8]) {
+        locked(shared).bytes.extend_from_slice(bytes);
+    }
+
+    fn text(taken: Option<Taken>) -> Option<String> {
+        taken.map(|taken| taken.text.text().to_owned())
+    }
+
+    #[test]
+    fn opening_again_holds_a_cut_character_back_until_the_rest_arrives() {
+        let (mut stream, shared) = silent();
+        arrive(&shared, b"caf\xc3");
+        assert_eq!(text(stream.shown()).unwrap(), "caf");
+        assert_eq!(text(stream.take()), None, "it is shown already");
+        arrive(&shared, b"\xa9 au lait");
+        assert_eq!(text(stream.take()).unwrap(), "café au lait");
+    }
+
+    #[test]
+    fn opening_again_after_the_end_shows_a_cut_character_too() {
+        let (mut stream, shared) = silent();
+        arrive(&shared, b"caf\xc3");
+        locked(&shared).ended = true;
+        assert_eq!(text(stream.shown()).unwrap(), "caf\u{fffd}");
+        assert_eq!(text(stream.take()), None, "nothing is left to show");
+        assert_eq!(text(stream.shown()).unwrap(), "caf\u{fffd}");
+    }
+}
