@@ -671,4 +671,14 @@ mod tests {
         // Not one.
         alt_starts("<a: b>©", "![<a: [b](u)>&copy;](y)", "  ^^^^ ^    ^^");
     }
+
+    #[test]
+    fn the_lines_of_an_alt_text() {
+        let source = "![a \r\n> \\>&copy;\\\n> > [b](u)*  \n\t*c*\r`d\n> `](y)";
+        let starts: Vec<usize> = align("a\n>©\nb\nc\nd ", source, 0..source.len(), SpanKind::Image)
+            .into_iter()
+            .map(|(_, range)| range.start)
+            .collect();
+        assert_eq!(starts, [2, 4, 9, 10, 17, 23, 31, 34, 36, 38, 39]);
+    }
 }
