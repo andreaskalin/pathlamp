@@ -1,11 +1,11 @@
 //! How many lines at the start of a paragraph are link reference
 //! definitions.
 //!
-//! comrak takes them out of the paragraph and says nothing of it: the
-//! blocks, the places and the texts it gives are the same as if the lines
-//! were not counted by mistake. So they are read here once more, by the
-//! rules comrak reads them by, from the text it reads them in (see
-//! [`crate::prefix`]).
+//! comrak takes them out of the paragraph without saying so. They are read
+//! here once more, by the rules comrak reads them by, from the text it reads
+//! them in (see [`crate::prefix`]). Its rules differ from CommonMark's in
+//! small things (a destination in `<>` at the very end of the text is none),
+//! and those are kept: a property below compares the two.
 
 /// The longest label of a definition, in bytes.
 const LONGEST_LABEL: usize = 1000;

@@ -183,7 +183,7 @@ impl Ctx<'_> {
     ///
     /// A lazy continuation line is shifted (one that is not indented to the
     /// innermost block around it) when a block further out takes a part of a
-    /// tab in its indent. comrak puts spaces in the text for the rest of the
+    /// tab in its prefix. comrak puts spaces in the text for the rest of the
     /// tab and counts them besides the tab itself.
     fn shifted_lines(&self, node: Node<'_>) -> HashMap<usize, Line> {
         let around = LazyCell::new(|| self.around(node));
@@ -191,8 +191,9 @@ impl Ctx<'_> {
         (lines.start.line + 1..=lines.end.line)
             .filter_map(|number| {
                 let text = self.read_line(number);
-                let indent = &text[..text.len() - text.trim_start_matches([' ', '\t']).len()];
-                if !indent.contains('\t') {
+                // All that can be the prefix of a line that opens no block.
+                let rest = text.trim_start_matches([' ', '\t', '>']);
+                if !text[..text.len() - rest.len()].contains('\t') {
                     return None;
                 }
                 let counted = prefix(text, number, &around).spaces;
