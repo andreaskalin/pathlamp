@@ -39,34 +39,41 @@
 //! references) maps grapheme by grapheme; otherwise, for each character,
 //! in order:
 //!
-//! 1. In text (not code), an entity at the source position (`&copy;`,
+//! 1. The second character of an entity of two is from the whole entity
+//!    too, whether it joins the first (`&nGt;`) or is a grapheme of its
+//!    own (`&fjlig;`, `&ThickSpace;`).
+//! 2. In text (not code), an entity at the source position (`&copy;`,
 //!    `&#35;`, `&#x1F600;`) is the character it decodes to, unless the
-//!    character is a literal `&` followed by the entity's name, as for an
-//!    escaped `\&amp;` or inline HTML. The second character of an entity
-//!    of two that join (`&nGt;`) has no piece of its own.
-//! 2. In text, an escaped punctuation character (`\*`, `\\`) is the
+//!    character is a literal `&` followed by the entity's name, as for
+//!    `&foo;`, which is none, or inline HTML.
+//! 3. In text, an escaped punctuation character (`\*`, `\\`) is the
 //!    character after the backslash; the backslash renders nothing.
-//! 3. Source that starts with the character is that character.
-//! 4. In code, a space may stand for a line ending (`\n` or `\r\n`).
-//! 5. A control character rendered as another character (a NUL the
-//!    parser replaced) is that character, when the source after it goes
-//!    on with the rendered text after it.
-//! 6. Otherwise the source is searched forward for the character, and the
-//!    source skipped renders nothing: the `![` of an image, a container
-//!    prefix inside a code span. Source skipped inside a grapheme is in
-//!    its range, unless the grapheme is whole after it; what follows a
-//!    newline shown as a space always is.
-//! 7. If a character is not found, alignment stops: its grapheme and
+//! 4. In text, a newline is a break's line ending; the spaces or the
+//!    backslash before it render nothing.
+//! 5. Source that starts with the character is that character.
+//! 6. In code, a space may stand for a line ending (`\n`, `\r\n` or
+//!    `\r`), and anywhere for a NUL, which the parser reads as a space.
+//! 7. Otherwise the source is searched forward for the character, and the
+//!    source skipped renders nothing. Source skipped inside a grapheme is
+//!    in its range, unless the grapheme is whole after it.
+//! 8. If a character is not found, alignment stops: its grapheme and
 //!    the rest of the span map to the source from where it stopped to
 //!    the span's end or, when no source is left, to the source of the
 //!    last aligned grapheme. After a line ending the rest maps to the
 //!    span's end, so that no source position has cells on two lines.
 //!
-//! A code span first skips its opening backticks and, when the source
-//! does not start with the first rendered grapheme (nor with a line
-//! ending shown as a leading space), the one space or line ending
-//! stripped before it. Where a mark joins the last of the leading spaces,
-//! one was stripped when the source has more of them than are shown.
+//! After a line ending in a span, the indent and the quote markers of the
+//! next line render nothing and are skipped, but for those that the
+//! rendered text goes on with.
+//!
+//! A code span shows what is between its backticks, without the blank the
+//! parser strips from each end when both have one ([`shown_code`]).
+//!
+//! An image's alt text holds markup, which must be read and not searched:
+//! a link's target or an escape's backslash can hold the character looked
+//! for. [`Alt`] reads it, with the rules above for its text and code but
+//! no search. Only if that does not give the rendered text is the image
+//! searched like other text.
 
 use crate::alt::Alt;
 use crate::builder::Builder;
@@ -192,14 +199,9 @@ fn search<'r>(rendered: &'r str, source: &str, kind: SpanKind) -> Vec<(&'r str, 
     let mut reader = Reader::new(source, 0, kind == SpanKind::Code);
     if reader.code {
         let content = source.bytes().take_while(|&b| b == b'`').count();
-        let ticks = &source[..content];
-        let end = source.len()
-            - if source[content..].ends_with(ticks) {
-                content
-            } else {
-                0
-            };
-        reader.open_code(content + shown_code(&source[content..end]).start);
+        let shown = &source[content..];
+        let shown = shown.strip_suffix(&source[..content]).unwrap_or(shown);
+        reader.open_code(content + shown_code(shown).start);
     }
     let end = source.len();
     let mut out: Vec<(&str, Range<usize>)> = Vec::new();
@@ -431,7 +433,7 @@ impl<'s> Reader<'s> {
 /// `rendered_after` is the rendered text after `c`.
 fn piece(rest: &str, c: char, rendered_after: &str, code: bool) -> Option<Range<usize>> {
     if !code {
-        // The entity as it stands: `&foo;`, which is none, or in a tag. An
+        // The entity as it stands: `&foo;`, which is none, or in a tag. But
         // `&amp;` followed by `amp;` is an entity, shown as `&amp;`.
         let literal = |n: usize| {
             let (name, after) = (&rest[1..n], &rest[n..]);

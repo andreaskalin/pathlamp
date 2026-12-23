@@ -166,8 +166,8 @@ fn marks(source: &str) -> (Vec<(usize, Mark)>, usize) {
             b'*' | b'_' | b'~' => {
                 let run = run_length(&bytes[at..]);
                 let escape = [b'\\', bytes[at]];
-                let after = bytes[at + run..].chunks_exact(2);
-                let escaped = after.take_while(|&pair| pair == escape).count();
+                let (after, _) = bytes[at + run..].as_chunks::<2>();
+                let escaped = after.iter().take_while(|&&pair| pair == escape).count();
                 if escaped > 0 {
                     marks.push((at, Mark::Delimiters { run, escaped }));
                 }
