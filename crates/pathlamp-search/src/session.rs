@@ -71,7 +71,11 @@ impl Session {
     /// Goes on in another text, from the byte offset `origin` there: the
     /// matches were found in the old one, so there are none, and no
     /// current one, until [`update`](Session::update).
-    pub fn move_to_text(&mut self, _origin: usize) {}
+    pub fn move_to_text(&mut self, origin: usize) {
+        self.origin = origin;
+        self.matches.clear();
+        self.settle();
+    }
 
     /// The last valid query.
     pub fn query(&self) -> &Query {
