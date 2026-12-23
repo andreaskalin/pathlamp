@@ -1030,6 +1030,17 @@ impl DocView {
         Some(line.map_or(first, |line| line.max(first)))
     }
 
+    /// Whether the cursor's row shows source line `line`: its range may end
+    /// at the start of the next line, which it does not show.
+    fn cursor_row_shows(&self, line: usize) -> bool {
+        let start = self.text.as_ref().and_then(|text| text.line_text(line));
+        let row = self.layout.lines.get(self.cursor).map(|row| &row.source);
+        row.zip(start).is_some_and(|(row, start)| {
+            let within = row.start.offset..row.end.offset;
+            line == row.start.line || within.contains(&start.start)
+        })
+    }
+
     /// The source range of the layout line the cursor is on, while the
     /// document is shown formatted (`view.format`); `None` otherwise.
     pub(crate) fn cursor_row_source(&self) -> Option<std::ops::Range<usize>> {
@@ -1632,6 +1643,22 @@ impl ViewState {
         } else {
             self.session_line
         })
+    }
+
+    /// What the session is to be told of the place shown (`nav.update`), and
+    /// has been from now on: a search begins there. The line is the one the
+    /// session has if the cursor's row shows it (a table's divider shows the
+    /// line above and the line below), else the row's own: the view may have
+    /// brought the cursor onto the screen, off the session's line.
+    pub(crate) fn tell_place_shown(&mut self) -> Option<Position> {
+        let position = self.active().position()?;
+        let line = self
+            .session_line_now()
+            .filter(|&line| self.active().cursor_row_shows(line))
+            .unwrap_or_else(|| self.active().told_line(position));
+        self.reported = Some(position);
+        self.session_line = line;
+        Some(Position { line, ..position })
     }
 
     /// Lays the block `id` of the active view out in `mode`, the view

@@ -303,7 +303,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 }
 
 fn start(open: &mut Open, p: StartParams) -> Result<Found, Error> {
-    let previous = open.set_search(None);
+    let mut previous = open.set_search(None);
+    let begun_on = previous.as_mut().and_then(|live| live.entry.take());
     let number = previous.and_then(|previous| restore(open, previous));
     let (Some(document), Some(location), Some(kept)) =
         (open.current(), open.location(), open.leaving())
@@ -327,7 +328,9 @@ fn start(open: &mut Open, p: StartParams) -> Result<Found, Error> {
         session,
         start,
         kept,
-        entry: open.entry_here(),
+        entry: begun_on
+            .filter(|_| number.is_some())
+            .or_else(|| open.entry_here()),
     };
     Ok(show(open, live, true))
 }

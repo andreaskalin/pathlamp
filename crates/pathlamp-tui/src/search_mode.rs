@@ -80,8 +80,9 @@ pub(crate) struct Origin {
     /// when rows changed in the same shape ([`ViewState::recount_origin`]).
     row: usize,
     shape: Option<Shape>,
-    /// The layout line at the top of the screen, in the same layout.
-    top: usize,
+    /// The layout line at the top of the screen, in the same layout, and
+    /// the rows of the screen, when the top was past the last full screen.
+    past_end: Option<(usize, usize)>,
     /// The number of the search (`Session::search_number`).
     number: u64,
 }
@@ -374,6 +375,7 @@ impl ViewState {
         revision: Option<u64>,
     ) -> Option<Origin> {
         let line = self.session_line_now()?;
+        let rows = self.active_rows().ok()?;
         let shown = self.active_mut();
         let offset = shown.position()?.offset.unwrap_or(start.offset);
         let here = (line, offset) == (start.line, start.offset);
@@ -386,7 +388,7 @@ impl ViewState {
             offset,
             ..start
         };
-        let origin = shown.origin_at(number, place, at);
+        let origin = shown.origin_at(number, place, at, rows);
         self.search.path = path;
         Some(origin)
     }
@@ -436,16 +438,19 @@ impl ViewState {
         }
         let origin = if origin.revision == shown.revision() {
             shown.show_again(place, rows);
-            if shown.counts(&origin) {
-                shown.show_top(origin.top, rows);
+            if let Some((top, of)) = origin.past_end
+                && of == rows
+                && shown.counts(&origin)
+            {
+                shown.show_top(top, rows);
             }
-            shown.origin_at(number, place, pos)
+            shown.origin_at(number, place, pos, rows)
         } else {
             let lines = place.line.cast_signed() - line.cast_signed();
             let counted = pos.line.saturating_add_signed(lines);
             let HeldPlace { held, .. } = place;
             let place = shown.show_reloaded(held, counted, pos, held.on_character, rows);
-            shown.origin_at(number, place, pos)
+            shown.origin_at(number, place, pos, rows)
         };
         if turned && was {
             shown.end_column();
@@ -508,8 +513,12 @@ impl DocView {
     }
 
     /// The origin of search `number` with `place` shown as the view stands,
-    /// which the session has at `pos`.
-    fn origin_at(&self, number: u64, place: HeldPlace, pos: Pos) -> Origin {
+    /// in `rows` rows, which the session has at `pos`.
+    fn origin_at(&mut self, number: u64, place: HeldPlace, pos: Pos, rows: usize) -> Origin {
+        let top = self.global_top();
+        let last = self
+            .lines_upto(top.saturating_add(rows))
+            .saturating_sub(rows);
         Origin {
             place,
             line: pos.line,
@@ -517,7 +526,7 @@ impl DocView {
             revision: self.revision(),
             row: self.global_cursor(),
             shape: Some(self.shape()),
-            top: self.global_top(),
+            past_end: (top > last).then_some((top, rows)),
             number,
         }
     }

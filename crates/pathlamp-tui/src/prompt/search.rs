@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 
 use super::{Accepted, PromptKind, PromptState, close, mirror, refused};
 use crate::pane::target;
-use crate::view::{Position, ViewState};
+use crate::view::ViewState;
 
 /// Opens a `search`, `find`, `filter` or `project` prompt; the line
 /// starts empty.
@@ -74,11 +74,7 @@ pub(super) fn open(
 /// it, with the view, for `search.abort`.
 fn start(ctx: &mut Context<'_, PromptState>, backward: bool) -> Result<(), Error> {
     let view = ctx.other_state::<ViewState>();
-    let position = view.and_then(|view| {
-        let line = view.session_line_now()?;
-        let position = view.active().position()?;
-        Some(Position { line, ..position })
-    });
+    let position = view.and_then(ViewState::tell_place_shown);
     // The search begins at the place shown, not where one that a command
     // left in progress did.
     let _ = ctx.dispatch("search.abort", json!({}));
