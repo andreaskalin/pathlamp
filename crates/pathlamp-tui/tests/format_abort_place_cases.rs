@@ -6,7 +6,7 @@
 mod mouse_common;
 
 use mouse_common::*;
-use pathlamp_tui::{EventLoop, Size};
+use pathlamp_tui::{Event, EventLoop, Size};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -279,4 +279,76 @@ fn a_search_after_an_accepted_one_goes_back_within_the_line() {
         run(&mut view, &[abort()]);
         assert_eq!(place(&mut view), before, "{next}");
     }
+}
+
+/// A jump to where the history is already adds no entry to it. It is a
+/// jump still, to the place it names, also when the search in progress
+/// began at that place's offset and has nothing highlighted.
+#[test]
+fn a_jump_to_where_the_search_began_goes_to_the_target() {
+    let items: Vec<String> = (1..=60).map(|n| format!("{{\"id\":{n}}}")).collect();
+    let json = format!("[{}]\n", items.join(","));
+    let long = format!("L1 {}\nL2\n", "word ".repeat(400));
+    let down = |count: u64| ("view.scroll", json!({"unit": "line", "count": count}));
+    let clear = ("search.clear", json!({}));
+    for (name, text, hit) in [("b.json", json, "\"id\": 9"), ("b.txt", long, "L2")] {
+        let (_dir, path) = file(name, &text);
+        let jumps = [
+            ("mark.jump", json!({"name": "a"})),
+            ("nav.goto", json!({"path": path, "line": 1})),
+            ("doc.open", json!({"path": path})),
+        ];
+        for searched in [vec![start("nothere")], vec![start(hit), clear.clone()]] {
+            for jump in &jumps {
+                let mut view = viewing_path(&path, SIZE, false);
+                if name == "b.json" {
+                    run(&mut view, &[("view.format", json!({"enabled": true}))]);
+                }
+                run(&mut view, &[("mark.set", json!({"name": "a"})), down(20)]);
+                run(&mut view, &searched);
+                run(&mut view, &[down(15), jump.clone()]);
+                let cursor = ok(&mut view, "view.cursor", json!({}));
+                let what = format!("{name} {searched:?} {jump:?}");
+                assert_eq!(cursor["index"], 0, "{what}");
+                assert_eq!(top(&mut view), 0, "{what}");
+            }
+        }
+    }
+}
+
+/// The search goes on after such a jump, and goes back still.
+#[test]
+fn an_abort_after_a_jump_to_where_the_search_began_goes_back() {
+    let (_dir, path) = file("b.txt", &format!("L1 {}\nL2\n", "word ".repeat(400)));
+    let mut view = viewing_path(&path, SIZE, false);
+    let down = json!({"unit": "line", "count": 20});
+    run(&mut view, &[("view.scroll", down)]);
+    let before = place(&mut view);
+    let jump = ("nav.goto", json!({"path": path, "line": 1}));
+    run(&mut view, &[start("nothere"), jump, abort()]);
+    assert_eq!(place(&mut view), before);
+}
+
+/// One request with an abort, a move and another search: the second began
+/// at the row moved to. The row of the first, on the same line, is not its
+/// place.
+#[test]
+fn a_search_begun_after_a_move_in_the_same_request_has_its_own_place() {
+    let (_dir, path) = file("b.txt", &format!("L1 {}\nL2\n", "word ".repeat(400)));
+    let mut view = viewing_path(&path, SIZE, false);
+    let scroll = |count: i64| ("view.scroll", json!({"unit": "line", "count": count}));
+    run(&mut view, &[scroll(40), start("nothere")]);
+    let batch: Vec<Value> = [abort(), scroll(-30), start("L2")]
+        .into_iter()
+        .enumerate()
+        .map(|(id, (method, params))| {
+            json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+        })
+        .collect();
+    let (reply, _answer) = std::sync::mpsc::channel();
+    let line = json!(batch).to_string();
+    view.sender().send(Event::Line { line, reply }).unwrap();
+    view.turn().unwrap();
+    run(&mut view, &[abort()]);
+    assert_eq!(ok(&mut view, "view.cursor", json!({}))["index"], 10);
 }
