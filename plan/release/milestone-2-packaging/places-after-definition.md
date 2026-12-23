@@ -65,3 +65,11 @@ tab shift of `line_shifts`, of line `L + n`).
 * **Seen to pass** with a rough fix, not committed (40,000 property
   cases; all tests of both crates but the cost of many definitions, which
   the rough fix, quadratic, was not run on).
+
+## Settled by the orchestrator (2026-12-23)
+
+* The block's range keeps the definitions' lines, as today.
+* The rest of a split tab that comrak puts as a space at the start of the
+  first text line is dropped, as the tests have it.
+* comrak keeping definitions as text before a table or with a tab split on a
+  later definition line is comrak's reading; not ours to repair.
