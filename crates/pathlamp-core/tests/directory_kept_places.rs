@@ -103,3 +103,19 @@ fn a_document_closed_over_a_filtered_directory_leaves_a_place_in_the_listing() {
 
     assert_eq!(line(&here(&mut session)), 11);
 }
+
+#[test]
+fn abort_after_a_folder_was_collapsed_and_expanded_restores_the_place_and_view() {
+    let (_dir, _root, mut session) = expanded();
+    cursor(&mut session, 25, 20);
+    let start = current(&mut session);
+    call(&mut session, "search.start", json!({"pattern": "y"}));
+    call(&mut session, "dir.collapse", json!({"path": "a"}));
+    call(&mut session, "search.update", json!({"pattern": "none"}));
+    assert_eq!(line(&here(&mut session)), 3, "the last line");
+    call(&mut session, "dir.expand", json!({"path": "a"}));
+
+    let reached = call(&mut session, "search.abort", json!({}));
+
+    assert_eq!(reached, start);
+}
