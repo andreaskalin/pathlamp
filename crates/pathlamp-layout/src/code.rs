@@ -592,6 +592,21 @@ fn body_line(
     b.line(id, runs, units, span.0, span.1);
 }
 
+/// The style run of the label `cells`, between spaces and cut to `room`
+/// cells, and its width. None when no cell of it fits.
+fn label_run(cells: &[Cell], room: usize, _width: WidthOptions) -> Option<(String, usize)> {
+    let mut shown = String::from(" ");
+    let mut used = 1;
+    for c in cells {
+        if used + c.width + 1 > room {
+            break;
+        }
+        shown.push_str(&c.text);
+        used += c.width;
+    }
+    (shown.len() > 1).then(|| (shown + " ", used + 1))
+}
+
 /// A border line of the frame: the top with the `label`'s cells, or,
 /// without one, the bottom. Its one unit maps to the start of the fence
 /// line in `range` when `fenced`, and to nothing otherwise.
@@ -645,29 +660,19 @@ fn frame_line(
     };
     let options = b.width_options();
     let room = width - width_of(left, options) - width_of(right, options);
-    let mut shown = String::new();
-    let mut label_width = 0;
-    if let Some(cells) = label {
-        for c in cells {
-            if label_width + c.width + 2 > room {
-                break;
-            }
-            shown.push_str(&c.text);
-            label_width += c.width;
+    let runs = match label.and_then(|cells| label_run(cells, room, options)) {
+        None => {
+            let fill = fill(g.horizontal, room, options);
+            vec![run(format!("{left}{fill}{right}"), FRAME)]
         }
-        if !shown.is_empty() {
-            label_width += 2;
+        Some((shown, label_width)) => {
+            let fill = fill(g.horizontal, room - label_width, options);
+            vec![
+                run(left.to_string(), FRAME),
+                run(shown, LANG),
+                run(format!("{fill}{right}"), FRAME),
+            ]
         }
-    }
-    let fill = fill(g.horizontal, room - label_width, options);
-    let runs = if shown.is_empty() {
-        vec![run(format!("{left}{fill}{right}"), FRAME)]
-    } else {
-        vec![
-            run(left.to_string(), FRAME),
-            run(format!(" {shown} "), LANG),
-            run(format!("{fill}{right}"), FRAME),
-        ]
     };
     let unit = Unit::single(0, width, fenced.then_some(span.0..span.1));
     b.line(id, runs, vec![unit], span.0, span.1);
