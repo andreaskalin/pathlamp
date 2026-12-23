@@ -334,3 +334,92 @@ proptest! {
         prop_assert_eq!(session_line(&mut view), after.line);
     }
 }
+
+// ----- a new layout while typing
+
+fn option(view: &mut EventLoop, name: &str, value: bool) {
+    ok(view, "config.set", json!({ "name": name, "value": value }));
+}
+
+fn resize(view: &mut EventLoop, width: u16, height: u16) {
+    ok(
+        view,
+        "view.resize",
+        json!({ "width": width, "height": height }),
+    );
+}
+
+/// The changes, by a letter: line numbers, a narrower and a lower
+/// screen, wrapping, and a reload with a long line added above.
+fn change(view: &mut EventLoop, what: char) {
+    match what {
+        'n' => option(view, "view.line_numbers", true),
+        'N' => option(view, "view.line_numbers", false),
+        's' => resize(view, 25, HEIGHT),
+        'S' => resize(view, WIDTH, HEIGHT),
+        'h' => resize(view, WIDTH, 7),
+        'w' => drop(ok(view, "view.wrap", json!({ "enabled": false }))),
+        'W' => drop(ok(view, "view.wrap", json!({ "enabled": true }))),
+        'r' => {
+            let info = ok(view, "doc.info", json!({}));
+            let path = info["path"].as_str().unwrap().to_owned();
+            let text = std::fs::read_to_string(&path).unwrap();
+            std::fs::write(&path, format!("{}\n\n{text}", "above ".repeat(20))).unwrap();
+            ok(view, "doc.reload", json!({ "path": path }));
+        }
+        _ => unreachable!("{what}"),
+    }
+}
+
+/// Escape after `changes` made while a line is typed leaves the reader
+/// where the changes alone do: on the text the search began at. Unlike
+/// the other screens these are not compared with the one from before.
+fn escape_is_where_the_changes_alone_leave_the_reader(changes: &str) {
+    for (name, text) in [("a.txt", lines()), ("a.md", markdown())] {
+        for rows in [5, 30, 59] {
+            let (mut alone, _dir) = viewer(name, &text, rows);
+            changes.chars().for_each(|what| change(&mut alone, what));
+            let wanted = shown(&mut alone);
+            // No match, one on the screen, one far off.
+            for typed in ["qqq", "a", "short 49", "Part 9"] {
+                let (mut view, _dir) = viewer(name, &text, rows);
+                key(&mut view, "/");
+                type_in(&mut view, typed);
+                changes.chars().for_each(|what| change(&mut view, what));
+                key(&mut view, "esc");
+                let now = shown(&mut view);
+                let context = format!("{name} row {rows}, /{typed} {changes}");
+                assert_eq!(now, wanted, "{context}");
+                assert_eq!(session_line(&mut view), now.line, "the session: {context}");
+            }
+        }
+    }
+}
+
+#[test]
+fn escape_after_line_numbers_shows_the_text_the_search_began_at() {
+    escape_is_where_the_changes_alone_leave_the_reader("n");
+    escape_is_where_the_changes_alone_leave_the_reader("nN");
+}
+
+#[test]
+fn escape_after_a_narrower_screen_shows_the_text_the_search_began_at() {
+    escape_is_where_the_changes_alone_leave_the_reader("s");
+    escape_is_where_the_changes_alone_leave_the_reader("nsNS");
+}
+
+#[test]
+fn escape_on_a_lower_screen_shows_the_text_the_search_began_at() {
+    escape_is_where_the_changes_alone_leave_the_reader("h");
+}
+
+#[test]
+fn escape_after_view_wrap_shows_the_text_the_search_began_at() {
+    escape_is_where_the_changes_alone_leave_the_reader("w");
+    escape_is_where_the_changes_alone_leave_the_reader("wW");
+}
+
+#[test]
+fn escape_after_a_reload_with_lines_above_shows_the_text_the_search_began_at() {
+    escape_is_where_the_changes_alone_leave_the_reader("r");
+}
