@@ -10,7 +10,7 @@ use pathlamp_nav::PREVIOUS;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::doc::{load, load_noted, long_line_threshold};
+use super::doc::{STDIN, load, load_noted, long_line_threshold};
 use super::nav::{START, position};
 use super::open::{Open, place_in};
 
@@ -163,7 +163,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let threshold = long_line_threshold(context);
             let open = context.state_mut();
             let mark = find(open, &p.name)?;
-            if open.get(&mark.path).is_none() && std::path::Path::new(&mark.path).is_dir() {
+            let closed = open.get(&mark.path).is_none();
+            if closed && mark.path != STDIN && std::path::Path::new(&mark.path).is_dir() {
                 let document = super::dir::reopen(open, &mark.path)?;
                 let pos = pathlamp_nav::line_start(&document, mark.pos.line);
                 return Ok(open.jump(document, pos).clone());
