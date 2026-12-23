@@ -433,11 +433,11 @@ impl Open {
     /// `document` when that replaces the one left.
     pub(crate) fn jump(&mut self, document: Document, pos: Pos) -> &Location {
         let destination = Location::new(document.path.clone(), pos);
-        if let Some(leaving) = &self.location {
+        let leaving = self.leaving();
+        if let Some(leaving) = &leaving {
             self.marks.set_previous(leaving.clone());
         }
-        self.history
-            .push(self.location.clone(), destination.clone());
+        self.history.push(leaving, destination.clone());
         self.insert(document);
         self.move_to(destination)
     }
@@ -513,7 +513,7 @@ impl Open {
     /// [`arrive`](Open::arrive). `None`, changing nothing, when there is
     /// no such entry. Raises the generation.
     pub(crate) fn step(&mut self, delta: i64, document: Document) -> Option<&Location> {
-        let entry = self.history.step(self.location.clone(), delta)?.clone();
+        let entry = self.history.step(self.leaving(), delta)?.clone();
         Some(self.arrive(&entry.path, document))
     }
 
@@ -527,7 +527,7 @@ impl Open {
     /// `None`, changing nothing, when there is no such entry. Raises the
     /// generation.
     pub(crate) fn jump_to(&mut self, index: usize, document: Document) -> Option<&Location> {
-        let entry = self.history.jump_to(self.location.clone(), index)?.clone();
+        let entry = self.history.jump_to(self.leaving(), index)?.clone();
         Some(self.arrive(&entry.path, document))
     }
 
@@ -548,7 +548,27 @@ impl Open {
         }
         self.insert(document);
         let entry = self.history.current().expect("the history is at an entry");
-        self.move_to(entry.clone())
+        let document = self.get(&entry.path).expect("it was just inserted");
+        self.move_to(within(document, entry))
+    }
+
+    /// The place being left, as the history and the `'` mark record it: the
+    /// current location. But when the entry the history is at was brought
+    /// within its document to be shown ([`within`]), and the cursor is
+    /// still where that put it, the entry as it is: a directory that is
+    /// filtered, or has a folder collapsed, may show its place again.
+    fn leaving(&self) -> Option<Location> {
+        let location = self.location.as_ref()?;
+        let unmoved = self.history.current().filter(|entry| {
+            let document = self.get(&entry.path);
+            document.is_some_and(|document| {
+                let shown = within(document, entry);
+                let place = |l: &Location| (l.pos.line, l.pos.col, l.view);
+                place(&shown) != place(entry)
+                    && (&shown.path, shown.pos) == (&location.path, location.pos)
+            })
+        });
+        Some(unmoved.unwrap_or(location).clone())
     }
 
     /// What the client reports (`nav.update`): sets the cursor and the
@@ -624,11 +644,7 @@ impl Open {
         let Some(live) = live else {
             return;
         };
-        let start = Location {
-            pos: place_in(document, live.start.pos),
-            view: view_in(document, live.start.view),
-            ..live.start.clone()
-        };
+        let start = within(document, &live.start);
         self.research(live, start);
     }
 
@@ -849,6 +865,16 @@ fn places_in(
         *place = before.unwrap_or(*place);
     }
     found
+}
+
+/// `location`, taken in an earlier text of `document`, in the text it has
+/// now: the position ([`place_in`]) and the view.
+fn within(document: &Document, location: &Location) -> Location {
+    Location {
+        pos: place_in(document, location.pos),
+        view: view_in(document, location.view),
+        ..location.clone()
+    }
 }
 
 /// `view` with its top line in the text `document` has now.
