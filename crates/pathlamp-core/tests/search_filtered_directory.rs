@@ -97,3 +97,25 @@ fn a_filter_that_shows_the_entry_keeps_the_search_on_it() {
     let back = call(&mut session, "nav.back", json!({}));
     assert_eq!(back["pos"], start["pos"]);
 }
+
+/// A search started over one in progress begins where that did, on its
+/// entry, also while a filter hides the entry.
+#[test]
+fn a_second_search_under_a_filter_keeps_the_entry_of_the_first() {
+    let (dir, mut session, start) = searching_filtered();
+    for n in 1..=4 {
+        std::fs::write(dir.path().join(format!(".h{n}")), "").unwrap();
+    }
+    let hidden = call(&mut session, "search.start", json!({"pattern": "f12"}));
+    assert_ne!(entry(&mut session, &hidden["location"]), "f40");
+    call(&mut session, "dir.toggle_hidden", json!({}));
+    call(&mut session, "dir.filter", json!({"text": ""}));
+
+    let reached = call(&mut session, "search.abort", json!({}));
+
+    assert_eq!(entry(&mut session, &reached), "f40");
+    assert_eq!(
+        reached["pos"]["line"],
+        4 + start["pos"]["line"].as_u64().unwrap()
+    );
+}
