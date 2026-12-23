@@ -73,6 +73,10 @@ fn paragraphish() -> impl Strategy<Value = String> {
         1 => lit("\x1b"),
         1 => lit("\x7f"),
         1 => lit("\u{202e}"),
+        1 => lit("\u{600}"),
+        1 => lit("\u{9cb}"),
+        1 => lit("\u{1933}"),
+        1 => lit("\u{11d93}"),
     ];
     prop::collection::vec(piece, 0..30).prop_map(|v| v.concat())
 }
@@ -97,14 +101,6 @@ fn nasty() -> impl Strategy<Value = String> {
         1 => lit("[^1]\n\n[^1]: n\n"),
         1 => lit("<div>\n"),
         1 => lit("\0"),
-        // Marks, here and not in `paragraphish`: where one joins another
-        // character as shown than in the source (after an escape, after
-        // a newline shown as a space), alignment with the source stops
-        // and the strict round-trip law fails.
-        1 => lit("\u{600}"),
-        1 => lit("\u{9cb}"),
-        1 => lit("\u{1933}"),
-        1 => lit("\u{11d93}"),
         1 => any::<String>().boxed(),
     ];
     prop::collection::vec(piece, 0..12).prop_map(|v| v.concat())
@@ -787,4 +783,58 @@ fn a_rule_in_a_container_maps_as_the_oracle() {
             agrees_with_oracle(&doc(md), w, &p).unwrap();
         }
     }
+}
+
+/// The strict law on `md` wrapped at width 1, where text that maps to
+/// the wrong place is on another line than its source's first cell.
+fn wrapped_round_trips(md: &str) {
+    let p = Params {
+        tab_width: 0,
+        join_lines: false,
+        code_line_numbers: false,
+        glyphs: 0,
+        mode: 0,
+    };
+    let l = agrees_with_oracle(&doc(md), 1, &p).unwrap();
+    round_trips(&l, true).unwrap();
+}
+
+#[test]
+fn a_wrapped_escape_after_a_prepended_mark_round_trips() {
+    wrapped_round_trips("\u{600}\\_bcd");
+}
+
+#[test]
+fn a_wrapped_entity_after_a_prepended_mark_round_trips() {
+    wrapped_round_trips("\u{600}&copy;bcd");
+}
+
+#[test]
+fn a_wrapped_code_span_with_a_spacing_mark_after_its_newline_round_trips() {
+    wrapped_round_trips("`a\n\u{9cb}bcd`");
+}
+
+#[test]
+fn a_wrapped_code_span_with_a_spacing_mark_after_its_crlf_round_trips() {
+    wrapped_round_trips("`a\r\n\u{9cb}bcd`");
+}
+
+#[test]
+fn a_wrapped_spacing_mark_after_a_newline_that_opens_a_code_span_round_trips() {
+    wrapped_round_trips("`\n\u{9cb}bcd`");
+}
+
+#[test]
+fn a_wrapped_spacing_mark_after_a_stripped_space_and_two_more_round_trips() {
+    wrapped_round_trips("`  \n\u{9cb}bcd `");
+}
+
+#[test]
+fn a_wrapped_spacing_mark_after_an_indented_newline_in_code_round_trips() {
+    wrapped_round_trips("`a\n\t\u{9cb}bcd`");
+}
+
+#[test]
+fn a_wrapped_spacing_mark_after_a_quoted_newline_in_code_round_trips() {
+    wrapped_round_trips("> `a\n>\u{9cb}bcd`");
 }
