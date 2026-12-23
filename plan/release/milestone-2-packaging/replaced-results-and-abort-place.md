@@ -21,6 +21,11 @@ so that I see something where I land.
 
 - [ ] After the steps above the place reached, and every history entry, is
       within its document.
+- [ ] A search begun in a file that was then closed, made shorter and
+      opened again: `search.abort`, `search.start` over it, `search.update`
+      with no match and `search.accept` leave the location, the view and
+      every history entry within the document. In an unchanged file an
+      abort restores the exact place and view.
 - [ ] A random sequence of the core's navigation commands over files that
       change leaves no location or history entry outside its document
       (property).
@@ -30,3 +35,59 @@ so that I see something where I land.
 * **Crates:** pathlamp-core. **Split roles** (P100). After
   history-corners-review.
 * **Points:** 2. **Model:** sonnet.
+
+## Test writer's notes (2026-12-23)
+
+Tests in `crates/pathlamp-core/tests`; "within" is in
+`places_support/mod.rs`: a line the text has, offset, line and column
+that are one position of it, and a view's top line not past the last
+line. A document that is not open is not checked.
+
+* **Replaced list:** `history_replaced_results.rs` (`nav.back`,
+  `nav.jump`, `nav.history` alone). The list is filtered again with
+  `path` naming the file; without it the current document, the list
+  itself, is filtered and a new list made. "Go to line 50" is
+  `nav.update`: `nav.goto` takes a results list's id for a relative
+  path (error 1001).
+* **Abort:** `search_abort_place.rs`, the file opened again shorter or
+  empty, and `search.start` over such a search, which restores the same
+  way. The test of an unchanged file passes already: a `test:` commit.
+* **Property:** `history_places_props.rs`. It finds both faults, but 256
+  random cases do not meet one every time; the two saved seeds do.
+* **Out of a search, added:** `search_abort_place.rs` also has
+  `search.update` with no match and `search.accept`, and the property
+  has both commands. Its saved seeds are new, the generator having
+  changed: one for the replaced list, two for a stale search.
+* **The stale match:** `search.accept` also goes past the end by the
+  match found in the old text (line 56 of 2), so bringing the start
+  within the new text is not enough for it. That test lets the command
+  refuse.
+
+**Orchestrator, 2026-12-23:** `search.update` and `search.accept` are taken
+into the story: the same cause, the search's stale start. Preferred: bring
+that start within the document where the document is opened again
+(`Open::insert`), as the history's entries are, rather than in each command.
+
+## As built (2026-12-23)
+
+* **Replaced list:** `Open::jump` writes the place left into the history
+  before the new document is added, so `Open::insert` brings it within the
+  new list with the other entries. The place left and the new list are two
+  entries, also when both are then line 1.
+* **Replaced in place** (`Open::replace_derived`: the help, the changes and
+  symbol lists built afresh): its history entries, and the top line of the
+  view shown, are kept within the new text too. Found while building; an
+  older fault.
+* **A search in a file opened again** is made again, as over `doc.reload`
+  and by the same code (`Open::research`): the matches, the current match
+  and the pattern of `search.next` are of the text now. The start keeps its
+  line and column, or the nearest place the text has. A reload has the old
+  text and finds the start's line again after lines were put in above it;
+  that is the one difference (`search_reopened.rs`). The cost is that of a
+  reload, on the main loop: with 20 MB and a regex 0.8 s more in a debug
+  build, both ways; nothing without a search in the file.
+* **A search in a document replaced in place** (a derived one, or a
+  directory filtered, expanded or collapsed) is made again in the same way.
+* **Left:** the history's entries of a directory that is filtered may lie
+  past the end of the filtered list. Bringing them within it would lose
+  their places when the filter is cleared.
