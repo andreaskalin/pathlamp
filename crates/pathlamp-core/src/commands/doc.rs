@@ -12,7 +12,7 @@ use pathlamp_command::{
 use pathlamp_data::Kind;
 use pathlamp_fs::Read;
 use pathlamp_model::{Block, Document, DocumentKind, Link, LinkKind, Span, SymbolKind};
-use pathlamp_text::{Pos, Range, RangeSpec, TextStore, sanitise};
+use pathlamp_text::{Pos, Range, RangeSpec, TextStore, byte_order_mark_len, sanitise};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -1638,7 +1638,8 @@ const SNIFF_BYTES: usize = 4096;
 /// any other extension means text, for now. Only a file with no extension is
 /// sniffed: it is markdown if its text starts with a `---` front matter line,
 /// or its first non-blank line is an ATX heading (one to six `#`, then a
-/// space or tab). Only the first [`SNIFF_BYTES`] bytes are looked at.
+/// space or tab). A byte order mark at the start is passed over. Only the
+/// first [`SNIFF_BYTES`] bytes are looked at.
 fn is_markdown(path: &str, text: &str) -> bool {
     match std::path::Path::new(path).extension() {
         Some(ext) => {
@@ -1655,6 +1656,7 @@ fn sniff_markdown(text: &str) -> bool {
         end -= 1;
     }
     let prefix = &text[..end];
+    let prefix = &prefix[byte_order_mark_len(prefix)..];
     let starts_with_front_matter = prefix.lines().next().is_some_and(|l| l.trim_end() == "---");
     starts_with_front_matter
         || prefix

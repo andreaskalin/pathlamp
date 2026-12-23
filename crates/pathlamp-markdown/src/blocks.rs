@@ -7,7 +7,7 @@ use std::cell::{Cell, OnceCell};
 use comrak::nodes::{AlertType, LineColumn, NodeValue, TableAlignment};
 use comrak::{Arena, Node};
 use pathlamp_model::{AlertKind, Alignment, Block, BlockKind, Span, SpanKind};
-use pathlamp_text::{Pos, PosSpec, Range, TextStore, WidthOptions, width_of};
+use pathlamp_text::{Pos, PosSpec, Range, TextStore, WidthOptions, byte_order_mark_len, width_of};
 
 use crate::prefix::{Container, prefix};
 use crate::{MAX_DEPTH, options};
@@ -21,18 +21,18 @@ pub(crate) struct Parsed {
 pub(crate) fn blocks(text: &TextStore) -> Parsed {
     let ctx = Ctx::new(text);
     let mut input = ctx.read.to_string();
-    let front_matter = front_matter_end(&input).inspect(|&end| {
+    let front_matter = front_matter(&input).inspect(|matter| {
         // comrak would drop or shift positions after front matter, and
         // picks a later closing line when line endings are mixed. Blank it
         // out instead, byte for byte, so every position stays the store's.
-        let blank: String = input[..end]
+        let blank: String = input[matter.clone()]
             .chars()
             .map(|c| match c {
                 '\n' | '\r' => c.to_string(),
                 c => " ".repeat(c.len_utf8()),
             })
             .collect();
-        input.replace_range(..end, &blank);
+        input.replace_range(matter.clone(), &blank);
     });
     let arena = Arena::new();
     let root = comrak::parse_document(&arena, &input, &options());
@@ -73,23 +73,24 @@ pub(crate) fn blocks(text: &TextStore) -> Parsed {
     }
     Parsed {
         blocks: top,
-        front_matter: front_matter.map(|end| Range {
-            start: whole.start,
-            end: ctx.pos(end),
+        front_matter: front_matter.map(|matter| Range {
+            start: ctx.pos(matter.start),
+            end: ctx.pos(matter.end),
         }),
     }
 }
 
-/// The end of the front matter of `s`: a first line of exactly `---` up to
-/// the first later line of exactly `---`, whose end (before its line
-/// terminator) is returned. `None` if `s` has no closed front matter.
-fn front_matter_end(s: &str) -> Option<usize> {
-    let mut lines = s.split_inclusive('\n');
+/// The front matter of `s`: a first line of exactly `---`, after a byte
+/// order mark if there is one, up to the first later line of exactly `---`,
+/// without its line terminator. `None` if `s` has no closed front matter.
+fn front_matter(s: &str) -> Option<std::ops::Range<usize>> {
+    let start = byte_order_mark_len(s);
+    let mut lines = s[start..].split_inclusive('\n');
     let first = lines.next()?;
     if first.trim_end_matches(['\n', '\r']) != "---" || !first.ends_with('\n') {
         return None;
     }
-    let mut at = first.len();
+    let mut at = start + first.len();
     for line in lines {
         if line
             .strip_suffix('\n')
@@ -97,7 +98,7 @@ fn front_matter_end(s: &str) -> Option<usize> {
             .trim_end_matches('\r')
             == "---"
         {
-            return Some(at + 3);
+            return Some(start..at + 3);
         }
         at += line.len();
     }

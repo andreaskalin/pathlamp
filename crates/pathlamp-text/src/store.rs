@@ -179,8 +179,13 @@ impl JsonSchema for TextStore {
 /// The bytes of the byte order mark that `text`, the start of a file,
 /// starts with: 0 without one. It is no part of the file's content, so
 /// what the first line is told by starts after it.
-pub fn byte_order_mark_len(_text: &str) -> usize {
-    0
+pub fn byte_order_mark_len(text: &str) -> usize {
+    const MARK: char = '\u{feff}';
+    if text.starts_with(MARK) {
+        MARK.len_utf8()
+    } else {
+        0
+    }
 }
 
 /// How many leading bytes of `bytes`, a chunk of a stream, can be

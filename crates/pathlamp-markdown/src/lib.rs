@@ -65,10 +65,11 @@
 //!   it, and the `target` of the footnote-reference links to it.
 //! * Front matter: a first line of exactly `---` up to the next line of
 //!   exactly `---` is [`Document::front_matter`], delimiters included
-//!   (empty allowed), and is not a block. It is found here rather than by
-//!   comrak, which drops or shifts positions after it and picks a later
-//!   closing line when line endings are mixed; the front matter is
-//!   blanked (same bytes, line endings kept) before comrak sees the text.
+//!   (empty allowed), and is not a block. It starts after a byte order mark.
+//!   It is found here rather than by comrak, which drops or shifts positions
+//!   after it and picks a later closing line when line endings are mixed; the
+//!   front matter is blanked (same bytes, line endings kept) before comrak
+//!   sees the text.
 //!   An unclosed `---` is an ordinary thematic break.
 //!
 //! A range never includes a trailing line terminator or trailing blank
