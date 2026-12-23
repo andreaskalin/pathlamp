@@ -17,6 +17,12 @@ so that rows are not cut off and the columns stay in line.
 * **The record view** has the same count (`label_width + 3`; from reading,
   not shown with a probe).
 
+* **A list's hanging indent** (review of 2026-12-23's layout merges; older):
+  `width` in `crates/pathlamp-layout/src/list.rs` counts the marker's
+  characters, not its cells. `- text text text` at width 8: the first row's
+  text starts at column 3, the next rows' at column 2, and a code frame in a
+  bullet item has its top border one column to the right of its other rows.
+
 ## Acceptance criteria
 
 - [ ] With ambiguous characters wide, no row of a table in a stage other
@@ -25,9 +31,11 @@ so that rows are not cut off and the columns stay in line.
 - [ ] The frozen first column ends where its bar ends, at both widths.
 - [ ] No row of the record view is wider than its width, except by a
       single grapheme that is.
+- [ ] The rows of a list item, and of a code frame in it, start at one
+      column.
 - [ ] With ambiguous characters narrow nothing changes.
 
 ## Execution notes
 
 * **Crates:** pathlamp-layout. **Split roles** (P100).
-* **Points:** 3. **Model:** sonnet.
+* **Points:** 4 (3 before the list's indent). **Model:** sonnet.
