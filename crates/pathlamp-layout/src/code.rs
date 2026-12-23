@@ -733,4 +733,29 @@ mod tests {
             assert_eq!(drawn, width_of(run, width) + cells, "{run:?}, {cells}");
         }
     }
+
+    /// Spacing marks take a cell less after the space before the label,
+    /// and prepended marks may take the space after it: the width is that
+    /// of the run as drawn, with a cell of space at its end, and the label
+    /// is cut by it.
+    #[test]
+    fn a_label_is_cut_and_counted_by_the_cells_it_is_drawn_with() {
+        let width = WidthOptions::default();
+        let marks = [cell("\u{9cb}\u{9cb}", 2)];
+        let prepended = [cell("\u{600}\u{600}", 2)];
+        let plain = [cell("a", 1), cell("b", 1)];
+        for (cells, room, expected) in [
+            (&plain[..], 4, Some((" ab ", 4))),
+            (&plain, 3, Some((" a ", 3))),
+            (&plain, 2, None),
+            (&marks, 3, Some((" \u{9cb}\u{9cb} ", 3))),
+            (&marks, 2, None),
+            (&prepended, 4, Some((" \u{600}\u{600}  ", 4))),
+            (&prepended, 3, None),
+        ] {
+            let shown = label_run(cells, room, width);
+            let expected = expected.map(|(text, cells)| (text.to_string(), cells));
+            assert_eq!(shown, expected, "room {room}");
+        }
+    }
 }
