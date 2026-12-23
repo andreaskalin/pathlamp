@@ -1029,6 +1029,28 @@ mod tests {
     }
 
     #[test]
+    fn the_entries_of_a_derived_document_replaced_in_place_lie_within_it() {
+        let fourth = Pos {
+            offset: 6,
+            line: 4,
+            col: 1,
+        };
+        for left in [true, false] {
+            let mut open = Open::default();
+            open.jump(revised("results:x", "1\n2\n3\n4\n"), fourth);
+            open.jump(doc("/b"), START);
+            if !left {
+                open.step(-1, doc("results:x")).unwrap();
+            }
+
+            open.replace_derived(revised("results:x", "one\ntwo"));
+
+            let entry = &open.history().entries()[0];
+            assert_eq!((entry.pos.line, entry.pos.offset), (2, 4), "left: {left}");
+        }
+    }
+
+    #[test]
     fn a_place_the_document_still_has_is_kept_also_after_its_last_line_break() {
         let document = revised("/f", "one\ntwo\n");
         for offset in 0..=document.text.text().len() {
