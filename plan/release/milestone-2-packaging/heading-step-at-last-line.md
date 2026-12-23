@@ -54,3 +54,9 @@ test was changed.
   the lines above it, stays: it does not go to that line's first row.
 * A previous `block` from a later row of the first block goes to the
   block's first row today, as in markdown. Not pinned either way.
+
+## Settled by the orchestrator (2026-12-23)
+
+* From a later row of the first entry's line, "previous heading" goes
+  nowhere: the entry shown is the one the cursor is on.
+* "Previous block" inside the first block goes to its first row, as today.

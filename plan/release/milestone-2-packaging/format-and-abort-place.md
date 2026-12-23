@@ -48,3 +48,8 @@ test was changed.
   and the mode off Escape moves the cursor today:
   search-place-mode-off, not pinned here. The keys' guard is with the
   mode on.
+
+## Settled by the orchestrator (2026-12-23)
+
+* `search.start` and `search.abort` by command, with the cursor mode off, are
+  this story's. The prompt with the mode off is search-place-mode-off.
