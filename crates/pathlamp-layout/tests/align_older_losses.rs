@@ -135,6 +135,54 @@ fn the_thick_space_entity() {
     );
 }
 
+// A lone CR, and a NUL before a line ending, in a code span.
+
+#[test]
+fn a_lone_cr_in_a_code_span() {
+    maps(
+        "`a\rbcd`",
+        &[("a", "a"), (" ", "\r"), ("b", "b"), ("c", "c"), ("d", "d")],
+    );
+}
+
+#[test]
+fn a_lone_cr_that_opens_a_code_span() {
+    maps(
+        "`\rbcd`",
+        &[(" ", "\r"), ("b", "b"), ("c", "c"), ("d", "d")],
+    );
+}
+
+#[test]
+fn a_nul_before_a_newline_in_a_code_span() {
+    maps(
+        "`a\0\nbcd`",
+        &[
+            ("a", "a"),
+            (" ", "\0"),
+            (" ", "\n"),
+            ("b", "b"),
+            ("c", "c"),
+            ("d", "d"),
+        ],
+    );
+}
+
+#[test]
+fn a_nul_before_a_crlf_in_a_code_span() {
+    maps(
+        "`a\0\r\nbcd`",
+        &[
+            ("a", "a"),
+            (" ", "\0"),
+            (" ", "\r\n"),
+            ("b", "b"),
+            ("c", "c"),
+            ("d", "d"),
+        ],
+    );
+}
+
 // Two spaces before the text of a code span. CommonMark strips one space
 // from each end, so of the two spaces at the start the first is stripped
 // and the second is shown.
