@@ -37,16 +37,16 @@ pub(crate) struct Moves {
     /// after the freeze, as the window view has it
     /// ([`DocView::back_at`]).
     began: Option<Began>,
-    /// Whether a search was in progress when the view last followed.
-    live: bool,
+    /// The number of the search in progress when the view last followed.
+    live: Option<u64>,
 }
 
 /// The screen a search begun by command began on: rows of the layout,
 /// which no step of the window tests changes.
 #[derive(Clone, Copy)]
 pub(crate) struct Began {
-    /// The offset the session has the search begin at.
-    offset: usize,
+    /// The number of the search (`Session::search_number`).
+    number: u64,
     top: usize,
     cursor: usize,
     hscroll: usize,
@@ -94,16 +94,15 @@ pub(crate) fn classify(session: &mut Session) -> Moved {
 /// when a search begun by command is back where it began, cancelled or
 /// without a match, not at a match there.
 pub(crate) fn back(session: &mut Session, moved: Moved) -> Option<Began> {
-    let live = session.search_start().map(|start| start.pos.offset);
-    let at = session.current_location()?;
-    let (offset, viewless) = (at.pos.offset, at.view.is_none());
+    let live = session.search_number();
+    let returned = session.search_returned();
     let searched = matches!(moved, Moved::Search { typing: false, .. });
     let view = session.state_mut::<ViewState>()?;
-    let seen = std::mem::replace(&mut view.search.live, live.is_some());
-    if let Some(start) = live.filter(|_| searched && !seen) {
+    let seen = std::mem::replace(&mut view.search.live, live);
+    if let Some(number) = live.filter(|_| searched && live != seen) {
         let shown = view.active();
         view.search.began = Some(Began {
-            offset: start,
+            number,
             top: shown.top,
             cursor: shown.cursor,
             hscroll: shown.hscroll,
@@ -114,10 +113,7 @@ pub(crate) fn back(session: &mut Session, moved: Moved) -> Option<Began> {
     if live.is_none() {
         view.search.began = None;
     }
-    let began = began.filter(|began| searched && began.offset == offset)?;
-    let found = session.dispatch("search.matches", json!({})).ok()?;
-    let none = found["matches"].as_array().is_some_and(Vec::is_empty);
-    (none || !viewless).then_some(began)
+    began.filter(|began| searched && returned == Some(began.number))
 }
 
 /// What the view had before a search moved the location, to be put on
