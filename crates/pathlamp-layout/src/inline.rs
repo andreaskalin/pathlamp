@@ -277,3 +277,29 @@ fn entity(s: &str) -> Option<usize> {
     };
     valid.then_some(semi + 2)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each grapheme of `rendered` with the slice of `source` it is
+    /// aligned with.
+    fn aligned<'a>(rendered: &'a str, source: &'a str, code: bool) -> Vec<(&'a str, &'a str)> {
+        align(rendered, source, 0..source.len(), code)
+            .into_iter()
+            .map(|(g, range)| (g, &source[range]))
+            .collect()
+    }
+
+    #[test]
+    fn an_entity_of_two_characters_is_the_source_of_both() {
+        assert_eq!(
+            aligned("\u{226b}\u{20d2}&b", "&nGt;&amp;b", false),
+            [("\u{226b}\u{20d2}", "&nGt;"), ("&", "&amp;"), ("b", "b")]
+        );
+        assert_eq!(
+            aligned("\u{600}\u{226b}\u{20d2}b", "\u{600}&nGt;b", false),
+            [("\u{600}\u{226b}\u{20d2}", "\u{600}&nGt;"), ("b", "b")]
+        );
+    }
+}
