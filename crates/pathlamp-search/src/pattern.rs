@@ -1,4 +1,114 @@
-//! The regular expression that is compiled for a pattern as typed.
+//! The regular expression that is compiled for a pattern as typed, for
+//! every `mode=regex`. It is the syntax of the `regex` crate, but a `{`
+//! that begins no repetition and an empty pair of parentheses are text.
+
+use regex_syntax::ast::parse::Parser;
+use regex_syntax::hir::translate::Translator;
+
+use crate::PatternError;
+
+/// The regular expression for the pattern `typed`. The offset of an error
+/// is one in `typed`.
+pub(crate) fn body(typed: &str) -> Result<String, PatternError> {
+    let (pattern, added) = escape_text(typed);
+    let error = |offset: usize, message: String| PatternError {
+        offset: offset - added.partition_point(|&at| at < offset),
+        message,
+    };
+    let ast = Parser::new()
+        .parse(&pattern)
+        .map_err(|e| error(e.span().start.offset, e.kind().to_string()))?;
+    Translator::new()
+        .translate(&pattern, &ast)
+        .map_err(|e| error(e.span().start.offset, e.kind().to_string()))?;
+    Ok(pattern)
+}
+
+/// `typed` with a backslash before each `{` that begins no repetition and
+/// before both of an empty pair of parentheses, and where in the result
+/// those backslashes are. In a class these characters are text with a
+/// backslash or without one, so it does not matter what is in a class.
+fn escape_text(typed: &str) -> (String, Vec<usize>) {
+    let mut pattern = String::with_capacity(typed.len());
+    let mut added = Vec::new();
+    let mut rest = typed;
+    // Whether what is before `rest` can be repeated.
+    let mut repeatable = false;
+    while let Some(first) = rest.chars().next() {
+        let (len, is_text) = match first {
+            '\\' => (escape_len(rest), false),
+            '(' if rest.starts_with("()") => (2, true),
+            '(' => (group_start_len(rest), false),
+            '{' => (1, !(repeatable && is_repetition(rest))),
+            _ => (first.len_utf8(), false),
+        };
+        let (token, after) = rest.split_at(len);
+        if is_text {
+            for c in token.chars() {
+                added.push(pattern.len());
+                pattern.extend(['\\', c]);
+            }
+        } else {
+            pattern.push_str(token);
+        }
+        repeatable = is_text || !matches!(first, '(' | '|');
+        rest = after;
+    }
+    (pattern, added)
+}
+
+/// The length of the escape `rest` begins with, with its braces if it is
+/// one that has them: `\p{L}`, `\x{41}`, `\b{start}`.
+fn escape_len(rest: &str) -> usize {
+    const BOUNDARIES: [&str; 4] = ["{start}", "{end}", "{start-half}", "{end-half}"];
+    let mut chars = rest.chars().skip(1);
+    let Some(kind) = chars.next() else {
+        return rest.len();
+    };
+    let len = 1 + kind.len_utf8();
+    let after = &rest[len..];
+    let braces = match kind {
+        'p' | 'P' | 'x' | 'u' | 'U' if after.starts_with('{') => {
+            after.find('}').map_or(after.len(), |end| end + 1)
+        }
+        'b' => BOUNDARIES
+            .iter()
+            .find(|name| after.starts_with(**name))
+            .map_or(0, |name| name.len()),
+        _ => 0,
+    };
+    len + braces
+}
+
+/// The length of what begins the group at the start of `rest`: `(`, or
+/// with its name or flags, `(?P<name>`, `(?i:`, and all of `(?i)`.
+fn group_start_len(rest: &str) -> usize {
+    let Some(inner) = rest.strip_prefix("(?") else {
+        return 1;
+    };
+    let name = inner.strip_prefix("P<").or_else(|| inner.strip_prefix('<'));
+    let after = match name {
+        Some(name) => name.trim_start_matches(|c: char| c.is_alphanumeric() || "_.[]".contains(c)),
+        None => inner.trim_start_matches(|c| "imsRUux-".contains(c)),
+    };
+    if after.starts_with([':', ')', '>']) {
+        rest.len() - after.len() + 1
+    } else {
+        1
+    }
+}
+
+/// Whether `rest` begins with `{n}`, `{n,}` or `{n,m}`.
+fn is_repetition(rest: &str) -> bool {
+    let digits = |s: &str| s.len() - s.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let low = digits(&rest[1..]);
+    let after = &rest[1 + low..];
+    low > 0
+        && (after.starts_with('}')
+            || after
+                .strip_prefix(',')
+                .is_some_and(|high| high[digits(high)..].starts_with('}')))
+}
 
 #[cfg(test)]
 mod tests {

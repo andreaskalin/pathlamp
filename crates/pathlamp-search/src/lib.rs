@@ -211,12 +211,7 @@ fn ranges(regex: &regex::Regex, text: &TextStore) -> Vec<Range> {
 fn compile(query: &Query) -> Result<(regex::Regex, String), PatternError> {
     let body = match query.mode {
         Mode::Plain => regex::escape(&query.pattern),
-        Mode::Regex => {
-            if let Err(e) = regex_syntax::Parser::new().parse(&query.pattern) {
-                return Err(syntax_error(&e));
-            }
-            query.pattern.clone()
-        }
+        Mode::Regex => pattern::body(&query.pattern)?,
     };
     let body = if query.word {
         format!(r"\b(?:{body})\b")
@@ -252,15 +247,6 @@ fn stays_in_line(hir: &regex_syntax::hir::Hir) -> bool {
         HirKind::Capture(capture) => stays_in_line(&capture.sub),
         HirKind::Concat(subs) | HirKind::Alternation(subs) => subs.iter().all(stays_in_line),
     }
-}
-
-fn syntax_error(e: &regex_syntax::Error) -> PatternError {
-    let (offset, message) = match e {
-        regex_syntax::Error::Parse(e) => (e.span().start.offset, e.to_string()),
-        regex_syntax::Error::Translate(e) => (e.span().start.offset, e.to_string()),
-        _ => (0, e.to_string()),
-    };
-    PatternError { offset, message }
 }
 
 fn is_insensitive(query: &Query) -> bool {
