@@ -40,7 +40,7 @@ done
 if [ -z "$expect" ]; then
     # The version of the workspace, from the root manifest, when the
     # repository is there.
-    expect=$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p}' "$repo/Cargo.toml")
+    expect=$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p;}' "$repo/Cargo.toml")
 fi
 [ -n "$expect" ] || { echo "install-smoke: no version to expect; pass --expect" >&2; exit 2; }
 
