@@ -77,6 +77,14 @@ of 7,552 runs, now none. Each of the four reviews before a merge found
 something that the implementer's own comparison had not: compare by
 invariants (a twin viewer) as well as with `main`. The red check once ran past
 ten minutes and overlapped an implementer started too early: wait for its end.
+In the early morning: **marks-after-reopen** and **toc-blank-after-dir-pane**
+(results of jobs lost behind the directory pane), and
+**back-keeps-cursor-entry** (P107: a history place holds the top row and the
+cursor's row; right in 99.8% of random returns, 58% before; the frozen oracle
+of the window tests had to learn the rule). Andreas decided P108: `n` and an
+empty search line as `less` and vim do. A reviewer deleted
+/var/tmp/pathlamp-tui-* by a pattern while suites ran; nothing failed, and the
+briefs now say: delete by exact path.
 
 **2026-12-22.** The first session in the incus container (Ubuntu 26.04.1,
 kernel 7.0.0-48, rustc 1.98.1, 30 CPUs already pinned to 0-7,10-31). The
