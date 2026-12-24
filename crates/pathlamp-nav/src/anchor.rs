@@ -492,4 +492,16 @@ mod tests {
         let text = "one\r\n\r\ntwo\r\n";
         assert_eq!(moved(text, text, 6), (6, Stage::Exact));
     }
+
+    #[test]
+    fn of_two_lines_as_alike_the_one_between_the_kept_neighbours_is_the_changed_one() {
+        let old = "a kept line\nremoved\nremoved too\ncall the plumber about the tap\nlast\n";
+        let new = "a kept line\ncall the plumber about the sink\nlast\n\
+                   call the plumber about the door\nmore\n";
+        let plumber = |text: &str| text.find("plumber").unwrap();
+        assert_eq!(
+            moved(old, new, plumber(old)),
+            (plumber(new), Stage::Snippet)
+        );
+    }
 }
