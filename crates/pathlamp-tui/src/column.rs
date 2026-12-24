@@ -283,9 +283,10 @@ impl DocView {
     }
 
     /// Turns the column cursor off and ends the selection: what leaving
-    /// the cursor mode is.
+    /// the cursor mode is. The cursor stays on the text it was on
+    /// ([`DocView::end_column`]).
     pub(crate) fn leave_cursor_mode(&mut self) {
-        self.column = None;
+        self.end_column();
         self.selection = None;
     }
 
@@ -486,7 +487,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             if enabled {
                 view.column_on(at)?;
             } else {
-                view.active_mut().column = None;
+                view.active_mut().end_column();
                 view.area_mut().selection = None;
             }
             let place = view.active().column_place();
@@ -506,12 +507,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 /// while a pane had the focus was no mode yet, and stays.
 pub(crate) fn leave_unfocused(session: &mut pathlamp_core::Session) {
     if leaves_unfocused(session) {
-        let view = view_of(session);
-        if view.panes.is_focused(crate::dir_pane::NAME) {
-            // The reader comes back to the place ([`crate::away`]).
-            view.area_mut().end_column();
-        }
-        view.area_mut().leave_cursor_mode();
+        view_of(session).area_mut().leave_cursor_mode();
     }
 }
 

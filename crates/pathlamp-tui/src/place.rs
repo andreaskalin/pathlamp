@@ -95,21 +95,21 @@ impl Position {
         Position { rows, ..self }
     }
 
-    /// Whether both have the cursor and the top on the same source lines, in
-    /// whatever rows.
-    pub(crate) fn same_lines(self, other: Position) -> bool {
-        let rows = other.rows;
-        let top_line = self.rows.top_line;
-        Position { rows, ..self } == other && top_line == rows.top_line
+    /// Whether `now` has the cursor and the top on the source lines of this
+    /// position, in whatever rows, and no other character to tell: the end
+    /// of the cursor mode is no motion.
+    pub(crate) fn same_lines(self, now: Position) -> bool {
+        let lines = |at: Position| (at.line, at.rows.top_line, at.hscroll);
+        lines(self) == lines(now) && (now.offset.is_none() || now.offset == self.offset)
     }
 
     /// Whether the session's place in its line, told at this position, holds
-    /// at `now` too: the lines are the same, or only those on the screen are
-    /// others and the view has no character to tell. With the cursor mode on
-    /// it has, and tells it.
+    /// at `now` too. It does until the cursor leaves the line, wherever in it
+    /// the place came from (the cursor mode, a match, a script) and whatever
+    /// else the screen shows. While the cursor mode is on the view has a
+    /// character, and tells it.
     pub(crate) fn same_place(self, now: Position) -> bool {
-        let no_character = (self.offset, now.offset) == (None, None);
-        self.same_lines(now) || (no_character && self.line == now.line)
+        self.same_lines(now) || (now.offset.is_none() && self.line == now.line)
     }
 }
 
