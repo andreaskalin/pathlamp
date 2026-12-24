@@ -51,3 +51,35 @@ so that I know which code it is about.
 * `--version` and `-V` only: `pathlamp 0.1.0 (3f2a91c)`. The man page, the completions
   and `--help` never say it. `scripts/install-smoke.sh --path` accepts both forms for
   a build from the repository; `--registry` the version alone.
+
+## Test writer's notes (2026-12-24)
+
+Shape:
+
+* `crates/pathlamp/build_commit.rs`: `ask(&Build { profile, manifest_dir, version, git })
+  -> Answer { commit, watch }`. `git` is the program to run, so a test can name one that
+  is missing or fails. `watch` is what `build.rs` gives to `rerun-if-changed`; a path
+  that is not there would run the script at every build, so each must exist.
+* `crates/pathlamp/build.rs` calls it with `PROFILE`, `CARGO_MANIFEST_DIR`,
+  `CARGO_PKG_VERSION` and `git`, and gives the commit as
+  `cargo::rustc-env=PATHLAMP_BUILD_COMMIT=...`. The stub does none of this.
+* `main.rs`: `command_saying(commit)` is the command of a build that says `commit`;
+  `cli_command()` is to pass it `option_env!("PATHLAMP_BUILD_COMMIT")`. The unit tests
+  (`version_commit_tests`) need `generate::render` to leave the commit out even when it
+  is handed a command that says it.
+* `crates/pathlamp/tests/build_commit.rs` asks `ask` about small repositories, and builds
+  a tiny crate with a copy of `build.rs` and `build_commit.rs` (a third file of the
+  script has to be added to the list there). `xtask/tests/install_smoke.rs` runs the
+  script with a fake `cargo` on `PATH`.
+
+Not tested:
+
+* That `cli_command()` reads `PATHLAMP_BUILD_COMMIT`: only a release build of the whole
+  binary shows it. Check once by hand: `cargo build --release -p pathlamp`, then
+  `--version`.
+* A branch whose loose ref is missing (packed) gets one at the next commit, which changes
+  neither `HEAD` nor `packed-refs`; the packed test fails for a script that watches only
+  those.
+* A tag made after a build changes nothing that is watched as the story has it, so a
+  rebuild at the tag may still say the commit. Neither way is tested.
+
