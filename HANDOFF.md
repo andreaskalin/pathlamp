@@ -28,7 +28,7 @@ release binary rebuilt.
 
 * **Phase 5 (0.3): every story done;** four milestones wait for demos.
 * **Ready to do, release 2** (filed 2026-12-24): search-takes-a-pattern (`/` as
-  a regular expression; Andreas is told and may say no), resize-keeps-match;
+  a regular expression; Andreas is told and may say no), resize-keeps-match, red-killed-leaves-builds;
   after typed-and-reloaded-place: heading-letter-over-reload,
   changed-line-with-new-number.
 * **Waiting for CI runs (no work):** long-line-budgets-on-runners (3 of 5
