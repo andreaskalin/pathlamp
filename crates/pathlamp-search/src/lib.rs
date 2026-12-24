@@ -12,9 +12,11 @@ pub mod fuzzy;
 pub mod history;
 mod pattern;
 mod session;
+mod shown;
 pub mod tree;
 
 pub use session::{Direction, Session, first_from, overlapping, step};
+pub use shown::{Reached, Stopped};
 
 /// How the pattern is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
