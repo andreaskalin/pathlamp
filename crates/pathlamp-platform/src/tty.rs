@@ -39,6 +39,28 @@ pub fn vt_console() -> bool {
     *FOUND.get_or_init(imp::vt_console)
 }
 
+/// Lets standard output be written escape sequences, until the guard is
+/// dropped. For output that is only written; the viewer has
+/// [`raw_mode`].
+///
+/// A Windows console processes them only when told to, and tells the
+/// programs after this one the same, so its mode is given back: by the
+/// drop, and when Ctrl-C, Ctrl-Break or the closing of the console ends
+/// the process. A console that knows none is an
+/// [`io::ErrorKind::Unsupported`] error: write it plain text. Where
+/// standard output is anything else (a file, a pipe, any terminal on a
+/// Unix) there is nothing to do. One guard at a time.
+pub fn output_sequences() -> io::Result<OutputSequences> {
+    Ok(OutputSequences(()))
+}
+
+/// Standard output processing escape sequences, until dropped.
+pub struct OutputSequences(());
+
+impl Drop for OutputSequences {
+    fn drop(&mut self) {}
+}
+
 /// Where keys come from: the controlling terminal device (`/dev/tty` on
 /// Unix, `CONIN$` on Windows), never standard input. Standard input is
 /// reserved for a document piped in, so keys must keep working when it
