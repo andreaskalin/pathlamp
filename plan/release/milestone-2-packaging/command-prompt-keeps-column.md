@@ -29,3 +29,30 @@ so that Escape changes nothing.
 * **Crates:** pathlamp-tui. **Split roles** (P100). After
   search-prompt-gives-back.
 * **Points:** 2. **Model:** sonnet.
+
+## Test writer's notes (2026-12-24)
+
+* **Tests** (`crates/pathlamp-tui/tests/`): `prompt_keeps_column.rs` (red),
+  `prompt_keeps_column_guards.rs` (pass today), shared viewer in
+  `prompt_keeps_column_common/`.
+* **Cause, Escape:** `prompt.abort` in `prompt.rs` puts back the view only
+  (`ViewState::restore`), which sets `reported` to `None`; the next
+  catch-up then tells the session the start of the line. `Origin::location`
+  has the offset and it is not used. Outside the cursor mode the view has
+  no offset to tell.
+* **Cause, cut line:** `ViewState::restore` goes by `top_line` and drops
+  `top_row`.
+* **Cause, `v`:** `n` moves the session only within a line outside the
+  cursor mode; the column then begins on the first search mark of the
+  cursor line (`column_on`, `first_mark`), not where the session is.
+* **Seen with a prototype** (restore the offset after `view.restore`): not
+  enough. Over an open `/`, `session.info` right after `search.abort` in
+  `record_origin` is not yet where the session was (`give_back` puts the
+  column later). After a script's `nav.goto` the way back is `nav.jump`,
+  which needs the column too. A reload that changed the line must not get
+  the old offset (the guard catches it).
+* **Read into the criteria:** after a script moved the session
+  (`nav.update`, `nav.goto`), Escape gives the place from before the prompt,
+  as the description of `prompt.abort` says. In the cursor mode the mode
+  stays off after Escape, as today; only the session's place is asked.
+* No existing test was changed.
