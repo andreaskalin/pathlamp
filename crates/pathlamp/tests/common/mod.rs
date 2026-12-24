@@ -63,13 +63,14 @@ pub fn sweep(base: &Path, prefix: &str, now: SystemTime) {
 
 /// The variables of the reader's environment that the binary reads and
 /// that [`isolate`] removes.
-const REMOVED: [&str; 6] = [
+const REMOVED: [&str; 7] = [
     "XDG_CONFIG_HOME",
     "XDG_STATE_HOME",
     "XDG_CACHE_HOME",
     "PATHLAMP_CONFIG",
     "PATHLAMP",
     "VISUAL",
+    "VTE_VERSION",
 ];
 
 /// A path for a `HOME` that no other call in this process has, and
