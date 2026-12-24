@@ -63,3 +63,8 @@ so that I can decide for myself what I think of that.
   in `xtask/src/licences.rs`; the two READMEs carry the same paragraph.
 * The line is clap's `after_help`; in the man page it stands under the
   heading `EXTRA`, which `clap_mangen` gives it, before `VERSION`.
+
+* The orchestrator made the screen of
+  `spawn_runs_the_real_pathlamp_binary_and_shows_its_help`
+  (`crates/pathlamp-ptytest/tests/harness.rs`) 100 rows tall: the new line at the
+  end of the help had moved its first line off a screen of 80.
