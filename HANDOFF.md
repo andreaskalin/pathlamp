@@ -11,10 +11,12 @@ file. Progress bars: `python3 plan/status.py`, never here.
 Updated 2026-12-24, evening. **pathlamp 0.1.0 is on crates.io** (23 crates, tag
 `v0.1.0` on `b2bce82d`).
 
-**Under way:**
+**Under way** (three worktrees; watch the disk, 60 GB free at least):
 
-1. **`../pathlamp-wt/chopped-marks`** (marks-of-a-chopped-long-line): the test writer.
-2. **`../pathlamp-wt/keys-never-wait`** (keys-never-wait-for-a-search): the test writer.
+1. **`../pathlamp-wt/chopped-marks`** (marks-of-a-chopped-long-line): red checked, the
+   implementer works. Merged before keys-never-wait: both touch the search in core.
+2. **`../pathlamp-wt/keys-never-wait`** (keys-never-wait-for-a-search): red checked, open
+   points settled in the story, the implementer works. Stress before the merge.
 3. **The publish rehearsal is held:** Andreas said yes (2026-12-24) to push the tag
    `v0.1.0-rehearsal` on `741926c9` once CI run 51648576904 had passed `linux-musl` and
    `macos`, and to delete it afterwards. `macos` failed (long-line-budgets-on-runners: a
@@ -22,10 +24,14 @@ Updated 2026-12-24, evening. **pathlamp 0.1.0 is on crates.io** (23 crates, tag
    a token exchanged in the job `publish`, then a stop at "already exists". No other `v*`
    tag without his word.
 
-**The Windows viewer is planned for 0.2.0** (P113; term 5's five open stories, 18 points):
-he tries it on Windows 11 at the checkpoint in windows-viewer, perhaps on 2026-12-25; he
-installs with `cargo install --git ... --branch ...` there. If it goes badly, 0.2.0 goes
-without it. yanked-crates-fail (1) is before 0.2.0 too.
+**The Windows viewer** (P113, for 0.2.0): `../pathlamp-wt/windows-console` has four
+stories (console-modes, console-input, caps, viewer), merged together. All its Windows
+tests pass on GitHub (run 51664852409, commit 051c28e5). The implementer is on the second
+part (`render` in an old console, the title, docs). Andreas has the install command for
+the branch `windows-viewer` and tries it when he has time; his verdict is the checkpoint.
+Windows tests run on the temporary branch `ci-windows-console` (HEAD with only a probe
+workflow, about a minute; delete both branches afterwards). Then windows-plain-paths and
+windows-viewer-tried. yanked-crates-fail (1) is before 0.2.0 too.
 
 **Before 0.2.0 is published** (P111; Andreas says when): marks-of-a-chopped-long-line (3), keys-never-wait-for-a-search (8; design in
 search-does-not-freeze.md). vte-terminals is merged, its try in
