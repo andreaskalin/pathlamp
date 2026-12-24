@@ -353,6 +353,21 @@ mod tests {
     }
 
     #[test]
+    fn step_takes_the_largest_count_round_and_round() {
+        let m = starts(&[10, 20, 30]);
+        let same = (usize::MAX - 1) % m.len() + 1;
+        for origin in [0, 10, 15, 30, 40] {
+            for direction in [Direction::Forward, Direction::Backward] {
+                assert_eq!(
+                    step(&m, origin, direction, usize::MAX),
+                    step(&m, origin, direction, same).map(|(index, _)| (index, true)),
+                    "{direction:?} from {origin}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn step_on_no_matches_is_none() {
         assert_eq!(step(&[], 0, Direction::Forward, 1), None);
     }
