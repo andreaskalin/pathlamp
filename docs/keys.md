@@ -828,7 +828,6 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `backspace`, `ctrl-h` | `prompt.edit action=delete_char direction=back` | profile:emacs |
 | `ctrl-a`, `home` | `prompt.edit action=move_line direction=back` | profile:emacs |
 | `ctrl-b`, `left` | `prompt.edit action=move_char direction=back` | profile:emacs |
-| `ctrl-c`, `esc` | `prompt.abort` | profile:emacs |
 | `ctrl-d`, `delete` | `prompt.edit action=delete_char direction=forward` | profile:emacs |
 | `ctrl-e`, `end` | `prompt.edit action=move_line direction=forward` | profile:emacs |
 | `ctrl-f`, `right` | `prompt.edit action=move_char direction=forward` | profile:emacs |
@@ -839,6 +838,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `ctrl-u`, `shift-home` | `prompt.edit action=kill_to_start` | profile:emacs |
 | `ctrl-y`, `shift-insert` | `prompt.edit action=yank` | profile:emacs |
 | `enter` | `prompt.accept` | profile:emacs |
+| `esc` | `prompt.abort` | profile:emacs |
 | `space` | `prompt.edit action=insert text=" "` | profile:emacs |
 | `tab` | `prompt.edit action=complete` | profile:emacs |
 
@@ -853,7 +853,6 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `backspace`, `ctrl-h` | `prompt.edit action=delete_char direction=back` | profile:emacs |
 | `ctrl-a`, `home` | `prompt.edit action=move_line direction=back` | profile:emacs |
 | `ctrl-b`, `left` | `prompt.edit action=move_char direction=back` | profile:emacs |
-| `ctrl-c`, `esc` | `prompt.abort` | profile:emacs |
 | `ctrl-d`, `delete` | `prompt.edit action=delete_char direction=forward` | profile:emacs |
 | `ctrl-e`, `end` | `prompt.edit action=move_line direction=forward` | profile:emacs |
 | `ctrl-f`, `right` | `prompt.edit action=move_char direction=forward` | profile:emacs |
@@ -864,6 +863,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `ctrl-u`, `shift-home` | `prompt.edit action=kill_to_start` | profile:emacs |
 | `ctrl-y`, `shift-insert` | `prompt.edit action=yank` | profile:emacs |
 | `enter` | `prompt.accept` | profile:emacs |
+| `esc` | `prompt.abort` | profile:emacs |
 | `space` | `prompt.edit action=insert text=" "` | profile:emacs |
 | `tab` | `prompt.edit action=complete` | profile:emacs |
 
