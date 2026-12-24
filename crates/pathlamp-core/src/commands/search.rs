@@ -190,11 +190,15 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "search.next",
             Layer::Session,
             Stability::Unstable,
-            "Moves the cursor `count` (default 1) matches forward from \
-             where it is now, to the start of the match, with no history \
-             entry. Uses the pattern and options of the search in \
-             progress, else of the last accepted one. Going past the end of the document \
-             goes on from the start, and `wrapped` says so. Makes \
+            "Moves the cursor `count` (default 1) matches on from where it \
+             is now, in the direction of the last accepted search of the \
+             document (backward after `search.start direction=backward` or \
+             a `?` prompt), to the start of the match, with no history \
+             entry; the direction stays as it is. Uses the pattern and \
+             options of the search in progress, which it goes forward in, \
+             else of the last accepted one. Going past the end of the \
+             document (backward: the start) goes on from the other end, \
+             and `wrapped` says so. Makes \
              the matches of that pattern the highlighted ones, as \
              `search.matches` returns them, also after `search.clear`. Returns the location and `wrapped`. No \
              pattern set yet, or no match for \
@@ -207,9 +211,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "search.prev",
             Layer::Session,
             Stability::Unstable,
-            "As `search.next`, but `count` matches backward; past the \
-             start of the document it goes on from the end. Likewise \
-             makes the pattern's matches the highlighted ones.",
+            "As `search.next`, but against the direction of the last \
+             accepted search: backward after a forward one, forward after \
+             a backward one, and backward while a search is in progress. \
+             The direction stays as it is. Likewise makes the pattern's \
+             matches the highlighted ones.",
         ),
         |open: &mut Open, p: StepParams| {
             step_match(open, open.last_direction().reversed(), p.count)
