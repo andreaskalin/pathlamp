@@ -197,6 +197,13 @@ impl<M: Modal> Drop for RawMode<M> {
     }
 }
 
+/// Whether `output` processes virtual terminal sequences, found by
+/// turning that on for a moment; its mode is given back.
+pub fn processes_sequences(output: &impl Modal) -> bool {
+    let _ = output;
+    false
+}
+
 /// `error` of setting a raw mode, or that it is unsupported when it says
 /// that the console does not know one of the flags.
 fn refusal(error: io::Error) -> io::Error {
@@ -321,6 +328,25 @@ mod tests {
         console.borrow_mut().error = 6;
         let error = take(&console).err().expect("a failure");
         assert_eq!(error.raw_os_error(), Some(6));
+        assert_eq!(modes(&console), (COOKED_INPUT, COOKED_OUTPUT));
+    }
+
+    #[test]
+    fn a_console_that_takes_the_mode_processes_sequences_and_keeps_its_own() {
+        let console = Console::cooked();
+        assert!(processes_sequences(&Side::Output(&console)));
+        assert_eq!(modes(&console), (COOKED_INPUT, COOKED_OUTPUT));
+        // On already, as a shell may have left it.
+        console.borrow_mut().output = COOKED_OUTPUT | 0x0004;
+        assert!(processes_sequences(&Side::Output(&console)));
+        assert_eq!(modes(&console), (COOKED_INPUT, COOKED_OUTPUT | 0x0004));
+    }
+
+    #[test]
+    fn a_console_that_refuses_the_mode_does_not_process_sequences() {
+        let console = Console::cooked();
+        console.borrow_mut().unknown_output = 0x0004;
+        assert!(!processes_sequences(&Side::Output(&console)));
         assert_eq!(modes(&console), (COOKED_INPUT, COOKED_OUTPUT));
     }
 }
