@@ -4,6 +4,8 @@
 //! comrak joins what is left of the lines and parses that, so a line of its
 //! text starts after the prefix of the line in the source.
 
+use pathlamp_text::byte_order_mark_len;
+
 /// The columns a tab leads to are multiples of this.
 const TAB_STOP: usize = 4;
 
@@ -12,8 +14,6 @@ const CODE_INDENT: usize = 4;
 
 /// The columns of indent that lead into a footnote definition.
 const FOOTNOTE_INDENT: usize = 4;
-
-const BYTE_ORDER_MARK: char = '\u{feff}';
 
 /// A block around a paragraph.
 #[derive(Debug, Clone, Copy)]
@@ -106,10 +106,14 @@ impl<'a> Walk<'a> {
     /// At the start of `line`, number `number`: after a byte order mark,
     /// which comrak passes over on the first line only.
     fn new(line: &'a str, number: usize) -> Self {
-        let mark = number == 1 && line.starts_with(BYTE_ORDER_MARK);
+        let mark = if number == 1 {
+            byte_order_mark_len(line)
+        } else {
+            0
+        };
         Walk {
             line: line.as_bytes(),
-            at: if mark { BYTE_ORDER_MARK.len_utf8() } else { 0 },
+            at: mark,
             column: 0,
             left: 0,
         }

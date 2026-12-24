@@ -231,3 +231,16 @@ fn a_prose_extension_with_a_detected_language_is_source() {
     assert!(is_source("CMakeLists.txt", "project(x)\n"));
     assert!(is_source("script.txt", "#!/bin/sh\n"));
 }
+
+/// Release 2, front-matter-after-bom: editors on Windows put a byte order
+/// mark before the `#!`.
+#[test]
+fn a_shebang_after_a_byte_order_mark_names_the_language() {
+    for (text, want) in [
+        ("\u{feff}#!/bin/sh\necho\n", "shell"),
+        ("\u{feff}#!/usr/bin/env python3\r\n", "python"),
+    ] {
+        assert_eq!(lang("run", text), Some(want), "{text:?}");
+        assert!(is_source("run", text), "{text:?}");
+    }
+}

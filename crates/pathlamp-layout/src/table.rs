@@ -24,6 +24,8 @@
 //! outer border, every cell padded with one space either side, columns
 //! separated by `│`, and one divider line of `─` and `┼` under the
 //! header row only. Under `Ascii` glyphs these are `|`, `-` and `+`.
+//! A bar takes the cells it is drawn with, two where ambiguous
+//! characters are wide, in fitting, freezing and the record view alike.
 //!
 //! * A column is as wide as its widest rendered cell, measured in
 //!   display cells. A row with fewer cells than the table has columns
@@ -78,9 +80,10 @@
 //!   [`TALL_ROW`] lines, even if every column meets its floor.
 //! * The frozen header is the table's first [`header_lines`] lines: the
 //!   header row and its divider. The frozen first column is the first
-//!   [`first_column_width`] cells of every line: the first column with
-//!   its padding and the separator after it. Lines of the divider and
-//!   of body rows alike are as wide as the whole table.
+//!   [`first_column_width`] cells of every line: what containers put
+//!   before the table, then the first column with its padding and the
+//!   separator after it. Lines of the divider and of body rows alike are
+//!   as wide as the whole table.
 //! * No cell text is dropped or wrapped.
 //!
 //! # Record view
@@ -94,7 +97,9 @@
 //! is truncated. At widths of 1 to 3 half the width is one cell, and a
 //! wide grapheme of a label takes two: the label column is then two
 //! cells for every field, so the bar stays in one column. Such lines are
-//! wider than the width, as all the record's lines are there. Values keep
+//! wider than the width, as all the record's lines are there. A two-cell
+//! bar also narrows the label column as far as it must to leave the value
+//! a cell, so the lines fit from 6 cells on. Values keep
 //! their inline classes and source mapping and are left-aligned. A line's
 //! source is its cell's, the first line of a field from the cell's start
 //! and the others at its end. The layout has no [`TableLayout`] entry.
@@ -107,7 +112,7 @@ use crate::map::Unit;
 use crate::wrap::is_space;
 use crate::{BlockMode, FrozenRegion, Glyphs, TableLayout, TableStage, fallback, inline};
 use pathlamp_model::{Alignment, Block, BlockKind, Span};
-use pathlamp_text::WidthOptions;
+use pathlamp_text::{WidthOptions, width_of};
 
 /// One rendered cell: runs and units from column 0.
 #[derive(Default)]
@@ -173,10 +178,14 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
     let natural: Vec<usize> = (0..columns)
         .map(|c| rows.iter().map(|r| r[c].width).max().unwrap_or(0))
         .collect();
+    let g = glyph(b.glyphs());
+    let bar = width_of(g.bar, b.width_options());
+    // Every column's padding, and the bars between them.
+    let chrome = 2 * columns + bar * columns.saturating_sub(1);
     let room = b
         .width()
         .saturating_sub(b.context_width())
-        .checked_sub((3 * columns).saturating_sub(1))
+        .checked_sub(chrome)
         .filter(|_| columns > 0);
     let mode = b.block_mode(&block.id);
     let fit = room.and_then(|room| {
@@ -227,7 +236,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
     };
     let frozen = (stage == TableStage::Scroll).then(|| FrozenRegion {
         header_lines: 2.min(block.rows.len() * 2),
-        first_column_width: widths[0] + 2 + usize::from(columns > 1),
+        first_column_width: b.context_width() + widths[0] + 2 + if columns > 1 { bar } else { 0 },
     });
     b.tables.push(TableLayout {
         block: block.id.clone(),
@@ -239,7 +248,6 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
             .map(|row| row.into_iter().map(|c| vec![c]).collect())
             .collect()
     });
-    let g = glyph(b.glyphs());
     let id = block.id.as_str();
     let mut at = block.source.start.offset;
     for (i, row) in block.rows.iter().enumerate() {
@@ -295,8 +303,16 @@ pub(crate) fn lay_out_record(b: &mut Builder<'_>, text: &str, block: &Block, row
     let labels: Vec<Rendered> = (0..columns)
         .map(|c| render_cell(b, text, &block.id, cell(headers, c)))
         .collect();
+    let g = glyph(b.glyphs());
+    let bar = width_of(g.bar, b.width_options());
     let widest = labels.iter().map(|l| l.width).max().unwrap_or(0);
-    let label_width = widest.clamp(1, (b.width() / 2).max(1));
+    let mut most = b.width() / 2;
+    if bar > 1 {
+        // Half the width may leave a wide bar no room: leave the value a
+        // cell after the bar and its spaces.
+        most = most.min(b.width().saturating_sub(bar + 3));
+    }
+    let label_width = widest.clamp(1, most.max(1));
     let id = block.id.as_str();
     let labels: Vec<Vec<Rendered>> = (0..columns)
         .map(|c| wrap_cell(b, text, id, cell(headers, c), label_width))
@@ -305,8 +321,7 @@ pub(crate) fn lay_out_record(b: &mut Builder<'_>, text: &str, block: &Block, row
     // as wide as the widest line.
     let widest = labels.iter().flatten().map(|l| l.width).max().unwrap_or(0);
     let label_width = label_width.max(widest);
-    let value_width = b.width().saturating_sub(label_width + 3).max(1);
-    let g = glyph(b.glyphs());
+    let value_width = b.width().saturating_sub(label_width + bar + 2).max(1);
     for (c, label) in labels.iter().enumerate() {
         let value = wrap_cell(b, text, id, cell(values, c), value_width);
         let (start, end) = match (cell(values, c).first(), cell(values, c).last()) {
@@ -486,7 +501,7 @@ impl Row {
 
     /// Text that is not from the source.
     fn text(&mut self, text: &str, class: &str) {
-        let width = pathlamp_text::width_of(text, self.width);
+        let width = width_of(text, self.width);
         if width == 0 {
             return;
         }

@@ -3,7 +3,7 @@
 use csv_core::{ReadFieldResult, Reader, ReaderBuilder};
 use pathlamp_model::{Alignment, Block, BlockKind, Document, DocumentKind, INITIAL_REVISION};
 use pathlamp_model::{Span, SpanKind};
-use pathlamp_text::{Range, TextStore, WidthOptions, width_of};
+use pathlamp_text::{Range, TextStore, WidthOptions, byte_order_mark_len, width_of};
 
 /// Bytes of a field's value read per call of the CSV reader.
 const CHUNK: usize = 4096;
@@ -41,7 +41,7 @@ pub fn is_table(path: &str) -> bool {
 /// no block. The delimiter comes from the extension of `path`.
 pub fn parse_table(path: &str, text: TextStore) -> Document {
     let delimiter = delimiter(path).unwrap_or(b',');
-    let records = records(text.text().as_bytes(), delimiter);
+    let records = records(text.text(), delimiter);
     let columns = records.iter().map(Vec::len).max().unwrap_or(0);
     let mut blocks = Vec::new();
     if let (Some(first), Some(last)) = (
@@ -106,12 +106,14 @@ pub fn parse_table(path: &str, text: TextStore) -> Document {
     )
 }
 
-/// The records of `bytes`; blank lines are not records.
-fn records(bytes: &[u8], delimiter: u8) -> Vec<Vec<Field>> {
+/// The records of `text`; blank lines are not records, and a byte order
+/// mark is no part of the first field.
+fn records(text: &str, delimiter: u8) -> Vec<Vec<Field>> {
+    let bytes = text.as_bytes();
     let mut reader = ReaderBuilder::new().delimiter(delimiter).build();
     let mut records = Vec::new();
     let mut record = Vec::new();
-    let mut at = 0;
+    let mut at = byte_order_mark_len(text);
     loop {
         if record.is_empty() {
             while matches!(bytes.get(at), Some(b'\r' | b'\n')) {
