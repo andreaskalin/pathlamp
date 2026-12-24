@@ -657,6 +657,13 @@ impl DocView {
         )
     }
 
+    /// Whether the cursor's row draws the character [`Self::text_at_cursor`]
+    /// says; a blank row draws none.
+    pub(crate) fn draws_text_at_cursor(&self) -> bool {
+        let at = self.text_at_cursor();
+        self.places(self.cursor).any(|unit| Some(unit.offset) == at)
+    }
+
     /// The source from the top row to the cursor's.
     fn source_shown(&self) -> Option<Range<usize>> {
         let top = self.layout.lines.get(self.top)?.source.start.offset;

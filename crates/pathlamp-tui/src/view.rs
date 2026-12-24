@@ -2155,7 +2155,11 @@ pub fn follow(session: &mut Session) {
                         }
                         None => shown.held_place(from).map(|held| (held, 0)),
                     };
-                    on_text = shown.column_place().is_some_and(|place| place.drawn);
+                    on_text = if shown.column.is_some() {
+                        shown.column_place().is_some_and(|place| place.drawn)
+                    } else {
+                        typed_at.is_some() && shown.draws_text_at_cursor()
+                    };
                 } else if let Some(origin) = shown.search_origin(moved, back, restored) {
                     began = Some(origin);
                 } else if shown.keep_for_search(moved).is_some() {
@@ -2282,13 +2286,12 @@ pub fn follow(session: &mut Session) {
                 && shown.column.is_none();
             // A line typed with the mode off left the cursor on a text, the
             // match's: it is found as a character of the mode is.
-            let typed_off = typed_at.is_some() && shown.column.is_none();
+            let typed_off = on_text && shown.column.is_none();
             if ended {
                 shown.column = Some(pos.offset);
                 on_text = held.on_character;
             } else if typed_off {
                 shown.column = Some(pos.offset);
-                on_text = true;
             } else if shown.column.is_none() {
                 // It ended before, and `pos` is the start of the line.
                 held.on_character = false;
