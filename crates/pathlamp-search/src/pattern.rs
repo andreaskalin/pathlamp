@@ -360,4 +360,22 @@ mod tests {
             assert_eq!(found("a-\nb", pattern).first(), Some(&"-"), "{pattern}");
         }
     }
+
+    #[test]
+    fn a_whole_run_of_operators_with_nothing_to_repeat_is_text() {
+        for (pattern, text, matches) in [
+            ("**bold**", "bold **bold**", &["**bold"][..]),
+            ("**bold**", "**bol **boldd", &["**bol", "**boldd"]),
+            ("*?", "a* a*? ?", &["*?"]),
+            ("++i", "+i ++i", &["++i"]),
+            ("^+?x", "+x\n+?x", &["+?x"]),
+            ("a|?*+b", "a ?*+b", &["a", "?*+b"]),
+            // The last of the run is what is repeated.
+            ("**{2}", "*** **", &["***"]),
+        ] {
+            assert_eq!(found(text, pattern), matches, "{pattern}");
+        }
+        let error = find(&TextStore::from_bytes(b"x"), &regex("(?*a)")).unwrap_err();
+        assert_eq!(error.offset, 2, "{error}");
+    }
 }
