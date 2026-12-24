@@ -1030,6 +1030,17 @@ impl DocView {
         Some(line.map_or(first, |line| line.max(first)))
     }
 
+    /// Whether the cursor's row shows source line `line`: its range may end
+    /// at the start of the next line, which it does not show.
+    fn cursor_row_shows(&self, line: usize) -> bool {
+        let start = self.text.as_ref().and_then(|text| text.line_text(line));
+        let row = self.layout.lines.get(self.cursor).map(|row| &row.source);
+        row.zip(start).is_some_and(|(row, start)| {
+            let within = row.start.offset..row.end.offset;
+            line == row.start.line || within.contains(&start.start)
+        })
+    }
+
     /// The source range of the layout line the cursor is on, while the
     /// document is shown formatted (`view.format`); `None` otherwise.
     pub(crate) fn cursor_row_source(&self) -> Option<std::ops::Range<usize>> {
@@ -1624,7 +1635,7 @@ impl ViewState {
     /// will have once it is told of a motion it has not heard of. While a
     /// search is typed the session is at its match, so it is the line the
     /// view has the cursor on.
-    fn session_line_now(&self) -> Option<usize> {
+    pub(crate) fn session_line_now(&self) -> Option<usize> {
         let position = self.active().position()?;
         let elsewhere = stepped(self.reported, Some(position)) || self.active().stands_typed();
         Some(if elsewhere {
@@ -1632,6 +1643,22 @@ impl ViewState {
         } else {
             self.session_line
         })
+    }
+
+    /// What the session is to be told of the place shown (`nav.update`), and
+    /// has been from now on: a search begins there. The line is the one the
+    /// session has if the cursor's row shows it (a table's divider shows the
+    /// line above and the line below), else the row's own: the view may have
+    /// brought the cursor onto the screen, off the session's line.
+    pub(crate) fn tell_place_shown(&mut self) -> Option<Position> {
+        let position = self.active().position()?;
+        let line = self
+            .session_line_now()
+            .filter(|&line| self.active().cursor_row_shows(line))
+            .unwrap_or_else(|| self.active().told_line(position));
+        self.reported = Some(position);
+        self.session_line = line;
+        Some(Position { line, ..position })
     }
 
     /// Lays the block `id` of the active view out in `mode`, the view
@@ -1920,6 +1947,7 @@ pub fn follow(session: &mut Session) {
     // jump alone, also one to the line the cursor was on.
     let moved_generation = session.moved_generation();
     let jumped = view_state(session).moved_since_shown(moved_generation);
+    let back = crate::search_mode::is_back(session, moved);
     let here = crate::away::location(session);
     let root = current
         .as_ref()
@@ -1934,7 +1962,6 @@ pub fn follow(session: &mut Session) {
     let mut hscroll = restored.unwrap_or(0);
     let mut at = location.map_or((1, 1), |l| (l.pos.line, l.pos.col));
     let start = session.search_start().or(location).map(|l| l.pos);
-    let at_start = restored.filter(|_| start == location.map(|l| l.pos));
     let mut kept = None;
     let mut placed = false;
     let mut held = None;
@@ -2100,7 +2127,7 @@ pub fn follow(session: &mut Session) {
                         None => shown.held_place(from).map(|held| (held, 0)),
                     };
                     on_text = shown.column_place().is_some_and(|place| place.drawn);
-                } else if let Some(origin) = shown.search_origin(moved, at_start) {
+                } else if let Some(origin) = shown.search_origin(moved, back, restored) {
                     began = Some(origin);
                 } else if shown.keep_for_search(moved).is_some() {
                     // A search in the cursor mode starts from the screen,
@@ -2128,7 +2155,7 @@ pub fn follow(session: &mut Session) {
                 shown.selection = None;
                 placed = shown.column.is_some() && !jumped;
             } else {
-                began = shown.search_origin(moved, at_start);
+                began = shown.search_origin(moved, back, restored);
                 kept = shown.keep_for_search(moved);
             }
             // A jump leaves the cursor mode, and its selection with it;
@@ -2174,8 +2201,6 @@ pub fn follow(session: &mut Session) {
         view.relayout();
     }
     let rows = view.active_rows().ok();
-    let by_command = began.is_some_and(|(origin, _)| origin.is_by_command());
-    let back = by_command || (began.is_some() && at_start.is_some());
     if let (Some(rows), Some((origin, hscroll)), Some(start)) = (rows, began, start) {
         view.lay_out_sideways(hscroll);
         if back || !view.active().counts(&origin) {
@@ -2185,7 +2210,7 @@ pub fn follow(session: &mut Session) {
             }
             // The cursor mode was turned on or off since: the session is
             // told what the view says of the place now.
-            untold |= by_command && origin.has_column() != view.active().column.is_some();
+            untold |= origin.has_column() != view.active().column.is_some();
             kept = view.active().keep_for_search(moved);
         }
     }
