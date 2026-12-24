@@ -161,11 +161,9 @@ pub struct Guard {
 }
 
 impl Guard {
-    /// Records the job `job` (its id) as caused by `causes`, besides those
-    /// recorded for it before: a hook that ran during another's follow-up
-    /// started it, and the follow-up caused that hook.
+    /// Records the job `job` (its id) as caused by `causes`.
     pub fn started(&mut self, job: &str, causes: Causes) {
-        self.jobs.entry(job.to_owned()).or_default().extend(causes);
+        self.jobs.insert(job.to_owned(), causes);
     }
 
     /// The hooks the event `name` with `data` was caused by: those of the

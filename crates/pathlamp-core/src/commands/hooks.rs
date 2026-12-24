@@ -15,8 +15,8 @@
 //! job a hook started, or that the follow-up's lines started (its
 //! `data.job`: `job.finished`, `user.finished`, progress). The turn
 //! settles between the lines when there is a client
-//! (`Session::set_between_commands`), so the hooks of what a line did run
-//! before the next line, caused by the same hooks. A hook never
+//! (`Session::set_between_commands`): what a line did is the hook's, and
+//! what other hooks and programs do there is not. A hook never
 //! runs for an event it caused, so a hook on `doc.opened` that opens a
 //! document, or one on `job.finished`, does not run again for its own
 //! action; other hooks do. An event a worker thread publishes while a
@@ -49,9 +49,8 @@ pub(crate) struct Hooks {
     /// Events taken from `events` and not yet handled, each with the
     /// hooks it was caused by; only those of a declared hook are kept.
     pending: VecDeque<(Event, Causes)>,
-    /// The hooks whose follow-up runs now, that is what caused the events
-    /// taken in meanwhile; empty outside one.
-    acting: Causes,
+    /// The hook whose lines run now ([`act`]).
+    acting: Option<Acting>,
     guard: Guard,
     rate: RateLimit,
     /// The hooks, by event, whose missing program was reported since
@@ -61,13 +60,22 @@ pub(crate) struct Hooks {
     clock: Box<dyn Fn() -> Instant + Send>,
 }
 
+/// A hook at work: what is published meanwhile, and the jobs started, are
+/// caused by it.
+struct Acting {
+    /// The hook, and the hooks that caused it.
+    chain: Causes,
+    /// The newest job when it began.
+    before: Option<u64>,
+}
+
 impl Default for Hooks {
     fn default() -> Self {
         Hooks {
             declarations: BTreeMap::new(),
             events: None,
             pending: VecDeque::new(),
-            acting: Causes::new(),
+            acting: None,
             guard: Guard::default(),
             rate: RateLimit::default(),
             reported: BTreeSet::new(),
@@ -200,35 +208,56 @@ fn report_missing(registry: &mut Registry, event: &str, error: &Error) {
     );
 }
 
-/// `follow`, with what it causes attributed to `chain`: the events
-/// published while it runs, and the jobs it starts.
+/// `follow`, with what it causes attributed to `chain`.
 fn attributed(follow: FollowUp, chain: Causes) -> FollowUp {
     Box::new(move |registry: &mut Registry, result: Value| {
-        take_in(registry);
-        let outer = std::mem::replace(&mut slot(registry).acting, chain.clone());
-        let before = newest_job(registry);
+        let outer = rest(registry);
+        act(registry, Some(chain));
         let result = follow(registry, result);
-        // Documents the follow-up opened: their `doc.opened` is caused by
-        // this hook too.
-        super::doc::publish_entered(registry);
-        take_in(registry);
-        let started: Vec<u64> = registry
-            .state::<Jobs>()
-            .map(|jobs| {
-                jobs.table()
-                    .list()
-                    .map(|(number, ..)| number)
-                    .filter(|number| before.is_none_or(|before| *number > before))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let hooks = slot(registry);
-        hooks.acting = outer;
-        for number in started {
-            hooks.guard.started(&id(number), chain.clone());
-        }
+        rest(registry);
+        act(registry, outer);
         result
     })
+}
+
+/// From now until [`rest`], what is published and the jobs started are
+/// caused by `chain`; `None` does nothing.
+pub(crate) fn act(registry: &mut Registry, chain: Option<Causes>) {
+    let Some(chain) = chain else { return };
+    // What came before is not.
+    super::doc::publish_entered(registry);
+    take_in(registry);
+    let before = newest_job(registry);
+    slot(registry).acting = Some(Acting { chain, before });
+}
+
+/// Ends what [`act`] began, and returns its causes to go on with; `None`
+/// when no hook acts. So the turn settles between the lines of a hook
+/// ([`between_commands`](crate::session::between_commands)) with nothing
+/// acting: only what a line did itself is caused by the hook, not what
+/// other hooks, programs and the client do there.
+pub(crate) fn rest(registry: &mut Registry) -> Option<Causes> {
+    registry.state::<Hooks>()?.acting.as_ref()?;
+    // Documents opened meanwhile: their `doc.opened` is caused by the
+    // hook too.
+    super::doc::publish_entered(registry);
+    take_in(registry);
+    let Acting { chain, before } = slot(registry).acting.take()?;
+    let started: Vec<u64> = registry
+        .state::<Jobs>()
+        .map(|jobs| {
+            jobs.table()
+                .list()
+                .map(|(number, ..)| number)
+                .filter(|number| before.is_none_or(|before| *number > before))
+                .collect()
+        })
+        .unwrap_or_default();
+    let hooks = slot(registry);
+    for number in started {
+        hooks.guard.started(&id(number), chain.clone());
+    }
+    Some(chain)
 }
 
 /// The number of the newest job, if there is any.
@@ -242,8 +271,8 @@ fn newest_job(registry: &Registry) -> Option<u64> {
 }
 
 /// Takes the events published since the last call into `pending`, each
-/// caused by the hooks of its job and by those whose follow-up runs; only
-/// those with a hook are kept.
+/// caused by the hooks of its job and by the hook that acts; only those
+/// with a hook are kept.
 fn take_in(registry: &mut Registry) {
     let Some(hooks) = registry.state_mut::<Hooks>() else {
         return;
@@ -257,7 +286,9 @@ fn take_in(registry: &mut Registry) {
         if !hooks.declarations.contains_key(&event.name) {
             continue;
         }
-        causes.extend(hooks.acting.iter().cloned());
+        if let Some(acting) = &hooks.acting {
+            causes.extend(acting.chain.iter().cloned());
+        }
         hooks.pending.push_back((event, causes));
     }
 }
