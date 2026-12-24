@@ -38,3 +38,18 @@ so that millions of matches cost nothing.
   and `wrapped`.
 * Uses `Matcher::first`, `step` and `overlapping` (search-matching-linear); the flag
   to stop always says to go on in this story.
+
+## Test writer's notes
+
+* Red: `search_matches_index`, `search_shown_cost`, `search_shown_memory`
+  (pathlamp-core), `search_shown_key_cost` (pathlamp-tui). `index` is accepted
+  and does nothing: the implementer drops its `allow(dead_code)`.
+* Guards: `search_shown_model` (against a model with the full list),
+  `search_shown_marks` (the screen; a second viewer is asked for the list),
+  `search_shown_column`.
+* Debug build, today: `.` on 2 MB, 1.0 s a key or a step, as the full list; the
+  long line 0.7 s, as the full list; 125 MB allocated at most and 50 MB kept on
+  1 MB; a key in the viewer 1.0 s, and 3 ms without a match.
+* Not tested: that the matches of the rows are kept and not looked for again;
+  the frame in a release build; rows that are one very long line not wrapped;
+  a step backward in one long line, which reads from its start.
