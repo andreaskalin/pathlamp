@@ -11,15 +11,19 @@ file. Progress bars: `python3 plan/status.py`, never here.
 Updated 2026-12-24, before noon. Merged and pushed today: column-kept,
 search-repeats, typed-and-reloaded-place, made-with-ai (`bbc6ea02`).
 
-**0.1.0 is about to be published: no code goes to `main` until Andreas has run
-the publish loop** (work goes on in branches; plan and handoff commits are kept
-local). The candidate is `bbc6ea02`: full suite, publish dry run and trial
-install passed. CI run 51561997530 on it was started at 10:06 UTC; it must be
-green, macOS and Windows included. No macOS machine (as on 12-22 and 12-23): run
-it again or try another runner type.
+**0.1.0: Andreas has the go-ahead (2026-12-24) and runs the publish loop
+himself** (`untracked/publish-0.1.0.sh`, the loop of `docs/releasing.md`). Until he
+says that it is done, **nothing in this checkout is changed or committed**: cargo
+refuses a dirty tree. The code is `bbc6ea02`. Checked: full suite, dry run, CI on
+Linux and Windows, and on macOS in several runs (every test program, the last
+steps, a real install). Afterwards: the install test in a container, the tag at
+his word, steps 6 and 7; delete the branches `ci-macos-probe*` on GitHub. To
+file: the 64 KiB paste budget (1.5 s) and the outline's 3 s are too tight for the
+Intel Macs of CI (2.2 to 2.6 s); the tag run needs them green.
 
-**Under way** in `../pathlamp-wt/resize-keeps-match`: resize-keeps-match, an agent
-looks for the cause and writes the red test.
+**To merge after the publish**, in `../pathlamp-wt/`: `resize-keeps-match`
+(reviewed, nothing to stop it; red check and suite: see its story) and
+`stdin-pipe-test` (a test, and `install-smoke.sh` on macOS).
 
 Per story: test writer (sonnet), `xtask red`, implementer, diff read, opus
 review for the view or the history, `main` merged in, `xtask red` and full
@@ -32,8 +36,9 @@ release binary rebuilt.
 * **Ready to do, release 2** (filed 2026-12-24): search-takes-a-pattern (`/` as
   a regular expression; Andreas is told and may say no), red-killed-leaves-builds,
   long-line-reload-cost, prompt-over-several-reloads;
-  after typed-and-reloaded-place: heading-letter-over-reload,
-  changed-line-with-new-number.
+  heading-letter-over-reload, changed-line-with-new-number; after
+  resize-keeps-match: panes-keep-match, back-to-the-row-in-a-changed-file,
+  lower-screen-keeps-cursor.
 * **Waiting for CI runs (no work):** long-line-budgets-on-runners (3 of 5
   runs in a row), tags-hostile-on-runners (0 of 5). The runs of 12-22 and
   12-23 are not counted: GitHub gave no macOS machine (last run 12-21).
@@ -65,13 +70,7 @@ release binary rebuilt.
 * **Decided 2026-12-24:** P108, `n` after `?` and Enter on an empty `/` line as
   `less` and vim do (search-repeats-as-less). Where he has not said otherwise,
   `less` and vim behaviour is what he wants.
-* **Decided 2026-12-23:** P104 (`-` on a terminal is an error), P105 (a step
-  in a list is an entry), P106 (Escape does not open a closed file again;
-  the orchestrator's judgement at his request). All done the same evening.
-* **Before the first publish:** he has logged in to crates.io and made the token
-  (steps 2 and 3 of `docs/releasing.md`, 2026-12-24). It was to last a week, so
-  publish by 12-30 or he makes a new one. Left: a green CI run on the commit;
-  then he runs the loop (step 4) himself.
+* **The first publish:** he runs the loop; his token lasts to about 12-31.
 * **Decided by the orchestrator, reported to him:** a closed standard input
   opens again with all that has arrived; `-` is standard input everywhere and
   `./-` the file; an image's alt text is in its `children` (`doc.blocks`); in
