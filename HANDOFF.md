@@ -9,16 +9,12 @@ append to it. Keep it under 120 lines. What a session did goes to
 file. Progress bars: `python3 plan/status.py`, never here.
 
 Updated 2026-12-24, evening. **pathlamp 0.1.0 is on crates.io** (23 crates, tag
-`v0.1.0` on `b2bce82d`, install tested). The day's later work was merged into
-`main` afterwards.
+`v0.1.0` on `b2bce82d`).
 
-**Merged since:** search-takes-a-pattern (`/` is a regular expression, P110).
 **Under way** in `../pathlamp-wt/search-shown`: search-only-what-is-shown, the test
-writer (search-matching-linear is merged). CI on `main` (run 51637303209) is green
-with the new time limits but for macOS, which got no machine: **the publish job
-waits for macOS**, so 0.2.0 needs another machine type there (`macos-26-intel` got
-one each time) or a way round; `xtask/tests/workflow.rs` pins `macos-latest`.
-Andreas has `untracked/trusted-publishing.sh` (23 crates by the API of crates.io)
+writer. **The publish job waits for macOS**, and GitHub rarely has an arm64 Mac:
+0.2.0 needs a way round (`macos-26-intel` got a machine each time; asked of
+Andreas, as P96 wants every check job). He has `untracked/trusted-publishing.sh`,
 and is asked whether the tag ruleset and the environment `release` may be made.
 
 **Before 0.2.0 is published** (the next version, P111; Andreas says when): three
@@ -52,8 +48,7 @@ release binary rebuilt.
 
 ## Next
 
-1. Read the CI run on `main` (stdin-pipe-test-macos is ticked by an arm64 Mac).
-   Then the three search stories.
+1. The search stories. stdin-pipe-test-macos is ticked by an arm64 Mac in CI.
 2. The daily opus review: only what had none before its merge: the parser's
    (inline-places-parser to cells-without-leading-pipe), align-older-losses,
    file-named-dash, follow-hit-in-stdin, marks-after-reopen,
