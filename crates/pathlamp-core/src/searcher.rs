@@ -2,8 +2,8 @@
 //! thread of its own, so that no pattern and no text holds the loop.
 //!
 //! **Questions.** A [`Question`] is what to find in one text: the match of
-//! the pattern being typed, the match a step reaches, or the matches in the
-//! bytes shown. It says all that its answer depends on, and the text is
+//! the pattern being typed, the match a step reaches, the match the
+//! column cursor begins on, or the matches in the bytes shown. It says all that its answer depends on, and the text is
 //! shared with the session, not copied. So an answer can be told from a
 //! late one by its question: whoever needs one asks for it, and asks the
 //! same again when it was not there yet. There is one question at a time:
@@ -71,6 +71,13 @@ pub(crate) enum What {
         direction: Direction,
         count: usize,
     },
+    /// Where the match starts that is at `at`, when that is in `range`, else
+    /// the first that starts in `range` ([`Matcher::first_starting_in`]).
+    Starting {
+        query: Query,
+        range: std::ops::Range<usize>,
+        at: Option<usize>,
+    },
     /// The matches that have to do with one of `ranges`
     /// ([`Matcher::overlapping_any`]); none for a pattern that does not
     /// compile.
@@ -85,6 +92,7 @@ pub(crate) enum What {
 pub(crate) enum Answer {
     Newest(Found),
     Step(Result<Option<Reached>, PatternError>),
+    Starting(Option<usize>),
     Shown(Vec<Range>),
 }
 
@@ -108,6 +116,7 @@ impl Question {
                 fault: Some(fault),
             }),
             What::Step { .. } => Answer::Step(Err(fault)),
+            What::Starting { .. } => Answer::Starting(None),
             What::Shown { .. } => Answer::Shown(Vec::new()),
         }
     }
@@ -116,7 +125,9 @@ impl Question {
     fn is_answered_at_once(&self) -> bool {
         match &self.what {
             What::Newest { queries, .. } => queries.first(),
-            What::Step { query, .. } | What::Shown { query, .. } => Some(query),
+            What::Step { query, .. } | What::Starting { query, .. } | What::Shown { query, .. } => {
+                Some(query)
+            }
         }
         .is_none_or(|query| query.pattern.is_empty())
     }
@@ -138,6 +149,22 @@ impl Question {
                 Ok(matcher) => Ok(matcher.step(text, *origin, *direction, *count, keep_going)?),
                 Err(error) => Err(error),
             }),
+            What::Starting { query, range, at } => {
+                if !keep_going() {
+                    return Err(Stopped);
+                }
+                let Ok(matcher) = Matcher::for_text(query, text) else {
+                    return Ok(Answer::Starting(None));
+                };
+                let at = at.filter(|at| range.contains(at));
+                let mut found = None;
+                for range in at.map(|at| at..at + 1).into_iter().chain([range.clone()]) {
+                    if found.is_none() {
+                        found = matcher.first_starting_in(text, range, &mut keep_going)?;
+                    }
+                }
+                Answer::Starting(found.map(|found| found.start.offset))
+            }
             What::Shown { query, ranges } => {
                 if !keep_going() {
                     return Err(Stopped);

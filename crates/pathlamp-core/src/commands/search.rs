@@ -541,15 +541,16 @@ pub fn repeat_search(
 /// Where the match highlighted in the current document starts that is `at` a
 /// byte offset, when that is in the bytes `range`, else the first that starts
 /// in `range`; `None` without one. Unlike `search.matches` it looks for no
-/// other match. For a command handler of the client. Not part of the command
-/// API.
+/// other match. An error when the command is put back
+/// ([`is_put_back`](super::is_put_back)). For a command handler of the client.
+/// Not part of the command API.
 #[doc(hidden)]
 pub fn highlight_starting_in(
-    registry: &Registry,
+    registry: &mut Registry,
     range: std::ops::Range<usize>,
     at: Option<usize>,
-) -> Option<usize> {
-    registry.state::<Open>()?.highlight_starting_in(range, at)
+) -> Result<Option<usize>, Error> {
+    open_of(registry)?.highlight_starting_in(range, at)
 }
 
 fn matches(open: &mut Open, p: MatchesParams) -> Result<Matches, Error> {

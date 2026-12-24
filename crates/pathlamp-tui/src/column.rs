@@ -418,6 +418,7 @@ impl ViewState {
 
 /// Where the search match starts that the column cursor begins on: of those
 /// in the [`DocView::mark_span`] the one the session is at, else the first.
+/// An error, too, when the command is put back until that is known.
 fn mark_on(context: &mut Context<'_, ViewState>) -> Result<Option<usize>, Error> {
     let view = context.state_mut();
     let Some(span) = view.active().mark_span(view.active_rows()?) else {
@@ -426,7 +427,7 @@ fn mark_on(context: &mut Context<'_, ViewState>) -> Result<Option<usize>, Error>
     let info = context.dispatch("session.info", json!({}))?;
     let at = info["location"]["pos"]["offset"].as_u64();
     let at = at.and_then(|offset| usize::try_from(offset).ok());
-    Ok(highlight_starting_in(context.registry_mut(), span, at))
+    highlight_starting_in(context.registry_mut(), span, at)
 }
 
 #[derive(Deserialize, JsonSchema)]

@@ -702,21 +702,24 @@ impl Open {
 
     /// Where the highlighted match starts that is `at` a byte offset, when
     /// that is in the bytes `range` of the current document, else the first
-    /// that starts in `range`.
+    /// that starts in `range`. An error when the command is put back.
     pub(crate) fn highlight_starting_in(
-        &self,
+        &mut self,
         range: std::ops::Range<usize>,
         at: Option<usize>,
-    ) -> Option<usize> {
-        let text = &self.current()?.text;
-        let matcher = pathlamp_search::Matcher::for_text(self.highlighted()?, text).ok()?;
-        let first = |range| {
-            let found = matcher.first_starting_in(text, range, || true);
-            found.expect("it is never told to stop")
+    ) -> Result<Option<usize>, Error> {
+        self.settled()?;
+        let Some((query, document)) = self.highlighted().zip(self.current()) else {
+            return Ok(None);
         };
-        let at = at.filter(|at| range.contains(at));
-        let found = at.and_then(|at| first(at..at + 1));
-        Some(found.or_else(|| first(range))?.start.offset)
+        self.starting(Question {
+            text: document.text.clone(),
+            what: What::Starting {
+                query: query.clone(),
+                range,
+                at,
+            },
+        })
     }
 
     /// The query `search.next` and `search.prev` use in the current
@@ -1697,16 +1700,16 @@ mod tests {
         open.reload(revised("/f", "ab ab ab\nx"), &[], &[]).unwrap();
         open.highlight(true);
 
-        let starting = |open: &Open, range, at| open.highlight_starting_in(range, at);
-        assert_eq!(starting(&open, 0..9, None), Some(0));
-        assert_eq!(starting(&open, 1..9, None), Some(3));
-        assert_eq!(starting(&open, 1..9, Some(6)), Some(6));
-        assert_eq!(starting(&open, 1..9, Some(4)), Some(3), "not a start");
-        assert_eq!(starting(&open, 1..6, Some(6)), Some(3), "outside");
-        assert_eq!(starting(&open, 7..11, None), None);
+        let starting = |open: &mut Open, range, at| open.highlight_starting_in(range, at).unwrap();
+        assert_eq!(starting(&mut open, 0..9, None), Some(0));
+        assert_eq!(starting(&mut open, 1..9, None), Some(3));
+        assert_eq!(starting(&mut open, 1..9, Some(6)), Some(6));
+        assert_eq!(starting(&mut open, 1..9, Some(4)), Some(3), "not a start");
+        assert_eq!(starting(&mut open, 1..6, Some(6)), Some(3), "outside");
+        assert_eq!(starting(&mut open, 7..11, None), None);
 
         open.highlight(false);
-        assert_eq!(starting(&open, 0..9, None), None, "cleared");
+        assert_eq!(starting(&mut open, 0..9, None), None, "cleared");
     }
 
     /// A list made again can have the revision it had.

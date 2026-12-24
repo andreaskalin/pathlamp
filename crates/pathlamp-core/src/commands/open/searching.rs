@@ -199,6 +199,14 @@ impl Open {
         }
     }
 
+    /// The answer to `question` about the match the column cursor begins on.
+    pub(super) fn starting(&mut self, question: Question) -> Result<Option<usize>, Error> {
+        match self.searcher.ask(question, self.need()) {
+            Some(Answer::Starting(found)) => Ok(found),
+            _ => Err(put_back()),
+        }
+    }
+
     /// The question of `search.update pattern=PATTERN`.
     pub(crate) fn update_question(&self, pattern: &str) -> Option<Question> {
         self.unsettled(Some(pattern))
