@@ -52,7 +52,7 @@ use pathlamp_core::{Format, Session};
 use pathlamp_text::Pos;
 use serde_json::{Value, json};
 
-use crate::held::{Anchor, HeldPlace, Shape};
+use crate::held::{Anchor, Character, HeldPlace, Shape};
 use crate::record::RecordOn;
 use crate::view::{Current, DocView, Position, ViewState, view_state};
 use crate::window::row_holding;
@@ -94,9 +94,8 @@ pub(crate) struct Origin {
     past_end: Option<(usize, usize)>,
     /// The number of the search (`Session::search_number`).
     number: u64,
-    /// Where the character at `offset` is in the text shown last; `None`
-    /// once a reload has taken it away.
-    character: Option<usize>,
+    /// What became of the character at `offset`, in the text shown last.
+    character: Character,
 }
 
 /// What a search takes as it begins, to be given back when it has ended
@@ -429,21 +428,23 @@ pub(crate) fn took_over_reload(
     let began = moved.and_then(|moved| moved.origin.as_mut());
     let known = view.search.origin.filter(|_| searched);
     let origin = known.or(began.as_deref().copied());
-    let character = origin.and_then(|origin| origin.character);
-    if current.is_generated() || (at.is_none() && character.is_none()) {
+    let began_at = origin.and_then(|origin| match origin.character {
+        Character::At(at) => Some(at),
+        _ => None,
+    });
+    if current.is_generated() || (at.is_none() && began_at.is_none()) {
         return;
     }
     let Some((old, new)) = old.zip(session.current_plain()) else {
         return;
     };
-    let places = pathlamp_nav::ReAnchor::new(&old.text, &new.text, &[], &[]);
-    let at = at.map(|at| places.place(at).0);
-    let character = character.and_then(|at| places.character(at));
+    let at = at.map(|at| pathlamp_nav::re_anchor(&old.text, &new.text, &[], &[], at).0);
+    let character = began_at.map(|at| Character::of(&old, new, at));
     let search = &mut view_state(session).search;
     search.took.at = at;
     let known = search.origin.as_mut().filter(|_| searched);
     for origin in known.into_iter().chain(began) {
-        origin.character = character;
+        origin.character = character.unwrap_or(origin.character);
     }
 }
 
@@ -612,8 +613,8 @@ impl ViewState {
             let counted = pos.line.saturating_add_signed(lines);
             let HeldPlace { held, .. } = place;
             let on = held.on_character;
-            let same = |_: &DocView| origin.character == Some(pos.offset);
-            let place = shown.show_reloaded(held, counted, pos, on, same, rows);
+            let was = (place.line, |_: &DocView| origin.character);
+            let place = shown.show_reloaded(held, counted, pos, on, was, rows);
             shown.origin_at(number, place, pos, rows)
         };
         if turned && was {
@@ -711,7 +712,7 @@ impl DocView {
             shape: Some(self.shape()),
             past_end: (top > last).then_some((top, rows)),
             number,
-            character: Some(pos.offset),
+            character: Character::At(pos.offset),
         }
     }
 

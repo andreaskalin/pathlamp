@@ -21,6 +21,7 @@
 //!   the view off its anchor, and a jump ends the place, also one to
 //!   where the view stands.
 
+use pathlamp_core::Document;
 use pathlamp_text::Pos;
 
 use crate::place::LeftOn;
@@ -89,6 +90,29 @@ pub(crate) struct Held {
     /// The horizontal scroll the reader chose; the view has less of it
     /// where the lines reach less far.
     hscroll: usize,
+}
+
+/// What became of the character the cursor was on in a reload.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Character {
+    /// It is at this offset.
+    At(usize),
+    /// It is gone from its line, which was changed.
+    Changed,
+    /// Its line is gone too.
+    Gone,
+}
+
+impl Character {
+    /// What became of the one at `offset` when `old` was reloaded to `new`.
+    pub(crate) fn of(old: &Document, new: &Document, offset: usize) -> Character {
+        let places = pathlamp_nav::ReAnchor::new(&old.text, &new.text, &[], &[]);
+        match (places.character(offset), places.place(offset)) {
+            (Some(at), _) => Character::At(at),
+            (None, (_, pathlamp_nav::Stage::Snippet)) => Character::Changed,
+            _ => Character::Gone,
+        }
+    }
 }
 
 /// A [`Held`] with the source line its rows are counted from, and the
@@ -266,9 +290,13 @@ impl DocView {
     /// `held` is counted from. The column cursor, while it is on, goes to
     /// the character at `pos` if it was `on_character`; on a row that
     /// draws none (a blank one, a table's divider), the row is the place.
-    /// The screen goes with the character, when that is what is at `pos`
-    /// (`kept`, asked only when it matters). When it is gone, `pos` is only
-    /// the nearest to it, and the screen stays if that is on it.
+    /// The screen goes with the character, when that is what is at `pos`.
+    /// When it is gone, `pos` is only the nearest to it, and the screen
+    /// stays if that is on it. `was` is the line `held` was counted from in
+    /// the old text and what became of the character, asked only when it
+    /// matters. The screen that stays is counted from `line`, or from the
+    /// line with the old number when the line is gone and `pos` is
+    /// elsewhere (at a heading).
     /// Returns the place in the new text.
     pub(crate) fn show_reloaded(
         &mut self,
@@ -276,7 +304,7 @@ impl DocView {
         line: usize,
         pos: Pos,
         on_character: bool,
-        kept: impl FnOnce(&DocView) -> bool,
+        was: (usize, impl FnOnce(&DocView) -> Character),
         rows: usize,
     ) -> HeldPlace {
         let hscroll = self.hscroll;
@@ -289,10 +317,17 @@ impl DocView {
                 // The character may be on another row than the one counted.
                 self.place_column(pos.line, pos.col);
                 let cursor = self.global_cursor();
-                let moved = same_shape && !(has_row && cursor == counted);
-                let top = moved
-                    .then(|| self.top_held(line, held))
-                    .filter(|&top| (top..top + rows).contains(&cursor) && !kept(self));
+                let (old_line, character) = was;
+                let stays = has_row && cursor == counted && line == old_line;
+                let moved = same_shape && !stays;
+                let from = moved.then(|| character(self)).and_then(|now| match now {
+                    Character::At(at) if at == pos.offset => None,
+                    Character::Gone => Some(old_line),
+                    _ => Some(line),
+                });
+                let top = from
+                    .map(|line| self.top_held(line, held))
+                    .filter(|&top| (top..top + rows).contains(&cursor));
                 if let Some(top) = top {
                     screen_row = cursor - top;
                 }
@@ -326,6 +361,7 @@ impl DocView {
             },
             _ if on_character => Held {
                 at: self.offset_in(line, offset).unwrap_or(held.at),
+                screen_row,
                 ..held
             },
             _ => held,

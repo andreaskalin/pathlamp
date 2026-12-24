@@ -57,7 +57,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::breadcrumbs::Crumbs;
-use crate::held::{Anchor, HeldPlace};
+use crate::held::{Anchor, Character, HeldPlace};
 use crate::hints::{DEFAULT_ALPHABET, Hints};
 use crate::history::History;
 use crate::motion::percent_of_line;
@@ -1989,7 +1989,8 @@ pub fn follow(session: &mut Session) {
     let mut placed = false;
     let mut held = None;
     let mut on_text = false;
-    // The text of a reload before it, and where the cursor was in it.
+    // The text of a reload before it, where the cursor was in it, and the
+    // line `held` is counted from.
     let mut was = None;
     let mut untold = false;
     // Whether the screen was kept, in rows the location may not say.
@@ -2157,7 +2158,9 @@ pub fn follow(session: &mut Session) {
                         }
                         None => shown.held_place(from).map(|held| (held, 0)),
                     };
-                    was = shown.shown.clone().zip(shown.text_at_cursor());
+                    let at = shown.shown.clone().zip(shown.text_at_cursor());
+                    let counted = held.map(|(_, lines)| from.saturating_add_signed(lines));
+                    was = at.zip(counted);
                     on_text = if shown.column.is_some() {
                         shown.column_place().is_some_and(|place| place.drawn)
                     } else {
@@ -2299,15 +2302,15 @@ pub fn follow(session: &mut Session) {
                 // It ended before, and `pos` is the start of the line.
                 held.on_character = false;
             }
-            // Whether the character the cursor was on is the one there now.
-            let same = |shown: &DocView| {
-                let texts = was.zip(shown.shown.as_ref());
-                texts.is_none_or(|((old, at), new)| {
-                    let places = pathlamp_nav::ReAnchor::new(&old.text, &new.text, &[], &[]);
-                    places.character(at) == Some(pos.offset)
+            let (texts, counted) = was.unzip();
+            let character = |shown: &DocView| {
+                let texts = texts.zip(shown.shown.as_ref());
+                texts.map_or(Character::At(pos.offset), |((old, at), new)| {
+                    Character::of(&old, new, at)
                 })
             };
-            shown.show_reloaded(held, from, pos, on_text, same, rows);
+            let was = (counted.unwrap_or(from), character);
+            shown.show_reloaded(held, from, pos, on_text, was, rows);
             if typed_off {
                 shown.end_column();
             }
