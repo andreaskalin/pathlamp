@@ -18,10 +18,10 @@ so that a document looks as it does on Linux.
 
 ## Acceptance criteria
 
-- [ ] With such a console and no `TERM`: colour, mouse, alternate screen, title and
+- [x] With such a console and no `TERM`: colour, mouse, alternate screen, title and
       Unicode frames, and the queries are sent; `pathlamp caps` says where each is from.
-- [ ] Without one, and on Linux, macOS and WSL, nothing changes.
-- [ ] `docs/terminal-setup.md` has Windows Terminal.
+- [x] Without one, and on Linux, macOS and WSL, nothing changes.
+- [x] `docs/terminal-setup.md` has Windows Terminal.
 
 ## Execution notes
 
@@ -81,3 +81,12 @@ so that a document looks as it does on Linux.
   tested with a console of our own only; there is no such console to test with.
 * Tests, Windows only: `crates/pathlamp-platform/tests/output_sequences.rs`,
   `crates/pathlamp/tests/windows_output.rs`.
+
+**Verified (orchestrator, 2026-12-24):** every red commit fails: seven by `xtask red` on
+Linux, the ones that only Windows can show in runs 51660613076, 51663552025, 51665767658,
+51665771375, 51665776057 and 51673421755. All tests of the console, the capabilities and
+the viewer pass on GitHub's Windows (run 51665763716). Full `xtask ci` passed on Linux
+(950 groups of tests). On an Intel Mac the tests of pathlamp-platform, pathlamp-term and
+pathlamp-ptytest and the binary's terminal tests passed, 634 (run 51673401290). The
+orchestrator read the diffs; no other review. One writer and one implementer had two
+stories at a time, in one branch, since they had to be merged together.

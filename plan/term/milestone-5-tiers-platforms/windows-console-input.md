@@ -20,13 +20,13 @@ so that the viewer can be used there.
 
 ## Acceptance criteria
 
-- [ ] The pure function: letters, å ä ö, a character of two halves (also split over
+- [x] The pure function: letters, å ä ö, a character of two halves (also split over
       reads), key-up records, repeat counts, Alt and the keypad, sequences, a resize
       between keys. A property test: any records give valid UTF-8 and never a panic.
-- [ ] In a pseudo-console on the Windows runner: keys, an arrow, Escape, a bracketed
+- [x] In a pseudo-console on the Windows runner: keys, an arrow, Escape, a bracketed
       paste and a resize arrive as on Linux; a document on standard input does not
       disturb them.
-- [ ] Linux and macOS behave as before.
+- [x] Linux and macOS behave as before.
 
 ## Execution notes
 
@@ -93,3 +93,12 @@ so that the viewer can be used there.
   minute.
 * Merged together with windows-viewer: with this alone `pathlamp FILE` would open a
   half-working viewer there.
+
+**Verified (orchestrator, 2026-12-24):** every red commit fails: seven by `xtask red` on
+Linux, the ones that only Windows can show in runs 51660613076, 51663552025, 51665767658,
+51665771375, 51665776057 and 51673421755. All tests of the console, the capabilities and
+the viewer pass on GitHub's Windows (run 51665763716). Full `xtask ci` passed on Linux
+(950 groups of tests). On an Intel Mac the tests of pathlamp-platform, pathlamp-term and
+pathlamp-ptytest and the binary's terminal tests passed, 634 (run 51673401290). The
+orchestrator read the diffs; no other review. One writer and one implementer had two
+stories at a time, in one branch, since they had to be merged together.

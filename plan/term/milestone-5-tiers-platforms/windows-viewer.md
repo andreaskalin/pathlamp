@@ -18,11 +18,11 @@ so that I do not need WSL to read.
 
 ## Acceptance criteria
 
-- [ ] A test in a pseudo-console in the `windows` job of CI: open a file, scroll,
+- [x] A test in a pseudo-console in the `windows` job of CI: open a file, scroll,
       search, resize, quit; the screen is right and the shell's modes are back.
-- [ ] An editor opened from the viewer gets every key, and the viewer is drawn again.
-- [ ] Ctrl-Z says that there is no suspend; Ctrl-C does as on Linux.
-- [ ] No condition on the platform outside pathlamp-platform.
+- [x] An editor opened from the viewer gets every key, and the viewer is drawn again.
+- [x] Ctrl-Z says that there is no suspend; Ctrl-C does as on Linux.
+- [x] No condition on the platform outside pathlamp-platform.
 - [ ] ⚠️ The checkpoint: tried by Andreas on Windows 11.
 
 ## Execution notes
@@ -78,3 +78,16 @@ so that I do not need WSL to read.
   one cause left. `xtask smoke` never named it.
 * Open: Ctrl-Break is a signal also in raw mode, and ends the viewer at once with the
   console's modes and the alternate screen left as they are. Nothing handles it.
+
+**Verified (orchestrator, 2026-12-24):** every red commit fails: seven by `xtask red` on
+Linux, the ones that only Windows can show in runs 51660613076, 51663552025, 51665767658,
+51665771375, 51665776057 and 51673421755. All tests of the console, the capabilities and
+the viewer pass on GitHub's Windows (run 51665763716). Full `xtask ci` passed on Linux
+(950 groups of tests). On an Intel Mac the tests of pathlamp-platform, pathlamp-term and
+pathlamp-ptytest and the binary's terminal tests passed, 634 (run 51673401290). The
+orchestrator read the diffs; no other review. One writer and one implementer had two
+stories at a time, in one branch, since they had to be merged together.
+
+Merged with the checkpoint open: Andreas has the install command for the branch
+`windows-viewer` (d75caa5a). If his try goes badly, the viewer is refused on Windows again
+for 0.2.0. Ctrl-Break is windows-ctrl-break, the paths are windows-plain-paths.

@@ -17,10 +17,10 @@ so that my shell works as before when pathlamp ends.
 
 ## Acceptance criteria
 
-- [ ] In a pseudo-console on the Windows runner: the size is the one it was made with;
+- [x] In a pseudo-console on the Windows runner: the size is the one it was made with;
       after raw mode is dropped, also by a panic, both modes are as before.
-- [ ] Without a console every function says so with an error and changes nothing.
-- [ ] Linux and macOS behave as before.
+- [x] Without a console every function says so with an error and changes nothing.
+- [x] Linux and macOS behave as before.
 
 ## Execution notes
 
@@ -69,3 +69,12 @@ so that my shell works as before when pathlamp ends.
   input's, while crossterm falls back to `/dev/tty` when standard input is a document.
 * Type-checked only for Windows: `size`, `discard_input`, `GetConsoleMode` and
   `SetConsoleMode`.
+
+**Verified (orchestrator, 2026-12-24):** every red commit fails: seven by `xtask red` on
+Linux, the ones that only Windows can show in runs 51660613076, 51663552025, 51665767658,
+51665771375, 51665776057 and 51673421755. All tests of the console, the capabilities and
+the viewer pass on GitHub's Windows (run 51665763716). Full `xtask ci` passed on Linux
+(950 groups of tests). On an Intel Mac the tests of pathlamp-platform, pathlamp-term and
+pathlamp-ptytest and the binary's terminal tests passed, 634 (run 51673401290). The
+orchestrator read the diffs; no other review. One writer and one implementer had two
+stories at a time, in one branch, since they had to be merged together.
