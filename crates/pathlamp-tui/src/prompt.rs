@@ -393,7 +393,10 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              starts a search (`search.start`) at the place shown, ending \
              one left in progress, and moves nothing; each change of the \
              line calls `search.update`, `prompt.accept` is `search.accept` \
-             and `prompt.abort` is `search.abort`. `find` and `filter` \
+             and `prompt.abort` is `search.abort`. The line is a regular \
+             expression (`mode=regex`), and one of more than 1024 bytes, a \
+             paste, is searched for as text; while it is no valid pattern \
+             the search stays that of the last valid one. `find` and `filter` \
              work on the focused pane (error 1002, pane.no_focus, when \
              none has focus): `filter` calls `pane.filter` as the line \
              changes, and `prompt.abort` clears the filter; `find` calls \
@@ -502,7 +505,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              accepted search of the document, with its options, from the \
              cursor in the direction of the prompt, which is then the \
              direction of `search.next`: a jump to the match, and the \
-             matches are highlighted. With no search to repeat, or no \
+             matches are highlighted. A line that is no valid pattern is \
+             refused with error -32602 `search.invalid_pattern`, its message \
+             on the status line, and the prompt stays open. With no search to repeat, or no \
              match, it returns the error `search.next` gives and closes \
              the prompt, as `prompt.abort` does. A `project` prompt answers the handle of the \
              `search.tree` job it started as `{job}`; the others answer \

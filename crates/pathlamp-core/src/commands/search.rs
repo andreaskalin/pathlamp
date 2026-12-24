@@ -271,7 +271,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              Each block has a link span to `<path>:<line>`, which \
              `nav.follow` opens at that line. `mode`, `case` and `word` \
              are as `text.search` takes them; omitted, they are those of \
-             a search in progress on the file, else the defaults. The \
+             a search in progress on the file (`mode=regex` for that of \
+             an open search prompt), else the defaults. The \
              results document becomes the current document, a jump \
              pushed onto the history, and a new call replaces it. The \
              file is never written. `-` is standard input, read as \

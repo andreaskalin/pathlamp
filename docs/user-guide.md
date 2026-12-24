@@ -84,11 +84,28 @@ directory and in a list of results `j` and `k` go to the next and the
 previous entry, also when a long one wraps over several rows. After `/`
 `n` goes down and `N` up; after `?` it is the other way round. `enter` on
 an empty `/` or `?` line repeats the last search of the document, down or
-up, and `n` then goes on that way. A search
-looks for the text as you type it, not for a regular expression;
-`pathlamp +/PATTERN FILE` and `search.start mode=regex` take one. These are only the first keys you need. The
-whole list is in the [key sheet](keys.md), and `f1` shows it inside the
-program.
+up, and `n` then goes on that way. These are only the first keys you
+need. The whole list is in the [key sheet](keys.md), and `f1` shows it
+inside the program.
+
+What you type after `/` or `?` is a regular expression, as in `less` and
+vim: `foo.*bar`, `^use`, `cat|dog`. `pathlamp +/PATTERN FILE` takes one
+too.
+
+* To find one of the characters ``. * + ? ^ $ | ( ) [ \`` itself, type a
+  `\` before it: `a\.b`, `foo\(`.
+* A `{` is text unless it begins a repetition such as `a{2}` or `a{2,5}`,
+  and so is an empty `()`. `fn main() {` finds just that.
+* A match stays within its line, also for `\s` and `[^x]`. Name the line
+  end to go over it: `foo\nbar`, or `foo\r\nbar` in a file with CRLF.
+* While what you have typed is not a valid pattern yet, as `foo(`, the last
+  valid one stays shown. `enter` then says what is wrong and leaves the
+  line for you to correct.
+* A line of more than 1 KiB is searched for as text, since it is most
+  likely something you pasted.
+
+From a script, `search.start` looks for the text as it is given, unless
+you add `mode=regex`.
 
 ## Keys are commands
 

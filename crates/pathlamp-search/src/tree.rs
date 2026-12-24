@@ -4,7 +4,7 @@
 //! [`Matcher`]; what matched goes to the caller as each file is done,
 //! so nothing is buffered beyond one file. A file is matched line by
 //! line, so that memory stays at one line whatever its size; only a
-//! pattern that can match a newline reads a file whole. A file over
+//! pattern that can match a line end reads a file whole. A file over
 //! the size limit is counted and not opened. A search stops at the
 //! first matching line beyond its cap. This module does I/O: it reads
 //! the files it walks.

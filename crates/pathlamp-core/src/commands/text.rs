@@ -115,7 +115,12 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              `ranges` over its decoded text. `mode=plain` reads the \
              pattern literally; `mode=regex` compiles it, and a pattern \
              that does not compile is error -32602 `search.invalid_pattern` \
-             with the byte `offset` of the fault. `case=smart` is \
+             with the byte `offset` of the fault. The syntax is that of the \
+             Rust `regex` crate, but a `{` that begins no repetition \
+             (`{2}`, `{2,}` or `{2,5}` after something to repeat) and an \
+             empty `()` are text. A match stays within its line, which ends \
+             at LF, CRLF or a lone CR, unless the pattern names a line end: \
+             `\\n` or `\\r`, also in a class, or `(?s)` with a dot. `case=smart` is \
              insensitive unless the pattern has an upper-case letter. \
              `word=true` requires word boundaries around the match.",
         ),
