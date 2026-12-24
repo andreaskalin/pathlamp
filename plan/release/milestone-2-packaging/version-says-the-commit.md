@@ -31,3 +31,23 @@ so that I know which code it is about.
 
 * **Crates:** pathlamp. **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet (writer), opus (implementer).
+
+## Settled by the orchestrator (2026-12-24)
+
+* **Only a release build says the commit** (`PROFILE` is `release`): a change of
+  commit would else build the crate and its hundred test programs again. A debug
+  build says the version alone, and the tests are as they were.
+* A build script of the crate `pathlamp`, without a dependency, asks git; the answer
+  is seven characters or more, as git gives it. It says nothing, and the build goes
+  on, when git is not there or fails.
+* It asks only when the crate is where it is in this repository: git's prefix for the
+  manifest's directory is `crates/pathlamp/`, and there is no `.cargo_vcs_info.json`
+  (a packaged crate has one). So a crate unpacked in another repository says nothing.
+* At the tag of its own version (`v0.1.0` on `HEAD`) it says the version alone.
+* **No sign for changes not committed:** the script does not run again when a file of
+  another crate changes, so the sign would lie. The commit is the one it was built on.
+* It runs again when `HEAD`, the branch it names or the packed refs change, also in a
+  worktree, where `.git` is a file; not otherwise.
+* `--version` and `-V` only: `pathlamp 0.1.0 (3f2a91c)`. The man page, the completions
+  and `--help` never say it. `scripts/install-smoke.sh --path` accepts both forms for
+  a build from the repository; `--registry` the version alone.
