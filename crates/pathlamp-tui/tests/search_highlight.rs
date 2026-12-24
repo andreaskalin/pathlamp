@@ -246,14 +246,18 @@ fn a_mark_in_a_scrolled_column_moves_with_the_text_and_hides_under_the_frozen_on
 }
 
 #[test]
-fn n_after_escape_marks_the_matches_again() {
+fn n_after_escape_marks_the_matches_of_the_accepted_search() {
     let (mut view, _tmp) = viewing_text(&lines(), "wide.txt");
     chop(&mut view);
+    search(&mut view, "NEEDLE");
+    scroll_to(&mut view, 0);
+    ok(&mut view, "nav.update", json!({"line": 1}));
+    ok(&mut view, "search.clear", json!({}));
     key(&mut view, "/");
     ok(
         &mut view,
         "prompt.edit",
-        json!({"action": "insert", "text": "NEEDLE"}),
+        json!({"action": "insert", "text": "nothing like it"}),
     );
     key(&mut view, "esc");
     let rows = marks(&mut view, 3);

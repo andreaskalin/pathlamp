@@ -192,13 +192,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Stability::Unstable,
             "Moves the cursor `count` (default 1) matches forward from \
              where it is now, to the start of the match, with no history \
-             entry. Uses the pattern and options most recently set by \
-             `search.start` or `search.update`, whether or not that search \
-             is still in progress. Going past the end of the document \
+             entry. Uses the pattern and options of the search in \
+             progress, else of the last accepted one. Going past the end of the document \
              goes on from the start, and `wrapped` says so. Makes \
              the matches of that pattern the highlighted ones, as \
-             `search.matches` returns them, also after `search.abort` or \
-             `search.clear`. Returns the location and `wrapped`. No \
+             `search.matches` returns them, also after `search.clear`. Returns the location and `wrapped`. No \
              pattern set yet, or no match for \
              it: error 1002; no document open, error 1001.",
         ),
@@ -226,9 +224,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              of 12\". With `range` only those intersecting it; omitted, \
              all. A lookup in the matches already found, not a new scan. \
              They stay after `search.accept`; with no search, or after \
-             `search.clear` or `search.abort` until the next \
-             `search.next` or `search.prev`, `matches` is empty, not an \
-             error. A search belongs to the document it ran in: in another \
+             `search.clear` until the next `search.next` or `search.prev`, \
+             `matches` is empty, not an error; after `search.abort` it is \
+             what it was before `search.start`. A search belongs to the document it ran in: in another \
              document `matches` is empty, and `search.next` has no pattern, \
              until `nav.back` returns. A `range` that does not resolve in the current \
              document is error -32602 `doc.invalid_range`.",
@@ -249,9 +247,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              started. Nothing to clear is not an error.",
         ),
         |open: &mut Open, _: NoParams| {
-            if let Some(path) = open.current().map(|d| d.path.clone()) {
-                open.set_highlights(&path, Vec::new());
-            }
+            open.highlight(None);
             Ok(Cleared {})
         },
     )?;
@@ -288,12 +284,14 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              directory listed otherwise since, on the entry the search \
              started at; in a file closed and opened again since, or a \
              directory that no longer lists the entry, the nearest place \
-             it has. No search in progress: error 1002. Returns the \
+             it has. The search given up leaves no trace: `search.next`, \
+             `search.prev` and `search.matches` answer as before \
+             `search.start`, with the last accepted search of that \
+             document. No search in progress: error 1002. Returns the \
              location.",
         ),
         |open: &mut Open, _: NoParams| {
             let live = open.set_search(None).ok_or_else(no_session)?;
-            open.set_highlights(&live.start.path, Vec::new());
             restore(open, live);
             open.location()
                 .cloned()
@@ -331,6 +329,7 @@ fn start(open: &mut Open, p: StartParams) -> Result<Found, Error> {
         entry: begun_on
             .filter(|_| number.is_some())
             .or_else(|| open.entry_here()),
+        cleared: false,
     };
     Ok(show(open, live, true))
 }
@@ -357,7 +356,8 @@ fn accept(open: &mut Open) -> Result<Location, Error> {
         ));
     };
     let document = document.clone();
-    open.show_kept(live.kept, live.start);
+    let (start, kept) = open.accepted(live);
+    open.show_kept(kept, start);
     Ok(open.jump(document, found.start).clone())
 }
 
@@ -373,7 +373,7 @@ fn step_match(open: &mut Open, direction: Direction, count: usize) -> Result<Ste
         .ok_or_else(|| Error::nothing_to_do("search.no_match", "the pattern has no match"))?;
     let location = Location::new(location.path.clone(), matches[index].start);
     open.move_cursor(location.clone());
-    open.set_highlights(&location.path, matches);
+    open.highlight(Some(matches));
     Ok(Stepped { location, wrapped })
 }
 
@@ -494,12 +494,11 @@ pub(super) fn results_document(id: String, entries: &[Entry]) -> Document {
 
 /// Moves the cursor to the search's current match, or to where it
 /// started when there is none, and keeps the search in progress.
-fn show(open: &mut Open, live: LiveSearch, pattern_valid: bool) -> Found {
+fn show(open: &mut Open, mut live: LiveSearch, pattern_valid: bool) -> Found {
     let current = live.session.current();
     let location = live.location();
     let wrapped = live.session.wrapped();
-    open.set_last_query(&live.start.path, live.session.query().clone());
-    open.set_highlights(&live.start.path, live.session.matches().to_vec());
+    live.cleared = false;
     open.set_search(Some(live));
     open.move_to_search(location.clone());
     Found {

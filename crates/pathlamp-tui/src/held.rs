@@ -27,15 +27,17 @@ use crate::view::DocView;
 use crate::window::row_holding;
 
 /// Where a view stands: its cursor and top layout lines (counted in the
-/// whole layout), its horizontal scroll, the offset of its column cursor and
-/// the one the cursor was placed at in its row, which says what line of a
-/// row of several it is on. A motion of the reader changes one of them.
+/// whole layout), its horizontal scroll, the offset of its column cursor (in
+/// the record view with the line of the record it is on) and the one the
+/// cursor was placed at in its row, which says what line of a row of several
+/// it is on. A motion of the reader changes one of them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Anchor {
     cursor: usize,
     top: usize,
     hscroll: usize,
     column: Option<usize>,
+    record_line: Option<usize>,
     placed: Option<usize>,
 }
 
@@ -121,6 +123,7 @@ impl DocView {
             top: self.global_top(),
             hscroll: self.hscroll,
             column: self.column,
+            record_line: self.line_in_record(),
             placed: self.placed_in_row(),
         }
     }
@@ -166,6 +169,16 @@ impl DocView {
             offset,
             typed,
         })
+    }
+
+    /// Has the place held, while the view stands on it, stay so through
+    /// `change`, which is no motion of the reader.
+    pub(crate) fn standing_through(&mut self, change: impl FnOnce(&mut DocView)) {
+        let standing = self.standing();
+        change(self);
+        if let Some(place) = standing {
+            self.held = Some((self.anchor(), place));
+        }
     }
 
     /// Puts the view back on `place` in a new layout of the same text, in

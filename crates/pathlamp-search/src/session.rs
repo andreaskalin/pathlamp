@@ -82,6 +82,11 @@ impl Session {
         &self.matches
     }
 
+    /// The last valid query and its matches, of a search that has ended.
+    pub fn into_found(self) -> (Query, Vec<Range>) {
+        (self.query, self.matches)
+    }
+
     /// The current match, if any.
     pub fn current(&self) -> Option<Range> {
         self.matches.get(self.current?).copied()

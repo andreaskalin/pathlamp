@@ -1658,16 +1658,18 @@ impl ViewState {
     /// has been from now on: a search begins there. The line is the one the
     /// session has if the cursor's row shows it (a table's divider shows the
     /// line above and the line below), else the row's own: the view may have
-    /// brought the cursor onto the screen, off the session's line.
-    pub(crate) fn tell_place_shown(&mut self) -> Option<Position> {
+    /// brought the cursor onto the screen, off the session's line. With it
+    /// whether the session has that place already.
+    pub(crate) fn tell_place_shown(&mut self) -> Option<(Position, bool)> {
         let position = self.active().position()?;
         let line = self
             .session_line_now()
             .filter(|&line| self.active().cursor_row_shows(line))
             .unwrap_or_else(|| self.active().told_line(position));
+        let known = self.reported == Some(position) && self.session_line == line;
         self.reported = Some(position);
         self.session_line = line;
-        Some(Position { line, ..position })
+        Some((Position { line, ..position }, known))
     }
 
     /// Lays the block `id` of the active view out in `mode`, the view
@@ -1949,6 +1951,9 @@ pub fn follow(session: &mut Session) {
         crate::away::depart(session, entry, once);
     }
     let mut moved = crate::search_mode::classify(session);
+    if let Some(current) = &current {
+        crate::search_mode::took_over_reload(session, current);
+    }
     let typed_at = current
         .as_ref()
         .and_then(|current| crate::search_mode::over_reload(session, moved, current));
@@ -2292,6 +2297,8 @@ pub fn follow(session: &mut Session) {
     {
         view.set_message(Some(crate::format::invalid_message(made)));
     }
+    crate::search_mode::give_back(session);
+    let view = view_state(session);
     // A place the session does not know is left for the client to report.
     let shown = view.active().position();
     view.reported = match came_from.filter(|_| stands || again.is_some()) {

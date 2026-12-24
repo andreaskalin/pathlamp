@@ -406,8 +406,12 @@ fn refocus(
     let view = context.state_mut();
     let was = view.panes.is_focused(dir_pane::NAME);
     let opened = view.panes.opened.clone();
+    let focus = view.panes.focus.clone();
     let had_history = view.panes.is_open(history::NAME);
     change(&mut view.panes);
+    if view.panes.focus != focus || !view.panes.is_open(dir_pane::NAME) {
+        view.search.focus_said();
+    }
     let now = view.panes.is_focused(dir_pane::NAME);
     if view.panes.opened != opened {
         view.panes_changed();
@@ -422,6 +426,12 @@ fn refocus(
         _ => {}
     }
     Ok(Empty {})
+}
+
+/// Gives the document the focus, also after a search that is in progress.
+fn focus_document(context: &mut Context<'_, ViewState>) -> Result<Empty, Error> {
+    context.state_mut().search.focus_said();
+    refocus(context, |panes| panes.set_focus(None))
 }
 
 /// The open pane `name`, or the focused one with no name.
@@ -494,12 +504,12 @@ fn pick(context: &mut Context<'_, ViewState>, name: Option<String>) -> Result<Va
         history::NAME => {
             let index = context.state_mut().history.cursor();
             let location = context.dispatch("nav.jump", json!({ "index": index }))?;
-            refocus(context, |panes| panes.set_focus(None))?;
+            focus_document(context)?;
             Ok(location)
         }
         dir_pane::NAME => context.dispatch("dir.enter", json!({})),
         "toc" => {
-            refocus(context, |panes| panes.set_focus(None))?;
+            focus_document(context)?;
             Ok(json!({}))
         }
         _ => Err(Error::nothing_to_do(
@@ -608,7 +618,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 }),
                 (Some(name), None) if name == DOCUMENT => {
                     dir_pane::check_leave_to_document(view)?;
-                    refocus(context, |panes| panes.set_focus(None))
+                    focus_document(context)
                 }
                 (Some(name), None) => {
                     open_pane(view, &name)?;
