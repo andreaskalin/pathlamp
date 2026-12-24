@@ -261,3 +261,32 @@ fn a_motion_in_the_record_view_given_back_holds_over_a_new_size() {
     };
     assert_eq!(resized(true), resized(false));
 }
+
+/// A match in text that is not drawn (a link's target): the column cursor
+/// is on a character beside it, where the next search begins.
+#[test]
+fn escape_after_a_match_in_a_links_target_gives_the_same_screen() {
+    let text = format!(
+        "{}\nzz text [a](a.txt#L4) end\n{}",
+        "one\n\n".repeat(20),
+        "\ntwo\n".repeat(20)
+    );
+    let (mut view, _dir) = selecting(&text, "a.md", 40, 12);
+    ok(&mut view, "view.column", json!({ "enabled": true }));
+    // From below, so the match is on the first row of the screen.
+    ok(&mut view, "view.goto", json!({ "target": "bottom" }));
+    key(&mut view, "?");
+    type_in(&mut view, "L4");
+    key(&mut view, "enter");
+    let at = |view: &mut EventLoop| {
+        let session = ok(view, "session.info", json!({}))["location"]["pos"].clone();
+        json!([shown(view), session])
+    };
+    let before = at(&mut view);
+    key(&mut view, "?");
+    for typed in ["o", "n", "Q"] {
+        type_in(&mut view, typed);
+    }
+    key(&mut view, "esc");
+    assert_eq!(at(&mut view), before);
+}
