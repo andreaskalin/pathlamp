@@ -179,3 +179,16 @@ fn the_directory_pane_keeps_the_place_under_a_column_cursor_that_was_no_mode() {
     ok(&mut view, "pane.close", json!({}));
     assert_eq!(offset(&mut view), at);
 }
+
+/// The session is where the mode was left, so nothing is said of the start
+/// of the line there.
+#[test]
+fn no_name_where_the_mode_was_left_is_not_said_of_the_start_of_the_line() {
+    let (mut view, _dir) = selecting("fn alpha() {}\n", "a.rs", 200, 12);
+    ok(&mut view, "view.cursor", json!({ "line": 1, "col": 13 }));
+    ok(&mut view, "view.column", json!({ "enabled": false }));
+    key(&mut view, "g");
+    key(&mut view, "d");
+    let status = screen(&mut view).last().unwrap().clone();
+    assert!(status.contains("no identifier at the position"), "{status}");
+}
