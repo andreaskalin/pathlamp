@@ -1126,6 +1126,17 @@ pub(crate) fn run_width(run: &Run) -> usize {
     ratatui::text::Span::raw(run.text.as_str()).width()
 }
 
+/// Whether [`line_width`] is more than `columns`: known, for a line much
+/// wider, without its whole width.
+pub(crate) fn is_wider(_line: &Line, _columns: usize) -> bool {
+    false
+}
+
+/// `text` in pieces of a kilobyte or so, whose widths add up to its own.
+fn measured_apart(text: &str) -> impl Iterator<Item = &str> {
+    std::iter::once(text)
+}
+
 /// The rows of the screen that are not the document's: the breadcrumbs
 /// bar on top and the status line at the bottom.
 const CHROME_ROWS: usize = 2;
@@ -2851,6 +2862,62 @@ mod tests {
         Session::new()
             .dispatch("doc.parse", json!({ "path": format!("{dir}/{name}") }))
             .expect("the fixture parses")
+    }
+
+    fn line_of(texts: &[String]) -> Line {
+        let (mut view, _) = counted_view("cjk.txt", false);
+        view.lay_out(Some(80));
+        let mut line = view.layout.lines[0].clone();
+        let run = Run {
+            text: String::new(),
+            class: String::new(),
+            link: None,
+            style: None,
+        };
+        let of = |text: &String| Run {
+            text: text.clone(),
+            ..run.clone()
+        };
+        line.runs = texts.iter().map(of).collect();
+        line
+    }
+
+    #[test]
+    fn a_long_text_is_measured_in_pieces() {
+        let text = format!("{}é{}", "ab ".repeat(3000), "日本".repeat(1000));
+        let pieces: Vec<&str> = measured_apart(&text).collect();
+        assert_eq!(pieces.concat(), text);
+        // Between two ASCII characters only: the rest is one piece.
+        assert!(pieces[..8].iter().all(|piece| piece.len() < 1100));
+        assert_eq!(pieces.len(), 9);
+        assert_eq!(measured_apart("").count(), 0);
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(64))]
+
+        /// Characters whose width depends on the ones beside them too.
+        #[test]
+        fn a_line_is_wider_than_the_columns_below_its_width(
+            texts in proptest::collection::vec(
+                proptest::collection::vec(
+                    proptest::sample::select(vec![
+                        "ab", "1", "#", " ", "é", "日", "\u{301}", "\u{fe0f}", "\u{200d}",
+                        "\u{20e3}", "👨\u{200d}👩", "\u{644}", "\u{627}",
+                    ]),
+                    0..1500,
+                ),
+                0..4,
+            ),
+            less in 0..3_usize,
+        ) {
+            let texts: Vec<String> = texts.iter().map(|text| text.concat()).collect();
+            let line = line_of(&texts);
+            let width = line_width(&line);
+            for columns in [0, width / 2, width.saturating_sub(less), width, width + 1] {
+                proptest::prop_assert_eq!(is_wider(&line, columns), width > columns);
+            }
+        }
     }
 
     #[test]
