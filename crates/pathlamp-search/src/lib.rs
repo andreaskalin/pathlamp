@@ -6,7 +6,7 @@
 
 use std::borrow::Cow;
 
-use pathlamp_text::{Range, TextStore};
+use pathlamp_text::{Pos, Range, TextStore};
 
 pub mod fuzzy;
 pub mod history;
@@ -208,16 +208,28 @@ impl Matcher {
 
 /// Every non-empty match of `regex` in `text`.
 fn ranges(regex: &regex::Regex, text: &TextStore) -> Vec<Range> {
-    regex
-        .find_iter(text.text())
-        .filter(|m| !m.is_empty())
-        .filter_map(|m| {
-            Some(Range {
-                start: text.offset_to_pos(m.start()).ok()?,
-                end: text.offset_to_pos(m.end()).ok()?,
-            })
-        })
-        .collect()
+    let matches = regex.find_iter(text.text()).filter(|m| !m.is_empty());
+    with_positions(text, matches.map(|m| m.range()))
+}
+
+/// The ranges of `spans`, byte offsets in `text` in their order. Each
+/// position is counted on from the one before, so that many in one long
+/// line cost what the line does.
+fn with_positions(
+    text: &TextStore,
+    spans: impl IntoIterator<Item = std::ops::Range<usize>>,
+) -> Vec<Range> {
+    let mut known = Pos {
+        offset: 0,
+        line: 1,
+        col: 1,
+    };
+    let to_range = |span: std::ops::Range<usize>| {
+        let start = text.offset_to_pos_from(known, span.start).ok()?;
+        known = text.offset_to_pos_from(start, span.end).ok()?;
+        Some(Range { start, end: known })
+    };
+    spans.into_iter().filter_map(to_range).collect()
 }
 
 /// `query` compiled, and the regular expression it was compiled from.
