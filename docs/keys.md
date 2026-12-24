@@ -263,6 +263,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `backspace`, `ctrl-h` | `prompt.edit action=delete_char direction=back` | profile:vi |
 | `ctrl-a`, `home` | `prompt.edit action=move_line direction=back` | profile:vi |
 | `ctrl-b`, `left` | `prompt.edit action=move_char direction=back` | profile:vi |
+| `ctrl-c`, `esc` | `prompt.abort` | profile:vi |
 | `ctrl-d`, `delete` | `prompt.edit action=delete_char direction=forward` | profile:vi |
 | `ctrl-e`, `end` | `prompt.edit action=move_line direction=forward` | profile:vi |
 | `ctrl-f`, `right` | `prompt.edit action=move_char direction=forward` | profile:vi |
@@ -273,7 +274,6 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `ctrl-u`, `shift-home` | `prompt.edit action=kill_to_start` | profile:vi |
 | `ctrl-y`, `shift-insert` | `prompt.edit action=yank` | profile:vi |
 | `enter` | `prompt.accept` | profile:vi |
-| `esc` | `prompt.abort` | profile:vi |
 | `space` | `prompt.edit action=insert text=" "` | profile:vi |
 | `tab` | `prompt.edit action=complete` | profile:vi |
 
@@ -288,6 +288,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `backspace`, `ctrl-h` | `prompt.edit action=delete_char direction=back` | profile:vi |
 | `ctrl-a`, `home` | `prompt.edit action=move_line direction=back` | profile:vi |
 | `ctrl-b`, `left` | `prompt.edit action=move_char direction=back` | profile:vi |
+| `ctrl-c`, `esc` | `prompt.abort` | profile:vi |
 | `ctrl-d`, `delete` | `prompt.edit action=delete_char direction=forward` | profile:vi |
 | `ctrl-e`, `end` | `prompt.edit action=move_line direction=forward` | profile:vi |
 | `ctrl-f`, `right` | `prompt.edit action=move_char direction=forward` | profile:vi |
@@ -298,7 +299,6 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `ctrl-u`, `shift-home` | `prompt.edit action=kill_to_start` | profile:vi |
 | `ctrl-y`, `shift-insert` | `prompt.edit action=yank` | profile:vi |
 | `enter` | `prompt.accept` | profile:vi |
-| `esc` | `prompt.abort` | profile:vi |
 | `space` | `prompt.edit action=insert text=" "` | profile:vi |
 | `tab` | `prompt.edit action=complete` | profile:vi |
 
@@ -828,6 +828,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `backspace`, `ctrl-h` | `prompt.edit action=delete_char direction=back` | profile:emacs |
 | `ctrl-a`, `home` | `prompt.edit action=move_line direction=back` | profile:emacs |
 | `ctrl-b`, `left` | `prompt.edit action=move_char direction=back` | profile:emacs |
+| `ctrl-c`, `esc` | `prompt.abort` | profile:emacs |
 | `ctrl-d`, `delete` | `prompt.edit action=delete_char direction=forward` | profile:emacs |
 | `ctrl-e`, `end` | `prompt.edit action=move_line direction=forward` | profile:emacs |
 | `ctrl-f`, `right` | `prompt.edit action=move_char direction=forward` | profile:emacs |
@@ -838,7 +839,6 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `ctrl-u`, `shift-home` | `prompt.edit action=kill_to_start` | profile:emacs |
 | `ctrl-y`, `shift-insert` | `prompt.edit action=yank` | profile:emacs |
 | `enter` | `prompt.accept` | profile:emacs |
-| `esc` | `prompt.abort` | profile:emacs |
 | `space` | `prompt.edit action=insert text=" "` | profile:emacs |
 | `tab` | `prompt.edit action=complete` | profile:emacs |
 
@@ -853,6 +853,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `backspace`, `ctrl-h` | `prompt.edit action=delete_char direction=back` | profile:emacs |
 | `ctrl-a`, `home` | `prompt.edit action=move_line direction=back` | profile:emacs |
 | `ctrl-b`, `left` | `prompt.edit action=move_char direction=back` | profile:emacs |
+| `ctrl-c`, `esc` | `prompt.abort` | profile:emacs |
 | `ctrl-d`, `delete` | `prompt.edit action=delete_char direction=forward` | profile:emacs |
 | `ctrl-e`, `end` | `prompt.edit action=move_line direction=forward` | profile:emacs |
 | `ctrl-f`, `right` | `prompt.edit action=move_char direction=forward` | profile:emacs |
@@ -863,7 +864,6 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `ctrl-u`, `shift-home` | `prompt.edit action=kill_to_start` | profile:emacs |
 | `ctrl-y`, `shift-insert` | `prompt.edit action=yank` | profile:emacs |
 | `enter` | `prompt.accept` | profile:emacs |
-| `esc` | `prompt.abort` | profile:emacs |
 | `space` | `prompt.edit action=insert text=" "` | profile:emacs |
 | `tab` | `prompt.edit action=complete` | profile:emacs |
 
@@ -1320,6 +1320,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `backspace`, `ctrl-h` | `prompt.edit action=delete_char direction=back` | profile:less |
 | `ctrl-a`, `home` | `prompt.edit action=move_line direction=back` | profile:less |
 | `ctrl-b`, `left` | `prompt.edit action=move_char direction=back` | profile:less |
+| `ctrl-c`, `esc` | `prompt.abort` | profile:less |
 | `ctrl-d`, `delete` | `prompt.edit action=delete_char direction=forward` | profile:less |
 | `ctrl-e`, `end` | `prompt.edit action=move_line direction=forward` | profile:less |
 | `ctrl-f`, `right` | `prompt.edit action=move_char direction=forward` | profile:less |
@@ -1330,7 +1331,6 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `ctrl-u`, `shift-home` | `prompt.edit action=kill_to_start` | profile:less |
 | `ctrl-y`, `shift-insert` | `prompt.edit action=yank` | profile:less |
 | `enter` | `prompt.accept` | profile:less |
-| `esc` | `prompt.abort` | profile:less |
 | `space` | `prompt.edit action=insert text=" "` | profile:less |
 | `tab` | `prompt.edit action=complete` | profile:less |
 
@@ -1345,6 +1345,7 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `backspace`, `ctrl-h` | `prompt.edit action=delete_char direction=back` | profile:less |
 | `ctrl-a`, `home` | `prompt.edit action=move_line direction=back` | profile:less |
 | `ctrl-b`, `left` | `prompt.edit action=move_char direction=back` | profile:less |
+| `ctrl-c`, `esc` | `prompt.abort` | profile:less |
 | `ctrl-d`, `delete` | `prompt.edit action=delete_char direction=forward` | profile:less |
 | `ctrl-e`, `end` | `prompt.edit action=move_line direction=forward` | profile:less |
 | `ctrl-f`, `right` | `prompt.edit action=move_char direction=forward` | profile:less |
@@ -1355,7 +1356,6 @@ The tables are what `pathlamp run keys.effective format=markdown context=CONTEXT
 | `ctrl-u`, `shift-home` | `prompt.edit action=kill_to_start` | profile:less |
 | `ctrl-y`, `shift-insert` | `prompt.edit action=yank` | profile:less |
 | `enter` | `prompt.accept` | profile:less |
-| `esc` | `prompt.abort` | profile:less |
 | `space` | `prompt.edit action=insert text=" "` | profile:less |
 | `tab` | `prompt.edit action=complete` | profile:less |
 

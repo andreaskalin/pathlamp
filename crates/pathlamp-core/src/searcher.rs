@@ -259,6 +259,20 @@ impl Searcher {
         true
     }
 
+    /// Whether more than matches to show is looked for.
+    pub(crate) fn has_more_urgent(&self) -> bool {
+        let asked = self.asked.as_ref().map(|asked| &asked.question);
+        let known = self.known.as_ref().map(|(question, _)| question);
+        let mut questions = asked.into_iter().chain(known);
+        questions.any(|question| !matches!(question.what, What::Shown { .. }))
+    }
+
+    /// Whether `question` is the last one asked.
+    pub(crate) fn looks_for(&self, question: Option<&Question>) -> bool {
+        let asked = self.asked.as_ref();
+        question.is_some_and(|question| asked.is_some_and(|asked| asked.question == *question))
+    }
+
     /// Whether an answer is still to come.
     pub(crate) fn is_busy(&self) -> bool {
         self.asked.is_some()

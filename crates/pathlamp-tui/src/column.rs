@@ -482,7 +482,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let enabled = p.enabled.unwrap_or(view.active().column.is_none());
             let mut at = None;
             if enabled {
-                crate::search_marks::refresh_in(context);
+                crate::search_marks::refresh_in(context)?;
                 let info = context.dispatch("session.info", json!({}))?;
                 let offset = info["location"]["pos"]["offset"].as_u64();
                 at = offset.and_then(|offset| usize::try_from(offset).ok());

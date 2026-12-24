@@ -25,6 +25,15 @@
 //! 3. If `session.close` ran, stop: the loop ends after the batch in
 //!    hand. Otherwise the front end presents the session once.
 //!
+//! **A key whose command waits.** A key's command that needs an answer of
+//! the search worker which does not come within the wait of a turn is put
+//! back, and runs when the answer is there: the worker wakes the loop as
+//! one of a job does. The keys and pastes after it are kept behind it, and
+//! are applied in their order after it. Escape and `ctrl-c` drop them all;
+//! so does another command that moves the location
+//! ([`FrontEnd::overtaken`]). Commands and request lines are applied at
+//! once.
+//!
 //! So many events between two frames give one present. No event is
 //! handled by anything but the dispatcher: a key bound to
 //! `session.close` and `pathlamp ctl session.close` take the same path,
@@ -34,16 +43,17 @@
 //! terminal needs live behind [`FrontEnd`]. The loop never looks inside
 //! a size; it passes it through.
 
+use std::collections::VecDeque;
 use std::io;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::Instant;
 
 use pathlamp_command::Error;
-use pathlamp_keymap::Key;
+use pathlamp_keymap::{Key, KeyCode, Modifiers};
 use serde_json::{Value, json};
 
 use crate::wire;
-use crate::{Ran, Session};
+use crate::{KeyFeed, Ran, Session};
 
 /// What the loop needs from the client that shows the session.
 pub trait FrontEnd {
@@ -107,6 +117,12 @@ pub trait FrontEnd {
     fn paste_cut(&mut self, session: &mut Session, text: String) -> Option<bool> {
         self.paste(session, text)
     }
+
+    /// The end of a prompt waited for the search worker, and another
+    /// command has moved the location: neither it nor the keys behind it
+    /// are run. The client closes the prompt and leaves the location where
+    /// it is. The default changes nothing.
+    fn overtaken(&mut self, _session: &mut Session) {}
 
     /// Shows the session. `full` asks for a full redraw: nothing on the
     /// client's screen may be assumed.
@@ -218,6 +234,17 @@ pub struct Runtime<F: FrontEnd> {
     events: Receiver<Event<F::Size>>,
     /// When the pending key sequence resolves without another key.
     key_deadline: Option<Instant>,
+    /// The keys and pastes behind a key whose command waits.
+    behind: VecDeque<Event<F::Size>>,
+}
+
+/// Whether `key` ends what waits: Escape or `ctrl-c`.
+fn ends_waiting(key: Key) -> bool {
+    match key.code {
+        KeyCode::Esc => key.mods == Modifiers::default(),
+        KeyCode::Char('c') => key.mods.ctrl && !key.mods.alt,
+        _ => false,
+    }
 }
 
 impl<F: FrontEnd> Runtime<F> {
@@ -250,6 +277,7 @@ impl<F: FrontEnd> Runtime<F> {
             sender,
             events,
             key_deadline: None,
+            behind: VecDeque::new(),
         }
     }
 
@@ -297,13 +325,16 @@ impl<F: FrontEnd> Runtime<F> {
     /// see the module documentation.
     pub fn turn(&mut self) -> io::Result<Turn> {
         let mut batch = Batch::default();
-        match self.next_event() {
+        let event = self.next_event();
+        self.session.new_turn();
+        match event {
             Some(event) => self.apply(event, &mut batch),
             None => {
                 self.key_deadline = None;
                 let ran = self.session.key_timeout();
                 self.front_end.keys_ran(&mut self.session, &ran);
                 self.dispatched(&mut batch);
+                self.go_on(&mut batch);
             }
         }
         while let Ok(event) = self.events.try_recv() {
@@ -333,13 +364,75 @@ impl<F: FrontEnd> Runtime<F> {
         }
     }
 
+    /// Applies `event`, or keeps it behind the key whose command waits, and
+    /// then what waits, as far as it can.
     fn apply(&mut self, event: Event<F::Size>, batch: &mut Batch) {
+        match event {
+            Event::Key(key) if self.session.search_awaited() && ends_waiting(key) => {
+                self.behind.clear();
+                // The key ends the prompt that was to end, too.
+                if self.session.drop_awaiting() {
+                    self.apply_now(Event::Key(key), batch);
+                } else {
+                    self.dispatched(batch);
+                }
+            }
+            Event::Key(_) | Event::Paste(_) | Event::PasteCut(_)
+                if self.session.search_awaited() =>
+            {
+                self.behind.push_back(event);
+            }
+            event => self.apply_now(event, batch),
+        }
+        self.go_on(batch);
+    }
+
+    /// Runs the command that waits, if it can be run now, and applies the
+    /// keys behind it, until one of them waits.
+    fn go_on(&mut self, batch: &mut Batch) {
+        loop {
+            if !self.session.search_awaited() {
+                let Some(event) = self.behind.pop_front() else {
+                    return;
+                };
+                self.apply_now(event, batch);
+                continue;
+            }
+            if self.session.search_overtaken() {
+                self.behind.clear();
+                if self.session.drop_awaiting() {
+                    self.front_end.overtaken(&mut self.session);
+                }
+                self.dispatched(batch);
+                return;
+            }
+            // The client follows the match before the command runs.
+            if self.session.collect_search() {
+                self.dispatched(batch);
+            }
+            let fed = self.session.run_awaiting();
+            let waits = self.session.search_awaited();
+            if !waits || !fed.dispatched.is_empty() {
+                self.fed(fed, batch);
+            }
+            if waits {
+                return;
+            }
+        }
+    }
+
+    /// The session was fed a key, or ran what waited.
+    fn fed(&mut self, fed: KeyFeed, batch: &mut Batch) {
+        self.key_deadline = fed.pending_timeout.map(|timeout| Instant::now() + timeout);
+        self.front_end.keys_ran(&mut self.session, &fed.dispatched);
+        self.dispatched(batch);
+    }
+
+    fn apply_now(&mut self, event: Event<F::Size>, batch: &mut Batch) {
         match event {
             Event::Key(key) => {
                 let fed = self.session.feed_key(key);
-                self.key_deadline = fed.pending_timeout.map(|timeout| Instant::now() + timeout);
-                self.front_end.keys_ran(&mut self.session, &fed.dispatched);
-                self.dispatched(batch);
+                self.fed(fed, batch);
             }
             Event::Command {
                 method,

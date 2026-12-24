@@ -30,7 +30,7 @@ use pathlamp_core::command::{
     CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
     parse_command_string,
 };
-use pathlamp_core::{Session, held_history_entry};
+use pathlamp_core::{Session, held_history_entry, is_put_back};
 use ratatui::buffer::Buffer;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -101,9 +101,6 @@ pub struct PromptState {
     /// What the open `search` or `filter` prompt last handed to
     /// `search.update` or `pane.filter`: the line, when it is in effect.
     applied_text: String,
-    /// For a search prompt: whether the line is no valid pattern, so that
-    /// the search shown is the last valid one's.
-    invalid: bool,
     /// The pane the open `find` or `filter` prompt works on.
     pane: Option<String>,
     /// The filter prompt's history.
@@ -546,6 +543,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     let prompt = ctx.state_mut();
                     prompt.open = true;
                     prompt.origin = origin;
+                    if is_put_back(&error) {
+                        return Err(error);
+                    }
                     Err(refused(ctx, error))
                 }
             }
@@ -892,6 +892,31 @@ pub(crate) fn paste(session: &mut Session, paste: &str, cut: bool) -> bool {
     true
 }
 
+/// Closes the open prompt and leaves the view where another command has
+/// moved it; a search being typed ends.
+pub(crate) fn leave(session: &mut Session) {
+    let Some(prompt) = session.state_mut::<PromptState>() else {
+        return;
+    };
+    let searches = prompt.kind == PromptKind::Search;
+    prompt.open = false;
+    prompt.origin = None;
+    prompt.candidates.clear();
+    if searches {
+        session.leave_search();
+    }
+    if let Some(view) = session.state_mut::<ViewState>() {
+        view.prompt = None;
+    }
+}
+
+/// Whether the search prompt is open.
+pub(crate) fn is_searching(session: &mut Session) -> bool {
+    session
+        .state_mut::<PromptState>()
+        .is_some_and(|prompt| prompt.open && prompt.kind == PromptKind::Search)
+}
+
 /// Whether a prompt is open.
 pub(crate) fn is_open(session: &mut Session) -> bool {
     session
@@ -1026,8 +1051,8 @@ pub(crate) fn draw(view: &ViewState, buffer: &mut Buffer, y: u16) {
         buffer.set_string(0, row, " ".repeat(width), style);
         buffer.set_stringn(1, row, text, width.saturating_sub(2), style);
     };
-    if let Some(message) = view.message.as_deref() {
-        over(buffer, &clean(message));
+    if let Some(message) = view.message_shown() {
+        over(buffer, &message);
     }
     for row in candidate_rows(&prompt.candidates, width.saturating_sub(2)) {
         over(buffer, &row);

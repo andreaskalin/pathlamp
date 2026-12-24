@@ -137,6 +137,7 @@ prompt = [
     ["space", "prompt.edit action=insert text=\" \""],
     ["enter", "prompt.accept"],
     ["esc", "prompt.abort"],
+    ["ctrl-c", "prompt.abort"],
     ["tab", "prompt.edit action=complete"],
     ["left", "prompt.edit action=move_char direction=back"],
     ["ctrl-b", "prompt.edit action=move_char direction=back"],

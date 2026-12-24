@@ -167,6 +167,10 @@ impl FrontEnd for Client {
         requested || owed
     }
 
+    fn overtaken(&mut self, session: &mut Session) {
+        crate::prompt::leave(session);
+    }
+
     /// The view catches up when anything happened that it has not seen
     /// ([`is_caught_up`]), else only tells where it is now, if it moved;
     /// and it takes the size it has again when a
@@ -300,7 +304,16 @@ fn is_caught_up(session: &mut Session) -> bool {
 /// commands of one request or keys fed in one call, so that each is run
 /// as if sent alone. `coloured` says whether token colours are wanted;
 /// `None` leaves them to the next full catch-up.
+///
+/// A view that waits for the match being typed in a reloaded text
+/// ([`crate::search_mode::waits`]) stays as it is, and catches up with all
+/// of it later.
 fn catch_up(session: &mut Session, coloured: Option<bool>) {
+    let awaited = session.search_awaited();
+    view_of(session).searching = awaited;
+    if crate::search_mode::waits(session) {
+        return;
+    }
     // Before anything is taken: what comes meanwhile is seen next time.
     let seen = Seen::now(session);
     view_of(session).caught_up = Some(seen);

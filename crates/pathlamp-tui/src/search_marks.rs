@@ -14,8 +14,8 @@
 
 use std::ops::Range;
 
-use pathlamp_core::Session;
-use pathlamp_core::command::Context;
+use pathlamp_core::command::{Context, Error};
+use pathlamp_core::{Edition, Session, is_put_back};
 use pathlamp_layout::Cell;
 use ratatui::buffer::Buffer;
 use ratatui::style::Modifier;
@@ -30,17 +30,44 @@ pub(crate) fn refresh(session: &mut Session) {
     let Some(params) = session.state_mut::<ViewState>().map(question) else {
         return;
     };
-    let found = params.and_then(|params| session.dispatch("search.matches", params).ok());
+    let found =
+        params.map(|params| session.drawing(|session| session.dispatch("search.matches", params)));
+    let edition = session.current_edition();
     if let Some(view) = session.state_mut::<ViewState>() {
-        view.marks = found.as_ref().map(ranges).unwrap_or_default();
+        view.keep_marks(found, edition);
     }
 }
 
-/// [`refresh`] for a command that reads the marks.
-pub(crate) fn refresh_in(context: &mut Context<'_, ViewState>) {
+/// [`refresh`] for a command that reads the marks: an error when the
+/// command is put back ([`is_put_back`]).
+pub(crate) fn refresh_in(context: &mut Context<'_, ViewState>) -> Result<(), Error> {
     let params = question(context.state_mut());
-    let found = params.and_then(|params| context.dispatch("search.matches", params).ok());
-    context.state_mut().marks = found.as_ref().map(ranges).unwrap_or_default();
+    let found = params.map(|params| context.dispatch("search.matches", params));
+    if let Some(Err(error)) = found.as_ref().map(Result::as_ref)
+        && is_put_back(error)
+    {
+        return Err(error.clone());
+    }
+    let edition = context.state_mut().active().edition();
+    context.state_mut().keep_marks(found, edition);
+    Ok(())
+}
+
+impl ViewState {
+    /// Keeps the marks `found` in the document of `edition`. While they are
+    /// looked for the ones there are stay, in the same text.
+    fn keep_marks(&mut self, found: Option<Result<Value, Error>>, edition: Option<Edition>) {
+        let waits = matches!(&found, Some(Err(error)) if is_put_back(error));
+        if waits && self.marked == edition {
+            return;
+        }
+        self.marks = found
+            .and_then(Result::ok)
+            .as_ref()
+            .map(ranges)
+            .unwrap_or_default();
+        self.marked = edition;
+    }
 }
 
 /// The parameters of `search.matches` for the lines `view` shows; `None`

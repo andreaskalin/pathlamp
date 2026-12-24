@@ -299,6 +299,14 @@ pub(crate) struct Stays {
     pub(crate) shows: bool,
 }
 
+/// Whether the view waits for the match of the line being typed in the text
+/// of a reload: until it is known the view stays as it is, the text shown
+/// before included, and then it follows the reload and the match at once
+/// ([`over_reload`]). Another command that moves the location ends that.
+pub(crate) fn waits(session: &mut Session) -> bool {
+    session.search_is_behind() && crate::prompt::is_searching(session)
+}
+
 /// Called by [`crate::view::follow`] with what [`classify`] said, when the
 /// document `current` was reloaded while a line is typed. The session has
 /// only found the text it was at again. The view is to be as if the line

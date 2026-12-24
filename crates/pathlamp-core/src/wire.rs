@@ -45,9 +45,14 @@ impl Response {
 /// Handles one line: a request or a batch array of requests. Returns
 /// the encoded response line (without a newline), or `None` if every
 /// request was a notification. The client catches up between the
-/// requests of a batch ([`Session::set_between_commands`]).
+/// requests of a batch ([`Session::set_between_commands`]). A request finds
+/// every search before it done.
 pub fn handle_line(session: &mut Session, line: impl AsRef<[u8]>) -> Option<String> {
-    let message: Value = match serde_json::from_slice(line.as_ref()) {
+    session.as_script(|session| handle_message(session, line.as_ref()))
+}
+
+fn handle_message(session: &mut Session, line: &[u8]) -> Option<String> {
+    let message: Value = match serde_json::from_slice(line) {
         Ok(message) => message,
         Err(e) => {
             let error = Error::parse_error(format!("invalid JSON: {e}"));

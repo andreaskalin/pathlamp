@@ -15,7 +15,7 @@ use pathlamp_keymap::Key;
 use pathlamp_model::{Document, DocumentKind, Location};
 
 use crate::commands::{
-    self, Closed, Edition, KeyFeed, Open, Previews, Providers, Ran, Register, SocketInfo,
+    self, Closed, Edition, KeyFeed, Open, Patience, Previews, Providers, Ran, Register, SocketInfo,
     SocketSlot,
 };
 use crate::config_files::{ConfigIssue, ConfigLoad};
@@ -428,15 +428,18 @@ impl Session {
         let Some(location) = self.search_location() else {
             return;
         };
-        self.registry
-            .state_mut::<Open>()
-            .expect("the session slot is inserted at registration")
-            .move_to_search(location);
+        self.open_mut().follow_search(location);
     }
 
     fn open(&self) -> &Open {
         self.registry
             .state::<Open>()
+            .expect("the session slot is inserted at registration")
+    }
+
+    fn open_mut(&mut self) -> &mut Open {
+        self.registry
+            .state_mut::<Open>()
             .expect("the session slot is inserted at registration")
     }
 
@@ -460,6 +463,8 @@ impl Session {
     /// their own threads.
     pub fn set_job_waker(&mut self, waker: impl Fn() + Send + 'static) {
         self.jobs().set_waker(Box::new(waker));
+        let waker = self.jobs().waker();
+        self.open_mut().searcher_mut().set_waker(waker);
     }
 
     /// Sets what the file watcher calls, from its own thread, with the
@@ -562,9 +567,11 @@ impl Session {
         }
     }
 
-    /// Applies the outcomes of the jobs whose workers have finished,
+    /// Takes in what the search worker has found, and applies the outcomes
+    /// of the jobs whose workers have finished,
     /// runs their follow-ups, and publishes their `job.finished` events.
     pub fn collect_jobs(&mut self) {
+        self.open_mut().collect_search();
         self.jobs().collect();
         self.settle(false);
     }
@@ -629,12 +636,16 @@ impl Session {
     /// and before its pattern is compiled there. A test holds a search
     /// with it. Not part of the command API.
     #[doc(hidden)]
-    pub fn hold_search(&mut self, _hook: impl Fn() + Send + Sync + 'static) {}
+    pub fn hold_search(&mut self, hook: impl Fn() + Send + Sync + 'static) {
+        self.open_mut().searcher_mut().hold(hook);
+    }
 
     /// Sets how long a turn waits for the search worker; `None`, which a
     /// new session has, for no limit. Not part of the command API.
     #[doc(hidden)]
-    pub fn set_search_wait(&mut self, _wait: Option<Duration>) {}
+    pub fn set_search_wait(&mut self, wait: Option<Duration>) {
+        self.open_mut().searcher_mut().set_wait(wait);
+    }
 
     /// Whether an answer of the search worker is still to come: a command
     /// or a key waits for one, or one that is still wanted has not been
@@ -643,7 +654,84 @@ impl Session {
     /// command API.
     #[doc(hidden)]
     pub fn search_busy(&self) -> bool {
-        false
+        self.open().is_searching()
+    }
+
+    /// Whether the document of the search in progress was reloaded, the
+    /// location is that search's, and its match in the new text is not known
+    /// yet. A view that shows where the search is waits for it. Not part of
+    /// the command API.
+    #[doc(hidden)]
+    pub fn search_is_behind(&self) -> bool {
+        self.open().is_search_behind()
+    }
+
+    /// Ends the search in progress and stays where the location is: another
+    /// command has moved it. Not part of the command API.
+    #[doc(hidden)]
+    pub fn leave_search(&mut self) {
+        self.open_mut().end_search();
+    }
+
+    /// Runs `draw`, by which a client asks for what it draws: a command in
+    /// it that needs the search worker for longer than a turn may wait
+    /// fails, with an error that [`is_put_back`](crate::is_put_back) knows.
+    /// Not part of the command API.
+    #[doc(hidden)]
+    pub fn drawing<T>(&mut self, draw: impl FnOnce(&mut Session) -> T) -> T {
+        self.with_patience(Patience::Drawing, draw)
+    }
+
+    /// Runs `requests`, each of which waits for every search it needs or
+    /// starts, however long.
+    pub(crate) fn as_script<T>(&mut self, requests: impl FnOnce(&mut Session) -> T) -> T {
+        self.with_patience(Patience::Script, requests)
+    }
+
+    fn with_patience<T>(&mut self, patience: Patience, run: impl FnOnce(&mut Session) -> T) -> T {
+        let before = self.open_mut().set_patience(patience);
+        let ran = run(self);
+        self.open_mut().set_patience(before);
+        ran
+    }
+
+    /// Whether a command that a key ran waits for the search worker. The
+    /// client says so, and the keys after it wait behind it.
+    pub fn search_awaited(&self) -> bool {
+        self.open().is_awaited()
+    }
+
+    /// Whether another command has moved the location since that one began
+    /// to wait: it is not to run any more.
+    pub(crate) fn search_overtaken(&self) -> bool {
+        self.open().is_overtaken()
+    }
+
+    /// The search in progress goes on with what the worker has found;
+    /// whether it has the match of what was typed now, so that the client
+    /// has to catch up.
+    pub(crate) fn collect_search(&mut self) -> bool {
+        self.open_mut().collect_search()
+    }
+
+    /// Runs the command that waits for the search worker, as
+    /// [`feed_key`](Session::feed_key) does; it may have to wait on.
+    pub(crate) fn run_awaiting(&mut self) -> KeyFeed {
+        let fed = commands::run_awaiting(&mut self.registry);
+        self.settle(true);
+        fed
+    }
+
+    /// Drops the command that waits for the search worker. Whether that is
+    /// the end of a prompt, which is then still open.
+    pub(crate) fn drop_awaiting(&mut self) -> bool {
+        commands::drop_awaiting(&mut self.registry)
+    }
+
+    /// A turn of the main loop begins, which may wait for the search worker
+    /// ([`set_search_wait`](Session::set_search_wait)).
+    pub(crate) fn new_turn(&mut self) {
+        self.open_mut().searcher_mut().new_turn();
     }
 
     /// Sets a hook that every `git.marks` job's worker calls once, on its
