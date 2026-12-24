@@ -229,6 +229,12 @@ impl TextStore {
         Arc::ptr_eq(&self.0, &other.0)
     }
 
+    /// Whether this is `older` with text added at its end, or the same text:
+    /// each position in `older` is then the same place here.
+    pub fn extends(&self, _older: &TextStore) -> bool {
+        false
+    }
+
     /// Decode `bytes` lossily and build the line index.
     pub fn from_bytes(bytes: &[u8]) -> Self {
         let mut text = String::with_capacity(bytes.len());
@@ -480,6 +486,23 @@ mod tests {
         let read_again = TextStore::from_bytes(b"one\ntwo");
         assert_eq!(read_again, s);
         assert!(!read_again.is_same(&s));
+    }
+
+    #[test]
+    fn a_text_extends_what_it_begins_with() {
+        let store = |text: &str| TextStore::from_bytes(text.as_bytes());
+        for (old, new, extends) in [
+            ("", "a", true),
+            ("a\nb", "a\nb", true),
+            ("a\nb", "a\nbc\nd", true),
+            ("a\nb", "a\nc", false),
+            ("a\nb", "a\n", false),
+            // The end of the last line moves.
+            ("a\r", "a\r\n", false),
+            ("a\r", "a\rb", true),
+        ] {
+            assert_eq!(store(new).extends(&store(old)), extends, "{old:?} {new:?}");
+        }
     }
 
     #[test]
