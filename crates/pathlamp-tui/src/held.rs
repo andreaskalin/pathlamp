@@ -105,6 +105,9 @@ pub(crate) struct HeldPlace {
     /// The line and offset of the place and the screen it was left on, while
     /// it is to be shown as it was there ([`crate::place`]).
     pub(crate) left: Option<((usize, usize), LeftOn)>,
+    /// The character the cursor mode was on when the place was left: the
+    /// mode begins on it when it is turned on here.
+    pub(crate) begins_at: Option<usize>,
 }
 
 impl Held {
@@ -136,10 +139,9 @@ impl HeldPlace {
         self.held.hscroll
     }
 
-    /// The character the cursor mode ended on, when it did on this place.
-    pub(crate) fn character_left(&self) -> Option<usize> {
-        let ended = self.held.on_character && self.held.column.is_none();
-        self.offset.filter(|_| ended)
+    /// The character of the cursor mode, when it is on one, or ended there.
+    pub(crate) fn on_character(&self) -> Option<usize> {
+        self.offset.filter(|_| self.held.on_character)
     }
 
     /// Whether the cursor mode was on.
@@ -202,6 +204,7 @@ impl DocView {
             offset,
             typed,
             left: None,
+            begins_at: None,
         })
     }
 
@@ -331,6 +334,7 @@ impl DocView {
             offset,
             typed: false,
             left: None,
+            begins_at: None,
         };
         self.held = Some((self.anchor(), place));
         place

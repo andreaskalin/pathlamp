@@ -317,13 +317,26 @@ impl DocView {
         self.placed = Some((self.global_cursor(), offset));
         if on_character && self.column.is_none() {
             self.column = Some(offset);
-            self.end_column();
+            self.come_back();
         }
     }
 
-    /// The character the cursor mode ended on, while the view stands on it
-    /// still: where the mode begins again.
-    pub(crate) fn character_left(&self) -> Option<usize> {
-        self.standing()?.character_left()
+    /// Ends the cursor mode on a place come back to: it begins on its
+    /// character again.
+    pub(crate) fn come_back(&mut self) {
+        self.end_column();
+        if let Some((_, place)) = &mut self.held {
+            place.begins_at = place.on_character();
+        }
+    }
+
+    /// The character the cursor mode was on when the place shown was left,
+    /// while the view stands on it still: the mode begins there, once.
+    pub(crate) fn character_left(&mut self) -> Option<usize> {
+        let at = self.standing()?.begins_at;
+        if let Some((_, place)) = &mut self.held {
+            place.begins_at = None;
+        }
+        at
     }
 }

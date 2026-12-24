@@ -2264,7 +2264,7 @@ pub fn follow(session: &mut Session) {
             shown.hscroll = hscroll;
             shown.show_again(place, rows);
             // The cursor mode ended when the document was left.
-            shown.end_column();
+            shown.come_back();
         } else if let Some((mut held, lines)) = held {
             // A listing or a help made anew has a location without a view.
             stayed = left_at.is_some() || generated;
@@ -2289,7 +2289,7 @@ pub fn follow(session: &mut Session) {
             }
             shown.show_reloaded(held, from, pos, on_text, rows);
             if came_from.is_some() && shown.column.is_some() {
-                shown.end_column();
+                shown.come_back();
                 untold |= shown.cursor_source_line() != Some(line);
             }
         } else {
