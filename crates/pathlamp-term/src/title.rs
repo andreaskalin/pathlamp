@@ -6,7 +6,10 @@
 //! title stack (`CSI 22 ; 2 t`) and write the last title set again;
 //! the one restore routine of [`crate::lifecycle`], which every exit
 //! and every suspend goes through, pops the stack (`CSI 23 ; 2 t`). A
-//! terminal without a title stack keeps pathlamp's last title.
+//! Windows console has no title stack, so there the title is read when
+//! the terminal is taken over, and set again
+//! ([`pathlamp_platform::tty::console_title`]). Any other terminal
+//! without a title stack keeps pathlamp's last title.
 //!
 //! [`set`] writes a title only when it differs from the last one set.
 //! The text is sanitised as one row, so that a file name in it can

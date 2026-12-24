@@ -93,6 +93,8 @@ pub(crate) struct State {
     pub(crate) title_allowed: bool,
     pub(crate) title: Option<String>,
     title_pushed: bool,
+    /// The title a Windows console had, which has no title stack.
+    console_title: Option<Vec<u16>>,
     wanted: Screen,
     taken: Screen,
     raw: Option<tty::RawMode>,
@@ -120,6 +122,7 @@ static STATE: Mutex<State> = Mutex::new(State {
     title_allowed: false,
     title: None,
     title_pushed: false,
+    console_title: None,
     wanted: FULL,
     taken: FULL,
     raw: None,
@@ -212,6 +215,7 @@ pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
     mouse::write(mouse::transition(false, state.mouse))?;
     if state.title_allowed {
         state.title_pushed = true;
+        state.console_title = tty::console_title();
         mouse::write(Some(title::PUSH))?;
         mouse::write(state.title.as_deref())?;
     }
@@ -245,6 +249,10 @@ pub(crate) fn restore(state: &mut State) -> io::Result<()> {
     } else {
         Ok(())
     };
+    if let Some(title) = state.console_title.take() {
+        // A title that stays is no reason to say that leaving failed.
+        let _ = tty::set_console_title(&title);
+    }
     let written = give_back_screen(state.taken);
     let cooked = give_back_raw_mode(state);
     // The messages of panics on other threads while entered, now that
