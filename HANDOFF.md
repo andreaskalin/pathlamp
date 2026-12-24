@@ -11,28 +11,25 @@ file. Progress bars: `python3 plan/status.py`, never here.
 Updated 2026-12-24, evening. **pathlamp 0.1.0 is on crates.io** (23 crates, tag
 `v0.1.0` on `b2bce82d`).
 
-**Under way when the session was cleared** (tests and watches may be gone):
+**Under way:**
 
-1. **`../pathlamp-wt/search-shown`** (search-only-what-is-shown): implemented, diff read,
-   `main` merged in. Red check and full suite were running; run them again if their
-   result is lost, then `untracked/review-probes-2026-12-24/finish.sh search-shown
-   <verified text> search-only-what-is-shown`.
-2. **`../pathlamp-wt/vte`** (vte-terminals, for Ptyxis): 7 red tests, settled. Next: the
-   implementer (opus), then checks and merge.
-3. **The publish rehearsal: Andreas said yes (2026-12-24)** to push the tag
-   `v0.1.0-rehearsal` on `741926c9` once CI run 51648576904 has passed `linux-musl` and
-   `macos` (the Intel one, required), and to delete the tag afterwards. Expected: all
-   checks, a token exchanged in the job `publish`, then a stop at "already exists".
-   Then "Trusted Publishing Only" may be offered. No other `v*` tag without his word.
+1. **`../pathlamp-wt/chopped-marks`** (marks-of-a-chopped-long-line): the test writer.
+2. **`../pathlamp-wt/keys-never-wait`** (keys-never-wait-for-a-search): the test writer.
+3. **The publish rehearsal is held:** Andreas said yes (2026-12-24) to push the tag
+   `v0.1.0-rehearsal` on `741926c9` once CI run 51648576904 had passed `linux-musl` and
+   `macos`, and to delete it afterwards. `macos` failed (long-line-budgets-on-runners: a
+   bound; mend it first, then a new run and his yes for the new commit). Expected of the rehearsal:
+   a token exchanged in the job `publish`, then a stop at "already exists". No other `v*`
+   tag without his word.
 
 **The Windows viewer is planned for 0.2.0** (P113; term 5's five open stories, 18 points):
 he tries it on Windows 11 at the checkpoint in windows-viewer, perhaps on 2026-12-25; he
 installs with `cargo install --git ... --branch ...` there. If it goes badly, 0.2.0 goes
 without it. yanked-crates-fail (1) is before 0.2.0 too.
 
-**Before 0.2.0 is published** (P111; Andreas says when): search-only-what-is-shown
-(above), marks-of-a-chopped-long-line (3), keys-never-wait-for-a-search (8; design in
-search-does-not-freeze.md). vte-terminals goes into it too. No 0.1.1 is planned.
+**Before 0.2.0 is published** (P111; Andreas says when): marks-of-a-chopped-long-line (3), keys-never-wait-for-a-search (8; design in
+search-does-not-freeze.md). vte-terminals is merged, its try in
+Ptyxis is left. No 0.1.1 is planned.
 
 Per story: test writer (sonnet), `xtask red`, implementer, diff read, opus
 review for the view or the history, `main` merged in, `xtask red` and full
@@ -43,12 +40,11 @@ release binary rebuilt.
 
 * **Phase 5 (0.3): every story done;** four milestones wait for demos.
 * **Ready to do, release 2:** the two above, search-finds-empty-lines, test-program-died-on-macos (the first
-  criterion), vte-terminals (Ptyxis), narrow-quoted-code-cell, back-to-the-row-in-a-changed-file,
+  criterion), copy-refused-in-vte, narrow-quoted-code-cell, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
   heading-letter-over-reload, prompt-over-several-reloads,
   long-line-reload-cost, fmt-in-parts.
-* **Waiting for CI runs (no work):** long-line-budgets-on-runners and
-  tags-hostile-on-runners (five in a row, from run 51637303209 on);
+* **Waiting for CI runs:** tags-hostile-on-runners (five in a row, from run 51637303209);
   stdin-pipe-test-macos (one on an arm64 Mac).
 * **Waiting for Andreas ("later"):** release 2's windows-opener,
   windows-open-executables, record-view-scroll, release-builds,
@@ -56,7 +52,7 @@ release binary rebuilt.
 
 ## Next
 
-1. The three things above, then the search stories.
+1. The above; long-line-budgets-on-runners; the Windows stories from the first free worktree.
 2. The daily opus review: only what had none before its merge: the parser's
    (inline-places-parser to cells-without-leading-pipe), align-older-losses,
    file-named-dash, follow-hit-in-stdin, marks-after-reopen,
@@ -75,7 +71,6 @@ release binary rebuilt.
   (`untracked/demos-2026-12-16.md`). The ext 3 findings of 12-15 (the
   selection lost after `user.send_panes`; two blank lines before
   `path:line`) still want his call.
-* Where he has not said otherwise, `less` and vim behaviour is what he wants.
 * **Decided by the orchestrator, reported to him:** a closed standard input
   opens again with all that has arrived; `-` is standard input everywhere and
   `./-` the file; an image's alt text is in its `children` (`doc.blocks`); in
