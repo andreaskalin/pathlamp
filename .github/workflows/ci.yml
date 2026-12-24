@@ -259,6 +259,10 @@ jobs:
       - run: cargo test -p pathlamp-platform --test console_records
       # and the keys, pastes and resizes it delivers.
       - run: cargo test -p pathlamp-term --test console_input
+      # What pathlamp makes of the console without a `TERM`, and the
+      # viewer in it.
+      - run: cargo test -p pathlamp --test windows_caps
+      - run: cargo test -p pathlamp --test windows_viewer
       - run: cargo xtask smoke
 
   # The two jobs below run on version tags only (`v*`; a repository
