@@ -104,13 +104,21 @@ pub fn start(args: &[&str], env: &[(&str, &str)], piped: Option<&str>) -> Harnes
     spawn(executable.to_str().unwrap(), &child, &env)
 }
 
+/// Whether the shell has ended: its last line and the test runner's
+/// after it, or a failure. The runner's line alone does not say so: an
+/// editor that is a test executable prints one too.
+fn shell_ended(screen: &Screen) -> bool {
+    let text = screen.to_string();
+    let last = text.split_once("modes-after:").map(|(_, rest)| rest);
+    last.is_some_and(|rest| rest.contains("test result:")) || text.contains("test result: FAILED")
+}
+
 /// Waits until `predicate` holds, and returns the screen. Fails with the
 /// screen when the deadline passes, or `pathlamp` ended first.
 #[track_caller]
 pub fn wait(terminal: &Harness, what: &str, predicate: impl Fn(&Screen) -> bool) -> Screen {
-    let ended = |screen: &Screen| screen.contains("test result:");
     let screen = terminal
-        .wait_for(|screen| predicate(screen) || ended(screen), DEADLINE)
+        .wait_for(|screen| predicate(screen) || shell_ended(screen), DEADLINE)
         .unwrap_or_else(|error| panic!("waiting for {what}: {error}"));
     assert!(predicate(&screen), "no {what}; screen:\n{screen}");
     screen
@@ -138,7 +146,7 @@ pub fn wait_shell_end(terminal: &Harness) -> Screen {
     // A pseudo-console does not end its output when the child ends, so
     // there is no exit to wait for.
     terminal
-        .wait_for(|screen| screen.contains("test result:"), DEADLINE)
+        .wait_for(shell_ended, DEADLINE)
         .unwrap_or_else(|error| panic!("pathlamp did not end: {error}"))
 }
 
