@@ -28,6 +28,7 @@ mod implicit;
 mod lines;
 mod marks;
 mod matching;
+mod runs;
 mod visited;
 
 use pathlamp_model::Location;
