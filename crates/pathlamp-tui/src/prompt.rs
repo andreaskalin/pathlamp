@@ -101,6 +101,9 @@ pub struct PromptState {
     /// What the open `search` or `filter` prompt last handed to
     /// `search.update` or `pane.filter`: the line, when it is in effect.
     applied_text: String,
+    /// For a search prompt: whether the line is no valid pattern, so that
+    /// the search shown is the last valid one's.
+    invalid: bool,
     /// The pane the open `find` or `filter` prompt works on.
     pane: Option<String>,
     /// The filter prompt's history.

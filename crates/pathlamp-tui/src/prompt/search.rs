@@ -5,8 +5,11 @@
 //!   (`search.start`, after telling the session where the view is, so
 //!   that the location it returns to holds the view), every edit that
 //!   changes the line calls `search.update`, `prompt.accept` is
-//!   `search.accept` and `prompt.abort` is `search.abort`. Accepting an
-//!   empty line repeats the last accepted search ([`repeat`]).
+//!   `search.accept` and `prompt.abort` is `search.abort`. The line is a
+//!   regular expression, but a long one is text ([`pattern_of`]). One
+//!   that is not valid leaves the last valid one's search shown, and is
+//!   refused when it is accepted. Accepting an empty line repeats the
+//!   last accepted search ([`repeat`]).
 //! * `filter` narrows the focused pane's list with `pane.filter` as the
 //!   line changes; accepting keeps the filter, aborting clears it.
 //! * `find` moves the pane to the next entry matching the line with
@@ -18,12 +21,32 @@
 //!   before, so there is nothing to put back.
 
 use pathlamp_core::command::{Context, Error};
-use pathlamp_core::{repeat_search, search_number};
+use pathlamp_core::{pattern_fault, repeat_search, search_number};
 use serde_json::{Value, json};
 
 use super::{Accepted, PromptKind, PromptState, close, mirror, refused};
 use crate::pane::target;
 use crate::view::ViewState;
+
+/// The longest line of a search prompt, in bytes, that is a pattern. A
+/// longer one is a paste: what it costs as a pattern has no bound.
+const PATTERN_LIMIT: usize = 1024;
+
+/// The regular expression that the line of a search prompt searches for:
+/// the line itself, or the text of a long one.
+fn pattern_of(line: &str) -> String {
+    if line.len() <= PATTERN_LIMIT {
+        return line.to_owned();
+    }
+    let mut pattern = String::with_capacity(2 * line.len());
+    for c in line.chars() {
+        if r"\.+*?()|[]{}^$".contains(c) {
+            pattern.push('\\');
+        }
+        pattern.push(c);
+    }
+    pattern
+}
 
 /// Opens a `search`, `find`, `filter` or `project` prompt; the line
 /// starts empty.
@@ -61,6 +84,7 @@ pub(super) fn open(
     prompt.preset = preset;
     prompt.pane = pane;
     prompt.applied_text.clear();
+    prompt.invalid = false;
     prompt.open(kind);
     prompt.candidates.clear();
     prompt.open = true;
@@ -102,7 +126,7 @@ fn start(ctx: &mut Context<'_, PromptState>, backward: bool, restart: bool) -> R
     let direction = if backward { "backward" } else { "forward" };
     let found = ctx.dispatch(
         "search.start",
-        json!({ "pattern": "", "direction": direction }),
+        json!({ "pattern": "", "mode": "regex", "direction": direction }),
     )?;
     let number = search_number(ctx.registry_mut());
     if let Some(view) = ctx.other_state::<ViewState>().filter(|_| number != over) {
@@ -125,10 +149,14 @@ pub(super) fn sync(ctx: &mut Context<'_, PromptState>) {
     let kind = prompt.kind;
     let pane = prompt.pane.clone();
     prompt.applied_text.clone_from(&text);
-    // A pattern that does not compile, or no match, is the session's
-    // own business: the view stays where the last valid one put it.
+    // No match is the session's or the pane's own business.
     let _ = match kind {
-        PromptKind::Search => ctx.dispatch("search.update", json!({ "pattern": text })),
+        PromptKind::Search => {
+            let pattern = pattern_of(&text);
+            let found = ctx.dispatch("search.update", json!({ "pattern": pattern }));
+            ctx.state_mut().invalid = found.is_ok_and(|found| found["pattern_valid"] == false);
+            return;
+        }
         PromptKind::Filter => ctx.dispatch("pane.filter", json!({ "text": text, "name": pane })),
         _ => return,
     };
@@ -142,7 +170,13 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<A
     if !line.is_empty() {
         let pane = ctx.state_mut().pane.clone();
         let done = match kind {
-            PromptKind::Search => ctx.dispatch("search.accept", json!({})),
+            PromptKind::Search => {
+                let invalid = Some(pattern_of(line)).filter(|_| ctx.state_mut().invalid);
+                match invalid.and_then(|pattern| pattern_fault(&pattern)) {
+                    Some(fault) => Err(fault),
+                    None => ctx.dispatch("search.accept", json!({})),
+                }
+            }
             PromptKind::Find => ctx.dispatch("pane.find", json!({ "text": line, "name": pane })),
             PromptKind::Project => {
                 let mut params = ctx.state_mut().preset.clone();
