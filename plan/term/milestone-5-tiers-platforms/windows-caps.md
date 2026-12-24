@@ -29,3 +29,36 @@ so that a document looks as it does on Linux.
 * **Red on Windows:** a test that runs only there is shown to fail by a run of the
   `windows` job on the red commit; `xtask red` on Linux covers the platform-free ones.
 * **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+
+## Test writer's notes
+
+* Stubs: `pathlamp_term::detect_on(env, overrides, vt_console)` (`detect` is it with
+  `false`, its callers unchanged), `query::asks_on(term, vt_console)`, and
+  `pathlamp_platform::tty::vt_console()`. `term_commands::detected` and the viewer's
+  arming of the queries are to use them.
+* Red on every system (`red:`): `crates/pathlamp-term/tests/windows_caps.rs`. Guards:
+  `windows_caps_unchanged.rs` there and `crates/pathlamp-platform/tests/vt_console.rs`.
+* Red on Windows only (`red:`): `crates/pathlamp/tests/windows_caps.rs` (`pathlamp caps`
+  in a pseudo-console), one test in `crates/pathlamp-platform/tests/console_modes.rs`
+  (`vt_console` is true and the modes stay), and in `windows_viewer.rs` the test of
+  `term.caps` over the control pipe (the queries are sent).
+* With the console and no `TERM`: what an xterm-like `TERM` gives, and colour `rgb`,
+  Unicode glyphs and `utf8`. A locale the reader set still decides the glyphs.
+* What Windows Terminal draws, from the releases of microsoft/terminal
+  (`https://github.com/microsoft/terminal/releases/tag/v<version>`):
+  * strikethrough: 1.3.2382.0, "support for SGR 9, crossed out" (#7143);
+  * OSC 8: 1.4.2652.0, "Applications can now generate hyperlinks";
+  * italics: 1.6.10272.0, "SGR 3 is now supported" (#8580);
+  * curly, dotted and coloured underlines: 1.19.10292.0 (#16097, #16444);
+  * OSC 52 writes: 1.2.2022.0 (#5823); DA1 lists 52 from 1.22.11751.0, while the
+    profile's `compatibility.allowOSC52` allows it (#19034, #18449);
+  * synchronised output: 1.24.2372.0, in 1.23 from 1.23.20211.0 (#18826, #18833).
+* So `WT_SESSION` (there since 0.8, it tells no version) gives italics, strikethrough
+  and OSC 8, all in every Windows Terminal of the last five years. The underline is
+  `single` (curly came late), OSC 52 and synchronised output are left to DA1 and
+  DECRPM, which the existing code reads.
+* XTVERSION has no handler in the sources (main), so no reply names the terminal.
+* The title (OSC 2) works; the sources' `WindowManipulation` has no title stack, so
+  the title pathlamp sets may stay after it has ended. Not tested.
+* `pathlamp render` on a console writes sequences without switching virtual terminal
+  processing on (today with 16 colours, then with `rgb`). No test here covers it.

@@ -31,3 +31,30 @@ so that I do not need WSL to read.
 * **Red on Windows:** a test that runs only there is shown to fail by a run of the
   `windows` job on the red commit; `xtask red` on Linux covers the platform-free ones.
 * **Points:** 5. **Model:** sonnet (writer), opus (implementer). After windows-console-input and windows-caps.
+
+## Test writer's notes
+
+* All Windows only: `crates/pathlamp/tests/windows_viewer.rs`, over
+  `tests/pseudo_console/mod.rs`. Two `red:` commits: open, scroll, resize, quit; then
+  the rest.
+* The harness starts the test executable as a shell (`child_shell`): no `TERM`,
+  `COLORTERM` or `LANG`, line input and no virtual terminal processing; it runs the
+  built `pathlamp`, then writes the status and the modes. "As before" is the modes
+  exactly equal, the shell's line back on the screen and the document gone.
+* New in the harness: `Options::bare`, `Options::env`, `Harness::close_console`.
+  New dev-dependency of pathlamp on Windows: `windows-sys`.
+* The expectations for keys were tried on Linux with a temporary copy of the tests
+  in a PTY (with `TERM` set), and passed; on Linux Ctrl-Z had the message for no shell.
+* `j` once changes nothing visible at the start: the heading held at the top covers
+  it. The tests type it five times.
+* To watch: crossterm on Windows switches virtual terminal processing on for good the
+  first time it asks whether ANSI works; a command of it before `tty::raw_mode` reads
+  the old modes would leave it on, which the modes check catches.
+* Unix: no guard added for `cat x | pathlamp`; `pager_flags.rs` already runs the viewer
+  with a FIFO on standard input and quits it with `q`.
+* Not tested: a relative path with backslashes, the search history when the window is
+  closed, the mouse, mouse reports, the title.
+* Never run on Windows. Unsure: what the runner's console host does with the
+  alternate screen (the shell's screen coming back), whether the colour that marks a
+  match comes through it, `PgDn` as a sequence, and how it ends a program whose
+  pseudo-console is closed.
