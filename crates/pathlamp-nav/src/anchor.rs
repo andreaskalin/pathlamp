@@ -47,11 +47,13 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use pathlamp_model::{Anchor, Location, View};
 use pathlamp_text::TextStore;
 
 use crate::lines::{Found, Lines, common_end, common_start, line_at, line_start, line_text};
+use crate::runs::{Run, runs};
 
 /// How many bytes on either side of an offset stage 1 compares.
 pub const CONTEXT: usize = 64;
@@ -115,33 +117,68 @@ pub struct ReAnchor<'a> {
     lines: Lines<'a>,
     /// What the pairs of an old and a new line asked for so far have in
     /// common: a long line is compared once, not for each place in it.
-    kept: RefCell<HashMap<(usize, usize), Kept>>,
+    common: RefCell<HashMap<(usize, usize), Rc<Common>>>,
 }
 
-/// How many bytes two lines, without the whitespace around them, have in
-/// common from their start, and past those from their end; both end on
-/// character boundaries.
-#[derive(Debug, Clone, Copy)]
-struct Kept {
+/// What an old and a new line, without the whitespace around them, have in
+/// common: `start` bytes from their start, past those `end` bytes from
+/// their end, and `runs` between the two, counted from the start of each.
+/// The start and the end are on character boundaries.
+#[derive(Debug)]
+struct Common {
     start: usize,
     end: usize,
+    runs: Vec<Run>,
 }
 
-impl Kept {
-    fn of(old: &str, new: &str) -> Kept {
+impl Common {
+    fn of(old: &str, new: &str) -> Common {
         let start = floor_boundary(old, common_start(old.as_bytes(), new.as_bytes()));
         let mut end = common_end(&old.as_bytes()[start..], &new.as_bytes()[start..]);
         while !old.is_char_boundary(old.len() - end) {
             end -= 1;
         }
-        Kept { start, end }
+        let between = |text: &'_ str| start..text.len() - end;
+        let mut runs = runs(&old.as_bytes()[between(old)], &new.as_bytes()[between(new)]);
+        for run in &mut runs {
+            run.old += start;
+            run.new += start;
+        }
+        Common { start, end, runs }
     }
 
-    /// Whether `old` and `new` have enough in common to be one line.
-    fn is_same_line(self, old: &str, new: &str) -> bool {
-        let both = self.start + self.end;
-        both > 0 && 2 * both >= old.len().min(new.len())
+    /// How many bytes that is.
+    fn len(&self) -> usize {
+        self.start + self.end + self.runs.iter().map(|run| run.len).sum::<usize>()
     }
+
+    /// Where the byte at `at` of the `old` line is in the `new` one, and
+    /// whether it is there; else that is the start of the change it is in.
+    fn place(&self, at: usize, old: &str, new: &str) -> (usize, bool) {
+        let from_end = old.len() - at;
+        if from_end <= self.end {
+            return (new.len() - from_end, true);
+        }
+        if at < self.start {
+            return (at, true);
+        }
+        let before = self.runs.partition_point(|run| run.old <= at);
+        let Some(run) = before.checked_sub(1).map(|last| self.runs[last]) else {
+            return (self.start, false);
+        };
+        let within = (at - run.old).min(run.len);
+        (floor_boundary(new, run.new + within), within < run.len)
+    }
+}
+
+/// Where a place is in the new text.
+#[derive(Debug, Clone, Copy)]
+struct Again {
+    offset: usize,
+    stage: Stage,
+    /// Whether the character at the place is there; else the place is the
+    /// nearest to it that was found.
+    kept: bool,
 }
 
 impl<'a> ReAnchor<'a> {
@@ -157,13 +194,26 @@ impl<'a> ReAnchor<'a> {
             old_headings,
             new_headings,
             lines: Lines::new(old, new),
-            kept: RefCell::default(),
+            common: RefCell::default(),
         }
     }
 
     /// Where `offset` of the old text is in the new one, and the stage
     /// that found it. The result is always a valid position there.
     pub fn place(&self, offset: usize) -> (usize, Stage) {
+        let again = self.again(offset);
+        (again.offset, again.stage)
+    }
+
+    /// Where the character at `offset` of the old text is in the new one:
+    /// its [place](Self::place), or `None` when that is only the nearest
+    /// there is to a character that is gone.
+    pub fn character(&self, offset: usize) -> Option<usize> {
+        let again = self.again(offset);
+        again.kept.then_some(again.offset)
+    }
+
+    fn again(&self, offset: usize) -> Again {
         let offset = floor_boundary(self.old.text(), offset);
         let line = line_at(self.old, offset);
         let itself = self.lines.find(line);
@@ -172,19 +222,37 @@ impl<'a> ReAnchor<'a> {
             let beside = itself.is_none_or(|found| !found.beside || found.line == here);
             let there = itself.map(|found| found.line);
             let there = there.or_else(|| self.changed(line));
-            let moves = there == Some(here) && self.moves_with_end(offset, line, here);
-            if beside && !moves {
-                return (offset, Stage::Exact);
+            // The same bytes can be another part of the line, moved here by
+            // a change before them.
+            let moved = there == Some(here) && {
+                let (found, kept) = self.in_line(offset, line, here);
+                kept && found != offset
+            };
+            if beside && !moved {
+                return Again {
+                    offset,
+                    stage: Stage::Exact,
+                    kept: true,
+                };
             }
         }
-        if let Some(found) = self.by_line(offset, line, itself) {
-            return (found, Stage::Snippet);
-        }
-        if let Some(found) = self.by_heading(offset) {
-            return (found, Stage::Heading);
+        if let Some((offset, kept)) = self.by_line(offset, line, itself) {
+            return Again {
+                offset,
+                stage: Stage::Snippet,
+                kept,
+            };
         }
         let line = line.min(self.new.line_count() - 1);
-        (line_start(self.new, line), Stage::Line)
+        let (offset, stage) = match self.by_heading(offset) {
+            Some(found) => (found, Stage::Heading),
+            None => (line_start(self.new, line), Stage::Line),
+        };
+        Again {
+            offset,
+            stage,
+            kept: false,
+        }
     }
 
     /// `location`, a place in the old text, in the new one: its `pos`,
@@ -214,7 +282,8 @@ impl<'a> ReAnchor<'a> {
 
     /// Stage 2: the line `offset` is on, found as `itself`, or the nearest
     /// one above it that has text when that is a blank one that is gone.
-    fn by_line(&self, offset: usize, line: usize, itself: Option<Found>) -> Option<usize> {
+    /// Also whether the character at `offset` is there.
+    fn by_line(&self, offset: usize, line: usize, itself: Option<Found>) -> Option<(usize, bool)> {
         if let Some(found) = itself {
             return Some(self.in_line(offset, line, found.line));
         }
@@ -224,27 +293,26 @@ impl<'a> ReAnchor<'a> {
             return Some(self.in_line(offset, line, there));
         }
         let found = self.lines.find(text)?;
-        Some(self.in_line(offset, text, found.line))
+        let (place, _) = self.in_line(offset, text, found.line);
+        Some((place, false))
     }
 
-    /// Where `line`, which was not found by its text, is changed.
+    /// Where `line`, which was not found by its text, is changed: on the
+    /// line with its number, when that has enough in common with it that
+    /// it does not have in common with the lines beside `line` too.
     fn changed(&self, line: usize) -> Option<usize> {
         let there = self.lines.in_its_place(line)?;
         let (old, new) = self.texts(line, there);
-        self.kept(line, there)
-            .is_same_line(old, new)
-            .then_some(there)
-    }
-
-    /// Whether `offset`, on `line`, is after the change that made it the
-    /// new line `there`, and that is longer or shorter.
-    fn moves_with_end(&self, offset: usize, line: usize, there: usize) -> bool {
-        let (old, new) = self.texts(line, there);
-        if old.len() == new.len() {
-            return false;
-        }
-        let start = line_start(self.old, line) + lead(line_text(self.old, line));
-        offset >= start + old.len() - self.kept(line, there).end
+        let beside = [line.checked_sub(1), Some(line + 1)];
+        let beside = beside.into_iter().flatten();
+        let alike = beside
+            .filter(|&line| line < self.old.line_count())
+            .map(|line| self.common(line, there).len())
+            .max()
+            .unwrap_or(0);
+        let own = self.common(line, there).len().saturating_sub(alike);
+        let rest = old.len().min(new.len()).saturating_sub(alike);
+        (own > 0 && (2 * own >= rest || own >= CONTEXT)).then_some(there)
     }
 
     /// The texts of the old `line` and the new one `there`, without the
@@ -254,28 +322,30 @@ impl<'a> ReAnchor<'a> {
         (old.trim(), new.trim())
     }
 
-    fn kept(&self, line: usize, there: usize) -> Kept {
-        let mut known = self.kept.borrow_mut();
-        *known.entry((line, there)).or_insert_with(|| {
+    fn common(&self, line: usize, there: usize) -> Rc<Common> {
+        let mut known = self.common.borrow_mut();
+        let common = known.entry((line, there)).or_insert_with(|| {
             let (old, new) = self.texts(line, there);
-            Kept::of(old, new)
-        })
+            Rc::new(Common::of(old, new))
+        });
+        Rc::clone(common)
     }
 
     /// The place in line `there` of the new text that `offset`, on `line`
-    /// of the old one or on a blank one below it, has there. In the text of
-    /// the line it is told by what the two lines have [in common](Kept).
+    /// of the old one or on a blank one below it, has there, and whether its
+    /// character is there. In the text of the line it is told by what the
+    /// two lines have [in common](Common).
     /// Outside it (the line's leading whitespace, the whitespace after it or
     /// the empty lines below it) it keeps its distance from the text as long
     /// as what is between the two is found beside the new text too, and else
     /// is clamped to it. On a blank line it keeps its distance from the
     /// line's start, as far as the new one goes.
-    fn in_line(&self, offset: usize, line: usize, there: usize) -> usize {
+    fn in_line(&self, offset: usize, line: usize, there: usize) -> (usize, bool) {
         let (raw, new_raw) = (line_text(self.old, line), line_text(self.new, there));
         let (from, to) = (line_start(self.old, line), line_start(self.new, there));
         let (text, new_text) = self.texts(line, there);
         if text.is_empty() {
-            return to + floor_boundary(new_raw, offset - from);
+            return (to + floor_boundary(new_raw, offset - from), true);
         }
         let start = from + lead(raw);
         let found = to + lead(new_raw);
@@ -283,23 +353,22 @@ impl<'a> ReAnchor<'a> {
         let (old, new) = (self.old.text(), self.new.text());
         if offset < start {
             let between = &old[offset..start];
-            match found.checked_sub(between.len()) {
+            let place = match found.checked_sub(between.len()) {
                 Some(place) if new.get(place..found) == Some(between) => place,
                 _ => found,
-            }
+            };
+            (place, true)
         } else if offset > end {
             let between = &old[end..offset];
-            match new.get(past..past + between.len()) {
+            let place = match new.get(past..past + between.len()) {
                 Some(same) if same == between => past + between.len(),
                 _ => past,
-            }
+            };
+            (place, true)
         } else {
-            let kept = self.kept(line, there);
-            if end - offset <= kept.end {
-                past - (end - offset)
-            } else {
-                found + (offset - start).min(kept.start)
-            }
+            let common = self.common(line, there);
+            let (place, kept) = common.place(offset - start, text, new_text);
+            (found + place, kept)
         }
     }
 
