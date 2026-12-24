@@ -46,3 +46,22 @@ so that my fingers are right.
   over. That would be a story of its own.
 * An empty line after `/` makes the direction forward and after `?` backward,
   for `n` afterwards too, as in `less` and vim. `n` and `N` never change it.
+
+## Test writer's notes (2026-12-24)
+
+* Red: `search_direction.rs` (core and tui), `search_empty_line.rs` and
+  `search_repeats_said.rs` (tui). Already right:
+  `search_direction_guards.rs` (core), `search_empty_line_guards.rs`
+  (tui).
+* One existing test pins the old `n`:
+  `an_accepted_search_replaces_the_one_before` in
+  `search_prompt_gives_back_guards.rs`, its `?` case: after `?yy`, `n`
+  from the first line wraps to line 18, not 8.
+* Not fixed by a test: whether `prompt.accept` on an empty line with no
+  search before answers with the error of `search.next` or succeeds; what
+  an empty line does when the last pattern no longer matches (after a
+  reload); which way `search.next` goes during a search in progress over
+  an accepted backward one.
+* Left to the implementer: the help sheet (its labels, "next match" and
+  "previous match", stay true), the sentence in the user guide, and
+  `docs/commands.md`, generated.
