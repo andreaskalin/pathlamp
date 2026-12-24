@@ -174,10 +174,24 @@ impl Matcher {
     /// one. No match that starts after the range is gone past.
     pub fn first_starting_in(
         &self,
-        _text: &TextStore,
-        _range: Span,
-        _keep_going: impl FnMut() -> bool,
+        text: &TextStore,
+        range: Span,
+        mut keep_going: impl FnMut() -> bool,
     ) -> Result<Option<Range>, Stopped> {
+        let Some(regex) = &self.regex else {
+            return Ok(None);
+        };
+        for piece in self.pieces(text, &range, Direction::Forward) {
+            for found in matches(regex, text, piece, &mut keep_going) {
+                let found = found?;
+                if found.start >= range.end {
+                    return Ok(None);
+                }
+                if found.start >= range.start {
+                    return Ok(with_positions(text, [found]).pop());
+                }
+            }
+        }
         Ok(None)
     }
 
