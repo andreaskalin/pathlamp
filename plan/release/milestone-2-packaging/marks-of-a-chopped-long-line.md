@@ -25,3 +25,45 @@ so that a dot does not take half a second and gigabytes.
 * **Crates:** pathlamp-tui. **Split roles** (P100). Before 0.2.0, before or after
   keys-never-wait-for-a-search.
 * **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+
+## Test writer's notes
+
+**The premise above is not quite right.** A plain file's long line is cut in pieces of
+16 KiB, a row each also with wrapping off (P98). The viewer asks for the marks from the
+first shown piece to the last: 160 kB on a 12-row screen, 620 kB on a 40-row one. One
+source line is one row only in a block that is not cut, such as a code block that does not
+wrap, and there the whole line is asked for.
+
+**Red**, in pathlamp-tui, each `.` typed into `/` (debug build, 60 columns, one line of 1 MB):
+
+| Test | Fixture | Today | Allowed |
+|---|---|---|---|
+| `search_chopped_code_cost` | unwrapped code block: from the start, scrolled to column 30,000 | 4.7 s and 5.0 s more than `~`; full list 1.6 s | full / 4 |
+| `search_chopped_key_cost` | plain file, one document row: from the start, row scrolled to its middle (8,192) | 48 and 95 ms more than `~`; full list 1.6 s | full / 100 |
+| `search_chopped_memory` | plain file, ten rows, start and middle; code block | 449, 449 and 2,893 MB; full list 2,843 MB | full / 20 |
+
+`~`, which matches nothing, is measured in the same test. The full list is
+`search.matches index=false` over the whole document. After the fix the no-match key
+allocates under 1 MB, so the memory bound has room.
+
+**Guards:** `search_chopped_marks` (the reversed cells against the full list at any
+sideways scroll: tabs, wide characters, pieces, a table with its first column kept, a
+chopped code block, markup) and `search_chopped_column` (where `v` begins).
+
+**Where `v` begins today:** on a match that starts on the cursor's source line, not above
+the top row's start and among the rows shown: the one the session is at, else the first.
+Sideways position does not count, and the view does not scroll to it. From a lower row of
+a long line it goes up to such a match on a higher row. Without one, on the first
+character of the cursor's row.
+
+**Open, not decided here.** `search.matches` takes one `range`, and the cells drawn on
+several pieces are several ranges. A request for each row reads from the start of the
+line each time (the core's, for a line-bound pattern), so it grows with the square of the
+rows: on ten rows it measured as slow as today in a debug build. No time test asks for a
+screen of several pieces; the memory test does, and a request for each row passes it. A
+`ranges` parameter (a contract row) or a core that goes on from where it was would be
+the cure.
+
+**Not tested:** the time on a plain file with more than one row; a release build; a
+sideways scroll past column 65,535, where a row that is not cut is drawn blank today
+(the reversed cells of matches are still painted): a bug of its own.
