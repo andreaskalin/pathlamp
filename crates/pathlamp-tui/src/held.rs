@@ -21,7 +21,7 @@
 //!   the view off its anchor, and a jump ends the place, also one to
 //!   where the view stands.
 
-use pathlamp_core::Document;
+use pathlamp_nav::{ReAnchor, Stage};
 use pathlamp_text::Pos;
 
 use crate::place::LeftOn;
@@ -104,13 +104,20 @@ pub(crate) enum Character {
 }
 
 impl Character {
-    /// What became of the one at `offset` when `old` was reloaded to `new`.
-    pub(crate) fn of(old: &Document, new: &Document, offset: usize) -> Character {
-        let places = pathlamp_nav::ReAnchor::new(&old.text, &new.text, &[], &[]);
+    /// What became of the one at `offset` in the reload `places` is of.
+    pub(crate) fn of(places: &ReAnchor, offset: usize) -> Character {
         match (places.character(offset), places.place(offset)) {
             (Some(at), _) => Character::At(at),
-            (None, (_, pathlamp_nav::Stage::Snippet)) => Character::Changed,
+            (None, (_, Stage::Snippet)) => Character::Changed,
             _ => Character::Gone,
+        }
+    }
+
+    /// What became of it when the text was reloaded once more.
+    pub(crate) fn after(self, places: &ReAnchor) -> Character {
+        match self {
+            Character::At(offset) => Character::of(places, offset),
+            gone => gone,
         }
     }
 }

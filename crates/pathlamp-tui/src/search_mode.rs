@@ -49,6 +49,7 @@
 use std::ops::Range;
 
 use pathlamp_core::{Format, Session};
+use pathlamp_nav::ReAnchor;
 use pathlamp_text::Pos;
 use serde_json::{Value, json};
 
@@ -146,10 +147,12 @@ impl Origin {
         self.place.hscroll()
     }
 
-    /// This place, to be shown in a text it was not counted in.
-    pub(crate) fn in_another_text(self) -> Self {
+    /// This place, to be shown in the text of a reload, which `places` is
+    /// of.
+    pub(crate) fn in_another_text(self, places: &ReAnchor) -> Self {
         Origin {
             revision: None,
+            character: self.character.after(places),
             ..self
         }
     }
@@ -359,7 +362,8 @@ pub(crate) fn over_reload(
     let held = left.and_then(|(typed, rows, offset)| {
         let found = session.search_location()?.pos.offset;
         let shift = typed.shift((start, found), rows, old.text.text(), text.text());
-        let again = |at| pathlamp_nav::re_anchor(&old.text, text, &[], &[], at).0;
+        let places = ReAnchor::new(&old.text, text, &[], &[]);
+        let again = |at| places.place(at).0;
         let seen = same_rows && match_shown == Some(true);
         let (at, shows) = match shift.filter(|_| same_rows) {
             Some(shift) => (offset.checked_add_signed(shift)?, typed.moved),
@@ -439,18 +443,15 @@ pub(crate) fn took_over_reload(
     let began = moved.and_then(|moved| moved.origin.as_mut());
     let known = view.search.origin.filter(|_| searched);
     let origin = known.or(began.as_deref().copied());
-    let began_at = origin.and_then(|origin| match origin.character {
-        Character::At(at) => Some(at),
-        _ => None,
-    });
-    if current.is_generated() || (at.is_none() && began_at.is_none()) {
+    if current.is_generated() || (at.is_none() && origin.is_none()) {
         return;
     }
     let Some((old, new)) = old.zip(session.current_plain()) else {
         return;
     };
-    let at = at.map(|at| pathlamp_nav::re_anchor(&old.text, &new.text, &[], &[], at).0);
-    let character = began_at.map(|at| Character::of(&old, new, at));
+    let places = ReAnchor::new(&old.text, &new.text, &[], &[]);
+    let at = at.map(|at| places.place(at).0);
+    let character = origin.map(|origin| origin.character.after(&places));
     let search = &mut view_state(session).search;
     search.took.at = at;
     let known = search.origin.as_mut().filter(|_| searched);

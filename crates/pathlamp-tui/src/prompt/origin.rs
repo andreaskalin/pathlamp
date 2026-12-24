@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use pathlamp_core::command::Context;
 use pathlamp_core::{Document, Edition, Session, hold_history_entry};
-use pathlamp_nav::Stage;
+use pathlamp_nav::{ReAnchor, Stage};
 use serde_json::{Value, json};
 
 use super::PromptState;
@@ -146,11 +146,11 @@ pub(crate) fn give_back(session: &mut Session) {
     if !same {
         // A reload: found again as the session finds its location. Where
         // the line is gone, that is where the session has it.
-        let (found, stage) =
-            pathlamp_nav::re_anchor(&shown.text.text, &now.text, &[], &[], shown.at);
+        let places = ReAnchor::new(&shown.text.text, &now.text, &[], &[]);
+        let (found, stage) = places.place(shown.at);
         let known = session.current_location().map(|known| known.pos.offset);
         at = known.filter(|_| stage == Stage::Line).unwrap_or(found);
-        place = place.in_another_text();
+        place = place.in_another_text(&places);
     }
     let Ok(pos) = now.text.offset_to_pos(at) else {
         return;

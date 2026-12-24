@@ -2308,7 +2308,8 @@ pub fn follow(session: &mut Session) {
             let character = |shown: &DocView| {
                 let texts = texts.zip(shown.shown.as_ref());
                 texts.map_or(Character::At(pos.offset), |((old, at), new)| {
-                    Character::of(&old, new, at)
+                    let places = pathlamp_nav::ReAnchor::new(&old.text, &new.text, &[], &[]);
+                    Character::of(&places, at)
                 })
             };
             let was = (counted.unwrap_or(from), character);
