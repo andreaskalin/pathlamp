@@ -281,3 +281,27 @@ fn a_match_in_the_cursors_row_is_the_text_left() {
     let back = cursor_text(&mut viewer);
     assert!(back.contains("02w023"), "{left:?} and {back:?}");
 }
+
+/// Where the cursor mode begins when it is turned on.
+fn column_of_the_mode(viewer: &mut Viewer) -> Value {
+    viewer.ok("view.column", json!({"enabled": true}))["col"].clone()
+}
+
+/// The character left is that of a place come back to, once: not of the
+/// place a search began at, nor of a mode turned off since.
+#[test]
+fn the_mode_begins_on_the_character_left_after_back_only() {
+    let mut viewer = Viewer::of(Kind::Text, &[2, 2, 2, 2], 40, HEIGHT);
+    viewer.walk(1, 0);
+    viewer.column(5);
+    viewer.ok("search.start", json!({"pattern": "04w"}));
+    viewer.ok("view.column", json!({"enabled": false}));
+    viewer.ok("search.abort", json!({}));
+    assert_eq!(column_of_the_mode(&mut viewer), 1, "after a search aborted");
+
+    viewer.keys("l l");
+    back_after(&mut viewer, |_| {});
+    assert_eq!(column_of_the_mode(&mut viewer), 3, "after Back");
+    viewer.ok("view.column", json!({"enabled": false}));
+    assert_eq!(column_of_the_mode(&mut viewer), 1, "turned off since");
+}
