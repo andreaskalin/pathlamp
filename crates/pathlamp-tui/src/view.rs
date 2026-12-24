@@ -2282,6 +2282,8 @@ pub fn follow(session: &mut Session) {
     {
         view.set_message(Some(crate::format::invalid_message(made)));
     }
+    crate::search_mode::give_back(session);
+    let view = view_state(session);
     // A place the session does not know is left for the client to report.
     let shown = view.active().position();
     view.reported = match came_from.filter(|_| stands || again.is_some()) {

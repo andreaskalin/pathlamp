@@ -72,9 +72,17 @@ pub(super) fn open(
 /// search goes on from where that began (`search.start` over a search).
 fn start(ctx: &mut Context<'_, PromptState>, backward: bool, restart: bool) -> Result<(), Error> {
     let over = search_number(ctx.registry_mut()).filter(|_| restart);
+    let mut col = None;
     if over.is_none() {
         let view = ctx.other_state::<ViewState>();
         let position = view.and_then(ViewState::tell_place_shown);
+        // Without a column cursor the view tells the line only.
+        if let Some(told) = position.filter(|told| told.offset.is_none()) {
+            let info = ctx.dispatch("session.info", json!({}))?;
+            let at = &info["location"]["pos"];
+            let known = at["col"].as_u64().filter(|_| at["line"] == told.line);
+            col = known.and_then(|col| usize::try_from(col).ok());
+        }
         // The search begins at the place shown, not where one that a command
         // left in progress did.
         let _ = ctx.dispatch("search.abort", json!({}));
@@ -89,7 +97,7 @@ fn start(ctx: &mut Context<'_, PromptState>, backward: bool, restart: bool) -> R
     )?;
     let number = search_number(ctx.registry_mut());
     if let Some(view) = ctx.other_state::<ViewState>().filter(|_| number != over) {
-        view.begin_search(number, &found["location"]);
+        view.begin_search(number, &found["location"], col);
     }
     Ok(())
 }
