@@ -171,8 +171,8 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<A
         let pane = ctx.state_mut().pane.clone();
         let done = match kind {
             PromptKind::Search => {
-                let invalid = Some(pattern_of(line)).filter(|_| ctx.state_mut().invalid);
-                match invalid.and_then(|pattern| pattern_fault(&pattern)) {
+                let invalid = ctx.state_mut().invalid;
+                match invalid.then(|| pattern_fault(&pattern_of(line))).flatten() {
                     Some(fault) => Err(fault),
                     None => ctx.dispatch("search.accept", json!({})),
                 }

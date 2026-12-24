@@ -252,14 +252,10 @@ fn stays_in_line(hir: &regex_syntax::hir::Hir) -> bool {
         HirKind::Empty => true,
         HirKind::Literal(literal) => !literal.0.iter().any(|b| matches!(b, b'\n' | b'\r')),
         HirKind::Class(Class::Unicode(class)) => !class.iter().any(|r| {
-            ['\n', '\r']
-                .iter()
-                .any(|c| (r.start()..=r.end()).contains(c))
+            (r.start()..=r.end()).contains(&'\n') || (r.start()..=r.end()).contains(&'\r')
         }),
         HirKind::Class(Class::Bytes(class)) => !class.iter().any(|r| {
-            [b'\n', b'\r']
-                .iter()
-                .any(|b| (r.start()..=r.end()).contains(b))
+            (r.start()..=r.end()).contains(&b'\n') || (r.start()..=r.end()).contains(&b'\r')
         }),
         HirKind::Look(look) => {
             !matches!(look, Look::Start | Look::End | Look::StartLF | Look::EndLF)

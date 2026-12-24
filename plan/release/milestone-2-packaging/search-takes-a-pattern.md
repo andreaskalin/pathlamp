@@ -115,3 +115,26 @@ so that I can search as I do there.
   stay within the line.
 * The orchestrator changed the three tests that pinned the old rule, two of them to
   a `\n` in the pattern.
+
+## Implementer's notes (2026-12-24)
+
+* The rules are in `pathlamp-search/src/pattern.rs`: a pass over the pattern
+  puts a backslash before each `{` and `()` that is text, the `regex-syntax`
+  tree of the result gives the errors and the classes, and the line ends are
+  taken out of each class that does not name them. It is compiled in the
+  `regex` crate's CRLF mode, which has the anchors and the dot right.
+* The session keeps one `mode`, so the prompt starts it with `mode=regex` and
+  gives `search.update` a line of more than 1 KiB with its special characters
+  escaped. A regular expression that is only text, escapes included, is searched
+  for as the plain search does it, so a paste costs what it did.
+* Enter on a line that `search.update` found not valid asks
+  `pathlamp_core::pattern_fault` for the message, which needs no document; it is
+  no command, like `repeat_search`.
+* The message of a pattern error is now one line (`unclosed group (at byte 3)`),
+  without the drawing of the pattern: the status line has one row.
+* An end of a range names a line end too (`[\n-\r]`); one inside it does not.
+* `()?` repeats the `)` only, as in vim, where both are characters.
+* `\r$` finds nothing in a file with CRLF now, since `$` is before the CR;
+  `\r` finds the lines.
+* A pattern that names a CR reads a file whole in the project search, so it is
+  found across a lone CR as well.

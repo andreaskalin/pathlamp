@@ -505,11 +505,12 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              accepted search of the document, with its options, from the \
              cursor in the direction of the prompt, which is then the \
              direction of `search.next`: a jump to the match, and the \
-             matches are highlighted. A line that is no valid pattern is \
-             refused with error -32602 `search.invalid_pattern`, its message \
-             on the status line, and the prompt stays open. With no search to repeat, or no \
+             matches are highlighted. With no search to repeat, or no \
              match, it returns the error `search.next` gives and closes \
-             the prompt, as `prompt.abort` does. A `project` prompt answers the handle of the \
+             the prompt, as `prompt.abort` does. A `search` line that is no \
+             valid pattern is refused with error -32602 \
+             `search.invalid_pattern`, its message on the status line, and \
+             the prompt stays open. A `project` prompt answers the handle of the \
              `search.tree` job it started as `{job}`; the others answer \
              nothing. Error 1002 (prompt.not_open) when no prompt is open.",
         ),
