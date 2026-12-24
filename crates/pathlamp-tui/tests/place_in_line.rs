@@ -96,3 +96,17 @@ fn a_copy_that_ends_the_mode_leaves_the_session_on_the_character() {
     ok(&mut view, "sel.yank", json!({ "target": "selection" }));
     assert_eq!((before, offset(&mut view)), (8, 8));
 }
+
+/// A search begun in the mode, which a script turns off while the pattern
+/// is typed: Escape is back at the character.
+#[test]
+fn escape_from_a_search_is_on_the_character_when_the_mode_was_turned_off() {
+    let (mut view, _dir) = selecting("one two three\n\nfour two\n", "a.txt", 40, 12);
+    ok(&mut view, "view.cursor", json!({ "line": 1, "col": 9 }));
+    for name in ["/", "t", "w"] {
+        key(&mut view, name);
+    }
+    ok(&mut view, "view.column", json!({ "enabled": false }));
+    key(&mut view, "esc");
+    assert_eq!(offset(&mut view), 8);
+}
