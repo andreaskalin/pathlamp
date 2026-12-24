@@ -93,3 +93,57 @@ so that no pattern and no file can freeze the viewer.
 * A search starts while earlier ones are stuck, up to 4; then the newest waits for the
   first to end, and those between are not run.
 * `text.search` and `search.filter_lines` stay on the loop here: they are requests.
+
+## Implementer's notes
+
+* **Who owns what.** `Searcher` (`pathlamp-core`, `searcher.rs`), in the state of the
+  open documents, has the workers, the hook and the wait. It is asked a `Question`: a
+  text and what to find in it (the newest valid pattern's first match, a step, the
+  matches of a range). A question says all its answer depends on, so an answer is told
+  from a late one by it. One is wanted at a time; the text is an `Arc` now
+  (`TextStore`), so a clone is no copy.
+* **The search in progress** has the patterns typed since its last answer and whether
+  its match is of an earlier text (`commands/open/searching.rs`). The worker takes the
+  newest pattern that compiles: `foo` and then `foo(` give the match of `foo`, also
+  when `foo` was never answered.
+* **A key** whose command needs an answer is put back by an error of its own, before it
+  changes anything, and the main loop runs it again (`runtime.rs`). The keys and pastes
+  after it wait in the loop. This holds for eight commands (`PUT_BACK` in
+  `commands/keys.rs`); any other command that runs one of them waits on the loop.
+* **A reload while a line is typed:** the session has the new text at once, the view
+  keeps the old one until the match is known, and then follows both in one turn. So
+  `over_reload` is as it was.
+* **The wait** is 8 ms for a turn, not for a key: ten keys in one turn wait 8 ms
+  together. The worker wakes the loop only when it does not wait.
+* **Release build**, 120 by 40 in a pseudo terminal, from the key to the first bytes of
+  the frame, before and after. One line of 1 MB, `|` typed after `name.*zzz`: not
+  within 1.5 s (Escape and `q` not within 8 s more) and 9 ms; Escape and `q` work at once
+  beside the stuck worker. The `v` after it: 9 ms, its marks 0.8 s later. `\w{250}`
+  on a log of 10 MB: 65 to 70 and 9 ms. `.` and `needle` there: 4.0 and 4.5 ms, 3.9 and
+  4.5 ms, which is within the noise.
+* **The property test is red, for two faults of its own.** (1) An Escape on a waiting `n`
+  is given to the reference as well, where it ends the cursor mode; as settled, it ends
+  the wait only. Minimal: `n`, Escape. (2) An Enter is taken to wait whenever the gate
+  is closed; with the match known it runs at once. Minimal: `/`, `a`, a move by another
+  client, Enter, a reload, `j`. With both put right in a copy, 1,000 cases pass,
+  and 700 with `(`, `|`, `N` and `v` as well. It found a real fault on the way (the
+  search's own move over a reload was taken for another command's), which
+  `search_held_orders` has now.
+* **Unit tests changed with the shape:** `Session::start` and `update` of
+  `pathlamp-search` are helpers of its tests now, and those of `open.rs` build the search
+  by hand.
+* **The emacs profile** has no `ctrl-c` in the prompt: two tests of that profile
+  forbid it. There it ends a search that a key waits for, and Escape does the rest.
+* **Not handled, or not the same:**
+  * Of patterns typed faster than they are answered only the last is shown, so
+    with the match off the screen the top line can be another than with every match shown
+    on the way.
+  * A request for `session.info` or `view.render` while a typed pattern is searched
+    for by a key gets the place before the match.
+  * A request that needs the match a key has started, and gets it on the loop, runs
+    before the view has followed that match.
+  * `search.filter_lines` and `text.search` run on the loop, also by a key.
+  * The message of a reload is not shown while "searching…" is, and comes with the
+    new text where the view keeps the old one for a while.
+  * No test says that the viewer and `serve` set 8 ms.
+* `docs/architecture.md` (Process model) does not know a worker that is no job.
