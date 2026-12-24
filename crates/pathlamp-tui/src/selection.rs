@@ -619,7 +619,7 @@ impl ViewState {
     /// to end the cursor mode there ([`DocView::start_to_leave_at`]). A start
     /// off the screen is shown as a jump to it is. Whether it moved the
     /// cursor.
-    pub(crate) fn to_selection_start(&mut self) -> bool {
+    pub(crate) fn go_to_selection_start(&mut self) -> bool {
         let here = std::ptr::eq(self.active(), self.area());
         let rows = self.active_rows().ok().filter(|_| here);
         let area = self.area_mut();

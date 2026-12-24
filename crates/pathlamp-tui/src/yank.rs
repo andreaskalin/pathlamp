@@ -31,7 +31,7 @@
 //!
 //! Only a yank of the selection that `clip.copy` accepted ends the
 //! selection, and with it the cursor mode: the column cursor goes off, at
-//! the start of the selection ([`ViewState::to_selection_start`]). The size cap and the clipboard policy are `clip.copy`'s:
+//! the start of the selection ([`ViewState::go_to_selection_start`]). The size cap and the clipboard policy are `clip.copy`'s:
 //! its result and its refusals are returned as they are. The message
 //! line says how much was copied, or why nothing was; the command sets
 //! it itself, since `keys.feed` and `pathlamp ctl` run it with no key,
@@ -238,7 +238,7 @@ fn yank(context: &mut Context<'_, ViewState>, target: Target) -> Result<Value, E
     let text = checked(resolve(context, target)?)?;
     let sent = hand_over(context, text)?;
     if target == Target::Selection {
-        if context.state_mut().to_selection_start() {
+        if context.state_mut().go_to_selection_start() {
             // Before the mode ends: that is no motion, and tells no place.
             let _ = crate::link::tell_place(context);
         }

@@ -127,7 +127,7 @@ cursor mode moves nothing when it is copied, as today.
   left stays known, for when the file is there again
   (`tests/dir_pane_refused.rs`).
 * **A copy** moves the column cursor to the start of the selection and tells the
-  session before the mode ends (`ViewState::to_selection_start`). Nothing moves
+  session before the mode ends (`ViewState::go_to_selection_start`). Nothing moves
   when the cursor is the free end and that is not after the anchor. On the
   screen the text stays; off it, the start is shown on the top row, as for a
   search. In the record view the start is a value's character.
@@ -136,3 +136,8 @@ cursor mode moves nothing when it is copied, as today.
 * **Left, older:** a file whose last line is blank has no row for it, so the
   session is on that line and the view on the first; `nav.back` and `nav.goto`
   do the same.
+* **The frozen oracle** of the window tests (`src/window_tests/oracle/`) has the
+  older meaning of the end of the mode and of a copy, so
+  `cursor_and_selection_steps_land_where_the_whole_document_view_lands` fails now
+  and then. Its header has changes of meaning made there too; left to the
+  orchestrator.
