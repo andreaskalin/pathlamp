@@ -234,8 +234,17 @@ impl<M: Modal> Sequences<M> {
     /// Turns it on. On an error the mode is as it was; the error is
     /// [`io::ErrorKind::Unsupported`] when the console knows none.
     pub fn take(output: M) -> io::Result<Sequences<M>> {
-        let before = output.mode()?;
-        Ok(Sequences { output, before })
+        // Made before the change, so that its drop undoes a mode that
+        // was set although it was refused.
+        let taken = Sequences {
+            before: output.mode()?,
+            output,
+        };
+        taken
+            .output
+            .set_mode(taken.before | ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+            .map_err(refusal)?;
+        Ok(taken)
     }
 }
 
@@ -246,7 +255,7 @@ impl<M: Modal> Drop for Sequences<M> {
     }
 }
 
-/// `error` of setting a raw mode, or that it is unsupported when it says
+/// `error` of setting a mode, or that it is unsupported when it says
 /// that the console does not know one of the flags.
 fn refusal(error: io::Error) -> io::Error {
     if error.raw_os_error() == Some(ERROR_INVALID_PARAMETER) {
