@@ -8,16 +8,18 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-24, forenoon. column-kept and
-search-repeats are merged and pushed. **Two branches
-under way** in `../pathlamp-wt/`:
+Updated 2026-12-24, before noon. Merged and pushed today: column-kept,
+search-repeats, typed-and-reloaded-place, made-with-ai (`bbc6ea02`).
 
-* **typed-and-reloaded-place** (typed-place-after-resize, 4 points, and
-  reload-character-above-top). The review's three findings have red tests and
-  are being implemented (opus agent). Then `xtask red`, full `xtask ci`, a
-  short second review, merge (`main` has other plan totals: take its, add 2).
-* **made-with-ai** (made-with-ai-said): the test writer is at work. Needed
-  before the publish. With it `docs/releasing.md` says 22 crates, it is 23.
+**0.1.0 is about to be published: no code goes to `main` until Andreas has run
+the publish loop** (work goes on in branches; plan and handoff commits are kept
+local). The candidate is `bbc6ea02`: full suite, publish dry run and trial
+install passed. CI run 51561997530 on it was started at 10:06 UTC; it must be
+green, macOS and Windows included. No macOS machine (as on 12-22 and 12-23): run
+it again or try another runner type.
+
+**Under way** in `../pathlamp-wt/resize-keeps-match`: resize-keeps-match, an agent
+looks for the cause and writes the red test.
 
 Per story: test writer (sonnet), `xtask red`, implementer, diff read, opus
 review for the view or the history, `main` merged in, `xtask red` and full
@@ -28,24 +30,22 @@ release binary rebuilt.
 
 * **Phase 5 (0.3): every story done;** four milestones wait for demos.
 * **Ready to do, release 2** (filed 2026-12-24): search-takes-a-pattern (`/` as
-  a regular expression; Andreas is told and may say no), resize-keeps-match, red-killed-leaves-builds,
+  a regular expression; Andreas is told and may say no), red-killed-leaves-builds,
   long-line-reload-cost, prompt-over-several-reloads;
   after typed-and-reloaded-place: heading-letter-over-reload,
   changed-line-with-new-number.
 * **Waiting for CI runs (no work):** long-line-budgets-on-runners (3 of 5
   runs in a row), tags-hostile-on-runners (0 of 5). The runs of 12-22 and
   12-23 are not counted: GitHub gave no macOS machine (last run 12-21).
-* **crate-publish: Andreas wants 0.1.0 on crates.io** (2026-12-21). First
-  the story made-with-ai-said (P109), then his
-  go-ahead and token: a published version cannot be taken back.
+* **crate-publish:** see above. Then he runs step 4 of `docs/releasing.md`.
 * **Waiting for Andreas ("later"):** release 2's windows-opener,
   windows-open-executables, record-view-scroll, release-builds,
   release-pipeline, packages; release 3 user-guide-install.
 
 ## Next
 
-1. The two branches above. Then today's scheduled CI run, the first with most
-   of these merges. No macOS machine again: try another runner type.
+1. The CI run, then tell Andreas the commit. After the publish: the install test,
+   the tag at his word, trusted publishing (steps 5 to 7).
 2. The daily opus review: only what had none before its merge: the parser's
    (inline-places-parser to cells-without-leading-pipe), align-older-losses,
    file-named-dash, follow-hit-in-stdin, marks-after-reopen.
@@ -70,8 +70,8 @@ release binary rebuilt.
   the orchestrator's judgement at his request). All done the same evening.
 * **Before the first publish:** he has logged in to crates.io and made the token
   (steps 2 and 3 of `docs/releasing.md`, 2026-12-24). It was to last a week, so
-  publish by 12-30 or he makes a new one. Left: made-with-ai-said, a green CI
-  run on the commit, the rehearsal; then he runs the loop (step 4) himself.
+  publish by 12-30 or he makes a new one. Left: a green CI run on the commit;
+  then he runs the loop (step 4) himself.
 * **Decided by the orchestrator, reported to him:** a closed standard input
   opens again with all that has arrived; `-` is standard input everywhere and
   `./-` the file; an image's alt text is in its `children` (`doc.blocks`); in
@@ -101,6 +101,8 @@ release binary rebuilt.
 * Pushing: `git push origin main` over ssh (`github-private`); the key has
   no passphrase now, no `ssh-add` needed. `gh auth status` shows only
   `andreaskalin`; check it before every `gh` call.
+* A killed `xtask red` leaves wrong builds: remove its checkout
+  (`target/xtask-red`) and `target/debug/.fingerprint/pathlamp-*`.
 * `xtask red` never beside an implementer in the same worktree: tests that
   run the real binary may get the fixed one. Two full builds at once can
   fill the disk (14 GB left on 12-23).

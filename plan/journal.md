@@ -12,6 +12,21 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-24, forenoon.** Merged: **column-kept** (command-prompt-keeps-column,
+cursor-mode-end-told), **search-repeats** (`n` in the direction of the search, an
+empty line repeats it; compared with `less` 668 and vim 9.1),
+**typed-and-reloaded-place** (typed-place-after-resize,
+reload-character-above-top) and **made-with-ai** (P109: copyright Andreas
+personally, the use of AI said in the READMEs, `--help` and
+`--acknowledgements`). The second opus review of the place stories found that a
+long line with its records in another order stopped the viewer for 3 to 14 s: the
+search for common text was rewritten and bounded, and reviewed again. A red check
+killed on purpose left old builds that an agent's tests then used
+(red-killed-leaves-builds). Three builds side by side took the disk to 18 GB:
+superseded test executables are to be deleted between runs, about 40 GB each
+time. Seven stories filed. The publish of 0.1.0 is prepared: dry run and trial
+install passed, Andreas has his token.
+
 **2026-12-23.** The opus review of 2026-12-22's merges: nothing to revert,
 five stories filed. The weekly stress, the first in the container: 10 of 10
 in 2 h 57 min. Done: **stdin-read-on-loop** (grown from 3 to 5 points: every
