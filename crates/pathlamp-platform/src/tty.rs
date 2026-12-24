@@ -455,7 +455,7 @@ mod imp {
     use windows_sys::Win32::System::Threading::{INFINITE, WaitForSingleObject};
 
     use super::Size;
-    use crate::console::{self, Key, Modal, Output, Record, Translator};
+    use crate::console::{self, Key, Modal, Output, Record, Sequences, Translator};
 
     // The numbers `crate::console` writes out are those of Windows.
     const _: () = {
@@ -651,7 +651,7 @@ mod imp {
     }
 
     pub fn vt_console() -> bool {
-        open(OUTPUT_DEVICE).is_ok_and(|output| console::processes_sequences(&output))
+        open(OUTPUT_DEVICE).and_then(Sequences::take).is_ok()
     }
 
     pub type RawMode = console::RawMode<File>;

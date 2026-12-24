@@ -210,18 +210,6 @@ impl<M: Modal> Drop for RawMode<M> {
     }
 }
 
-/// Whether `output` processes virtual terminal sequences, found by
-/// turning that on for a moment; its mode is given back.
-pub fn processes_sequences(output: &impl Modal) -> bool {
-    let Ok(before) = output.mode() else {
-        return false;
-    };
-    let taken = output.set_mode(raw_output(before));
-    // Also after a refusal, which may have set it all the same.
-    let _ = output.set_mode(before);
-    taken.is_ok()
-}
-
 /// A console's `output` processing virtual terminal sequences, until
 /// dropped, for output that is not raw: a newline still goes to the
 /// first column.
@@ -383,25 +371,6 @@ mod tests {
     }
 
     #[test]
-    fn a_console_that_takes_the_mode_processes_sequences_and_keeps_its_own() {
-        let console = Console::cooked();
-        assert!(processes_sequences(&Side::Output(&console)));
-        assert_eq!(modes(&console), (COOKED_INPUT, COOKED_OUTPUT));
-        // On already, as a shell may have left it.
-        console.borrow_mut().output = COOKED_OUTPUT | 0x0004;
-        assert!(processes_sequences(&Side::Output(&console)));
-        assert_eq!(modes(&console), (COOKED_INPUT, COOKED_OUTPUT | 0x0004));
-    }
-
-    #[test]
-    fn a_console_that_refuses_the_mode_does_not_process_sequences() {
-        let console = Console::cooked();
-        console.borrow_mut().unknown_output = 0x0004;
-        assert!(!processes_sequences(&Side::Output(&console)));
-        assert_eq!(modes(&console), (COOKED_INPUT, COOKED_OUTPUT));
-    }
-
-    #[test]
     fn raw_mode_given_back_says_whether_it_worked_and_is_given_back_once() {
         let console = Console::cooked();
         let mut raw = take(&console).unwrap();
@@ -426,6 +395,10 @@ mod tests {
         assert_eq!(modes(&console), (COOKED_INPUT, 0x0007));
         drop(sequences);
         assert_eq!(modes(&console), (COOKED_INPUT, COOKED_OUTPUT));
+        // On already, as a shell may have left it.
+        console.borrow_mut().output = 0x0007;
+        drop(Sequences::take(Side::Output(&console)).unwrap());
+        assert_eq!(modes(&console), (COOKED_INPUT, 0x0007));
     }
 
     #[test]
