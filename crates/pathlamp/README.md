@@ -20,6 +20,11 @@ cargo install pathlamp
 Requires Rust 1.88 or newer. Then `pathlamp README.md` or
 `pathlamp src/` to read.
 
+**Platforms:** Linux and macOS. On Windows itself there is no
+interactive viewer yet: `pathlamp render FILE` prints a file, and the
+command API works. To read interactively on Windows, install pathlamp
+in WSL.
+
 ## The pathlamp-* crates
 
 The `pathlamp-*` crates on crates.io are internal crates of this viewer:
