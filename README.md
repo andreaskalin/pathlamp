@@ -33,6 +33,11 @@ cargo build --release --no-default-features
 
 Symbols are then read by the scope rules alone.
 
+**Platforms:** Linux and macOS. On Windows itself there is no
+interactive viewer yet: `pathlamp render FILE` prints a file, and the
+command API works. To read interactively on Windows, install pathlamp
+in WSL.
+
 If you type `pathlamp` often, give it a shorter name in your shell's
 start-up file, for example `~/.bashrc`:
 

@@ -94,3 +94,9 @@ a row" waits for CI.
   `xtask red --allow-none`). Merged; ticked after five CI runs in a row.
 * Five runs in a row: 3 of 5, runs 50602164190, 50611606159 and
   50621026059 (2026-12-20; both tests passed in every Unix job).
+* **Failed again 2026-12-24** (run 51648576904, `macos-26-intel`, the only failure): the
+  first sideways scroll of the line that is not ASCII took 4327 ms in debug, bound 4000;
+  the ASCII one 3407 ms. The five in a row start over. No larger number: the bound becomes
+  times a reference measured in the same test, and a run that is too slow is made again,
+  twice at most, as budgets-on-slow-macs did for its two; with the old fault put back it
+  must still fail. It holds up the publish rehearsal: a publish waits for this job.
