@@ -31,14 +31,15 @@ release binary rebuilt.
 ## Now
 
 * **Phase 5 (0.3): every story done;** four milestones wait for demos.
-* **Ready to do, release 2:** search-repeats-as-less (after column-kept). To
+* **Ready to do, release 2:** search-repeats-as-less (after column-kept),
+  made-with-ai-said (2 points). To
   file: a cursor on a markdown heading's first letter goes to the hidden `##`
   at any reload (older, found by reload-character-above-top; 1 point).
 * **Waiting for CI runs (no work):** long-line-budgets-on-runners (3 of 5
   runs in a row), tags-hostile-on-runners (0 of 5). The runs of 12-22 and
   12-23 are not counted: GitHub gave no macOS machine (last run 12-21).
 * **crate-publish: Andreas wants 0.1.0 on crates.io** (2026-12-21). First
-  his answers on the copyright holder and the README (below), then his
+  the story made-with-ai-said (P109), then his
   go-ahead and token: a published version cannot be taken back.
 * **Waiting for Andreas ("later"):** release 2's windows-opener,
   windows-open-executables, record-view-scroll, release-builds,
@@ -70,8 +71,7 @@ release binary rebuilt.
 * **Decided 2026-12-23:** P104 (`-` on a terminal is an error), P105 (a step
   in a list is an entry), P106 (Escape does not open a closed file again;
   the orchestrator's judgement at his request). All done the same evening.
-* **Before the first publish** (he decides then, "soon"; holidays now): README "made with AI"; copyright holder
-  (himself or Ctrlmeta AB).
+* **Before the first publish:** his go-ahead and token ("soon"; holidays now).
 * **Decided by the orchestrator, reported to him:** a closed standard input
   opens again with all that has arrived; `-` is standard input everywhere and
   `./-` the file; an image's alt text is in its `children` (`doc.blocks`); in
@@ -113,5 +113,5 @@ release binary rebuilt.
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P109). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P110). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.
