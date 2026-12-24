@@ -118,3 +118,13 @@ fn the_readme_of_the_crate_has_the_text() {
     let readme = root_file("crates/pathlamp/README.md");
     assert_eq!(long_texts(&readme), [TEXT], "{readme}");
 }
+
+#[test]
+fn the_help_and_pages_of_the_subcommands_do_not_have_the_line() {
+    for name in ["run", "caps", "render", "serve", "ctl"] {
+        let help = stdout(&[name, "--help"]);
+        assert!(!help.contains("Written largely by AI"), "{name}:\n{help}");
+        let page = stdout(&["--generate", &format!("man:{name}")]);
+        assert!(!page.contains("Written largely by AI"), "{name}:\n{page}");
+    }
+}
