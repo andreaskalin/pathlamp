@@ -152,6 +152,21 @@ so that no pattern and no file can freeze the viewer.
 * **Without a thread** from the system a question waits for a worker that runs; with
   none it is answered as failed, not on the spot: that could hold the keys for hours,
   and the key can be pressed again.
+* **After the review.** (1) A question about a text that has grown at its end
+  (`TextStore::extends`) becomes one about the new text, and the worker goes on
+  (`Searcher::grow`); a pattern typed and not answered is not asked for anew. A request
+  that needs an answer of its own asks again. (2) Gestures queue with the keys. (3) and
+  (5) Around a command of another client the loop compares the client's cursor and the
+  number of the open prompt (`FrontEnd::cursor`, `prompt`). (4) What the first command of
+  a key moved is the key's own. Tests: `search_held_grows`, `search_held_mouse`,
+  `search_held_others`, and one in `search_held_orders`.
+  * After an answer in the text there was, a match that the added text has is found by
+    the next reload or key, not by itself.
+  * The marks of a slow pattern come when the text has stopped growing for as long as
+    they take, while a search is in progress; after Enter a reload takes them off, as before.
+  * A view moved by the lines of a user command's program, without a jump, does not end
+    the wait; a jump does. A command that lays the view out anew (`view.wrap`) can, with
+    the cursor in another row of its line.
 * **The 8 ms** are tested on the binary (`viewer.rs`, `serve.rs`) by patterns that take
   hours, so not by a time: without the setting both hang.
 
