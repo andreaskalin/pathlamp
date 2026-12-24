@@ -58,3 +58,15 @@ so that I do not need WSL to read.
   alternate screen (the shell's screen coming back), whether the colour that marks a
   match comes through it, `PgDn` as a sequence, and how it ends a program whose
   pseudo-console is closed.
+
+## Implementer's notes
+
+* First part (open, scroll, resize, quit): `lifecycle` holds a `tty::RawMode`. The old
+  one is given back before a new one is taken, raw mode is taken before the first
+  crossterm command, and it is given back last, with its error reported as before.
+* On a Unix `tty::raw_mode` now does what crossterm did: standard input's terminal, else
+  `/dev/tty` (`crates/pathlamp-term/tests/raw_mode_beside_a_document.rs`).
+* `lifecycle::hold` (a debug hook) still reads keys through crossterm.
+* The run on GitHub's Windows before this work (455c76db): in the editor test the shared
+  `wait` stops at `test result:`, which the stand-in editor (a test executable) writes
+  itself, so the test can fail before the viewer is drawn again.

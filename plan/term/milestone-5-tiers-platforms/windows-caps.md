@@ -62,3 +62,13 @@ so that a document looks as it does on Linux.
   the title pathlamp sets may stay after it has ended. Not tested.
 * `pathlamp render` on a console writes sequences without switching virtual terminal
   processing on (today with 16 colours, then with `rgb`). No test here covers it.
+
+## Implementer's notes
+
+* `detect_on` is now the function and `detect` is it without a console. The console
+  counts only while `TERM` is unset or empty; `NO_COLOR`, `COLORTERM` and a locale win.
+* `tty::vt_console` turns the output's sequences on and back, once per process; the
+  input's mode is not touched, since a shell may be reading. Its logic,
+  `console::processes_sequences`, is tested on every system.
+* Left for the second part: `docs/terminal-setup.md`, and virtual terminal processing
+  for `pathlamp render` and the other output with sequences, now `rgb` on a console.
