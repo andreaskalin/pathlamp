@@ -464,6 +464,20 @@ pub fn repeat_search(
     Ok(())
 }
 
+/// Where the match highlighted in the current document starts that is `at` a
+/// byte offset, when that is in the bytes `range`, else the first that starts
+/// in `range`; `None` without one. Unlike `search.matches` it looks for no
+/// other match. For a command handler of the client. Not part of the command
+/// API.
+#[doc(hidden)]
+pub fn highlight_starting_in(
+    registry: &Registry,
+    range: std::ops::Range<usize>,
+    at: Option<usize>,
+) -> Option<usize> {
+    registry.state::<Open>()?.highlight_starting_in(range, at)
+}
+
 /// What is wrong with `pattern` as a regular expression, as `search.start`
 /// says it; `None` when it is valid. For a command handler of the client,
 /// after `search.update` answered that the pattern is not valid. Not part

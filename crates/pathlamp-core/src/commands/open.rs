@@ -673,10 +673,18 @@ impl Open {
     /// that starts in `range`.
     pub(crate) fn highlight_starting_in(
         &self,
-        _range: std::ops::Range<usize>,
-        _at: Option<usize>,
+        range: std::ops::Range<usize>,
+        at: Option<usize>,
     ) -> Option<usize> {
-        None
+        let text = &self.current()?.text;
+        let matcher = pathlamp_search::Matcher::for_text(self.highlighted()?, text).ok()?;
+        let first = |range| {
+            let found = matcher.first_starting_in(text, range, || true);
+            found.expect("it is never told to stop")
+        };
+        let at = at.filter(|at| range.contains(at));
+        let found = at.and_then(|at| first(at..at + 1));
+        Some(found.or_else(|| first(range))?.start.offset)
     }
 
     /// The query `search.next` and `search.prev` use in the current
