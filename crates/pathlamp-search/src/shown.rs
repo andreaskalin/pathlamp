@@ -6,9 +6,12 @@
 //! between pieces of whole lines where the pattern stays within its line.
 //! Once it says false the answer is [`Stopped`], and it is not asked again.
 
-use pathlamp_text::{Range, TextStore};
+use std::collections::VecDeque;
 
-use crate::{Direction, Matcher};
+use pathlamp_text::{Range, TextStore};
+use regex::Regex;
+
+use crate::{Direction, Matcher, with_positions};
 
 /// Of bytes, or of lines.
 type Span = std::ops::Range<usize>;
@@ -60,18 +63,41 @@ fn bytes_of(text: &TextStore, lines: &Span) -> Span {
     start(lines.start).unwrap_or(len)..start(lines.end).unwrap_or(len)
 }
 
+/// The non-empty matches in `bytes` of `text`, in order. `keep_going` is
+/// asked before each run of the engine; after [`Stopped`] there is no more
+/// to ask for.
+fn matches(
+    regex: &Regex,
+    text: &TextStore,
+    bytes: Span,
+    keep_going: &mut impl FnMut() -> bool,
+) -> impl Iterator<Item = Result<Span, Stopped>> {
+    let mut found = regex.find_iter(&text.text()[bytes.clone()]);
+    std::iter::from_fn(move || {
+        loop {
+            if !keep_going() {
+                return Some(Err(Stopped));
+            }
+            let found = found.next()?;
+            if !found.is_empty() {
+                return Some(Ok(bytes.start + found.start()..bytes.start + found.end()));
+            }
+        }
+    })
+}
+
 impl Matcher {
     /// The match that [`first_from`](crate::first_from) picks from the
     /// full list: forward the first one starting at or after `origin`,
     /// backward the last one starting before it. `None` without a match.
     pub fn first(
         &self,
-        _text: &TextStore,
-        _origin: usize,
-        _direction: Direction,
-        _keep_going: impl FnMut() -> bool,
+        text: &TextStore,
+        origin: usize,
+        direction: Direction,
+        keep_going: impl FnMut() -> bool,
     ) -> Result<Option<Reached>, Stopped> {
-        todo!("search-matching-linear")
+        self.nearest(text, origin, direction, 1, keep_going)
     }
 
     /// The match that [`step`](crate::step) picks from the full list:
@@ -80,13 +106,17 @@ impl Matcher {
     /// match.
     pub fn step(
         &self,
-        _text: &TextStore,
-        _origin: usize,
-        _direction: Direction,
-        _count: usize,
-        _keep_going: impl FnMut() -> bool,
+        text: &TextStore,
+        origin: usize,
+        direction: Direction,
+        count: usize,
+        keep_going: impl FnMut() -> bool,
     ) -> Result<Option<Reached>, Stopped> {
-        todo!("search-matching-linear")
+        let split = match direction {
+            Direction::Forward => origin.saturating_add(1),
+            Direction::Backward => origin,
+        };
+        self.nearest(text, split, direction, count, keep_going)
     }
 
     /// The matches that [`overlapping`](crate::overlapping) picks from
@@ -95,12 +125,128 @@ impl Matcher {
     /// `end`, has no byte in it and is not one of them.
     pub fn overlapping(
         &self,
-        _text: &TextStore,
-        _start: usize,
-        _end: usize,
-        _keep_going: impl FnMut() -> bool,
+        text: &TextStore,
+        start: usize,
+        end: usize,
+        mut keep_going: impl FnMut() -> bool,
     ) -> Result<Vec<Range>, Stopped> {
-        todo!("search-matching-linear")
+        let Some(regex) = &self.regex else {
+            return Ok(Vec::new());
+        };
+        let mut shown = Vec::new();
+        for piece in self.pieces(text, &(start..end), Direction::Forward) {
+            for found in matches(regex, text, piece, &mut keep_going) {
+                let found = found?;
+                if found.start >= end {
+                    break;
+                }
+                if found.end > start {
+                    shown.push(found);
+                }
+            }
+        }
+        Ok(with_positions(text, shown))
+    }
+
+    /// The match number `count` on the way in `direction` from the byte
+    /// offset `split`: forward the ones starting at or after it come
+    /// first, backward the ones starting before it, and then the others.
+    fn nearest(
+        &self,
+        text: &TextStore,
+        split: usize,
+        direction: Direction,
+        count: usize,
+        mut keep_going: impl FnMut() -> bool,
+    ) -> Result<Option<Reached>, Stopped> {
+        let Some(regex) = &self.regex else {
+            return Ok(None);
+        };
+        let (before, after) = (0..split, split..usize::MAX);
+        let sides = match direction {
+            Direction::Forward => [after, before],
+            Direction::Backward => [before, after],
+        };
+        let mut left = count.max(1);
+        let mut wrapped = false;
+        let reached = |found: Span, wrapped| {
+            let range = with_positions(text, [found]).pop();
+            Ok(range.map(|range| Reached { range, wrapped }))
+        };
+        loop {
+            let wanted = left;
+            for side in &sides {
+                for piece in self.pieces(text, side, direction) {
+                    // Backward, the last matches of the piece, no more of
+                    // them than are left to go.
+                    let mut last = VecDeque::new();
+                    for found in matches(regex, text, piece, &mut keep_going) {
+                        let found = found?;
+                        if found.start >= side.end {
+                            break;
+                        }
+                        if found.start < side.start {
+                            continue;
+                        }
+                        match direction {
+                            Direction::Forward if left == 1 => return reached(found, wrapped),
+                            Direction::Forward => left -= 1,
+                            Direction::Backward => {
+                                last.push_back(found);
+                                if last.len() > left {
+                                    last.pop_front();
+                                }
+                            }
+                        }
+                    }
+                    if last.len() == left {
+                        return reached(last[0].clone(), wrapped);
+                    }
+                    left -= last.len();
+                }
+                wrapped = true;
+            }
+            // Once around: `count` may be any number of times that.
+            let all = wanted - left;
+            if all == 0 {
+                return Ok(None);
+            }
+            left = (left - 1) % all + 1;
+        }
+    }
+
+    /// The bytes to look through, piece by piece on the way in
+    /// `direction`, for the matches that have to do with the bytes
+    /// `wanted`: the lines these are in, or the whole text at once when a
+    /// match may span lines.
+    fn pieces(
+        &self,
+        text: &TextStore,
+        wanted: &Span,
+        direction: Direction,
+    ) -> impl Iterator<Item = Span> {
+        let starts = text.line_starts();
+        let mut lines = if self.line_bound {
+            let first = starts.partition_point(|&start| start <= wanted.start) - 1;
+            first..starts.partition_point(|&start| start < wanted.end)
+        } else {
+            0..starts.len()
+        };
+        std::iter::from_fn(move || {
+            if lines.is_empty() {
+                return None;
+            }
+            let piece = if self.line_bound {
+                next_piece(text, &lines, direction)
+            } else {
+                lines.clone()
+            };
+            match direction {
+                Direction::Forward => lines.start = piece.end,
+                Direction::Backward => lines.end = piece.start,
+            }
+            Some(bytes_of(text, &piece))
+        })
     }
 }
 
