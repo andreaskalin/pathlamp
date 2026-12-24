@@ -87,3 +87,21 @@ so that `n` goes on from it.
   * The mode turned on in a prompt, then Escape, on a row of joined lines: the
     view and the session may be on different lines.
   * A script's place on a table's divider in the mode is lost when it ends.
+
+## Review before the merge (2026-12-24): to correct, red tests first
+
+An opus review ran some 80,000 random sequences on both trees: nothing that must
+stop the merge. To correct here:
+
+1. **The way back from the directory pane uses an old offset** when the file was
+   closed and changed on disk meanwhile (a script and an edit): refused with
+   "invalid position", or another line. The history entry of a closed file is
+   brought into the new text only when it is opened again (`way_back` in
+   `away.rs`). The offset is for a file that is still open in the edition known;
+   else the line, as before.
+2. **After a copy** (`sel.yank`, which ends the mode) the place is the start of the
+   selection, as in vim after `y`; it is the end now.
+
+**Left:** a script in a directory listing that ends the mode after `doc.close` can
+leave view and session on different lines (it did before `doc.close` too); a
+script that starts a search under an open `:` prompt, until the prompt closes.
