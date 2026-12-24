@@ -35,3 +35,26 @@ so that I can search as I do there.
 
 * **Crates:** pathlamp-tui, perhaps pathlamp-core. **Split roles** (P100).
 * **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+
+## Test writer's notes (2026-12-24)
+
+* Red: `search_pattern.rs` and `search_pattern_unfinished.rs`
+  (pathlamp-tui). Already right: `search_pattern_guards.rs` and
+  `paste_pattern_budget.rs`; `+/PATTERN` is in `open_at.rs` (pathlamp).
+  No existing test is expected to change.
+* `less` 668 on `foo(`: nothing while typing (with `--incsearch` the
+  highlights go, the view stays); Enter says `Invalid pattern (press
+  RETURN)` and ends the prompt. vim 9.1: `(` is text, `foo\(` is its
+  unfinished one: the view goes back to the start while typing, Enter says
+  `E54` and ends the prompt. The tests follow the story instead: the
+  prompt stays open.
+* Trap, met in a trial: the refusal must not be made with `text.search` on
+  the current path, which cannot read the help document; `help.rs` and
+  `pane_close_place_cases.rs` then fail.
+* **For a decision, not tested:** what a pasted pattern costs has no bound.
+  In a release build, on a document of 350 KiB, 65,520 bytes of
+  `a.b c+ (d) [e] f? g|h ^ $ ` repeated ran for more than 200 s by
+  `search.start mode=regex` (stopped); 16,640 bytes of it took 18 ms. The
+  plain search of today answers in under 1 ms, so a paste at `/` would
+  newly reach this. Pasted prose, READMEs and source files took 200 ms at
+  most.
