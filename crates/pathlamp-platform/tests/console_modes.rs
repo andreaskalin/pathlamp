@@ -8,8 +8,12 @@
 #![cfg(windows)]
 
 use std::fs::{File, OpenOptions};
-use std::io;
+use std::io::{self, Read};
 use std::os::windows::io::AsRawHandle;
+use std::os::windows::process::CommandExt;
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::thread;
 use std::time::Duration;
 
 use pathlamp_platform::tty;
@@ -19,6 +23,7 @@ use windows_sys::Win32::System::Console::{
     ENABLE_PROCESSED_OUTPUT, ENABLE_VIRTUAL_TERMINAL_INPUT, ENABLE_VIRTUAL_TERMINAL_PROCESSING,
     ENABLE_WINDOW_INPUT, ENABLE_WRAP_AT_EOL_OUTPUT, GetConsoleMode, SetConsoleMode,
 };
+use windows_sys::Win32::System::Threading::DETACHED_PROCESS;
 
 /// How long a child may take, a first start on a busy runner included.
 const DEADLINE: Duration = Duration::from_secs(30);
@@ -145,6 +150,52 @@ fn a_panic_while_raw_mode_is_held_gives_both_modes_back() {
     assert_raw_and_back(&screen);
 }
 
+/// A detached process has no console, so there is nothing for a call to
+/// change either: each must say so with an error, and return.
+#[test]
+fn without_a_console_each_function_says_so_with_an_error() {
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "child_without_console",
+            "--exact",
+            "--ignored",
+            "--nocapture",
+        ])
+        .env("PATHLAMP_TEST_DETACHED", "1")
+        .creation_flags(DETACHED_PROCESS)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdout = child.stdout.take().unwrap();
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        let mut text = String::new();
+        let read = stdout.read_to_string(&mut text);
+        let _ = sender.send(read.map(|_| text));
+    });
+    let text = receiver.recv_timeout(DEADLINE);
+    // Ends a child that hangs; one that has ended is only reaped.
+    let _ = child.kill();
+    let _ = child.wait();
+    let text = text
+        .expect("the detached child did not end in time")
+        .unwrap();
+    for function in [
+        "console: ",
+        "size: ",
+        "raw_mode: ",
+        "open_input: ",
+        "discard_input: ",
+    ] {
+        assert!(
+            text.contains(&format!("{function}error")),
+            "`{function}error` is not in the child's output:\n{text}"
+        );
+    }
+}
+
 // The children. Run only by the tests above.
 
 /// Whether this process is a child a test above started: the harness
@@ -250,4 +301,24 @@ fn child_raw_mode_panic() {
     });
     print_modes("modes-after:", consoles.modes());
     println!("\ncaught: {}", caught.is_err());
+}
+
+fn print_outcome<T>(function: &str, result: io::Result<T>) {
+    match result {
+        Ok(_) => println!("\n{function}: ok"),
+        Err(error) => println!("\n{function}: error: {error}"),
+    }
+}
+
+#[test]
+#[ignore = "a child of the tests above"]
+fn child_without_console() {
+    if std::env::var_os("PATHLAMP_TEST_DETACHED").is_none() {
+        return;
+    }
+    print_outcome("console", File::open("CONIN$"));
+    print_outcome("size", tty::size());
+    print_outcome("raw_mode", tty::raw_mode());
+    print_outcome("open_input", tty::open_input());
+    print_outcome("discard_input", tty::discard_input());
 }
