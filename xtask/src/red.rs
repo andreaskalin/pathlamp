@@ -7,7 +7,8 @@
 //! worktree is removed afterwards, also when a check fails. The run
 //! writes its process id to `target/xtask-red.pid`. A hard kill leaves
 //! both behind; the next run reads the pid, clears the leftovers of a
-//! process that is gone, and refuses only while that process runs.
+//! process that is gone, and refuses only while that process runs. The
+//! steps of `ci` that build, and `stress`, do the same before they build.
 //!
 //! When a red commit's tests fail, what the run printed and any
 //! `proptest-regressions` files it wrote are copied to
@@ -16,6 +17,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+use crate::tempguard::{self, PrivateTemp};
 use crate::workspace::{touched_packages, workspace_packages};
 
 const USAGE: &str = "usage: xtask red <range> [--allow-none] [--root <dir>]";
@@ -60,9 +62,17 @@ pub fn run(args: impl Iterator<Item = String>) -> ExitCode {
         eprintln!("xtask: red: no red: commit in {}", args.range);
         return ExitCode::FAILURE;
     }
+    // For what the tests leave; removed when the run ends.
+    let temp = match PrivateTemp::new() {
+        Ok(temp) => temp,
+        Err(why) => {
+            eprintln!("xtask: red: temp directory: {why}");
+            return ExitCode::FAILURE;
+        }
+    };
     let mut bad = 0;
     for (sha, subject) in &commits {
-        match check(&root, sha) {
+        match check(&root, sha, temp.path()) {
             Verdict::Red(tests) => {
                 println!("xtask: red: {sha} {subject}: ok, failing tests:");
                 tests.iter().for_each(|t| println!("    {t}"));
@@ -163,6 +173,24 @@ fn clear_leftovers(root: &Path, path: &Path, pid_file: &Path) -> Result<(), Stri
     Ok(())
 }
 
+/// What a step that builds the workspace's code does first. The checkout
+/// that a killed run left holds the files its builds were made from, so
+/// cargo would take them for fresh; it is removed. `Err` while its run is
+/// still alive.
+pub fn clear_before_build(root: &Path) -> Result<(), String> {
+    let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let path = worktree_path(&root);
+    if !path.exists() {
+        return Ok(());
+    }
+    clear_leftovers(&root, &path, &pid_file_path(&root))?;
+    println!(
+        "xtask: removed {}, left by a red run that is gone",
+        path.display()
+    );
+    Ok(())
+}
+
 /// Asks `kill -0`, so `xtask` holds no platform-specific code. Where that
 /// cannot be run the process is taken to be alive.
 fn is_alive(pid: u32) -> bool {
@@ -235,7 +263,7 @@ impl Drop for Worktree {
     }
 }
 
-fn check(root: &Path, sha: &str) -> Verdict {
+fn check(root: &Path, sha: &str, temp: &Path) -> Verdict {
     let worktree = match Worktree::add(root, sha) {
         Ok(worktree) => worktree,
         Err(why) => return Verdict::Bad(format!("cannot check out: {why}")),
@@ -277,22 +305,30 @@ fn check(root: &Path, sha: &str) -> Verdict {
         for name in &with_docs {
             args.extend(["-p", name]);
         }
-        cargo_command(&worktree.path, &target, &args)
+        let mut command = cargo_command(&worktree.path, &target, &args);
+        tempguard::apply(&mut command, temp);
+        command
     });
     // Tests that run cargo themselves build into the same directory.
     let prepare = |command: &mut Command| {
         command.env("CARGO_TARGET_DIR", &target);
         crate::no_incremental(command);
     };
-    let finished =
-        match crate::runner::test_workspace(build, doc, Some(&touched), None, prepare, |_| {}) {
-            Ok(finished) => finished,
-            Err(stderr) => {
-                let tail: Vec<_> = stderr.lines().rev().take(15).collect();
-                let tail: Vec<_> = tail.into_iter().rev().collect();
-                return Verdict::Bad(format!("does not compile\n{}", tail.join("\n")));
-            }
-        };
+    let finished = match crate::runner::test_workspace(
+        build,
+        doc,
+        Some(&touched),
+        Some(temp),
+        prepare,
+        |_| {},
+    ) {
+        Ok(finished) => finished,
+        Err(stderr) => {
+            let tail: Vec<_> = stderr.lines().rev().take(15).collect();
+            let tail: Vec<_> = tail.into_iter().rev().collect();
+            return Verdict::Bad(format!("does not compile\n{}", tail.join("\n")));
+        }
+    };
     if finished.iter().all(|f| f.success) {
         return Verdict::Bad(format!(
             "the tests of {} pass, so this is not a red step",

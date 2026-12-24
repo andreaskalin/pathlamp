@@ -4,37 +4,36 @@
 //! times. The entries are put in the history without opening the file for
 //! each, and found again as `doc.reload` does it.
 //!
-//! The bound is set from measurements, for the slowest of the rewritten
-//! file's two tests (`changed on every other line`): the same places
-//! took about 9.5 s of processor time in a debug build and 1.2 s in a
-//! release build before lines were told apart by their neighbours (the
-//! algorithm of commit 041754fd's parent), against 2.3 s and 0.15 s now.
-//! The CI debug runs of 2026-12-20 took 1.4 to 2.3 s on x86 and 4.2 s
-//! on arm64, so the debug bound is 6 s: 1.4 times the slowest runner.
-//! The old algorithm, about 4 times as slow as today's here, fails it on
-//! every runner but the fastest (musl: 1.4 s now, about 5.8 s then);
-//! there only a release build guards. A reload that builds one index
-//! for each place instead of one for all takes 120 s in a debug build.
+//! The bounds are in times a [`reference`] measured beside them, not in
+//! seconds: on 2026-12-24 one of GitHub's Intel Macs took 6.5 s in a debug
+//! build for what took 1.3 s here. Measured the same day, debug and release:
+//!
+//! | | now | each line found by its text alone, for each place |
+//! |---|---|---|
+//! | changed at both ends | 2 to 3, 2 to 3 | 89, 208 |
+//! | changed on every other line | 28 to 30, 10 | 206, 108 |
+//! | unchanged | 0.1, 0.1 | |
+//!
+//! The right column is the algorithm before lines were told apart by their
+//! neighbours (the parent of commit 041754fd).
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
+use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use pathlamp_model::{Location, View};
 use pathlamp_nav::{HistoryStack, ReAnchor};
 use pathlamp_text::{PosSpec, TextStore};
 
-const BUDGET: Duration = if cfg!(debug_assertions) {
-    Duration::from_millis(6000)
-} else {
-    Duration::from_millis(400)
-};
+/// For a file changed at both ends.
+const ENDS: f64 = 20.0;
+
+/// For a file changed on every other line.
+const EVERY_OTHER: f64 = if cfg!(debug_assertions) { 75.0 } else { 35.0 };
 
 /// For a reload that changed nothing: no line is looked up.
-const UNCHANGED: Duration = if cfg!(debug_assertions) {
-    Duration::from_millis(400)
-} else {
-    Duration::from_millis(40)
-};
+const UNCHANGED: f64 = 2.0;
 
 const SIZE: usize = 1024 * 1024;
 
@@ -75,22 +74,54 @@ fn history(text: &TextStore) -> HistoryStack {
     history
 }
 
-/// Finds a full history of `old` again in `new` within `budget`; how many
-/// lines each entry moved by.
-fn moved_by(what: &str, old: &str, new: &str, budget: Duration) -> Vec<isize> {
+/// The time to put every line of both texts in a map, and to look each up
+/// again: work of the same kind, on the same machine under the same load.
+/// The fastest of five.
+fn reference(old: &str, new: &str) -> Duration {
+    let run = || {
+        let started = Instant::now();
+        let mut lines: HashMap<&str, Vec<usize>> = HashMap::new();
+        for (n, line) in new.lines().enumerate() {
+            lines.entry(line).or_default().push(n);
+        }
+        let found = old.lines().filter(|line| lines.contains_key(line));
+        black_box(found.count());
+        started.elapsed()
+    };
+    (0..5).map(|_| run()).min().unwrap()
+}
+
+/// Finds a full history of `old` again in `new` within `budget` times the
+/// [`reference`]; how many lines each entry moved by.
+fn moved_by(what: &str, old: &str, new: &str, budget: f64) -> Vec<isize> {
     let (old, new) = (
         TextStore::from_bytes(old.as_bytes()),
         TextStore::from_bytes(new.as_bytes()),
     );
-    let mut history = history(&old);
+    let history = history(&old);
     let line = |l: &Location| l.pos.line.cast_signed();
     let before: Vec<isize> = history.entries().iter().map(line).collect();
-    let started = Instant::now();
-    let places = ReAnchor::new(&old, &new, &[], &[]);
-    history.map_path(PATH, |location| places.location(location).0);
-    let took = started.elapsed();
-    println!("{ENTRIES} entries, {what}: {took:?}");
-    assert!(took < budget, "{took:?} for {what}");
+    // Another program can take the machine for a while: a run that is too
+    // slow is made again, twice at most.
+    let mut runs = 0;
+    let history = loop {
+        let mut history = history.clone();
+        let started = Instant::now();
+        let places = ReAnchor::new(&old, &new, &[], &[]);
+        history.map_path(PATH, |location| places.location(location).0);
+        let took = started.elapsed();
+        let reference = reference(old.text(), new.text());
+        let times = took.as_secs_f64() / reference.as_secs_f64();
+        println!("{ENTRIES} entries, {what}: {took:?}, {times:.1} times {reference:?}");
+        runs += 1;
+        if times < budget {
+            break history;
+        }
+        assert!(
+            runs < 3,
+            "{took:?}, {times:.1} times {reference:?}, for {what}"
+        );
+    };
     let after = history.entries().iter().map(line);
     after.zip(before).map(|(a, b)| a - b).collect()
 }
@@ -99,7 +130,7 @@ fn moved_by(what: &str, old: &str, new: &str, budget: Duration) -> Vec<isize> {
 fn a_full_history_between_two_edits_is_found_within_the_budget() {
     let old = code();
     let new = format!("// one\n// two\n{old}// end\n").replacen("fn f0(", "fn first(", 1);
-    let moved = moved_by("changed at both ends", &old, &new, BUDGET);
+    let moved = moved_by("changed at both ends", &old, &new, ENDS);
     assert!(moved.iter().all(|&by| by == 2), "{moved:?}");
 }
 
@@ -114,7 +145,7 @@ fn a_full_history_of_a_rewritten_file_is_found_within_the_budget() {
             _ => format!("{line}\n"),
         })
         .collect();
-    moved_by("changed on every other line", &old, &new, BUDGET);
+    moved_by("changed on every other line", &old, &new, EVERY_OTHER);
 }
 
 #[test]

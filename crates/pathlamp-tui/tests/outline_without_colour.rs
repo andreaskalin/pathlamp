@@ -17,10 +17,14 @@ fn colourless() -> Viewer {
     viewing_with(&[("symbols.rs", FIXTURE)], caps(ColorDepth::None))
 }
 
+/// Far beyond what the highlighting job takes, also on a machine that is
+/// slow or busy: a test that waits this long waits for ever.
+const HANG: Duration = Duration::from_secs(30);
+
 /// The definitions `doc.outline` gives, as `(name, line)`, once the
-/// outline is complete; fails after a deadline.
+/// outline is complete; fails after [`HANG`].
 fn definitions(viewer: &mut Viewer) -> Vec<(String, u64)> {
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + HANG;
     loop {
         let outline = viewer.ok("doc.outline", json!({}));
         if outline["complete"] == true {

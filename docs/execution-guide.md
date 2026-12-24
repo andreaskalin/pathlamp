@@ -79,8 +79,12 @@ has answered the open questions that block it.
    which checks out each `red:` commit and requires it to compile and
    fail (it builds the whole workspace but runs only the tests of the
    crates the commit changes). A missing or passing red commit sends the story back. A
-   run that was killed needs no cleanup: the next one clears its
-   leftovers.
+   run that was killed leaves its checkout in `target/xtask-red`, and
+   cargo can take the builds made from it for those of the worktree.
+   Before `cargo xtask` commands nothing is needed: `red` clears the
+   leftovers, and so do `ci`, its steps that build, and `stress`
+   (while the run is alive they stop). Before a plain `cargo test`,
+   run `git worktree remove --force target/xtask-red`.
    `--affected` runs fmt, clippy, the docs check and every other ci
    step as usual, but only the tests (and doc tests) of the crates the
    range changes and the workspace crates that depend on them,
