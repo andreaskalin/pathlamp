@@ -32,3 +32,45 @@ so that I can go on with the next hit.
 * **Crates:** pathlamp-tui, perhaps pathlamp-core (what a history place
   holds). **Split roles** (P100). Reviewed before its merge.
 * **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+
+## Test writer's notes (2026-12-24)
+
+* **Tests:** `crates/pathlamp-tui/tests/back_keeps_place.rs` (red),
+  `back_keeps_place_guards.rs` (pass today), shared viewer in
+  `back_keeps_place_common/`.
+* **Faults seen.** A cut top line comes back at its first row, and the
+  cursor can move to another line. A cursor on a later row of a wrapped
+  line comes back on the first row, also under an uncut top. One-line
+  formatted JSON comes back at row 0 or at an unrelated row. After Back,
+  entering the cursor mode puts it at the start of the line, not on the
+  character left. After a resize while away the cursor can be on another
+  line.
+* **Already right:** help and the directory pane opened and closed, a
+  table scrolled sideways, a directory document (it is cut again each
+  time it is shown, so its top is never inside an entry), a jump within
+  one file with the record view on.
+* **A history place has to hold more.** It holds `pos` and
+  `view {top_line, hscroll}`: not which row of the top line is at the
+  top, nor which row of the screen the cursor is on. With the cursor
+  mode off `pos` is the start of the cursor's line, so a later row of it
+  is not known either. **This is a contract change** (`View` in
+  pathlamp-model, `nav.update`, `nav.history`'s answer,
+  `docs/architecture.md`, `docs/command-signatures.md`); the history is
+  not saved to disk. Proposed, for the orchestrator to decide: optional
+  `top_row` (rows of `top_line` above the screen, default 0) and
+  `cursor_row` (the cursor's row on the screen) in `view` and as
+  parameters of `nav.update`. Row counts hold at the width they were
+  taken at; at another width they are hints and `pos` decides the line.
+  A client-side memory by history index would avoid the contract but has
+  to follow merged and removed entries.
+* **Read into the criteria**, for the implementer and the review:
+  * The cursor mode may stay off after Back (a jump leaves it); the
+    tests enter it again and ask for the character left. Keeping it on
+    passes too.
+  * A directory is not asked to stay wrapped after Back, nor the record
+    view to stay on after another file.
+  * After a reload with lines added above, the same screen is asked
+    for, not only the same line.
+* **Points:** probably 5, not 3 (a contract field, pathlamp-core and
+  pathlamp-tui). No split proposed.
+* No existing test was changed. The whole tui suite was not run.
