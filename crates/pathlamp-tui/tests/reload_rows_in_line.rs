@@ -84,3 +84,22 @@ fn the_same_with_the_mode_off_while_a_search_is_typed() {
         }
     }
 }
+
+/// A search without a match leaves the cursor where it was, also on a row
+/// that draws no character.
+#[test]
+fn a_blank_row_stays_with_the_mode_off_while_a_search_is_typed() {
+    let text = "## Head\n\nsome words\n\n".repeat(20);
+    for down in 0..12 {
+        let (_tmp, path) = file("a.md", &text);
+        let mut view = selecting_path(&path, 30, 12);
+        for _ in 0..down {
+            key(&mut view, "j");
+        }
+        key(&mut view, "/");
+        type_keys(&mut view, "nothere");
+        let before = screen(&mut view);
+        reload(&mut view, &text);
+        assert_eq!(screen(&mut view), before, "{down} down");
+    }
+}
