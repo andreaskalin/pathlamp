@@ -65,3 +65,30 @@ Tests: `typed_place_after_resize.rs` (7, all red on b21dfd69) and
 * The JSON case needs no search: a reload of one-line JSON in the cursor mode
   leaves the view and the session apart, so `g d` looks up another word. It is
   corrected here, search or not.
+
+## Implementer's notes (2026-12-24)
+
+* **Stopped on a conflict; not finished.** The rule settled above and an older
+  test ask for opposite things:
+  `a_search_goes_on_from_where_its_changed_line_is_found`
+  (`reload_while_typing_cases.rs`). There `zebra` has scrolled the start of the
+  search away, and the reload changes or removes the line the search began at.
+  The match is the same and on the screen. The rule keeps the cursor in column
+  8; the test wants column 1, that of the line typed once more. The screen's
+  top is the same in both. 3 of its 16 cases differ. The test is not changed
+  and fails; it is the only one of 2636 in pathlamp-tui.
+* **Cause:** as supposed, and also without a resize: after any change between
+  the start of the search and its match the line was typed once more, unless a
+  row number had moved (`Typed::moved`).
+* **Now** (`over_reload` in `search_mode.rs`): a match that was on the screen
+  and is found again at the same text holds the place. If the reload takes it
+  off the screen, the line is typed once more. `Typed::moved` is still needed
+  for a view that a new layout moved when there is no match, or another one.
+* **The JSON case** had the cause of reload-character-above-top and is
+  corrected by it, search or not: view and session are both at 2:121. That is
+  far from the character left (1547): in a changed line the session finds a
+  place no further in than the line's first 120 bytes
+  (`pathlamp-nav`, `anchor.rs`).
+* Test of this step: `typed_place_no_resize.rs`.
+* **Not done:** the comparison with `main` over random sequences, and the
+  window properties at ten times their cases.

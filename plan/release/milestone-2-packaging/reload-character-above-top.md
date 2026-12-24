@@ -39,3 +39,15 @@ No existing test was changed.
 * It needs joined lines, so only Markdown shows it. In text and code with
   wrapped lines a source line begins a row whatever is above it: guards.
 * The cursor mode off has no character to keep: not tested.
+
+## Implementer's notes (2026-12-24)
+
+* **Cause:** `show_reloaded` (`held.rs`) put the cursor on its character and
+  then brought it inside the screen of the row counted before, which left it on
+  other text. Now the screen scrolls just far enough to show the character.
+* The same happened below the screen, when lines were added above in the same
+  paragraph: `reload_below_bottom.rs`.
+* It also corrects the one-line JSON of typed-place-after-resize. There the
+  screen now goes with the cursor to where the session finds the place, which
+  can be far from the one shown.
+* **Not done:** the comparison with `main` over random sequences.
