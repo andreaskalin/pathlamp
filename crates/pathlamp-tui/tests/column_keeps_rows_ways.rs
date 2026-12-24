@@ -48,3 +48,45 @@ fn a_reload_in_the_cursor_mode_keeps_the_screen() {
     ok(&mut view, "doc.reload", json!({}));
     assert_eq!(rows(&mut view), before);
 }
+
+/// A line with a match of `zz word` that begins at the end of its first row and
+/// goes on in the second, which is at the top of the screen; `more` is further down it.
+fn under_the_start_of_a_match(more: &str) -> (EventLoop, TempDir) {
+    let (some, rest) = ("aaa ".repeat(40), "aaa ".repeat(120));
+    let text = format!("{}zz word {some}{more}{rest}", "aaa ".repeat(9));
+    let (mut view, dir) = selecting(&text, "a.txt", 40, 10);
+    ok(&mut view, "search.start", json!({ "pattern": "zz word" }));
+    ok(&mut view, "search.accept", json!({}));
+    for _ in 0..10 {
+        if top(&mut view) == 0 {
+            key(&mut view, "j");
+        }
+    }
+    let shown = rows(&mut view);
+    assert!(shown[0].starts_with("ord aaa"), "{shown:#?}");
+    (view, dir)
+}
+
+#[test]
+fn the_column_does_not_begin_on_a_match_that_begins_above_the_screen() {
+    let (mut view, _dir) = under_the_start_of_a_match("");
+    let before = rows(&mut view);
+    let on = ok(&mut view, "view.cursor", json!({}));
+    key(&mut view, "v");
+    let now = ok(&mut view, "view.cursor", json!({}));
+    assert_eq!(now["index"], on["index"], "{now}");
+    assert_eq!(rows(&mut view), before);
+    // The first character of the row: a text line breaks at any.
+    let row = now["index"].as_u64().unwrap();
+    assert_eq!(now["col"], 40 * row + 1, "{now}");
+}
+
+#[test]
+fn the_column_begins_on_the_first_match_that_begins_on_the_screen() {
+    let (mut view, _dir) = under_the_start_of_a_match("zz word ");
+    let before = rows(&mut view);
+    key(&mut view, "v");
+    let now = ok(&mut view, "view.cursor", json!({}));
+    assert_eq!(now["col"], 9 * 4 + 8 + 40 * 4 + 1, "{now}");
+    assert_eq!(rows(&mut view), before);
+}
