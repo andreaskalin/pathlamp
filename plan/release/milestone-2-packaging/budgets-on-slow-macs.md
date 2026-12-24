@@ -104,3 +104,6 @@ it was 38 times slower on a Mac.
 once: 5,600 directories of earlier test runs were in the temp directory (see
 red-killed-leaves-builds). `search.filter_lines` makes the second parse too, not
 only the project search.
+* `full_history_budget.rs` was left at 6 s and took 6.5 s in the first run on
+  `macos-26-intel`. It is in times a reference now, measured in the same test;
+  the old algorithm, run in an export of 041754fd's parent, fails all its bounds.
