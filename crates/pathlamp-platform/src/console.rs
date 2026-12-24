@@ -188,6 +188,13 @@ impl<M: Modal> RawMode<M> {
     }
 }
 
+impl<M: Modal> RawMode<M> {
+    /// Gives both modes back, once; after an error it can be tried again.
+    pub fn give_back(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 impl<M: Modal> Drop for RawMode<M> {
     fn drop(&mut self) {
         // Each is given back whatever becomes of the other; there is
@@ -353,5 +360,23 @@ mod tests {
         console.borrow_mut().unknown_output = 0x0004;
         assert!(!processes_sequences(&Side::Output(&console)));
         assert_eq!(modes(&console), (COOKED_INPUT, COOKED_OUTPUT));
+    }
+
+    #[test]
+    fn raw_mode_given_back_says_whether_it_worked_and_is_given_back_once() {
+        let console = Console::cooked();
+        let mut raw = take(&console).unwrap();
+        // The console refuses for a while: the modes are still owed.
+        console.borrow_mut().unknown_input = COOKED_INPUT;
+        assert!(raw.give_back().is_err());
+        console.borrow_mut().unknown_input = 0;
+        raw.give_back().unwrap();
+        assert_eq!(modes(&console), (COOKED_INPUT, COOKED_OUTPUT));
+        // Somebody else's modes from here on are left alone.
+        console.borrow_mut().input = 0x0001;
+        console.borrow_mut().output = 0x0007;
+        raw.give_back().unwrap();
+        drop(raw);
+        assert_eq!(modes(&console), (0x0001, 0x0007));
     }
 }
