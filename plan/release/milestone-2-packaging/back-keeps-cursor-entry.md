@@ -142,3 +142,10 @@ so that I can go on with the next hit.
     same as left out.
   * Rows alone are told only while the session holds the lines the view told
     it last, so what a script told is left as it is.
+  * The cursor mode begins on the character left after Back (and the help)
+    only, and once: not after a search aborted with the mode turned off.
+  * Older, found by the runs, on `main` too: `[view.cursor col, pane.open]`
+    in one request leaves the end of the cursor mode untold until the next
+    turn, so that Back has the column or not by chance; and after a search and
+    `view.wrap` off in a line of several pieces, `view.column` can show the
+    last row of the screen blank.
