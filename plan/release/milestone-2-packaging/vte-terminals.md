@@ -83,3 +83,26 @@ so that a document looks as it does in kitty.
 * The reply does not change the colour depth here. (Over ssh a VTE terminal has 256
   colours unless `COLORTERM` is passed on, as today.)
 * `VTE_VERSION` is added to what `common::isolate` in `crates/pathlamp/tests` removes.
+
+## Implementer's notes
+
+* Order, for `italic`, `strikethrough`, `osc8` and the underline: the reader's
+  option; `VTE_VERSION` (source `env`); the reply `VTE(n)` (source `query`); what
+  `TERM` says, as before. Both VTE sources count only with a `TERM` of `xterm` or
+  `xterm-*` that is not in the allow-list, and with none of `TMUX`, `ZELLIJ` and
+  `STY` set. `n` is digits only, from 5200 on.
+* The query engine sees no environment, so `detect` leaves the answer to "may this be
+  VTE" in a private field of `CapsReport`. It is not serialised and not in the schema:
+  `term.caps` has the same shape as before.
+* **`pathlamp caps` never asks the terminal** (it is `detect` alone, as before), so
+  over ssh it says a plain xterm; the viewer's `term.caps` says `query`. The same
+  goes for output without a viewer (`pathlamp render`, `-F` that prints).
+* **A copy over ssh does not say that it cannot be made.** `osc52` stays `false` with
+  the source `default`, as the tests pin, and the copy is refused only for a `false`
+  from `env`; so the sequence is sent and reported as copied. The guide says so.
+* Not handled: another terminal that calls itself `xterm-256color` (WezTerm by
+  default, Konsole, xterm) started from a shell in a VTE terminal inherits
+  `VTE_VERSION` and is taken for VTE.
+* Read in VTE's source: OSC 52 ignored, shift with a drag and with the right button
+  (0.84.3), the styles of underline (0.52.0). Nothing was tried in a real terminal
+  for this.
