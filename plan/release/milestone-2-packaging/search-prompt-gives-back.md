@@ -18,10 +18,10 @@ so that `n` still goes to the next match of my last search.
 
 ## Acceptance criteria
 
-- [ ] After Escape from the search prompt, whatever was typed, `n`, `N` and
+- [x] After Escape from the search prompt, whatever was typed, `n`, `N` and
       the highlights are of the last accepted search, as before the prompt.
-- [ ] The record view and the focus are as before the prompt.
-- [ ] `search.start` and `search.abort` by command do the same; the
+- [x] The record view and the focus are as before the prompt.
+- [x] `search.start` and `search.abort` by command do the same; the
       descriptions of `search.next` and `search.abort` say it.
 
 ## Execution notes
@@ -123,3 +123,12 @@ Not pinned:
 * **Left as on `main`:** `n` to another match in the same line and then `v`
   puts the column cursor on the match before; as the record view closes, the
   column cursor is drawn at the column kept by `j`, not on its character.
+
+**Verified (orchestrator, 2026-12-24):** `xtask red` 9 of 9; full `xtask ci`
+passed. The acceptance tests are unchanged by the implementer. An opus review
+(424,640 model commands, 85 scenarios on both trees) found that Escape after a
+reload while typing put the session on another column, and two small faults for
+scripts: fixed, red tests first. Its batch case is in reload-then-command; the
+`:` prompt's is command-prompt-keeps-column. A script that ran `search.start`,
+`search.abort` and then `search.next` now gets the last accepted search or
+error 1002, as decided.
