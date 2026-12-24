@@ -156,3 +156,26 @@ fn the_directory_pane_keeps_a_character_that_is_not_drawn_beside_it() {
     ok(&mut view, "pane.focus", json!({ "name": "document" }));
     assert_eq!(offset(&mut view), 4);
 }
+
+/// A column cursor turned on while a pane has the focus is no mode yet, and
+/// the directory pane ends it on the way back, in another layout.
+#[test]
+fn the_directory_pane_keeps_the_place_under_a_column_cursor_that_was_no_mode() {
+    let text = format!(
+        "{}one two three\n\nend\n",
+        "Some words that take several rows of a narrow screen.\n\n".repeat(12)
+    );
+    let at = text.find("two").unwrap();
+    let (mut view, _dir) = selecting(&text, "a.md", 60, 12);
+    ok(
+        &mut view,
+        "view.goto",
+        json!({ "target": "line", "value": 25 }),
+    );
+    ok(&mut view, "pane.open", json!({ "name": "history" }));
+    ok(&mut view, "view.column", json!({ "enabled": true }));
+    ok(&mut view, "nav.update", json!({ "offset": at }));
+    ok(&mut view, "pane.open", json!({ "name": "dir" }));
+    ok(&mut view, "pane.close", json!({}));
+    assert_eq!(offset(&mut view), at);
+}
