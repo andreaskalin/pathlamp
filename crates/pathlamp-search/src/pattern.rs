@@ -112,7 +112,7 @@ fn is_repetition(rest: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use crate::{Mode, Query, find};
+    use crate::{Matcher, Mode, Query, find};
     use pathlamp_text::TextStore;
 
     fn regex(pattern: &str) -> Query {
@@ -184,6 +184,72 @@ mod tests {
             let error = find(&TextStore::from_bytes(b"x"), &regex(pattern)).unwrap_err();
             assert_eq!(error.offset, offset, "{pattern}: {error}");
             assert!(error.message.starts_with(message), "{pattern}: {error}");
+        }
+    }
+
+    #[test]
+    fn only_the_line_end_that_is_named_is_matched() {
+        let text = "a\n b\r\n c\r d";
+        for (pattern, matches) in [
+            (r"\w[\n]", &["a\n"][..]),
+            (r"\w[\r]", &["b\r", "c\r"]),
+            (r"\w[\s\n]+", &["a\n "]),
+            (r"\w[\s\r]+", &["b\r", "c\r "]),
+            (r"\w[\s\r\n]+", &["a\n ", "b\r\n ", "c\r "]),
+            (r"\w[\s\x0A]", &["a\n"]),
+            (r"\w[\s\x{d}]", &["b\r", "c\r"]),
+            ("\\w[\\s\n]", &["a\n"]),
+            (r"\w[ [\n]]", &["a\n"]),
+            (r"\w[\n-\r]+", &["a\n", "b\r\n", "c\r"]),
+            (r"\w\n\s", &["a\n "]),
+            (r"\w\r\s*", &["b\r", "c\r "]),
+        ] {
+            assert_eq!(found(text, pattern), matches, "{pattern:?}");
+        }
+    }
+
+    #[test]
+    fn a_range_or_a_negated_class_names_no_line_end() {
+        for pattern in [
+            r"a[\x00-\x20]+",
+            r"a[^\n]+",
+            r"a[^\r]+",
+            r"a[^b\r\n]+",
+            r"a[\s&&[^\n]]+",
+            r"a[[:cntrl:] ]+",
+            r"(?x) a [ \s ]+ # the \n",
+            r"(?-u:a[\s]+)",
+            r"(?i)a\s+",
+        ] {
+            for end in ["\n", "\r\n", "\r"] {
+                assert_eq!(
+                    found(&format!("a {end}b"), pattern),
+                    ["a "],
+                    "{pattern} {end:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_anchors_are_at_every_end_of_a_line() {
+        assert_eq!(found("a \nb \r\nc \rd ", r"\s+$"), [" "; 4]);
+        assert_eq!(found("a\nb\r\nc\rd", r"^\w$"), ["a", "b", "c", "d"]);
+    }
+
+    /// Read line by line, `foo` and `bar` would never meet.
+    #[test]
+    fn a_pattern_that_names_a_cr_is_not_line_bound() {
+        for (pattern, line_bound) in [
+            (r"foo\rbar", false),
+            (r"foo[\s\r]bar", false),
+            (r"(?s)foo.bar", false),
+            (r"(?-R)^bar", false),
+            (r"foo\sbar", true),
+            (r"^foo[^x]$", true),
+        ] {
+            let matcher = Matcher::new(&regex(pattern)).unwrap();
+            assert_eq!(matcher.is_line_bound(), line_bound, "{pattern}");
         }
     }
 }
