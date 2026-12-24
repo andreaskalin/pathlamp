@@ -8,6 +8,7 @@ use pathlamp_text::{Range, TextStore};
 
 pub mod fuzzy;
 pub mod history;
+mod pattern;
 mod session;
 pub mod tree;
 
