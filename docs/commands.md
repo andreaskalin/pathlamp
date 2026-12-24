@@ -1122,7 +1122,7 @@ Result: object
 
 Layer: session · Stability: unstable
 
-Ends the search and restores the location and view captured at `search.start`, exactly, with no history entry; in a directory listed otherwise since, on the entry the search started at; in a file closed and opened again since, or a directory that no longer lists the entry, the nearest place it has. No search in progress: error 1002. Returns the location.
+Ends the search and restores the location and view captured at `search.start`, exactly, with no history entry; in a directory listed otherwise since, on the entry the search started at; in a file closed and opened again since, or a directory that no longer lists the entry, the nearest place it has. The search given up leaves no trace: `search.next`, `search.prev` and `search.matches` answer as before `search.start`, with the last accepted search of that document. No search in progress: error 1002. Returns the location.
 
 No parameters.
 
@@ -1205,7 +1205,7 @@ Result: object {entries}
 
 Layer: session · Stability: unstable
 
-Returns the matches of the search most recently started or updated, as `matches`: each a `range` and its `index` in the ordered list of all matches, so a client can label "match 3 of 12". With `range` only those intersecting it; omitted, all. A lookup in the matches already found, not a new scan. They stay after `search.accept`; with no search, or after `search.clear` or `search.abort` until the next `search.next` or `search.prev`, `matches` is empty, not an error. A search belongs to the document it ran in: in another document `matches` is empty, and `search.next` has no pattern, until `nav.back` returns. A `range` that does not resolve in the current document is error -32602 `doc.invalid_range`.
+Returns the matches of the search most recently started or updated, as `matches`: each a `range` and its `index` in the ordered list of all matches, so a client can label "match 3 of 12". With `range` only those intersecting it; omitted, all. A lookup in the matches already found, not a new scan. They stay after `search.accept`; with no search, or after `search.clear` until the next `search.next` or `search.prev`, `matches` is empty, not an error; after `search.abort` it is what it was before `search.start`. A search belongs to the document it ran in: in another document `matches` is empty, and `search.next` has no pattern, until `nav.back` returns. A `range` that does not resolve in the current document is error -32602 `doc.invalid_range`.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -1217,7 +1217,7 @@ Result: object {matches}
 
 Layer: session · Stability: unstable
 
-Moves the cursor `count` (default 1) matches forward from where it is now, to the start of the match, with no history entry. Uses the pattern and options most recently set by `search.start` or `search.update`, whether or not that search is still in progress. Going past the end of the document goes on from the start, and `wrapped` says so. Makes the matches of that pattern the highlighted ones, as `search.matches` returns them, also after `search.abort` or `search.clear`. Returns the location and `wrapped`. No pattern set yet, or no match for it: error 1002; no document open, error 1001.
+Moves the cursor `count` (default 1) matches forward from where it is now, to the start of the match, with no history entry. Uses the pattern and options of the search in progress, else of the last accepted one. Going past the end of the document goes on from the start, and `wrapped` says so. Makes the matches of that pattern the highlighted ones, as `search.matches` returns them, also after `search.clear`. Returns the location and `wrapped`. No pattern set yet, or no match for it: error 1002; no document open, error 1001.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
