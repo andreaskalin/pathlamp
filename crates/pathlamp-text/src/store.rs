@@ -300,6 +300,13 @@ impl TextStore {
         }
     }
 
+    /// The byte offset of the start of every line, in order: of line 1
+    /// first. After a line end at the very end there is one more, empty,
+    /// line, which starts at the end of the text.
+    pub fn line_starts(&self) -> &[usize] {
+        &self.line_starts
+    }
+
     /// The length in bytes of the longest line, terminators not counted;
     /// the same as the longest of every [`TextStore::line_text`], read
     /// off the line index without slicing the text.
@@ -333,18 +340,39 @@ impl TextStore {
 
     /// Convert a byte offset to a full position.
     pub fn offset_to_pos(&self, offset: usize) -> Result<Pos, TextError> {
+        let start = Pos {
+            offset: 0,
+            line: 1,
+            col: 1,
+        };
+        self.offset_to_pos_from(start, offset)
+    }
+
+    /// What [`offset_to_pos`](TextStore::offset_to_pos) gives, counted on
+    /// from `known`, a position in this text: on the same line at or after
+    /// it, that costs only the characters between the two.
+    pub fn offset_to_pos_from(&self, known: Pos, offset: usize) -> Result<Pos, TextError> {
         if offset > self.text.len() {
             return Err(TextError::OffsetOutOfRange);
         }
         if !self.text.is_char_boundary(offset) {
             return Err(TextError::NotCharBoundary);
         }
-        let idx = self.line_starts.partition_point(|&s| s <= offset) - 1;
-        let col = self.text[self.line_starts[idx]..offset].chars().count() + 1;
+        let next_line = self.line_starts.get(known.line);
+        let from = if known.offset <= offset && next_line.is_none_or(|&next| offset < next) {
+            known
+        } else {
+            let line = self.line_starts.partition_point(|&s| s <= offset);
+            Pos {
+                offset: self.line_starts[line - 1],
+                line,
+                col: 1,
+            }
+        };
         Ok(Pos {
             offset,
-            line: idx + 1,
-            col,
+            line: from.line,
+            col: from.col + self.text[from.offset..offset].chars().count(),
         })
     }
 
@@ -454,6 +482,40 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_position_counted_on_from_any_other_is_the_one_of_its_offset() {
+        for text in [
+            "a\u{e4}b\nc\u{1f600}\r\n\r\r\nlast \u{e4}",
+            "one\n",
+            "one\r",
+            "",
+        ] {
+            let s = TextStore::from_bytes(text.as_bytes());
+            for known in (0..=text.len()).filter_map(|at| s.offset_to_pos(at).ok()) {
+                for offset in 0..=text.len() + 1 {
+                    assert_eq!(
+                        s.offset_to_pos_from(known, offset),
+                        s.offset_to_pos(offset),
+                        "{text:?} {known:?} {offset}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_line_start_is_listed_with_the_one_after_the_last_line_end() {
+        for (text, starts) in [
+            ("", &[0][..]),
+            ("ab", &[0]),
+            ("a\n\u{e4}\r\nb\r\r\nc", &[0, 2, 6, 8, 10]),
+            ("a\r\n", &[0, 3]),
+        ] {
+            let s = TextStore::from_bytes(text.as_bytes());
+            assert_eq!(s.line_starts(), starts, "{text:?}");
         }
     }
 

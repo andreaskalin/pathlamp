@@ -150,8 +150,9 @@ pub fn step(
     let count = count.max(1);
     Some(match direction {
         Direction::Forward => {
-            let target = matches.partition_point(|r| r.start.offset <= origin) + count - 1;
-            (target % len, target >= len)
+            let after = matches.partition_point(|r| r.start.offset <= origin);
+            let more = count - 1;
+            ((after + more % len) % len, more >= len - after)
         }
         Direction::Backward => {
             let before = matches.partition_point(|r| r.start.offset < origin);
@@ -350,6 +351,21 @@ mod tests {
         assert_eq!(step(&m, 10, Direction::Backward, 1), Some((2, true)));
         assert_eq!(step(&m, 15, Direction::Backward, 2), Some((2, true)));
         assert_eq!(step(&m, 15, Direction::Backward, 5), Some((2, true)));
+    }
+
+    #[test]
+    fn step_takes_the_largest_count_round_and_round() {
+        let m = starts(&[10, 20, 30]);
+        let same = (usize::MAX - 1) % m.len() + 1;
+        for origin in [0, 10, 15, 30, 40] {
+            for direction in [Direction::Forward, Direction::Backward] {
+                assert_eq!(
+                    step(&m, origin, direction, usize::MAX),
+                    step(&m, origin, direction, same).map(|(index, _)| (index, true)),
+                    "{direction:?} from {origin}"
+                );
+            }
+        }
     }
 
     #[test]
