@@ -35,3 +35,14 @@ so that my fingers are right.
 * **Crates:** pathlamp-core, pathlamp-tui. **Split roles** (P100). After
   command-prompt-keeps-column. Reviewed before its merge.
 * **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+
+## Settled by the orchestrator (2026-12-24)
+
+* While a search is typed `n` is text, and `search.next` by command does what
+  it does today. A count works as today, in the new direction. The `less`
+  profile is the same. The status line says nothing new.
+* A search still belongs to its document: `n` and an empty line in a document
+  with no search of its own say so, though `less` and vim carry the pattern
+  over. That would be a story of its own.
+* An empty line after `/` makes the direction forward and after `?` backward,
+  for `n` afterwards too, as in `less` and vim. `n` and `N` never change it.
