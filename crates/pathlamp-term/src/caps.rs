@@ -475,6 +475,19 @@ pub fn detect(env: &impl Fn(&str) -> Option<String>, overrides: &Overrides) -> C
     }
 }
 
+/// [`detect`] where `vt_console` says whether this process has a
+/// console that processes virtual terminal sequences, which is asked of
+/// the platform (`pathlamp_platform::tty::vt_console`): a Windows
+/// console, which says nothing of itself in the environment.
+pub fn detect_on(
+    env: &impl Fn(&str) -> Option<String>,
+    overrides: &Overrides,
+    vt_console: bool,
+) -> CapsReport {
+    let _ = vt_console;
+    detect(env, overrides)
+}
+
 /// Override, else environment, else default, with the source.
 fn pick<T>(over: Option<T>, env: Option<T>, default: T) -> (T, Source) {
     match (over, env) {
