@@ -5,7 +5,8 @@
 //!
 //! 1. **Exact**: the offset itself, when the [`CONTEXT`] bytes before
 //!    and after it are the same in both texts, and stage 2 does not find
-//!    the line somewhere else with a neighbour beside it. (In text that
+//!    the line somewhere else with a neighbour beside it, or changed
+//!    somewhere else while the line here is another old one. (In text that
 //!    repeats itself the same bytes can be another record's.)
 //!    Nor when that text is elsewhere in the line, moved by a change
 //!    before it.
@@ -24,8 +25,13 @@
 //!    revision has once is found. A blank line that is not found goes to
 //!    the nearest line above it that has text.
 //!
-//!    A line that is not found is the one that has its number now, if that
-//!    is the **same line, changed**. Two lines have in common what they
+//!    A line that is not found by its text may have changed. It is looked
+//!    for in a few places only: on the line with its number, and where the
+//!    nearest lines above and below it that were certainly kept say it is
+//!    (`in_its_place` in the `lines` module), since lines may have been added or
+//!    removed above it too. Of those that are the **same line, changed**,
+//!    the one with the most in common with it is taken, and of equally good
+//!    ones the one between the kept lines. Two lines have in common what they
 //!    start with, what they end with and the runs of text between (the
 //!    `runs` module). Records that merely look alike have much of that
 //!    too, but the line shares it with the lines beside it as well. So

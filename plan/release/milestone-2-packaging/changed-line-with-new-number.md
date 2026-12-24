@@ -57,3 +57,40 @@ so that I do not have to look for it.
 * A block whose lines moved by different amounts, and a changed line in a block
   moved elsewhere in the file: not promised; the place is told as today.
 * A removed line whose similar neighbour changed in the same edit: either answer.
+
+## Implementer's notes (2026-12-24)
+
+* **Where a changed line is looked for** (`Lines::in_its_place`): as far from
+  the nearest certainly kept line above as it was, as far from the nearest one
+  below, right below the one above, and at its old number. Each must pass the
+  rule for the same line; the most bytes in common wins, then the one between
+  the kept lines, then this order. The end of the text counts as a kept line.
+* **Right below the kept line above** is one more than was settled. The property
+  needs it: everything between the two removed, and lines added at the end, so
+  that nothing below tells.
+* **The exact stage** gives way when the line is changed somewhere else and the
+  one at the old offset is another old line (records of equal length).
+* **Tried and left:** choosing by what is not shared with the neighbours (more
+  records right before and wrong after); every line in the first eight between the
+  kept ones (breaks `re_anchor_location_returns_the_stage_of_the_place` and the
+  budget for replaced lines).
+* **Four tests of others fail and were not edited. To be decided:**
+  * `a_record_is_changed_and_records_are_added_above_it`
+    (`changed_line_moved.rs`): a mistake in the fixture. It looks for
+    "cache 25", but its record 25 says "index 25"; with that word it passes.
+  * `a_snippet_inside_a_longer_line_is_not_an_occurrence` (`anchor.rs`):
+    "alpha" is now found in the new "alpha beta" two lines further down, by
+    the settled rule the same line, changed.
+  * `after_a_reload_that_inserted_a_key_above_the_place_is_on_the_key_it_was_on`
+    and `after_a_reload_the_place_is_on_the_deep_key_it_was_on`
+    (`data_outline.rs` in pathlamp-core): they use a changed line that moved to
+    reach the heading stage. It is found by its text now, on the reader's own
+    line instead of the start of its key.
+  * The last three pass if a line elsewhere than the old number must have 16
+    bytes in common. That loses places in short lines, such as a box ticked in
+    `- [ ] call Bob`: 9 % of the places in changed lines lost, not 4 %.
+* **Probe**, random edits, 1.8 million texts, places in changed lines: right
+  53 % before and 93 % after, lost 43 % and 4 %, wrong 0.6 % and 0.4 %. Of
+  places in removed lines 1.0 % were taken for another line, now 1.7 %.
+* **Left:** a line that looks alike and has more of the old text than the
+  changed line is taken for it (short tasks, records).
