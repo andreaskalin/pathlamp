@@ -175,7 +175,7 @@ fn a_pattern_that_matches_a_newline_finds_its_match_across_lines() {
     let tree = Tree::new();
     fs::write(tree.root.join("a.txt"), "one\ntwo\nthree\n").unwrap();
     let mut session = Session::new();
-    let (result, lines) = search(&mut session, &tree, r"one\s+two");
+    let (result, lines) = search(&mut session, &tree, r"one\ntwo");
     assert_eq!(result["matches"], 2);
     assert!(lines.iter().any(|l| l == "  1: one"), "{lines:?}");
     assert!(lines.iter().any(|l| l == "  2: two"), "{lines:?}");

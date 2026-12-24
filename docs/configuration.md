@@ -1237,8 +1237,9 @@ The cap is read when a search starts; a search already running keeps
 its own.
 
 A file is matched line by line, so the memory a search holds does not
-grow with the size of a file; only a pattern that can match a newline
-(a literal line break, `\s`, `[^a]`, `(?s).`) reads a file whole. To
+grow with the size of a file; only a pattern that names a line end
+(a literal line break, `\n`, `\r`, `[\s\S]`, `(?s).`) or the start or end of the
+text (`\A`, `\z`) reads a file whole. To
 keep a search quick, a file larger than `search.max_file_size` (bytes,
 default 8 MiB; `0` for no limit) is not opened. The result counts these
 files as `skipped_large`, and the results document ends with a line

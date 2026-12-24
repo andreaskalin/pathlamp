@@ -7,7 +7,7 @@ use pathlamp_command::{CommandSpec, Error, Layer, NoParams, RegisterError, Regis
 use pathlamp_model::{
     Document, DocumentKind, INITIAL_REVISION, Link, LinkKind, Location, Span, SpanKind,
 };
-use pathlamp_search::{Direction, Session, find, matching_lines, overlapping, step};
+use pathlamp_search::{Direction, Matcher, Session, find, matching_lines, overlapping, step};
 use pathlamp_text::{Pos, Range, RangeSpec, TextStore, sanitise_line};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -271,7 +271,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              Each block has a link span to `<path>:<line>`, which \
              `nav.follow` opens at that line. `mode`, `case` and `word` \
              are as `text.search` takes them; omitted, they are those of \
-             a search in progress on the file, else the defaults. The \
+             a search in progress on the file (`mode=regex` for that of \
+             an open search prompt), else the defaults. The \
              results document becomes the current document, a jump \
              pushed onto the history, and a new call replaces it. The \
              file is never written. `-` is standard input, read as \
@@ -439,6 +440,20 @@ pub fn repeat_search(
     open.repeated(direction, matches);
     open.jump_in_open(Location::new(path, found));
     Ok(())
+}
+
+/// What is wrong with `pattern` as a regular expression, as `search.start`
+/// says it; `None` when it is valid. For a command handler of the client,
+/// after `search.update` answered that the pattern is not valid. Not part
+/// of the command API.
+#[doc(hidden)]
+pub fn pattern_fault(pattern: &str) -> Option<Error> {
+    let query = pathlamp_search::Query {
+        pattern: pattern.to_owned(),
+        mode: pathlamp_search::Mode::Regex,
+        ..Default::default()
+    };
+    Matcher::new(&query).err().map(invalid_pattern)
 }
 
 fn matches(open: &Open, range: Option<RangeSpec>) -> Result<Matches, Error> {

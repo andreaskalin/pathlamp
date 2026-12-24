@@ -4,10 +4,13 @@
 //! which walks and reads a tree, is [`tree`]; the list of past searches is
 //! [`history`]; fuzzy matching of short strings is [`fuzzy`].
 
+use std::borrow::Cow;
+
 use pathlamp_text::{Range, TextStore};
 
 pub mod fuzzy;
 pub mod history;
+mod pattern;
 mod session;
 pub mod tree;
 
@@ -61,7 +64,8 @@ impl std::error::Error for PatternError {}
 
 /// Every non-empty, non-overlapping match of `query` in `text`, in order.
 /// An empty pattern matches nothing. In regex mode `^` and `$` match at
-/// line boundaries.
+/// line boundaries, and a match stays within its line unless the pattern
+/// names a line end.
 pub fn find(text: &TextStore, query: &Query) -> Result<Vec<Range>, PatternError> {
     if query.pattern.is_empty() || is_longer_than_every_line(query, text) {
         return Ok(Vec::new());
@@ -79,12 +83,23 @@ fn is_longer_than_every_line(query: &Query, text: &TextStore) -> bool {
     /// Compiling a shorter pattern costs about what the look at every
     /// line does.
     const LONG: usize = 1_024;
-    let pattern = &query.pattern;
-    query.mode == Mode::Plain
-        && pattern.len() >= LONG
+    let Some(pattern) = literal(query) else {
+        return false;
+    };
+    pattern.len() >= LONG
         && !pattern.contains(['\n', '\r'])
-        && surely_compiles(pattern)
+        && surely_compiles(&pattern)
         && pattern.chars().count() > text.longest_line_len()
+}
+
+/// The text that `query` looks for, when it looks for one text: a plain
+/// pattern, or a regular expression with no special character in it
+/// without a backslash before it.
+fn literal(query: &Query) -> Option<Cow<'_, str>> {
+    match query.mode {
+        Mode::Plain => Some(Cow::Borrowed(&query.pattern)),
+        Mode::Regex => pattern::text(&query.pattern).map(Cow::Owned),
+    }
 }
 
 /// Whether the literal `pattern` is well within what [`regex::Regex`]
@@ -138,7 +153,6 @@ impl Matcher {
         let (regex, body) = compile(query)?;
         let line_bound = regex_syntax::ParserBuilder::new()
             .case_insensitive(is_insensitive(query))
-            .multi_line(true)
             .build()
             .parse(&body)
             .is_ok_and(|hir| stays_in_line(&hir));
@@ -151,12 +165,10 @@ impl Matcher {
     /// Whether the lines of a text can be matched one at a time, each
     /// with its terminator, with the results of matching the whole
     /// text. That holds when the compiled pattern cannot match a line
-    /// feed (a literal, or a class such as `\s` or `[^a]`, that holds
-    /// one) and has no assertion about the start or end of the whole
-    /// text (`\A`, `\z`, or `^` and `$` with multi-line mode turned
-    /// off). This is read from the parsed pattern, not guessed from its
-    /// text. A match across a lone CR, a line break to
-    /// [`TextStore`], is not found by matching line by line.
+    /// end (one that names none cannot) and has no assertion about the
+    /// start or end of the whole text (`\A`, `\z`, or `^` and `$` with
+    /// multi-line mode turned off). This is read from the parsed pattern,
+    /// not guessed from its text.
     pub fn is_line_bound(&self) -> bool {
         self.line_bound
     }
@@ -208,14 +220,9 @@ fn ranges(regex: &regex::Regex, text: &TextStore) -> Vec<Range> {
 
 /// `query` compiled, and the regular expression it was compiled from.
 fn compile(query: &Query) -> Result<(regex::Regex, String), PatternError> {
-    let body = match query.mode {
-        Mode::Plain => regex::escape(&query.pattern),
-        Mode::Regex => {
-            if let Err(e) = regex_syntax::Parser::new().parse(&query.pattern) {
-                return Err(syntax_error(&e));
-            }
-            query.pattern.clone()
-        }
+    let body = match literal(query) {
+        Some(text) => regex::escape(&text),
+        None => pattern::body(&query.pattern, is_insensitive(query))?,
     };
     let body = if query.word {
         format!(r"\b(?:{body})\b")
@@ -224,7 +231,6 @@ fn compile(query: &Query) -> Result<(regex::Regex, String), PatternError> {
     };
     let regex = regex::RegexBuilder::new(&body)
         .case_insensitive(is_insensitive(query))
-        .multi_line(true)
         .build()
         .map_err(|e| PatternError {
             offset: 0,
@@ -233,33 +239,27 @@ fn compile(query: &Query) -> Result<(regex::Regex, String), PatternError> {
     Ok((regex, body))
 }
 
-/// Whether no match of `hir` can hold a line feed, and it asserts
-/// nothing about the start or end of the whole text.
+/// Whether no match of `hir` can hold a line end, and it asserts nothing
+/// about the start or end of the whole text, or of lines that end at a
+/// line feed only.
 fn stays_in_line(hir: &regex_syntax::hir::Hir) -> bool {
     use regex_syntax::hir::{Class, HirKind, Look};
     match hir.kind() {
         HirKind::Empty => true,
-        HirKind::Literal(literal) => !literal.0.contains(&b'\n'),
-        HirKind::Class(Class::Unicode(class)) => {
-            !class.iter().any(|r| r.start() <= '\n' && '\n' <= r.end())
+        HirKind::Literal(literal) => !literal.0.iter().any(|b| matches!(b, b'\n' | b'\r')),
+        HirKind::Class(Class::Unicode(class)) => !class.iter().any(|r| {
+            (r.start()..=r.end()).contains(&'\n') || (r.start()..=r.end()).contains(&'\r')
+        }),
+        HirKind::Class(Class::Bytes(class)) => !class.iter().any(|r| {
+            (r.start()..=r.end()).contains(&b'\n') || (r.start()..=r.end()).contains(&b'\r')
+        }),
+        HirKind::Look(look) => {
+            !matches!(look, Look::Start | Look::End | Look::StartLF | Look::EndLF)
         }
-        HirKind::Class(Class::Bytes(class)) => {
-            !class.iter().any(|r| r.start() <= b'\n' && b'\n' <= r.end())
-        }
-        HirKind::Look(look) => !matches!(look, Look::Start | Look::End),
         HirKind::Repetition(repetition) => stays_in_line(&repetition.sub),
         HirKind::Capture(capture) => stays_in_line(&capture.sub),
         HirKind::Concat(subs) | HirKind::Alternation(subs) => subs.iter().all(stays_in_line),
     }
-}
-
-fn syntax_error(e: &regex_syntax::Error) -> PatternError {
-    let (offset, message) = match e {
-        regex_syntax::Error::Parse(e) => (e.span().start.offset, e.to_string()),
-        regex_syntax::Error::Translate(e) => (e.span().start.offset, e.to_string()),
-        _ => (0, e.to_string()),
-    };
-    PatternError { offset, message }
 }
 
 fn is_insensitive(query: &Query) -> bool {
@@ -378,11 +378,10 @@ mod tests {
     fn patterns_that_can_match_a_newline_are_not_line_bound() {
         for pattern in [
             r"a
-b", r"a\sb", r"[^a]", r"(?s)a.b", r"a[
+b", r"(?s)a.b", r"a[
  ]", r"
 ", r"(a|
-)b", r"\s*x", r"a\z", r"\Aa",
-            r"(?-m)^a", r"\W",
+)b", r"a\z", r"\Aa", r"(?-m)^a",
         ] {
             assert!(!matcher(pattern, Mode::Regex).is_line_bound(), "{pattern}");
         }
@@ -415,6 +414,27 @@ b",
                 .collect();
             prop_assert_eq!(numbers, expected);
         }
+    }
+
+    /// What a long paste into the search prompt is.
+    #[test]
+    fn a_long_regular_expression_that_is_only_text_is_not_compiled_in_vain() {
+        let regex = |pattern: String| Query {
+            pattern,
+            mode: Mode::Regex,
+            ..Query::default()
+        };
+        let long = "call\\(a, b\\) \\{ - # ".repeat(80);
+        let text = store("a short line\n");
+        assert!(is_longer_than_every_line(&regex(long.clone()), &text));
+        for more in ["x?", ".", "|a", r"\w", "[a]", "\n", r"\n", "\\"] {
+            let query = regex(format!("{long}{more}"));
+            assert!(!is_longer_than_every_line(&query, &text), "{more:?}");
+        }
+        // The backslashes are not characters to match.
+        let text = store(&long.replace('\\', ""));
+        assert!(!is_longer_than_every_line(&regex(long.clone()), &text));
+        assert_eq!(find(&text, &regex(long)).unwrap().len(), 1);
     }
 
     fn store(s: &str) -> TextStore {
