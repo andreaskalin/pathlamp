@@ -85,7 +85,6 @@ pub(crate) fn refresh(session: &mut Session) {
     if quiet(&event.data, automatic) {
         return;
     }
-    crate::prompt::reanchor_origin(session);
     view_of(session).set_message(Some(message(&event.data)));
 }
 

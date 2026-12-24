@@ -783,6 +783,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 ModeParam::Char => Mode::Char,
                 ModeParam::Line => Mode::Line,
             };
+            let rows = view.doc_rows().unwrap_or(0);
             let area = shown(view)?;
             let made_in = area.selection.as_ref().map_or_else(
                 || area.record_shown(),
@@ -796,12 +797,14 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     if area.column.is_none() {
                         let source = area.text.as_ref().expect("shown checked");
                         let (line, col) = source.line_col(free.0);
+                        let top = area.global_top();
                         area.place_column(line, col);
+                        area.reveal_at(top, area.global_cursor(), rows, 0);
                     }
                     ((selection.anchor, selection.anchor_spacer), free)
                 }
                 None => {
-                    area.column_on(&[])?;
+                    area.column_on(&[], None)?;
                     let end = area.end().ok_or_else(no_document)?;
                     (end, end)
                 }
