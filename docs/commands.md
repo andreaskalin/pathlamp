@@ -1579,7 +1579,7 @@ Result: object {matches}
 
 Layer: primitive · Stability: unstable
 
-Finds the matches of `pattern` in the file at `path`, as `ranges` over its decoded text. `mode=plain` reads the pattern literally; `mode=regex` compiles it, and a pattern that does not compile is error -32602 `search.invalid_pattern` with the byte `offset` of the fault. The syntax is that of the Rust `regex` crate, but a `{` that begins no repetition (`{2}`, `{2,}` or `{2,5}` after something to repeat) and an empty `()` are text. A match stays within its line, which ends at LF, CRLF or a lone CR, unless the pattern names a line end: `\n` or `\r`, also in a class, or `(?s)` with a dot. `case=smart` is insensitive unless the pattern has an upper-case letter. `word=true` requires word boundaries around the match.
+Finds the matches of `pattern` in the file at `path`, as `ranges` over its decoded text. `mode=plain` reads the pattern literally; `mode=regex` compiles it, and a pattern that does not compile is error -32602 `search.invalid_pattern` with the byte `offset` of the fault. The syntax is that of the Rust `regex` crate, but these are text: a `*`, `+` or `?` with nothing before it to repeat, a `{` that begins no repetition (`{2}`, `{2,}` or `{2,5}` after something to repeat), `{0}` and `{1}` after a character typed as itself, and an empty `()`. A match stays within its line, which ends at LF, CRLF or a lone CR, unless the pattern names a line end: `\n` or `\r`, also in a class, `(?s)` with a dot, or a class of every character, `[\s\S]`. `case=smart` is insensitive unless the pattern has an upper-case letter. `word=true` requires word boundaries around the match.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |

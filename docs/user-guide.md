@@ -94,18 +94,25 @@ too.
 
 * To find one of the characters ``. * + ? ^ $ | ( ) [ \`` itself, type a
   `\` before it: `a\.b`, `foo\(`.
-* A `{` is text unless it begins a repetition such as `a{2}` or `a{2,5}`,
-  and so is an empty `()`. `fn main() {` finds just that.
-* A match stays within its line, also for `\s` and `[^x]`. Name the line
-  end to go over it: `foo\nbar`, or `foo\r\nbar` in a file with CRLF.
+  `print\(.*\)` finds a call with something in its parentheses, and
+  `\bcat\b` the whole word `cat`.
+* What would mean nothing as a pattern is text: a `*`, `+` or `?` with
+  nothing before it to repeat, an empty `()`, and a `{` that begins no
+  repetition such as `a{2}` or `a{2,5}`. So `* item`, `+added`,
+  `fn main() {` and `"{0}"` find just that.
+* A match stays within its line of the file, however many rows that takes
+  on the screen, also for `\s` and `[^x]`. To go over the end of the line,
+  name it, as in `foo\nbar` (`foo\r\nbar` in a file with CRLF), or use
+  `[\s\S]`, which is any character.
+* A pattern that matches no character, such as `^$`, finds nothing yet.
 * While what you have typed is not a valid pattern yet, as `foo(`, the last
   valid one stays shown. `enter` then says what is wrong and leaves the
   line for you to correct.
 * A line of more than 1 KiB is searched for as text, since it is most
   likely something you pasted.
 
-From a script, `search.start` looks for the text as it is given, unless
-you add `mode=regex`.
+The project search (`g /`) and, from a script, `search.start` look for the
+text as it is given, unless you ask for a pattern with `mode=regex`.
 
 ## Keys are commands
 

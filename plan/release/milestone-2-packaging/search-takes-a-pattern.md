@@ -138,6 +138,16 @@ so that I can search as I do there.
   `\r` finds the lines.
 * A pattern that names a CR reads a file whole in the project search, so it is
   found across a lone CR as well.
+* After the review: the line ends are now taken out of a class in the syntax
+  tree, and the tree is translated and written out by `regex-syntax`, so
+  nothing is written in the syntax of a class by hand and `[:space:]` cannot
+  become another class. What is compiled is thus free of flags. It costs about
+  0.2 ms for a pattern with a `\w`.
+* `{0}` and `{1}` are found in the tree, which knows what is before them
+  (`\pL{1}`, `\x41{1}` and `]{1}` look alike as strings); the pattern is then
+  read once more with a backslash there. `x{1}+` repeats the `}`.
+* Left as they were: with `(?x)`, an operator after a space at the start is an
+  error; and smart case counts the capital of `\pL` and of `(?P<name>`.
 
 ## Review before the merge (2026-12-24): to correct, red tests first
 
