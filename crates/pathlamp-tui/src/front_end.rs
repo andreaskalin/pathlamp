@@ -83,6 +83,9 @@ impl FrontEnd for Client {
         view_of(session).set_mouse(self.mouse());
         if crate::help::fit(session) {
             self.dispatched(session);
+        } else {
+            // The marks are those of the cells shown, which are others now.
+            crate::search_marks::refresh(session);
         }
     }
 
