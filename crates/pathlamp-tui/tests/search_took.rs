@@ -262,6 +262,35 @@ fn a_motion_in_the_record_view_given_back_holds_over_a_new_size() {
     assert_eq!(resized(true), resized(false));
 }
 
+/// `j` keeps the column in the record, so the character the cursor is on is
+/// not the one it was put on: a new size keeps the one it is on.
+#[test]
+fn a_new_size_while_typing_keeps_the_character_in_the_record_view() {
+    let wide = TABLE.replace("| b1-bbbbbbbbbbb |", "| b |");
+    let resized = |given_up: bool| {
+        let (mut view, _dir) = selecting(&wide, "a.md", 40, 12);
+        ok(&mut view, "view.cursor", json!({ "line": 5 }));
+        ok(&mut view, "view.record", json!({ "enabled": true }));
+        ok(&mut view, "view.column", json!({ "enabled": true }));
+        for motion in ["l", "l", "j"] {
+            key(&mut view, motion);
+        }
+        if given_up {
+            key(&mut view, "/");
+        }
+        ok(
+            &mut view,
+            "view.resize",
+            json!({ "width": 36, "height": 12 }),
+        );
+        if given_up {
+            key(&mut view, "esc");
+        }
+        (shown(&mut view), session_at(&mut view))
+    };
+    assert_eq!(resized(true), resized(false));
+}
+
 /// A match in text that is not drawn (a link's target): the column cursor
 /// is on a character beside it, where the next search begins.
 #[test]
