@@ -29,6 +29,7 @@ fn accepted(view: &mut Viewer) {
 fn beta_held() -> Viewer {
     let mut view = Viewer::held(TEXT);
     view.key("/");
+    view.settle();
     let held = view.gate().arrived();
     view.close();
     view.type_keys("beta");

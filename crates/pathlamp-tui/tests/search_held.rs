@@ -56,6 +56,7 @@ fn ends_at_once(key: &str) {
 
     let mut view = Viewer::held(TEXT);
     view.key("/");
+    view.settle();
     let held = view.gate().arrived();
     view.close();
     view.type_keys("alp");
@@ -84,6 +85,7 @@ fn drops_the_keys_that_wait(key: &str) {
     let mut view = Viewer::held(TEXT);
     let began = view.seen();
     view.key("/");
+    view.settle();
     let held = view.gate().arrived();
     view.close();
     view.type_keys("beta");
@@ -170,6 +172,7 @@ fn enter_and_the_keys_after_it_wait_and_run_in_their_order() {
     let mut view = Viewer::held(TEXT);
     let began = view.seen();
     view.key("/");
+    view.settle();
     let held = view.gate().arrived();
     view.close();
     view.type_keys("beta");
