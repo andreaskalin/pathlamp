@@ -85,8 +85,9 @@ fn the_mode_ended_in_joined_lines_leaves_the_session_on_the_character() {
     }
 }
 
+/// As in vim after `y` (`copy_place.rs`).
 #[test]
-fn a_copy_that_ends_the_mode_leaves_the_session_on_the_character() {
+fn a_copy_that_ends_the_mode_leaves_the_session_at_the_start_of_the_selection() {
     let (mut view, _dir) = selecting("one two three\n", "a.txt", 40, 12);
     ok(&mut view, "view.cursor", json!({ "line": 1, "col": 5 }));
     ok(&mut view, "sel.start", json!({ "mode": "char" }));
@@ -94,7 +95,7 @@ fn a_copy_that_ends_the_mode_leaves_the_session_on_the_character() {
     ok(&mut view, "view.goto", next);
     let before = offset(&mut view);
     ok(&mut view, "sel.yank", json!({ "target": "selection" }));
-    assert_eq!((before, offset(&mut view)), (8, 8));
+    assert_eq!((before, offset(&mut view)), (8, 4));
 }
 
 /// A search begun in the mode, which a script turns off while the pattern
