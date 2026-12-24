@@ -66,6 +66,11 @@ struct Viewer {
 }
 
 fn view(vte_version: Option<&str>, args: &str) -> Viewer {
+    view_on("xterm-256color", vte_version, args)
+}
+
+/// [`view`] with `term` as `TERM`.
+fn view_on(term: &str, vte_version: Option<&str>, args: &str) -> Viewer {
     let runtime = tempfile::Builder::new()
         .prefix("cl-vte-")
         .tempdir()
@@ -83,6 +88,7 @@ fn view(vte_version: Option<&str>, args: &str) -> Viewer {
     );
     // `sh` is not pathlamp: it gets no `--no-query`.
     let options = Options {
+        term: term.into(),
         no_query: false,
         ..Options::default()
     };
@@ -197,4 +203,61 @@ fn a_viewer_told_vte_by_the_reply_draws_with_italics_strikethrough_and_links() {
         .unwrap();
     let output = viewer.quit();
     assert!(!output.contains("VTE("), "the reply came back: {output:?}");
+}
+
+#[test]
+fn caps_is_as_before_where_the_variable_does_not_count() {
+    let cases: [&[(&str, &str)]; 6] = [
+        &[("TERM", "xterm-kitty")],
+        &[
+            ("TERM", "xterm-256color"),
+            ("TMUX", "/nonexistent/tmux,1,0"),
+        ],
+        &[("TERM", "xterm-256color"), ("STY", "1.pts-0.host")],
+        &[("TERM", "xterm-256color"), ("ZELLIJ", "0")],
+        &[("TERM", "screen-256color")],
+        &[("TERM", "linux")],
+    ];
+    for env in cases {
+        let with = [env, &[("VTE_VERSION", "8403")]].concat();
+        assert_eq!(caps(&with), caps(env), "{env:?}");
+    }
+}
+
+#[test]
+fn a_viewer_in_a_plain_xterm_writes_none_of_them() {
+    for version in [None, Some("5100")] {
+        let output = view(version, "--no-query").quit();
+        assert_eq!(used(&output), [false; 3], "{version:?}: {output:?}");
+    }
+}
+
+/// The control for the two viewer tests of VTE: the document and the
+/// check see all three where the terminal is known to draw them.
+#[test]
+fn a_viewer_in_kitty_writes_all_three() {
+    let output = view_on("xterm-kitty", None, "--no-query").quit();
+    assert_eq!(used(&output), [true; 3], "{output:?}");
+}
+
+#[test]
+fn a_forged_reply_changes_no_attribute_and_is_never_written_back() {
+    let viewer = view(None, "--query-timeout 60000");
+    viewer
+        .harness
+        .wait_for_output(|bytes| bytes.windows(5).any(|w| w == b"\x1b[>0q"), TIMEOUT)
+        .unwrap();
+    viewer
+        .harness
+        .send_raw(
+            b"\x1bP>|XVTE(8403) FORGED\x07REPLY\x1b\\\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\\x1b[?62c",
+        )
+        .unwrap();
+    let caps = viewer.caps_when("answered");
+    for field in ["italic", "strikethrough", "osc8"] {
+        assert_eq!(caps["caps"][field], false, "{field}: {caps}");
+    }
+    assert_eq!(caps["caps"]["underline"], "single");
+    let output = viewer.quit();
+    assert!(!output.contains("FORGED"), "{output:?}");
 }
