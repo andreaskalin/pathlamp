@@ -420,4 +420,28 @@ mod tests {
         let error = find(&TextStore::from_bytes(b"x"), &regex("(?*a)")).unwrap_err();
         assert_eq!(error.offset, 2, "{error}");
     }
+
+    #[test]
+    fn a_zero_or_a_one_in_braces_is_text_only_after_a_character_typed_as_itself() {
+        for (pattern, text, matches) in [
+            (r"\.{1}", "a. .{1}", &[".{1}"][..]),
+            (r"\-{0}", "- -{0}", &["-{0}"]),
+            ("x{01}{00}", "x x{01}{00}", &["x{01}{00}"]),
+            ("a{1}+", "a{1}} a", &["a{1}}"]),
+            ("a{1}?{1}", "a{1}", &["a{1}"]),
+            ("]{1}", "] ]{1}", &["]{1}"]),
+            ("[a-z]{1}", "a{1}", &["a"]),
+            (r"\d{1}", "1{1}", &["1", "1"]),
+            (r"\pL{1}", "a{1}", &["a"]),
+            (r"\x41{1}", "A{1}", &["A"]),
+            (r"\t{1}", "\t{1}", &["\t"]),
+            (".{1}", "a{", &["a", "{"]),
+            ("(ab){1}", "ab{1}", &["ab"]),
+            ("b(a){0}", "ba", &["b"]),
+            ("a{2}{1}", "aa{1}", &["aa"]),
+            (r"(?x) \d {1}", "1 {1}", &["1", "1"]),
+        ] {
+            assert_eq!(found(text, pattern), matches, "{pattern}");
+        }
+    }
 }
