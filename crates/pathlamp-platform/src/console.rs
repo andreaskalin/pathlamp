@@ -200,8 +200,13 @@ impl<M: Modal> Drop for RawMode<M> {
 /// Whether `output` processes virtual terminal sequences, found by
 /// turning that on for a moment; its mode is given back.
 pub fn processes_sequences(output: &impl Modal) -> bool {
-    let _ = output;
-    false
+    let Ok(before) = output.mode() else {
+        return false;
+    };
+    let taken = output.set_mode(raw_output(before));
+    // Also after a refusal, which may have set it all the same.
+    let _ = output.set_mode(before);
+    taken.is_ok()
 }
 
 /// `error` of setting a raw mode, or that it is unsupported when it says

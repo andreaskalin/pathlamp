@@ -10,6 +10,7 @@
 use std::fs::File;
 use std::io;
 use std::path::Path;
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use crate::console;
@@ -30,10 +31,12 @@ pub fn size() -> io::Result<Size> {
 }
 
 /// Whether this process has a console that processes virtual terminal
-/// sequences, found without changing the console for good. Never on a
-/// Unix, where a terminal says what it is in the environment.
+/// sequences, found without changing the console for good, once per
+/// process. Never on a Unix, where a terminal says what it is in the
+/// environment.
 pub fn vt_console() -> bool {
-    false
+    static FOUND: OnceLock<bool> = OnceLock::new();
+    *FOUND.get_or_init(imp::vt_console)
 }
 
 /// Where keys come from: the controlling terminal device (`/dev/tty` on
@@ -188,6 +191,10 @@ mod imp {
 
     pub fn open_device() -> io::Result<File> {
         File::open(INPUT_DEVICE)
+    }
+
+    pub fn vt_console() -> bool {
+        false
     }
 
     pub fn open_input() -> io::Result<Input> {
@@ -606,6 +613,10 @@ mod imp {
             // SAFETY: the handle is open for as long as the file lives.
             check(unsafe { SetConsoleMode(self.as_raw_handle(), mode) })
         }
+    }
+
+    pub fn vt_console() -> bool {
+        open(OUTPUT_DEVICE).is_ok_and(|output| console::processes_sequences(&output))
     }
 
     pub type RawMode = console::RawMode<File>;
