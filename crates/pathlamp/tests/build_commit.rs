@@ -202,6 +202,73 @@ fn the_tag_of_the_version_on_an_earlier_commit_does_not_hide_the_commit() {
     assert_says_head(&repo, &repo.dir, &release(&repo.crate_dir()));
 }
 
+#[test]
+fn at_the_tag_of_its_version_it_says_the_version_alone() {
+    for tag in [
+        &["tag", "v0.1.0"][..],
+        &["tag", "-a", "-m", "release", "v0.1.0"][..],
+    ] {
+        let repo = Repo::new();
+        repo.git(tag);
+        assert_eq!(release(&repo.crate_dir()).commit, None, "{tag:?}");
+        repo.git(&["pack-refs", "--all"]);
+        assert_eq!(release(&repo.crate_dir()).commit, None, "{tag:?}, packed");
+    }
+}
+
+#[test]
+fn a_debug_build_says_nothing_and_watches_nothing_of_git() {
+    let repo = Repo::new();
+    let answer = ask_with("debug", &repo.crate_dir(), VERSION, "git");
+    assert_eq!(answer, Answer::default());
+}
+
+#[test]
+fn a_packaged_crate_says_nothing_even_where_the_crate_is() {
+    let repo = Repo::new();
+    fs::write(repo.crate_dir().join(".cargo_vcs_info.json"), "{}").unwrap();
+    assert_eq!(release(&repo.crate_dir()).commit, None);
+}
+
+#[test]
+fn a_crate_elsewhere_in_a_repository_says_nothing() {
+    let repo = Repo::new();
+    for place in [
+        ".",
+        "pathlamp-0.1.0",
+        "vendor/crates/pathlamp",
+        "crates/pathlamp-0.1.0",
+        "crates/pathlamp/inner",
+    ] {
+        let dir = repo.dir.join(place);
+        fs::create_dir_all(&dir).unwrap();
+        assert_eq!(release(&dir).commit, None, "{place}");
+    }
+}
+
+#[test]
+fn outside_a_repository_it_says_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("crates/pathlamp");
+    fs::create_dir_all(&dir).unwrap();
+    assert_eq!(release(&dir).commit, None);
+}
+
+#[test]
+fn before_the_first_commit_it_says_nothing() {
+    let repo = Repo::unborn();
+    assert_eq!(release(&repo.crate_dir()).commit, None);
+}
+
+#[test]
+fn without_git_or_with_a_git_that_fails_it_says_nothing() {
+    let repo = Repo::new();
+    for git in ["pathlamp-there-is-no-such-git", "false"] {
+        let answer = ask_with("release", &repo.crate_dir(), VERSION, git);
+        assert_eq!(answer.commit, None, "{git}");
+    }
+}
+
 /// A crate at `crates/pathlamp/` of a repository, with the real build
 /// script and a binary that prints what the script told it, or `-`.
 struct Fixture {
@@ -355,4 +422,19 @@ fn a_release_build_follows_a_detached_head() {
         back.said,
         back.log
     );
+}
+
+#[test]
+fn a_debug_build_says_nothing_and_a_commit_builds_nothing_again() {
+    let fixture = Fixture::new();
+    let dir = fixture.repo.crate_dir();
+    assert_eq!(fixture.build(&dir, "debug").said, "-");
+    fixture.repo.commit("more");
+    let after = fixture.build(&dir, "debug");
+    assert!(
+        !after.asked && !after.compiled,
+        "built again:\n{}",
+        after.log
+    );
+    assert_eq!(after.said, "-");
 }

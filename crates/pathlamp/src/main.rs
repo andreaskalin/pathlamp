@@ -1071,6 +1071,18 @@ mod version_commit_tests {
     }
 
     #[test]
+    fn the_version_flags_say_the_version_alone_without_a_commit() {
+        let expected = format!("pathlamp {}\n", env!("CARGO_PKG_VERSION"));
+        for flag in ["--version", "-V"] {
+            assert_eq!(
+                printed(None, flag),
+                (ErrorKind::DisplayVersion, expected.clone()),
+                "{flag}"
+            );
+        }
+    }
+
+    #[test]
     fn the_help_the_pages_and_the_completions_never_say_the_commit() {
         // Else the rest would hold for a command that ignores the commit.
         let version = printed(Some(COMMIT), "--version").1;

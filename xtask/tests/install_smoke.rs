@@ -73,3 +73,31 @@ fn a_build_from_a_path_may_say_its_commit() {
     assert_accepted(PATH_MODE, "pathlamp 1.2.3 (3f2a91c)");
     assert_accepted(PATH_MODE, "pathlamp 1.2.3 (3f2a91c04b)");
 }
+
+#[test]
+fn the_version_alone_is_accepted_from_a_path_and_from_the_registry() {
+    assert_accepted(PATH_MODE, "pathlamp 1.2.3");
+    assert_accepted(REGISTRY_MODE, "pathlamp 1.2.3");
+}
+
+#[test]
+fn the_published_crate_says_the_version_alone() {
+    assert_rejected(REGISTRY_MODE, "pathlamp 1.2.3 (3f2a91c)");
+}
+
+#[test]
+fn a_build_from_a_path_says_nothing_but_the_version_and_a_commit() {
+    for version in [
+        "pathlamp 1.2.4",
+        "pathlamp 1.2.4 (3f2a91c)",
+        "pathlamp 1.2.30",
+        "pathlamp 1.2.3 ()",
+        "pathlamp 1.2.3 (3f2a91c+)",
+        "pathlamp 1.2.3 (3f2a9)",
+        "pathlamp 1.2.3 (unknown)",
+        "pathlamp 1.2.3 (3f2a91c) and more",
+        "pathlamp 1.2.3-rc1",
+    ] {
+        assert_rejected(PATH_MODE, version);
+    }
+}
