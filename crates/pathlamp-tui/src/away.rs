@@ -268,7 +268,7 @@ impl ViewState {
             if area.position().is_none_or(|now| left.moved(now)) {
                 return;
             }
-            let shown = area.leaves(rows);
+            let shown = area.leaves(left.line, rows);
             let place = area.place_to_keep(Some(left.line)).map(|place| {
                 let at = left.location["pos"]["offset"].as_u64();
                 let at = at.and_then(|at| usize::try_from(at).ok());

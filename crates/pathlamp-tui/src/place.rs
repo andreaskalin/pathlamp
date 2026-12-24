@@ -9,26 +9,31 @@
 //!
 //! * In the layout they were counted in they are exact, and the screen is
 //!   the one left ([`DocView::show_left`]).
-//! * In any other (another width, other options, another text) they are
-//!   hints: the cursor's row is used only while it shows the location's
-//!   line, and the cursor is always on that line, and on the screen.
 //! * In the cursor mode the character says which row the cursor is on, in
-//!   every layout. No cursor's row is told then, which is also how such a
-//!   place is known: the mode, which a jump leaves, begins on that
-//!   character again ([`DocView::character_left`]).
+//!   every layout. No cursor's row is told then, and the mode, which a jump
+//!   leaves, begins on that character again ([`DocView::character_left`]).
 //!
 //! The numbers do not say what layout they were counted in. The view
 //! remembers the screen each place was left on ([`Screens`]), by the numbers
-//! themselves, not by the history entry, which moves. On one of that size,
-//! laid out for the same options, the place is shown as it was, also with
-//! the top past the last full screen, where a step to a heading may put it.
-//! Come back to on another (the history pane is open, say), it is shown as
-//! it was once the screen is like that again, if the view still stands there
-//! ([`crate::held::HeldPlace`]).
+//! themselves, not by the history entry, which moves:
+//!
+//! * on one of that size, laid out for the same options, the place is shown
+//!   as it was, also with the top past the last full screen, where a step to
+//!   a heading may put it;
+//! * on another (the history pane is open, say) it is shown as any place is
+//!   in a new layout ([`crate::held`]): the text the cursor's row began
+//!   with, or the match in it, on the same row of the screen; and as it was once the screen is
+//!   like the one left again, if the view still stands there;
+//! * when the screen is not known (a script told the place, the file has
+//!   changed above it) the location's offset decides, unless it is only the
+//!   start of its line: then the numbers are hints, used while the row they
+//!   say shows the line.
+//!
+//! The cursor is on the location's line, and on the screen, whatever holds.
 
 use serde_json::{Value, json};
 
-use crate::held::Shape;
+use crate::held::{Held, Shape};
 use crate::view::{DocView, Position, ViewState};
 
 /// Where the screen begins and the cursor stands, as a location holds it.
@@ -72,6 +77,15 @@ impl Position {
         params
     }
 
+    /// Whether `held`, the session's location, is on the lines of this
+    /// position, which the session was told, with its cursor on `line`: a
+    /// script may have told another since.
+    pub(crate) fn is_held(self, line: usize, held: &Value) -> bool {
+        let view = &held["view"];
+        let untold = view.is_null() || self.rows.top_row == usize::MAX;
+        held["pos"]["line"] == line && (untold || view["top_line"] == self.rows.top_line)
+    }
+
     /// This position as told to a session that was not told its rows.
     pub(crate) fn rows_untold(self) -> Position {
         let rows = Rows {
@@ -91,60 +105,91 @@ impl Position {
 }
 
 /// A place that was left, and the screen it was left on: what its lines were
-/// laid out for, and how many rows it had.
+/// laid out for, and how many rows it had. `held` finds the text of its
+/// cursor, on source line `line`, in another layout: the location's offset
+/// (a match) when the row shows it, else the start of the row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct LeftOn {
     rows: Rows,
     shape: Shape,
     height: usize,
+    line: usize,
+    held: Held,
+    /// How far into the line the cursor's row ends, in bytes.
+    end: usize,
 }
 
 /// The screens that the last places were left on, each with the
 /// path of its document.
 #[derive(Default)]
-pub(crate) struct Screens(Vec<(String, LeftOn)>);
+pub(crate) struct Screens {
+    places: Vec<(String, LeftOn)>,
+    /// Whether the place the session has is among them.
+    noted: bool,
+}
 
 /// How many places are remembered: more than a reader goes back to.
 const PLACES: usize = 1000;
 
 impl Screens {
     fn note(&mut self, left: (String, LeftOn)) {
-        self.0.retain(|known| *known != left);
-        if self.0.len() >= PLACES {
-            self.0.remove(0);
+        self.places.retain(|known| *known != left);
+        if self.places.len() >= PLACES {
+            self.places.remove(0);
         }
-        self.0.push(left);
+        self.places.push(left);
+    }
+
+    /// The session has another place now, in the layout shown.
+    pub(crate) fn place_told(&mut self) {
+        self.noted = false;
     }
 }
 
 impl ViewState {
     /// Remembers the screen the active view shows its place on, before it
-    /// shows another.
+    /// shows another or is laid out anew: the numbers the session has are of
+    /// this layout, not of one made since.
     pub(crate) fn note_screen(&mut self) {
-        let shown = self.active();
-        let left = self.active_rows().ok().and_then(|rows| shown.leaves(rows));
+        if std::mem::replace(&mut self.screens.noted, true) {
+            return;
+        }
+        let line = self.session_line_now();
+        let Some((line, rows)) = line.zip(self.active_rows().ok()) else {
+            return;
+        };
+        let shown = self.active_mut();
+        let left = shown.leaves(line, rows);
         if let Some(left) = shown.path.clone().zip(left) {
             self.screens.note(left);
         }
     }
 
-    /// The screens that the place at `at`, in the document the active view
-    /// shows, was left on, the last one first.
-    pub(crate) fn left_on(&self, at: Rows) -> Vec<LeftOn> {
+    /// The screens that the place at `at` on source line `line`, in the
+    /// document the active view shows, was left on, the last one first.
+    pub(crate) fn left_on(&self, line: usize, at: Rows) -> Vec<LeftOn> {
         let path = self.active().path.as_ref();
-        let of_it = |(of, left): &&(String, LeftOn)| left.rows == at && Some(of) == path;
-        let known = self.screens.0.iter().rev();
+        let of_it = |(of, left): &&(String, LeftOn)| {
+            (left.line, left.rows) == (line, at) && Some(of) == path
+        };
+        let known = self.screens.places.iter().rev();
         known.filter(of_it).map(|(_, left)| *left).collect()
     }
 }
 
 impl DocView {
-    /// The place shown and its screen of `rows` rows, to be left.
-    pub(crate) fn leaves(&self, rows: usize) -> Option<LeftOn> {
+    /// The place shown, on source line `line`, and its screen of `rows`
+    /// rows, to be left.
+    pub(crate) fn leaves(&mut self, line: usize, rows: usize) -> Option<LeftOn> {
+        let row = self.layout.lines.get(self.cursor)?;
+        let end = self.offset_in(line, Some(row.source.end.offset))?;
         Some(LeftOn {
+            end,
             rows: self.position()?.rows,
             shape: self.shape(),
             height: rows,
+            line,
+            held: self.held_place(line)?,
         })
     }
 
@@ -173,18 +218,39 @@ impl DocView {
     ) {
         let mut screens = left.iter();
         let shown = screens.position(|&left| self.show_as_left(line, offset, left, rows));
-        if shown.is_none() {
-            let (top, cursor) = self.find_rows(line, offset, at);
-            let cursor = cursor.unwrap_or_else(|| self.locate_holding(line, offset));
-            self.reveal_at(top, cursor, rows, 0);
-            self.settle(rows);
-            self.stand_at(offset, at);
+        let last = left.first().filter(|_| shown != Some(0));
+        if let Some(last) = last.filter(|_| shown.is_none()) {
+            let at = self.offset_in(line, Some(offset)).unwrap_or(0);
+            let held = last.held.on_text(at, last.end);
+            self.show_held(line, Some(offset), held, rows);
+            self.stand_at(offset, last.held.on_character);
+        } else if shown.is_none() {
+            self.show_hinted(line, offset, at, rows);
         }
-        if let Some(&left) = left.first().filter(|_| shown != Some(0)) {
+        if let Some(&left) = last {
             let place = self.place_to_keep(Some(line));
             let place = place.map(|place| place.left_on((line, offset), left));
             self.held = place.map(|place| (self.anchor(), place));
         }
+    }
+
+    /// [`Self::show_left`] of a place the screen of which is not known.
+    fn show_hinted(&mut self, line: usize, offset: usize, at: Rows, rows: usize) {
+        self.keep_hscroll_within();
+        let top = self.top_of(at);
+        let in_line = self.offset_in(line, Some(offset)).unwrap_or(0) > 0;
+        let hinted = at.cursor_row.filter(|_| !in_line);
+        let hinted = hinted.and_then(|row| self.row_on(top, row, line));
+        let drawn = self.row_drawing(offset);
+        let cursor = hinted
+            .or(drawn)
+            .unwrap_or_else(|| self.locate_holding(line, offset));
+        self.reveal_at(top, cursor, rows, 0);
+        self.settle(rows);
+        self.stand_at(
+            offset,
+            at.cursor_row.is_none() && in_line && drawn.is_some(),
+        );
     }
 
     /// Shows the place `left`, at `offset` of source line `line`, as it was,
@@ -200,40 +266,56 @@ impl DocView {
         if (left.shape, left.height) != (self.shape(), rows) {
             return false;
         }
-        let (top, cursor) = self.find_rows(line, offset, left.rows);
+        self.keep_hscroll_within();
+        let top = self.top_of(left.rows);
+        let cursor = match left.rows.cursor_row {
+            Some(row) => self.row_on(top, row, line),
+            None => self.row_drawing(offset),
+        };
         let on_screen = |row: &usize| (top..top.saturating_add(rows)).contains(row);
         let Some(cursor) = cursor.filter(on_screen) else {
             return false;
         };
         self.place(top, cursor);
-        self.stand_at(offset, left.rows);
+        self.stand_at(offset, left.held.on_character);
         true
     }
 
-    /// The layout lines of the top and of the cursor that `at` says for a
-    /// cursor at `offset` of source line `line`; none for the cursor when
-    /// the row it says does not show the line.
-    fn find_rows(&mut self, line: usize, offset: usize, at: Rows) -> (usize, Option<usize>) {
+    fn keep_hscroll_within(&mut self) {
         if self.hscroll > 0 {
             self.hscroll = self.hscroll.min(self.max_hscroll());
         }
+    }
+
+    /// The layout line of the top that `at` says.
+    fn top_of(&mut self, at: Rows) -> usize {
         let first = self.locate_from(at.top_line);
-        let top = self.row_of_line(first, at.top_line, at.top_row.cast_signed());
-        let Some(row) = at.cursor_row else {
-            return (top, Some(self.row_of_text(line, offset, 0, true)));
-        };
+        self.row_of_line(first, at.top_line, at.top_row.cast_signed())
+    }
+
+    /// The layout line `row` rows below `top`, if it shows source line
+    /// `line`.
+    fn row_on(&mut self, top: usize, row: usize, line: usize) -> Option<usize> {
         let row = top.saturating_add(row);
-        let here = self.reach(row);
-        let shows = here.is_some_and(|here| self.row_shows(here, line));
-        (top, shows.then_some(row))
+        let here = self.reach(row)?;
+        self.row_shows(here, line).then_some(row)
+    }
+
+    /// The layout line that draws the character at `offset`; `None` when
+    /// none does.
+    fn row_drawing(&mut self, offset: usize) -> Option<usize> {
+        self.hold_offset(offset);
+        let row = self.layout.map.to_cell(offset)?.line;
+        let drawn = self.places(row).any(|unit| unit.offset == offset);
+        drawn.then_some(self.base + row)
     }
 
     /// Has the cursor, on its row, placed at `offset`: on the character the
-    /// cursor mode ended on, when `at` has no row for it.
-    fn stand_at(&mut self, offset: usize, at: Rows) {
+    /// cursor mode ended on, when it did (`on_character`).
+    fn stand_at(&mut self, offset: usize, on_character: bool) {
         self.held = None;
         self.placed = Some((self.global_cursor(), offset));
-        if at.cursor_row.is_none() && self.column.is_none() {
+        if on_character && self.column.is_none() {
             self.column = Some(offset);
             self.end_column();
         }

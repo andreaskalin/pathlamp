@@ -107,6 +107,21 @@ pub(crate) struct HeldPlace {
     pub(crate) left: Option<((usize, usize), LeftOn)>,
 }
 
+impl Held {
+    /// This place on the text `at` bytes into the line, when that is in the
+    /// cursor's row, which ends at `end`; else on the text it is on.
+    pub(crate) fn on_text(self, at: usize, end: usize) -> Held {
+        if !(self.at..end).contains(&at) {
+            return self;
+        }
+        Held {
+            at,
+            within: 0,
+            ..self
+        }
+    }
+}
+
 impl HeldPlace {
     /// This place, left at line and offset `at` on another screen, `left`.
     pub(crate) fn left_on(self, at: (usize, usize), left: LeftOn) -> Self {
@@ -339,7 +354,7 @@ impl DocView {
     }
 
     /// How far into source line `line` the text at `offset` is, in bytes.
-    fn offset_in(&self, line: usize, offset: Option<usize>) -> Option<usize> {
+    pub(crate) fn offset_in(&self, line: usize, offset: Option<usize>) -> Option<usize> {
         let start = self.text.as_ref()?.line_text(line)?.start;
         Some(offset?.saturating_sub(start))
     }

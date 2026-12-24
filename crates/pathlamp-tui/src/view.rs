@@ -1609,6 +1609,7 @@ impl ViewState {
     /// their next layout ([`ViewState::show_again`]), which is made with
     /// the sideways scroll of the place.
     fn places_to_keep(&mut self) -> [Option<HeldPlace>; 2] {
+        self.note_screen();
         let line = self.session_line_now();
         let (area, dir) = if self.dir_shown() {
             (None, line)
@@ -1927,7 +1928,10 @@ pub fn follow(session: &mut Session) {
         let list = session.dispatch("nav.history", json!({})).ok();
         view_state(session).history.load(list.as_ref());
     }
-    view_state(session).note_screen();
+    // A line typed in the search prompt leaves no place.
+    if !view_state(session).active().stands_typed() {
+        view_state(session).note_screen();
+    }
     let once = last.is_some_and(|last| session.moved_generation() == last + 1);
     let entry = view_state(session).search.entry();
     let document = session.current_plain().zip(session.current_edition());
@@ -1972,13 +1976,10 @@ pub fn follow(session: &mut Session) {
     let mut line = location.map_or(1, |l| l.pos.line);
     let mut offset = location.map(|l| l.pos.offset);
     let top_line = location.and_then(|l| l.view.as_ref()).map(|v| v.top_line);
-    let left_at = location.and_then(|l| l.view.as_ref()).and_then(|v| {
-        v.top_row.or(v.cursor_row)?;
-        Some(Rows {
-            top_line: v.top_line,
-            top_row: v.top_row.unwrap_or(0),
-            cursor_row: v.cursor_row,
-        })
+    let left_at = location.and_then(|l| l.view.as_ref()).map(|v| Rows {
+        top_line: v.top_line,
+        top_row: v.top_row.unwrap_or(0),
+        cursor_row: v.cursor_row,
     });
     let restored = location.and_then(|l| l.view.as_ref()).map(|v| v.hscroll);
     let mut hscroll = restored.unwrap_or(0);
@@ -2257,7 +2258,7 @@ pub fn follow(session: &mut Session) {
             .as_ref()
             .map_or(hscroll, crate::search_mode::Kept::hscroll);
         view.lay_out_sideways(shape);
-        let left_on = left_at.map_or_else(Vec::new, |at| view.left_on(at));
+        let left_on = left_at.map_or_else(Vec::new, |at| view.left_on(line, at));
         let shown = view.active_mut();
         if let Some(place) = again {
             shown.hscroll = hscroll;
@@ -2335,6 +2336,7 @@ pub fn follow(session: &mut Session) {
         }),
     };
     view.session_line = line;
+    view.screens.place_told();
     crate::search_mode::keep_typed(session, moved, jumped, typed_at.is_some());
     if let (Some(rows), true) = (rows, typed_at.is_some_and(|stays| stays.shows))
         && view_state(session).active().shows_match(rows) == Some(false)
