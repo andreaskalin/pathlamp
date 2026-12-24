@@ -93,3 +93,7 @@ so that my fingers are right.
   past the `NEEDLE` on line 10, which smart case matches; two other tests
   of the file expect 10 there. With 10 in it the file passes.
 * The help sheet's labels, "next match" and "previous match", are left.
+
+* The orchestrator corrected one expectation in `search_empty_line.rs` after
+  the implementation: from line 15 `n` goes back to `NEEDLE` on line 10, not to
+  line 5, as the other tests of the file say.

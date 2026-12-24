@@ -117,7 +117,8 @@ fn enter_on_an_empty_question_mark_line_repeats_the_search_backward_in_every_pro
 
         assert_eq!(line(&mut view), 15, "{profile}");
         key(&mut view, "n");
-        assert_eq!(line(&mut view), 5, "{profile}: n goes back too");
+        // `NEEDLE`: a pattern in lower case matches both.
+        assert_eq!(line(&mut view), 10, "{profile}: n goes back too");
         key(&mut view, "N");
         assert_eq!(line(&mut view), 15, "{profile}: N goes forward");
     }
