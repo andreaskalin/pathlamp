@@ -21,9 +21,10 @@ and pushed since the morning of 12-23 (journal). **Two branches under way** in
   from `search.took.record`; `v` begins on a mark that begins on the screen,
   else on the cursor row's first place. Look at the uncommitted files first.
 * **typed-and-reloaded-place** (typed-place-after-resize, 4 points now, and
-  reload-character-above-top). Implemented and read; its red check, full suite
-  and opus review (realistic edits against `re_anchor`) had no result yet: run
-  all three again. `main` has other plan totals: take its and add 2 points.
+  reload-character-above-top). Implemented; the opus review found three things
+  to correct, the first serious: they are at the end of the first story's file
+  on the branch. Then `xtask red`, full `xtask ci`, a short second review.
+  `main` has other plan totals: take its and add 2 points.
 
 Per story: test writer (sonnet), `xtask red`, implementer, diff read, opus
 review for the view or the history, `main` merged in, `xtask red` and full
