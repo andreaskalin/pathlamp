@@ -231,3 +231,9 @@ pathlamp-nav and pathlamp-tui only the 17 fail.
    that is in its order in the new line.
 4. **Many places on long lines that were all replaced** (300 places, lines of
    16 kB: 1.4 s; `main` 0.00 s): bounded by the same work, within a budget.
+
+Tests: 1 `records_reordered_budget.rs`, 3 `moved_record.rs`, 4
+`replaced_lines_budget.rs`, guards `moved_record_guards.rs` (pathlamp-nav); 2
+`prompt_escape_after_reload.rs`, `prompt_escape_lost_character.rs`
+(pathlamp-tui). For 4 a linear walk alone is not enough: a line with too little
+in common need not be compared with its neighbours.
