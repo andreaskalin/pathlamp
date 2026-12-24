@@ -385,7 +385,9 @@ fn after_a_reload_that_inserted_a_key_above_the_place_is_on_the_key_it_was_on() 
     let mut session = opened(&path);
     let line = old.lines().position(|l| l.contains("number 3")).unwrap() + 1;
     call(&mut session, "nav.update", json!({"line": line}));
+    // Another key in its place: the line is gone, not changed.
     let new = parts("  \"inserted\": 1,\n", "rewritten");
+    let new = new.replace("\"text\": \"rewritten\"", "\"size\": 7");
     fs::write(&path, &new).unwrap();
     let reloaded = session
         .registry()
@@ -506,7 +508,9 @@ fn after_a_reload_the_place_is_on_the_deep_key_it_was_on() {
         .unwrap()
         + 1;
     call(&mut session, "nav.update", json!({"line": line}));
-    fs::write(&path, nested(3, "rewritten")).unwrap();
+    // Another key in its place: the line is gone, not changed.
+    let new = nested(3, "rewritten").replace("\"more\": \"rewritten\"", "\"size\": 7");
+    fs::write(&path, &new).unwrap();
     let reloaded = session
         .registry()
         .bus()
@@ -516,7 +520,6 @@ fn after_a_reload_the_place_is_on_the_deep_key_it_was_on() {
     assert_eq!(event.data["stage"], json!("heading"), "{}", event.data);
     let location = call(&mut session, "session.info", json!({}))["location"].clone();
     let at = usize::try_from(location["pos"]["line"].as_u64().unwrap()).unwrap();
-    let new = nested(3, "rewritten");
     assert!(
         new.lines()
             .nth(at - 1)

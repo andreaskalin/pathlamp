@@ -229,7 +229,7 @@ fn a_record_is_changed_and_records_are_added_above_it() {
         &[
             ("\"id\":25,", "\"id\":25,"),
             ("25 waits for", "25 waits for"),
-            ("info\",\"msg\":\"cache 25", "warning\",\"msg\":\"cache 25"),
+            ("info\",\"msg\":\"index 25", "warning\",\"msg\":\"index 25"),
         ],
     );
 }

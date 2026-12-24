@@ -448,7 +448,9 @@ fn a_line_that_is_a_prefix_of_other_lines_is_still_found_at_the_top_of_a_rewrite
 #[test]
 fn a_snippet_inside_a_longer_line_is_not_an_occurrence() {
     let old = "# Intro\n\nalpha\n\nbeta\n";
-    let new = "# Intro\n\nxalphax\nthe alpha is here\nalpha beta\n\nbeta\n";
+    // None of them where the line itself, changed, is looked for: on its old
+    // number and beside the lines that are kept.
+    let new = "# Intro\n\none\nxalphax\nthe alpha is here\nalpha beta\nfive\n\nbeta\n";
     let offset = old.find("alpha").unwrap();
     let (_, stage) = moved(old, new, offset);
     assert_ne!(stage, Stage::Snippet);

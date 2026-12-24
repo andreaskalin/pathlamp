@@ -94,3 +94,10 @@ so that I do not have to look for it.
   places in removed lines 1.0 % were taken for another line, now 1.7 %.
 * **Left:** a line that looks alike and has more of the old text than the
   changed line is taken for it (short tasks, records).
+
+**By the orchestrator (2026-12-24):** four tests changed. The writer's record test
+looked for a word its fixture did not have. `anchor.rs` and two tests of
+`data_outline.rs` (pathlamp-core) had a line that is now found, changed and moved,
+on the way to what they are about; their lines are replaced by others now. The
+fourth place looked at (right below the kept line above) is accepted. No floor of
+16 bytes: it would lose 9 % of the places instead of 4 %.
