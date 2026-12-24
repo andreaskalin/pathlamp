@@ -335,7 +335,11 @@ pub(crate) fn refresh(session: &mut Session) {
         .filter_map(|event| event.data["query"]["path"].as_str().map(str::to_owned))
         .any(|path| Some(path) == shown);
     if another || upgraded {
-        let outline = session.dispatch("doc.outline", json!({})).ok();
+        // By path: the current document is another one while the
+        // directory pane has the focus.
+        let outline = session
+            .dispatch("doc.outline", json!({ "path": shown }))
+            .ok();
         view_of(session).toc.load(shown, outline.as_ref());
     }
 }

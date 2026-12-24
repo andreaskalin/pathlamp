@@ -75,23 +75,27 @@ pub(crate) fn subscribe(session: &mut Session) {
 /// finished since the last dispatch.
 pub(crate) fn refresh(session: &mut Session) {
     subscribe(session);
+    // Taken whether or not the document is shown: the job may end while
+    // the directory pane has the focus, and is not asked for again.
+    let finished = drain(session);
+    let implicit = &mut view_of(session).implicit;
+    if let Some((path, edition)) = &implicit.asked
+        && finished
+            .iter()
+            .any(|event| ended(event, path, edition.revision))
+    {
+        implicit.due.clone_from(&implicit.asked);
+    }
     if indexed(session) {
         view_of(session).implicit.asked = None;
     }
     option_changed(session);
     let Some((path, edition)) = shown(session) else {
-        drain(session);
         return;
     };
-    let finished = drain(session)
-        .iter()
-        .any(|event| ended(event, &path, edition.revision));
     if view_of(session).implicit.asked.as_ref() != Some(&(path.clone(), edition)) {
         view_of(session).implicit.asked = Some((path.clone(), edition));
         let _ = session.dispatch("doc.links", json!({}));
-    }
-    if finished {
-        view_of(session).implicit.due = Some((path.clone(), edition));
     }
     // A job never takes the reader out of the hints: the layout waits.
     let view = view_of(session);
