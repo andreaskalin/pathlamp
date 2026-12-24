@@ -10,6 +10,7 @@ use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::busy::retry_busy;
 use crate::{Options, scripts};
 
 /// One invocation of the binary, and what it must answer.
@@ -182,14 +183,16 @@ const SERVER_TIMEOUT: Duration = Duration::from_secs(20);
 /// time is up is killed. On a failure the server's output (standard
 /// output and error) is part of the error.
 fn serve(bin: &Path, root: &Path, plan: &ServerPlan) -> Result<(), String> {
-    let mut server = Command::new(bin)
-        .args(plan.serve)
-        .current_dir(root)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("cannot run {}: {e}", bin.display()))?;
+    let mut server = retry_busy(|| {
+        Command::new(bin)
+            .args(plan.serve)
+            .current_dir(root)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+    })
+    .map_err(|e| format!("cannot run {}: {e}", bin.display()))?;
     let output = [collect(server.stdout.take()), collect(server.stderr.take())];
     let outcome = serve_steps(bin, root, plan, &mut server);
     if outcome.is_err() {
@@ -264,12 +267,14 @@ fn serve_steps(
 }
 
 fn execute(bin: &Path, root: &Path, step: &Step) -> Result<(), String> {
-    let output = Command::new(bin)
-        .args(step.args)
-        .current_dir(root)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| format!("cannot run {}: {e}", bin.display()))?;
+    let output = retry_busy(|| {
+        Command::new(bin)
+            .args(step.args)
+            .current_dir(root)
+            .stdin(Stdio::null())
+            .output()
+    })
+    .map_err(|e| format!("cannot run {}: {e}", bin.display()))?;
     let text = format!(
         "{}{}",
         String::from_utf8_lossy(&output.stdout),
