@@ -73,13 +73,12 @@ pub(crate) fn leave(context: &mut Context<'_, ViewState>) -> Result<(), Error> {
     let list = context.dispatch("nav.history", json!({}))?;
     let way = context.state_mut().way_back(position, &list);
     let told = way.told;
-    let mut place = json!({ "path": path });
-    match told.offset {
-        Some(offset) => place["offset"] = json!(offset),
-        None => place["line"] = json!(told.line),
-    }
-    context.dispatch("nav.goto", place)?;
+    context.dispatch("nav.goto", json!({ "path": path, "line": told.line }))?;
     context.dispatch("nav.update", told.params())?;
+    if let Some(col) = way.col {
+        // A line that has changed need not have the column.
+        let _ = context.dispatch("nav.update", json!({ "line": told.line, "col": col }));
+    }
     let list = context.dispatch("nav.history", json!({}))?;
     let mut info = context.dispatch("session.info", json!({}))?;
     let index = list["index"].as_u64().unwrap_or(0);

@@ -217,9 +217,11 @@ pub(crate) struct Return {
     /// The line the place is counted from in the text the area shows.
     line: usize,
     position: Position,
-    /// What the session is told: its place in the line that was left, while
-    /// the area is on the line.
+    /// What the session is told, and the column of its place in the line
+    /// that was left, while the area is on the line. No offset: a file that
+    /// was closed is opened anew by the way back, and may have changed.
     pub(crate) told: Position,
+    pub(crate) col: Option<usize>,
     in_cursor_mode: bool,
 }
 
@@ -229,10 +231,17 @@ impl ViewState {
     /// found again itself when the file was reloaded meanwhile, unless the
     /// area is on another line since.
     pub(crate) fn way_back(&mut self, position: Position, list: &Value) -> Return {
+        let character = position.offset.zip(self.area().text.as_ref());
+        let character = character.map(|(at, text)| text.line_col(at));
+        let line = character.map_or(position.line, |(line, _)| line);
         let way = Return {
-            line: position.line,
+            line,
             position,
-            told: position,
+            told: Position {
+                line,
+                ..position.without_character()
+            },
+            col: character.map(|(_, col)| col),
             in_cursor_mode: false,
         };
         let left = self.away.left.take();
@@ -256,10 +265,10 @@ impl ViewState {
             line: left.line,
             told: Position {
                 line,
-                offset: number(&found["pos"]["offset"]),
                 rows,
-                ..position
+                ..way.told
             },
+            col: number(&found["pos"]["col"]),
             in_cursor_mode: left.in_cursor_mode,
             ..way
         }
