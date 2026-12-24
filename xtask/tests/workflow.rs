@@ -97,7 +97,8 @@ fn the_native_jobs_run_the_full_suite_on_arm64_linux_and_macos() {
     let jobs = file()["jobs"].clone();
     for (name, runner) in [
         ("linux-arm64", "ubuntu-24.04-arm"),
-        ("macos", "macos-latest"),
+        ("macos", "macos-26-intel"),
+        ("macos-arm64", "macos-latest"),
     ] {
         let job = &jobs[name];
         assert_eq!(job["runs-on"].as_str(), Some(runner), "{name}");
