@@ -495,10 +495,19 @@ fn indexed_step() -> impl Strategy<Value = Step> {
     ]
 }
 
-/// A command's result with an error reduced to its code, so that two
-/// views' results can be compared.
+/// A command's result with an error reduced to its code, and a location
+/// without the rows of its view, which the oracle does not report, so that
+/// two views' results can be compared.
 fn comparable(result: Result<Value, Value>) -> Result<Value, Value> {
-    result.map_err(|error| error["code"].clone())
+    let rowless = |mut result: Value| {
+        for at in ["/view", "/location/view"] {
+            if let Some(view) = result.pointer_mut(at).and_then(Value::as_object_mut) {
+                view.retain(|name, _| name != "top_row" && name != "cursor_row");
+            }
+        }
+        result
+    };
+    result.map(rowless).map_err(|error| error["code"].clone())
 }
 
 /// Checks the area's window after `step`: no larger than the bound,
