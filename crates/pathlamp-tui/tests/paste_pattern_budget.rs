@@ -1,15 +1,14 @@
 //! A paste of 64 KiB with special characters in it into the `/` prompt
-//! (search-takes-a-pattern): the line is a regular expression then, and
-//! compiling and running it is the cost. The reference is that same work
-//! done once, `search.start mode=regex` with the same text on the same
-//! document, so the bound holds on any machine and in any build. The
-//! paste may cost three times as much: the pattern run once, checked
-//! once more, and the screen drawn. Each is the best of two; in a debug build one run takes seconds.
-//!
-//! What it does not bound is what one such run costs: a long line of
-//! many alternatives can take far longer than this one, by command too.
+//! (search-takes-a-pattern) is searched for as text, as every line of
+//! more than 1 KiB is, and so costs what a paste of prose of the same
+//! length costs, which is the reference: the bound holds on any machine
+//! and in any build. Compiled as a regular expression, the first of the
+//! two takes about a hundred times that in a debug build, and the second
+//! more than 200 s in a release build; so each test fails after a while
+//! rather than wait.
 
 use std::sync::mpsc;
+use std::thread;
 use std::time::{Duration, Instant};
 
 use pathlamp_core::Session;
@@ -76,55 +75,71 @@ fn big_document(dir: &std::path::Path) -> std::path::PathBuf {
     path
 }
 
-/// Times the reference the paste may cost.
-const TIMES: u32 = 3;
+/// Times the reference a paste may cost.
+const TIMES: u32 = 5;
 
-/// The best of two runs of `run`.
-fn best_of_two(mut run: impl FnMut() -> Duration) -> Duration {
-    (0..2).map(|_| run()).min().expect("two runs")
+/// Far beyond what the pastes take: a test that waits this long fails.
+const HANG: Duration = Duration::from_secs(60);
+
+/// 65 520 bytes of `unit`, repeated.
+fn pasted(unit: &str) -> String {
+    unit.chars().cycle().take(65_520).collect()
+}
+
+/// The fastest of three pastes of `text` into an empty `/` prompt.
+fn paste(view: &mut EventLoop, text: &str) -> Duration {
+    (0..3)
+        .map(|_| {
+            ok(view, "keys.feed", json!({"keys": "/"}));
+            let started = Instant::now();
+            ok(
+                view,
+                "prompt.edit",
+                json!({"action": "insert", "text": text}),
+            );
+            let elapsed = started.elapsed();
+            ok(view, "prompt.abort", json!({}));
+            elapsed
+        })
+        .min()
+        .expect("three runs")
+}
+
+/// Asserts that a paste of `unit` costs little more than one of prose.
+/// It runs on a thread of its own, which is left behind when it hangs.
+fn costs_what_prose_costs(unit: &'static str) {
+    let (done, finished) = mpsc::channel();
+    let running = thread::spawn(move || {
+        let tmp = tempfile::Builder::new()
+            .prefix("pathlamp-tui-paste-pattern-budget-")
+            .tempdir()
+            .unwrap();
+        let mut view = viewer(&big_document(tmp.path()));
+        let prose = paste(&mut view, &pasted("lorem ipsum dolor sit amet, "));
+        let special = paste(&mut view, &pasted(unit));
+        let _ = done.send((special, prose));
+    });
+    match finished.recv_timeout(HANG) {
+        Ok((special, prose)) => {
+            println!("/ paste: {special:?}, of prose {prose:?}");
+            assert!(
+                special < prose * TIMES,
+                "{special:?} for {unit:?}, {prose:?} for prose"
+            );
+        }
+        Err(mpsc::RecvTimeoutError::Timeout) => panic!("still waiting after {HANG:?}"),
+        Err(mpsc::RecvTimeoutError::Disconnected) => {
+            std::panic::resume_unwind(running.join().expect_err("it sent nothing"))
+        }
+    }
 }
 
 #[test]
-fn a_64_kib_paste_of_a_pattern_costs_little_more_than_running_it_once() {
-    let tmp = tempfile::Builder::new()
-        .prefix("pathlamp-tui-paste-pattern-budget-")
-        .tempdir()
-        .unwrap();
-    let mut view = viewer(&big_document(tmp.path()));
-    // Valid as a regular expression, and matching nothing.
-    let text: String = "lorem ipsum (dolor) sit amet. "
-        .chars()
-        .cycle()
-        .take(65_520)
-        .collect();
+fn a_64_kib_paste_of_a_valid_pattern_is_as_cheap_as_one_of_prose() {
+    costs_what_prose_costs("lorem ipsum (dolor) sit amet. ");
+}
 
-    let reference = best_of_two(|| {
-        let started = Instant::now();
-        ok(
-            &mut view,
-            "search.start",
-            json!({"pattern": text, "mode": "regex"}),
-        );
-        let elapsed = started.elapsed();
-        ok(&mut view, "search.abort", json!({}));
-        elapsed
-    });
-    let paste = best_of_two(|| {
-        ok(&mut view, "keys.feed", json!({"keys": "/"}));
-        let started = Instant::now();
-        ok(
-            &mut view,
-            "prompt.edit",
-            json!({"action": "insert", "text": text}),
-        );
-        let elapsed = started.elapsed();
-        ok(&mut view, "prompt.abort", json!({}));
-        elapsed
-    });
-
-    println!("/ paste: {paste:?}, the pattern run once: {reference:?}");
-    assert!(
-        paste < reference * TIMES,
-        "{paste:?} for the paste, {reference:?} for the pattern run once"
-    );
+#[test]
+fn a_64_kib_paste_of_many_alternatives_is_as_cheap_as_one_of_prose() {
+    costs_what_prose_costs("a.b c+ (d) [e] f? g|h ^ $ ");
 }
