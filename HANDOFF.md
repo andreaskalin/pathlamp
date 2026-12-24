@@ -66,7 +66,10 @@ release binary rebuilt.
 * **Decided 2026-12-23:** P104 (`-` on a terminal is an error), P105 (a step
   in a list is an entry), P106 (Escape does not open a closed file again;
   the orchestrator's judgement at his request). All done the same evening.
-* **Before the first publish:** his go-ahead and token ("soon"; holidays now).
+* **Before the first publish:** he has logged in to crates.io and made the token
+  (steps 2 and 3 of `docs/releasing.md`, 2026-12-24). It was to last a week, so
+  publish by 12-30 or he makes a new one. Left: made-with-ai-said, a green CI
+  run on the commit, the rehearsal; then he runs the loop (step 4) himself.
 * **Decided by the orchestrator, reported to him:** a closed standard input
   opens again with all that has arrived; `-` is standard input everywhere and
   `./-` the file; an image's alt text is in its `children` (`doc.blocks`); in
