@@ -47,3 +47,13 @@ so that I do not have to look for it.
   between two changed lines of a block, so that they moved differently; a
   removed line whose similar neighbour changed in the same edit; a changed
   line in a block moved to another part of the file.
+
+## Settled by the orchestrator (2026-12-24)
+
+* The candidates are the old number, the number moved by what was added or removed
+  above, and the one moved by the kept line below; each must pass the rule for the
+  same line. The one with the most in common is taken; on a tie the one between
+  the kept neighbours, then the moved number.
+* A block whose lines moved by different amounts, and a changed line in a block
+  moved elsewhere in the file: not promised; the place is told as today.
+* A removed line whose similar neighbour changed in the same edit: either answer.
