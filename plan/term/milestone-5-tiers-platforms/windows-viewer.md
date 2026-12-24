@@ -67,6 +67,14 @@ so that I do not need WSL to read.
 * On a Unix `tty::raw_mode` now does what crossterm did: standard input's terminal, else
   `/dev/tty` (`crates/pathlamp-term/tests/raw_mode_beside_a_document.rs`).
 * `lifecycle::hold` (a debug hook) still reads keys through crossterm.
-* The run on GitHub's Windows before this work (455c76db): in the editor test the shared
-  `wait` stops at `test result:`, which the stand-in editor (a test executable) writes
-  itself, so the test can fail before the viewer is drawn again.
+* On GitHub's Windows: run 51663552025 on the tests alone (red), run 51664409568 with the
+  first part (green but for the editor test, whose helper took the editor's own
+  `test result:` for the shell's end; mended in 051c28e5).
+* Second part. Windows Terminal has no title stack, so `lifecycle` reads the console's
+  title when it takes over and puts it back on leaving
+  (`crates/pathlamp-term/tests/console_title.rs`, Windows only). An empty title is not
+  put back; one over 4095 UTF-16 units is cut.
+* The refusal of the viewer says that the console does not process escape sequences, its
+  one cause left. `xtask smoke` never named it.
+* Open: Ctrl-Break is a signal also in raw mode, and ends the viewer at once with the
+  console's modes and the alternate screen left as they are. Nothing handles it.

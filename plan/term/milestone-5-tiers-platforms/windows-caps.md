@@ -70,5 +70,14 @@ so that a document looks as it does on Linux.
 * `tty::vt_console` turns the output's sequences on and back, once per process; the
   input's mode is not touched, since a shell may be reading. Its logic,
   `console::processes_sequences`, is tested on every system.
-* Left for the second part: `docs/terminal-setup.md`, and virtual terminal processing
-  for `pathlamp render` and the other output with sequences, now `rgb` on a console.
+* Printing in styles (`render`, `-F`, several files): `render::output_depth` holds
+  `tty::output_sequences` while it prints. Only that output has sequences: `caps`, `run`,
+  `ctl`, `--help` and all errors are sanitised text or JSON. It is standard output's own
+  console that is asked, so a pipe or a file is written as before and the console left alone.
+* The mode comes back by a drop, a panic, and by a handler on Ctrl-C, Ctrl-Break and the
+  console closing, which would end the process without a drop. A write under way at that
+  moment may still show a sequence as text.
+* A console that refuses gets plain text, also with `--color=always`. The refusal is
+  tested with a console of our own only; there is no such console to test with.
+* Tests, Windows only: `crates/pathlamp-platform/tests/output_sequences.rs`,
+  `crates/pathlamp/tests/windows_output.rs`.
