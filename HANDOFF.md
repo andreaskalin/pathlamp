@@ -8,22 +8,32 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-24, early morning. 35 stories merged and pushed since the
-morning of 12-23 (journal). **Under way** in `../pathlamp-wt/`:
-back-keeps-cursor-entry (implementer; review before its merge) and
-job-results-kept (test writer: marks-after-reopen, toc-blank-after-dir-pane).
-Andreas keeps the
-machine on tonight: the ready list goes on in its order, ordinary builds and
-tests only, no stress or mutants. Per story: writer, `xtask red`,
-implementer, `xtask red` and full `xtask ci` with `main` merged in, merge,
-tick, push, rebuild the release binary.
+Updated 2026-12-24, morning, before a restart of the session. 38 stories merged
+and pushed since the morning of 12-23 (journal). **Two branches under way** in
+`../pathlamp-wt/`; the restart ended their agents, tests and reviews:
+
+* **column-kept** (command-prompt-keeps-column, cursor-mode-end-told). Red
+  check and full suite passed at 9d0f3fb7; the review found three things, and
+  the commits after that (to b95f6486) correct them, red first. Stopped before
+  clippy and the tests of the whole crate, and with no report: read those
+  commits, then `xtask red`, full `xtask ci`, merge.
+* **typed-and-reloaded-place** (typed-place-after-resize, 4 points now, and
+  reload-character-above-top). Implemented; the opus review found three things
+  to correct, the first serious: they are at the end of the first story's file
+  on the branch. Then `xtask red`, full `xtask ci`, a short second review.
+  `main` has other plan totals: take its and add 2 points.
+
+Per story: test writer (sonnet), `xtask red`, implementer, diff read, opus
+review for the view or the history, `main` merged in, `xtask red` and full
+`xtask ci`, merge, tick with a "Verified" paragraph, push, worktree removed,
+release binary rebuilt.
 
 ## Now
 
 * **Phase 5 (0.3): every story done;** four milestones wait for demos.
-* **Ready to do, release 2,** after the two under way, one at a time, all in
-  the view: command-prompt-keeps-column, typed-place-after-resize,
-  reload-character-above-top.
+* **Ready to do, release 2:** search-repeats-as-less (after column-kept). To
+  file: a cursor on a markdown heading's first letter goes to the hidden `##`
+  at any reload (older, found by reload-character-above-top; 1 point).
 * **Waiting for CI runs (no work):** long-line-budgets-on-runners (3 of 5
   runs in a row), tags-hostile-on-runners (0 of 5). The runs of 12-22 and
   12-23 are not counted: GitHub gave no macOS machine (last run 12-21).
@@ -33,19 +43,16 @@ tick, push, rebuild the release binary.
 * **Waiting for Andreas ("later"):** release 2's windows-opener,
   windows-open-executables, record-view-scroll, release-builds,
   release-pipeline, packages; release 3 user-guide-install.
-  Term 5's stories are all done; the milestone is not ticked.
 
 ## Next
 
-1. Tomorrow's scheduled CI run, the first with most of today's merges. No
-   macOS machine a third day: try another runner type for that job.
-2. The daily opus review: align-older-losses (an image is now a container
-   of its alt text), file-named-dash, stale-mark-after-reload, and the
-   evening's: follow-hit-in-stdin, escape-after-origin-closed,
-   and the parser's five (inline-places-parser to places-after-multiline-link).
-   Reviewed already: list-cursor-by-entry, format-and-abort-place.
+1. The two branches above. Then today's scheduled CI run, the first with most
+   of these merges. No macOS machine again: try another runner type.
+2. The daily opus review: only what had none before its merge: the parser's
+   (inline-places-parser to cells-without-leading-pipe), align-older-losses,
+   file-named-dash, follow-hit-in-stdin, marks-after-reopen.
 3. The ready list, in its order.
-4. Weekly stress: done 2026-12-23, 10 of 10; next due 2026-12-30.
+4. Weekly stress: next due 2026-12-30.
 5. A change to the view or the history is reviewed **before** its merge,
    with random sequences compared with `main`: each has found something.
 
@@ -57,29 +64,20 @@ tick, push, rebuild the release binary.
   (`untracked/demos-2026-12-16.md`). The ext 3 findings of 12-15 (the
   selection lost after `user.send_panes`; two blank lines before
   `path:line`) still want his call.
-* **Search, as `less` and vim or as today?** Enter on an empty `/` line repeats
-  the last search (today it cancels); `n` goes backward after `?` (today
-  always forward).
+* **Decided 2026-12-24:** P108, `n` after `?` and Enter on an empty `/` line as
+  `less` and vim do (search-repeats-as-less). Where he has not said otherwise,
+  `less` and vim behaviour is what he wants.
 * **Decided 2026-12-23:** P104 (`-` on a terminal is an error), P105 (a step
   in a list is an entry), P106 (Escape does not open a closed file again;
   the orchestrator's judgement at his request). All done the same evening.
 * **Before the first publish** (he decides then, "soon"; holidays now): README "made with AI"; copyright holder
   (himself or Ctrlmeta AB).
-* **Decided by the orchestrator 2026-12-22 and 23, to report:**
-  * **Changed 2026-12-23** (stdin-read-on-loop): in the viewer and `serve`,
-    a closed standard input opens again with all that has arrived, by
-    `doc.open`, `nav.goto` and `mark.jump`; commands that only read a path
-    are error 1001 when `-` is not open. Only `pathlamp run` still says
-    "standard input was closed and cannot be read again".
-  * With ambiguous characters wide (no option sets it yet), a code block 6
-    or 7 cells wide is framed with the Ascii glyphs, as the wide ones leave
-    no room for code (ambiguous-wide-rules).
-  * **2026-12-23, the document model:** an image's alt text is in its
-    `children` and its link's `title`; its own `text` is empty
-    (`doc.blocks`). `-` is standard input everywhere, `./-` the file.
-  * **2026-12-23, lists:** the mouse wheel steps entries as `j` does; an
-    entry taller than the screen is scrolled through first; with the column
-    cursor on `j` stays by row.
+* **Decided by the orchestrator, reported to him:** a closed standard input
+  opens again with all that has arrived; `-` is standard input everywhere and
+  `./-` the file; an image's alt text is in its `children` (`doc.blocks`); in
+  lists the wheel steps entries as `j` does, and an entry taller than the
+  screen is scrolled through first; commands of one request behave as sent one
+  at a time (`docs/command-api.md`); P107.
 
 ## How to verify on this machine (the incus container)
 
@@ -115,5 +113,5 @@ tick, push, rebuild the release binary.
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P108). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P109). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.
