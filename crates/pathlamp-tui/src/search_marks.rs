@@ -21,7 +21,7 @@ use ratatui::buffer::Buffer;
 use ratatui::style::Modifier;
 use serde_json::{Value, json};
 
-use crate::view::{ViewState, line_width};
+use crate::view::ViewState;
 
 /// Asks the session for the matches in the lines the view shows and
 /// keeps them for [`paint`]. None while no document is shown or no
@@ -131,30 +131,15 @@ pub(crate) fn paint_source<T>(
     let avail = usize::from(buffer.area.width.saturating_sub(left));
     let lines = area.layout.lines.iter().enumerate().skip(area.top);
     for (y, (index, line)) in (0..rows).zip(lines) {
-        let width = line_width(line);
-        let scrolled = width > avail;
-        let frozen = if scrolled {
-            area.frozen_width(line).min(avail)
-        } else {
-            0
-        };
-        for col in 0..width {
+        let columns = area.shown_columns(line, avail).into_iter().flatten();
+        for (col, x) in columns.zip(left..) {
             let cell = Cell { line: index, col };
             let Some(offset) = area.layout.map.to_source(cell) else {
                 continue;
             };
-            let Some(found) = found(index, offset) else {
-                continue;
-            };
-            let shown = if !scrolled || col < frozen {
-                Some(col)
-            } else {
-                col.checked_sub(area.hscroll).filter(|&c| c >= frozen)
-            };
-            let Some(x) = shown.and_then(|c| u16::try_from(c).ok()) else {
-                continue;
-            };
-            if let Some(target) = buffer.cell_mut((left + x, y)) {
+            if let Some(found) = found(index, offset)
+                && let Some(target) = buffer.cell_mut((x, y))
+            {
                 apply(target, found);
             }
         }

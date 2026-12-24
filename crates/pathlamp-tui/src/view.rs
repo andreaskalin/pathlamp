@@ -917,6 +917,18 @@ impl DocView {
         table.or_else(code).unwrap_or(0)
     }
 
+    /// The columns of `line` that the `avail` columns right of the gutter
+    /// show, `avail` of them, also past the line's end: its first ones, or
+    /// in a line wider than that scrolled sideways the frozen ones and those
+    /// from the scroll offset on.
+    pub(crate) fn shown_columns(&self, line: &Line, avail: usize) -> [std::ops::Range<usize>; 2] {
+        if self.hscroll == 0 || !is_wider(line, avail) {
+            return [0..avail, avail..avail];
+        }
+        let frozen = self.frozen_width(line).min(avail);
+        [0..frozen, frozen + self.hscroll..avail + self.hscroll]
+    }
+
     /// Scrolls just far enough for the cursor to be `margin` lines from
     /// the edges of `rows` rows, but not past the last full screen; a top
     /// already past it (a heading near the end) is left where it is.
@@ -1128,13 +1140,30 @@ pub(crate) fn run_width(run: &Run) -> usize {
 
 /// Whether [`line_width`] is more than `columns`: known, for a line much
 /// wider, without its whole width.
-pub(crate) fn is_wider(_line: &Line, _columns: usize) -> bool {
-    false
+fn is_wider(line: &Line, columns: usize) -> bool {
+    let mut left = columns;
+    let mut pieces = line.runs.iter().flat_map(|run| measured_apart(&run.text));
+    pieces.any(|piece| {
+        let width = ratatui::text::Span::raw(piece).width();
+        let wider = width > left;
+        left = left.saturating_sub(width);
+        wider
+    })
 }
 
-/// `text` in pieces of a kilobyte or so, whose widths add up to its own.
+/// `text` in pieces of a kilobyte or so, whose widths add up to its own: cut
+/// between two ASCII characters, neither of which changes the other's
+/// width. Text without such a place is one piece.
 fn measured_apart(text: &str) -> impl Iterator<Item = &str> {
-    std::iter::once(text)
+    let mut rest = text;
+    std::iter::from_fn(move || {
+        let mut pairs = rest.as_bytes().windows(2).enumerate().skip(1000);
+        let ascii = |pair: &[u8]| pair.iter().all(|byte| matches!(byte, b' '..=b'~'));
+        let cut = pairs.find(|(_, pair)| ascii(pair));
+        let (piece, after) = rest.split_at(cut.map_or(rest.len(), |(at, _)| at + 1));
+        rest = after;
+        (!piece.is_empty()).then_some(piece)
+    })
 }
 
 /// The rows of the screen that are not the document's: the breadcrumbs
