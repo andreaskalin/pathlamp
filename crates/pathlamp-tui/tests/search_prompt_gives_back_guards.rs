@@ -58,15 +58,17 @@ fn next_from_the_top(view: &mut EventLoop) -> u64 {
 
 #[test]
 fn an_accepted_search_replaces_the_one_before() {
-    for how in ["/", "?"] {
+    // `n` goes on in the direction of the search (P108): after `?` from the
+    // first line round to the last match.
+    for (how, first, second) in [("/", 8, 18), ("?", 18, 8)] {
         let (mut view, _dir) = viewer();
         accept_typed(&mut view, "/", "zz");
         accept_typed(&mut view, how, "yy");
-        assert_eq!(next_from_the_top(&mut view), 8, "{how}");
+        assert_eq!(next_from_the_top(&mut view), first, "{how}");
         key(&mut view, "n");
-        assert_eq!(line(&mut view), 18, "{how}");
+        assert_eq!(line(&mut view), second, "{how}");
         key(&mut view, "N");
-        assert_eq!(line(&mut view), 8, "{how}");
+        assert_eq!(line(&mut view), first, "{how}");
     }
 }
 
