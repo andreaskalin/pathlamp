@@ -24,10 +24,10 @@ new crate every 10 minutes. Updates of existing crates: a burst of 30,
 then one per minute. The error names the time of the next allowed
 publish.
 
-* The first publish has twenty-two new crates: five at once, then seventeen
-  at ten-minute intervals, nearly three hours, nearly all
+* The first publish has twenty-three new crates: five at once, then eighteen
+  at ten-minute intervals, about three hours, nearly all
   waiting. Use the loop below, crate by crate.
-* Later releases are updates. Twenty-two fit in one burst, and CI runs one
+* Later releases are updates. Twenty-three fit in one burst, and CI runs one
   `cargo publish --workspace`.
 
 ## Crate order
@@ -77,7 +77,7 @@ metadata check of `publish-check` proves it). You see: all green and
 `git status` empty.
 
 `publish-check` is the rehearsal. It runs `cargo publish --dry-run
---workspace`, which packages and builds all twenty-two crates against each
+--workspace`, which packages and builds all twenty-three crates against each
 other. A dry run of one crate alone (`cargo publish --dry-run -p
 pathlamp-core`) fails before the first publish, with "no matching
 package named `pathlamp-command` found", because its dependencies are
@@ -87,7 +87,7 @@ dependency-closed `-p` sets, can pass.
 ### 2. ⚠️ Log in to crates.io with the private GitHub account
 
 crates.io login is by GitHub account only. **Two GitHub accounts exist
-and one of them belongs to a customer: `andreas.kalin-rs` must never
+and one of them belongs to a customer: `andreaskalin-rs` must never
 be used here.** Before "Log in with GitHub", check in the browser which
 account GitHub is signed in as, and sign out of the customer account if
 it is the one. The crates.io account stays bound to the GitHub identity
@@ -106,7 +106,7 @@ cannot do it.
    publish`, expiry one week.
 2. Scopes: `publish-new` and `publish-update`, nothing else.
 3. Crates: if the field accepts a pattern, `pathlamp*`; otherwise the
-   twenty-two names above.
+   twenty-three names above.
 4. Copy the token once; the page does not show it again. Run `cargo
    login` and paste it. You see: "Login token for `crates-io` saved".
 
@@ -170,7 +170,7 @@ and push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
 
 1. Revoke the token at https://crates.io/settings/tokens and run `cargo
    logout`.
-2. For each of the twenty-two crates: its Settings page on crates.io,
+2. For each of the twenty-three crates: its Settings page on crates.io,
    Trusted Publishing, Add, GitHub, with exactly these four fields:
 
    | Field | Value |
@@ -180,7 +180,7 @@ and push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
    | Workflow filename | `ci.yml` |
    | Environment | `release` |
 
-   Twenty-two identical forms.
+   Twenty-three identical forms.
 3. In the GitHub repository settings: a tag ruleset on `v*` that lets
    only the maintainer create, update or delete those tags, and the
    environment `release`, limited to tags `v*` (Deployment branches and
@@ -209,7 +209,7 @@ version, for instance as `v0.1.0-rehearsal`. `cargo publish
 that the token exchange succeeded.
 
 ⚠️ After a tag run has exchanged a token, switch on "Trusted
-Publishing Only" on each of the twenty-two crates, so that token publishing
+Publishing Only" on each of the twenty-three crates, so that token publishing
 is disabled.
 
 ### 8. Next release
@@ -217,7 +217,7 @@ is disabled.
 Automated: check that no job in `.github/workflows/ci.yml` has
 `continue-on-error`, bump the workspace version and the twenty-two `=<version>`
 requirements, run `cargo xtask docs` (the manual pages carry the
-version; see below) and commit what it changes, merge. ⚠️ Push the tag. CI publishes. You see: twenty-two
+version; see below) and commit what it changes, merge. ⚠️ Push the tag. CI publishes. You see: twenty-three
 `Published` lines in one job.
 
 ## Manual pages and shell completions
@@ -243,7 +243,7 @@ in `--help`.
 ## Fallback: a token in CI
 
 If trusted publishing does not work for this project, use a crates.io
-token scoped to `publish-update` and the twenty-two crate names, with an
+token scoped to `publish-update` and the twenty-three crate names, with an
 expiry, stored as a secret of the environment `release` named
 `CARGO_REGISTRY_TOKEN` (Settings, Environments, `release`, Environment
 secrets; never in the repository). The `publish` job is the same with

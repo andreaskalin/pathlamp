@@ -508,7 +508,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              and the marks, is found again in the new text: by its offset \
              when the text around it is unchanged, else by the text of its \
              line (of several equal lines, the one with the same lines \
-             around it), else by its heading, else by its line number (the \
+             around it; in a line that was changed, by the part of it \
+             that was not), else by its heading, else by its line number (the \
              last line when the file got shorter). Returns the document's \
              info with \
              `stage` (`exact`, `text`, `heading` or `line`: how the current \

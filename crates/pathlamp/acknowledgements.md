@@ -22,6 +22,14 @@ SOFTWARE.
 
 ---
 
+**Made with AI.** Nearly all of pathlamp's code, tests and documentation
+were written by AI (Anthropic's Claude), directed by Andreas Kalin, who
+decides what it does and how it should behave. Changes are tested
+automatically and reviewed mainly by AI, mostly Claude but also others,
+such as OpenAI's Codex; not every line has been read by a human.
+
+---
+
 # Third-party software
 
 Every crate that pathlamp depends on, directly or transitively, must be

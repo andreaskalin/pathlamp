@@ -78,8 +78,11 @@ fn has_line(screen: &Screen, line: &str) -> bool {
 #[test]
 fn spawn_runs_the_real_pathlamp_binary_and_shows_its_help() {
     // Tall enough that the whole help text fits and its first line stays
-    // on the screen as subcommands are added.
-    let size = Size { cols: 80, rows: 80 };
+    // on the screen as subcommands and lines are added.
+    let size = Size {
+        cols: 80,
+        rows: 100,
+    };
     let harness = Harness::spawn(pathlamp(), &["--help"], size, Options::default()).unwrap();
     // The help arrives in pieces: wait for the option checked too, or the
     // check races the child's output on a loaded machine.

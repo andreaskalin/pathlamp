@@ -21,6 +21,7 @@
 //!   the view off its anchor, and a jump ends the place, also one to
 //!   where the view stands.
 
+use pathlamp_nav::{ReAnchor, Stage};
 use pathlamp_text::Pos;
 
 use crate::place::LeftOn;
@@ -89,6 +90,36 @@ pub(crate) struct Held {
     /// The horizontal scroll the reader chose; the view has less of it
     /// where the lines reach less far.
     hscroll: usize,
+}
+
+/// What became of the character the cursor was on in a reload.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Character {
+    /// It is at this offset.
+    At(usize),
+    /// It is gone from its line, which was changed.
+    Changed,
+    /// Its line is gone too.
+    Gone,
+}
+
+impl Character {
+    /// What became of the one at `offset` in the reload `places` is of.
+    pub(crate) fn of(places: &ReAnchor, offset: usize) -> Character {
+        match (places.character(offset), places.place(offset)) {
+            (Some(at), _) => Character::At(at),
+            (None, (_, Stage::Snippet)) => Character::Changed,
+            _ => Character::Gone,
+        }
+    }
+
+    /// What became of it when the text was reloaded once more.
+    pub(crate) fn after(self, places: &ReAnchor) -> Character {
+        match self {
+            Character::At(offset) => Character::of(places, offset),
+            gone => gone,
+        }
+    }
 }
 
 /// A [`Held`] with the source line its rows are counted from, and the
@@ -266,6 +297,13 @@ impl DocView {
     /// `held` is counted from. The column cursor, while it is on, goes to
     /// the character at `pos` if it was `on_character`; on a row that
     /// draws none (a blank one, a table's divider), the row is the place.
+    /// The screen goes with the character, when that is what is at `pos`.
+    /// When it is gone, `pos` is only the nearest to it, and the screen
+    /// stays if that is on it. `was` is the line `held` was counted from in
+    /// the old text and what became of the character, asked only when it
+    /// matters. The screen that stays is counted from `line`, or from the
+    /// line with the old number when the line is gone and `pos` is
+    /// elsewhere (at a heading).
     /// Returns the place in the new text.
     pub(crate) fn show_reloaded(
         &mut self,
@@ -273,18 +311,38 @@ impl DocView {
         line: usize,
         pos: Pos,
         on_character: bool,
+        was: (usize, impl FnOnce(&DocView) -> Character),
         rows: usize,
     ) -> HeldPlace {
         let hscroll = self.hscroll;
         let has_row = self.show_held(line, Some(pos.offset), held, rows);
         let counted = self.global_cursor();
+        let same_shape = held.shape == self.shape();
+        let mut screen_row = held.screen_row;
         if self.column.is_some() {
             if on_character {
+                // The character may be on another row than the one counted.
                 self.place_column(pos.line, pos.col);
+                let cursor = self.global_cursor();
+                let (old_line, character) = was;
+                let stays = has_row && cursor == counted && line == old_line;
+                let moved = same_shape && !stays;
+                let from = moved.then(|| character(self)).and_then(|now| match now {
+                    Character::At(at) if at == pos.offset => None,
+                    Character::Gone => Some(old_line),
+                    _ => Some(line),
+                });
+                let top = from
+                    .map(|line| self.top_held(line, held))
+                    .filter(|&top| (top..top + rows).contains(&cursor));
+                if let Some(top) = top {
+                    screen_row = cursor - top;
+                }
+                let above = screen_row.min(rows.saturating_sub(1));
+                self.settle_at(cursor.saturating_sub(above), cursor, rows);
             } else {
                 self.column = Some(pos.offset);
             }
-            self.settle(rows);
         }
         let on_character = on_character && self.column.is_some();
         let offset = self.column.filter(|_| on_character).or(Some(pos.offset));
@@ -292,7 +350,6 @@ impl DocView {
         // The line may break into other rows than it did, so a row counted
         // in the old text is another text in the new. The place is taken
         // anew only then: far down a long line that costs.
-        let same_shape = held.shape == self.shape();
         let counts = if on_character {
             same_shape && has_row && stayed
         } else {
@@ -300,16 +357,9 @@ impl DocView {
         };
         let now = (!counts).then(|| self.held_place(line)).flatten();
         let held = match now {
-            // The character's row, on the row of the screen it had before
-            // unless the cursor left the row counted for it.
-            Some(now) if on_character => Held {
-                screen_row: if stayed {
-                    held.screen_row
-                } else {
-                    now.screen_row
-                },
-                ..now
-            },
+            // The character's row, on the row of the screen it had before,
+            // or has where the screen stayed.
+            Some(now) if on_character => Held { screen_row, ..now },
             // The row counted, with its own text.
             Some(now) if now.row == held.row => Held {
                 at: now.at,
@@ -318,6 +368,7 @@ impl DocView {
             },
             _ if on_character => Held {
                 at: self.offset_in(line, offset).unwrap_or(held.at),
+                screen_row,
                 ..held
             },
             _ => held,
@@ -338,6 +389,13 @@ impl DocView {
         };
         self.held = Some((self.anchor(), place));
         place
+    }
+
+    /// The row at the top of the screen when `held`, counted from source
+    /// line `line`, was on its row of it.
+    fn top_held(&mut self, line: usize, held: Held) -> usize {
+        let above = held.row - held.screen_row.cast_signed();
+        self.row_started(line).saturating_add_signed(above)
     }
 
     /// Takes the column cursor off and leaves the view on the place it

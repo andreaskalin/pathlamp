@@ -57,7 +57,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::breadcrumbs::Crumbs;
-use crate::held::{Anchor, HeldPlace};
+use crate::held::{Anchor, Character, HeldPlace};
 use crate::hints::{DEFAULT_ALPHABET, Hints};
 use crate::history::History;
 use crate::motion::percent_of_line;
@@ -1955,7 +1955,7 @@ pub fn follow(session: &mut Session) {
     }
     let mut moved = crate::search_mode::classify(session);
     if let Some(current) = &current {
-        crate::search_mode::took_over_reload(session, current);
+        crate::search_mode::took_over_reload(session, moved.as_mut(), current);
     }
     let typed_at = current
         .as_ref()
@@ -1991,6 +1991,9 @@ pub fn follow(session: &mut Session) {
     let mut placed = false;
     let mut held = None;
     let mut on_text = false;
+    // The text of a reload before it, where the cursor was in it, and the
+    // line `held` is counted from.
+    let mut was = None;
     let mut untold = false;
     // Whether the screen was kept, in rows the location may not say.
     let mut stayed = false;
@@ -2157,7 +2160,14 @@ pub fn follow(session: &mut Session) {
                         }
                         None => shown.held_place(from).map(|held| (held, 0)),
                     };
-                    on_text = shown.column_place().is_some_and(|place| place.drawn);
+                    let at = shown.shown.clone().zip(shown.text_at_cursor());
+                    let counted = held.map(|(_, lines)| from.saturating_add_signed(lines));
+                    was = at.zip(counted);
+                    on_text = if shown.column.is_some() {
+                        shown.column_place().is_some_and(|place| place.drawn)
+                    } else {
+                        typed_at.is_some() && shown.draws_text_at_cursor()
+                    };
                 } else if let Some(origin) = shown.search_origin(moved, back, restored) {
                     began = Some(origin);
                 } else if shown.keep_for_search(moved).is_some() {
@@ -2282,14 +2292,31 @@ pub fn follow(session: &mut Session) {
             // is the one of a reload in the mode, and then it ends.
             let ended = came_from.as_ref().is_some_and(|left| left.in_cursor_mode)
                 && shown.column.is_none();
+            // A line typed with the mode off left the cursor on a text, the
+            // match's: it is found as a character of the mode is.
+            let typed_off = on_text && shown.column.is_none();
             if ended {
                 shown.column = Some(pos.offset);
                 on_text = held.on_character;
+            } else if typed_off {
+                shown.column = Some(pos.offset);
             } else if shown.column.is_none() {
                 // It ended before, and `pos` is the start of the line.
                 held.on_character = false;
             }
-            shown.show_reloaded(held, from, pos, on_text, rows);
+            let (texts, counted) = was.unzip();
+            let character = |shown: &DocView| {
+                let texts = texts.zip(shown.shown.as_ref());
+                texts.map_or(Character::At(pos.offset), |((old, at), new)| {
+                    let places = pathlamp_nav::ReAnchor::new(&old.text, &new.text, &[], &[]);
+                    Character::of(&places, at)
+                })
+            };
+            let was = (counted.unwrap_or(from), character);
+            shown.show_reloaded(held, from, pos, on_text, was, rows);
+            if typed_off {
+                shown.end_column();
+            }
             if came_from.is_some() && shown.column.is_some() {
                 shown.come_back();
                 untold |= shown.cursor_source_line() != Some(line);
