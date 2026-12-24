@@ -12,9 +12,9 @@ Updated 2026-12-24, evening. **pathlamp 0.1.0 is on crates.io** (23 crates, tag
 `v0.1.0` on `b2bce82d`, install tested). The day's later work was merged into
 `main` afterwards.
 
-**Under way** in `../pathlamp-wt/search-pattern-2`: search-takes-a-pattern (`/` as a
-regular expression, P110), reviewed and corrected; red check and full suite run.
-Then merge and tick.
+**Merged since:** search-takes-a-pattern (`/` is a regular expression, P110).
+**Under way:** the adjustment of search-does-not-freeze (a design, no code), and a
+CI run on `main`, the first with the new time limits.
 
 **Before 0.2.0 is published** (the next version, P111; Andreas says when):
 search-does-not-freeze (8 points: a pattern can hold the viewer for seconds).
@@ -45,7 +45,8 @@ release binary rebuilt.
 
 ## Next
 
-1. The branch above. Then a CI run on `main`, the first with the new time limits.
+1. Read the CI run on `main` (stdin-pipe-test-macos is ticked by an arm64 Mac).
+   Then search-does-not-freeze as adjusted.
 2. The daily opus review: only what had none before its merge: the parser's
    (inline-places-parser to cells-without-leading-pipe), align-older-losses,
    file-named-dash, follow-hit-in-stdin, marks-after-reopen,
