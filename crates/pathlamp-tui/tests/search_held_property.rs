@@ -116,10 +116,11 @@ impl Twins {
     }
 
     /// A key to both; the instant one gets it later when it waits in the
-    /// held one. `answered` says that it needs the answer of a search.
-    fn key(&mut self, key: &str, answered: bool) {
+    /// held one, which it does behind a key whose answer is not there yet;
+    /// one whose match is known already runs at once.
+    fn key(&mut self, key: &str) {
         self.held.key(key);
-        if answered || !self.waiting.is_empty() {
+        if self.held.view.session_mut().search_awaited() {
             self.waiting.push(key.to_owned());
         } else {
             self.instant.key(key);
@@ -138,36 +139,40 @@ impl Twins {
     fn apply(&mut self, step: &Step) {
         match *step {
             Step::Open(backward) if !self.prompt => {
-                self.key(if backward { "?" } else { "/" }, false);
+                self.key(if backward { "?" } else { "/" });
                 self.prompt = true;
                 self.typed = 0;
             }
             Step::Char(c) if self.prompt && self.typed < 3 => {
-                self.key(&c.to_string(), false);
+                self.key(&c.to_string());
                 self.typed += 1;
             }
             Step::Backspace if self.prompt && self.typed > 0 => {
-                self.key("backspace", false);
+                self.key("backspace");
                 self.typed -= 1;
             }
             Step::Enter if self.prompt && self.waiting.is_empty() => {
-                self.key("enter", true);
+                self.key("enter");
                 self.prompt = false;
             }
             Step::Escape => {
-                // What waits is dropped.
+                // What waits is dropped. On an `n` that waits it ends the
+                // wait and nothing else.
+                let wait_only = self.waiting.first().is_some_and(|key| key == "n");
                 self.waiting.clear();
                 self.held.key("esc");
-                self.instant.key("esc");
+                if !wait_only {
+                    self.instant.key("esc");
+                }
                 self.release();
-                // Once more in the document, which empties the marks:
-                // whether an Escape that dropped an `n` did is not said.
-                self.key("esc", false);
+                // Once more in the document, which empties the marks and
+                // ends the cursor mode in both.
+                self.key("esc");
                 self.prompt = false;
             }
-            Step::Next if !self.prompt => self.key("n", true),
-            Step::Down if !self.prompt => self.key("j", false),
-            Step::Up if !self.prompt => self.key("k", false),
+            Step::Next if !self.prompt => self.key("n"),
+            Step::Down if !self.prompt => self.key("j"),
+            Step::Up if !self.prompt => self.key("k"),
             Step::Reload(above, below) => {
                 // Lines are only added, so that no line the cursor or the
                 // search stands on goes.

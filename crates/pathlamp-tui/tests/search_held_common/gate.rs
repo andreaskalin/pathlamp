@@ -91,9 +91,6 @@ impl Gate {
 
     /// Waits until `count` searches have come to the gate.
     pub fn wait_arrived(&self, count: usize) {
-        if std::env::var_os("PROBE").is_some() {
-            return;
-        }
         assert!(
             self.reaches(count, DEADLINE),
             "the search was not held: {} came to the hook of the search worker, not {count}",
