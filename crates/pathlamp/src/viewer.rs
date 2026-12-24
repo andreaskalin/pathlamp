@@ -291,7 +291,7 @@ fn print_pipe_if_it_fits(
         }
         std::thread::sleep(PIPE_POLL);
     }
-    let depth = color.output_depth(caps.color, crate::render::stdout_is_interactive());
+    let (depth, _sequences) = render::output_depth(color, caps.color);
     let rendered = match depth {
         None => render::render_current(session, width, glyphs),
         Some(depth) => {

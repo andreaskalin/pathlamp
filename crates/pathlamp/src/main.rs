@@ -586,7 +586,7 @@ fn requested_glyphs(glyphs: Option<GlyphSet>) -> Glyphs {
 /// status 1, as for `pathlamp run`.
 fn print_rendered(path: &str, width: usize, glyphs: Glyphs, color: ColorMode) -> io::Result<i32> {
     let mut caps = term_commands::detected().caps;
-    let depth = color.output_depth(caps.color, render::stdout_is_interactive());
+    let (depth, _sequences) = render::output_depth(color, caps.color);
     let mut session = term_commands::session();
     let rendered = match depth {
         None => render::render_file(&mut session, path, width, glyphs),
@@ -716,19 +716,21 @@ fn missing_file_help() -> io::Result<i32> {
     Ok(USAGE_ERROR)
 }
 
-/// The one line `pathlamp FILE` prints where there is no viewer.
+/// The one line `pathlamp FILE` prints on a console without a viewer.
 fn no_viewer_message(file: &str) -> String {
     sanitise(&format!(
-        "pathlamp: there is no interactive viewer on this platform; \
+        "pathlamp: this console does not process the escape sequences the \
+         interactive viewer needs; \
          use `pathlamp render {file}` or `pathlamp serve --headless`\n"
     ))
     .into_owned()
 }
 
-/// Where the viewer cannot start because the platform does not support
-/// it (the `Unsupported` error kind, which `pathlamp-platform` gives
-/// where it has nothing to offer), says so on `err` and ends with status
-/// 1; any other error is the caller's to report.
+/// Where the viewer cannot start because the console does not process
+/// escape sequences (the `Unsupported` error kind, which
+/// `pathlamp_platform::tty::raw_mode` gives on such a Windows console,
+/// left as it was), says so on `err` and ends with status 1; any other
+/// error is the caller's to report.
 fn refuse_unsupported_viewer(
     error: io::Error,
     file: &str,
