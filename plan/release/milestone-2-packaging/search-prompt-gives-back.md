@@ -29,3 +29,41 @@ so that `n` still goes to the next match of my last search.
 * **Crates:** pathlamp-core, pathlamp-tui. **Split roles** (P100). After
   search-place-mode-off. Reviewed before its merge.
 * **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+
+## Test writer's notes
+
+Tests: `search_gives_back.rs` (pathlamp-core, 8, red),
+`search_prompt_gives_back.rs` (pathlamp-tui, 17, red) and
+`search_prompt_gives_back_guards.rs` (8, green). Most compare with a
+viewer that had the same done to it and no search prompt.
+
+Changed tests:
+
+* `search.rs`: the test of a step after an abort pinned the aborted
+  pattern; it now asks for the accepted one (red). Four others used
+  `search.abort` to end a search and repeat its pattern; they accept it
+  or leave it in progress (green before and after).
+* `search_highlight.rs`: `n` after Escape marked the cancelled pattern;
+  it is now accepted first (red).
+
+Read as follows, for the orchestrator to settle:
+
+* With no earlier accepted search, `n` after Escape is the answer before
+  the prompt, `search.no_pattern`, not a step to what was cancelled.
+* A pattern given to `search.start` counts as accepted only after
+  `search.accept`. While it is in progress `n` is of it, as today.
+* After a reload while typing only `n` and `N` are compared; the
+  highlights are either none, as without a prompt, or the accepted
+  pattern's.
+
+Already right: what an accepted search replaces, `n` while a search by
+command is in progress, the find and filter prompts, Enter from the
+record view and from a focused pane, `/` in the directory pane (its
+find).
+
+Not pinned:
+
+* Enter on an empty line. Today it aborts, so it follows Escape; the
+  docs do not say whether it should repeat the last search.
+* The record view and the focus after another document was shown while
+  the prompt was open.
