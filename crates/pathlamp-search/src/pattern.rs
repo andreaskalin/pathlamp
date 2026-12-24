@@ -1,16 +1,24 @@
 //! The regular expression that is compiled for a pattern as typed, for
-//! every `mode=regex`. It is the syntax of the `regex` crate, but a `{`
-//! that begins no repetition, an operator with nothing to repeat and an
-//! empty pair of parentheses are text, and a match stays within its line unless the pattern names a line end:
-//! `\n`, `\r`, the character itself or its code, alone or in a class, or
-//! `(?s)` with a dot. `^`, `$` and the dot are the `regex` crate's in its
-//! CRLF mode, in which the result is to be compiled.
+//! every `mode=regex`. It is the syntax of the `regex` crate, but
+//!
+//! * a `{` that begins no repetition, an operator with nothing to repeat
+//!   and an empty pair of parentheses are text;
+//! * a match stays within its line unless the pattern names a line end:
+//!   `\n`, `\r`, the character itself or its code, alone or in a class,
+//!   `(?s)` with a dot, or a bracketed class that has every character.
+//!
+//! The first is done to the pattern as a string, the second to its syntax
+//! tree, so that nothing has to be written in the syntax of a class.
 
 use std::convert::Infallible;
 
 use regex_syntax::ast::parse::Parser;
-use regex_syntax::ast::{self, Ast, ClassSetItem, Span, Visitor};
-use regex_syntax::hir::translate::Translator;
+use regex_syntax::ast::{
+    self, Ast, ClassBracketed, ClassSet, ClassSetBinaryOp, ClassSetBinaryOpKind, ClassSetItem,
+    ClassSetUnion, Literal, LiteralKind, Visitor,
+};
+use regex_syntax::hir::translate::{Translator, TranslatorBuilder};
+use regex_syntax::hir::{Class, HirKind};
 use regex_syntax::is_meta_character;
 
 use crate::PatternError;
@@ -32,94 +40,104 @@ pub(crate) fn text(typed: &str) -> Option<String> {
     Some(text)
 }
 
-/// The regular expression for the pattern `typed`. The offset of an error
-/// is one in `typed`.
-pub(crate) fn body(typed: &str) -> Result<String, PatternError> {
+/// The regular expression for the pattern `typed`, in which nothing is left
+/// to the flags it is compiled with. The offset of an error is one in
+/// `typed`.
+pub(crate) fn body(typed: &str, ignore_case: bool) -> Result<String, PatternError> {
     let text = text_offsets(typed);
     let pattern = with_backslashes(typed, &text);
     let error = |offset: usize, message: String| PatternError {
         offset: typed_offset(offset, &text),
         message,
     };
-    let ast = Parser::new()
+    let mut ast = Parser::new()
         .parse(&pattern)
         .map_err(|e| error(e.span().start.offset, e.kind().to_string()))?;
-    Translator::new()
+    keep_within_line(&mut ast);
+    let hir = TranslatorBuilder::new()
+        .case_insensitive(ignore_case)
+        .multi_line(true)
+        .crlf(true)
+        .build()
         .translate(&pattern, &ast)
         .map_err(|e| error(e.span().start.offset, e.kind().to_string()))?;
-    Ok(within_lines(&pattern, &ast))
+    Ok(format!("(?-i:{hir})"))
 }
 
-/// `pattern`, whose syntax tree is `ast`, with the line ends taken out of
-/// each class that does not name them.
-fn within_lines(pattern: &str, ast: &Ast) -> String {
-    let classes = match ast::visit(ast, Classes::default()) {
-        Ok(classes) => classes,
-        Err(never) => match never {},
+/// Takes the line ends that it does not name out of each class of `ast`.
+fn keep_within_line(ast: &mut Ast) {
+    let class = match ast {
+        Ast::Repetition(repetition) => return keep_within_line(&mut repetition.ast),
+        Ast::Group(group) => return keep_within_line(&mut group.ast),
+        Ast::Alternation(alternation) => {
+            return alternation.asts.iter_mut().for_each(keep_within_line);
+        }
+        Ast::Concat(concat) => return concat.asts.iter_mut().for_each(keep_within_line),
+        Ast::ClassPerl(class) => ClassSetItem::Perl((**class).clone()),
+        Ast::ClassUnicode(class) => ClassSetItem::Unicode((**class).clone()),
+        Ast::ClassBracketed(class) if has_every_character(class) => return,
+        Ast::ClassBracketed(class) => ClassSetItem::Bracketed(class.clone()),
+        _ => return,
     };
-    let mut body = String::with_capacity(pattern.len());
-    let mut copied = 0;
-    for class in classes {
-        let unnamed = match (class.names_lf, class.names_cr) {
-            (false, false) => r"\r\n",
-            (true, false) => r"\r",
-            (false, true) => r"\n",
-            (true, true) => continue,
-        };
-        let (start, end) = (class.span.start.offset, class.span.end.offset);
-        body.push_str(&pattern[copied..start]);
-        body.push_str(&format!("[{}--[{unnamed}]]", class.printed));
-        copied = end;
-    }
-    body.push_str(&pattern[copied..]);
-    body
+    let span = *ast.span();
+    let Ok(named) = ast::visit(ast, Named::default());
+    let line_ends = ['\r', '\n'].into_iter().filter(|c| !named.contains(c));
+    let line_ends = ClassSetUnion {
+        span,
+        items: line_ends
+            .map(|c| {
+                ClassSetItem::Literal(Literal {
+                    span,
+                    kind: LiteralKind::Verbatim,
+                    c,
+                })
+            })
+            .collect(),
+    };
+    *ast = Ast::class_bracketed(ClassBracketed {
+        span,
+        negated: false,
+        kind: ClassSet::BinaryOp(ClassSetBinaryOp {
+            span,
+            kind: ClassSetBinaryOpKind::Difference,
+            lhs: Box::new(ClassSet::Item(class)),
+            rhs: Box::new(ClassSet::Item(ClassSetItem::Union(line_ends))),
+        }),
+    });
 }
 
-/// A class of a pattern, with all that is nested in it, and the line ends
-/// written in it. One that is written in a negated class is not in that
-/// class, so it does not matter that it counts.
-struct Class {
-    span: Span,
-    /// The class as the syntax tree has it: a comment after it, which can
-    /// be in its span, is not in this.
-    printed: String,
-    names_lf: bool,
-    names_cr: bool,
+/// Whether `class` is a way to write "any character", as `[\s\S]`.
+fn has_every_character(class: &ClassBracketed) -> bool {
+    let class = Ast::class_bracketed(class.clone());
+    let hir = Translator::new().translate("", &class);
+    hir.is_ok_and(|hir| match hir.kind() {
+        HirKind::Class(Class::Unicode(class)) => class
+            .ranges()
+            .iter()
+            .any(|range| (range.start(), range.end()) == ('\0', char::MAX)),
+        _ => false,
+    })
 }
 
-/// Collects the classes of a pattern, in order.
+/// Collects the characters written in a class, with all that is nested in
+/// it. One that is written in a negated class is not in that class, so it
+/// does not matter that it counts as named.
 #[derive(Default)]
-struct Classes(Vec<Class>);
+struct Named(Vec<char>);
 
-impl Visitor for Classes {
-    type Output = Vec<Class>;
+impl Visitor for Named {
+    type Output = Vec<char>;
     type Err = Infallible;
 
-    fn finish(self) -> Result<Vec<Class>, Infallible> {
+    fn finish(self) -> Result<Vec<char>, Infallible> {
         Ok(self.0)
     }
 
-    fn visit_pre(&mut self, ast: &Ast) -> Result<(), Infallible> {
-        if let Ast::ClassUnicode(_) | Ast::ClassPerl(_) | Ast::ClassBracketed(_) = ast {
-            self.0.push(Class {
-                span: *ast.span(),
-                printed: ast.to_string(),
-                names_lf: false,
-                names_cr: false,
-            });
-        }
-        Ok(())
-    }
-
     fn visit_class_set_item_pre(&mut self, item: &ClassSetItem) -> Result<(), Infallible> {
-        let written = match item {
-            ClassSetItem::Literal(literal) => [literal.c; 2],
-            ClassSetItem::Range(range) => [range.start.c, range.end.c],
-            _ => return Ok(()),
-        };
-        if let Some(class) = self.0.last_mut() {
-            class.names_lf |= written.contains(&'\n');
-            class.names_cr |= written.contains(&'\r');
+        match item {
+            ClassSetItem::Literal(literal) => self.0.push(literal.c),
+            ClassSetItem::Range(range) => self.0.extend([range.start.c, range.end.c]),
+            _ => {}
         }
         Ok(())
     }

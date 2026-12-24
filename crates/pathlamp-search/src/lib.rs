@@ -153,8 +153,6 @@ impl Matcher {
         let (regex, body) = compile(query)?;
         let line_bound = regex_syntax::ParserBuilder::new()
             .case_insensitive(is_insensitive(query))
-            .multi_line(true)
-            .crlf(true)
             .build()
             .parse(&body)
             .is_ok_and(|hir| stays_in_line(&hir));
@@ -224,7 +222,7 @@ fn ranges(regex: &regex::Regex, text: &TextStore) -> Vec<Range> {
 fn compile(query: &Query) -> Result<(regex::Regex, String), PatternError> {
     let body = match literal(query) {
         Some(text) => regex::escape(&text),
-        None => pattern::body(&query.pattern)?,
+        None => pattern::body(&query.pattern, is_insensitive(query))?,
     };
     let body = if query.word {
         format!(r"\b(?:{body})\b")
@@ -233,8 +231,6 @@ fn compile(query: &Query) -> Result<(regex::Regex, String), PatternError> {
     };
     let regex = regex::RegexBuilder::new(&body)
         .case_insensitive(is_insensitive(query))
-        .multi_line(true)
-        .crlf(true)
         .build()
         .map_err(|e| PatternError {
             offset: 0,
