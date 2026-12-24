@@ -237,3 +237,28 @@ Tests: 1 `records_reordered_budget.rs`, 3 `moved_record.rs`, 4
 `prompt_escape_after_reload.rs`, `prompt_escape_lost_character.rs`
 (pathlamp-tui). For 4 a linear walk alone is not enough: a line with too little
 in common need not be compared with its neighbours.
+
+## Implementer's notes, after the second review (2026-12-24)
+
+* **Cost and moved records** (`runs.rs`) have one answer. Of the blocks that
+  each text has once, the runs that keep their order in both lines, with the
+  most text, are the frame of the line. Only what is between two of them is
+  walked, without the records that were moved. Those parts do not overlap, so
+  the work is bounded by the length of the two lines and needs no budget of
+  its own. A place in a change goes to the end of the last run before it that
+  is in order; one in a moved record is still found there.
+* Two lines that share no block of 64 bytes are searched 4 kB ahead for the
+  next run, not 64. With too little in common the lines beside are not
+  compared.
+* The hash of the blocks has another base in each comparison, so a file
+  cannot be made to have hashes that are slow to look up.
+* **Escape from a prompt** (`prompt/origin.rs`): the character of the place is
+  followed from the text the prompt was opened in to the one shown, over any
+  number of reloads.
+* **One comparison per reload** is not shared by the session and the viewer:
+  a `ReAnchor` borrows both texts, and the session does not keep the old one.
+  Within `over_reload`, `took_over_reload` and the prompt one is shared now.
+* **Times**, one-line JSON sorted another way, in a release build: 15 ms for
+  200 kB, 76 ms for 1 MB, 0.7 s for 8 MB (debug: 0.2, 0.9 and 7.2 s).
+* **Left:** of records of about 90 bytes that were all sorted another way,
+  half are found; shorter ones have no block of their own and are not.
