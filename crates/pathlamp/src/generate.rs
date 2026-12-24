@@ -16,9 +16,10 @@ const SHELLS: [(&str, Shell); 3] = [
 const NAME: &str = "pathlamp";
 
 /// A copy of `command` with the arguments `global` ones pass down to
-/// its subcommands already in place.
+/// its subcommands already in place, and the version without the commit
+/// of the build: the generated files are the same for every build.
 fn built(command: &Command) -> Command {
-    let mut command = command.clone();
+    let mut command = command.clone().version(env!("CARGO_PKG_VERSION"));
     command.build();
     command
 }

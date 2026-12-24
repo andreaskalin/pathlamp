@@ -25,6 +25,10 @@ install it from a checkout:
 cargo install --path crates/pathlamp
 ```
 
+When you report a bug, give what `pathlamp --version` says. A release
+build from the repository names its commit too, as in
+`pathlamp 0.1.0 (3f2a91c)`.
+
 The README says more about the build, including the build without
 tree-sitter. Other ways to install it are not written yet.
 

@@ -312,7 +312,20 @@ const HELP_MAX_WIDTH: usize = 100;
 /// The command as the binary runs it: the help wraps at the terminal's
 /// width, and at most `HELP_MAX_WIDTH` columns.
 fn cli_command() -> clap::Command {
-    Cli::command().max_term_width(HELP_MAX_WIDTH)
+    command_saying(option_env!("PATHLAMP_BUILD_COMMIT"))
+}
+
+/// The command of a build whose `--version` and `-V` say `commit` after
+/// the version.
+fn command_saying(commit: Option<&str>) -> clap::Command {
+    let command = Cli::command().max_term_width(HELP_MAX_WIDTH);
+    let Some(commit) = commit else {
+        return command;
+    };
+    // clap takes a `&'static str` without its `string` feature; a
+    // process makes a few commands at most.
+    let version = format!("{} ({commit})", env!("CARGO_PKG_VERSION"));
+    command.version(&*String::leak(version))
 }
 
 /// A viewer-only option (one that is not `global`, and FILE) given before
@@ -1032,6 +1045,63 @@ mod tests {
             let expected: Vec<String> =
                 items.iter().map(|item| sanitise(item).into_owned()).collect();
             proptest::prop_assert_eq!(lines, expected);
+        }
+    }
+}
+
+#[cfg(test)]
+mod version_commit_tests {
+    use super::*;
+    use clap::error::ErrorKind;
+
+    const COMMIT: &str = "3f2a91c";
+
+    /// What `pathlamp FLAG` prints for a build that says `commit`.
+    fn printed(commit: Option<&str>, flag: &str) -> (ErrorKind, String) {
+        let error = command_saying(commit)
+            .try_get_matches_from(["pathlamp", flag])
+            .unwrap_err();
+        (error.kind(), error.render().to_string())
+    }
+
+    #[test]
+    fn the_version_flags_say_the_commit_after_the_version() {
+        let expected = format!("pathlamp {} ({COMMIT})\n", env!("CARGO_PKG_VERSION"));
+        for flag in ["--version", "-V"] {
+            assert_eq!(
+                printed(Some(COMMIT), flag),
+                (ErrorKind::DisplayVersion, expected.clone()),
+                "{flag}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_version_flags_say_the_version_alone_without_a_commit() {
+        let expected = format!("pathlamp {}\n", env!("CARGO_PKG_VERSION"));
+        for flag in ["--version", "-V"] {
+            assert_eq!(
+                printed(None, flag),
+                (ErrorKind::DisplayVersion, expected.clone()),
+                "{flag}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_help_the_pages_and_the_completions_never_say_the_commit() {
+        // Else the rest would hold for a command that ignores the commit.
+        let version = printed(Some(COMMIT), "--version").1;
+        assert!(version.contains(COMMIT), "{version}");
+
+        for flag in ["--help", "-h"] {
+            assert_eq!(printed(Some(COMMIT), flag), printed(None, flag), "{flag}");
+        }
+        let (with, without) = (command_saying(Some(COMMIT)), command_saying(None));
+        assert_eq!(generate::kinds(&with), generate::kinds(&without));
+        for kind in generate::kinds(&without) {
+            let text = |command| String::from_utf8(generate::render(command, &kind).unwrap());
+            assert_eq!(text(&with), text(&without), "{kind}");
         }
     }
 }

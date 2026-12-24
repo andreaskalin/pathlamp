@@ -28,7 +28,12 @@ the repository.
 Below 1.0 cargo reads them the same way: a new second part may break
 something, a new third part is safe to upgrade to. Every published number
 is permanent, so none is spent on a build: between releases the commit
-says which code it is. All crates of the workspace have one version.
+says which code it is: `pathlamp --version` of a release build from the
+repository ends in it, as in `pathlamp 0.1.0 (3f2a91c)`, while the
+published crate and a build at the tag of its version say `pathlamp 0.1.0`.
+The commit is the one the build was made on, with or without changes not
+committed, and a tag made after a build does not by itself change what it
+says. All crates of the workspace have one version.
 
 ## Rate limit
 
@@ -173,7 +178,8 @@ scripts/install-smoke.sh --container podman
 
 (or `--registry` on a machine that has cargo). It runs `cargo install
 pathlamp` into a temporary root and checks that `pathlamp --version`
-prints `pathlamp <workspace version>`. The install builds the default
+prints `pathlamp <workspace version>` (with `--path`, a commit may follow
+it). The install builds the default
 features, tree-sitter among them, so the machine needs a C compiler;
 `--no-default-features` (a build without tree-sitter and without C) is
 not what `cargo install pathlamp` gives. Then tag the published commit
