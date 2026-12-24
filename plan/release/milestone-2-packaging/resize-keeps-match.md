@@ -79,3 +79,15 @@ fault above: it does not depend on timing, the view shows it, and
 `reload_while_typing_cases.rs` relies on it ("a lower screen takes the cursor
 along"). But the second criterion, read literally, does not hold there. vim
 scrolls instead and keeps the cursor. There is no test for it here.
+
+## Settled by the orchestrator (2026-12-24)
+
+* The correction as suggested: `report_view` and `follow`, cursor mode off only.
+  That a scroll which leaves the cursor's line where it is keeps the match too is
+  wanted, and gets a test.
+* Criterion 2 is about a match that stays on the screen. When the screen is made
+  lower and the match falls off it, the view takes the cursor along to its last
+  row, as `ViewState::attach` says. vim scrolls and keeps the cursor: a story of
+  its own.
+* `tell_place` in `crates/pathlamp-tui/src/link.rs`: the implementer looks whether
+  following a link after a resize loses the place, and corrects it if it does.
