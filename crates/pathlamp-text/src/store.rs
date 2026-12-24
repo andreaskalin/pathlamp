@@ -214,6 +214,12 @@ pub fn complete_prefix_len(bytes: &[u8]) -> usize {
 }
 
 impl TextStore {
+    /// Whether this is the very text of `other`: a clone of it, not one
+    /// read again.
+    pub fn is_same(&self, _other: &TextStore) -> bool {
+        false
+    }
+
     /// Decode `bytes` lossily and build the line index.
     pub fn from_bytes(bytes: &[u8]) -> Self {
         let mut text = String::with_capacity(bytes.len());
@@ -454,6 +460,17 @@ impl TextStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_clone_shares_the_text_and_is_the_same_one() {
+        let s = TextStore::from_bytes(b"one\ntwo");
+        let clone = s.clone();
+        assert_eq!(clone.text().as_ptr(), s.text().as_ptr());
+        assert!(clone.is_same(&s));
+        let read_again = TextStore::from_bytes(b"one\ntwo");
+        assert_eq!(read_again, s);
+        assert!(!read_again.is_same(&s));
+    }
 
     #[test]
     fn one_byte_order_mark_at_the_start_is_counted() {
