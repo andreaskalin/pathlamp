@@ -30,7 +30,7 @@ use pathlamp_core::command::{
     CommandSpec, Context, Empty, Error, Layer, NoParams, RegisterError, Registry, Stability,
     parse_command_string,
 };
-use pathlamp_core::{Session, held_history_entry, hold_history_entry};
+use pathlamp_core::{Session, held_history_entry};
 use ratatui::buffer::Buffer;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -38,13 +38,16 @@ use serde_json::{Value, json};
 use tui_input::{Input, InputRequest};
 use unicode_segmentation::UnicodeSegmentation;
 
-use crate::place::Rows;
 use crate::status::{clean, ellipsis, text_width, truncate_left};
 use crate::style::cell_style;
-use crate::view::{Position, ViewState};
+use crate::view::ViewState;
 
 mod finder;
+mod origin;
 mod search;
+
+use origin::Origin;
+pub(crate) use origin::give_back;
 
 /// Which prompt is open, and so which history ring it recalls from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -91,6 +94,8 @@ pub struct PromptState {
     open: bool,
     /// Where the view was when the prompt opened, while it is open.
     origin: Option<Origin>,
+    /// The origin of a prompt given up, until the view gives it back.
+    given_up: Option<Origin>,
     /// For a search prompt: whether it looks backward (`?`).
     backward: bool,
     /// What the open `search` or `filter` prompt last handed to
@@ -120,44 +125,6 @@ pub struct PromptState {
     /// Whether a search was accepted and the view has not caught up
     /// with its jump yet ([`crate::search_mode`]).
     searched: bool,
-}
-
-/// What `prompt.abort` puts back: the session's location and the view.
-/// The core holds the history entry the session was at
-/// ([`hold_history_entry`]).
-struct Origin {
-    /// The session's location, as `session.info` gives it: after a
-    /// `doc.close`, it can be in another file than the entry held.
-    location: Value,
-    position: Option<Position>,
-}
-
-impl Origin {
-    /// Whether the document of the location is among those of
-    /// `documents`, what `doc.list` returned.
-    fn is_open(&self, documents: &Value) -> bool {
-        documents["documents"].as_array().is_some_and(|open| {
-            open.iter()
-                .any(|document| document["path"] == self.location["path"])
-        })
-    }
-
-    /// The entry of `list`, what `nav.history` returned, that has the
-    /// location: `held`, the one the session was at, or, when that is of
-    /// another file (after a `doc.close`), the one a jump since recorded
-    /// it as, right after it. `None` when neither is in its file.
-    fn entry(&self, held: usize, list: &Value) -> Option<usize> {
-        let path = self.location["path"].as_str()?;
-        [held, held + 1]
-            .into_iter()
-            .find(|&index| entry(list, index)["path"].as_str() == Some(path))
-    }
-}
-
-/// The location of entry `index` of what `nav.history` returned; null
-/// when there is none.
-fn entry(list: &Value, index: usize) -> &Value {
-    &list["entries"][index]["location"]
 }
 
 /// The names of the `search.tree` options a project prompt has.
@@ -492,11 +459,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 &["smart", "sensitive", "insensitive"],
             )?;
             if kind.is_finder() {
-                let mut restored = None;
-                if ctx.state_mut().open && !keeps_origin(ctx.state_mut().kind) {
-                    restored = search::abort(ctx);
-                }
-                record_origin(ctx, restored.as_ref());
+                open_over(ctx);
                 if let Err(error) = finder::open(ctx, kind) {
                     let prompt = ctx.state_mut();
                     if !prompt.open {
@@ -511,11 +474,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 search::open(ctx, kind, backward, presets)?;
                 return Ok(Empty {});
             }
-            let mut restored = None;
-            if ctx.state_mut().open && !keeps_origin(ctx.state_mut().kind) {
-                restored = search::abort(ctx);
-            }
-            record_origin(ctx, restored.as_ref());
+            open_over(ctx);
             let prompt = ctx.state_mut();
             prompt.open(PromptKind::Command);
             prompt.candidates.clear();
@@ -593,7 +552,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
         |ctx: &mut Context<'_, PromptState>, _: NoParams| {
             ctx.state_mut().open_line()?;
             if !keeps_origin(ctx.state_mut().kind) {
-                let _ = search::abort(ctx);
+                search::abort(ctx);
                 return Ok(Empty {});
             }
             let origin = ctx.state_mut().origin.take();
@@ -609,17 +568,13 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let shown = ctx.dispatch("session.info", json!({}))?;
             let index = list["index"].as_u64().and_then(|i| usize::try_from(i).ok());
             let held = held_history_entry(ctx.registry_mut());
-            if index == held && shown["location"]["path"] == origin.location["path"] {
-                if let (Some(view), Some(position)) =
-                    (ctx.other_state::<ViewState>(), origin.position)
-                {
-                    view.restore(position);
-                }
-            } else if let Some(index) = held.and_then(|held| origin.entry(held, &list)) {
-                // The entry is where the view was; the session shows it
-                // again with its view.
+            if index != held || shown["location"]["path"] != origin.location["path"] {
+                let Some(index) = held.and_then(|held| origin.entry(held, &list)) else {
+                    return Ok(Empty {});
+                };
                 ctx.dispatch("nav.jump", json!({ "index": index }))?;
             }
+            ctx.state_mut().given_up = Some(origin);
             Ok(Empty {})
         },
     )?;
@@ -756,59 +711,15 @@ fn keeps_origin(kind: PromptKind) -> bool {
     kind == PromptKind::Command || kind.is_finder()
 }
 
-/// Records where the view is, for `prompt.abort`, unless a prompt that
-/// keeps an origin is open already. `restored` is the location that the
-/// abort of a search, made just before, put the session back at: the
-/// view follows the session on its next turn only, so it still shows
-/// the match, and the origin is the place the search began.
-fn record_origin(ctx: &mut Context<'_, PromptState>, restored: Option<&Value>) {
-    if !ctx.state_mut().open {
-        let view = ctx.other_state::<ViewState>();
-        let (shown, before) = view.map_or((None, None), |view| {
-            (view.active().position(), view.before_search())
-        });
-        let location = ctx
-            .dispatch("session.info", json!({}))
-            .map(|info| info["location"].clone())
-            .unwrap_or_default();
-        hold_history_entry(ctx.registry_mut());
-        let origin = Origin {
-            location,
-            position: restored
-                .and_then(|location| began(location, shown, before))
-                .or(shown),
-        };
-        ctx.state_mut().origin = Some(origin);
+/// Makes way for a prompt that keeps an origin, and records it: another one
+/// that is open ends first.
+fn open_over(ctx: &mut Context<'_, PromptState>) {
+    let prompt = ctx.state_mut();
+    let kind = Some(prompt.kind).filter(|&kind| prompt.open && !keeps_origin(kind));
+    if kind.is_some() {
+        search::abort(ctx);
     }
-}
-
-/// The place of the location a search was aborted to: its line, rows
-/// and horizontal scroll, and the cursor's offset while the column
-/// cursor is on in `shown`. A location the session was told no view of has
-/// the one of `before`, where the view was as the search began.
-fn began(location: &Value, shown: Option<Position>, before: Option<Position>) -> Option<Position> {
-    let line = usize::try_from(location["pos"]["line"].as_u64()?).ok()?;
-    let of_view = |name: &str| usize::try_from(location["view"][name].as_u64()?).ok();
-    let of_location = of_view("top_line").map(|top_line| Rows {
-        top_line,
-        top_row: of_view("top_row").unwrap_or(0),
-        cursor_row: of_view("cursor_row"),
-    });
-    let rows = of_location.or(before.map(|before| before.rows))?;
-    let hscroll = of_view("hscroll")
-        .or(before.map(|before| before.hscroll))
-        .unwrap_or(0);
-    let offset = shown.and_then(|place| place.offset).and_then(|_| {
-        location["pos"]["offset"]
-            .as_u64()
-            .and_then(|offset| usize::try_from(offset).ok())
-    });
-    Some(Position {
-        line,
-        offset,
-        rows,
-        hscroll,
-    })
+    origin::record(ctx, kind == Some(PromptKind::Search));
 }
 
 /// Closes the prompt: nothing is drawn of it and its key context goes.
@@ -979,26 +890,6 @@ pub(crate) fn leaves_cursor_mode(session: &mut Session) -> bool {
         .is_some_and(|prompt| prompt.open && prompt.kind != PromptKind::Search)
 }
 
-/// A reload moved the place the view shows: the command prompt that is
-/// open gives back, on `prompt.abort`, the place the view shows now
-/// (the re-anchored one, since the prompt does not move the view), not
-/// the position of the old revision. A search prompt records none: its
-/// session holds the re-anchored start. The reader who scrolled while
-/// the prompt was open is back at the re-anchored place too; the client
-/// cannot re-anchor a position of its own.
-pub(crate) fn reanchor_origin(session: &mut Session) {
-    let position = session
-        .state_mut::<ViewState>()
-        .and_then(|view| view.active().position());
-    if let Some(origin) = session
-        .state_mut::<PromptState>()
-        .filter(|prompt| prompt.open && keeps_origin(prompt.kind))
-        .and_then(|prompt| prompt.origin.as_mut())
-    {
-        origin.position = position;
-    }
-}
-
 /// Whether a search was accepted since this was last asked.
 pub(crate) fn take_searched(session: &mut Session) -> bool {
     session
@@ -1036,11 +927,12 @@ pub(crate) fn apply(session: &mut Session) {
     }
 }
 
-/// Whether the key stack holds what [`apply`] would put there.
+/// Whether the key stack holds what [`apply`] would put there, and nothing
+/// is left to be given back ([`give_back`]).
 pub(crate) fn is_applied(session: &mut Session) -> bool {
-    session
-        .state_mut::<PromptState>()
-        .is_none_or(|prompt| prompt.contexts() == (prompt.applied, prompt.applied_pick))
+    session.state_mut::<PromptState>().is_none_or(|prompt| {
+        prompt.given_up.is_none() && prompt.contexts() == (prompt.applied, prompt.applied_pick)
+    })
 }
 
 /// Takes the `prompt` context, and the `pick` above it, off the key
@@ -1223,44 +1115,7 @@ fn candidate_rows(candidates: &[String], room: usize) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::{Value, json};
-
-    use super::{Origin, candidate_rows};
-
-    fn at(path: &str, line: u64) -> Value {
-        json!({"path": path, "pos": {"line": line}})
-    }
-
-    fn list(entries: &[Value], index: usize) -> Value {
-        let entries: Vec<Value> = entries.iter().map(|l| json!({"location": l})).collect();
-        json!({"entries": entries, "index": index})
-    }
-
-    fn origin(location: Value) -> Origin {
-        Origin {
-            location,
-            position: None,
-        }
-    }
-
-    #[test]
-    fn the_entry_of_the_origin_is_the_one_it_was_at_or_the_one_a_jump_added_after_it() {
-        let at_entry = origin(at("/b", 2));
-        let entries = [at("/a", 1), at("/b", 2), at("/c", 1)];
-        assert_eq!(at_entry.entry(1, &list(&entries, 2)), Some(1));
-        let after_a_close = origin(at("/a", 5));
-        assert_eq!(after_a_close.entry(1, &list(&entries, 2)), None);
-        let entries = [at("/a", 1), at("/b", 2), at("/a", 5), at("/g", 3)];
-        assert_eq!(after_a_close.entry(1, &list(&entries, 3)), Some(2));
-    }
-
-    #[test]
-    fn the_document_of_the_origin_is_open_while_it_is_listed() {
-        let listed = json!({"documents": [{"path": "/a"}, {"path": "/b"}]});
-        assert!(origin(at("/b", 2)).is_open(&listed));
-        assert!(!origin(at("/c", 2)).is_open(&listed));
-        assert!(!origin(Value::Null).is_open(&listed));
-    }
+    use super::candidate_rows;
 
     fn names(count: usize) -> Vec<String> {
         (0..count)

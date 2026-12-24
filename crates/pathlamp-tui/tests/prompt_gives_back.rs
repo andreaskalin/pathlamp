@@ -1,0 +1,125 @@
+//! What else Escape from the command prompt and the finders gives back
+//! (release 2, command-prompt-keeps-column): the screen from before the
+//! prompt, whatever a script, a reload or a new size did meanwhile.
+//! `prompt_keeps_column.rs` has the session's column.
+
+mod mouse_common;
+mod mouse_select_common;
+mod prompt_keeps_column_common;
+
+use std::path::Path;
+
+use mouse_select_common::*;
+use pathlamp_tui::{Event, EventLoop, Size};
+use prompt_keeps_column_common::*;
+use serde_json::{Value, json};
+use tempfile::TempDir;
+
+/// Thirty lines that wrap in three rows each.
+fn wrapped() -> String {
+    (1..=30)
+        .map(|n| format!("line {n} {}\n", "zz word ".repeat(9)))
+        .collect()
+}
+
+/// The top of the screen is the second row of a wrapped line.
+fn under_a_cut_line() -> (EventLoop, TempDir) {
+    let (mut view, dir) = selecting(&wrapped(), "a.md", 30, 10);
+    std::fs::write(dir.path().join("b.txt"), "other\n".repeat(40)).unwrap();
+    ok(
+        &mut view,
+        "view.goto",
+        json!({ "target": "line", "value": 9 }),
+    );
+    scroll(&mut view, 10);
+    (view, dir)
+}
+
+fn scroll(view: &mut EventLoop, count: i64) {
+    ok(
+        view,
+        "view.scroll",
+        json!({ "unit": "line", "count": count }),
+    );
+}
+
+/// The screen and the session's place after `meanwhile` in a prompt and
+/// Escape, for those before it.
+fn assert_given_back(meanwhile: impl Fn(&mut EventLoop, &Path)) {
+    for way in WAYS {
+        let (mut view, dir) = under_a_cut_line();
+        let seen = |view: &mut EventLoop| (document_rows(view), place(view));
+        let before = seen(&mut view);
+        open(&mut view, way);
+        meanwhile(&mut view, dir.path());
+        key(&mut view, "esc");
+        assert_eq!(seen(&mut view), before, "{way}");
+    }
+}
+
+#[test]
+fn the_document_scrolled_meanwhile() {
+    assert_given_back(|view, _| scroll(view, 15));
+}
+
+#[test]
+fn a_reload_after_a_scroll() {
+    assert_given_back(|view, dir| {
+        scroll(view, 15);
+        reload(view, dir, &format!("{}last\n", wrapped()));
+    });
+}
+
+#[test]
+fn a_script_that_went_to_another_document_after_a_scroll() {
+    assert_given_back(|view, dir| {
+        scroll(view, 15);
+        ok(view, "nav.goto", json!({ "path": dir.join("b.txt") }));
+    });
+}
+
+#[test]
+fn another_size_and_back() {
+    let size = |view: &mut EventLoop, width, height| {
+        let size = Size { width, height };
+        view.sender().send(Event::Resize(size)).unwrap();
+        view.turn().unwrap();
+    };
+    assert_given_back(|view, _| {
+        size(view, 50, 6);
+        size(view, 30, 10);
+    });
+}
+
+#[test]
+fn a_document_closed_and_opened_again_with_lines_added_above() {
+    for way in WAYS {
+        let (mut view, dir) = on_second_match(false);
+        let path = dir.path().join("a.md");
+        open(&mut view, way);
+        ok(&mut view, "doc.close", json!({ "path": path }));
+        std::fs::write(&path, format!("new\n\n{TEXT}")).unwrap();
+        ok(&mut view, "doc.open", json!({ "path": path }));
+        key(&mut view, "esc");
+        let at = place(&mut view);
+        assert_eq!((&at["line"], &at["col"]), (&json!(3), &json!(9)), "{way}");
+    }
+}
+
+#[test]
+fn the_record_view_a_script_left() {
+    let table = "| name | age |\n|---|---|\n| Ann | 1 |\n| Bob | 2 |\n\nend\n";
+    let shown = |view: &mut EventLoop| -> Value { document_rows(view) };
+    for way in WAYS {
+        let (mut view, dir) = selecting(table, "a.md", 40, 12);
+        ok(&mut view, "view.cursor", json!({ "line": 4 }));
+        ok(&mut view, "view.record", json!({ "enabled": true }));
+        let before = shown(&mut view);
+        open(&mut view, way);
+        let path = dir.path().join("a.md");
+        ok(&mut view, "nav.goto", json!({ "path": path, "line": 1 }));
+        assert_ne!(shown(&mut view), before);
+        key(&mut view, "esc");
+        assert_eq!(shown(&mut view), before, "{way}");
+    }
+}
