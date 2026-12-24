@@ -97,3 +97,10 @@ reason for their bound or no measured fault to set another from.
 `a_full_history_in_long_lines_is_kept_within_them_in_about_one_pass` in `open.rs`
 (6 ms here, bound 500) prints its time only when it fails; the marks test beside
 it was 38 times slower on a Mac.
+
+**By the orchestrator (2026-12-24):** one agent did this story, tests and code
+(the plan's rule is two). In its last full run
+`a_name_looked_up_in_a_generated_document_indexes_only_the_temp_directory` failed
+once: 5,600 directories of earlier test runs were in the temp directory (see
+red-killed-leaves-builds). `search.filter_lines` makes the second parse too, not
+only the project search.

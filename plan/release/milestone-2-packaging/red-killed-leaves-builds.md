@@ -21,6 +21,13 @@ so that a test result is always about the code in the worktree.
   costs disk: up to 40 GB); or `ci` and `test` clear a leftover or refuse to run;
   or the checkout is removed on SIGTERM and SIGINT as well (SIGKILL is left).
 
+* **Also (2026-12-24):** each test program that `xtask red` or a plain
+  `cargo test` runs gets a home of its own (`xtask/src/hostile_home.rs`) that is
+  removed a day later: 5,162 were in the temp directory, some 450 for each red
+  commit. A test that indexes the temp directory was then too slow once
+  (`a_name_looked_up_in_a_generated_document_indexes_only_the_temp_directory`).
+  `ci` has a private temp directory that it removes; `red` should too.
+
 ## Acceptance criteria
 
 - [ ] After a red check killed with SIGKILL, `cargo xtask ci` tests the code of
