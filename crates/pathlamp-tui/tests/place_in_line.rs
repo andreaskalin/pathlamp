@@ -110,3 +110,31 @@ fn escape_from_a_search_is_on_the_character_when_the_mode_was_turned_off() {
     key(&mut view, "esc");
     assert_eq!(offset(&mut view), 8);
 }
+
+/// A script says where in its line the session is, and the directory pane
+/// takes the focus and gives it back.
+#[test]
+fn the_directory_pane_keeps_the_place_a_script_told() {
+    for mode in [false, true] {
+        let (mut view, _dir) = selecting("one two three\n\nfour\n", "a.txt", 60, 12);
+        ok(&mut view, "view.column", json!({ "enabled": mode }));
+        ok(&mut view, "nav.update", json!({ "offset": 4 }));
+        ok(&mut view, "pane.open", json!({ "name": "dir" }));
+        ok(&mut view, "pane.close", json!({ "name": "dir" }));
+        assert_eq!(offset(&mut view), 4, "cursor mode {mode}");
+    }
+}
+
+/// A wider screen takes back what the text was scrolled sideways while the
+/// directory pane has the focus: the cursor is on its line all the same.
+#[test]
+fn the_directory_pane_keeps_the_place_when_the_text_is_scrolled_meanwhile() {
+    let text = format!("{}word tail\n\nend\n", "filler ".repeat(12));
+    let (mut view, _dir) = selecting(&text, "a.txt", 60, 12);
+    resize_match_common::search(&mut view, "word");
+    ok(&mut view, "view.hscroll", json!({ "count": 40 }));
+    ok(&mut view, "pane.open", json!({ "name": "dir" }));
+    resize(&mut view, (200, 12), Then::Command);
+    ok(&mut view, "pane.close", json!({ "name": "dir" }));
+    assert_eq!(offset(&mut view), text.find("word").unwrap());
+}
