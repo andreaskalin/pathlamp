@@ -232,6 +232,11 @@ fn with_positions(
     spans.into_iter().filter_map(to_range).collect()
 }
 
+/// The most memory each automaton of a pattern may take for its states,
+/// in bytes: twice the default of the `regex` crate. A pattern with more
+/// states than have room is slow, some of them also with far more memory.
+const AUTOMATON_MEMORY: usize = 4 << 20;
+
 /// `query` compiled, and the regular expression it was compiled from.
 fn compile(query: &Query) -> Result<(regex::Regex, String), PatternError> {
     let body = match literal(query) {
@@ -245,6 +250,7 @@ fn compile(query: &Query) -> Result<(regex::Regex, String), PatternError> {
     };
     let regex = regex::RegexBuilder::new(&body)
         .case_insensitive(is_insensitive(query))
+        .dfa_size_limit(AUTOMATON_MEMORY)
         .build()
         .map_err(|e| PatternError {
             offset: 0,
