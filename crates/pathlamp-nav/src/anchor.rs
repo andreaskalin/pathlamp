@@ -5,7 +5,8 @@
 //!
 //! 1. **Exact**: the offset itself, when the [`CONTEXT`] bytes before
 //!    and after it are the same in both texts, and stage 2 does not find
-//!    the line somewhere else with a neighbour beside it. (In text that
+//!    the line somewhere else with a neighbour beside it, or changed
+//!    somewhere else while the line here is another old one. (In text that
 //!    repeats itself the same bytes can be another record's.)
 //!    Nor when that text is elsewhere in the line, moved by a change
 //!    before it.
@@ -24,8 +25,13 @@
 //!    revision has once is found. A blank line that is not found goes to
 //!    the nearest line above it that has text.
 //!
-//!    A line that is not found is the one that has its number now, if that
-//!    is the **same line, changed**. Two lines have in common what they
+//!    A line that is not found by its text may have changed. It is looked
+//!    for in a few places only: on the line with its number, and where the
+//!    nearest lines above and below it that were certainly kept say it is
+//!    (`in_its_place` in the `lines` module), since lines may have been added or
+//!    removed above it too. Of those that are the **same line, changed**,
+//!    the one with the most in common with it is taken, and of equally good
+//!    ones the one between the kept lines. Two lines have in common what they
 //!    start with, what they end with and the runs of text between (the
 //!    `runs` module). Records that merely look alike have much of that
 //!    too, but the line shares it with the lines beside it as well. So
@@ -52,6 +58,7 @@
 //! document; a document without headings skips stage 3.
 
 use std::cell::RefCell;
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -217,16 +224,19 @@ impl<'a> ReAnchor<'a> {
         let itself = self.lines.find(line);
         if exact(self.old.text(), self.new.text(), offset) {
             let here = line_at(self.new, offset);
-            let beside = itself.is_none_or(|found| !found.beside || found.line == here);
             let there = itself.map(|found| found.line);
             let there = there.or_else(|| self.changed(line));
+            // The same bytes can be another line's: this one is beside its
+            // neighbour elsewhere, or changed elsewhere and an old line here.
+            let elsewhere = there.is_some_and(|there| there != here)
+                && itself.map_or_else(|| !self.lines.is_new(here), |found| found.beside);
             // The same bytes can be another part of the line, moved here by
             // a change before them.
             let moved = there == Some(here) && {
                 let (found, kept) = self.in_line(offset, line, here);
                 kept && found != offset
             };
-            if beside && !moved {
+            if !elsewhere && !moved {
                 return Again {
                     offset,
                     stage: Stage::Exact,
@@ -295,11 +305,22 @@ impl<'a> ReAnchor<'a> {
         Some((place, false))
     }
 
-    /// Where `line`, which was not found by its text, is changed: on the
-    /// line with its number, when that has enough in common with it that
-    /// it does not have in common with the lines beside `line` too.
+    /// Where `line`, which was not found by its text, is changed: of the
+    /// lines [in its place](Lines::in_its_place) that are the [same
+    /// line](Self::same_line), the one with the most in common with it.
     fn changed(&self, line: usize) -> Option<usize> {
-        let there = self.lines.in_its_place(line)?;
+        let mut places = self.lines.in_its_place(line);
+        // Stable: of equally good ones the first stays first.
+        places.sort_by_key(|&there| Reverse(self.common(line, there).len()));
+        places
+            .into_iter()
+            .find(|&there| self.same_line(line, there))
+    }
+
+    /// Whether the new line `there` is `line`, changed: it has enough in
+    /// common with it that it does not have in common with the lines beside
+    /// `line` too.
+    fn same_line(&self, line: usize, there: usize) -> bool {
         let (old, new) = self.texts(line, there);
         let shorter = old.len().min(new.len());
         let common = self.common(line, there).len();
@@ -310,7 +331,7 @@ impl<'a> ReAnchor<'a> {
         // What is too little by itself is so without a part of it too: the
         // lines beside it need not be compared.
         if !enough(0) {
-            return None;
+            return false;
         }
         let beside = [line.checked_sub(1), Some(line + 1)];
         let alike = beside
@@ -319,7 +340,7 @@ impl<'a> ReAnchor<'a> {
             .filter(|&line| line < self.old.line_count())
             .map(|line| self.common(line, there).len())
             .max();
-        enough(alike.unwrap_or(0)).then_some(there)
+        enough(alike.unwrap_or(0))
     }
 
     /// The texts of the old `line` and the new one `there`, without the
@@ -479,5 +500,36 @@ mod tests {
     fn a_place_within_the_ending_of_a_blank_line_stays_in_the_same_text() {
         let text = "one\r\n\r\ntwo\r\n";
         assert_eq!(moved(text, text, 6), (6, Stage::Exact));
+    }
+
+    #[test]
+    fn of_two_lines_as_alike_the_one_between_the_kept_neighbours_is_the_changed_one() {
+        let old = "a kept line\nremoved\nremoved too\ncall the plumber about the tap\nlast\n";
+        let new = "a kept line\ncall the plumber about the sink\nlast\n\
+                   call the plumber about the door\nmore\n";
+        let plumber = |text: &str| text.find("plumber").unwrap();
+        assert_eq!(
+            moved(old, new, plumber(old)),
+            (plumber(new), Stage::Snippet)
+        );
+    }
+
+    /// The records are as long as each other, so the bytes around the place
+    /// are those of the record before it at the old offset.
+    #[test]
+    fn the_same_bytes_in_another_old_line_are_not_the_place_in_a_changed_line() {
+        let record = |id: usize, state: &str| {
+            let text = "words that every record has, ".repeat(8);
+            format!("{{\"id\":{id},\"state\":\"{state}\",\"text\":\"{text}\"}}\n")
+        };
+        let old: String = (10..40).map(|id| record(id, "open")).collect();
+        let new: String = std::iter::once(record(50, "open"))
+            .chain((10..40).map(|id| record(id, if id == 25 { "shut" } else { "open" })))
+            .collect();
+        let place = |text: &str| text.find("\"id\":25").unwrap() + 120;
+        assert_eq!(
+            moved(&old, &new, place(&old)),
+            (place(&new), Stage::Snippet)
+        );
     }
 }

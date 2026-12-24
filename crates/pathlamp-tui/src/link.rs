@@ -91,9 +91,13 @@ fn follow_cursor_line(context: &mut Context<'_, ViewState>) -> Result<Value, Err
 }
 
 /// Reports where the view is (`nav.update`), for the way back.
-fn tell_place(context: &mut Context<'_, ViewState>) -> Result<(), Error> {
+pub(crate) fn tell_place(context: &mut Context<'_, ViewState>) -> Result<(), Error> {
     if let Some(position) = context.state_mut().active().position() {
-        context.dispatch("nav.update", position.params())?;
+        let here = context.dispatch("session.info", json!({}))?["location"].take();
+        let params = context.state_mut().place_to_tell(position, &here);
+        context.dispatch("nav.update", params)?;
+        let here = context.dispatch("session.info", json!({}))?["location"].take();
+        context.state_mut().away.agree(here);
     }
     Ok(())
 }

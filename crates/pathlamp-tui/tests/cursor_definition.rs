@@ -144,10 +144,28 @@ fn with_the_column_cursor_off_the_first_column_of_the_line_is_read_as_before() {
     assert_eq!(session_cursor(&mut view), (4, 1));
     let error = dispatch(&mut view, "sym.definition", json!({})).unwrap_err();
     assert_eq!(kind_of(&error), (1002, "sym.no_identifier"));
+}
 
-    // Having been in the cursor mode changes nothing once it is left.
+/// The place in the line holds until the cursor leaves the line.
+#[test]
+fn the_name_the_cursor_mode_was_left_on_is_read_until_the_cursor_leaves_the_line() {
+    let (mut view, _tmp) = viewing();
     cursor_on(&mut view, 4, 7);
     ok(&mut view, "view.column", json!({"enabled": false}));
+    assert_eq!(session_cursor(&mut view), (4, 7));
+    let result = ok(&mut view, "sym.definition", json!({}));
+    assert_eq!(result["name"], "helper");
+
+    let (mut view, _tmp) = viewing();
+    cursor_on(&mut view, 4, 7);
+    ok(&mut view, "view.column", json!({"enabled": false}));
+    for line in [3, 4] {
+        ok(
+            &mut view,
+            "view.goto",
+            json!({"target": "line", "value": line}),
+        );
+    }
     assert_eq!(session_cursor(&mut view), (4, 1));
 }
 

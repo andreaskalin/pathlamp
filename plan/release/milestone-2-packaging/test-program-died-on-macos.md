@@ -1,0 +1,36 @@
+# A test program that dies says how, and the one on macOS is explained
+
+As the maintainer
+I want to know why a test program ended in the middle
+so that a crash of pathlamp on macOS is not taken for noise.
+
+## Refinement
+
+* **Found 2026-12-24** in GitHub's scheduled run 51575611976 (`bbc6ea02`, macOS
+  arm64): `crates/pathlamp-tui/tests/digits_in_text.rs` printed three tests as ok
+  and nothing of the fourth, the property `the_prompt_line_is_the_keys_typed`, no
+  result and no panic: the program died. It passed in the four other macOS runs of
+  that day (one arm64, three Intel). The code is that of 0.1.0.
+* `cargo xtask ci` does not say how the program ended (`xtask/src/runner.rs`): a
+  signal, which one, or an exit status.
+* The property opens a viewer up to 256 times in one process and drops it. To look
+  at: threads and jobs still running when it is dropped, the tree-sitter parsers
+  (C), the file watcher, a stack that overflows on a thread with a small one
+  (macOS gives 512 KiB), the end of the process with threads alive.
+
+* **Tried the same day** (run 51624846751, four at a time for 25 minutes, 256 cases
+  each): 208 runs on `macos-latest` (arm64) and 104 on `macos-26-intel`, none
+  died. The program ran beside other test programs when it did: memory, or a kill
+  from outside, is possible. So the first criterion comes first.
+
+## Acceptance criteria
+
+- [ ] When a test program ends by a signal or without a result, `ci` and `red` say
+      so, with the signal or the status, and the test that was running.
+- [ ] The property is run some thousand times on macOS arm64 in CI: the crash is
+      found and corrected, or the story says what was tried.
+
+## Execution notes
+
+* **Crates:** xtask; then what the cause is in. **Split roles** (P100).
+* **Points:** 3. **Model:** opus.

@@ -254,7 +254,7 @@ for the till motions, which the less profile does not have:
 | `t` and a character, `T` and one | to just before the next, just after the previous one (vi and emacs; in less `t` goes to the definition of the name at the cursor, and `f` and a character, then `h`, is the motion) |
 | `v`, `space` | anchor a selection at the cursor; the status line says `select` |
 | `V` | select whole rows instead; the status line says `lines` |
-| `y`, `enter` | copy the selection and leave the mode |
+| `y`, `enter` | copy the selection and leave the mode, at the start of what was copied |
 | `esc`, `q` | leave the mode; nothing is copied |
 
 A count goes before a motion (`3 w`, `5 j`). In the emacs profile
@@ -426,7 +426,8 @@ do, through the same commands:
   mode, with the cursor at the end of the selection; a drag selects as
   usual and, once released, is anchored at where you pressed with the
   cursor at where you let go, so the motions extend it from there. A
-  drag that copies (`tui.copy_on_select`) leaves the mode, as `y` does.
+  drag that copies (`tui.copy_on_select`) leaves the mode, at the start
+  of the selection, as `y` does.
 * **A click while a selection is active** ends it, and does nothing
   else: nothing is copied, no link is followed and the cursor stays.
   So does letting go on the cell you pressed on.
@@ -979,12 +980,16 @@ when no neighbour matches, the line is found only if its text occurs
 once both before and after. In a line that was changed, such as the one
 line of a minified JSON file, a place in the text that is still there
 moves with that text, also between two changes, and a place in a change
-goes to where that change starts. A line with other text on the same line
-number is the same line, changed, when its text was not in the file
+goes to where that change starts. A changed line is looked for on your
+line number, and where the nearest unchanged lines above and below yours
+say it is now, so it is found when lines were added or removed above it
+too. A line there is yours, changed, when its text was not in the file
 before and it has enough in common with your line: 64 bytes, or half of
 the shorter of the two, not counting what it has in common with the lines
 right above and below yours as well. (The next record of a log looks like
-yours, but like the ones beside it too.) The stage says which
+yours, but like the ones beside it too.) Of several such lines the one
+with the most in common with yours is taken. The rest of the file is not
+searched for it. The stage says which
 of the four found the current reading position: `exact`, `text`,
 `heading` or `line`. It is in the result of `doc.reload` and in the event, and absent when the
 reloaded file is not the one you are reading. The view moves with it,
@@ -1338,9 +1343,10 @@ nothing: its result is the list.
 The name is the one the session's cursor is on: in the cursor mode
 (`v`, `esc v` in less) the character the column cursor stands on, so
 move it onto the name with `w`, `f` and the like and press the key.
-Outside the mode it is the first column of the cursor's line, or the
-match a search has just landed on; on an indented line that is no
-name, and the status line says to use the cursor mode. In the less
+Outside the mode it is the first column of the cursor's line, or,
+until the cursor leaves the line, the match a search landed on or the
+character the mode was left on. The first column of an indented line
+is no name, and the status line says to use the cursor mode. In the less
 profile `t` is go to definition in the cursor mode too, which
 therefore has no till motion there.
 

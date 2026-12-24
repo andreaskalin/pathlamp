@@ -261,11 +261,14 @@ fn a_viewer_with_a_regular_file_on_standard_input_opens_dash() {
 
 #[test]
 fn a_viewer_with_a_pipe_on_standard_input_opens_dash() {
-    // A named pipe, so that the viewer is still the harness's own child;
-    // the writer ends by itself.
+    // A named pipe, so that the viewer is still the harness's own child.
+    // The shell has it open both ways while it writes and opens it for the
+    // viewer, so no open waits: on macOS one that waited for a writer in the
+    // background was interrupted when that one ended.
     not_a_terminal_case(
-        "/usr/bin/mkfifo 'DIR/pipe' || exit 9; printf 'from the input\\n' > 'DIR/pipe' & ",
-        "< 'DIR/pipe'",
+        "/usr/bin/mkfifo 'DIR/pipe' || exit 9; exec 3<>'DIR/pipe'; \
+         printf 'from the input\\n' >&3; ",
+        "< 'DIR/pipe' 3>&-",
     );
 }
 

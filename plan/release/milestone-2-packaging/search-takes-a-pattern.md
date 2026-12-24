@@ -14,17 +14,22 @@ so that I can search as I do there.
 * The price: `foo(` must be typed `foo\(`, as in `less`. While a pattern is
   typed it is often not valid yet (`foo(`, `[a`): the last valid one stays shown,
   and Enter says what is wrong and leaves the prompt open.
-* To decide when it starts: whether the default of `search.start` changes or only
-  the prompt's; whether the `mode` preset of `prompt.open` gives plain search a
-  key; the project search prompt; the pane's find and filter stay plain.
+* **Decided by Andreas, 2026-12-24 (P110): yes, a regular expression.** A literal
+  search is in the backlog, with a key of its own.
+* Settled by the orchestrator: only the two prompts change; `search.start` stays
+  `plain` by default. The project search prompt keeps its `mode` preset, and the
+  panes' find and filter stay as they are. A pattern with no special character
+  is searched for as plain text, so that a long paste stays cheap
+  (budgets-on-slow-macs). Smart case ignores escapes such as `\S`, as it does.
 
 ## Acceptance criteria
 
 - [ ] `/` and `?` search for a regular expression, in every key profile, and `n`,
       `N` and an empty line go on with it.
 - [ ] A pattern that is not valid while it is typed, and at Enter, as above.
-- [ ] Plain search is reachable by command, and the user guide and the
-      descriptions are true.
+- [ ] Plain search is reachable by command (`search.start mode=plain`), and the
+      user guide, the key sheet and the descriptions are true.
+- [ ] A paste of 64 KiB stays within the budget it has.
 
 ## Execution notes
 

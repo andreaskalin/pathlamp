@@ -314,7 +314,8 @@ screen as it was. A document from standard input cannot be reloaded.
 Copying has two steps: choose the text, then copy it. `v` starts the
 cursor mode: one character is highlighted, and the keys of the table
 below move it. Move it with `h`, `l`, `j`, `k`, `w`, `b` and so on, press
-`v` again to start a selection, and press `y` to copy it.
+`v` again to start a selection, and press `y` to copy it. You are then
+back at the start of what you copied.
 Selecting and copying work in the record view (`x`) too: a selection
 there covers the values only, never the column names, and `y` copies
 the selected part of each value, one per line.

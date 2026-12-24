@@ -42,7 +42,10 @@
 //!   by `sel.yank target=selection` once the text is copied, by a jump
 //!   ([`crate::view::follow`]), and when a pane takes the focus or a
 //!   prompt but the search prompt opens ([`leave_unfocused`]). A search
-//!   within the document keeps it ([`crate::search_mode`]).
+//!   within the document keeps it ([`crate::search_mode`]). Left by
+//!   anything but a jump, it leaves the session on its character
+//!   ([`crate::view::Position::same_place`]), which a copy puts at the start
+//!   of the selection first ([`crate::yank`]).
 //!
 //! * **In the record view** (`view.record`) it stands on the record's
 //!   values only and is drawn on the record's cells: see
@@ -283,9 +286,10 @@ impl DocView {
     }
 
     /// Turns the column cursor off and ends the selection: what leaving
-    /// the cursor mode is.
+    /// the cursor mode is. The cursor stays on the text it was on
+    /// ([`DocView::end_column`]).
     pub(crate) fn leave_cursor_mode(&mut self) {
-        self.column = None;
+        self.end_column();
         self.selection = None;
     }
 
@@ -462,7 +466,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              record's lines drawn and stop at their ends; in a record with \
              no value character it cannot be turned on, and one that is on \
              is turned off when such a record is shown. One that is on \
-             already stays where it is. Turned off, a selection is cleared as by \
+             already stays where it is. Turned off, the session's cursor \
+             stays on the character it was on, and a selection is cleared as by \
              `sel.clear`. Returns `enabled`, and while it is on the source \
              `line` (from 1), the `col` on it (from 1, in characters) and \
              the `offset` (in bytes of the text) the cursor is on: a line \
@@ -486,7 +491,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             if enabled {
                 view.column_on(at)?;
             } else {
-                view.active_mut().column = None;
+                view.active_mut().end_column();
                 view.area_mut().selection = None;
             }
             let place = view.active().column_place();
@@ -506,12 +511,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 /// while a pane had the focus was no mode yet, and stays.
 pub(crate) fn leave_unfocused(session: &mut pathlamp_core::Session) {
     if leaves_unfocused(session) {
-        let view = view_of(session);
-        if view.panes.is_focused(crate::dir_pane::NAME) {
-            // The reader comes back to the place ([`crate::away`]).
-            view.area_mut().end_column();
-        }
-        view.area_mut().leave_cursor_mode();
+        view_of(session).area_mut().leave_cursor_mode();
     }
 }
 

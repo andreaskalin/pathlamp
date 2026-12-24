@@ -21,7 +21,7 @@ fn cursor() -> Command {
 }
 
 #[test]
-fn view_column_off_leaves_the_session_at_the_start_of_the_line() {
+fn view_column_off_leaves_the_session_on_the_character() {
     for together in [true, false] {
         let (mut view, _dir) = in_the_mode(&[]);
         let answers = run(
@@ -33,7 +33,7 @@ fn view_column_off_leaves_the_session_at_the_start_of_the_line() {
             ],
             together,
         );
-        assert_eq!(position(&answers[2]), at(1), "one request {together}");
+        assert_eq!(position(&answers[2]), at(5), "one request {together}");
     }
 }
 

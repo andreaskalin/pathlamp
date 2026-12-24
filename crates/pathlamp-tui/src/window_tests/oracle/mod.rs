@@ -15,7 +15,11 @@
 //! command goes back to the screen it began on (`search_mode.rs`, release
 //! 2 format-and-abort-place), and a place in the history is shown in the
 //! rows it was left in, the cursor mode beginning again on the character
-//! left (`DocView::show_rows`, release 2 back-keeps-cursor-entry).
+//! left (`DocView::show_rows`, release 2 back-keeps-cursor-entry), and a
+//! copy that ends the cursor mode leaves it at the start of the selection
+//! (`ViewState::go_to_selection_start`, release 2 panes-keep-match), and the
+//! session's place in its line holds until the cursor leaves the line
+//! (`Position::same_place`, release 2 resize-keeps-match, panes-keep-match).
 //!
 //! The terminal front-end: the view commands, and the clients that show
 //! the view as front ends of the core's main loop.

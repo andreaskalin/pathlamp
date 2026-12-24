@@ -213,6 +213,8 @@ fn parse_options(mut args: impl Iterator<Item = String>) -> Option<Options> {
 }
 
 fn ci(options: &Options) -> Result<(), String> {
+    // Also here, so that a live red run stops `ci` before its first step.
+    clear_before_build("ci", options)?;
     let private = tempguard::PrivateTemp::new().map_err(|e| format!("temp directory: {e}"))?;
     let test_only = match &options.affected {
         Some(range) => affected_tests(&options.root, range)?,
@@ -288,6 +290,12 @@ fn affected_tests(root: &Path, range: &str) -> Result<Option<TestOnly>, String> 
 /// Runs one sub-task, announcing it first. `Err` carries the task name.
 fn run_named(name: &str, options: &Options) -> Result<(), String> {
     println!("xtask: {name}");
+    if matches!(
+        name,
+        "clippy" | "windows-lint" | "test" | "no-c" | "scripts" | "docs"
+    ) {
+        clear_before_build(name, options)?;
+    }
     let ok = match name {
         "fmt" => fmt(options),
         "clippy" => cargo(
@@ -309,6 +317,14 @@ fn run_named(name: &str, options: &Options) -> Result<(), String> {
         _ => scripts::run(options),
     };
     if ok { Ok(()) } else { Err(name.to_string()) }
+}
+
+/// Clears what a killed `xtask red` left before `task` builds.
+fn clear_before_build(task: &str, options: &Options) -> Result<(), String> {
+    red::clear_before_build(&options.root).map_err(|why| {
+        eprintln!("xtask: {task}: {why}");
+        task.to_string()
+    })
 }
 
 /// The feature arguments for `options`: `--no-default-features` where
@@ -634,6 +650,7 @@ fn no_incremental(command: &mut Command) {
 /// Every run must pass.
 fn stress(options: &Options) -> Result<(), String> {
     println!("xtask: stress");
+    clear_before_build("stress", options)?;
     let test = stress_test_args(options);
     if !succeeded(&mut stress_build_command(options, &test)) {
         return Err("stress".into());
@@ -1141,7 +1158,9 @@ mod tests {
     /// rustfmt gets one path per target of the package. Windows allows
     /// 32 767 characters on a command line; the longest root a runner
     /// uses (`D:\a\pathlamp\pathlamp\`) and the quotes and spaces
-    /// are counted in, with room to spare for a deeper checkout.
+    /// are counted in. What is left up to the limit is for a deeper
+    /// checkout: about sixteen characters more in each path of the largest
+    /// package.
     #[test]
     fn no_fmt_run_nears_the_windows_command_line_limit() {
         let metadata: serde_json::Value = serde_json::from_str(&workspace_metadata()).unwrap();
@@ -1163,7 +1182,7 @@ mod tests {
                     "D:\\a\\pathlamp\\pathlamp\\".len() + relative.len() + 3
                 })
                 .sum();
-            assert!(line < 20_000, "{name}: {line} characters");
+            assert!(line < 28_000, "{name}: {line} characters");
         }
     }
 

@@ -1995,6 +1995,8 @@ pub fn follow(session: &mut Session) {
     // line `held` is counted from.
     let mut was = None;
     let mut untold = false;
+    // Whether the view shows other rows than it told, on the place it told.
+    let mut rows_moved = false;
     // Whether the screen was kept, in rows the location may not say.
     let mut stayed = false;
     let generated = current.as_ref().is_some_and(Current::is_generated);
@@ -2134,10 +2136,15 @@ pub fn follow(session: &mut Session) {
                     // it.) A directory listed again and a help made again
                     // say themselves what line is current.
                     let position = shown.position();
-                    untold = told.is_some_and(|told| {
-                        position.is_none_or(|position| !told.same_lines(position))
-                    });
-                    let stepped = stepped(told, position);
+                    let same = told
+                        .zip(position)
+                        .filter(|(told, position)| told.same_place(*position));
+                    untold = told.is_some() && same.is_none();
+                    rows_moved = same.is_some_and(|(told, position)| !told.same_lines(position));
+                    if rows_moved {
+                        hscroll = shown.hscroll;
+                    }
+                    let stepped = same.is_none() && stepped(told, position);
                     let elsewhere = untold && stepped && !current.is_generated();
                     let moved_to = typed_at.map(|stays| stays.at).or_else(|| {
                         let document = document.as_ref().filter(|_| elsewhere)?;
@@ -2249,9 +2256,9 @@ pub fn follow(session: &mut Session) {
             if let Some(moved) = &mut moved {
                 moved.origin = Some(origin);
             }
-            // The cursor mode was turned on or off since: the session is
-            // told what the view says of the place now.
-            untold |= origin.has_column() != view.active().column.is_some();
+            // The cursor mode was turned on since: the session is told its
+            // character. Turned off, it leaves the session where it is.
+            untold |= !origin.has_column() && view.active().column.is_some();
             kept = view.active().keep_for_search(moved);
         }
     }
@@ -2301,7 +2308,7 @@ pub fn follow(session: &mut Session) {
             } else if typed_off {
                 shown.column = Some(pos.offset);
             } else if shown.column.is_none() {
-                // It ended before, and `pos` is the start of the line.
+                // It ended before: the row is the place, `pos` is in its line.
                 held.on_character = false;
             }
             let (texts, counted) = was.unzip();
@@ -2360,7 +2367,7 @@ pub fn follow(session: &mut Session) {
     view.reported = match came_from.filter(|_| stands || again.is_some()) {
         Some(left) => shown.map(|now| left.told(now)),
         None => shown.filter(|_| !untold).map(|now| {
-            let known = !stayed || left_at == Some(now.rows);
+            let known = !rows_moved && (!stayed || left_at == Some(now.rows));
             if known { now } else { now.rows_untold() }
         }),
     };

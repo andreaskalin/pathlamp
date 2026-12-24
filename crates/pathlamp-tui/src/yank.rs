@@ -30,7 +30,8 @@
 //! held such a character would be refused too.
 //!
 //! Only a yank of the selection that `clip.copy` accepted ends the
-//! selection, and with it the cursor mode: the column cursor goes off. The size cap and the clipboard policy are `clip.copy`'s:
+//! selection, and with it the cursor mode: the column cursor goes off, at
+//! the start of the selection ([`ViewState::go_to_selection_start`]). The size cap and the clipboard policy are `clip.copy`'s:
 //! its result and its refusals are returned as they are. The message
 //! line says how much was copied, or why nothing was; the command sets
 //! it itself, since `keys.feed` and `pathlamp ctl` run it with no key,
@@ -237,6 +238,10 @@ fn yank(context: &mut Context<'_, ViewState>, target: Target) -> Result<Value, E
     let text = checked(resolve(context, target)?)?;
     let sent = hand_over(context, text)?;
     if target == Target::Selection {
+        if context.state_mut().go_to_selection_start() {
+            // Before the mode ends: that is no motion, and tells no place.
+            let _ = crate::link::tell_place(context);
+        }
         context.state_mut().area_mut().leave_cursor_mode();
     }
     Ok(sent)
@@ -260,7 +265,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              result (`bytes`, `truncated`); the message line says how much \
              was copied. `selection`: the text `sel.get` returns, after \
              which the selection ends and the column cursor goes off \
-             (`view.column`); error 1002 (sel.none) without one. \
+             (`view.column`): it leaves the session's cursor and the view at \
+             the start of the selection, or where they are when that is the \
+             end it was extended to; error 1002 (sel.none) without one. \
              `line`: the cursor's source line without its line end (in a formatted \
              view the row the cursor is on), \
              sanitised as `doc.text` returns it, with no gutter, line \
