@@ -499,3 +499,38 @@ fn the_lock_file_beside_the_sockets_is_not_listed_as_a_session() {
         .collect();
     assert_eq!(names, ["t1"], "{result}");
 }
+
+/// The first match is found at once, and to look for the others on the
+/// screen takes hours: at each character `name.*zzz` reads to the end of the
+/// line. A server that waited for them would not answer again.
+#[test]
+fn a_search_that_takes_hours_does_not_hold_the_server() {
+    let runtime = RuntimeDir::new();
+    let file = runtime.0.path().join("line.txt");
+    fs::write(&file, format!("q{}", "name v ".repeat(150_000))).unwrap();
+    let mut server = Server::start(&runtime, "t1", "80x24");
+    let mut client = server.connect();
+    let (answered, answers) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for (method, params) in [
+            ("doc.open", json!({ "path": file })),
+            (
+                "search.start",
+                json!({ "pattern": "^q|name.*zzz|", "mode": "regex" }),
+            ),
+            ("session.info", json!({})),
+            ("session.close", json!({})),
+        ] {
+            answered.send((method, client.call(method, params))).ok();
+        }
+    });
+    for wanted in ["doc.open", "search.start", "session.info", "session.close"] {
+        let (method, response) = answers
+            .recv_timeout(TIMEOUT)
+            .unwrap_or_else(|_| panic!("{wanted} was not answered"));
+        assert_eq!(method, wanted);
+        assert!(response["error"].is_null(), "{method}: {response}");
+    }
+    // Nor does the worker that looks still.
+    assert!(server.wait().success());
+}
