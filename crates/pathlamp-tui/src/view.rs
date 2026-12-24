@@ -1151,16 +1151,17 @@ fn is_wider(line: &Line, columns: usize) -> bool {
     })
 }
 
-/// `text` in pieces of a kilobyte or so, whose widths add up to its own: cut
-/// between two ASCII characters, neither of which changes the other's
-/// width. Text without such a place is one piece.
+/// `text` in pieces of a thousand characters or so, whose widths add up to
+/// its own: cut between two characters that change no other's width (of
+/// ASCII, of frames, or Chinese). Text without such a place is one piece.
 fn measured_apart(text: &str) -> impl Iterator<Item = &str> {
+    let alone = |c| matches!(c, ' '..='~' | '\u{2500}'..='\u{257f}' | '\u{4e00}'..='\u{9fff}');
     let mut rest = text;
     std::iter::from_fn(move || {
-        let mut pairs = rest.as_bytes().windows(2).enumerate().skip(1000);
-        let ascii = |pair: &[u8]| pair.iter().all(|byte| matches!(byte, b' '..=b'~'));
-        let cut = pairs.find(|(_, pair)| ascii(pair));
-        let (piece, after) = rest.split_at(cut.map_or(rest.len(), |(at, _)| at + 1));
+        let mut before = false;
+        let mut chars = rest.char_indices().skip(1000);
+        let cut = chars.find(|&(_, c)| std::mem::replace(&mut before, alone(c)) && alone(c));
+        let (piece, after) = rest.split_at(cut.map_or(rest.len(), |(at, _)| at));
         rest = after;
         (!piece.is_empty()).then_some(piece)
     })
