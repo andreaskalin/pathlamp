@@ -10,12 +10,12 @@ so that millions of matches cost nothing.
 
 ## Acceptance criteria
 
-- [ ] No full list is kept by a search; the memory grows with the rows shown.
-- [ ] `n`, `N`, counts, wrapping, `?` and an empty line are unchanged.
-- [ ] The matches of the rows are kept for a query, a revision and a range.
-- [ ] `search.matches` gets `index`, false for the client: an index means counting
+- [x] No full list is kept by a search; the memory grows with the rows shown.
+- [x] `n`, `N`, counts, wrapping, `?` and an empty line are unchanged.
+- [x] The matches of the rows are kept for a query, a revision and a range.
+- [x] `search.matches` gets `index`, false for the client: an index means counting
       each match before (a contract row; the orchestrator's).
-- [ ] `.` on 10 MB takes a frame in a release build. (`name.*zzz|v` on one line of
+- [x] `.` on 10 MB takes a frame in a release build. (`name.*zzz|v` on one line of
       1 MB takes 29 to 48 ms: moved to keys-never-wait-for-a-search.)
 
 ## Execution notes
@@ -94,3 +94,8 @@ last criterion holds for `.` (3 ms) and not for `name.*zzz|v` on one line of 1 M
 to 48 ms, 5.5 s before): the engine reads to the end of the line for each match, and
 the worker of keys-never-wait-for-a-search is the cure. Lines not wrapped:
 marks-of-a-chopped-long-line.
+
+**Verified (orchestrator, 2026-12-24):** `xtask red` passed, 2 of 2, and the full
+`xtask ci` passed, on `40d22097`; only plan text was changed after it. The orchestrator
+read the diff. The opus review is the daily one, after the merge. The times in a
+release build are the implementer's measurements.
