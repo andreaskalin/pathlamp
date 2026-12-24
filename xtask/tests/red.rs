@@ -687,3 +687,24 @@ fn red_leaves_nothing_of_its_tests_in_the_temp_directory() {
         .collect();
     assert!(left.is_empty(), "left in the temp directory: {left:?}");
 }
+
+#[test]
+fn a_red_run_that_ends_leaves_no_checkout_and_the_next_step_keeps_its_evidence() {
+    let ws = Workspace::pair(1);
+    ws.write("crates/c/src/main.rs", &expects("the_value_is_two", 2));
+    ws.commit("red: the value is two");
+    let sha = ws.git(&["rev-parse", "--short", "HEAD"]);
+    let out = ws.run_xtask(&["red", "HEAD~1..HEAD"]);
+    assert!(out.status.success(), "{}", text(&out));
+    ws.assert_no_leftover();
+    ws.write("crates/a/src/lib.rs", &value_is(2));
+    let out = ws.run_xtask(&["test"]);
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(lines_on_the_checkout(&out).is_empty(), "{}", text(&out));
+    let kept =
+        ws.0.path()
+            .join("target/xtask-red-evidence")
+            .join(sha.trim())
+            .join("output.txt");
+    assert!(kept.exists(), "{}", kept.display());
+}
