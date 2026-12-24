@@ -668,6 +668,17 @@ impl Open {
         })
     }
 
+    /// Where the highlighted match starts that is `at` a byte offset, when
+    /// that is in the bytes `range` of the current document, else the first
+    /// that starts in `range`.
+    pub(crate) fn highlight_starting_in(
+        &self,
+        _range: std::ops::Range<usize>,
+        _at: Option<usize>,
+    ) -> Option<usize> {
+        None
+    }
+
     /// The query `search.next` and `search.prev` use in the current
     /// document: of the search in progress in it, else of the last one
     /// accepted.
@@ -1626,6 +1637,27 @@ mod tests {
 
         open.reload(revised("/f", "ab\nab\n"), &[], &[]).unwrap();
         assert_eq!(highlighted_once(&mut open, 0..8), [1, 4], "another text");
+    }
+
+    #[test]
+    fn the_highlight_that_starts_in_a_range_is_the_one_asked_for_else_the_first() {
+        // `ab` at 0, 3 and 6.
+        let mut open = searching("/f");
+        let live = open.set_search(None).unwrap();
+        open.accepted(live);
+        open.reload(revised("/f", "ab ab ab\nx"), &[], &[]).unwrap();
+        open.highlight(true);
+
+        let starting = |open: &Open, range, at| open.highlight_starting_in(range, at);
+        assert_eq!(starting(&open, 0..9, None), Some(0));
+        assert_eq!(starting(&open, 1..9, None), Some(3));
+        assert_eq!(starting(&open, 1..9, Some(6)), Some(6));
+        assert_eq!(starting(&open, 1..9, Some(4)), Some(3), "not a start");
+        assert_eq!(starting(&open, 1..6, Some(6)), Some(3), "outside");
+        assert_eq!(starting(&open, 7..11, None), None);
+
+        open.highlight(false);
+        assert_eq!(starting(&open, 0..9, None), None, "cleared");
     }
 
     /// A list made again can have the revision it had.
