@@ -68,3 +68,17 @@ so that I can trust them, and the project its tests.
   cursor mode tells the start of the line, as `view.column` off does; the mode
   stays off after Escape from `:`; `project`, `find` and `filter` hold no
   place.
+
+## Implementer's notes (2026-12-24)
+
+* **The end of the mode:** `catch_up` leaves the mode before it tells the
+  place, not after. Nothing else was needed.
+* **The blank row:** as the test writer guessed. `place_column` slides the
+  window to the start of the line, and in a line of several pieces that is away
+  from the screen; `view.column` did not put the top back. It does now, as
+  `view.cursor` did already. The top itself could be lost too.
+* **The same in `sel.start`** after a selection made with the mouse (another
+  top): corrected, `column_keeps_rows_ways.rs`. A reload in the mode is right.
+* The seed is kept in `proptest-regressions/window_tests/property.txt`, its
+  comment cut (it was 246 KB). The frozen oracle is unchanged: its searches have
+  one match in a line, so the new rule for `v` gives the same there.

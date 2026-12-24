@@ -64,3 +64,35 @@ so that Escape changes nothing.
   cursor mode tells the start of the line, as `view.column` off does; the mode
   stays off after Escape from `:`; `project`, `find` and `filter` hold no
   place.
+
+## Implementer's notes (2026-12-24)
+
+* **Escape:** `crates/pathlamp-tui/src/prompt/origin.rs`. The place is taken
+  and shown as a search does it with the place it began at (`Origin` in
+  `search_mode.rs`), so it is kept over new layouts and reloads and has the
+  exact rows. Over an open `/` it is the very place that search began at, with
+  its column. The session's cursor is told last, found again by its text after
+  a reload.
+* **Shown at the catch-up,** not in the command: after a `nav.jump` the view
+  has first to follow to the document. So there is one way, whether the
+  session moved or not.
+* **Gone:** `ViewState::restore`, `began`, `reanchor_origin` and the view
+  position in `Took`.
+* **Better than asked, by the same way:** after a scroll and then a reload,
+  Escape goes to the place from before the prompt (it stayed at the scrolled
+  one); a record view that a script's jump closed is back.
+* **`v`:** `view.column` begins on the search mark the session is at, else on
+  the first of the line, as before.
+* **Older test changed:** `prompt_origin_entry.rs` expected line 40, which a
+  script's `nav.update` had told while the prompt was open; as settled above it
+  is line 30, from before the prompt.
+* **Left:** the focus of the directory pane over another document, when a
+  script's jump takes it while the prompt is open, is not given back.
+* **Seen, not changed:** in a layout made anew while a prompt is open, the
+  session without a prompt goes to the start of its line; Escape gives the
+  column back. The two therefore differ, the prompt being the better.
+* **Twin probe** (two viewers, one opens a prompt, types and presses Escape):
+  no difference right after Escape in 1,883 random rounds, two in what came
+  next. With the cursor mode on, nine in 1,446, most about the row of two
+  joined lines. Before the change most
+  sequences differed.
