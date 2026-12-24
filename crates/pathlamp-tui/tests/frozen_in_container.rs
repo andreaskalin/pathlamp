@@ -368,7 +368,7 @@ fn right_of_the_first_column_a_click_and_a_mark_are_on_what_is_shown() {
         json!({"action": "insert", "text": "c1-cc"}),
     );
     key(&mut view, "enter");
-    scroll(&mut view, 20);
+    scroll(&mut view, 16);
     let (x, y) = cell_of(&mut view, "c1-cc", 0);
     assert_eq!(
         source_offset(view.view_mut(), x, y),
