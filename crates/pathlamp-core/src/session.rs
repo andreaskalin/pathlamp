@@ -335,6 +335,14 @@ impl Session {
         self.open().edition()
     }
 
+    /// [`Session::current_edition`] of the open document at `path`,
+    /// current or not; `None` when it is not open. Not part of the
+    /// command API.
+    #[doc(hidden)]
+    pub fn edition_of(&self, path: &str) -> Option<Edition> {
+        self.open().edition_of(path)
+    }
+
     /// The current document as formatted data (`view.format`): made
     /// once for its revision, and again after a reload; [`Format::Pending`]
     /// while a large document's job runs. [`Format::NotData`] when no

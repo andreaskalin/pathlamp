@@ -381,10 +381,10 @@ pub(crate) struct DocView {
     /// or is source and numbered.
     pub(crate) gutter: usize,
     /// The columns of the mark column, the first of the gutter: 0 unless
-    /// [`DocView::marks`] are for the revision shown.
+    /// [`DocView::marks`] are for the edition shown.
     pub(crate) mark_width: usize,
     /// The change marks to draw ([`crate::marks`]), for the path and
-    /// revision they were computed for.
+    /// edition they were computed for.
     pub(crate) marks: Option<crate::marks::FileMarks>,
     /// The document as the session told it, `id` and edition; `None` for
     /// one a client opened itself, or none.
@@ -801,12 +801,12 @@ impl DocView {
     }
 
     /// The change marks of the document shown, when they are for its
-    /// path and revision.
+    /// path and edition.
     pub(crate) fn shown_marks(&self) -> Option<&crate::marks::FileMarks> {
         self.marks
             .as_ref()
             .filter(|marks| Some(&marks.path) == self.path.as_ref())
-            .filter(|marks| Some(marks.revision) == self.revision())
+            .filter(|marks| Some(marks.edition) == self.edition())
     }
 
     /// The columns between tab stops the document is laid out with: its
@@ -2023,7 +2023,7 @@ pub fn follow(session: &mut Session) {
     }
     let marks = current
         .as_ref()
-        .and_then(|c| view.change_marks.of(Some(&c.path), Some(c.revision)));
+        .and_then(|c| view.change_marks.of(Some(&c.path), Some(c.edition)));
     // A move within the document the area shows, in the edition it
     // shows and with its change marks (a search as it is typed, `n`, a
     // mark): the layout and its height pass stay, and only the place
