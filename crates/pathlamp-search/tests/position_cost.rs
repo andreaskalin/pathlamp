@@ -62,3 +62,32 @@ fn the_matches_of_one_long_line_cost_what_those_of_short_lines_do() {
         );
     }
 }
+
+/// The guard of what costs little today: a match on each of many short
+/// lines, against one run of the engine that only collects them.
+#[test]
+fn the_matches_of_many_lines_cost_little_more_than_finding_them() {
+    let text = text("the rest of the line ", 100);
+    let matcher = Matcher::new(&Query {
+        pattern: "e".into(),
+        ..Query::default()
+    })
+    .unwrap();
+    let engine = regex::RegexBuilder::new("e")
+        .case_insensitive(true)
+        .build()
+        .unwrap();
+    let (search, found) = fastest(&matcher, &text, 3);
+    let run = (0..3)
+        .map(|_| {
+            let started = Instant::now();
+            let spans: Vec<_> = engine.find_iter(text.text()).map(|m| m.range()).collect();
+            assert_eq!(spans.len(), found);
+            started.elapsed()
+        })
+        .min()
+        .expect("three runs");
+
+    println!("{found} matches: {search:?}, one run {run:?}");
+    assert!(search < run * 20, "{search:?}, one run {run:?}");
+}

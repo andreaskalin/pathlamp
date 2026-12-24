@@ -131,6 +131,38 @@ proptest! {
         let (a, b) = (a.index(bound), b.index(bound));
         assert_overlapping(&matcher, &text, &matches, a.min(b), a.max(b));
     }
+
+    /// The positions of the list itself, against a count of its own: the
+    /// line and the column of each end of each match.
+    #[test]
+    fn every_position_is_the_line_and_column_of_its_offset(
+        text in texts(),
+        matcher in matchers(),
+    ) {
+        let store = TextStore::from_bytes(text.as_bytes());
+        for range in matcher.find(&store) {
+            for pos in [range.start, range.end] {
+                prop_assert_eq!((pos.line, pos.col), counted(&text, pos.offset), "{:?}", pos);
+            }
+        }
+    }
+}
+
+/// The 1-based line and column of the byte `offset` of `text`. A CRLF is
+/// one end of a line; between its two bytes is still the line it ends.
+fn counted(text: &str, offset: usize) -> (usize, usize) {
+    let (mut line, mut col) = (1, 1);
+    let mut chars = text[..offset].chars();
+    while let Some(c) = chars.next() {
+        let next = text[offset - chars.as_str().len()..].chars().next();
+        if c == '\n' || (c == '\r' && next != Some('\n')) {
+            line += 1;
+            col = 1;
+        } else {
+            col += 1;
+        }
+    }
+    (line, col)
 }
 
 /// About 200 kB: many short lines of every end, and between them lines of
