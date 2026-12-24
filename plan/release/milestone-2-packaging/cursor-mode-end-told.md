@@ -60,3 +60,11 @@ so that I can trust them, and the project its tests.
   is slid there and not made to hold the screen again; not confirmed. The
   proptest seed is left to the fix.
 * No existing test was changed.
+
+## Settled by the orchestrator (2026-12-24)
+
+* The test writer's readings hold: Escape gives back the place from before the
+  prompt, also when a script moved the session meanwhile; the end of the
+  cursor mode tells the start of the line, as `view.column` off does; the mode
+  stays off after Escape from `:`; `project`, `find` and `filter` hold no
+  place.
