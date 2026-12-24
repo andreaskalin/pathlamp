@@ -280,11 +280,12 @@ impl DocView {
         let counted = self.global_cursor();
         if self.column.is_some() {
             if on_character {
-                // The character may be off the screen that the row counted
-                // is on: the screen goes to it.
-                let top = self.global_top();
+                // The character may be on another row than the one counted:
+                // the screen goes with it.
                 self.place_column(pos.line, pos.col);
-                self.reveal_at(top, self.global_cursor(), rows, 0);
+                let cursor = self.global_cursor();
+                let above = held.screen_row.min(rows.saturating_sub(1));
+                self.settle_at(cursor.saturating_sub(above), cursor, rows);
             } else {
                 self.column = Some(pos.offset);
             }
@@ -303,14 +304,9 @@ impl DocView {
         };
         let now = (!counts).then(|| self.held_place(line)).flatten();
         let held = match now {
-            // The character's row, on the row of the screen it had before
-            // unless the cursor left the row counted for it.
+            // The character's row, on the row of the screen it had before.
             Some(now) if on_character => Held {
-                screen_row: if stayed {
-                    held.screen_row
-                } else {
-                    now.screen_row
-                },
+                screen_row: held.screen_row,
                 ..now
             },
             // The row counted, with its own text.
