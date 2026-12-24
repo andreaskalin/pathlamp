@@ -76,8 +76,9 @@ fn start(ctx: &mut Context<'_, PromptState>, backward: bool, restart: bool) -> R
     if over.is_none() {
         let view = ctx.other_state::<ViewState>();
         let place = view.and_then(ViewState::tell_place_shown);
-        // Without a column cursor the search begins at the start of the line.
-        if let Some((told, _)) = place.filter(|(told, _)| told.offset.is_none()) {
+        // The search begins at the column cursor or the start of the line; the
+        // session may be elsewhere in it, at a match.
+        if let Some((told, _)) = place {
             let info = ctx.dispatch("session.info", json!({}))?;
             let at = &info["location"]["pos"];
             let known = at["col"].as_u64().filter(|_| at["line"] == told.line);
@@ -89,11 +90,12 @@ fn start(ctx: &mut Context<'_, PromptState>, backward: bool, restart: bool) -> R
         // What the session knows is left as it is, for Escape: a location
         // with no view shows its text when it is gone back to.
         if let Some((told, known)) = place {
-            if moved || !known {
-                ctx.dispatch("nav.update", told.params())?;
-            } else if told.offset.is_none() {
-                ctx.dispatch("nav.update", json!({ "line": told.line }))?;
-            }
+            let params = match told.offset {
+                _ if moved || !known => told.params(),
+                Some(offset) => json!({ "offset": offset }),
+                None => json!({ "line": told.line }),
+            };
+            ctx.dispatch("nav.update", params)?;
         }
     }
     let direction = if backward { "backward" } else { "forward" };

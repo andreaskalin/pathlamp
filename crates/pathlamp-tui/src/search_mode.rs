@@ -107,7 +107,7 @@ struct Took {
     /// Whether the directory pane had the focus over another document.
     focus: bool,
     /// The column of the session's cursor, when the prompt had the search
-    /// begin at the start of its line.
+    /// begin elsewhere in its line.
     col: Option<usize>,
     /// Where the view was.
     position: Option<Position>,

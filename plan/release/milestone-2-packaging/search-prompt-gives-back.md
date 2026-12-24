@@ -97,8 +97,10 @@ Not pinned:
   no match, the record view stays closed and the focus is on the document.
 * **The column** was found by the twin probe: without the cursor mode the
   prompt told the session the start of the line, so after `/zz` Enter, `/`
-  Escape, `n` stayed on the same match. The prompt now tells only what the
-  session does not know.
+  Escape, `n` stayed on the same match. In the cursor mode the same holds at
+  a match in text that is not drawn (a link's target). A search still begins
+  where the view has the cursor; the view's top is told only when the session
+  does not know it.
 * **A prompt opened over itself the other way** (by command) keeps the place
   the first began at, as it did the same way.
 * **Not given back:** the record view after a reload or after another document
