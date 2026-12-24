@@ -333,13 +333,10 @@ pub(crate) fn over_reload(
     // Formatted now, or no longer, the same line has other rows.
     let asked = shown.format_asked;
     let formatted = shown.options.format.is_some() || shown.format_pending.is_some();
-    let left = shown.typed.filter(|_| stood && !jumped).and_then(|typed| {
-        let position = shown.position()?;
-        let offset = position
-            .offset
-            .unwrap_or_else(|| pathlamp_nav::line_start(&old, position.line).offset);
-        Some((typed, shown.source_shown()?, offset))
-    });
+    let left = shown
+        .typed
+        .filter(|_| stood && !jumped)
+        .and_then(|typed| Some((typed, shown.source_shown()?, shown.text_at_cursor()?)));
     let match_shown = shown.shows_match(screen);
     let will_be = |made| matches!(made, Format::Ready(_) | Format::Pending { .. });
     let same_rows = !asked || will_be(session.format()) == formatted;
@@ -646,6 +643,18 @@ impl DocView {
         let found = text.offset_to_pos(typed.found).ok()?;
         let row = row_holding(&self.layout, found.line, found.offset);
         Some(row.is_some_and(|row| (self.top..self.top + rows).contains(&row)))
+    }
+
+    /// The offset of the text the cursor is on: the column cursor's
+    /// character, else the one the cursor was placed at (a match) or the
+    /// start of its row.
+    fn text_at_cursor(&self) -> Option<usize> {
+        let row = self.layout.lines.get(self.cursor)?;
+        let on = self.column_place().map(|place| place.offset);
+        Some(
+            on.or(self.placed_in_row())
+                .unwrap_or(row.source.start.offset),
+        )
     }
 
     /// The source from the top row to the cursor's.

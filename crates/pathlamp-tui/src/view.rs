@@ -2280,14 +2280,23 @@ pub fn follow(session: &mut Session) {
             // is the one of a reload in the mode, and then it ends.
             let ended = came_from.as_ref().is_some_and(|left| left.in_cursor_mode)
                 && shown.column.is_none();
+            // A line typed with the mode off left the cursor on a text, the
+            // match's: it is found as a character of the mode is.
+            let typed_off = typed_at.is_some() && shown.column.is_none();
             if ended {
                 shown.column = Some(pos.offset);
                 on_text = held.on_character;
+            } else if typed_off {
+                shown.column = Some(pos.offset);
+                on_text = true;
             } else if shown.column.is_none() {
                 // It ended before, and `pos` is the start of the line.
                 held.on_character = false;
             }
             shown.show_reloaded(held, from, pos, on_text, rows);
+            if typed_off {
+                shown.end_column();
+            }
             if came_from.is_some() && shown.column.is_some() {
                 shown.come_back();
                 untold |= shown.cursor_source_line() != Some(line);
