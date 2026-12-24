@@ -1338,9 +1338,10 @@ nothing: its result is the list.
 The name is the one the session's cursor is on: in the cursor mode
 (`v`, `esc v` in less) the character the column cursor stands on, so
 move it onto the name with `w`, `f` and the like and press the key.
-Outside the mode it is the first column of the cursor's line, or the
-match a search has just landed on; on an indented line that is no
-name, and the status line says to use the cursor mode. In the less
+Outside the mode it is the first column of the cursor's line, or,
+until the cursor leaves the line, the match a search landed on or the
+character the mode was left on. The first column of an indented line
+is no name, and the status line says to use the cursor mode. In the less
 profile `t` is go to definition in the cursor mode too, which
 therefore has no till motion there.
 

@@ -102,8 +102,10 @@ impl FrontEnd for Client {
             .rev()
             .find_map(|(_, result)| result.as_ref().err());
         if let Some(error) = failed {
+            let at_start = session.current_location().is_some_and(|at| at.pos.col == 1);
             let view = view_of(session);
-            let message = if error.kind() == "sym.no_identifier" && !view.cursor_applied {
+            let by_line = at_start && !view.cursor_applied;
+            let message = if error.kind() == "sym.no_identifier" && by_line {
                 NO_NAME_AT_LINE_START
             } else {
                 error.message()
@@ -390,9 +392,9 @@ fn no_mouse((command, result): &Ran) -> bool {
             if matches!(error.kind(), "term.mouse_never" | "term.no_terminal"))
 }
 
-/// What 1002 `sym.no_identifier` reads while the column cursor is off:
-/// the session's cursor is then the start of the line, which the
-/// command cannot know.
+/// What 1002 `sym.no_identifier` reads while the column cursor is off and
+/// the session's cursor is the start of the line: the reader chose a line
+/// and no character, which the command cannot know.
 const NO_NAME_AT_LINE_START: &str = "no identifier at the line's start: use the cursor mode";
 
 /// What is said of a definition followed on an answer that was not
