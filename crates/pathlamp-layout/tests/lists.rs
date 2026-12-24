@@ -207,3 +207,16 @@ fn a_quote_that_is_a_task_item_s_first_block_starts_at_one_column() {
     let l = uni("1. [x]\n   > aaa bbb ccc\n   > ddd\n", 14);
     assert_eq!(texts(&l), vec!["1. ☑ │ aaa bbb", "     │ ccc ddd"]);
 }
+
+#[test]
+fn a_task_item_that_starts_with_any_other_block_has_its_checkbox() {
+    for (md, first) in [
+        ("- [ ]\n  # head\n", "• ☐ # head"),
+        ("- [x]\n  - inner\n", "• ☑ ◦ inner"),
+        ("- [ ]\n\n  ***\n", "• ☐ ───"),
+        ("- [ ] \n", "• ☐"),
+    ] {
+        let l = uni(md, 30);
+        assert!(texts(&l)[0].starts_with(first), "{md:?}: {:?}", texts(&l));
+    }
+}
