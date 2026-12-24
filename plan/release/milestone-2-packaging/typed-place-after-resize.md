@@ -81,20 +81,18 @@ Tests: `typed_place_after_resize.rs` (7, all red on b21dfd69) and
   in than the line's first 120 bytes. Both are corrected, search or not.
 * **A place in a changed line** (`crates/pathlamp-nav/src/anchor.rs`, module
   comment). The same line, changed, is the line found by its snippet, or the
-  one with the same number when their common start and end cover at least half
-  of the shorter one and its text is not one the old file had. Of the shorter,
-  because one-line JSON may grow or shrink to many times its length. The other
-  condition because the records of a log look alike: when one is removed, the
-  next has its number. Several changes in a line count as one, from the first
-  to the last, so a place between two of them goes to the first.
+  one with the same number when the two have enough in common and its text is
+  not one the old file had. What is enough, and what happens between several
+  changes, was changed after the review: see the last section.
 * The exact stage no longer takes the same bytes at the same offset when a
   change before them in the line has moved them. The common parts of a line are
   measured once for all places in it: 1000 places in a line of 8 MB, 0.1 s.
 * `stage` says `text` for such a place, which was `heading` or `line` when the
   line's start had changed. `docs/configuration.md` and the description of
   `doc.reload` say so.
-* **The screen goes with the character** (`show_reloaded`): rows added before
-  it in its own line leave it on its row of the screen. With the cursor mode
+* **The screen goes with the character** (`show_reloaded`) when the reload
+  found it: rows added before it in its own line leave it on its row of the
+  screen. With the cursor mode
   off the same holds for the text the cursor is on while a search is typed.
 * **Comparison with `main`**, 9 765 random runs, 31 056 reloads: no difference
   that the stories do not ask for was found. In the cursor mode without a
@@ -116,12 +114,9 @@ Tests: `typed_place_after_resize.rs` (7, all red on b21dfd69) and
   (reload-while-typing) now expect the cursor where it was. The orchestrator
   changed them.
 * **A place in a changed long line:** `re_anchor` in `crates/pathlamp-nav`
-  finds it no further in than the first 120 bytes, so in one-line JSON the
-  session goes to column 121, and with it, since this story, the view. In the
-  same line, changed, the place is found by what the line has in common with
-  the old one from its start and from its end: a place in the part before the
-  change stays, one after it moves with the end, one inside it goes to the
-  start of the change. For every user of `re_anchor`: marks, the history, `n`.
+  found it no further in than the first 120 bytes, so in one-line JSON the
+  session went to column 121. Now it is found by what the line has in common
+  with the old one. For every user of `re_anchor`: marks, the history, `n`.
 
 ## Review before the merge (2026-12-24): to correct, red tests first
 
@@ -185,3 +180,37 @@ pathlamp-nav and pathlamp-tui only the 17 fail.
 * Which rule tells a changed line from another one that looks alike is the
   implementer's, within the tests; a wrong `text` for `line` costs less than a
   place lost.
+
+## Implementer's notes, after the review (2026-12-24)
+
+* **Several changes in a line** (`runs.rs` in pathlamp-nav, new). Between the
+  common start and end the two lines are aligned once, for all places in
+  them: first the blocks of 64 bytes that each text has once, wherever they
+  are now, then what is left between them, from one difference to the nearest
+  16 bytes that agree again. A place in such a run moves with it; one in a
+  change goes to the end of the run before it. Aligned, and not searched for
+  place by place, because in records that look alike the nearest occurrence
+  after a record was removed is the next record's.
+* A change at the very start of a line has nothing before it: its start is
+  the line's, not the heading. So the heading is used only when the line
+  itself is not found.
+* **The same line or one that looks alike.** What the new line has in common
+  with the lines beside the old one does not count. Of the rest of the
+  shorter line at least half, or 64 bytes, must be the old line's.
+* **The screen** (`show_reloaded` in `held.rs`): `ReAnchor::character` says
+  whether the character was found. The viewer asks it only when the cursor
+  has come to another row or line than the one counted. A lost place on the
+  screen does not scroll it, also when that is a heading
+  (`reload_lost_to_heading.rs`), and Escape follows the same rule for the
+  place the search began at.
+* **Cost**, lines of 6 to 8 MB with 1000 places and several changes, repeated
+  text included: 0.1 to 0.4 s in a release build, 1 to 4 s in a debug one.
+* **Left:** a line that has both changed and got another number, when lines
+  were added or removed above it, is found by its number, as on `main`.
+* **Left:** in text that repeats itself throughout, more than 64 kB put in
+  between two other changes is not passed over: a place after it goes to the
+  start of the change.
+* **Left:** a record moved within its line is followed only where it has a
+  block of 64 bytes that occurs once.
+* **Left:** unchanged text of fewer than 16 bytes between two changes is part
+  of the change.
