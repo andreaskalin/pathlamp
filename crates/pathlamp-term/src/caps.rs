@@ -329,6 +329,12 @@ pub struct Overrides {
 ///   passes end to end). Any other set `TERM` is xterm-like: mouse,
 ///   alternate screen, bracketed paste and single underline, and no
 ///   more until a query says so. `TERM` unset: nothing is assumed.
+/// * VTE (Ptyxis, GNOME Terminal and others) calls itself a plain xterm:
+///   `VTE_VERSION` from 5200 (0.52.0) on adds italic, strikethrough,
+///   curly underline and OSC 8 to a `TERM` of `xterm` or `xterm-*` that
+///   is not in the allow-list. The variable leaks into what a shell there
+///   starts, so it does not count under a multiplexer, screen (`STY`)
+///   among them.
 /// * Title: the window title (OSC 2) and xterm's title stack; claimed by
 ///   xterm-like and modern terminals and by the multiplexers, not by the
 ///   console class (`linux`, `ansi`, `vt*`) or `dumb`, nor assumed
@@ -359,7 +365,11 @@ pub fn detect(env: &impl Fn(&str) -> Option<String>, overrides: &Overrides) -> C
         None
     };
     let locale = ["LC_ALL", "LC_CTYPE", "LANG"].into_iter().find_map(var);
-    let rules = Rules::for_term(term, multiplexer == Some(Multiplexer::Tmux));
+    let vte = multiplexer.is_none()
+        && var("STY").is_none()
+        && term.is_some_and(is_plain_xterm)
+        && var("VTE_VERSION").is_some_and(|version| is_capable_vte(&version));
+    let rules = Rules::for_term(term, multiplexer == Some(Multiplexer::Tmux), vte);
 
     let (color, color_source) = pick(
         overrides.color,
@@ -498,6 +508,20 @@ fn is_modern(term: &str) -> bool {
             .any(|prefix| term.starts_with(prefix))
 }
 
+/// `xterm` or `xterm-*`, and not a terminal known by its own name.
+fn is_plain_xterm(term: &str) -> bool {
+    (term == "xterm" || term.starts_with("xterm-")) && !is_modern(term)
+}
+
+/// Whether `version`, as `VTE_VERSION` has it (major times 10000, minor
+/// times 100 and micro), is 0.52.0 or later: from there on VTE draws
+/// italics, strikethrough, curly underlines and OSC 8 links. Anything
+/// but digits is no version.
+fn is_capable_vte(version: &str) -> bool {
+    version.bytes().all(|byte| byte.is_ascii_digit())
+        && version.parse::<u32>().is_ok_and(|number| number >= 5200)
+}
+
 fn is_rgb_term(term: &str) -> bool {
     is_modern(term) || term.ends_with("-direct")
 }
@@ -532,7 +556,7 @@ struct Rules {
 }
 
 impl Rules {
-    fn for_term(term: Option<&str>, tmux: bool) -> Rules {
+    fn for_term(term: Option<&str>, tmux: bool, vte: bool) -> Rules {
         let Some(term) = term else {
             return Rules::default();
         };
@@ -569,6 +593,15 @@ impl Rules {
             title: Some(true),
             ..Rules::default()
         };
+        if vte {
+            return Rules {
+                italic: Some(true),
+                underline: Some(UnderlineStyle::Curly),
+                strikethrough: Some(true),
+                osc8: Some(true),
+                ..xterm
+            };
+        }
         if !is_modern(term) {
             return xterm;
         }
