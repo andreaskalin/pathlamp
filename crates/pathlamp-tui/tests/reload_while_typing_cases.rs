@@ -430,7 +430,8 @@ fn a_search_goes_on_from_where_its_changed_line_is_found() {
             // The match typed is the same and on the screen: nothing moves
             // (typed-place-after-resize), though typed in the new text the
             // line would leave the cursor in another column.
-            let stays = pattern == "zebra" && !to.contains("zebra");
+            // So with a new match on the line too: the search began behind it.
+            let stays = pattern == "zebra";
             if stays {
                 let screen = |seen: Seen| (seen.rows, seen.cells);
                 assert_eq!(screen(after), screen(before), "/{pattern} {to:?}");
