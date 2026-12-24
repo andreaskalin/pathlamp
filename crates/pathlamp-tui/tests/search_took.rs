@@ -202,3 +202,39 @@ fn the_focus_over_an_empty_results_list_is_given_back() {
     key(&mut view, "esc");
     assert_eq!(focus(&mut view), "dir");
 }
+
+/// Making the help again takes the focus from the pane, as it does with no
+/// search before: it is given back once.
+#[test]
+fn the_focus_is_given_back_once() {
+    let (mut view, _dir) = pane();
+    key(&mut view, "?");
+    key(&mut view, "esc");
+    assert_eq!(focus(&mut view), "dir");
+    ok(&mut view, "help.open", json!({}));
+    assert_eq!(focus(&mut view), "document");
+}
+
+/// The place the history keeps is the one it would keep with no prompt:
+/// the row of a match far down one long line.
+#[test]
+fn going_back_after_escape_shows_the_match_in_a_long_line() {
+    let text = format!("{}zz {}\n", "word ".repeat(400), "word ".repeat(400));
+    let went_back = |given_up: bool| {
+        let (mut view, dir) = selecting(&text, "a.txt", 40, 12);
+        let other = std::fs::canonicalize(dir.path()).unwrap().join("b.txt");
+        std::fs::write(&other, "other\n").unwrap();
+        key(&mut view, "/");
+        type_in(&mut view, "zz");
+        key(&mut view, "enter");
+        if given_up {
+            key(&mut view, "/");
+            type_in(&mut view, "nothing");
+            key(&mut view, "esc");
+        }
+        ok(&mut view, "nav.goto", json!({ "path": other }));
+        ok(&mut view, "nav.back", json!({}));
+        shown(&mut view)
+    };
+    assert_eq!(went_back(true), went_back(false));
+}
