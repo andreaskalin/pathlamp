@@ -125,16 +125,88 @@ pub trait Modal {
     fn set_mode(&self, mode: u32) -> io::Result<()>;
 }
 
+// The mode flags raw mode changes, by their names in Windows' headers.
+// Here rather than from `windows-sys`, which only exists on Windows;
+// `crate::tty` checks there that they are the same.
+pub(crate) const ENABLE_PROCESSED_INPUT: u32 = 0x0001;
+pub(crate) const ENABLE_LINE_INPUT: u32 = 0x0002;
+pub(crate) const ENABLE_ECHO_INPUT: u32 = 0x0004;
+pub(crate) const ENABLE_WINDOW_INPUT: u32 = 0x0008;
+pub(crate) const ENABLE_VIRTUAL_TERMINAL_INPUT: u32 = 0x0200;
+pub(crate) const ENABLE_PROCESSED_OUTPUT: u32 = 0x0001;
+pub(crate) const ENABLE_VIRTUAL_TERMINAL_PROCESSING: u32 = 0x0004;
+pub(crate) const DISABLE_NEWLINE_AUTO_RETURN: u32 = 0x0008;
+
+/// What Windows answers to a mode with a flag it does not know.
+pub(crate) const ERROR_INVALID_PARAMETER: i32 = 87;
+
+/// `mode` of the input without line editing, echo and Ctrl-C as an
+/// interrupt, and with keys as a terminal's sequences and resizes among
+/// them.
+fn raw_input(mode: u32) -> u32 {
+    let cooked = ENABLE_PROCESSED_INPUT | ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT;
+    (mode & !cooked) | ENABLE_WINDOW_INPUT | ENABLE_VIRTUAL_TERMINAL_INPUT
+}
+
+/// `mode` of the output with a terminal's sequences processed. A newline
+/// does not go back to the first column, as in raw mode on a Unix, and,
+/// by Microsoft's description of the same flag, the last cell of the
+/// screen can be written without scrolling it.
+fn raw_output(mode: u32) -> u32 {
+    mode | ENABLE_PROCESSED_OUTPUT
+        | ENABLE_VIRTUAL_TERMINAL_PROCESSING
+        | DISABLE_NEWLINE_AUTO_RETURN
+}
+
 /// Raw mode on a console's `input` and `output`, until dropped.
 pub struct RawMode<M: Modal> {
     input: M,
     output: M,
+    input_before: u32,
+    output_before: u32,
 }
 
 impl<M: Modal> RawMode<M> {
-    /// Puts both into raw mode.
+    /// Puts both into raw mode. On an error both are as they were; the
+    /// error is [`io::ErrorKind::Unsupported`] when the console does not
+    /// know virtual terminal sequences.
     pub fn take(input: M, output: M) -> io::Result<RawMode<M>> {
-        Ok(RawMode { input, output })
+        // Made before the first change, so that its drop undoes whatever
+        // was changed when one fails: Windows sets an input mode it
+        // refuses all the same.
+        let raw = RawMode {
+            input_before: input.mode()?,
+            output_before: output.mode()?,
+            input,
+            output,
+        };
+        raw.output
+            .set_mode(raw_output(raw.output_before))
+            .and_then(|()| raw.input.set_mode(raw_input(raw.input_before)))
+            .map_err(refusal)?;
+        Ok(raw)
+    }
+}
+
+impl<M: Modal> Drop for RawMode<M> {
+    fn drop(&mut self) {
+        // Each is given back whatever becomes of the other; there is
+        // nothing better to do with a failure while dropping.
+        let _ = self.input.set_mode(self.input_before);
+        let _ = self.output.set_mode(self.output_before);
+    }
+}
+
+/// `error` of setting a raw mode, or that it is unsupported when it says
+/// that the console does not know one of the flags.
+fn refusal(error: io::Error) -> io::Error {
+    if error.raw_os_error() == Some(ERROR_INVALID_PARAMETER) {
+        io::Error::new(
+            io::ErrorKind::Unsupported,
+            "this console does not process virtual terminal sequences",
+        )
+    } else {
+        error
     }
 }
 
