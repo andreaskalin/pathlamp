@@ -8,7 +8,7 @@ use pathlamp_model::{
     Document, DocumentKind, INITIAL_REVISION, Link, LinkKind, Location, Span, SpanKind,
 };
 use pathlamp_search::{Direction, Session, find, matching_lines, overlapping, step};
-use pathlamp_text::{Range, RangeSpec, TextStore, sanitise_line};
+use pathlamp_text::{Pos, Range, RangeSpec, TextStore, sanitise_line};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -364,19 +364,74 @@ fn accept(open: &mut Open) -> Result<Location, Error> {
 }
 
 fn step_match(open: &mut Open, direction: Direction, count: usize) -> Result<Stepped, Error> {
+    let (matches, found, wrapped) = step_from(open, None, direction, count)?;
+    let path = open.current().expect("it has the match").path.clone();
+    let location = Location::new(path, found);
+    open.move_cursor(location.clone());
+    open.highlight(Some(matches));
+    Ok(Stepped { location, wrapped })
+}
+
+/// Every match of the last pattern in the current document, where the one
+/// `count` steps from the byte offset `from` (the cursor's when `None`) in
+/// `direction` starts, and whether that was reached by wrapping around.
+fn step_from(
+    open: &Open,
+    from: Option<usize>,
+    direction: Direction,
+    count: usize,
+) -> Result<(Vec<Range>, Pos, bool), Error> {
     let (Some(document), Some(location)) = (open.current(), open.location()) else {
         return Err(Error::not_found("nav.no_document", "no document is open"));
     };
+    let from = from.unwrap_or(location.pos.offset);
     let query = open.last_query().ok_or_else(|| {
         Error::nothing_to_do("search.no_pattern", "no pattern has been searched for")
     })?;
     let matches = find(&document.text, query).map_err(invalid_pattern)?;
-    let (index, wrapped) = step(&matches, location.pos.offset, direction, count)
+    let (index, wrapped) = step(&matches, from, direction, count)
         .ok_or_else(|| Error::nothing_to_do("search.no_match", "the pattern has no match"))?;
-    let location = Location::new(location.path.clone(), matches[index].start);
-    open.move_cursor(location.clone());
-    open.highlight(Some(matches));
-    Ok(Stepped { location, wrapped })
+    let found = matches[index].start;
+    Ok((matches, found, wrapped))
+}
+
+/// Gives up the search in progress, as `search.abort` does, and repeats the
+/// last one accepted in the current document: a jump from there to the next
+/// match in the direction given, which is then that of `search.next`. `from`
+/// is the byte offset the cursor had when the client began the search at
+/// another place in the same line; it counts while it is in that line. With
+/// no match, or no search to repeat, the error of `search.next`, and nothing
+/// but the search given up is changed. For a command handler of the client.
+/// Not part of the command API.
+#[doc(hidden)]
+pub fn repeat_search(
+    registry: &mut Registry,
+    backward: bool,
+    from: Option<usize>,
+) -> Result<(), Error> {
+    let open = registry
+        .state_mut::<Open>()
+        .ok_or_else(|| Error::internal("search.no_state", "the search state is missing"))?;
+    if let Some(live) = open.set_search(None) {
+        restore(open, live);
+    }
+    let direction = if backward {
+        Direction::Backward
+    } else {
+        Direction::Forward
+    };
+    let here = open.current().zip(open.location());
+    let from = from.filter(|&from| {
+        here.is_some_and(|(document, location)| {
+            let pos = document.text.offset_to_pos(from);
+            pos.is_ok_and(|pos| pos.line == location.pos.line)
+        })
+    });
+    let (matches, found, _) = step_from(open, from, direction, 1)?;
+    let document = open.current().expect("it has the match").clone();
+    open.repeated(direction, matches);
+    open.jump(document, found);
+    Ok(())
 }
 
 fn matches(open: &Open, range: Option<RangeSpec>) -> Result<Matches, Error> {

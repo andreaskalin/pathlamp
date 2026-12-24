@@ -563,6 +563,20 @@ impl Open {
         (live.start, live.kept)
     }
 
+    /// Makes `direction` that of the last search accepted in the current
+    /// document, and `matches`, all those it has now, the highlighted ones.
+    pub(crate) fn repeated(
+        &mut self,
+        direction: pathlamp_search::Direction,
+        matches: Vec<pathlamp_text::Range>,
+    ) {
+        let path = self.current.as_ref();
+        if let Some(searched) = path.and_then(|path| self.searched.get_mut(path)) {
+            searched.direction = direction;
+        }
+        self.highlight(Some(matches));
+    }
+
     /// The search in progress, when it is in the current document.
     fn live_here(&self) -> Option<&LiveSearch> {
         let live = self.search.as_ref()?;

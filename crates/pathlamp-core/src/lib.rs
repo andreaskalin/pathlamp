@@ -26,7 +26,7 @@ pub mod wire;
 pub use commands::{
     ChangeSink, Edition, EditorEnv, Handoff, Handover, KeyFeed, Opener, Ran, Register, RenameError,
     Renamer, SendEnv, SocketSlot, TreeWatch, TreeWatcherFactory, held_history_entry,
-    hold_history_entry, search_number,
+    hold_history_entry, repeat_search, search_number,
 };
 pub use config_files::{ConfigIssue, ConfigLoad};
 pub use format::{Format, Formats};
