@@ -65,7 +65,7 @@
 //! rendered text goes on with.
 //!
 //! A code span shows what is between its backticks, without the blank the
-//! parser strips from each end when both have one ([`code_start`]).
+//! parser strips from each end when both have one ([`code_shown`]).
 
 use crate::oracle::builder::Builder;
 use pathlamp_model::{Span, SpanKind};
@@ -189,18 +189,24 @@ fn align<'r>(
     out
 }
 
-/// Where what the code span `source` shows starts, rendered as
-/// `rendered`: after its backticks and the blank the parser strips.
-fn code_start(source: &str, rendered: &str) -> usize {
+/// What the code span `source` shows, rendered as `rendered`: what is
+/// between its backticks, without the blank the parser strips from each
+/// end.
+fn code_shown(source: &str, rendered: &str) -> Range<usize> {
     let content = source.bytes().take_while(|&b| b == b'`').count();
     let (ticks, rest) = source.split_at(content);
-    let stripped = match rest.strip_suffix(ticks) {
-        Some(content) => usize::from(is_stripped(content)),
+    match rest.strip_suffix(ticks) {
+        Some(shown) => {
+            let stripped = usize::from(is_stripped(shown));
+            // Without a blank at its end the last line is a hidden prefix.
+            let blank_end = shown.ends_with([' ', '\0', '\r', '\n']);
+            let end = content + shown.len() - usize::from(blank_end).min(stripped);
+            content + stripped..end
+        }
         // The parser's range can end too early, before a table.
-        None if rendered.starts_with(' ') => 0,
-        None => blank(rest).unwrap_or(0),
-    };
-    content + stripped
+        None if rendered.starts_with(' ') => content..source.len(),
+        None => content + blank(rest).unwrap_or(0)..source.len(),
+    }
 }
 
 /// Whether the parser strips a blank from each end of `content`, a code
@@ -283,7 +289,7 @@ fn second_grapheme(entity: &str, c: char) -> bool {
 /// Reads a span's source along with its rendered text: each character's
 /// piece of the source, in order.
 struct Reader<'s> {
-    /// The document text up to the span's end.
+    /// The document text up to the end of what the span shows.
     source: &'s str,
     /// Where the source not read yet starts.
     at: usize,
@@ -299,14 +305,14 @@ struct Reader<'s> {
 impl<'s> Reader<'s> {
     /// Reads the span at `span` of `text`, rendered as `rendered`.
     fn new(rendered: &str, text: &'s str, span: Range<usize>, code: bool) -> Self {
-        let hidden = if code {
-            code_start(&text[span.clone()], rendered)
+        let shown = if code {
+            code_shown(&text[span.clone()], rendered)
         } else {
-            0
+            0..span.len()
         };
-        let at = span.start + hidden;
+        let at = span.start + shown.start;
         Reader {
-            source: &text[..span.end],
+            source: &text[..span.start + shown.end],
             at,
             code,
             line_start: text[span.start..at].ends_with(['\r', '\n']),
