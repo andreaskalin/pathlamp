@@ -22,7 +22,7 @@ so that a dot does not take half a second and gigabytes.
 
 ## Execution notes
 
-* **Crates:** pathlamp-tui. **Split roles** (P100). Before 0.2.0, before or after
+* **Crates:** pathlamp-tui, pathlamp-core, pathlamp-search. **Split roles** (P100). Before 0.2.0, before or after
   keys-never-wait-for-a-search.
 * **Points:** 3. **Model:** sonnet (writer), opus (implementer).
 
@@ -67,3 +67,17 @@ the cure.
 **Not tested:** the time on a plain file with more than one row; a release build; a
 sideways scroll past column 65,535, where a row that is not cut is drawn blank today
 (the reversed cells of matches are still painted): a bug of its own.
+
+## Settled by the orchestrator after the tests (2026-12-24)
+
+* The premise was partly wrong: a plain file's long line is in pieces of 16 KiB, a row
+  each, also with wrapping off. The viewer asks from the first cell of the first row to
+  the last of the last; what is drawn are several ranges.
+* So the contract row of `search.matches` gets `ranges`, for `index=false` only: in
+  order and apart, else 1003 `doc.invalid_range`; with `range` or with an index, 1003.
+  One request looks through a line once for all its ranges, never from the start of the
+  line for each. Red tests for the command are the implementer's own.
+* `v` keeps its rule as pinned: it asks for its own match when it is pressed, not the
+  marks of the screen.
+* Painting visits the cells shown, not every column of the row.
+* The blank row past column 65,535 is a bug of its own: blank-past-column-65535.
