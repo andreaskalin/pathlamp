@@ -37,14 +37,14 @@ so that a document looks as it does in kitty.
 
 ## Acceptance criteria
 
-- [ ] With a VTE terminal, by the environment and by the reply, `italic`,
+- [x] With a VTE terminal, by the environment and by the reply, `italic`,
       `strikethrough`, `osc8` and the underline are what VTE has from that version on;
       `caps` says where each came from.
-- [ ] In tmux, screen and zellij, and in kitty started from a VTE shell, nothing
+- [x] In tmux, screen and zellij, and in kitty started from a VTE shell, nothing
       changes by `VTE_VERSION`.
-- [ ] A forged reply changes nothing but these, and its text never reaches the
+- [x] A forged reply changes nothing but these, and its text never reaches the
       terminal.
-- [ ] `docs/terminal-setup.md` has Ptyxis and GNOME Terminal: what works, copying over
+- [x] `docs/terminal-setup.md` has Ptyxis and GNOME Terminal: what works, copying over
       ssh, shift with the mouse.
 - [ ] ⚠️ Tried in Ptyxis (Andreas or his brother).
 
@@ -106,3 +106,10 @@ so that a document looks as it does in kitty.
 * Read in VTE's source: OSC 52 ignored, shift with a drag and with the right button
   (0.84.3), the styles of underline (0.52.0). Nothing was tried in a real terminal
   for this.
+
+**Verified (orchestrator, 2026-12-24):** `xtask red` passed, 3 of 3, and the full
+`xtask ci` passed, on `9375edb7`; `main` had only plan text beside it. The orchestrator
+read the diff. `pathlamp caps` does not ask the terminal, so the reply is seen in
+`term.caps` of a running viewer only. Merged with the last criterion open: the story is
+ticked when somebody has tried it in Ptyxis. The copy that VTE drops is
+copy-refused-in-vte.
