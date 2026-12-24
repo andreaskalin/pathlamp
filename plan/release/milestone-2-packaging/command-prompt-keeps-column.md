@@ -96,3 +96,10 @@ so that Escape changes nothing.
   next. With the cursor mode on, nine in 1,446, most about the row of two
   joined lines. Before the change most
   sequences differed.
+* **After the review (2026-12-24):** a prompt opened over the search prompt,
+  after a script left the document searched, takes the place shown, and the
+  session is told an offset only with a place that was shown. The record view
+  that the search prompt closed comes back too; one that a command turned off
+  stays off. `v` does not begin on a match that begins above the screen and
+  wraps onto it (older).
+* **Accepted:** the old text is held while a prompt is open over a reload.
