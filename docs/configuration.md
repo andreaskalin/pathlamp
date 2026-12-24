@@ -980,12 +980,16 @@ when no neighbour matches, the line is found only if its text occurs
 once both before and after. In a line that was changed, such as the one
 line of a minified JSON file, a place in the text that is still there
 moves with that text, also between two changes, and a place in a change
-goes to where that change starts. A line with other text on the same line
-number is the same line, changed, when its text was not in the file
+goes to where that change starts. A changed line is looked for on your
+line number, and where the nearest unchanged lines above and below yours
+say it is now, so it is found when lines were added or removed above it
+too. A line there is yours, changed, when its text was not in the file
 before and it has enough in common with your line: 64 bytes, or half of
 the shorter of the two, not counting what it has in common with the lines
 right above and below yours as well. (The next record of a log looks like
-yours, but like the ones beside it too.) The stage says which
+yours, but like the ones beside it too.) Of several such lines the one
+with the most in common with yours is taken. The rest of the file is not
+searched for it. The stage says which
 of the four found the current reading position: `exact`, `text`,
 `heading` or `line`. It is in the result of `doc.reload` and in the event, and absent when the
 reloaded file is not the one you are reading. The view moves with it,
