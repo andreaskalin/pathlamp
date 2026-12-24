@@ -49,13 +49,11 @@ release binary rebuilt.
 
 ## Next
 
-1. Tomorrow's scheduled CI run, the first with most of today's merges. No
-   macOS machine a third day: try another runner type for that job.
-2. The daily opus review: align-older-losses (an image is now a container
-   of its alt text), file-named-dash, stale-mark-after-reload, and the
-   evening's: follow-hit-in-stdin, escape-after-origin-closed,
-   and the parser's five (inline-places-parser to places-after-multiline-link).
-   Reviewed already: list-cursor-by-entry, format-and-abort-place.
+1. The two branches above. Then today's scheduled CI run, the first with most
+   of these merges. No macOS machine again: try another runner type.
+2. The daily opus review: only what had none before its merge: the parser's
+   (inline-places-parser to cells-without-leading-pipe), align-older-losses,
+   file-named-dash, follow-hit-in-stdin, marks-after-reopen.
 3. The ready list, in its order.
 4. Weekly stress: done 2026-12-23, 10 of 10; next due 2026-12-30.
 5. A change to the view or the history is reviewed **before** its merge,
@@ -77,21 +75,12 @@ release binary rebuilt.
   the orchestrator's judgement at his request). All done the same evening.
 * **Before the first publish** (he decides then, "soon"; holidays now): README "made with AI"; copyright holder
   (himself or Ctrlmeta AB).
-* **Decided by the orchestrator 2026-12-22 and 23, to report:**
-  * **Changed 2026-12-23** (stdin-read-on-loop): in the viewer and `serve`,
-    a closed standard input opens again with all that has arrived, by
-    `doc.open`, `nav.goto` and `mark.jump`; commands that only read a path
-    are error 1001 when `-` is not open. Only `pathlamp run` still says
-    "standard input was closed and cannot be read again".
-  * With ambiguous characters wide (no option sets it yet), a code block 6
-    or 7 cells wide is framed with the Ascii glyphs, as the wide ones leave
-    no room for code (ambiguous-wide-rules).
-  * **2026-12-23, the document model:** an image's alt text is in its
-    `children` and its link's `title`; its own `text` is empty
-    (`doc.blocks`). `-` is standard input everywhere, `./-` the file.
-  * **2026-12-23, lists:** the mouse wheel steps entries as `j` does; an
-    entry taller than the screen is scrolled through first; with the column
-    cursor on `j` stays by row.
+* **Decided by the orchestrator, reported to him:** a closed standard input
+  opens again with all that has arrived; `-` is standard input everywhere and
+  `./-` the file; an image's alt text is in its `children` (`doc.blocks`); in
+  lists the wheel steps entries as `j` does, and an entry taller than the
+  screen is scrolled through first; commands of one request behave as sent one
+  at a time (`docs/command-api.md`); P107.
 
 ## How to verify on this machine (the incus container)
 
