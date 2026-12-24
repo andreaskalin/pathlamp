@@ -23,11 +23,11 @@ so that my fingers are right.
 
 ## Acceptance criteria
 
-- [ ] `n` and `N`, with and without a count, after `/` and after `?`, and after
+- [x] `n` and `N`, with and without a count, after `/` and after `?`, and after
       `search.start direction=backward` and `search.accept`.
-- [ ] Enter on an empty line as above, by key and by `prompt.accept`: the
+- [x] Enter on an empty line as above, by key and by `prompt.accept`: the
       match, the history entry, the highlights, `n` afterwards.
-- [ ] The descriptions of `search.next`, `search.prev`, `prompt.accept`, the
+- [x] The descriptions of `search.next`, `search.prev`, `prompt.accept`, the
       help sheet and the user guide say it.
 
 ## Execution notes
@@ -110,3 +110,10 @@ so that my fingers are right.
   and vim take a pattern (the user guide said it did); after a resize of the
   terminal the session's cursor sometimes goes from the match to the start of
   its line.
+
+**Verified (orchestrator, 2026-12-24):** `xtask red` passed, 5 of 5 in two runs;
+full `xtask ci` passed, again after the correction from the review. The
+orchestrator corrected one expectation of the test writer and one older test
+that had the old `n`. The correction from the review (no copy of the document)
+is of cost only: the reviewer measured the same change in a trial, and it has no
+test of its own.

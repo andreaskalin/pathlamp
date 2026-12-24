@@ -255,7 +255,7 @@ backlog items):
 * [x] [Back returns the cursor to the line it was on](milestone-2-packaging/back-keeps-cursor-entry.md) — 5 pts (found 2026-12-23 by the review of list-cursor-by-entry; older; split roles)
 * [x] [The end of the cursor mode is told in time, and leaves no blank row](milestone-2-packaging/cursor-mode-end-told.md) — 3 pts (found 2026-12-24 by back-keeps-cursor-entry; older; split roles)
 * [x] [Escape from the search prompt gives back all it took](milestone-2-packaging/search-prompt-gives-back.md) — 3 pts (found 2026-12-23 by the review of search-place-mode-off; older; split roles)
-* [ ] [`n` keeps the direction of the search, and Enter on an empty line repeats it](milestone-2-packaging/search-repeats-as-less.md) — 3 pts (Andreas's decision, 2026-12-24; split roles)
+* [x] [`n` keeps the direction of the search, and Enter on an empty line repeats it](milestone-2-packaging/search-repeats-as-less.md) — 3 pts (Andreas's decision, 2026-12-24; split roles)
 * [x] [Escape from the `:` prompt leaves the session's cursor where it was](milestone-2-packaging/command-prompt-keeps-column.md) — 2 pts (found 2026-12-24 by the review of search-prompt-gives-back; older; split roles)
 * [x] [A file closed and opened again has its change marks](milestone-2-packaging/marks-after-reopen.md) — 2 pts (found 2026-12-24 by the review of reload-then-command; older; split roles)
 * [x] [The flaky xtask smoke test](milestone-2-packaging/smoke-test-busy.md) — 1 pt (found 2026-12-24 in a full run; older)
