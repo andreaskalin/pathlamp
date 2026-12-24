@@ -8,20 +8,21 @@
 //!
 //! A [`Reader`] reads on two threads of its own: one reads the device
 //! ([`pathlamp_platform::tty::open_input`]), one turns `SIGWINCH` into
-//! a resize. [`Reader::read`] decodes what they deliver. A lone `ESC`
-//! waits [`ESCAPE_TIMEOUT`] for the rest of a sequence before it is the
-//! Escape key, and for as long as a query batch is out, since the
-//! reply may be arriving in pieces; any other incomplete sequence
-//! waits [`SEQUENCE_TIMEOUT`] (or the batch) and is then given up on
-//! as [`Decoder::flush`] says: never typed, and the tail of a CSI
-//! sequence that arrives afterwards is dropped too. A bracketed paste
-//! waits for its end, however long.
+//! a resize, where there is such a signal; elsewhere the device itself
+//! tells of a resize, in its place among the keys. [`Reader::read`]
+//! decodes what they deliver. A lone `ESC` waits [`ESCAPE_TIMEOUT`] for
+//! the rest of a sequence before it is the Escape key, and for as long
+//! as a query batch is out, since the reply may be arriving in pieces;
+//! any other incomplete sequence waits [`SEQUENCE_TIMEOUT`] (or the
+//! batch) and is then given up on as [`Decoder::flush`] says: never
+//! typed, and the tail of a CSI sequence that arrives afterwards is
+//! dropped too. A bracketed paste waits for its end, however long.
 //!
 //! While a program pathlamp hands the terminal to runs, [`pause`] stops
 //! the device thread from reading, so that every key reaches the
 //! program, and [`resume`] lets it read again; the thread waits for the
-//! device a slice at a time ([`pathlamp_platform::tty::wait_readable`])
-//! rather than in a read, which nothing could interrupt.
+//! device a slice at a time ([`tty::InputDevice::wait`]) rather than in
+//! a read, which nothing could interrupt.
 //!
 //! Before exit, [`quiesce`] waits, still in raw mode, until the
 //! terminal has been quiet for a moment, so that a reply on its way is
@@ -33,13 +34,14 @@
 mod decode;
 mod mouse;
 
-use std::io::{self, Read};
+use std::io;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use crossterm::event::Event;
+use pathlamp_platform::console::Output;
 use pathlamp_platform::signals::{self, Signal};
 use pathlamp_platform::tty;
 
@@ -125,18 +127,25 @@ impl Reader {
     /// lost.
     pub fn open() -> io::Result<Reader> {
         let device = tty::open_input()?;
-        let resizes = signals::listen(&[Signal::Winch])?;
+        let resizes = match signals::listen(&[Signal::Winch]) {
+            Ok(resizes) => Some(resizes),
+            // No such signal on this platform: the device tells.
+            Err(error) if error.kind() == io::ErrorKind::Unsupported => None,
+            Err(error) => return Err(error),
+        };
         let (sender, chunks) = mpsc::channel();
         start_reading(device, sender.clone())?;
-        thread::Builder::new()
-            .name("pathlamp-term-resize".into())
-            .spawn(move || {
-                for _ in resizes {
-                    if sender.send(Chunk::Resized).is_err() {
-                        return;
+        if let Some(resizes) = resizes {
+            thread::Builder::new()
+                .name("pathlamp-term-resize".into())
+                .spawn(move || {
+                    for _ in resizes {
+                        if sender.send(Chunk::Resized).is_err() {
+                            return;
+                        }
                     }
-                }
-            })?;
+                })?;
+        }
         Ok(Reader {
             chunks,
             decoder: Decoder::default(),
@@ -194,7 +203,7 @@ impl Reader {
 }
 
 /// Starts the device thread reading `device` into `chunks`.
-fn start_reading(device: std::fs::File, chunks: Sender<Chunk>) -> io::Result<()> {
+fn start_reading(device: tty::InputDevice, chunks: Sender<Chunk>) -> io::Result<()> {
     // Reading from here on, so that a pause asked for before the thread
     // first runs is waited for.
     pause_state().readers += 1;
@@ -246,11 +255,10 @@ fn closed() -> io::Error {
 /// [`pause`] is asked for: it waits for the device a slice at a time,
 /// looking for a pause between slices, and reads only what is there,
 /// holding the pause's lock so that a pause cannot begin mid-read.
-fn read(mut device: std::fs::File, chunks: &Sender<Chunk>) {
-    let mut buffer = [0; 4096];
+fn read(mut device: tty::InputDevice, chunks: &Sender<Chunk>) {
     loop {
         paused_while_asked();
-        match tty::wait_readable(&device, PAUSE_SLICE) {
+        match device.wait(PAUSE_SLICE) {
             Ok(false) => continue,
             Ok(true) => {}
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
@@ -263,23 +271,27 @@ fn read(mut device: std::fs::File, chunks: &Sender<Chunk>) {
         if state.requested {
             continue;
         }
-        let result = device.read(&mut buffer);
+        let result = device.read();
         drop(state);
-        let chunk = match result {
-            Ok(0) => Chunk::Failed(io::Error::new(
-                io::ErrorKind::UnexpectedEof,
-                "the terminal input ended",
-            )),
-            Ok(n) => {
-                *LAST_INPUT.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
-                Chunk::Bytes(buffer[..n].to_vec())
-            }
+        let outputs = match result {
+            Ok(outputs) => outputs,
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-            Err(error) => Chunk::Failed(error),
+            Err(error) => {
+                let _ = chunks.send(Chunk::Failed(error));
+                return;
+            }
         };
-        let failed = matches!(chunk, Chunk::Failed(_));
-        if chunks.send(chunk).is_err() || failed {
-            return;
+        for output in outputs {
+            let chunk = match output {
+                Output::Bytes(bytes) => {
+                    *LAST_INPUT.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+                    Chunk::Bytes(bytes)
+                }
+                Output::Resize => Chunk::Resized,
+            };
+            if chunks.send(chunk).is_err() {
+                return;
+            }
         }
     }
 }
@@ -402,6 +414,12 @@ mod tests {
         );
     }
 
+    /// The device thread's device, but a pipe.
+    #[cfg(unix)]
+    fn from_pipe(reader: std::io::PipeReader) -> tty::InputDevice {
+        std::fs::File::from(std::os::fd::OwnedFd::from(reader)).into()
+    }
+
     /// The bytes of the next chunk the device thread sends, if one comes
     /// within `wait`.
     #[cfg(unix)]
@@ -420,7 +438,7 @@ mod tests {
         use std::io::Write;
         let _turn = PAUSING.lock().unwrap_or_else(|e| e.into_inner());
         let (reader, mut writer) = std::io::pipe().unwrap();
-        let device = std::fs::File::from(std::os::fd::OwnedFd::from(reader));
+        let device = from_pipe(reader);
         let (sender, chunks) = mpsc::channel();
         start_reading(device, sender).unwrap();
         let wait = Duration::from_secs(10);
@@ -447,7 +465,7 @@ mod tests {
     fn pause_waits_for_a_running_reader_to_acknowledge_and_not_for_one_that_is_not_running() {
         let _turn = PAUSING.lock().unwrap_or_else(|e| e.into_inner());
         let (reader, writer) = std::io::pipe().unwrap();
-        let device = std::fs::File::from(std::os::fd::OwnedFd::from(reader));
+        let device = from_pipe(reader);
         let (sender, _chunks) = mpsc::channel();
         start_reading(device, sender).unwrap();
         pause();
@@ -481,11 +499,11 @@ mod tests {
     fn pause_still_waits_for_a_running_reader_when_an_earlier_one_ends() {
         let _turn = PAUSING.lock().unwrap_or_else(|e| e.into_inner());
         let (old_reader, old_writer) = std::io::pipe().unwrap();
-        let old = std::fs::File::from(std::os::fd::OwnedFd::from(old_reader));
+        let old = from_pipe(old_reader);
         let (old_sender, old_chunks) = mpsc::channel();
         start_reading(old, old_sender).unwrap();
         let (reader, writer) = std::io::pipe().unwrap();
-        let device = std::fs::File::from(std::os::fd::OwnedFd::from(reader));
+        let device = from_pipe(reader);
         let (sender, _chunks) = mpsc::channel();
         start_reading(device, sender).unwrap();
         // The earlier reader ends while the later one runs.

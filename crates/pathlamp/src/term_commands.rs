@@ -16,9 +16,10 @@ use pathlamp_command::{CommandSpec, Error, Layer, NoParams, RegisterError, Regis
 use pathlamp_config::config_file;
 use pathlamp_core::config_files::{ConfigSpec, load};
 use pathlamp_core::{Register, Session};
+use pathlamp_platform::tty;
 use pathlamp_term::mouse::{self, MouseError};
 use pathlamp_term::suspend::{self, SuspendError};
-use pathlamp_term::{CapsReport, Overrides, detect, query};
+use pathlamp_term::{CapsReport, Overrides, detect_on, query};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -217,11 +218,15 @@ pub fn caps() -> CapsReport {
     query::report().unwrap_or_else(detected)
 }
 
-/// What the terminal can do according to the overrides and the
-/// environment alone.
+/// What the terminal can do according to the overrides, the environment
+/// and, on Windows, the console alone.
 pub fn detected() -> CapsReport {
     let overrides = OVERRIDES.get().cloned().unwrap_or_default();
-    detect(&|name| std::env::var(name).ok(), &overrides)
+    detect_on(
+        &|name| std::env::var(name).ok(),
+        &overrides,
+        tty::vt_console(),
+    )
 }
 
 #[cfg(test)]

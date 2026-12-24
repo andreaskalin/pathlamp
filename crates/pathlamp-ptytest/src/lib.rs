@@ -12,6 +12,8 @@
 //!   `portable-pty` always sets and which is pinned here so that it
 //!   does not come from the password database. Nothing is inherited.
 //!   `PATH` is not set: the binary is given by path, never looked up.
+//!   [`Options::bare`] leaves out what a Windows shell does not set
+//!   (`TERM`, `COLORTERM`, `LANG`), and [`Options::env`] adds to it.
 //! * `--no-query` is the first argument unless [`Options::no_query`] is
 //!   false, for a test that wants query behaviour (and answers the
 //!   queries itself) or a binary that is not pathlamp.
@@ -38,6 +40,10 @@ pub use screen::Screen;
 /// that the child reads each byte on its own.
 const BYTE_DELAY: Duration = Duration::from_millis(5);
 
+/// How often [`Harness::close_console`] looks whether the child has
+/// ended: nothing signals it.
+const EXIT_POLL: Duration = Duration::from_millis(20);
+
 /// How the child is started, beyond its path, arguments and size.
 #[derive(Debug, Clone)]
 pub struct Options {
@@ -47,15 +53,23 @@ pub struct Options {
     pub colorterm: String,
     /// Pass `--no-query` as the first argument.
     pub no_query: bool,
+    /// Set no `TERM`, `COLORTERM` or `LANG`, as a Windows shell sets
+    /// none; `term` and `colorterm` are then not used.
+    pub bare: bool,
+    /// Variables to set besides, over those above.
+    pub env: Vec<(String, String)>,
 }
 
 impl Default for Options {
-    /// `TERM=xterm-256color`, `COLORTERM=truecolor`, `--no-query`.
+    /// `TERM=xterm-256color`, `COLORTERM=truecolor`, `--no-query`,
+    /// nothing added.
     fn default() -> Self {
         Self {
             term: "xterm-256color".into(),
             colorterm: "truecolor".into(),
             no_query: true,
+            bare: false,
+            env: Vec::new(),
         }
     }
 }
@@ -119,7 +133,8 @@ fn pty_error(error: impl std::fmt::Display) -> Error {
 pub struct Harness {
     child: Mutex<Box<dyn Child + Send + Sync>>,
     pid: u32,
-    master: Box<dyn MasterPty + Send>,
+    /// `None` once [`Harness::close_console`] has closed it.
+    master: Option<Box<dyn MasterPty + Send>>,
     writer: Mutex<Box<dyn Write + Send>>,
     output: Arc<Output>,
     home: tempfile::TempDir,
@@ -202,16 +217,17 @@ impl Harness {
         }
         command.args(args);
         command.env_clear();
-        for (name, value) in [
-            ("TERM", options.term.as_str()),
-            ("COLORTERM", options.colorterm.as_str()),
-            ("LANG", "C.UTF-8"),
-            ("TZ", "UTC"),
-            ("SHELL", "/bin/sh"),
-        ] {
+        if !options.bare {
+            command.env("TERM", &options.term);
+            command.env("COLORTERM", &options.colorterm);
+            command.env("LANG", "C.UTF-8");
+        }
+        command.env("TZ", "UTC");
+        command.env("SHELL", "/bin/sh");
+        command.env("HOME", home.path());
+        for (name, value) in &options.env {
             command.env(name, value);
         }
-        command.env("HOME", home.path());
         command.cwd(home.path());
         let child = pair.slave.spawn_command(command).map_err(pty_error)?;
         drop(spawning);
@@ -237,7 +253,7 @@ impl Harness {
         Ok(Self {
             child: Mutex::new(child),
             pid,
-            master: pair.master,
+            master: Some(pair.master),
             writer: Mutex::new(writer),
             output,
             home,
@@ -289,7 +305,44 @@ impl Harness {
             .parser
             .screen_mut()
             .set_size(size.rows, size.cols);
-        self.master.resize(pty_size(size)).map_err(pty_error)
+        self.master()?.resize(pty_size(size)).map_err(pty_error)
+    }
+
+    fn master(&self) -> Result<&(dyn MasterPty + Send), Error> {
+        self.master
+            .as_deref()
+            .ok_or_else(|| pty_error("the console has been closed"))
+    }
+
+    /// Closes the terminal's controlling side, as closing the window of
+    /// a Windows pseudo-console does, and waits at most `timeout` for
+    /// the child to end. For Windows: on a Unix the harness goes on
+    /// reading the terminal, so the child is told nothing.
+    pub fn close_console(mut self, timeout: Duration) -> Result<ExitStatus, Error> {
+        let master = self.master.take();
+        let writer = std::mem::replace(
+            &mut *self
+                .writer
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()),
+            Box::new(io::sink()),
+        );
+        // On a thread of its own: an older Windows returns from closing
+        // a pseudo-console only once its programs have ended.
+        std::thread::spawn(move || drop((writer, master)));
+        let deadline = Instant::now() + timeout;
+        loop {
+            if let Some(status) = self.lock_child().try_wait()? {
+                return Ok(status);
+            }
+            if Instant::now() >= deadline {
+                return Err(Error::Timeout {
+                    waited: timeout,
+                    screen: self.screen(),
+                });
+            }
+            std::thread::sleep(EXIT_POLL);
+        }
     }
 
     /// Sends `signal` to the child process.
@@ -302,7 +355,7 @@ impl Harness {
     /// in the harness runs in the foreground, or the child when no
     /// shell has handed the terminal on.
     pub fn signal_foreground(&self, signal: Signal) -> Result<(), Error> {
-        let group = pathlamp_platform::tty::pty_foreground_process_group(self.master.as_ref())?;
+        let group = pathlamp_platform::tty::pty_foreground_process_group(self.master()?)?;
         Ok(pathlamp_platform::signals::send_to_group(group, signal)?)
     }
 
@@ -316,7 +369,7 @@ impl Harness {
             signals: true,
         };
         Ok(pathlamp_platform::tty::set_pty_line_discipline(
-            self.master.as_ref(),
+            self.master()?,
             cooked,
         )?)
     }
@@ -330,7 +383,7 @@ impl Harness {
     /// output modelled so far, so wait for the child to draw (or exit)
     /// first. Still readable after the child has exited.
     pub fn modes(&self) -> Result<Modes, Error> {
-        let line = pathlamp_platform::tty::pty_line_discipline(self.master.as_ref())?;
+        let line = pathlamp_platform::tty::pty_line_discipline(self.master()?)?;
         let state = self.output.lock();
         let screen = state.parser.screen();
         Ok(Modes {

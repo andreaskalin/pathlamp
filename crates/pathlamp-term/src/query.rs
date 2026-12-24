@@ -460,6 +460,16 @@ pub fn asks(term: Option<&str>) -> bool {
     })
 }
 
+/// [`asks`] where `vt_console` says whether this process has a console
+/// that processes virtual terminal sequences ([`crate::detect_on`]),
+/// which is asked although `TERM` is unset.
+pub fn asks_on(term: Option<&str>, vt_console: bool) -> bool {
+    match term {
+        Some(_) => asks(term),
+        None => vt_console,
+    }
+}
+
 static ENGINE: Mutex<Option<Engine>> = Mutex::new(None);
 
 /// Signalled whenever the engine takes a reply.

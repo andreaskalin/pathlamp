@@ -289,7 +289,7 @@ pub enum Input {
     Bytes(Vec<u8>),
     /// pathlamp's own standard input.
     Inherit,
-    /// The controlling terminal ([`tty::open_input`](crate::tty::open_input)),
+    /// The controlling terminal ([`tty::input_device`](crate::tty::input_device)),
     /// opened for reading: the keys, for a program that holds the
     /// terminal while pathlamp's own standard input may be a pipe.
     Terminal,
@@ -525,7 +525,7 @@ pub fn run(spec: RunSpec) -> Result<Running, StartError> {
         Input::Inherit => Stdio::inherit(),
         Input::Terminal => {
             Stdio::from(
-                crate::tty::open_input().map_err(|source| StartError::Spawn {
+                crate::tty::open_device().map_err(|source| StartError::Spawn {
                     program: spec.program.display().to_string(),
                     source,
                 })?,

@@ -66,9 +66,7 @@ use crossterm::event::{
     KeyModifiers,
 };
 use crossterm::style::{Attribute, Print, SetAttribute};
-use crossterm::terminal::{
-    Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
-};
+use crossterm::terminal::{Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen};
 use crossterm::{execute, queue};
 use pathlamp_platform::signals::{self, Signal};
 use pathlamp_platform::tty;
@@ -79,10 +77,11 @@ use crate::{mouse, panics, suspend, title};
 /// suspend and is to be taken back on resume, whether the session uses
 /// the mouse and whether reporting is wanted now (see [`crate::mouse`]),
 /// which modes [`configure`] wants and which the last take-over wrote
-/// (restoring undoes those), which thread first called [`enter`] (only
-/// its panic restores the terminal), and whether the panic hook and the
-/// signal thread exist yet (they are set up once, by the first
-/// [`enter`], and stay for the life of the process).
+/// (restoring undoes those), raw mode with the modes to give back, which
+/// thread first called [`enter`] (only its panic restores the terminal),
+/// and whether the panic hook and the signal thread exist yet (they are
+/// set up once, by the first [`enter`], and stay for the life of the
+/// process).
 pub(crate) struct State {
     pub(crate) entered: bool,
     pub(crate) suspended: bool,
@@ -94,8 +93,11 @@ pub(crate) struct State {
     pub(crate) title_allowed: bool,
     pub(crate) title: Option<String>,
     title_pushed: bool,
+    /// The title a Windows console had, which has no title stack.
+    console_title: Option<Vec<u16>>,
     wanted: Screen,
     taken: Screen,
+    raw: Option<tty::RawMode>,
     owner: Option<ThreadId>,
     guarded: bool,
 }
@@ -120,8 +122,10 @@ static STATE: Mutex<State> = Mutex::new(State {
     title_allowed: false,
     title: None,
     title_pushed: false,
+    console_title: None,
     wanted: FULL,
     taken: FULL,
+    raw: None,
     owner: None,
     guarded: false,
 });
@@ -181,10 +185,12 @@ pub fn enter() -> io::Result<()> {
 /// every mode even if it was set before: after a stop the shell has set
 /// its own, whatever pathlamp last set.
 pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
-    // crossterm skips enabling raw mode while it believes raw mode is
-    // on, so it is switched off (to the saved mode) first.
-    disable_raw_mode()?;
-    enable_raw_mode()?;
+    // Off (to the saved mode) first, or raw would be saved as the mode
+    // to give back. Raw mode is taken before anything is written:
+    // crossterm's first command on Windows switches virtual terminal
+    // processing on, for good, and that is not the shell's mode either.
+    give_back_raw_mode(state)?;
+    state.raw = Some(tty::raw_mode()?);
     state.entered = true;
     state.taken = state.wanted;
     let mut stdout = io::stdout();
@@ -209,6 +215,7 @@ pub(crate) fn take_over(state: &mut State) -> io::Result<()> {
     mouse::write(mouse::transition(false, state.mouse))?;
     if state.title_allowed {
         state.title_pushed = true;
+        state.console_title = tty::console_title();
         mouse::write(Some(title::PUSH))?;
         mouse::write(state.title.as_deref())?;
     }
@@ -242,12 +249,26 @@ pub(crate) fn restore(state: &mut State) -> io::Result<()> {
     } else {
         Ok(())
     };
+    if let Some(title) = state.console_title.take() {
+        // A title that stays is no reason to say that leaving failed.
+        let _ = tty::set_console_title(&title);
+    }
     let written = give_back_screen(state.taken);
-    let cooked = disable_raw_mode();
+    let cooked = give_back_raw_mode(state);
     // The messages of panics on other threads while entered, now that
     // nothing is drawn over them.
     panics::write_kept();
     mouse.and(popped).and(written).and(cooked)
+}
+
+/// Raw mode off, if it is on. After an error it still counts as on, so
+/// that the next restore tries again.
+fn give_back_raw_mode(state: &mut State) -> io::Result<()> {
+    if let Some(raw) = &mut state.raw {
+        raw.give_back()?;
+    }
+    state.raw = None;
+    Ok(())
 }
 
 /// The screen half of [`restore`]: undoes the modes `taken` names.

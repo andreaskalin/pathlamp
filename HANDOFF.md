@@ -8,62 +8,58 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-24, evening. **pathlamp 0.1.0 is on crates.io** (23 crates, tag
-`v0.1.0` on `b2bce82d`).
+Updated 2026-12-24, 22:35 UTC. **pathlamp 0.1.0 is on crates.io** (23 crates, tag
+`v0.1.0` on `b2bce82d`). Merged since: the search stories but one, Ptyxis, the
+**viewer on Windows**.
 
-**Under way** (three worktrees; watch the disk, 60 GB free at least):
+**Under way:**
 
-1. **`../pathlamp-wt/chopped-marks`** (marks-of-a-chopped-long-line): red checked, the
-   implementer works. Merged before keys-never-wait: both touch the search in core.
-2. **`../pathlamp-wt/keys-never-wait`** (keys-never-wait-for-a-search): red checked, open
-   points settled in the story, the implementer works. Stress before the merge.
-3. **The publish rehearsal is held:** Andreas said yes (2026-12-24) to push the tag
-   `v0.1.0-rehearsal` on `741926c9` once CI run 51648576904 had passed `linux-musl` and
-   `macos`, and to delete it afterwards. `macos` failed (long-line-budgets-on-runners: a
-   bound; mend it first, then a new run and his yes for the new commit). Expected of the rehearsal:
-   a token exchanged in the job `publish`, then a stop at "already exists". No other `v*`
-   tag without his word.
+1. **`../pathlamp-wt/keys-never-wait`** (keys-never-wait-for-a-search): implemented and
+   reviewed; the implementer mends five findings (settled at the end of the story). Then, in
+   daytime: read the mends, merge `main`, `xtask red`, full `ci`, **stress**, merge.
+2. **`../pathlamp-wt/narrow-code`** (narrow-quoted-code-cell): fixed, diff read. Left:
+   merge `main`, `xtask red`, full `ci`, merge.
+3. **The publish rehearsal is held:** Andreas's yes (2026-12-24) was for the tag
+   `v0.1.0-rehearsal` on `741926c9` after its CI run; the Intel Mac failed there on a time
+   limit. Mend long-line-budgets-on-runners (a bound in times a reference), run CI on `main`,
+   then ask him for the new commit. Expected: a token exchanged in the job `publish`, then
+   a stop at "already exists"; delete the tag afterwards. No other `v*` tag without his word.
 
-**The Windows viewer** (P113, for 0.2.0): `../pathlamp-wt/windows-console` has four
-stories (console-modes, console-input, caps, viewer), merged together. All its Windows
-tests pass on GitHub (run 51664852409, commit 051c28e5). The implementer is on the second
-part (`render` in an old console, the title, docs). Andreas has the install command for
-the branch `windows-viewer` and tries it when he has time; his verdict is the checkpoint.
-Windows tests run on the temporary branch `ci-windows-console` (HEAD with only a probe
-workflow, about a minute; delete both branches afterwards). Then windows-plain-paths and
-windows-viewer-tried. yanked-crates-fail (1) is before 0.2.0 too.
+**Before 0.2.0 is published** (P111, P113; Andreas says when): the two above,
+long-line-budgets-on-runners, yanked-crates-fail (1), windows-plain-paths (2),
+windows-ctrl-break (2), windows-viewer-tried (2: docs, README, his findings).
 
-**Before 0.2.0 is published** (P111; Andreas says when): marks-of-a-chopped-long-line (3), keys-never-wait-for-a-search (8; design in
-search-does-not-freeze.md). vte-terminals is merged, its try in
-Ptyxis is left. No 0.1.1 is planned.
+**Windows (P113):** Andreas tries the viewer on Windows 11 from the branch
+`windows-viewer` (d75caa5a), perhaps on 2026-12-25; that is the open criterion of
+windows-viewer. If it goes badly the viewer is refused there again for 0.2.0. Windows-only
+tests run in a minute on GitHub from a temporary branch whose only workflow is a small
+probe (push the commit with that file in place of `.github/workflows`; delete it after).
 
-Per story: test writer (sonnet), `xtask red`, implementer, diff read, opus
-review for the view or the history, `main` merged in, `xtask red` and full
-`xtask ci`, merge, tick with a "Verified" paragraph, push, worktree removed,
-release binary rebuilt.
+Per story: writer, `xtask red`, implementer, diff read, opus review for the view or the
+history, `main` merged in, `red` and full `ci`, merge, "Verified" paragraph, push.
 
 ## Now
 
 * **Phase 5 (0.3): every story done;** four milestones wait for demos.
-* **Ready to do, release 2:** the two above, search-finds-empty-lines, test-program-died-on-macos (the first
-  criterion), copy-refused-in-vte, narrow-quoted-code-cell, back-to-the-row-in-a-changed-file,
+* **Ready to do, release 2:** search-finds-empty-lines, test-program-died-on-macos (the first
+  criterion), copy-refused-in-vte, blank-past-column-65535,
+  code-span-places-crlf, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
-  heading-letter-over-reload, prompt-over-several-reloads,
-  long-line-reload-cost, fmt-in-parts.
+  heading-letter-over-reload, prompt-over-several-reloads, long-line-reload-cost, fmt-in-parts.
 * **Waiting for CI runs:** tags-hostile-on-runners (five in a row, from run 51637303209);
   stdin-pipe-test-macos (one on an arm64 Mac).
 * **Waiting for Andreas ("later"):** release 2's windows-opener,
   windows-open-executables, record-view-scroll, release-builds,
-  release-pipeline, packages; release 3 user-guide-install.
+  release-pipeline, packages; release 3 user-guide-install; the try in Ptyxis.
 
 ## Next
 
-1. The above; long-line-budgets-on-runners; the Windows stories from the first free worktree.
+1. The above, in that order.
 2. The daily opus review: only what had none before its merge: the parser's
    (inline-places-parser to cells-without-leading-pipe), align-older-losses,
    file-named-dash, follow-hit-in-stdin, marks-after-reopen,
    changed-line-with-new-number, search-matching-linear,
-   search-only-what-is-shown.
+   search-only-what-is-shown, vte-terminals, the Windows stories.
 3. The ready list, in its order.
 4. Weekly stress: next due 2026-12-30.
 5. A change to the view or the history is reviewed **before** its merge,
@@ -94,7 +90,8 @@ release binary rebuilt.
   same path on the host: rebuild it here after merges.
 * At most two story worktrees, in `../pathlamp-wt/`; keep 60 GB free. A
   worktree's `target/` grows to 70-110 GB; `main`'s `target/debug` (50 GB
-  after a full run) may be deleted when the disk is low.
+  after a full run) may be deleted when the disk is low. Three builds at once took the disk
+  to 31 GB on 12-24: run prune.py in a loop beside a long `red`.
 * `python3 untracked/tools/prune.py <worktree>` deletes superseded test programs
   (20 to 50 GB each time): between a red check and the suite.
 * Agents never run `cargo xtask ci`, `red`, `stress` or `cargo mutants`;
