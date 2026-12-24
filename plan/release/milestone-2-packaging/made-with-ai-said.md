@@ -56,3 +56,10 @@ so that I can decide for myself what I think of that.
 * To regenerate afterwards: `crates/pathlamp/acknowledgements.md`
   (`XTASK_BLESS=1 cargo xtask third-party`) and `docs/man/pathlamp.1`
   (`cargo xtask docs`).
+
+## Implementer's notes
+
+* The long text of `--acknowledgements` is the constant `MADE_WITH_AI`
+  in `xtask/src/licences.rs`; the two READMEs carry the same paragraph.
+* The line is clap's `after_help`; in the man page it stands under the
+  heading `EXTRA`, which `clap_mangen` gives it, before `VERSION`.
