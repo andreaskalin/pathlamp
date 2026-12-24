@@ -8,22 +8,34 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-24, early morning. 35 stories merged and pushed since the
-morning of 12-23 (journal). **Under way** in `../pathlamp-wt/`:
-back-keeps-cursor-entry (implementer; review before its merge) and
-job-results-kept (test writer: marks-after-reopen, toc-blank-after-dir-pane).
-Andreas keeps the
-machine on tonight: the ready list goes on in its order, ordinary builds and
-tests only, no stress or mutants. Per story: writer, `xtask red`,
-implementer, `xtask red` and full `xtask ci` with `main` merged in, merge,
-tick, push, rebuild the release binary.
+Updated 2026-12-24, morning, before a restart of the session. 38 stories merged
+and pushed since the morning of 12-23 (journal). **Two branches under way** in
+`../pathlamp-wt/`; the restart ended their agents, tests and reviews:
+
+* **column-kept** (command-prompt-keeps-column, cursor-mode-end-told). Its red
+  check and full suite passed at 9d0f3fb7. The review then found three things;
+  88826df6 is the red commit for them, the fixes were being written: a `:`
+  opened over an open `/` after another document was shown must take the place
+  shown (`prompt/origin.rs`: `place_shown` when the search has no origin
+  there, and tell no offset for a place not shown); the record view then comes
+  from `search.took.record`; `v` begins on a mark that begins on the screen,
+  else on the cursor row's first place. Look at the uncommitted files first.
+* **typed-and-reloaded-place** (typed-place-after-resize, 4 points now, and
+  reload-character-above-top). Implemented and read; its red check, full suite
+  and opus review (realistic edits against `re_anchor`) had no result yet: run
+  all three again. `main` has other plan totals: take its and add 2 points.
+
+Per story: test writer (sonnet), `xtask red`, implementer, diff read, opus
+review for the view or the history, `main` merged in, `xtask red` and full
+`xtask ci`, merge, tick with a "Verified" paragraph, push, worktree removed,
+release binary rebuilt.
 
 ## Now
 
 * **Phase 5 (0.3): every story done;** four milestones wait for demos.
-* **Ready to do, release 2,** after the two under way, one at a time, all in
-  the view: command-prompt-keeps-column, typed-place-after-resize,
-  reload-character-above-top.
+* **Ready to do, release 2:** search-repeats-as-less (after column-kept). To
+  file: a cursor on a markdown heading's first letter goes to the hidden `##`
+  at any reload (older, found by reload-character-above-top; 1 point).
 * **Waiting for CI runs (no work):** long-line-budgets-on-runners (3 of 5
   runs in a row), tags-hostile-on-runners (0 of 5). The runs of 12-22 and
   12-23 are not counted: GitHub gave no macOS machine (last run 12-21).
