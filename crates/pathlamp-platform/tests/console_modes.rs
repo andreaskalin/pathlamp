@@ -150,6 +150,15 @@ fn a_panic_while_raw_mode_is_held_gives_both_modes_back() {
     assert_raw_and_back(&screen);
 }
 
+#[test]
+fn a_console_that_processes_sequences_is_said_to_and_its_modes_stay() {
+    let screen = run_in_console("child_vt_console");
+    let before = modes_after(&screen, "modes-before:");
+    assert_eq!(before.1 & ENABLE_VIRTUAL_TERMINAL_PROCESSING, 0, "{screen}");
+    assert_eq!(modes_after(&screen, "modes-after:"), before, "{screen}");
+    assert_eq!(after(&screen, "vt_console:"), "true", "{screen}");
+}
+
 /// A detached process has no console, so there is nothing for a call to
 /// change either: each must say so with an error, and return.
 #[test]
@@ -194,9 +203,28 @@ fn without_a_console_each_function_says_so_with_an_error() {
             "`{function}error` is not in the child's output:\n{text}"
         );
     }
+    assert!(
+        text.contains("vt_console: false"),
+        "there is no console:\n{text}"
+    );
 }
 
 // The children. Run only by the tests above.
+
+#[test]
+#[ignore = "a child of the tests above"]
+fn child_vt_console() {
+    if !in_the_harness() {
+        return;
+    }
+    let consoles = Consoles::cooked();
+    let before = consoles.modes();
+    let processes = tty::vt_console();
+    let after = consoles.modes();
+    print_modes("modes-before:", before);
+    print_modes("modes-after:", after);
+    println!("\nvt_console: {processes}");
+}
 
 /// Whether this process is a child a test above started: the harness
 /// gives it a home of its own. Run by hand (`--ignored`), a child does
@@ -321,4 +349,5 @@ fn child_without_console() {
     print_outcome("raw_mode", tty::raw_mode());
     print_outcome("open_input", tty::open_input());
     print_outcome("discard_input", tty::discard_input());
+    println!("\nvt_console: {}", tty::vt_console());
 }

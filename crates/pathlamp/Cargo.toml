@@ -49,3 +49,11 @@ insta.workspace = true
 proptest.workspace = true
 tempfile.workspace = true
 vt100.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+# The Windows viewer tests set and read the console's modes, as the
+# shell around the viewer.
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_System_Console",
+] }

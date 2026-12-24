@@ -29,6 +29,13 @@ pub fn size() -> io::Result<Size> {
     imp::size()
 }
 
+/// Whether this process has a console that processes virtual terminal
+/// sequences, found without changing the console for good. Never on a
+/// Unix, where a terminal says what it is in the environment.
+pub fn vt_console() -> bool {
+    false
+}
+
 /// Where keys come from: the controlling terminal device (`/dev/tty` on
 /// Unix, `CONIN$` on Windows), never standard input. Standard input is
 /// reserved for a document piped in, so keys must keep working when it
