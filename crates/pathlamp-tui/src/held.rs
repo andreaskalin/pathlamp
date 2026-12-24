@@ -28,8 +28,9 @@ use crate::window::row_holding;
 
 /// Where a view stands: its cursor and top layout lines (counted in the
 /// whole layout), its horizontal scroll, the offset of its column cursor (in
-/// the record view with the line of the record it is on) and the one the cursor was placed at in its row, which says what line of a
-/// row of several it is on. A motion of the reader changes one of them.
+/// the record view with the line of the record it is on) and the one the
+/// cursor was placed at in its row, which says what line of a row of several
+/// it is on. A motion of the reader changes one of them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Anchor {
     cursor: usize,

@@ -80,3 +80,36 @@ Not pinned:
 * For Andreas, not in this story: whether Enter on an empty `/` line repeats
   the last search, and whether `n` goes backward after `?`, as in `less` and
   vim. Today: it cancels, and `n` is always forward.
+
+## Implementer's notes
+
+* **The core:** a search in progress has its own query and matches
+  (`LiveSearch`), and `search.next`, `search.matches` and `search.clear` are
+  of it while it lasts. The last accepted search of a document (`Searched`)
+  is written by `search.accept` only, so an abort has nothing to restore.
+  Gone: the copy of all matches made for each character typed.
+  `search.clear` during a search is of that search: after an abort the marks
+  of the accepted one are back.
+* **The view:** what a search takes is in one place (`Took`, `search_mode.rs`),
+  taken with the place it began at and given back once, when the search has
+  ended there (`give_back`): the record view, the focus of the directory pane,
+  and the column of the session's cursor. While the line is typed, also with
+  no match, the record view stays closed and the focus is on the document.
+* **The column** was found by the twin probe: without the cursor mode the
+  prompt told the session the start of the line, so after `/zz` Enter, `/`
+  Escape, `n` stayed on the same match. The prompt now tells only what the
+  session does not know.
+* **A prompt opened over itself the other way** (by command) keeps the place
+  the first began at, as it did the same way.
+* **Not given back:** the record view after a reload or after another document
+  was shown (both end it with no search too), and the focus after a pane
+  command moved it while typing.
+* **A motion in the record view** now counts as one (`Anchor::record_line`): a
+  new size after Escape and `j` put the column cursor back.
+* **Seen, not changed** (older): a view whose cursor was brought onto a lower
+  screen or taken from a filtered listing can be a line off the session, and
+  Escape then leaves the session on the line shown; a new size without a
+  search puts the session's cursor at the start of its line, so `n` finds the
+  same match again.
+* Tests of this step: `search_in_progress.rs` (pathlamp-core) and
+  `search_took.rs` (pathlamp-tui).

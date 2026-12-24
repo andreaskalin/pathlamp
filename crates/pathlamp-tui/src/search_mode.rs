@@ -54,7 +54,7 @@ use serde_json::{Value, json};
 
 use crate::held::{Anchor, HeldPlace, Shape};
 use crate::record::RecordOn;
-use crate::view::{Current, DocView, ViewState, view_state};
+use crate::view::{Current, DocView, Position, ViewState, view_state};
 use crate::window::row_holding;
 
 /// The history as the view last saw it: the entry the session is at, and
@@ -109,6 +109,8 @@ struct Took {
     /// The column of the session's cursor, when the prompt had the search
     /// begin at the start of its line.
     col: Option<usize>,
+    /// Where the view was.
+    position: Option<Position>,
 }
 
 /// A move of the session's location that is a search within the document.
@@ -432,6 +434,11 @@ impl ViewState {
         self.search.took.col = col;
     }
 
+    /// Where the view was when the last search it knows of began.
+    pub(crate) fn before_search(&self) -> Option<Position> {
+        self.search.took.position
+    }
+
     /// Remembers what search `number` takes, which begins at `start` in the
     /// document at `path`, and returns its origin ([`Self::origin_of`]).
     fn taken_by(
@@ -450,6 +457,7 @@ impl ViewState {
             record: origin.and_then(|_| self.active().record_on()),
             focus: here && focused,
             col: None,
+            position: self.active().position(),
         };
         self.search.path = path;
         origin
