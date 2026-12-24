@@ -67,3 +67,16 @@ Not pinned:
   docs do not say whether it should repeat the last search.
 * The record view and the focus after another document was shown while
   the prompt was open.
+
+## Settled by the orchestrator (2026-12-24)
+
+* A pattern counts as the last search only when it is accepted
+  (`search.accept`, Enter). With none accepted before, `n` after Escape gives
+  `search.no_pattern`, the answer before the prompt.
+* After a reload while typing the highlights are none or the accepted
+  pattern's, as the reload leaves them; `n` and `N` are pinned.
+* The wording proposed for `search.abort`, `search.next` and `search.matches`
+  is accepted; the implementer writes it.
+* For Andreas, not in this story: whether Enter on an empty `/` line repeats
+  the last search, and whether `n` goes backward after `?`, as in `less` and
+  vim. Today: it cancels, and `n` is always forward.
