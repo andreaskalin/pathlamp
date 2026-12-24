@@ -222,6 +222,30 @@ pub fn processes_sequences(output: &impl Modal) -> bool {
     taken.is_ok()
 }
 
+/// A console's `output` processing virtual terminal sequences, until
+/// dropped, for output that is not raw: a newline still goes to the
+/// first column.
+pub struct Sequences<M: Modal> {
+    output: M,
+    before: u32,
+}
+
+impl<M: Modal> Sequences<M> {
+    /// Turns it on. On an error the mode is as it was; the error is
+    /// [`io::ErrorKind::Unsupported`] when the console knows none.
+    pub fn take(output: M) -> io::Result<Sequences<M>> {
+        let before = output.mode()?;
+        Ok(Sequences { output, before })
+    }
+}
+
+impl<M: Modal> Drop for Sequences<M> {
+    fn drop(&mut self) {
+        // There is nothing better to do with a failure while dropping.
+        let _ = self.output.set_mode(self.before);
+    }
+}
+
 /// `error` of setting a raw mode, or that it is unsupported when it says
 /// that the console does not know one of the flags.
 fn refusal(error: io::Error) -> io::Error {
@@ -384,5 +408,25 @@ mod tests {
         raw.give_back().unwrap();
         drop(raw);
         assert_eq!(modes(&console), (0x0001, 0x0007));
+    }
+
+    #[test]
+    fn sequences_are_processed_until_dropped_and_newlines_stay_as_they_were() {
+        let console = Console::cooked();
+        let sequences = Sequences::take(Side::Output(&console)).unwrap();
+        assert_eq!(modes(&console), (COOKED_INPUT, 0x0007));
+        drop(sequences);
+        assert_eq!(modes(&console), (COOKED_INPUT, COOKED_OUTPUT));
+    }
+
+    #[test]
+    fn a_console_that_refuses_sequences_is_unsupported_and_left_as_it_was() {
+        let console = Console::cooked();
+        console.borrow_mut().unknown_output = 0x0004;
+        let error = Sequences::take(Side::Output(&console))
+            .err()
+            .expect("a refusal");
+        assert_eq!(error.kind(), io::ErrorKind::Unsupported, "{error}");
+        assert_eq!(modes(&console), (COOKED_INPUT, COOKED_OUTPUT));
     }
 }
