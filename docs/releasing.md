@@ -17,6 +17,19 @@ the repository.
 * There is no way to reserve a name. That is why the first publish is
   the real workspace and not placeholders.
 
+## Version numbers
+
+| Part | Goes up when |
+|---|---|
+| first | 1.0, and later only for a major break |
+| second | a milestone is finished, or something breaks for scripts, keys or the configuration |
+| third | anything else worth releasing: fixes and small additions |
+
+Below 1.0 cargo reads them the same way: a new second part may break
+something, a new third part is safe to upgrade to. Every published number
+is permanent, so none is spent on a build: between releases the commit
+says which code it is. All crates of the workspace have one version.
+
 ## Rate limit
 
 crates.io lets one account publish a burst of 5 new crates, then one
