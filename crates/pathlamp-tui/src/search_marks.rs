@@ -8,11 +8,14 @@
 //! and wide characters mark exactly the cells of the matched text, and
 //! markup that renders nothing marks nothing. The marks follow the
 //! core's: `search.clear` empties them, and after `search.abort` they are
-//! of the last accepted search.
+//! of the last accepted search. Between the commands of one request they
+//! are not asked for each time; `view.column`, the one command that reads
+//! them, asks first ([`refresh_in`]).
 
 use std::ops::Range;
 
 use pathlamp_core::Session;
+use pathlamp_core::command::Context;
 use pathlamp_layout::Cell;
 use ratatui::buffer::Buffer;
 use ratatui::style::Modifier;
@@ -24,22 +27,27 @@ use crate::view::{ViewState, line_width};
 /// keeps them for [`paint`]. None while no document is shown or no
 /// search has matches.
 pub(crate) fn refresh(session: &mut Session) {
-    let range = {
-        let Some(view) = session.state_mut::<ViewState>() else {
-            return;
-        };
-        view.marks.clear();
-        visible_source(view)
-    };
-    let Some((start, end)) = range else { return };
-    let params = json!({ "range": { "start": { "offset": start }, "end": { "offset": end } } });
-    let Ok(found) = session.dispatch("search.matches", params) else {
+    let Some(params) = session.state_mut::<ViewState>().map(question) else {
         return;
     };
-    let marks = ranges(&found);
+    let found = params.and_then(|params| session.dispatch("search.matches", params).ok());
     if let Some(view) = session.state_mut::<ViewState>() {
-        view.marks = marks;
+        view.marks = found.as_ref().map(ranges).unwrap_or_default();
     }
+}
+
+/// [`refresh`] for a command that reads the marks.
+pub(crate) fn refresh_in(context: &mut Context<'_, ViewState>) {
+    let params = question(context.state_mut());
+    let found = params.and_then(|params| context.dispatch("search.matches", params).ok());
+    context.state_mut().marks = found.as_ref().map(ranges).unwrap_or_default();
+}
+
+/// The parameters of `search.matches` for the lines `view` shows; `None`
+/// when there are none.
+fn question(view: &mut ViewState) -> Option<Value> {
+    let (start, end) = visible_source(view)?;
+    Some(json!({ "range": { "start": { "offset": start }, "end": { "offset": end } } }))
 }
 
 /// The source offsets the visible layout lines span.
