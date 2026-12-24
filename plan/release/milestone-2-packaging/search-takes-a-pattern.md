@@ -160,3 +160,15 @@ An opus review: 330,000 random patterns, and `less` 668 and vim 9.1 beside it.
 **Stories of their own:** search-does-not-freeze (before 0.2.0 is published),
 search-finds-empty-lines. **Left:** a script's `search.start` under an open prompt
 makes the prompt's search plain.
+
+**Settled after the tests (2026-12-24):**
+
+* `{0}` and `{1}`, with leading zeros too, are text after a character that is
+  typed as itself. After a class, a dot, a group or an escape such as `\d` they
+  repeat: `[a-z]{1}` and `^\d{1}:` stand in patterns that people copy.
+* A run of `*`, `+` and `?` where there is nothing to repeat is text as a whole:
+  `**bold**` finds the first two asterisks. (vim 9.1 calls that one an error;
+  the rest is as in vim.) After `^` there is nothing to repeat: `^* item`,
+  `^+added`. `(?` begins what it begins and is never text.
+* `\p{Any}` stays within the line; point 4 is about classes in brackets.
+* The orchestrator changed the two tests that pinned the old behaviour.

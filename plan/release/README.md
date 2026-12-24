@@ -60,7 +60,6 @@ Design stances:
   `pathlamp -F short-file.md` printing and exiting when it fits on
   one screen.
 * [ ] **Milestone 2 — Packaging** ([milestone-2-packaging.md](milestone-2-packaging.md)) — 651 pts
-* [ ] **Milestone 2 — Packaging** ([milestone-2-packaging.md](milestone-2-packaging.md)) — 639 pts
   Publishing the workspace to crates.io, release builds across every
   target platform, and distribution packages.
   Demo: `cargo install pathlamp`; an Arch package; a Debian package; a
