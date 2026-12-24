@@ -2,7 +2,8 @@
 //! every `mode=regex`. It is the syntax of the `regex` crate, but
 //!
 //! * a `{` that begins no repetition, an operator with nothing to repeat
-//!   and an empty pair of parentheses are text;
+//!   and an empty pair of parentheses are text, and so is `{0}` or `{1}`
+//!   after a character that is typed as itself;
 //! * a match stays within its line unless the pattern names a line end:
 //!   `\n`, `\r`, the character itself or its code, alone or in a class,
 //!   `(?s)` with a dot, or a bracketed class that has every character.
@@ -15,7 +16,7 @@ use std::convert::Infallible;
 use regex_syntax::ast::parse::Parser;
 use regex_syntax::ast::{
     self, Ast, ClassBracketed, ClassSet, ClassSetBinaryOp, ClassSetBinaryOpKind, ClassSetItem,
-    ClassSetUnion, Literal, LiteralKind, Visitor,
+    ClassSetUnion, Literal, LiteralKind, RepetitionKind, RepetitionRange, Visitor,
 };
 use regex_syntax::hir::translate::{Translator, TranslatorBuilder};
 use regex_syntax::hir::{Class, HirKind};
@@ -44,15 +45,16 @@ pub(crate) fn text(typed: &str) -> Option<String> {
 /// to the flags it is compiled with. The offset of an error is one in
 /// `typed`.
 pub(crate) fn body(typed: &str, ignore_case: bool) -> Result<String, PatternError> {
-    let text = text_offsets(typed);
-    let pattern = with_backslashes(typed, &text);
-    let error = |offset: usize, message: String| PatternError {
-        offset: typed_offset(offset, &text),
-        message,
-    };
-    let mut ast = Parser::new()
-        .parse(&pattern)
-        .map_err(|e| error(e.span().start.offset, e.kind().to_string()))?;
+    let mut text = text_offsets(typed);
+    let (mut pattern, mut ast) = parse(typed, &text)?;
+    let mut braces = Vec::new();
+    find_braces_of_text(&ast, &mut braces);
+    if !braces.is_empty() {
+        let braces = braces.into_iter().map(|at| typed_offset(at, &text));
+        text = text.iter().copied().chain(braces).collect();
+        text.sort_unstable();
+        (pattern, ast) = parse(typed, &text)?;
+    }
     keep_within_line(&mut ast);
     let hir = TranslatorBuilder::new()
         .case_insensitive(ignore_case)
@@ -60,8 +62,58 @@ pub(crate) fn body(typed: &str, ignore_case: bool) -> Result<String, PatternErro
         .crlf(true)
         .build()
         .translate(&pattern, &ast)
-        .map_err(|e| error(e.span().start.offset, e.kind().to_string()))?;
+        .map_err(|e| PatternError {
+            offset: typed_offset(e.span().start.offset, &text),
+            message: e.kind().to_string(),
+        })?;
     Ok(format!("(?-i:{hir})"))
+}
+
+/// `typed` with a backslash before each character at the offsets `text`, and
+/// its syntax tree.
+fn parse(typed: &str, text: &[usize]) -> Result<(String, Ast), PatternError> {
+    let pattern = with_backslashes(typed, text);
+    match Parser::new().parse(&pattern) {
+        Ok(ast) => Ok((pattern, ast)),
+        Err(e) => Err(PatternError {
+            offset: typed_offset(e.span().start.offset, text),
+            message: e.kind().to_string(),
+        }),
+    }
+}
+
+/// Adds to `braces` where in `ast` a `{0}` or `{1}` is text: after a
+/// character that is typed as itself. Returns whether `ast` ends in such a
+/// character, which the `}` of one that is text is.
+fn find_braces_of_text(ast: &Ast, braces: &mut Vec<usize>) -> bool {
+    let mut find_in = |asts: &[Ast]| {
+        for ast in asts {
+            find_braces_of_text(ast, braces);
+        }
+        false
+    };
+    match ast {
+        Ast::Alternation(alternation) => find_in(&alternation.asts),
+        Ast::Concat(concat) => find_in(&concat.asts),
+        Ast::Group(group) => find_in(std::slice::from_ref(&group.ast)),
+        Ast::Literal(literal) => matches!(
+            literal.kind,
+            LiteralKind::Verbatim | LiteralKind::Meta | LiteralKind::Superfluous
+        ),
+        Ast::Repetition(repetition) => {
+            let is_text = find_braces_of_text(&repetition.ast, braces)
+                && matches!(
+                    repetition.op.kind,
+                    RepetitionKind::Range(RepetitionRange::Exactly(0 | 1))
+                );
+            if is_text {
+                braces.push(repetition.op.span.start.offset);
+            }
+            // With a `?` after it, that is what the pattern ends in.
+            is_text && repetition.greedy
+        }
+        _ => false,
+    }
 }
 
 /// Takes the line ends that it does not name out of each class of `ast`.
