@@ -16,6 +16,7 @@ mod index;
 pub mod jobs;
 mod links;
 pub mod runtime;
+mod searcher;
 mod session;
 mod state;
 mod stream;
