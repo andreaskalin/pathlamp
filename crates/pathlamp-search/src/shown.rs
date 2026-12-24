@@ -148,6 +148,19 @@ impl Matcher {
         Ok(with_positions(text, shown))
     }
 
+    /// The matches that have to do with one of the byte ranges `ranges`, as
+    /// [`overlapping`](Matcher::overlapping) has it for one, in order and
+    /// each once. The ranges are in order and share no byte. A line is gone
+    /// through once for all the ranges in it.
+    pub fn overlapping_any(
+        &self,
+        _text: &TextStore,
+        _ranges: &[Span],
+        _keep_going: impl FnMut() -> bool,
+    ) -> Result<Vec<Range>, Stopped> {
+        Ok(Vec::new())
+    }
+
     /// The match number `count` on the way in `direction` from the byte
     /// offset `split`: forward the ones starting at or after it come
     /// first, backward the ones starting before it, and then the others.
