@@ -625,6 +625,27 @@ impl Session {
             .hold(hook);
     }
 
+    /// Sets a hook that is called on the worker before each search runs,
+    /// and before its pattern is compiled there. A test holds a search
+    /// with it. Not part of the command API.
+    #[doc(hidden)]
+    pub fn hold_search(&mut self, _hook: impl Fn() + Send + Sync + 'static) {}
+
+    /// Sets how long a turn waits for the search worker; `None`, which a
+    /// new session has, for no limit. Not part of the command API.
+    #[doc(hidden)]
+    pub fn set_search_wait(&mut self, _wait: Option<Duration>) {}
+
+    /// Whether an answer of the search worker is still to come: a command
+    /// or a key waits for one, or one that is still wanted has not been
+    /// applied. False for a search that was given up, however long its
+    /// worker runs. For a test that waits for the loop. Not part of the
+    /// command API.
+    #[doc(hidden)]
+    pub fn search_busy(&self) -> bool {
+        false
+    }
+
     /// Sets a hook that every `git.marks` job's worker calls once, on its
     /// own thread, after it has compared and before it ends. A test holds
     /// a job with it: its marks are those of the text there was when it
