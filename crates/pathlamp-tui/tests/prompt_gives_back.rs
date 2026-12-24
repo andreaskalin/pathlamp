@@ -146,6 +146,25 @@ fn the_record_view_that_a_search_prompt_had_closed() {
     });
 }
 
+/// Nothing else happens: the search alone had closed the record view.
+#[test]
+fn the_record_view_after_a_search_prompt_and_no_script() {
+    let table = "| name | age |\n|---|---|\n| Ann | 1 |\n| Bob | 2 |\n\nend\n";
+    for typed in ["n", "nd"] {
+        for way in ["command", "files", "headings"] {
+            let (mut view, _dir) = selecting(table, "a.md", 40, 12);
+            ok(&mut view, "view.cursor", json!({ "line": 4 }));
+            ok(&mut view, "view.record", json!({ "enabled": true }));
+            let shown = document_rows(&mut view);
+            key(&mut view, "/");
+            type_in(&mut view, typed);
+            ok(&mut view, "prompt.open", json!({ "kind": way }));
+            key(&mut view, "esc");
+            assert_eq!(document_rows(&mut view), shown, "{way}, {typed}");
+        }
+    }
+}
+
 /// A script went to another document while the search prompt was open: that
 /// is where the next prompt is opened.
 #[test]
