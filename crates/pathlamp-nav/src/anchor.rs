@@ -301,16 +301,25 @@ impl<'a> ReAnchor<'a> {
     fn changed(&self, line: usize) -> Option<usize> {
         let there = self.lines.in_its_place(line)?;
         let (old, new) = self.texts(line, there);
+        let shorter = old.len().min(new.len());
+        let common = self.common(line, there).len();
+        let enough = |alike: usize| {
+            let own = common.saturating_sub(alike);
+            own > 0 && (2 * own >= shorter.saturating_sub(alike) || own >= CONTEXT)
+        };
+        // What is too little by itself is so without a part of it too: the
+        // lines beside it need not be compared.
+        if !enough(0) {
+            return None;
+        }
         let beside = [line.checked_sub(1), Some(line + 1)];
-        let beside = beside.into_iter().flatten();
         let alike = beside
+            .into_iter()
+            .flatten()
             .filter(|&line| line < self.old.line_count())
             .map(|line| self.common(line, there).len())
-            .max()
-            .unwrap_or(0);
-        let own = self.common(line, there).len().saturating_sub(alike);
-        let rest = old.len().min(new.len()).saturating_sub(alike);
-        (own > 0 && (2 * own >= rest || own >= CONTEXT)).then_some(there)
+            .max();
+        enough(alike.unwrap_or(0)).then_some(there)
     }
 
     /// The texts of the old `line` and the new one `there`, without the
