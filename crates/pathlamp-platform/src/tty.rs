@@ -392,20 +392,21 @@ mod imp {
 
 #[cfg(windows)]
 mod imp {
-    use std::convert::Infallible;
     use std::fs::File;
     use std::io;
     use std::os::windows::io::AsRawHandle;
     use std::time::Duration;
 
-    use windows_sys::Win32::Foundation;
+    use windows_sys::Win32::Foundation::{self, WAIT_FAILED, WAIT_OBJECT_0};
     use windows_sys::Win32::System::Console::{
         self, CONSOLE_SCREEN_BUFFER_INFO, FlushConsoleInputBuffer, GetConsoleMode,
-        GetConsoleScreenBufferInfo, SetConsoleMode,
+        GetConsoleScreenBufferInfo, GetNumberOfConsoleInputEvents, INPUT_RECORD, KEY_EVENT,
+        ReadConsoleInputW, SetConsoleMode, WINDOW_BUFFER_SIZE_EVENT,
     };
+    use windows_sys::Win32::System::Threading::{INFINITE, WaitForSingleObject};
 
     use super::Size;
-    use crate::console::{self, Modal, Output};
+    use crate::console::{self, Key, Modal, Output, Record, Translator};
 
     // The numbers `crate::console` writes out are those of Windows.
     const _: () = {
@@ -447,20 +448,90 @@ mod imp {
     }
 
     pub fn open_input() -> io::Result<Input> {
-        Err(unsupported())
+        Ok(Input {
+            console: open_device()?,
+            translator: Translator::default(),
+            records: vec![INPUT_RECORD::default(); RECORDS],
+        })
     }
 
+    /// How many records one read takes at most: a paste comes as one per
+    /// UTF-16 unit.
+    const RECORDS: usize = 1024;
+
+    /// The console's input buffer, read as records.
     pub struct Input {
-        _never: Infallible,
+        console: File,
+        translator: Translator,
+        records: Vec<INPUT_RECORD>,
     }
 
     impl Input {
-        pub fn wait(&self, _timeout: Duration) -> io::Result<bool> {
-            Err(unsupported())
+        pub fn wait(&self, timeout: Duration) -> io::Result<bool> {
+            // INFINITE is the highest number, so the cap is one below.
+            let millis = u32::try_from(timeout.as_millis()).unwrap_or(INFINITE);
+            // SAFETY: the handle is open for as long as `self` lives.
+            let waited = unsafe {
+                WaitForSingleObject(self.console.as_raw_handle(), millis.min(INFINITE - 1))
+            };
+            match waited {
+                WAIT_FAILED => Err(io::Error::last_os_error()),
+                // The handle is signalled while there are unread records.
+                waited => Ok(waited == WAIT_OBJECT_0),
+            }
         }
 
         pub fn read(&mut self) -> io::Result<Vec<Output>> {
-            Err(unsupported())
+            // ReadConsoleInputW waits for a record when there is none,
+            // and somebody else may have taken those `wait` saw.
+            if self.unread()? == 0 {
+                return Ok(Vec::new());
+            }
+            let mut read = 0;
+            // SAFETY: the handle is open for as long as `self` lives, at
+            // most RECORDS records, the length of `records`, are written
+            // through the one pointer, and their count through the other.
+            check(unsafe {
+                ReadConsoleInputW(
+                    self.console.as_raw_handle(),
+                    self.records.as_mut_ptr(),
+                    RECORDS as u32,
+                    &mut read,
+                )
+            })?;
+            let records: Vec<Record> = self.records[..read as usize].iter().map(record).collect();
+            Ok(self.translator.feed(&records))
+        }
+
+        /// How many records there are to read.
+        fn unread(&self) -> io::Result<u32> {
+            let mut count = 0;
+            // SAFETY: the handle is open for as long as `self` lives, and
+            // one count is written through the pointer.
+            check(unsafe {
+                GetNumberOfConsoleInputEvents(self.console.as_raw_handle(), &mut count)
+            })?;
+            Ok(count)
+        }
+    }
+
+    /// `record` in our own types.
+    fn record(record: &INPUT_RECORD) -> Record {
+        match u32::from(record.EventType) {
+            KEY_EVENT => {
+                // SAFETY: the event of a record of this type is a key's.
+                let key = unsafe { record.Event.KeyEvent };
+                Record::Key(Key {
+                    down: key.bKeyDown != 0,
+                    repeat: key.wRepeatCount,
+                    // SAFETY: both members are plain numbers, and the
+                    // wide functions write this one.
+                    unit: unsafe { key.uChar.UnicodeChar },
+                    virtual_key: key.wVirtualKeyCode,
+                })
+            }
+            WINDOW_BUFFER_SIZE_EVENT => Record::Resize,
+            _ => Record::Other,
         }
     }
 
@@ -470,6 +541,7 @@ mod imp {
         check(unsafe { FlushConsoleInputBuffer(input.as_raw_handle()) })
     }
 
+    #[cfg(feature = "pty")]
     fn unsupported() -> io::Error {
         io::Error::new(
             io::ErrorKind::Unsupported,
