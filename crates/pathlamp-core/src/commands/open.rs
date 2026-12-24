@@ -723,8 +723,24 @@ impl Open {
                 hscroll: 0,
                 ..View::default()
             });
-            view.top_line = top_line.unwrap_or(view.top_line);
+            if let Some(top_line) = top_line {
+                *view = View {
+                    top_line,
+                    hscroll: view.hscroll,
+                    ..View::default()
+                };
+            }
             view.hscroll = hscroll.unwrap_or(view.hscroll);
+        }
+    }
+
+    /// Sets the rows the client gave with the top line it has just
+    /// reported ([`update`](Open::update), which leaves them out). They are
+    /// kept with the location, and never read here.
+    pub(crate) fn update_rows(&mut self, top_row: Option<usize>, cursor_row: Option<usize>) {
+        let view = self.location.as_mut().and_then(|l| l.view.as_mut());
+        if let Some(view) = view {
+            (view.top_row, view.cursor_row) = (top_row, cursor_row);
         }
     }
 
