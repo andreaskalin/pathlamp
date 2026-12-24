@@ -170,6 +170,17 @@ impl Matcher {
         Ok(with_positions(text, shown))
     }
 
+    /// The first match that starts in the byte range `range`; `None` without
+    /// one. No match that starts after the range is gone past.
+    pub fn first_starting_in(
+        &self,
+        _text: &TextStore,
+        _range: Span,
+        _keep_going: impl FnMut() -> bool,
+    ) -> Result<Option<Range>, Stopped> {
+        Ok(None)
+    }
+
     /// The match number `count` on the way in `direction` from the byte
     /// offset `split`: forward the ones starting at or after it come
     /// first, backward the ones starting before it, and then the others.

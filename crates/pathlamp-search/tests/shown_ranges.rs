@@ -1,5 +1,6 @@
 //! `Matcher::overlapping_any`: the matches in several byte ranges of a
-//! text, as the full list has them, with each line gone through once.
+//! text, as the full list has them, with each line gone through once. And
+//! `Matcher::first_starting_in`: the first match that starts in one.
 
 use std::ops::Range;
 
@@ -58,6 +59,33 @@ fn the_lines_between_two_ranges_are_not_looked_in() {
     assert!(asked < 10, "asked {asked} times");
 }
 
+/// Where the first match of `pattern` that starts in `range` of `source` is,
+/// and how often the search asked whether to go on.
+fn first(source: &str, pattern: &str, range: Range<usize>) -> (Option<Range<usize>>, usize) {
+    let text = TextStore::from_bytes(source.as_bytes());
+    let mut asked = 0;
+    let found = regex(pattern).first_starting_in(&text, range, || {
+        asked += 1;
+        true
+    });
+    let offsets = found.unwrap().map(|r| r.start.offset..r.end.offset);
+    (offsets, asked)
+}
+
+#[test]
+fn the_first_match_that_starts_in_a_range_ends_the_search() {
+    let source = format!("aab {}\nb\n", "a".repeat(10_000));
+
+    assert_eq!(first(&source, "a", 1..9_000), (Some(1..2), 2));
+    assert_eq!(
+        first(&source, "b", 3..9_000),
+        (None, 2),
+        "the rest of the line"
+    );
+    // It holds the start of the range, and the next match ends the search.
+    assert_eq!(first(&source, "aab|a", 1..4), (None, 2));
+}
+
 /// Texts of every line end, with letters of one, two and four bytes.
 fn texts() -> impl Strategy<Value = String> {
     let piece = prop::sample::select(vec![
@@ -94,5 +122,22 @@ proptest! {
             .collect();
 
         prop_assert_eq!(found(&source, pattern, &ranges).0, expected);
+    }
+
+    #[test]
+    fn the_first_match_that_starts_in_a_range_is_that_of_the_full_list(
+        source in texts(),
+        pattern in prop::sample::select(PATTERNS.to_vec()),
+        a in 0..130_usize,
+        b in 0..130_usize,
+    ) {
+        let range = a.min(b)..a.max(b);
+        let text = TextStore::from_bytes(source.as_bytes());
+        let mut all = regex(pattern).find(&text).into_iter();
+        let expected = all
+            .find(|r| range.contains(&r.start.offset))
+            .map(|r| r.start.offset..r.end.offset);
+
+        prop_assert_eq!(first(&source, pattern, range).0, expected);
     }
 }
