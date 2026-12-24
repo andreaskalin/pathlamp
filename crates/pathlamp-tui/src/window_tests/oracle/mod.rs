@@ -13,7 +13,9 @@
 //! scroll-skips-rows), a jump lands on the row that holds the place
 //! (`show_place`, release 2 window-property-flaky), and a search begun by
 //! command goes back to the screen it began on (`search_mode.rs`, release
-//! 2 format-and-abort-place).
+//! 2 format-and-abort-place), and a place in the history is shown in the
+//! rows it was left in, the cursor mode beginning again on the character
+//! left (`DocView::show_rows`, release 2 back-keeps-cursor-entry).
 //!
 //! The terminal front-end: the view commands, and the clients that show
 //! the view as front ends of the core's main loop.
