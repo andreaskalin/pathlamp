@@ -57,9 +57,9 @@ tick, push, rebuild the release binary.
   (`untracked/demos-2026-12-16.md`). The ext 3 findings of 12-15 (the
   selection lost after `user.send_panes`; two blank lines before
   `path:line`) still want his call.
-* **Search, as `less` and vim or as today?** Enter on an empty `/` line repeats
-  the last search (today it cancels); `n` goes backward after `?` (today
-  always forward).
+* **Decided 2026-12-24:** P108, `n` after `?` and Enter on an empty `/` line as
+  `less` and vim do (search-repeats-as-less). Where he has not said otherwise,
+  `less` and vim behaviour is what he wants.
 * **Decided 2026-12-23:** P104 (`-` on a terminal is an error), P105 (a step
   in a list is an entry), P106 (Escape does not open a closed file again;
   the orchestrator's judgement at his request). All done the same evening.
@@ -115,5 +115,5 @@ tick, push, rebuild the release binary.
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P108). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P109). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.
