@@ -13,11 +13,14 @@ Updated 2026-12-24, evening. **pathlamp 0.1.0 is on crates.io** (23 crates, tag
 `main` afterwards.
 
 **Merged since:** search-takes-a-pattern (`/` is a regular expression, P110).
-**Under way:** the adjustment of search-does-not-freeze (a design, no code), and a
-CI run on `main`, the first with the new time limits.
+**Under way** in `../pathlamp-wt/search-linear`: search-matching-linear, the test
+writer. CI run 51637303209 on `main`, the first with the new time limits.
 
-**Before 0.2.0 is published** (the next version, P111; Andreas says when):
-search-does-not-freeze (8 points: a pattern can hold the viewer for seconds).
+**Before 0.2.0 is published** (the next version, P111; Andreas says when): three
+stories split from search-does-not-freeze, whose file has their shared design:
+search-matching-linear (5), search-only-what-is-shown (5),
+keys-never-wait-for-a-search (8), in that order. Until then a pattern can hold the
+viewer for seconds in a file that is one very long line.
 
 Per story: test writer (sonnet), `xtask red`, implementer, diff read, opus
 review for the view or the history, `main` merged in, `xtask red` and full
@@ -27,8 +30,7 @@ release binary rebuilt.
 ## Now
 
 * **Phase 5 (0.3): every story done;** four milestones wait for demos.
-* **Ready to do, release 2:** search-does-not-freeze (adjust it first: a contract
-  question), search-finds-empty-lines, test-program-died-on-macos (the first
+* **Ready to do, release 2:** the three above, search-finds-empty-lines, test-program-died-on-macos (the first
   criterion), version-says-the-commit, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
   heading-letter-over-reload, prompt-over-several-reloads,
@@ -46,7 +48,7 @@ release binary rebuilt.
 ## Next
 
 1. Read the CI run on `main` (stdin-pipe-test-macos is ticked by an arm64 Mac).
-   Then search-does-not-freeze as adjusted.
+   Then the three search stories.
 2. The daily opus review: only what had none before its merge: the parser's
    (inline-places-parser to cells-without-leading-pipe), align-older-losses,
    file-named-dash, follow-hit-in-stdin, marks-after-reopen,
