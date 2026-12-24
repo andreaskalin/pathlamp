@@ -14,11 +14,12 @@ Updated 2026-12-24, 22:35 UTC. **pathlamp 0.1.0 is on crates.io** (23 crates, ta
 
 **Under way:**
 
-1. **`../pathlamp-wt/keys-never-wait`** (keys-never-wait-for-a-search): implemented and
-   reviewed; the implementer mends five findings (settled at the end of the story). Then, in
-   daytime: read the mends, merge `main`, `xtask red`, full `ci`, **stress**, merge.
-2. **`../pathlamp-wt/narrow-code`** (narrow-quoted-code-cell): fixed, diff read. Left:
-   merge `main`, `xtask red`, full `ci`, merge.
+1. **`../pathlamp-wt/keys-never-wait`** (keys-never-wait-for-a-search): implemented,
+   reviewed, the five findings mended and read, `main` merged in. Left, in daytime:
+   `xtask red`, full `ci`, **stress**, merge.
+2. **`../pathlamp-wt/narrow-code`** (narrow-quoted-code-cell): fixed, read, `main` merged
+   in. Left: `xtask red`, full `ci`, merge. For both, `red` and `ci` start by themselves at
+   08:30 UTC on 12-25 if the session lives; else run them.
 3. **The publish rehearsal is held:** Andreas's yes (2026-12-24) was for the tag
    `v0.1.0-rehearsal` on `741926c9` after its CI run; the Intel Mac failed there on a time
    limit. Mend long-line-budgets-on-runners (a bound in times a reference), run CI on `main`,
