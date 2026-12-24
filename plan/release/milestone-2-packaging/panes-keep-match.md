@@ -112,3 +112,27 @@ column, and so does pathlamp: a copy made with the free end at the start moves
 nothing. Where the start lands on the screen is as for a jump. After a file that
 was closed and changed, only the line is promised. A mouse selection outside the
 cursor mode moves nothing when it is copied, as today.
+
+## Implementer's notes, after the review (2026-12-24)
+
+* **The way back from the directory pane** is by the line, and then by the
+  column if the line has it, never by an offset: a closed file is opened by the
+  way back itself, so nothing is known of its text before. For a file that is
+  open, line and column are the same place as the offset.
+* **A way back that is refused** left the session on the directory and the view
+  on the old text (older). A file with fewer lines is now come back to on its
+  last line, where `nav.back` has it. A file that is gone leaves the reader in
+  the directory: the pane has the focus again, or the document area shows the
+  directory when the pane was closed; the error is returned as before. The place
+  left stays known, for when the file is there again
+  (`tests/dir_pane_refused.rs`).
+* **A copy** moves the column cursor to the start of the selection and tells the
+  session before the mode ends (`ViewState::to_selection_start`). Nothing moves
+  when the cursor is the free end and that is not after the anchor. On the
+  screen the text stays; off it, the start is shown on the top row, as for a
+  search. In the record view the start is a value's character.
+* **Where the start draws nothing** (a heading's mark, a table's bar) the cursor
+  is on the nearest character drawn, as `view.cursor` has it.
+* **Left, older:** a file whose last line is blank has no row for it, so the
+  session is on that line and the view on the first; `nav.back` and `nav.goto`
+  do the same.
