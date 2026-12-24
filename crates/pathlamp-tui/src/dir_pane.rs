@@ -30,6 +30,7 @@ use pathlamp_text::{WidthOptions, cut_middle};
 use ratatui::buffer::Buffer;
 use serde_json::json;
 
+use crate::away::Return;
 use crate::pane_rows::{self, Fold, Look, Row};
 use crate::view::ViewState;
 
@@ -56,7 +57,9 @@ pub(crate) fn enter(context: &mut Context<'_, ViewState>) {
 
 /// What follows focus moving off the pane: the area's file is made
 /// current again at the place left and its top line, or, with no file in the
-/// area, the directory goes back to the area.
+/// area, the directory goes back to the area. So it does when the file
+/// cannot be opened again; an open pane has the focus again then
+/// ([`follow_focus`]).
 ///
 /// # Errors
 ///
@@ -72,18 +75,42 @@ pub(crate) fn leave(context: &mut Context<'_, ViewState>) -> Result<(), Error> {
     };
     let list = context.dispatch("nav.history", json!({}))?;
     let way = context.state_mut().way_back(position, &list);
-    let told = way.told;
-    context.dispatch("nav.goto", json!({ "path": path, "line": told.line }))?;
-    context.dispatch("nav.update", told.params())?;
-    if let Some(col) = way.col {
-        // A line that has changed need not have the column.
-        let _ = context.dispatch("nav.update", json!({ "line": told.line, "col": col }));
+    if let Err(error) = go_back(context, &path, &way) {
+        context.state_mut().refollow();
+        return Err(error);
     }
     let list = context.dispatch("nav.history", json!({}))?;
     let mut info = context.dispatch("session.info", json!({}))?;
     let index = list["index"].as_u64().unwrap_or(0);
     let state = context.state_mut();
     state.went_back(&way, index, info["location"].take());
+    Ok(())
+}
+
+/// Goes back to the file at `path` by `way`. One that was closed is opened
+/// here and may have changed: its line holds, and the column if the line has
+/// it. With fewer lines it is the last, where the history has the place left
+/// now.
+fn go_back(context: &mut Context<'_, ViewState>, path: &str, way: &Return) -> Result<(), Error> {
+    let line = way.told.line;
+    let there = context.dispatch("nav.goto", json!({ "path": path, "line": line }));
+    if there.is_ok() {
+        context.dispatch("nav.update", way.told.params())?;
+        if let Some(col) = way.col {
+            let _ = context.dispatch("nav.update", json!({ "line": line, "col": col }));
+        }
+        return Ok(());
+    }
+    context.dispatch("nav.goto", json!({ "path": path }))?;
+    let list = context.dispatch("nav.history", json!({}))?;
+    let now = list["index"].as_u64().unwrap_or(0);
+    let before = list["entries"].as_array().into_iter().flatten();
+    let before = before.take_while(|entry| entry["index"].as_u64() < Some(now));
+    let left = before.filter(|entry| entry["location"]["path"] == path);
+    if let Some(left) = left.last() {
+        let line = &left["location"]["pos"]["line"];
+        context.dispatch("nav.update", json!({ "line": line }))?;
+    }
     Ok(())
 }
 
