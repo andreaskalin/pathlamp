@@ -950,6 +950,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "vt100",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1141,6 +1142,7 @@ name = "pathlamp-platform"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "pathlamp-ptytest",
  "portable-pty",
  "proptest",
  "signal-hook",

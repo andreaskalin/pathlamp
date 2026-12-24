@@ -13,14 +13,21 @@
 //! on a thread named `hostile-worker` and numbered from 1 per run; then
 //! `title-allow` (`title::allow(true)`), `title=TEXT` (`title::set`
 //! with `TEXT`) and `hold` (`lifecycle::hold` with [`HOLDING`] until
-//! `q`, Ctrl-Z suspending); then prints `done` and exits.
+//! `q`, Ctrl-Z suspending); then `keys` (raw mode, bracketed paste, and
+//! a line per input [`Reader`] gives, until `q`; then, when standard
+//! input is not a terminal, what it holds) and `keys-beside-a-document`
+//! (this program again with `keys`, its standard input a pipe with
+//! [`DOCUMENT`]); then prints `done` and exits.
 //! It accepts `--no-query`, which the harness passes by default, and
 //! ignores it.
 
-use std::io::{self, Write};
-use std::process::ExitCode;
+use std::io::{self, IsTerminal, Write};
+use std::process::{Command, ExitCode, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use crossterm::event::{DisableBracketedPaste, EnableBracketedPaste, Event, KeyCode, KeyModifiers};
+use pathlamp_platform::tty;
+use pathlamp_term::input::{Input, Reader};
 use pathlamp_term::{lifecycle, mouse, title};
 
 /// The hostile part of a panic message: an OSC that would set the
@@ -29,6 +36,78 @@ const HOSTILE: &str = "\x1b]0;pwned\x07\u{9b}31m";
 
 /// What `hold` shows until `q` is pressed.
 const HOLDING: &str = "fixture holding, q to quit";
+
+/// What `keys-beside-a-document` puts on standard input.
+const DOCUMENT: &str = "the document\n";
+
+/// Writes `line` as a line of its own; in raw mode a newline alone does
+/// not go back to the first column. Characters beyond ASCII are written
+/// as their escapes, so that how a terminal draws them says nothing.
+fn say(line: &str) -> io::Result<()> {
+    let line: String = line
+        .chars()
+        .map(|c| {
+            if c.is_ascii() {
+                c.to_string()
+            } else {
+                c.escape_unicode().to_string()
+            }
+        })
+        .collect();
+    let mut stdout = io::stdout().lock();
+    write!(stdout, "{line}\r\n").and_then(|()| stdout.flush())
+}
+
+/// Takes raw mode and bracketed paste, says `ready`, and writes what
+/// [`Reader`] gives until `q`, then `end`.
+fn report_keys() -> io::Result<()> {
+    let _raw = tty::raw_mode()?;
+    let mut reader = Reader::open()?;
+    crossterm::execute!(io::stdout(), EnableBracketedPaste)?;
+    if !io::stdin().is_terminal() {
+        say("standard input is not a terminal")?;
+    }
+    say("ready")?;
+    loop {
+        match reader.read()? {
+            Input::Event(Event::Key(key)) if key.code == KeyCode::Char('q') => break,
+            Input::Event(Event::Key(key)) if key.modifiers == KeyModifiers::NONE => {
+                say(&format!("key {:?}", key.code))?;
+            }
+            Input::Event(Event::Key(key)) => {
+                say(&format!("key {:?} with {:?}", key.code, key.modifiers))?;
+            }
+            Input::Event(Event::Paste(text)) => say(&format!("paste {text:?}"))?,
+            Input::Event(Event::Resize(cols, rows)) => say(&format!("resize {cols}x{rows}"))?,
+            other => say(&format!("other {other:?}"))?,
+        }
+    }
+    crossterm::execute!(io::stdout(), DisableBracketedPaste)?;
+    if !io::stdin().is_terminal() {
+        say(&format!("document {:?}", io::read_to_string(io::stdin())?))?;
+    }
+    say("end")
+}
+
+/// Runs `keys` in a process whose standard input is a pipe with
+/// [`DOCUMENT`], as `type file | pathlamp` would.
+fn report_keys_beside_a_document() -> io::Result<()> {
+    let mut child = Command::new(std::env::current_exe()?)
+        .arg("keys")
+        .stdin(Stdio::piped())
+        .spawn()?;
+    child
+        .stdin
+        .take()
+        .ok_or_else(|| io::Error::other("the child has no standard input"))?
+        .write_all(DOCUMENT.as_bytes())?;
+    let status = child.wait()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!("keys ended with {status}")))
+    }
+}
 
 /// How many `hostile-worker-panic` steps have run.
 static HOSTILE_WORKERS: AtomicUsize = AtomicUsize::new(0);
@@ -98,10 +177,12 @@ fn main() -> ExitCode {
                 Ok(())
             }
             "hold" => lifecycle::hold(HOLDING, 'q'),
+            "keys" => report_keys(),
+            "keys-beside-a-document" => report_keys_beside_a_document(),
             _ if step.starts_with("title=") => title::set(&step["title=".len()..]),
             _ => {
                 eprintln!(
-                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|hold]..."
+                    "usage: pathlamp-term-fixture [--no-query] [enter|leave|mouse|mouse-on|mouse-off|in-place|no-paste|print|frame|worker-panic|panic|hostile-worker-panic|hostile-panic|title-allow|title=TEXT|hold|keys|keys-beside-a-document]..."
                 );
                 return ExitCode::from(2);
             }

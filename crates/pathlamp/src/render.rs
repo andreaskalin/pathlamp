@@ -28,7 +28,8 @@ use pathlamp_layout::{
     Glyphs, Layout, LayoutOptions, Line, Run, TokenSpan, apply_tokens, layout, render_plain,
 };
 use pathlamp_model::{Document, DocumentKind, LinkKind};
-use pathlamp_term::{Background, Caps, GlyphSet, hyperlink, sgr};
+use pathlamp_platform::tty::{self, OutputSequences};
+use pathlamp_term::{Background, Caps, ColorDepth, ColorMode, GlyphSet, hyperlink, sgr};
 use pathlamp_theme::Theme;
 use pathlamp_tui::with_span_style;
 use serde::Deserialize;
@@ -290,8 +291,24 @@ fn terminal_width() -> Option<usize> {
     if !io::stdout().is_terminal() {
         return None;
     }
-    let size = pathlamp_platform::tty::size().ok()?;
+    let size = tty::size().ok()?;
     (size.cols > 0).then_some(usize::from(size.cols))
+}
+
+/// The depth standard output is coloured at when `color` is asked for
+/// and `detected` is what the terminal shows, `None` for plain text; and
+/// what lets the terminal be written the escape sequences, to be held
+/// until they are. A console that processes none gets plain text,
+/// whatever was asked for.
+pub fn output_depth(
+    color: ColorMode,
+    detected: ColorDepth,
+) -> (Option<ColorDepth>, Option<OutputSequences>) {
+    let depth = color.output_depth(detected, stdout_is_interactive());
+    match depth.map(|_| tty::output_sequences()) {
+        Some(Ok(sequences)) => (depth, Some(sequences)),
+        Some(Err(_)) | None => (None, None),
+    }
 }
 
 /// Whether standard output can take the full-screen viewer: a terminal

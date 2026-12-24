@@ -12,6 +12,19 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-24, night. pathlamp has a viewer on Windows.** Andreas installed 0.1.0 on
+Windows 11 and met the refusal; the viewer was planned for 0.2.0 (P113) and built the same
+evening: console modes, input as records, capabilities, the viewer. It worked the first
+time it ran on GitHub's Windows, where a branch with a probe workflow gives an answer in a
+minute. Left there: his own try, `\\?\` paths, Ctrl-Break. Also merged:
+**search-only-what-is-shown**, **vte-terminals**, **marks-of-a-chopped-long-line** (a dot
+on a line of 1 MB: 1.4 s and 2.9 GB to nothing; its review ran 9,000 random sequences and
+found one fault, and three of `main`'s). **keys-never-wait-for-a-search** is written; its
+review found that a growing document starved a slow search, which is being mended.
+**narrow-quoted-code-cell** turned out to be code spans with wrong places at every width,
+not a matter of narrow windows. The publish rehearsal is held: a time limit failed on the
+Intel Mac. The disk went down to 31 GB with three builds at once.
+
 **2026-12-24, late evening.** After the publish: **search-takes-a-pattern** (`/` is a
 regular expression, P110; two reviews against `less` and vim),
 **search-matching-linear**, **version-says-the-commit**, and P112 (a publish waits for

@@ -3,18 +3,18 @@
 This guide tells you what to set, and where, so that clipboard and
 colour work in pathlamp over your own chain of programs. It is
 organised by layer: kitty, the VTE terminals (Ptyxis, GNOME Terminal),
-ssh and et, zellij, tmux, mosh. For how
-pathlamp uses each setting, see [configuration.md](configuration.md)
+Windows Terminal, ssh and et, zellij, tmux, mosh. For how pathlamp uses each setting, see [configuration.md](configuration.md)
 (sections "Clipboard", "Hyperlinks", "Colour", "Mouse").
 
 Every claim about a version, a default or a limit comes from
 [research/terminal-compatibility.md](research/terminal-compatibility.md),
 and keeps its mark there: **[V]** verified from a primary source,
 **[I]** inferred from reading source, not tested, **[U]** could not be
-verified. A claim marked unverified here is unverified there too. The
-section on the VTE terminals is the exception: its claims come from
-VTE's own source, versions 0.52.0 and 0.84.3, and it says what was
-tried.
+verified. A claim marked unverified here is unverified there too. Two
+sections are exceptions, and say what was tried: the one on the VTE
+terminals, whose claims come from VTE's own source, versions 0.52.0 and
+0.84.3, and the one on Windows Terminal, whose claims come from
+Microsoft's documentation and release notes.
 
 Terms used below: a *multiplexer* (tmux, zellij) is a program that
 runs inside your terminal and shows several panes in it. *OSC 52* is
@@ -139,6 +139,44 @@ it was. `pathlamp caps` shows `osc52: false (default)`. Do this instead:
 the right button opens the terminal's menu. The key `M` releases the
 mouse, so that you can select without `Shift`; press `M` again to take
 it back.
+
+## Windows Terminal
+
+This is about pathlamp as a Windows program, started from PowerShell or
+cmd. In WSL pathlamp is a Linux program, and goes by `TERM` as on Linux.
+What is said here about pathlamp was tested by programs in a Windows
+pseudo-console, not by hand in Windows Terminal, except where it says
+that it is not tested.
+
+**There is nothing to set.** Windows sets neither `TERM` nor a locale,
+so pathlamp asks the console itself whether it processes escape
+sequences. If it does, `pathlamp caps` shows `color: rgb (env)`,
+`mouse: true (env)` and `glyphs: unicode (env)`. A `TERM` you set
+yourself is believed instead, and `NO_COLOR`, `COLORTERM`, a locale and
+the flags count as elsewhere.
+
+**Italics, strikethrough and hyperlinks (OSC 8)** are used where the
+variable `WT_SESSION` is set, which Windows Terminal does in the shells
+it starts. It draws all three from version 1.6 on. When Windows opens
+Windows Terminal by itself for a program (as the default terminal), the
+variable is missing, and pathlamp does without the three.
+
+**Copying** on your own machine goes through `clip.exe`, which is part
+of Windows (not tested in the viewer).
+
+**Mouse.** pathlamp gets the clicks, the drags and the wheel (not
+tested). With `Shift` held, a drag is Windows Terminal's own selection.
+The key `M` releases the mouse, so that you can select without `Shift`;
+press `M` again to take it back.
+
+**Keys.** There is no suspending on Windows: `Ctrl-Z` says so and the
+viewer goes on. `Ctrl-Space` does not reach pathlamp.
+
+**The window title** is the shell's again when pathlamp ends.
+
+**Other consoles.** The older console window is best effort. One that
+does not process escape sequences gets no viewer, only a line that says
+so, and `pathlamp render FILE` prints plain text there.
 
 ## ssh and et
 

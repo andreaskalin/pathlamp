@@ -1,11 +1,19 @@
 //! The terminal this process runs in: its size, and raw input.
 //!
-//! On Windows none of this exists yet; every function returns an
-//! [`io::ErrorKind::Unsupported`] error.
+//! On Windows the terminal is the console this process is attached to,
+//! opened by name (`CONIN$`, `CONOUT$`) and never through the standard
+//! streams, which may be a document or a pipe. Without a console every
+//! function returns an error. What a console has no counterpart of (the
+//! line discipline of a pseudo-terminal) is
+//! [`io::ErrorKind::Unsupported`].
 
 use std::fs::File;
 use std::io;
 use std::path::Path;
+use std::sync::OnceLock;
+use std::time::Duration;
+
+use crate::console;
 
 /// A terminal size in character cells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,9 +23,56 @@ pub struct Size {
 }
 
 /// The size of the terminal on standard output, as the kernel reports
-/// it now. An error when standard output is not a terminal.
+/// it now. An error when standard output is not a terminal. On Windows
+/// it is the size of the console's window, not of its buffer with the
+/// lines scrolled away, wherever standard output goes.
 pub fn size() -> io::Result<Size> {
     imp::size()
+}
+
+/// Whether this process has a console that processes virtual terminal
+/// sequences, found without changing the console for good, once per
+/// process. Never on a Unix, where a terminal says what it is in the
+/// environment.
+pub fn vt_console() -> bool {
+    static FOUND: OnceLock<bool> = OnceLock::new();
+    *FOUND.get_or_init(imp::vt_console)
+}
+
+/// Lets standard output be written escape sequences, until the guard is
+/// dropped. For output that is only written; the viewer has
+/// [`raw_mode`].
+///
+/// A Windows console processes them only when told to, and tells the
+/// programs after this one the same, so its mode is given back: by the
+/// drop, and when Ctrl-C, Ctrl-Break or the closing of the console ends
+/// the process. A console that knows none is an
+/// [`io::ErrorKind::Unsupported`] error: write it plain text. Where
+/// standard output is anything else (a file, a pipe, any terminal on a
+/// Unix) there is nothing to do. One guard at a time.
+pub fn output_sequences() -> io::Result<OutputSequences> {
+    imp::take_output().map(OutputSequences)
+}
+
+/// Standard output processing escape sequences, until dropped.
+pub struct OutputSequences(());
+
+impl Drop for OutputSequences {
+    fn drop(&mut self) {
+        imp::give_back_output();
+    }
+}
+
+/// The title of the Windows console, in UTF-16; `None` on a Unix, whose
+/// terminals keep theirs on a stack of their own, and without a console.
+pub fn console_title() -> Option<Vec<u16>> {
+    imp::console_title()
+}
+
+/// Sets the title of the Windows console to `title`; does nothing on a
+/// Unix.
+pub fn set_console_title(title: &[u16]) -> io::Result<()> {
+    imp::set_console_title(title)
 }
 
 /// Where keys come from: the controlling terminal device (`/dev/tty` on
@@ -29,11 +84,48 @@ pub fn input_device() -> &'static Path {
     imp::INPUT_DEVICE.as_ref()
 }
 
-/// Opens [`input_device`] for reading the bytes the terminal sends.
-/// Unsupported on Windows, where the console delivers input records,
-/// not bytes.
-pub fn open_input() -> io::Result<File> {
-    imp::open_input()
+/// Opens [`input_device`] for reading what the terminal sends.
+pub fn open_input() -> io::Result<InputDevice> {
+    imp::open_input().map(InputDevice)
+}
+
+/// Opens [`input_device`] as a file, to be a program's standard input.
+pub(crate) fn open_device() -> io::Result<File> {
+    imp::open_device()
+}
+
+/// What the terminal sends, read by [`InputDevice::wait`] and then
+/// [`InputDevice::read`], so that a thread that must stop reading on
+/// request never is in a read, which nothing interrupts. Between the
+/// two nothing has been taken from the terminal: what is there is still
+/// for whoever reads first.
+pub struct InputDevice(imp::Input);
+
+impl InputDevice {
+    /// Waits at most `timeout` for something to read, or for the end or
+    /// a failure, so that a read would not block; `true` when there is.
+    pub fn wait(&self, timeout: Duration) -> io::Result<bool> {
+        self.0.wait(timeout)
+    }
+
+    /// Takes what is there, in order, after [`InputDevice::wait`] said
+    /// so. Empty when it was nothing to a terminal's reader, as the
+    /// release of a key on Windows. The end is an
+    /// [`io::ErrorKind::UnexpectedEof`] error.
+    ///
+    /// Resizes come from here on Windows only; on a Unix they are the
+    /// signal [`Winch`](crate::signals::Signal::Winch).
+    pub fn read(&mut self) -> io::Result<Vec<console::Output>> {
+        self.0.read()
+    }
+}
+
+/// Reads a file (a pipe, another terminal) as the terminal's bytes.
+#[cfg(unix)]
+impl From<File> for InputDevice {
+    fn from(file: File) -> InputDevice {
+        InputDevice(imp::Input(file))
+    }
 }
 
 /// Discards whatever the controlling terminal has received and nobody
@@ -48,23 +140,38 @@ pub fn discard_input() -> io::Result<()> {
 /// `true` when it has. A thread that must stop reading on request
 /// waits here rather than in a read, which nothing interrupts. Works
 /// on a terminal on every Unix, macOS included. On macOS only, an error
-/// for a descriptor numbered `FD_SETSIZE` (1024) or higher.
-pub fn wait_readable(file: &File, timeout: std::time::Duration) -> io::Result<bool> {
+/// for a descriptor numbered `FD_SETSIZE` (1024) or higher. Not on
+/// Windows, where only [`InputDevice::wait`] waits.
+#[cfg(unix)]
+pub fn wait_readable(file: &File, timeout: Duration) -> io::Result<bool> {
     imp::wait_readable(file, timeout)
 }
 
-/// Puts the terminal on standard input into raw mode: no line
-/// buffering, no echo, no signal keys, no output processing. The
-/// previous mode is restored when the guard is dropped.
+/// Puts the terminal into raw mode: no line buffering, no echo, no
+/// signal keys, no output processing. The previous mode is restored when
+/// the guard is dropped.
+///
+/// On a Unix it is the terminal on standard input, and the controlling
+/// terminal where standard input is something else (a document).
+///
+/// On Windows it is the console, wherever standard input comes from, and
+/// both its modes: the keys come as a terminal's sequences, with the
+/// resizes among them, and the output processes sequences. A console
+/// that knows none is an [`io::ErrorKind::Unsupported`] error, and left
+/// as it was.
 pub fn raw_mode() -> io::Result<RawMode> {
-    imp::raw_mode().map(|restore| RawMode {
-        _restore_on_drop: restore,
-    })
+    imp::raw_mode().map(RawMode)
 }
 
-/// Raw mode on standard input, until dropped.
-pub struct RawMode {
-    _restore_on_drop: imp::RawMode,
+/// Raw mode on the terminal, until given back or dropped.
+pub struct RawMode(imp::RawMode);
+
+impl RawMode {
+    /// Restores the previous mode, once: a later call and the drop then
+    /// do nothing. After an error it can be tried again.
+    pub fn give_back(&mut self) -> io::Result<()> {
+        self.0.give_back()
+    }
 }
 
 /// The line discipline of a terminal: the three settings a shell needs
@@ -115,23 +222,66 @@ pub fn pty_foreground_process_group(master: &dyn portable_pty::MasterPty) -> io:
 #[cfg(unix)]
 mod imp {
     use std::fs::File;
-    use std::io;
+    use std::io::{self, IsTerminal, Read};
     use std::mem::MaybeUninit;
     use std::os::fd::AsRawFd;
+    use std::time::Duration;
 
     use super::Size;
+    use crate::console::Output;
 
     pub const INPUT_DEVICE: &str = "/dev/tty";
 
-    pub fn open_input() -> io::Result<File> {
+    pub fn open_device() -> io::Result<File> {
         File::open(INPUT_DEVICE)
+    }
+
+    pub fn vt_console() -> bool {
+        false
+    }
+
+    pub fn take_output() -> io::Result<()> {
+        Ok(())
+    }
+
+    pub fn give_back_output() {}
+
+    pub fn console_title() -> Option<Vec<u16>> {
+        None
+    }
+
+    pub fn set_console_title(_title: &[u16]) -> io::Result<()> {
+        Ok(())
+    }
+
+    pub fn open_input() -> io::Result<Input> {
+        open_device().map(Input)
+    }
+
+    pub struct Input(pub File);
+
+    impl Input {
+        pub fn wait(&self, timeout: Duration) -> io::Result<bool> {
+            wait_readable(&self.0, timeout)
+        }
+
+        pub fn read(&mut self) -> io::Result<Vec<Output>> {
+            let mut buffer = [0; 4096];
+            match self.0.read(&mut buffer)? {
+                0 => Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "the terminal input ended",
+                )),
+                n => Ok(vec![Output::Bytes(buffer[..n].to_vec())]),
+            }
+        }
     }
 
     /// With `poll`, which has no limit on the descriptor's number (a
     /// raised open-files limit can put the terminal above `FD_SETSIZE`,
     /// where `select` fails). Not on macOS: see the other definition.
     #[cfg(not(target_os = "macos"))]
-    pub fn wait_readable(file: &File, timeout: std::time::Duration) -> io::Result<bool> {
+    pub fn wait_readable(file: &File, timeout: Duration) -> io::Result<bool> {
         let mut poll = libc::pollfd {
             fd: file.as_raw_fd(),
             events: libc::POLLIN,
@@ -155,7 +305,7 @@ mod imp {
     /// terminal at once, so a reader would block in its read after all.
     /// The price is an error for a descriptor at or above `FD_SETSIZE`.
     #[cfg(target_os = "macos")]
-    pub fn wait_readable(file: &File, timeout: std::time::Duration) -> io::Result<bool> {
+    pub fn wait_readable(file: &File, timeout: Duration) -> io::Result<bool> {
         let fd = file.as_raw_fd();
         if usize::try_from(fd).map_or(true, |fd| fd >= libc::FD_SETSIZE) {
             return Err(io::Error::new(
@@ -200,7 +350,7 @@ mod imp {
     }
 
     pub fn discard_input() -> io::Result<()> {
-        let device = open_input()?;
+        let device = open_device()?;
         // SAFETY: tcflush has no memory-safety preconditions; the
         // descriptor is open for as long as `device` lives.
         check(unsafe { libc::tcflush(device.as_raw_fd(), libc::TCIFLUSH) })
@@ -236,13 +386,17 @@ mod imp {
         })
     }
 
-    #[cfg(feature = "pty")]
     fn termios(fd: libc::c_int) -> io::Result<libc::termios> {
         let mut termios = MaybeUninit::<libc::termios>::zeroed();
         // SAFETY: tcgetattr writes one `termios` through the pointer.
         check(unsafe { libc::tcgetattr(fd, termios.as_mut_ptr()) })?;
         // SAFETY: zeroed is a valid `termios`, and tcgetattr succeeded.
         Ok(unsafe { termios.assume_init() })
+    }
+
+    fn set_termios(fd: libc::c_int, termios: &libc::termios) -> io::Result<()> {
+        // SAFETY: `termios` is a valid, initialised `termios`.
+        check(unsafe { libc::tcsetattr(fd, libc::TCSANOW, termios) })
     }
 
     #[cfg(feature = "pty")]
@@ -263,8 +417,7 @@ mod imp {
                 termios.c_lflag &= !flag;
             }
         }
-        // SAFETY: `termios` is a valid, initialised `termios`.
-        check(unsafe { libc::tcsetattr(fd, libc::TCSANOW, &termios) })
+        set_termios(fd, &termios)
     }
 
     #[cfg(feature = "pty")]
@@ -286,61 +439,232 @@ mod imp {
         })
     }
 
-    pub struct RawMode(libc::termios);
+    pub struct RawMode {
+        /// The terminal, when it is not standard input.
+        device: Option<File>,
+        /// The settings before, until given back.
+        before: Option<libc::termios>,
+    }
 
     pub fn raw_mode() -> io::Result<RawMode> {
-        let mut saved = MaybeUninit::<libc::termios>::zeroed();
-        // SAFETY: tcgetattr writes one `termios` through the pointer.
-        check(unsafe { libc::tcgetattr(libc::STDIN_FILENO, saved.as_mut_ptr()) })?;
-        // SAFETY: zeroed is a valid `termios`, and tcgetattr succeeded.
-        let saved = unsafe { saved.assume_init() };
-        let mut raw = saved;
+        let device = if io::stdin().is_terminal() {
+            None
+        } else {
+            Some(File::options().read(true).write(true).open(INPUT_DEVICE)?)
+        };
+        let mut raw = RawMode {
+            device,
+            before: None,
+        };
+        let before = termios(raw.fd())?;
+        let mut settings = before;
         // SAFETY: cfmakeraw only modifies the struct it is given.
-        unsafe { libc::cfmakeraw(&mut raw) };
-        // SAFETY: `raw` is a valid, initialised `termios`.
-        check(unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &raw) })?;
-        Ok(RawMode(saved))
+        unsafe { libc::cfmakeraw(&mut settings) };
+        set_termios(raw.fd(), &settings)?;
+        raw.before = Some(before);
+        Ok(raw)
+    }
+
+    impl RawMode {
+        fn fd(&self) -> libc::c_int {
+            self.device
+                .as_ref()
+                .map_or(libc::STDIN_FILENO, |device| device.as_raw_fd())
+        }
+
+        pub fn give_back(&mut self) -> io::Result<()> {
+            if let Some(before) = &self.before {
+                set_termios(self.fd(), before)?;
+                self.before = None;
+            }
+            Ok(())
+        }
     }
 
     impl Drop for RawMode {
         fn drop(&mut self) {
-            // SAFETY: `self.0` is the `termios` read at construction.
             // A failure leaves nothing better to do while dropping.
-            unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &self.0) };
+            let _ = self.give_back();
         }
     }
 }
 
 #[cfg(windows)]
 mod imp {
-    use std::convert::Infallible;
+    use std::fs::File;
     use std::io;
+    use std::os::windows::io::{AsHandle, AsRawHandle};
+    use std::sync::{Mutex, Once};
+    use std::time::Duration;
+
+    use windows_sys::Win32::Foundation::{self, WAIT_FAILED, WAIT_OBJECT_0};
+    use windows_sys::Win32::System::Console::{
+        self, CONSOLE_SCREEN_BUFFER_INFO, FlushConsoleInputBuffer, GetConsoleMode,
+        GetConsoleScreenBufferInfo, GetConsoleTitleW, GetNumberOfConsoleInputEvents, INPUT_RECORD,
+        KEY_EVENT, ReadConsoleInputW, SetConsoleCtrlHandler, SetConsoleMode, SetConsoleTitleW,
+        WINDOW_BUFFER_SIZE_EVENT,
+    };
+    use windows_sys::Win32::System::Threading::{INFINITE, WaitForSingleObject};
 
     use super::Size;
+    use crate::console::{self, Key, Modal, Output, Record, Sequences, Translator};
+
+    // The numbers `crate::console` writes out are those of Windows.
+    const _: () = {
+        assert!(console::ENABLE_PROCESSED_INPUT == Console::ENABLE_PROCESSED_INPUT);
+        assert!(console::ENABLE_LINE_INPUT == Console::ENABLE_LINE_INPUT);
+        assert!(console::ENABLE_ECHO_INPUT == Console::ENABLE_ECHO_INPUT);
+        assert!(console::ENABLE_WINDOW_INPUT == Console::ENABLE_WINDOW_INPUT);
+        assert!(console::ENABLE_VIRTUAL_TERMINAL_INPUT == Console::ENABLE_VIRTUAL_TERMINAL_INPUT);
+        assert!(console::ENABLE_PROCESSED_OUTPUT == Console::ENABLE_PROCESSED_OUTPUT);
+        assert!(
+            console::ENABLE_VIRTUAL_TERMINAL_PROCESSING
+                == Console::ENABLE_VIRTUAL_TERMINAL_PROCESSING
+        );
+        assert!(console::DISABLE_NEWLINE_AUTO_RETURN == Console::DISABLE_NEWLINE_AUTO_RETURN);
+        assert!(console::ERROR_INVALID_PARAMETER as u32 == Foundation::ERROR_INVALID_PARAMETER);
+    };
 
     pub const INPUT_DEVICE: &str = "CONIN$";
+    const OUTPUT_DEVICE: &str = "CONOUT$";
 
-    pub fn open_input() -> io::Result<std::fs::File> {
-        Err(unsupported())
+    /// Opens the console's input buffer or active screen buffer by name.
+    /// For reading and writing: Microsoft's pages ask for the one for
+    /// some calls and for the other for the rest.
+    fn open(name: &str) -> io::Result<File> {
+        File::options().read(true).write(true).open(name)
+    }
+
+    /// The outcome of a console function that returned `done`.
+    fn check(done: windows_sys::core::BOOL) -> io::Result<()> {
+        if done == 0 {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(())
+        }
+    }
+
+    pub fn open_device() -> io::Result<File> {
+        open(INPUT_DEVICE)
+    }
+
+    pub fn open_input() -> io::Result<Input> {
+        Ok(Input {
+            console: open_device()?,
+            translator: Translator::default(),
+            records: vec![INPUT_RECORD::default(); RECORDS],
+        })
+    }
+
+    /// How many records one read takes at most: a paste comes as one per
+    /// UTF-16 unit.
+    const RECORDS: usize = 1024;
+
+    /// The console's input buffer, read as records.
+    pub struct Input {
+        console: File,
+        translator: Translator,
+        records: Vec<INPUT_RECORD>,
+    }
+
+    impl Input {
+        pub fn wait(&self, timeout: Duration) -> io::Result<bool> {
+            // INFINITE is the highest number, so the cap is one below.
+            let millis = u32::try_from(timeout.as_millis()).unwrap_or(INFINITE);
+            // SAFETY: the handle is open for as long as `self` lives.
+            let waited = unsafe {
+                WaitForSingleObject(self.console.as_raw_handle(), millis.min(INFINITE - 1))
+            };
+            match waited {
+                WAIT_FAILED => Err(io::Error::last_os_error()),
+                // The handle is signalled while there are unread records.
+                waited => Ok(waited == WAIT_OBJECT_0),
+            }
+        }
+
+        pub fn read(&mut self) -> io::Result<Vec<Output>> {
+            // ReadConsoleInputW waits for a record when there is none,
+            // and somebody else may have taken those `wait` saw.
+            if self.unread()? == 0 {
+                return Ok(Vec::new());
+            }
+            let mut read = 0;
+            // SAFETY: the handle is open for as long as `self` lives, at
+            // most RECORDS records, the length of `records`, are written
+            // through the one pointer, and their count through the other.
+            check(unsafe {
+                ReadConsoleInputW(
+                    self.console.as_raw_handle(),
+                    self.records.as_mut_ptr(),
+                    RECORDS as u32,
+                    &mut read,
+                )
+            })?;
+            let records: Vec<Record> = self.records[..read as usize].iter().map(record).collect();
+            Ok(self.translator.feed(&records))
+        }
+
+        /// How many records there are to read.
+        fn unread(&self) -> io::Result<u32> {
+            let mut count = 0;
+            // SAFETY: the handle is open for as long as `self` lives, and
+            // one count is written through the pointer.
+            check(unsafe {
+                GetNumberOfConsoleInputEvents(self.console.as_raw_handle(), &mut count)
+            })?;
+            Ok(count)
+        }
+    }
+
+    /// `record` in our own types.
+    fn record(record: &INPUT_RECORD) -> Record {
+        match u32::from(record.EventType) {
+            KEY_EVENT => {
+                // SAFETY: the event of a record of this type is a key's.
+                let key = unsafe { record.Event.KeyEvent };
+                Record::Key(Key {
+                    down: key.bKeyDown != 0,
+                    repeat: key.wRepeatCount,
+                    // SAFETY: both members are plain numbers, and the
+                    // wide functions write this one.
+                    unit: unsafe { key.uChar.UnicodeChar },
+                    virtual_key: key.wVirtualKeyCode,
+                })
+            }
+            WINDOW_BUFFER_SIZE_EVENT => Record::Resize,
+            _ => Record::Other,
+        }
     }
 
     pub fn discard_input() -> io::Result<()> {
-        Err(unsupported())
+        let input = open_device()?;
+        // SAFETY: the handle is open for as long as `input` lives.
+        check(unsafe { FlushConsoleInputBuffer(input.as_raw_handle()) })
     }
 
-    pub fn wait_readable(_file: &std::fs::File, _timeout: std::time::Duration) -> io::Result<bool> {
-        Err(unsupported())
-    }
-
+    #[cfg(feature = "pty")]
     fn unsupported() -> io::Error {
         io::Error::new(
             io::ErrorKind::Unsupported,
-            "terminal control is not supported on Windows yet",
+            "a Windows console has no such thing",
         )
     }
 
     pub fn size() -> io::Result<Size> {
-        Err(unsupported())
+        let output = open(OUTPUT_DEVICE)?;
+        let mut info = CONSOLE_SCREEN_BUFFER_INFO::default();
+        // SAFETY: the handle is open for as long as `output` lives, and
+        // one `CONSOLE_SCREEN_BUFFER_INFO` is written through the pointer.
+        check(unsafe { GetConsoleScreenBufferInfo(output.as_raw_handle(), &mut info) })?;
+        // The first and the last cell shown, both included.
+        let window = info.srWindow;
+        let cells = |first: i16, last: i16| {
+            u16::try_from(i32::from(last) - i32::from(first) + 1).map_err(io::Error::other)
+        };
+        Ok(Size {
+            cols: cells(window.Left, window.Right)?,
+            rows: cells(window.Top, window.Bottom)?,
+        })
     }
 
     #[cfg(feature = "pty")]
@@ -363,12 +687,91 @@ mod imp {
         Err(unsupported())
     }
 
-    pub struct RawMode {
-        _never: Infallible,
+    impl Modal for File {
+        fn mode(&self) -> io::Result<u32> {
+            let mut mode = 0;
+            // SAFETY: the handle is open for as long as the file lives,
+            // and one mode is written through the pointer.
+            check(unsafe { GetConsoleMode(self.as_raw_handle(), &mut mode) })?;
+            Ok(mode)
+        }
+
+        fn set_mode(&self, mode: u32) -> io::Result<()> {
+            // SAFETY: the handle is open for as long as the file lives.
+            check(unsafe { SetConsoleMode(self.as_raw_handle(), mode) })
+        }
     }
 
+    pub fn vt_console() -> bool {
+        open(OUTPUT_DEVICE).and_then(Sequences::take).is_ok()
+    }
+
+    /// Standard output while it processes sequences. Here and not in the
+    /// guard, since an interrupt comes on a thread of its own and ends
+    /// the process without a drop.
+    static OUTPUT: Mutex<Option<Sequences<File>>> = Mutex::new(None);
+
+    pub fn take_output() -> io::Result<()> {
+        static WATCHED: Once = Once::new();
+        let Ok(output) = io::stdout().as_handle().try_clone_to_owned() else {
+            return Ok(());
+        };
+        let output = File::from(output);
+        if output.mode().is_err() {
+            // Not a console: whoever reads it is given what is written.
+            return Ok(());
+        }
+        WATCHED.call_once(|| {
+            // SAFETY: the handler is a function, there for as long as the
+            // process. Without it only an interrupt leaves the mode.
+            unsafe { SetConsoleCtrlHandler(Some(on_interrupt), 1) };
+        });
+        let mut held = OUTPUT.lock().unwrap_or_else(|e| e.into_inner());
+        // An older one first, or its mode would be saved as the shell's.
+        *held = None;
+        *held = Some(Sequences::take(output)?);
+        Ok(())
+    }
+
+    pub fn give_back_output() {
+        OUTPUT.lock().unwrap_or_else(|e| e.into_inner()).take();
+    }
+
+    /// Ctrl-C, Ctrl-Break or the console closing, on a thread Windows
+    /// starts for it. It does not handle them (0): the next handler,
+    /// which is the default one, ends the process as it would have.
+    unsafe extern "system" fn on_interrupt(_event: u32) -> windows_sys::core::BOOL {
+        give_back_output();
+        0
+    }
+
+    /// How much of a title is read, in UTF-16 units; the rest of a longer
+    /// one is cut off.
+    const TITLE: usize = 4096;
+
+    pub fn console_title() -> Option<Vec<u16>> {
+        let mut title = vec![0; TITLE];
+        // SAFETY: at most TITLE units, the length of `title`, are written
+        // through the pointer, a null at their end included.
+        if unsafe { GetConsoleTitleW(title.as_mut_ptr(), TITLE as u32) } == 0 {
+            // No console, or an empty title: nothing to put back.
+            return None;
+        }
+        // Not the length returned, which may be that of the whole title.
+        title.truncate(title.iter().position(|&unit| unit == 0)?);
+        Some(title)
+    }
+
+    pub fn set_console_title(title: &[u16]) -> io::Result<()> {
+        let title: Vec<u16> = title.iter().copied().chain([0]).collect();
+        // SAFETY: `title` ends with a null and lives through the call.
+        check(unsafe { SetConsoleTitleW(title.as_ptr()) })
+    }
+
+    pub type RawMode = console::RawMode<File>;
+
     pub fn raw_mode() -> io::Result<RawMode> {
-        Err(unsupported())
+        RawMode::take(open_device()?, open(OUTPUT_DEVICE)?)
     }
 }
 
