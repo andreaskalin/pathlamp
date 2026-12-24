@@ -8,9 +8,10 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-23, night. 25 stories merged and pushed today (journal).
-**Under way** in `../pathlamp-wt/`: search-place-mode-off (implementer; to be
-reviewed before its merge) and escaped-pipe-above-table (test writer). Andreas keeps the
+Updated 2026-12-24, night. 30 stories merged and pushed since the morning of
+12-23 (journal). **Under way** in `../pathlamp-wt/`: search-prompt-gives-back
+(implementer; to be reviewed before its merge) and table-bars-ambiguous-wide
+(implementer). Andreas keeps the
 machine on tonight: the ready list goes on in its order, ordinary builds and
 tests only, no stress or mutants. Per story: writer, `xtask red`,
 implementer, `xtask red` and full `xtask ci` with `main` merged in, merge,
@@ -20,10 +21,8 @@ tick, push, rebuild the release binary.
 
 * **Phase 5 (0.3): every story done;** four milestones wait for demos.
 * **Ready to do, release 2, one at a time where they share code.** After the
-  two under way: front-matter-after-bom, cells-without-leading-pipe (parser);
-  table-bars-ambiguous-wide (layout); in the view
-  search-prompt-gives-back, reopen-in-one-request-stale,
-  back-keeps-cursor-entry,
+  two under way: frozen-column-in-container (layout, view); in the view
+  reopen-in-one-request-stale, back-keeps-cursor-entry,
   typed-place-after-resize, reload-character-above-top,
   toc-blank-after-dir-pane, reload-then-command.
 * **Waiting for CI runs (no work):** long-line-budgets-on-runners (3 of 5
@@ -59,6 +58,9 @@ tick, push, rebuild the release binary.
   (`untracked/demos-2026-12-16.md`). The ext 3 findings of 12-15 (the
   selection lost after `user.send_panes`; two blank lines before
   `path:line`) still want his call.
+* **Search, as `less` and vim or as today?** Enter on an empty `/` line repeats
+  the last search (today it cancels); `n` goes backward after `?` (today
+  always forward).
 * **Decided 2026-12-23:** P104 (`-` on a terminal is an error), P105 (a step
   in a list is an entry), P106 (Escape does not open a closed file again;
   the orchestrator's judgement at his request). All done the same evening.
