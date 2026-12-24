@@ -254,6 +254,27 @@ impl Matcher {
 mod tests {
     use super::*;
 
+    /// The two sides of the origin are then in the same piece.
+    #[test]
+    fn a_text_that_is_one_piece_without_a_match_is_looked_through_once() {
+        let text = TextStore::from_bytes("x".repeat(100).as_bytes());
+        for pattern in ["zzz", "zz\nz"] {
+            let matcher = Matcher::new(&crate::Query {
+                pattern: pattern.into(),
+                ..crate::Query::default()
+            })
+            .unwrap();
+            for direction in [Direction::Forward, Direction::Backward] {
+                let mut asked = 0;
+                let answer = matcher.step(&text, 50, direction, 1, || {
+                    asked += 1;
+                    true
+                });
+                assert_eq!((answer, asked), (Ok(None), 1), "{pattern:?} {direction:?}");
+            }
+        }
+    }
+
     /// The pieces of all the lines of `text` in `direction`, as bytes.
     fn pieces(text: &TextStore, direction: Direction) -> Vec<Span> {
         let mut lines = 0..text.line_starts().len();
