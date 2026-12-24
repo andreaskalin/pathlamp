@@ -7,8 +7,8 @@
 //!    and after it are the same in both texts, and stage 2 does not find
 //!    the line somewhere else with a neighbour beside it. (In text that
 //!    repeats itself the same bytes can be another record's.)
-//!    Nor when the line is there, but longer or shorter by a change before
-//!    the offset.
+//!    Nor when that text is elsewhere in the line, moved by a change
+//!    before it.
 //! 2. **Snippet**: the line itself, found by its text, the anchor's
 //!    [snippet](Anchor::snippet), as a whole line without the whitespace
 //!    around it (a snippet cut from a longer line: as the start of one).
@@ -25,17 +25,23 @@
 //!    the nearest line above it that has text.
 //!
 //!    A line that is not found is the one that has its number now, if that
-//!    is the **same line, changed**: its text is not one the old text had,
-//!    and what the two have in common, from their start and from their end,
-//!    is at least half of the shorter one. (Of the shorter one, so that a
-//!    line may grow or shrink to many times its length, as one-line JSON
-//!    does.)
+//!    is the **same line, changed**. Two lines have in common what they
+//!    start with, what they end with and the runs of text between (the
+//!    `runs` module). Records that merely look alike have much of that
+//!    too, but the line shares it with the lines beside it as well. So
+//!    what the new line has in common with a neighbour of the old one does
+//!    not count, and of the rest of the shorter line at least half, or
+//!    [`CONTEXT`] bytes, must be the old line's. (Of the shorter one, so
+//!    that a line may grow or shrink to many times its length, as one-line
+//!    JSON does.) Nor may the old text have had the new line already. The
+//!    rule leans towards the same line: a wrong `text` costs less than a
+//!    place lost.
 //!
-//!    Within the line, when it changed past the snippet or was found so,
-//!    the place is told by the same two parts: in the part before the
-//!    change it stays, in the part after it, it moves with the end of the
-//!    line, and in between it goes to the start of the change. Several
-//!    changes in a line are one, from the first to the last.
+//!    Within the line the place is told by what the two have in common: in
+//!    text that is still there it moves with that text, also between two
+//!    changes, and in a change it goes to the start of that change, right
+//!    after the nearest text before it that is still there. The character
+//!    is then [gone](ReAnchor::character).
 //! 3. **Heading**: the start of the heading with the anchor's slug, when
 //!    the new text still has one.
 //! 4. **Line**: the start of the old line number, or of the last line

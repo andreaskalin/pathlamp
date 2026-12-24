@@ -977,16 +977,20 @@ neighbours above and below match best is taken, and of equally good
 ones the one nearest to where the lines added or removed above put it;
 when no neighbour matches, the line is found only if its text occurs
 once both before and after. In a line that was changed, such as the one
-line of a minified JSON file, a place before the change stays, a place
-after it moves with the end of the line, and a place in the change goes
-to where it starts. A line with other text on the same line number is the
-same line, changed, when its start and its end cover at least half of the
-shorter of the two and its text was not in the file before. The stage says which of the four found the
-current reading position: `exact`, `text`, `heading` or `line`. It is
-in the result of `doc.reload` and in the event, and absent when the
+line of a minified JSON file, a place in the text that is still there
+moves with that text, also between two changes, and a place in a change
+goes to where that change starts. A line with other text on the same line
+number is the same line, changed, when its text was not in the file
+before and it has enough in common with your line: 64 bytes, or half of
+the shorter of the two, not counting what it has in common with the lines
+right above and below yours as well. (The next record of a log looks like
+yours, but like the ones beside it too.) The stage says which
+of the four found the current reading position: `exact`, `text`,
+`heading` or `line`. It is in the result of `doc.reload` and in the event, and absent when the
 reloaded file is not the one you are reading. The view moves with it,
-and stays on the same
-section: the code blocks you wrapped or scrolled keep their mode, the
+and stays on the same section. In the cursor mode, when the text at the
+cursor is gone, the screen does not scroll if the place found instead is
+on it. The code blocks you wrapped or scrolled keep their mode, the
 cursor mode stays on at the place found again, a selection ends, and
 an open prompt stays open. A search being typed goes on in the new
 text: Escape returns to the place it began at, found again, and Enter
