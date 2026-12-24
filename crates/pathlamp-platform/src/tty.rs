@@ -111,9 +111,12 @@ pub fn wait_readable(file: &File, timeout: Duration) -> io::Result<bool> {
     imp::wait_readable(file, timeout)
 }
 
-/// Puts the terminal on standard input into raw mode: no line
-/// buffering, no echo, no signal keys, no output processing. The
-/// previous mode is restored when the guard is dropped.
+/// Puts the terminal into raw mode: no line buffering, no echo, no
+/// signal keys, no output processing. The previous mode is restored when
+/// the guard is dropped.
+///
+/// On a Unix it is the terminal on standard input, and the controlling
+/// terminal where standard input is something else (a document).
 ///
 /// On Windows it is the console, wherever standard input comes from, and
 /// both its modes: the keys come as a terminal's sequences, with the
@@ -183,7 +186,7 @@ pub fn pty_foreground_process_group(master: &dyn portable_pty::MasterPty) -> io:
 #[cfg(unix)]
 mod imp {
     use std::fs::File;
-    use std::io::{self, Read};
+    use std::io::{self, IsTerminal, Read};
     use std::mem::MaybeUninit;
     use std::os::fd::AsRawFd;
     use std::time::Duration;
@@ -333,13 +336,17 @@ mod imp {
         })
     }
 
-    #[cfg(feature = "pty")]
     fn termios(fd: libc::c_int) -> io::Result<libc::termios> {
         let mut termios = MaybeUninit::<libc::termios>::zeroed();
         // SAFETY: tcgetattr writes one `termios` through the pointer.
         check(unsafe { libc::tcgetattr(fd, termios.as_mut_ptr()) })?;
         // SAFETY: zeroed is a valid `termios`, and tcgetattr succeeded.
         Ok(unsafe { termios.assume_init() })
+    }
+
+    fn set_termios(fd: libc::c_int, termios: &libc::termios) -> io::Result<()> {
+        // SAFETY: `termios` is a valid, initialised `termios`.
+        check(unsafe { libc::tcsetattr(fd, libc::TCSANOW, termios) })
     }
 
     #[cfg(feature = "pty")]
@@ -360,8 +367,7 @@ mod imp {
                 termios.c_lflag &= !flag;
             }
         }
-        // SAFETY: `termios` is a valid, initialised `termios`.
-        check(unsafe { libc::tcsetattr(fd, libc::TCSANOW, &termios) })
+        set_termios(fd, &termios)
     }
 
     #[cfg(feature = "pty")]
@@ -383,29 +389,43 @@ mod imp {
         })
     }
 
-    /// The settings before, until given back.
-    pub struct RawMode(Option<libc::termios>);
+    pub struct RawMode {
+        /// The terminal, when it is not standard input.
+        device: Option<File>,
+        /// The settings before, until given back.
+        before: Option<libc::termios>,
+    }
 
     pub fn raw_mode() -> io::Result<RawMode> {
-        let mut saved = MaybeUninit::<libc::termios>::zeroed();
-        // SAFETY: tcgetattr writes one `termios` through the pointer.
-        check(unsafe { libc::tcgetattr(libc::STDIN_FILENO, saved.as_mut_ptr()) })?;
-        // SAFETY: zeroed is a valid `termios`, and tcgetattr succeeded.
-        let saved = unsafe { saved.assume_init() };
-        let mut raw = saved;
+        let device = if io::stdin().is_terminal() {
+            None
+        } else {
+            Some(File::options().read(true).write(true).open(INPUT_DEVICE)?)
+        };
+        let mut raw = RawMode {
+            device,
+            before: None,
+        };
+        let before = termios(raw.fd())?;
+        let mut settings = before;
         // SAFETY: cfmakeraw only modifies the struct it is given.
-        unsafe { libc::cfmakeraw(&mut raw) };
-        // SAFETY: `raw` is a valid, initialised `termios`.
-        check(unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &raw) })?;
-        Ok(RawMode(Some(saved)))
+        unsafe { libc::cfmakeraw(&mut settings) };
+        set_termios(raw.fd(), &settings)?;
+        raw.before = Some(before);
+        Ok(raw)
     }
 
     impl RawMode {
+        fn fd(&self) -> libc::c_int {
+            self.device
+                .as_ref()
+                .map_or(libc::STDIN_FILENO, |device| device.as_raw_fd())
+        }
+
         pub fn give_back(&mut self) -> io::Result<()> {
-            if let Some(saved) = &self.0 {
-                // SAFETY: `saved` is the `termios` read at construction.
-                check(unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, saved) })?;
-                self.0 = None;
+            if let Some(before) = &self.before {
+                set_termios(self.fd(), before)?;
+                self.before = None;
             }
             Ok(())
         }
