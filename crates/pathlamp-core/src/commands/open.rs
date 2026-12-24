@@ -210,7 +210,7 @@ struct Highlights {
     query: pathlamp_search::Query,
     edition: Edition,
     /// The bytes they have to do with.
-    range: std::ops::Range<usize>,
+    ranges: Vec<std::ops::Range<usize>>,
     matches: Vec<pathlamp_text::Range>,
 }
 
@@ -625,24 +625,33 @@ impl Open {
     /// the current document, in order. The last ones are kept, and not
     /// looked for again while the query, the text and the range are the same.
     pub(crate) fn highlights(&mut self, range: std::ops::Range<usize>) -> &[pathlamp_text::Range] {
+        self.highlights_in(vec![range])
+    }
+
+    /// [`highlights`](Open::highlights) for several ranges, in order and
+    /// apart: each match once.
+    pub(crate) fn highlights_in(
+        &mut self,
+        ranges: Vec<std::ops::Range<usize>>,
+    ) -> &[pathlamp_text::Range] {
         let kept = self.highlights.take();
-        self.highlights = self.find_highlights(range, kept);
+        self.highlights = self.find_highlights(ranges, kept);
         self.highlights
             .as_ref()
             .map_or(&[], |highlights| &highlights.matches)
     }
 
-    /// `kept`, when it is what [`highlights`](Open::highlights) asks for,
-    /// else that; `None` when nothing is highlighted.
+    /// `kept`, when it is what [`highlights_in`](Open::highlights_in) asks
+    /// for, else that; `None` when nothing is highlighted.
     fn find_highlights(
         &self,
-        range: std::ops::Range<usize>,
+        ranges: Vec<std::ops::Range<usize>>,
         kept: Option<Highlights>,
     ) -> Option<Highlights> {
         let query = self.highlighted()?;
         let edition = self.edition()?;
         let same = |kept: &Highlights| {
-            kept.query == *query && kept.edition == edition && kept.range == range
+            kept.query == *query && kept.edition == edition && kept.ranges == ranges
         };
         if let Some(kept) = kept.filter(same) {
             return Some(kept);
@@ -650,11 +659,11 @@ impl Open {
         let text = &self.current()?.text;
         // The query compiled when the search was started or updated.
         let matcher = pathlamp_search::Matcher::for_text(query, text).ok()?;
-        let found = matcher.overlapping(text, range.start, range.end, || true);
+        let found = matcher.overlapping_any(text, &ranges, || true);
         Some(Highlights {
             query: query.clone(),
             edition,
-            range,
+            ranges,
             matches: found.expect("it is never told to stop"),
         })
     }
