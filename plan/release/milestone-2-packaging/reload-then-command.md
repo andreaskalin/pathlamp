@@ -23,9 +23,9 @@ so that I do not need a second request to be right.
 
 ## Acceptance criteria
 
-- [ ] `doc.reload` then `view.goto`, `view.cursor` or `view.scroll` in one
+- [x] `doc.reload` then `view.goto`, `view.cursor` or `view.scroll` in one
       request does what they do in two.
-- [ ] `doc.close` then `doc.open` of a changed file in one request shows
+- [x] `doc.close` then `doc.open` of a changed file in one request shows
       the new text.
 
 ## Execution notes
@@ -114,3 +114,12 @@ so that I do not need a second request to be right.
   5,000 lines: 14 s); accepted.
 * **Not covered:** what a job makes (the file finder's list, for one) comes
   at a turn of the loop, so a later command of the request does not see it.
+
+**Verified (orchestrator, 2026-12-24):** one branch for reload-then-command and
+reopen-in-one-request-stale: `xtask red` passed; full `xtask ci` passed. The
+acceptance tests are unchanged by the implementer; the diff was read by the
+orchestrator. An opus review (about 155,000 fuzz cases, one by one against a
+batch) found a column cursor on old search marks, events blamed on the wrong
+hook and unbounded nesting: fixed, red tests first. Accepted: a batch that
+jumps between large documents costs what the commands cost one by one (1,000
+jumps between two 5,000-line markdown files about 14 s), and keys wait for it.
