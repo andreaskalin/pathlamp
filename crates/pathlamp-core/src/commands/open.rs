@@ -1635,36 +1635,66 @@ mod tests {
         assert!(took < LONG_LINES_BUDGET, "{took:?}");
     }
 
-    /// For opening a file with every mark set in one line of 25 MB. Walked
-    /// once for each mark it takes 0.7 s in a debug build.
-    const MARKS_BUDGET: std::time::Duration = std::time::Duration::from_millis(300);
+    /// The fastest of `runs` runs of `run` on what `set_up` makes, which is
+    /// not timed. The tests below compare it with [`walk`], timed on the
+    /// same machine under the same load, and not with a number of
+    /// milliseconds: a hosted runner was 38 times slower than a desktop.
+    fn fastest<T>(
+        runs: usize,
+        mut set_up: impl FnMut() -> T,
+        mut run: impl FnMut(T),
+    ) -> std::time::Duration {
+        let timed = (0..runs).map(|_| {
+            let made = set_up();
+            let started = std::time::Instant::now();
+            run(made);
+            started.elapsed()
+        });
+        timed.min().expect("at least one run")
+    }
 
+    /// What it takes to walk the last line of `document` once, to its end.
+    fn walk(document: &Document) -> std::time::Duration {
+        let end = document.text.text().len();
+        let end = document.text.offset_to_pos(end).unwrap();
+        fastest(5, || (), |()| assert_eq!(place_in(document, end), end))
+    }
+
+    /// Opening a file with every mark set in one line of 25 MB takes about
+    /// as long as one walk of the line. Walked once for each mark it takes
+    /// 52, so eight is far from both.
     #[test]
     fn every_mark_in_a_long_line_is_kept_within_it_in_about_one_pass() {
         let long = revised("/f", &"a\u{e4}bc".repeat(5_000_000));
-        let mut open = Open::default();
-        let names = ('a'..='z').chain('A'..='Z');
-        for (n, name) in names.enumerate() {
-            // Its offset is of another text: the column is what is kept.
-            let pos = Pos {
-                offset: 7,
-                line: 1,
-                col: 19_999_001 + 4 * n,
-            };
-            let mark = Location::new("/f", pos);
-            open.marks_mut().set(name, mark).unwrap();
-        }
+        let marked = || {
+            let mut open = Open::default();
+            let names = ('a'..='z').chain('A'..='Z');
+            for (n, name) in names.enumerate() {
+                // Its offset is of another text: the column is what is kept.
+                let pos = Pos {
+                    offset: 7,
+                    line: 1,
+                    col: 19_999_001 + 4 * n,
+                };
+                let mark = Location::new("/f", pos);
+                open.marks_mut().set(name, mark).unwrap();
+            }
+            (open, long.clone())
+        };
 
-        let started = std::time::Instant::now();
-        open.insert(long);
-        let took = started.elapsed();
+        let mut opened = Open::default();
+        let took = fastest(3, marked, |(mut open, long)| {
+            open.insert(long);
+            opened = open;
+        });
+        let walk = walk(&long);
 
-        println!("every mark in a long line: {took:?}");
-        let marks = open.marks().in_path("/f");
+        println!("every mark in a long line: {took:?}, one walk {walk:?}");
+        let marks = opened.marks().in_path("/f");
         // Every fourth character is two bytes.
         let right = marks.filter(|m| m.pos.offset == (m.pos.col - 1) / 4 * 5);
         assert_eq!(right.count(), 52);
-        assert!(took < MARKS_BUDGET, "{took:?}");
+        assert!(took < walk * 8, "{took:?}, one walk {walk:?}");
     }
 
     #[test]
@@ -1683,11 +1713,9 @@ mod tests {
         assert_eq!(view.top_line, 1);
     }
 
-    /// For forty steps to and from a place at the end of a line of 25 MB.
-    /// Walking the line for each takes 0.6 s in a debug build, not walking
-    /// it 20 ms; a hosted CI runner is up to six times slower.
-    const STEPS_BUDGET: std::time::Duration = std::time::Duration::from_millis(300);
-
+    /// A step away from a place at the end of a line of 25 MB and one back
+    /// take less than a hundredth of a walk of the line. A step that walks
+    /// it takes one walk at least, so a quarter is far from both.
     #[test]
     fn a_step_to_or_from_a_far_column_of_a_file_does_not_walk_the_line() {
         let long = revised("/f", &"a\u{e4}bc".repeat(5_000_000));
@@ -1697,16 +1725,17 @@ mod tests {
         open.open(short.clone());
         open.jump(long.clone(), end);
 
-        let started = std::time::Instant::now();
-        for _ in 0..20 {
-            open.step(-1, short.clone()).unwrap();
-            open.step(1, long.clone()).unwrap();
-        }
-        let took = started.elapsed();
+        // Copying the 25 MB is not part of the step.
+        let documents = || (short.clone(), long.clone());
+        let took = fastest(20, documents, |(short, long)| {
+            open.step(-1, short).unwrap();
+            open.step(1, long).unwrap();
+        });
+        let walk = walk(&long);
 
-        println!("forty steps to and from a far column: {took:?}");
+        println!("a step from a far column and back: {took:?}, one walk {walk:?}");
         assert_eq!(open.location().unwrap().pos, end);
-        assert!(took < STEPS_BUDGET, "{took:?}");
+        assert!(took < walk / 4, "{took:?}, one walk {walk:?}");
     }
 
     #[test]
