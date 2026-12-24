@@ -27,6 +27,13 @@ cargo build --release --no-default-features
 
 Symbols are then read by the scope rules alone.
 
+If you type `pathlamp` often, give it a shorter name in your shell's
+start-up file, for example `~/.bashrc`:
+
+```bash
+alias lamp=pathlamp
+```
+
 ## Licence
 
 MIT. See `LICENSE` for details.
