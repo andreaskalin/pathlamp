@@ -326,6 +326,8 @@ impl Open {
             ..location
         });
         self.documents[index] = document;
+        // `document` may have the revision of the one it replaces.
+        self.highlights = None;
         if let Some(location) = location {
             self.re_place(location);
         }
@@ -620,23 +622,38 @@ impl Open {
     }
 
     /// The matches to highlight that have to do with the bytes `range` of
-    /// the current document, in order.
+    /// the current document, in order. The last ones are kept, and not
+    /// looked for again while the query, the text and the range are the same.
     pub(crate) fn highlights(&mut self, range: std::ops::Range<usize>) -> &[pathlamp_text::Range] {
-        self.highlights = self.find_highlights(range);
+        let kept = self.highlights.take();
+        self.highlights = self.find_highlights(range, kept);
         self.highlights
             .as_ref()
             .map_or(&[], |highlights| &highlights.matches)
     }
 
-    fn find_highlights(&self, range: std::ops::Range<usize>) -> Option<Highlights> {
+    /// `kept`, when it is what [`highlights`](Open::highlights) asks for,
+    /// else that; `None` when nothing is highlighted.
+    fn find_highlights(
+        &self,
+        range: std::ops::Range<usize>,
+        kept: Option<Highlights>,
+    ) -> Option<Highlights> {
         let query = self.highlighted()?;
+        let edition = self.edition()?;
+        let same = |kept: &Highlights| {
+            kept.query == *query && kept.edition == edition && kept.range == range
+        };
+        if let Some(kept) = kept.filter(same) {
+            return Some(kept);
+        }
         let text = &self.current()?.text;
         // The query compiled when the search was started or updated.
         let matcher = pathlamp_search::Matcher::for_text(query, text).ok()?;
         let found = matcher.overlapping(text, range.start, range.end, || true);
         Some(Highlights {
             query: query.clone(),
-            edition: self.edition()?,
+            edition,
             range,
             matches: found.expect("it is never told to stop"),
         })
@@ -964,6 +981,7 @@ impl Open {
         }
         self.directories.remove(path);
         self.searched.remove(path);
+        self.highlights = None;
         if self.current.as_deref() == Some(path) {
             let fallback = self.documents.last().map(|d| d.path.clone());
             let entry = self.history.current().map(|entry| entry.path.as_str());
