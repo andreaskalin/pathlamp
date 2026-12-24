@@ -283,6 +283,9 @@ pub(crate) struct RecordOn {
     revision: Option<u64>,
     column: Option<usize>,
     line: Option<(RecordKey, usize)>,
+    /// The character the column cursor was drawn on: it is off `column` on
+    /// a line that is shorter.
+    drawn: Option<usize>,
 }
 
 impl DocView {
@@ -292,6 +295,7 @@ impl DocView {
             revision: self.revision(),
             column: self.column,
             line: self.record_line.clone(),
+            drawn: self.column_place().map(|place| place.offset),
         })
     }
 
@@ -304,8 +308,11 @@ impl DocView {
         }
         self.standing_through(|view| {
             view.record = true;
-            view.record_line = on.line;
-            view.column = view.column.and(on.column.or(view.column));
+            // The lines are counted in a record of the same size.
+            let counts = view.record_key().as_ref() == on.line.as_ref().map(|(key, _)| key);
+            let column = if counts { on.column } else { on.drawn };
+            view.record_line = on.line.filter(|_| counts);
+            view.column = view.column.and(column.or(view.column));
         });
     }
 

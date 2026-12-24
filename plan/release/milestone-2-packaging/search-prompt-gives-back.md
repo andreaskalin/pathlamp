@@ -104,8 +104,7 @@ Not pinned:
 * **A prompt opened over itself the other way** (by command) keeps the place
   the first began at, as it did the same way.
 * **Not given back:** the record view after a reload or after another document
-  was shown (both end it with no search too), and the focus after a pane
-  command moved it while typing.
+  was shown (both end it with no search too).
 * **A motion in the record view** now counts as one (`Anchor::record_line`): a
   new size after Escape and `j` put the column cursor back.
 * **Seen, not changed** (older): a view whose cursor was brought onto a lower
@@ -115,3 +114,12 @@ Not pinned:
   same match again.
 * Tests of this step: `search_in_progress.rs` (pathlamp-core) and
   `search_took.rs` (pathlamp-tui).
+* **After the independent review:** over a reload while typing the session's
+  cursor is found again as the session finds its location
+  (`took_over_reload`), so it is where it is without a prompt. A prompt opened
+  the other way goes on only with a search in the document shown. A command
+  that says where the focus is, or whether the record view is on, wins over
+  what was taken. An accepted search hands its matches over, uncopied.
+* **Left as on `main`:** `n` to another match in the same line and then `v`
+  puts the column cursor on the match before; as the record view closes, the
+  column cursor is drawn at the column kept by `j`, not on its character.
