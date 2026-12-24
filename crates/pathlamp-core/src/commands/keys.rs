@@ -459,16 +459,24 @@ pub(crate) fn run_awaiting(registry: &mut Registry) -> KeyFeed {
     run_fed(registry, awaiting.unwrap_or(nothing))
 }
 
+/// Whether what waits for the search worker is the end of a prompt.
+pub(crate) fn awaits_prompt(registry: &Registry) -> bool {
+    let state = registry.state::<KeysState>();
+    let awaiting = state.and_then(|state| state.awaiting.as_ref());
+    let first = awaiting.and_then(|fed| fed.resolutions.first());
+    let words = first.map(|first| parse_command_string(&first.command));
+    words.is_some_and(|words| words.is_ok_and(|(method, _)| method == "prompt.accept"))
+}
+
 /// Drops what waits for the search worker. Whether that is the end of a
 /// prompt, which is then still open.
 pub(crate) fn drop_awaiting(registry: &mut Registry) -> bool {
     if let Some(open) = registry.state_mut::<Open>() {
         open.stop_awaiting();
     }
-    let awaiting = keys_state(registry).awaiting.take();
-    let first = awaiting.and_then(|fed| fed.resolutions.into_iter().next());
-    let words = first.map(|first| parse_command_string(&first.command));
-    words.is_some_and(|words| words.is_ok_and(|(method, _)| method == "prompt.accept"))
+    let accepts = awaits_prompt(registry);
+    keys_state(registry).awaiting = None;
+    accepts
 }
 
 /// The methods of `resolutions` that are registered with a `count`

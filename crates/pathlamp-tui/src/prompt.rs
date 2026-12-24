@@ -92,6 +92,8 @@ pub struct PromptState {
     /// Whether the prompt is open: `prompt.open` ran, and neither
     /// `prompt.accept` nor `prompt.abort` has closed it.
     open: bool,
+    /// How many times a prompt was opened: tells the open one from others.
+    number: u64,
     /// Where the view was when the prompt opened, while it is open.
     origin: Option<Origin>,
     /// The origin of a prompt given up, until the view gives it back.
@@ -169,6 +171,7 @@ impl PromptState {
     /// Starts an empty line for a prompt of `kind`. The kill ring and
     /// the histories stay.
     pub fn open(&mut self, kind: PromptKind) {
+        self.number += 1;
         self.kind = kind;
         self.set_line(String::new());
         self.recall = None;
@@ -910,6 +913,12 @@ pub(crate) fn leave(session: &mut Session) {
     if let Some(view) = session.state_mut::<ViewState>() {
         view.prompt = None;
     }
+}
+
+/// The number of the open prompt, of all that were opened.
+pub(crate) fn number(session: &mut Session) -> Option<u64> {
+    let prompt = session.state_mut::<PromptState>()?;
+    prompt.open.then_some(prompt.number)
 }
 
 /// Whether the search prompt is open.

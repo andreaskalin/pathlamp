@@ -71,8 +71,8 @@ pub(crate) use git_marks::{hold as hold_git_marks, sync as sync_marks};
 pub(crate) use hooks::{act, apply as apply_hooks, rest, run as run_hooks};
 pub use keys::{KeyFeed, Ran};
 pub(crate) use keys::{
-    apply_user_file as apply_user_keys, contexts_mut, drop_awaiting, feed_key, key_timeout,
-    pending, run_awaiting,
+    apply_user_file as apply_user_keys, awaits_prompt, contexts_mut, drop_awaiting, feed_key,
+    key_timeout, pending, run_awaiting,
 };
 pub(crate) use nav::{heading_trail, jump_list};
 pub use open::Edition;

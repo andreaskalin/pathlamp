@@ -30,7 +30,8 @@
 //! back, and runs when the answer is there: the worker wakes the loop as
 //! one of a job does. The keys, pastes and mouse gestures after it are kept
 //! behind it, and are applied in their order after it. Escape and `ctrl-c` drop them all;
-//! so does another client that moves the location or the view
+//! so does another client that moves the location or the view, or closes the
+//! prompt that the key was to end
 //! ([`FrontEnd::overtaken`]). Commands and request lines are applied at
 //! once.
 //!
@@ -123,6 +124,13 @@ pub trait FrontEnd {
     /// worker, before and after what another client runs: a move of the view
     /// wins as one of the location does. The default has no cursor.
     fn cursor(&mut self, _session: &mut Session) -> Option<(usize, usize)> {
+        None
+    }
+
+    /// The number of the open prompt, another one for each that is opened;
+    /// `None` without one. A key that is to end a prompt waits for that one
+    /// only. The default has no prompt.
+    fn prompt(&mut self, _session: &mut Session) -> Option<u64> {
         None
     }
 
@@ -232,6 +240,15 @@ impl Batch {
             self.full |= full;
         }
     }
+}
+
+/// What the reader stood at when something else ran while a key's command
+/// waited.
+struct Stand {
+    /// Of the session's location.
+    generation: u64,
+    cursor: Option<(usize, usize)>,
+    prompt: Option<u64>,
 }
 
 /// The main loop; see the module documentation.
@@ -390,38 +407,45 @@ impl<F: FrontEnd> Runtime<F> {
             {
                 self.behind.push_back(event);
             }
-            event @ (Event::Command { .. } | Event::Line { .. })
+            event @ (Event::Command { .. } | Event::Line { .. } | Event::JobFinished)
                 if self.session.search_awaited() =>
             {
+                // What a job leaves may lay the view out anew: no move.
+                let moves = !matches!(event, Event::JobFinished);
                 let before = self.stand();
                 self.apply_now(event, batch);
-                if self.is_steered(before) {
-                    self.overtake(batch);
-                }
+                self.look_overtaken(&before, moves, batch);
             }
             event => self.apply_now(event, batch),
         }
         self.go_on(batch);
     }
 
-    /// The generation of the session's location, and the client's cursor.
-    fn stand(&mut self) -> (u64, Option<(usize, usize)>) {
-        let cursor = self.front_end.cursor(&mut self.session);
-        (self.session.generation(), cursor)
+    fn stand(&mut self) -> Stand {
+        Stand {
+            generation: self.session.generation(),
+            cursor: self.front_end.cursor(&mut self.session),
+            prompt: self.front_end.prompt(&mut self.session),
+        }
     }
 
-    /// Whether the client's cursor was moved since it was as `before` says,
-    /// and not by what moved the location or replaced the text: of that the
-    /// session itself knows whether it was a move by another command.
-    fn is_steered(&mut self, before: (u64, Option<(usize, usize)>)) -> bool {
+    /// Drops what waits when what ran since `before` has moved the reader, or
+    /// has closed the prompt that is to end or opened another. `moves` says
+    /// that a cursor elsewhere is such a move; not where the location moved or
+    /// the text was replaced, of which the session itself knows what it was.
+    fn look_overtaken(&mut self, before: &Stand, moves: bool, batch: &mut Batch) {
+        if !self.session.search_awaited() {
+            return;
+        }
         let now = self.stand();
-        self.session.search_awaited() && now.0 == before.0 && now.1 != before.1
-    }
-
-    /// Another command has moved the reader: what waits is not run.
-    fn overtake(&mut self, batch: &mut Batch) {
+        let steered = moves && now.generation == before.generation && now.cursor != before.cursor;
+        let same_prompt = now.prompt == before.prompt;
+        let ended = self.session.awaits_prompt() && !same_prompt;
+        if !(steered || ended || self.session.search_overtaken()) {
+            return;
+        }
         self.behind.clear();
-        if self.session.drop_awaiting() {
+        if self.session.drop_awaiting() && same_prompt {
             self.front_end.overtaken(&mut self.session);
         }
         self.dispatched(batch);
@@ -437,10 +461,6 @@ impl<F: FrontEnd> Runtime<F> {
                 };
                 self.apply_now(event, batch);
                 continue;
-            }
-            if self.session.search_overtaken() {
-                self.overtake(batch);
-                return;
             }
             // The client follows the match before the command runs.
             if self.session.collect_search() {

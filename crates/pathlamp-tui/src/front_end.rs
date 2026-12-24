@@ -177,6 +177,10 @@ impl FrontEnd for Client {
         Some((position.line, within.unwrap_or(0)))
     }
 
+    fn prompt(&mut self, session: &mut Session) -> Option<u64> {
+        crate::prompt::number(session)
+    }
+
     fn overtaken(&mut self, session: &mut Session) {
         crate::prompt::leave(session);
     }

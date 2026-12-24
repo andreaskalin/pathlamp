@@ -722,6 +722,12 @@ impl Session {
         fed
     }
 
+    /// Whether the command that waits for the search worker is the end of a
+    /// prompt.
+    pub(crate) fn awaits_prompt(&self) -> bool {
+        commands::awaits_prompt(&self.registry)
+    }
+
     /// Drops the command that waits for the search worker. Whether that is
     /// the end of a prompt, which is then still open.
     pub(crate) fn drop_awaiting(&mut self) -> bool {
