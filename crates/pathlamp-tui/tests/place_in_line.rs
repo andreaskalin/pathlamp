@@ -1,0 +1,98 @@
+//! The session's place in its line holds until the cursor leaves the line
+//! (panes-keep-match, release 2): the ways out of the cursor mode and of
+//! the directory pane that `panes_keep_match.rs` and
+//! `cursor_mode_end_told.rs` do not have.
+
+mod mouse_common;
+mod mouse_select_common;
+mod prompt_keeps_column_common;
+mod resize_match_common;
+
+use mouse_select_common::*;
+use pathlamp_tui::EventLoop;
+use prompt_keeps_column_common::place;
+use resize_match_common::{Then, offset, resize};
+use serde_json::{Value, json};
+
+/// The commands `view` has run, one request each.
+fn all(view: &mut EventLoop, commands: &[(&str, Value)]) {
+    for (method, params) in commands {
+        ok(view, method, params.clone());
+    }
+}
+
+/// The line the view says the cursor is on.
+fn line_shown(view: &mut EventLoop) -> Value {
+    ok(view, "view.info", json!({}))["cursor"].clone()
+}
+
+/// A table's divider draws no character: the cursor mode is at the start
+/// of its line there, and the row shows the header's line too.
+#[test]
+fn the_view_and_the_session_agree_on_a_tables_divider_when_the_mode_has_ended() {
+    let table = format!(
+        "# T\n\n| a | b |\n| --- | --- |\n| c | d |\n\n{}",
+        "text\n\n".repeat(20)
+    );
+    let open = |name: &str| ("pane.open", json!({ "name": name }));
+    let ways = [
+        vec![("view.column", json!({ "enabled": false }))],
+        vec![open("toc")],
+        vec![open("dir"), ("pane.close", json!({ "name": "dir" }))],
+    ];
+    for way in ways {
+        let (mut view, _dir) = selecting(&table, "a.md", 40, 12);
+        ok(&mut view, "view.column", json!({ "enabled": true }));
+        let mut lines = Vec::new();
+        for _ in 0..12 {
+            ok(
+                &mut view,
+                "view.scroll",
+                json!({ "unit": "line", "count": 1 }),
+            );
+            lines.push(line_shown(&mut view));
+            if place(&mut view)["line"] == 4 {
+                break;
+            }
+        }
+        assert_eq!(place(&mut view)["line"], 4, "the fixture: {lines:?}");
+        all(&mut view, &way);
+        assert_eq!(line_shown(&mut view), place(&mut view)["line"], "{way:?}");
+        assert_eq!(place(&mut view)["line"], 4, "{way:?}");
+        resize(&mut view, (60, 14), Then::Command);
+        let (shown, told) = (line_shown(&mut view), place(&mut view)["line"].clone());
+        assert_eq!((shown, told), (json!(4), json!(4)), "resized, {way:?}");
+    }
+}
+
+/// A row of joined lines shows several: the one the mode was on stays.
+#[test]
+fn the_mode_ended_in_joined_lines_leaves_the_session_on_the_character() {
+    let text = "first words here\nsecond line words\nthird line words here\n";
+    let ways = [
+        ("view.column", json!({ "enabled": false })),
+        ("pane.open", json!({ "name": "toc" })),
+        ("prompt.open", json!({ "kind": "command" })),
+    ];
+    for way in ways {
+        let (mut view, _dir) = selecting(text, "a.md", 70, 12);
+        ok(&mut view, "view.cursor", json!({ "line": 3, "col": 7 }));
+        let before = offset(&mut view);
+        assert_eq!(before, text.find("line words here").unwrap(), "the fixture");
+        all(&mut view, std::slice::from_ref(&way));
+        assert_eq!(offset(&mut view), before, "{way:?}");
+        assert_eq!(line_shown(&mut view), 3, "{way:?}");
+    }
+}
+
+#[test]
+fn a_copy_that_ends_the_mode_leaves_the_session_on_the_character() {
+    let (mut view, _dir) = selecting("one two three\n", "a.txt", 40, 12);
+    ok(&mut view, "view.cursor", json!({ "line": 1, "col": 5 }));
+    ok(&mut view, "sel.start", json!({ "mode": "char" }));
+    let next = json!({ "target": "word", "direction": "next" });
+    ok(&mut view, "view.goto", next);
+    let before = offset(&mut view);
+    ok(&mut view, "sel.yank", json!({ "target": "selection" }));
+    assert_eq!((before, offset(&mut view)), (8, 8));
+}
