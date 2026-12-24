@@ -504,4 +504,23 @@ mod tests {
             (plumber(new), Stage::Snippet)
         );
     }
+
+    /// The records are as long as each other, so the bytes around the place
+    /// are those of the record before it at the old offset.
+    #[test]
+    fn the_same_bytes_in_another_old_line_are_not_the_place_in_a_changed_line() {
+        let record = |id: usize, state: &str| {
+            let text = "words that every record has, ".repeat(8);
+            format!("{{\"id\":{id},\"state\":\"{state}\",\"text\":\"{text}\"}}\n")
+        };
+        let old: String = (10..40).map(|id| record(id, "open")).collect();
+        let new: String = std::iter::once(record(50, "open"))
+            .chain((10..40).map(|id| record(id, if id == 25 { "shut" } else { "open" })))
+            .collect();
+        let place = |text: &str| text.find("\"id\":25").unwrap() + 120;
+        assert_eq!(
+            moved(&old, &new, place(&old)),
+            (place(&new), Stage::Snippet)
+        );
+    }
 }
