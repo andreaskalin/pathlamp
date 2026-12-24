@@ -6,8 +6,7 @@
 //! of the loop's turn with the request, over the time of as many
 //! `config.get` handled by a session with no view, in the same process,
 //! which nothing the view does can change. Each time is the best of
-//! nine, the two timed in turn. The bound of each batch is about three times what it measured on
-//! 2026-12-24, when the view caught up once per request.
+//! nine, the two timed in turn.
 
 mod one_request_common;
 
@@ -21,11 +20,15 @@ use serde_json::{Value, json};
 const COMMANDS: usize = 1_000;
 const RUNS: usize = 9;
 
-/// The bounds of the three batches, in the order of the test. On
-/// 2026-12-24 they measured 1.8, 2.0 and 4.1 in a debug build and 1.6,
-/// 1.9 and 7.3 in a release build.
+/// The bounds of the three batches, in the order of the test: about three
+/// times the 1.8, 2.0 and 4.1 of a debug build, and the 1.6, 1.9 and 7.3 of
+/// a release build, that they measured while the view caught up once per
+/// request. It does so between the commands now, when something happened,
+/// and the third batch, where the view moves, is 9.4 in a debug build, and
+/// 10.5 to 11.9 on GitHub's Macs (2026-12-24). A full catch-up after each
+/// command makes the three 11.6, 11.9 and 19.3, so the third bound is 16.
 const BOUNDS: [f64; 3] = if cfg!(debug_assertions) {
-    [5.5, 6.0, 12.5]
+    [5.5, 6.0, 16.0]
 } else {
     [5.0, 6.0, 22.0]
 };
