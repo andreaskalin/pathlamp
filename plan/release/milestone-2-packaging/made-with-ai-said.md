@@ -36,3 +36,23 @@ so that I can decide for myself what I think of that.
 
 * **Crates:** pathlamp, xtask. **Split roles** (P100). Before crate-publish.
 * **Points:** 2. **Model:** sonnet.
+
+## Test writer's notes
+
+* The tests are in `crates/pathlamp/tests/made_with_ai.rs`. The tests
+  directory is excluded from the published crate, so reading the root
+  `README.md` there does not affect `cargo package`.
+* The approved long text is a constant in the tests. Each of the three
+  places must have exactly one paragraph beginning "Made with AI." that
+  equals it, after quoting marks, emphasis marks, backticks and line
+  breaks are normalised. So the paragraph stands alone, with blank lines
+  around it.
+* In the root `README.md`, "near the top" is tested as before the
+  `## Building` section. In `--acknowledgements` the text is tested as
+  after `LICENSE` and before the `# Third-party software` heading.
+* `-h` prints the same text as `--help` today, so both are tested.
+* `--version` is already held exactly by `tests/version.rs`; no new
+  guard.
+* To regenerate afterwards: `crates/pathlamp/acknowledgements.md`
+  (`XTASK_BLESS=1 cargo xtask third-party`) and `docs/man/pathlamp.1`
+  (`cargo xtask docs`).
