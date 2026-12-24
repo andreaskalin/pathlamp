@@ -21,10 +21,10 @@ so that I can trust them, and the project its tests.
 
 ## Acceptance criteria
 
-- [ ] The end of the cursor mode, however it comes (a pane takes the focus, a
+- [x] The end of the cursor mode, however it comes (a pane takes the focus, a
       prompt, a jump), is known to the session before the next command, in one
       request and in several: 200 repeats give one answer.
-- [ ] After `view.column` every row of the screen shows text while there is
+- [x] After `view.column` every row of the screen shows text while there is
       text; the window property holds at 640 cases, its seed kept.
 
 ## Execution notes
@@ -82,3 +82,11 @@ so that I can trust them, and the project its tests.
 * The seed is kept in `proptest-regressions/window_tests/property.txt`, its
   comment cut (it was 246 KB). The frozen oracle is unchanged: its searches have
   one match in a line, so the new rule for `v` gives the same there.
+
+**Verified (orchestrator, 2026-12-24):** `xtask red` passed, 3 of 3; full
+`xtask ci` passed on the branch with `main` merged in. The opus review before
+the merge found three things, corrected red tests first: a prompt opened over a
+search after a script had left the document searched, a record view that the
+search had closed, and `v` on a match that begins above the screen. The
+corrections were read by the orchestrator, with one guard added (Escape after a
+search in the record view, no script); they had no second opus review.

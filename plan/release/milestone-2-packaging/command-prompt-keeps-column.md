@@ -18,11 +18,11 @@ so that Escape changes nothing.
 
 ## Acceptance criteria
 
-- [ ] After Escape from the `:` prompt, the file finder and the heading
+- [x] After Escape from the `:` prompt, the file finder and the heading
       finder, `n`, `N`, `g d` and a mark set at once are from where the
       session was, cursor mode on and off; not after a reload that changed
       the line.
-- [ ] `v` after `n` and `N` puts the column cursor on the match gone to.
+- [x] `v` after `n` and `N` puts the column cursor on the match gone to.
 
 ## Execution notes
 
@@ -103,3 +103,11 @@ so that Escape changes nothing.
   stays off. `v` does not begin on a match that begins above the screen and
   wraps onto it (older).
 * **Accepted:** the old text is held while a prompt is open over a reload.
+
+**Verified (orchestrator, 2026-12-24):** `xtask red` passed, 3 of 3; full
+`xtask ci` passed on the branch with `main` merged in. The opus review before
+the merge found three things, corrected red tests first: a prompt opened over a
+search after a script had left the document searched, a record view that the
+search had closed, and `v` on a match that begins above the screen. The
+corrections were read by the orchestrator, with one guard added (Escape after a
+search in the record view, no script); they had no second opus review.
