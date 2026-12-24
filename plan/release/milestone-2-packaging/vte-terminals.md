@@ -72,3 +72,14 @@ so that a document looks as it does in kitty.
 * The test helper `common::isolate` does not remove `VTE_VERSION`: once it counts, a
   test run in a VTE terminal that keeps the outer environment and sets `TERM` to an
   xterm sees it. Adding the variable to the list there would close that.
+
+## Settled by the orchestrator after the tests (2026-12-24)
+
+* The number is `(major * 100 + minor) * 100 + micro`: 5200 is 0.52.0.
+* The reply counts where the variable would: not in tmux, screen or zellij, and not
+  for a terminal known by its own name. Red tests for that are the implementer's.
+  screen is told by `STY`, which `detect` does not know yet: only for this rule.
+* When both say VTE the source is the environment.
+* The reply does not change the colour depth here. (Over ssh a VTE terminal has 256
+  colours unless `COLORTERM` is passed on, as today.)
+* `VTE_VERSION` is added to what `common::isolate` in `crates/pathlamp/tests` removes.
