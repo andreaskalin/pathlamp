@@ -304,7 +304,7 @@ impl TextStore {
     /// first. After a line end at the very end there is one more, empty,
     /// line, which starts at the end of the text.
     pub fn line_starts(&self) -> &[usize] {
-        todo!("search-matching-linear")
+        &self.line_starts
     }
 
     /// The length in bytes of the longest line, terminators not counted;

@@ -35,13 +35,29 @@ const PIECE: usize = 16 * 1024;
 /// The lines to look in first of `lines`, some of `text` counted from 0,
 /// on the way in `direction`: as many whole ones as a [`PIECE`] has room
 /// for, at least one.
-fn next_piece(_text: &TextStore, _lines: &Span, _direction: Direction) -> Span {
-    todo!("search-matching-linear")
+fn next_piece(text: &TextStore, lines: &Span, direction: Direction) -> Span {
+    let starts = text.line_starts();
+    let bytes = bytes_of(text, lines);
+    if bytes.len() <= PIECE {
+        return lines.clone();
+    }
+    match direction {
+        Direction::Forward => {
+            let ends = starts.partition_point(|&start| start <= bytes.start + PIECE) - 1;
+            lines.start..ends.max(lines.start + 1)
+        }
+        Direction::Backward => {
+            let first = starts.partition_point(|&start| start < bytes.end - PIECE);
+            first.min(lines.end - 1)..lines.end
+        }
+    }
 }
 
 /// The bytes of `lines` of `text`, counted from 0, with their line ends.
-fn bytes_of(_text: &TextStore, _lines: &Span) -> Span {
-    todo!("search-matching-linear")
+fn bytes_of(text: &TextStore, lines: &Span) -> Span {
+    let start = |line: usize| text.line_starts().get(line).copied();
+    let len = text.text().len();
+    start(lines.start).unwrap_or(len)..start(lines.end).unwrap_or(len)
 }
 
 impl Matcher {
