@@ -104,11 +104,13 @@ struct Took {
     number: u64,
     /// The record view, when it was on.
     record: Option<RecordOn>,
+    /// Whether a command turned the record view on since.
+    record_asked: bool,
     /// Whether the directory pane had the focus over another document.
     focus: bool,
-    /// The column of the session's cursor, when the prompt had the search
+    /// The offset of the session's cursor, when the prompt had the search
     /// begin elsewhere in its line.
-    col: Option<usize>,
+    at: Option<usize>,
     /// Where the view was.
     position: Option<Position>,
 }
@@ -159,10 +161,19 @@ impl Moves {
         self.history = list.map(numbers);
     }
 
-    /// The focus was moved by a command: it stays there when the search in
+    /// A command said where the focus is: it stays there when the search in
     /// progress ends.
-    pub(crate) fn focus_moved(&mut self) {
+    pub(crate) fn focus_said(&mut self) {
         self.took.focus = false;
+    }
+
+    /// A command turned the record view `on` or off: so it is when the search
+    /// in progress ends.
+    pub(crate) fn record_said(&mut self, on: bool) {
+        self.took.record_asked = on;
+        if !on {
+            self.took.record = None;
+        }
     }
 }
 
@@ -391,6 +402,27 @@ pub(crate) fn type_again(session: &mut Session) {
     crate::view::follow(session);
 }
 
+/// Called by [`crate::view::follow`] before it shows `current`: when that is
+/// the document searched, reloaded, the session's cursor is found again as
+/// the session would have found it, and the record view has ended. A listing
+/// or a help made again has its cursor at the start of the line.
+pub(crate) fn took_over_reload(session: &mut Session, current: &Current) {
+    let view = view_state(session);
+    let shown = view.active();
+    if shown.id() != Some(current.id.as_str()) || shown.revision() == Some(current.revision) {
+        return;
+    }
+    let old = shown.shown.clone();
+    view.search.took.record_asked = false;
+    let at = view.search.took.at.take();
+    let at = at.filter(|_| !current.is_generated()).zip(old);
+    let Some(((at, old), new)) = at.zip(session.current_plain()) else {
+        return;
+    };
+    let (at, _) = pathlamp_nav::re_anchor(&old.text, &new.text, &[], &[], at);
+    view_state(session).search.took.at = Some(at);
+}
+
 /// Gives back what a search took, if it has just ended where it began and
 /// the view shows that place.
 pub(crate) fn give_back(session: &mut Session) {
@@ -403,27 +435,34 @@ pub(crate) fn give_back(session: &mut Session) {
     let took = std::mem::take(&mut view.search.took);
     if let Some(record) = took.record {
         view.active_mut().record_again(record);
+    } else if took.record_asked {
+        // Not where the search began outside a table.
+        let _ = view.active_mut().set_record(Some(true));
     }
     let dir = crate::dir_pane::NAME;
-    if took.focus && view.panes.is_open(dir) && view.panes.focused_context().is_none() {
+    if took.focus {
         view.panes.set_focus(Some(dir));
     }
-    let line = session.current_location().map(|at| at.pos.line);
-    if let Some((line, col)) = line.zip(took.col) {
-        // A reload may have left the line shorter.
-        let _ = session.dispatch("nav.update", json!({ "line": line, "col": col }));
+    let Some((at, location)) = took.at.zip(session.current_location()) else {
+        return;
+    };
+    // A reload may have parted it from where the search began.
+    let text = session.current_plain().map(|document| &document.text);
+    let pos = text.and_then(|text| text.offset_to_pos(at).ok());
+    if pos.is_some_and(|pos| pos.line == location.pos.line) {
+        let _ = session.dispatch("nav.update", json!({ "offset": at }));
     }
 }
 
 impl ViewState {
     /// Keeps the place shown as the origin of search `number`, which the
-    /// prompt has begun at `location`, before the view moves. `col` is the
-    /// column the session's cursor had there, when the prompt changed it.
+    /// prompt has begun at `location`, before the view moves. `at` is the
+    /// offset the session's cursor had there, when the prompt changed it.
     pub(crate) fn begin_search(
         &mut self,
         number: Option<u64>,
         location: &Value,
-        col: Option<usize>,
+        at: Option<usize>,
     ) {
         let path = location["path"].as_str().map(str::to_owned);
         let pos = serde_json::from_value(location["pos"].clone()).ok();
@@ -431,7 +470,7 @@ impl ViewState {
         self.search.origin = number
             .zip(path.zip(pos))
             .and_then(|(number, (path, pos))| self.taken_by(number, path, pos, revision));
-        self.search.took.col = col;
+        self.search.took.at = at;
     }
 
     /// Where the view was when the last search it knows of began.
@@ -455,8 +494,9 @@ impl ViewState {
         self.search.took = Took {
             number,
             record: origin.and_then(|_| self.active().record_on()),
+            record_asked: false,
             focus: here && focused,
-            col: None,
+            at: None,
             position: self.active().position(),
         };
         self.search.path = path;

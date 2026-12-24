@@ -1939,6 +1939,9 @@ pub fn follow(session: &mut Session) {
         crate::away::depart(session, entry, once);
     }
     let mut moved = crate::search_mode::classify(session);
+    if let Some(current) = &current {
+        crate::search_mode::took_over_reload(session, current);
+    }
     let typed_at = current
         .as_ref()
         .and_then(|current| crate::search_mode::over_reload(session, moved, current));

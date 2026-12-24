@@ -356,8 +356,8 @@ fn accept(open: &mut Open) -> Result<Location, Error> {
         ));
     };
     let document = document.clone();
-    open.accepted(&live);
-    open.show_kept(live.kept, live.start);
+    let (start, kept) = open.accepted(live);
+    open.show_kept(kept, start);
     Ok(open.jump(document, found.start).clone())
 }
 

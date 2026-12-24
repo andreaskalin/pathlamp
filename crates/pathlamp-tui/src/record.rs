@@ -725,10 +725,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 let cursor = shown.global_cursor();
                 shown.reveal_at(top, cursor, rows, 0);
             }
-            Ok::<_, Error>(RecordResult {
-                enabled: shown.record,
-                row,
-            })
+            let enabled = shown.record;
+            view.search.record_said(enabled);
+            Ok::<_, Error>(RecordResult { enabled, row })
         },
     )?;
     registry.register_with_state(

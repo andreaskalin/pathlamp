@@ -72,7 +72,7 @@ pub(super) fn open(
 /// search goes on from where that began (`search.start` over a search).
 fn start(ctx: &mut Context<'_, PromptState>, backward: bool, restart: bool) -> Result<(), Error> {
     let over = search_number(ctx.registry_mut()).filter(|_| restart);
-    let mut col = None;
+    let mut at = None;
     if over.is_none() {
         let view = ctx.other_state::<ViewState>();
         let place = view.and_then(ViewState::tell_place_shown);
@@ -80,9 +80,9 @@ fn start(ctx: &mut Context<'_, PromptState>, backward: bool, restart: bool) -> R
         // session may be elsewhere in it, at a match.
         if let Some((told, _)) = place {
             let info = ctx.dispatch("session.info", json!({}))?;
-            let at = &info["location"]["pos"];
-            let known = at["col"].as_u64().filter(|_| at["line"] == told.line);
-            col = known.and_then(|col| usize::try_from(col).ok());
+            let pos = &info["location"]["pos"];
+            let offset = pos["offset"].as_u64().filter(|_| pos["line"] == told.line);
+            at = offset.and_then(|offset| usize::try_from(offset).ok());
         }
         // The search begins at the place shown, not where one that a command
         // left in progress did.
@@ -105,7 +105,7 @@ fn start(ctx: &mut Context<'_, PromptState>, backward: bool, restart: bool) -> R
     )?;
     let number = search_number(ctx.registry_mut());
     if let Some(view) = ctx.other_state::<ViewState>().filter(|_| number != over) {
-        view.begin_search(number, &found["location"], col);
+        view.begin_search(number, &found["location"], at);
     }
     Ok(())
 }

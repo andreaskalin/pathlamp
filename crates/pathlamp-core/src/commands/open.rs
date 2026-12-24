@@ -530,16 +530,18 @@ impl Open {
     }
 
     /// Makes the search `live`, which has ended, the last accepted one of its
-    /// document, which is open.
-    pub(crate) fn accepted(&mut self, live: &LiveSearch) {
-        let path = &live.start.path;
-        let matches = live.session.matches();
+    /// document, which is open. Returns where it began and the place that was
+    /// brought from.
+    pub(crate) fn accepted(&mut self, live: LiveSearch) -> (Location, Location) {
+        let path = live.start.path.clone();
+        let (query, matches) = live.session.into_found();
         let searched = Searched {
-            query: live.session.query().clone(),
-            highlights: if live.cleared { &[] } else { matches }.to_vec(),
-            revision: self.get(path).map_or(0, |d| d.revision),
+            query,
+            highlights: if live.cleared { Vec::new() } else { matches },
+            revision: self.get(&path).map_or(0, |d| d.revision),
         };
-        self.searched.insert(path.clone(), searched);
+        self.searched.insert(path, searched);
+        (live.start, live.kept)
     }
 
     /// The search in progress, when it is in the current document.
@@ -980,11 +982,12 @@ pub fn held_history_entry(registry: &Registry) -> Option<usize> {
     registry.state::<Open>()?.history.held()
 }
 
-/// `Session::search_number`, for a command handler of the client. Not part
+/// The number of the search in progress (`Session::search_number`) when that
+/// is in the current document, for a command handler of the client. Not part
 /// of the command API.
 #[doc(hidden)]
 pub fn search_number(registry: &Registry) -> Option<u64> {
-    let live = registry.state::<Open>()?.live_search();
+    let live = registry.state::<Open>()?.live_here();
     live.map(|live| live.number)
 }
 
