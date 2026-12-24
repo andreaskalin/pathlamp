@@ -286,8 +286,7 @@ const PIECES: &[&str] = &[
 ];
 
 /// The header, the delimiter row and a body row of a table, with leading
-/// pipes and without. A body row without one is indented as the header
-/// is, so both get the same prefix.
+/// pipes and without.
 const TABLES: &[[&str; 3]] = &[
     ["| a |", "|---|", "| *b* |"],
     ["| a\\|b |", "|---|", "| \\| *b* |"],
@@ -385,9 +384,7 @@ fn sample() -> impl Strategy<Value = Sample> {
                 let paragraph = all.len();
                 let [header, delimiter, row] = parts;
                 let body = std::iter::repeat_n(row, rows);
-                let piped = header.starts_with('|');
                 for (row, pick) in [header, delimiter].into_iter().chain(body).zip(&picks) {
-                    let pick = if piped { pick } else { &picks[0] };
                     all.push(format!("{}{row}", table[pick.index(table.len())]));
                 }
                 let delimiter_line = all.len() - 1 - rows;

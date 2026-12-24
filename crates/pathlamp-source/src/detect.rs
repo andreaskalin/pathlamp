@@ -1,5 +1,6 @@
 //! Language detection: extension, file name, shebang, mode line.
 
+use pathlamp_text::byte_order_mark_len;
 use std::path::Path;
 
 /// Extension (lower case) to language name. The names that appear here
@@ -188,9 +189,9 @@ fn by_file_name(path: &str) -> Option<&'static str> {
 
 /// The interpreter named by a `#!` first line: `env` and its options and
 /// variable assignments are skipped, the directory and trailing version
-/// digits are dropped.
+/// digits are dropped. A byte order mark can be before the `#!`.
 fn by_shebang(text: &str) -> Option<&'static str> {
-    let first = text.lines().next()?;
+    let first = text[byte_order_mark_len(text)..].lines().next()?;
     let command = first.strip_prefix("#!")?;
     let mut words = command.split_whitespace();
     let mut program = words.next()?;
