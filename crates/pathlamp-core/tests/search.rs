@@ -598,18 +598,17 @@ fn filter_lines_errors() {
 }
 
 #[test]
-fn a_step_after_abort_highlights_the_matches_of_the_aborted_pattern() {
+fn a_step_after_abort_highlights_the_matches_of_the_accepted_pattern() {
     let mut session = at(1, 1, 0);
     call(&mut session, "search.start", json!({"pattern": "markless"}));
-    let during = call(&mut session, "search.matches", json!({}));
-    assert!(!during["matches"].as_array().unwrap().is_empty());
+    call(&mut session, "search.accept", json!({}));
+    let accepted = call(&mut session, "search.matches", json!({}));
+    assert!(!accepted["matches"].as_array().unwrap().is_empty());
+    call(&mut session, "search.start", json!({"pattern": "the"}));
     call(&mut session, "search.abort", json!({}));
-    assert_eq!(
-        call(&mut session, "search.matches", json!({})),
-        json!({"matches": []})
-    );
+    assert_eq!(call(&mut session, "search.matches", json!({})), accepted);
     call(&mut session, "search.next", json!({}));
-    assert_eq!(call(&mut session, "search.matches", json!({})), during);
+    assert_eq!(call(&mut session, "search.matches", json!({})), accepted);
 }
 
 #[test]
