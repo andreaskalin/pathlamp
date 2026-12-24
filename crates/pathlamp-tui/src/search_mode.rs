@@ -673,7 +673,7 @@ impl ViewState {
             shown.end_column();
         } else if turned {
             // A record without a value to be on leaves it off.
-            let _ = shown.column_on(&[], None);
+            let _ = shown.column_on(None);
         }
         origin
     }

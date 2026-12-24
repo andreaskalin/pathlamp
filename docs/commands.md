@@ -1207,12 +1207,13 @@ Result: object {entries}
 
 Layer: session · Stability: unstable
 
-Returns the matches of the search most recently started or updated, as `matches`: each a `range` and its `index` in the ordered list of all matches, so a client can label "match 3 of 12". With `range` only those intersecting it; omitted, all. The `index` counts every match before, so the whole document is searched, also with `range`. With `index=false` only the matches in `range` are looked for, and they have no `index`: for a client that shows a part of a large document. They stay after `search.accept`; with no search, or after `search.clear` until the next `search.next` or `search.prev`, `matches` is empty, not an error; after `search.abort` it is what it was before `search.start`. A search belongs to the document it ran in: in another document `matches` is empty, and `search.next` has no pattern, until `nav.back` returns. A `range` that does not resolve in the current document is error -32602 `doc.invalid_range`.
+Returns the matches of the search most recently started or updated, as `matches`: each a `range` and its `index` in the ordered list of all matches, so a client can label "match 3 of 12". With `range` only those intersecting it; omitted, all. The `index` counts every match before, so the whole document is searched, also with `range`. With `index=false` only the matches in `range` are looked for, and they have no `index`: for a client that shows a part of a large document. Such a client may give several `ranges` instead of `range`, in order and without text in common; a match in two of them is given once. The matches stay after `search.accept`; with no search, or after `search.clear` until the next `search.next` or `search.prev`, `matches` is empty, not an error; after `search.abort` it is what it was before `search.start`. A search belongs to the document it ran in: in another document `matches` is empty, and `search.next` has no pattern, until `nav.back` returns. A `range` that does not resolve in the current document is error -32602 `doc.invalid_range`, and so are `ranges` of which one does not, that are out of order or overlap, or that come with `range` or without `index=false`.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `index` | no | boolean | `true` | `true` (the default): each match has its `index`. `false`: only the matches in `range` are looked for, and they have no `index`. |
+| `index` | no | boolean | `true` | `true` (the default): each match has its `index`. `false`: only the matches in `range` or `ranges` are looked for, and they have no `index`. |
 | `range` | no | object | - | Only the matches intersecting this source range; all by default. |
+| `ranges` | no | array | - | Only the matches intersecting one of these source ranges, which are in order and share no text. Needs `index=false`, and not with `range`. |
 
 Result: object {matches}
 

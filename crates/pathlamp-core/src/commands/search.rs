@@ -8,7 +8,7 @@ use pathlamp_model::{
     Document, DocumentKind, INITIAL_REVISION, Link, LinkKind, Location, Span, SpanKind,
 };
 use pathlamp_search::{Direction, Matcher, Session, matching_lines, overlapping};
-use pathlamp_text::{Pos, Range, RangeSpec, TextStore, sanitise_line};
+use pathlamp_text::{Pos, PosSpec, Range, RangeSpec, TextError, TextStore, sanitise_line};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -89,8 +89,12 @@ fn one() -> usize {
 struct MatchesParams {
     /// Only the matches intersecting this source range; all by default.
     range: Option<RangeSpec>,
+    /// Only the matches intersecting one of these source ranges, which are
+    /// in order and share no text. Needs `index=false`, and not with `range`.
+    ranges: Option<Vec<RangeSpec>>,
     /// `true` (the default): each match has its `index`. `false`: only the
-    /// matches in `range` are looked for, and they have no `index`.
+    /// matches in `range` or `ranges` are looked for, and they have no
+    /// `index`.
     #[serde(default = "with_index")]
     index: bool,
 }
@@ -244,13 +248,17 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              document is searched, also with `range`. With `index=false` \
              only the matches in `range` are looked for, and they have \
              no `index`: for a client that shows a part of a large \
-             document. They stay after `search.accept`; with no search, or after \
+             document. Such a client may give several `ranges` instead of \
+             `range`, in order and without text in common; a match in two of \
+             them is given once. The matches stay after `search.accept`; with no search, or after \
              `search.clear` until the next `search.next` or `search.prev`, \
              `matches` is empty, not an error; after `search.abort` it is \
              what it was before `search.start`. A search belongs to the document it ran in: in another \
              document `matches` is empty, and `search.next` has no pattern, \
              until `nav.back` returns. A `range` that does not resolve in the current \
-             document is error -32602 `doc.invalid_range`.",
+             document is error -32602 `doc.invalid_range`, and so are `ranges` \
+             of which one does not, that are out of order or overlap, or that \
+             come with `range` or without `index=false`.",
         ),
         matches,
     )?;
@@ -456,6 +464,20 @@ pub fn repeat_search(
     Ok(())
 }
 
+/// Where the match highlighted in the current document starts that is `at` a
+/// byte offset, when that is in the bytes `range`, else the first that starts
+/// in `range`; `None` without one. Unlike `search.matches` it looks for no
+/// other match. For a command handler of the client. Not part of the command
+/// API.
+#[doc(hidden)]
+pub fn highlight_starting_in(
+    registry: &Registry,
+    range: std::ops::Range<usize>,
+    at: Option<usize>,
+) -> Option<usize> {
+    registry.state::<Open>()?.highlight_starting_in(range, at)
+}
+
 /// What is wrong with `pattern` as a regular expression, as `search.start`
 /// says it; `None` when it is valid. For a command handler of the client,
 /// after `search.update` answered that the pattern is not valid. Not part
@@ -471,24 +493,28 @@ pub fn pattern_fault(pattern: &str) -> Option<Error> {
 }
 
 fn matches(open: &mut Open, p: MatchesParams) -> Result<Matches, Error> {
-    let document = open.current();
-    let all = 0..document.map_or(0, |document| document.text.text().len());
-    let range = match p.range {
-        None => all.clone(),
-        Some(spec) => {
-            let document = document
+    if p.ranges.is_some() && (p.index || p.range.is_some()) {
+        return Err(Error::invalid_params(
+            "doc.invalid_range",
+            "`ranges` needs `index=false` and no `range`",
+        ));
+    }
+    let all = 0..open.current().map_or(0, |d| d.text.text().len());
+    let ranges = match p.ranges.or_else(|| Some(vec![p.range?])) {
+        None => vec![all.clone()],
+        Some(specs) => {
+            let document = open
+                .current()
                 .ok_or_else(|| Error::not_found("nav.no_document", "no document is open"))?;
-            let range = document.text.resolve_range(&spec).map_err(|e| {
-                Error::invalid_params("doc.invalid_range", format!("invalid range: {e}"))
-            })?;
-            range.start.offset..range.end.offset
+            resolve_ranges(&document.text, &specs)?
         }
     };
     let (first, found) = if p.index {
+        let range = &ranges[0];
         let (first, found) = overlapping(open.highlights(all), range.start, range.end);
         (Some(first), found)
     } else {
-        (None, open.highlights(range))
+        (None, open.highlights_in(ranges))
     };
     Ok(Matches {
         matches: found
@@ -500,6 +526,46 @@ fn matches(open: &mut Open, p: MatchesParams) -> Result<Matches, Error> {
             })
             .collect(),
     })
+}
+
+/// The byte ranges `specs` are in `text`, in order and without a byte in
+/// common. An offset is counted on from the one before, so that many in one
+/// long line cost what the line does.
+fn resolve_ranges(
+    text: &TextStore,
+    specs: &[RangeSpec],
+) -> Result<Vec<std::ops::Range<usize>>, Error> {
+    let invalid = |e| Error::invalid_params("doc.invalid_range", format!("invalid range: {e}"));
+    let mut known = Pos {
+        offset: 0,
+        line: 1,
+        col: 1,
+    };
+    let mut resolve = |spec: PosSpec| {
+        let pos = match spec.offset {
+            Some(offset) if spec == PosSpec::at_offset(offset) => {
+                text.offset_to_pos_from(known, offset)
+            }
+            _ => text.resolve(&spec),
+        };
+        known = pos.map_err(invalid)?;
+        Ok(known.offset)
+    };
+    let mut ranges: Vec<std::ops::Range<usize>> = Vec::with_capacity(specs.len());
+    for spec in specs {
+        let range = resolve(spec.start)?..resolve(spec.end)?;
+        if range.start > range.end {
+            return Err(invalid(TextError::ReversedRange));
+        }
+        if ranges.last().is_some_and(|last| range.start < last.end) {
+            return Err(Error::invalid_params(
+                "doc.invalid_range",
+                "`ranges` are in order and do not overlap",
+            ));
+        }
+        ranges.push(range);
+    }
+    Ok(ranges)
 }
 
 fn filter_lines(open: &mut Open, p: FilterParams) -> Result<Filtered, Error> {

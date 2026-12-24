@@ -128,24 +128,71 @@ impl Matcher {
         text: &TextStore,
         start: usize,
         end: usize,
+        keep_going: impl FnMut() -> bool,
+    ) -> Result<Vec<Range>, Stopped> {
+        self.overlapping_any(text, std::slice::from_ref(&(start..end)), keep_going)
+    }
+
+    /// The matches that have to do with one of the byte ranges `ranges`, as
+    /// [`overlapping`](Matcher::overlapping) has it for one, in order and
+    /// each once. The ranges are in order and share no byte. A line is gone
+    /// through once for all the ranges in it.
+    pub fn overlapping_any(
+        &self,
+        text: &TextStore,
+        ranges: &[Span],
         mut keep_going: impl FnMut() -> bool,
     ) -> Result<Vec<Range>, Stopped> {
         let Some(regex) = &self.regex else {
             return Ok(Vec::new());
         };
         let mut shown = Vec::new();
-        for piece in self.pieces(text, &(start..end), Direction::Forward) {
-            for found in matches(regex, text, piece, &mut keep_going) {
-                let found = found?;
-                if found.start >= end {
-                    break;
-                }
-                if found.end > start {
-                    shown.push(found);
+        let line_in_common =
+            |a: &Span, b: &Span| self.lines_with(text, b).start < self.lines_with(text, a).end;
+        for together in ranges.chunk_by(line_in_common) {
+            // The ranges that end after the last match.
+            let mut left = together;
+            let wanted = together[0].start..together[together.len() - 1].end;
+            for piece in self.pieces(text, &wanted, Direction::Forward) {
+                for found in matches(regex, text, piece, &mut keep_going) {
+                    let found = found?;
+                    let past = left.partition_point(|range| range.end <= found.start);
+                    left = &left[past..];
+                    let Some(next) = left.first() else {
+                        break;
+                    };
+                    if found.end > next.start {
+                        shown.push(found);
+                    }
                 }
             }
         }
         Ok(with_positions(text, shown))
+    }
+
+    /// The first match that starts in the byte range `range`; `None` without
+    /// one. No match that starts after the range is gone past.
+    pub fn first_starting_in(
+        &self,
+        text: &TextStore,
+        range: Span,
+        mut keep_going: impl FnMut() -> bool,
+    ) -> Result<Option<Range>, Stopped> {
+        let Some(regex) = &self.regex else {
+            return Ok(None);
+        };
+        for piece in self.pieces(text, &range, Direction::Forward) {
+            for found in matches(regex, text, piece, &mut keep_going) {
+                let found = found?;
+                if found.start >= range.end {
+                    return Ok(None);
+                }
+                if found.start >= range.start {
+                    return Ok(with_positions(text, [found]).pop());
+                }
+            }
+        }
+        Ok(None)
     }
 
     /// The match number `count` on the way in `direction` from the byte
@@ -223,23 +270,30 @@ impl Matcher {
         }
     }
 
+    /// The lines, counted from 0, to look through for the matches that have
+    /// to do with the bytes `wanted`: those these are in, or all when a
+    /// match may span lines.
+    fn lines_with(&self, text: &TextStore, wanted: &Span) -> Span {
+        let starts = text.line_starts();
+        if self.line_bound {
+            let first = starts.partition_point(|&start| start <= wanted.start) - 1;
+            first..starts.partition_point(|&start| start < wanted.end)
+        } else {
+            0..starts.len()
+        }
+    }
+
     /// The bytes to look through, piece by piece on the way in
     /// `direction`, for the matches that have to do with the bytes
-    /// `wanted`: the lines these are in, or the whole text at once when a
-    /// match may span lines.
+    /// `wanted`: those of the [`lines_with`](Matcher::lines_with) them, all
+    /// at once when a match may span lines.
     fn pieces(
         &self,
         text: &TextStore,
         wanted: &Span,
         direction: Direction,
     ) -> impl Iterator<Item = Span> {
-        let starts = text.line_starts();
-        let mut lines = if self.line_bound {
-            let first = starts.partition_point(|&start| start <= wanted.start) - 1;
-            first..starts.partition_point(|&start| start < wanted.end)
-        } else {
-            0..starts.len()
-        };
+        let mut lines = self.lines_with(text, wanted);
         std::iter::from_fn(move || {
             if lines.is_empty() {
                 return None;
