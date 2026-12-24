@@ -290,3 +290,148 @@ fn escape_after_a_match_in_a_links_target_gives_the_same_screen() {
     key(&mut view, "esc");
     assert_eq!(at(&mut view), before);
 }
+
+fn session_at(view: &mut EventLoop) -> Value {
+    let pos = &ok(view, "session.info", json!({}))["location"]["pos"];
+    json!([pos["line"], pos["col"]])
+}
+
+/// The session after `a.txt` was reloaded as `new`, and after a further `n`,
+/// from the third `zz` of the file, with or without a prompt given up.
+fn after_reload(new: &str, column: bool, given_up: bool) -> [Value; 2] {
+    let old = "one\ntwo zz\nthree zz four zz\nfive zz\n";
+    let (mut view, dir) = selecting(old, "a.txt", 40, 12);
+    key(&mut view, "/");
+    type_in(&mut view, "zz");
+    key(&mut view, "enter");
+    if column {
+        key(&mut view, "v");
+    }
+    key(&mut view, "n");
+    key(&mut view, "n");
+    assert_eq!(session_at(&mut view), json!([3, 15]), "the premise");
+    if given_up {
+        key(&mut view, "/");
+        type_in(&mut view, "w");
+    }
+    std::fs::write(dir.path().join("a.txt"), new).unwrap();
+    ok(&mut view, "doc.reload", json!({}));
+    if given_up {
+        key(&mut view, "esc");
+    }
+    let at = session_at(&mut view);
+    key(&mut view, "n");
+    [at, session_at(&mut view)]
+}
+
+#[test]
+fn escape_after_a_reload_has_the_session_where_it_is_without_a_prompt() {
+    for new in [
+        "one\ntwo zz\nzz zz zz zz zz zz zz\nfive zz\n",
+        "one\ntwo zz\nthree zz four zz\nfive zz\n",
+        "new\none\ntwo zz\nthree zz four zz\nother zz\n",
+        "one\ntwo zz\nx\nfive zz\n",
+        "one\n",
+    ] {
+        for column in [false, true] {
+            assert_eq!(
+                after_reload(new, column, true),
+                after_reload(new, column, false),
+                "{new:?}, column {column}"
+            );
+        }
+    }
+}
+
+/// The search of the open prompt is in another document than the one shown:
+/// the new one begins at the place shown.
+#[test]
+fn a_prompt_opened_the_other_way_in_another_document_begins_at_the_place_shown() {
+    let lines = |name: &str| -> String { (1..=60).map(|n| format!("{name} {n}\n")).collect() };
+    let (mut view, dir) = selecting(&lines("a"), "a.txt", 40, 12);
+    let other = std::fs::canonicalize(dir.path()).unwrap().join("b.txt");
+    std::fs::write(&other, lines("b")).unwrap();
+    open(&mut view, "forward");
+    type_in(&mut view, "a");
+    ok(&mut view, "doc.open", json!({ "path": other }));
+    let session = view.session_mut();
+    for (method, params) in [
+        ("view.scroll", json!({ "unit": "line", "count": 8 })),
+        (
+            "prompt.open",
+            json!({ "kind": "search", "direction": "backward" }),
+        ),
+    ] {
+        session.dispatch(method, params).unwrap();
+    }
+    ok(&mut view, "session.info", json!({}));
+    type_in(&mut view, "nothing");
+    assert_eq!(session_at(&mut view), json!([9, 1]));
+}
+
+#[test]
+fn a_command_that_says_where_the_focus_is_wins_over_what_was_taken() {
+    let document = ("pane.focus", json!({ "name": "document" }));
+    let close = ("pane.close", json!({ "name": "dir" }));
+    let open = ("pane.open", json!({ "name": "dir", "focus": false }));
+    for commands in [vec![document], vec![close, open]] {
+        for prompt in [true, false] {
+            let (mut view, _dir) = pane();
+            if prompt {
+                key(&mut view, "?");
+            } else {
+                ok(&mut view, "search.start", json!({ "pattern": "line" }));
+            }
+            for (method, params) in &commands {
+                ok(&mut view, method, params.clone());
+            }
+            let end = if prompt {
+                "prompt.abort"
+            } else {
+                "search.abort"
+            };
+            ok(&mut view, end, json!({}));
+            assert_eq!(focus(&mut view), "document", "{commands:?} {prompt}");
+        }
+    }
+}
+
+/// Opening another pane without the focus says nothing of it.
+#[test]
+fn a_pane_opened_without_the_focus_leaves_it_to_be_given_back() {
+    let (mut view, _dir) = pane();
+    key(&mut view, "?");
+    ok(
+        &mut view,
+        "pane.open",
+        json!({ "name": "toc", "focus": false }),
+    );
+    key(&mut view, "esc");
+    assert_eq!(focus(&mut view), "dir");
+}
+
+#[test]
+fn view_record_during_a_search_wins_over_what_was_taken() {
+    for (on_before, pattern, enabled, wanted) in [
+        (true, "nothing", vec![false], false),
+        (true, "row2", vec![true, false], false),
+        (true, "row2", vec![true], true),
+        (true, "row2", vec![false, true], true),
+        (false, "row2", vec![true], true),
+        (false, "row2", vec![true, false], false),
+    ] {
+        let (mut alone, _dir) = table();
+        ok(&mut alone, "view.record", json!({ "enabled": wanted }));
+        let (mut view, _dir) = if on_before { record() } else { table() };
+        ok(&mut view, "search.start", json!({ "pattern": pattern }));
+        for enabled in &enabled {
+            ok(&mut view, "view.record", json!({ "enabled": enabled }));
+        }
+        ok(&mut view, "search.abort", json!({}));
+        assert_eq!(
+            shown(&mut view),
+            shown(&mut alone),
+            "{on_before} {pattern} {enabled:?}"
+        );
+    }
+}
