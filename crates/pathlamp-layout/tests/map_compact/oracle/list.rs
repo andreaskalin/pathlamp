@@ -87,7 +87,6 @@ fn lay_out_item(b: &mut Builder<'_>, text: &str, item: &Block, marker: String, t
         .children
         .first()
         .is_some_and(|c| c.kind == BlockKind::Paragraph);
-    b.set_lead(vec![marker]);
     // A frame, a table or a quote is as wide on every row: all of it is
     // indented past the checkbox, not only the first.
     let boxed_first = item.children.first().is_some_and(|c| {
@@ -99,6 +98,11 @@ fn lay_out_item(b: &mut Builder<'_>, text: &str, item: &Block, marker: String, t
                 | BlockKind::Alert { .. }
         )
     });
+    // Else the checkbox goes in the lead with the marker.
+    match &checkbox {
+        Some(c) if !text_first && !boxed_first => b.set_lead(vec![marker, c.clone()]),
+        _ => b.set_lead(vec![marker]),
+    }
     for (j, child) in item.children.iter().enumerate() {
         if j > 0 {
             blank(b, tight, &item.id, &item.children[j - 1], child);
