@@ -1,7 +1,7 @@
 //! The regular expression that is compiled for a pattern as typed, for
 //! every `mode=regex`. It is the syntax of the `regex` crate, but a `{`
-//! that begins no repetition and an empty pair of parentheses are text,
-//! and a match stays within its line unless the pattern names a line end:
+//! that begins no repetition, an operator with nothing to repeat and an
+//! empty pair of parentheses are text, and a match stays within its line unless the pattern names a line end:
 //! `\n`, `\r`, the character itself or its code, alone or in a class, or
 //! `(?s)` with a dot. `^`, `$` and the dot are the `regex` crate's in its
 //! CRLF mode, in which the result is to be compiled.
@@ -35,9 +35,10 @@ pub(crate) fn text(typed: &str) -> Option<String> {
 /// The regular expression for the pattern `typed`. The offset of an error
 /// is one in `typed`.
 pub(crate) fn body(typed: &str) -> Result<String, PatternError> {
-    let (pattern, added) = escape_text(typed);
+    let text = text_offsets(typed);
+    let pattern = with_backslashes(typed, &text);
     let error = |offset: usize, message: String| PatternError {
-        offset: offset - added.partition_point(|&at| at < offset),
+        offset: typed_offset(offset, &text),
         message,
     };
     let ast = Parser::new()
@@ -124,37 +125,59 @@ impl Visitor for Classes {
     }
 }
 
-/// `typed` with a backslash before each `{` that begins no repetition and
-/// before both of an empty pair of parentheses, and where in the result
-/// those backslashes are. In a class these characters are text with a
-/// backslash or without one, so it does not matter what is in a class.
-fn escape_text(typed: &str) -> (String, Vec<usize>) {
-    let mut pattern = String::with_capacity(typed.len());
-    let mut added = Vec::new();
-    let mut rest = typed;
-    // Whether what is before `rest` can be repeated.
+/// `typed` with a backslash before the character at each offset of `text`.
+fn with_backslashes(typed: &str, text: &[usize]) -> String {
+    let mut pattern = String::with_capacity(typed.len() + text.len());
+    let mut copied = 0;
+    for &at in text {
+        pattern.push_str(&typed[copied..at]);
+        pattern.push('\\');
+        copied = at;
+    }
+    pattern.push_str(&typed[copied..]);
+    pattern
+}
+
+/// The offset in the pattern as typed of `offset` in what
+/// [`with_backslashes`] made of it.
+fn typed_offset(offset: usize, text: &[usize]) -> usize {
+    let added = text
+        .iter()
+        .enumerate()
+        .take_while(|(before, at)| *at + before < offset);
+    offset - added.count()
+}
+
+/// Where the special characters of `typed` are that are text: a `{` that
+/// begins no repetition, both of an empty pair of parentheses, and each of
+/// a run of `*`, `+` and `?` with nothing before it to repeat. In a class
+/// these are text with a backslash or without one, so it does not matter
+/// what is in a class.
+fn text_offsets(typed: &str) -> Vec<usize> {
+    let mut offsets = Vec::new();
+    let mut at = 0;
+    // Whether what is before `at` can be repeated.
     let mut repeatable = false;
-    while let Some(first) = rest.chars().next() {
+    while let Some(first) = typed[at..].chars().next() {
+        let rest = &typed[at..];
         let (len, is_text) = match first {
             '\\' => (escape_len(rest), false),
             '(' if rest.starts_with("()") => (2, true),
             '(' => (group_start_len(rest), false),
             '{' => (1, !(repeatable && is_repetition(rest))),
+            '*' | '+' | '?' if !repeatable => {
+                let after = rest.trim_start_matches(['*', '+', '?']);
+                (rest.len() - after.len(), true)
+            }
             _ => (first.len_utf8(), false),
         };
-        let (token, after) = rest.split_at(len);
         if is_text {
-            for c in token.chars() {
-                added.push(pattern.len());
-                pattern.extend(['\\', c]);
-            }
-        } else {
-            pattern.push_str(token);
+            offsets.extend(at..at + len);
         }
-        repeatable = is_text || !matches!(first, '(' | '|');
-        rest = after;
+        repeatable = is_text || !matches!(first, '(' | '|' | '^');
+        at += len;
     }
-    (pattern, added)
+    offsets
 }
 
 /// The length of the escape `rest` begins with, with its braces if it is
@@ -181,7 +204,8 @@ fn escape_len(rest: &str) -> usize {
 }
 
 /// The length of what begins the group at the start of `rest`: `(`, or
-/// with its name or flags, `(?P<name>`, `(?i:`, and all of `(?i)`.
+/// with its name or flags, `(?P<name>`, `(?i:`, and all of `(?i)`. Of what
+/// begins no group it is that of `(?`, which is never text.
 fn group_start_len(rest: &str) -> usize {
     let Some(inner) = rest.strip_prefix("(?") else {
         return 1;
@@ -194,7 +218,7 @@ fn group_start_len(rest: &str) -> usize {
     if after.starts_with([':', ')', '>']) {
         rest.len() - after.len() + 1
     } else {
-        1
+        2
     }
 }
 
