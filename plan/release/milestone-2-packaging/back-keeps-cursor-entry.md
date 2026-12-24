@@ -130,3 +130,15 @@ so that I can go on with the next hit.
   the directory pane, which is no Back; a help made again for another width; a
   top past the end that opening the directory pane had moved; the divider of a
   table in the cursor mode.
+* **After the review (2026-12-24):**
+  * On a screen that is not the one left, Back goes to the text left, not to a
+    row number: `Screens` keeps where in its line the cursor's row began and
+    ended. The session's offset wins when that row showed it (a match), else
+    the start of the row. The session is told nothing of this, so `n` still
+    goes on from the match. On a screen not known (a script told the place,
+    the file changed above it) the offset decides unless it is the start of
+    its line; only then are the numbers hints.
+  * A place without `cursor_row` is read by its offset; `top_row` 0 is the
+    same as left out.
+  * Rows alone are told only while the session holds the lines the view told
+    it last, so what a script told is left as it is.
