@@ -3,7 +3,7 @@
 
 use pathlamp_text::{Range, TextStore};
 
-use crate::{Matcher, PatternError, Query, Reached};
+use crate::{Matcher, PatternError, Query, Reached, Stopped};
 
 /// Which match counts as the first one from the origin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -91,6 +91,33 @@ impl Session {
     pub fn wrapped(&self) -> bool {
         self.current.is_some_and(|reached| reached.wrapped)
     }
+}
+
+/// What a search for the newest of some patterns found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    /// Which of the queries was searched for: the first that compiles;
+    /// `None` when none does.
+    pub valid: Option<usize>,
+    /// Its first match from the origin.
+    pub current: Option<Reached>,
+    /// What is wrong with the first of the queries, when that is not the
+    /// one searched for.
+    pub fault: Option<PatternError>,
+}
+
+/// Searches `text` from the byte offset `origin` for the first of
+/// `queries` that compiles: a pattern being typed that is not valid leaves
+/// the search that of the last valid one. `keep_going` is asked as
+/// [`Matcher::first`] asks it, and before each pattern is compiled.
+pub fn newest(
+    _text: &TextStore,
+    _queries: &[Query],
+    _origin: usize,
+    _direction: Direction,
+    _keep_going: impl FnMut() -> bool,
+) -> Result<Found, Stopped> {
+    Err(Stopped)
 }
 
 /// The first match of `query` from the byte offset `origin`.
@@ -295,6 +322,43 @@ mod tests {
         let before = s.clone();
         assert!(!s.update(&store(), "markless("));
         assert_eq!(s, before);
+    }
+
+    fn regex(pattern: &str) -> Query {
+        Query {
+            pattern: pattern.into(),
+            mode: Mode::Regex,
+            ..Query::default()
+        }
+    }
+
+    fn newest_of(patterns: &[&str], keep_going: impl FnMut() -> bool) -> Result<Found, Stopped> {
+        let queries: Vec<Query> = patterns.iter().map(|pattern| regex(pattern)).collect();
+        newest(&store(), &queries, 14, Direction::Forward, keep_going)
+    }
+
+    #[test]
+    fn the_newest_pattern_that_is_valid_is_searched_for() {
+        let line = |found: &Found| found.current.map(|reached| reached.range.start.line);
+        let found = newest_of(&["three", "one"], || true).unwrap();
+        assert_eq!((found.valid, line(&found)), (Some(0), Some(3)));
+        assert_eq!(found.fault, None);
+        let found = newest_of(&["t(", "t[", "two", "one"], || true).unwrap();
+        assert_eq!((found.valid, line(&found)), (Some(2), Some(2)));
+        assert_eq!(
+            found.fault,
+            Matcher::new(&regex("t(")).err(),
+            "the newest's"
+        );
+        let found = newest_of(&["t("], || true).unwrap();
+        assert_eq!((found.valid, found.current), (None, None));
+        assert!(found.fault.is_some());
+        assert_eq!(newest_of(&["two"], || false), Err(Stopped));
+    }
+
+    #[test]
+    fn a_search_told_to_stop_does_not_compile_the_next_pattern() {
+        assert_eq!(newest_of(&["t("], || false), Err(Stopped));
     }
 
     #[test]
