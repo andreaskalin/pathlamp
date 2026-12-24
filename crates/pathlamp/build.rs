@@ -1,18 +1,25 @@
 //! Says which commit a release build from the repository was built on.
 
+use std::env;
 use std::ffi::OsStr;
-use std::path::Path;
+use std::path::PathBuf;
 
 mod build_commit;
 
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
-    // A stub: the answer is not yet given to the crate.
+    let var = |name| env::var(name).unwrap_or_default();
+    let manifest_dir = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap_or_default());
     let answer = build_commit::ask(&build_commit::Build {
-        profile: "",
-        manifest_dir: Path::new(""),
-        version: "",
+        profile: &var("PROFILE"),
+        manifest_dir: &manifest_dir,
+        version: &var("CARGO_PKG_VERSION"),
         git: OsStr::new("git"),
     });
-    let _ = (answer.commit, answer.watch);
+    for path in answer.watch {
+        println!("cargo::rerun-if-changed={}", path.display());
+    }
+    if let Some(commit) = answer.commit {
+        println!("cargo::rustc-env=PATHLAMP_BUILD_COMMIT={commit}");
+    }
 }
