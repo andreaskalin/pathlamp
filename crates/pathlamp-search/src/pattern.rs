@@ -11,8 +11,26 @@ use std::convert::Infallible;
 use regex_syntax::ast::parse::Parser;
 use regex_syntax::ast::{self, Ast, ClassSetItem, Span, Visitor};
 use regex_syntax::hir::translate::Translator;
+use regex_syntax::is_meta_character;
 
 use crate::PatternError;
+
+/// The text that `typed` matches, when there is no special character in it
+/// without a backslash before it.
+pub(crate) fn text(typed: &str) -> Option<String> {
+    let mut text = String::with_capacity(typed.len());
+    let mut chars = typed.chars();
+    while let Some(c) = chars.next() {
+        text.push(match c {
+            '\\' => chars.next().filter(|&c| is_meta_character(c))?,
+            '.' | '+' | '*' | '?' | '(' | ')' | '|' | '[' | ']' | '{' | '}' | '^' | '$' => {
+                return None;
+            }
+            _ => c,
+        });
+    }
+    Some(text)
+}
 
 /// The regular expression for the pattern `typed`. The offset of an error
 /// is one in `typed`.

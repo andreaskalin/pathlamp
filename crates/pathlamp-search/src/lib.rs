@@ -4,6 +4,8 @@
 //! which walks and reads a tree, is [`tree`]; the list of past searches is
 //! [`history`]; fuzzy matching of short strings is [`fuzzy`].
 
+use std::borrow::Cow;
+
 use pathlamp_text::{Range, TextStore};
 
 pub mod fuzzy;
@@ -81,12 +83,23 @@ fn is_longer_than_every_line(query: &Query, text: &TextStore) -> bool {
     /// Compiling a shorter pattern costs about what the look at every
     /// line does.
     const LONG: usize = 1_024;
-    let pattern = &query.pattern;
-    query.mode == Mode::Plain
-        && pattern.len() >= LONG
+    let Some(pattern) = literal(query) else {
+        return false;
+    };
+    pattern.len() >= LONG
         && !pattern.contains(['\n', '\r'])
-        && surely_compiles(pattern)
+        && surely_compiles(&pattern)
         && pattern.chars().count() > text.longest_line_len()
+}
+
+/// The text that `query` looks for, when it looks for one text: a plain
+/// pattern, or a regular expression with no special character in it
+/// without a backslash before it.
+fn literal(query: &Query) -> Option<Cow<'_, str>> {
+    match query.mode {
+        Mode::Plain => Some(Cow::Borrowed(&query.pattern)),
+        Mode::Regex => pattern::text(&query.pattern).map(Cow::Owned),
+    }
 }
 
 /// Whether the literal `pattern` is well within what [`regex::Regex`]
@@ -209,9 +222,9 @@ fn ranges(regex: &regex::Regex, text: &TextStore) -> Vec<Range> {
 
 /// `query` compiled, and the regular expression it was compiled from.
 fn compile(query: &Query) -> Result<(regex::Regex, String), PatternError> {
-    let body = match query.mode {
-        Mode::Plain => regex::escape(&query.pattern),
-        Mode::Regex => pattern::body(&query.pattern)?,
+    let body = match literal(query) {
+        Some(text) => regex::escape(&text),
+        None => pattern::body(&query.pattern)?,
     };
     let body = if query.word {
         format!(r"\b(?:{body})\b")
