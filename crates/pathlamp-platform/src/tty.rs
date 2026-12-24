@@ -51,14 +51,16 @@ pub fn vt_console() -> bool {
 /// standard output is anything else (a file, a pipe, any terminal on a
 /// Unix) there is nothing to do. One guard at a time.
 pub fn output_sequences() -> io::Result<OutputSequences> {
-    Ok(OutputSequences(()))
+    imp::take_output().map(OutputSequences)
 }
 
 /// Standard output processing escape sequences, until dropped.
 pub struct OutputSequences(());
 
 impl Drop for OutputSequences {
-    fn drop(&mut self) {}
+    fn drop(&mut self) {
+        imp::give_back_output();
+    }
 }
 
 /// Where keys come from: the controlling terminal device (`/dev/tty` on
@@ -225,6 +227,12 @@ mod imp {
     pub fn vt_console() -> bool {
         false
     }
+
+    pub fn take_output() -> io::Result<()> {
+        Ok(())
+    }
+
+    pub fn give_back_output() {}
 
     pub fn open_input() -> io::Result<Input> {
         open_device().map(Input)
@@ -465,14 +473,15 @@ mod imp {
 mod imp {
     use std::fs::File;
     use std::io;
-    use std::os::windows::io::AsRawHandle;
+    use std::os::windows::io::{AsHandle, AsRawHandle};
+    use std::sync::{Mutex, Once};
     use std::time::Duration;
 
     use windows_sys::Win32::Foundation::{self, WAIT_FAILED, WAIT_OBJECT_0};
     use windows_sys::Win32::System::Console::{
         self, CONSOLE_SCREEN_BUFFER_INFO, FlushConsoleInputBuffer, GetConsoleMode,
         GetConsoleScreenBufferInfo, GetNumberOfConsoleInputEvents, INPUT_RECORD, KEY_EVENT,
-        ReadConsoleInputW, SetConsoleMode, WINDOW_BUFFER_SIZE_EVENT,
+        ReadConsoleInputW, SetConsoleCtrlHandler, SetConsoleMode, WINDOW_BUFFER_SIZE_EVENT,
     };
     use windows_sys::Win32::System::Threading::{INFINITE, WaitForSingleObject};
 
@@ -674,6 +683,45 @@ mod imp {
 
     pub fn vt_console() -> bool {
         open(OUTPUT_DEVICE).and_then(Sequences::take).is_ok()
+    }
+
+    /// Standard output while it processes sequences. Here and not in the
+    /// guard, since an interrupt comes on a thread of its own and ends
+    /// the process without a drop.
+    static OUTPUT: Mutex<Option<Sequences<File>>> = Mutex::new(None);
+
+    pub fn take_output() -> io::Result<()> {
+        static WATCHED: Once = Once::new();
+        let Ok(output) = io::stdout().as_handle().try_clone_to_owned() else {
+            return Ok(());
+        };
+        let output = File::from(output);
+        if output.mode().is_err() {
+            // Not a console: whoever reads it is given what is written.
+            return Ok(());
+        }
+        WATCHED.call_once(|| {
+            // SAFETY: the handler is a function, there for as long as the
+            // process. Without it only an interrupt leaves the mode.
+            unsafe { SetConsoleCtrlHandler(Some(on_interrupt), 1) };
+        });
+        let mut held = OUTPUT.lock().unwrap_or_else(|e| e.into_inner());
+        // An older one first, or its mode would be saved as the shell's.
+        *held = None;
+        *held = Some(Sequences::take(output)?);
+        Ok(())
+    }
+
+    pub fn give_back_output() {
+        OUTPUT.lock().unwrap_or_else(|e| e.into_inner()).take();
+    }
+
+    /// Ctrl-C, Ctrl-Break or the console closing, on a thread Windows
+    /// starts for it. It does not handle them (0): the next handler,
+    /// which is the default one, ends the process as it would have.
+    unsafe extern "system" fn on_interrupt(_event: u32) -> windows_sys::core::BOOL {
+        give_back_output();
+        0
     }
 
     pub type RawMode = console::RawMode<File>;
