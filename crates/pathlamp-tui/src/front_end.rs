@@ -156,9 +156,9 @@ impl FrontEnd for Client {
         let requested = view_of(session).take_resized() || requested;
         let owed = std::mem::take(&mut view_of(session).owes_full);
         let told = view_of(session).size().expect("attached in resize");
-        // What a redraw between keys owes is a full present, and the
+        // What a redraw between commands owes is a full present, and the
         // terminal's size when it has changed; the view has taken the
-        // size it had already, between the keys.
+        // size it had already, between the commands.
         if requested || (owed && self.current_size(told) != told) {
             FrontEnd::resize(self, session, told);
         }
@@ -270,9 +270,10 @@ impl Seen {
 /// Whether [`catch_up`] would find nothing to do, but for [`tell_place`]
 /// and the search marks, which only a frame shows: no event, option or
 /// width it has not seen, the session's location followed, and the key
-/// contexts, the pending keys and the follow state as they are. Asked between the commands of one request, where most commands leave
-/// nothing and a catch-up costs many times what they do. A part of
-/// [`catch_up`] that begins to read something else has to be told of here.
+/// contexts, the pending keys and the follow state as they are. Asked
+/// between the commands of one request, where most commands leave nothing
+/// and a catch-up costs many times what they do. A part of [`catch_up`]
+/// that begins to read something else has to be told of here.
 fn is_caught_up(session: &mut Session) -> bool {
     let seen = Seen::now(session);
     let generation = session.generation();

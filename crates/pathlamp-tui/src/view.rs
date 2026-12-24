@@ -1217,8 +1217,8 @@ pub struct ViewState {
     /// Whether `view.resize` ran since the front end last looked; it
     /// asks for a full redraw.
     pub(crate) resized: bool,
-    /// A redraw or resize was met between two keys of one `keys.feed`
-    /// call: the call's last turn owes a full present.
+    /// A redraw or resize was met between two commands of one request,
+    /// or two keys of one `keys.feed` call: its end owes a full present.
     pub(crate) owes_full: bool,
     /// What the view last caught up with ([`crate::front_end`]).
     pub(crate) caught_up: Option<crate::front_end::Seen>,
@@ -1955,7 +1955,7 @@ pub fn follow(session: &mut Session) {
     let generation = session.generation();
     // Whether a command moved the location since the view last caught up:
     // a reload does not, and a jump after it in the same catch-up (the
-    // jump of `user.follow`, two commands in one request) is shown as the
+    // jump of `user.follow`, two moves of one command) is shown as the
     // jump alone, also one to the line the cursor was on.
     let moved_generation = session.moved_generation();
     let jumped = view_state(session).moved_since_shown(moved_generation);
