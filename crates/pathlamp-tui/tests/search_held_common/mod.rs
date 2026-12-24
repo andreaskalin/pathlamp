@@ -44,9 +44,9 @@ pub fn caps() -> Caps {
     .caps
 }
 
-/// What the reader has: the document rows of the screen and the cells
-/// drawn highlighted in them, the session's cursor and history, and the
-/// prompt line when it is asked for.
+/// What the reader has: the rows of the screen between the breadcrumbs
+/// and the status row, the cells drawn highlighted in them, and the
+/// session's cursor and history.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Seen {
     pub rows: Vec<String>,
@@ -290,14 +290,24 @@ impl Viewer {
         json!({ "index": list["index"], "entries": entries })
     }
 
-    /// Everything the reader has but the status row: it names the file.
+    /// Everything the reader has but the breadcrumbs and the status row,
+    /// which name the file.
     pub fn seen(&mut self) -> Seen {
         let mut rows = self.screen();
         rows.pop();
         rows.remove(0);
+        let mut cells = self.cells();
+        // The message of a reload is not compared: whether a command that
+        // ran after it, having waited, takes it off is not said.
+        for (n, row) in rows.iter_mut().enumerate() {
+            if row.trim_start().starts_with("reloaded") {
+                row.clear();
+                cells.retain(|&(_, y)| usize::from(y) != n + 1);
+            }
+        }
         Seen {
             rows,
-            cells: self.cells(),
+            cells,
             at: self.at(),
             history: self.history(),
         }
