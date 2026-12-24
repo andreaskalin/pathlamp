@@ -1,8 +1,15 @@
 //! The regular expression that is compiled for a pattern as typed, for
 //! every `mode=regex`. It is the syntax of the `regex` crate, but a `{`
-//! that begins no repetition and an empty pair of parentheses are text.
+//! that begins no repetition and an empty pair of parentheses are text,
+//! and a match stays within its line unless the pattern names a line end:
+//! `\n`, `\r`, the character itself or its code, alone or in a class, or
+//! `(?s)` with a dot. `^`, `$` and the dot are the `regex` crate's in its
+//! CRLF mode, in which the result is to be compiled.
+
+use std::convert::Infallible;
 
 use regex_syntax::ast::parse::Parser;
+use regex_syntax::ast::{self, Ast, ClassSetItem, Span, Visitor};
 use regex_syntax::hir::translate::Translator;
 
 use crate::PatternError;
@@ -21,7 +28,82 @@ pub(crate) fn body(typed: &str) -> Result<String, PatternError> {
     Translator::new()
         .translate(&pattern, &ast)
         .map_err(|e| error(e.span().start.offset, e.kind().to_string()))?;
-    Ok(pattern)
+    Ok(within_lines(&pattern, &ast))
+}
+
+/// `pattern`, whose syntax tree is `ast`, with the line ends taken out of
+/// each class that does not name them.
+fn within_lines(pattern: &str, ast: &Ast) -> String {
+    let classes = match ast::visit(ast, Classes::default()) {
+        Ok(classes) => classes,
+        Err(never) => match never {},
+    };
+    let mut body = String::with_capacity(pattern.len());
+    let mut copied = 0;
+    for class in classes {
+        let unnamed = match (class.names_lf, class.names_cr) {
+            (false, false) => r"\r\n",
+            (true, false) => r"\r",
+            (false, true) => r"\n",
+            (true, true) => continue,
+        };
+        let (start, end) = (class.span.start.offset, class.span.end.offset);
+        body.push_str(&pattern[copied..start]);
+        body.push('[');
+        body.push_str(&pattern[start..end]);
+        body.push_str("--[");
+        body.push_str(unnamed);
+        body.push_str("]]");
+        copied = end;
+    }
+    body.push_str(&pattern[copied..]);
+    body
+}
+
+/// A class of a pattern, with all that is nested in it, and the line ends
+/// written in it. One that is written in a negated class is not in that
+/// class, so it does not matter that it counts.
+struct Class {
+    span: Span,
+    names_lf: bool,
+    names_cr: bool,
+}
+
+/// Collects the classes of a pattern, in order.
+#[derive(Default)]
+struct Classes(Vec<Class>);
+
+impl Visitor for Classes {
+    type Output = Vec<Class>;
+    type Err = Infallible;
+
+    fn finish(self) -> Result<Vec<Class>, Infallible> {
+        Ok(self.0)
+    }
+
+    fn visit_pre(&mut self, ast: &Ast) -> Result<(), Infallible> {
+        if let Ast::ClassUnicode(_) | Ast::ClassPerl(_) | Ast::ClassBracketed(_) = ast {
+            self.0.push(Class {
+                span: *ast.span(),
+                names_lf: false,
+                names_cr: false,
+            });
+        }
+        Ok(())
+    }
+
+    fn visit_class_set_item_pre(&mut self, item: &ClassSetItem) -> Result<(), Infallible> {
+        let written = match item {
+            ClassSetItem::Literal(literal) => [literal.c; 2],
+            ClassSetItem::Range(range) => [range.start.c, range.end.c],
+            _ => return Ok(()),
+        };
+        if let Some(class) = self.0.last_mut() {
+            class.names_lf |= written.contains(&'\n');
+            class.names_cr |= written.contains(&'\r');
+        }
+        Ok(())
+    }
 }
 
 /// `typed` with a backslash before each `{` that begins no repetition and
