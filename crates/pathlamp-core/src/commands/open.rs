@@ -196,6 +196,8 @@ pub(crate) struct Open {
 struct Searched {
     /// For `search.next` and `search.prev`.
     query: pathlamp_search::Query,
+    /// The way `search.next` goes on.
+    direction: pathlamp_search::Direction,
     /// The matches `search.matches` returns, with the revision of the
     /// document they are offsets in; until `search.clear`.
     highlights: Vec<pathlamp_text::Range>,
@@ -549,9 +551,11 @@ impl Open {
     /// brought from.
     pub(crate) fn accepted(&mut self, live: LiveSearch) -> (Location, Location) {
         let path = live.start.path.clone();
+        let direction = live.session.direction();
         let (query, matches) = live.session.into_found();
         let searched = Searched {
             query,
+            direction,
             highlights: if live.cleared { Vec::new() } else { matches },
             revision: self.get(&path).map_or(0, |d| d.revision),
         };
@@ -607,6 +611,18 @@ impl Open {
             return Some(live.session.query());
         }
         Some(&self.searched.get(self.current.as_ref()?)?.query)
+    }
+
+    /// The way `search.next` goes on in the current document: that of the
+    /// last search accepted in it, forward while one is in progress.
+    pub(crate) fn last_direction(&self) -> pathlamp_search::Direction {
+        let path = self.current.as_ref();
+        let searched = path.and_then(|path| self.searched.get(path));
+        searched
+            .filter(|_| self.live_here().is_none())
+            .map_or(pathlamp_search::Direction::Forward, |searched| {
+                searched.direction
+            })
     }
 
     pub(crate) fn marks(&self) -> &Marks {

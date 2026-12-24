@@ -200,7 +200,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              pattern set yet, or no match for \
              it: error 1002; no document open, error 1001.",
         ),
-        |open: &mut Open, p: StepParams| step_match(open, Direction::Forward, p.count),
+        |open: &mut Open, p: StepParams| step_match(open, open.last_direction(), p.count),
     )?;
     registry.register_with_state(
         CommandSpec::new(
@@ -211,7 +211,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              start of the document it goes on from the end. Likewise \
              makes the pattern's matches the highlighted ones.",
         ),
-        |open: &mut Open, p: StepParams| step_match(open, Direction::Backward, p.count),
+        |open: &mut Open, p: StepParams| {
+            step_match(open, open.last_direction().reversed(), p.count)
+        },
     )?;
     registry.register_with_state(
         CommandSpec::new(
