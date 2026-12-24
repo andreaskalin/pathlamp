@@ -27,7 +27,6 @@ use pathlamp_core::{Edition, Session};
 use serde_json::{Value, json};
 
 use crate::held::HeldPlace;
-use crate::place::Rows;
 use crate::selection::Source;
 use crate::view::{Position, ViewState, stepped, view_state};
 
@@ -55,8 +54,8 @@ pub(crate) struct Left {
     pub(crate) line: usize,
     /// Where the view was, as it told the session.
     position: Position,
-    /// Whether the session has the cursor on the character of the column
-    /// cursor, not on the start of the line.
+    /// Whether the cursor mode was on: the session has the cursor on its
+    /// character.
     pub(crate) in_cursor_mode: bool,
     /// The place and the text it is counted in, once another document is
     /// shown in the area; `None` while the area still stands there.
@@ -209,43 +208,51 @@ pub(crate) struct Return {
     /// The line the place is counted from in the text the area shows.
     line: usize,
     position: Position,
-    /// What the session is told.
+    /// What the session is told: its place in the line that was left, while
+    /// the area is on the line.
     pub(crate) told: Position,
+    in_cursor_mode: bool,
 }
 
 impl ViewState {
     /// Where to go back to for the area at `position`, with `list` what
-    /// `nav.history` returned: the line the session had there, found
-    /// again by it when the file was reloaded meanwhile, unless the area
-    /// was moved since.
+    /// `nav.history` returned: the place the session had there, which it has
+    /// found again itself when the file was reloaded meanwhile, unless the
+    /// area is on another line since.
     pub(crate) fn way_back(&mut self, position: Position, list: &Value) -> Return {
-        let mut way = Return {
+        let way = Return {
             line: position.line,
             position,
             told: position,
+            in_cursor_mode: false,
         };
         let left = self.away.left.take();
-        let Some(left) = left.filter(|left| left.kept.is_none() && !left.moved(position)) else {
+        let stands = |left: &Left| left.kept.is_none() && left.position.same_place(position);
+        let Some(left) = left.filter(stands) else {
             return way;
         };
         let now = entry(list, left.index);
-        if *now == left.location || now["path"] != left.location["path"] {
-            return way;
-        }
         let number = |value: &Value| value.as_u64().and_then(|n| usize::try_from(n).ok());
-        if let Some(line) = number(&now["pos"]["line"]) {
-            way.line = left.line;
-            way.told = Position {
-                line,
-                offset: left.position.offset.and(number(&now["pos"]["offset"])),
-                rows: Rows {
-                    top_line: number(&now["view"]["top_line"]).unwrap_or(line),
-                    ..position.rows
-                },
-                ..position
-            };
+        let line = number(&now["pos"]["line"]).filter(|_| now["path"] == left.location["path"]);
+        let Some(line) = line else {
+            return way;
+        };
+        let mut rows = position.rows;
+        if *now != left.location {
+            // The area's top line is counted in the text before the reload.
+            rows.top_line = number(&now["view"]["top_line"]).unwrap_or(line);
         }
-        way
+        Return {
+            line: left.line,
+            told: Position {
+                line,
+                offset: number(&now["pos"]["offset"]),
+                rows,
+                ..position
+            },
+            in_cursor_mode: left.in_cursor_mode,
+            ..way
+        }
     }
 
     /// Takes `way` as gone: the session is at `location`, entry `index`
@@ -257,7 +264,7 @@ impl ViewState {
             edition: self.area().edition(),
             line: way.line,
             position: way.position,
-            in_cursor_mode: way.told.offset.is_some(),
+            in_cursor_mode: way.in_cursor_mode,
             kept: None,
         });
     }

@@ -10,8 +10,9 @@
 //!   dispatches `dir.up`, which opens the file's directory with the
 //!   cursor on the file: a jump.
 //! * **Leaving.** Focus moving off the pane while the directory is
-//!   current dispatches `nav.goto` back to the area's file at its line,
-//!   then `nav.update` with its top line: a jump too, so `nav.back`
+//!   current dispatches `nav.goto` back to the area's file at the place
+//!   the session left in it, then `nav.update` with its top line: a jump
+//!   too, so `nav.back`
 //!   re-enters the listing. Never `doc.open`. The area stays on the
 //!   place it stands on ([`crate::away`]).
 //! * **Following.** A directory made current while the area shows a
@@ -54,7 +55,7 @@ pub(crate) fn enter(context: &mut Context<'_, ViewState>) {
 }
 
 /// What follows focus moving off the pane: the area's file is made
-/// current again at its line and top line, or, with no file in the
+/// current again at the place left and its top line, or, with no file in the
 /// area, the directory goes back to the area.
 ///
 /// # Errors
@@ -72,7 +73,12 @@ pub(crate) fn leave(context: &mut Context<'_, ViewState>) -> Result<(), Error> {
     let list = context.dispatch("nav.history", json!({}))?;
     let way = context.state_mut().way_back(position, &list);
     let told = way.told;
-    context.dispatch("nav.goto", json!({ "path": path, "line": told.line }))?;
+    let mut place = json!({ "path": path });
+    match told.offset {
+        Some(offset) => place["offset"] = json!(offset),
+        None => place["line"] = json!(told.line),
+    }
+    context.dispatch("nav.goto", place)?;
     context.dispatch("nav.update", told.params())?;
     let list = context.dispatch("nav.history", json!({}))?;
     let mut info = context.dispatch("session.info", json!({}))?;
