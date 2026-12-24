@@ -27,3 +27,8 @@ fn finds(pattern: &str, at: u64) {
 fn an_operator_with_nothing_to_repeat_is_text_at_the_prompt() {
     finds("* item", 4);
 }
+
+#[test]
+fn a_zero_in_braces_is_text_at_the_prompt() {
+    finds("\"{0}\"", 5);
+}
