@@ -315,11 +315,13 @@ pub(super) fn oracle_dispatch(
     }
 }
 
-/// Where a view is: the cursor's source line and the top line's.
+/// Where a view is: the cursor's source line, the top line's, and the rows
+/// told with them.
 #[derive(Debug, PartialEq, Eq)]
 struct Place {
     cursor: Option<usize>,
     top: Option<usize>,
+    rows: Option<(usize, Option<usize>)>,
 }
 
 fn place(event_loop: &mut EventLoop) -> Place {
@@ -327,6 +329,7 @@ fn place(event_loop: &mut EventLoop) -> Place {
     Place {
         cursor: position.map(|p| p.line),
         top: position.map(|p| p.rows.top_line),
+        rows: position.map(|p| (p.rows.top_row, p.rows.cursor_row)),
     }
 }
 
@@ -336,6 +339,7 @@ fn oracle_place(event_loop: &mut oracle::EventLoop) -> Place {
     Place {
         cursor: position.map(|p| p.line),
         top: position.map(|p| p.top_line),
+        rows: position.map(|p| (p.top_row, p.cursor_row)),
     }
 }
 
@@ -495,19 +499,10 @@ fn indexed_step() -> impl Strategy<Value = Step> {
     ]
 }
 
-/// A command's result with an error reduced to its code, and a location
-/// without the rows of its view, which the oracle does not report, so that
-/// two views' results can be compared.
+/// A command's result with an error reduced to its code, so that two
+/// views' results can be compared.
 fn comparable(result: Result<Value, Value>) -> Result<Value, Value> {
-    let rowless = |mut result: Value| {
-        for at in ["/view", "/location/view"] {
-            if let Some(view) = result.pointer_mut(at).and_then(Value::as_object_mut) {
-                view.retain(|name, _| name != "top_row" && name != "cursor_row");
-            }
-        }
-        result
-    };
-    result.map(rowless).map_err(|error| error["code"].clone())
+    result.map_err(|error| error["code"].clone())
 }
 
 /// Checks the area's window after `step`: no larger than the bound,
