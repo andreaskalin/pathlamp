@@ -400,18 +400,21 @@ impl DocView {
 
     /// Takes the column cursor off and leaves the view on the place it
     /// shows: the cursor is the row with the text the column cursor was
-    /// on, also in the next new layout.
+    /// on, also in the next new layout. On a row that draws none it is at
+    /// the start of the line the column cursor was on.
     pub(crate) fn end_column(&mut self) {
-        if self.column.is_none() {
+        let Some(at) = self.column_place() else {
             return;
-        }
+        };
         let place = self.place_to_keep(None);
         self.column = None;
         let Some(mut place) = place else { return };
         place.held.column = None;
-        if place.held.on_character {
-            self.placed = place.offset.map(|offset| (self.global_cursor(), offset));
+        if !place.held.on_character {
+            place.offset = Some(at.offset);
+            place.held.shown = at.line.cast_signed() - place.line.cast_signed();
         }
+        self.placed = place.offset.map(|offset| (self.global_cursor(), offset));
         self.held = Some((self.anchor(), place));
     }
 
