@@ -1141,6 +1141,7 @@ name = "pathlamp-platform"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "pathlamp-ptytest",
  "portable-pty",
  "proptest",
  "signal-hook",
