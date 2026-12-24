@@ -65,3 +65,13 @@ so that my fingers are right.
 * Left to the implementer: the help sheet (its labels, "next match" and
   "previous match", stay true), the sentence in the user guide, and
   `docs/commands.md`, generated.
+
+## Settled after the tests (2026-12-24)
+
+* With no search before, and when the last pattern no longer matches, an empty
+  line closes the prompt and answers with the error `n` gives
+  (`search.no_pattern`, or the one for no match), which the status line shows.
+  The description of `prompt.accept` says that this one closes the prompt.
+* `search.next` during a search in progress goes forward, as today.
+* The orchestrator changed the `?` case of
+  `an_accepted_search_replaces_the_one_before`, which had the old `n`.
