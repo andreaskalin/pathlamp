@@ -34,3 +34,31 @@ so that the viewer can be used there.
 * **Red on Windows:** a test that runs only there is shown to fail by a run of the
   `windows` job on the red commit; `xtask red` on Linux covers the platform-free ones.
 * **Points:** 5. **Model:** sonnet (writer), opus (implementer). After windows-console-modes.
+
+## Test writer's notes
+
+* The pure function is `pathlamp_platform::console::Translator::feed`, a stub. Red on
+  every system (`red:` commit): `crates/pathlamp-platform/tests/console.rs` (each
+  rule, two properties) and `crates/pathlamp-term/tests/console.rs` (the bytes decode
+  to the same keys as the terminal's own). How bytes are cut into pieces is free; a
+  resize keeps its place among them.
+* Red on Windows only (`red:` commit): `crates/pathlamp-term/tests/console_input.rs`,
+  through `Reader` in the fixture's new `keys` step. The case without a document also
+  runs on Linux and passes there, so the expectations are what Linux does. The case
+  with a document on standard input is Windows only.
+* The fixture takes raw mode with `tty::raw_mode` and turns bracketed paste on.
+* `Reader::open` also asks `signals::listen` for `SIGWINCH`, which answers
+  `Unsupported` on Windows: that has to go for the test to pass.
+* Microsoft's KEY_EVENT_RECORD page contradicts none of the rules; it does not
+  describe the character on the release of Alt, which crossterm relies on too.
+* "Unit 0 gives nothing" may lose Ctrl+Space, a NUL byte on Linux. Not tried: what
+  record the console makes of it with virtual terminal input on. No test pins a
+  unit 0 record of virtual key 0.
+* Not tested: `pause` and `resume`, `quiesce` and `discard` on Windows, mouse reports,
+  replies to queries, what a resize between the two halves of a character does,
+  a paste larger than one read of records.
+* Never run on Windows. Unsure: whether the runner's console host passes `ESC [ 200 ~`
+  through to the program (the current source of Windows Terminal does with virtual
+  terminal input on; the runner's inbox host may be older), whether a lone `ESC` from
+  the pseudo-console's terminal arrives at once, and whether a resize of the
+  pseudo-console gives a window size record.

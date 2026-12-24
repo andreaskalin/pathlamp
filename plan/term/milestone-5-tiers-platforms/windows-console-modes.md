@@ -28,3 +28,24 @@ so that my shell works as before when pathlamp ends.
 * **Red on Windows:** a test that runs only there is shown to fail by a run of the
   `windows` job on the red commit; `xtask red` on Linux covers the platform-free ones.
 * **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+
+## Test writer's notes
+
+* Red on Windows only (`red:` commit): `crates/pathlamp-platform/tests/console_modes.rs`:
+  the size of a 97x31 pseudo-console, both modes back after a drop and after a panic.
+  Each test starts the test executable again in the pseudo-console; the child sets
+  shell modes first (cooked input, output without virtual terminal processing).
+* Raw is asserted as: line, echo and processed input off; virtual terminal input and
+  window input on; processed output and virtual terminal processing on. Nothing is
+  said about `DISABLE_NEWLINE_AUTO_RETURN` or quick edit.
+* Guard (`test:` commit, Windows only, passes today): a detached process gets an
+  error from `size`, `raw_mode`, `open_input` and `discard_input`.
+* Not tested: the refusal of a console without virtual terminal processing (there is
+  none to test with), `size` with standard output redirected, raw mode taken twice.
+* `lifecycle` enters raw mode through crossterm, not through `tty::raw_mode`; on
+  Windows crossterm turns line, echo and processed input off and sets neither virtual
+  terminal input nor window input. No test here covers that; windows-viewer must.
+* Never run: there is no Windows machine. Types are checked with clippy for
+  `x86_64-pc-windows-msvc`. Unsure: that `portable-pty`'s pseudo-console asks only for
+  the cursor (`ESC [ 6 n`, answered by the test) before the child's output, and that
+  a child started by it has console standard handles.
