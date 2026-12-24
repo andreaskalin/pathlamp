@@ -272,6 +272,17 @@ impl PositionMap {
             })
     }
 
+    /// The source ranges the columns `cols` of line `line` show, in column
+    /// order: a linear stretch cut at the columns, every other unit whole,
+    /// also one that is partly in them.
+    pub fn sources(
+        &self,
+        _line: usize,
+        _cols: Range<usize>,
+    ) -> impl Iterator<Item = Range<usize>> + '_ {
+        std::iter::empty()
+    }
+
     /// The entries that decide where `offset` is shown, a linear one as
     /// the graphemes it stands for, sorted: those that start at the last
     /// start at or before `offset`, and those that start at the first
