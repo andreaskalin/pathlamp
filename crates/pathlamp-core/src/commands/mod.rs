@@ -68,12 +68,13 @@ pub(crate) use doc::{note_reads, publish_entered};
 pub use editor::EditorEnv;
 pub(crate) use fs::fallback_root;
 pub(crate) use git_marks::sync as sync_marks;
-pub(crate) use hooks::{apply as apply_hooks, run as run_hooks};
+pub(crate) use hooks::{act, apply as apply_hooks, rest, run as run_hooks};
 pub use keys::{KeyFeed, Ran};
 pub(crate) use keys::{
     apply_user_file as apply_user_keys, contexts_mut, feed_key, key_timeout, pending,
 };
-pub(crate) use nav::jump_list;
+pub(crate) use nav::{heading_trail, jump_list};
+pub use open::Edition;
 pub(crate) use open::Open;
 pub use open::{held_history_entry, hold_history_entry, search_number};
 pub use open_with::Opener;

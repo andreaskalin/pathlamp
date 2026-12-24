@@ -972,6 +972,12 @@ fn applied(view: &ViewState) -> Vec<&'static str> {
         .collect()
 }
 
+/// Whether the key stack holds the contexts the document area wants, on
+/// top of what the pane layer wants.
+pub(crate) fn is_applied(view: &ViewState) -> bool {
+    wanted(view) == applied(view) && view.panes.context_synced(view.help_focused())
+}
+
 /// Takes the `cursor`, `select` and `record` contexts off the key stack,
 /// if the front end put them there: before the pane layer syncs. They
 /// stay when they are still the ones wanted and the pane layer under
@@ -981,8 +987,7 @@ fn applied(view: &ViewState) -> Vec<&'static str> {
 pub(crate) fn release(session: &mut pathlamp_core::Session) {
     let view = view_of(session);
     let applied = applied(view);
-    let stays = wanted(view) == applied && view.panes.context_synced(view.help_focused());
-    if applied.is_empty() || stays {
+    if applied.is_empty() || is_applied(view) {
         return;
     }
     view.cursor_applied = false;

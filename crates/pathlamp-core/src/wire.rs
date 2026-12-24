@@ -44,7 +44,8 @@ impl Response {
 
 /// Handles one line: a request or a batch array of requests. Returns
 /// the encoded response line (without a newline), or `None` if every
-/// request was a notification.
+/// request was a notification. The client catches up between the
+/// requests of a batch ([`Session::set_between_commands`]).
 pub fn handle_line(session: &mut Session, line: impl AsRef<[u8]>) -> Option<String> {
     let message: Value = match serde_json::from_slice(line.as_ref()) {
         Ok(message) => message,
@@ -59,10 +60,13 @@ pub fn handle_line(session: &mut Session, line: impl AsRef<[u8]>) -> Option<Stri
             Some(encode(&Response::new(Value::Null, Err(error))))
         }
         Value::Array(requests) => {
-            let responses: Vec<Response> = requests
-                .into_iter()
-                .filter_map(|request| handle(session, request))
-                .collect();
+            let mut responses = Vec::new();
+            for (at, request) in requests.into_iter().enumerate() {
+                if at > 0 {
+                    session.catch_up_client();
+                }
+                responses.extend(handle(session, request));
+            }
             (!responses.is_empty()).then(|| encode(&responses))
         }
         request => handle(session, request).map(|response| encode(&response)),

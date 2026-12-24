@@ -138,10 +138,10 @@ struct PathSegment {
 
 /// One enclosing heading, as `nav.breadcrumbs` lists it.
 #[derive(Serialize, JsonSchema)]
-struct TrailHeading {
+pub(crate) struct TrailHeading {
     /// 1 to 6.
     level: u8,
-    text: String,
+    pub(crate) text: String,
     slug: String,
 }
 
@@ -446,33 +446,41 @@ fn breadcrumbs(open: &Open) -> Result<Breadcrumbs, Error> {
             path: s.path.to_string_lossy().into_owned(),
         })
         .collect();
-    let cursor = open.location().map_or(0, |l| l.pos.offset);
-    let mut heading_trail: Vec<TrailHeading> = Vec::new();
+    Ok(Breadcrumbs {
+        segments,
+        heading_trail: heading_trail(open),
+    })
+}
+
+/// The headings enclosing the cursor in the current document, outermost
+/// first: the part of `nav.breadcrumbs` that changes as the cursor moves
+/// in it.
+pub(crate) fn heading_trail(open: &Open) -> Vec<TrailHeading> {
+    let mut trail: Vec<TrailHeading> = Vec::new();
     // A markdown or help document is held as parsed, so its headings
     // are read from it, not from the text parsed again: that took a
     // long document most of a second at every cursor line.
-    if matches!(document.kind, DocumentKind::Markdown | DocumentKind::Help) {
-        for heading in pathlamp_markdown::outline(document)
-            .into_iter()
-            .take_while(|h| h.pos.offset <= cursor)
-        {
-            while heading_trail
-                .last()
-                .is_some_and(|t| t.level >= heading.level)
-            {
-                heading_trail.pop();
-            }
-            heading_trail.push(TrailHeading {
-                level: heading.level,
-                text: heading.text,
-                slug: heading.slug,
-            });
+    let Some(document) = open
+        .current()
+        .filter(|d| matches!(d.kind, DocumentKind::Markdown | DocumentKind::Help))
+    else {
+        return trail;
+    };
+    let cursor = open.location().map_or(0, |l| l.pos.offset);
+    for heading in pathlamp_markdown::outline(document)
+        .into_iter()
+        .take_while(|h| h.pos.offset <= cursor)
+    {
+        while trail.last().is_some_and(|t| t.level >= heading.level) {
+            trail.pop();
         }
+        trail.push(TrailHeading {
+            level: heading.level,
+            text: heading.text,
+            slug: heading.slug,
+        });
     }
-    Ok(Breadcrumbs {
-        segments,
-        heading_trail,
-    })
+    trail
 }
 
 /// The name to look up when the link `id` of the current document is

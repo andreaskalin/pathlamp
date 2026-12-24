@@ -22,7 +22,7 @@
 //! place ends as soon as the view shows a document in the area again,
 //! whether it was used or not, so it cannot come back later.
 
-use pathlamp_core::Session;
+use pathlamp_core::{Edition, Session};
 use serde_json::{Value, json};
 
 use crate::held::HeldPlace;
@@ -47,8 +47,8 @@ pub(crate) struct Left {
     /// The history entry of the location left, and that location.
     index: u64,
     location: Value,
-    /// The revision of the file the area showed.
-    revision: Option<u64>,
+    /// The edition of the file the area showed.
+    edition: Option<Edition>,
     /// The source line the session had the cursor on, in the text shown.
     pub(crate) line: usize,
     /// Where the view was, as it told the session.
@@ -87,15 +87,15 @@ impl Left {
         told
     }
 
-    /// Whether this is of `revision` of its file. A reload gives another,
-    /// also one of the same text.
-    pub(crate) fn is_of(&self, revision: Option<u64>) -> bool {
-        self.revision == revision
+    /// Whether this is of `edition` of its file. A reload gives another,
+    /// also one of the same text, and so does closing and opening it.
+    pub(crate) fn is_of(&self, edition: Option<Edition>) -> bool {
+        self.edition == edition
     }
 
     /// Whether the session, at `location` of history entry `index` in
-    /// `revision` of the file, is back where this was left. In another
-    /// revision the session has found the location again itself, which
+    /// `edition` of the file, is back where this was left. In another
+    /// edition the session has found the location again itself, which
     /// alters it (its anchor) also when it is the same place. `once` says
     /// that the location moved only once since the view last followed: a
     /// location with no view in it is also what a jump to its line would
@@ -104,12 +104,12 @@ impl Left {
         &self,
         index: u64,
         location: &Value,
-        revision: Option<u64>,
+        edition: Option<Edition>,
         once: bool,
     ) -> bool {
         index == self.index
             && (once || !location["view"].is_null())
-            && if self.is_of(revision) {
+            && if self.is_of(edition) {
                 *location == self.location
             } else {
                 location["path"] == self.location["path"]
@@ -181,7 +181,7 @@ pub(crate) fn depart(session: &mut Session, last: Option<u64>, once: bool) {
     view.away.left = find(&known, [last, before]).map(|index| Left {
         index,
         location: known,
-        revision: view.area().revision(),
+        edition: view.area().edition(),
         line: view.session_line,
         position,
         in_cursor_mode: position.offset.is_some(),
@@ -244,7 +244,7 @@ impl ViewState {
         self.away.left = Some(Left {
             index,
             location,
-            revision: self.area().revision(),
+            edition: self.area().edition(),
             line: way.line,
             position: way.position,
             in_cursor_mode: way.told.offset.is_some(),

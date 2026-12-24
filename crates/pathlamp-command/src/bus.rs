@@ -124,6 +124,12 @@ impl Bus {
         seq
     }
 
+    /// How many events have been published: while it is the same, there
+    /// is none to take, from any thread.
+    pub fn published(&self) -> u64 {
+        self.lock().next_seq - FIRST_SEQ
+    }
+
     /// Subscribes to the events whose name [`matches`] `pattern`. Only
     /// events published after this call are received. At most
     /// [`MAX_QUEUED_EVENTS`] are queued; further ones are dropped while
@@ -220,6 +226,16 @@ mod tests {
         let bus = Bus::new();
         assert_eq!(bus.publish("a.b", json!(null)), FIRST_SEQ);
         assert_eq!(bus.publish("a.b", json!(null)), FIRST_SEQ + 1);
+    }
+
+    #[test]
+    fn published_counts_every_event_whether_received_or_not() {
+        let bus = Bus::new();
+        assert_eq!(bus.published(), 0);
+        bus.publish("a.b", json!(null));
+        let _received = bus.subscribe("*");
+        bus.clone().publish("a.b", json!(null));
+        assert_eq!(bus.published(), 2);
     }
 
     #[test]

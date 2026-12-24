@@ -9,8 +9,9 @@
 //! The data is read by [`refresh`], which the loop calls after every
 //! dispatch: `nav.breadcrumbs` is asked again only when the session's
 //! generation or the cursor's source line (what `nav.update` was told)
-//! differ from what the last answer was read for. [`draw`] is a function
-//! of that data and the view state.
+//! differ from what the last answer was read for; when only the line does,
+//! only the trail is read, as the segments are looked up in the file
+//! system. [`draw`] is a function of that data and the view state.
 //!
 //! Separators come from the glyph set: `›` and `·` with the Unicode
 //! glyphs, `>` and `|` otherwise. When the row is too narrow the
@@ -48,6 +49,16 @@ pub(crate) fn refresh(session: &mut Session) {
         .expect("the session has the view extension (pathlamp_tui::register)");
     let key = (generation, view.active().cursor_source_line());
     if view.crumbs.key == Some(key) {
+        return;
+    }
+    if matches!(view.crumbs.key, Some((read, _)) if read == generation) {
+        let trail = session.heading_trail();
+        let crumbs = &mut session
+            .state_mut::<ViewState>()
+            .expect("the session has the view extension (pathlamp_tui::register)")
+            .crumbs;
+        crumbs.key = Some(key);
+        crumbs.trail = trail.iter().map(|text| clean(text)).collect();
         return;
     }
     let answer = session.dispatch("nav.breadcrumbs", json!({})).ok();

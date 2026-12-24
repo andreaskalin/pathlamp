@@ -56,7 +56,9 @@
 use std::cmp::Ordering;
 use std::ops::Range;
 
-use pathlamp_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use pathlamp_core::command::{
+    CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
+};
 use pathlamp_layout::{Layout, LineUnit};
 use ratatui::buffer::Buffer;
 use ratatui::style::Modifier;
@@ -423,7 +425,7 @@ struct ColumnResult {
 
 /// Registers `view.column`.
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "view.column",
             Layer::View,
@@ -447,9 +449,14 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              with no value character, error 1006 (view.no_client) when no \
              client is attached.",
         ),
-        |view: &mut ViewState, p: ColumnParams| {
+        |context: &mut Context<'_, ViewState>, p: ColumnParams| {
+            let view = context.state_mut();
             view.client_size()?;
             let enabled = p.enabled.unwrap_or(view.active().column.is_none());
+            if enabled {
+                crate::search_marks::refresh_in(context);
+            }
+            let view = context.state_mut();
             if enabled {
                 view.column_on()?;
             } else {
@@ -472,17 +479,28 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 /// prompt is open ([`crate::search_mode`]). A column cursor turned on
 /// while a pane had the focus was no mode yet, and stays.
 pub(crate) fn leave_unfocused(session: &mut pathlamp_core::Session) {
-    let prompt = crate::prompt::leaves_cursor_mode(session);
-    let view = session
-        .state_mut::<ViewState>()
-        .expect("the session has the view extension (pathlamp_tui::register)");
-    if view.cursor_applied && (prompt || view.panes.focused_context().is_some()) {
+    if leaves_unfocused(session) {
+        let view = view_of(session);
         if view.panes.is_focused(crate::dir_pane::NAME) {
             // The reader comes back to the place ([`crate::away`]).
             view.area_mut().end_column();
         }
         view.area_mut().leave_cursor_mode();
     }
+}
+
+/// Whether [`leave_unfocused`] would leave the cursor mode: also right
+/// after a catch-up, for one turned on in a prompt.
+pub(crate) fn leaves_unfocused(session: &mut pathlamp_core::Session) -> bool {
+    let prompt = crate::prompt::leaves_cursor_mode(session);
+    let view = view_of(session);
+    view.cursor_applied && (prompt || view.panes.focused_context().is_some())
+}
+
+fn view_of(session: &mut pathlamp_core::Session) -> &mut ViewState {
+    session
+        .state_mut::<ViewState>()
+        .expect("the session has the view extension (pathlamp_tui::register)")
 }
 
 /// Draws the column cursor over the document rows already in `buffer`:

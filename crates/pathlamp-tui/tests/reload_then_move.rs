@@ -159,10 +159,9 @@ fn a_search_after_a_reload_keeps_the_cursor_mode_as_it_does_alone() {
     assert_as_alone(&[column], &[("search.next", json!({}))]);
 }
 
-/// The motions of the view itself: the view makes them in the text it
-/// still shows, and the session hears of them after the reload. (The
-/// column is on a line that does not change: a reload finds a changed
-/// line again by its number, and the column at its start.)
+/// The motions of the view itself. (The column is on a line that does
+/// not change: a reload finds a changed line again by its number, and
+/// the column at its start.)
 fn motions() -> Vec<(&'static str, Value)> {
     vec![
         ("view.goto", json!({"target": "line", "value": 20})),
@@ -197,27 +196,26 @@ fn a_motion_of_the_view_before_a_reload_in_one_request_is_kept_by_it() {
     }
 }
 
+/// A line number is one of the text the reload brought, as in two
+/// requests.
 #[test]
-fn a_motion_of_the_view_and_lines_inserted_above_keep_the_text_gone_to() {
-    let (mut view, _dir, path) = viewer(&text());
-    batch(
-        &mut view,
-        &[("view.goto", json!({"target": "line", "value": 20}))],
-    );
-    let wanted = state_of(&mut view);
-    let (mut view, _dir, other) = viewer(&text());
-    std::fs::write(&other, format!("new one\nnew two\n{}", text())).unwrap();
-    batch(
-        &mut view,
-        &[
-            reload(&other),
-            ("view.goto", json!({"target": "line", "value": 20})),
-        ],
-    );
-    let now = state_of(&mut view);
-    assert_eq!(now.0["line"], 22, "{now:#?}");
-    assert_eq!(now.2, wanted.2, "the screen");
-    drop(path);
+fn a_motion_of_the_view_after_a_reload_counts_lines_in_the_new_text() {
+    let goto = ("view.goto", json!({"target": "line", "value": 20}));
+    let inserted = format!("new one\nnew two\n{}", text());
+    let run = |together: bool| {
+        let (mut view, _dir, path) = viewer(&text());
+        std::fs::write(&path, &inserted).unwrap();
+        if together {
+            batch(&mut view, &[reload(&path), goto.clone()]);
+        } else {
+            batch(&mut view, &[reload(&path)]);
+            batch(&mut view, std::slice::from_ref(&goto));
+        }
+        state_of(&mut view)
+    };
+    let now = run(true);
+    assert_eq!(now.0["line"], 20, "{now:#?}");
+    assert_eq!(now, run(false));
 }
 
 #[test]

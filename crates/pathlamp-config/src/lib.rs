@@ -230,6 +230,8 @@ struct Entry {
 /// The registered options with their current values.
 pub struct Options {
     entries: BTreeMap<String, Entry>,
+    /// See [`changes`](Options::changes).
+    changes: u64,
 }
 
 fn accepts<T: DeserializeOwned>(value: &Value) -> bool {
@@ -241,6 +243,7 @@ impl Options {
     pub fn builtin() -> Self {
         let mut options = Options {
             entries: BTreeMap::new(),
+            changes: 0,
         };
         options.register(
             "profile",
@@ -620,17 +623,26 @@ impl Options {
             .expect("the entry was found above");
         entry.value = value;
         entry.source = source;
+        self.changes += 1;
         Ok(())
     }
 
     /// Re-applies the runtime values of `earlier` on top of these
     /// options, so a reload keeps what `config.set` changed.
+    /// [`changes`](Options::changes) goes on from those of `earlier`.
     pub fn keep_runtime_of(&mut self, earlier: &Options) {
+        self.changes += earlier.changes + 1;
         for (name, entry) in &earlier.entries {
             if entry.source == Source::Runtime {
                 let _ = self.set(name, entry.value.clone());
             }
         }
+    }
+
+    /// Raised each time an option is set: while it is the same, so is
+    /// every value.
+    pub fn changes(&self) -> u64 {
+        self.changes
     }
 
     /// Flips a boolean option and returns the new value. An option

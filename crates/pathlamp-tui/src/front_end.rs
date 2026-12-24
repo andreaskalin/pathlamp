@@ -156,21 +156,27 @@ impl FrontEnd for Client {
         let requested = view_of(session).take_resized() || requested;
         let owed = std::mem::take(&mut view_of(session).owes_full);
         let told = view_of(session).size().expect("attached in resize");
-        // What a redraw between keys owes is a full present, and the
+        // What a redraw between commands owes is a full present, and the
         // terminal's size when it has changed; the view has taken the
-        // size it had already, between the keys.
+        // size it had already, between the commands.
         if requested || (owed && self.current_size(told) != told) {
             FrontEnd::resize(self, session, told);
         }
         requested || owed
     }
 
-    /// The view catches up, and takes the size it has again when a
+    /// The view catches up when anything happened that it has not seen
+    /// ([`is_caught_up`]), else only tells where it is now, if it moved;
+    /// and it takes the size it has again when a
     /// redraw or a resize was asked for, as a loop turn would; the
     /// terminal is asked for its size, and the screen painted anew, at
-    /// the end of the call (`owes_full`).
-    fn between_keys(session: &mut Session) {
-        catch_up(session, None);
+    /// the end of the request (`owes_full`).
+    fn between_commands(session: &mut Session) {
+        if is_caught_up(session) {
+            tell_place(session);
+        } else {
+            catch_up(session, None);
+        }
         let requested = session
             .state_mut::<Requested>()
             .is_some_and(Requested::take);
@@ -238,12 +244,64 @@ fn pasted(client: &mut Client, session: &mut Session, text: &str, cut: bool) -> 
     Some(client.dispatched(session))
 }
 
-/// Brings the view up to date with what the session just ran: after a
-/// command, and between two keys fed in one call, so that a key is
-/// read in the key context the key before it left. `coloured` says
-/// whether token colours are wanted; `None` leaves them to the next
-/// full catch-up.
+/// What the view has caught up with of what it does not hold itself, to
+/// tell whether it has to again.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Seen {
+    /// The events published ([`pathlamp_core::command::Bus::published`]):
+    /// a document closed or reloaded, a job done.
+    events: u64,
+    /// The options set (`Session::config_changes`).
+    options: u64,
+    /// The columns of the document, which the help is made for.
+    width: u16,
+}
+
+impl Seen {
+    fn now(session: &mut Session) -> Seen {
+        Seen {
+            events: session.registry().bus().published(),
+            options: session.config_changes(),
+            width: view_of(session).document_width(),
+        }
+    }
+}
+
+/// Whether [`catch_up`] would find nothing to do, but for [`tell_place`]
+/// and the search marks, which a frame shows and `view.column` asks for
+/// itself ([`crate::search_marks`]): no event, option or width it has not seen, the session's location followed, and the key
+/// contexts, the pending keys and the follow state as they are. Asked
+/// between the commands of one request, where most commands leave nothing
+/// and a catch-up costs many times what they do. A part of [`catch_up`]
+/// that begins to read something else has to be told of here.
+fn is_caught_up(session: &mut Session) -> bool {
+    let seen = Seen::now(session);
+    let generation = session.generation();
+    let following = session.follow_state();
+    if !crate::prompt::is_applied(session) || crate::column::leaves_unfocused(session) {
+        return false;
+    }
+    let pending = session.pending_keys();
+    let view = view_of(session);
+    view.caught_up == Some(seen)
+        && view.shown == Some(generation)
+        && view.pending == pending
+        && crate::following::is_known(view, following)
+        && view.hints_applied == view.active().hints.is_some()
+        && view.ask_applied == view.question.is_some()
+        && crate::selection::is_applied(view)
+        && !crate::record::leaves_changed(view)
+}
+
+/// Brings the view up to date with what the session just ran, and tells
+/// the session where the view is: after a command, and between two
+/// commands of one request or keys fed in one call, so that each is run
+/// as if sent alone. `coloured` says whether token colours are wanted;
+/// `None` leaves them to the next full catch-up.
 fn catch_up(session: &mut Session, coloured: Option<bool>) {
+    // Before anything is taken: what comes meanwhile is seen next time.
+    let seen = Seen::now(session);
+    view_of(session).caught_up = Some(seen);
     crate::closed::refresh(session);
     crate::indexing::reask(session);
     crate::help::fit(session);
@@ -264,8 +322,7 @@ fn catch_up(session: &mut Session, coloured: Option<bool>) {
     crate::search_marks::refresh(session);
     crate::results::refresh(session);
     crate::prompt::refresh(session);
-    report_view(session);
-    crate::breadcrumbs::refresh(session);
+    tell_place(session);
     crate::column::leave_unfocused(session);
     crate::record::leave_changed(session);
     // Hints sit on top of the pane layer's entry, which pops only its
@@ -284,6 +341,14 @@ fn catch_up(session: &mut Session, coloured: Option<bool>) {
     crate::external::apply(session);
     let pending = session.pending_keys();
     view_of(session).set_pending(pending);
+}
+
+/// What a view that moved, and nothing else, owes: the session is told
+/// where it is, and the breadcrumbs are those of its line. Nothing when it
+/// stands where it was.
+fn tell_place(session: &mut Session) {
+    report_view(session);
+    crate::breadcrumbs::refresh(session);
 }
 
 /// Tells the session where the view is when it has moved since the

@@ -14,6 +14,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::jobs::FollowUp;
+use crate::session::between_commands;
 
 /// The most bytes kept of each of the program's streams.
 pub(super) const STREAM_LIMIT: usize = 1 << 20;
@@ -79,10 +80,12 @@ pub(super) fn prepare(declaration: &Declaration) -> (Interpreter, Option<FollowU
 
 /// Dispatches each line in order, as a request is dispatched; a line
 /// that is invalid or fails is recorded and the next one runs. The
-/// results are dropped.
+/// results are dropped. Each runs on what the one before it left, and
+/// the first on what ran before the program ended ([`between_commands`]).
 fn run(registry: &mut Registry, lines: Vec<Line>) -> Commands {
     let mut commands = Commands::default();
     for line in lines {
+        between_commands(registry);
         let outcome = match line.parsed {
             Parsed::Command { method, params } | Parsed::Request { method, params } => registry
                 .dispatch(&method, params)
