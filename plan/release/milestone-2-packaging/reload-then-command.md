@@ -51,10 +51,10 @@ so that I do not need a second request to be right.
   commands.
 * **Tried against a throwaway prototype** (not committed): the hook
   `keys.feed` uses between keys, called before each request of a batch
-  and each printed line, turns every test green but the two changed ones
-  below before they were changed, and the cost guard red: it costs
-  65-130 us a command, over the bounds. The catch-up has to be skipped,
-  or be far cheaper, when nothing has happened that it must see.
+  and before each printed line, turns every red test green. It is not
+  enough for the cost guard: a full catch-up costs 70-130 us a command
+  in a debug build, over the bounds. The catch-up has to be skipped, or
+  be far cheaper, when nothing has happened that it must see.
 * **Files:** `reload_then_command.rs`,
   `several_in_one_request_property.rs`,
   `several_in_one_request_guards.rs`, `one_request_budget.rs`,
