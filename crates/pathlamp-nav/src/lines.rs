@@ -133,6 +133,17 @@ impl<'a> Lines<'a> {
         })
     }
 
+    /// The line of the new text with the number of `line`, which was not
+    /// found, when it may be that line, changed: its text is new, not that
+    /// of another old line.
+    pub fn in_its_place(&self, line: usize) -> Option<usize> {
+        let index = self.index();
+        let id = index.new.id(line)?;
+        let (text, _) = index.texts[id as usize];
+        let known = !index.old.places(id).is_empty() || index.outside(self.old).contains(text);
+        (!known).then_some(line)
+    }
+
     /// The place `line` has as one in common at the top or the bottom,
     /// when that is sure. The top comes first: nothing above the line
     /// changed.
@@ -388,10 +399,8 @@ fn common_lines(old: &TextStore, new: &TextStore) -> (usize, usize) {
     if a == b {
         return (old.line_count(), old.line_count());
     }
-    let top = common(a.as_bytes(), b.as_bytes(), |text, range| &text[range]);
-    let bottom = common(a.as_bytes(), b.as_bytes(), |text, range| {
-        &text[text.len() - range.end..text.len() - range.start]
-    });
+    let top = common_start(a.as_bytes(), b.as_bytes());
+    let bottom = common_end(a.as_bytes(), b.as_bytes());
     // The lines that end within the bytes in common.
     let above = |text: &TextStore| line_at(text, floor_boundary(text.text(), top));
     // The lines that start within them. One that starts right where they
@@ -414,6 +423,18 @@ fn common_lines(old: &TextStore, new: &TextStore) -> (usize, usize) {
     };
     let last = one_ends && line_ends(old) && line_ends(new);
     (lines + usize::from(last), below(old).min(below(new)))
+}
+
+/// How many bytes `a` and `b` have in common from their start.
+pub(crate) fn common_start(a: &[u8], b: &[u8]) -> usize {
+    common(a, b, |text, range| &text[range])
+}
+
+/// How many bytes `a` and `b` have in common from their end.
+pub(crate) fn common_end(a: &[u8], b: &[u8]) -> usize {
+    common(a, b, |text, range| {
+        &text[text.len() - range.end..text.len() - range.start]
+    })
 }
 
 /// How many bytes `a` and `b` have in common from one end; `part` takes

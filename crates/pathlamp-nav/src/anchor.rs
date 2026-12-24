@@ -7,6 +7,8 @@
 //!    and after it are the same in both texts, and stage 2 does not find
 //!    the line somewhere else with a neighbour beside it. (In text that
 //!    repeats itself the same bytes can be another record's.)
+//!    Nor when the line is there, but longer or shorter by a change before
+//!    the offset.
 //! 2. **Snippet**: the line itself, found by its text, the anchor's
 //!    [snippet](Anchor::snippet), as a whole line without the whitespace
 //!    around it (a snippet cut from a longer line: as the start of one).
@@ -21,6 +23,19 @@
 //!    that line's own. With no neighbour in common, only a text that each
 //!    revision has once is found. A blank line that is not found goes to
 //!    the nearest line above it that has text.
+//!
+//!    A line that is not found is the one that has its number now, if that
+//!    is the **same line, changed**: its text is not one the old text had,
+//!    and what the two have in common, from their start and from their end,
+//!    is at least half of the shorter one. (Of the shorter one, so that a
+//!    line may grow or shrink to many times its length, as one-line JSON
+//!    does.)
+//!
+//!    Within the line, when it changed past the snippet or was found so,
+//!    the place is told by the same two parts: in the part before the
+//!    change it stays, in the part after it, it moves with the end of the
+//!    line, and in between it goes to the start of the change. Several
+//!    changes in a line are one, from the first to the last.
 //! 3. **Heading**: the start of the heading with the anchor's slug, when
 //!    the new text still has one.
 //! 4. **Line**: the start of the old line number, or of the last line
@@ -30,10 +45,13 @@
 //! caller supplies the headings, so this is the same for every kind of
 //! document; a document without headings skips stage 3.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use pathlamp_model::{Anchor, Location, View};
 use pathlamp_text::TextStore;
 
-use crate::lines::{Found, Lines, line_at, line_start, line_text};
+use crate::lines::{Found, Lines, common_end, common_start, line_at, line_start, line_text};
 
 /// How many bytes on either side of an offset stage 1 compares.
 pub const CONTEXT: usize = 64;
@@ -95,6 +113,35 @@ pub struct ReAnchor<'a> {
     old_headings: &'a [Heading],
     new_headings: &'a [Heading],
     lines: Lines<'a>,
+    /// What the pairs of an old and a new line asked for so far have in
+    /// common: a long line is compared once, not for each place in it.
+    kept: RefCell<HashMap<(usize, usize), Kept>>,
+}
+
+/// How many bytes two lines, without the whitespace around them, have in
+/// common from their start, and past those from their end; both end on
+/// character boundaries.
+#[derive(Debug, Clone, Copy)]
+struct Kept {
+    start: usize,
+    end: usize,
+}
+
+impl Kept {
+    fn of(old: &str, new: &str) -> Kept {
+        let start = floor_boundary(old, common_start(old.as_bytes(), new.as_bytes()));
+        let mut end = common_end(&old.as_bytes()[start..], &new.as_bytes()[start..]);
+        while !old.is_char_boundary(old.len() - end) {
+            end -= 1;
+        }
+        Kept { start, end }
+    }
+
+    /// Whether `old` and `new` have enough in common to be one line.
+    fn is_same_line(self, old: &str, new: &str) -> bool {
+        let both = self.start + self.end;
+        both > 0 && 2 * both >= old.len().min(new.len())
+    }
 }
 
 impl<'a> ReAnchor<'a> {
@@ -110,6 +157,7 @@ impl<'a> ReAnchor<'a> {
             old_headings,
             new_headings,
             lines: Lines::new(old, new),
+            kept: RefCell::default(),
         }
     }
 
@@ -121,7 +169,11 @@ impl<'a> ReAnchor<'a> {
         let itself = self.lines.find(line);
         if exact(self.old.text(), self.new.text(), offset) {
             let here = line_at(self.new, offset);
-            if itself.is_none_or(|found| !found.beside || found.line == here) {
+            let beside = itself.is_none_or(|found| !found.beside || found.line == here);
+            let there = itself.map(|found| found.line);
+            let there = there.or_else(|| self.changed(line));
+            let moves = there == Some(here) && self.moves_with_end(offset, line, here);
+            if beside && !moves {
                 return (offset, Stage::Exact);
             }
         }
@@ -163,11 +215,92 @@ impl<'a> ReAnchor<'a> {
     /// Stage 2: the line `offset` is on, found as `itself`, or the nearest
     /// one above it that has text when that is a blank one that is gone.
     fn by_line(&self, offset: usize, line: usize, itself: Option<Found>) -> Option<usize> {
-        let (line, found) = itself.map(|found| (line, found)).or_else(|| {
-            let above = line_with_text(self.old, line).filter(|&above| above != line)?;
-            Some((above, self.lines.find(above)?))
-        })?;
-        Some(in_line(self.old, self.new, offset, line, found.line))
+        if let Some(found) = itself {
+            return Some(self.in_line(offset, line, found.line));
+        }
+        let text = line_with_text(self.old, line)?;
+        if text == line {
+            let there = self.changed(line)?;
+            return Some(self.in_line(offset, line, there));
+        }
+        let found = self.lines.find(text)?;
+        Some(self.in_line(offset, text, found.line))
+    }
+
+    /// Where `line`, which was not found by its text, is changed.
+    fn changed(&self, line: usize) -> Option<usize> {
+        let there = self.lines.in_its_place(line)?;
+        let (old, new) = self.texts(line, there);
+        self.kept(line, there)
+            .is_same_line(old, new)
+            .then_some(there)
+    }
+
+    /// Whether `offset`, on `line`, is after the change that made it the
+    /// new line `there`, and that is longer or shorter.
+    fn moves_with_end(&self, offset: usize, line: usize, there: usize) -> bool {
+        let (old, new) = self.texts(line, there);
+        if old.len() == new.len() {
+            return false;
+        }
+        let start = line_start(self.old, line) + lead(line_text(self.old, line));
+        offset >= start + old.len() - self.kept(line, there).end
+    }
+
+    /// The texts of the old `line` and the new one `there`, without the
+    /// whitespace around them.
+    fn texts(&self, line: usize, there: usize) -> (&'a str, &'a str) {
+        let (old, new) = (line_text(self.old, line), line_text(self.new, there));
+        (old.trim(), new.trim())
+    }
+
+    fn kept(&self, line: usize, there: usize) -> Kept {
+        let mut known = self.kept.borrow_mut();
+        *known.entry((line, there)).or_insert_with(|| {
+            let (old, new) = self.texts(line, there);
+            Kept::of(old, new)
+        })
+    }
+
+    /// The place in line `there` of the new text that `offset`, on `line`
+    /// of the old one or on a blank one below it, has there. In the text of
+    /// the line it is told by what the two lines have [in common](Kept).
+    /// Outside it (the line's leading whitespace, the whitespace after it or
+    /// the empty lines below it) it keeps its distance from the text as long
+    /// as what is between the two is found beside the new text too, and else
+    /// is clamped to it. On a blank line it keeps its distance from the
+    /// line's start, as far as the new one goes.
+    fn in_line(&self, offset: usize, line: usize, there: usize) -> usize {
+        let (raw, new_raw) = (line_text(self.old, line), line_text(self.new, there));
+        let (from, to) = (line_start(self.old, line), line_start(self.new, there));
+        let (text, new_text) = self.texts(line, there);
+        if text.is_empty() {
+            return to + floor_boundary(new_raw, offset - from);
+        }
+        let start = from + lead(raw);
+        let found = to + lead(new_raw);
+        let (end, past) = (start + text.len(), found + new_text.len());
+        let (old, new) = (self.old.text(), self.new.text());
+        if offset < start {
+            let between = &old[offset..start];
+            match found.checked_sub(between.len()) {
+                Some(place) if new.get(place..found) == Some(between) => place,
+                _ => found,
+            }
+        } else if offset > end {
+            let between = &old[end..offset];
+            match new.get(past..past + between.len()) {
+                Some(same) if same == between => past + between.len(),
+                _ => past,
+            }
+        } else {
+            let kept = self.kept(line, there);
+            if end - offset <= kept.end {
+                past - (end - offset)
+            } else {
+                found + (offset - start).min(kept.start)
+            }
+        }
     }
 
     /// Stage 3: the heading `offset` is under, by its slug.
@@ -220,41 +353,6 @@ fn exact(old: &str, new: &str, offset: usize) -> bool {
 /// The bytes up to [`CONTEXT`] after `offset`.
 fn after(text: &[u8], offset: usize) -> &[u8] {
     &text[offset..(offset + CONTEXT).min(text.len())]
-}
-
-/// The place in line `there` of `new` that `offset`, on line `line` of
-/// `old` or on a blank one below it, has there. It keeps its distance
-/// from the start of the snippet as long as the old text between the two
-/// is found beside the new one too (the line's leading whitespace, or
-/// the empty lines below the line); otherwise it is clamped into the
-/// snippet. On a blank line it keeps its distance from the line's start,
-/// as far as the new one goes.
-fn in_line(old: &TextStore, new: &TextStore, offset: usize, line: usize, there: usize) -> usize {
-    let (raw, new_raw) = (line_text(old, line), line_text(new, there));
-    let (from, to) = (line_start(old, line), line_start(new, there));
-    let (snippet, _) = snippet_of(raw);
-    if snippet.is_empty() {
-        return to + floor_boundary(new_raw, offset - from);
-    }
-    let start = from + lead(raw);
-    let found = to + lead(new_raw);
-    let (end, past) = (start + snippet.len(), found + snippet.len());
-    let (old, new) = (old.text(), new.text());
-    if offset < start {
-        let between = &old[offset..start];
-        match found.checked_sub(between.len()) {
-            Some(place) if new.get(place..found) == Some(between) => place,
-            _ => found,
-        }
-    } else if offset > end {
-        let between = &old[end..offset];
-        match new.get(past..past + between.len()) {
-            Some(same) if same == between => past + between.len(),
-            _ => past,
-        }
-    } else {
-        found + (offset - start)
-    }
 }
 
 /// How many bytes of whitespace `line` starts with.

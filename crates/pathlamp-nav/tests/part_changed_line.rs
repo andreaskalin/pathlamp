@@ -93,6 +93,20 @@ fn a_repeated_record_does_not_take_the_place() {
     assert_eq!(moved(&old, &new, offset), (offset + 200, Stage::Snippet));
 }
 
+/// The line is at the same offset, with another number and another start.
+#[test]
+fn a_place_with_the_same_bytes_around_it_is_not_given_up_for_a_heading() {
+    let long = "abcdefgh ".repeat(30);
+    let old = format!("# H\na\nb\nOLD {long}\n");
+    let new = format!("# H\na\nANOLD {long}\n");
+    let slug = || Heading {
+        slug: "h".to_owned(),
+        offset: 0,
+    };
+    let place = re_anchor(&store(&old), &store(&new), &[slug()], &[slug()], 200);
+    assert_eq!(place, (200, Stage::Exact));
+}
+
 // Several lines, and endings.
 
 #[test]
