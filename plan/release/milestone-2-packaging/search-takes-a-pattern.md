@@ -138,3 +138,25 @@ so that I can search as I do there.
   `\r` finds the lines.
 * A pattern that names a CR reads a file whole in the project search, so it is
   found across a lone CR as well.
+
+## Review before the merge (2026-12-24): to correct, red tests first
+
+An opus review: 330,000 random patterns, and `less` 668 and vim 9.1 beside it.
+
+1. **`[:space:]` and `[:digit:]+` change their meaning** (a single bracket: a set of
+   characters): wrapped once more they become a POSIX class. For every
+   `mode=regex`.
+2. **A `*`, `+` or `?` with nothing before it to repeat is text**, as a `{` is, and as
+   in vim: `/*`, `/**bold**`, `/+x`, `(*p)`, `a|*b`.
+3. **`{0}` and `{1}` are text**, as they repeat nothing of use: `"{0}"` and `{{0}}` are
+   typed in source code; `{0,}`, `{0,3}` and `{1,}` are repetitions.
+4. **A class that has every character**, `[\s\S]`, is the usual way to say "across
+   lines": it names the line ends.
+5. The user guide: `/^$` and other patterns that match no character find nothing
+   (search-finds-empty-lines); the line is that of the file, not the one drawn; the
+   project search takes text unless it is asked for a pattern; the pattern for a
+   word and for a call with something in the parentheses, as examples.
+
+**Stories of their own:** search-does-not-freeze (before 0.2.0 is published),
+search-finds-empty-lines. **Left:** a script's `search.start` under an open prompt
+makes the prompt's search plain.
