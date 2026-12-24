@@ -261,3 +261,23 @@ fn a_move_by_rows_leaves_the_place_a_script_told() {
     assert_eq!(viewer.shot().line, 1, "the premise: within the line");
     assert_eq!(location(&mut viewer), told);
 }
+
+/// A match late in the cursor's row, which was left and come back to: the
+/// row begins before it, and on a narrower screen that is another row.
+#[test]
+fn a_match_in_the_cursors_row_is_the_text_left() {
+    let mut viewer = Viewer::of(Kind::Text, &[2, 60, 3], 45, HEIGHT);
+    viewer.ok("search.start", json!({"pattern": "02w023"}));
+    viewer.ok("search.accept", json!({}));
+    viewer.keys("j");
+    let mut steps = 0;
+    while !cursor_text(&mut viewer).contains("02w023") && steps < 9 {
+        viewer.keys("k");
+        steps += 1;
+    }
+    let left = cursor_text(&mut viewer);
+    assert!(left.find("02w023") > Some(20), "the premise: {left:?}");
+    back_after(&mut viewer, |viewer| viewer.resize(WIDTH, HEIGHT));
+    let back = cursor_text(&mut viewer);
+    assert!(back.contains("02w023"), "{left:?} and {back:?}");
+}
