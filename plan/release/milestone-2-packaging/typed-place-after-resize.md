@@ -56,3 +56,12 @@ Tests: `typed_place_after_resize.rs` (7, all red on b21dfd69) and
   is not the cause. The test asks for one place after Escape, as the
   criterion does; the story may instead say why not, and then the
   orchestrator takes that test out.
+
+## Settled by the orchestrator (2026-12-24)
+
+* One rule, resized or not: after a reload that leaves the match typed the
+  same and on the screen, nothing moves, the column cursor included. If a test
+  of reload-while-typing pins the column of a line typed again, say so.
+* The JSON case needs no search: a reload of one-line JSON in the cursor mode
+  leaves the view and the session apart, so `g d` looks up another word. It is
+  corrected here, search or not.
