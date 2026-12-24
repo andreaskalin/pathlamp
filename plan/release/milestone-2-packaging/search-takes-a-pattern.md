@@ -99,3 +99,19 @@ so that I can search as I do there.
   in a CRLF file `\s+$` finds trailing blanks today only because `\s` takes
   the CR; kept within the line it finds none, unless `$` also matches before
   a CRLF.
+
+## Settled again (2026-12-24)
+
+* **An empty pair of parentheses is text** in every `mode=regex`: `fn main() {` and
+  `foo()` find what is typed (vim takes parentheses as text; `less` does not). An
+  empty group is of no use to a search. Parentheses around something are a group.
+* A repetition is `{n}`, `{n,}` or `{n,m}` in digits, after something to repeat;
+  every other `{` is text: `a{,3}`, `{2}` at the start, `a{ 2 }`.
+* Lines end at LF, CRLF and a lone CR for `.`, `^`, `$` and the classes, as the
+  document's lines do: `\s+$` finds trailing blanks in a file with CRLF too.
+* A line end is named by `\n`, `\r`, the character itself, `\x0A` and the like,
+  alone or in a class, and by `(?s)` with a dot. A range or a class that only
+  contains it does not name it. In a pattern that names one, `\s` and `[^x]` still
+  stay within the line.
+* The orchestrator changed the three tests that pinned the old rule, two of them to
+  a `\n` in the pattern.
