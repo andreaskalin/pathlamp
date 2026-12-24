@@ -59,3 +59,17 @@ fn a_closed_file_that_is_gone_leaves_the_reader_in_the_directory() {
         }
     }
 }
+
+/// An editor that writes a file anew removes it for a moment.
+#[test]
+fn a_file_that_is_there_again_is_come_back_to_on_the_character() {
+    let (mut view, dir) = left(false);
+    let path = dir.path().join("a.txt");
+    ok(&mut view, "doc.close", json!({ "path": path }));
+    std::fs::remove_file(&path).unwrap();
+    key(&mut view, "esc");
+    std::fs::write(&path, text()).unwrap();
+    key(&mut view, "esc");
+    let wanted = text().find(NAME).expect("the character");
+    assert_eq!(resize_match_common::offset(&mut view), wanted);
+}
