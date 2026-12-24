@@ -352,4 +352,12 @@ mod tests {
             assert_eq!(matcher.is_line_bound(), line_bound, "{pattern}");
         }
     }
+
+    /// The syntax tree has the comment as a part of the class.
+    #[test]
+    fn a_comment_after_a_class_stays_one() {
+        for pattern in ["(?x)\\PL # none", "(?x)[^a] # none", "(?x)\\W # none"] {
+            assert_eq!(found("a-\nb", pattern).first(), Some(&"-"), "{pattern}");
+        }
+    }
 }
