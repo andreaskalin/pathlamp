@@ -81,8 +81,17 @@ fn first_difference(committed: &str, generated: &str) -> String {
     unreachable!()
 }
 
+/// How pathlamp is made (P109). `README.md` and the crate's README say
+/// the same, which a test of the binary checks.
+const MADE_WITH_AI: &str = "\
+**Made with AI.** Nearly all of pathlamp's code, tests and documentation
+were written by AI (Anthropic's Claude), directed by Andreas Kalin, who
+decides what it does and how it should behave. Changes are tested
+automatically and reviewed mainly by AI, mostly Claude but also others,
+such as OpenAI's Codex; not every line has been read by a human.";
+
 /// The text of `crates/pathlamp/acknowledgements.md`: pathlamp's own
-/// licence, `THIRD-PARTY.md`, and the notices of the packages in
+/// licence, how it is made, `THIRD-PARTY.md`, and the notices of the packages in
 /// `metadata`, identical texts once. Reads only files already on disk
 /// (the packages' sources in the cargo registry); nothing is fetched.
 pub fn generate_acknowledgements(root: &Path, metadata: &str) -> Result<String, String> {
@@ -133,6 +142,8 @@ pub fn generate_acknowledgements(root: &Path, metadata: &str) -> Result<String, 
 
     let mut out = String::new();
     out.push_str(licence.trim_end());
+    out.push_str("\n\n---\n\n");
+    out.push_str(MADE_WITH_AI);
     out.push_str("\n\n---\n\n");
     out.push_str(third_party.trim_end());
     out.push_str("\n\n## Notices\n\n");
