@@ -133,7 +133,8 @@ fn a_key_on_a_long_line_seen_from_its_start_costs_little_of_the_full_list() {
 
     let typed = fastest(|| {
         call(&mut session, "search.update", json!({ "pattern": pattern }));
-        assert_eq!(screen(&mut session, 0, 400), 1);
+        // The `v` at 199 and the one at 399.
+        assert_eq!(screen(&mut session, 0, 400), 2);
     });
 
     println!("update {typed:?}, the full list {full:?}");
