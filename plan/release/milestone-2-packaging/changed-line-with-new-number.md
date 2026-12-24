@@ -24,3 +24,26 @@ so that I do not have to look for it.
 * **Crates:** pathlamp-nav. **Split roles** (P100). After
   typed-place-after-resize.
 * **Points:** 2. **Model:** sonnet (writer), opus (implementer).
+
+## Test writer's notes (2026-12-24)
+
+* Red: `changed_line_moved.rs` (pathlamp-nav) and
+  `reload_changed_moved_line.rs` (pathlamp-tui). Guards:
+  `changed_line_moved_guards.rs`, and the cost in
+  `changed_line_moved_budget.rs` (10 times its reference in a debug build
+  before the story, 9 in a release build; the bound is 40).
+* The expected lines are all ones the present sameness rule accepts when
+  they keep their number (probed with unshifted variants of the
+  fixtures; not the heading case or the property). What is missing is
+  where to look.
+* Lines added right above the changed line: the nearest certainly kept
+  line above (`Lines::expected`) then gives the wrong number, and the one
+  below the right one.
+* The line with the old number can be a new one that passes as the same
+  line (the invoice to Rob): it must lose to the line that holds all of
+  the old one.
+* **Not decided by a test:** two new lines, at the old number and at the
+  moved one, that have about as much of the old line each; lines added
+  between two changed lines of a block, so that they moved differently; a
+  removed line whose similar neighbour changed in the same edit; a changed
+  line in a block moved to another part of the file.
