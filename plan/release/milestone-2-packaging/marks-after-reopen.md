@@ -51,3 +51,10 @@ so that I see what is new.
 * **Not tested:** a user's hook on `doc.closed` that opens the same file
   again runs before the core looks at the open files (`settle` in
   `crates/pathlamp-core/src/session.rs`), so, from reading, no new job starts.
+
+## Settled by the orchestrator (2026-12-24)
+
+* The hook `Session::hold_git_marks` for tests is accepted: hidden, as the
+  other `hold_*` are.
+* A user's hook on `doc.closed` that opens the same file again: look at it, and
+  correct it if it is small, with a red test.

@@ -50,3 +50,8 @@ so that I do not have to close and open it.
   (19 red: `pane.close`, `pane.focus`, `doc.open`, `nav.back`, the contents
   opened afterwards), `toc_blank_after_dir_pane_guards.rs`,
   `toc_held_common/`, `job_gate_common/` (shared with marks-after-reopen).
+
+## Settled by the orchestrator (2026-12-24)
+
+* The hook `Session::hold_git_marks` for tests is accepted: hidden, as the
+  other `hold_*` are.
