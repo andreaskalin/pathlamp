@@ -76,3 +76,14 @@ impl Matcher {
   stays in its line.
 * `step` itself overflows in a debug build on a huge `count` (`search.next
   count=18446744073709551615`); found by reading, not run.
+
+## Settled by the orchestrator (2026-12-24)
+
+* The shape as the test writer has it.
+* `dfa_size_limit` is 4 MB. Measured, it cures some patterns and texts and not
+  others, whatever the limit up to 100 MB; 10 MB gives little more, and a tree
+  search has one cache for each of its threads. The design's hope that it is the
+  cure is wrong: the worker (keys-never-wait-for-a-search) is.
+* An empty pattern finds nothing and need not look at the flag.
+* A count near the largest number must not overflow in `step` either
+  (`search.next count=18446744073709551615`): corrected here, red test first.
