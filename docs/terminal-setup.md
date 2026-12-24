@@ -2,7 +2,8 @@
 
 This guide tells you what to set, and where, so that clipboard and
 colour work in pathlamp over your own chain of programs. It is
-organised by layer: kitty, ssh and et, zellij, tmux, mosh. For how
+organised by layer: kitty, the VTE terminals (Ptyxis, GNOME Terminal),
+ssh and et, zellij, tmux, mosh. For how
 pathlamp uses each setting, see [configuration.md](configuration.md)
 (sections "Clipboard", "Hyperlinks", "Colour", "Mouse").
 
@@ -10,7 +11,10 @@ Every claim about a version, a default or a limit comes from
 [research/terminal-compatibility.md](research/terminal-compatibility.md),
 and keeps its mark there: **[V]** verified from a primary source,
 **[I]** inferred from reading source, not tested, **[U]** could not be
-verified. A claim marked unverified here is unverified there too.
+verified. A claim marked unverified here is unverified there too. The
+section on the VTE terminals is the exception: its claims come from
+VTE's own source, versions 0.52.0 and 0.84.3, and it says what was
+tried.
 
 Terms used below: a *multiplexer* (tmux, zellij) is a program that
 runs inside your terminal and shows several panes in it. *OSC 52* is
@@ -91,6 +95,50 @@ Colour: kitty sets `TERM=xterm-kitty`. pathlamp knows that name and
 uses truecolour, with or without `COLORTERM` (research, section 5).
 Hyperlinks (OSC 8) work in kitty. `file://` links to files on a remote
 host will not open on your machine [I].
+
+## Ptyxis, GNOME Terminal and other VTE terminals
+
+Ptyxis, GNOME Terminal, Tilix and others draw with the same library,
+VTE, and call themselves `TERM=xterm-256color`, as many terminals do.
+pathlamp recognises them by the variable `VTE_VERSION`, which VTE sets;
+`pathlamp caps` then shows the source `env`. Where the variable is
+missing (ssh does not pass it on), the viewer goes by the terminal's own
+reply when asked for its name, which the oldest versions do not give.
+Only a running viewer asks, so there `pathlamp caps` shows a plain
+xterm, and `pathlamp ctl term.caps` shows what the viewer knows, with
+the source `query`. Inside tmux, screen or zellij neither counts.
+
+**What works, from VTE 0.52 (2018) on:** italics, strikethrough, curly
+underline and hyperlinks (OSC 8), with nothing to set. An older VTE is
+treated as a plain xterm. To see which one you have, run
+`echo $VTE_VERSION` on your own machine: `8403` is 0.84.3. Written by
+hand in Ptyxis with VTE 0.84.3, italics, struck text and a hyperlink (it
+gets a dotted underline) were seen to work; the rest of this section is
+read from the source and not tried.
+
+**Colour** is truecolour on your own machine, where `COLORTERM` says so.
+Over ssh you may see `color: 256 (env)`; the next section says what to
+do.
+
+**Copying on your own machine** goes through the desktop's clipboard
+program, so install `wl-copy` (Wayland), or `xclip` or `xsel` (X11).
+
+**Copying over ssh does not reach your clipboard.** Such a copy goes by
+OSC 52, and VTE reads that sequence and does nothing with it (0.84.3;
+VTE issue 2495 asks for it). It does not tell pathlamp so either:
+pathlamp sends the text and reports a copy, and your clipboard stays as
+it was. `pathlamp caps` shows `osc52: false (default)`. Do this instead:
+
+* Hold `Shift` and drag over the text, then copy with the terminal's own
+  menu or key. This takes what is on the screen, line numbers and frames
+  included.
+* Or read the file from a terminal that takes OSC 52, such as kitty.
+
+**Mouse.** pathlamp gets the clicks, the drags and the wheel. With
+`Shift` held, a drag is the terminal's own selection, and a click with
+the right button opens the terminal's menu. The key `M` releases the
+mouse, so that you can select without `Shift`; press `M` again to take
+it back.
 
 ## ssh and et
 

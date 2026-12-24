@@ -19,8 +19,9 @@ P93 on 2026-12-12): on GitHub's hosted runners, in the `macos` and
 `windows` jobs of `.github/workflows/ci.yml`, which release 2's
 github-move added. There is no Mac for a runner of our own.
 
-⚠️ Windows is best-effort: it must build and pass a smoke test, not
-more.
+⚠️ Windows was best-effort: build and pass a smoke test. Since P113
+(2026-12-24) it gets the interactive viewer, for 0.2.0 if Andreas's
+try at the checkpoint in windows-viewer goes well.
 
 ## Design notes (apply to all stories)
 
@@ -70,5 +71,10 @@ Adjustment reports, review findings and milestone-end results are in
 * [x] [The control socket as a named pipe on Windows](milestone-5-tiers-platforms/windows-pipe.md) — 6 pts (4 before 2026-12-16: the pipe is the owner's only); merged 2026-12-16, ticked 2026-12-17 (run 49880498835)
 * [x] [`ctl` on Windows talks only to a pipe its own user serves](milestone-5-tiers-platforms/windows-pipe-server-check.md) — 2 pts (found 2026-12-16 by windows-pipe; run 49870571942)
 * [x] [`session.rename` on Windows](milestone-5-tiers-platforms/windows-session-rename.md) — 3 pts (found 2026-12-16 by windows-pipe; merged 2026-12-16, ticked 2026-12-17 (run 49880498835))
+* [ ] [The Windows console gives its size and goes raw and back](milestone-5-tiers-platforms/windows-console-modes.md) — 3 pts (Andreas, 2026-12-24, P113; before 0.2.0; split roles)
+* [ ] [Keys, pastes and resizes come from the Windows console](milestone-5-tiers-platforms/windows-console-input.md) — 5 pts (Andreas, 2026-12-24, P113; before 0.2.0; after windows-console-modes; split roles)
+* [ ] [pathlamp knows what Windows Terminal can do](milestone-5-tiers-platforms/windows-caps.md) — 3 pts (Andreas, 2026-12-24, P113; before 0.2.0; split roles)
+* [ ] [`pathlamp FILE` opens the viewer on Windows](milestone-5-tiers-platforms/windows-viewer.md) — 5 pts (Andreas, 2026-12-24, P113; before 0.2.0; after windows-console-input and windows-caps; split roles)
+* [ ] [The Windows viewer is documented, and its first use mended](milestone-5-tiers-platforms/windows-viewer-tried.md) — 2 pts (Andreas, 2026-12-24, P113; before 0.2.0; after windows-viewer; one agent)
 
-Total: 53 pts (52 before macos-format-budget grew; 49 before the day's review's two; 47 before user_foreground moved to macos-pty-harness; 37 before macos was split; 27 before macos-test-assumptions, 30 before windows-pipe's security, 32 before its two follow-ups)
+Total: 71 pts (53 before the Windows viewer; 52 before macos-format-budget grew; 49 before the day's review's two; 47 before user_foreground moved to macos-pty-harness; 37 before macos was split; 27 before macos-test-assumptions, 30 before windows-pipe's security, 32 before its two follow-ups)
