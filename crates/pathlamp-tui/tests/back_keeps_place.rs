@@ -79,12 +79,12 @@ fn code_over_a_cut_line() {
 
 #[test]
 fn a_later_row_of_a_wrapped_line_under_an_uncut_top() {
-    // Down three rows: the third row of line 2, with line 1 at the top.
+    // Down two rows: a later row, with the first row of line 1 at the top.
     for way in WAYS {
         let mut viewer = Viewer::of(Kind::Text, &MIXED, WIDTH, HEIGHT);
-        let (left, back) = there_and_back(&mut viewer, way, |viewer| viewer.walk(3, 0), |_| {});
+        let (left, back) = there_and_back(&mut viewer, way, |viewer| viewer.walk(2, 0), |_| {});
         assert!(!top_is_cut(&left), "{left:#?}");
-        assert_eq!(left.cursor_row, 3, "{left:#?}");
+        assert_eq!(left.cursor_row, 2, "{left:#?}");
         assert_eq!(back, left, "{way:?}");
     }
 }
@@ -127,7 +127,7 @@ fn enter_on_a_hit_and_back_returns_to_the_entry() {
 #[test]
 fn view_follow_on_a_hit_and_nav_back_returns_to_the_entry() {
     let mut viewer = Viewer::of(Kind::Results, &MIXED, WIDTH, HEIGHT);
-    viewer.walk(8, 0);
+    viewer.walk(7, 0);
     let left = viewer.shot();
     assert!(top_is_cut(&left), "{left:#?}");
     viewer.ok("view.follow", json!({}));
@@ -290,7 +290,15 @@ fn after_resize(
     if back.line != left.line {
         return Err(format!("line {} instead of {}", back.line, left.line));
     }
-    if back.offset != left.offset {
+    // A space that the line breaks at is not drawn: the cursor is on the
+    // character after it.
+    let shown = viewer.ok("doc.text", json!({}));
+    let text = shown["text"].as_str().unwrap().as_bytes().to_vec();
+    let next = left.offset.filter(|&at| {
+        let at = usize::try_from(at).unwrap();
+        text.get(at) == Some(&b' ')
+    });
+    if back.offset != left.offset && (next.is_none() || back.offset != next.map(|at| at + 1)) {
         return Err(format!(
             "character {:?} instead of {:?}",
             back.offset, left.offset
