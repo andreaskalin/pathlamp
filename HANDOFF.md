@@ -9,16 +9,16 @@ append to it. Keep it under 120 lines. What a session did goes to
 file. Progress bars: `python3 plan/status.py`, never here.
 
 Updated 2026-12-24, evening. **pathlamp 0.1.0 is on crates.io** (23 crates, tag
-`v0.1.0` on `b2bce82d`, install tested). The day's later work was merged into
-`main` afterwards.
+`v0.1.0` on `b2bce82d`).
 
-**Merged since:** search-takes-a-pattern (`/` is a regular expression, P110).
-**Under way** in `../pathlamp-wt/search-linear`: search-matching-linear, the test
-writer. CI run 51637303209 on `main`, the first with the new time limits.
+**Under way** in `../pathlamp-wt/search-shown`: search-only-what-is-shown, the test
+writer. **The publish job waits for macOS**, and GitHub rarely has an arm64 Mac:
+0.2.0 needs a way round (`macos-26-intel` got a machine each time; asked of
+Andreas, as P96 wants every check job).
 
 **Before 0.2.0 is published** (the next version, P111; Andreas says when): three
 stories split from search-does-not-freeze, whose file has their shared design:
-search-matching-linear (5), search-only-what-is-shown (5),
+search-matching-linear (merged), search-only-what-is-shown (5),
 keys-never-wait-for-a-search (8), in that order. Until then a pattern can hold the
 viewer for seconds in a file that is one very long line.
 
@@ -38,8 +38,9 @@ release binary rebuilt.
 * **Waiting for CI runs (no work):** long-line-budgets-on-runners (3 of 5
   runs in a row), tags-hostile-on-runners (0 of 5). The runs of 12-22 and
   12-23 are not counted: GitHub gave no macOS machine (last run 12-21).
-* **crate-publish:** left are Andreas's steps 6 and 7 of `docs/releasing.md`: revoke
-  the token, trusted publishing for 23 crates, the tag ruleset, the environment.
+* **crate-publish:** the tag ruleset and the environment `release` are made
+  (2026-12-24). Left for Andreas: revoke the token, and trusted publishing for the 23
+  crates by `untracked/trusted-publishing.sh`. Then a tag run proves it.
 * **stdin-pipe-test-macos:** ticked when CI passes it on an arm64 Mac.
 * **Waiting for Andreas ("later"):** release 2's windows-opener,
   windows-open-executables, record-view-scroll, release-builds,
@@ -47,8 +48,7 @@ release binary rebuilt.
 
 ## Next
 
-1. Read the CI run on `main` (stdin-pipe-test-macos is ticked by an arm64 Mac).
-   Then the three search stories.
+1. The search stories. stdin-pipe-test-macos is ticked by an arm64 Mac in CI.
 2. The daily opus review: only what had none before its merge: the parser's
    (inline-places-parser to cells-without-leading-pipe), align-older-losses,
    file-named-dash, follow-hit-in-stdin, marks-after-reopen,
