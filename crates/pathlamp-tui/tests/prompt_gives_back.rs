@@ -12,7 +12,7 @@ use std::path::Path;
 use mouse_select_common::*;
 use pathlamp_tui::{Event, EventLoop, Size};
 use prompt_keeps_column_common::*;
-use serde_json::{Value, json};
+use serde_json::json;
 use tempfile::TempDir;
 
 /// Thirty lines that wrap in three rows each.
