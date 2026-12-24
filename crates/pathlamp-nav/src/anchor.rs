@@ -345,7 +345,8 @@ impl<'a> ReAnchor<'a> {
         let (from, to) = (line_start(self.old, line), line_start(self.new, there));
         let (text, new_text) = self.texts(line, there);
         if text.is_empty() {
-            return (to + floor_boundary(new_raw, offset - from), true);
+            let within = floor_boundary(new_raw, offset - from);
+            return (to + within, within == offset - from);
         }
         let start = from + lead(raw);
         let found = to + lead(new_raw);
@@ -353,18 +354,16 @@ impl<'a> ReAnchor<'a> {
         let (old, new) = (self.old.text(), self.new.text());
         if offset < start {
             let between = &old[offset..start];
-            let place = match found.checked_sub(between.len()) {
-                Some(place) if new.get(place..found) == Some(between) => place,
-                _ => found,
-            };
-            (place, true)
+            match found.checked_sub(between.len()) {
+                Some(place) if new.get(place..found) == Some(between) => (place, true),
+                _ => (found, false),
+            }
         } else if offset > end {
             let between = &old[end..offset];
-            let place = match new.get(past..past + between.len()) {
-                Some(same) if same == between => past + between.len(),
-                _ => past,
-            };
-            (place, true)
+            match new.get(past..past + between.len()) {
+                Some(same) if same == between => (past + between.len(), true),
+                _ => (past, false),
+            }
         } else {
             let common = self.common(line, there);
             let (place, kept) = common.place(offset - start, text, new_text);
