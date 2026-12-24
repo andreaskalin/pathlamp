@@ -44,6 +44,7 @@ fn location_at(text: &str, offset: usize, top_line: Option<usize>) -> Location {
     location.view = top_line.map(|top_line| View {
         top_line,
         hscroll: 4,
+        ..View::default()
     });
     location
 }
@@ -78,7 +79,8 @@ fn lines_inserted_above_re_anchor_by_snippet_to_the_same_text_and_move_the_view(
         location.view,
         Some(View {
             top_line: 9,
-            hscroll: 4
+            hscroll: 4,
+            ..View::default()
         }),
         "the top line moves by the inserted lines, hscroll is kept"
     );
@@ -408,6 +410,7 @@ fn the_stage_is_that_of_the_place_not_of_the_top_line() {
     old_location.view = Some(View {
         top_line: 1,
         hscroll: 0,
+        ..View::default()
     });
     let (_, stage) = re_anchor_location(
         &store(OLD),

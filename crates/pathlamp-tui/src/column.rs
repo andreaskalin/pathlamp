@@ -304,7 +304,9 @@ impl DocView {
         if self.column.is_some() || self.column_to_first_value() {
             return Ok(());
         }
-        if let Some((line, col)) = self.first_mark(marks) {
+        if let Some(offset) = self.character_left() {
+            self.column = Some(offset);
+        } else if let Some((line, col)) = self.first_mark(marks) {
             self.place_column(line, col);
         } else {
             let first = self.places(self.cursor).next();

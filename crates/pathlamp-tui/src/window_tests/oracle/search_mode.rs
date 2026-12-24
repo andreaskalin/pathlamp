@@ -51,6 +51,9 @@ pub(crate) struct Began {
     cursor: usize,
     hscroll: usize,
     column: Option<usize>,
+    /// The character left there, if the place was come back to
+    /// ([`DocView::show_rows`]).
+    left: Option<usize>,
 }
 
 /// How the session's location moved.
@@ -107,6 +110,7 @@ pub(crate) fn back(session: &mut Session, moved: Moved) -> Option<Began> {
             cursor: shown.cursor,
             hscroll: shown.hscroll,
             column: shown.column,
+            left: shown.left,
         });
     }
     let began = view.search.began;
@@ -134,6 +138,7 @@ impl DocView {
         self.top = began.top;
         self.cursor = began.cursor;
         self.hscroll = began.hscroll;
+        self.left = began.left;
         let on = self.column.is_some();
         self.column = began.column.filter(|_| on);
         if on {

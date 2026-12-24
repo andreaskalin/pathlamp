@@ -164,7 +164,7 @@ follow-hit-in-stdin).
 | `dir.preview` | — | a job | nav 5, preview |
 | `nav.goto` | `path`, `line?`, `col?`, `offset?` | the location; `-` is opened as `doc.open` opens it; the path of an open document that is no file (results, help, git) is that document (release 2, goto-open-generated) | nav 1, history |
 | `nav.follow` | `link` | `kind`, and `location`, `url`, or for an image `path`, `width`, `height` | nav 2, follow |
-| `nav.update` | `line?`, `col?`, `offset?`, `top_line?`, `hscroll?` | — | nav 1, history (the client reports its cursor and view; no history entry) |
+| `nav.update` | `line?`, `col?`, `offset?`, `top_line?`, `hscroll?`, `top_row?`, `cursor_row?` | — | nav 1, history (the client reports its cursor and view; no history entry); release 2, back-keeps-cursor-entry (`top_row`: the rows of `top_line` above the screen, 0 when left out; `cursor_row`: the cursor's row on the screen; without `top_line` both are ignored) |
 | `nav.back`, `nav.forward` | `count=1` | the location | nav 1, history |
 | `nav.history` | — | `entries[]`, `index` | nav 1, history-list |
 | `nav.jump` | `index` | the location | nav 1, history-list |

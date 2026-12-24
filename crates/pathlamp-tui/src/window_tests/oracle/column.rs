@@ -74,7 +74,7 @@ pub(crate) struct Place {
     /// the source line when the cursor line draws nothing.
     pub(crate) offset: usize,
     /// Whether the cursor is on a unit, which is drawn.
-    drawn: bool,
+    pub(crate) drawn: bool,
 }
 
 impl DocView {
@@ -256,7 +256,9 @@ impl DocView {
         if self.column.is_some() {
             return;
         }
-        if let Some((line, col)) = self.first_mark(marks) {
+        if let Some(offset) = self.left.take() {
+            self.column = Some(offset);
+        } else if let Some((line, col)) = self.first_mark(marks) {
             self.place_column(line, col);
         } else {
             let first = self.places(self.cursor).next();

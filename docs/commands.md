@@ -873,15 +873,17 @@ Result: object {anchor, path, pos, view}
 
 Layer: session · Stability: unstable
 
-The client reports where its cursor and view are in the current document. Stores them in the current location, keeping what is not given; adds no history entry and does not change the generation. With no document open, error 1001.
+The client reports where its cursor and view are in the current document. Stores them in the current location, keeping what is not given; adds no history entry and does not change the generation. `top_row` and `cursor_row` belong to the `top_line` they are given with, and go when another is given without them. With no document open, error 1001.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `col` | no | integer | - | The cursor's 1-based column; needs `line`. Default 1. |
+| `cursor_row` | no | integer | - | The cursor's row on the screen, from 0; ignored without `top_line`. |
 | `hscroll` | no | integer | - | The view's horizontal scroll, in columns. |
 | `line` | no | integer | - | The cursor's 1-based line. |
 | `offset` | no | integer | - | The cursor's byte offset, exact on a wrapped row; must agree with `line` and `col` when both are given. |
 | `top_line` | no | integer | - | The 1-based source line at the top of the view. |
+| `top_row` | no | integer | - | The rows of `top_line` above the screen, 0 when left out; ignored without `top_line`. |
 
 Result: object
 

@@ -582,3 +582,52 @@ fn jump_reopens_a_document_that_was_closed() {
     assert_eq!(place(&reached), at(A, 1));
     assert_eq!(session.current_document().unwrap().path, fixture(A));
 }
+
+/// The two rows of a view are the client's: kept as given, listed as
+/// given, not listed when they are not.
+#[test]
+fn the_rows_of_the_view_are_kept_with_the_top_line_they_came_with() {
+    let mut session = Session::new();
+    open(&mut session, A);
+    let view = |session: &mut Session| session_location(session)["view"].clone();
+    call(
+        &mut session,
+        "nav.update",
+        json!({"line": 9, "top_line": 7, "hscroll": 0, "top_row": 2, "cursor_row": 5}),
+    );
+    let given = json!({"top_line": 7, "hscroll": 0, "top_row": 2, "cursor_row": 5});
+    assert_eq!(view(&mut session), given);
+
+    call(&mut session, "nav.update", json!({"line": 10}));
+    call(
+        &mut session,
+        "nav.update",
+        json!({"top_row": 3, "cursor_row": 1}),
+    );
+    assert_eq!(view(&mut session), given, "ignored without a top line");
+
+    goto(&mut session, B, 3);
+    assert_eq!(view(&mut session), Value::Null);
+    let back = call(&mut session, "nav.back", json!({}));
+    assert_eq!(back["view"], given);
+
+    call(&mut session, "nav.update", json!({"top_line": 7}));
+    assert_eq!(
+        view(&mut session),
+        json!({"top_line": 7, "hscroll": 0}),
+        "of the top line reported before"
+    );
+}
+
+/// Places that differ in the rows of the view only are one place.
+#[test]
+fn a_jump_to_the_line_the_cursor_is_on_adds_no_entry_whatever_rows_were_reported() {
+    let mut session = Session::new();
+    open(&mut session, A);
+    goto(&mut session, A, 9);
+    let rows = json!({"top_line": 7, "top_row": 2, "cursor_row": 5});
+    call(&mut session, "nav.update", rows);
+    goto(&mut session, A, 9);
+    let list = call(&mut session, "nav.history", json!({}));
+    assert_eq!(list["entries"].as_array().unwrap().len(), 2);
+}

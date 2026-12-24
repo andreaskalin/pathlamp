@@ -115,5 +115,5 @@ tick, push, rebuild the release binary.
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P107). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P108). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.

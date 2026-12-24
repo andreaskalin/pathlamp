@@ -188,8 +188,13 @@ fn report_view(session: &mut Session) {
     if view.reported == Some(position) {
         return;
     }
-    view.reported = Some(position);
-    let _ = session.dispatch("nav.update", position.params());
+    view.active_mut().left = None;
+    let told = view.reported.replace(position);
+    let params = match told.filter(|told| told.same_lines(position)) {
+        Some(_) => position.view_params(),
+        None => position.params(),
+    };
+    let _ = session.dispatch("nav.update", params);
 }
 
 /// Whether a command is `term.mouse` refused because the session has no

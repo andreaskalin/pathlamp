@@ -230,6 +230,10 @@ pub(crate) struct DocView {
     /// The column cursor, while it is on: the source offset it was last
     /// placed at ([`crate::window_tests::oracle::column`]).
     pub(crate) column: Option<usize>,
+    /// The character the cursor mode was on when the place shown was left,
+    /// until the view moves: the mode begins there. Added after the freeze
+    /// ([`DocView::show_rows`]).
+    pub(crate) left: Option<usize>,
     /// The path the document was opened with, for the status line.
     pub(crate) path: Option<String>,
     /// The candidate URI of each of the document's links that has one,
@@ -508,14 +512,53 @@ impl DocView {
         self.settle(rows);
     }
 
+    /// Shows a place that was left again, with the cursor on `offset` of
+    /// source line `line`: the top is `top_row` rows below the first of
+    /// `top_line`, and the cursor `cursor_row` rows below that, or on the
+    /// row that draws the character at `offset` when the place was left in
+    /// the cursor mode, which has no such row. The rows of the whole layout
+    /// are the same as when it was left: no step of the window tests that
+    /// is compared with the oracle changes the width. Added after the
+    /// freeze, as the window view has it: the oracle is the reference for
+    /// windowing, not for what a history place holds.
+    pub(crate) fn show_rows(
+        &mut self,
+        (line, offset): (usize, usize),
+        (top_line, top_row, cursor_row): Rows,
+        rows: usize,
+    ) {
+        self.show_place(line, Some(offset), Some(top_line), rows);
+        self.top = self.first_from(top_line) + top_row;
+        if let Some(row) = cursor_row {
+            self.cursor = self.top + row;
+        } else {
+            if let Some(cell) = self.layout.map.to_cell(offset) {
+                self.cursor = cell.line;
+            }
+            self.left = Some(offset);
+        }
+    }
+
+    /// The first layout line that starts at or after source line `line`.
+    fn first_from(&self, line: usize) -> usize {
+        let mut lines = self.layout.lines.iter();
+        let found = lines.position(|l| l.source.start.line >= line);
+        found.unwrap_or(0)
+    }
+
     /// Where the reader is, as `nav.update` takes it; `None` without a
     /// document. With the column cursor on, the character it stands on
     /// is part of it.
     pub(crate) fn position(&self) -> Option<Position> {
+        let place = self.column_place();
+        let drawn = place.as_ref().is_some_and(|place| place.drawn);
+        let top_line = self.top_source_line();
         Some(Position {
             line: self.cursor_source_line()?,
-            offset: self.column_place().map(|place| place.offset),
-            top_line: self.top_source_line(),
+            offset: place.map(|place| place.offset),
+            top_line,
+            top_row: self.top - self.first_from(top_line),
+            cursor_row: self.cursor.checked_sub(self.top).filter(|_| !drawn),
             hscroll: self.hscroll,
         })
     }
@@ -556,22 +599,47 @@ pub(crate) struct Position {
     /// The column cursor's source offset; `None` while it is off.
     pub(crate) offset: Option<usize>,
     pub(crate) top_line: usize,
+    /// The rows of the top line above the screen, and the cursor's row on
+    /// it, left out on a character of the cursor mode. Added after the
+    /// freeze ([`DocView::show_rows`]).
+    pub(crate) top_row: usize,
+    pub(crate) cursor_row: Option<usize>,
     pub(crate) hscroll: usize,
 }
+
+/// The top line, the rows of it above the screen and the cursor's row, as
+/// a location holds them.
+type Rows = (usize, usize, Option<usize>);
 
 impl Position {
     /// The parameters of `nav.update`: the offset alone says where
     /// the cursor is when there is one, since its line need not be the
     /// one the cursor's layout line starts on.
     pub(crate) fn params(self) -> Value {
+        let mut params = self.view_params();
         match self.offset {
-            Some(offset) => {
-                json!({ "offset": offset, "top_line": self.top_line, "hscroll": self.hscroll })
-            }
-            None => {
-                json!({ "line": self.line, "top_line": self.top_line, "hscroll": self.hscroll })
-            }
+            Some(offset) => params["offset"] = json!(offset),
+            None => params["line"] = json!(self.line),
         }
+        params
+    }
+
+    /// The parameters of `nav.update` for a move by rows within the same
+    /// lines, which leaves the session's column alone.
+    pub(crate) fn view_params(self) -> Value {
+        let mut params = json!({
+            "top_line": self.top_line, "top_row": self.top_row, "hscroll": self.hscroll,
+        });
+        if let Some(row) = self.cursor_row {
+            params["cursor_row"] = json!(row);
+        }
+        params
+    }
+
+    /// Whether `other` differs in the rows at most.
+    pub(crate) fn same_lines(self, other: Position) -> bool {
+        let lines = |p: Position| (p.line, p.offset, p.top_line, p.hscroll);
+        lines(self) == lines(other)
     }
 }
 
@@ -1101,6 +1169,10 @@ pub fn follow(session: &mut Session) {
     let line = location.map_or(1, |l| l.pos.line);
     let offset = location.map(|l| l.pos.offset);
     let top_line = location.and_then(|l| l.view.as_ref()).map(|v| v.top_line);
+    let left = location.and_then(|l| l.view.as_ref()).and_then(|v| {
+        let top_row = v.top_row?;
+        Some((v.top_line, top_row, v.cursor_row))
+    });
     let hscroll = location
         .and_then(|l| l.view.as_ref())
         .map_or(0, |v| v.hscroll);
@@ -1135,6 +1207,7 @@ pub fn follow(session: &mut Session) {
             }
             show_document!(shown, document, glyphs);
             shown.restart();
+            shown.left = None;
             shown.identity = identity;
             shown.path = path;
             if another {
@@ -1155,9 +1228,19 @@ pub fn follow(session: &mut Session) {
     }
     if let Ok(rows) = view.active_rows() {
         view.active_mut().hscroll = hscroll;
-        view.active_mut().show_place(line, offset, top_line, rows);
+        match left.zip(offset).filter(|_| kept.is_none()) {
+            Some((left, offset)) => view.active_mut().show_rows((line, offset), left, rows),
+            None => view.active_mut().show_place(line, offset, top_line, rows),
+        }
         if let Some(kept) = kept {
             view.active_mut().land(kept, at, top_line.is_some(), rows);
+            // The location does not say the rows the search left: they are
+            // told, as after a move.
+            view.reported = view.active().position().map(|now| Position {
+                top_row: usize::MAX,
+                ..now
+            });
+            return;
         }
     }
     view.reported = view.active().position();

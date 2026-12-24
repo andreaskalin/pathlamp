@@ -67,6 +67,7 @@ fn history(text: &TextStore) -> HistoryStack {
         place.view = Some(View {
             top_line: line - 9,
             hscroll: 0,
+            ..View::default()
         });
         history.push(previous.replace(place.clone()), place);
     }

@@ -38,6 +38,7 @@ use serde_json::{Value, json};
 use tui_input::{Input, InputRequest};
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::place::Rows;
 use crate::status::{clean, ellipsis, text_width, truncate_left};
 use crate::style::cell_style;
 use crate::view::{Position, ViewState};
@@ -781,14 +782,19 @@ fn record_origin(ctx: &mut Context<'_, PromptState>, restored: Option<&Value>) {
     }
 }
 
-/// The place of the location a search was aborted to: its line, top
-/// line and horizontal scroll, and the cursor's offset while the column
+/// The place of the location a search was aborted to: its line, rows
+/// and horizontal scroll, and the cursor's offset while the column
 /// cursor is on in `shown`. A location the session was told no view of has
 /// the one of `before`, where the view was as the search began.
 fn began(location: &Value, shown: Option<Position>, before: Option<Position>) -> Option<Position> {
     let line = usize::try_from(location["pos"]["line"].as_u64()?).ok()?;
     let of_view = |name: &str| usize::try_from(location["view"][name].as_u64()?).ok();
-    let top_line = of_view("top_line").or(before.map(|before| before.top_line))?;
+    let of_location = of_view("top_line").map(|top_line| Rows {
+        top_line,
+        top_row: of_view("top_row").unwrap_or(0),
+        cursor_row: of_view("cursor_row"),
+    });
+    let rows = of_location.or(before.map(|before| before.rows))?;
     let hscroll = of_view("hscroll")
         .or(before.map(|before| before.hscroll))
         .unwrap_or(0);
@@ -800,7 +806,7 @@ fn began(location: &Value, shown: Option<Position>, before: Option<Position>) ->
     Some(Position {
         line,
         offset,
-        top_line,
+        rows,
         hscroll,
     })
 }

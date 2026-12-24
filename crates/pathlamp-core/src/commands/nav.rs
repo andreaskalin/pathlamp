@@ -60,6 +60,13 @@ struct UpdateParams {
     /// The view's horizontal scroll, in columns.
     #[serde(default)]
     hscroll: Option<usize>,
+    /// The rows of `top_line` above the screen, 0 when left out; ignored
+    /// without `top_line`.
+    #[serde(default)]
+    top_row: Option<usize>,
+    /// The cursor's row on the screen, from 0; ignored without `top_line`.
+    #[serde(default)]
+    cursor_row: Option<usize>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -364,7 +371,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "The client reports where its cursor and view are in the current \
              document. Stores them in the current location, keeping what is \
              not given; adds no history entry and does not change the \
-             generation. With no document open, error 1001.",
+             generation. `top_row` and `cursor_row` belong to the `top_line` \
+             they are given with, and go when another is given without \
+             them. With no document open, error 1001.",
         ),
         |open: &mut Open, p: UpdateParams| {
             let document = open
@@ -378,6 +387,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 ));
             }
             open.update(pos, p.top_line, p.hscroll);
+            if p.top_line.is_some() {
+                open.update_rows(p.top_row, p.cursor_row);
+            }
             Ok(Empty {})
         },
     )

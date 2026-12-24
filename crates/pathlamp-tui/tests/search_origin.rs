@@ -197,15 +197,15 @@ fn assert_a_search_moves_nothing(view: &mut EventLoop, context: &str) {
     }
 }
 
-/// The way back to a place of a higher screen brings the cursor onto the
-/// lower one, off the line the session has. The place shown is the reader's.
+/// The way back to a place of a higher screen has the cursor on the line the
+/// session has on the lower one too, and a search begins there.
 #[test]
-fn a_search_begins_at_the_line_shown_not_at_another_the_session_has() {
+fn a_search_after_back_on_a_lower_screen_begins_at_the_line_shown() {
     let (mut view, _dir, file) = on_the_last_entry();
     ok(&mut view, "doc.open", json!({ "path": file }));
     resize(&mut view, 40, 8);
     ok(&mut view, "nav.back", json!({}));
-    assert_ne!(report(&mut view)["line"], 26, "the premise: brought in");
+    assert_eq!(report(&mut view)["line"], 26, "the entry left");
     assert_a_search_moves_nothing(&mut view, "after Back on a lower screen");
 }
 

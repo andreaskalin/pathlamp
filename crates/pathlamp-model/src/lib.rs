@@ -536,11 +536,20 @@ pub struct Anchor {
 }
 
 /// What a client showed: a 1-based source line (not a screen row, so it
-/// survives a resize) and the horizontal scroll.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+/// survives a resize) and the horizontal scroll, and where in that line
+/// the screen began. The two rows are counted in the client's layout:
+/// nothing but the client that gave them reads them, and in a layout of
+/// another size or text they are hints.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct View {
     pub top_line: usize,
     pub hscroll: usize,
+    /// The rows of `top_line` above the screen; none when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top_row: Option<usize>,
+    /// The cursor's row on the screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor_row: Option<usize>,
 }
 
 /// The fixed token class taxonomy: the classes a highlighter may put on a
