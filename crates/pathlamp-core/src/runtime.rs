@@ -28,8 +28,8 @@
 //! **A key whose command waits.** A key's command that needs an answer of
 //! the search worker which does not come within the wait of a turn is put
 //! back, and runs when the answer is there: the worker wakes the loop as
-//! one of a job does. The keys and pastes after it are kept behind it, and
-//! are applied in their order after it. Escape and `ctrl-c` drop them all;
+//! one of a job does. The keys, pastes and mouse gestures after it are kept
+//! behind it, and are applied in their order after it. Escape and `ctrl-c` drop them all;
 //! so does another command that moves the location
 //! ([`FrontEnd::overtaken`]). Commands and request lines are applied at
 //! once.
@@ -234,7 +234,7 @@ pub struct Runtime<F: FrontEnd> {
     events: Receiver<Event<F::Size>>,
     /// When the pending key sequence resolves without another key.
     key_deadline: Option<Instant>,
-    /// The keys and pastes behind a key whose command waits.
+    /// The keys, pastes and gestures behind a key whose command waits.
     behind: VecDeque<Event<F::Size>>,
 }
 
@@ -377,7 +377,7 @@ impl<F: FrontEnd> Runtime<F> {
                     self.dispatched(batch);
                 }
             }
-            Event::Key(_) | Event::Paste(_) | Event::PasteCut(_)
+            Event::Key(_) | Event::Paste(_) | Event::PasteCut(_) | Event::Mouse(_)
                 if self.session.search_awaited() =>
             {
                 self.behind.push_back(event);
