@@ -83,3 +83,15 @@ Not tested:
 * A tag made after a build changes nothing that is watched as the story has it, so a
   rebuild at the tag may still say the commit. Neither way is tested.
 
+
+## Implementer's notes (2026-12-24)
+
+* git is asked with `rev-parse` and `symbolic-ref`, without the variables that
+  would point it at another repository (`GIT_DIR` and the like).
+* A branch that is only in the packed refs has no file of its own to watch: the
+  nearest directory that is there is watched until the next commit makes one.
+  Until then another branch's new ref in it also runs the script again.
+* `generate::built` puts the plain version back, so no generated file depends on
+  the commit.
+* Not handled: a repository with the `reftable` ref format, where `HEAD` and the
+  branch are not files that change. A rebuild there would keep the old commit.
