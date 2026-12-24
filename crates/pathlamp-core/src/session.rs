@@ -617,6 +617,15 @@ impl Session {
             .hold(hook);
     }
 
+    /// Sets a hook that every `git.marks` job's worker calls once, on its
+    /// own thread, after it has compared and before it ends. A test holds
+    /// a job with it: its marks are those of the text there was when it
+    /// got there. Not part of the command API.
+    #[doc(hidden)]
+    pub fn hold_git_marks(&mut self, hook: impl Fn() + Send + Sync + 'static) {
+        commands::hold_git_marks(&mut self.registry, hook);
+    }
+
     /// Sets a hook that every job making the outline of a data document
     /// calls once, on its own thread, before it starts. A test holds a
     /// job with it. Not part of the command API.
