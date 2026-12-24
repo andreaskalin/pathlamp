@@ -175,13 +175,18 @@ impl Matcher {
         };
         loop {
             let wanted = left;
+            // The bytes looked through, and whether a match was met there,
+            // on either side.
+            let (mut looked, mut met) = (0, false);
             for side in &sides {
                 for piece in self.pieces(text, side, direction) {
+                    looked += piece.len();
                     // Backward, the last matches of the piece, no more of
                     // them than are left to go.
                     let mut last = VecDeque::new();
                     for found in matches(regex, text, piece, &mut keep_going) {
                         let found = found?;
+                        met = true;
                         if found.start >= side.end {
                             break;
                         }
@@ -203,6 +208,9 @@ impl Matcher {
                         return reached(last[0].clone(), wrapped);
                     }
                     left -= last.len();
+                }
+                if !met && looked == text.text().len() {
+                    return Ok(None);
                 }
                 wrapped = true;
             }
