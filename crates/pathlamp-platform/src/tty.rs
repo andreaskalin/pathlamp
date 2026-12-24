@@ -63,6 +63,18 @@ impl Drop for OutputSequences {
     }
 }
 
+/// The title of the Windows console, in UTF-16; `None` on a Unix, whose
+/// terminals keep theirs on a stack of their own, and without a console.
+pub fn console_title() -> Option<Vec<u16>> {
+    imp::console_title()
+}
+
+/// Sets the title of the Windows console to `title`; does nothing on a
+/// Unix.
+pub fn set_console_title(title: &[u16]) -> io::Result<()> {
+    imp::set_console_title(title)
+}
+
 /// Where keys come from: the controlling terminal device (`/dev/tty` on
 /// Unix, `CONIN$` on Windows), never standard input. Standard input is
 /// reserved for a document piped in, so keys must keep working when it
@@ -233,6 +245,14 @@ mod imp {
     }
 
     pub fn give_back_output() {}
+
+    pub fn console_title() -> Option<Vec<u16>> {
+        None
+    }
+
+    pub fn set_console_title(_title: &[u16]) -> io::Result<()> {
+        Ok(())
+    }
 
     pub fn open_input() -> io::Result<Input> {
         open_device().map(Input)
@@ -480,8 +500,9 @@ mod imp {
     use windows_sys::Win32::Foundation::{self, WAIT_FAILED, WAIT_OBJECT_0};
     use windows_sys::Win32::System::Console::{
         self, CONSOLE_SCREEN_BUFFER_INFO, FlushConsoleInputBuffer, GetConsoleMode,
-        GetConsoleScreenBufferInfo, GetNumberOfConsoleInputEvents, INPUT_RECORD, KEY_EVENT,
-        ReadConsoleInputW, SetConsoleCtrlHandler, SetConsoleMode, WINDOW_BUFFER_SIZE_EVENT,
+        GetConsoleScreenBufferInfo, GetConsoleTitleW, GetNumberOfConsoleInputEvents, INPUT_RECORD,
+        KEY_EVENT, ReadConsoleInputW, SetConsoleCtrlHandler, SetConsoleMode, SetConsoleTitleW,
+        WINDOW_BUFFER_SIZE_EVENT,
     };
     use windows_sys::Win32::System::Threading::{INFINITE, WaitForSingleObject};
 
@@ -722,6 +743,29 @@ mod imp {
     unsafe extern "system" fn on_interrupt(_event: u32) -> windows_sys::core::BOOL {
         give_back_output();
         0
+    }
+
+    /// How much of a title is read, in UTF-16 units; the rest of a longer
+    /// one is cut off.
+    const TITLE: usize = 4096;
+
+    pub fn console_title() -> Option<Vec<u16>> {
+        let mut title = vec![0; TITLE];
+        // SAFETY: at most TITLE units, the length of `title`, are written
+        // through the pointer, a null at their end included.
+        if unsafe { GetConsoleTitleW(title.as_mut_ptr(), TITLE as u32) } == 0 {
+            // No console, or an empty title: nothing to put back.
+            return None;
+        }
+        // Not the length returned, which may be that of the whole title.
+        title.truncate(title.iter().position(|&unit| unit == 0)?);
+        Some(title)
+    }
+
+    pub fn set_console_title(title: &[u16]) -> io::Result<()> {
+        let title: Vec<u16> = title.iter().copied().chain([0]).collect();
+        // SAFETY: `title` ends with a null and lives through the call.
+        check(unsafe { SetConsoleTitleW(title.as_ptr()) })
     }
 
     pub type RawMode = console::RawMode<File>;
