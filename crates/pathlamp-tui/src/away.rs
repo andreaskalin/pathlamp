@@ -28,7 +28,7 @@ use serde_json::{Value, json};
 
 use crate::held::HeldPlace;
 use crate::selection::Source;
-use crate::view::{Position, ViewState, stepped, view_state};
+use crate::view::{Position, ViewState, view_state};
 
 /// What the view knows of where the reader looks aside from.
 #[derive(Default)]
@@ -181,12 +181,19 @@ pub(crate) fn depart(session: &mut Session, last: Option<u64>, once: bool) {
     let Some((known, position)) = view.away.known.clone().zip(view.area().position()) else {
         return;
     };
-    if stepped(view.reported, Some(position)) || (!once && known["view"].is_null()) {
+    // The cursor mode ends here, and the panes may have made another layout:
+    // neither is a motion.
+    let ended = Position {
+        offset: None,
+        ..position
+    };
+    let stands = view.reported.is_some_and(|told| told.same_place(ended));
+    if !stands || (!once && known["view"].is_null()) {
         return;
     }
     let before = list["index"].as_u64().and_then(|now| now.checked_sub(1));
     let is_left = |location: &Value| {
-        let told = location["path"] == known["path"] && view.is_told(position, location);
+        let told = location["path"] == known["path"] && view.is_told(ended, location);
         told || *location == known
     };
     view.away.left = find(&is_left, [last, before]).map(|index| Left {
