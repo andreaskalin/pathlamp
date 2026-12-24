@@ -25,6 +25,11 @@ Updated 2026-12-24, evening. **pathlamp 0.1.0 is on crates.io** (23 crates, tag
    checks, a token exchanged in the job `publish`, then a stop at "already exists".
    Then "Trusted Publishing Only" may be offered. No other `v*` tag without his word.
 
+**The Windows viewer is planned for 0.2.0** (P113; term 5's five open stories, 18 points):
+he tries it on Windows 11 at the checkpoint in windows-viewer, perhaps on 2026-12-25; he
+installs with `cargo install --git ... --branch ...` there. If it goes badly, 0.2.0 goes
+without it. yanked-crates-fail (1) is before 0.2.0 too.
+
 **Before 0.2.0 is published** (P111; Andreas says when): search-only-what-is-shown
 (above), marks-of-a-chopped-long-line (3), keys-never-wait-for-a-search (8; design in
 search-does-not-freeze.md). vte-terminals goes into it too. No 0.1.1 is planned.
@@ -116,5 +121,5 @@ release binary rebuilt.
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P113). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P114). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.
