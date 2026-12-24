@@ -127,18 +127,25 @@ impl Reader {
     /// lost.
     pub fn open() -> io::Result<Reader> {
         let device = tty::open_input()?;
-        let resizes = signals::listen(&[Signal::Winch])?;
+        let resizes = match signals::listen(&[Signal::Winch]) {
+            Ok(resizes) => Some(resizes),
+            // No such signal on this platform: the device tells.
+            Err(error) if error.kind() == io::ErrorKind::Unsupported => None,
+            Err(error) => return Err(error),
+        };
         let (sender, chunks) = mpsc::channel();
         start_reading(device, sender.clone())?;
-        thread::Builder::new()
-            .name("pathlamp-term-resize".into())
-            .spawn(move || {
-                for _ in resizes {
-                    if sender.send(Chunk::Resized).is_err() {
-                        return;
+        if let Some(resizes) = resizes {
+            thread::Builder::new()
+                .name("pathlamp-term-resize".into())
+                .spawn(move || {
+                    for _ in resizes {
+                        if sender.send(Chunk::Resized).is_err() {
+                            return;
+                        }
                     }
-                }
-            })?;
+                })?;
+        }
         Ok(Reader {
             chunks,
             decoder: Decoder::default(),
