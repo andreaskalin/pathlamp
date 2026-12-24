@@ -141,7 +141,11 @@ fn a_move_of_the_session_after_a_reload_is_shown_as_alone() {
             ("search.start", json!({"pattern": "line-17"})),
             ("search.accept", json!({})),
         ],
-        vec![("nav.back", json!({})), ("nav.forward", json!({}))],
+        vec![
+            ("nav.back", json!({})),
+            ("nav.back", json!({})),
+            ("nav.forward", json!({})),
+        ],
     ] {
         assert_as_alone(&[], &moves);
     }

@@ -326,7 +326,7 @@ fn place(event_loop: &mut EventLoop) -> Place {
     let position = event_loop.view_mut().area().position();
     Place {
         cursor: position.map(|p| p.line),
-        top: position.map(|p| p.top_line),
+        top: position.map(|p| p.rows.top_line),
     }
 }
 

@@ -40,6 +40,8 @@
 //!   drawn while the pane has focus.
 //! * `entries`: stepping a list (results, a directory) by entry.
 //! * `history`: the history pane, with a cursor of its own.
+//! * `place`: the place of a history entry, told to the session and shown
+//!   again.
 //! * [`prompt`]: the prompt's line, and `prompt.edit` that edits it.
 //! * `redraw`: `view.redraw`, a full redraw on demand.
 //! * `resize`: `view.resize`, the virtual client's size.
@@ -83,6 +85,7 @@ pub mod mouse;
 pub mod pane;
 mod pane_filter;
 mod pane_rows;
+mod place;
 pub mod prompt;
 mod record;
 mod redraw;

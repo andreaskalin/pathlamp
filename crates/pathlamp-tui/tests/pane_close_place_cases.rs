@@ -355,16 +355,20 @@ fn a_jump_out_of_the_pane_or_the_help_ends_the_place() {
     for (what, there, _) in PANE_AND_HELP {
         let (mut view, _tmp) = prepared(false, Top::Line, false);
         let path = path_of(&mut view);
+        let left = agreed(&mut view, what);
         there(&mut view);
         ok(&mut view, "nav.goto", json!({ "path": path, "line": 20 }));
         assert_jumped(&agreed(&mut view, what), 20, what);
         // Back over the listing or the help to the line left: a step in
-        // the history like any other, not the place.
+        // the history like any other. Beside the listing the screen is
+        // narrower than the one left; over the help it is that one.
         ok(&mut view, "nav.back", json!({}));
         ok(&mut view, "nav.back", json!({}));
         let at = agreed(&mut view, what);
         assert_eq!(at.line, line_of_l(false), "{what}");
-        assert!(at.cursor_row().contains("Lw01"), "{what}: {at:?}");
+        if what == "help" {
+            assert_eq!(at, left, "{what}");
+        }
         // And aside again from there: that place.
         ok(&mut view, "nav.forward", json!({}));
         ok(&mut view, "nav.back", json!({}));

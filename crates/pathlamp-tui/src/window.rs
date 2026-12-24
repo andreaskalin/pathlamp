@@ -208,6 +208,37 @@ impl DocView {
         self.base + self.cursor
     }
 
+    /// How many rows below the first that starts on or after its source line
+    /// ([`DocView::locate_from`]) the top row is. The window stays, and a
+    /// long line that starts above it starts a piece, whose first row the
+    /// height pass has. Asked at every scroll key.
+    pub(crate) fn rows_above_top(&self) -> usize {
+        let Some(top) = self.layout.lines.get(self.top) else {
+            return 0;
+        };
+        let line = top.source.start.line;
+        let above = &self.layout.lines[..self.top];
+        let before = above.iter().rposition(|row| row.source.start.line < line);
+        if let Some(before) = before {
+            return self.top - before - 1;
+        }
+        let start = self.text.as_ref().and_then(|text| text.line_text(line));
+        let first = start.filter(|text| !self.holds_offset(text.start));
+        let first = first.and_then(|text| {
+            let piece = self.block_of_offset(text.start);
+            if self.piece_start(piece) == Some(text.start) {
+                return self.measure.starts.get(piece).copied();
+            }
+            // The line is in the middle of a block of several.
+            self.aside(text.start, |layout, pieces| {
+                let mut rows = layout.lines.iter();
+                let at = rows.position(|row| row.source.start.line >= line)?;
+                Some(self.measure.starts.get(pieces.start)? + at)
+            })?
+        });
+        self.global_top() - first.unwrap_or(self.base).min(self.global_top())
+    }
+
     /// Whether the layout holds every block of the document.
     fn whole(&self) -> bool {
         !self.windowed || (self.window.start == 0 && self.window.end >= self.blocks)

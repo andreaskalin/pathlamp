@@ -62,6 +62,7 @@ use crate::hints::{DEFAULT_ALPHABET, Hints};
 use crate::history::History;
 use crate::motion::percent_of_line;
 use crate::pane::{PaneInfo, Panes};
+use crate::place::{Rows, Screens};
 use crate::record::{Landing, row_step};
 use crate::screen::Screen;
 use crate::style::{cell_style, overlaid};
@@ -995,10 +996,12 @@ impl DocView {
     /// document. With the column cursor on, the character it stands on
     /// is part of it.
     pub(crate) fn position(&self) -> Option<Position> {
+        let place = self.column_place();
+        let on_character = place.as_ref().is_some_and(|place| place.drawn);
         Some(Position {
             line: self.cursor_source_line()?,
-            offset: self.column_place().map(|place| place.offset),
-            top_line: self.top_source_line(),
+            offset: place.map(|place| place.offset),
+            rows: self.rows_shown(on_character),
             hscroll: self.hscroll,
         })
     }
@@ -1039,8 +1042,13 @@ impl DocView {
     /// Whether the cursor's row shows source line `line`: its range may end
     /// at the start of the next line, which it does not show.
     fn cursor_row_shows(&self, line: usize) -> bool {
+        self.row_shows(self.cursor, line)
+    }
+
+    /// [`Self::cursor_row_shows`] for the row `at` of the layout.
+    pub(crate) fn row_shows(&self, at: usize, line: usize) -> bool {
         let start = self.text.as_ref().and_then(|text| text.line_text(line));
-        let row = self.layout.lines.get(self.cursor).map(|row| &row.source);
+        let row = self.layout.lines.get(at).map(|row| &row.source);
         row.zip(start).is_some_and(|(row, start)| {
             let within = row.start.offset..row.end.offset;
             line == row.start.line || within.contains(&start.start)
@@ -1096,7 +1104,7 @@ impl DocView {
 }
 
 /// What a client reports of its view with `nav.update`: the cursor's
-/// source line, the top line's and the horizontal scroll, and with the
+/// source line, the rows ([`crate::place`]) and the horizontal scroll, and with the
 /// column cursor on the source offset of its character, which is then
 /// the session's cursor (`sym.definition` reads the name there).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1104,24 +1112,8 @@ pub(crate) struct Position {
     pub(crate) line: usize,
     /// The column cursor's source offset; `None` while it is off.
     pub(crate) offset: Option<usize>,
-    pub(crate) top_line: usize,
+    pub(crate) rows: Rows,
     pub(crate) hscroll: usize,
-}
-
-impl Position {
-    /// The parameters of `nav.update`: the offset alone says where
-    /// the cursor is when there is one, since its line need not be the
-    /// one the cursor's layout line starts on.
-    pub(crate) fn params(self) -> Value {
-        match self.offset {
-            Some(offset) => {
-                json!({ "offset": offset, "top_line": self.top_line, "hscroll": self.hscroll })
-            }
-            None => {
-                json!({ "line": self.line, "top_line": self.top_line, "hscroll": self.hscroll })
-            }
-        }
-    }
 }
 
 /// The display width of a layout line in columns.
@@ -1182,6 +1174,8 @@ pub struct ViewState {
     pub(crate) search: crate::search_mode::Moves,
     /// The place to come back to from the directory pane or the help.
     pub(crate) away: crate::away::Away,
+    /// The screens the places gone back to were left on ([`crate::place`]).
+    pub(crate) screens: Screens,
     /// The open prompt, as the status row draws it.
     pub(crate) prompt: Option<crate::prompt::PromptLine>,
     /// The keys hint labels are made of.
@@ -1274,6 +1268,7 @@ impl Default for ViewState {
             marks: Vec::new(),
             search: crate::search_mode::Moves::default(),
             away: crate::away::Away::default(),
+            screens: Screens::default(),
             prompt: None,
             hint_alphabet: DEFAULT_ALPHABET.chars().collect(),
             message: None,
@@ -1505,7 +1500,7 @@ impl ViewState {
         if let Ok(rows) = self.active_rows() {
             let shown = self.active_mut();
             shown.hscroll = position.hscroll;
-            shown.show_line(position.line, Some(position.top_line), rows);
+            shown.show_line(position.line, Some(position.rows.top_line), rows);
         }
         self.reported = None;
     }
@@ -1725,7 +1720,8 @@ impl ViewState {
             // The top of a source line the cursor is on is not the place
             // to keep when the line gives many rows (or fewer): the
             // cursor's row is.
-            let top_line = (position.top_line != position.line).then_some(position.top_line);
+            let top_line =
+                (position.rows.top_line != position.line).then_some(position.rows.top_line);
             self.area
                 .show_place(position.line, Some(offset), top_line, rows);
         }
@@ -1931,6 +1927,7 @@ pub fn follow(session: &mut Session) {
         let list = session.dispatch("nav.history", json!({})).ok();
         view_state(session).history.load(list.as_ref());
     }
+    view_state(session).note_screen();
     let once = last.is_some_and(|last| session.moved_generation() == last + 1);
     let entry = view_state(session).search.entry();
     let document = session.current_plain().zip(session.current_edition());
@@ -1975,6 +1972,14 @@ pub fn follow(session: &mut Session) {
     let mut line = location.map_or(1, |l| l.pos.line);
     let mut offset = location.map(|l| l.pos.offset);
     let top_line = location.and_then(|l| l.view.as_ref()).map(|v| v.top_line);
+    let left_at = location.and_then(|l| l.view.as_ref()).and_then(|v| {
+        v.top_row.or(v.cursor_row)?;
+        Some(Rows {
+            top_line: v.top_line,
+            top_row: v.top_row.unwrap_or(0),
+            cursor_row: v.cursor_row,
+        })
+    });
     let restored = location.and_then(|l| l.view.as_ref()).map(|v| v.hscroll);
     let mut hscroll = restored.unwrap_or(0);
     let mut at = location.map_or((1, 1), |l| (l.pos.line, l.pos.col));
@@ -1984,6 +1989,9 @@ pub fn follow(session: &mut Session) {
     let mut held = None;
     let mut on_text = false;
     let mut untold = false;
+    // Whether the screen was kept, in rows the location may not say.
+    let mut stayed = false;
+    let generated = current.as_ref().is_some_and(Current::is_generated);
     let mut searched_from = None;
     let mut began = None;
     let view = view_state(session);
@@ -2094,9 +2102,12 @@ pub fn follow(session: &mut Session) {
                 if let Some(Some(made)) = &auto {
                     shown.start_format(made);
                 }
+                // A place come back to is kept over the job that makes its
+                // plan again, as over a reload.
+                let back_to = returned.is_some() || left_at.is_some();
+                shown.format_renewed = back_to && shown.format_pending.is_some();
                 if let Some((left, place, text, same)) = returned {
                     hscroll = place.hscroll();
-                    shown.format_renewed = shown.format_pending.is_some();
                     shown.text = Some(text);
                     if same {
                         again = Some(place);
@@ -2117,7 +2128,9 @@ pub fn follow(session: &mut Session) {
                     // it.) A directory listed again and a help made again
                     // say themselves what line is current.
                     let position = shown.position();
-                    untold = told.is_some() && told != position;
+                    untold = told.is_some_and(|told| {
+                        position.is_none_or(|position| !told.same_lines(position))
+                    });
                     let stepped = stepped(told, position);
                     let elsewhere = untold && stepped && !current.is_generated();
                     let moved_to = typed_at.map(|stays| stays.at).or_else(|| {
@@ -2244,6 +2257,7 @@ pub fn follow(session: &mut Session) {
             .as_ref()
             .map_or(hscroll, crate::search_mode::Kept::hscroll);
         view.lay_out_sideways(shape);
+        let left_on = left_at.map_or_else(Vec::new, |at| view.left_on(at));
         let shown = view.active_mut();
         if let Some(place) = again {
             shown.hscroll = hscroll;
@@ -2251,6 +2265,8 @@ pub fn follow(session: &mut Session) {
             // The cursor mode ended when the document was left.
             shown.end_column();
         } else if let Some((mut held, lines)) = held {
+            // A listing or a help made anew has a location without a view.
+            stayed = left_at.is_some() || generated;
             // The column cursor of a reloaded document stays on.
             let pos = pathlamp_text::Pos {
                 offset: offset.unwrap_or(0),
@@ -2277,7 +2293,14 @@ pub fn follow(session: &mut Session) {
             }
         } else {
             // A jump, also one to where the view stands, ends the place.
-            shown.show_place(line, offset, top_line, rows);
+            if let Some((at, offset)) = left_at.zip(offset) {
+                shown.show_left(line, offset, at, &left_on, rows);
+                // On another screen it is in other rows. A character left
+                // stays one: it says its row on any screen.
+                stayed = at.cursor_row.is_some();
+            } else {
+                shown.show_place(line, offset, top_line, rows);
+            }
             if placed {
                 shown.place_column(at.0, at.1);
                 shown.settle(rows);
@@ -2289,6 +2312,9 @@ pub fn follow(session: &mut Session) {
                 .land(kept, hscroll, at, top_line.is_some(), rows);
             view.scroll_sideways(wanted);
             view.active_mut().held = None;
+            // The screen stayed where the match was on it. A line being
+            // typed has no place yet.
+            stayed = moved.is_some_and(|moved| !moved.typing);
         }
     }
     if let Some(Some(
@@ -2303,7 +2329,10 @@ pub fn follow(session: &mut Session) {
     let shown = view.active().position();
     view.reported = match came_from.filter(|_| stands || again.is_some()) {
         Some(left) => shown.map(|now| left.told(now)),
-        None => shown.filter(|_| !untold),
+        None => shown.filter(|_| !untold).map(|now| {
+            let known = !stayed || left_at == Some(now.rows);
+            if known { now } else { now.rows_untold() }
+        }),
     };
     view.session_line = line;
     crate::search_mode::keep_typed(session, moved, jumped, typed_at.is_some());

@@ -23,6 +23,7 @@
 
 use pathlamp_text::Pos;
 
+use crate::place::LeftOn;
 use crate::view::DocView;
 use crate::window::row_holding;
 
@@ -101,12 +102,29 @@ pub(crate) struct HeldPlace {
     /// Whether the view stands where a line typed in the search prompt
     /// left it ([`DocView::typed`]), and so it does in the new layout.
     typed: bool,
+    /// The line and offset of the place and the screen it was left on, while
+    /// it is to be shown as it was there ([`crate::place`]).
+    pub(crate) left: Option<((usize, usize), LeftOn)>,
 }
 
 impl HeldPlace {
+    /// This place, left at line and offset `at` on another screen, `left`.
+    pub(crate) fn left_on(self, at: (usize, usize), left: LeftOn) -> Self {
+        HeldPlace {
+            left: Some((at, left)),
+            ..self
+        }
+    }
+
     /// The horizontal scroll to lay out and show the place with.
     pub(crate) fn hscroll(&self) -> usize {
         self.held.hscroll
+    }
+
+    /// The character the cursor mode ended on, when it did on this place.
+    pub(crate) fn character_left(&self) -> Option<usize> {
+        let ended = self.held.on_character && self.held.column.is_none();
+        self.offset.filter(|_| ended)
     }
 
     /// Whether the cursor mode was on.
@@ -168,6 +186,7 @@ impl DocView {
             line,
             offset,
             typed,
+            left: None,
         })
     }
 
@@ -188,6 +207,11 @@ impl DocView {
         let HeldPlace {
             held, line, offset, ..
         } = place;
+        if let Some(((line, offset), left)) = place.left
+            && self.show_as_left(line, offset, left, rows)
+        {
+            return;
+        }
         let hscroll = self.hscroll;
         self.show_held(line, offset, held, rows);
         self.column = if held.on_character && held.shape != self.shape() {
@@ -291,6 +315,7 @@ impl DocView {
             line,
             offset,
             typed: false,
+            left: None,
         };
         self.held = Some((self.anchor(), place));
         place
