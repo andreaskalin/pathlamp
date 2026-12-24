@@ -7,7 +7,7 @@ use pathlamp_command::{CommandSpec, Error, Layer, NoParams, RegisterError, Regis
 use pathlamp_model::{
     Document, DocumentKind, INITIAL_REVISION, Link, LinkKind, Location, Span, SpanKind,
 };
-use pathlamp_search::{Direction, Matcher, Session, find, matching_lines, overlapping, step};
+use pathlamp_search::{Direction, Matcher, Session, matching_lines, overlapping};
 use pathlamp_text::{Pos, Range, RangeSpec, TextStore, sanitise_line};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -92,7 +92,6 @@ struct MatchesParams {
     /// `true` (the default): each match has its `index`. `false`: only the
     /// matches in `range` are looked for, and they have no `index`.
     #[serde(default = "with_index")]
-    #[allow(dead_code)]
     index: bool,
 }
 
@@ -100,12 +99,14 @@ fn with_index() -> bool {
     true
 }
 
-/// A match of the search, with its place in the ordered match list.
+/// A match of the search.
 #[derive(Serialize, JsonSchema)]
 struct Match {
     range: Range,
-    /// Zero-based index among all the matches of the document.
-    index: usize,
+    /// Zero-based index among all the matches of the document; absent with
+    /// `index=false`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    index: Option<usize>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -239,8 +240,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              updated, as `matches`: each a `range` and its `index` in the \
              ordered list of all matches, so a client can label \"match 3 \
              of 12\". With `range` only those intersecting it; omitted, \
-             all. A lookup in the matches already found, not a new scan. \
-             They stay after `search.accept`; with no search, or after \
+             all. The `index` counts every match before, so the whole \
+             document is searched, also with `range`. With `index=false` \
+             only the matches in `range` are looked for, and they have \
+             no `index`: for a client that shows a part of a large \
+             document. They stay after `search.accept`; with no search, or after \
              `search.clear` until the next `search.next` or `search.prev`, \
              `matches` is empty, not an error; after `search.abort` it is \
              what it was before `search.start`. A search belongs to the document it ran in: in another \
@@ -248,7 +252,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              until `nav.back` returns. A `range` that does not resolve in the current \
              document is error -32602 `doc.invalid_range`.",
         ),
-        |open: &mut Open, p: MatchesParams| matches(open, p.range),
+        matches,
     )?;
     registry.register_with_state(
         CommandSpec::new(
@@ -264,7 +268,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              started. Nothing to clear is not an error.",
         ),
         |open: &mut Open, _: NoParams| {
-            open.highlight(None);
+            open.highlight(false);
             Ok(Cleared {})
         },
     )?;
@@ -381,23 +385,23 @@ fn accept(open: &mut Open) -> Result<Location, Error> {
 }
 
 fn step_match(open: &mut Open, direction: Direction, count: usize) -> Result<Stepped, Error> {
-    let (matches, found, wrapped) = step_from(open, None, direction, count)?;
+    let (found, wrapped) = step_from(open, None, direction, count)?;
     let path = open.current().expect("it has the match").path.clone();
     let location = Location::new(path, found);
     open.move_cursor(location.clone());
-    open.highlight(Some(matches));
+    open.highlight(true);
     Ok(Stepped { location, wrapped })
 }
 
-/// Every match of the last pattern in the current document, where the one
-/// `count` steps from the byte offset `from` (the cursor's when `None`) in
-/// `direction` starts, and whether that was reached by wrapping around.
+/// Where the match of the last pattern in the current document starts that
+/// is `count` steps from the byte offset `from` (the cursor's when `None`)
+/// in `direction`, and whether it was reached by wrapping around.
 fn step_from(
     open: &Open,
     from: Option<usize>,
     direction: Direction,
     count: usize,
-) -> Result<(Vec<Range>, Pos, bool), Error> {
+) -> Result<(Pos, bool), Error> {
     let (Some(document), Some(location)) = (open.current(), open.location()) else {
         return Err(Error::not_found("nav.no_document", "no document is open"));
     };
@@ -405,11 +409,12 @@ fn step_from(
     let query = open.last_query().ok_or_else(|| {
         Error::nothing_to_do("search.no_pattern", "no pattern has been searched for")
     })?;
-    let matches = find(&document.text, query).map_err(invalid_pattern)?;
-    let (index, wrapped) = step(&matches, from, direction, count)
+    let matcher = Matcher::for_text(query, &document.text).map_err(invalid_pattern)?;
+    let reached = matcher
+        .step(&document.text, from, direction, count, || true)
+        .expect("it is never told to stop")
         .ok_or_else(|| Error::nothing_to_do("search.no_match", "the pattern has no match"))?;
-    let found = matches[index].start;
-    Ok((matches, found, wrapped))
+    Ok((reached.range.start, reached.wrapped))
 }
 
 /// Gives up the search in progress, as `search.abort` does, and repeats the
@@ -444,9 +449,9 @@ pub fn repeat_search(
             pos.is_ok_and(|pos| pos.line == location.pos.line)
         })
     });
-    let (matches, found, _) = step_from(open, from, direction, 1)?;
+    let (found, _) = step_from(open, from, direction, 1)?;
     let path = open.current().expect("it has the match").path.clone();
-    open.repeated(direction, matches);
+    open.repeated(direction);
     open.jump_in_open(Location::new(path, found));
     Ok(())
 }
@@ -465,19 +470,25 @@ pub fn pattern_fault(pattern: &str) -> Option<Error> {
     Matcher::new(&query).err().map(invalid_pattern)
 }
 
-fn matches(open: &Open, range: Option<RangeSpec>) -> Result<Matches, Error> {
-    let all = open.highlights();
-    let (first, found) = match range {
-        None => (0, all),
+fn matches(open: &mut Open, p: MatchesParams) -> Result<Matches, Error> {
+    let document = open.current();
+    let all = 0..document.map_or(0, |document| document.text.text().len());
+    let range = match p.range {
+        None => all.clone(),
         Some(spec) => {
-            let document = open
-                .current()
+            let document = document
                 .ok_or_else(|| Error::not_found("nav.no_document", "no document is open"))?;
             let range = document.text.resolve_range(&spec).map_err(|e| {
                 Error::invalid_params("doc.invalid_range", format!("invalid range: {e}"))
             })?;
-            overlapping(all, range.start.offset, range.end.offset)
+            range.start.offset..range.end.offset
         }
+    };
+    let (first, found) = if p.index {
+        let (first, found) = overlapping(open.highlights(all), range.start, range.end);
+        (Some(first), found)
+    } else {
+        (None, open.highlights(range))
     };
     Ok(Matches {
         matches: found
@@ -485,7 +496,7 @@ fn matches(open: &Open, range: Option<RangeSpec>) -> Result<Matches, Error> {
             .enumerate()
             .map(|(i, &range)| Match {
                 range,
-                index: first + i,
+                index: first.map(|first| first + i),
             })
             .collect(),
     })

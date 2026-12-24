@@ -172,6 +172,8 @@ pub(crate) struct Open {
     /// belongs to the document it ran in. Only accepting a search
     /// replaces it ([`accepted`](Open::accepted)).
     searched: HashMap<String, Searched>,
+    /// What [`highlights`](Open::highlights) last gave.
+    highlights: Option<Highlights>,
     /// The paths of the files that became current since the session last
     /// took them, oldest first; see [`take_visits`](Open::take_visits).
     visits: Vec<String>,
@@ -198,15 +200,23 @@ struct Searched {
     query: pathlamp_search::Query,
     /// The way `search.next` goes on.
     direction: pathlamp_search::Direction,
-    /// The matches `search.matches` returns, with the revision of the
-    /// document they are offsets in; until `search.clear`.
-    highlights: Vec<pathlamp_text::Range>,
-    revision: u64,
+    /// The revision of the document in which its matches are highlighted;
+    /// `None` after `search.clear`.
+    highlighted: Option<u64>,
+}
+
+/// The matches highlighted in a part of a document, as last asked for.
+struct Highlights {
+    query: pathlamp_search::Query,
+    edition: Edition,
+    /// The bytes they have to do with.
+    range: std::ops::Range<usize>,
+    matches: Vec<pathlamp_text::Range>,
 }
 
 /// An incremental search in progress: the matcher's session, whose query
-/// and matches are the document's while it lasts, and the location to
-/// return to, captured at `search.start`.
+/// is the document's while it lasts, and the location to return to,
+/// captured at `search.start`.
 pub(crate) struct LiveSearch {
     /// Tells the place it began at from that of any other search: a search
     /// started over one in progress begins where that did, and has its
@@ -381,8 +391,7 @@ impl Open {
     /// The search `live`, begun in a document that was just reloaded,
     /// opened again or replaced, goes on in the new text: it searches again
     /// from its start, which is a place in that text, with the last valid
-    /// query, so the matches (which are also the highlights) and the current
-    /// match are of the new revision.
+    /// query, so the current match is of the new revision.
     fn research(&mut self, live: LiveSearch) {
         let path = live.start.path.clone();
         let Some(document) = self.get(&path) else {
@@ -559,30 +568,24 @@ impl Open {
     /// brought from.
     pub(crate) fn accepted(&mut self, live: LiveSearch) -> (Location, Location) {
         let path = live.start.path.clone();
-        let direction = live.session.direction();
-        let (query, matches) = live.session.into_found();
+        let revision = self.get(&path).map(|d| d.revision);
         let searched = Searched {
-            query,
-            direction,
-            highlights: if live.cleared { Vec::new() } else { matches },
-            revision: self.get(&path).map_or(0, |d| d.revision),
+            query: live.session.query().clone(),
+            direction: live.session.direction(),
+            highlighted: revision.filter(|_| !live.cleared),
         };
         self.searched.insert(path, searched);
         (live.start, live.kept)
     }
 
     /// Makes `direction` that of the last search accepted in the current
-    /// document, and `matches`, all those it has now, the highlighted ones.
-    pub(crate) fn repeated(
-        &mut self,
-        direction: pathlamp_search::Direction,
-        matches: Vec<pathlamp_text::Range>,
-    ) {
+    /// document, and its matches the highlighted ones.
+    pub(crate) fn repeated(&mut self, direction: pathlamp_search::Direction) {
         let path = self.current.as_ref();
         if let Some(searched) = path.and_then(|path| self.searched.get_mut(path)) {
             searched.direction = direction;
         }
-        self.highlight(Some(matches));
+        self.highlight(true);
     }
 
     /// The search in progress, when it is in the current document.
@@ -591,38 +594,52 @@ impl Open {
         (self.current.as_ref() == Some(&live.start.path)).then_some(live)
     }
 
-    /// Has `matches`, all those of [`last_query`](Open::last_query) in the
-    /// current document, highlighted, or none (`search.clear`).
-    pub(crate) fn highlight(&mut self, matches: Option<Vec<pathlamp_text::Range>>) {
+    /// Has the matches of [`last_query`](Open::last_query) in the current
+    /// document highlighted, or none (`search.clear`).
+    pub(crate) fn highlight(&mut self, on: bool) {
         let Some((path, revision)) = self.current().map(|d| (d.path.clone(), d.revision)) else {
             return;
         };
         if let Some(live) = self.search.as_mut().filter(|live| live.start.path == path) {
-            live.cleared = matches.is_none();
+            live.cleared = !on;
         } else if let Some(searched) = self.searched.get_mut(&path) {
-            searched.highlights = matches.unwrap_or_default();
-            searched.revision = revision;
+            searched.highlighted = on.then_some(revision);
         }
     }
 
-    /// The matches to highlight in the current document, in order: of the
-    /// search in progress in it, else of the last one accepted, none when
+    /// The query whose matches are highlighted in the current document: of
+    /// the search in progress in it, else of the last one accepted, unless
     /// that was in another revision.
-    pub(crate) fn highlights(&self) -> &[pathlamp_text::Range] {
+    fn highlighted(&self) -> Option<&pathlamp_search::Query> {
         if let Some(live) = self.live_here() {
-            return if live.cleared {
-                &[]
-            } else {
-                live.session.matches()
-            };
+            return (!live.cleared).then(|| live.session.query());
         }
-        let Some(document) = self.current() else {
-            return &[];
-        };
-        match self.searched.get(&document.path) {
-            Some(s) if s.revision == document.revision => &s.highlights,
-            _ => &[],
-        }
+        let document = self.current()?;
+        let searched = self.searched.get(&document.path)?;
+        (searched.highlighted == Some(document.revision)).then_some(&searched.query)
+    }
+
+    /// The matches to highlight that have to do with the bytes `range` of
+    /// the current document, in order.
+    pub(crate) fn highlights(&mut self, range: std::ops::Range<usize>) -> &[pathlamp_text::Range] {
+        self.highlights = self.find_highlights(range);
+        self.highlights
+            .as_ref()
+            .map_or(&[], |highlights| &highlights.matches)
+    }
+
+    fn find_highlights(&self, range: std::ops::Range<usize>) -> Option<Highlights> {
+        let query = self.highlighted()?;
+        let text = &self.current()?.text;
+        // The query compiled when the search was started or updated.
+        let matcher = pathlamp_search::Matcher::for_text(query, text).ok()?;
+        let found = matcher.overlapping(text, range.start, range.end, || true);
+        Some(Highlights {
+            query: query.clone(),
+            edition: self.edition()?,
+            range,
+            matches: found.expect("it is never told to stop"),
+        })
     }
 
     /// The query `search.next` and `search.prev` use in the current
@@ -1511,7 +1528,7 @@ mod tests {
         open
     }
 
-    fn assert_searched_again_in_two_lines(open: &Open, matched: Option<usize>) {
+    fn assert_searched_again_in_two_lines(open: &mut Open, matched: Option<usize>) {
         let live = open.live_search().unwrap();
         assert_eq!((live.start.pos.line, live.start.pos.offset), (2, 4));
         let kept = View {
@@ -1522,7 +1539,9 @@ mod tests {
         assert_eq!(live.start.view, Some(kept));
         let current = live.session.current().map(|found| found.start.offset);
         assert_eq!(current, matched);
-        assert_eq!(open.highlights(), live.session.matches());
+        let highlights = open.highlights(0..usize::MAX);
+        let first = highlights.first().map(|found| found.start.offset);
+        assert_eq!(first, matched);
     }
 
     #[test]
@@ -1533,7 +1552,7 @@ mod tests {
 
             open.open(revised("/f", text));
 
-            assert_searched_again_in_two_lines(&open, matched);
+            assert_searched_again_in_two_lines(&mut open, matched);
         }
     }
 
@@ -1544,7 +1563,7 @@ mod tests {
 
             open.replace_derived(revised("results:x", text));
 
-            assert_searched_again_in_two_lines(&open, matched);
+            assert_searched_again_in_two_lines(&mut open, matched);
         }
     }
 

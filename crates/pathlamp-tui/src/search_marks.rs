@@ -1,7 +1,7 @@
 //! Search highlighting: the matches of the visible lines, drawn
 //! reversed.
 //!
-//! The core knows the matches as source ranges (`search.matches`). After
+//! The core finds the matches as source ranges (`search.matches`). After
 //! each dispatch [`refresh`] asks for those of the source the visible
 //! layout lines show, and keeps them in the view; [`paint`] maps them
 //! to cells through the layout's position map, so wrapped lines, tabs
@@ -47,7 +47,8 @@ pub(crate) fn refresh_in(context: &mut Context<'_, ViewState>) {
 /// when there are none.
 fn question(view: &mut ViewState) -> Option<Value> {
     let (start, end) = visible_source(view)?;
-    Some(json!({ "range": { "start": { "offset": start }, "end": { "offset": end } } }))
+    let range = json!({ "start": { "offset": start }, "end": { "offset": end } });
+    Some(json!({ "range": range, "index": false }))
 }
 
 /// The source offsets the visible layout lines span.
