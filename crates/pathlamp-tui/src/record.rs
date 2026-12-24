@@ -277,7 +277,51 @@ pub(crate) struct InRecord {
     shown: bool,
 }
 
+/// The record view as it was on, to be turned on again on the same row.
+pub(crate) struct RecordOn {
+    /// The revision of the document it was in.
+    revision: Option<u64>,
+    column: Option<usize>,
+    line: Option<(RecordKey, usize)>,
+    /// The character the column cursor was drawn on: it is off `column` on
+    /// a line that is shorter.
+    drawn: Option<usize>,
+}
+
 impl DocView {
+    /// The record view as it is on, `None` when it is off.
+    pub(crate) fn record_on(&self) -> Option<RecordOn> {
+        self.record.then(|| RecordOn {
+            revision: self.revision(),
+            column: self.column,
+            line: self.record_line.clone(),
+            drawn: self.column_place().map(|place| place.offset),
+        })
+    }
+
+    /// Turns the record view on as it was, the view being on its row, with
+    /// the column cursor on its character while the cursor mode is on. Not
+    /// after a reload, which ends a record view.
+    pub(crate) fn record_again(&mut self, on: RecordOn) {
+        if on.revision != self.revision() {
+            return;
+        }
+        self.standing_through(|view| {
+            view.record = true;
+            // The lines are counted in a record of the same size.
+            let counts = view.record_key().as_ref() == on.line.as_ref().map(|(key, _)| key);
+            let column = if counts { on.column } else { on.drawn };
+            view.record_line = on.line.filter(|_| counts);
+            view.column = view.column.and(column.or(view.column));
+        });
+    }
+
+    /// The line of the record view the column cursor was last moved to.
+    pub(crate) fn line_in_record(&self) -> Option<usize> {
+        let (_, line) = self.record_line.as_ref().filter(|_| self.record)?;
+        Some(*line)
+    }
+
     /// The table (its block id) and the row of the record shown in place
     /// of the document; `None` while no record is shown.
     pub(crate) fn record_shown(&self) -> Option<(String, usize)> {
@@ -688,10 +732,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 let cursor = shown.global_cursor();
                 shown.reveal_at(top, cursor, rows, 0);
             }
-            Ok::<_, Error>(RecordResult {
-                enabled: shown.record,
-                row,
-            })
+            let enabled = shown.record;
+            view.search.record_said(enabled);
+            Ok::<_, Error>(RecordResult { enabled, row })
         },
     )?;
     registry.register_with_state(

@@ -25,6 +25,12 @@
 //!   without a match (`Session::search_returned`), and for nothing else.
 //!   Opening the prompt is a search with no match, so it moves nothing.
 //!
+//! **What a search takes** ([`Took`]) is remembered with that place: the
+//! record view, which closes as the location moves, the focus of the
+//! directory pane over a document that is no listing, and where in its line
+//! the session's cursor was. They are given back when the search has ended
+//! at the place, not while it is typed, unless another document was shown.
+//!
 //! **In the cursor mode** a jump leaves the mode and a search does not. The
 //! search prompt keeps the mode while it is open ([`crate::column`] leaves
 //! it for the other prompts). While the line is typed the column cursor is
@@ -47,7 +53,8 @@ use pathlamp_text::Pos;
 use serde_json::{Value, json};
 
 use crate::held::{Anchor, HeldPlace, Shape};
-use crate::view::{Current, DocView, ViewState, view_state};
+use crate::record::RecordOn;
+use crate::view::{Current, DocView, Position, ViewState, view_state};
 use crate::window::row_holding;
 
 /// The history as the view last saw it: the entry the session is at, and
@@ -57,6 +64,8 @@ pub(crate) struct Moves {
     history: Option<(u64, usize)>,
     /// The place the search in progress began at.
     origin: Option<Origin>,
+    /// What it took there.
+    took: Took,
     /// The path of the document the origin is in.
     path: String,
     /// The number of the search in progress, as the view last saw it.
@@ -85,6 +94,25 @@ pub(crate) struct Origin {
     past_end: Option<(usize, usize)>,
     /// The number of the search (`Session::search_number`).
     number: u64,
+}
+
+/// What a search takes as it begins, to be given back when it has ended
+/// where it began ([`give_back`]).
+#[derive(Default)]
+struct Took {
+    /// The number of the search.
+    number: u64,
+    /// The record view, when it was on.
+    record: Option<RecordOn>,
+    /// Whether a command turned the record view on since.
+    record_asked: bool,
+    /// Whether the directory pane had the focus over another document.
+    focus: bool,
+    /// The offset of the session's cursor, when the prompt had the search
+    /// begin elsewhere in its line.
+    at: Option<usize>,
+    /// Where the view was.
+    position: Option<Position>,
 }
 
 /// A move of the session's location that is a search within the document.
@@ -132,6 +160,21 @@ impl Moves {
     pub(crate) fn renumber(&mut self, list: Option<&Value>) {
         self.history = list.map(numbers);
     }
+
+    /// A command said where the focus is: it stays there when the search in
+    /// progress ends.
+    pub(crate) fn focus_said(&mut self) {
+        self.took.focus = false;
+    }
+
+    /// A command turned the record view `on` or off: so it is when the search
+    /// in progress ends.
+    pub(crate) fn record_said(&mut self, on: bool) {
+        self.took.record_asked = on;
+        if !on {
+            self.took.record = None;
+        }
+    }
 }
 
 /// The entry the session is at and how many there are, of what
@@ -150,6 +193,7 @@ pub(crate) fn classify(session: &mut Session) -> Option<Searched> {
     let typing = crate::prompt::is_open(session);
     let live = session.search_number();
     let returned = session.search_returned();
+    let moved = session.moved_generation();
     let current = session.current_location();
     // A search just cancelled has put the location where it began.
     let start = session.search_start().or(current);
@@ -158,9 +202,15 @@ pub(crate) fn classify(session: &mut Session) -> Option<Searched> {
         .map(|start| (start.path.clone(), start.pos));
     let revision = session.current_plain().map(|document| document.revision);
     let view = view_state(session);
+    // Whether a search that is no longer in progress was cancelled since the
+    // view last looked, which may not have seen it at all.
+    let gone = view.moved_since_shown(moved);
     let unchanged = view.search.history.is_some() && view.search.history == now;
     view.search.history = now;
     let seen = std::mem::replace(&mut view.search.live, live);
+    if start.as_ref().map(|(path, _)| path) != Some(&view.search.path) {
+        view.search.took = Took::default();
+    }
     let path = &view.search.path;
     let origin = view.search.origin.take().filter(|origin| {
         live.or(returned) == Some(origin.number)
@@ -173,9 +223,10 @@ pub(crate) fn classify(session: &mut Session) -> Option<Searched> {
         return None;
     }
     let origin = origin.or_else(|| {
-        let number = live.filter(|_| live != seen)?;
+        let begun = live.or(returned.filter(|_| gone));
+        let number = begun.filter(|&number| Some(number) != seen)?;
         let (path, pos) = start?;
-        view.origin_of(number, path, pos, revision)
+        view.taken_by(number, path, pos, revision)
     });
     view.search.origin = origin.filter(|_| live.is_some());
     Some(Searched { typing, origin })
@@ -351,16 +402,105 @@ pub(crate) fn type_again(session: &mut Session) {
     crate::view::follow(session);
 }
 
+/// Called by [`crate::view::follow`] before it shows `current`: when that is
+/// the document searched, reloaded, the session's cursor is found again as
+/// the session would have found it, and the record view has ended. A listing
+/// or a help made again has its cursor at the start of the line.
+pub(crate) fn took_over_reload(session: &mut Session, current: &Current) {
+    let view = view_state(session);
+    let shown = view.active();
+    if shown.id() != Some(current.id.as_str()) || shown.revision() == Some(current.revision) {
+        return;
+    }
+    let old = shown.shown.clone();
+    view.search.took.record_asked = false;
+    let at = view.search.took.at.take();
+    let at = at.filter(|_| !current.is_generated()).zip(old);
+    let Some(((at, old), new)) = at.zip(session.current_plain()) else {
+        return;
+    };
+    let (at, _) = pathlamp_nav::re_anchor(&old.text, &new.text, &[], &[], at);
+    view_state(session).search.took.at = Some(at);
+}
+
+/// Gives back what a search took, if it has just ended where it began and
+/// the view shows that place.
+pub(crate) fn give_back(session: &mut Session) {
+    let ended = session.search_returned();
+    let ended = ended.filter(|_| session.search_number().is_none());
+    let view = view_state(session);
+    if ended != Some(view.search.took.number) {
+        return;
+    }
+    let took = std::mem::take(&mut view.search.took);
+    if let Some(record) = took.record {
+        view.active_mut().record_again(record);
+    } else if took.record_asked {
+        // Not where the search began outside a table.
+        let _ = view.active_mut().set_record(Some(true));
+    }
+    let dir = crate::dir_pane::NAME;
+    if took.focus {
+        view.panes.set_focus(Some(dir));
+    }
+    let Some((at, location)) = took.at.zip(session.current_location()) else {
+        return;
+    };
+    // A reload may have parted it from where the search began.
+    let text = session.current_plain().map(|document| &document.text);
+    let pos = text.and_then(|text| text.offset_to_pos(at).ok());
+    if pos.is_some_and(|pos| pos.line == location.pos.line) {
+        let _ = session.dispatch("nav.update", json!({ "offset": at }));
+    }
+}
+
 impl ViewState {
     /// Keeps the place shown as the origin of search `number`, which the
-    /// prompt has begun at `location`, before the view moves.
-    pub(crate) fn begin_search(&mut self, number: Option<u64>, location: &Value) {
+    /// prompt has begun at `location`, before the view moves. `at` is the
+    /// offset the session's cursor had there, when the prompt changed it.
+    pub(crate) fn begin_search(
+        &mut self,
+        number: Option<u64>,
+        location: &Value,
+        at: Option<usize>,
+    ) {
         let path = location["path"].as_str().map(str::to_owned);
         let pos = serde_json::from_value(location["pos"].clone()).ok();
         let revision = self.active().revision();
         self.search.origin = number
             .zip(path.zip(pos))
-            .and_then(|(number, (path, pos))| self.origin_of(number, path, pos, revision));
+            .and_then(|(number, (path, pos))| self.taken_by(number, path, pos, revision));
+        self.search.took.at = at;
+    }
+
+    /// Where the view was when the last search it knows of began.
+    pub(crate) fn before_search(&self) -> Option<Position> {
+        self.search.took.position
+    }
+
+    /// Remembers what search `number` takes, which begins at `start` in the
+    /// document at `path`, and returns its origin ([`Self::origin_of`]).
+    fn taken_by(
+        &mut self,
+        number: u64,
+        path: String,
+        start: Pos,
+        revision: Option<u64>,
+    ) -> Option<Origin> {
+        let origin = self.origin_of(number, &path, start, revision);
+        // An empty document has no place, but the pane may have the focus.
+        let here = self.active().path.as_ref() == Some(&path);
+        let focused = self.panes.is_focused(crate::dir_pane::NAME) && !self.dir_current();
+        self.search.took = Took {
+            number,
+            record: origin.and_then(|_| self.active().record_on()),
+            record_asked: false,
+            focus: here && focused,
+            at: None,
+            position: self.active().position(),
+        };
+        self.search.path = path;
+        origin
     }
 
     /// The place the active view shows as the origin of search `number`,
@@ -370,7 +510,7 @@ impl ViewState {
     fn origin_of(
         &mut self,
         number: u64,
-        path: String,
+        path: &str,
         start: Pos,
         revision: Option<u64>,
     ) -> Option<Origin> {
@@ -379,7 +519,7 @@ impl ViewState {
         let shown = self.active_mut();
         let offset = shown.position()?.offset.unwrap_or(start.offset);
         let here = (line, offset) == (start.line, start.offset);
-        if shown.path.as_ref() != Some(&path) || (shown.revision() == revision && !here) {
+        if shown.path.as_deref() != Some(path) || (shown.revision() == revision && !here) {
             return None;
         }
         let place = shown.place_to_keep(Some(line))?;
@@ -388,9 +528,7 @@ impl ViewState {
             offset,
             ..start
         };
-        let origin = shown.origin_at(number, place, at, rows);
-        self.search.path = path;
-        Some(origin)
+        Some(shown.origin_at(number, place, at, rows))
     }
 
     /// The rows of the area to the end of the block a search began in.

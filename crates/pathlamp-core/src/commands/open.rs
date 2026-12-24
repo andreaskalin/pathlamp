@@ -154,8 +154,9 @@ pub(crate) struct Open {
     returned: Option<(u64, u64)>,
     /// How many searches have been numbered ([`LiveSearch::number`]).
     numbered: u64,
-    /// What each document last searched keeps, by path: a search
-    /// belongs to the document it ran in.
+    /// The last accepted search of each document, by path: a search
+    /// belongs to the document it ran in. Only accepting a search
+    /// replaces it ([`accepted`](Open::accepted)).
     searched: HashMap<String, Searched>,
     /// The paths of the files that became current since the session last
     /// took them, oldest first; see [`take_visits`](Open::take_visits).
@@ -177,21 +178,19 @@ pub(crate) struct Open {
     stream: Stream,
 }
 
-/// What a document keeps of the search that ran in it.
-#[derive(Default)]
+/// What a document keeps of the last search accepted in it.
 struct Searched {
-    /// The query most recently searched for, kept after the search ends
-    /// for `search.next` and `search.prev`.
-    query: Option<pathlamp_search::Query>,
+    /// For `search.next` and `search.prev`.
+    query: pathlamp_search::Query,
     /// The matches `search.matches` returns, with the revision of the
-    /// document they are offsets in; until `search.clear` or
-    /// `search.abort`.
+    /// document they are offsets in; until `search.clear`.
     highlights: Vec<pathlamp_text::Range>,
     revision: u64,
 }
 
-/// An incremental search in progress: the matcher's session, and the
-/// location to return to, captured at `search.start`.
+/// An incremental search in progress: the matcher's session, whose query
+/// and matches are the document's while it lasts, and the location to
+/// return to, captured at `search.start`.
 pub(crate) struct LiveSearch {
     /// Tells the place it began at from that of any other search: a search
     /// started over one in progress begins where that did, and has its
@@ -206,6 +205,8 @@ pub(crate) struct LiveSearch {
     /// The path of the entry it began on, in a directory
     /// ([`Open::entry_here`]).
     pub(crate) entry: Option<PathBuf>,
+    /// Whether `search.clear` turned its highlights off.
+    pub(crate) cleared: bool,
 }
 
 impl LiveSearch {
@@ -378,8 +379,6 @@ impl Open {
         else {
             return;
         };
-        self.set_last_query(&path, session.query().clone());
-        self.set_highlights(&path, session.matches().to_vec());
         self.search = Some(LiveSearch { session, ..live });
     }
 
@@ -530,25 +529,52 @@ impl Open {
         std::mem::replace(&mut self.search, search)
     }
 
-    /// Records `query` as the one `search.next` and `search.prev` use
-    /// in the document at `path`.
-    pub(crate) fn set_last_query(&mut self, path: &str, query: pathlamp_search::Query) {
-        self.searched.entry(path.to_owned()).or_default().query = Some(query);
+    /// Makes the search `live`, which has ended, the last accepted one of its
+    /// document, which is open. Returns where it began and the place that was
+    /// brought from.
+    pub(crate) fn accepted(&mut self, live: LiveSearch) -> (Location, Location) {
+        let path = live.start.path.clone();
+        let (query, matches) = live.session.into_found();
+        let searched = Searched {
+            query,
+            highlights: if live.cleared { Vec::new() } else { matches },
+            revision: self.get(&path).map_or(0, |d| d.revision),
+        };
+        self.searched.insert(path, searched);
+        (live.start, live.kept)
     }
 
-    /// Replaces the matches to highlight in the document at `path`,
-    /// which are offsets in the revision it has now.
-    pub(crate) fn set_highlights(&mut self, path: &str, matches: Vec<pathlamp_text::Range>) {
-        let revision = self.get(path).map_or(0, |d| d.revision);
-        let searched = self.searched.entry(path.to_owned()).or_default();
-        searched.highlights = matches;
-        searched.revision = revision;
+    /// The search in progress, when it is in the current document.
+    fn live_here(&self) -> Option<&LiveSearch> {
+        let live = self.search.as_ref()?;
+        (self.current.as_ref() == Some(&live.start.path)).then_some(live)
     }
 
-    /// The matches to highlight in the current document, in order:
-    /// none when the search ran in another document, or in another
-    /// revision of this one.
+    /// Has `matches`, all those of [`last_query`](Open::last_query) in the
+    /// current document, highlighted, or none (`search.clear`).
+    pub(crate) fn highlight(&mut self, matches: Option<Vec<pathlamp_text::Range>>) {
+        let Some((path, revision)) = self.current().map(|d| (d.path.clone(), d.revision)) else {
+            return;
+        };
+        if let Some(live) = self.search.as_mut().filter(|live| live.start.path == path) {
+            live.cleared = matches.is_none();
+        } else if let Some(searched) = self.searched.get_mut(&path) {
+            searched.highlights = matches.unwrap_or_default();
+            searched.revision = revision;
+        }
+    }
+
+    /// The matches to highlight in the current document, in order: of the
+    /// search in progress in it, else of the last one accepted, none when
+    /// that was in another revision.
     pub(crate) fn highlights(&self) -> &[pathlamp_text::Range] {
+        if let Some(live) = self.live_here() {
+            return if live.cleared {
+                &[]
+            } else {
+                live.session.matches()
+            };
+        }
         let Some(document) = self.current() else {
             return &[];
         };
@@ -558,9 +584,14 @@ impl Open {
         }
     }
 
-    /// The query most recently searched for in the current document.
+    /// The query `search.next` and `search.prev` use in the current
+    /// document: of the search in progress in it, else of the last one
+    /// accepted.
     pub(crate) fn last_query(&self) -> Option<&pathlamp_search::Query> {
-        self.searched.get(&self.current()?.path)?.query.as_ref()
+        if let Some(live) = self.live_here() {
+            return Some(live.session.query());
+        }
+        Some(&self.searched.get(self.current.as_ref()?)?.query)
     }
 
     pub(crate) fn marks(&self) -> &Marks {
@@ -951,11 +982,12 @@ pub fn held_history_entry(registry: &Registry) -> Option<usize> {
     registry.state::<Open>()?.history.held()
 }
 
-/// `Session::search_number`, for a command handler of the client. Not part
+/// The number of the search in progress (`Session::search_number`) when that
+/// is in the current document, for a command handler of the client. Not part
 /// of the command API.
 #[doc(hidden)]
 pub fn search_number(registry: &Registry) -> Option<u64> {
-    let live = registry.state::<Open>()?.live_search();
+    let live = registry.state::<Open>()?.live_here();
     live.map(|live| live.number)
 }
 
@@ -1374,6 +1406,7 @@ mod tests {
             start,
             kept,
             entry: None,
+            cleared: false,
         }));
         open
     }
