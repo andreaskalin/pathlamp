@@ -352,7 +352,7 @@ fn tell_place(session: &mut Session) {
 }
 
 /// Tells the session where the view is when it has moved since the
-/// session was last told (`nav.update`: cursor line, top line and horizontal scroll), so
+/// session was last told (`nav.update`: cursor line, rows and horizontal scroll), so
 /// that a jump leaves a location that records the view and going back
 /// restores it, whatever command or key made the jump. What the session
 /// holds is left alone while the view stays where it is, so a client
@@ -362,12 +362,24 @@ fn report_view(session: &mut Session) {
     let Some(position) = view.active().position() else {
         return;
     };
-    if view.reported == Some(position) {
+    let told = view.reported.replace(position);
+    if told == Some(position) {
         return;
     }
-    view.reported = Some(position);
-    view.session_line = view.active().told_line(position);
-    let _ = session.dispatch("nav.update", position.params());
+    view.screens.place_told();
+    // Where in its line the session has the cursor (at a match, say) stays
+    // while the view moves by rows within the same lines.
+    let params = if let Some(told) = told.filter(|told| told.same_lines(position)) {
+        let line = view.session_line;
+        if !told.is_held(line, &crate::away::location(session)) {
+            return;
+        }
+        position.rows_params()
+    } else {
+        view.session_line = view.active().told_line(position);
+        position.params()
+    };
+    let _ = session.dispatch("nav.update", params);
     crate::away::agree(session);
 }
 

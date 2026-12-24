@@ -77,6 +77,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let from_one = |value: i64| usize::try_from(value.max(1)).unwrap_or(usize::MAX);
             if p.line.is_some() || p.col.is_some() {
                 let shown = view.active_mut();
+                // The reader's own place now (`DocView::show_rows`).
+                shown.left = None;
                 let line = p.line.map_or_else(
                     || shown.current_line(),
                     |line| from_one(line).min(shown.source_lines.max(1)),

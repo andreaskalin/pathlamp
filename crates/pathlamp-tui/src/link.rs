@@ -70,11 +70,7 @@ pub(crate) fn move_focus(view: &mut DocView, direction: Direction, rows: usize) 
 /// `view.follow` with no focused link in a directory document: reports
 /// the cursor and top line, then `dir.enter` opens the entry under it.
 fn enter_entry(context: &mut Context<'_, ViewState>) -> Result<Value, Error> {
-    let shown = context.state_mut().active();
-    let line = shown.cursor_source_line().unwrap_or(1);
-    let top_line = shown.top_source_line();
-    let update = json!({ "line": line, "top_line": top_line, "hscroll": shown.hscroll });
-    context.dispatch("nav.update", update)?;
+    tell_place(context)?;
     context.dispatch("dir.enter", json!({}))
 }
 
@@ -83,20 +79,23 @@ fn enter_entry(context: &mut Context<'_, ViewState>) -> Result<Value, Error> {
 /// the cursor line. Error 1002 when the line has none.
 fn follow_cursor_line(context: &mut Context<'_, ViewState>) -> Result<Value, Error> {
     let shown = context.state_mut().active();
-    let line = shown.cursor_source_line();
     let link = shown
         .layout
         .lines
         .get(shown.cursor)
         .and_then(|layout_line| layout_line.runs.iter().find_map(|run| run.link.clone()));
-    let (Some(line), Some(link)) = (line, link) else {
-        return Err(no_link());
-    };
-    let top_line = shown.top_source_line();
-    let update = json!({ "line": line, "top_line": top_line, "hscroll": shown.hscroll });
-    context.dispatch("nav.update", update)?;
+    let link = link.ok_or_else(no_link)?;
+    tell_place(context)?;
     crate::results::note_followed(context, &link);
     follow_link(context, &link)
+}
+
+/// Reports where the view is (`nav.update`), for the way back.
+fn tell_place(context: &mut Context<'_, ViewState>) -> Result<(), Error> {
+    if let Some(position) = context.state_mut().active().position() {
+        context.dispatch("nav.update", position.params())?;
+    }
+    Ok(())
 }
 
 fn no_link() -> Error {
@@ -151,10 +150,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                 }
                 return Err(no_link());
             };
-            let line = shown.cursor_source_line().unwrap_or(1);
-            let top_line = shown.top_source_line();
-            let update = json!({ "line": line, "top_line": top_line, "hscroll": shown.hscroll });
-            context.dispatch("nav.update", update)?;
+            tell_place(context)?;
             crate::results::note_followed(context, &link);
             follow_link(context, &link)
         },

@@ -3,10 +3,11 @@
 //!
 //! Both are another document made current, a jump, and the way back is
 //! a jump too: `nav.goto` when the pane lets go of the focus
-//! ([`crate::dir_pane::leave`]), `nav.back` from the help. A location is
-//! a source line, so a jump shows the line's first row; but the reader
-//! only looked aside, and comes back to the place left. That place is
-//! one of [`crate::held`]:
+//! ([`crate::dir_pane::leave`]), `nav.back` from the help. The location
+//! has the rows of the place ([`crate::place`]), which hold on a screen
+//! like the one left; but the reader only looked aside, and comes back to
+//! the same text over a resize, a new layout or a reload meanwhile too.
+//! That place is one of [`crate::held`]:
 //!
 //! * the document area keeps its file while the directory pane shows the
 //!   listing, so its view still stands on the place, over every new layout
@@ -26,6 +27,7 @@ use pathlamp_core::{Edition, Session};
 use serde_json::{Value, json};
 
 use crate::held::HeldPlace;
+use crate::place::Rows;
 use crate::selection::Source;
 use crate::view::{Position, ViewState, stepped, view_state};
 
@@ -231,7 +233,10 @@ impl ViewState {
             way.told = Position {
                 line,
                 offset: left.position.offset.and(number(&now["pos"]["offset"])),
-                top_line: number(&now["view"]["top_line"]).unwrap_or(line),
+                rows: Rows {
+                    top_line: number(&now["view"]["top_line"]).unwrap_or(line),
+                    ..position.rows
+                },
                 ..position
             };
         }
@@ -258,11 +263,20 @@ impl ViewState {
             return;
         };
         if left.kept.is_none() {
+            let rows = self.doc_rows().unwrap_or(0);
             let area = self.area_mut();
             if area.position().is_none_or(|now| left.moved(now)) {
                 return;
             }
-            let place = area.place_to_keep(Some(left.line));
+            let shown = area.leaves(left.line, rows);
+            let place = area.place_to_keep(Some(left.line)).map(|place| {
+                let at = left.location["pos"]["offset"].as_u64();
+                let at = at.and_then(|at| usize::try_from(at).ok());
+                match shown.zip(at) {
+                    Some((shown, at)) => place.left_on((left.line, at), shown),
+                    None => place,
+                }
+            });
             left.kept = place.zip(area.text.take());
         }
         self.away.left = Some(left);

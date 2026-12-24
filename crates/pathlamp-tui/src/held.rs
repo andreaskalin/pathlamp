@@ -23,6 +23,7 @@
 
 use pathlamp_text::Pos;
 
+use crate::place::LeftOn;
 use crate::view::DocView;
 use crate::window::row_holding;
 
@@ -101,12 +102,46 @@ pub(crate) struct HeldPlace {
     /// Whether the view stands where a line typed in the search prompt
     /// left it ([`DocView::typed`]), and so it does in the new layout.
     typed: bool,
+    /// The line and offset of the place and the screen it was left on, while
+    /// it is to be shown as it was there ([`crate::place`]).
+    pub(crate) left: Option<((usize, usize), LeftOn)>,
+    /// The character the cursor mode was on when the place was left: the
+    /// mode begins on it when it is turned on here.
+    pub(crate) begins_at: Option<usize>,
+}
+
+impl Held {
+    /// This place on the text `at` bytes into the line, when that is in the
+    /// cursor's row, which ends at `end`; else on the text it is on.
+    pub(crate) fn on_text(self, at: usize, end: usize) -> Held {
+        if !(self.at..end).contains(&at) {
+            return self;
+        }
+        Held {
+            at,
+            within: 0,
+            ..self
+        }
+    }
 }
 
 impl HeldPlace {
+    /// This place, left at line and offset `at` on another screen, `left`.
+    pub(crate) fn left_on(self, at: (usize, usize), left: LeftOn) -> Self {
+        HeldPlace {
+            left: Some((at, left)),
+            ..self
+        }
+    }
+
     /// The horizontal scroll to lay out and show the place with.
     pub(crate) fn hscroll(&self) -> usize {
         self.held.hscroll
+    }
+
+    /// The character of the cursor mode, when it is on one, or ended there.
+    pub(crate) fn on_character(&self) -> Option<usize> {
+        self.offset.filter(|_| self.held.on_character)
     }
 
     /// Whether the cursor mode was on.
@@ -168,6 +203,8 @@ impl DocView {
             line,
             offset,
             typed,
+            left: None,
+            begins_at: None,
         })
     }
 
@@ -188,6 +225,11 @@ impl DocView {
         let HeldPlace {
             held, line, offset, ..
         } = place;
+        if let Some(((line, offset), left)) = place.left
+            && self.show_as_left(line, offset, left, rows)
+        {
+            return;
+        }
         let hscroll = self.hscroll;
         self.show_held(line, offset, held, rows);
         self.column = if held.on_character && held.shape != self.shape() {
@@ -291,6 +333,8 @@ impl DocView {
             line,
             offset,
             typed: false,
+            left: None,
+            begins_at: None,
         };
         self.held = Some((self.anchor(), place));
         place
@@ -314,7 +358,7 @@ impl DocView {
     }
 
     /// How far into source line `line` the text at `offset` is, in bytes.
-    fn offset_in(&self, line: usize, offset: Option<usize>) -> Option<usize> {
+    pub(crate) fn offset_in(&self, line: usize, offset: Option<usize>) -> Option<usize> {
         let start = self.text.as_ref()?.line_text(line)?.start;
         Some(offset?.saturating_sub(start))
     }

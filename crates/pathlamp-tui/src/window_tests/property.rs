@@ -315,18 +315,21 @@ pub(super) fn oracle_dispatch(
     }
 }
 
-/// Where a view is: the cursor's source line and the top line's.
+/// Where a view is: the cursor's source line, the top line's, and the rows
+/// told with them.
 #[derive(Debug, PartialEq, Eq)]
 struct Place {
     cursor: Option<usize>,
     top: Option<usize>,
+    rows: Option<(usize, Option<usize>)>,
 }
 
 fn place(event_loop: &mut EventLoop) -> Place {
     let position = event_loop.view_mut().area().position();
     Place {
         cursor: position.map(|p| p.line),
-        top: position.map(|p| p.top_line),
+        top: position.map(|p| p.rows.top_line),
+        rows: position.map(|p| (p.rows.top_row, p.rows.cursor_row)),
     }
 }
 
@@ -336,6 +339,7 @@ fn oracle_place(event_loop: &mut oracle::EventLoop) -> Place {
     Place {
         cursor: position.map(|p| p.line),
         top: position.map(|p| p.top_line),
+        rows: position.map(|p| (p.top_row, p.cursor_row)),
     }
 }
 
@@ -744,5 +748,62 @@ proptest! {
             check_window(&mut windowed, height, &what)?;
         }
         let _ = std::fs::remove_file(&path);
+    }
+}
+
+/// What is done on a place come back to, before the cursor mode is turned on
+/// there: random steps seldom end on the row they began on.
+#[test]
+fn the_mode_begins_after_back_where_the_whole_document_view_begins_it() {
+    let text: String = (1..=60)
+        .map(|n| format!("L{n}x {}\n", "lorem ipsum dolor ".repeat(n % 7)))
+        .collect();
+    let size = Size {
+        width: 30,
+        height: 12,
+    };
+    let mode = |on: bool| ("view.column", json!({ "enabled": on }));
+    let search = |pattern| ("search.start", json!({ "pattern": pattern }));
+    let abort = || ("search.abort", json!({}));
+    let keys = |keys| ("keys.feed", json!({ "keys": keys }));
+    let line = json!({"line": 5});
+    let between = [
+        vec![],
+        vec![mode(true), mode(false)],
+        vec![("view.cursor", line.clone())],
+        vec![("view.goto", json!({"target": "line", "value": 5}))],
+        vec![keys("j"), keys("k")],
+        vec![keys("jk")],
+        vec![search("L30x"), abort()],
+        vec![search("nowhere"), abort()],
+        vec![mode(true), search("L30x"), mode(false), abort()],
+        vec![("nav.forward", json!({})), ("nav.back", json!({}))],
+    ];
+    for between in between {
+        for typed in ["l", "w", "$"] {
+            let (_tmp, path) = temp_file("begins.txt", &text);
+            let (mut windowed, _) = viewing(&path, size, false);
+            let mut whole = oracle_viewing(&path, size);
+            let mark = json!({"name": "a"});
+            let mut steps = vec![
+                ("mark.set", mark.clone()),
+                ("view.cursor", line.clone()),
+                mode(true),
+                keys(typed),
+                ("mark.jump", mark),
+                ("nav.back", json!({})),
+            ];
+            steps.extend(between.iter().cloned());
+            steps.push(mode(true));
+            for (method, params) in steps {
+                assert_eq!(
+                    comparable(dispatch(&mut windowed, method, params.clone())),
+                    comparable(oracle_dispatch(&mut whole, method, params.clone())),
+                    "{typed}, {between:?}: {method} {params}"
+                );
+                assert_eq!(place(&mut windowed), oracle_place(&mut whole));
+            }
+            let _ = std::fs::remove_file(&path);
+        }
     }
 }

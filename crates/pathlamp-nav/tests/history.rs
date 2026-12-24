@@ -22,6 +22,7 @@ fn viewed(path: &str, line: usize, top_line: usize) -> Location {
     location.view = Some(View {
         top_line,
         hscroll: 0,
+        ..View::default()
     });
     location
 }

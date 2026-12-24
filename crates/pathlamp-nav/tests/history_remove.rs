@@ -63,6 +63,7 @@ fn neighbours_left_at_the_same_place_are_joined_and_the_newer_kept() {
     newer.view = Some(View {
         top_line: 4,
         hscroll: 0,
+        ..View::default()
     });
     let places = [at("/a", 1), at("/b", 5), at("help", 1), newer.clone()];
     for (index, wanted) in [(0, 0), (1, 1), (2, 1), (3, 1)] {
