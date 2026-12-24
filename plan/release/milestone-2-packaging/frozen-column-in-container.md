@@ -30,3 +30,42 @@ so that I know which row I read.
 * **Crates:** pathlamp-layout, pathlamp-tui. **Split roles** (P100). After
   table-bars-ambiguous-wide.
 * **Points:** 2. **Model:** sonnet.
+
+## Test writer's notes (2026-12-24)
+
+All in `crates/pathlamp-tui/tests/frozen_in_container.rs`; no existing
+test was changed.
+
+* The fault was seen on screen first: at an offset the first column of a
+  table in a list item loses its padding and bar, and the top border of a
+  code frame that is a task item's first block is two cells right of its
+  other rows (``- [ ]`` with the fence on the next line; with the fence on
+  the same line it is inline text).
+* Tables (red): in eight containers, at several offsets, the four rows are
+  the prefix and then the same table alone on a screen as much narrower.
+  A click and the column cursor at the end of the first column, and a
+  search mark in it, stay there.
+* Code in a task item (red): the frame's rows start and end at one column;
+  with code line numbers and scrolled, the frame and gutter stay and the
+  code moves beside them.
+* Guards: a table outside a container, the scroll's end in every
+  container, a click and a mark right of the first column.
+* **`first_column_width`.** The tests are on the screen only, so either
+  the layout or the view may add the prefix. `FrozenRegion` documents it
+  as "the cells at the start of every line of the table that stay in
+  place", which includes the prefix, as a code block's `frozen_width`
+  does; if the layout is corrected, its comment should say so.
+* The red tests were seen to pass with a throwaway fix in `table.rs` and
+  `list.rs`, not committed.
+* Seen, not tested: a task item whose first block is a table or a quote
+  has the same shifted first row as a code frame; a scrolled code block
+  without line numbers in a container scrolls the prefix and the frame
+  away with the code. No search or cursor motion scrolls sideways, and no
+  table header is kept when scrolling down.
+
+## Settled by the orchestrator (2026-12-24)
+
+* The layout gives the number: `first_column_width` holds the container's
+  prefix, as its documentation says and a code block's `frozen_width` does.
+* In a task item whose first block is a table or a quote the rows start at one
+  column too: the same fault, corrected in the same place.

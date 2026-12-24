@@ -181,8 +181,9 @@ pub struct FrozenRegion {
     /// vertically past the table: the header row and its divider.
     pub header_lines: usize,
     /// The cells at the start of every line of the table that stay in
-    /// place when the view scrolls horizontally: the first column with
-    /// its padding and the separator after it.
+    /// place when the view scrolls horizontally: what the containers
+    /// (lists and quotes) put before the table, then the first column
+    /// with its padding and the separator after it.
     pub first_column_width: usize,
 }
 

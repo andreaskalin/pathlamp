@@ -78,9 +78,10 @@
 //!   [`TALL_ROW`] lines, even if every column meets its floor.
 //! * The frozen header is the table's first [`header_lines`] lines: the
 //!   header row and its divider. The frozen first column is the first
-//!   [`first_column_width`] cells of every line: the first column with
-//!   its padding and the separator after it. Lines of the divider and
-//!   of body rows alike are as wide as the whole table.
+//!   [`first_column_width`] cells of every line: what containers put
+//!   before the table, then the first column with its padding and the
+//!   separator after it. Lines of the divider and of body rows alike are
+//!   as wide as the whole table.
 //! * No cell text is dropped or wrapped.
 //!
 //! # Record view
@@ -223,7 +224,7 @@ pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, block: &Block) {
     };
     let frozen = (stage == TableStage::Scroll).then(|| FrozenRegion {
         header_lines: 2.min(block.rows.len() * 2),
-        first_column_width: widths[0] + 2 + usize::from(columns > 1),
+        first_column_width: b.context_width() + widths[0] + 2 + usize::from(columns > 1),
     });
     b.tables.push(TableLayout {
         block: block.id.clone(),
