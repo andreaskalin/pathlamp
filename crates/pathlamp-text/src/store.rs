@@ -333,26 +333,40 @@ impl TextStore {
 
     /// Convert a byte offset to a full position.
     pub fn offset_to_pos(&self, offset: usize) -> Result<Pos, TextError> {
+        let start = Pos {
+            offset: 0,
+            line: 1,
+            col: 1,
+        };
+        self.offset_to_pos_from(start, offset)
+    }
+
+    /// What [`offset_to_pos`](TextStore::offset_to_pos) gives, counted on
+    /// from `known`, a position in this text: on the same line at or after
+    /// it, that costs only the characters between the two.
+    pub fn offset_to_pos_from(&self, known: Pos, offset: usize) -> Result<Pos, TextError> {
         if offset > self.text.len() {
             return Err(TextError::OffsetOutOfRange);
         }
         if !self.text.is_char_boundary(offset) {
             return Err(TextError::NotCharBoundary);
         }
-        let idx = self.line_starts.partition_point(|&s| s <= offset) - 1;
-        let col = self.text[self.line_starts[idx]..offset].chars().count() + 1;
+        let next_line = self.line_starts.get(known.line);
+        let from = if known.offset <= offset && next_line.is_none_or(|&next| offset < next) {
+            known
+        } else {
+            let line = self.line_starts.partition_point(|&s| s <= offset);
+            Pos {
+                offset: self.line_starts[line - 1],
+                line,
+                col: 1,
+            }
+        };
         Ok(Pos {
             offset,
-            line: idx + 1,
-            col,
+            line: from.line,
+            col: from.col + self.text[from.offset..offset].chars().count(),
         })
-    }
-
-    /// What [`offset_to_pos`](TextStore::offset_to_pos) gives, counted on
-    /// from `known`, a position in this text: on the same line at or after
-    /// it, that costs only the characters between the two.
-    pub fn offset_to_pos_from(&self, _known: Pos, _offset: usize) -> Result<Pos, TextError> {
-        todo!("search-matching-linear")
     }
 
     /// Convert a position spec to a byte offset.
