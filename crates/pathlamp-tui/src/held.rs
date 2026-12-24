@@ -280,11 +280,14 @@ impl DocView {
         let counted = self.global_cursor();
         if self.column.is_some() {
             if on_character {
+                // The character may be off the screen that the row counted
+                // is on: the screen goes to it.
+                let top = self.global_top();
                 self.place_column(pos.line, pos.col);
+                self.reveal_at(top, self.global_cursor(), rows, 0);
             } else {
                 self.column = Some(pos.offset);
             }
-            self.settle(rows);
         }
         let on_character = on_character && self.column.is_some();
         let offset = self.column.filter(|_| on_character).or(Some(pos.offset));
