@@ -74,8 +74,8 @@ pub(crate) type Target = (usize, Option<usize>);
 pub(crate) struct Toc {
     /// The path of the document `entries` belong to.
     path: Option<String>,
-    /// The document and revision the outline was last read for.
-    read: Option<(String, u64)>,
+    /// The document and edition the outline was last read for.
+    read: Option<(String, pathlamp_core::Edition)>,
     entries: Vec<Entry>,
     /// The slugs collapsed, by the path of the document.
     collapsed: HashMap<String, BTreeSet<String>>,
@@ -324,7 +324,7 @@ pub(crate) fn refresh(session: &mut Session) {
     let view = view_of(session);
     let area = view.area();
     let shown = area.path.clone();
-    let identity = area.id().map(str::to_owned).zip(area.revision());
+    let identity = area.id().map(str::to_owned).zip(area.edition());
     let another = view.toc.read != identity;
     view.toc.read = identity;
     let upgraded = view

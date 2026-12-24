@@ -117,6 +117,16 @@ impl DirView {
     }
 }
 
+/// Which text of a path a document is: two that are equal are the same
+/// text. A path closed and opened again starts at the first revision
+/// again, so the revision alone does not tell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Edition {
+    /// Which opening in the session it is, of all its documents.
+    opening: u64,
+    pub revision: u64,
+}
+
 /// The open documents, keyed by resolved absolute path (`docs/decisions.md`,
 /// P4: there are no ids), the current one, the current location, and
 /// the history of jumps between locations.
@@ -126,6 +136,10 @@ pub(crate) struct Open {
     link_resolver: Option<LinkResolver>,
     /// In the order of last opening, so the last is the most recent.
     documents: Vec<Document>,
+    /// The number of the opening of each open document, by path
+    /// ([`edition`](Open::edition)), and how many there have been.
+    openings: HashMap<String, u64>,
+    opened: u64,
     current: Option<String>,
     location: Option<Location>,
     /// The place `location` was brought from, when it is another one, until
@@ -273,6 +287,7 @@ impl Open {
     /// built afresh each time.
     pub(crate) fn jump_derived(&mut self, document: Document) -> &Location {
         self.documents.retain(|d| d.path != document.path);
+        self.openings.remove(&document.path);
         self.searched.remove(&document.path);
         self.jump(document, START)
     }
@@ -695,6 +710,12 @@ impl Open {
                 self.documents.push(existing);
             }
             None => {
+                // A directory listed again in the place of an open one is
+                // the same opening, one revision higher.
+                self.openings.entry(path.clone()).or_insert_with(|| {
+                    self.opened += 1;
+                    self.opened
+                });
                 if document.kind == DocumentKind::Directory || has_file(&path, document.kind) {
                     self.entered.push(path.clone());
                 }
@@ -828,6 +849,7 @@ impl Open {
             return false;
         };
         let kind = self.documents.remove(index).kind;
+        self.openings.remove(path);
         let leaves_history = kind != DocumentKind::Directory && !has_file(path, kind);
         if leaves_history {
             self.history.remove_path(path);
@@ -856,6 +878,15 @@ impl Open {
 
     pub(crate) fn current(&self) -> Option<&Document> {
         self.get(self.current.as_deref()?)
+    }
+
+    /// The edition of the current document.
+    pub(crate) fn edition(&self) -> Option<Edition> {
+        let document = self.current()?;
+        Some(Edition {
+            opening: self.openings.get(&document.path).copied()?,
+            revision: document.revision,
+        })
     }
 
     pub(crate) fn location(&self) -> Option<&Location> {
@@ -1412,6 +1443,28 @@ mod tests {
 
             assert_searched_again_in_two_lines(&open, matched);
         }
+    }
+
+    #[test]
+    fn an_edition_is_of_one_text_also_of_a_path_opened_or_made_again_at_its_first_revision() {
+        let mut open = Open::default();
+        open.open(revised("/f", "one"));
+        let first = open.edition().unwrap();
+        open.open(revised("/g", "other"));
+        assert_ne!(open.edition().unwrap(), first, "another path");
+        open.open(revised("/f", "one"));
+        assert_eq!(open.edition().unwrap(), first, "it was open still");
+
+        assert!(open.close("/f"));
+        open.open(revised("/f", "two"));
+        let again = open.edition().unwrap();
+        assert_eq!(again.revision, first.revision, "the premise");
+        assert_ne!(again, first, "closed and opened");
+
+        open.jump_derived(revised("results:x", "one"));
+        let first = open.edition().unwrap();
+        open.jump_derived(revised("results:x", "two"));
+        assert_ne!(open.edition().unwrap(), first, "built afresh");
     }
 
     #[test]

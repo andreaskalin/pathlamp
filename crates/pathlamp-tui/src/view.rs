@@ -42,10 +42,10 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use pathlamp_core::Session;
 use pathlamp_core::command::{
     CommandSpec, Error, Layer, NoParams, RegisterError, Registry, Stability,
 };
+use pathlamp_core::{Edition, Session};
 use pathlamp_layout::{BlockMode, Glyphs, Layout, LayoutOptions, Line, Run, TableStage, layout};
 use pathlamp_term::Background;
 use pathlamp_term::mouse::Reporting;
@@ -386,9 +386,9 @@ pub(crate) struct DocView {
     /// The change marks to draw ([`crate::marks`]), for the path and
     /// revision they were computed for.
     pub(crate) marks: Option<crate::marks::FileMarks>,
-    /// The document as the session told it, `id` and `revision`;
-    /// `None` for one a client opened itself, or none.
-    identity: Option<(String, u64)>,
+    /// The document as the session told it, `id` and edition; `None` for
+    /// one a client opened itself, or none.
+    identity: Option<(String, Edition)>,
     /// The document's layout at the view's width.
     pub(crate) layout: Layout,
     /// The document's line count in its source text, as
@@ -752,7 +752,13 @@ impl DocView {
 
     /// The revision of the session's document shown, if any.
     pub(crate) fn revision(&self) -> Option<u64> {
-        self.identity.as_ref().map(|(_, revision)| *revision)
+        self.edition().map(|edition| edition.revision)
+    }
+
+    /// The edition of the session's document shown, if any: which text it
+    /// is, also when the file was closed and opened again.
+    pub(crate) fn edition(&self) -> Option<Edition> {
+        self.identity.as_ref().map(|(_, edition)| *edition)
     }
 
     /// Shows no document.
@@ -1876,6 +1882,7 @@ pub(crate) struct Current {
     pub(crate) id: String,
     pub(crate) path: String,
     pub(crate) revision: u64,
+    edition: Edition,
     /// The kind as the protocol names it.
     kind: String,
 }
@@ -1893,7 +1900,7 @@ impl Current {
 /// showed, the session's current document is laid out in the active view and its top and cursor are put at the location;
 /// with no current document the view is empty. Otherwise the view is
 /// untouched. The document itself belongs to the session (`doc.open`).
-/// A document the area shows already, at the same revision and with the
+/// A document the area shows already, in the same edition and with the
 /// same change marks, keeps its layout: only the top and the cursor move
 /// (and the link hints and focus end, as at a layout), so a search on a
 /// long document does not lay it out at every key.
@@ -1924,10 +1931,12 @@ pub fn follow(session: &mut Session) {
     }
     let once = last.is_some_and(|last| session.moved_generation() == last + 1);
     let entry = view_state(session).search.entry();
-    let current = session.current_plain().map(|d| Current {
+    let document = session.current_plain().zip(session.current_edition());
+    let current = document.map(|(d, edition)| Current {
         id: d.id.clone(),
         path: d.path.clone(),
         revision: d.revision,
+        edition,
         kind: serde_json::to_value(d.kind)
             .ok()
             .and_then(|kind| kind.as_str().map(str::to_owned))
@@ -1992,13 +2001,13 @@ pub fn follow(session: &mut Session) {
     let mut left = (!view.away.aside).then(|| view.away.left.take()).flatten();
     // Back from the directory pane the area stands on the place still:
     // no jump, but maybe a reload it has not seen.
-    let revision = current.as_ref().map(|c| c.revision);
+    let edition = current.as_ref().map(|c| c.edition);
     let shows = view.area.id() == current.as_ref().map(|c| c.id.as_str());
     let mut came_from = left
         .take_if(|left| left.kept.is_none())
-        .filter(|left| shows && left.is_at(entry, &here, revision, once));
+        .filter(|left| shows && left.is_at(entry, &here, edition, once));
     let jumped = jumped && came_from.is_none();
-    let stands = came_from.as_ref().is_some_and(|left| left.is_of(revision));
+    let stands = came_from.as_ref().is_some_and(|left| left.is_of(edition));
     if let Some((left, now)) = came_from.as_ref().zip(view.area.position()) {
         told = Some(left.told(now));
         session_line = left.line;
@@ -2010,7 +2019,7 @@ pub fn follow(session: &mut Session) {
     let marks = current
         .as_ref()
         .and_then(|c| view.change_marks.of(Some(&c.path), Some(c.revision)));
-    // A move within the document the area shows, at the revision it
+    // A move within the document the area shows, in the edition it
     // shows and with its change marks (a search as it is typed, `n`, a
     // mark): the layout and its height pass stay, and only the place
     // changes, after what a layout ends. Laying a long document out
@@ -2021,7 +2030,7 @@ pub fn follow(session: &mut Session) {
             let shown = view.active();
             !view.dir_shown()
                 && shown.id() == Some(c.id.as_str())
-                && shown.revision() == Some(c.revision)
+                && shown.edition() == Some(c.edition)
                 && !shown.record
                 && shown.marks == marks
         });
@@ -2032,17 +2041,14 @@ pub fn follow(session: &mut Session) {
     };
     // Back from the help the place was put aside.
     let mut again = None;
-    let returned = left
-        .zip(document.as_ref())
-        .and_then(|(mut left, document)| {
-            let (place, text) = left
-                .kept
-                .take()
-                .filter(|_| left.is_at(entry, &here, revision, once))?;
-            // A file closed and opened again starts at the same revision.
-            let same = left.is_of(revision) && text.text() == document.text.text();
-            Some((left, place, text, same))
-        });
+    let returned = left.filter(|_| document.is_some()).and_then(|mut left| {
+        let (place, text) = left
+            .kept
+            .take()
+            .filter(|_| left.is_at(entry, &here, edition, once))?;
+        let same = left.is_of(edition);
+        Some((left, place, text, same))
+    });
     // A reload of a document shown formatted has its plan made again.
     let renewed = current
         .as_ref()
@@ -2050,7 +2056,7 @@ pub fn follow(session: &mut Session) {
             let shown = view_state(session).active();
             shown.format_asked
                 && shown.id() == Some(c.id.as_str())
-                && shown.revision() != Some(c.revision)
+                && shown.edition() != Some(c.edition)
         })
         .map(|_| session.format());
     // A document that is not the one shown starts as `format.auto` says.
@@ -2066,9 +2072,10 @@ pub fn follow(session: &mut Session) {
             let glyphs = view.glyphs;
             let is_directory = view.dir_current;
             let shown = view.active_mut();
-            // A reload is the same document at another revision.
+            // A reload is the same document in another edition; so is a
+            // file closed and opened again behind the directory pane.
             let same = shown.id() == Some(current.id.as_str());
-            let revised = same && shown.revision() != Some(current.revision);
+            let revised = same && shown.edition() != Some(current.edition);
             let another = !same;
             if another {
                 if !shown.options.block_modes.is_empty() {
@@ -2176,7 +2183,7 @@ pub fn follow(session: &mut Session) {
                 Some(document) => {
                     show_document!(shown, document, glyphs);
                     shown.restart();
-                    shown.identity = Some((current.id, current.revision));
+                    shown.identity = Some((current.id, current.edition));
                     shown.path = Some(current.path);
                     shown.marks = marks;
                 }

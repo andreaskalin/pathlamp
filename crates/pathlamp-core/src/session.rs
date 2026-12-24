@@ -15,7 +15,8 @@ use pathlamp_keymap::Key;
 use pathlamp_model::{Document, DocumentKind, Location};
 
 use crate::commands::{
-    self, Closed, KeyFeed, Open, Previews, Providers, Ran, Register, SocketInfo, SocketSlot,
+    self, Closed, Edition, KeyFeed, Open, Previews, Providers, Ran, Register, SocketInfo,
+    SocketSlot,
 };
 use crate::config_files::{ConfigIssue, ConfigLoad};
 use crate::data_outline::DataOutlines;
@@ -299,6 +300,14 @@ impl Session {
     /// [`current_document`]: Session::current_document
     pub fn current_plain(&self) -> Option<&Document> {
         self.open().current()
+    }
+
+    /// The edition of the current document, for a client that keeps
+    /// something made of its text: while it is the same, so is the text.
+    /// Not part of the command API.
+    #[doc(hidden)]
+    pub fn current_edition(&self) -> Option<Edition> {
+        self.open().edition()
     }
 
     /// The current document as formatted data (`view.format`): made
