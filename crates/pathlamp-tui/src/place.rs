@@ -102,6 +102,15 @@ impl Position {
         let top_line = self.rows.top_line;
         Position { rows, ..self } == other && top_line == rows.top_line
     }
+
+    /// Whether the session's place in its line, told at this position, holds
+    /// at `now` too: the lines are the same, or only those on the screen are
+    /// others and the view has no character to tell. With the cursor mode on
+    /// it has, and tells it.
+    pub(crate) fn same_place(self, now: Position) -> bool {
+        let no_character = (self.offset, now.offset) == (None, None);
+        self.same_lines(now) || (no_character && self.line == now.line)
+    }
 }
 
 /// A place that was left, and the screen it was left on: what its lines were
@@ -147,6 +156,28 @@ impl Screens {
 }
 
 impl ViewState {
+    /// Whether the session, at location `here`, has the place it was told,
+    /// and `position` leaves the cursor on it.
+    pub(crate) fn is_told(&self, position: Position, here: &Value) -> bool {
+        self.reported
+            .is_some_and(|told| told.same_place(position) && told.is_held(self.session_line, here))
+    }
+
+    /// The parameters of `nav.update` for `position`, which the session, at
+    /// location `here`, has been told from now on. Where in its line it has
+    /// the cursor (at a match, say) stays while the view leaves the cursor
+    /// there.
+    pub(crate) fn place_to_tell(&mut self, position: Position, here: &Value) -> Value {
+        let is_told = self.is_told(position, here);
+        self.reported = Some(position);
+        self.screens.place_told();
+        if is_told {
+            return position.rows_params();
+        }
+        self.session_line = self.active().told_line(position);
+        position.params()
+    }
+
     /// Remembers the screen the active view shows its place on, before it
     /// shows another or is laid out anew: the numbers the session has are of
     /// this layout, not of one made since.

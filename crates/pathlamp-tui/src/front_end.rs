@@ -364,23 +364,19 @@ fn report_view(session: &mut Session) {
     let Some(position) = view.active().position() else {
         return;
     };
-    let told = view.reported.replace(position);
+    let told = view.reported;
     if told == Some(position) {
         return;
     }
-    view.screens.place_told();
-    // Where in its line the session has the cursor (at a match, say) stays
-    // while the view moves by rows within the same lines.
-    let params = if let Some(told) = told.filter(|told| told.same_lines(position)) {
-        let line = view.session_line;
-        if !told.is_held(line, &crate::away::location(session)) {
-            return;
-        }
-        position.rows_params()
-    } else {
-        view.session_line = view.active().told_line(position);
-        position.params()
-    };
+    let here = crate::away::location(session);
+    let view = view_of(session);
+    let same = told.is_some_and(|told| told.same_lines(position));
+    if same && !view.is_told(position, &here) {
+        view.reported = Some(position);
+        view.screens.place_told();
+        return;
+    }
+    let params = view.place_to_tell(position, &here);
     let _ = session.dispatch("nav.update", params);
     crate::away::agree(session);
 }
