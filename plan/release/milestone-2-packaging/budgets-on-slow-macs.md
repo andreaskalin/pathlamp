@@ -107,3 +107,7 @@ only the project search.
 * `full_history_budget.rs` was left at 6 s and took 6.5 s in the first run on
   `macos-26-intel`. It is in times a reference now, measured in the same test;
   the old algorithm, run in an export of 041754fd's parent, fails all its bounds.
+* A `macos-26-intel` took 18 s for the full history, 73 times the reference
+  against a bound of 75, and 10.2 s for `replaced_lines_budget.rs` (bound 8 s):
+  both are in times a reference now, and a run that is too slow is made again,
+  twice at most. With the fault put back the second is 97 times, bound 30.
