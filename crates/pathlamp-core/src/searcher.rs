@@ -25,7 +25,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use pathlamp_search::{Direction, Found, Matcher, PatternError, Query, Reached, Stopped, newest};
 use pathlamp_text::{Range, TextStore};
@@ -163,6 +163,8 @@ struct Asked {
 pub(crate) struct Searcher {
     /// How long a turn waits for answers; `None` for no limit.
     wait: Option<Duration>,
+    /// How much of that this turn has waited.
+    waited: Duration,
     hold: Option<Hold>,
     waker: Option<Waker>,
     asked: Option<Asked>,
@@ -180,7 +182,9 @@ impl Searcher {
     }
 
     /// A turn of the loop begins.
-    pub(crate) fn new_turn(&mut self) {}
+    pub(crate) fn new_turn(&mut self) {
+        self.waited = Duration::ZERO;
+    }
 
     /// Sets what each worker calls before it searches.
     pub(crate) fn hold(&mut self, hook: impl Fn() + Send + Sync + 'static) {
@@ -206,11 +210,16 @@ impl Searcher {
         if asked.is_none_or(|asked| asked.question != question) {
             self.start(question);
         }
-        let limit = match wait {
-            Wait::Answer => None,
-            Wait::Turn => Some(limit),
-        };
-        let answer = self.shared.wait(limit)?;
+        let answer = match wait {
+            Wait::Answer => self.shared.wait(None),
+            Wait::Turn => {
+                let started = Instant::now();
+                let left = limit.saturating_sub(self.waited);
+                let answer = self.shared.wait(Some(left));
+                self.waited += started.elapsed();
+                answer
+            }
+        }?;
         self.asked = None;
         Some(answer)
     }
@@ -370,7 +379,6 @@ impl Shared {
 #[cfg(test)]
 mod tests {
     use std::sync::mpsc::{self, Receiver, Sender};
-    use std::time::Instant;
 
     use super::*;
 
