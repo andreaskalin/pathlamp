@@ -83,3 +83,27 @@ so that I do not need a second request to be right.
   request behave as the same commands sent one at a time. One branch does both.
 * So a `nav.update` sent with the way back from a pane or the help moves the
   session only, as in two requests; the old test pinned an effect of the fault.
+
+## Implementer's notes (2026-12-24)
+
+* **Where the rule lives:** `between_commands` and
+  `Session::catch_up_client` in `crates/pathlamp-core/src/session.rs`, the
+  hook `keys.feed` already ran between keys, renamed. `wire.rs` calls it
+  between the requests of a batch, `run` in `user_output.rs` before each
+  printed line. The core knows nothing of the view.
+* **Skipping it:** `is_caught_up` in `crates/pathlamp-tui/src/front_end.rs`
+  compares what a catch-up reads: events published, options set, document
+  width, the session's generation, and the key contexts, pending keys and
+  follow state. A view that only moved tells the session its place and
+  reads the heading trail. A new part of `catch_up` that reads something
+  else must be added there; `one_request_catch_up.rs` has a case for each.
+* **Hooks:** the turn now settles between the lines of a hook, so other
+  hooks run in the middle of its follow-up. Without more, a hook on
+  `doc.opened` that opens a document ran itself again without end; events
+  taken in meanwhile are now attributed to it (`acting` in `hooks.rs`).
+* **Cost** (ratio to the reference; debug, bounds 5.5, 6.0, 12.5): before
+  1.8, 2.0, 4.2; after 2.2, 2.4, 8.8; in release (5.0, 6.0, 22.0) before 1.6,
+  1.9, 7.3, after 2.3, 2.2, 12.6. A full catch-up each time gave 10.7 (debug)
+  for the first.
+* **Not covered:** what a job makes (the file finder's list, for one) comes
+  at a turn of the loop, so a later command of the request does not see it.

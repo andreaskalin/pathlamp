@@ -47,3 +47,18 @@ so that the reader does not look at old text.
   request behave as the same commands sent one at a time. One branch does both.
 * So a `nav.update` sent with the way back from a pane or the help moves the
   session only, as in two requests; the old test pinned an effect of the fault.
+
+## Implementer's notes (2026-12-24)
+
+* Catching up between the commands (notes in reload-then-command.md, beside
+  this file) makes the batch right: the view sees the close.
+* The same fault was there in separate requests: a file closed and opened
+  again while the directory pane had the focus kept its old text
+  (`reopen_behind_the_pane.rs`). The session now numbers the openings; with
+  the revision that is an `Edition` (`crates/pathlamp-core/src/commands/open.rs`),
+  which the view, the place left for the pane or the help, the outline and
+  the implicit links compare. `doc.info` still says revision 1.
+* Seen by reading, not changed: `Marks::take` in
+  `crates/pathlamp-tui/src/marks.rs` drops change marks of a lower revision
+  than it holds, so a file reloaded, closed and opened again may show none
+  until its revision has caught up.
