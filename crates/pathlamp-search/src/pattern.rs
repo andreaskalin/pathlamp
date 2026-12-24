@@ -67,11 +67,7 @@ fn within_lines(pattern: &str, ast: &Ast) -> String {
         };
         let (start, end) = (class.span.start.offset, class.span.end.offset);
         body.push_str(&pattern[copied..start]);
-        body.push('[');
-        body.push_str(&pattern[start..end]);
-        body.push_str("--[");
-        body.push_str(unnamed);
-        body.push_str("]]");
+        body.push_str(&format!("[{}--[{unnamed}]]", class.printed));
         copied = end;
     }
     body.push_str(&pattern[copied..]);
@@ -83,6 +79,9 @@ fn within_lines(pattern: &str, ast: &Ast) -> String {
 /// class, so it does not matter that it counts.
 struct Class {
     span: Span,
+    /// The class as the syntax tree has it: a comment after it, which can
+    /// be in its span, is not in this.
+    printed: String,
     names_lf: bool,
     names_cr: bool,
 }
@@ -103,6 +102,7 @@ impl Visitor for Classes {
         if let Ast::ClassUnicode(_) | Ast::ClassPerl(_) | Ast::ClassBracketed(_) = ast {
             self.0.push(Class {
                 span: *ast.span(),
+                printed: ast.to_string(),
                 names_lf: false,
                 names_cr: false,
             });
