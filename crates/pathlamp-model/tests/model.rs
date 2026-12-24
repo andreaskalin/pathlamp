@@ -470,6 +470,7 @@ fn a_location_serialises_without_its_absent_hints() {
         view: Some(View {
             top_line: 3,
             hscroll: 0,
+            ..View::default()
         }),
         ..location
     };
@@ -498,6 +499,7 @@ fn a_full_location_round_trips_through_json_text() {
         view: Some(View {
             top_line: 3,
             hscroll: 4,
+            ..View::default()
         }),
         ..at("/a/b.md", 7, 2)
     };
@@ -522,6 +524,7 @@ fn same_path_and_line_is_the_same_place() {
     other.view = Some(View {
         top_line: 1,
         hscroll: 5,
+        ..View::default()
     });
     other.anchor = Some(Anchor {
         heading_slug: None,
@@ -547,7 +550,18 @@ fn arb_location() -> impl Strategy<Value = Location> {
         },
     ));
     let view = proptest::option::of(
-        (any::<usize>(), any::<usize>()).prop_map(|(top_line, hscroll)| View { top_line, hscroll }),
+        (
+            any::<usize>(),
+            any::<usize>(),
+            any::<Option<usize>>(),
+            any::<Option<usize>>(),
+        )
+            .prop_map(|(top_line, hscroll, top_row, cursor_row)| View {
+                top_line,
+                hscroll,
+                top_row,
+                cursor_row,
+            }),
     );
     (
         ".*",

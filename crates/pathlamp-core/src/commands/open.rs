@@ -721,6 +721,7 @@ impl Open {
             let view = location.view.get_or_insert(View {
                 top_line: 1,
                 hscroll: 0,
+                ..View::default()
             });
             view.top_line = top_line.unwrap_or(view.top_line);
             view.hscroll = hscroll.unwrap_or(view.hscroll);
@@ -1281,6 +1282,7 @@ mod tests {
         let view = View {
             top_line: 3,
             hscroll: 2,
+            ..View::default()
         };
         type Way = fn(&mut Open, Document);
         let ways: [(&str, Way); 2] = [
@@ -1374,6 +1376,7 @@ mod tests {
             view: Some(View {
                 top_line: 3,
                 hscroll: 1,
+                ..View::default()
             }),
             ..Location::new("results:x", fourth)
         };
@@ -1407,6 +1410,7 @@ mod tests {
         let kept = View {
             top_line: 2,
             hscroll: 2,
+            ..View::default()
         };
         assert_eq!(open.location().unwrap().view, Some(kept));
     }
@@ -1419,6 +1423,7 @@ mod tests {
             view: Some(View {
                 top_line: 3,
                 hscroll: 1,
+                ..View::default()
             }),
             ..Location::new(path, document.text.offset_to_pos(7).unwrap())
         };
@@ -1448,6 +1453,7 @@ mod tests {
         let kept = View {
             top_line: 2,
             hscroll: 1,
+            ..View::default()
         };
         assert_eq!(live.start.view, Some(kept));
         let current = live.session.current().map(|found| found.start.offset);
