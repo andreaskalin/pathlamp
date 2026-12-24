@@ -636,6 +636,12 @@ impl Position {
         params
     }
 
+    /// Whether the session's place in its line, told here, holds at `now`:
+    /// until the cursor leaves the line. Added after the freeze.
+    pub(crate) fn same_place(self, now: Position) -> bool {
+        self.same_lines(now) || (now.offset.is_none() && self.line == now.line)
+    }
+
     /// Whether `other` differs in the rows at most.
     pub(crate) fn same_lines(self, other: Position) -> bool {
         let lines = |p: Position| (p.line, p.offset, p.top_line, p.hscroll);

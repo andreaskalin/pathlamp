@@ -190,7 +190,7 @@ fn report_view(session: &mut Session) {
     }
     view.active_mut().left = None;
     let told = view.reported.replace(position);
-    let params = match told.filter(|told| told.same_lines(position)) {
+    let params = match told.filter(|told| told.same_place(position)) {
         Some(_) => position.view_params(),
         None => position.params(),
     };

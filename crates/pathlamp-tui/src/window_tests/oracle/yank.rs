@@ -208,6 +208,13 @@ fn yank(context: &mut Context<'_, ViewState>, target: Target) -> Result<Value, E
     let text = checked(resolve(context, target)?)?;
     let sent = hand_over(context, text)?;
     if target == Target::Selection {
+        let view = context.state_mut();
+        view.go_to_selection_start();
+        let position = view.active().position();
+        view.reported = position;
+        if let Some(position) = position {
+            let _ = context.dispatch("nav.update", position.params());
+        }
         context.state_mut().area_mut().leave_cursor_mode();
     }
     Ok(sent)

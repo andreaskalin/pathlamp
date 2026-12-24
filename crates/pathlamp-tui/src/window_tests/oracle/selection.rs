@@ -470,6 +470,38 @@ impl DocView {
         let range = self.range_of(source, selection, self.free(selection));
         (selection.mode == Mode::Char || !range.is_empty()).then_some(range)
     }
+
+    /// Where a copy that ends the cursor mode leaves the column cursor: the
+    /// start of the selection. `None` with the mode off, and where the
+    /// cursor is its free end and that is the start already.
+    fn start_to_leave_at(&self) -> Option<usize> {
+        self.column?;
+        let selection = self.selection.as_ref()?;
+        let free = self.free(selection);
+        let made_backward = self.end() == Some(free) && free.0 <= selection.anchor;
+        self.selected()
+            .map(|range| range.start)
+            .filter(|_| !made_backward)
+    }
+}
+
+impl ViewState {
+    /// Puts the column cursor there, a start off the screen on its top row.
+    pub(crate) fn go_to_selection_start(&mut self) {
+        let rows = self.active_rows();
+        let area = self.area_mut();
+        let Some((rows, start)) = rows.ok().zip(area.start_to_leave_at()) else {
+            return;
+        };
+        let place = area.text.as_ref().map(|text| text.line_col(start));
+        let Some((line, col)) = place else { return };
+        area.place_column(line, col);
+        if !(area.top..area.top.saturating_add(rows)).contains(&area.cursor) {
+            area.top = area.cursor;
+        }
+        area.settle(rows);
+        area.reveal_cursor(rows, 0);
+    }
 }
 
 #[derive(Deserialize, JsonSchema, Clone, Copy)]
