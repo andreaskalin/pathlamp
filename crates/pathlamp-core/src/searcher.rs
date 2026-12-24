@@ -20,6 +20,11 @@
 //! worker of its own, until [`MAX_WORKERS`] run: then the newest waits for
 //! the first of them to end, and those before it are never looked at. No
 //! one waits for a worker given up, at the end of the session either.
+//!
+//! When the system has no thread to give, the question waits for a worker
+//! that runs; without one the answer is that the search failed. It is not
+//! looked for on the main loop: that would hold the keys for as long as the
+//! search takes, and the key can be pressed again.
 
 use std::io;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -104,7 +109,7 @@ impl PartialEq for Question {
 }
 
 impl Question {
-    /// The answer when looking for it panicked.
+    /// The answer when looking for it panicked, or no worker could.
     fn failed(&self) -> Answer {
         let fault = PatternError {
             offset: 0,
@@ -190,8 +195,7 @@ struct Asked {
 type Spawn = fn(Box<dyn FnOnce() + Send>) -> io::Result<()>;
 
 fn spawn(work: Box<dyn FnOnce() + Send>) -> io::Result<()> {
-    thread::spawn(work);
-    Ok(())
+    thread::Builder::new().spawn(work).map(drop)
 }
 
 /// The session's end of the search workers.
@@ -292,11 +296,16 @@ impl Searcher {
         let mut state = self.shared.state();
         state.newest = Some(self.numbered);
         if state.workers < MAX_WORKERS {
-            state.workers += 1;
-            let shared = Arc::clone(&self.shared);
-            (self.spawn)(Box::new(move || shared.work(task))).expect("a thread");
-        } else {
+            let (shared, work) = (Arc::clone(&self.shared), task.clone());
+            if (self.spawn)(Box::new(move || shared.work(work))).is_ok() {
+                state.workers += 1;
+                return;
+            }
+        }
+        if state.workers > 0 {
             state.next = Some(task);
+        } else {
+            state.answer = Some(task.question.failed());
         }
     }
 
@@ -345,6 +354,7 @@ impl Searcher {
 }
 
 /// A question for a worker, with what it needs to answer it.
+#[derive(Clone)]
 struct Task {
     question: Question,
     number: u64,
