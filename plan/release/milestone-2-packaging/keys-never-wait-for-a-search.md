@@ -121,14 +121,10 @@ so that no pattern and no file can freeze the viewer.
   beside the stuck worker. The `v` after it: 9 ms, its marks 0.8 s later. `\w{250}`
   on a log of 10 MB: 65 to 70 and 9 ms. `.` and `needle` there: 4.0 and 4.5 ms, 3.9 and
   4.5 ms, which is within the noise.
-* **The property test is red, for two faults of its own.** (1) An Escape on a waiting `n`
-  is given to the reference as well, where it ends the cursor mode; as settled, it ends
-  the wait only. Minimal: `n`, Escape. (2) An Enter is taken to wait whenever the gate
-  is closed; with the match known it runs at once. Minimal: `/`, `a`, a move by another
-  client, Enter, a reload, `j`. With both put right in a copy, 1,000 cases pass,
-  and 700 with `(`, `|`, `N` and `v` as well. It found a real fault on the way (the
-  search's own move over a reload was taken for another command's), which
-  `search_held_orders` has now.
+* **The property test** had two faults of its own, put right by the orchestrator: an
+  Escape on a waiting `n` was given to the reference too, and an Enter was taken to wait
+  also with its match known. It found a real fault (the search's own move over a reload
+  was taken for another command's), which `search_held_orders` has now.
 * **Unit tests changed with the shape:** `Session::start` and `update` of
   `pathlamp-search` are helpers of its tests now, and those of `open.rs` build the search
   by hand.
@@ -145,5 +141,16 @@ so that no pattern and no file can freeze the viewer.
   * `search.filter_lines` and `text.search` run on the loop, also by a key.
   * The message of a reload is not shown while "searching…" is, and comes with the
     new text where the view keeps the old one for a while.
-  * No test says that the viewer and `serve` set 8 ms.
-* `docs/architecture.md` (Process model) does not know a worker that is no job.
+  * After a search that failed (a panic, no thread) the marks of these rows stay away
+    until the rows, the text or the pattern are others.
+* **With marks-of-a-chopped-long-line** (merged 2026-12-24): the question for the
+  matches shown has all the ranges on the screen, and its answer is told by all of them.
+  `v` asks a question of its own (`What::Starting`) and waits as `n` does. Far into a line
+  of 1 MB after `name.*zzz|v`: 0.85 s before and 9 ms in a debug build, 95 ms before in a
+  release build. While the view keeps the text from before a reload, a resize leaves the
+  marks as they are: the rows it adds get theirs with the new text.
+* **Without a thread** from the system a question waits for a worker that runs; with
+  none it is answered as failed, not on the spot: that could hold the keys for hours,
+  and the key can be pressed again.
+* **The 8 ms** are tested on the binary (`viewer.rs`, `serve.rs`) by patterns that take
+  hours, so not by a time: without the setting both hang.

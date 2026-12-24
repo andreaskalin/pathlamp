@@ -17,7 +17,7 @@ const PART: u32 = 4;
 fn v_far_into_a_line_of_a_megabyte_does_not_hold_the_turn() {
     let piece = "name v ";
     let text = piece.repeat(1_000_000 / piece.len());
-    let col = 60 * piece.len() + 6;
+    let col = 120 * piece.len() + 6;
     let far = |view: &mut Viewer| {
         let path = view.path.clone();
         view.run("view.column", json!({ "enabled": false }));
