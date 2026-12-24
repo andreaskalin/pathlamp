@@ -13,12 +13,17 @@ Updated 2026-12-24, evening. **pathlamp 0.1.0 is on crates.io** (23 crates, tag
 `main` afterwards.
 
 **Merged since:** search-takes-a-pattern (`/` is a regular expression, P110).
-**Under way** in `../pathlamp-wt/search-linear`: search-matching-linear, the test
-writer. CI run 51637303209 on `main`, the first with the new time limits.
+**Under way** in `../pathlamp-wt/search-shown`: search-only-what-is-shown, the test
+writer (search-matching-linear is merged). CI on `main` (run 51637303209) is green
+with the new time limits but for macOS, which got no machine: **the publish job
+waits for macOS**, so 0.2.0 needs another machine type there (`macos-26-intel` got
+one each time) or a way round; `xtask/tests/workflow.rs` pins `macos-latest`.
+Andreas has `untracked/trusted-publishing.sh` (23 crates by the API of crates.io)
+and is asked whether the tag ruleset and the environment `release` may be made.
 
 **Before 0.2.0 is published** (the next version, P111; Andreas says when): three
 stories split from search-does-not-freeze, whose file has their shared design:
-search-matching-linear (5), search-only-what-is-shown (5),
+search-matching-linear (merged), search-only-what-is-shown (5),
 keys-never-wait-for-a-search (8), in that order. Until then a pattern can hold the
 viewer for seconds in a file that is one very long line.
 
