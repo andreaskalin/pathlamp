@@ -34,25 +34,41 @@ pub struct Session {
     registry: Registry,
 }
 
-/// The state slot of the client's part of the rule below
-/// ([`Session::set_between_commands`]); a slot, so that commands run
-/// from inside another command find it.
-struct BetweenCommands(Option<fn(&mut Session)>);
+/// The state slot of the client's part of the rule below; a slot, so that
+/// commands run from inside another command find it.
+struct BetweenCommands {
+    /// See [`Session::set_between_commands`].
+    client: Option<fn(&mut Session)>,
+    /// How many calls of [`between_commands`] are in progress.
+    depth: usize,
+}
+
+/// How deep [`between_commands`] may be in itself: the turn that settles
+/// between two lines of a program may run the lines of another. A program
+/// that runs itself would nest until the stack ends.
+const MAX_BETWEEN: usize = 4;
 
 /// Commands run from one request behave as the same commands sent one at
 /// a time (`docs/command-api.md`, "Wire protocol"): before a command or a
 /// key that follows another inside a handler or a job's follow-up, the
 /// turn settles and the client catches up
 /// ([`Session::catch_up_client`]), on a session lent `registry` for the
-/// purpose. Without a client nothing happens. The registry goes back
-/// even when the client's hook panics.
+/// purpose. They cost what they cost one at a time, too: a batch that
+/// jumps between large documents lays each out. When a hook's lines run,
+/// what happens here is not the hook's. The registry goes back even when
+/// the client's hook panics.
+///
+/// Without a client nothing happens, nor deeper than [`MAX_BETWEEN`]: the
+/// client then catches up at the end of the request.
 pub(crate) fn between_commands(registry: &mut Registry) {
-    if registry
-        .state::<BetweenCommands>()
-        .is_none_or(|slot| slot.0.is_none())
-    {
+    let Some(slot) = registry.state_mut::<BetweenCommands>() else {
+        return;
+    };
+    if slot.client.is_none() || slot.depth >= MAX_BETWEEN {
         return;
     }
+    slot.depth += 1;
+    let acting = commands::rest(registry);
     let mut lent = Lent {
         session: Session {
             registry: std::mem::take(registry),
@@ -61,9 +77,12 @@ pub(crate) fn between_commands(registry: &mut Registry) {
     };
     lent.session.settle(true);
     lent.session.catch_up_client();
+    drop(lent);
+    commands::act(registry, acting);
 }
 
-/// A session lent a handler's registry, which it puts back when dropped.
+/// A session lent a handler's registry for [`between_commands`], which it
+/// puts back when dropped.
 struct Lent<'r> {
     session: Session,
     home: &'r mut Registry,
@@ -71,6 +90,9 @@ struct Lent<'r> {
 
 impl Drop for Lent<'_> {
     fn drop(&mut self) {
+        if let Some(slot) = self.session.state_mut::<BetweenCommands>() {
+            slot.depth -= 1;
+        }
         std::mem::swap(self.home, &mut self.session.registry);
     }
 }
@@ -90,7 +112,10 @@ impl Session {
         let mut registry = Registry::new();
         commands::register_all(&mut registry, extensions);
         registry
-            .insert_state(BetweenCommands(None))
+            .insert_state(BetweenCommands {
+                client: None,
+                depth: 0,
+            })
             .expect("one between-commands slot");
         Session { registry }
     }
@@ -169,14 +194,14 @@ impl Session {
     pub fn set_between_commands(&mut self, between: fn(&mut Session)) {
         self.state_mut::<BetweenCommands>()
             .expect("the between-commands slot is inserted at construction")
-            .0 = Some(between);
+            .client = Some(between);
     }
 
     /// The client catches up with a turn that has settled; nothing
     /// without one ([`Session::set_between_commands`]).
     pub(crate) fn catch_up_client(&mut self) {
         let hook = self.registry.state::<BetweenCommands>();
-        if let Some(between) = hook.and_then(|slot| slot.0) {
+        if let Some(between) = hook.and_then(|slot| slot.client) {
             between(self);
         }
     }

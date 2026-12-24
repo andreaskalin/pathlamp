@@ -56,7 +56,9 @@
 use std::cmp::Ordering;
 use std::ops::Range;
 
-use pathlamp_core::command::{CommandSpec, Error, Layer, RegisterError, Registry, Stability};
+use pathlamp_core::command::{
+    CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
+};
 use pathlamp_layout::{Layout, LineUnit};
 use ratatui::buffer::Buffer;
 use ratatui::style::Modifier;
@@ -425,7 +427,7 @@ struct ColumnResult {
 
 /// Registers `view.column`.
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
-    registry.register_with_state(
+    registry.register_with_context(
         CommandSpec::new(
             "view.column",
             Layer::View,
@@ -449,9 +451,14 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              with no value character, error 1006 (view.no_client) when no \
              client is attached.",
         ),
-        |view: &mut ViewState, p: ColumnParams| {
+        |context: &mut Context<'_, ViewState>, p: ColumnParams| {
+            let view = context.state_mut();
             view.client_size()?;
             let enabled = p.enabled.unwrap_or(view.active().column.is_none());
+            if enabled {
+                crate::search_marks::refresh_in(context);
+            }
+            let view = context.state_mut();
             if enabled {
                 view.column_on()?;
             } else {

@@ -20,7 +20,7 @@ so that the reader does not look at old text.
 
 ## Acceptance criteria
 
-- [ ] After a batch of `doc.close` and `doc.open` of the same path,
+- [x] After a batch of `doc.close` and `doc.open` of the same path,
       `view.render` shows the text `doc.text` gives, for standard input
       (stream open and ended) and for a changed file.
 
@@ -62,3 +62,12 @@ so that the reader does not look at old text.
   `crates/pathlamp-tui/src/marks.rs` drops change marks of a lower revision
   than it holds, so a file reloaded, closed and opened again may show none
   until its revision has caught up.
+
+**Verified (orchestrator, 2026-12-24):** one branch for reload-then-command and
+reopen-in-one-request-stale: `xtask red` passed; full `xtask ci` passed. The
+acceptance tests are unchanged by the implementer; the diff was read by the
+orchestrator. An opus review (about 155,000 fuzz cases, one by one against a
+batch) found a column cursor on old search marks, events blamed on the wrong
+hook and unbounded nesting: fixed, red tests first. Accepted: a batch that
+jumps between large documents costs what the commands cost one by one (1,000
+jumps between two 5,000-line markdown files about 14 s), and keys wait for it.

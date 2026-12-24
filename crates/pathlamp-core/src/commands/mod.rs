@@ -68,7 +68,7 @@ pub(crate) use doc::{note_reads, publish_entered};
 pub use editor::EditorEnv;
 pub(crate) use fs::fallback_root;
 pub(crate) use git_marks::sync as sync_marks;
-pub(crate) use hooks::{apply as apply_hooks, run as run_hooks};
+pub(crate) use hooks::{act, apply as apply_hooks, rest, run as run_hooks};
 pub use keys::{KeyFeed, Ran};
 pub(crate) use keys::{
     apply_user_file as apply_user_keys, contexts_mut, feed_key, key_timeout, pending,

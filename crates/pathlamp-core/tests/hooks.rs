@@ -233,39 +233,118 @@ fn a_hook_s_own_open_does_not_run_it_again_but_runs_another_hook() {
 
 /// With a client the turn settles between the lines a hook prints
 /// (`Session::set_between_commands`), so events are taken in and hooks
-/// run in the middle of its follow-up: they are the hook's own still,
-/// and so is what another hook does that runs there.
+/// run in the middle of its follow-up: what its lines did is the hook's
+/// still, whether the command publishes the event or the turn does.
 #[test]
 fn hooks_that_run_between_the_lines_of_another_hook_do_not_run_themselves_again() {
-    let config = Config::new("between-lines");
+    for opening in ["doc.open", "nav.goto"] {
+        let config = Config::new("between-lines");
+        let first = config.document("first.txt");
+        let open_and_close = |name: &str| {
+            let document = config.document(&format!("{name}.txt"));
+            config.program(
+                name,
+                &format!("echo \"{opening} path='{document}'\"\necho \"doc.close path='{document}'\"\necho doc.info"),
+            )
+        };
+        config.write(
+            "config.toml",
+            &format!(
+                "{}{}",
+                hook("doc.opened", &open_and_close("a"), "stdout = \"commands\""),
+                hook("doc.closed", &open_and_close("b"), "stdout = \"commands\"")
+            ),
+        );
+        let mut session = config.session();
+        session.set_between_commands(|_| {});
+
+        session
+            .dispatch("doc.open", json!({"path": first}))
+            .unwrap();
+        settle(&mut session);
+        for event in ["doc.opened", "doc.closed"] {
+            let ran = jobs_of(&mut session, &format!("hook:{event}"));
+            assert_eq!(ran.len(), 1, "{opening}, {event}: {ran:?}");
+            assert_eq!(ran[0].1, "done", "{opening}, {event}");
+        }
+    }
+}
+
+thread_local! {
+    /// The gate and the job of a program that ends between two lines.
+    static ENDS: RefCell<Option<(PathBuf, String)>> = const { RefCell::new(None) };
+}
+
+/// A client between whose commands the program of [`ENDS`] ends, once,
+/// and its lines run.
+fn end_it(session: &mut Session) {
+    if let Some((gate, job)) = ENDS.with(RefCell::take) {
+        fs::write(gate, "").unwrap();
+        session.wait_job(&job, Some(TIMEOUT)).unwrap();
+    }
+}
+
+/// How often the hook on `event`, which prints two lines, ran when
+/// `user.u`, which it did not start, ends between those lines and runs
+/// `line`. The hook starts when `doc.open` opens the first document, or
+/// `user.w` ends.
+fn runs_of_a_hook_with_another_program_between_its_lines(
+    event: &str,
+    line: impl Fn(&Config) -> String,
+) -> usize {
+    let config = Config::new("not-its-own");
     let first = config.document("first.txt");
-    let open_and_close = |name: &str| {
-        let document = config.document(&format!("{name}.txt"));
-        config.program(
-            name,
-            &format!("echo \"doc.open path='{document}'\"\necho \"doc.close path='{document}'\"\necho doc.info"),
-        )
-    };
+    let gate = config.dir.join("gate");
+    let two_lines = config.program("a", "echo rpc.ping\necho rpc.ping");
+    let waits = format!("while [ ! -e '{}' ]; do sleep 0.01; done", gate.display());
+    let u = config.program("u", &format!("{waits}\necho \"{}\"", line(&config)));
+    let quiet = config.program("quiet", "exit 0");
     config.write(
         "config.toml",
         &format!(
-            "{}{}",
-            hook("doc.opened", &open_and_close("a"), "stdout = \"commands\""),
-            hook("doc.closed", &open_and_close("b"), "stdout = \"commands\"")
+            "[commands.u]\nrun = \"{u}\"\nstdout = \"commands\"\n[commands.w]\nrun = \"{quiet}\"\n{}{}",
+            hook(event, &two_lines, "stdout = \"commands\""),
+            hook("doc.closed", &quiet, ""),
         ),
     );
     let mut session = config.session();
-    session.set_between_commands(|_| {});
+    let started = session.dispatch("user.u", json!({})).unwrap();
+    let job = started["job"].as_str().unwrap().to_owned();
+    session.set_between_commands(end_it);
+    ENDS.with(|ends| ends.replace(Some((gate, job))));
 
     session
         .dispatch("doc.open", json!({"path": first}))
         .unwrap();
+    let w = session.dispatch("user.w", json!({})).unwrap();
+    session
+        .wait_job(w["job"].as_str().unwrap(), Some(TIMEOUT))
+        .unwrap();
     settle(&mut session);
-    for event in ["doc.opened", "doc.closed"] {
-        let ran = jobs_of(&mut session, &format!("hook:{event}"));
-        assert_eq!(ran.len(), 1, "{event}: {ran:?}");
-        assert_eq!(ran[0].1, "done", "{event}");
-    }
+    assert!(ENDS.with(RefCell::take).is_none(), "it ended between lines");
+    jobs_of(&mut session, &format!("hook:{event}")).len()
+}
+
+/// It opens another document: the hook runs for that one too.
+#[test]
+fn what_another_program_does_between_a_hook_s_lines_is_not_the_hook_s() {
+    let runs = runs_of_a_hook_with_another_program_between_its_lines("doc.opened", |config| {
+        format!("doc.open path='{}'", config.document("second.txt"))
+    });
+    assert_eq!(runs, 2, "for the first document and the second");
+}
+
+/// It closes a document, for which another hook runs: that hook's job is
+/// not the first one's.
+#[test]
+fn a_job_another_hook_starts_between_a_hook_s_lines_is_not_the_hook_s() {
+    let runs = runs_of_a_hook_with_another_program_between_its_lines("user.finished", |config| {
+        format!(
+            "doc.close path='{}'",
+            config.dir.join("first.txt").display()
+        )
+    });
+    assert_eq!(runs, 3, "for user.w, user.u and the hook on doc.closed");
 }
 
 #[test]
