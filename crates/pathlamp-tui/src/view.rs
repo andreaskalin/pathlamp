@@ -1935,6 +1935,9 @@ pub(crate) fn is_generated(document: &pathlamp_core::Document) -> bool {
 /// The outline for the `toc` pane is not read here but after the
 /// highlighting is started ([`crate::toc::refresh`]).
 ///
+/// Nothing is followed while the view waits for the match being typed in a
+/// reloaded text ([`crate::search_mode::waits`]).
+///
 /// # Panics
 ///
 /// When `session` was built without [`register`].

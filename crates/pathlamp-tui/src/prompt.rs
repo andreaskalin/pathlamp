@@ -389,7 +389,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              (`direction` `forward`, the default, or `backward`): it \
              starts a search (`search.start`) at the place shown, ending \
              one left in progress, and moves nothing; each change of the \
-             line calls `search.update`, `prompt.accept` is `search.accept` \
+             line searches again as `search.update` does (a viewer \
+             does not wait for a match that takes long to find: it goes \
+             there later), `prompt.accept` is `search.accept` \
              and `prompt.abort` is `search.abort`. The line is a regular \
              expression (`mode=regex`), and one of more than 1024 bytes, a \
              paste, is searched for as text; while it is no valid pattern \
