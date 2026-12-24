@@ -48,3 +48,16 @@ so that `n` goes on from it.
   of the history: `nav.back` does not come back from it to the match.
 * No existing test was changed. The whole of pathlamp-tui ran: 2755 passed,
   the 13 red tests failed.
+
+## Settled by the orchestrator (2026-12-24)
+
+* **One rule: the session's place in its line holds until the cursor leaves the
+  line**, whatever it came from (a match, `w`, a script). resize-keeps-match has
+  it for the cursor mode off. The end of the cursor mode follows it too, by a
+  pane, a prompt or `view.column enabled=false`: the session stays on the
+  character. cursor-mode-end-told had said "the start of the line"; its point was
+  one answer every time, and that stays. Its tests are changed so by the
+  orchestrator.
+* The cursor mode still ends when a pane takes the focus.
+* A heading chosen in the contents is a motion, not a jump: `nav.back` is as
+  today.
