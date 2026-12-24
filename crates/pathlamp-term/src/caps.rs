@@ -358,7 +358,22 @@ pub struct Overrides {
 /// * Keyboard: always `legacy` from the environment; only a query can
 ///   show the kitty protocol works (zellij offers flag 1 only, tmux
 ///   none).
-pub fn detect(env: &impl Fn(&str) -> Option<String>, overrides: &Overrides) -> CapsReport {
+///
+/// `vt_console` says whether this process has a console that processes
+/// virtual terminal sequences, which is asked of the platform
+/// (`pathlamp_platform::tty::vt_console`): a Windows console, which says
+/// nothing of itself in the environment. It counts only while `TERM` is
+/// unset, and then gives what an xterm-like `TERM` gives, `rgb` unless
+/// `NO_COLOR` or `COLORTERM` decides the colour, and `utf8` and
+/// `unicode` unless a locale decides them. `WT_SESSION`, Windows
+/// Terminal's own variable, adds what every version of the last years
+/// draws: italic, strikethrough and OSC 8. The variable leaks into WSL,
+/// where there is no such console, so it does not count alone.
+pub fn detect_on(
+    env: &impl Fn(&str) -> Option<String>,
+    overrides: &Overrides,
+    vt_console: bool,
+) -> CapsReport {
     let var = |name: &str| env(name).filter(|value| !value.is_empty());
     let term = var("TERM");
     let term = term.as_deref();
@@ -373,11 +388,16 @@ pub fn detect(env: &impl Fn(&str) -> Option<String>, overrides: &Overrides) -> C
     let may_be_vte =
         multiplexer.is_none() && var("STY").is_none() && term.is_some_and(is_plain_xterm);
     let vte = may_be_vte && var("VTE_VERSION").is_some_and(|version| is_capable_vte(&version));
-    let rules = Rules::for_term(term, multiplexer == Some(Multiplexer::Tmux), vte);
+    let vt_console = vt_console && term.is_none();
+    let rules = if vt_console {
+        Rules::for_vt_console(var("WT_SESSION").is_some())
+    } else {
+        Rules::for_term(term, multiplexer == Some(Multiplexer::Tmux), vte)
+    };
 
     let (color, color_source) = pick(
         overrides.color,
-        color_from_env(&var, term),
+        color_from_env(&var, term).or(vt_console.then_some(ColorDepth::Rgb)),
         ColorDepth::Ansi16,
     );
     let (italic, italic_source) = pick(overrides.italic, rules.italic, false);
@@ -392,15 +412,13 @@ pub fn detect(env: &impl Fn(&str) -> Option<String>, overrides: &Overrides) -> C
         pick(overrides.bracketed_paste, rules.bracketed_paste, false);
     let (osc52, osc52_source) = pick(overrides.osc52, rules.osc52, false);
     let (osc8, osc8_source) = pick(overrides.osc8, rules.osc8, false);
+    let utf8 = locale
+        .as_deref()
+        .map(is_utf8)
+        .or(vt_console.then_some(true));
     let (unicode, unicode_source) = pick(
         overrides.unicode,
-        locale.as_deref().map(|l| {
-            if is_utf8(l) {
-                Unicode::Utf8
-            } else {
-                Unicode::Ascii
-            }
-        }),
+        utf8.map(|utf8| if utf8 { Unicode::Utf8 } else { Unicode::Ascii }),
         Unicode::Ascii,
     );
     let console = term.is_some_and(|t| t == "linux" || t == "dumb" || is_vt(t));
@@ -409,8 +427,8 @@ pub fn detect(env: &impl Fn(&str) -> Option<String>, overrides: &Overrides) -> C
         if console {
             Some(GlyphSet::Ascii)
         } else {
-            locale.as_deref().map(|l| {
-                if is_utf8(l) {
+            utf8.map(|utf8| {
+                if utf8 {
                     GlyphSet::Unicode
                 } else {
                     GlyphSet::Ascii
@@ -475,17 +493,9 @@ pub fn detect(env: &impl Fn(&str) -> Option<String>, overrides: &Overrides) -> C
     }
 }
 
-/// [`detect`] where `vt_console` says whether this process has a
-/// console that processes virtual terminal sequences, which is asked of
-/// the platform (`pathlamp_platform::tty::vt_console`): a Windows
-/// console, which says nothing of itself in the environment.
-pub fn detect_on(
-    env: &impl Fn(&str) -> Option<String>,
-    overrides: &Overrides,
-    vt_console: bool,
-) -> CapsReport {
-    let _ = vt_console;
-    detect(env, overrides)
+/// [`detect_on`] without such a console.
+pub fn detect(env: &impl Fn(&str) -> Option<String>, overrides: &Overrides) -> CapsReport {
+    detect_on(env, overrides, false)
 }
 
 /// Override, else environment, else default, with the source.
@@ -574,6 +584,30 @@ struct Rules {
 }
 
 impl Rules {
+    /// What every xterm-like terminal has.
+    fn xterm() -> Rules {
+        Rules {
+            underline: Some(UnderlineStyle::Single),
+            mouse: Some(true),
+            alternate_screen: Some(true),
+            bracketed_paste: Some(true),
+            title: Some(true),
+            ..Rules::default()
+        }
+    }
+
+    /// A Windows console that processes virtual terminal sequences;
+    /// `windows_terminal` when it is known to be Windows Terminal's.
+    fn for_vt_console(windows_terminal: bool) -> Rules {
+        let known = windows_terminal.then_some(true);
+        Rules {
+            italic: known,
+            strikethrough: known,
+            osc8: known,
+            ..Rules::xterm()
+        }
+    }
+
     fn for_term(term: Option<&str>, tmux: bool, vte: bool) -> Rules {
         let Some(term) = term else {
             return Rules::default();
@@ -603,14 +637,7 @@ impl Rules {
                 ..Rules::default()
             };
         }
-        let xterm = Rules {
-            underline: Some(UnderlineStyle::Single),
-            mouse: Some(true),
-            alternate_screen: Some(true),
-            bracketed_paste: Some(true),
-            title: Some(true),
-            ..Rules::default()
-        };
+        let xterm = Rules::xterm();
         if vte {
             return Rules {
                 italic: Some(true),
