@@ -8,20 +8,15 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-24, morning, before a restart of the session. 38 stories merged
-and pushed since the morning of 12-23 (journal). **Two branches under way** in
-`../pathlamp-wt/`; the restart ended their agents, tests and reviews:
+Updated 2026-12-24, forenoon. column-kept is merged and pushed. **Two branches
+under way** in `../pathlamp-wt/`:
 
-* **column-kept** (command-prompt-keeps-column, cursor-mode-end-told). Red
-  check and full suite passed at 9d0f3fb7; the review found three things, and
-  the commits after that (to b95f6486) correct them, red first. Stopped before
-  clippy and the tests of the whole crate, and with no report: read those
-  commits, then `xtask red`, full `xtask ci`, merge.
-* **typed-and-reloaded-place** (typed-place-after-resize, 4 points now, and
-  reload-character-above-top). Implemented; the opus review found three things
-  to correct, the first serious: they are at the end of the first story's file
-  on the branch. Then `xtask red`, full `xtask ci`, a short second review.
-  `main` has other plan totals: take its and add 2 points.
+* **typed-and-reloaded-place** (typed-place-after-resize, 4 points, and
+  reload-character-above-top). The review's three findings have red tests and
+  are being implemented (opus agent). Then `xtask red`, full `xtask ci`, a
+  short second review, merge (`main` has other plan totals: take its, add 2).
+* **search-repeats** (search-repeats-as-less): the test writer is at work. Then
+  the red check, the implementer, a review before the merge.
 
 Per story: test writer (sonnet), `xtask red`, implementer, diff read, opus
 review for the view or the history, `main` merged in, `xtask red` and full
@@ -31,8 +26,8 @@ release binary rebuilt.
 ## Now
 
 * **Phase 5 (0.3): every story done;** four milestones wait for demos.
-* **Ready to do, release 2:** search-repeats-as-less (after column-kept),
-  made-with-ai-said (2 points). To
+* **Ready to do, release 2:** made-with-ai-said (2 points; with it
+  `docs/releasing.md` says 22 crates, it is 23). To
   file: a cursor on a markdown heading's first letter goes to the hidden `##`
   at any reload (older, found by reload-character-above-top; 1 point).
 * **Waiting for CI runs (no work):** long-line-budgets-on-runners (3 of 5
@@ -71,7 +66,10 @@ release binary rebuilt.
 * **Decided 2026-12-23:** P104 (`-` on a terminal is an error), P105 (a step
   in a list is an entry), P106 (Escape does not open a closed file again;
   the orchestrator's judgement at his request). All done the same evening.
-* **Before the first publish:** his go-ahead and token ("soon"; holidays now).
+* **Before the first publish:** he has logged in to crates.io and made the token
+  (steps 2 and 3 of `docs/releasing.md`, 2026-12-24). It was to last a week, so
+  publish by 12-30 or he makes a new one. Left: made-with-ai-said, a green CI
+  run on the commit, the rehearsal; then he runs the loop (step 4) himself.
 * **Decided by the orchestrator, reported to him:** a closed standard input
   opens again with all that has arrived; `-` is standard input everywhere and
   `./-` the file; an image's alt text is in its `children` (`doc.blocks`); in
