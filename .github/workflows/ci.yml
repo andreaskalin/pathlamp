@@ -255,6 +255,8 @@ jobs:
       - run: cargo test -p pathlamp-platform --test ipc_pipe
       # The console, each in a pseudo-console: its size and its modes,
       - run: cargo test -p pathlamp-platform --test console_modes
+      # that its records are left alone or thrown away when they should be,
+      - run: cargo test -p pathlamp-platform --test console_records
       # and the keys, pastes and resizes it delivers.
       - run: cargo test -p pathlamp-term --test console_input
       - run: cargo xtask smoke
