@@ -162,3 +162,43 @@ fn a_pane_command_while_typing_has_the_last_word_on_the_focus() {
         assert_eq!(focus(&mut view), wanted, "{commands:?}");
     }
 }
+
+/// The session's cursor is in its line where `n` left it, and `n` goes on
+/// from there.
+#[test]
+fn escape_after_n_leaves_the_cursor_on_the_match() {
+    let text = "one\na zz\nb zz\nc zz\n";
+    for typed in ["", "one", "nothing"] {
+        let (mut view, _dir) = selecting(text, "a.txt", 40, 12);
+        key(&mut view, "/");
+        type_in(&mut view, "zz");
+        key(&mut view, "enter");
+        key(&mut view, "n");
+        let at =
+            |view: &mut EventLoop| ok(view, "session.info", json!({}))["location"]["pos"].clone();
+        let before = at(&mut view);
+        assert_eq!((&before["line"], &before["col"]), (&json!(3), &json!(3)));
+        key(&mut view, "/");
+        type_in(&mut view, typed);
+        key(&mut view, "esc");
+        assert_eq!(at(&mut view), before, "/{typed}");
+        key(&mut view, "n");
+        assert_eq!(at(&mut view)["line"], 4, "/{typed}");
+    }
+}
+
+#[test]
+fn the_focus_over_an_empty_results_list_is_given_back() {
+    let (mut view, dir) = pane();
+    let path = std::fs::canonicalize(dir.path()).unwrap().join("a.txt");
+    ok(
+        &mut view,
+        "search.filter_lines",
+        json!({ "path": path, "pattern": "nothing" }),
+    );
+    ok(&mut view, "pane.focus", json!({ "name": "dir" }));
+    key(&mut view, "?");
+    type_in(&mut view, "zz");
+    key(&mut view, "esc");
+    assert_eq!(focus(&mut view), "dir");
+}
