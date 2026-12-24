@@ -269,7 +269,8 @@ fn line_of(result: &Value) -> Option<u64> {
 fn next_with_a_count_lands_on_the_nth_match_after_the_cursor() {
     let mut session = at(1, 1, 0);
     call(&mut session, "search.start", json!({"pattern": "markless"}));
-    call(&mut session, "search.abort", json!({}));
+    call(&mut session, "search.accept", json!({}));
+    call(&mut session, "nav.update", json!({"line": 1}));
     let third = call(&mut session, "search.next", json!({"count": 3}));
     assert_eq!(line_of(&third), Some(31), "line 31 holds two matches");
     assert!(third["pos"]["col"].as_u64().unwrap() > 31, "the second one");
@@ -315,7 +316,8 @@ fn prev_wraps_from_the_first_match_to_the_last() {
 fn next_past_the_last_match_wraps() {
     let mut session = at(125, 120, 0);
     call(&mut session, "search.start", json!({"pattern": "markless"}));
-    call(&mut session, "search.abort", json!({}));
+    call(&mut session, "search.accept", json!({}));
+    call(&mut session, "nav.update", json!({"line": 125}));
     let result = call(&mut session, "search.next", json!({"count": 2}));
     assert_eq!(line_of(&result), Some(12));
     assert_eq!(result["wrapped"], true);
@@ -348,7 +350,6 @@ fn next_keeps_the_options_of_the_last_search() {
         "search.start",
         json!({"pattern": "MARKLESS", "case": "sensitive"}),
     );
-    call(&mut session, "search.abort", json!({}));
     let (code, _) = error(&mut session, "search.next", json!({}));
     assert_eq!(code, code::NOTHING_TO_DO, "no upper-case match exists");
 }
@@ -635,7 +636,6 @@ fn a_failed_step_leaves_the_matches_as_they_were() {
         json!({"matches": []})
     );
     call(&mut session, "search.start", json!({"pattern": "zzzz"}));
-    call(&mut session, "search.abort", json!({}));
     error(&mut session, "search.next", json!({}));
     assert_eq!(
         call(&mut session, "search.matches", json!({})),
