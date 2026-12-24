@@ -33,16 +33,16 @@ so that I am where I was.
 
 ## Acceptance criteria
 
-- [ ] With the cursor mode off, opening a search prompt moves neither top
+- [x] With the cursor mode off, opening a search prompt moves neither top
       nor cursor, and Escape with no new layout gives the same screen; the
       view and the session are on the same line.
-- [ ] After a new layout while typing, Escape goes to the text the search
+- [x] After a new layout while typing, Escape goes to the text the search
       began at, as with the mode on.
-- [ ] A reload that removes the match, or adds a nearer one, while a search
+- [x] A reload that removes the match, or adds a nearer one, while a search
       is typed shows what typing it in the new text shows.
-- [ ] `/` after a search by command was left running begins at the place
+- [x] `/` after a search by command was left running begins at the place
       shown, and Escape goes back there.
-- [ ] In the directory pane Escape goes back to the entry the search began
+- [x] In the directory pane Escape goes back to the entry the search began
       at when the listing has changed.
 
 ## Execution notes
@@ -126,3 +126,13 @@ Tests: `search_place_mode_off.rs` (29, all red on 31cdfe93) and
   on a lower screen keeps the text the search began at. Such a top past the
   end also comes back after a reload of the same text, where a viewer with no
   prompt shows the last full screen.
+
+**Verified (orchestrator, 2026-12-24):** `xtask red` 8 of 8; full `xtask ci`
+passed in the second run. The acceptance tests are unchanged by the implementer; the
+orchestrator corrected one that forgot that a search wraps. An opus review
+with twin viewers (45,560 rounds, one of the two opens a prompt and cancels)
+found two regressions and a gap, fixed with red tests first, and its probe
+found a third defect; in the last runs no opening and no Escape without a new
+layout moved the screen. The small changes with the cursor mode on, listed in
+the notes, are accepted. Older faults it found: search-prompt-gives-back.
+The first full run failed in `xtask/tests/smoke.rs` (smoke-test-busy); the second passed.
