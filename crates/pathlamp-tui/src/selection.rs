@@ -598,6 +598,51 @@ impl DocView {
         let range = self.range_of(source, selection, self.free(selection));
         (selection.mode == Mode::Char || !range.is_empty()).then_some(range)
     }
+
+    /// Where the column cursor goes when a copy ends the cursor mode, as in
+    /// vim: the start of the selection. `None` with the mode off, and where
+    /// the cursor is its free end and that is the start already, which a
+    /// selection by rows made upward has on its first row, in any column.
+    fn start_to_leave_at(&self) -> Option<usize> {
+        self.column?;
+        let selection = self.selection.as_ref()?;
+        let free = self.free(selection);
+        let made_backward = self.end() == Some(free) && free.0 <= selection.anchor;
+        self.selected()
+            .map(|range| range.start)
+            .filter(|_| !made_backward)
+    }
+}
+
+impl ViewState {
+    /// Puts the column cursor on the start of the selection when a copy is
+    /// to end the cursor mode there ([`DocView::start_to_leave_at`]). A start
+    /// off the screen is shown as a jump to it is. Whether it moved the
+    /// cursor.
+    pub(crate) fn to_selection_start(&mut self) -> bool {
+        let here = std::ptr::eq(self.active(), self.area());
+        let rows = self.active_rows().ok().filter(|_| here);
+        let area = self.area_mut();
+        let Some((rows, start)) = rows.zip(area.start_to_leave_at()) else {
+            return false;
+        };
+        area.held = None;
+        if area.record_view().is_some() {
+            area.column = Some(start);
+            area.record_line = None;
+            return true;
+        }
+        let Some((line, col)) = area.text.as_ref().map(|text| text.line_col(start)) else {
+            return false;
+        };
+        let top = area.global_top();
+        area.place_column(line, col);
+        let cursor = area.global_cursor();
+        let on_screen = (top..top.saturating_add(rows)).contains(&cursor);
+        area.settle_at(if on_screen { top } else { cursor }, cursor, rows);
+        area.reveal_cursor(rows, 0);
+        true
+    }
 }
 
 #[derive(Deserialize, JsonSchema, Clone, Copy)]
