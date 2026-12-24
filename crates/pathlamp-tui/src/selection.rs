@@ -849,7 +849,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     ((selection.anchor, selection.anchor_spacer), free)
                 }
                 None => {
-                    area.column_on(&[], None)?;
+                    area.column_on(None)?;
                     let end = area.end().ok_or_else(no_document)?;
                     (end, end)
                 }

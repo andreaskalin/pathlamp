@@ -1,21 +1,20 @@
-//! Search highlighting: the matches of the visible lines, drawn
-//! reversed.
+//! Search highlighting: the matches on the screen, drawn reversed.
 //!
 //! The core finds the matches as source ranges (`search.matches`). After
-//! each dispatch [`refresh`] asks for those of the source the visible
-//! layout lines show, and keeps them in the view; [`paint`] maps them
+//! each dispatch [`refresh`] asks for those of the source the cells drawn
+//! show, and keeps them in the view: a line that is not wrapped can be a
+//! megabyte of which the screen has a few columns. [`paint`] maps them
 //! to cells through the layout's position map, so wrapped lines, tabs
 //! and wide characters mark exactly the cells of the matched text, and
 //! markup that renders nothing marks nothing. The marks follow the
 //! core's: `search.clear` empties them, and after `search.abort` they are
 //! of the last accepted search. Between the commands of one request they
-//! are not asked for each time; `view.column`, the one command that reads
-//! them, asks first ([`refresh_in`]).
+//! are not asked for each time: no command reads them, and `view.column`
+//! asks for the one match it begins on ([`crate::column`]).
 
 use std::ops::Range;
 
 use pathlamp_core::Session;
-use pathlamp_core::command::Context;
 use pathlamp_layout::Cell;
 use ratatui::buffer::Buffer;
 use ratatui::style::Modifier;
@@ -23,45 +22,57 @@ use serde_json::{Value, json};
 
 use crate::view::ViewState;
 
-/// Asks the session for the matches in the lines the view shows and
+/// Asks the session for the matches in the source the view shows and
 /// keeps them for [`paint`]. None while no document is shown or no
 /// search has matches.
 pub(crate) fn refresh(session: &mut Session) {
-    let Some(params) = session.state_mut::<ViewState>().map(question) else {
+    let Some(shown) = session
+        .state_mut::<ViewState>()
+        .map(|view| shown_source(view))
+    else {
         return;
     };
-    let found = params.and_then(|params| session.dispatch("search.matches", params).ok());
+    let ask = |shown: &Range<usize>| json!({ "start": { "offset": shown.start }, "end": { "offset": shown.end } });
+    let found = (!shown.is_empty()).then(|| {
+        let ranges: Vec<Value> = shown.iter().map(ask).collect();
+        let params = json!({ "ranges": ranges, "index": false });
+        session.dispatch("search.matches", params).ok()
+    });
+    let found = found.flatten();
     if let Some(view) = session.state_mut::<ViewState>() {
         view.marks = found.as_ref().map(ranges).unwrap_or_default();
     }
 }
 
-/// [`refresh`] for a command that reads the marks.
-pub(crate) fn refresh_in(context: &mut Context<'_, ViewState>) {
-    let params = question(context.state_mut());
-    let found = params.and_then(|params| context.dispatch("search.matches", params).ok());
-    context.state_mut().marks = found.as_ref().map(ranges).unwrap_or_default();
-}
-
-/// The parameters of `search.matches` for the lines `view` shows; `None`
-/// when there are none.
-fn question(view: &mut ViewState) -> Option<Value> {
-    let (start, end) = visible_source(view)?;
-    let range = json!({ "start": { "offset": start }, "end": { "offset": end } });
-    Some(json!({ "range": range, "index": false }))
-}
-
-/// The source offsets the visible layout lines span.
-fn visible_source(view: &ViewState) -> Option<(usize, usize)> {
+/// The source ranges the document cells on the screen show, in order and
+/// apart: those of the visible columns of each row, and of the columns
+/// that stay in place.
+fn shown_source(view: &ViewState) -> Vec<Range<usize>> {
     let area = view.area();
+    let rows = view.doc_rows().unwrap_or(0);
     if area.record_view().is_some() {
-        return None;
+        return Vec::new();
     }
-    let rows = view.doc_rows().ok()?;
-    let lines = area.layout.lines.get(area.top..)?;
-    let first = lines.first()?;
-    let last = lines.get(rows.saturating_sub(1)).or(lines.last())?;
-    Some((first.source.start.offset, last.source.end.offset))
+    let avail = usize::from(view.document_width()).saturating_sub(area.gutter);
+    let lines = area.layout.lines.iter().enumerate();
+    let mut shown: Vec<Range<usize>> = lines
+        .skip(area.top)
+        .take(rows)
+        .flat_map(|(index, line)| {
+            let columns = area.shown_columns(line, avail).into_iter();
+            columns.flat_map(move |cols| area.layout.map.sources(index, cols))
+        })
+        .filter(|source| !source.is_empty())
+        .collect();
+    shown.sort_unstable_by_key(|source| source.start);
+    shown.dedup_by(|next, last| {
+        let joined = next.start <= last.end;
+        if joined {
+            last.end = last.end.max(next.end);
+        }
+        joined
+    });
+    shown
 }
 
 fn ranges(found: &Value) -> Vec<Range<usize>> {

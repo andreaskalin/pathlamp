@@ -1207,7 +1207,7 @@ pub struct ViewState {
     /// Whether the `cursor` context is on the session's key stack: the
     /// cursor mode was in effect when the contexts were last synced.
     pub(crate) cursor_applied: bool,
-    /// The search matches among the visible lines, as source ranges
+    /// The search matches in the cells on the screen, as source ranges
     /// ([`crate::search_marks`]).
     pub(crate) marks: Vec<std::ops::Range<usize>>,
     /// What the history was when the location last moved.
