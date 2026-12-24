@@ -29,7 +29,7 @@ release binary rebuilt.
 
 * **Phase 5 (0.3): every story done;** four milestones wait for demos.
 * **Ready to do, release 2:** the three above, search-finds-empty-lines, test-program-died-on-macos (the first
-  criterion), version-says-the-commit, back-to-the-row-in-a-changed-file,
+  criterion), vte-terminals (Ptyxis), narrow-quoted-code-cell, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
   heading-letter-over-reload, prompt-over-several-reloads,
   long-line-reload-cost, fmt-in-parts.
