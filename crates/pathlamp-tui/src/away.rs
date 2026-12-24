@@ -157,7 +157,8 @@ pub(crate) fn agree(session: &mut Session) {
 /// unless the reader was aside already. `last` is the history entry the
 /// view last followed the session to. There is none when the view or the
 /// session moved since they agreed: the location left is then not what
-/// the area shows. `once` as in [`Left::is_at`].
+/// the area shows. A script that told another place on the lines shown
+/// moved neither. `once` as in [`Left::is_at`].
 pub(crate) fn depart(session: &mut Session, last: Option<u64>, once: bool) {
     let Ok(list) = session.dispatch("nav.history", json!({})) else {
         return;
@@ -165,13 +166,13 @@ pub(crate) fn depart(session: &mut Session, last: Option<u64>, once: bool) {
     let view = view_state(session);
     // A jump may have merged the entry with the one before it, or dropped
     // the oldest of a full history.
-    let find = |location: &Value, from: [Option<u64>; 2]| {
+    let find = |is: &dyn Fn(&Value) -> bool, from: [Option<u64>; 2]| {
         let mut from = from.into_iter().flatten();
-        from.find(|&index| entry(&list, index) == location)
+        from.find(|&index| is(entry(&list, index)))
     };
     if let Some(left) = &mut view.away.left {
         let near = [Some(left.index), left.index.checked_sub(1)];
-        left.index = find(&left.location, near).unwrap_or(left.index);
+        left.index = find(&|location| *location == left.location, near).unwrap_or(left.index);
         return;
     }
     if view.away.aside {
@@ -184,9 +185,13 @@ pub(crate) fn depart(session: &mut Session, last: Option<u64>, once: bool) {
         return;
     }
     let before = list["index"].as_u64().and_then(|now| now.checked_sub(1));
-    view.away.left = find(&known, [last, before]).map(|index| Left {
+    let is_left = |location: &Value| {
+        let told = location["path"] == known["path"] && view.is_told(position, location);
+        told || *location == known
+    };
+    view.away.left = find(&is_left, [last, before]).map(|index| Left {
         index,
-        location: known,
+        location: entry(&list, index).clone(),
         edition: view.area().edition(),
         line: view.session_line,
         position,
