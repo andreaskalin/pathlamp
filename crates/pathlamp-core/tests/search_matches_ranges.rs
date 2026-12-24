@@ -88,7 +88,7 @@ fn refused(session: &mut Session, params: Value) -> (i32, String) {
 }
 
 #[test]
-fn ranges_out_of_order_or_that_overlap_are_1003() {
+fn ranges_out_of_order_or_that_overlap_are_invalid() {
     let (mut session, _tmp) = searching(TEXT, "ab");
     for ranges in [
         json!([range(5, 6), range(1, 2)]),
@@ -96,12 +96,12 @@ fn ranges_out_of_order_or_that_overlap_are_1003() {
         json!([range(1, 4), range(1, 4)]),
     ] {
         let error = refused(&mut session, json!({ "ranges": ranges, "index": false }));
-        assert_eq!(error, (1003, "doc.invalid_range".into()), "{ranges}");
+        assert_eq!(error, (-32602, "doc.invalid_range".into()), "{ranges}");
     }
 }
 
 #[test]
-fn ranges_with_an_index_or_with_a_range_are_1003() {
+fn ranges_with_an_index_or_with_a_range_are_invalid() {
     let (mut session, _tmp) = searching(TEXT, "ab");
     let ranges = json!([range(1, 2)]);
     for params in [
@@ -111,7 +111,7 @@ fn ranges_with_an_index_or_with_a_range_are_1003() {
         json!({ "ranges": [] }),
     ] {
         let error = refused(&mut session, params.clone());
-        assert_eq!(error, (1003, "doc.invalid_range".into()), "{params}");
+        assert_eq!(error, (-32602, "doc.invalid_range".into()), "{params}");
     }
 }
 

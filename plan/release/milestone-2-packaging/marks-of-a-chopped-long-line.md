@@ -127,3 +127,8 @@ Memory (`search_chopped_memory`), the same in both builds: ten rows 449 MB befor
   7 ms where 17 ms are allowed (a debug build), and once, with the machine loaded, 20 ms
   of 27 ms. It is 8,192 matches gone past in an unoptimised regex engine.
 * **Left:** the 10 ms and 120 ms of a code block are the frame itself, the same for `~`.
+
+**By the orchestrator (2026-12-24):** wrong `ranges` are all -32602 `doc.invalid_range`, as
+a wrong `range` is, and not 1003 as settled above: 1003 is "not permitted". The bound of
+`search_chopped_key_cost` is a fiftieth of the full list, not a hundredth; the code
+before this story still fails it (48 and 95 ms, allowed 33).

@@ -256,9 +256,9 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              what it was before `search.start`. A search belongs to the document it ran in: in another \
              document `matches` is empty, and `search.next` has no pattern, \
              until `nav.back` returns. A `range` that does not resolve in the current \
-             document is error -32602 `doc.invalid_range`, and so is one of \
-             `ranges`; `ranges` out of order or that overlap, with `range`, \
-             or without `index=false`, are error 1003 `doc.invalid_range`.",
+             document is error -32602 `doc.invalid_range`, and so are `ranges` \
+             of which one does not, that are out of order or overlap, or that \
+             come with `range` or without `index=false`.",
         ),
         matches,
     )?;
@@ -494,7 +494,7 @@ pub fn pattern_fault(pattern: &str) -> Option<Error> {
 
 fn matches(open: &mut Open, p: MatchesParams) -> Result<Matches, Error> {
     if p.ranges.is_some() && (p.index || p.range.is_some()) {
-        return Err(Error::not_permitted(
+        return Err(Error::invalid_params(
             "doc.invalid_range",
             "`ranges` needs `index=false` and no `range`",
         ));
@@ -558,7 +558,7 @@ fn resolve_ranges(
             return Err(invalid(TextError::ReversedRange));
         }
         if ranges.last().is_some_and(|last| range.start < last.end) {
-            return Err(Error::not_permitted(
+            return Err(Error::invalid_params(
                 "doc.invalid_range",
                 "`ranges` are in order and do not overlap",
             ));

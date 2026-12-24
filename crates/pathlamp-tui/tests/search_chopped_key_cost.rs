@@ -20,9 +20,10 @@ use serde_json::{Value, json};
 const WIDTH: u16 = 60;
 const HEIGHT: u16 = 3;
 
-/// The most `.` may cost over `~`: the full list divided by this. The 16 KiB
-/// of a row are a 64th of the line.
-const PART: u32 = 100;
+/// The most `.` may cost over `~`: the full list divided by this. In a debug
+/// build 7 ms of the 33 it allows in the middle, once 20 on a busy machine;
+/// 48 and 95 ms before, when the 16 KiB of the row were looked through.
+const PART: u32 = 50;
 
 fn caps() -> Caps {
     detect(
