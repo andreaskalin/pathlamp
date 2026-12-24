@@ -317,3 +317,63 @@ fn a_numbered_code_frame_in_a_task_item_keeps_its_gutter_when_scrolled() {
         "the code scrolls beside the gutter: {after}"
     );
 }
+
+// ----- guards
+
+#[test]
+fn a_table_outside_a_container_keeps_its_first_column_and_reaches_its_end() {
+    let (mut view, _tmp) = viewer(&PLAIN.document(), WIDTH);
+    let header = header_row(&mut view);
+    scroll(&mut view, 20);
+    let rows = table_rows(&mut view, header);
+    assert_eq!(rows[0], " name-aaaaaaaa │l-cccccccccc │ col-ddddd");
+    assert_eq!(rows[2], " row1-aaaaaaaa │-ccccccccccc │ d1-dddddd");
+    let end = scroll(&mut view, 100_000);
+    let rows = table_rows(&mut view, header);
+    assert!(rows[2].ends_with("│ e1-eeeeeeeeeee"), "{}", rows[2]);
+    assert_eq!(scroll(&mut view, end + 1), end);
+}
+
+#[test]
+fn in_a_container_the_scroll_reaches_the_table_s_end_and_no_further() {
+    for container in [
+        LIST,
+        LIST_FIRST_BLOCK,
+        NESTED,
+        NUMBERED,
+        QUOTE,
+        ALERT,
+        LIST_IN_QUOTE,
+        QUOTE_IN_LIST,
+    ] {
+        let (mut view, _tmp) = viewer(&container.document(), WIDTH);
+        let header = header_row(&mut view);
+        let end = scroll(&mut view, 100_000);
+        let rows = table_rows(&mut view, header);
+        for (row, cell) in [(0, "col-eeeeeeeeee"), (2, "e1-eeeeeeeeeee")] {
+            assert!(rows[row].trim_end().ends_with(cell), "{rows:#?}");
+        }
+        assert_eq!(scroll(&mut view, end + 1), end, "{rows:#?}");
+    }
+}
+
+#[test]
+fn right_of_the_first_column_a_click_and_a_mark_are_on_what_is_shown() {
+    let text = NESTED.document();
+    let (mut view, _tmp) = viewer(&text, WIDTH);
+    key(&mut view, "/");
+    ok(
+        &mut view,
+        "prompt.edit",
+        json!({"action": "insert", "text": "c1-cc"}),
+    );
+    key(&mut view, "enter");
+    scroll(&mut view, 20);
+    let (x, y) = cell_of(&mut view, "c1-cc", 0);
+    assert_eq!(
+        source_offset(view.view_mut(), x, y),
+        Some(offset_of(&text, "c1-cc", 0))
+    );
+    let match_cells: Vec<u16> = (x - 1..x + 4).collect();
+    assert_eq!(reversed(&mut view, y - 1), match_cells);
+}
