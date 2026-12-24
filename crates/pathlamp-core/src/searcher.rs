@@ -21,6 +21,7 @@
 //! the first of them to end, and those before it are never looked at. No
 //! one waits for a worker given up, at the end of the session either.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
@@ -94,6 +95,23 @@ impl PartialEq for Question {
 }
 
 impl Question {
+    /// The answer when looking for it panicked.
+    fn failed(&self) -> Answer {
+        let fault = PatternError {
+            offset: 0,
+            message: "the search failed".to_owned(),
+        };
+        match self.what {
+            What::Newest { .. } => Answer::Newest(Found {
+                valid: None,
+                current: None,
+                fault: Some(fault),
+            }),
+            What::Step { .. } => Answer::Step(Err(fault)),
+            What::Shown { .. } => Answer::Shown(Vec::new()),
+        }
+    }
+
     /// Whether answering costs nothing: an empty pattern matches nowhere.
     fn is_answered_at_once(&self) -> bool {
         match &self.what {
@@ -266,6 +284,13 @@ impl Task {
         let wanted = || !self.stop.load(Ordering::Relaxed);
         self.question.answer(wanted).ok()
     }
+
+    /// [`run`](Self::run), or that the search failed when it panics: the
+    /// loop may wait for the answer.
+    fn run_caught(&self) -> Option<Answer> {
+        let answer = catch_unwind(AssertUnwindSafe(|| self.run()));
+        answer.unwrap_or_else(|_| Some(self.question.failed()))
+    }
 }
 
 /// What the loop and the workers have between them.
@@ -297,7 +322,7 @@ impl Shared {
     /// A worker: answers `task`, and then the question that waits, if any.
     fn work(&self, mut task: Task) {
         loop {
-            let answer = task.run();
+            let answer = task.run_caught();
             let mut state = self.state();
             let wanted = answer.filter(|_| state.newest == Some(task.number));
             let wakes = wanted.is_some() && !state.awaited;
