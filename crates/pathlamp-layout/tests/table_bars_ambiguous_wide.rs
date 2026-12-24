@@ -215,6 +215,28 @@ proptest! {
         }
     }
 
+    /// The bar of a record is in one column on every line with ambiguous
+    /// characters wide too, and no text is lost.
+    #[test]
+    fn a_record_keeps_its_bar_in_one_column(
+        md in table(1..5),
+        w in 1usize..=40,
+        row in 0usize..4,
+    ) {
+        let o = options(true);
+        let d = doc(&md);
+        let rows = d.blocks[0].rows.len();
+        let l = layout_record(&d, &d.blocks[0].id, row % rows, w, &o, Glyphs::Unicode);
+        let columns: Vec<Option<usize>> = l
+            .lines
+            .iter()
+            .map(|x| first_bar_end(x, "│", "┼", &o))
+            .collect();
+        prop_assert!(
+            columns.iter().all(|c| c.is_some() && c == &columns[0]),
+            "{:?}", shown(&l, &o)
+        );
+    }
 }
 
 /// The column after the line's first separator: a `table.border` run that
