@@ -72,3 +72,35 @@ fn next(old: &[u8], new: &[u8]) -> Option<(usize, usize)> {
         window *= 2;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Record `n`: most of it is in every record.
+    fn record(n: usize) -> String {
+        let filler = "some words that every record has, ".repeat(3);
+        format!("{{\"id\":{n},\"text\":\"{filler}\",\"end\":{n}}},")
+    }
+
+    fn line(records: impl IntoIterator<Item = usize>) -> String {
+        records.into_iter().map(record).collect()
+    }
+
+    /// Where the start of record `n` of `old` is in `new`.
+    fn moved(old: &str, new: &str, n: usize) -> Option<usize> {
+        let at = old.find(&record(n)).unwrap();
+        let runs = runs(old.as_bytes(), new.as_bytes());
+        let run = runs.iter().find(|r| (r.old..r.old + r.len).contains(&at));
+        run.map(|run| run.new + at - run.old)
+    }
+
+    #[test]
+    fn a_record_removed_among_others_like_it_does_not_shift_those_after_it() {
+        let old = line(10..40);
+        let new = line((10..40).filter(|&n| n != 15)) + "x";
+        for n in [12, 17, 20, 38] {
+            assert_eq!(moved(&old, &new, n), new.find(&record(n)), "{n}");
+        }
+    }
+}
