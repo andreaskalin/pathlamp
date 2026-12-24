@@ -30,7 +30,7 @@
 //! back, and runs when the answer is there: the worker wakes the loop as
 //! one of a job does. The keys, pastes and mouse gestures after it are kept
 //! behind it, and are applied in their order after it. Escape and `ctrl-c` drop them all;
-//! so does another command that moves the location
+//! so does another client that moves the location or the view
 //! ([`FrontEnd::overtaken`]). Commands and request lines are applied at
 //! once.
 //!
@@ -116,6 +116,14 @@ pub trait FrontEnd {
     /// paste.
     fn paste_cut(&mut self, session: &mut Session, text: String) -> Option<bool> {
         self.paste(session, text)
+    }
+
+    /// Where the client's cursor is, as numbers that change when it is moved
+    /// in the same text; asked while a key's command waits for the search
+    /// worker, before and after what another client runs: a move of the view
+    /// wins as one of the location does. The default has no cursor.
+    fn cursor(&mut self, _session: &mut Session) -> Option<(usize, usize)> {
+        None
     }
 
     /// The end of a prompt waited for the search worker, and another
@@ -382,9 +390,41 @@ impl<F: FrontEnd> Runtime<F> {
             {
                 self.behind.push_back(event);
             }
+            event @ (Event::Command { .. } | Event::Line { .. })
+                if self.session.search_awaited() =>
+            {
+                let before = self.stand();
+                self.apply_now(event, batch);
+                if self.is_steered(before) {
+                    self.overtake(batch);
+                }
+            }
             event => self.apply_now(event, batch),
         }
         self.go_on(batch);
+    }
+
+    /// The generation of the session's location, and the client's cursor.
+    fn stand(&mut self) -> (u64, Option<(usize, usize)>) {
+        let cursor = self.front_end.cursor(&mut self.session);
+        (self.session.generation(), cursor)
+    }
+
+    /// Whether the client's cursor was moved since it was as `before` says,
+    /// and not by what moved the location or replaced the text: of that the
+    /// session itself knows whether it was a move by another command.
+    fn is_steered(&mut self, before: (u64, Option<(usize, usize)>)) -> bool {
+        let now = self.stand();
+        self.session.search_awaited() && now.0 == before.0 && now.1 != before.1
+    }
+
+    /// Another command has moved the reader: what waits is not run.
+    fn overtake(&mut self, batch: &mut Batch) {
+        self.behind.clear();
+        if self.session.drop_awaiting() {
+            self.front_end.overtaken(&mut self.session);
+        }
+        self.dispatched(batch);
     }
 
     /// Runs the command that waits, if it can be run now, and applies the
@@ -399,11 +439,7 @@ impl<F: FrontEnd> Runtime<F> {
                 continue;
             }
             if self.session.search_overtaken() {
-                self.behind.clear();
-                if self.session.drop_awaiting() {
-                    self.front_end.overtaken(&mut self.session);
-                }
-                self.dispatched(batch);
+                self.overtake(batch);
                 return;
             }
             // The client follows the match before the command runs.

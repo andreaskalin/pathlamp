@@ -170,6 +170,13 @@ impl FrontEnd for Client {
         requested || owed
     }
 
+    /// The cursor's source line, and its character or its row in the line.
+    fn cursor(&mut self, session: &mut Session) -> Option<(usize, usize)> {
+        let position = view_of(session).active().position()?;
+        let within = position.offset.or(position.rows.cursor_row);
+        Some((position.line, within.unwrap_or(0)))
+    }
+
     fn overtaken(&mut self, session: &mut Session) {
         crate::prompt::leave(session);
     }
