@@ -26,9 +26,9 @@ so that its cells are not raw source.
 
 ## Acceptance criteria
 
-- [ ] In all of these, in lists, quotes and footnotes, each cell's spans have their own
+- [x] In all of these, in lists, quotes and footnotes, each cell's spans have their own
       source and the cell is shown rendered.
-- [ ] The parser's range properties hold with such rows among their pieces.
+- [x] The parser's range properties hold with such rows among their pieces.
 
 ## Execution notes
 
@@ -130,3 +130,10 @@ No panic in 31 million documents in two minutes, overflow checks and debug
 assertions on. Release, 100 kB to 1 MB, in proportion: rows that start
 elsewhere 26 to 297 ms (13 to 170 on `main`, where the cells were raw), one
 row of many cells 22 to 287 ms, tables 90 items deep 6 to 116 ms.
+
+**Verified (orchestrator, 2026-12-24):** one branch with its neighbours
+(cells-without-leading-pipe, front-matter-after-bom, smoke-test-busy): `xtask
+red` passed; full `xtask ci` passed. The acceptance tests are unchanged by the
+implementer; the diff was read by the orchestrator. `anchor_literal`'s search
+and `code_end` stay: a paragraph above a table with definitions and then an
+underline still reaches them.

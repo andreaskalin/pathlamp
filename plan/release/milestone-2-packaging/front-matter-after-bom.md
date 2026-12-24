@@ -17,9 +17,9 @@ so that it is not shown as a rule and a heading.
 
 ## Acceptance criteria
 
-- [ ] Front matter after a byte order mark is what it is without, with LF and
+- [x] Front matter after a byte order mark is what it is without, with LF and
       CRLF; every place in the document counts the mark's bytes.
-- [ ] What else the mark hides at the start is right too, or a story of its
+- [x] What else the mark hides at the start is right too, or a story of its
       own.
 
 ## Execution notes
@@ -65,3 +65,10 @@ other crate. One mark is passed over, not two.
 In the probe described in cells-without-leading-pipe, all front matter found
 after a mark, and the blocks after it, are what `main` gives without the mark,
 three bytes on.
+
+**Verified (orchestrator, 2026-12-24):** one branch with its neighbours
+(cells-without-leading-pipe, front-matter-after-bom, smoke-test-busy): `xtask
+red` passed; full `xtask ci` passed. The acceptance tests are unchanged by the
+implementer; the diff was read by the orchestrator. `anchor_literal`'s search
+and `code_end` stay: a paragraph above a table with definitions and then an
+underline still reaches them.

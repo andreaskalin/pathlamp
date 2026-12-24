@@ -15,12 +15,19 @@ so that a red run is worth reading.
 
 ## Acceptance criteria
 
-- [ ] `xtask smoke` tries a start again that fails as busy, for a step and for
+- [x] `xtask smoke` tries a start again that fails as busy, for a step and for
       the server.
-- [ ] The test's binary run 8 at a time for 25 s: 18 of 7,552 runs failed
+- [x] The test's binary run 8 at a time for 25 s: 18 of 7,552 runs failed
       before, none of 6,616 after.
 
 ## Execution notes
 
 * **Crates:** xtask. **Split roles:** none: the helper has its tests.
 * **Points:** 1. **Model:** opus (the orchestrator).
+
+**Verified (orchestrator, 2026-12-24):** one branch with its neighbours
+(cells-without-leading-pipe, front-matter-after-bom, smoke-test-busy): `xtask
+red` passed; full `xtask ci` passed. The acceptance tests are unchanged by the
+implementer; the diff was read by the orchestrator. `anchor_literal`'s search
+and `code_end` stay: a paragraph above a table with definitions and then an
+underline still reaches them.
