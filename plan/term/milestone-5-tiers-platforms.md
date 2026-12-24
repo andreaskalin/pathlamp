@@ -76,5 +76,6 @@ Adjustment reports, review findings and milestone-end results are in
 * [ ] [pathlamp knows what Windows Terminal can do](milestone-5-tiers-platforms/windows-caps.md) — 3 pts (Andreas, 2026-12-24, P113; before 0.2.0; split roles)
 * [ ] [`pathlamp FILE` opens the viewer on Windows](milestone-5-tiers-platforms/windows-viewer.md) — 5 pts (Andreas, 2026-12-24, P113; before 0.2.0; after windows-console-input and windows-caps; split roles)
 * [ ] [The Windows viewer is documented, and its first use mended](milestone-5-tiers-platforms/windows-viewer-tried.md) — 2 pts (Andreas, 2026-12-24, P113; before 0.2.0; after windows-viewer; one agent)
+* [ ] [Paths on Windows are written as people write them](milestone-5-tiers-platforms/windows-plain-paths.md) — 2 pts (found 2026-12-24 by the first run of the viewer on Windows; before 0.2.0; after windows-viewer; split roles)
 
-Total: 71 pts (53 before the Windows viewer; 52 before macos-format-budget grew; 49 before the day's review's two; 47 before user_foreground moved to macos-pty-harness; 37 before macos was split; 27 before macos-test-assumptions, 30 before windows-pipe's security, 32 before its two follow-ups)
+Total: 73 pts (71 before windows-plain-paths; 53 before the Windows viewer; 52 before macos-format-budget grew; 49 before the day's review's two; 47 before user_foreground moved to macos-pty-harness; 37 before macos was split; 27 before macos-test-assumptions, 30 before windows-pipe's security, 32 before its two follow-ups)
