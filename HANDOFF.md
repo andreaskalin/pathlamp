@@ -12,9 +12,7 @@ Updated 2026-12-24, evening. **pathlamp 0.1.0 is on crates.io** (23 crates, tag
 `v0.1.0` on `b2bce82d`).
 
 **Under way** in `../pathlamp-wt/search-shown`: search-only-what-is-shown, the test
-writer. **The publish job waits for macOS**, and GitHub rarely has an arm64 Mac:
-0.2.0 needs a way round (`macos-26-intel` got a machine each time; asked of
-Andreas, as P96 wants every check job).
+writer. A publish waits for an Intel Mac now, not for the arm64 one (P112).
 
 **Before 0.2.0 is published** (the next version, P111; Andreas says when): three
 stories split from search-does-not-freeze, whose file has their shared design:
@@ -38,9 +36,9 @@ release binary rebuilt.
 * **Waiting for CI runs (no work):** long-line-budgets-on-runners (3 of 5
   runs in a row), tags-hostile-on-runners (0 of 5). The runs of 12-22 and
   12-23 are not counted: GitHub gave no macOS machine (last run 12-21).
-* **crate-publish:** the tag ruleset and the environment `release` are made
-  (2026-12-24). Left for Andreas: revoke the token, and trusted publishing for the 23
-  crates by `untracked/trusted-publishing.sh`. Then a tag run proves it.
+* **crate-publish:** all set up (2026-12-24): trusted publishing for the 23 crates, the
+  tag ruleset, the environment `release`; both tokens revoked. Left: a tag run that
+  proves the exchange (a rehearsal tag, or 0.2.0), then "Trusted Publishing Only".
 * **stdin-pipe-test-macos:** ticked when CI passes it on an arm64 Mac.
 * **Waiting for Andreas ("later"):** release 2's windows-opener,
   windows-open-executables, record-view-scroll, release-builds,
@@ -69,7 +67,6 @@ release binary rebuilt.
 * **Decided 2026-12-24:** P108, `n` after `?` and Enter on an empty `/` line as
   `less` and vim do (search-repeats-as-less). Where he has not said otherwise,
   `less` and vim behaviour is what he wants.
-* **After the publish:** steps 6 and 7 (above), with the orchestrator's help.
 * **Decided by the orchestrator, reported to him:** a closed standard input
   opens again with all that has arrived; `-` is standard input everywhere and
   `./-` the file; an image's alt text is in its `children` (`doc.blocks`); in
@@ -113,5 +110,5 @@ release binary rebuilt.
 
 * Plan: `plan/README.md`, track READMEs, `python3 plan/status.py`,
   `python3 plan/check.py .`, each milestone's `notes.md`. Decisions:
-  `docs/decisions.md` (next P112). History: `plan/journal.md`. Method:
+  `docs/decisions.md` (next P113). History: `plan/journal.md`. Method:
   `docs/execution-guide.md`.
