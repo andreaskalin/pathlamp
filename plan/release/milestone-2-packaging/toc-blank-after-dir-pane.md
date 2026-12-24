@@ -18,9 +18,9 @@ so that I do not have to close and open it.
 
 ## Acceptance criteria
 
-- [ ] The outline job's end is taken whichever document is current then;
+- [x] The outline job's end is taken whichever document is current then;
       shown without waiting on a clock.
-- [ ] `pane.open` and `pane.close` in one request leave the session and the
+- [x] `pane.open` and `pane.close` in one request leave the session and the
       view as they were.
 
 ## Execution notes
@@ -55,3 +55,10 @@ so that I do not have to close and open it.
 
 * The hook `Session::hold_git_marks` for tests is accepted: hidden, as the
   other `hold_*` are.
+
+**Verified (orchestrator, 2026-12-24):** one branch for marks-after-reopen and
+toc-blank-after-dir-pane: `xtask red` passed; full `xtask ci` passed. The
+acceptance tests are unchanged by the implementer; the diff was read by the
+orchestrator. Links found in the background, lost the same way, are corrected
+too. Left, from reading: a session without a client that closes and opens a
+file in the lines of one user command may get marks of the old text.

@@ -19,10 +19,10 @@ so that I see what is new.
 
 ## Acceptance criteria
 
-- [ ] After close and open, with and without a reload before and a change on
+- [x] After close and open, with and without a reload before and a change on
       disk between, the marks are those of the text shown once the job has
       ended, and never of another text before.
-- [ ] The same behind the directory pane and after `nav.back` to a closed
+- [x] The same behind the directory pane and after `nav.back` to a closed
       file.
 
 ## Execution notes
@@ -58,3 +58,10 @@ so that I see what is new.
   other `hold_*` are.
 * A user's hook on `doc.closed` that opens the same file again: look at it, and
   correct it if it is small, with a red test.
+
+**Verified (orchestrator, 2026-12-24):** one branch for marks-after-reopen and
+toc-blank-after-dir-pane: `xtask red` passed; full `xtask ci` passed. The
+acceptance tests are unchanged by the implementer; the diff was read by the
+orchestrator. Links found in the background, lost the same way, are corrected
+too. Left, from reading: a session without a client that closes and opens a
+file in the lines of one user command may get marks of the old text.
