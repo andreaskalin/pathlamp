@@ -12,7 +12,7 @@ use column_motions_common::*;
 use mouse_common::{file, key};
 use mouse_select_common::selecting_path;
 use reload_while_typing_common::{reload, type_keys};
-use typed_place_common::{Screen, screen};
+use typed_place_common::{Screen, resize, screen};
 
 /// Records `first` to 60 on one line.
 fn json(first: usize) -> String {
@@ -58,4 +58,29 @@ fn records_removed_before_the_cursor_leave_the_screen() {
 fn records_added_or_removed_while_a_search_is_typed_leave_the_screen() {
     stays(5, 1, Some("words"));
     stays(1, 5, Some("words"));
+}
+
+/// With the cursor mode off the cursor's row is the match's, or after a
+/// lower screen another one: that text stays on its row.
+#[test]
+fn the_same_with_the_mode_off_while_a_search_is_typed() {
+    for sizes in [&[][..], &[(30, 9)], &[(30, 9), (30, 12)]] {
+        // Rows more or less than the screen has left below the match.
+        for (old, new) in [
+            (json(1), json(1).replacen('[', "[1,2,", 1)),
+            (json(1).replacen('[', "[1,2,", 1), json(1)),
+            (json(5), json(1)),
+        ] {
+            let (_tmp, path) = file("a.json", &old);
+            let mut view = selecting_path(&path, 30, 12);
+            key(&mut view, "/");
+            type_keys(&mut view, "\"id\":40");
+            for &size in sizes {
+                resize(&mut view, size);
+            }
+            let before = screen(&mut view);
+            reload(&mut view, &new);
+            assert_eq!(screen(&mut view).rows, before.rows, "{sizes:?}");
+        }
+    }
 }
