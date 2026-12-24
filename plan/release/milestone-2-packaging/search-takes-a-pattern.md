@@ -34,7 +34,7 @@ so that I can search as I do there.
 ## Execution notes
 
 * **Crates:** pathlamp-tui, perhaps pathlamp-core. **Split roles** (P100).
-* **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+* **Points:** 5. **Model:** sonnet (writer), opus (implementer).
 
 ## Test writer's notes (2026-12-24)
 
@@ -58,3 +58,22 @@ so that I can search as I do there.
   plain search of today answers in under 1 ms, so a paste at `/` would
   newly reach this. Pasted prose, READMEs and source files took 200 ms at
   most.
+
+## Settled by the orchestrator after the tests (2026-12-24)
+
+* **A line of more than 1 KiB at `/` or `?` is searched for as text**: it is a
+  paste. A pasted pattern had no bound (64 KiB of special characters: more than
+  200 s in a release build). The user guide says it. `search.start mode=regex` by
+  command does what it is told.
+* **A `{` that begins no repetition is text**, as in vim; `less` 668 calls it an
+  invalid pattern (tried). In source code it is typed often: `fn main() {`
+  and `{x}` are searched as typed; `a{2}`, `a{2,}`, `\p{L}` and `\x{41}` are what
+  they are. For every `mode=regex`.
+* **A match stays within its line**, as in `less` (tried: `foo[^z]bar` and `foo\s`
+  do not reach the next line) and vim, unless the pattern names
+  a line feed itself (`\n`, or a line feed in it, or `(?s)` with a dot): `[^x]`,
+  `\s`, `\W` and the like do not match the end of the line. For every `mode=regex`
+  in a document; the tree search does so already or is made to.
+* Enter on a pattern that is not valid leaves the prompt open with the line as
+  typed, unlike `less` and vim, which end it: the reader can correct it.
+* **Points:** 5 (3 before this).
