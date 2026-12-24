@@ -441,7 +441,7 @@ fn run_fed(registry: &mut Registry, fed: Fed) -> KeyFeed {
     let waits = awaiting.is_some();
     keys_state(registry).awaiting = awaiting;
     if let Some(open) = registry.state_mut::<Open>() {
-        open.set_awaited(waits);
+        open.set_awaited(waits, !dispatched.is_empty());
     }
     KeyFeed {
         dispatched,

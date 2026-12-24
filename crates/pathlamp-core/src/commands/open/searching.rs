@@ -288,9 +288,11 @@ impl Open {
         self.live_here().is_some_and(|live| live.stale) && self.searched_at == self.moved
     }
 
-    /// A key's command waits, or no longer does.
-    pub(crate) fn set_awaited(&mut self, waits: bool) {
-        self.awaited = waits.then(|| self.awaited.unwrap_or(self.moved));
+    /// A key's command waits, or no longer does. `anew` says that one of the
+    /// same key ran before it now: what that moved is the key's own.
+    pub(crate) fn set_awaited(&mut self, waits: bool, anew: bool) {
+        let since = self.awaited.filter(|_| !anew).unwrap_or(self.moved);
+        self.awaited = waits.then_some(since);
     }
 
     /// Whether a key's command waits for the search worker.
