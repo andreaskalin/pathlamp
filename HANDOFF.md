@@ -14,7 +14,7 @@ and pushed since the morning of 12-23 (journal). **Two branches under way** in
 
 * **column-kept** (command-prompt-keeps-column, cursor-mode-end-told). Its red
   check and full suite passed at 9d0f3fb7. The review then found three things;
-  88826df6 is the red commit for them, the fixes were being written: a `:`
+  the newest `red:` commit is for them, the fixes were being written: a `:`
   opened over an open `/` after another document was shown must take the place
   shown (`prompt/origin.rs`: `place_shown` when the search has no origin
   there, and tell no offset for a place not shown); the record view then comes
@@ -45,7 +45,6 @@ release binary rebuilt.
 * **Waiting for Andreas ("later"):** release 2's windows-opener,
   windows-open-executables, record-view-scroll, release-builds,
   release-pipeline, packages; release 3 user-guide-install.
-  Term 5's stories are all done; the milestone is not ticked.
 
 ## Next
 
@@ -55,7 +54,7 @@ release binary rebuilt.
    (inline-places-parser to cells-without-leading-pipe), align-older-losses,
    file-named-dash, follow-hit-in-stdin, marks-after-reopen.
 3. The ready list, in its order.
-4. Weekly stress: done 2026-12-23, 10 of 10; next due 2026-12-30.
+4. Weekly stress: next due 2026-12-30.
 5. A change to the view or the history is reviewed **before** its merge,
    with random sequences compared with `main`: each has found something.
 
