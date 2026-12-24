@@ -38,3 +38,24 @@ so that a test result is always about the code in the worktree.
 
 * **Crates:** xtask. **Split roles** (P100).
 * **Points:** 1. **Model:** sonnet.
+
+## Test writer's notes (2026-12-24)
+
+* Tests are at the end of `xtask/tests/red.rs`, on a workspace of two
+  crates that builds into `target`, as the real one does. Seven are red;
+  one guard passes (a run that ends by itself).
+* **The fault is there today, both ways.** A real `red` run is killed
+  with SIGKILL while its test sleeps (a marker file says when). After a
+  change to the library in the worktree, `xtask test` still runs the old
+  value: right code fails, and wrong code passes.
+* The hostile homes of a `red` run that ends by itself are removed
+  already. What stays in the temp directory is what its tests leave
+  there; that is what the test shows. A killed run's homes are not tested.
+* Tried with a throwaway change that only removes the checkout (not
+  committed): all tests passed, so cargo builds again once the files are
+  gone. The tests do not require a `cargo clean` of the workspace crates.
+* "Each step that builds" is tested for `test`, `clippy` and `ci`; not
+  for `windows-lint`, `scripts` or `docs`. The live run is tested with
+  `ci`.
+* The tests set `CARGO_INCREMENTAL=0`, for the `red` run and for the step
+  after it; the fault was not tried with incremental builds.
