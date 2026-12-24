@@ -35,7 +35,8 @@ mod viewer;
     name = "pathlamp",
     version,
     subcommand_precedence_over_arg = true,
-    override_usage = "pathlamp [OPTIONS] [+LINE | +G | +/PATTERN] [FILE[:LINE[:COL]]]...\n       pathlamp [OPTIONS] COMMAND [ARGS]"
+    override_usage = "pathlamp [OPTIONS] [+LINE | +G | +/PATTERN] [FILE[:LINE[:COL]]]...\n       pathlamp [OPTIONS] COMMAND [ARGS]",
+    after_help = "Written largely by AI (Claude), directed by Andreas Kalin."
 )]
 struct Cli {
     /// Do not query the terminal; rely on the environment and overrides.
