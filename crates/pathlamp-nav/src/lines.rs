@@ -143,6 +143,8 @@ impl<'a> Lines<'a> {
     /// * the one right below the kept line above: when all between the two
     ///   was removed, and nothing below `line` tells;
     /// * the one with its number.
+    ///
+    /// Those between the two kept lines come first, each part in this order.
     pub fn in_its_place(&self, line: usize) -> Vec<usize> {
         let above = self.kept_above(line);
         let below = self.kept_below(line);
@@ -158,6 +160,11 @@ impl<'a> Lines<'a> {
                 places.push(there);
             }
         }
+        let outside = |there: usize| {
+            above.is_some_and(|(_, place)| there <= place)
+                || below.is_some_and(|(_, place)| there >= place)
+        };
+        places.sort_by_key(|&there| outside(there));
         places
     }
 
