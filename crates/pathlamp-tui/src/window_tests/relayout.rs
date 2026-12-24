@@ -58,11 +58,11 @@ fn on_a_later_row() -> (TempDir, EventLoop) {
     (dir, view)
 }
 
-/// The marks of the revision the area shows.
+/// The marks of the text the area shows.
 fn marks(view: &mut EventLoop) -> FileMarks {
     let area = view.view_mut().area();
     let path = area.path.clone().unwrap();
-    FileMarks::changed(&path, area.revision().unwrap(), 2, 2)
+    FileMarks::changed(&path, area.edition().unwrap(), 2, 2)
 }
 
 #[test]
@@ -379,16 +379,17 @@ fn wait_formatted(view: &mut EventLoop) {
 /// The marks of the revision shown arrive, as at the end of their job.
 fn marks_arrive(view: &mut EventLoop) {
     let area = view.view_mut().area();
-    let (path, revision) = (area.path.clone(), area.revision());
-    view.view_mut().change_marks.take(&json!({
+    let (path, edition) = (area.path.clone(), area.edition());
+    let data = json!({
         "command": "git.marks",
         "state": "done",
         "result": {
             "path": path,
-            "revision": revision,
+            "revision": edition.map(|edition| edition.revision),
             "marks": [{"start": 2, "end": 900, "kind": "changed"}],
         },
-    }));
+    });
+    view.view_mut().change_marks.take(&data, edition);
     ok(view, "rpc.ping", json!({}));
     assert_eq!(view.view_mut().area().mark_width, 2);
 }

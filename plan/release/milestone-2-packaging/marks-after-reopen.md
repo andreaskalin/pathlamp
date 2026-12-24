@@ -29,3 +29,32 @@ so that I see what is new.
 
 * **Crates:** pathlamp-tui. **Split roles** (P100). After reload-then-command.
 * **Points:** 2. **Model:** sonnet.
+
+## Test writer's notes (2026-12-24)
+
+* **Lost, the cause:** `Marks::take` drops the new text's marks, revision 1,
+  for the held ones of revision 2.
+* **Wrong for a moment, the cause:** `Marks` knows a text by path and
+  revision; a `git.marks` result names no other. Nothing drops what is held
+  when a file is closed.
+* **The core is right** in every case tested: the job of a closed file is
+  cancelled, and close and open in one request start a new one.
+* **Test seam** (in the red commit): `Session::hold_git_marks`, a hook each
+  `git.marks` job calls after it has compared, as the other `hold_*`.
+* **Files** in `crates/pathlamp-tui/tests/`: `marks_after_reopen.rs` (24 red:
+  a reload before, a change on disk, or both; by `doc.open`, `nav.back`,
+  behind the directory pane; one request and several),
+  `marks_after_reopen_guards.rs` (unchanged without a reload; an old job that
+  ends last), `marks_reopen_common/`, `job_gate_common/`.
+* **The rule the tests state:** while the new text's job runs, no mark is
+  shown that is not one of that text's (none is fine); then exactly its marks.
+* **Not tested:** a user's hook on `doc.closed` that opens the same file
+  again runs before the core looks at the open files (`settle` in
+  `crates/pathlamp-core/src/session.rs`), so, from reading, no new job starts.
+
+## Settled by the orchestrator (2026-12-24)
+
+* The hook `Session::hold_git_marks` for tests is accepted: hidden, as the
+  other `hold_*` are.
+* A user's hook on `doc.closed` that opens the same file again: look at it, and
+  correct it if it is small, with a red test.

@@ -9,13 +9,14 @@
 //! [`crate::implicit`] does to `doc.finished`: the event is published on
 //! the main thread in the turn that collects the job, and that turn ends
 //! with a [`refresh`], so nothing has to wake the loop for it. What is
-//! kept is the runs of each file by path, for the revision they were
-//! computed for.
+//! kept is the runs of each file by path, with the
+//! [`Edition`] of the text they were computed for: a file closed and
+//! opened again starts at revision 1, in another edition.
 //!
 //! The area draws a mark column only while it shows a document whose
-//! revision has marks, and the option `git.marks` is on: a new revision
-//! has none until its own job has finished, so the marks of an old one
-//! are never drawn. The column is one cell before the line numbers, or
+//! edition has marks, and the option `git.marks` is on: a new text has
+//! none until its own job has finished, so the marks of another one are
+//! never drawn. The column is one cell before the line numbers, or
 //! the cell and a space when there are none; a row is marked by the
 //! source lines that begin on it, `changed` beating `added` beating
 //! `removed`, so a continuation row of a wrapped line is blank. Changing
@@ -27,8 +28,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
-use pathlamp_core::Session;
 use pathlamp_core::command::Event as Published;
+use pathlamp_core::{Edition, Session};
 use pathlamp_layout::Line;
 use pathlamp_theme::Theme;
 use ratatui::buffer::Buffer;
@@ -83,11 +84,11 @@ pub(crate) struct MarkRun {
     kind: Kind,
 }
 
-/// The marks of one revision of a file, in line order.
+/// The marks of one edition of a file, in line order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct FileMarks {
     pub(crate) path: String,
-    pub(crate) revision: u64,
+    pub(crate) edition: Edition,
     runs: Arc<[MarkRun]>,
 }
 
@@ -95,7 +96,7 @@ impl FileMarks {
     /// Marks that say lines `first` to `last` changed, for a test that
     /// has them arrive without git.
     #[cfg(test)]
-    pub(crate) fn changed(path: &str, revision: u64, first: usize, last: usize) -> Self {
+    pub(crate) fn changed(path: &str, edition: Edition, first: usize, last: usize) -> Self {
         let run = MarkRun {
             start: first,
             end: last,
@@ -103,7 +104,7 @@ impl FileMarks {
         };
         FileMarks {
             path: path.to_owned(),
-            revision,
+            edition,
             runs: Arc::new([run]),
         }
     }
@@ -127,25 +128,26 @@ pub(crate) struct Marks {
     events: Option<Receiver<Published>>,
     /// Whether the option `git.marks` is on, as last read.
     enabled: bool,
-    /// The marks of each file, for the newest revision that has them.
+    /// The marks of each file, of the last edition that got them.
     held: HashMap<String, FileMarks>,
 }
 
 impl Marks {
-    /// The marks to draw for the document `path` at `revision`: `None`
-    /// when the option is off, or the revision has none.
-    pub(crate) fn of(&self, path: Option<&str>, revision: Option<u64>) -> Option<FileMarks> {
+    /// The marks to draw for the document `path` in `edition`: `None`
+    /// when the option is off, or that text has none.
+    pub(crate) fn of(&self, path: Option<&str>, edition: Option<Edition>) -> Option<FileMarks> {
         if !self.enabled {
             return None;
         }
         self.held
             .get(path?)
-            .filter(|held| Some(held.revision) == revision && !held.runs.is_empty())
+            .filter(|held| Some(held.edition) == edition && !held.runs.is_empty())
             .cloned()
     }
 
-    /// Keeps the result of a finished `git.marks` job.
-    pub(crate) fn take(&mut self, data: &Value) {
+    /// Keeps the result of a finished `git.marks` job; `edition` is that
+    /// of the open document at the result's path, if it is open.
+    pub(crate) fn take(&mut self, data: &Value, edition: Option<Edition>) {
         if data["command"] != COMMAND || data["state"] != "done" {
             return;
         }
@@ -154,13 +156,10 @@ impl Marks {
         else {
             return;
         };
-        if self
-            .held
-            .get(path)
-            .is_some_and(|held| held.revision > revision)
-        {
+        // Of a text that is no longer open: closed, or reloaded since.
+        let Some(edition) = edition.filter(|edition| edition.revision == revision) else {
             return;
-        }
+        };
         let runs: Arc<[MarkRun]> = result["marks"]
             .as_array()
             .into_iter()
@@ -178,7 +177,7 @@ impl Marks {
             path.to_owned(),
             FileMarks {
                 path: path.to_owned(),
-                revision,
+                edition,
                 runs,
             },
         );
@@ -216,10 +215,13 @@ pub(crate) fn refresh(session: &mut Session) {
         .flat_map(Receiver::try_iter)
         .collect();
     for event in &arrived {
-        view.change_marks.take(&event.data);
+        let path = event.data["result"]["path"].as_str();
+        let edition = path.and_then(|path| session.edition_of(path));
+        view_of(session).change_marks.take(&event.data, edition);
     }
+    let view = view_of(session);
     let area = view.area();
-    let wanted = view.change_marks.of(area.path.as_deref(), area.revision());
+    let wanted = view.change_marks.of(area.path.as_deref(), area.edition());
     if wanted == area.marks || area.hints.is_some() {
         return;
     }
@@ -326,9 +328,38 @@ mod tests {
         }
     }
 
-    fn held_kind(marks: &Marks, revision: u64) -> Option<Kind> {
-        let held = marks.of(Some("/w/f.txt"), Some(revision))?;
+    /// The editions of one path: opened, reloaded three times, and
+    /// opened again after it was closed. The first four are of the
+    /// revisions 1 to 4, the last of revision 1.
+    fn editions() -> ([Edition; 4], Edition) {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("f.txt");
+        std::fs::write(&file, "one\n").unwrap();
+        let params = json!({"path": file.to_str().unwrap()});
+        let mut session = Session::new();
+        let mut run = |command: &str| {
+            session.dispatch(command, params.clone()).unwrap();
+            session.current_edition()
+        };
+        let opened = run("doc.open").unwrap();
+        let [second, third, fourth] = [(); 3].map(|()| run("doc.reload").unwrap());
+        run("doc.close");
+        let again = run("doc.open").unwrap();
+        ([opened, second, third, fourth], again)
+    }
+
+    fn held_kind(marks: &Marks, edition: Edition) -> Option<Kind> {
+        let held = marks.of(Some("/w/f.txt"), Some(edition))?;
         held.strongest(1, 9)
+    }
+
+    #[test]
+    fn marks_are_given_only_for_the_edition_they_are_of() {
+        let ([first, ..], again) = editions();
+        let mut held = marks();
+        held.take(&finished("git.marks", "done", 1, "added"), Some(first));
+        assert_eq!(held_kind(&held, first), Some(Kind::Added));
+        assert_eq!(held_kind(&held, again), None);
     }
 
     #[test]
@@ -344,66 +375,86 @@ mod tests {
 
     #[test]
     fn marks_of_a_finished_git_marks_job_are_held_for_their_revision() {
+        let ([_, _, third, _], _) = editions();
         let mut held = marks();
-        held.take(&finished("git.marks", "done", 3, "removed"));
-        assert_eq!(held_kind(&held, 3), Some(Kind::Removed));
+        held.take(&finished("git.marks", "done", 3, "removed"), Some(third));
+        assert_eq!(held_kind(&held, third), Some(Kind::Removed));
     }
 
     #[test]
     fn marks_are_not_given_for_another_revision_or_path_or_none() {
+        let ([_, _, third, fourth], _) = editions();
         let mut held = marks();
-        held.take(&finished("git.marks", "done", 3, "added"));
-        assert_eq!(held_kind(&held, 3), Some(Kind::Added));
-        assert_eq!(held_kind(&held, 4), None);
-        assert_eq!(held.of(Some("/w/other.txt"), Some(3)), None);
-        assert_eq!(held.of(None, Some(3)), None);
+        held.take(&finished("git.marks", "done", 3, "added"), Some(third));
+        assert_eq!(held_kind(&held, third), Some(Kind::Added));
+        assert_eq!(held_kind(&held, fourth), None);
+        assert_eq!(held.of(Some("/w/other.txt"), Some(third)), None);
+        assert_eq!(held.of(None, Some(third)), None);
         assert_eq!(held.of(Some("/w/f.txt"), None), None);
     }
 
     #[test]
     fn a_revision_with_no_runs_has_no_marks() {
+        let ([_, _, third, _], _) = editions();
         let mut held = marks();
         let mut data = finished("git.marks", "done", 3, "added");
         data["result"]["marks"] = json!([]);
-        held.take(&data);
-        assert_eq!(held.of(Some("/w/f.txt"), Some(3)), None);
+        held.take(&data, Some(third));
+        assert_eq!(held.of(Some("/w/f.txt"), Some(third)), None);
     }
 
     #[test]
     fn marks_are_not_given_while_the_option_is_off() {
+        let ([_, _, third, _], _) = editions();
         let mut held = Marks::default();
-        held.take(&finished("git.marks", "done", 3, "added"));
-        assert_eq!(held.of(Some("/w/f.txt"), Some(3)), None);
+        held.take(&finished("git.marks", "done", 3, "added"), Some(third));
+        assert_eq!(held.of(Some("/w/f.txt"), Some(third)), None);
     }
 
     #[test]
     fn another_command_or_a_job_not_done_is_not_kept() {
+        let ([_, _, third, _], _) = editions();
         let mut held = marks();
-        held.take(&finished("git.blame", "done", 3, "added"));
-        held.take(&finished("git.marks", "running", 3, "added"));
-        held.take(&finished("git.marks", "failed", 3, "added"));
-        held.take(&finished("git.blame", "running", 3, "added"));
-        assert_eq!(held_kind(&held, 3), None);
+        for (command, state) in [
+            ("git.blame", "done"),
+            ("git.marks", "running"),
+            ("git.marks", "failed"),
+            ("git.blame", "running"),
+        ] {
+            held.take(&finished(command, state, 3, "added"), Some(third));
+        }
+        assert_eq!(held_kind(&held, third), None);
     }
 
     #[test]
-    fn an_older_revision_arriving_after_a_newer_one_is_dropped() {
+    fn a_result_of_another_revision_than_the_open_text_is_dropped() {
+        let ([_, _, third, fourth], _) = editions();
         let mut held = marks();
-        held.take(&finished("git.marks", "done", 4, "added"));
-        held.take(&finished("git.marks", "done", 3, "changed"));
-        assert_eq!(held_kind(&held, 4), Some(Kind::Added));
-        assert_eq!(held_kind(&held, 3), None);
+        held.take(&finished("git.marks", "done", 4, "added"), Some(fourth));
+        held.take(&finished("git.marks", "done", 3, "changed"), Some(fourth));
+        assert_eq!(held_kind(&held, fourth), Some(Kind::Added));
+        assert_eq!(held_kind(&held, third), None);
+    }
+
+    #[test]
+    fn a_reopened_file_takes_its_marks_after_a_higher_revision_was_held() {
+        let ([_, _, third, _], again) = editions();
+        let mut held = marks();
+        held.take(&finished("git.marks", "done", 3, "added"), Some(third));
+        held.take(&finished("git.marks", "done", 1, "changed"), Some(again));
+        assert_eq!(held_kind(&held, again), Some(Kind::Changed));
     }
 
     #[test]
     fn a_newer_or_the_same_revision_replaces_what_is_held() {
+        let ([_, _, third, fourth], _) = editions();
         let mut held = marks();
-        held.take(&finished("git.marks", "done", 3, "added"));
-        held.take(&finished("git.marks", "done", 3, "changed"));
-        assert_eq!(held_kind(&held, 3), Some(Kind::Changed));
-        held.take(&finished("git.marks", "done", 4, "removed"));
-        assert_eq!(held_kind(&held, 4), Some(Kind::Removed));
-        assert_eq!(held_kind(&held, 3), None);
+        held.take(&finished("git.marks", "done", 3, "added"), Some(third));
+        held.take(&finished("git.marks", "done", 3, "changed"), Some(third));
+        assert_eq!(held_kind(&held, third), Some(Kind::Changed));
+        held.take(&finished("git.marks", "done", 4, "removed"), Some(fourth));
+        assert_eq!(held_kind(&held, fourth), Some(Kind::Removed));
+        assert_eq!(held_kind(&held, third), None);
     }
 
     #[test]

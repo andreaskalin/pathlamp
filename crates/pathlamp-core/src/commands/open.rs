@@ -913,7 +913,12 @@ impl Open {
 
     /// The edition of the current document.
     pub(crate) fn edition(&self) -> Option<Edition> {
-        let document = self.current()?;
+        self.edition_of(&self.current()?.path)
+    }
+
+    /// The edition of the open document at `path`.
+    pub(crate) fn edition_of(&self, path: &str) -> Option<Edition> {
+        let document = self.get(path)?;
         Some(Edition {
             opening: self.openings.get(&document.path).copied()?,
             revision: document.revision,
@@ -1498,6 +1503,17 @@ mod tests {
         let first = open.edition().unwrap();
         open.jump_derived(revised("results:x", "two"));
         assert_ne!(open.edition().unwrap(), first, "built afresh");
+    }
+
+    #[test]
+    fn an_open_document_that_is_not_current_has_its_edition_and_a_closed_one_none() {
+        let mut open = Open::default();
+        open.open(revised("/f", "one"));
+        let first = open.edition().unwrap();
+        open.open(revised("/g", "other"));
+        assert_eq!(open.edition_of("/f"), Some(first));
+        assert!(open.close("/f"));
+        assert_eq!(open.edition_of("/f"), None);
     }
 
     #[test]

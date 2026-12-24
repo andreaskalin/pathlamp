@@ -29,12 +29,14 @@
 
 mod git_support;
 
+use std::os::unix::fs::PermissionsExt;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
 use git_support::{Repo, fresh_dir, git_command};
 use pathlamp_command::Event;
 use pathlamp_core::Session;
+use pathlamp_core::config_files::{ConfigSpec, load};
 use serde_json::{Value, json};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -591,4 +593,59 @@ fn an_empty_untracked_file_has_no_marks() {
     status(&mut session);
     let result = result_for(&mut session, &file);
     assert_eq!(result["marks"], json!([]), "{result}");
+}
+
+// marks-after-reopen: a user's hook on `doc.closed` that opens the same
+// file again. The hook is a program, so its `doc.open` runs when its job
+// is collected, after the turn of the `doc.close` has forgotten the file:
+// the file opened again is asked for anew.
+
+#[test]
+fn a_hook_on_doc_closed_that_opens_the_file_again_gets_the_marks_of_its_new_text() {
+    let repo = changed_repo("marks-hook-reopen");
+    let file = repo.path("f.txt");
+    let (_dir, config) = fresh_dir("marks-hook-config");
+    let program = config.join("reopen");
+    std::fs::write(
+        &program,
+        format!("#!/bin/sh\necho \"doc.open path='{file}'\"\n"),
+    )
+    .unwrap();
+    std::fs::set_permissions(&program, PermissionsExt::from_mode(0o755)).unwrap();
+    let toml = config.join("config.toml");
+    std::fs::write(
+        &toml,
+        format!(
+            "[hooks.\"doc.closed\"]\nrun = \"{}\"\nstdout = \"commands\"\n",
+            program.display()
+        ),
+    )
+    .unwrap();
+    let mut session = Session::with_config(
+        &[],
+        load(ConfigSpec {
+            file: Some(toml),
+            ..ConfigSpec::default()
+        }),
+    );
+    assert_eq!(session.config_issues(), []);
+    open(&mut session, &repo.path("keep.txt"));
+    status(&mut session);
+    open(&mut session, &file);
+    assert_eq!(result_for(&mut session, &file)["marks"], changed_marks());
+
+    repo.write("f.txt", COMMITTED.as_bytes());
+    call(&mut session, "doc.close", json!({ "path": file }));
+    let hook = call(&mut session, "job.list", json!({}))["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|job| job["command"] == "hook:doc.closed")
+        .map(|job| job["job"].as_str().unwrap().to_owned())
+        .expect("the hook runs");
+    session.wait_job(&hook, Some(TIMEOUT)).unwrap();
+
+    let results = results_for(&mut session, &file);
+    assert_eq!(results.last().unwrap()["marks"], json!([]), "{results:?}");
+    assert_eq!(results.len(), 2, "{results:?}");
 }
