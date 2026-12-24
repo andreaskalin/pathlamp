@@ -63,7 +63,38 @@ impl std::error::Error for PatternError {}
 /// An empty pattern matches nothing. In regex mode `^` and `$` match at
 /// line boundaries.
 pub fn find(text: &TextStore, query: &Query) -> Result<Vec<Range>, PatternError> {
-    Ok(Matcher::new(query)?.find(text))
+    if query.pattern.is_empty() || is_longer_than_every_line(query, text) {
+        return Ok(Vec::new());
+    }
+    let (regex, _) = compile(query)?;
+    Ok(ranges(&regex, text))
+}
+
+/// Whether `query` is known not to match in `text` without compiling it:
+/// a long literal with no line break in it, of more characters than any
+/// line has bytes (in another case a character can have fewer bytes, but
+/// is still one). One that may be too large to compile is not judged: that
+/// is an error, also when no line is long enough.
+fn is_longer_than_every_line(query: &Query, text: &TextStore) -> bool {
+    /// Compiling a shorter pattern costs about what the look at every
+    /// line does.
+    const LONG: usize = 1_024;
+    let pattern = &query.pattern;
+    query.mode == Mode::Plain
+        && pattern.len() >= LONG
+        && !pattern.contains(['\n', '\r'])
+        && surely_compiles(pattern)
+        && pattern.chars().count() > text.longest_line_len()
+}
+
+/// Whether the literal `pattern` is well within what [`regex::Regex`]
+/// compiles, 10 MiB. Measured, with case ignored, a byte takes at most
+/// 80 bytes, and at most 236 in a `k`, an `s` or a character that is not
+/// ASCII, which have other cases outside ASCII.
+fn surely_compiles(pattern: &str) -> bool {
+    let folding = |b: &u8| !b.is_ascii() || matches!(b, b'k' | b'K' | b's' | b'S');
+    let folding = pattern.as_bytes().iter().filter(|b| folding(b)).count();
+    80 * pattern.len() + 160 * folding <= 8 << 20
 }
 
 /// A line of the text with at least one match in it.
@@ -104,7 +135,13 @@ impl Matcher {
                 line_bound: true,
             });
         }
-        let (regex, line_bound) = compile(query)?;
+        let (regex, body) = compile(query)?;
+        let line_bound = regex_syntax::ParserBuilder::new()
+            .case_insensitive(is_insensitive(query))
+            .multi_line(true)
+            .build()
+            .parse(&body)
+            .is_ok_and(|hir| stays_in_line(&hir));
         Ok(Matcher {
             regex: Some(regex),
             line_bound,
@@ -126,19 +163,9 @@ impl Matcher {
 
     /// What [`find`] gives for this matcher's query.
     pub fn find(&self, text: &TextStore) -> Vec<Range> {
-        let Some(regex) = &self.regex else {
-            return Vec::new();
-        };
-        regex
-            .find_iter(text.text())
-            .filter(|m| !m.is_empty())
-            .filter_map(|m| {
-                Some(Range {
-                    start: text.offset_to_pos(m.start()).ok()?,
-                    end: text.offset_to_pos(m.end()).ok()?,
-                })
-            })
-            .collect()
+        self.regex
+            .as_ref()
+            .map_or_else(Vec::new, |regex| ranges(regex, text))
     }
 
     /// What [`matching_lines`] gives for this matcher's query.
@@ -165,7 +192,22 @@ impl Matcher {
     }
 }
 
-fn compile(query: &Query) -> Result<(regex::Regex, bool), PatternError> {
+/// Every non-empty match of `regex` in `text`.
+fn ranges(regex: &regex::Regex, text: &TextStore) -> Vec<Range> {
+    regex
+        .find_iter(text.text())
+        .filter(|m| !m.is_empty())
+        .filter_map(|m| {
+            Some(Range {
+                start: text.offset_to_pos(m.start()).ok()?,
+                end: text.offset_to_pos(m.end()).ok()?,
+            })
+        })
+        .collect()
+}
+
+/// `query` compiled, and the regular expression it was compiled from.
+fn compile(query: &Query) -> Result<(regex::Regex, String), PatternError> {
     let body = match query.mode {
         Mode::Plain => regex::escape(&query.pattern),
         Mode::Regex => {
@@ -180,22 +222,15 @@ fn compile(query: &Query) -> Result<(regex::Regex, bool), PatternError> {
     } else {
         body
     };
-    let insensitive = is_insensitive(query);
     let regex = regex::RegexBuilder::new(&body)
-        .case_insensitive(insensitive)
+        .case_insensitive(is_insensitive(query))
         .multi_line(true)
         .build()
         .map_err(|e| PatternError {
             offset: 0,
             message: e.to_string(),
         })?;
-    let line_bound = regex_syntax::ParserBuilder::new()
-        .case_insensitive(insensitive)
-        .multi_line(true)
-        .build()
-        .parse(&body)
-        .is_ok_and(|hir| stays_in_line(&hir));
-    Ok((regex, line_bound))
+    Ok((regex, body))
 }
 
 /// Whether no match of `hir` can hold a line feed, and it asserts
