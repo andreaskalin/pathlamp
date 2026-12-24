@@ -12,6 +12,15 @@ were open then and are done now: the plan's checkboxes and
 
 ## Sessions
 
+**2026-12-24, late evening.** After the publish: **search-takes-a-pattern** (`/` is a
+regular expression, P110; two reviews against `less` and vim),
+**search-matching-linear**, **version-says-the-commit**, and P112 (a publish waits for
+an Intel Mac, not the arm64 one). The review of the patterns found that one can hold
+the viewer for half a minute: search-does-not-freeze, designed and split into five.
+Publishing from GitHub is set up: trusted publishing for the 23 crates (a script on
+crates.io's API), the tag ruleset, the environment. Andreas tried 0.1.0 in Ptyxis on
+Arch: works, plainer than need be (vte-terminals).
+
 **2026-12-24, afternoon and evening. 0.1.0 is published.** Andreas ran the loop from
 14:23 to 17:27 UTC. macOS cost the morning: GitHub had almost no arm64 Macs, so the
 suite ran on Intel ones from temporary branches; a race in a test, time limits too

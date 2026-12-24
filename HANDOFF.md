@@ -11,14 +11,23 @@ file. Progress bars: `python3 plan/status.py`, never here.
 Updated 2026-12-24, evening. **pathlamp 0.1.0 is on crates.io** (23 crates, tag
 `v0.1.0` on `b2bce82d`).
 
-**Under way** in `../pathlamp-wt/search-shown`: search-only-what-is-shown, the test
-writer. A publish waits for an Intel Mac now, not for the arm64 one (P112).
+**Under way when the session was cleared** (tests and watches may be gone):
 
-**Before 0.2.0 is published** (the next version, P111; Andreas says when): three
-stories split from search-does-not-freeze, whose file has their shared design:
-search-matching-linear (merged), search-only-what-is-shown (5),
-keys-never-wait-for-a-search (8), in that order. Until then a pattern can hold the
-viewer for seconds in a file that is one very long line.
+1. **`../pathlamp-wt/search-shown`** (search-only-what-is-shown): implemented, diff read,
+   `main` merged in. Red check and full suite were running; run them again if their
+   result is lost, then `untracked/review-probes-2026-12-24/finish.sh search-shown
+   <verified text> search-only-what-is-shown`.
+2. **`../pathlamp-wt/vte`** (vte-terminals, for Ptyxis): 7 red tests, settled. Next: the
+   implementer (opus), then checks and merge.
+3. **The publish rehearsal: Andreas said yes (2026-12-24)** to push the tag
+   `v0.1.0-rehearsal` on `741926c9` once CI run 51648576904 has passed `linux-musl` and
+   `macos` (the Intel one, required), and to delete the tag afterwards. Expected: all
+   checks, a token exchanged in the job `publish`, then a stop at "already exists".
+   Then "Trusted Publishing Only" may be offered. No other `v*` tag without his word.
+
+**Before 0.2.0 is published** (P111; Andreas says when): search-only-what-is-shown
+(above), marks-of-a-chopped-long-line (3), keys-never-wait-for-a-search (8; design in
+search-does-not-freeze.md). vte-terminals goes into it too. No 0.1.1 is planned.
 
 Per story: test writer (sonnet), `xtask red`, implementer, diff read, opus
 review for the view or the history, `main` merged in, `xtask red` and full
@@ -28,29 +37,26 @@ release binary rebuilt.
 ## Now
 
 * **Phase 5 (0.3): every story done;** four milestones wait for demos.
-* **Ready to do, release 2:** the three above, search-finds-empty-lines, test-program-died-on-macos (the first
+* **Ready to do, release 2:** the two above, search-finds-empty-lines, test-program-died-on-macos (the first
   criterion), vte-terminals (Ptyxis), narrow-quoted-code-cell, back-to-the-row-in-a-changed-file,
   lower-screen-keeps-cursor, blank-last-line-after-reload,
   heading-letter-over-reload, prompt-over-several-reloads,
   long-line-reload-cost, fmt-in-parts.
-* **Waiting for CI runs (no work):** long-line-budgets-on-runners (3 of 5
-  runs in a row), tags-hostile-on-runners (0 of 5). The runs of 12-22 and
-  12-23 are not counted: GitHub gave no macOS machine (last run 12-21).
-* **crate-publish:** all set up (2026-12-24): trusted publishing for the 23 crates, the
-  tag ruleset, the environment `release`; both tokens revoked. Left: a tag run that
-  proves the exchange (a rehearsal tag, or 0.2.0), then "Trusted Publishing Only".
-* **stdin-pipe-test-macos:** ticked when CI passes it on an arm64 Mac.
+* **Waiting for CI runs (no work):** long-line-budgets-on-runners and
+  tags-hostile-on-runners (five in a row, from run 51637303209 on);
+  stdin-pipe-test-macos (one on an arm64 Mac).
 * **Waiting for Andreas ("later"):** release 2's windows-opener,
   windows-open-executables, record-view-scroll, release-builds,
   release-pipeline, packages; release 3 user-guide-install.
 
 ## Next
 
-1. The search stories. stdin-pipe-test-macos is ticked by an arm64 Mac in CI.
+1. The three things above, then the search stories.
 2. The daily opus review: only what had none before its merge: the parser's
    (inline-places-parser to cells-without-leading-pipe), align-older-losses,
    file-named-dash, follow-hit-in-stdin, marks-after-reopen,
-   changed-line-with-new-number, budgets-on-slow-macs.
+   changed-line-with-new-number, search-matching-linear,
+   search-only-what-is-shown.
 3. The ready list, in its order.
 4. Weekly stress: next due 2026-12-30.
 5. A change to the view or the history is reviewed **before** its merge,
@@ -64,9 +70,7 @@ release binary rebuilt.
   (`untracked/demos-2026-12-16.md`). The ext 3 findings of 12-15 (the
   selection lost after `user.send_panes`; two blank lines before
   `path:line`) still want his call.
-* **Decided 2026-12-24:** P108, `n` after `?` and Enter on an empty `/` line as
-  `less` and vim do (search-repeats-as-less). Where he has not said otherwise,
-  `less` and vim behaviour is what he wants.
+* Where he has not said otherwise, `less` and vim behaviour is what he wants.
 * **Decided by the orchestrator, reported to him:** a closed standard input
   opens again with all that has arrived; `-` is standard input everywhere and
   `./-` the file; an image's alt text is in its `children` (`doc.blocks`); in
@@ -85,6 +89,8 @@ release binary rebuilt.
 * At most two story worktrees, in `../pathlamp-wt/`; keep 60 GB free. A
   worktree's `target/` grows to 70-110 GB; `main`'s `target/debug` (50 GB
   after a full run) may be deleted when the disk is low.
+* `python3 untracked/tools/prune.py <worktree>` deletes superseded test programs
+  (20 to 50 GB each time): between a red check and the suite.
 * Agents never run `cargo xtask ci`, `red`, `stress` or `cargo mutants`;
   the orchestrator runs `ci --affected` and `red` per story, the full suite
   before a push.

@@ -3,7 +3,7 @@
 
 use pathlamp_text::{Range, TextStore};
 
-use crate::{PatternError, Query, find};
+use crate::{Matcher, PatternError, Query, Reached};
 
 /// Which match counts as the first one from the origin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -26,17 +26,15 @@ impl Direction {
     }
 }
 
-/// A live search over one text: the last valid query, its matches, and
-/// which of them is current.
+/// A live search over one text: the last valid query, where it began, and
+/// the match it is at.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Session {
     query: Query,
     direction: Direction,
     /// The byte offset the search started from.
     origin: usize,
-    matches: Vec<Range>,
-    current: Option<usize>,
-    wrapped: bool,
+    current: Option<Reached>,
 }
 
 impl Session {
@@ -48,34 +46,29 @@ impl Session {
         origin: usize,
         direction: Direction,
     ) -> Result<Session, PatternError> {
-        let matches = find(text, &query)?;
-        let mut session = Session {
+        let current = first(text, &query, origin, direction)?;
+        Ok(Session {
             query,
             direction,
             origin,
-            matches,
-            current: None,
-            wrapped: false,
-        };
-        session.settle();
-        Ok(session)
+            current,
+        })
     }
 
     /// Searches again with `pattern` and the options the search started
     /// with, from the same origin. An invalid pattern is a pattern not
-    /// finished yet: the last valid one's matches stay, and the result
-    /// is false.
+    /// finished yet: the last valid one and its match stay, and the
+    /// result is false.
     pub fn update(&mut self, text: &TextStore, pattern: &str) -> bool {
         let query = Query {
             pattern: pattern.to_owned(),
             ..self.query.clone()
         };
-        let Ok(matches) = find(text, &query) else {
+        let Ok(current) = first(text, &query, self.origin, self.direction) else {
             return false;
         };
         self.query = query;
-        self.matches = matches;
-        self.settle();
+        self.current = current;
         true
     }
 
@@ -88,33 +81,27 @@ impl Session {
         self.direction
     }
 
-    /// Every match of the last valid query, in order.
-    pub fn matches(&self) -> &[Range] {
-        &self.matches
-    }
-
-    /// The last valid query and its matches, of a search that has ended.
-    pub fn into_found(self) -> (Query, Vec<Range>) {
-        (self.query, self.matches)
-    }
-
     /// The current match, if any.
     pub fn current(&self) -> Option<Range> {
-        self.matches.get(self.current?).copied()
+        self.current.map(|reached| reached.range)
     }
 
     /// Whether finding the current match went past the end (or, backward,
     /// the start) of the text and on from the other end.
     pub fn wrapped(&self) -> bool {
-        self.wrapped
+        self.current.is_some_and(|reached| reached.wrapped)
     }
+}
 
-    /// Makes the first match from the origin current.
-    fn settle(&mut self) {
-        let first = first_from(&self.matches, self.origin, self.direction);
-        self.current = first.map(|(index, _)| index);
-        self.wrapped = first.is_some_and(|(_, wrapped)| wrapped);
-    }
+/// The first match of `query` from the byte offset `origin`.
+fn first(
+    text: &TextStore,
+    query: &Query,
+    origin: usize,
+    direction: Direction,
+) -> Result<Option<Reached>, PatternError> {
+    let found = Matcher::for_text(query, text)?.first(text, origin, direction, || true);
+    Ok(found.expect("it is never told to stop"))
 }
 
 /// The index of the first of `matches` from the byte offset `origin` in
@@ -263,7 +250,6 @@ mod tests {
     fn no_match_has_no_current_match() {
         let s = Session::start(&store(), query("absent"), 0, Direction::Forward).unwrap();
         assert_eq!(s.current(), None);
-        assert!(s.matches().is_empty());
         assert!(!s.wrapped());
     }
 
@@ -299,7 +285,7 @@ mod tests {
     }
 
     #[test]
-    fn an_invalid_update_keeps_the_last_valid_matches() {
+    fn an_invalid_update_keeps_the_last_valid_query_and_match() {
         let q = Query {
             pattern: "markless".into(),
             mode: Mode::Regex,

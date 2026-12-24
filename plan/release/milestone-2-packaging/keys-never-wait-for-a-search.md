@@ -17,6 +17,8 @@ so that no pattern and no file can freeze the viewer.
 
 - [ ] With a search held: a key typed is drawn, Escape works, and Enter and then `n`
       end as if the search were instant. The table in search-does-not-freeze holds.
+- [ ] A key typed in `name.*zzz|v` on one line of 1 MB is drawn within a frame in a
+      release build (29 to 48 ms after search-only-what-is-shown).
 - [ ] Compiling a pattern is on the worker too. The text is shared, not copied.
 - [ ] The number of workers that cannot be stopped yet has a limit (4).
 - [ ] The cases of reload_while_typing pass with the search held as well.
