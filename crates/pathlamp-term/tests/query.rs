@@ -567,3 +567,13 @@ fn the_vte_reply_counts_only_where_the_variable_would() {
         assert_eq!(after.sources, before.sources, "{vars:?}");
     }
 }
+
+#[test]
+fn when_the_variable_and_the_reply_say_vte_the_source_is_the_environment() {
+    let vars = &[("TERM", "xterm-256color"), ("VTE_VERSION", "8403")];
+    let before = env(vars, &Overrides::default());
+    assert_eq!(before.sources.italic, Source::Env);
+    let after = after_version(vars, "VTE(8403)");
+    assert_eq!(after.caps, before.caps);
+    assert_eq!(after.sources, before.sources);
+}
