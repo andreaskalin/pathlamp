@@ -7,7 +7,8 @@
 //! to cells through the layout's position map, so wrapped lines, tabs
 //! and wide characters mark exactly the cells of the matched text, and
 //! markup that renders nothing marks nothing. The marks follow the
-//! core's: `search.clear` and `search.abort` empty them.
+//! core's: `search.clear` empties them, and after `search.abort` they are
+//! of the last accepted search.
 
 use std::ops::Range;
 

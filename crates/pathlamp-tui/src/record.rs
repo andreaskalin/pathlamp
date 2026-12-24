@@ -277,7 +277,36 @@ pub(crate) struct InRecord {
     shown: bool,
 }
 
+/// The record view as it was on, to be turned on again on the same row.
+pub(crate) struct RecordOn {
+    /// The revision of the document it was in.
+    revision: Option<u64>,
+    column: Option<usize>,
+    line: Option<(RecordKey, usize)>,
+}
+
 impl DocView {
+    /// The record view as it is on, `None` when it is off.
+    pub(crate) fn record_on(&self) -> Option<RecordOn> {
+        self.record.then(|| RecordOn {
+            revision: self.revision(),
+            column: self.column,
+            line: self.record_line.clone(),
+        })
+    }
+
+    /// Turns the record view on as it was, the view being on its row, with
+    /// the column cursor on its character while the cursor mode is on. Not
+    /// after a reload, which ends a record view.
+    pub(crate) fn record_again(&mut self, on: RecordOn) {
+        if on.revision != self.revision() {
+            return;
+        }
+        self.record = true;
+        self.record_line = on.line;
+        self.column = self.column.and(on.column.or(self.column));
+    }
+
     /// The table (its block id) and the row of the record shown in place
     /// of the document; `None` while no record is shown.
     pub(crate) fn record_shown(&self) -> Option<(String, usize)> {

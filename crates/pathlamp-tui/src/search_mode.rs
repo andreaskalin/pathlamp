@@ -25,6 +25,11 @@
 //!   without a match (`Session::search_returned`), and for nothing else.
 //!   Opening the prompt is a search with no match, so it moves nothing.
 //!
+//! **What a search takes** ([`Took`]) is remembered with that place: the
+//! record view, which closes as the location moves, and the focus of the
+//! directory pane over a document that is no listing. Both are given back
+//! when the search has ended at the place, not while it is typed.
+//!
 //! **In the cursor mode** a jump leaves the mode and a search does not. The
 //! search prompt keeps the mode while it is open ([`crate::column`] leaves
 //! it for the other prompts). While the line is typed the column cursor is
@@ -47,6 +52,7 @@ use pathlamp_text::Pos;
 use serde_json::{Value, json};
 
 use crate::held::{Anchor, HeldPlace, Shape};
+use crate::record::RecordOn;
 use crate::view::{Current, DocView, ViewState, view_state};
 use crate::window::row_holding;
 
@@ -57,6 +63,8 @@ pub(crate) struct Moves {
     history: Option<(u64, usize)>,
     /// The place the search in progress began at.
     origin: Option<Origin>,
+    /// What it took there.
+    took: Took,
     /// The path of the document the origin is in.
     path: String,
     /// The number of the search in progress, as the view last saw it.
@@ -85,6 +93,16 @@ pub(crate) struct Origin {
     past_end: Option<(usize, usize)>,
     /// The number of the search (`Session::search_number`).
     number: u64,
+}
+
+/// What a search takes from the view as it begins, to be given back when it
+/// has ended where it began ([`ViewState::give_back`]).
+#[derive(Default)]
+struct Took {
+    /// The record view, when it was on.
+    record: Option<RecordOn>,
+    /// Whether the directory pane had the focus over another document.
+    focus: bool,
 }
 
 /// A move of the session's location that is a search within the document.
@@ -132,6 +150,12 @@ impl Moves {
     pub(crate) fn renumber(&mut self, list: Option<&Value>) {
         self.history = list.map(numbers);
     }
+
+    /// The focus was moved by a command: it stays there when the search in
+    /// progress ends.
+    pub(crate) fn focus_moved(&mut self) {
+        self.took.focus = false;
+    }
 }
 
 /// The entry the session is at and how many there are, of what
@@ -173,7 +197,8 @@ pub(crate) fn classify(session: &mut Session) -> Option<Searched> {
         return None;
     }
     let origin = origin.or_else(|| {
-        let number = live.filter(|_| live != seen)?;
+        // Also of a search begun and cancelled since the view last looked.
+        let number = live.or(returned).filter(|&number| Some(number) != seen)?;
         let (path, pos) = start?;
         view.origin_of(number, path, pos, revision)
     });
@@ -389,6 +414,11 @@ impl ViewState {
             ..start
         };
         let origin = shown.origin_at(number, place, at, rows);
+        let record = shown.record_on();
+        self.search.took = Took {
+            record,
+            focus: self.panes.is_focused(crate::dir_pane::NAME) && !self.dir_current(),
+        };
         self.search.path = path;
         Some(origin)
     }
@@ -461,7 +491,23 @@ impl ViewState {
         if let Some(kept) = &mut self.search.origin {
             *kept = origin;
         }
+        if self.search.live.is_none() {
+            self.give_back();
+        }
         origin
+    }
+
+    /// Gives back what the search that has just ended took, the view being
+    /// where it began.
+    fn give_back(&mut self) {
+        let Took { record, focus } = std::mem::take(&mut self.search.took);
+        if let Some(record) = record {
+            self.active_mut().record_again(record);
+        }
+        let dir = crate::dir_pane::NAME;
+        if focus && self.panes.is_open(dir) && self.panes.focused_context().is_none() {
+            self.panes.set_focus(Some(dir));
+        }
     }
 }
 

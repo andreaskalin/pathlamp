@@ -406,8 +406,12 @@ fn refocus(
     let view = context.state_mut();
     let was = view.panes.is_focused(dir_pane::NAME);
     let opened = view.panes.opened.clone();
+    let focus = view.panes.focus.clone();
     let had_history = view.panes.is_open(history::NAME);
     change(&mut view.panes);
+    if view.panes.focus != focus {
+        view.search.focus_moved();
+    }
     let now = view.panes.is_focused(dir_pane::NAME);
     if view.panes.opened != opened {
         view.panes_changed();

@@ -26,8 +26,8 @@ use crate::view::ViewState;
 
 /// Opens a `search`, `find`, `filter` or `project` prompt; the line
 /// starts empty.
-/// A search prompt that is open and looks the same way starts its line
-/// again and keeps the session; any other open search is ended first.
+/// A search prompt that is open starts its line again, the search from
+/// where it began; opening another prompt over it ends the search first.
 pub(super) fn open(
     ctx: &mut Context<'_, PromptState>,
     kind: PromptKind,
@@ -49,13 +49,10 @@ pub(super) fn open(
     if same {
         // Back to where the search started, with nothing typed.
         let _ = ctx.dispatch("search.update", json!({ "pattern": "" }));
-    } else {
-        if restart {
-            let _ = ctx.dispatch("search.abort", json!({}));
-        }
-        if kind == PromptKind::Search {
-            start(ctx, backward)?;
-        }
+    } else if kind == PromptKind::Search {
+        start(ctx, backward, restart)?;
+    } else if restart {
+        let _ = ctx.dispatch("search.abort", json!({}));
     }
     let prompt = ctx.state_mut();
     prompt.origin = None;
@@ -71,15 +68,19 @@ pub(super) fn open(
 }
 
 /// Starts the session at the place the view shows: the session records
-/// it, with the view, for `search.abort`.
-fn start(ctx: &mut Context<'_, PromptState>, backward: bool) -> Result<(), Error> {
-    let view = ctx.other_state::<ViewState>();
-    let position = view.and_then(ViewState::tell_place_shown);
-    // The search begins at the place shown, not where one that a command
-    // left in progress did.
-    let _ = ctx.dispatch("search.abort", json!({}));
-    if let Some(position) = position {
-        ctx.dispatch("nav.update", position.params())?;
+/// it, with the view, for `search.abort`. A `restart` of the open prompt's
+/// search goes on from where that began (`search.start` over a search).
+fn start(ctx: &mut Context<'_, PromptState>, backward: bool, restart: bool) -> Result<(), Error> {
+    let over = search_number(ctx.registry_mut()).filter(|_| restart);
+    if over.is_none() {
+        let view = ctx.other_state::<ViewState>();
+        let position = view.and_then(ViewState::tell_place_shown);
+        // The search begins at the place shown, not where one that a command
+        // left in progress did.
+        let _ = ctx.dispatch("search.abort", json!({}));
+        if let Some(position) = position {
+            ctx.dispatch("nav.update", position.params())?;
+        }
     }
     let direction = if backward { "backward" } else { "forward" };
     let found = ctx.dispatch(
@@ -87,7 +88,7 @@ fn start(ctx: &mut Context<'_, PromptState>, backward: bool) -> Result<(), Error
         json!({ "pattern": "", "direction": direction }),
     )?;
     let number = search_number(ctx.registry_mut());
-    if let Some(view) = ctx.other_state::<ViewState>() {
+    if let Some(view) = ctx.other_state::<ViewState>().filter(|_| number != over) {
         view.begin_search(number, &found["location"]);
     }
     Ok(())
