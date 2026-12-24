@@ -91,3 +91,23 @@ scrolls instead and keeps the cursor. There is no test for it here.
   its own.
 * `tell_place` in `crates/pathlamp-tui/src/link.rs`: the implementer looks whether
   following a link after a resize loses the place, and corrects it if it does.
+
+## Implementer's notes (2026-12-24)
+
+* One rule, `Position::same_place` in `place.rs`: with the cursor mode off the
+  session's place in its line holds while the cursor's line is as told, whatever
+  line is at the top and however far the view is scrolled sideways.
+  `report_view` and `tell_place` in `link.rs` both ask it, through
+  `ViewState::place_to_tell`; `follow` asks it for a reload.
+* Sideways is more than was suggested: `view.hscroll`, and a wider screen that
+  takes scroll back, lost the match in the same way
+  (`tests/scroll_keeps_match.rs`).
+* `tell_place` in `link.rs` did lose the place, also without a resize:
+  `nav.back` came back to the start of the line (`tests/link_keeps_match.rs`).
+* The other callers of `nav.update`: the search prompt tells the line on
+  purpose and gives the offset back on Escape; `prompt/origin.rs` and
+  `search_mode.rs` tell an offset.
+* Left as they are, and older than this story: `dir_pane::leave` goes to the
+  line, so focus back from the directory pane loses the match, cursor mode off;
+  opening the outline in the cursor mode ends the mode and tells the start of
+  the line.
