@@ -24,12 +24,12 @@ so that I can search as I do there.
 
 ## Acceptance criteria
 
-- [ ] `/` and `?` search for a regular expression, in every key profile, and `n`,
+- [x] `/` and `?` search for a regular expression, in every key profile, and `n`,
       `N` and an empty line go on with it.
-- [ ] A pattern that is not valid while it is typed, and at Enter, as above.
-- [ ] Plain search is reachable by command (`search.start mode=plain`), and the
+- [x] A pattern that is not valid while it is typed, and at Enter, as above.
+- [x] Plain search is reachable by command (`search.start mode=plain`), and the
       user guide, the key sheet and the descriptions are true.
-- [ ] A paste of 64 KiB stays within the budget it has.
+- [x] A paste of 64 KiB stays within the budget it has.
 
 ## Execution notes
 
@@ -182,3 +182,11 @@ makes the prompt's search plain.
   `^+added`. `(?` begins what it begins and is never text.
 * `\p{Any}` stays within the line; point 4 is about classes in brackets.
 * The orchestrator changed the two tests that pinned the old behaviour.
+
+**Verified (orchestrator, 2026-12-24):** `xtask red` passed, 17 of 17 in two runs.
+Full `xtask ci`: 909 groups of tests passed, and every step; it ended with an error
+for a directory that a new test left in the temp directory now and then, corrected
+(15 runs, none left) and not followed by another full run. An opus review compared
+it with `less` 668 and vim 9.1; its findings were corrected red tests first, and the
+two that remain are stories: search-does-not-freeze, before 0.2.0 is published, and
+search-finds-empty-lines. The orchestrator changed five older tests.

@@ -292,7 +292,7 @@ is `pathlamp`, P94, Andreas 2026-12-13):
 * [x] [The repository and CI on GitHub](milestone-2-packaging/github-move.md) — 5 pts (P93, Andreas 2026-12-12; with the rename, after it)
 * [x] [The version on the command line](milestone-2-packaging/version-flag.md) — 1 pt (Andreas, 2026-10-18)
 * [x] [Publishable workspace](milestone-2-packaging/publishable-workspace.md) — 5 pts
-* [ ] [`/` and `?` take a regular expression, as in `less` and vim](milestone-2-packaging/search-takes-a-pattern.md) — 5 pts (found 2026-12-24 by the review of search-repeats-as-less; P108's rule; split roles)
+* [x] [`/` and `?` take a regular expression, as in `less` and vim](milestone-2-packaging/search-takes-a-pattern.md) — 5 pts (found 2026-12-24 by the review of search-repeats-as-less; P108's rule; split roles)
 * [x] [After a resize the session is still on the match](milestone-2-packaging/resize-keeps-match.md) — 2 pts (found 2026-12-24 by the review of search-repeats-as-less; older; split roles)
 * [ ] [A cursor on the first letter of a heading stays there over a reload](milestone-2-packaging/heading-letter-over-reload.md) — 1 pts (found 2026-12-24 by reload-character-above-top; older; split roles)
 * [x] [A line that changed and moved is found again](milestone-2-packaging/changed-line-with-new-number.md) — 2 pts (found 2026-12-24 by typed-place-after-resize; split roles)
