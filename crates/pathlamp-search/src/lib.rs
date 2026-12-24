@@ -411,6 +411,27 @@ b",
         }
     }
 
+    /// What a long paste into the search prompt is.
+    #[test]
+    fn a_long_regular_expression_that_is_only_text_is_not_compiled_in_vain() {
+        let regex = |pattern: String| Query {
+            pattern,
+            mode: Mode::Regex,
+            ..Query::default()
+        };
+        let long = "call\\(a, b\\) \\{ - # ".repeat(80);
+        let text = store("a short line\n");
+        assert!(is_longer_than_every_line(&regex(long.clone()), &text));
+        for more in ["x?", ".", "|a", r"\w", "[a]", "\n", r"\n", "\\"] {
+            let query = regex(format!("{long}{more}"));
+            assert!(!is_longer_than_every_line(&query, &text), "{more:?}");
+        }
+        // The backslashes are not characters to match.
+        let text = store(&long.replace('\\', ""));
+        assert!(!is_longer_than_every_line(&regex(long.clone()), &text));
+        assert_eq!(find(&text, &regex(long)).unwrap().len(), 1);
+    }
+
     fn store(s: &str) -> TextStore {
         TextStore::from_bytes(s.as_bytes())
     }
