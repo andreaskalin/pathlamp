@@ -324,12 +324,14 @@ impl DocView {
     /// The source line and the column of the one of `marks` (source ranges
     /// in order) that starts `at` an offset, else of the first, among those
     /// that start on the source line the cursor line shows, or on a line
-    /// joined to it or wrapped from it.
+    /// joined to it or wrapped from it, and not above the screen, where a
+    /// match that wraps onto it begins.
     fn mark_on(&self, marks: &[Range<usize>], at: Option<usize>) -> Option<(usize, usize)> {
         let source = self.text.as_ref()?;
         let shown = &self.layout.lines.get(self.cursor)?.source;
         let first = source.line_text(shown.start.line)?;
-        let span = first.start..first.end.max(shown.end.offset);
+        let top = self.layout.lines.get(self.top)?.source.start.offset;
+        let span = first.start.max(top)..first.end.max(shown.end.offset);
         let starts = marks.iter().map(|mark| mark.start);
         let mut here = starts.filter(|start| span.contains(start));
         let first = here.next()?;
@@ -452,7 +454,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              or flips it without. Turned on, it stands on the first \
              character drawn of the cursor line, or where search marks \
              are shown on one that starts on that line: the match the \
-             session is at, as after `search.next`, else the first; in the \
+             session is at, as after `search.next`, else the first that \
+             starts on the screen; in the \
              record view (`view.record`) on the first character of the \
              record's first value: there it stands on values only, never \
              on a label or the separator, and its motions move over the \

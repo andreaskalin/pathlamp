@@ -35,7 +35,7 @@ struct Shown {
     /// The text the place is counted in.
     text: Arc<Document>,
     edition: Option<Edition>,
-    place: Option<search_mode::Origin>,
+    place: search_mode::Origin,
     /// The offset of the session's cursor.
     at: usize,
     /// The record view, when it was on.
@@ -74,7 +74,7 @@ fn entry(list: &Value, index: usize) -> &Value {
 /// prompt that keeps an origin is open already. With `over_search` the
 /// search of the search prompt was aborted just before: the view follows the
 /// session on its next turn only, so it still shows the match, and the
-/// origin is the place the search began.
+/// origin is the place the search began, if that is in the document shown.
 pub(super) fn record(ctx: &mut Context<'_, PromptState>, over_search: bool) {
     if ctx.state_mut().open {
         return;
@@ -95,10 +95,15 @@ impl Shown {
             return None;
         }
         let pos = serde_json::from_value(location["pos"].clone()).ok()?;
-        let (place, at) = if over_search {
-            view.search_began(pos)
-        } else {
-            (view.place_shown(pos), pos.offset)
+        let began = over_search.then(|| view.search_began(pos)).flatten();
+        let (place, at, record) = match began {
+            Some(began) => began,
+            // Also when a script left the document searched.
+            None => (
+                view.place_shown(pos)?,
+                pos.offset,
+                view.active().record_on(),
+            ),
         };
         let active = view.active();
         Some(Shown {
@@ -106,7 +111,7 @@ impl Shown {
             edition: active.edition(),
             place,
             at,
-            record: active.record_on(),
+            record,
         })
     }
 }
@@ -137,15 +142,16 @@ pub(crate) fn give_back(session: &mut Session) {
             pathlamp_nav::re_anchor(&shown.text.text, &now.text, &[], &[], shown.at);
         let known = session.current_location().map(|known| known.pos.offset);
         at = known.filter(|_| stage == Stage::Line).unwrap_or(found);
-        place = place.map(search_mode::Origin::in_another_text);
+        place = place.in_another_text();
     }
     let Ok(pos) = now.text.offset_to_pos(at) else {
         return;
     };
     let view = view_state(session);
-    if let Some((place, rows)) = place.zip(view.active_rows().ok()) {
-        view.show_place_of(place, pos, place.hscroll(), rows);
-    }
+    let Ok(rows) = view.active_rows() else {
+        return;
+    };
+    view.show_place_of(place, pos, place.hscroll(), rows);
     let active = view.active_mut();
     if let Some(record) = shown.record.filter(|_| !active.record) {
         active.record_again(record);

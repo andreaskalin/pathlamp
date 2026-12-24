@@ -484,13 +484,18 @@ impl ViewState {
         self.search.took.at = at;
     }
 
-    /// The place the search just aborted began at, and the offset that the
-    /// session, now at `pos`, will have there ([`give_back`]).
-    pub(crate) fn search_began(&self, pos: Pos) -> (Option<Origin>, usize) {
-        let text = self.active().text.as_ref();
-        let at = self.search.took.at.zip(text);
+    /// The place the search just aborted began at, the offset that the
+    /// session, now at `pos`, will have there ([`give_back`]), and the record
+    /// view it took. `None` when it has no place in the document shown.
+    pub(crate) fn search_began(&self, pos: Pos) -> Option<(Origin, usize, Option<RecordOn>)> {
+        let shown = self.active();
+        let here = shown.path.as_ref() == Some(&self.search.path);
+        let origin = self.search.origin.filter(|_| here)?;
+        let took = &self.search.took;
+        let at = took.at.zip(shown.text.as_ref());
         let at = at.filter(|(at, text)| text.line_of(*at..*at) == pos.line);
-        (self.search.origin, at.map_or(pos.offset, |(at, _)| at))
+        let at = at.map_or(pos.offset, |(at, _)| at);
+        Some((origin, at, took.record.clone()))
     }
 
     /// The place shown, which the session has at `pos`, to be shown again
