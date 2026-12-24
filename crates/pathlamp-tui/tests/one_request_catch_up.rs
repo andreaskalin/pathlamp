@@ -142,6 +142,48 @@ fn link_hints_and_a_question_are_seen() {
     assert_all_as_one_by_one(&setup, Some(links), cases);
 }
 
+/// The column cursor starts on the first search mark of its line: of the
+/// lines shown now, and of the search there is now.
+#[test]
+fn the_search_marks_are_those_of_the_place_the_cursor_mode_starts_at() {
+    let column = ("view.column", json!({}));
+    let search = ("search.start", json!({"pattern": "words"}));
+    let accept = ("search.accept", json!({}));
+    assert_seen(
+        &reading(),
+        vec![
+            vec![
+                search.clone(),
+                accept.clone(),
+                scroll_page(),
+                column.clone(),
+            ],
+            vec![search.clone(), ("search.clear", json!({})), column],
+            vec![
+                search,
+                accept,
+                ("keys.feed", json!({"keys": "space v"})),
+                ("view.cursor", json!({})),
+            ],
+        ],
+    );
+}
+
+/// The same within one call, where a key ran the search's motion.
+#[test]
+fn a_cursor_mode_key_after_a_motion_key_starts_on_the_match_shown() {
+    let mut viewer = Viewer::new(&documents(), &text());
+    let search = [
+        ("search.start", json!({"pattern": "words"})),
+        ("search.accept", json!({})),
+        ("keys.feed", json!({"keys": "space v"})),
+        ("view.column", json!({"enabled": true})),
+    ];
+    viewer.run(&reading(), &[1; 2]);
+    let answers = viewer.run(&search, &[1; 4]);
+    assert_eq!(answers[3]["result"]["col"], 10, "{answers:#?}");
+}
+
 /// The breadcrumbs are those of the line the view moved to, also when a
 /// script then tells the session another.
 #[test]
