@@ -14,12 +14,15 @@ search-repeats, typed-and-reloaded-place, made-with-ai (`bbc6ea02`).
 **0.1.0 is about to be published: no code goes to `main` until Andreas has run
 the publish loop** (work goes on in branches; plan and handoff commits are kept
 local). The candidate is `bbc6ea02`: full suite, publish dry run and trial
-install passed. CI run 51561997530 on it was started at 10:06 UTC; it must be
-green, macOS and Windows included. No macOS machine (as on 12-22 and 12-23): run
-it again or try another runner type.
+install passed. CI run 51561997530 on it: all green but macOS, which got no
+machine. macOS runs on temporary branches (`ci-macos-probe`: `bbc6ea02` on four
+machine types; `ci-macos-probe-2`: the corrected test; delete both branches when
+they are read). arm64: 850 of 851 test programs passed, the one left is a race in
+a test (stdin-pipe-test-macos). Wanted before the go-ahead: one Mac all green.
 
-**Under way** in `../pathlamp-wt/resize-keeps-match`: resize-keeps-match, an agent
-looks for the cause and writes the red test.
+**To merge after the publish**, in `../pathlamp-wt/`: `resize-keeps-match`
+(reviewed, nothing to stop it; red check and suite: see its story) and
+`stdin-pipe-test` (a test only).
 
 Per story: test writer (sonnet), `xtask red`, implementer, diff read, opus
 review for the view or the history, `main` merged in, `xtask red` and full
@@ -32,8 +35,9 @@ release binary rebuilt.
 * **Ready to do, release 2** (filed 2026-12-24): search-takes-a-pattern (`/` as
   a regular expression; Andreas is told and may say no), red-killed-leaves-builds,
   long-line-reload-cost, prompt-over-several-reloads;
-  after typed-and-reloaded-place: heading-letter-over-reload,
-  changed-line-with-new-number.
+  heading-letter-over-reload, changed-line-with-new-number; after
+  resize-keeps-match: panes-keep-match, back-to-the-row-in-a-changed-file,
+  lower-screen-keeps-cursor.
 * **Waiting for CI runs (no work):** long-line-budgets-on-runners (3 of 5
   runs in a row), tags-hostile-on-runners (0 of 5). The runs of 12-22 and
   12-23 are not counted: GitHub gave no macOS machine (last run 12-21).
