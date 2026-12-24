@@ -18,6 +18,11 @@ so that a crash of pathlamp on macOS is not taken for noise.
   (C), the file watcher, a stack that overflows on a thread with a small one
   (macOS gives 512 KiB), the end of the process with threads alive.
 
+* **Tried the same day** (run 51624846751, four at a time for 25 minutes, 256 cases
+  each): 208 runs on `macos-latest` (arm64) and 104 on `macos-26-intel`, none
+  died. The program ran beside other test programs when it did: memory, or a kill
+  from outside, is possible. So the first criterion comes first.
+
 ## Acceptance criteria
 
 - [ ] When a test program ends by a signal or without a result, `ci` and `red` say
