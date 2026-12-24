@@ -31,7 +31,7 @@ so that I can go on with the next hit.
 
 * **Crates:** pathlamp-tui, perhaps pathlamp-core (what a history place
   holds). **Split roles** (P100). Reviewed before its merge.
-* **Points:** 3. **Model:** sonnet (writer), opus (implementer).
+* **Points:** 5 (3 before the contract). **Model:** sonnet (writer), opus (implementer).
 
 ## Test writer's notes (2026-12-24)
 
@@ -74,3 +74,13 @@ so that I can go on with the next hit.
 * **Points:** probably 5, not 3 (a contract field, pathlamp-core and
   pathlamp-tui). No split proposed.
 * No existing test was changed. The whole tui suite was not run.
+
+## Settled by the orchestrator (2026-12-24)
+
+* P107: `top_row` and `cursor_row`, optional, in a location's `view` and in
+  `nav.update`. The contract text is in `docs/architecture.md` and
+  `docs/command-signatures.md`.
+* The cursor mode may stay off after Back, as a jump leaves it; turned on, the
+  cursor is on the character left.
+* After a reload that only added lines above, the whole screen is the one
+  left, as the tests ask.

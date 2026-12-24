@@ -274,6 +274,11 @@ reload instead of trusted blindly.
 "back" restores the screen and not just the cursor. `top_line` is a
 1-based source line, not a screen row, so a location survives a resize.
 `Location` lives in `pathlamp-model`.
+Two optional numbers say where within that: `top_row`, the rows of
+`top_line` above the screen (0 when left out), and `cursor_row`, the
+cursor's row on the screen. They are of the client's layout: the core keeps
+them and never reads them, and in a layout of another size or text they are
+hints only, `pos` deciding the line (P107).
 
 ### Symbols
 
