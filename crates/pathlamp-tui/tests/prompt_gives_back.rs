@@ -168,3 +168,25 @@ fn a_document_that_was_not_the_one_searched() {
         assert_eq!(marks["marks"][0]["location"]["pos"]["line"], 12, "{way}");
     }
 }
+
+/// As after the search prompt, a command that says whether the record view
+/// is on wins.
+#[test]
+fn a_record_view_that_a_script_turned_off_stays_off() {
+    let table = "| name | age |\n|---|---|\n| Ann | 1 |\n| Bob | 2 |\n\nend\n";
+    for over_search in [false, true] {
+        for way in ["command", "files", "headings"] {
+            let (mut view, _dir) = selecting(table, "a.md", 40, 12);
+            ok(&mut view, "view.cursor", json!({ "line": 4 }));
+            let without = document_rows(&mut view);
+            ok(&mut view, "view.record", json!({ "enabled": true }));
+            if over_search {
+                key(&mut view, "/");
+            }
+            ok(&mut view, "prompt.open", json!({ "kind": way }));
+            ok(&mut view, "view.record", json!({ "enabled": false }));
+            key(&mut view, "esc");
+            assert_eq!(document_rows(&mut view), without, "{way}, {over_search}");
+        }
+    }
+}

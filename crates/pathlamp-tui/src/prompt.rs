@@ -557,7 +557,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             }
             let origin = ctx.state_mut().origin.take();
             close(ctx);
-            let Some(origin) = origin else {
+            let Some(mut origin) = origin else {
                 return Ok(Empty {});
             };
             // A document closed meanwhile stays closed (P106).
@@ -573,6 +573,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
                     return Ok(Empty {});
                 };
                 ctx.dispatch("nav.jump", json!({ "index": index }))?;
+            } else {
+                origin.leave_record();
             }
             ctx.state_mut().given_up = Some(origin);
             Ok(Empty {})

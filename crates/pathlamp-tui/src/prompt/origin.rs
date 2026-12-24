@@ -43,6 +43,14 @@ struct Shown {
 }
 
 impl Origin {
+    /// Has the record view stay as it is: no jump has closed it, so if it is
+    /// off, a command said so.
+    pub(super) fn leave_record(&mut self) {
+        if let Some(shown) = &mut self.shown {
+            shown.record = None;
+        }
+    }
+
     /// Whether the document of the location is among those of
     /// `documents`, what `doc.list` returned.
     pub(super) fn is_open(&self, documents: &Value) -> bool {
