@@ -35,14 +35,14 @@ fn a_character_is_drawn_at_once_and_the_old_marks_stay_until_the_answer() {
     let redraws = view.redraws();
     view.key("p");
     view.gate().wait_arrived(held + 1);
-    assert!(view.status().starts_with("/alp"), "{:?}", view.status());
+    assert!(view.prompt().starts_with("/alp"), "{:?}", view.prompt());
     assert!(view.redraws() > redraws, "the key is drawn");
     let meanwhile = view.seen();
     assert_eq!((meanwhile.cells, meanwhile.at), (old.cells, old.at));
 
     view.release();
     assert_eq!(view.seen(), wanted);
-    assert!(view.status().starts_with("/alp"));
+    assert!(view.prompt().starts_with("/alp"));
 }
 
 /// `key` typed while the search of `/alp` is held: it ends at once, where
@@ -61,7 +61,7 @@ fn ends_at_once(key: &str) {
     view.type_keys("alp");
     view.gate().wait_arrived(held + 1);
     view.key(key);
-    assert!(!view.status().starts_with('/'), "{:?}", view.status());
+    assert!(!view.prompt().starts_with('/'), "{:?}", view.prompt());
     assert_eq!(view.seen(), began, "at once, the search still held");
 
     view.release();

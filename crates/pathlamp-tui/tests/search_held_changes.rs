@@ -54,7 +54,7 @@ fn a_reload_starts_the_held_search_again_and_the_waiting_enter_stays() {
 
     view.release();
     assert_eq!(view.seen(), wanted);
-    assert!(!view.status().starts_with('/'), "accepted");
+    assert!(!view.prompt().starts_with('/'), "accepted");
 }
 
 #[test]
@@ -116,7 +116,7 @@ fn closing_the_document_ends_the_search_that_enter_waits_for() {
     assert!(!list.to_string().contains("doc.txt"), "{list}");
     // The loop takes keys as before.
     view.key("esc");
-    assert!(!view.status().starts_with('/'), "{:?}", view.status());
+    assert!(!view.prompt().starts_with('/'), "{:?}", view.prompt());
 }
 
 #[test]
