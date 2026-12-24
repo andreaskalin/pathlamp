@@ -1,0 +1,29 @@
+# Ctrl-Break gives the Windows console back
+
+As a reader on Windows
+I want my shell back whole when I press Ctrl-Break
+so that I do not have to close the window.
+
+## Refinement
+
+* **Found 2026-12-24** by the implementer of windows-viewer, read in the code and in
+  Microsoft's documentation, not seen: in raw mode Ctrl-C is a key, but Ctrl-Break is still
+  a signal. Its default ends the process at once, with raw mode on, the alternate screen
+  shown and the mouse reported.
+* On a Unix the signals that end pathlamp (`lifecycle::guard`) restore the terminal first
+  and run the clean-ups. The same is to happen here: a handler of
+  `SetConsoleCtrlHandler`, as `tty::output_sequences` has one for printed output. The
+  closed window, a log-off and a shutdown come the same way.
+* The handler runs on a thread of its own, and Windows waits only some seconds for it.
+
+## Acceptance criteria
+
+- [ ] In a pseudo-console on the Windows runner: Ctrl-Break in the viewer ends it, and the
+      console's modes, the shell's screen, the cursor and the mouse are as before.
+- [ ] The control pipe is gone afterwards, and the exit status says it was interrupted.
+- [ ] Ctrl-C stays a key; a program the viewer has handed the terminal to gets its own.
+
+## Execution notes
+
+* **Crates:** pathlamp-platform, pathlamp-term. **Split roles** (P100).
+* **Points:** 2. **Model:** sonnet (writer), opus (implementer). After windows-viewer.

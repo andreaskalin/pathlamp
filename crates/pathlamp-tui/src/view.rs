@@ -917,6 +917,18 @@ impl DocView {
         table.or_else(code).unwrap_or(0)
     }
 
+    /// The columns of `line` that the `avail` columns right of the gutter
+    /// show, `avail` of them, also past the line's end: its first ones, or
+    /// in a line wider than that scrolled sideways the frozen ones and those
+    /// from the scroll offset on.
+    pub(crate) fn shown_columns(&self, line: &Line, avail: usize) -> [std::ops::Range<usize>; 2] {
+        if self.hscroll == 0 || !is_wider(line, avail) {
+            return [0..avail, avail..avail];
+        }
+        let frozen = self.frozen_width(line).min(avail);
+        [0..frozen, frozen + self.hscroll..avail + self.hscroll]
+    }
+
     /// Scrolls just far enough for the cursor to be `margin` lines from
     /// the edges of `rows` rows, but not past the last full screen; a top
     /// already past it (a heading near the end) is left where it is.
@@ -1126,6 +1138,35 @@ pub(crate) fn run_width(run: &Run) -> usize {
     ratatui::text::Span::raw(run.text.as_str()).width()
 }
 
+/// Whether [`line_width`] is more than `columns`: known, for a line much
+/// wider, without its whole width.
+fn is_wider(line: &Line, columns: usize) -> bool {
+    let mut left = columns;
+    let mut pieces = line.runs.iter().flat_map(|run| measured_apart(&run.text));
+    pieces.any(|piece| {
+        let width = ratatui::text::Span::raw(piece).width();
+        let wider = width > left;
+        left = left.saturating_sub(width);
+        wider
+    })
+}
+
+/// `text` in pieces of a thousand characters or so, whose widths add up to
+/// its own: cut between two characters that change no other's width (of
+/// ASCII, of frames, or Chinese). Text without such a place is one piece.
+fn measured_apart(text: &str) -> impl Iterator<Item = &str> {
+    let alone = |c| matches!(c, ' '..='~' | '\u{2500}'..='\u{257f}' | '\u{4e00}'..='\u{9fff}');
+    let mut rest = text;
+    std::iter::from_fn(move || {
+        let mut before = false;
+        let mut chars = rest.char_indices().skip(1000);
+        let cut = chars.find(|&(_, c)| std::mem::replace(&mut before, alone(c)) && alone(c));
+        let (piece, after) = rest.split_at(cut.map_or(rest.len(), |(at, _)| at));
+        rest = after;
+        (!piece.is_empty()).then_some(piece)
+    })
+}
+
 /// The rows of the screen that are not the document's: the breadcrumbs
 /// bar on top and the status line at the bottom.
 const CHROME_ROWS: usize = 2;
@@ -1167,7 +1208,7 @@ pub struct ViewState {
     /// Whether the `cursor` context is on the session's key stack: the
     /// cursor mode was in effect when the contexts were last synced.
     pub(crate) cursor_applied: bool,
-    /// The search matches among the visible lines, as source ranges
+    /// The search matches in the cells on the screen, as source ranges
     /// ([`crate::search_marks`]).
     pub(crate) marks: Vec<std::ops::Range<usize>>,
     /// The edition of the document they were found in.
@@ -2872,6 +2913,67 @@ mod tests {
         Session::new()
             .dispatch("doc.parse", json!({ "path": format!("{dir}/{name}") }))
             .expect("the fixture parses")
+    }
+
+    fn line_of(texts: &[String]) -> Line {
+        let (mut view, _) = counted_view("cjk.txt", false);
+        view.lay_out(Some(80));
+        let mut line = view.layout.lines[0].clone();
+        let run = Run {
+            text: String::new(),
+            class: String::new(),
+            link: None,
+            style: None,
+        };
+        let of = |text: &String| Run {
+            text: text.clone(),
+            ..run.clone()
+        };
+        line.runs = texts.iter().map(of).collect();
+        line
+    }
+
+    #[test]
+    fn a_long_text_is_measured_in_pieces() {
+        // A row of code, of a frame, and of Chinese.
+        for unit in ["ab ", "─", "日本"] {
+            let text = unit.repeat(3000);
+            let pieces: Vec<&str> = measured_apart(&text).collect();
+            assert_eq!(pieces.concat(), text);
+            let longest = pieces.iter().map(|piece| piece.chars().count()).max();
+            assert!(longest < Some(1100), "{unit:?}: {longest:?}");
+        }
+        // Accents count with the letter before them.
+        let text = format!("{}e", "e\u{301}".repeat(3000));
+        assert_eq!(measured_apart(&text).collect::<Vec<_>>(), [&text]);
+        assert_eq!(measured_apart("").count(), 0);
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(64))]
+
+        /// Characters whose width depends on the ones beside them too.
+        #[test]
+        fn a_line_is_wider_than_the_columns_below_its_width(
+            texts in proptest::collection::vec(
+                proptest::collection::vec(
+                    proptest::sample::select(vec![
+                        "ab", "1", "#", " ", "é", "日", "日本", "──", "\u{301}", "\u{fe0f}", "\u{200d}",
+                        "\u{20e3}", "👨\u{200d}👩", "\u{644}", "\u{627}",
+                    ]),
+                    0..1500,
+                ),
+                0..4,
+            ),
+            less in 0..3_usize,
+        ) {
+            let texts: Vec<String> = texts.iter().map(|text| text.concat()).collect();
+            let line = line_of(&texts);
+            let width = line_width(&line);
+            for columns in [0, width / 2, width.saturating_sub(less), width, width + 1] {
+                proptest::prop_assert_eq!(is_wider(&line, columns), width > columns);
+            }
+        }
     }
 
     #[test]

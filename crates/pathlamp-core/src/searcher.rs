@@ -71,12 +71,12 @@ pub(crate) enum What {
         direction: Direction,
         count: usize,
     },
-    /// The matches that have to do with `range`
-    /// ([`Matcher::overlapping`]); none for a pattern that does not
+    /// The matches that have to do with one of `ranges`
+    /// ([`Matcher::overlapping_any`]); none for a pattern that does not
     /// compile.
     Shown {
         query: Query,
-        range: std::ops::Range<usize>,
+        ranges: Vec<std::ops::Range<usize>>,
     },
 }
 
@@ -138,12 +138,12 @@ impl Question {
                 Ok(matcher) => Ok(matcher.step(text, *origin, *direction, *count, keep_going)?),
                 Err(error) => Err(error),
             }),
-            What::Shown { query, range } => {
+            What::Shown { query, ranges } => {
                 if !keep_going() {
                     return Err(Stopped);
                 }
                 Answer::Shown(match Matcher::for_text(query, text) {
-                    Ok(matcher) => matcher.overlapping(text, range.start, range.end, keep_going)?,
+                    Ok(matcher) => matcher.overlapping_any(text, ranges, keep_going)?,
                     Err(_) => Vec::new(),
                 })
             }

@@ -223,7 +223,7 @@ struct Highlights {
     query: pathlamp_search::Query,
     edition: Edition,
     /// The bytes they have to do with.
-    range: std::ops::Range<usize>,
+    ranges: Vec<std::ops::Range<usize>>,
     matches: Vec<pathlamp_text::Range>,
 }
 
@@ -655,22 +655,31 @@ impl Open {
         &mut self,
         range: std::ops::Range<usize>,
     ) -> Result<&[pathlamp_text::Range], Error> {
+        self.highlights_in(vec![range])
+    }
+
+    /// [`highlights`](Open::highlights) for several ranges, in order and
+    /// apart: each match once.
+    pub(crate) fn highlights_in(
+        &mut self,
+        ranges: Vec<std::ops::Range<usize>>,
+    ) -> Result<&[pathlamp_text::Range], Error> {
         self.settled()?;
-        self.find_highlights(range)?;
+        self.find_highlights(ranges)?;
         let highlights = self.highlights.as_ref();
         Ok(highlights.map_or(&[], |highlights| &highlights.matches))
     }
 
-    /// Has in `highlights` what [`highlights`](Open::highlights) asks for;
-    /// `None` when nothing is highlighted.
-    fn find_highlights(&mut self, range: std::ops::Range<usize>) -> Result<(), Error> {
+    /// Has in `highlights` what [`highlights_in`](Open::highlights_in) asks
+    /// for; `None` when nothing is highlighted.
+    fn find_highlights(&mut self, ranges: Vec<std::ops::Range<usize>>) -> Result<(), Error> {
         let highlighted = self.highlighted().cloned().zip(self.edition());
         let Some(((query, edition), document)) = highlighted.zip(self.current()) else {
             self.highlights = None;
             return Ok(());
         };
         let same = |kept: &Highlights| {
-            kept.query == query && kept.edition == edition && kept.range == range
+            kept.query == query && kept.edition == edition && kept.ranges == ranges
         };
         if self.highlights.as_ref().is_some_and(same) {
             return Ok(());
@@ -679,16 +688,35 @@ impl Open {
             text: document.text.clone(),
             what: What::Shown {
                 query: query.clone(),
-                range: range.clone(),
+                ranges: ranges.clone(),
             },
         })?;
         self.highlights = Some(Highlights {
             query,
             edition,
-            range,
+            ranges,
             matches,
         });
         Ok(())
+    }
+
+    /// Where the highlighted match starts that is `at` a byte offset, when
+    /// that is in the bytes `range` of the current document, else the first
+    /// that starts in `range`.
+    pub(crate) fn highlight_starting_in(
+        &self,
+        range: std::ops::Range<usize>,
+        at: Option<usize>,
+    ) -> Option<usize> {
+        let text = &self.current()?.text;
+        let matcher = pathlamp_search::Matcher::for_text(self.highlighted()?, text).ok()?;
+        let first = |range| {
+            let found = matcher.first_starting_in(text, range, || true);
+            found.expect("it is never told to stop")
+        };
+        let at = at.filter(|at| range.contains(at));
+        let found = at.and_then(|at| first(at..at + 1));
+        Some(found.or_else(|| first(range))?.start.offset)
     }
 
     /// The query `search.next` and `search.prev` use in the current
@@ -1658,6 +1686,27 @@ mod tests {
 
         open.reload(revised("/f", "ab\nab\n"), &[], &[]).unwrap();
         assert_eq!(highlighted_once(&mut open, 0..8), [1, 4], "another text");
+    }
+
+    #[test]
+    fn the_highlight_that_starts_in_a_range_is_the_one_asked_for_else_the_first() {
+        // `ab` at 0, 3 and 6.
+        let mut open = searching("/f");
+        let live = open.end_search().unwrap();
+        open.accepted(live);
+        open.reload(revised("/f", "ab ab ab\nx"), &[], &[]).unwrap();
+        open.highlight(true);
+
+        let starting = |open: &Open, range, at| open.highlight_starting_in(range, at);
+        assert_eq!(starting(&open, 0..9, None), Some(0));
+        assert_eq!(starting(&open, 1..9, None), Some(3));
+        assert_eq!(starting(&open, 1..9, Some(6)), Some(6));
+        assert_eq!(starting(&open, 1..9, Some(4)), Some(3), "not a start");
+        assert_eq!(starting(&open, 1..6, Some(6)), Some(3), "outside");
+        assert_eq!(starting(&open, 7..11, None), None);
+
+        open.highlight(false);
+        assert_eq!(starting(&open, 0..9, None), None, "cleared");
     }
 
     /// A list made again can have the revision it had.

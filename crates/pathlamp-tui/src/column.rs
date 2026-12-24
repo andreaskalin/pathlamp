@@ -62,6 +62,7 @@ use std::ops::Range;
 use pathlamp_core::command::{
     CommandSpec, Context, Error, Layer, RegisterError, Registry, Stability,
 };
+use pathlamp_core::highlight_starting_in;
 use pathlamp_layout::{Layout, LineUnit};
 use ratatui::buffer::Buffer;
 use ratatui::style::Modifier;
@@ -294,20 +295,15 @@ impl DocView {
     }
 
     /// Turns the column cursor on, on the first place of the cursor
-    /// line, or on one of its search marks ([`DocView::mark_on`]) in
-    /// `marks`: the one the session is `at`, else the first; in the
-    /// record view on the record's first value
-    /// character. One that is on already stays where it is.
+    /// line, or on the search match that starts at the offset `mark`; in
+    /// the record view on the record's first value character. One that is
+    /// on already stays where it is.
     ///
     /// # Errors
     ///
     /// `1002 view.no_value` in a record that has no value character: the
     /// cursor stays off.
-    pub(crate) fn column_on(
-        &mut self,
-        marks: &[Range<usize>],
-        at: Option<usize>,
-    ) -> Result<(), Error> {
+    pub(crate) fn column_on(&mut self, mark: Option<usize>) -> Result<(), Error> {
         if self.record_without_value() {
             return Err(crate::record::no_value());
         }
@@ -316,7 +312,10 @@ impl DocView {
         }
         if let Some(offset) = self.character_left() {
             self.column = Some(offset);
-        } else if let Some((line, col)) = self.mark_on(marks, at) {
+        } else if let Some(mark) = mark
+            && let Some(source) = &self.text
+        {
+            let (line, col) = source.line_col(mark);
             self.place_column(line, col);
         } else {
             let first = self.places(self.cursor).next();
@@ -325,23 +324,19 @@ impl DocView {
         Ok(())
     }
 
-    /// The source line and the column of the one of `marks` (source ranges
-    /// in order) that starts `at` an offset, else of the first, among those
-    /// that start on the source line the cursor line shows, or on a line
-    /// joined to it or wrapped from it, and not above the screen, where a
-    /// match that wraps onto it begins.
-    fn mark_on(&self, marks: &[Range<usize>], at: Option<usize>) -> Option<(usize, usize)> {
-        let source = self.text.as_ref()?;
+    /// The bytes in which a search match that the column cursor begins on
+    /// starts: the source line the cursor line shows, or a line joined to
+    /// it or wrapped from it, as far as it is not above or below the `rows`
+    /// rows of the screen. How far it is scrolled sideways does not count.
+    fn mark_span(&self, rows: usize) -> Option<Range<usize>> {
         let shown = &self.layout.lines.get(self.cursor)?.source;
-        let first = source.line_text(shown.start.line)?;
-        let top = self.layout.lines.get(self.top)?.source.start.offset;
-        let span = first.start.max(top)..first.end.max(shown.end.offset);
-        let starts = marks.iter().map(|mark| mark.start);
-        let mut here = starts.filter(|start| span.contains(start));
-        let first = here.next()?;
-        let gone_to = at.filter(|&at| at == first || here.any(|start| start == at));
-        let start = gone_to.unwrap_or(first);
-        Some(source.line_col(start))
+        let line = self.text.as_ref()?.line_text(shown.start.line)?;
+        let lines = self.layout.lines.get(self.top..)?;
+        let first = lines.first()?;
+        let last = lines.get(rows.saturating_sub(1)).or(lines.last())?;
+        let start = line.start.max(first.source.start.offset);
+        let end = line.end.max(shown.end.offset);
+        Some(start..end.min(last.source.end.offset))
     }
 
     /// Puts the column cursor on the place that shows character `col`
@@ -409,19 +404,29 @@ impl DocView {
 }
 
 impl ViewState {
-    /// Turns the column cursor on in the active view, which knows the
-    /// search marks ([`DocView::column_on`]), with the session's cursor at
-    /// offset `at`.
-    fn column_on(&mut self, at: Option<usize>) -> Result<(), Error> {
-        let marks = std::mem::take(&mut self.marks);
+    /// Turns the column cursor on in the active view
+    /// ([`DocView::column_on`]).
+    fn column_on(&mut self, mark: Option<usize>) -> Result<(), Error> {
         let shown = self.active_mut();
         let top = shown.global_top();
-        let on = shown.column_on(&marks, at);
+        let on = shown.column_on(mark);
         // The window slid to the mark: it holds the screen again.
         shown.place(top, shown.global_cursor());
-        self.marks = marks;
         on
     }
+}
+
+/// Where the search match starts that the column cursor begins on: of those
+/// in the [`DocView::mark_span`] the one the session is at, else the first.
+fn mark_on(context: &mut Context<'_, ViewState>) -> Result<Option<usize>, Error> {
+    let view = context.state_mut();
+    let Some(span) = view.active().mark_span(view.active_rows()?) else {
+        return Ok(None);
+    };
+    let info = context.dispatch("session.info", json!({}))?;
+    let at = info["location"]["pos"]["offset"].as_u64();
+    let at = at.and_then(|offset| usize::try_from(offset).ok());
+    Ok(highlight_starting_in(context.registry_mut(), span, at))
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -480,16 +485,10 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             let view = context.state_mut();
             view.client_size()?;
             let enabled = p.enabled.unwrap_or(view.active().column.is_none());
-            let mut at = None;
-            if enabled {
-                crate::search_marks::refresh_in(context)?;
-                let info = context.dispatch("session.info", json!({}))?;
-                let offset = info["location"]["pos"]["offset"].as_u64();
-                at = offset.and_then(|offset| usize::try_from(offset).ok());
-            }
+            let mark = if enabled { mark_on(context)? } else { None };
             let view = context.state_mut();
             if enabled {
-                view.column_on(at)?;
+                view.column_on(mark)?;
             } else {
                 view.active_mut().end_column();
                 view.area_mut().selection = None;
