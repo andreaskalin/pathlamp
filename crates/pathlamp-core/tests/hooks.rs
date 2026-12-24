@@ -231,6 +231,43 @@ fn a_hook_s_own_open_does_not_run_it_again_but_runs_another_hook() {
     assert_eq!(closing[0].1, "done");
 }
 
+/// With a client the turn settles between the lines a hook prints
+/// (`Session::set_between_commands`), so events are taken in and hooks
+/// run in the middle of its follow-up: they are the hook's own still,
+/// and so is what another hook does that runs there.
+#[test]
+fn hooks_that_run_between_the_lines_of_another_hook_do_not_run_themselves_again() {
+    let config = Config::new("between-lines");
+    let first = config.document("first.txt");
+    let open_and_close = |name: &str| {
+        let document = config.document(&format!("{name}.txt"));
+        config.program(
+            name,
+            &format!("echo \"doc.open path='{document}'\"\necho \"doc.close path='{document}'\"\necho doc.info"),
+        )
+    };
+    config.write(
+        "config.toml",
+        &format!(
+            "{}{}",
+            hook("doc.opened", &open_and_close("a"), "stdout = \"commands\""),
+            hook("doc.closed", &open_and_close("b"), "stdout = \"commands\"")
+        ),
+    );
+    let mut session = config.session();
+    session.set_between_commands(|_| {});
+
+    session
+        .dispatch("doc.open", json!({"path": first}))
+        .unwrap();
+    settle(&mut session);
+    for event in ["doc.opened", "doc.closed"] {
+        let ran = jobs_of(&mut session, &format!("hook:{event}"));
+        assert_eq!(ran.len(), 1, "{event}: {ran:?}");
+        assert_eq!(ran[0].1, "done", "{event}");
+    }
+}
+
 #[test]
 fn a_hook_s_goto_does_not_run_it_again() {
     let config = Config::new("goto-recursion");
