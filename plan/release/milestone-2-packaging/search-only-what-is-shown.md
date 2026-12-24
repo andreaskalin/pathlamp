@@ -87,3 +87,10 @@ keys-never-wait-for-a-search.
   (`search_shown_cost`) expects 1 match in the bytes 0 to 400; there are 2, at 199
   and 399. It was red for that, before and after. With 2 in a copy it failed on the old
   code by its time, and passes now: 15 ms, the full list 1.4 s.
+
+**By the orchestrator:** one number in `search_shown_cost.rs` was wrong (two matches
+are on the screen, not one); with it the old code fails for its time, 1.40 s. The
+last criterion holds for `.` (3 ms) and not for `name.*zzz|v` on one line of 1 MB (29
+to 48 ms, 5.5 s before): the engine reads to the end of the line for each match, and
+the worker of keys-never-wait-for-a-search is the cure. Lines not wrapped:
+marks-of-a-chopped-long-line.
