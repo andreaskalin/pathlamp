@@ -10,15 +10,15 @@ so that a longer line does not make it ever slower.
 
 ## Acceptance criteria
 
-- [ ] Positions are counted on from the match before: `e` on one line of 1 MB costs a
+- [x] Positions are counted on from the match before: `e` on one line of 1 MB costs a
       few times one run of the engine at most (a ratio, in a budget test).
-- [ ] `dfa_size_limit` is set, its value and memory measured and told; the case of 7.8
+- [x] `dfa_size_limit` is set, its value and memory measured and told; the case of 7.8
       s, `(.{0,300}foo){3}` on a log of 10 MB, is reproduced first.
-- [ ] New functions, the nearest match from an offset in a direction with a count, and
+- [x] New functions, the nearest match from an offset in a direction with a count, and
       the matches within a range, equal what the full list gives: a property test
       over LF, CRLF, lone CR and no end of the last line, patterns, origins,
       directions, counts.
-- [ ] A flag to stop is looked at between matches and between pieces of whole lines.
+- [x] A flag to stop is looked at between matches and between pieces of whole lines.
 
 ## Execution notes
 
@@ -113,3 +113,7 @@ impl Matcher {
   line; `parse_table` (`pathlamp-source`), the links of `implicit.rs` and
   `directory.rs` (`pathlamp-nav`), blame and diff (`pathlamp-git`), with short lines
   as a rule. `blocks.rs` (`pathlamp-markdown`) has a count of its own.
+
+**Verified (orchestrator, 2026-12-24):** `xtask red` passed, 8 of 8; full `xtask ci`
+passed. The orchestrator read the diff; the implementer's probe compared 92,000
+answers with the full list, no difference. No separate review: for the daily one.
