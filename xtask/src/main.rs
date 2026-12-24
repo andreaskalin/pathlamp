@@ -213,6 +213,8 @@ fn parse_options(mut args: impl Iterator<Item = String>) -> Option<Options> {
 }
 
 fn ci(options: &Options) -> Result<(), String> {
+    // Also here, so that a live red run stops `ci` before its first step.
+    clear_before_build("ci", options)?;
     let private = tempguard::PrivateTemp::new().map_err(|e| format!("temp directory: {e}"))?;
     let test_only = match &options.affected {
         Some(range) => affected_tests(&options.root, range)?,
@@ -648,6 +650,7 @@ fn no_incremental(command: &mut Command) {
 /// Every run must pass.
 fn stress(options: &Options) -> Result<(), String> {
     println!("xtask: stress");
+    clear_before_build("stress", options)?;
     let test = stress_test_args(options);
     if !succeeded(&mut stress_build_command(options, &test)) {
         return Err("stress".into());
