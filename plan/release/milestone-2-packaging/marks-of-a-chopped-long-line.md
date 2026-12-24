@@ -16,9 +16,9 @@ so that a dot does not take half a second and gigabytes.
 
 ## Acceptance criteria
 
-- [ ] A key typed with `.` on one line of 1 MB, wrapping off, costs a small part of the
+- [x] A key typed with `.` on one line of 1 MB, wrapping off, costs a small part of the
       full list, in time and in memory; also after a sideways scroll to the middle.
-- [ ] `v` begins where it does today; the marks on the screen are the same.
+- [x] `v` begins where it does today; the marks on the screen are the same.
 
 ## Execution notes
 
@@ -139,3 +139,9 @@ directory pane was searched, matches of the listing were drawn over the document
 it; `main` has it for a short file. Three differences where `main` was wrong and this is
 right: marks in the first row when it goes on with a wrapped table row, `v` in the
 directory pane, and the last cells of a line with the Arabic lam-alef.
+
+**Verified (orchestrator, 2026-12-24):** `xtask red` passed, 11 of 11 and the review's one.
+Full `xtask ci`: 935 groups of tests passed and one failed, a random case of the layout
+that is older (narrow-quoted-code-cell; this story only adds a function there, which that
+test does not call); the steps after the tests were run by themselves and passed. The
+orchestrator read the diff.
