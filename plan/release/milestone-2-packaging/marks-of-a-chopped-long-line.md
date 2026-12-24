@@ -81,3 +81,49 @@ sideways scroll past column 65,535, where a row that is not cut is drawn blank t
   marks of the screen.
 * Painting visits the cells shown, not every column of the row.
 * The blank row past column 65,535 is a bug of its own: blank-past-column-65535.
+
+## Implementer's notes
+
+* **What is asked for.** After each turn the viewer takes, of each row on the screen,
+  the visible columns and the frozen ones, and from the position map the source they
+  show (`PositionMap::sources`, new in pathlamp-layout: a stretch of plain text is cut
+  at the columns, not gone through). Sorted and joined where they touch, these are the
+  `ranges` of `search.matches`. They are made anew each turn, so a scroll, a reload and
+  wrapping change them; the core looks again only when query, text or ranges differ.
+* **A resize** asked for no marks until the next key. Before, that showed on new rows
+  only; with this story it would have on new columns too. It asks now
+  (`search_chopped_resize`).
+* **One pass.** `Matcher::overlapping_any` takes ranges that share a line together, and
+  ends at the first match after the last of them. It does read a line from its start,
+  as the rule for what is a match demands: on 40 rows of 16 KiB that is 620 kB.
+* **Painting** goes through the columns shown (`DocView::shown_columns`) for the search
+  marks, the token colours, the selection and the column cursor alike. Whether a row
+  is wider than the screen is found without its whole width, also for the frame of a
+  code block, which is as long as its line.
+* **`v`** asks the core for one match (`highlight_starting_in`, for command handlers
+  only, as `repeat_search` is): the one the session is at, else the first that starts
+  on the cursor's line and in the rows shown.
+* **Errors:** `ranges` out of order, overlapping, with `range` or with an index are
+  1003 `doc.invalid_range`. A range that does not resolve is -32602 `doc.invalid_range`,
+  as for `range`. Ranges that touch are allowed; an empty list gives no matches.
+
+One line of 1 MB, a key typed and its frame, before and after:
+
+| | Debug before | Debug after | Release before | Release after |
+|---|---|---|---|---|
+| `.` more than `~`, plain, one row, start | 49 ms | 0.2 ms | 15 ms | 0.1 ms |
+| the same, middle of the row | 55 ms | 7 ms | 16 ms | 0.5 ms |
+| `.` more than `~`, code block, start | 5.5 s | 0 to 1 ms | 1.4 s | 0 |
+| the same, column 30,000 | 4.9 s | 0 to 16 ms | 1.4 s | 0 |
+| `.`, plain, 120 by 40, start | not measured | 315 ms | 666 ms | 21 ms |
+| `.`, code block, 120 by 40, start | not measured | 119 ms | 1.8 s | 10 ms |
+| `v` after `.`, plain, 120 by 40 | not measured | 35 ms | 643 ms | 6 ms |
+| `v` after `.`, code block, 120 by 40 | not measured | 157 ms | 2.0 s | 10 ms |
+
+Memory (`search_chopped_memory`), the same in both builds: ten rows 449 MB before,
+1.7 MB after; the code block 2,893 MB and 0.3 MB; the full list is 2,843 MB.
+
+* **The margin of `search_chopped_key_cost`** is the smallest: in the middle of the row
+  7 ms where 17 ms are allowed (a debug build), and once, with the machine loaded, 20 ms
+  of 27 ms. It is 8,192 matches gone past in an unoptimised regex engine.
+* **Left:** the 10 ms and 120 ms of a code block are the frame itself, the same for `~`.
