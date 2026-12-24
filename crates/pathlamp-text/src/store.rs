@@ -300,6 +300,13 @@ impl TextStore {
         }
     }
 
+    /// The byte offset of the start of every line, in order: of line 1
+    /// first. After a line end at the very end there is one more, empty,
+    /// line, which starts at the end of the text.
+    pub fn line_starts(&self) -> &[usize] {
+        todo!("search-matching-linear")
+    }
+
     /// The length in bytes of the longest line, terminators not counted;
     /// the same as the longest of every [`TextStore::line_text`], read
     /// off the line index without slicing the text.
@@ -496,6 +503,19 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    #[test]
+    fn every_line_start_is_listed_with_the_one_after_the_last_line_end() {
+        for (text, starts) in [
+            ("", &[0][..]),
+            ("ab", &[0]),
+            ("a\n\u{e4}\r\nb\r\r\nc", &[0, 2, 6, 8, 10]),
+            ("a\r\n", &[0, 3]),
+        ] {
+            let s = TextStore::from_bytes(text.as_bytes());
+            assert_eq!(s.line_starts(), starts, "{text:?}");
         }
     }
 

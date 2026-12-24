@@ -10,6 +10,9 @@ use pathlamp_text::{Range, TextStore};
 
 use crate::{Direction, Matcher};
 
+/// Of bytes, or of lines.
+type Span = std::ops::Range<usize>;
+
 /// The search was told to stop before it knew the answer. It says nothing
 /// about what matches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,6 +25,23 @@ pub struct Reached {
     /// Reaching it went past the end (backward: the start) of the text
     /// and on from the other end.
     pub wrapped: bool,
+}
+
+/// The most bytes of a piece of several lines: little enough to be done
+/// with in a moment, and enough that the pieces cost little beside the
+/// matching. A longer line is a piece of its own.
+const PIECE: usize = 16 * 1024;
+
+/// The lines to look in first of `lines`, some of `text` counted from 0,
+/// on the way in `direction`: as many whole ones as a [`PIECE`] has room
+/// for, at least one.
+fn next_piece(_text: &TextStore, _lines: &Span, _direction: Direction) -> Span {
+    todo!("search-matching-linear")
+}
+
+/// The bytes of `lines` of `text`, counted from 0, with their line ends.
+fn bytes_of(_text: &TextStore, _lines: &Span) -> Span {
+    todo!("search-matching-linear")
 }
 
 impl Matcher {
@@ -65,5 +85,62 @@ impl Matcher {
         _keep_going: impl FnMut() -> bool,
     ) -> Result<Vec<Range>, Stopped> {
         todo!("search-matching-linear")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The pieces of all the lines of `text` in `direction`, as bytes.
+    fn pieces(text: &TextStore, direction: Direction) -> Vec<Span> {
+        let mut lines = 0..text.line_starts().len();
+        let mut pieces = Vec::new();
+        while !lines.is_empty() {
+            let piece = next_piece(text, &lines, direction);
+            assert!(!piece.is_empty());
+            pieces.push(bytes_of(text, &piece));
+            match direction {
+                Direction::Forward => lines.start = piece.end,
+                Direction::Backward => lines.end = piece.start,
+            }
+        }
+        pieces
+    }
+
+    #[test]
+    fn a_piece_has_the_lines_there_is_room_for() {
+        let line = |len: usize| format!("{}\n", "x".repeat(len - 1));
+        for (lens, forward, backward) in [
+            // Just as many as there is room for, and one byte more: the
+            // last line has no line end.
+            (vec![PIECE / 2, PIECE / 2 + 1], vec![2], vec![2]),
+            (vec![PIECE / 2, PIECE / 2 + 2], vec![1, 1], vec![1, 1]),
+            // A long line, alone wherever it is.
+            (vec![5, 3 * PIECE, 5, 5], vec![1, 1, 2], vec![2, 1, 1]),
+            (vec![3 * PIECE, 5], vec![1, 1], vec![1, 1]),
+            (vec![PIECE - 5, 5, 5], vec![2, 1], vec![2, 1]),
+            (vec![5], vec![1], vec![1]),
+        ] {
+            let mut source: String = lens.iter().map(|&len| line(len)).collect();
+            source.pop();
+            let text = TextStore::from_bytes(source.as_bytes());
+            for (direction, counts) in [
+                (Direction::Forward, forward),
+                (Direction::Backward, backward),
+            ] {
+                let mut found = pieces(&text, direction);
+                let lines: Vec<usize> = found
+                    .iter()
+                    .map(|piece| source[piece.clone()].split_inclusive('\n').count())
+                    .collect();
+                assert_eq!(lines, counts, "{direction:?} {lens:?}");
+                if direction == Direction::Backward {
+                    found.reverse();
+                }
+                let joined: String = found.into_iter().map(|piece| &source[piece]).collect();
+                assert!(joined == source, "{direction:?} {lens:?}");
+            }
+        }
     }
 }
