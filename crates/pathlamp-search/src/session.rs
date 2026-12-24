@@ -150,8 +150,9 @@ pub fn step(
     let count = count.max(1);
     Some(match direction {
         Direction::Forward => {
-            let target = matches.partition_point(|r| r.start.offset <= origin) + count - 1;
-            (target % len, target >= len)
+            let after = matches.partition_point(|r| r.start.offset <= origin);
+            let more = count - 1;
+            ((after + more % len) % len, more >= len - after)
         }
         Direction::Backward => {
             let before = matches.partition_point(|r| r.start.offset < origin);
