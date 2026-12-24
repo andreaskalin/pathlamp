@@ -121,6 +121,8 @@ fn costs_what_prose_costs(unit: &'static str) {
     });
     match finished.recv_timeout(HANG) {
         Ok((special, prose)) => {
+            // It removes its directory before the program ends.
+            running.join().expect("it has sent its times");
             println!("/ paste: {special:?}, of prose {prose:?}");
             assert!(
                 special < prose * TIMES,
