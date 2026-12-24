@@ -384,6 +384,7 @@ impl DocView {
 /// character it turns the column cursor off and clears the selection.
 /// Run after every command, so that no selection stays on text no
 /// longer shown.
+/// [`leaves_changed`] says whether it would do anything.
 pub(crate) fn leave_changed(session: &mut pathlamp_core::Session) {
     let view = session
         .state_mut::<ViewState>()
@@ -393,10 +394,22 @@ pub(crate) fn leave_changed(session: &mut pathlamp_core::Session) {
         area.leave_cursor_mode();
         return;
     }
-    let made_in = area.selection.as_ref().map(|selection| selection.made_in());
-    if made_in.is_some_and(|made_in| made_in != area.record_shown().as_ref()) {
+    if selection_of_another(area) {
         area.selection = None;
     }
+}
+
+/// Whether [`leave_changed`] has something to leave in `view`.
+pub(crate) fn leaves_changed(view: &ViewState) -> bool {
+    let area = view.area();
+    let mode = area.column.is_some() || area.selection.is_some();
+    mode && (area.record_without_value() || selection_of_another(area))
+}
+
+/// Whether the selection was made in another record than the one shown.
+fn selection_of_another(area: &DocView) -> bool {
+    let made_in = area.selection.as_ref().map(|selection| selection.made_in());
+    made_in.is_some_and(|made_in| made_in != area.record_shown().as_ref())
 }
 
 #[cfg(test)]

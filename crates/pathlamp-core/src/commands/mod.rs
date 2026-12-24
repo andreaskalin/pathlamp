@@ -73,7 +73,7 @@ pub use keys::{KeyFeed, Ran};
 pub(crate) use keys::{
     apply_user_file as apply_user_keys, contexts_mut, feed_key, key_timeout, pending,
 };
-pub(crate) use nav::jump_list;
+pub(crate) use nav::{heading_trail, jump_list};
 pub(crate) use open::Open;
 pub use open::{held_history_entry, hold_history_entry, search_number};
 pub use open_with::Opener;

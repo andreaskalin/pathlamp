@@ -85,6 +85,26 @@ fn toggle_flips_a_boolean_and_back() {
 }
 
 #[test]
+fn changes_rises_when_an_option_is_set_and_over_a_reload_and_not_when_refused() {
+    let mut options = Options::builtin();
+    let mut last = options.changes();
+    let mut rises = |options: &Options, what: &str| {
+        assert!(options.changes() > last, "{what}");
+        last = options.changes();
+    };
+    options.set("tui.breadcrumbs", json!(false)).unwrap();
+    rises(&options, "set");
+    options.toggle("tui.breadcrumbs").unwrap();
+    rises(&options, "toggle");
+    let mut fresh = Options::builtin();
+    fresh.keep_runtime_of(&options);
+    rises(&fresh, "read again");
+    let before = fresh.changes();
+    fresh.set("tui.breadcrumbs", json!("no")).unwrap_err();
+    assert_eq!(fresh.changes(), before, "refused");
+}
+
+#[test]
 fn toggle_of_a_non_boolean_is_invalid_params() {
     let mut options = Options::builtin();
     let e = options.toggle("search.case").unwrap_err();

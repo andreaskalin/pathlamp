@@ -314,6 +314,15 @@ impl Session {
         self.open().location()
     }
 
+    /// The texts of the headings enclosing the cursor, outermost first:
+    /// the `heading_trail` of `nav.breadcrumbs`, without looking its path
+    /// up in the file system. Not part of the command API.
+    #[doc(hidden)]
+    pub fn heading_trail(&self) -> Vec<String> {
+        let trail = commands::heading_trail(self.open()).into_iter();
+        trail.map(|heading| heading.text).collect()
+    }
+
     /// Raised each time a command moves the current location (the
     /// `generation` of `session.info`); a client that sees it change
     /// shows the current document at the location.
@@ -641,6 +650,17 @@ impl Session {
             .state_mut::<StateDir>()
             .expect("the state directory slot is inserted at registration")
             .0 = state_dir;
+    }
+
+    /// Raised each time a configuration option is set
+    /// ([`Options::changes`](pathlamp_config::Options::changes)): a client
+    /// that keeps what it read of them sees with it whether to read them
+    /// again. Not part of the command API.
+    #[doc(hidden)]
+    pub fn config_changes(&self) -> u64 {
+        self.registry
+            .state::<ConfigLoad>()
+            .map_or(0, |config| config.options.changes())
     }
 
     /// Sets the symbol source `sym.index` reads files with, in place
