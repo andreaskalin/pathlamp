@@ -183,10 +183,7 @@ pub(crate) fn depart(session: &mut Session, last: Option<u64>, once: bool) {
     };
     // The cursor mode ends here, and the panes may have made another layout:
     // neither is a motion.
-    let ended = Position {
-        offset: None,
-        ..position
-    };
+    let ended = position.without_character();
     let stands = view.reported.is_some_and(|told| told.same_place(ended));
     if !stands || (!once && known["view"].is_null()) {
         return;
@@ -239,26 +236,27 @@ impl ViewState {
             in_cursor_mode: false,
         };
         let left = self.away.left.take();
-        let stands = |left: &Left| left.kept.is_none() && left.position.same_place(position);
+        let now = position.without_character();
+        let stands = |left: &Left| left.kept.is_none() && left.position.same_place(now);
         let Some(left) = left.filter(stands) else {
             return way;
         };
-        let now = entry(list, left.index);
+        let found = entry(list, left.index);
         let number = |value: &Value| value.as_u64().and_then(|n| usize::try_from(n).ok());
-        let line = number(&now["pos"]["line"]).filter(|_| now["path"] == left.location["path"]);
+        let line = number(&found["pos"]["line"]).filter(|_| found["path"] == left.location["path"]);
         let Some(line) = line else {
             return way;
         };
         let mut rows = position.rows;
-        if *now != left.location {
+        if *found != left.location {
             // The area's top line is counted in the text before the reload.
-            rows.top_line = number(&now["view"]["top_line"]).unwrap_or(line);
+            rows.top_line = number(&found["view"]["top_line"]).unwrap_or(line);
         }
         Return {
             line: left.line,
             told: Position {
                 line,
-                offset: number(&now["pos"]["offset"]),
+                offset: number(&found["pos"]["offset"]),
                 rows,
                 ..position
             },

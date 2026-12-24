@@ -95,6 +95,15 @@ impl Position {
         Position { rows, ..self }
     }
 
+    /// This position with the column cursor off, as it is once a jump or a
+    /// pane has ended the cursor mode.
+    pub(crate) fn without_character(self) -> Position {
+        Position {
+            offset: None,
+            ..self
+        }
+    }
+
     /// Whether `now` has the cursor and the top on the source lines of this
     /// position, in whatever rows, and no other character to tell: the end
     /// of the cursor mode is no motion.
