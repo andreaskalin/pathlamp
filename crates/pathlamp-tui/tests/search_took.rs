@@ -238,3 +238,26 @@ fn going_back_after_escape_shows_the_match_in_a_long_line() {
     };
     assert_eq!(went_back(true), went_back(false));
 }
+
+/// A motion in the record view given back is the reader's: a new layout
+/// keeps the place it went to.
+#[test]
+fn a_motion_in_the_record_view_given_back_holds_over_a_new_size() {
+    let resized = |given_up: bool| {
+        let (mut view, _dir) = record();
+        ok(&mut view, "view.column", json!({ "enabled": true }));
+        if given_up {
+            key(&mut view, "/");
+            type_in(&mut view, "after");
+            key(&mut view, "esc");
+        }
+        key(&mut view, "j");
+        ok(
+            &mut view,
+            "view.resize",
+            json!({ "width": 36, "height": 12 }),
+        );
+        ok(&mut view, "view.cursor", json!({}))
+    };
+    assert_eq!(resized(true), resized(false));
+}
