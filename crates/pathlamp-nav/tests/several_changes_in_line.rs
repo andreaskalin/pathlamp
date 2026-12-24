@@ -1,7 +1,7 @@
 //! Re-anchoring in a line that changed in several parts, as one-line JSON
 //! does: a place between the first change and the last is found by the
-//! text around it, `CONTEXT` bytes on either side, and else by its
-//! heading (typed-place-after-resize, release 2).
+//! text around it, `CONTEXT` bytes on either side, and a place in one of
+//! the changes goes to its start (typed-place-after-resize, release 2).
 
 use pathlamp_nav::{Heading, Stage, re_anchor};
 use pathlamp_text::TextStore;
@@ -94,12 +94,12 @@ fn of_repeated_texts_between_two_changes_the_nearest_is_taken() {
     }
 }
 
-/// The value the place is on is changed too, so the text around it is
-/// gone: the heading the place is under.
+/// The value the place is on is changed too: the start of that change, as
+/// in a line with one change, and not the heading, which can be far away.
 #[test]
-fn a_place_whose_text_is_gone_between_two_changes_goes_to_its_heading() {
+fn a_place_in_one_of_several_changes_goes_to_the_start_of_that_change() {
     let old = json("10:01", &[]);
-    let new = json("10:01", &[(10, "xx"), (40, "zz"), (60, "yy")]);
+    let new = json("10:01", &[(10, "xx"), (60, "yy")]).replace("\"word40\"", "\"other\"");
     let heading = |text: &str| Heading {
         slug: "rows".to_owned(),
         offset: at(text, "\"rows\""),
@@ -109,9 +109,23 @@ fn a_place_whose_text_is_gone_between_two_changes_goes_to_its_heading() {
         &store(&new),
         &[heading(&old)],
         &[heading(&new)],
-        at(&old, "word40\""),
+        at(&old, "word40\"") + 3,
     );
-    assert_eq!(place, (heading(&new).offset, Stage::Heading));
+    assert_eq!(place, (at(&new, "other\""), Stage::Snippet));
+}
+
+/// Little is common to the two lines from their start or from their end.
+#[test]
+fn a_place_between_a_time_first_and_a_total_last_keeps_its_text() {
+    let line = |time: &str, total: &str| {
+        let rows = json("", &[]);
+        format!(
+            "{{\"at\":\"{time}\",\"file\":{},\"total\":{total}}}\n",
+            rows.trim_end()
+        )
+    };
+    let (old, new) = (line("10:01", "150"), line("11:22:33", "9"));
+    found(&old, &new, &BETWEEN);
 }
 
 /// Record `n`, longer than a snippet and than [`CONTEXT`], with `value`.
