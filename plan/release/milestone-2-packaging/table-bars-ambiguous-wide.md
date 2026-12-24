@@ -71,3 +71,8 @@ All in `crates/pathlamp-layout/tests/`; no existing test was changed.
     frame's top border is shifted);
   * the narrow record view is wider than widths 5 and 6 with a long
     header (pinned as it is).
+
+## Settled by the orchestrator (2026-12-24)
+
+* The record view holds its width from 6 cells on, as the tests have it: with
+  a wide bar the label column gives way. Only then: narrow is unchanged.
