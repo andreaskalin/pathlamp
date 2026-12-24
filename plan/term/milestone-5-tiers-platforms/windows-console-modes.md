@@ -49,3 +49,23 @@ so that my shell works as before when pathlamp ends.
   `x86_64-pc-windows-msvc`. Unsure: that `portable-pty`'s pseudo-console asks only for
   the cursor (`ESC [ 6 n`, answered by the test) before the child's output, and that
   a child started by it has console standard handles.
+
+## Implementer's notes
+
+* Raw mode's logic (which flags, both modes back, the first change undone, a refusal
+  as `Unsupported`) is `console::RawMode` over a trait, tested on every system with a
+  console of our own; `tty.rs` has only the calls.
+* Windows sets an input mode that it refuses, and then gives the error
+  (`SetConsoleInputModeImpl` in microsoft/terminal, for old programs' sake). So both
+  modes are written back when either change fails.
+* The refusal is error 87 (`ERROR_INVALID_PARAMETER`) from `SetConsoleMode`; any other
+  error is passed on as it is.
+* `DISABLE_NEWLINE_AUTO_RETURN` is on as well: by Microsoft's page the last cell of the
+  screen can otherwise not be written without scrolling, and a Unix's raw mode does not
+  translate newlines either. Quick edit and mouse input are left as they are.
+* `size` on Windows is the window's wherever standard output goes, so it no longer fails
+  there: `pathlamp FILE` gets past the call that gave today's refusal (`viewer::run`).
+* `lifecycle` cannot simply change to `tty::raw_mode`: on a Unix that is standard
+  input's, while crossterm falls back to `/dev/tty` when standard input is a document.
+* Type-checked only for Windows: `size`, `discard_input`, `GetConsoleMode` and
+  `SetConsoleMode`.

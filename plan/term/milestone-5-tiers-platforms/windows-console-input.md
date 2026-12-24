@@ -62,3 +62,23 @@ so that the viewer can be used there.
   terminal input on; the runner's inbox host may be older), whether a lone `ESC` from
   the pseudo-console's terminal arrives at once, and whether a resize of the
   pseudo-console gives a window size record.
+
+## Implementer's notes
+
+* The one shape is `tty::InputDevice`: `wait` (at most a time, takes nothing) and `read`
+  (bytes and resizes in order, perhaps none; the end is an error). Two calls rather than
+  one, so that the reader still looks for a pause between them, as before.
+* `wait_readable` is now for a Unix only; the tests of `foreground.rs` use it.
+* `spawn::Input::Terminal` opens the device as a file, so on Windows a program can be
+  given `CONIN$`. Not tried there.
+* `Reader::open` starts no resize thread where `SIGWINCH` is `Unsupported`.
+* Own tests, Windows only: `crates/pathlamp-platform/tests/console_records.rs` (waiting
+  takes nothing from another reader; discarded keys are never read), with a line in the
+  `windows` job. Never run.
+* From microsoft/terminal's sources (main, not the runner's version): with virtual
+  terminal input on, characters come as key-down records of virtual key 0, one per
+  UTF-16 unit; repeats are only merged outside surrogates.
+* A NUL (Ctrl+Space) comes there as a key-down with unit 0, which the rules drop: the
+  key is lost on Windows. `Key` would need the control state to tell it apart.
+* A read can block, holding the pause's lock, if another program takes the records
+  between the count and the read. Only one that reads the console at the same time can.
