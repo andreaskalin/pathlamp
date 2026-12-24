@@ -2913,12 +2913,17 @@ mod tests {
 
     #[test]
     fn a_long_text_is_measured_in_pieces() {
-        let text = format!("{}é{}", "ab ".repeat(3000), "日本".repeat(1000));
-        let pieces: Vec<&str> = measured_apart(&text).collect();
-        assert_eq!(pieces.concat(), text);
-        // Between two ASCII characters only: the rest is one piece.
-        assert!(pieces[..8].iter().all(|piece| piece.len() < 1100));
-        assert_eq!(pieces.len(), 9);
+        // A row of code, of a frame, and of Chinese.
+        for unit in ["ab ", "─", "日本"] {
+            let text = unit.repeat(3000);
+            let pieces: Vec<&str> = measured_apart(&text).collect();
+            assert_eq!(pieces.concat(), text);
+            let longest = pieces.iter().map(|piece| piece.chars().count()).max();
+            assert!(longest < Some(1100), "{unit:?}: {longest:?}");
+        }
+        // Accents count with the letter before them.
+        let text = format!("{}e", "e\u{301}".repeat(3000));
+        assert_eq!(measured_apart(&text).collect::<Vec<_>>(), [&text]);
         assert_eq!(measured_apart("").count(), 0);
     }
 
@@ -2931,7 +2936,7 @@ mod tests {
             texts in proptest::collection::vec(
                 proptest::collection::vec(
                     proptest::sample::select(vec![
-                        "ab", "1", "#", " ", "é", "日", "\u{301}", "\u{fe0f}", "\u{200d}",
+                        "ab", "1", "#", " ", "é", "日", "日本", "──", "\u{301}", "\u{fe0f}", "\u{200d}",
                         "\u{20e3}", "👨\u{200d}👩", "\u{644}", "\u{627}",
                     ]),
                     0..1500,
