@@ -89,6 +89,15 @@ fn one() -> usize {
 struct MatchesParams {
     /// Only the matches intersecting this source range; all by default.
     range: Option<RangeSpec>,
+    /// `true` (the default): each match has its `index`. `false`: only the
+    /// matches in `range` are looked for, and they have no `index`.
+    #[serde(default = "with_index")]
+    #[allow(dead_code)]
+    index: bool,
+}
+
+fn with_index() -> bool {
+    true
 }
 
 /// A match of the search, with its place in the ordered match list.

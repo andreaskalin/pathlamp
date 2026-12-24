@@ -1211,6 +1211,7 @@ Returns the matches of the search most recently started or updated, as `matches`
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
+| `index` | no | boolean | `true` | `true` (the default): each match has its `index`. `false`: only the matches in `range` are looked for, and they have no `index`. |
 | `range` | no | object | - | Only the matches intersecting this source range; all by default. |
 
 Result: object {matches}
