@@ -50,7 +50,9 @@ pub(crate) fn refresh(session: &mut Session) {
 fn shown_source(view: &ViewState) -> Vec<Range<usize>> {
     let area = view.area();
     let rows = view.doc_rows().unwrap_or(0);
-    if area.record_view().is_some() {
+    // The matches of a listing in the directory pane are places in it, not
+    // in the document of the area.
+    if area.record_view().is_some() || view.dir_shown() {
         return Vec::new();
     }
     let avail = usize::from(view.document_width()).saturating_sub(area.gutter);

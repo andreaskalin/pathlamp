@@ -132,3 +132,10 @@ Memory (`search_chopped_memory`), the same in both builds: ten rows 449 MB befor
 a wrong `range` is, and not 1003 as settled above: 1003 is "not permitted". The bound of
 `search_chopped_key_cost` is a fiftieth of the full list, not a hundredth; the code
 before this story still fails it (48 and 95 ms, allowed 33).
+
+**Review (opus, 2026-12-24),** before the merge: 9,124 random sequences (237,000 steps)
+against `main` with its marks taken from the full list. One fault, mended: while the
+directory pane was searched, matches of the listing were drawn over the document beside
+it; `main` has it for a short file. Three differences where `main` was wrong and this is
+right: marks in the first row when it goes on with a wrapped table row, `v` in the
+directory pane, and the last cells of a line with the Arabic lam-alef.
