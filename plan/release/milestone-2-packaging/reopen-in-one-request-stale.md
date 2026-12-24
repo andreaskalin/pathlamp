@@ -28,3 +28,15 @@ so that the reader does not look at old text.
 
 * **Crates:** pathlamp-tui, perhaps pathlamp-core. **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet (writer), opus (implementer).
+
+## Test writer's notes (2026-12-24)
+
+* Tests in `crates/pathlamp-tui/tests/reopen_in_one_request.rs`; all four
+  reproduce the fault every run. For standard input the batch is queued
+  before the second line is written, so that it comes before the reload
+  the stream posts.
+* Also a file that did not change: far down, `doc.close` and `doc.open`
+  in one request keep a screen that two requests do not.
+* The rule and the rest of the notes are in reload-then-command.md,
+  beside this file. `doc.reload` and close-and-open need no case of
+  their own: catching up between the commands of a request covers both.

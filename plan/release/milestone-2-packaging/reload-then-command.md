@@ -32,3 +32,47 @@ so that I do not need a second request to be right.
 
 * **Crates:** pathlamp-tui, maybe pathlamp-core. **Split roles** (P100).
 * **Points:** 5. **Model:** sonnet (writer), opus (implementer).
+
+## Test writer's notes (2026-12-24)
+
+* **The rule the tests state:** N commands in one request give the same
+  answers, screen, view, session place, marks and bookmarks as the same
+  N in N requests. It covers this story and reopen-in-one-request-stale.
+* **Three paths run several commands before the view catches up:** a
+  JSON-RPC batch array (`crates/pathlamp-core/src/wire.rs`), the lines a
+  user command prints with `stdout = "commands"` (`run` in
+  `crates/pathlamp-core/src/commands/user_output.rs`; hooks bind the
+  same commands), and a command after `keys.feed` in a batch. The second
+  runs in a job's follow-up, inside the core, so a change to the batch
+  alone does not reach it.
+* **Right already** (guards): keys within one `keys.feed` call, which
+  catches up between keys; request lines queued for one turn of the
+  loop, so also `ctl --batch`; a pane opened and closed between view
+  commands.
+* **Tried against a throwaway prototype** (not committed): the hook
+  `keys.feed` uses between keys, called before each request of a batch
+  and each printed line, turns every test green but the two changed ones
+  below before they were changed, and the cost guard red: it costs
+  65-130 us a command, over the bounds. The catch-up has to be skipped,
+  or be far cheaper, when nothing has happened that it must see.
+* **Files:** `reload_then_command.rs`,
+  `several_in_one_request_property.rs`,
+  `several_in_one_request_guards.rs`, `one_request_budget.rs`,
+  `one_request_common/`, all in `crates/pathlamp-tui/tests/`.
+* **Old tests changed**, as they pinned the old behaviour:
+  * `reload_then_move.rs`,
+    `a_motion_of_the_view_and_lines_inserted_above_keep_the_text_gone_to`,
+    now `a_motion_of_the_view_after_a_reload_counts_lines_in_the_new_text`:
+    `view.goto` line 20 after `doc.reload` is line 20 of the new text,
+    not the old line 20 (now 22).
+  * `pane_close_place_cases.rs`,
+    `a_location_a_script_gives_the_session_with_the_way_back_wins`, now
+    `..._is_taken_as_in_a_request_after_it`: in two requests the view
+    goes back to the place left and only the session takes the script's
+    `nav.update`; in one request the view took it too.
+* **Cost guard:** ratios to 1 000 `config.get` on a session with no
+  view; today 1.8, 2.0, 4.1 (debug), 1.6, 1.9, 7.3 (release), bounds
+  about three times that.
+* **The property test** leaves out what jobs collected at a loop turn
+  make (highlighting, implicit links, the `toc` pane), and
+  `session.info`'s `generation` and `documents`.
