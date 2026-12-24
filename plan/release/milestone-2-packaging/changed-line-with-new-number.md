@@ -15,9 +15,9 @@ so that I do not have to look for it.
 
 ## Acceptance criteria
 
-- [ ] A place in a changed line with lines added or removed above it keeps its
+- [x] A place in a changed line with lines added or removed above it keeps its
       character; another record that looks alike is not taken for it.
-- [ ] A property test: lines added above and one change in the line.
+- [x] A property test: lines added above and one change in the line.
 
 ## Execution notes
 
@@ -88,7 +88,7 @@ so that I do not have to look for it.
     line instead of the start of its key.
   * The last three pass if a line elsewhere than the old number must have 16
     bytes in common. That loses places in short lines, such as a box ticked in
-    `- [ ] call Bob`: 9 % of the places in changed lines lost, not 4 %.
+    `- [x] call Bob`: 9 % of the places in changed lines lost, not 4 %.
 * **Probe**, random edits, 1.8 million texts, places in changed lines: right
   53 % before and 93 % after, lost 43 % and 4 %, wrong 0.6 % and 0.4 %. Of
   places in removed lines 1.0 % were taken for another line, now 1.7 %.
@@ -101,3 +101,7 @@ looked for a word its fixture did not have. `anchor.rs` and two tests of
 on the way to what they are about; their lines are replaced by others now. The
 fourth place looked at (right below the kept line above) is accepted. No floor of
 16 bytes: it would lose 9 % of the places instead of 4 %.
+
+**Verified (orchestrator, 2026-12-24):** `xtask red` passed, 3 of 3; full `xtask ci` passed; the implementer's probe of 1.8
+million texts: 93 % of the places in changed lines right, 53 % before, 128 places
+right before and wrong now. No separate review: for the daily one.

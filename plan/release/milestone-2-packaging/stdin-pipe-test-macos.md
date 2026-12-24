@@ -20,3 +20,6 @@ so that a red CI run means something.
 
 * **Crates:** pathlamp (a test only).
 * **Points:** 1. **Model:** opus (the orchestrator).
+
+**Merged 2026-12-24,** 41 of 41 on both Intel machine types; GitHub had no arm64 Mac
+for it. Ticked when CI on `main` has passed it on arm64.

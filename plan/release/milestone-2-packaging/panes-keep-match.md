@@ -15,9 +15,9 @@ so that `n` goes on from it.
 
 ## Acceptance criteria
 
-- [ ] In both cases the session's offset is the match's, before and after, and `n`
+- [x] In both cases the session's offset is the match's, before and after, and `n`
       and `N` go on from it.
-- [ ] Every other way to give a pane the focus and take it back does the same.
+- [x] Every other way to give a pane the focus and take it back does the same.
 
 ## Execution notes
 
@@ -141,3 +141,9 @@ cursor mode moves nothing when it is copied, as today.
   `cursor_and_selection_steps_land_where_the_whole_document_view_lands` fails now
   and then. Its header has changes of meaning made there too; left to the
   orchestrator.
+
+**Verified (orchestrator, 2026-12-24):** `xtask red` passed, 13 of 13 in two runs; full `xtask ci` passed; an opus review
+before the merge, some 80,000 random sequences, its two findings corrected red
+tests first. The orchestrator changed three older tests that had the old rule, and
+the frozen view learned the new ones in a commit of its own. Left:
+blank-last-line-after-reload.
