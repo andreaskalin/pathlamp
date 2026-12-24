@@ -33,19 +33,25 @@ pub struct Session {
     registry: Registry,
 }
 
-/// The state slot of what the client does before and between the keys
-/// of one `keys.feed` call ([`Session::set_between_keys`]); a slot, so
-/// that a `keys.feed` dispatched from inside another command finds it.
-struct BetweenKeys(Option<fn(&mut Session)>);
+/// The state slot of the client's part of the rule below
+/// ([`Session::set_between_commands`]); a slot, so that commands run
+/// from inside another command find it.
+struct BetweenCommands(Option<fn(&mut Session)>);
 
-/// The client catches up before a key of a `keys.feed` call: the turn
-/// settles and the client's hook ([`Session::set_between_keys`]) runs,
-/// on a session lent `registry` for the purpose. Without a hook nothing
-/// happens. The registry goes back even when the hook panics.
-pub(crate) fn between_keys(registry: &mut Registry) {
-    let Some(between) = registry.state::<BetweenKeys>().and_then(|slot| slot.0) else {
+/// Commands run from one request behave as the same commands sent one at
+/// a time (`docs/command-api.md`, "Wire protocol"): before a command or a
+/// key that follows another inside a handler or a job's follow-up, the
+/// turn settles and the client catches up
+/// ([`Session::catch_up_client`]), on a session lent `registry` for the
+/// purpose. Without a client nothing happens. The registry goes back
+/// even when the client's hook panics.
+pub(crate) fn between_commands(registry: &mut Registry) {
+    if registry
+        .state::<BetweenCommands>()
+        .is_none_or(|slot| slot.0.is_none())
+    {
         return;
-    };
+    }
     let mut lent = Lent {
         session: Session {
             registry: std::mem::take(registry),
@@ -53,7 +59,7 @@ pub(crate) fn between_keys(registry: &mut Registry) {
         home: registry,
     };
     lent.session.settle(true);
-    between(&mut lent.session);
+    lent.session.catch_up_client();
 }
 
 /// A session lent a handler's registry, which it puts back when dropped.
@@ -83,8 +89,8 @@ impl Session {
         let mut registry = Registry::new();
         commands::register_all(&mut registry, extensions);
         registry
-            .insert_state(BetweenKeys(None))
-            .expect("one between-keys slot");
+            .insert_state(BetweenCommands(None))
+            .expect("one between-commands slot");
         Session { registry }
     }
 
@@ -151,18 +157,27 @@ impl Session {
         result
     }
 
-    /// Sets what the client does before each key of a `keys.feed` call,
-    /// after the turn settled: it brings its key contexts up to date
-    /// with what the command or key before it did (the front end's
-    /// `between_keys`). So each key is read in the key context the key
-    /// before it left, as keys typed one by one are, also when the call
-    /// runs inside another command (a bound key, the `:` prompt). Without
-    /// it, the keys of a call are all read in the contexts the call began
-    /// with.
-    pub fn set_between_keys(&mut self, between: fn(&mut Session)) {
-        self.state_mut::<BetweenKeys>()
-            .expect("the between-keys slot is inserted at construction")
+    /// Sets what the client does between two commands of one request,
+    /// after the turn settled: it brings itself up to date with what the
+    /// command or key before did, and tells the session where it is, as
+    /// between two requests (the front end's `between_commands`). It runs
+    /// before each request of a batch but the first, before each line a
+    /// user command printed, and before each key of a `keys.feed` call,
+    /// also one that runs inside another command (a bound key, the `:`
+    /// prompt). Without it a client catches up once, after the last.
+    pub fn set_between_commands(&mut self, between: fn(&mut Session)) {
+        self.state_mut::<BetweenCommands>()
+            .expect("the between-commands slot is inserted at construction")
             .0 = Some(between);
+    }
+
+    /// The client catches up with a turn that has settled; nothing
+    /// without one ([`Session::set_between_commands`]).
+    pub(crate) fn catch_up_client(&mut self) {
+        let hook = self.registry.state::<BetweenCommands>();
+        if let Some(between) = hook.and_then(|slot| slot.0) {
+            between(self);
+        }
     }
 
     /// Makes the `results` document `id` current as a jump: one line per

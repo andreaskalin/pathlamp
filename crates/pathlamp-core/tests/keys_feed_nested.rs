@@ -1,7 +1,7 @@
 //! A `keys.feed` that runs inside another command (a key bound to
 //! `keys.feed`, a prompt's line, a command's output) gives the client
 //! the same catch-up between its keys as one a script sends: the
-//! client's `between_keys` hook runs before its first key and after
+//! client's `between_commands` hook runs before its first key and after
 //! each key but the last, so that each key is read in the key context
 //! the key before it left. Without a hook nothing changes.
 
@@ -16,7 +16,7 @@ thread_local! {
     static CALLS: Cell<usize> = const { Cell::new(0) };
 }
 
-/// A client's `between_keys` that only counts its calls.
+/// A client's `between_commands` that only counts its calls.
 fn count(_session: &mut Session) {
     CALLS.with(|calls| calls.set(calls.get() + 1));
 }
@@ -33,7 +33,7 @@ fn key(notation: &str) -> Key {
 fn bound(command: &str, hooked: bool) -> Session {
     let mut session = Session::new();
     if hooked {
-        session.set_between_keys(count);
+        session.set_between_commands(count);
     }
     session
         .dispatch(

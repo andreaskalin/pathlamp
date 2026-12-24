@@ -169,7 +169,7 @@ impl FrontEnd for Client {
     /// redraw or a resize was asked for, as a loop turn would; the
     /// terminal is asked for its size, and the screen painted anew, at
     /// the end of the call (`owes_full`).
-    fn between_keys(session: &mut Session) {
+    fn between_commands(session: &mut Session) {
         catch_up(session, None);
         let requested = session
             .state_mut::<Requested>()
