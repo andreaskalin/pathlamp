@@ -69,11 +69,7 @@ impl std::error::Error for PatternError {}
 /// line boundaries, and a match stays within its line unless the pattern
 /// names a line end.
 pub fn find(text: &TextStore, query: &Query) -> Result<Vec<Range>, PatternError> {
-    if query.pattern.is_empty() || is_longer_than_every_line(query, text) {
-        return Ok(Vec::new());
-    }
-    let (regex, _) = compile(query)?;
-    Ok(ranges(&regex, text))
+    Ok(Matcher::for_text(query, text)?.find(text))
 }
 
 /// Whether `query` is known not to match in `text` without compiling it:
@@ -136,21 +132,35 @@ pub fn matching_lines(text: &TextStore, query: &Query) -> Result<Vec<MatchedLine
 /// search uses, so that the pattern is not compiled again per file.
 #[derive(Debug, Clone)]
 pub struct Matcher {
-    /// `None` for an empty pattern.
+    /// `None` when nothing matches: an empty pattern, or one known not to
+    /// match in the text it is for ([`Matcher::for_text`]).
     regex: Option<regex::Regex>,
     /// No match can span a line break; see [`Matcher::is_line_bound`].
     line_bound: bool,
 }
 
 impl Matcher {
+    /// [`Matcher::new`] for matching `text` alone: a long pattern that is
+    /// known not to match in it is not compiled.
+    pub fn for_text(query: &Query, text: &TextStore) -> Result<Matcher, PatternError> {
+        if is_longer_than_every_line(query, text) {
+            return Ok(Matcher::of_nothing());
+        }
+        Matcher::new(query)
+    }
+
+    fn of_nothing() -> Matcher {
+        Matcher {
+            regex: None,
+            line_bound: true,
+        }
+    }
+
     /// Compiles `query`; an empty pattern compiles to a matcher that
     /// matches nothing.
     pub fn new(query: &Query) -> Result<Matcher, PatternError> {
         if query.pattern.is_empty() {
-            return Ok(Matcher {
-                regex: None,
-                line_bound: true,
-            });
+            return Ok(Matcher::of_nothing());
         }
         let (regex, body) = compile(query)?;
         let line_bound = regex_syntax::ParserBuilder::new()
