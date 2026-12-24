@@ -28,7 +28,7 @@ so that a file that changes does not move what I read.
 ## Execution notes
 
 * **Crates:** pathlamp-tui. **Split roles** (P100).
-* **Points:** 2. **Model:** sonnet (writer), opus (implementer).
+* **Points:** 4 (2 before the place in a changed long line). **Model:** sonnet (writer), opus (implementer).
 
 ## Test writer's notes
 
@@ -92,3 +92,14 @@ Tests: `typed_place_after_resize.rs` (7, all red on b21dfd69) and
 * Test of this step: `typed_place_no_resize.rs`.
 * **Not done:** the comparison with `main` over random sequences, and the
   window properties at ten times their cases.
+* The rule stands where the line the search began on has changed: three cases
+  of `a_search_goes_on_from_where_its_changed_line_is_found`
+  (reload-while-typing) now expect the cursor where it was. The orchestrator
+  changed them.
+* **A place in a changed long line:** `re_anchor` in `crates/pathlamp-nav`
+  finds it no further in than the first 120 bytes, so in one-line JSON the
+  session goes to column 121, and with it, since this story, the view. In the
+  same line, changed, the place is found by what the line has in common with
+  the old one from its start and from its end: a place in the part before the
+  change stays, one after it moves with the end, one inside it goes to the
+  start of the change. For every user of `re_anchor`: marks, the history, `n`.
