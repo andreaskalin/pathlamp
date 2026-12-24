@@ -18,12 +18,12 @@ so that I know which row I read.
 
 ## Acceptance criteria
 
-- [ ] Scrolled sideways, a table in a list, a nested list, a quote and an
+- [x] Scrolled sideways, a table in a list, a nested list, a quote and an
       alert shows its container's prefix and its whole first column with its
       bar, and the other columns scroll beside it.
-- [ ] A table outside a container is as before; the sideways scroll reaches
+- [x] A table outside a container is as before; the sideways scroll reaches
       the table's end in both.
-- [ ] The rows of a code frame in a task item start at one column.
+- [x] The rows of a code frame in a task item start at one column.
 
 ## Execution notes
 
@@ -39,7 +39,7 @@ test was changed.
 * The fault was seen on screen first: at an offset the first column of a
   table in a list item loses its padding and bar, and the top border of a
   code frame that is a task item's first block is two cells right of its
-  other rows (``- [ ]`` with the fence on the next line; with the fence on
+  other rows (``- [x]`` with the fence on the next line; with the fence on
   the same line it is inline text).
 * Tables (red): in eight containers, at several offsets, the four rows are
   the prefix and then the same table alone on a screen as much narrower.
@@ -69,3 +69,9 @@ test was changed.
   prefix, as its documentation says and a code block's `frozen_width` does.
 * In a task item whose first block is a table or a quote the rows start at one
   column too: the same fault, corrected in the same place.
+
+**Verified (orchestrator, 2026-12-24):** `xtask red` passed; full `xtask ci`
+passed. The orchestrator corrected one guard (its offset hid the text it
+looked for once the column was whole), and found by reading the diff that a
+task item starting with a heading, a list, a rule or nothing lost its
+checkbox: red test, then the fix.
