@@ -495,7 +495,13 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              message on the status line and leaves the prompt open with \
              the line as typed. The line joins the prompt's history when \
              the command ran. The other kinds do what `prompt.open` says \
-             of them. A `project` prompt answers the handle of the \
+             of them. An empty line of a `search` prompt repeats the last \
+             accepted search of the document, with its options, from the \
+             cursor in the direction of the prompt, which is then the \
+             direction of `search.next`: a jump to the match, and the \
+             matches are highlighted. With no search to repeat, or no \
+             match, it returns the error `search.next` gives and closes \
+             the prompt, as `prompt.abort` does. A `project` prompt answers the handle of the \
              `search.tree` job it started as `{job}`; the others answer \
              nothing. Error 1002 (prompt.not_open) when no prompt is open.",
         ),

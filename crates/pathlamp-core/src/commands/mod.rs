@@ -81,6 +81,7 @@ pub use open_with::Opener;
 pub(crate) use open_with::apply as apply_open_with;
 pub(crate) use preview::Previews;
 pub(crate) use providers::Providers;
+pub use search::repeat_search;
 pub(crate) use search_tree::grow;
 pub use send::SendEnv;
 pub(crate) use session::{Closed, SocketInfo};
