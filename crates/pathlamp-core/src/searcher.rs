@@ -179,6 +179,9 @@ impl Searcher {
         self.wait = wait;
     }
 
+    /// A turn of the loop begins.
+    pub(crate) fn new_turn(&mut self) {}
+
     /// Sets what each worker calls before it searches.
     pub(crate) fn hold(&mut self, hook: impl Fn() + Send + Sync + 'static) {
         self.hold = Some(Arc::new(hook));
@@ -485,6 +488,23 @@ mod tests {
         for _ in 0..=MAX_WORKERS {
             assert!(searcher.ask(question(&text, "two"), Wait::Turn).is_some());
         }
+    }
+
+    #[test]
+    fn a_turn_waits_once_however_much_it_asks() {
+        let (mut searcher, _go, _wakes) = held();
+        let wait = Duration::from_millis(200);
+        searcher.set_wait(Some(wait));
+        let text = text();
+        let started = Instant::now();
+        for pattern in ["t", "tw", "two", "two"] {
+            assert_eq!(searcher.ask(question(&text, pattern), Wait::Turn), None);
+        }
+        let turn = started.elapsed();
+        assert!(turn >= wait && turn < 2 * wait, "{turn:?}");
+        searcher.new_turn();
+        assert_eq!(searcher.ask(question(&text, "two"), Wait::Turn), None);
+        assert!(started.elapsed() >= 2 * wait, "the next one waits again");
     }
 
     #[test]
