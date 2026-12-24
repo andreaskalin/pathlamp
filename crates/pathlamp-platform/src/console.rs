@@ -1,9 +1,10 @@
-//! What the Windows console says it was given, in our own types, and
-//! its translation into what a terminal would have sent: bytes, and
-//! resizes. Platform-free and pure, so it is compiled and tested on
-//! every system; only the reading of the records is Windows'.
+//! The part of the Windows console's handling that needs no Windows, so
+//! that it is compiled and tested on every system: what the console
+//! says it was given, in our own types, with its translation into what
+//! a terminal would have sent ([`Translator`]), and raw mode over two
+//! consoles' modes ([`RawMode`]). The calls are in [`crate::tty`].
 //!
-//! The rules:
+//! The rules of the translation:
 //!
 //! * a key that goes down with a character gives the character, as many
 //!   times as its repeat count says;
@@ -15,6 +16,8 @@
 //!   over calls; a unit without its partner gives U+FFFD, and what
 //!   follows it is kept;
 //! * escape sequences come as their characters and pass as they are.
+
+use std::io;
 
 /// The virtual key code of the Alt keys (`VK_MENU`).
 pub const VK_MENU: u16 = 0x12;
@@ -112,5 +115,140 @@ fn times(key: &Key) -> u16 {
 fn end_run(text: &mut String, outputs: &mut Vec<Output>) {
     if !text.is_empty() {
         outputs.push(Output::Bytes(std::mem::take(text).into_bytes()));
+    }
+}
+
+/// Something with a console mode: the console's input buffer, or its
+/// screen buffer.
+pub trait Modal {
+    fn mode(&self) -> io::Result<u32>;
+    fn set_mode(&self, mode: u32) -> io::Result<()>;
+}
+
+/// Raw mode on a console's `input` and `output`, until dropped.
+pub struct RawMode<M: Modal> {
+    input: M,
+    output: M,
+}
+
+impl<M: Modal> RawMode<M> {
+    /// Puts both into raw mode.
+    pub fn take(input: M, output: M) -> io::Result<RawMode<M>> {
+        Ok(RawMode { input, output })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    /// Cooked input with the mouse, quick edit and its extended flag, as
+    /// a shell has it.
+    const COOKED_INPUT: u32 = 0x00f7;
+    /// Processed output that wraps, as a shell has it.
+    const COOKED_OUTPUT: u32 = 0x0003;
+
+    /// A console with two modes. It refuses to set a mode with a flag of
+    /// `unknown`, the input's only after setting it, as Windows does
+    /// (`SetConsoleInputModeImpl` in Windows Terminal's sources).
+    struct Console {
+        input: u32,
+        output: u32,
+        unknown_input: u32,
+        unknown_output: u32,
+        error: i32,
+    }
+
+    impl Console {
+        fn cooked() -> RefCell<Console> {
+            RefCell::new(Console {
+                input: COOKED_INPUT,
+                output: COOKED_OUTPUT,
+                unknown_input: 0,
+                unknown_output: 0,
+                error: 87,
+            })
+        }
+    }
+
+    enum Side<'a> {
+        Input(&'a RefCell<Console>),
+        Output(&'a RefCell<Console>),
+    }
+
+    impl Modal for Side<'_> {
+        fn mode(&self) -> io::Result<u32> {
+            Ok(match self {
+                Side::Input(console) => console.borrow().input,
+                Side::Output(console) => console.borrow().output,
+            })
+        }
+
+        fn set_mode(&self, mode: u32) -> io::Result<()> {
+            let (console, unknown) = match self {
+                Side::Input(console) => {
+                    let mut console = console.borrow_mut();
+                    console.input = mode;
+                    let unknown = console.unknown_input;
+                    (console, unknown)
+                }
+                Side::Output(console) => {
+                    let mut console = console.borrow_mut();
+                    let unknown = console.unknown_output;
+                    if mode & unknown == 0 {
+                        console.output = mode;
+                    }
+                    (console, unknown)
+                }
+            };
+            if mode & unknown == 0 {
+                Ok(())
+            } else {
+                Err(io::Error::from_raw_os_error(console.error))
+            }
+        }
+    }
+
+    fn take(console: &RefCell<Console>) -> io::Result<RawMode<Side<'_>>> {
+        RawMode::take(Side::Input(console), Side::Output(console))
+    }
+
+    fn modes(console: &RefCell<Console>) -> (u32, u32) {
+        (console.borrow().input, console.borrow().output)
+    }
+
+    #[test]
+    fn raw_mode_changes_its_own_flags_and_a_drop_gives_both_modes_back() {
+        let console = Console::cooked();
+        let raw = take(&console).unwrap();
+        // Input: line, echo and processed input off, virtual terminal
+        // and window input on, the rest as it was. Output: virtual
+        // terminal processing on, a newline is only a newline.
+        assert_eq!(modes(&console), (0x02f8, 0x000f));
+        drop(raw);
+        assert_eq!(modes(&console), (COOKED_INPUT, COOKED_OUTPUT));
+    }
+
+    #[test]
+    fn a_console_without_virtual_terminal_sequences_is_unsupported_and_left_as_it_was() {
+        for (unknown_input, unknown_output) in [(0, 0x0004), (0x0200, 0)] {
+            let console = Console::cooked();
+            console.borrow_mut().unknown_input = unknown_input;
+            console.borrow_mut().unknown_output = unknown_output;
+            let error = take(&console).err().expect("a refusal");
+            assert_eq!(error.kind(), io::ErrorKind::Unsupported, "{error}");
+            assert_eq!(modes(&console), (COOKED_INPUT, COOKED_OUTPUT));
+        }
+    }
+
+    #[test]
+    fn another_failure_is_reported_as_it_is_and_the_first_change_undone() {
+        let console = Console::cooked();
+        console.borrow_mut().unknown_input = 0x0200;
+        console.borrow_mut().error = 6;
+        let error = take(&console).err().expect("a failure");
+        assert_eq!(error.raw_os_error(), Some(6));
+        assert_eq!(modes(&console), (COOKED_INPUT, COOKED_OUTPUT));
     }
 }
