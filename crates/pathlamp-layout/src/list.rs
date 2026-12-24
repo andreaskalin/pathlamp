@@ -1,7 +1,7 @@
 //! Lists: markers, hanging indents, tight and loose spacing.
 //!
-//! An item is laid out under a context prefix of spaces as wide as its
-//! marker (see the builder's *context*), and the marker is the item's
+//! An item is laid out under a context prefix of spaces as wide, in
+//! cells, as its marker (see the builder's *context*), and the marker is the item's
 //! *lead*: it takes the place of the indent on the item's first line,
 //! whatever block that line belongs to. Paragraphs, code, quotes and
 //! nested lists inside an item are therefore laid out by the ordinary
@@ -36,6 +36,7 @@
 use crate::builder::{Builder, Prefix};
 use crate::{Glyphs, lay_out_block, paragraph, spacing};
 use pathlamp_model::{Block, BlockKind};
+use pathlamp_text::width_of;
 
 pub(crate) fn lay_out(b: &mut Builder<'_>, text: &str, list: &Block) {
     let BlockKind::List {
@@ -74,8 +75,9 @@ fn lay_out_item(b: &mut Builder<'_>, text: &str, item: &Block, marker: String, t
         return;
     };
     let checkbox = task.map(|done| checkbox(b.glyphs(), done));
+    let options = b.width_options();
     b.push_context(Prefix {
-        text: " ".repeat(width(&marker)),
+        text: " ".repeat(width_of(&marker, options)),
         class: "prefix".to_string(),
     });
     let marker = Prefix {
@@ -98,7 +100,7 @@ fn lay_out_item(b: &mut Builder<'_>, text: &str, item: &Block, marker: String, t
         match (&checkbox, j) {
             (Some(c), 0) if text_first => {
                 let indent = Prefix {
-                    text: " ".repeat(width(&c.text)),
+                    text: " ".repeat(width_of(&c.text, options)),
                     class: "prefix".to_string(),
                 };
                 paragraph::lay_out_prefixed(b, text, child, std::slice::from_ref(c), &[indent]);
@@ -147,8 +149,4 @@ fn checkbox(glyphs: Glyphs, done: bool) -> Prefix {
 /// Digits of `n - 1`, the last number of a list that ends before `n`.
 fn number_width(n: u64) -> usize {
     (n - 1).max(1).to_string().len()
-}
-
-fn width(s: &str) -> usize {
-    s.chars().count()
 }
