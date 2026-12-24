@@ -138,3 +138,21 @@ fn the_directory_pane_keeps_the_place_when_the_text_is_scrolled_meanwhile() {
     ok(&mut view, "pane.close", json!({ "name": "dir" }));
     assert_eq!(offset(&mut view), text.find("word").unwrap());
 }
+
+/// The panes make the text so narrow that the row breaks at the space the
+/// cursor mode is on, which is not drawn then.
+#[test]
+fn the_directory_pane_keeps_a_character_that_is_not_drawn_beside_it() {
+    let text = "Some filler word text goes on\n\nend\n";
+    let (mut view, _dir) = selecting(text, "a.md", 50, 12);
+    ok(
+        &mut view,
+        "pane.open",
+        json!({ "name": "toc", "focus": false }),
+    );
+    ok(&mut view, "view.cursor", json!({ "line": 1, "col": 5 }));
+    assert_eq!(offset(&mut view), 4, "the fixture");
+    ok(&mut view, "pane.open", json!({ "name": "dir" }));
+    ok(&mut view, "pane.focus", json!({ "name": "document" }));
+    assert_eq!(offset(&mut view), 4);
+}
