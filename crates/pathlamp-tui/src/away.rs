@@ -230,7 +230,7 @@ impl ViewState {
     /// `nav.history` returned: the place the session had there, which it has
     /// found again itself when the file was reloaded meanwhile, unless the
     /// area is on another line since.
-    pub(crate) fn way_back(&mut self, position: Position, list: &Value) -> Return {
+    pub(crate) fn way_back(&self, position: Position, list: &Value) -> Return {
         let character = position.offset.zip(self.area().text.as_ref());
         let character = character.map(|(at, text)| text.line_col(at));
         let line = character.map_or(position.line, |(line, _)| line);
@@ -244,9 +244,10 @@ impl ViewState {
             col: character.map(|(_, col)| col),
             in_cursor_mode: false,
         };
-        let left = self.away.left.take();
+        // It stays until the way is gone ([`Self::went_back`]).
+        let left = self.away.left.as_ref();
         let now = position.without_character();
-        let stands = |left: &Left| left.kept.is_none() && left.position.same_place(now);
+        let stands = |left: &&Left| left.kept.is_none() && left.position.same_place(now);
         let Some(left) = left.filter(stands) else {
             return way;
         };
