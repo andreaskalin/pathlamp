@@ -22,3 +22,19 @@ so that millions of matches cost nothing.
 
 * **Crates:** pathlamp-search, pathlamp-core, pathlamp-tui. **Split roles** (P100).
 * **Points:** 5. **Model:** sonnet (writer), opus (implementer). Before 0.2.0; after search-matching-linear.
+
+## Settled by the orchestrator (2026-12-24)
+
+* The contract row of `search.matches` is changed: `index`, true by default, so a
+  script gets what it got. With `index=false` a match has no `index`, and only the
+  matches in `range` are looked for.
+* The core keeps the query of the last accepted search and of the one in progress,
+  where they began and the match they are at; not a list. The full list is made
+  when a script asks for `search.matches` without `index=false`, and may be kept
+  until the text, the query or the document changes.
+* What is highlighted stays as it is: after `search.clear` nothing, after
+  `search.next` again, after an abort the last accepted search's.
+* `search.start`, `search.update` and `search.next` answer as today: the first match
+  and `wrapped`.
+* Uses `Matcher::first`, `step` and `overlapping` (search-matching-linear); the flag
+  to stop always says to go on in this story.
