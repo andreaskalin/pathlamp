@@ -313,3 +313,6 @@ crates from commit `b2bce82d`, no error but the rate limit. `cargo install
 pathlamp` in a clean `rust:1` container: `pathlamp 0.1.0`, 22 s. The tag `v0.1.0` is
 on that commit; its CI run was cancelled, since the version was up already and
 trusted publishing is not set up. Left: steps 6 and 7 of `docs/releasing.md`.
+The same evening, at his word: the ruleset "release tags" (only an administrator, he
+alone, makes, moves or deletes a tag `v*`) and the environment `release`, for tags
+`v*` only.

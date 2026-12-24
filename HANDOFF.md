@@ -14,8 +14,7 @@ Updated 2026-12-24, evening. **pathlamp 0.1.0 is on crates.io** (23 crates, tag
 **Under way** in `../pathlamp-wt/search-shown`: search-only-what-is-shown, the test
 writer. **The publish job waits for macOS**, and GitHub rarely has an arm64 Mac:
 0.2.0 needs a way round (`macos-26-intel` got a machine each time; asked of
-Andreas, as P96 wants every check job). He has `untracked/trusted-publishing.sh`,
-and is asked whether the tag ruleset and the environment `release` may be made.
+Andreas, as P96 wants every check job).
 
 **Before 0.2.0 is published** (the next version, P111; Andreas says when): three
 stories split from search-does-not-freeze, whose file has their shared design:
@@ -39,8 +38,9 @@ release binary rebuilt.
 * **Waiting for CI runs (no work):** long-line-budgets-on-runners (3 of 5
   runs in a row), tags-hostile-on-runners (0 of 5). The runs of 12-22 and
   12-23 are not counted: GitHub gave no macOS machine (last run 12-21).
-* **crate-publish:** left are Andreas's steps 6 and 7 of `docs/releasing.md`: revoke
-  the token, trusted publishing for 23 crates, the tag ruleset, the environment.
+* **crate-publish:** the tag ruleset and the environment `release` are made
+  (2026-12-24). Left for Andreas: revoke the token, and trusted publishing for the 23
+  crates by `untracked/trusted-publishing.sh`. Then a tag run proves it.
 * **stdin-pipe-test-macos:** ticked when CI passes it on an arm64 Mac.
 * **Waiting for Andreas ("later"):** release 2's windows-opener,
   windows-open-executables, record-view-scroll, release-builds,
