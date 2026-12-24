@@ -15,6 +15,17 @@ pub enum Direction {
     Backward,
 }
 
+impl Direction {
+    /// The other way.
+    #[must_use]
+    pub fn reversed(self) -> Self {
+        match self {
+            Direction::Forward => Direction::Backward,
+            Direction::Backward => Direction::Forward,
+        }
+    }
+}
+
 /// A live search over one text: the last valid query, its matches, and
 /// which of them is current.
 #[derive(Debug, Clone, PartialEq, Eq)]

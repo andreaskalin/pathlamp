@@ -510,6 +510,13 @@ impl ViewState {
         self.search.took.at = at;
     }
 
+    /// The offset the session's cursor had, when the prompt had search
+    /// `number` begin elsewhere in its line.
+    pub(crate) fn search_took_at(&self, number: u64) -> Option<usize> {
+        let took = &self.search.took;
+        took.at.filter(|_| took.number == number)
+    }
+
     /// The place the search just aborted began at, the offset that the
     /// session, now at `pos`, will have there ([`give_back`]), and the record
     /// view it took. `None` when it has no place in the document shown.

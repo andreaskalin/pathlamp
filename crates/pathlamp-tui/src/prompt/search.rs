@@ -5,7 +5,8 @@
 //!   (`search.start`, after telling the session where the view is, so
 //!   that the location it returns to holds the view), every edit that
 //!   changes the line calls `search.update`, `prompt.accept` is
-//!   `search.accept` and `prompt.abort` is `search.abort`.
+//!   `search.accept` and `prompt.abort` is `search.abort`. Accepting an
+//!   empty line repeats the last accepted search ([`repeat`]).
 //! * `filter` narrows the focused pane's list with `pane.filter` as the
 //!   line changes; accepting keeps the filter, aborting clears it.
 //! * `find` moves the pane to the next entry matching the line with
@@ -17,7 +18,7 @@
 //!   before, so there is nothing to put back.
 
 use pathlamp_core::command::{Context, Error};
-use pathlamp_core::search_number;
+use pathlamp_core::{repeat_search, search_number};
 use serde_json::{Value, json};
 
 use super::{Accepted, PromptKind, PromptState, close, mirror, refused};
@@ -163,11 +164,32 @@ pub(super) fn accept(ctx: &mut Context<'_, PromptState>, line: &str) -> Result<A
             ctx.state_mut().searched = true;
         }
     } else if kind == PromptKind::Search {
-        let _ = ctx.dispatch("search.abort", json!({}));
+        repeat(ctx)?;
     }
     ctx.state_mut().origin = None;
     close(ctx);
     Ok(Accepted { job })
+}
+
+/// Enter on an empty search line: the last search accepted in the document
+/// once more, from where the cursor was, in the direction of the prompt.
+/// With none to repeat, or no match, the prompt closes all the same, and the
+/// view goes back as when the search is cancelled.
+fn repeat(ctx: &mut Context<'_, PromptState>) -> Result<(), Error> {
+    let backward = ctx.state_mut().backward;
+    let number = search_number(ctx.registry_mut());
+    let view = ctx.other_state::<ViewState>();
+    let from = view.and_then(|view| view.search_took_at(number?));
+    match repeat_search(ctx.registry_mut(), backward, from) {
+        Ok(()) => {
+            ctx.state_mut().searched = true;
+            Ok(())
+        }
+        Err(error) => {
+            close(ctx);
+            Err(refused(ctx, error))
+        }
+    }
 }
 
 /// Makes a relative preset `path` one under the project root of the

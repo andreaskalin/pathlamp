@@ -83,7 +83,7 @@ view.goto target=<kind> direction=next|prev [count=N]
 | `block` | The next or previous block (paragraph motion) | tui 1 |
 | `heading` | The next or previous heading; in a `source` document, the next or previous entry of its outline (a symbol is the heading of code, P50) | tui 1; code 2, contents-pane-for-code |
 | `link` | The next or previous link in view; it becomes the focused link | tui 2 |
-| `match` | The next or previous search match; same as `search.next` and `search.prev` | tui 4 |
+| `match` | The next or previous search match, down or up whatever the direction of the search (not built; `search.next` and `search.prev` go by that direction) | tui 4 |
 | `result` | The next or previous result of the last project search | tui 7 |
 | `hunk` | The next or previous hunk of a diff | git 2 |
 

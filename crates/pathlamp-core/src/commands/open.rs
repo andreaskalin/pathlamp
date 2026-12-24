@@ -196,6 +196,8 @@ pub(crate) struct Open {
 struct Searched {
     /// For `search.next` and `search.prev`.
     query: pathlamp_search::Query,
+    /// The way `search.next` goes on.
+    direction: pathlamp_search::Direction,
     /// The matches `search.matches` returns, with the revision of the
     /// document they are offsets in; until `search.clear`.
     highlights: Vec<pathlamp_text::Range>,
@@ -518,6 +520,14 @@ impl Open {
         self.move_to(destination)
     }
 
+    /// [`jump`](Open::jump) to `destination` in a document that is open,
+    /// without a copy of it.
+    pub(crate) fn jump_in_open(&mut self, destination: Location) -> &Location {
+        self.leave_for(&destination);
+        self.bring_last(&destination.path);
+        self.move_to(destination)
+    }
+
     /// Records a jump from the current location to `destination`: in the
     /// history, and the place left as the `'` mark. Before the document of
     /// `destination` is added, which brings the history's entries within it.
@@ -549,14 +559,30 @@ impl Open {
     /// brought from.
     pub(crate) fn accepted(&mut self, live: LiveSearch) -> (Location, Location) {
         let path = live.start.path.clone();
+        let direction = live.session.direction();
         let (query, matches) = live.session.into_found();
         let searched = Searched {
             query,
+            direction,
             highlights: if live.cleared { Vec::new() } else { matches },
             revision: self.get(&path).map_or(0, |d| d.revision),
         };
         self.searched.insert(path, searched);
         (live.start, live.kept)
+    }
+
+    /// Makes `direction` that of the last search accepted in the current
+    /// document, and `matches`, all those it has now, the highlighted ones.
+    pub(crate) fn repeated(
+        &mut self,
+        direction: pathlamp_search::Direction,
+        matches: Vec<pathlamp_text::Range>,
+    ) {
+        let path = self.current.as_ref();
+        if let Some(searched) = path.and_then(|path| self.searched.get_mut(path)) {
+            searched.direction = direction;
+        }
+        self.highlight(Some(matches));
     }
 
     /// The search in progress, when it is in the current document.
@@ -607,6 +633,18 @@ impl Open {
             return Some(live.session.query());
         }
         Some(&self.searched.get(self.current.as_ref()?)?.query)
+    }
+
+    /// The way `search.next` goes on in the current document: that of the
+    /// last search accepted in it, forward while one is in progress.
+    pub(crate) fn last_direction(&self) -> pathlamp_search::Direction {
+        let path = self.current.as_ref();
+        let searched = path.and_then(|path| self.searched.get(path));
+        searched
+            .filter(|_| self.live_here().is_none())
+            .map_or(pathlamp_search::Direction::Forward, |searched| {
+                searched.direction
+            })
     }
 
     pub(crate) fn marks(&self) -> &Marks {
@@ -752,27 +790,32 @@ impl Open {
     fn insert(&mut self, document: Document) -> String {
         let path = document.path.clone();
         self.stdin_taken |= path == STDIN;
-        match self.documents.iter().position(|d| d.path == path) {
-            Some(index) => {
-                let existing = self.documents.remove(index);
-                self.documents.push(existing);
+        if !self.bring_last(&path) {
+            // A directory listed again in the place of an open one is
+            // the same opening, one revision higher.
+            self.openings.entry(path.clone()).or_insert_with(|| {
+                self.opened += 1;
+                self.opened
+            });
+            if document.kind == DocumentKind::Directory || has_file(&path, document.kind) {
+                self.entered.push(path.clone());
             }
-            None => {
-                // A directory listed again in the place of an open one is
-                // the same opening, one revision higher.
-                self.openings.entry(path.clone()).or_insert_with(|| {
-                    self.opened += 1;
-                    self.opened
-                });
-                if document.kind == DocumentKind::Directory || has_file(&path, document.kind) {
-                    self.entered.push(path.clone());
-                }
-                self.bring_within(&document);
-                self.documents.push(document);
-                self.search_again_within(self.documents.len() - 1);
-            }
+            self.bring_within(&document);
+            self.documents.push(document);
+            self.search_again_within(self.documents.len() - 1);
         }
         path
+    }
+
+    /// Makes the document at `path` the last of the open ones; whether it
+    /// is open.
+    fn bring_last(&mut self, path: &str) -> bool {
+        let Some(index) = self.documents.iter().position(|d| d.path == path) else {
+            return false;
+        };
+        let existing = self.documents.remove(index);
+        self.documents.push(existing);
+        true
     }
 
     /// Brings the history's entries and the marks, `'` included, in

@@ -8,7 +8,7 @@ use pathlamp_model::{
     Document, DocumentKind, INITIAL_REVISION, Link, LinkKind, Location, Span, SpanKind,
 };
 use pathlamp_search::{Direction, Session, find, matching_lines, overlapping, step};
-use pathlamp_text::{Range, RangeSpec, TextStore, sanitise_line};
+use pathlamp_text::{Pos, Range, RangeSpec, TextStore, sanitise_line};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -190,28 +190,36 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             "search.next",
             Layer::Session,
             Stability::Unstable,
-            "Moves the cursor `count` (default 1) matches forward from \
-             where it is now, to the start of the match, with no history \
-             entry. Uses the pattern and options of the search in \
-             progress, else of the last accepted one. Going past the end of the document \
-             goes on from the start, and `wrapped` says so. Makes \
+            "Moves the cursor `count` (default 1) matches on from where it \
+             is now, in the direction of the last accepted search of the \
+             document (backward after `search.start direction=backward` or \
+             a `?` prompt), to the start of the match, with no history \
+             entry; the direction stays as it is. Uses the pattern and \
+             options of the search in progress, which it goes forward in, \
+             else of the last accepted one. Going past the end of the \
+             document (backward: the start) goes on from the other end, \
+             and `wrapped` says so. Makes \
              the matches of that pattern the highlighted ones, as \
              `search.matches` returns them, also after `search.clear`. Returns the location and `wrapped`. No \
              pattern set yet, or no match for \
              it: error 1002; no document open, error 1001.",
         ),
-        |open: &mut Open, p: StepParams| step_match(open, Direction::Forward, p.count),
+        |open: &mut Open, p: StepParams| step_match(open, open.last_direction(), p.count),
     )?;
     registry.register_with_state(
         CommandSpec::new(
             "search.prev",
             Layer::Session,
             Stability::Unstable,
-            "As `search.next`, but `count` matches backward; past the \
-             start of the document it goes on from the end. Likewise \
-             makes the pattern's matches the highlighted ones.",
+            "As `search.next`, but against the direction of the last \
+             accepted search: backward after a forward one, forward after \
+             a backward one, and backward while a search is in progress. \
+             The direction stays as it is. Likewise makes the pattern's \
+             matches the highlighted ones.",
         ),
-        |open: &mut Open, p: StepParams| step_match(open, Direction::Backward, p.count),
+        |open: &mut Open, p: StepParams| {
+            step_match(open, open.last_direction().reversed(), p.count)
+        },
     )?;
     registry.register_with_state(
         CommandSpec::new(
@@ -348,33 +356,89 @@ fn update(open: &mut Open, pattern: &str) -> Result<Found, Error> {
 
 fn accept(open: &mut Open) -> Result<Location, Error> {
     let live = open.set_search(None).ok_or_else(no_session)?;
-    let (Some(found), Some(document)) = (live.session.current(), open.get(&live.start.path)) else {
+    let found = live.session.current();
+    let Some(found) = found.filter(|_| open.get(&live.start.path).is_some()) else {
         open.set_search(Some(live));
         return Err(Error::nothing_to_do(
             "search.no_match",
             "the search has no current match",
         ));
     };
-    let document = document.clone();
+    let destination = Location::new(live.start.path.clone(), found.start);
     let (start, kept) = open.accepted(live);
     open.show_kept(kept, start);
-    Ok(open.jump(document, found.start).clone())
+    Ok(open.jump_in_open(destination).clone())
 }
 
 fn step_match(open: &mut Open, direction: Direction, count: usize) -> Result<Stepped, Error> {
+    let (matches, found, wrapped) = step_from(open, None, direction, count)?;
+    let path = open.current().expect("it has the match").path.clone();
+    let location = Location::new(path, found);
+    open.move_cursor(location.clone());
+    open.highlight(Some(matches));
+    Ok(Stepped { location, wrapped })
+}
+
+/// Every match of the last pattern in the current document, where the one
+/// `count` steps from the byte offset `from` (the cursor's when `None`) in
+/// `direction` starts, and whether that was reached by wrapping around.
+fn step_from(
+    open: &Open,
+    from: Option<usize>,
+    direction: Direction,
+    count: usize,
+) -> Result<(Vec<Range>, Pos, bool), Error> {
     let (Some(document), Some(location)) = (open.current(), open.location()) else {
         return Err(Error::not_found("nav.no_document", "no document is open"));
     };
+    let from = from.unwrap_or(location.pos.offset);
     let query = open.last_query().ok_or_else(|| {
         Error::nothing_to_do("search.no_pattern", "no pattern has been searched for")
     })?;
     let matches = find(&document.text, query).map_err(invalid_pattern)?;
-    let (index, wrapped) = step(&matches, location.pos.offset, direction, count)
+    let (index, wrapped) = step(&matches, from, direction, count)
         .ok_or_else(|| Error::nothing_to_do("search.no_match", "the pattern has no match"))?;
-    let location = Location::new(location.path.clone(), matches[index].start);
-    open.move_cursor(location.clone());
-    open.highlight(Some(matches));
-    Ok(Stepped { location, wrapped })
+    let found = matches[index].start;
+    Ok((matches, found, wrapped))
+}
+
+/// Gives up the search in progress, as `search.abort` does, and repeats the
+/// last one accepted in the current document: a jump from there to the next
+/// match in the direction given, which is then that of `search.next`. `from`
+/// is the byte offset the cursor had when the client began the search at
+/// another place in the same line; it counts while it is in that line. With
+/// no match, or no search to repeat, the error of `search.next`, and nothing
+/// but the search given up is changed. For a command handler of the client.
+/// Not part of the command API.
+#[doc(hidden)]
+pub fn repeat_search(
+    registry: &mut Registry,
+    backward: bool,
+    from: Option<usize>,
+) -> Result<(), Error> {
+    let open = registry
+        .state_mut::<Open>()
+        .ok_or_else(|| Error::internal("search.no_state", "the search state is missing"))?;
+    if let Some(live) = open.set_search(None) {
+        restore(open, live);
+    }
+    let direction = if backward {
+        Direction::Backward
+    } else {
+        Direction::Forward
+    };
+    let here = open.current().zip(open.location());
+    let from = from.filter(|&from| {
+        here.is_some_and(|(document, location)| {
+            let pos = document.text.offset_to_pos(from);
+            pos.is_ok_and(|pos| pos.line == location.pos.line)
+        })
+    });
+    let (matches, found, _) = step_from(open, from, direction, 1)?;
+    let path = open.current().expect("it has the match").path.clone();
+    open.repeated(direction, matches);
+    open.jump_in_open(Location::new(path, found));
+    Ok(())
 }
 
 fn matches(open: &Open, range: Option<RangeSpec>) -> Result<Matches, Error> {

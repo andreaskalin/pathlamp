@@ -73,16 +73,20 @@ runs.
 | `{` | the previous block | `view.goto target=block direction=prev` |
 | `/` | search forward | `prompt.open kind=search direction=forward` |
 | `?` | search backward | `prompt.open kind=search direction=backward` |
-| `n` | the next match | `search.next` |
-| `N` | the previous match | `search.prev` |
+| `n` | the next match, in the direction of the search | `search.next` |
+| `N` | the next match the other way | `search.prev` |
 | `esc` | clear the highlighted matches | `search.clear` |
 | `:` | type a command | `prompt.open kind=command` |
 | `q` | quit | `session.close` |
 
 A number before a key is a count: `5 j` goes five lines down. In a
 directory and in a list of results `j` and `k` go to the next and the
-previous entry, also when a long one wraps over several rows. A search
-takes a regular expression. These are only the first keys you need. The
+previous entry, also when a long one wraps over several rows. After `/`
+`n` goes down and `N` up; after `?` it is the other way round. `enter` on
+an empty `/` or `?` line repeats the last search of the document, down or
+up, and `n` then goes on that way. A search
+looks for the text as you type it, not for a regular expression;
+`pathlamp +/PATTERN FILE` and `search.start mode=regex` take one. These are only the first keys you need. The
 whole list is in the [key sheet](keys.md), and `f1` shows it inside the
 program.
 

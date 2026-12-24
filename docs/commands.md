@@ -1043,7 +1043,7 @@ Result: object
 
 Layer: view · Stability: unstable
 
-Closes the prompt and runs its line as a command string (`method key=value ...`, the grammar of `pathlamp ctl`). An empty line runs nothing. A line that does not parse (error -32700) or a command that fails returns that error, shows its message on the status line and leaves the prompt open with the line as typed. The line joins the prompt's history when the command ran. The other kinds do what `prompt.open` says of them. A `project` prompt answers the handle of the `search.tree` job it started as `{job}`; the others answer nothing. Error 1002 (prompt.not_open) when no prompt is open.
+Closes the prompt and runs its line as a command string (`method key=value ...`, the grammar of `pathlamp ctl`). An empty line runs nothing. A line that does not parse (error -32700) or a command that fails returns that error, shows its message on the status line and leaves the prompt open with the line as typed. The line joins the prompt's history when the command ran. The other kinds do what `prompt.open` says of them. An empty line of a `search` prompt repeats the last accepted search of the document, with its options, from the cursor in the direction of the prompt, which is then the direction of `search.next`: a jump to the match, and the matches are highlighted. With no search to repeat, or no match, it returns the error `search.next` gives and closes the prompt, as `prompt.abort` does. A `project` prompt answers the handle of the `search.tree` job it started as `{job}`; the others answer nothing. Error 1002 (prompt.not_open) when no prompt is open.
 
 No parameters.
 
@@ -1219,7 +1219,7 @@ Result: object {matches}
 
 Layer: session · Stability: unstable
 
-Moves the cursor `count` (default 1) matches forward from where it is now, to the start of the match, with no history entry. Uses the pattern and options of the search in progress, else of the last accepted one. Going past the end of the document goes on from the start, and `wrapped` says so. Makes the matches of that pattern the highlighted ones, as `search.matches` returns them, also after `search.clear`. Returns the location and `wrapped`. No pattern set yet, or no match for it: error 1002; no document open, error 1001.
+Moves the cursor `count` (default 1) matches on from where it is now, in the direction of the last accepted search of the document (backward after `search.start direction=backward` or a `?` prompt), to the start of the match, with no history entry; the direction stays as it is. Uses the pattern and options of the search in progress, which it goes forward in, else of the last accepted one. Going past the end of the document (backward: the start) goes on from the other end, and `wrapped` says so. Makes the matches of that pattern the highlighted ones, as `search.matches` returns them, also after `search.clear`. Returns the location and `wrapped`. No pattern set yet, or no match for it: error 1002; no document open, error 1001.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -1231,7 +1231,7 @@ Result: object {anchor, path, pos, view, wrapped}
 
 Layer: session · Stability: unstable
 
-As `search.next`, but `count` matches backward; past the start of the document it goes on from the end. Likewise makes the pattern's matches the highlighted ones.
+As `search.next`, but against the direction of the last accepted search: backward after a forward one, forward after a backward one, and backward while a search is in progress. The direction stays as it is. Likewise makes the pattern's matches the highlighted ones.
 
 | Parameter | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
