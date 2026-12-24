@@ -61,3 +61,29 @@ so that `n` goes on from it.
 * The cursor mode still ends when a pane takes the focus.
 * A heading chosen in the contents is a motion, not a jump: `nav.back` is as
   today.
+
+## Implementer's notes (2026-12-24)
+
+* **One rule**, `Position::same_place` in `place.rs`: while the view has no
+  character to tell, the session's place holds as long as the cursor is on the
+  line. The end of the cursor mode is no motion, so nothing is done for a pane,
+  a prompt, a copy or `view.column enabled=false` by itself.
+* **The mode ends in one way**, `DocView::end_column` (`held.rs`): the view stays
+  on the text the mode was on. That also holds for joined lines and for a row
+  that draws no text (a table's divider), where view and session were on
+  different lines.
+* **The directory pane** goes back to the place in the history entry that was
+  left (`away.rs`), which the session has found again after a reload, and asks
+  the same rule whether the area is still on it.
+* **Found on the way**, each with a red test in `tests/place_in_line.rs`: Escape
+  from a search when a script turned the mode off meanwhile; a place told by a
+  script before the directory pane; a character that the narrower text beside
+  the pane does not draw; the status line that spoke of the start of the line.
+* **Left as they are**, all older:
+  * With the mode on, a new layout may tell its character again: another one
+    when the row now breaks at the space it was on, and the mode's own when a
+    script had told another. When it is told depends on what turns the loop
+    after a resize.
+  * The mode turned on in a prompt, then Escape, on a row of joined lines: the
+    view and the session may be on different lines.
+  * A script's place on a table's divider in the mode is lost when it ends.
