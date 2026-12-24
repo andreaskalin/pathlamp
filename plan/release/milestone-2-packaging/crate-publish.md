@@ -315,4 +315,5 @@ on that commit; its CI run was cancelled, since the version was up already and
 trusted publishing is not set up. Left: steps 6 and 7 of `docs/releasing.md`.
 The same evening, at his word: the ruleset "release tags" (only an administrator, he
 alone, makes, moves or deletes a tag `v*`) and the environment `release`, for tags
-`v*` only.
+`v*` only. Andreas set up trusted publishing for the 23 crates with a script on the API
+of crates.io, and revoked both tokens. Left: a tag run that exchanges a token.

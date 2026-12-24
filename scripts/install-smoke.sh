@@ -1,6 +1,8 @@
 #!/bin/sh
 # Install smoke test: installs the `pathlamp` binary the way a user
 # would and checks that `pathlamp --version` names the workspace version.
+# A build from a path may say its commit after it, `pathlamp 0.1.0
+# (3f2a91c)`; the published crate says the version alone.
 #
 #   scripts/install-smoke.sh --registry                 cargo install pathlamp
 #   scripts/install-smoke.sh --path crates/pathlamp     before the publish
@@ -66,7 +68,21 @@ else
 fi
 
 actual=$("$root/bin/pathlamp" --version)
-if [ "$actual" != "pathlamp $expect" ]; then
+ok=''
+if [ "$actual" = "pathlamp $expect" ]; then
+    ok=yes
+elif [ "$mode" = path ]; then
+    commit=${actual#"pathlamp $expect ("}
+    commit=${commit%")"}
+    # Seven hexadecimal digits or more, and nothing else around them.
+    if [ "$actual" = "pathlamp $expect ($commit)" ] && [ "${#commit}" -ge 7 ]; then
+        case $commit in
+        *[!0-9a-f]*) ;;
+        *) ok=yes ;;
+        esac
+    fi
+fi
+if [ -z "$ok" ]; then
     echo "install-smoke: expected 'pathlamp $expect', got '$actual'" >&2
     exit 1
 fi

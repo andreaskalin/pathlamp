@@ -42,8 +42,8 @@ env:
   CARGO_INCREMENTAL: "0"
   CARGO_PROFILE_DEV_DEBUG: "line-tables-only"
 
-# A job that hangs is ended after 75 minutes; the slowest took 29 on
-# 2026-12-20. `publish` has no such limit: crates.io may make the first one
+# A job that hangs is ended after 75 minutes, the one on an Intel Mac after
+# 120; the slowest of the others took 29 on 2026-12-20. `publish` has no such limit: crates.io may make the first one
 # wait for hours.
 jobs:
   linux-glibc:
@@ -201,7 +201,25 @@ jobs:
       - run: cargo install --locked cargo-deny
       - run: cargo xtask ci
 
+  # The Mac a publish waits for. GitHub had almost no arm64 Mac to give from
+  # 2026-12-22 on, and an Intel one each time (P112). It is slow: 63 to 70
+  # minutes without a cache on 2026-12-24.
   macos:
+    runs-on: macos-26-intel
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: command -v jq || brew install jq
+      - run: cargo install --locked cargo-deny
+      - run: cargo xtask ci
+
+  # The Mac most readers have. When there is no machine the job is cancelled,
+  # and the run is marked as failed, but a publish does not wait for it.
+  macos-arm64:
     runs-on: macos-latest
     timeout-minutes: 75
     steps:
@@ -242,8 +260,8 @@ jobs:
   # secret: GitHub signs a short-lived OIDC token for it, which crates.io's
   # own action trades for a token that expires after 30 minutes. The
   # setup is in docs/releasing.md.
-  # Nothing is published before every check has run on the tagged
-  # commit (Andreas, 2026-12-13). A job with `continue-on-error` counts
+  # Nothing is published before every check but the one on an arm64 Mac has
+  # run on the tagged commit (Andreas, 2026-12-13 and 2026-12-24). A job with `continue-on-error` counts
   # as passed here even when it fails: remove that before a release.
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
