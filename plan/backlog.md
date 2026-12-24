@@ -346,6 +346,13 @@ From an external review (Codex, 2026-10-06).
   has them; today `,` `.` and shift-left/right scroll sideways in
   every profile. Andreas (2026-11-04): not now; only if someone else
   asks for it.
+* **A search for the text as typed, with a key of its own.** Andreas
+  (2026-12-24, P110): `/` and `?` take a regular expression, as in `less`
+  and vim; a literal search, for `foo(` without a backslash, gets another
+  key. `search.start mode=plain` has it already; needed are a `mode` preset
+  for `prompt.open kind=search` (a contract row), a prompt that says which
+  it is, and an unmodified key in each profile. `less` changes the mode
+  within the prompt with `ctrl-r`. Waits until 0.2 and 0.3 are done.
 * **Include and exclude globs for a tree search.** Andreas
   (2026-11-15): his grep habit is `--include=*.cs --include=*.sql
   --exclude-dir=bin --exclude-dir=obj --exclude-dir=.worktrees`, and in
