@@ -180,6 +180,7 @@ pub(crate) fn classify(session: &mut Session) -> Option<Searched> {
     let typing = crate::prompt::is_open(session);
     let live = session.search_number();
     let returned = session.search_returned();
+    let moved = session.moved_generation();
     let current = session.current_location();
     // A search just cancelled has put the location where it began.
     let start = session.search_start().or(current);
@@ -188,6 +189,9 @@ pub(crate) fn classify(session: &mut Session) -> Option<Searched> {
         .map(|start| (start.path.clone(), start.pos));
     let revision = session.current_plain().map(|document| document.revision);
     let view = view_state(session);
+    // Whether a search that is no longer in progress was cancelled since the
+    // view last looked, which may not have seen it at all.
+    let gone = view.moved_since_shown(moved);
     let unchanged = view.search.history.is_some() && view.search.history == now;
     view.search.history = now;
     let seen = std::mem::replace(&mut view.search.live, live);
@@ -206,8 +210,8 @@ pub(crate) fn classify(session: &mut Session) -> Option<Searched> {
         return None;
     }
     let origin = origin.or_else(|| {
-        // Also of a search begun and cancelled since the view last looked.
-        let number = live.or(returned).filter(|&number| Some(number) != seen)?;
+        let begun = live.or(returned.filter(|_| gone));
+        let number = begun.filter(|&number| Some(number) != seen)?;
         let (path, pos) = start?;
         view.taken_by(number, path, pos, revision)
     });

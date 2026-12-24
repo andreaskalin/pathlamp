@@ -302,9 +302,17 @@ impl DocView {
         if on.revision != self.revision() {
             return;
         }
-        self.record = true;
-        self.record_line = on.line;
-        self.column = self.column.and(on.column.or(self.column));
+        self.standing_through(|view| {
+            view.record = true;
+            view.record_line = on.line;
+            view.column = view.column.and(on.column.or(view.column));
+        });
+    }
+
+    /// The line of the record view the column cursor was last moved to.
+    pub(crate) fn line_in_record(&self) -> Option<usize> {
+        let (_, line) = self.record_line.as_ref().filter(|_| self.record)?;
+        Some(*line)
     }
 
     /// The table (its block id) and the row of the record shown in place

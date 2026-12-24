@@ -1649,16 +1649,18 @@ impl ViewState {
     /// has been from now on: a search begins there. The line is the one the
     /// session has if the cursor's row shows it (a table's divider shows the
     /// line above and the line below), else the row's own: the view may have
-    /// brought the cursor onto the screen, off the session's line.
-    pub(crate) fn tell_place_shown(&mut self) -> Option<Position> {
+    /// brought the cursor onto the screen, off the session's line. With it
+    /// whether the session has that place already.
+    pub(crate) fn tell_place_shown(&mut self) -> Option<(Position, bool)> {
         let position = self.active().position()?;
         let line = self
             .session_line_now()
             .filter(|&line| self.active().cursor_row_shows(line))
             .unwrap_or_else(|| self.active().told_line(position));
+        let known = self.reported == Some(position) && self.session_line == line;
         self.reported = Some(position);
         self.session_line = line;
-        Some(Position { line, ..position })
+        Some((Position { line, ..position }, known))
     }
 
     /// Lays the block `id` of the active view out in `mode`, the view
