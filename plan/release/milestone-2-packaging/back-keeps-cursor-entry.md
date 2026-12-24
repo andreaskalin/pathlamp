@@ -84,3 +84,48 @@ so that I can go on with the next hit.
   cursor is on the character left.
 * After a reload that only added lines above, the whole screen is the one
   left, as the tests ask.
+
+## Implementer's notes (2026-12-24)
+
+* **How:** `crates/pathlamp-tui/src/place.rs`. The view tells `top_row` and
+  `cursor_row` with the lines; Back, Forward and `nav.jump` show the rows
+  (`DocView::show_left`) while they show the location's line, else the line
+  itself, on the screen. While only rows differ, `nav.update` is sent without
+  the cursor's line, so that the session keeps its column (`n` goes on from
+  it).
+* **In the cursor mode no `cursor_row` is told:** the character says the row,
+  on any screen, and its absence says that the mode begins there again.
+* **A small memory in the client after all** (`Screens`, 1 000 places): the
+  numbers do not say what screen they were counted on. It is found by path and
+  numbers, not by history entry, so merged and removed entries do not concern
+  it. It is needed for a top past the last full screen (a step to the last
+  heading) and for a place picked while the history pane makes the text
+  narrower. Forgotten, the numbers are hints.
+* **What it could replace:** `held.rs` nothing: it finds the text again in
+  another layout, which row numbers cannot. `away.rs`: closing the help on the
+  same screen now goes the same way; the rest (a resize or a reload while the
+  help or the directory pane is open) needs the text and stays. The search's
+  `Origin`: its `past_end` is the same problem, but it is counted over
+  reloads and relayouts while typing; left. `ViewState::restore` (Escape from
+  `:`) still goes by lines; it belongs to command-prompt-keeps-column.
+* **Two tests of `back_keeps_place.rs` cannot pass,** at the red commit
+  neither: their premises are wrong.
+  `a_later_row_of_a_wrapped_line_under_an_uncut_top`: three rows down scroll
+  the view (`walk(2, 0)` and cursor row 2 is meant).
+  `view_follow_on_a_hit_and_nav_back_returns_to_the_entry`: eight entries down
+  leave an uncut top (`walk(7, 0)` cuts it). So corrected, both pass.
+* **One property fails now and then:**
+  `any_place_keeps_its_line_on_a_screen_of_another_size`, for a cursor on a
+  space where the line breaks at the other width: it is not drawn there, and
+  the cursor is on the next character. With that allowed, 4 000 cases pass.
+* **Older tests changed,** all because Back now gives the screen left:
+  `pane_close_place_cases.rs` (over the help: the screen left, not the first
+  row of the line), `reload_then_move.rs` (Back and Forward together move
+  nothing), `search_origin.rs` (on a lower screen the cursor is on the
+  session's line). The window property leaves the two numbers out; the oracle
+  is as it was.
+* **Remaining, by a probe of random places** (15 of 7 120 on the same screen,
+  where the branch point had about 4 of 10): the cursor mode begun again after
+  the directory pane, which is no Back; a help made again for another width; a
+  top past the end that opening the directory pane had moved; the divider of a
+  table in the cursor mode.
