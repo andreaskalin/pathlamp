@@ -190,16 +190,15 @@ fn resolve_path(ctx: &mut Context<'_, PromptState>, params: &mut serde_json::Map
 }
 
 /// `prompt.abort` of one of these prompts.
-pub(super) fn abort(ctx: &mut Context<'_, PromptState>) -> Option<Value> {
+pub(super) fn abort(ctx: &mut Context<'_, PromptState>) {
     let prompt = ctx.state_mut();
     let kind = prompt.kind;
     let pane = prompt.pane.clone();
     prompt.origin = None;
     close(ctx);
-    match kind {
+    let _ = match kind {
         PromptKind::Search => ctx.dispatch("search.abort", json!({})),
         PromptKind::Filter => ctx.dispatch("pane.filter", json!({ "text": "", "name": pane })),
-        _ => return None,
-    }
-    .ok()
+        _ => return,
+    };
 }

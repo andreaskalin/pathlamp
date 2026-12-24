@@ -102,7 +102,7 @@ fn escape_goes_to_the_entry_the_prompt_was_opened_at_not_to_an_older_one_like_it
         ok(view, "doc.close", json!({"path": help}));
         ok(view, "prompt.abort", json!({}));
 
-        assert_eq!(place(view), (json!(paths[0]), json!(40), 1), "{kind}");
+        assert_eq!(place(view), (json!(paths[0]), json!(30), 1), "{kind}");
     }
 }
 

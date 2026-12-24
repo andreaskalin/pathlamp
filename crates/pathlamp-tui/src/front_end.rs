@@ -306,6 +306,7 @@ fn catch_up(session: &mut Session, coloured: Option<bool>) {
     crate::indexing::reask(session);
     crate::help::fit(session);
     view::follow(session);
+    crate::prompt::give_back(session);
     view::follow_config(session);
     crate::format::refresh(session);
     crate::implicit::refresh(session);
@@ -322,8 +323,9 @@ fn catch_up(session: &mut Session, coloured: Option<bool>) {
     crate::search_marks::refresh(session);
     crate::results::refresh(session);
     crate::prompt::refresh(session);
-    tell_place(session);
+    // Before the session is told: the end of the cursor mode with the place.
     crate::column::leave_unfocused(session);
+    tell_place(session);
     crate::record::leave_changed(session);
     // Hints sit on top of the pane layer's entry, which pops only its
     // own: lift them off while the panes sync, put them back after.

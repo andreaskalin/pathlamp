@@ -54,7 +54,7 @@ use serde_json::{Value, json};
 
 use crate::held::{Anchor, Character, HeldPlace, Shape};
 use crate::record::RecordOn;
-use crate::view::{Current, DocView, Position, ViewState, view_state};
+use crate::view::{Current, DocView, ViewState, view_state};
 use crate::window::row_holding;
 
 /// The history as the view last saw it: the entry the session is at, and
@@ -113,8 +113,6 @@ struct Took {
     /// The offset of the session's cursor, when the prompt had the search
     /// begin elsewhere in its line.
     at: Option<usize>,
-    /// Where the view was.
-    position: Option<Position>,
 }
 
 /// A move of the session's location that is a search within the document.
@@ -141,6 +139,19 @@ impl Origin {
     /// Whether the cursor mode was on where the search began.
     pub(crate) fn has_column(&self) -> bool {
         self.place.has_column()
+    }
+
+    /// The sideways scroll it was taken with.
+    pub(crate) fn hscroll(&self) -> usize {
+        self.place.hscroll()
+    }
+
+    /// This place, to be shown in a text it was not counted in.
+    pub(crate) fn in_another_text(self) -> Self {
+        Origin {
+            revision: None,
+            ..self
+        }
     }
 
     /// Whether this is where the search that began at `start` did, counted
@@ -498,9 +509,28 @@ impl ViewState {
         self.search.took.at = at;
     }
 
-    /// Where the view was when the last search it knows of began.
-    pub(crate) fn before_search(&self) -> Option<Position> {
-        self.search.took.position
+    /// The place the search just aborted began at, the offset that the
+    /// session, now at `pos`, will have there ([`give_back`]), and the record
+    /// view it took. `None` when it has no place in the document shown.
+    pub(crate) fn search_began(&self, pos: Pos) -> Option<(Origin, usize, Option<RecordOn>)> {
+        let shown = self.active();
+        let here = shown.path.as_ref() == Some(&self.search.path);
+        let origin = self.search.origin.filter(|_| here)?;
+        let took = &self.search.took;
+        let at = took.at.zip(shown.text.as_ref());
+        let at = at.filter(|(at, text)| text.line_of(*at..*at) == pos.line);
+        let at = at.map_or(pos.offset, |(at, _)| at);
+        Some((origin, at, took.record.clone()))
+    }
+
+    /// The place shown, which the session has at `pos`, to be shown again
+    /// ([`Self::show_place_of`]).
+    pub(crate) fn place_shown(&mut self, pos: Pos) -> Option<Origin> {
+        let line = self.session_line_now()?;
+        let rows = self.active_rows().ok()?;
+        let shown = self.active_mut();
+        let place = shown.place_to_keep(Some(line))?;
+        Some(shown.origin_at(0, place, pos, rows))
     }
 
     /// Remembers what search `number` takes, which begins at `start` in the
@@ -522,7 +552,6 @@ impl ViewState {
             record_asked: false,
             focus: here && focused,
             at: None,
-            position: self.active().position(),
         };
         self.search.path = path;
         origin
@@ -583,6 +612,21 @@ impl ViewState {
         hscroll: usize,
         rows: usize,
     ) -> Origin {
+        let origin = self.show_place_of(origin, pos, hscroll, rows);
+        if let Some(kept) = &mut self.search.origin {
+            *kept = origin;
+        }
+        origin
+    }
+
+    /// [`Self::show_origin`] for any place taken as one.
+    pub(crate) fn show_place_of(
+        &mut self,
+        origin: Origin,
+        pos: Pos,
+        hscroll: usize,
+        rows: usize,
+    ) -> Origin {
         self.lay_out_sideways(hscroll);
         let shown = self.active_mut();
         shown.hscroll = hscroll;
@@ -621,10 +665,7 @@ impl ViewState {
             shown.end_column();
         } else if turned {
             // A record without a value to be on leaves it off.
-            let _ = shown.column_on(&[]);
-        }
-        if let Some(kept) = &mut self.search.origin {
-            *kept = origin;
+            let _ = shown.column_on(&[], None);
         }
         origin
     }

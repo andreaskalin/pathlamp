@@ -1494,17 +1494,6 @@ impl ViewState {
 
     /// The keys pending, as shown in the status line. The loop sets it
     /// after every key and command.
-    /// Puts the active view back where `position` was, and has the
-    /// session told of it.
-    pub(crate) fn restore(&mut self, position: Position) {
-        if let Ok(rows) = self.active_rows() {
-            let shown = self.active_mut();
-            shown.hscroll = position.hscroll;
-            shown.show_line(position.line, Some(position.rows.top_line), rows);
-        }
-        self.reported = None;
-    }
-
     pub(crate) fn set_pending(&mut self, pending: String) {
         self.pending = pending;
     }
@@ -1887,11 +1876,27 @@ pub(crate) struct Current {
 }
 
 impl Current {
-    /// Whether the document is made by the session, which says itself what
-    /// line is current when it makes it anew: a listing or the help.
+    /// [`is_generated`] of the document.
     pub(crate) fn is_generated(&self) -> bool {
-        matches!(self.kind.as_str(), "directory" | "help")
+        generated(&self.kind)
     }
+}
+
+/// The kind of `document` as the protocol names it.
+fn kind_of(document: &pathlamp_core::Document) -> String {
+    let kind = serde_json::to_value(document.kind).ok();
+    let name = kind.as_ref().and_then(Value::as_str);
+    name.unwrap_or_default().to_owned()
+}
+
+fn generated(kind: &str) -> bool {
+    matches!(kind, "directory" | "help")
+}
+
+/// Whether `document` is made by the session, which says itself what line is
+/// current when it makes it anew: a listing or the help.
+pub(crate) fn is_generated(document: &pathlamp_core::Document) -> bool {
+    generated(&kind_of(document))
 }
 
 /// Brings the view up to date with the session's current location: if
@@ -1940,10 +1945,7 @@ pub fn follow(session: &mut Session) {
         path: d.path.clone(),
         revision: d.revision,
         edition,
-        kind: serde_json::to_value(d.kind)
-            .ok()
-            .and_then(|kind| kind.as_str().map(str::to_owned))
-            .unwrap_or_default(),
+        kind: kind_of(d),
     });
     let leaves = current
         .as_ref()

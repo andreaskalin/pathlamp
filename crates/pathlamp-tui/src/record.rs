@@ -278,6 +278,7 @@ pub(crate) struct InRecord {
 }
 
 /// The record view as it was on, to be turned on again on the same row.
+#[derive(Clone)]
 pub(crate) struct RecordOn {
     /// The revision of the document it was in.
     revision: Option<u64>,
