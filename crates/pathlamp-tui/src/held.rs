@@ -27,14 +27,16 @@ use crate::view::DocView;
 use crate::window::row_holding;
 
 /// Where a view stands: its cursor and top layout lines (counted in the
-/// whole layout), its horizontal scroll and the offset of its column
-/// cursor. A motion of the reader changes one of them.
+/// whole layout), its horizontal scroll, the offset of its column cursor and
+/// the one the cursor was placed at in its row, which says what line of a
+/// row of several it is on. A motion of the reader changes one of them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Anchor {
     cursor: usize,
     top: usize,
     hscroll: usize,
     column: Option<usize>,
+    placed: Option<usize>,
 }
 
 /// What decides where the lines of a text break into rows: in two
@@ -119,6 +121,7 @@ impl DocView {
             top: self.global_top(),
             hscroll: self.hscroll,
             column: self.column,
+            placed: self.placed_in_row(),
         }
     }
 
@@ -186,7 +189,7 @@ impl DocView {
     }
 
     /// Whether the view stands where a line typed in the search prompt
-    /// left it, in the cursor mode, also over the new layouts since.
+    /// left it, also over the new layouts since.
     pub(crate) fn stands_typed(&self) -> bool {
         self.typed
             .is_some_and(|typed| typed.anchor == self.anchor())

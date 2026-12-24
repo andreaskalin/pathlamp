@@ -217,7 +217,7 @@ backlog items):
 * [x] [A table's divider fits with ambiguous characters taken as wide](milestone-2-packaging/table-wide-divider.md) — 1 pt (found 2026-12-20 by table-cell-width-per-run; split roles)
 * [x] [Rules and frames fit with ambiguous characters taken as wide](milestone-2-packaging/ambiguous-wide-rules.md) — 2 pts (found 2026-12-22 by table-wide-divider; split roles)
 * [x] [Formatting what is formatted, and cancelling a search by command, keep the place](milestone-2-packaging/format-and-abort-place.md) — 2 pts (found 2026-12-20 by the review of search-return-place; split roles)
-* [ ] [With the cursor mode off, a search begins and ends without moving the screen](milestone-2-packaging/search-place-mode-off.md) — 5 pts (found 2026-12-20 by the review of search-return-place; split roles)
+* [x] [With the cursor mode off, a search begins and ends without moving the screen](milestone-2-packaging/search-place-mode-off.md) — 5 pts (found 2026-12-20 by the review of search-return-place; split roles)
 * [ ] [A reload keeps the cursor on its character when lines above it go away](milestone-2-packaging/reload-character-above-top.md) — 2 pts (found 2026-12-20 by search-return-place; split roles)
 * [x] [Panes, reloads and a narrow screen do not end the program](milestone-2-packaging/panes-random-panics.md) — 3 pts (found 2026-12-20 by the review of reload-while-typing; split roles)
 * [x] [Enter in the history pane after another file was opened goes to the entry chosen](milestone-2-packaging/history-pane-stale-entry.md) — 5 pts (3 before P102; found 2026-12-20 by the review of pane-close-place; split roles)

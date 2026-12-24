@@ -284,10 +284,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             Layer::Session,
             Stability::Unstable,
             "Ends the search and restores the location and view captured \
-             at `search.start`, exactly, with no history entry; in a file \
-             closed and opened again since, or a directory that is \
-             filtered or has a folder collapsed, the nearest place it \
-             has. No search in progress: error 1002. Returns the \
+             at `search.start`, exactly, with no history entry; in a \
+             directory listed otherwise since, on the entry the search \
+             started at; in a file closed and opened again since, or a \
+             directory that no longer lists the entry, the nearest place \
+             it has. No search in progress: error 1002. Returns the \
              location.",
         ),
         |open: &mut Open, _: NoParams| {
@@ -302,7 +303,8 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
 }
 
 fn start(open: &mut Open, p: StartParams) -> Result<Found, Error> {
-    let previous = open.set_search(None);
+    let mut previous = open.set_search(None);
+    let begun_on = previous.as_mut().and_then(|live| live.entry.take());
     let number = previous.and_then(|previous| restore(open, previous));
     let (Some(document), Some(location), Some(kept)) =
         (open.current(), open.location(), open.leaving())
@@ -326,6 +328,9 @@ fn start(open: &mut Open, p: StartParams) -> Result<Found, Error> {
         session,
         start,
         kept,
+        entry: begun_on
+            .filter(|_| number.is_some())
+            .or_else(|| open.entry_here()),
     };
     Ok(show(open, live, true))
 }
