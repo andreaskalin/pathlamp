@@ -20,9 +20,9 @@ so that a file that changes does not move what I read.
 
 ## Acceptance criteria
 
-- [ ] After any resize while a search is typed, a reload leaves the screen
+- [x] After any resize while a search is typed, a reload leaves the screen
       where it is when the match is the same and on the screen.
-- [ ] The view and the session are at the same place after Escape in the
+- [x] The view and the session are at the same place after Escape in the
       JSON case, or the story says why not.
 
 ## Execution notes
@@ -134,8 +134,8 @@ Tests: `typed_place_after_resize.rs` (7, all red on b21dfd69) and
    A single change was right in 676 of 676 cases.
 2. **Another record that looks alike** is taken for the line, changed, and
    `stage` says `text` where `main` said `line`: a rotated JSON Lines log whose
-   records share their keys (162 of 556), `- [ ] call Bob` replaced by
-   `- [ ] eat`, `let a = foo();` by `let b = bar();`. The place is on the same
+   records share their keys (162 of 556), `- [x] call Bob` replaced by
+   `- [x] eat`, `let a = foo();` by `let b = bar();`. The place is on the same
    line as on `main`; what is lost is the honest answer.
 3. **The screen scrolls although the new place is on it**, when the place was
    lost (stage `line`, or inside a change): the screen goes with the character
@@ -159,7 +159,7 @@ pathlamp-nav and pathlamp-tui only the 17 fail.
 * Finding 3, red: `reload_lost_place.rs` (3); guard:
   `reload_lost_place_guards.rs` (1). Both in pathlamp-tui.
 * Findings 1 and 2 pull against each other. The JSON with the changed time
-  keeps about 60 % of the line, `- [ ] call Bob` and `- [ ] eat` 67 %, so a
+  keeps about 60 % of the line, `- [x] call Bob` and `- [x] eat` 67 %, so a
   higher share of the line alone cannot tell them apart. The length of the
   common parts can (`CONTEXT` bytes or more in the JSON).
 * A place inside one single change still goes to the start of the change
@@ -262,3 +262,11 @@ in common need not be compared with its neighbours.
   200 kB, 76 ms for 1 MB, 0.7 s for 8 MB (debug: 0.2, 0.9 and 7.2 s).
 * **Left:** of records of about 90 bytes that were all sorted another way,
   half are found; shorter ones have no block of their own and are not.
+
+**Verified (orchestrator, 2026-12-24):** made-with-ai-said,
+typed-place-after-resize and reload-character-above-top were merged together:
+full `xtask ci` passed on the combination, and `xtask red` for every red commit
+of both branches (1 and 18). The two place stories had two opus reviews, whose
+findings were corrected red tests first, and a re-check that found nothing to
+stop the merge; what it left is in long-line-reload-cost and
+prompt-over-several-reloads. The publish dry run and a trial install passed.

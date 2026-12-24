@@ -25,12 +25,12 @@ so that I can decide for myself what I think of that.
 
 ## Acceptance criteria
 
-- [ ] `pathlamp --help` ends with the line, and the man page has it.
-- [ ] `pathlamp --acknowledgements` has the text before the third-party
+- [x] `pathlamp --help` ends with the line, and the man page has it.
+- [x] `pathlamp --acknowledgements` has the text before the third-party
       licences.
-- [ ] Both READMEs have the same text; a test fails when one of the three
+- [x] Both READMEs have the same text; a test fails when one of the three
       long texts differs.
-- [ ] `pathlamp --version` is unchanged.
+- [x] `pathlamp --version` is unchanged.
 
 ## Execution notes
 
@@ -68,3 +68,11 @@ so that I can decide for myself what I think of that.
   `spawn_runs_the_real_pathlamp_binary_and_shows_its_help`
   (`crates/pathlamp-ptytest/tests/harness.rs`) 100 rows tall: the new line at the
   end of the help had moved its first line off a screen of 80.
+
+**Verified (orchestrator, 2026-12-24):** made-with-ai-said,
+typed-place-after-resize and reload-character-above-top were merged together:
+full `xtask ci` passed on the combination, and `xtask red` for every red commit
+of both branches (1 and 18). The two place stories had two opus reviews, whose
+findings were corrected red tests first, and a re-check that found nothing to
+stop the merge; what it left is in long-line-reload-cost and
+prompt-over-several-reloads. The publish dry run and a trial install passed.

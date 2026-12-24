@@ -18,7 +18,7 @@ so that a selection or a lookup starts where I was.
 
 ## Acceptance criteria
 
-- [ ] In that case, and with lines removed inside a wrapped paragraph, the
+- [x] In that case, and with lines removed inside a wrapped paragraph, the
       cursor is on its character after the reload and the character is on
       the screen.
 
@@ -49,3 +49,11 @@ No existing test was changed.
 * The same happened below the screen, when lines were added above in the same
   paragraph: `reload_below_bottom.rs`.
 * The comparison with `main` is in typed-place-after-resize.
+
+**Verified (orchestrator, 2026-12-24):** made-with-ai-said,
+typed-place-after-resize and reload-character-above-top were merged together:
+full `xtask ci` passed on the combination, and `xtask red` for every red commit
+of both branches (1 and 18). The two place stories had two opus reviews, whose
+findings were corrected red tests first, and a re-check that found nothing to
+stop the merge; what it left is in long-line-reload-cost and
+prompt-over-several-reloads. The publish dry run and a trial install passed.
