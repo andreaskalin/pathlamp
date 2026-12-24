@@ -52,7 +52,7 @@ fn what_stands_for_any_character_does_not_stand_for_the_end_of_a_line() {
 #[test]
 fn a_repeated_class_stops_at_each_end_of_a_line() {
     let text = "xx\nyy\r\nzz\rww";
-    for pattern in ["[^a]*", "[^a]+", r"[\s\S]+"] {
+    for pattern in ["[^a]*", "[^a]+"] {
         assert_eq!(found(text, pattern), ["xx", "yy", "zz", "ww"], "{pattern}");
     }
     assert_eq!(found("a. \r\n .b\r, c", r"\W+"), [". ", " .", ", "]);

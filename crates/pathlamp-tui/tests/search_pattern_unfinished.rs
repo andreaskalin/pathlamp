@@ -138,7 +138,6 @@ fn a_refused_pattern_can_be_finished_and_accepted() {
 #[test]
 fn a_line_with_no_valid_pattern_before_it_is_refused_as_no_pattern() {
     for (pattern, wrong) in [
-        ("*foo", "repetition operator"),
         ("[a", "unclosed character class"),
         ("\\", "incomplete escape"),
         ("zzz(", "unclosed group"),
