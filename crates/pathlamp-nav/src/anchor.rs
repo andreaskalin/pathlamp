@@ -144,7 +144,7 @@ impl Common {
         while !old.is_char_boundary(old.len() - end) {
             end -= 1;
         }
-        let between = |text: &'_ str| start..text.len() - end;
+        let between = |text: &str| start..text.len() - end;
         let mut runs = runs(&old.as_bytes()[between(old)], &new.as_bytes()[between(new)]);
         for run in &mut runs {
             run.old += start;
