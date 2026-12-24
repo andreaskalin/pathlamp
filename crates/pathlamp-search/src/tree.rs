@@ -743,7 +743,7 @@ mod tests {
         let (_tmp, root) = dir("across");
         write(&root, "a.txt", b"x\nfoo\nbar\ny\n");
         let regex = Matcher::new(&Query {
-            pattern: r"foo\s+bar".into(),
+            pattern: r"foo\nbar".into(),
             mode: Mode::Regex,
             ..Query::default()
         })

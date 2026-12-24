@@ -9,7 +9,7 @@ mod search_pattern_common;
 use search_pattern_common::*;
 use serde_json::json;
 
-const TEXT: &str = "row one\nfoo\nbar\nfoo bar\nfn main {}\nsay {x} now\n";
+const TEXT: &str = "row one\nfoo\nbar\nfoo bar\nfn main() {}\nsay {x} now\n";
 
 #[test]
 fn search_start_with_a_regex_reads_a_brace_as_text_and_stays_in_the_line() {
@@ -34,7 +34,7 @@ fn search_start_with_a_regex_reads_a_brace_as_text_and_stays_in_the_line() {
 #[test]
 fn a_pattern_at_the_prompt_reads_a_brace_as_text_and_stays_in_the_line() {
     for (pattern, lines) in [
-        ("f. main {", &[5][..]),
+        ("f. main() {", &[5][..]),
         ("s.y {x}", &[6]),
         (r"foo\s+bar", &[4]),
         ("foo[^x]bar", &[4]),

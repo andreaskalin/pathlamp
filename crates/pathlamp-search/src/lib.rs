@@ -378,11 +378,10 @@ mod tests {
     fn patterns_that_can_match_a_newline_are_not_line_bound() {
         for pattern in [
             r"a
-b", r"a\sb", r"[^a]", r"(?s)a.b", r"a[
+b", r"(?s)a.b", r"a[
  ]", r"
 ", r"(a|
-)b", r"\s*x", r"a\z", r"\Aa",
-            r"(?-m)^a", r"\W",
+)b", r"a\z", r"\Aa", r"(?-m)^a",
         ] {
             assert!(!matcher(pattern, Mode::Regex).is_line_bound(), "{pattern}");
         }

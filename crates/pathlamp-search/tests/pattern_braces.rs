@@ -1,5 +1,5 @@
-//! A `{` that begins no repetition is text in a regular expression, as
-//! in vim. A repetition is `{n}`, `{n,}` or `{n,m}` after something to
+//! A `{` that begins no repetition, and an empty pair of parentheses, are
+//! text in a regular expression, as in vim. A repetition is `{n}`, `{n,}` or `{n,m}` after something to
 //! repeat. `pattern_guards.rs` has what stays as it was.
 
 use pathlamp_search::{Matcher, Mode, Query, find, matching_lines};
@@ -46,13 +46,35 @@ fn a_brace_that_begins_no_repetition_is_text() {
     }
 }
 
-/// `()` stays an empty group: the parentheses of a function are typed
-/// with backslashes, the brace of its body is not.
+/// `()` is text: an empty group matches nothing by itself, and a call is
+/// typed often. Parentheses around something are a group.
 #[test]
-fn the_brace_of_a_function_body_is_text() {
+fn an_empty_pair_of_parentheses_is_text() {
     let text = "fn main() {\nfn main {\n";
-    assert_eq!(found(text, r"fn main\(\) {"), ["fn main() {"]);
-    assert_eq!(found(text, "fn main() {"), ["fn main {"]);
+    for pattern in ["fn main() {", r"fn main\(\) {"] {
+        assert_eq!(found(text, pattern), ["fn main() {"], "{pattern}");
+    }
+    for (pattern, text, matches) in [
+        ("()", "a () b", &["()"][..]),
+        ("foo()", "foo foo()", &["foo()"]),
+        ("a.b().c", "axb().c axb.c", &["axb().c"]),
+        ("(())+", "()() a", &["()()"]),
+        ("(a)()", "a a()", &["a()"]),
+        ("[()]", "a(b)", &["(", ")"]),
+    ] {
+        assert_eq!(found(text, pattern), matches, "{pattern}");
+    }
+    // Only the first is text: the other closes no group.
+    let text = TextStore::from_bytes(b"a()");
+    assert!(find(&text, &regex(r"\()")).is_err());
+}
+
+/// With nothing before it to repeat.
+#[test]
+fn a_repetition_of_nothing_is_text() {
+    for (pattern, text) in [("{2}", "a {2}"), ("cat|{2}", "a {2}"), ("({2})", "a {2}")] {
+        assert_eq!(found(text, pattern), ["{2}"], "{pattern}");
+    }
 }
 
 #[test]
