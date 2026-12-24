@@ -8,15 +8,16 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-24, forenoon. column-kept is merged and pushed. **Two branches
+Updated 2026-12-24, forenoon. column-kept and
+search-repeats are merged and pushed. **Two branches
 under way** in `../pathlamp-wt/`:
 
 * **typed-and-reloaded-place** (typed-place-after-resize, 4 points, and
   reload-character-above-top). The review's three findings have red tests and
   are being implemented (opus agent). Then `xtask red`, full `xtask ci`, a
   short second review, merge (`main` has other plan totals: take its, add 2).
-* **search-repeats** (search-repeats-as-less): the test writer is at work. Then
-  the red check, the implementer, a review before the merge.
+* **made-with-ai** (made-with-ai-said): the test writer is at work. Needed
+  before the publish. With it `docs/releasing.md` says 22 crates, it is 23.
 
 Per story: test writer (sonnet), `xtask red`, implementer, diff read, opus
 review for the view or the history, `main` merged in, `xtask red` and full
@@ -26,10 +27,10 @@ release binary rebuilt.
 ## Now
 
 * **Phase 5 (0.3): every story done;** four milestones wait for demos.
-* **Ready to do, release 2:** made-with-ai-said (2 points; with it
-  `docs/releasing.md` says 22 crates, it is 23). To
-  file: a cursor on a markdown heading's first letter goes to the hidden `##`
-  at any reload (older, found by reload-character-above-top; 1 point).
+* **Ready to do, release 2** (filed 2026-12-24): search-takes-a-pattern (`/` as
+  a regular expression; Andreas is told and may say no), resize-keeps-match;
+  after typed-and-reloaded-place: heading-letter-over-reload,
+  changed-line-with-new-number.
 * **Waiting for CI runs (no work):** long-line-budgets-on-runners (3 of 5
   runs in a row), tags-hostile-on-runners (0 of 5). The runs of 12-22 and
   12-23 are not counted: GitHub gave no macOS machine (last run 12-21).
