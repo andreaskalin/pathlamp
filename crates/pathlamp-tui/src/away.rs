@@ -120,6 +120,11 @@ impl Left {
 }
 
 impl Away {
+    /// Remembers `known` as the location the view and the session agree on.
+    pub(crate) fn agree(&mut self, known: Value) {
+        self.known = Some(known);
+    }
+
     /// Finds the entry of the place left again in `list`, what
     /// `nav.history` returned, after entries were removed: it has the
     /// location left, or, when a reload has altered that, one in the
@@ -145,7 +150,7 @@ pub(crate) fn location(session: &Session) -> Value {
 /// Remembers that the view and the session agree on the place.
 pub(crate) fn agree(session: &mut Session) {
     let known = location(session);
-    view_state(session).away.known = Some(known);
+    view_state(session).away.agree(known);
 }
 
 /// Called by [`crate::view::follow`] when the help or a directory was
