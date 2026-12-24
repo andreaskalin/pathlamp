@@ -10,6 +10,9 @@
 use std::fs::File;
 use std::io;
 use std::path::Path;
+use std::time::Duration;
+
+use crate::console;
 
 /// A terminal size in character cells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,11 +38,48 @@ pub fn input_device() -> &'static Path {
     imp::INPUT_DEVICE.as_ref()
 }
 
-/// Opens [`input_device`] for reading the bytes the terminal sends.
-/// Unsupported on Windows, where the console delivers input records,
-/// not bytes.
-pub fn open_input() -> io::Result<File> {
-    imp::open_input()
+/// Opens [`input_device`] for reading what the terminal sends.
+pub fn open_input() -> io::Result<InputDevice> {
+    imp::open_input().map(InputDevice)
+}
+
+/// Opens [`input_device`] as a file, to be a program's standard input.
+pub(crate) fn open_device() -> io::Result<File> {
+    imp::open_device()
+}
+
+/// What the terminal sends, read by [`InputDevice::wait`] and then
+/// [`InputDevice::read`], so that a thread that must stop reading on
+/// request never is in a read, which nothing interrupts. Between the
+/// two nothing has been taken from the terminal: what is there is still
+/// for whoever reads first.
+pub struct InputDevice(imp::Input);
+
+impl InputDevice {
+    /// Waits at most `timeout` for something to read, or for the end or
+    /// a failure, so that a read would not block; `true` when there is.
+    pub fn wait(&self, timeout: Duration) -> io::Result<bool> {
+        self.0.wait(timeout)
+    }
+
+    /// Takes what is there, in order, after [`InputDevice::wait`] said
+    /// so. Empty when it was nothing to a terminal's reader, as the
+    /// release of a key on Windows. The end is an
+    /// [`io::ErrorKind::UnexpectedEof`] error.
+    ///
+    /// Resizes come from here on Windows only; on a Unix they are the
+    /// signal [`Winch`](crate::signals::Signal::Winch).
+    pub fn read(&mut self) -> io::Result<Vec<console::Output>> {
+        self.0.read()
+    }
+}
+
+/// Reads a file (a pipe, another terminal) as the terminal's bytes.
+#[cfg(unix)]
+impl From<File> for InputDevice {
+    fn from(file: File) -> InputDevice {
+        InputDevice(imp::Input(file))
+    }
 }
 
 /// Discards whatever the controlling terminal has received and nobody
@@ -54,8 +94,10 @@ pub fn discard_input() -> io::Result<()> {
 /// `true` when it has. A thread that must stop reading on request
 /// waits here rather than in a read, which nothing interrupts. Works
 /// on a terminal on every Unix, macOS included. On macOS only, an error
-/// for a descriptor numbered `FD_SETSIZE` (1024) or higher.
-pub fn wait_readable(file: &File, timeout: std::time::Duration) -> io::Result<bool> {
+/// for a descriptor numbered `FD_SETSIZE` (1024) or higher. Not on
+/// Windows, where only [`InputDevice::wait`] waits.
+#[cfg(unix)]
+pub fn wait_readable(file: &File, timeout: Duration) -> io::Result<bool> {
     imp::wait_readable(file, timeout)
 }
 
@@ -127,23 +169,48 @@ pub fn pty_foreground_process_group(master: &dyn portable_pty::MasterPty) -> io:
 #[cfg(unix)]
 mod imp {
     use std::fs::File;
-    use std::io;
+    use std::io::{self, Read};
     use std::mem::MaybeUninit;
     use std::os::fd::AsRawFd;
+    use std::time::Duration;
 
     use super::Size;
+    use crate::console::Output;
 
     pub const INPUT_DEVICE: &str = "/dev/tty";
 
-    pub fn open_input() -> io::Result<File> {
+    pub fn open_device() -> io::Result<File> {
         File::open(INPUT_DEVICE)
+    }
+
+    pub fn open_input() -> io::Result<Input> {
+        open_device().map(Input)
+    }
+
+    pub struct Input(pub File);
+
+    impl Input {
+        pub fn wait(&self, timeout: Duration) -> io::Result<bool> {
+            wait_readable(&self.0, timeout)
+        }
+
+        pub fn read(&mut self) -> io::Result<Vec<Output>> {
+            let mut buffer = [0; 4096];
+            match self.0.read(&mut buffer)? {
+                0 => Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "the terminal input ended",
+                )),
+                n => Ok(vec![Output::Bytes(buffer[..n].to_vec())]),
+            }
+        }
     }
 
     /// With `poll`, which has no limit on the descriptor's number (a
     /// raised open-files limit can put the terminal above `FD_SETSIZE`,
     /// where `select` fails). Not on macOS: see the other definition.
     #[cfg(not(target_os = "macos"))]
-    pub fn wait_readable(file: &File, timeout: std::time::Duration) -> io::Result<bool> {
+    pub fn wait_readable(file: &File, timeout: Duration) -> io::Result<bool> {
         let mut poll = libc::pollfd {
             fd: file.as_raw_fd(),
             events: libc::POLLIN,
@@ -167,7 +234,7 @@ mod imp {
     /// terminal at once, so a reader would block in its read after all.
     /// The price is an error for a descriptor at or above `FD_SETSIZE`.
     #[cfg(target_os = "macos")]
-    pub fn wait_readable(file: &File, timeout: std::time::Duration) -> io::Result<bool> {
+    pub fn wait_readable(file: &File, timeout: Duration) -> io::Result<bool> {
         let fd = file.as_raw_fd();
         if usize::try_from(fd).map_or(true, |fd| fd >= libc::FD_SETSIZE) {
             return Err(io::Error::new(
@@ -212,7 +279,7 @@ mod imp {
     }
 
     pub fn discard_input() -> io::Result<()> {
-        let device = open_input()?;
+        let device = open_device()?;
         // SAFETY: tcflush has no memory-safety preconditions; the
         // descriptor is open for as long as `device` lives.
         check(unsafe { libc::tcflush(device.as_raw_fd(), libc::TCIFLUSH) })
@@ -325,9 +392,11 @@ mod imp {
 
 #[cfg(windows)]
 mod imp {
+    use std::convert::Infallible;
     use std::fs::File;
     use std::io;
     use std::os::windows::io::AsRawHandle;
+    use std::time::Duration;
 
     use windows_sys::Win32::Foundation;
     use windows_sys::Win32::System::Console::{
@@ -336,7 +405,7 @@ mod imp {
     };
 
     use super::Size;
-    use crate::console::{self, Modal};
+    use crate::console::{self, Modal, Output};
 
     // The numbers `crate::console` writes out are those of Windows.
     const _: () = {
@@ -373,18 +442,32 @@ mod imp {
         }
     }
 
-    pub fn open_input() -> io::Result<std::fs::File> {
+    pub fn open_device() -> io::Result<File> {
+        open(INPUT_DEVICE)
+    }
+
+    pub fn open_input() -> io::Result<Input> {
         Err(unsupported())
+    }
+
+    pub struct Input {
+        _never: Infallible,
+    }
+
+    impl Input {
+        pub fn wait(&self, _timeout: Duration) -> io::Result<bool> {
+            Err(unsupported())
+        }
+
+        pub fn read(&mut self) -> io::Result<Vec<Output>> {
+            Err(unsupported())
+        }
     }
 
     pub fn discard_input() -> io::Result<()> {
-        let input = open(INPUT_DEVICE)?;
+        let input = open_device()?;
         // SAFETY: the handle is open for as long as `input` lives.
         check(unsafe { FlushConsoleInputBuffer(input.as_raw_handle()) })
-    }
-
-    pub fn wait_readable(_file: &std::fs::File, _timeout: std::time::Duration) -> io::Result<bool> {
-        Err(unsupported())
     }
 
     fn unsupported() -> io::Error {
@@ -449,7 +532,7 @@ mod imp {
     pub type RawMode = console::RawMode<File>;
 
     pub fn raw_mode() -> io::Result<RawMode> {
-        RawMode::take(open(INPUT_DEVICE)?, open(OUTPUT_DEVICE)?)
+        RawMode::take(open_device()?, open(OUTPUT_DEVICE)?)
     }
 }
 
