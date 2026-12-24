@@ -44,10 +44,8 @@ No existing test was changed.
 
 * **Cause:** `show_reloaded` (`held.rs`) put the cursor on its character and
   then brought it inside the screen of the row counted before, which left it on
-  other text. Now the screen scrolls just far enough to show the character.
+  other text. Now the screen goes with the character, which keeps its row of
+  the screen where the document allows it.
 * The same happened below the screen, when lines were added above in the same
   paragraph: `reload_below_bottom.rs`.
-* It also corrects the one-line JSON of typed-place-after-resize. There the
-  screen now goes with the cursor to where the session finds the place, which
-  can be far from the one shown.
-* **Not done:** the comparison with `main` over random sequences.
+* The comparison with `main` is in typed-place-after-resize.

@@ -68,15 +68,6 @@ Tests: `typed_place_after_resize.rs` (7, all red on b21dfd69) and
 
 ## Implementer's notes (2026-12-24)
 
-* **Stopped on a conflict; not finished.** The rule settled above and an older
-  test ask for opposite things:
-  `a_search_goes_on_from_where_its_changed_line_is_found`
-  (`reload_while_typing_cases.rs`). There `zebra` has scrolled the start of the
-  search away, and the reload changes or removes the line the search began at.
-  The match is the same and on the screen. The rule keeps the cursor in column
-  8; the test wants column 1, that of the line typed once more. The screen's
-  top is the same in both. 3 of its 16 cases differ. The test is not changed
-  and fails; it is the only one of 2636 in pathlamp-tui.
 * **Cause:** as supposed, and also without a resize: after any change between
   the start of the search and its match the line was typed once more, unless a
   row number had moved (`Typed::moved`).
@@ -84,14 +75,42 @@ Tests: `typed_place_after_resize.rs` (7, all red on b21dfd69) and
   and is found again at the same text holds the place. If the reload takes it
   off the screen, the line is typed once more. `Typed::moved` is still needed
   for a view that a new layout moved when there is no match, or another one.
-* **The JSON case** had the cause of reload-character-above-top and is
-  corrected by it, search or not: view and session are both at 2:121. That is
-  far from the character left (1547): in a changed line the session finds a
-  place no further in than the line's first 120 bytes
-  (`pathlamp-nav`, `anchor.rs`).
-* Test of this step: `typed_place_no_resize.rs`.
-* **Not done:** the comparison with `main` over random sequences, and the
-  window properties at ten times their cases.
+  A reload that shows the text formatted, or no longer, also types it again.
+* **The JSON case** had two causes. The view left the cursor on the edge of the
+  screen (reload-character-above-top), and the session found a place no further
+  in than the line's first 120 bytes. Both are corrected, search or not.
+* **A place in a changed line** (`crates/pathlamp-nav/src/anchor.rs`, module
+  comment). The same line, changed, is the line found by its snippet, or the
+  one with the same number when their common start and end cover at least half
+  of the shorter one and its text is not one the old file had. Of the shorter,
+  because one-line JSON may grow or shrink to many times its length. The other
+  condition because the records of a log look alike: when one is removed, the
+  next has its number. Several changes in a line count as one, from the first
+  to the last, so a place between two of them goes to the first.
+* The exact stage no longer takes the same bytes at the same offset when a
+  change before them in the line has moved them. The common parts of a line are
+  measured once for all places in it: 1000 places in a line of 8 MB, 0.1 s.
+* `stage` says `text` for such a place, which was `heading` or `line` when the
+  line's start had changed. `docs/configuration.md` and the description of
+  `doc.reload` say so.
+* **The screen goes with the character** (`show_reloaded`): rows added before
+  it in its own line leave it on its row of the screen. With the cursor mode
+  off the same holds for the text the cursor is on while a search is typed.
+* **Comparison with `main`**, 9 765 random runs, 31 056 reloads: no difference
+  that the stories do not ask for was found. In the cursor mode without a
+  prompt the cursor was off its character after 1 569 of 15 222 reloads on
+  `main`, after 5 of 18 251 here (more runs fitted in the time); view and
+  session apart after 1 510 and 18. Against a viewer that had the new text
+  first (9 408 rounds) Escape differed 156 times on `main`, never here.
+* **Left, older:** a column cursor on the first character of a Markdown heading
+  goes to its hidden `##` at a reload, also of the same text; on markup or a
+  space that is not drawn the view and the session can be a few characters
+  apart. A record put first in one-line JSON leaves a cursor in the first bytes
+  of the line where it was, as the start of the two lines is the same.
+* **Left:** with the cursor mode off and no prompt, a reload that adds rows
+  before the cursor in its own line keeps the row number, not the text.
+* Tests of this step: `typed_place_no_resize.rs`, `reload_rows_in_line.rs`,
+  and `part_changed_line.rs` in pathlamp-nav.
 * The rule stands where the line the search began on has changed: three cases
   of `a_search_goes_on_from_where_its_changed_line_is_found`
   (reload-while-typing) now expect the cursor where it was. The orchestrator
