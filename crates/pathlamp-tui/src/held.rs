@@ -266,6 +266,9 @@ impl DocView {
     /// `held` is counted from. The column cursor, while it is on, goes to
     /// the character at `pos` if it was `on_character`; on a row that
     /// draws none (a blank one, a table's divider), the row is the place.
+    /// The screen goes with the character, when that is what is at `pos`
+    /// (`kept`, asked only when it matters). When it is gone, `pos` is only
+    /// the nearest to it, and the screen stays if that is on it.
     /// Returns the place in the new text.
     pub(crate) fn show_reloaded(
         &mut self,
@@ -273,18 +276,27 @@ impl DocView {
         line: usize,
         pos: Pos,
         on_character: bool,
+        kept: impl FnOnce(&DocView) -> bool,
         rows: usize,
     ) -> HeldPlace {
         let hscroll = self.hscroll;
         let has_row = self.show_held(line, Some(pos.offset), held, rows);
         let counted = self.global_cursor();
+        let same_shape = held.shape == self.shape();
+        let mut screen_row = held.screen_row;
         if self.column.is_some() {
             if on_character {
-                // The character may be on another row than the one counted:
-                // the screen goes with it.
+                // The character may be on another row than the one counted.
                 self.place_column(pos.line, pos.col);
                 let cursor = self.global_cursor();
-                let above = held.screen_row.min(rows.saturating_sub(1));
+                let moved = same_shape && !(has_row && cursor == counted);
+                let top = moved
+                    .then(|| self.top_held(line, held))
+                    .filter(|&top| (top..top + rows).contains(&cursor) && !kept(self));
+                if let Some(top) = top {
+                    screen_row = cursor - top;
+                }
+                let above = screen_row.min(rows.saturating_sub(1));
                 self.settle_at(cursor.saturating_sub(above), cursor, rows);
             } else {
                 self.column = Some(pos.offset);
@@ -296,7 +308,6 @@ impl DocView {
         // The line may break into other rows than it did, so a row counted
         // in the old text is another text in the new. The place is taken
         // anew only then: far down a long line that costs.
-        let same_shape = held.shape == self.shape();
         let counts = if on_character {
             same_shape && has_row && stayed
         } else {
@@ -304,11 +315,9 @@ impl DocView {
         };
         let now = (!counts).then(|| self.held_place(line)).flatten();
         let held = match now {
-            // The character's row, on the row of the screen it had before.
-            Some(now) if on_character => Held {
-                screen_row: held.screen_row,
-                ..now
-            },
+            // The character's row, on the row of the screen it had before,
+            // or has where the screen stayed.
+            Some(now) if on_character => Held { screen_row, ..now },
             // The row counted, with its own text.
             Some(now) if now.row == held.row => Held {
                 at: now.at,
@@ -337,6 +346,13 @@ impl DocView {
         };
         self.held = Some((self.anchor(), place));
         place
+    }
+
+    /// The row at the top of the screen when `held`, counted from source
+    /// line `line`, was on its row of it.
+    fn top_held(&mut self, line: usize, held: Held) -> usize {
+        let above = held.row - held.screen_row.cast_signed();
+        self.row_started(line).saturating_add_signed(above)
     }
 
     /// Takes the column cursor off and leaves the view on the place it

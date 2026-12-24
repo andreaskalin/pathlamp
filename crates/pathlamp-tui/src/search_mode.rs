@@ -94,6 +94,9 @@ pub(crate) struct Origin {
     past_end: Option<(usize, usize)>,
     /// The number of the search (`Session::search_number`).
     number: u64,
+    /// Where the character at `offset` is in the text shown last; `None`
+    /// once a reload has taken it away.
+    character: Option<usize>,
 }
 
 /// What a search takes as it begins, to be given back when it has ended
@@ -407,8 +410,13 @@ pub(crate) fn type_again(session: &mut Session) {
 /// Called by [`crate::view::follow`] before it shows `current`: when that is
 /// the document searched, reloaded, the session's cursor is found again as
 /// the session would have found it, and the record view has ended. A listing
-/// or a help made again has its cursor at the start of the line.
-pub(crate) fn took_over_reload(session: &mut Session, current: &Current) {
+/// or a help made again has its cursor at the start of the line. The
+/// character the search began at, also of `moved`, is followed too.
+pub(crate) fn took_over_reload(
+    session: &mut Session,
+    moved: Option<&mut Searched>,
+    current: &Current,
+) {
     let view = view_state(session);
     let shown = view.active();
     if shown.id() != Some(current.id.as_str()) || shown.revision() == Some(current.revision) {
@@ -417,12 +425,26 @@ pub(crate) fn took_over_reload(session: &mut Session, current: &Current) {
     let old = shown.shown.clone();
     view.search.took.record_asked = false;
     let at = view.search.took.at.take();
-    let at = at.filter(|_| !current.is_generated()).zip(old);
-    let Some(((at, old), new)) = at.zip(session.current_plain()) else {
+    let searched = view.search.path == current.path;
+    let began = moved.and_then(|moved| moved.origin.as_mut());
+    let known = view.search.origin.filter(|_| searched);
+    let origin = known.or(began.as_deref().copied());
+    let character = origin.and_then(|origin| origin.character);
+    if current.is_generated() || (at.is_none() && character.is_none()) {
+        return;
+    }
+    let Some((old, new)) = old.zip(session.current_plain()) else {
         return;
     };
-    let (at, _) = pathlamp_nav::re_anchor(&old.text, &new.text, &[], &[], at);
-    view_state(session).search.took.at = Some(at);
+    let places = pathlamp_nav::ReAnchor::new(&old.text, &new.text, &[], &[]);
+    let at = at.map(|at| places.place(at).0);
+    let character = character.and_then(|at| places.character(at));
+    let search = &mut view_state(session).search;
+    search.took.at = at;
+    let known = search.origin.as_mut().filter(|_| searched);
+    for origin in known.into_iter().chain(began) {
+        origin.character = character;
+    }
 }
 
 /// Gives back what a search took, if it has just ended where it began and
@@ -589,7 +611,9 @@ impl ViewState {
             let lines = place.line.cast_signed() - line.cast_signed();
             let counted = pos.line.saturating_add_signed(lines);
             let HeldPlace { held, .. } = place;
-            let place = shown.show_reloaded(held, counted, pos, held.on_character, rows);
+            let on = held.on_character;
+            let same = |_: &DocView| origin.character == Some(pos.offset);
+            let place = shown.show_reloaded(held, counted, pos, on, same, rows);
             shown.origin_at(number, place, pos, rows)
         };
         if turned && was {
@@ -648,7 +672,7 @@ impl DocView {
     /// The offset of the text the cursor is on: the column cursor's
     /// character, else the one the cursor was placed at (a match) or the
     /// start of its row.
-    fn text_at_cursor(&self) -> Option<usize> {
+    pub(crate) fn text_at_cursor(&self) -> Option<usize> {
         let row = self.layout.lines.get(self.cursor)?;
         let on = self.column_place().map(|place| place.offset);
         Some(
@@ -687,6 +711,7 @@ impl DocView {
             shape: Some(self.shape()),
             past_end: (top > last).then_some((top, rows)),
             number,
+            character: Some(pos.offset),
         }
     }
 

@@ -1953,7 +1953,7 @@ pub fn follow(session: &mut Session) {
     }
     let mut moved = crate::search_mode::classify(session);
     if let Some(current) = &current {
-        crate::search_mode::took_over_reload(session, current);
+        crate::search_mode::took_over_reload(session, moved.as_mut(), current);
     }
     let typed_at = current
         .as_ref()
@@ -1989,6 +1989,8 @@ pub fn follow(session: &mut Session) {
     let mut placed = false;
     let mut held = None;
     let mut on_text = false;
+    // The text of a reload before it, and where the cursor was in it.
+    let mut was = None;
     let mut untold = false;
     // Whether the screen was kept, in rows the location may not say.
     let mut stayed = false;
@@ -2155,6 +2157,7 @@ pub fn follow(session: &mut Session) {
                         }
                         None => shown.held_place(from).map(|held| (held, 0)),
                     };
+                    was = shown.shown.clone().zip(shown.text_at_cursor());
                     on_text = if shown.column.is_some() {
                         shown.column_place().is_some_and(|place| place.drawn)
                     } else {
@@ -2296,7 +2299,15 @@ pub fn follow(session: &mut Session) {
                 // It ended before, and `pos` is the start of the line.
                 held.on_character = false;
             }
-            shown.show_reloaded(held, from, pos, on_text, rows);
+            // Whether the character the cursor was on is the one there now.
+            let same = |shown: &DocView| {
+                let texts = was.zip(shown.shown.as_ref());
+                texts.is_none_or(|((old, at), new)| {
+                    let places = pathlamp_nav::ReAnchor::new(&old.text, &new.text, &[], &[]);
+                    places.character(at) == Some(pos.offset)
+                })
+            };
+            shown.show_reloaded(held, from, pos, on_text, same, rows);
             if typed_off {
                 shown.end_column();
             }
