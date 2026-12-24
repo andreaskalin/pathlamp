@@ -8,10 +8,11 @@ append to it. Keep it under 120 lines. What a session did goes to
 `plan/journal.md` as one dated entry, newest first, and leaves this
 file. Progress bars: `python3 plan/status.py`, never here.
 
-Updated 2026-12-24, night. 30 stories merged and pushed since the morning of
-12-23 (journal). **Under way** in `../pathlamp-wt/`: search-prompt-gives-back
-(implementer; to be reviewed before its merge) and table-bars-ambiguous-wide
-(implementer). Andreas keeps the
+Updated 2026-12-24, early morning. 35 stories merged and pushed since the
+morning of 12-23 (journal). **Under way** in `../pathlamp-wt/`:
+back-keeps-cursor-entry (implementer; review before its merge) and
+job-results-kept (test writer: marks-after-reopen, toc-blank-after-dir-pane).
+Andreas keeps the
 machine on tonight: the ready list goes on in its order, ordinary builds and
 tests only, no stress or mutants. Per story: writer, `xtask red`,
 implementer, `xtask red` and full `xtask ci` with `main` merged in, merge,
@@ -20,11 +21,9 @@ tick, push, rebuild the release binary.
 ## Now
 
 * **Phase 5 (0.3): every story done;** four milestones wait for demos.
-* **Ready to do, release 2, one at a time where they share code.** After the
-  two under way: frozen-column-in-container (layout, view); in the view
-  reopen-in-one-request-stale, back-keeps-cursor-entry,
-  typed-place-after-resize, reload-character-above-top,
-  toc-blank-after-dir-pane, reload-then-command.
+* **Ready to do, release 2,** after the two under way, one at a time, all in
+  the view: command-prompt-keeps-column, typed-place-after-resize,
+  reload-character-above-top.
 * **Waiting for CI runs (no work):** long-line-budgets-on-runners (3 of 5
   runs in a row), tags-hostile-on-runners (0 of 5). The runs of 12-22 and
   12-23 are not counted: GitHub gave no macOS machine (last run 12-21).
