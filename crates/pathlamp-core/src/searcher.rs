@@ -445,6 +445,24 @@ mod tests {
     }
 
     #[test]
+    fn a_worker_that_panics_answers_that_the_search_failed() {
+        let mut searcher = Searcher::default();
+        // Longer than the test waits: without an answer it is `None`.
+        searcher.set_wait(Some(Duration::from_secs(2)));
+        searcher.hold(|| panic!("a fault in the engine"));
+        let text = text();
+        let Some(Answer::Newest(found)) = searcher.ask(question(&text, "two"), Wait::Turn) else {
+            panic!("no answer");
+        };
+        assert_eq!((found.valid, found.current), (None, None));
+        assert_eq!(found.fault.unwrap().message, "the search failed");
+        // And its place is free for others.
+        for _ in 0..=MAX_WORKERS {
+            assert!(searcher.ask(question(&text, "two"), Wait::Turn).is_some());
+        }
+    }
+
+    #[test]
     fn a_search_given_up_is_not_waited_for_at_the_end_either() {
         let (mut searcher, _go, _wakes) = held();
         let started = Instant::now();
