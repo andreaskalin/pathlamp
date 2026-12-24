@@ -97,10 +97,20 @@ impl Open {
     }
 
     /// How long the command that runs waits for an answer it needs.
-    fn need(&self) -> Wait {
+    pub(super) fn need(&self) -> Wait {
         match self.patience {
             Patience::Command | Patience::Script => Wait::Answer,
             Patience::Key | Patience::Drawing => Wait::Turn,
+        }
+    }
+
+    /// The answer to `question`, which the command that runs needs; `None`
+    /// when it is to be put back. A key's is that of the moment it was
+    /// pressed, also when the text has grown since.
+    fn answer(&mut self, question: Question) -> Option<Answer> {
+        match self.need() {
+            Wait::Answer => self.searcher.ask_anew(question, Wait::Answer),
+            Wait::Turn => self.searcher.ask(question, Wait::Turn),
         }
     }
 
@@ -182,7 +192,7 @@ impl Open {
     /// The answer to `question`, which settles a search that a command
     /// begins or changes.
     pub(crate) fn newest(&mut self, question: Question) -> Result<Found, Error> {
-        match self.searcher.ask(question, self.need()) {
+        match self.answer(question) {
             Some(Answer::Newest(found)) => Ok(found),
             _ => Err(put_back()),
         }
@@ -193,7 +203,7 @@ impl Open {
         &mut self,
         question: Question,
     ) -> Result<Result<Option<Reached>, PatternError>, Error> {
-        match self.searcher.ask(question, self.need()) {
+        match self.answer(question) {
             Some(Answer::Step(reached)) => Ok(reached),
             _ => Err(put_back()),
         }
@@ -201,7 +211,7 @@ impl Open {
 
     /// The answer to `question` about the match the column cursor begins on.
     pub(super) fn starting(&mut self, question: Question) -> Result<Option<usize>, Error> {
-        match self.searcher.ask(question, self.need()) {
+        match self.answer(question) {
             Some(Answer::Starting(found)) => Ok(found),
             _ => Err(put_back()),
         }
@@ -260,7 +270,7 @@ impl Open {
         if self.patience == Patience::Drawing && self.searcher.has_more_urgent() {
             return Err(put_back());
         }
-        match self.searcher.ask(question, self.need()) {
+        match self.answer(question) {
             Some(Answer::Shown(matches)) => Ok(matches),
             _ => Err(put_back()),
         }

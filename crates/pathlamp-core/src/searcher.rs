@@ -9,6 +9,13 @@
 //! same again when it was not there yet. There is one question at a time:
 //! another one gives up the one before, whose answer is never used.
 //!
+//! **A text that grows.** When text is only added at the end of the one a
+//! question is about, the search goes on in the text there was, and its
+//! answer counts for the new one ([`Searcher::grow`]): it says what there was
+//! when it was asked. A document that grows faster than it is searched would
+//! else never have an answer. Who needs that of the new text asks again
+//! ([`Searcher::ask_anew`]).
+//!
 //! **Waiting.** [`Searcher::ask`] waits for the answer: without a limit
 //! ([`Wait::Answer`]), or for what is left of the wait of the turn
 //! ([`Wait::Turn`]). An answer that comes later wakes the loop, which then
@@ -187,6 +194,8 @@ impl Question {
 /// The last question asked of a worker, while its answer is to come.
 struct Asked {
     question: Question,
+    /// Whether the worker looks in an earlier text, which has grown since.
+    grown: bool,
     /// Tells the worker to stop.
     stop: Arc<AtomicBool>,
 }
@@ -208,7 +217,7 @@ pub(crate) struct Searcher {
     waker: Option<Waker>,
     asked: Option<Asked>,
     /// The answer that came and was not asked for again yet.
-    known: Option<(Question, Answer)>,
+    known: Option<(Asked, Answer)>,
     /// How many questions have been asked of a worker.
     numbered: u64,
     spawn: Spawn,
@@ -259,7 +268,8 @@ impl Searcher {
             self.give_up();
             return Some(question.answer(|| true).expect("it is never told to stop"));
         };
-        if let Some((_, answer)) = self.known.take_if(|(known, _)| *known == question) {
+        let known = &mut self.known;
+        if let Some((_, answer)) = known.take_if(|(known, _)| known.question == question) {
             return Some(answer);
         }
         let asked = self.asked.as_ref();
@@ -280,6 +290,42 @@ impl Searcher {
         Some(answer)
     }
 
+    /// [`ask`](Self::ask) for the answer in the very text of `question`, not
+    /// in one that has grown to it.
+    pub(crate) fn ask_anew(&mut self, question: Question, wait: Wait) -> Option<Answer> {
+        if self.last().is_some_and(|last| last.grown) {
+            self.give_up();
+        }
+        self.ask(question, wait)
+    }
+
+    /// The last question asked, until its answer is given.
+    fn last(&self) -> Option<&Asked> {
+        self.asked
+            .as_ref()
+            .or(self.known.as_ref().map(|(known, _)| known))
+    }
+
+    /// The text `old` has grown to `new` ([`TextStore::extends`]): a question
+    /// about it is one about `new` from now on.
+    pub(crate) fn grow(&mut self, old: &TextStore, new: &TextStore) {
+        let known = self.known.as_mut().map(|(known, _)| known);
+        for asked in self.asked.as_mut().into_iter().chain(known) {
+            if asked.question.text.is_same(old) {
+                asked.question.text = new.clone();
+                asked.grown = true;
+            }
+        }
+    }
+
+    /// The last question, when it is where the column cursor begins and was
+    /// asked before its text grew to `text`.
+    pub(crate) fn begins_in(&self, text: &TextStore) -> Option<&Question> {
+        let question = &self.last().filter(|last| last.grown)?.question;
+        let begins = matches!(question.what, What::Starting { .. });
+        (begins && question.text.is_same(text)).then_some(question)
+    }
+
     /// Gives `question` to a worker, in the place of the last one.
     fn start(&mut self, question: Question) {
         self.give_up();
@@ -292,7 +338,11 @@ impl Searcher {
             hold: self.hold.clone(),
             waker: self.waker.clone(),
         };
-        self.asked = Some(Asked { question, stop });
+        self.asked = Some(Asked {
+            question,
+            grown: false,
+            stop,
+        });
         let mut state = self.shared.state();
         state.newest = Some(self.numbered);
         if state.workers < MAX_WORKERS {
@@ -316,16 +366,14 @@ impl Searcher {
             return false;
         };
         let asked = self.asked.take();
-        self.known = asked.map(|asked| (asked.question, answer));
+        self.known = asked.map(|asked| (asked, answer));
         true
     }
 
     /// Whether more than matches to show is looked for.
     pub(crate) fn has_more_urgent(&self) -> bool {
-        let asked = self.asked.as_ref().map(|asked| &asked.question);
-        let known = self.known.as_ref().map(|(question, _)| question);
-        let mut questions = asked.into_iter().chain(known);
-        questions.any(|question| !matches!(question.what, What::Shown { .. }))
+        self.last()
+            .is_some_and(|last| !matches!(last.question.what, What::Shown { .. }))
     }
 
     /// Whether `question` is the last one asked.

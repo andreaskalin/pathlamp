@@ -231,8 +231,10 @@ impl TextStore {
 
     /// Whether this is `older` with text added at its end, or the same text:
     /// each position in `older` is then the same place here.
-    pub fn extends(&self, _older: &TextStore) -> bool {
-        false
+    pub fn extends(&self, older: &TextStore) -> bool {
+        let added = self.text().strip_prefix(older.text());
+        // A line feed after a lone CR at the end makes them one line end.
+        added.is_some_and(|added| !(older.text().ends_with('\r') && added.starts_with('\n')))
     }
 
     /// Decode `bytes` lossily and build the line index.

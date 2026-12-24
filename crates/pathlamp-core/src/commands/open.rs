@@ -14,7 +14,7 @@ use pathlamp_text::{Pos, PosSpec};
 
 use super::doc::STDIN;
 use super::nav::START;
-use crate::searcher::{Question, Searcher, What};
+use crate::searcher::{Question, Searcher, Wait, What};
 use crate::stream::Stream;
 use crate::watch::has_file;
 
@@ -401,13 +401,25 @@ impl Open {
         if let Some(location) = location {
             self.re_place(location);
         }
+        let text = &self.documents[index].text;
+        let grows = text.extends(&old.text);
+        if grows {
+            self.searcher.grow(&old.text, text);
+        }
         if let Some((live, start)) = live {
             let kept = start.clone();
-            self.research(LiveSearch {
+            let live = LiveSearch {
                 start,
                 kept,
                 ..live
-            });
+            };
+            if grows && !live.typed.is_empty() {
+                // What is typed is looked for already.
+                self.search = Some(live);
+                self.search_on();
+            } else {
+                self.research(live);
+            }
         }
         Some((&self.documents[index], stage))
     }
@@ -709,6 +721,13 @@ impl Open {
         at: Option<usize>,
     ) -> Result<Option<usize>, Error> {
         self.settled()?;
+        // The one a key asked for before the text grew goes on.
+        let text = self.current().map(|document| &document.text);
+        let text = text.filter(|_| self.need() == Wait::Turn);
+        let asked = text.and_then(|text| self.searcher.begins_in(text)).cloned();
+        if let Some(asked) = asked {
+            return self.starting(asked);
+        }
         let Some((query, document)) = self.highlighted().zip(self.current()) else {
             return Ok(None);
         };
