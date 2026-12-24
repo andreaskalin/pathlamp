@@ -25,15 +25,15 @@ so that rows are not cut off and the columns stay in line.
 
 ## Acceptance criteria
 
-- [ ] With ambiguous characters wide, no row of a table in a stage other
+- [x] With ambiguous characters wide, no row of a table in a stage other
       than `Scroll` is wider than its width, where the columns' floors fit
       (property).
-- [ ] The frozen first column ends where its bar ends, at both widths.
-- [ ] No row of the record view is wider than its width, except by a
+- [x] The frozen first column ends where its bar ends, at both widths.
+- [x] No row of the record view is wider than its width, except by a
       single grapheme that is.
-- [ ] The rows of a list item, and of a code frame in it, start at one
+- [x] The rows of a list item, and of a code frame in it, start at one
       column.
-- [ ] With ambiguous characters narrow nothing changes.
+- [x] With ambiguous characters narrow nothing changes.
 
 ## Execution notes
 
@@ -76,3 +76,7 @@ All in `crates/pathlamp-layout/tests/`; no existing test was changed.
 
 * The record view holds its width from 6 cells on, as the tests have it: with
   a wide bar the label column gives way. Only then: narrow is unchanged.
+
+**Verified (orchestrator, 2026-12-24):** `xtask red` 2 of 2; full `xtask ci`
+passed. The acceptance tests are unchanged by the implementer; the diff was
+read by the orchestrator. Narrow layouts are pinned and unchanged.
