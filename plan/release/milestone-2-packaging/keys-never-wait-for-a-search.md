@@ -69,3 +69,27 @@ so that no pattern and no file can freeze the viewer.
   * 1005 is asked for by its code only: the kind has no name yet.
   * What becomes of the keys behind a command that ended with 1005 or
     `search.document_closed`, and of the open prompt then, is not asked.
+
+## Settled by the orchestrator after the tests (2026-12-24)
+
+* **Requests wait on the loop here,** as the criterion says. Two tests had a waiting
+  request let another client's close or move in: they were taken out, and are the first
+  tests of requests-never-hold-the-viewer. In this story `search.document_closed` and 1005
+  reach no client; a key that is overtaken says nothing.
+* A request that needs the search a key has started (`search.accept`, `search.next`,
+  `search.matches`) waits for it on the loop, and then does what it does today.
+* "searching…" is on the status line, where messages are, and goes with the wait. While
+  a pattern is only typed it is not shown.
+* **A move or a close by another command, or Escape or Ctrl-C, drops the keys that wait**
+  behind the one it ends: they were typed for another place. With Enter waiting, the
+  prompt closes too and nothing is accepted or put in the history. While a pattern is
+  only typed, a move wins and the prompt stays open.
+* Ctrl-C in the prompt is Escape, as in `less` and vim, with a search running or not. In
+  the document it ends a search that waits, and does otherwise what it does today.
+* Escape on a waiting `n` ends the wait only; the marks stay until the next Escape.
+* `N` waits as `n` does. A second Enter is one more key that waits.
+* The message of a reload: as an instant search would have it, if that is simple;
+  otherwise it is said in the notes.
+* A search starts while earlier ones are stuck, up to 4; then the newest waits for the
+  first to end, and those between are not run.
+* `text.search` and `search.filter_lines` stay on the loop here: they are requests.

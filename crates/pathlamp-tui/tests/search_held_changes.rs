@@ -1,9 +1,8 @@
 //! What changes while a search is held (keys-never-wait-for-a-search,
 //! release 2; the last three rows of the table "While a search runs"): a
 //! reload starts it again in the new text and a waiting Enter stays;
-//! closing the document ends it, and the command that waits gets
-//! `search.document_closed`; another command that moves the cursor wins,
-//! and the command that waits gets 1005.
+//! closing the document ends it; another command that moves the cursor
+//! wins over the key that waits.
 
 mod search_held_common;
 
@@ -81,28 +80,6 @@ fn a_reload_while_n_waits_has_it_step_in_the_new_text() {
 }
 
 #[test]
-fn a_request_that_waits_when_the_document_is_closed_gets_document_closed() {
-    let mut view = Viewer::held(TEXT);
-    accepted(&mut view);
-    let held = view.gate().arrived();
-    view.close();
-    let answer = view.request("search.next", json!({}));
-    view.gate().wait_arrived(held + 1);
-    assert!(answer.try_recv().is_err(), "not answered: it waits");
-
-    let path = view.path.clone();
-    view.run("doc.close", json!({ "path": path }));
-    // At once, the search still held.
-    let error = view.reply(&answer).unwrap_err();
-    assert_eq!(error["data"]["kind"], "search.document_closed", "{error}");
-
-    view.release();
-    assert!(!view.shows("searching…"), "{:#?}", view.screen());
-    let list = view.run("doc.list", json!({}));
-    assert!(!list.to_string().contains("doc.txt"), "{list}");
-}
-
-#[test]
 fn closing_the_document_ends_the_search_that_enter_waits_for() {
     let mut view = beta_held();
     view.key("enter");
@@ -118,27 +95,6 @@ fn closing_the_document_ends_the_search_that_enter_waits_for() {
     // The loop takes keys as before.
     view.key("esc");
     assert!(!view.prompt().starts_with('/'), "{:?}", view.prompt());
-}
-
-#[test]
-fn a_move_by_another_command_wins_and_the_waiting_request_is_1005() {
-    let mut view = Viewer::held(TEXT);
-    accepted(&mut view);
-    let held = view.gate().arrived();
-    view.close();
-    let answer = view.request("search.next", json!({}));
-    view.gate().wait_arrived(held + 1);
-    assert!(answer.try_recv().is_err(), "not answered: it waits");
-
-    let path = view.path.clone();
-    view.run("nav.goto", json!({ "path": path, "line": 8 }));
-    let error = view.reply(&answer).unwrap_err();
-    assert_eq!(error["code"], 1005, "{error}");
-    assert_eq!(view.line(), 8);
-
-    view.release();
-    assert_eq!(view.line(), 8, "the answer that comes later moves nothing");
-    assert!(!view.shows("searching…"), "{:#?}", view.screen());
 }
 
 #[test]
