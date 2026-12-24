@@ -75,3 +75,21 @@ so that my fingers are right.
 * `search.next` during a search in progress goes forward, as today.
 * The orchestrator changed the `?` case of
   `an_accepted_search_replaces_the_one_before`, which had the old `n`.
+
+## Implementer's notes (2026-12-24)
+
+* The direction is kept with the document's last accepted search
+  (`Searched` in the core's `commands/open.rs`).
+* The repeated search steps as `n` does: a match the cursor is on does not
+  count, so `/` Enter right after a search goes to the next one. It starts
+  where the session's cursor was before the prompt put the search at the
+  start of the line.
+* `prompt.accept` calls `repeat_search`, a function of the core for the
+  client beside `search_number`, not a command: `search.start` takes a
+  pattern, and counts a match at the cursor.
+* Refused, it leaves the direction as it was too.
+* **Open:** `enter_on_an_empty_question_mark_line_repeats_the_search_backward_in_every_profile`
+  (`search_empty_line.rs`) fails. It expects `n` to go from line 15 to 5,
+  past the `NEEDLE` on line 10, which smart case matches; two other tests
+  of the file expect 10 there. With 10 in it the file passes.
+* The help sheet's labels, "next match" and "previous match", are left.
