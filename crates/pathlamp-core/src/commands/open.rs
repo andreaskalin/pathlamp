@@ -1567,6 +1567,52 @@ mod tests {
         }
     }
 
+    /// Where the matches `open` gives for the bytes `range` start; what it
+    /// keeps of them is emptied after, so that an answer kept is none.
+    fn highlighted_once(open: &mut Open, range: std::ops::Range<usize>) -> Vec<usize> {
+        let matches = open.highlights(range).iter();
+        let starts = matches.map(|found| found.start.offset).collect();
+        if let Some(kept) = &mut open.highlights {
+            kept.matches.clear();
+        }
+        starts
+    }
+
+    #[test]
+    fn highlights_are_looked_for_again_only_for_another_query_text_or_range() {
+        let mut open = searching("/f");
+        assert_eq!(highlighted_once(&mut open, 0..9), [2]);
+        assert_eq!(highlighted_once(&mut open, 0..9), [0; 0], "kept");
+        assert_eq!(highlighted_once(&mut open, 0..8), [2], "another range");
+
+        let live = open.set_search(None).unwrap();
+        open.accepted(live);
+        assert_eq!(highlighted_once(&mut open, 0..8), [0; 0], "accepted");
+        open.repeated(pathlamp_search::Direction::Backward);
+        assert_eq!(highlighted_once(&mut open, 0..8), [0; 0], "a step");
+
+        let mut live = searching("/f").set_search(None).unwrap();
+        let text = open.current().unwrap().text.clone();
+        assert!(live.session.update(&text, "b"));
+        open.set_search(Some(live));
+        assert_eq!(highlighted_once(&mut open, 0..8), [3], "another query");
+
+        open.reload(revised("/f", "ab\nab\n"), &[], &[]).unwrap();
+        assert_eq!(highlighted_once(&mut open, 0..8), [1, 4], "another text");
+    }
+
+    /// A list made again can have the revision it had.
+    #[test]
+    fn highlights_in_a_derived_document_replaced_in_place_are_of_the_new_text() {
+        let mut open = searching("results:x");
+        assert_eq!(open.highlights(0..4).len(), 1);
+
+        open.replace_derived(revised("results:x", "ab\nab"));
+
+        let first = open.highlights(0..4).first().unwrap().start.offset;
+        assert_eq!(first, 0);
+    }
+
     #[test]
     fn an_edition_is_of_one_text_also_of_a_path_opened_or_made_again_at_its_first_revision() {
         let mut open = Open::default();
