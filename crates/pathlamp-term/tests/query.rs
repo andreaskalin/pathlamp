@@ -577,3 +577,26 @@ fn when_the_variable_and_the_reply_say_vte_the_source_is_the_environment() {
     assert_eq!(after.caps, before.caps);
     assert_eq!(after.sources, before.sources);
 }
+
+#[test]
+fn a_malformed_vte_version_or_reply_is_ignored() {
+    let xterm = ("TERM", "xterm-256color");
+    let plain = env(&[xterm], &Overrides::default());
+    for value in ["+8403", "٨٤٠٣", "VTE(8403)"] {
+        let vars = &[xterm, ("VTE_VERSION", value)];
+        assert_eq!(env(vars, &Overrides::default()), plain, "{value:?}");
+    }
+    for version in [
+        "vte(8403)",
+        "VTE(8403",
+        "VTE(+8403)",
+        "VTE(8403))",
+        "VTE(8403) more",
+        "VTE 8403",
+        "8403",
+    ] {
+        let after = after_version(&[xterm], version);
+        assert_eq!(after.caps, plain.caps, "{version:?}");
+        assert_eq!(after.sources, plain.sources, "{version:?}");
+    }
+}
