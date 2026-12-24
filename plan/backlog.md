@@ -114,14 +114,7 @@ then mathematics, then images, then the rest.
   support, and it must be undone on every exit path.
 * **termina** as terminal back end. Helix has moved to it. It is young.
 * **Windows as a first-class platform.**
-* **An interactive viewer on Windows.** `pathlamp FILE` on a Windows
-  console is refused with a message naming `pathlamp render FILE` and
-  `pathlamp serve --headless` (term milestone 5, windows). A viewer
-  needs the console size, raw mode with
-  `ENABLE_VIRTUAL_TERMINAL_INPUT`, byte input from `CONIN$` and a
-  resize source other than `SIGWINCH`, in `pathlamp-platform`'s `tty`
-  and `signals`. Andreas installed 0.1.0 on Windows 11 on 2026-12-24 and
-  met the refusal, so there is a machine to try it on now.
+* (The interactive viewer on Windows is planned: term milestone 5, P113.)
 * **GNU screen.** Its behaviour is unverified in the research.
 * **A theme of one's own.** A colleague of Andreas's asked (2026-10-19)
   for other colour palettes. `pathlamp-theme` already parses a theme
