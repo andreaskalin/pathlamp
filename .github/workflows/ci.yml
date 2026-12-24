@@ -253,6 +253,10 @@ jobs:
       # The named pipe of the control socket: its refusals, a round trip,
       # and its owner-only security descriptor.
       - run: cargo test -p pathlamp-platform --test ipc_pipe
+      # The console, each in a pseudo-console: its size and its modes,
+      - run: cargo test -p pathlamp-platform --test console_modes
+      # and the keys, pastes and resizes it delivers.
+      - run: cargo test -p pathlamp-term --test console_input
       - run: cargo xtask smoke
 
   # The two jobs below run on version tags only (`v*`; a repository
