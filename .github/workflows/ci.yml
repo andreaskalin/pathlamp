@@ -257,8 +257,12 @@ jobs:
       - run: cargo test -p pathlamp-platform --test console_modes
       # that its records are left alone or thrown away when they should be,
       - run: cargo test -p pathlamp-platform --test console_records
-      # and the keys, pastes and resizes it delivers.
+      # the keys, pastes and resizes it delivers, and its title;
       - run: cargo test -p pathlamp-term --test console_input
+      - run: cargo test -p pathlamp-term --test console_title
+      # and what is printed there in styles.
+      - run: cargo test -p pathlamp-platform --test output_sequences
+      - run: cargo test -p pathlamp --test windows_output
       # What pathlamp makes of the console without a `TERM`, and the
       # viewer in it.
       - run: cargo test -p pathlamp --test windows_caps

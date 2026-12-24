@@ -162,6 +162,9 @@ fn the_windows_job_builds_every_target_and_runs_the_smoke_not_the_suite() {
     for test in [
         "cargo test -p pathlamp-platform --test console_modes",
         "cargo test -p pathlamp-term --test console_input",
+        "cargo test -p pathlamp-term --test console_title",
+        "cargo test -p pathlamp-platform --test output_sequences",
+        "cargo test -p pathlamp --test windows_output",
         // and `pathlamp` itself there.
         "cargo test -p pathlamp --test windows_caps",
         "cargo test -p pathlamp --test windows_viewer",
