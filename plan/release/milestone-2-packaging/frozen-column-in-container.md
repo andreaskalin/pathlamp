@@ -62,3 +62,10 @@ test was changed.
   without line numbers in a container scrolls the prefix and the frame
   away with the code. No search or cursor motion scrolls sideways, and no
   table header is kept when scrolling down.
+
+## Settled by the orchestrator (2026-12-24)
+
+* The layout gives the number: `first_column_width` holds the container's
+  prefix, as its documentation says and a code block's `frozen_width` does.
+* In a task item whose first block is a table or a quote the rows start at one
+  column too: the same fault, corrected in the same place.
