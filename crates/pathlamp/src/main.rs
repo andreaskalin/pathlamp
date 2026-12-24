@@ -312,14 +312,20 @@ const HELP_MAX_WIDTH: usize = 100;
 /// The command as the binary runs it: the help wraps at the terminal's
 /// width, and at most `HELP_MAX_WIDTH` columns.
 fn cli_command() -> clap::Command {
-    command_saying(None)
+    command_saying(option_env!("PATHLAMP_BUILD_COMMIT"))
 }
 
 /// The command of a build whose `--version` and `-V` say `commit` after
 /// the version.
-fn command_saying(_commit: Option<&str>) -> clap::Command {
-    // A stub: the commit is not said.
-    Cli::command().max_term_width(HELP_MAX_WIDTH)
+fn command_saying(commit: Option<&str>) -> clap::Command {
+    let command = Cli::command().max_term_width(HELP_MAX_WIDTH);
+    let Some(commit) = commit else {
+        return command;
+    };
+    // clap takes a `&'static str` without its `string` feature; a
+    // process makes a few commands at most.
+    let version = format!("{} ({commit})", env!("CARGO_PKG_VERSION"));
+    command.version(&*String::leak(version))
 }
 
 /// A viewer-only option (one that is not `global`, and FILE) given before
