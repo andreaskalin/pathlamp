@@ -1,7 +1,11 @@
 //! The terminal this process runs in: its size, and raw input.
 //!
-//! On Windows none of this exists yet; every function returns an
-//! [`io::ErrorKind::Unsupported`] error.
+//! On Windows the terminal is the console this process is attached to,
+//! opened by name (`CONIN$`, `CONOUT$`) and never through the standard
+//! streams, which may be a document or a pipe. Without a console every
+//! function returns an error. What a console has no counterpart of (the
+//! line discipline of a pseudo-terminal) is
+//! [`io::ErrorKind::Unsupported`].
 
 use std::fs::File;
 use std::io;
@@ -15,7 +19,9 @@ pub struct Size {
 }
 
 /// The size of the terminal on standard output, as the kernel reports
-/// it now. An error when standard output is not a terminal.
+/// it now. An error when standard output is not a terminal. On Windows
+/// it is the size of the console's window, not of its buffer with the
+/// lines scrolled away, wherever standard output goes.
 pub fn size() -> io::Result<Size> {
     imp::size()
 }
@@ -56,13 +62,19 @@ pub fn wait_readable(file: &File, timeout: std::time::Duration) -> io::Result<bo
 /// Puts the terminal on standard input into raw mode: no line
 /// buffering, no echo, no signal keys, no output processing. The
 /// previous mode is restored when the guard is dropped.
+///
+/// On Windows it is the console, wherever standard input comes from, and
+/// both its modes: the keys come as a terminal's sequences, with the
+/// resizes among them, and the output processes sequences. A console
+/// that knows none is an [`io::ErrorKind::Unsupported`] error, and left
+/// as it was.
 pub fn raw_mode() -> io::Result<RawMode> {
     imp::raw_mode().map(|restore| RawMode {
         _restore_on_drop: restore,
     })
 }
 
-/// Raw mode on standard input, until dropped.
+/// Raw mode on the terminal, until dropped.
 pub struct RawMode {
     _restore_on_drop: imp::RawMode,
 }
@@ -313,19 +325,62 @@ mod imp {
 
 #[cfg(windows)]
 mod imp {
-    use std::convert::Infallible;
+    use std::fs::File;
     use std::io;
+    use std::os::windows::io::AsRawHandle;
+
+    use windows_sys::Win32::Foundation;
+    use windows_sys::Win32::System::Console::{
+        self, CONSOLE_SCREEN_BUFFER_INFO, FlushConsoleInputBuffer, GetConsoleMode,
+        GetConsoleScreenBufferInfo, SetConsoleMode,
+    };
 
     use super::Size;
+    use crate::console::{self, Modal};
+
+    // The numbers `crate::console` writes out are those of Windows.
+    const _: () = {
+        assert!(console::ENABLE_PROCESSED_INPUT == Console::ENABLE_PROCESSED_INPUT);
+        assert!(console::ENABLE_LINE_INPUT == Console::ENABLE_LINE_INPUT);
+        assert!(console::ENABLE_ECHO_INPUT == Console::ENABLE_ECHO_INPUT);
+        assert!(console::ENABLE_WINDOW_INPUT == Console::ENABLE_WINDOW_INPUT);
+        assert!(console::ENABLE_VIRTUAL_TERMINAL_INPUT == Console::ENABLE_VIRTUAL_TERMINAL_INPUT);
+        assert!(console::ENABLE_PROCESSED_OUTPUT == Console::ENABLE_PROCESSED_OUTPUT);
+        assert!(
+            console::ENABLE_VIRTUAL_TERMINAL_PROCESSING
+                == Console::ENABLE_VIRTUAL_TERMINAL_PROCESSING
+        );
+        assert!(console::DISABLE_NEWLINE_AUTO_RETURN == Console::DISABLE_NEWLINE_AUTO_RETURN);
+        assert!(console::ERROR_INVALID_PARAMETER as u32 == Foundation::ERROR_INVALID_PARAMETER);
+    };
 
     pub const INPUT_DEVICE: &str = "CONIN$";
+    const OUTPUT_DEVICE: &str = "CONOUT$";
+
+    /// Opens the console's input buffer or active screen buffer by name.
+    /// For reading and writing: Microsoft's pages ask for the one for
+    /// some calls and for the other for the rest.
+    fn open(name: &str) -> io::Result<File> {
+        File::options().read(true).write(true).open(name)
+    }
+
+    /// The outcome of a console function that returned `done`.
+    fn check(done: windows_sys::core::BOOL) -> io::Result<()> {
+        if done == 0 {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(())
+        }
+    }
 
     pub fn open_input() -> io::Result<std::fs::File> {
         Err(unsupported())
     }
 
     pub fn discard_input() -> io::Result<()> {
-        Err(unsupported())
+        let input = open(INPUT_DEVICE)?;
+        // SAFETY: the handle is open for as long as `input` lives.
+        check(unsafe { FlushConsoleInputBuffer(input.as_raw_handle()) })
     }
 
     pub fn wait_readable(_file: &std::fs::File, _timeout: std::time::Duration) -> io::Result<bool> {
@@ -335,12 +390,25 @@ mod imp {
     fn unsupported() -> io::Error {
         io::Error::new(
             io::ErrorKind::Unsupported,
-            "terminal control is not supported on Windows yet",
+            "a Windows console has no such thing",
         )
     }
 
     pub fn size() -> io::Result<Size> {
-        Err(unsupported())
+        let output = open(OUTPUT_DEVICE)?;
+        let mut info = CONSOLE_SCREEN_BUFFER_INFO::default();
+        // SAFETY: the handle is open for as long as `output` lives, and
+        // one `CONSOLE_SCREEN_BUFFER_INFO` is written through the pointer.
+        check(unsafe { GetConsoleScreenBufferInfo(output.as_raw_handle(), &mut info) })?;
+        // The first and the last cell shown, both included.
+        let window = info.srWindow;
+        let cells = |first: i16, last: i16| {
+            u16::try_from(i32::from(last) - i32::from(first) + 1).map_err(io::Error::other)
+        };
+        Ok(Size {
+            cols: cells(window.Left, window.Right)?,
+            rows: cells(window.Top, window.Bottom)?,
+        })
     }
 
     #[cfg(feature = "pty")]
@@ -363,12 +431,25 @@ mod imp {
         Err(unsupported())
     }
 
-    pub struct RawMode {
-        _never: Infallible,
+    impl Modal for File {
+        fn mode(&self) -> io::Result<u32> {
+            let mut mode = 0;
+            // SAFETY: the handle is open for as long as the file lives,
+            // and one mode is written through the pointer.
+            check(unsafe { GetConsoleMode(self.as_raw_handle(), &mut mode) })?;
+            Ok(mode)
+        }
+
+        fn set_mode(&self, mode: u32) -> io::Result<()> {
+            // SAFETY: the handle is open for as long as the file lives.
+            check(unsafe { SetConsoleMode(self.as_raw_handle(), mode) })
+        }
     }
 
+    pub type RawMode = console::RawMode<File>;
+
     pub fn raw_mode() -> io::Result<RawMode> {
-        Err(unsupported())
+        RawMode::take(open(INPUT_DEVICE)?, open(OUTPUT_DEVICE)?)
     }
 }
 
