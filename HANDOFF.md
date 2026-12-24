@@ -12,14 +12,11 @@ Updated 2026-12-24, morning, before a restart of the session. 38 stories merged
 and pushed since the morning of 12-23 (journal). **Two branches under way** in
 `../pathlamp-wt/`; the restart ended their agents, tests and reviews:
 
-* **column-kept** (command-prompt-keeps-column, cursor-mode-end-told). Its red
-  check and full suite passed at 9d0f3fb7. The review then found three things;
-  the newest `red:` commit is for them, the fixes were being written: a `:`
-  opened over an open `/` after another document was shown must take the place
-  shown (`prompt/origin.rs`: `place_shown` when the search has no origin
-  there, and tell no offset for a place not shown); the record view then comes
-  from `search.took.record`; `v` begins on a mark that begins on the screen,
-  else on the cursor row's first place. Look at the uncommitted files first.
+* **column-kept** (command-prompt-keeps-column, cursor-mode-end-told). Red
+  check and full suite passed at 9d0f3fb7; the review found three things, and
+  the commits after that (to b95f6486) correct them, red first. Stopped before
+  clippy and the tests of the whole crate, and with no report: read those
+  commits, then `xtask red`, full `xtask ci`, merge.
 * **typed-and-reloaded-place** (typed-place-after-resize, 4 points now, and
   reload-character-above-top). Implemented; the opus review found three things
   to correct, the first serious: they are at the end of the first story's file
