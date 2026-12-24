@@ -252,7 +252,7 @@ backlog items):
 * [x] [Front matter is found after a byte order mark](milestone-2-packaging/front-matter-after-bom.md) — 1 pt (found 2026-12-23 by escaped-pipe-above-table; older; split roles)
 * [x] [Cells of a row that starts elsewhere than the header have their places](milestone-2-packaging/cells-without-leading-pipe.md) — 3 pts (found 2026-12-23 by escaped-pipe-above-table; older; split roles)
 * [x] [Markup after a link written over two lines has its own source](milestone-2-packaging/places-after-multiline-link.md) — 5 pts (found 2026-12-23 by inline-places-parser; older; split roles)
-* [ ] [Back returns the cursor to the line it was on](milestone-2-packaging/back-keeps-cursor-entry.md) — 5 pts (found 2026-12-23 by the review of list-cursor-by-entry; older; split roles)
+* [x] [Back returns the cursor to the line it was on](milestone-2-packaging/back-keeps-cursor-entry.md) — 5 pts (found 2026-12-23 by the review of list-cursor-by-entry; older; split roles)
 * [x] [Escape from the search prompt gives back all it took](milestone-2-packaging/search-prompt-gives-back.md) — 3 pts (found 2026-12-23 by the review of search-place-mode-off; older; split roles)
 * [ ] [Escape from the `:` prompt leaves the session's cursor where it was](milestone-2-packaging/command-prompt-keeps-column.md) — 2 pts (found 2026-12-24 by the review of search-prompt-gives-back; older; split roles)
 * [x] [A file closed and opened again has its change marks](milestone-2-packaging/marks-after-reopen.md) — 2 pts (found 2026-12-24 by the review of reload-then-command; older; split roles)

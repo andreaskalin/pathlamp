@@ -22,10 +22,10 @@ so that I can go on with the next hit.
 
 ## Acceptance criteria
 
-- [ ] After Back and Forward, and `nav.jump`, the cursor is on the line it
+- [x] After Back and Forward, and `nav.jump`, the cursor is on the line it
       was on, and visible, whatever row of a wrapped line was at the top
       (property over random documents and views, in text and in lists).
-- [ ] Where the view has not changed size the screen is the same as before.
+- [x] Where the view has not changed size the screen is the same as before.
 
 ## Execution notes
 
@@ -149,3 +149,11 @@ so that I can go on with the next hit.
     turn, so that Back has the column or not by chance; and after a search and
     `view.wrap` off in a line of several pieces, `view.column` can show the
     last row of the screen blank.
+
+**Verified (orchestrator, 2026-12-24):** `xtask red` passed; full `xtask ci`
+passed. The orchestrator corrected three tests (two starting places that were
+not what they said, a space that is not drawn). The first full run failed in a
+window property: the frozen oracle had the old Back, and learned the new rule
+in a commit of its own. An opus review found Back on unrelated text in one-line
+JSON on another screen, and two small faults for scripts: fixed, red tests
+first. Back shows the screen left in 99.8% of random returns, 58% before.
