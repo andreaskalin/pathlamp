@@ -23,7 +23,8 @@
 //!   `list.task.done` or `list.task.todo`: `☑`/`☐` under `Unicode`,
 //!   `[x]`/`[ ]` otherwise. A wrapped first paragraph lines up under its
 //!   text, after the checkbox; other blocks of the item line up under
-//!   the marker's end.
+//!   the marker's end. A code block, table, quote or alert that is the
+//!   item's first block starts past the checkbox on all its rows.
 //! * Indentation is a `prefix` unit. Markers and indentation map to no
 //!   source offset.
 //!
@@ -88,11 +89,18 @@ fn lay_out_item(b: &mut Builder<'_>, text: &str, item: &Block, marker: String, t
         .children
         .first()
         .is_some_and(|c| c.kind == BlockKind::Paragraph);
-    // The checkbox goes in the lead unless the first paragraph takes it.
-    match (&checkbox, text_first) {
-        (Some(c), false) => b.set_lead(vec![marker, c.clone()]),
-        _ => b.set_lead(vec![marker]),
-    }
+    b.set_lead(vec![marker]);
+    // A frame, a table or a quote is as wide on every row: all of it is
+    // indented past the checkbox, not only the first.
+    let boxed_first = item.children.first().is_some_and(|c| {
+        matches!(
+            c.kind,
+            BlockKind::Code { .. }
+                | BlockKind::Table { .. }
+                | BlockKind::Quote
+                | BlockKind::Alert { .. }
+        )
+    });
     for (j, child) in item.children.iter().enumerate() {
         if j > 0 {
             blank(b, tight, &item.id, &item.children[j - 1], child);
@@ -104,6 +112,16 @@ fn lay_out_item(b: &mut Builder<'_>, text: &str, item: &Block, marker: String, t
                     class: "prefix".to_string(),
                 };
                 paragraph::lay_out_prefixed(b, text, child, std::slice::from_ref(c), &[indent]);
+            }
+            (Some(c), 0) if boxed_first => {
+                b.push_context(Prefix {
+                    text: " ".repeat(width_of(&c.text, options)),
+                    class: "prefix".to_string(),
+                });
+                b.set_lead(vec![c.clone()]);
+                lay_out_block(b, text, child);
+                b.flush_lead(&item.id, item.source.start.offset);
+                b.pop_context();
             }
             _ => lay_out_block(b, text, child),
         }

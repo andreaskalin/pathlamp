@@ -199,10 +199,7 @@ fn the_nested_lists_fixture_lays_out_at_many_widths() {
 #[test]
 fn a_table_that_is_a_task_item_s_first_block_starts_at_one_column() {
     let l = uni("- [ ] \n  | a | b |\n  |---|---|\n  | c | d |\n", 40);
-    assert_eq!(
-        texts(&l),
-        vec!["• ☐  a │ b ", "    ───┼───", "     c │ d "]
-    );
+    assert_eq!(texts(&l), vec!["• ☐  a │ b ", "    ───┼───", "     c │ d "]);
 }
 
 #[test]
