@@ -1019,7 +1019,7 @@ impl Open {
         self.directories.remove(path);
         self.searched.remove(path);
         self.highlights = None;
-        self.searcher.give_up();
+        self.give_up_other_searches();
         if self.current.as_deref() == Some(path) {
             let fallback = self.documents.last().map(|d| d.path.clone());
             let entry = self.history.current().map(|entry| entry.path.as_str());

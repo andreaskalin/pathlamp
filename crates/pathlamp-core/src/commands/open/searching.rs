@@ -290,10 +290,16 @@ impl Open {
     /// in progress is.
     pub(crate) fn stop_awaiting(&mut self) {
         self.awaited = None;
+        self.give_up_other_searches();
+        self.go_on(Wait::Turn);
+    }
+
+    /// Gives up what is looked for, unless it is what the search in
+    /// progress wants.
+    pub(super) fn give_up_other_searches(&mut self) {
         let wanted = self.unsettled(None);
         if !self.searcher.looks_for(wanted.as_ref()) {
             self.searcher.give_up();
-            self.go_on(Wait::Turn);
         }
     }
 
