@@ -85,6 +85,11 @@ fn spawn(bin: &str, args: &[&str], env: &[(&str, &str)]) -> Harness {
     terminal
 }
 
+/// `pathlamp` itself in the pseudo-console, with nothing between.
+pub fn start_alone(args: &[&str]) -> Harness {
+    spawn(PATHLAMP, args, &[])
+}
+
 /// A shell in the pseudo-console that runs `pathlamp` with `args`, `env`
 /// added, and `piped` (a file) on its standard input if given.
 pub fn start(args: &[&str], env: &[(&str, &str)], piped: Option<&str>) -> Harness {

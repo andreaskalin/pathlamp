@@ -1,15 +1,32 @@
 //! `pathlamp FILE` in a Windows console: the viewer, on the built binary
 //! in a pseudo-console. These tests only exist on Windows, and run on the
 //! Windows CI job.
+//!
+//! What the keys do is what they do on Linux: there is no job control
+//! (Ctrl-Z says so), Ctrl-C is bound to nothing in the default profile,
+//! and `E` is bound to `user.open_editor` by a configuration file here.
 #![cfg(windows)]
 
 mod pseudo_console;
 
 use std::fs;
+use std::io;
 use std::path::PathBuf;
+use std::process::{Command, Output, Stdio};
+use std::sync::mpsc;
+use std::thread;
 
 use pathlamp_ptytest::{Harness, Screen, Size};
-use pseudo_console::{MARKER, assert_ended_well, start, type_keys, wait, wait_text};
+use pseudo_console::{
+    DEADLINE, MARKER, PATHLAMP, SIZE, assert_ended_well, in_the_harness, mode, start, start_alone,
+    type_keys, wait, wait_text,
+};
+use windows_sys::Win32::System::Console::{
+    CONSOLE_MODE, ENABLE_ECHO_INPUT, ENABLE_LINE_INPUT, ENABLE_PROCESSED_INPUT,
+};
+
+/// Where the editor writes what it saw.
+const EDITOR_OUT: &str = "VIEWER_TEST_EDITOR_OUT";
 
 /// How many items the list of [`document`] has, one row each.
 const ITEMS: usize = 200;
@@ -48,6 +65,11 @@ impl Document {
 
     fn path(&self) -> &str {
         self.path.to_str().unwrap()
+    }
+
+    /// The path of `name` beside the document.
+    fn beside(&self, name: &str) -> String {
+        self.path.with_file_name(name).to_str().unwrap().to_owned()
     }
 }
 
@@ -150,6 +172,211 @@ fn q_ends_it_and_the_shell_has_its_modes_and_screen_back() {
     let file = Document::new();
     let terminal = viewing(&file);
     quit(&terminal);
+}
+
+// Search, an editor, the keys of the shell, other ways in and out.
+
+/// Whether the `needle` of the line that holds it is drawn unlike the
+/// text before it, in the screen that `output` draws.
+fn needle_is_marked(output: &[u8]) -> bool {
+    let mut terminal = vt100::Parser::new(SIZE.rows, SIZE.cols, 0);
+    terminal.process(output);
+    let screen = terminal.screen();
+    let found = screen
+        .rows(0, SIZE.cols)
+        .zip(0u16..)
+        .find_map(|(text, row)| {
+            let start = text.find("find the needle here")?;
+            Some((row, u16::try_from(text[..start].chars().count()).ok()?))
+        });
+    let Some((row, start)) = found else {
+        return false;
+    };
+    let look = |column: u16| {
+        screen.cell(row, column).map(|cell| {
+            (
+                cell.fgcolor(),
+                cell.bgcolor(),
+                cell.inverse(),
+                cell.bold(),
+                cell.underline(),
+            )
+        })
+    };
+    // "find the " is nine columns.
+    look(start + 9) != look(start)
+}
+
+#[test]
+fn a_search_finds_and_marks_the_word() {
+    let file = Document::new();
+    let terminal = viewing(&file);
+    assert!(!terminal.screen().contains("needle"));
+    type_keys(&terminal, "/needle\r");
+    wait_text(&terminal, "find the needle here");
+    terminal
+        .wait_for_output(needle_is_marked, DEADLINE)
+        .unwrap_or_else(|error| panic!("the word found is not marked: {error}"));
+    quit(&terminal);
+}
+
+#[test]
+fn an_editor_gets_every_key_and_the_viewer_comes_back() {
+    let file = Document::new();
+    let config = file.beside("config.toml");
+    fs::write(&config, "[keys.document]\n\"E\" = \"user.open_editor\"\n").unwrap();
+    let seen = file.beside("editor.txt");
+    // The editor is this executable, running `child_editor`; what the
+    // viewer adds (`+LINE FILE`) names no test.
+    let executable = std::env::current_exe().unwrap();
+    let executable = executable.to_str().unwrap();
+    assert!(
+        !executable.contains(char::is_whitespace),
+        "`VISUAL` is cut at spaces: {executable}"
+    );
+    let editor = format!("{executable} child_editor --exact --ignored --nocapture");
+    let terminal = start(
+        &["--config", &config, file.path()],
+        &[("VISUAL", &editor), (EDITOR_OUT, &seen)],
+        None,
+    );
+    wait_opened(&terminal);
+    type_keys(&terminal, "E");
+    wait_text(&terminal, "editor-ready");
+    // Keys that mean something to the viewer.
+    type_keys(&terminal, "jq\r");
+    wait(&terminal, "the viewer drawn again", |screen| {
+        !screen.contains("editor-ready")
+            && first_row(screen) == "# Title"
+            && screen.contains("item 010")
+    });
+    let seen = fs::read_to_string(&seen).expect("what the editor saw");
+    let (input_mode, line) = seen.split_once('\n').expect("two lines");
+    assert_eq!(line, "jq", "the keys the editor got");
+    let input_mode = CONSOLE_MODE::from_str_radix(input_mode, 16).unwrap();
+    let cooked = ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT | ENABLE_PROCESSED_INPUT;
+    assert_eq!(
+        input_mode & cooked,
+        cooked,
+        "the editor's console is not as a shell has it: {input_mode:x}"
+    );
+    scroll_down(&terminal);
+    quit(&terminal);
+}
+
+#[test]
+fn ctrl_z_says_there_is_no_job_control_and_the_viewer_goes_on() {
+    let file = Document::new();
+    let terminal = viewing(&file);
+    type_keys(&terminal, "\x1a");
+    wait_text(&terminal, "no job control");
+    scroll_down(&terminal);
+    quit(&terminal);
+}
+
+#[test]
+fn ctrl_c_does_not_end_the_viewer() {
+    let file = Document::new();
+    let terminal = viewing(&file);
+    type_keys(&terminal, "\x03");
+    scroll_down(&terminal);
+    quit(&terminal);
+}
+
+#[test]
+fn a_document_through_a_pipe_is_viewed_and_the_keys_still_work() {
+    let file = Document::new();
+    let terminal = start(&[], &[], Some(file.path()));
+    let screen = wait_opened(&terminal);
+    assert!(screen.contains("┌ rust ─"), "{screen}");
+    scroll_down(&terminal);
+    type_keys(&terminal, "G");
+    wait_text(&terminal, "THE-END");
+    quit(&terminal);
+}
+
+#[test]
+fn a_path_with_a_drive_letter_and_a_line_opens_at_the_line() {
+    let file = Document::new();
+    let path = file.path();
+    assert!(
+        path.chars().nth(1) == Some(':') && path.contains('\\'),
+        "not a path with a drive letter: {path}"
+    );
+    let line = 1 + document()
+        .lines()
+        .position(|line| line == "- item 150")
+        .unwrap();
+    let terminal = start(&[&format!("{path}:{line}")], &[], None);
+    wait_text(&terminal, "item 150");
+    quit(&terminal);
+}
+
+#[test]
+fn closing_the_pseudo_console_ends_the_viewer() {
+    let file = Document::new();
+    let terminal = start_alone(&[file.path()]);
+    wait_opened(&terminal);
+    terminal
+        .close_console(DEADLINE)
+        .unwrap_or_else(|error| panic!("pathlamp did not end with its console: {error}"));
+}
+
+/// `command`'s output, within the deadline.
+fn output_of(mut command: Command) -> Output {
+    let child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || sender.send(child.wait_with_output()));
+    receiver
+        .recv_timeout(DEADLINE)
+        .expect("the command did not end in time")
+        .unwrap()
+}
+
+/// `term.caps` of the running viewer, over its control pipe.
+#[test]
+fn the_viewer_asks_the_terminal_what_it_can_do() {
+    let file = Document::new();
+    let session = format!("cl-win-{}", std::process::id());
+    let terminal = start(&["--session", &session, file.path()], &[], None);
+    wait_opened(&terminal);
+    let mut ctl = Command::new(PATHLAMP);
+    ctl.args(["ctl", "--session", &session, "term.caps"]);
+    let output = output_of(ctl);
+    assert!(output.status.success(), "{output:?}");
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["caps"]["color"], "rgb", "{report}");
+    let state = report["query"]["state"].as_str().unwrap();
+    assert!(
+        ["pending", "answered", "timed_out"].contains(&state),
+        "nothing was asked: {report}"
+    );
+    quit(&terminal);
+}
+
+// The children.
+
+/// The editor: reads one line, and writes down the input mode it found
+/// and the line.
+#[test]
+#[ignore = "a child of the tests above"]
+fn child_editor() {
+    let Some(out) = std::env::var_os(EDITOR_OUT) else {
+        return;
+    };
+    if !in_the_harness() {
+        return;
+    }
+    let found = mode("CONIN$");
+    println!("\neditor-ready");
+    let mut line = String::new();
+    io::stdin().read_line(&mut line).unwrap();
+    fs::write(out, format!("{found:x}\n{}", line.trim_end())).unwrap();
 }
 
 #[test]
