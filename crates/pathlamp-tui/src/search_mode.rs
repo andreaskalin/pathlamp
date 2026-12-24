@@ -42,9 +42,9 @@
 //! typed after the rows have changed is gone to from the origin.
 //!
 //! A reload while the line is typed leaves the view as if the line had been
-//! typed in the new text ([`over_reload`]): where it is while the lines it
-//! shows and the match are the same, else where the search in the new text
-//! puts it, from the place it began at.
+//! typed in the new text ([`over_reload`]): where it is while the match is
+//! the same and on the screen, else where the search in the new text puts it,
+//! from the place it began at.
 
 use std::ops::Range;
 
@@ -291,6 +291,9 @@ pub(crate) struct Stays {
 /// * where the search and the screen are in lines that the reload did not
 ///   change, it would have done what it did in the old. The place is the
 ///   one shown: returned as the cursor's in the new text;
+/// * where the match was on the screen and is the same in the new text, the
+///   place is the one shown too, found again by its text, the column cursor
+///   included, whatever else has changed;
 /// * where something else has moved the view since (a new layout, a lower
 ///   screen), typing the line again would undo that: the place is the one
 ///   shown too, found again by its text. Only a match that the reload takes
@@ -337,8 +340,7 @@ pub(crate) fn over_reload(
             .unwrap_or_else(|| pathlamp_nav::line_start(&old, position.line).offset);
         Some((typed, shown.source_shown()?, offset))
     });
-    let shows = left.as_ref().is_some_and(|(typed, ..)| typed.moved)
-        && shown.shows_match(screen) != Some(false);
+    let match_shown = shown.shows_match(screen);
     let will_be = |made| matches!(made, Format::Ready(_) | Format::Pending { .. });
     let same_rows = !asked || will_be(session.format()) == formatted;
     let start = session.search_start()?.pos.offset;
@@ -347,12 +349,15 @@ pub(crate) fn over_reload(
     let held = left.and_then(|(typed, rows, offset)| {
         let found = session.search_location()?.pos.offset;
         let shift = typed.shift((start, found), rows, old.text.text(), text.text());
-        let at = match shift.filter(|_| same_rows) {
-            Some(shift) => offset.checked_add_signed(shift)?,
-            None if typed.moved => pathlamp_nav::re_anchor(&old.text, text, &[], &[], offset).0,
+        let again = |at| pathlamp_nav::re_anchor(&old.text, text, &[], &[], at).0;
+        let seen = same_rows && match_shown == Some(true);
+        let (at, shows) = match shift.filter(|_| same_rows) {
+            Some(shift) => (offset.checked_add_signed(shift)?, typed.moved),
+            None if typed.moved || (seen && again(typed.found) == found) => (again(offset), true),
             None => return None,
         };
         let at = text.offset_to_pos(at).ok()?;
+        let shows = shows && match_shown != Some(false);
         Some(Stays { at, shows })
     });
     let origin = view_state(session).search.origin.as_mut();
