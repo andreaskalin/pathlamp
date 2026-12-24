@@ -122,3 +122,29 @@ Tests: `typed_place_after_resize.rs` (7, all red on b21dfd69) and
   the old one from its start and from its end: a place in the part before the
   change stays, one after it moves with the end, one inside it goes to the
   start of the change. For every user of `re_anchor`: marks, the history, `n`.
+
+## Review before the merge (2026-12-24): to correct, red tests first
+
+1. **Several changes in one line** (serious, one-line JSON): a place between
+   the first and the last change goes to the first one, and the screen with it.
+   60x14, cursor mode, `{"rows":[{"id":1,"w":"word1"},...150 records]}`, cursor
+   on `word40`, a reload with `word10` -> `word10xx` and `word60` -> `word60yy`:
+   `main` keeps the screen (top row 149), the branch goes to 29, record 10,
+   and says `text`. With a time at the start of the file changed too, the
+   session and the marks go to offset 11 where `main` found the record's key by
+   its heading. With `/word41` typed in the raw view the screen moves from top
+   row 4 to 15. Direction: between the common start and end, look first for the
+   text around the place (the `CONTEXT` bytes) within the changed part, the
+   nearest to where it would be; else the heading; else do not move the screen.
+   A single change was right in 676 of 676 cases.
+2. **Another record that looks alike** is taken for the line, changed, and
+   `stage` says `text` where `main` said `line`: a rotated JSON Lines log whose
+   records share their keys (162 of 556), `- [ ] call Bob` replaced by
+   `- [ ] eat`, `let a = foo();` by `let b = bar();`. The place is on the same
+   line as on `main`; what is lost is the honest answer.
+3. **The screen scrolls although the new place is on it**, when the place was
+   lost (stage `line`, or inside a change): the screen goes with the character
+   only when the character was found.
+
+Right or better than `main`: other line edits, the cursor mode off, selections,
+CSV, cost.
