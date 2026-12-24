@@ -19,6 +19,13 @@ so that a red run means a new fault.
   in `props.proptest-regressions` with the correction. A tab, then an escape character
   in the code: likely the tab's cells or the character's replacement.
 
+* **Failed a second full run the same evening** (marks-of-a-chopped-long-line), shrunk to a
+  simpler case without a tab or an escape character, so it is neither: 30 and 31 at
+  width 1, `"- [ ] > [!NOTE]\n      > > [!NOTE]\n      > > - ```\n      > >   code line\n      > >   ```\n"`,
+  Unicode, mask `[false]`, seed
+  `cc b8618db48f570649e3c5f0698f6a1c22da7c1d76a9a64c811860f7b1ab209a37`. Two full runs of
+  a day lost: done early, before the publish rehearsal.
+
 ## Acceptance criteria
 
 - [ ] The case passes, the seed is kept, and 5,000 cases of the property pass.
