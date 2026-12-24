@@ -335,6 +335,14 @@ impl Session {
         self.open().edition()
     }
 
+    /// [`Session::current_edition`] of the open document at `path`,
+    /// current or not; `None` when it is not open. Not part of the
+    /// command API.
+    #[doc(hidden)]
+    pub fn edition_of(&self, path: &str) -> Option<Edition> {
+        self.open().edition_of(path)
+    }
+
     /// The current document as formatted data (`view.format`): made
     /// once for its revision, and again after a reload; [`Format::Pending`]
     /// while a large document's job runs. [`Format::NotData`] when no
@@ -615,6 +623,15 @@ impl Session {
             .state_mut::<Formats>()
             .expect("the format slot is inserted at registration")
             .hold(hook);
+    }
+
+    /// Sets a hook that every `git.marks` job's worker calls once, on its
+    /// own thread, after it has compared and before it ends. A test holds
+    /// a job with it: its marks are those of the text there was when it
+    /// got there. Not part of the command API.
+    #[doc(hidden)]
+    pub fn hold_git_marks(&mut self, hook: impl Fn() + Send + Sync + 'static) {
+        commands::hold_git_marks(&mut self.registry, hook);
     }
 
     /// Sets a hook that every job making the outline of a data document
