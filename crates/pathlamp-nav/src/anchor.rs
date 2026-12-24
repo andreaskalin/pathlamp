@@ -459,3 +459,19 @@ pub(crate) fn floor_boundary(text: &str, offset: usize) -> usize {
     }
     offset
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn moved(old: &str, new: &str, offset: usize) -> (usize, Stage) {
+        let store = |text: &str| TextStore::from_bytes(text.as_bytes());
+        re_anchor(&store(old), &store(new), &[], &[], offset)
+    }
+
+    #[test]
+    fn a_place_within_the_ending_of_a_blank_line_stays_in_the_same_text() {
+        let text = "one\r\n\r\ntwo\r\n";
+        assert_eq!(moved(text, text, 6), (6, Stage::Exact));
+    }
+}
