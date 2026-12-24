@@ -97,13 +97,20 @@ so that I do not need a second request to be right.
   follow state. A view that only moved tells the session its place and
   reads the heading trail. A new part of `catch_up` that reads something
   else must be added there; `one_request_catch_up.rs` has a case for each.
-* **Hooks:** the turn now settles between the lines of a hook, so other
-  hooks run in the middle of its follow-up. Without more, a hook on
-  `doc.opened` that opens a document ran itself again without end; events
-  taken in meanwhile are now attributed to it (`acting` in `hooks.rs`).
+* **Hooks:** the turn now settles between the lines of a hook, so a hook on
+  `doc.opened` that opens a document ran itself again without end. What a
+  line did is taken in as the hook's before the turn settles (`act` and
+  `rest` in `hooks.rs`); what other hooks and programs do there is not.
+* **Nesting:** a program that prints its own command ends between the lines
+  of its last run. `between_commands` stops at four deep; past that the
+  client catches up at the end of the request.
+* **Search marks:** the skip leaves them out, so `view.column`, the one
+  command that reads them, asks for them itself (found by the review).
 * **Cost** (ratio to the reference; debug, bounds 5.5, 6.0, 12.5): before
   1.8, 2.0, 4.2; after 2.2, 2.4, 8.8; in release (5.0, 6.0, 22.0) before 1.6,
   1.9, 7.3, after 2.3, 2.2, 12.6. A full catch-up each time gave 10.7 (debug)
-  for the first.
+  for the first. A batch that jumps between large documents costs what the
+  same commands cost one by one (1,000 jumps between two markdown files of
+  5,000 lines: 14 s); accepted.
 * **Not covered:** what a job makes (the file finder's list, for one) comes
   at a turn of the loop, so a later command of the request does not see it.
