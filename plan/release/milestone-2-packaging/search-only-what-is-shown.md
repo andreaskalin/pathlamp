@@ -53,3 +53,9 @@ so that millions of matches cost nothing.
 * Not tested: that the matches of the rows are kept and not looked for again;
   the frame in a release build; rows that are one very long line not wrapped;
   a step backward in one long line, which reads from its start.
+
+**Settled after the tests:** the unit tests in `session.rs` and `open.rs` that read
+the internal list change with the shape; the implementer changes them, and says
+which. A long line with wrapping off asks for the marks of what the window holds, not
+of the whole line, if that is simple; else it is said and left to
+keys-never-wait-for-a-search.
