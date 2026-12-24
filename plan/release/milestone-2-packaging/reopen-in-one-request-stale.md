@@ -40,3 +40,10 @@ so that the reader does not look at old text.
 * The rule and the rest of the notes are in reload-then-command.md,
   beside this file. `doc.reload` and close-and-open need no case of
   their own: catching up between the commands of a request covers both.
+
+## Settled by the orchestrator (2026-12-24)
+
+* One rule for both stories, now in `docs/command-api.md`: commands of one
+  request behave as the same commands sent one at a time. One branch does both.
+* So a `nav.update` sent with the way back from a pane or the help moves the
+  session only, as in two requests; the old test pinned an effect of the fault.

@@ -76,3 +76,10 @@ so that I do not need a second request to be right.
 * **The property test** leaves out what jobs collected at a loop turn
   make (highlighting, implicit links, the `toc` pane), and
   `session.info`'s `generation` and `documents`.
+
+## Settled by the orchestrator (2026-12-24)
+
+* One rule for both stories, now in `docs/command-api.md`: commands of one
+  request behave as the same commands sent one at a time. One branch does both.
+* So a `nav.update` sent with the way back from a pane or the help moves the
+  session only, as in two requests; the old test pinned an effect of the fault.
