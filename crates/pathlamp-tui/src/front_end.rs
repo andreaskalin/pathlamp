@@ -83,6 +83,9 @@ impl FrontEnd for Client {
         view_of(session).set_mouse(self.mouse());
         if crate::help::fit(session) {
             self.dispatched(session);
+        } else {
+            // The marks are those of the cells shown, which are others now.
+            crate::search_marks::refresh(session);
         }
     }
 
@@ -270,8 +273,8 @@ impl Seen {
 }
 
 /// Whether [`catch_up`] would find nothing to do, but for [`tell_place`]
-/// and the search marks, which a frame shows and `view.column` asks for
-/// itself ([`crate::search_marks`]): no event, option or width it has not seen, the session's location followed, and the key
+/// and the search marks, which only a frame shows
+/// ([`crate::search_marks`]): no event, option or width it has not seen, the session's location followed, and the key
 /// contexts, the pending keys and the follow state as they are. Asked
 /// between the commands of one request, where most commands leave nothing
 /// and a catch-up costs many times what they do. A part of [`catch_up`]
