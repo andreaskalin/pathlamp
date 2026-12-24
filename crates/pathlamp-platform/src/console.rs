@@ -162,8 +162,8 @@ fn raw_output(mode: u32) -> u32 {
 pub struct RawMode<M: Modal> {
     input: M,
     output: M,
-    input_before: u32,
-    output_before: u32,
+    /// The modes of the input and the output before, until given back.
+    before: Option<(u32, u32)>,
 }
 
 impl<M: Modal> RawMode<M> {
@@ -174,15 +174,15 @@ impl<M: Modal> RawMode<M> {
         // Made before the first change, so that its drop undoes whatever
         // was changed when one fails: Windows sets an input mode it
         // refuses all the same.
+        let (input_before, output_before) = (input.mode()?, output.mode()?);
         let raw = RawMode {
-            input_before: input.mode()?,
-            output_before: output.mode()?,
+            before: Some((input_before, output_before)),
             input,
             output,
         };
         raw.output
-            .set_mode(raw_output(raw.output_before))
-            .and_then(|()| raw.input.set_mode(raw_input(raw.input_before)))
+            .set_mode(raw_output(output_before))
+            .and_then(|()| raw.input.set_mode(raw_input(input_before)))
             .map_err(refusal)?;
         Ok(raw)
     }
@@ -191,16 +191,22 @@ impl<M: Modal> RawMode<M> {
 impl<M: Modal> RawMode<M> {
     /// Gives both modes back, once; after an error it can be tried again.
     pub fn give_back(&mut self) -> io::Result<()> {
+        let Some((input_before, output_before)) = self.before else {
+            return Ok(());
+        };
+        // Each is given back whatever becomes of the other.
+        let input = self.input.set_mode(input_before);
+        let output = self.output.set_mode(output_before);
+        input.and(output)?;
+        self.before = None;
         Ok(())
     }
 }
 
 impl<M: Modal> Drop for RawMode<M> {
     fn drop(&mut self) {
-        // Each is given back whatever becomes of the other; there is
-        // nothing better to do with a failure while dropping.
-        let _ = self.input.set_mode(self.input_before);
-        let _ = self.output.set_mode(self.output_before);
+        // There is nothing better to do with a failure while dropping.
+        let _ = self.give_back();
     }
 }
 

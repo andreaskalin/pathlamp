@@ -121,14 +121,18 @@ pub fn wait_readable(file: &File, timeout: Duration) -> io::Result<bool> {
 /// that knows none is an [`io::ErrorKind::Unsupported`] error, and left
 /// as it was.
 pub fn raw_mode() -> io::Result<RawMode> {
-    imp::raw_mode().map(|restore| RawMode {
-        _restore_on_drop: restore,
-    })
+    imp::raw_mode().map(RawMode)
 }
 
-/// Raw mode on the terminal, until dropped.
-pub struct RawMode {
-    _restore_on_drop: imp::RawMode,
+/// Raw mode on the terminal, until given back or dropped.
+pub struct RawMode(imp::RawMode);
+
+impl RawMode {
+    /// Restores the previous mode, once: a later call and the drop then
+    /// do nothing. After an error it can be tried again.
+    pub fn give_back(&mut self) -> io::Result<()> {
+        self.0.give_back()
+    }
 }
 
 /// The line discipline of a terminal: the three settings a shell needs
@@ -379,7 +383,8 @@ mod imp {
         })
     }
 
-    pub struct RawMode(libc::termios);
+    /// The settings before, until given back.
+    pub struct RawMode(Option<libc::termios>);
 
     pub fn raw_mode() -> io::Result<RawMode> {
         let mut saved = MaybeUninit::<libc::termios>::zeroed();
@@ -392,14 +397,24 @@ mod imp {
         unsafe { libc::cfmakeraw(&mut raw) };
         // SAFETY: `raw` is a valid, initialised `termios`.
         check(unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &raw) })?;
-        Ok(RawMode(saved))
+        Ok(RawMode(Some(saved)))
+    }
+
+    impl RawMode {
+        pub fn give_back(&mut self) -> io::Result<()> {
+            if let Some(saved) = &self.0 {
+                // SAFETY: `saved` is the `termios` read at construction.
+                check(unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, saved) })?;
+                self.0 = None;
+            }
+            Ok(())
+        }
     }
 
     impl Drop for RawMode {
         fn drop(&mut self) {
-            // SAFETY: `self.0` is the `termios` read at construction.
             // A failure leaves nothing better to do while dropping.
-            unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &self.0) };
+            let _ = self.give_back();
         }
     }
 }
