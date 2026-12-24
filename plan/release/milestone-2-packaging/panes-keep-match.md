@@ -105,3 +105,10 @@ stop the merge. To correct here:
 **Left:** a script in a directory listing that ends the mode after `doc.close` can
 leave view and session on different lines (it did before `doc.close` too); a
 script that starts a search under an open `:` prompt, until the prompt closes.
+
+**Settled (orchestrator):** vim 9.1, run by the reviewer: after `y` the cursor is
+at the start of the selection, and the screen shows it; `V` upward keeps its
+column, and so does pathlamp: a copy made with the free end at the start moves
+nothing. Where the start lands on the screen is as for a jump. After a file that
+was closed and changed, only the line is promised. A mouse selection outside the
+cursor mode moves nothing when it is copied, as today.
