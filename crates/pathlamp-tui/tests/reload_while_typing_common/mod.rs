@@ -7,14 +7,69 @@
 //! after: the text of the reload from the start, as
 //! `docs/configuration.md` ("Files that change") says a search goes on
 //! in the new text.
+//!
+//! The same cases run with the search held (keys-never-wait-for-a-search),
+//! in the test programs named in [`HELD`]: the line is typed, and the
+//! file reloaded, while the search waits at a gate. The viewer they are
+//! compared with is never held.
 #![allow(dead_code)]
+
+#[path = "../search_held_common/gate.rs"]
+mod gate;
 
 use crate::column_motions_common::*;
 use crate::mouse_select_common::*;
+use gate::{DEADLINE, Gate, Hold, WAIT};
 use pathlamp_tui::EventLoop;
 use serde_json::{Value, json};
+use std::time::Instant;
 use tempfile::TempDir;
 
+/// Whether this test program holds the search.
+const HELD: bool = matches!(
+    env!("CARGO_CRATE_NAME").as_bytes(),
+    b"reload_while_typing_search_held" | b"reload_while_typing_search_held_cases"
+);
+
+thread_local! {
+    /// The gate of the searches of this test's viewers.
+    static GATE: Gate = Gate::default();
+}
+
+/// `steps` with every search they start held, then released and its answer
+/// waited for; just `steps` where the search is not held. `typed` says that
+/// they type a pattern, so a search must have come to the gate.
+fn held(view: &mut EventLoop, typed: bool, steps: impl FnOnce(&mut EventLoop)) {
+    if !HELD {
+        return steps(view);
+    }
+    let gate = GATE.with(Gate::clone);
+    view.session_mut().set_search_wait(Some(WAIT));
+    {
+        let _open_again = Hold(gate.clone());
+        gate.close();
+        let before = gate.arrived();
+        steps(view);
+        gate.check();
+        if typed {
+            gate.wait_arrived(before + 1);
+        }
+    }
+    let started = Instant::now();
+    loop {
+        ok(view, "rpc.ping", json!({}));
+        if !view.session_mut().search_busy() {
+            break;
+        }
+        assert!(
+            started.elapsed() < DEADLINE,
+            "the search never came to its end"
+        );
+        std::thread::yield_now();
+    }
+    ok(view, "rpc.ping", json!({}));
+    view.session_mut().set_search_wait(None);
+}
 pub const WIDTH: u16 = 30;
 pub const HEIGHT: u16 = 12;
 
@@ -90,6 +145,10 @@ impl Reload {
 /// top follows it).
 pub fn viewer(cursor_mode: bool) -> (EventLoop, TempDir) {
     let (mut view, tmp) = selecting(&text(0), "doc.txt", WIDTH, HEIGHT);
+    if HELD {
+        let hook = GATE.with(|gate| gate.clone()).hook();
+        view.session_mut().hold_search(hook);
+    }
     if cursor_mode {
         assert_eq!(place(&mut view, START.0, START.1), START);
     } else {
@@ -107,8 +166,13 @@ pub fn viewer(cursor_mode: bool) -> (EventLoop, TempDir) {
     (view, tmp)
 }
 
-/// The file written with `text` and read again, as a script does.
+/// The file written with `text` and read again, as a script does; where
+/// the search is held, it is while the file is read.
 pub fn reload(view: &mut EventLoop, text: &str) {
+    held(view, false, |view| reload_now(view, text));
+}
+
+fn reload_now(view: &mut EventLoop, text: &str) {
     let path = ok(view, "doc.info", json!({}))["path"]
         .as_str()
         .unwrap()
@@ -168,14 +232,19 @@ pub fn seen_now(view: &mut EventLoop) -> Seen {
 pub fn typing(cursor_mode: bool, typed: &str) -> (EventLoop, TempDir) {
     let (mut view, tmp) = viewer(cursor_mode);
     key(&mut view, "/");
-    type_keys(&mut view, typed);
+    held(&mut view, true, |view| type_keys(view, typed));
     (view, tmp)
 }
 
 /// The viewer reloaded while `typed` is in the prompt.
 pub fn reloaded_while_typing(cursor_mode: bool, typed: &str, new: &str) -> (EventLoop, TempDir) {
-    let (mut view, tmp) = typing(cursor_mode, typed);
-    reload(&mut view, new);
+    let (mut view, tmp) = viewer(cursor_mode);
+    key(&mut view, "/");
+    // Where the search is held, the reload comes before the answer.
+    held(&mut view, true, |view| {
+        type_keys(view, typed);
+        reload_now(view, new);
+    });
     (view, tmp)
 }
 
@@ -183,7 +252,7 @@ pub fn reloaded_while_typing(cursor_mode: bool, typed: &str, new: &str) -> (Even
 /// after.
 pub fn reloaded_first(cursor_mode: bool, typed: &str, new: &str) -> (EventLoop, TempDir) {
     let (mut view, tmp) = viewer(cursor_mode);
-    reload(&mut view, new);
+    reload_now(&mut view, new);
     key(&mut view, "/");
     type_keys(&mut view, typed);
     (view, tmp)
@@ -233,6 +302,10 @@ pub fn after_reload(cursor_mode: bool, pattern: &str, how: Reload) {
         after, wanted,
         "as in the viewer that had the new text first; typing had left {before:?}"
     );
+    if HELD {
+        let (mut view, _c) = reloaded_while_typing(cursor_mode, pattern, &new);
+        assert_eq!(seen_now(&mut view), wanted, "reloaded before the answer");
+    }
 }
 
 /// A key after a reload while `typed` is in the prompt, against the
