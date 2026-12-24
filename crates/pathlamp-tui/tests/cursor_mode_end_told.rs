@@ -1,11 +1,10 @@
 //! The end of the cursor mode is known to the session before the next
-//! command (release 2, cursor-mode-end-told): the session's cursor is at
-//! the start of its line, as after `view.column enabled=false`, however the
-//! mode ends, in one request and in several.
+//! command (release 2, cursor-mode-end-told): the session's cursor stays on
+//! the character it was on, as after `view.column enabled=false`, however the
+//! mode ends, in one request and in several, and also after the loop has
+//! turned (panes-keep-match).
 //!
-//! The view tells the session where it is before it leaves the mode, so
-//! today the end of the mode is told by whatever turns the loop next.
-//! Nothing turns it between the commands asked here.
+//! Nothing turns the loop between the commands asked in the first three.
 //! `cursor_mode_end_told_guards.rs` has the ways that are right already.
 
 mod mouse_common;
@@ -19,9 +18,9 @@ use serde_json::{Value, json};
 mod cursor_mode_end_told_common;
 use cursor_mode_end_told_common::*;
 
-/// Column 1 of line 3, where the cursor was at column 5.
-fn start_of_line() -> Value {
-    json!({ "line": 3, "col": 1, "offset": 8 })
+/// Where the cursor was put: column 5 of line 3.
+fn its_character() -> Value {
+    json!({ "line": 3, "col": 5, "offset": 12 })
 }
 
 /// The ways the mode ends and the session is not told: a pane takes the
@@ -78,28 +77,28 @@ fn assert_every_way(observe: &[Command], answer: impl Fn(&[Value]) -> Value, wan
 }
 
 #[test]
-fn the_session_has_the_start_of_the_line_at_the_next_command() {
+fn the_session_is_on_the_character_at_the_next_command() {
     assert_every_way(
         &[("session.info", json!({}))],
         |answers| position(answers.last().unwrap()),
-        &start_of_line(),
+        &its_character(),
     );
 }
 
 #[test]
-fn a_mark_set_next_is_at_the_start_of_the_line() {
+fn a_mark_set_next_is_on_the_character() {
     assert_every_way(
         &[
             ("mark.set", json!({ "name": "a" })),
             ("mark.list", json!({})),
         ],
         |answers| answers.last().unwrap()["marks"][0]["location"]["pos"].clone(),
-        &start_of_line(),
+        &its_character(),
     );
 }
 
 #[test]
-fn back_to_the_place_left_next_is_at_the_start_of_the_line() {
+fn back_to_the_place_left_next_is_on_the_character() {
     let mut different = Vec::new();
     for (before, way) in ways() {
         let (mut view, dir) = in_the_mode(&before);
@@ -116,7 +115,7 @@ fn back_to_the_place_left_next_is_at_the_start_of_the_line() {
             true,
         );
         let got = position(answers.last().unwrap());
-        if got != start_of_line() {
+        if got != its_character() {
             different.push(format!("{} {}: {got}", way.0, way.1));
         }
     }
@@ -129,5 +128,19 @@ fn the_end_of_the_mode_by_a_key_is_told_in_the_same_turn() {
     let (mut view, _dir) = in_the_mode(&[]);
     ok(&mut view, "view.cursor", json!({ "line": 3, "col": 5 }));
     key(&mut view, ":");
-    assert_eq!(place(&mut view), start_of_line());
+    assert_eq!(place(&mut view), its_character());
+}
+
+/// Each command turns the loop once.
+#[test]
+fn the_session_stays_on_the_character_after_the_loop_has_turned() {
+    for (before, way) in ways() {
+        let (mut view, _dir) = in_the_mode(&before);
+        ok(&mut view, "view.cursor", json!({ "line": 3, "col": 5 }));
+        ok(&mut view, way.0, way.1.clone());
+        for _ in 0..3 {
+            ok(&mut view, "view.info", json!({}));
+        }
+        assert_eq!(place(&mut view), its_character(), "{} {}", way.0, way.1);
+    }
 }
