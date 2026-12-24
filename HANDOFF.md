@@ -11,14 +11,14 @@ file. Progress bars: `python3 plan/status.py`, never here.
 Updated 2026-12-24, evening. **pathlamp 0.1.0 is on crates.io** (23 crates, tag
 `v0.1.0` on `b2bce82d`).
 
-**Under way when the session was cleared** (agents, tests and watches may be gone):
+**Under way when the session was cleared** (tests and watches may be gone):
 
 1. **`../pathlamp-wt/search-shown`** (search-only-what-is-shown): implemented, diff read,
    `main` merged in. Red check and full suite were running; run them again if their
    result is lost, then `untracked/review-probes-2026-12-24/finish.sh search-shown
    <verified text> search-only-what-is-shown`.
-2. **`../pathlamp-wt/vte`** (vte-terminals, for Ptyxis): the test writer (sonnet) was at
-   work; see `git log main..vte`. Then settle, implementer (opus), checks, merge.
+2. **`../pathlamp-wt/vte`** (vte-terminals, for Ptyxis): 7 red tests, settled. Next: the
+   implementer (opus), then checks and merge.
 3. **The publish rehearsal: Andreas said yes (2026-12-24)** to push the tag
    `v0.1.0-rehearsal` on `741926c9` once CI run 51648576904 has passed `linux-musl` and
    `macos` (the Intel one, required), and to delete the tag afterwards. Expected: all
