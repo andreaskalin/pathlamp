@@ -77,3 +77,25 @@ so that I can search as I do there.
 * Enter on a pattern that is not valid leaves the prompt open with the line as
   typed, unlike `less` and vim, which end it: the reader can correct it.
 * **Points:** 5 (3 before this).
+
+## Test writer's notes on the settled points (2026-12-24)
+
+* Red: `pattern_braces.rs`, `pattern_within_a_line.rs` (pathlamp-search),
+  `search_pattern_lines.rs`, `search_pattern_paste.rs` (pathlamp-tui).
+  Already right: `pattern_guards.rs`, `pattern_cost.rs`,
+  `search_pattern_paste_guards.rs`, and `paste_pattern_budget.rs`, whose
+  reference is now a paste of prose.
+* Existing tests that pin the old behaviour and are to change:
+  `patterns_that_can_match_a_newline_are_not_line_bound` (`lib.rs`; its
+  `a\sb`, `[^a]`, `\s*x`, `\W`), `a_pattern_that_can_match_a_newline_finds_a_match_across_lines`
+  (`tree.rs`), and `a_pattern_that_matches_a_newline_finds_its_match_across_lines`
+  (`search_max_file_size.rs`, pathlamp-core).
+* `fn main() {` is a valid pattern with the brace as text, but `()` is an
+  empty group, so it finds `fn main {` and not `fn main() {` (vim would:
+  `(` is text there). Typed as `fn main\(\) {` it does.
+* `a{,3}`: the `regex` crate refuses it; vim 9.1 reads it as text, `less`
+  668 as `a{0,3}`. The tests take text.
+* **For a decision, not fixed by a test:** `$` matches only before a LF, so
+  in a CRLF file `\s+$` finds trailing blanks today only because `\s` takes
+  the CR; kept within the line it finds none, unless `$` also matches before
+  a CRLF.
