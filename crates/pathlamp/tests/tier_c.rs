@@ -57,6 +57,7 @@ fn options(term: &str) -> Options {
         term: term.into(),
         colorterm: String::new(),
         no_query: false,
+        ..Options::default()
     }
 }
 

@@ -3,6 +3,7 @@
 //! This crate contains all platform-specific code that differs between operating systems.
 
 pub mod clipboard;
+pub mod console;
 pub mod dirs;
 pub mod editor;
 pub mod fs;

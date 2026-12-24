@@ -134,6 +134,26 @@ fn the_child_sees_exactly_the_documented_environment() {
 }
 
 #[test]
+fn a_bare_environment_has_no_terminal_variables_and_takes_what_is_added() {
+    let options = Options {
+        no_query: false,
+        bare: true,
+        env: vec![("ADDED".into(), "yes".into())],
+        ..Options::default()
+    };
+    let harness = Harness::spawn(Path::new("/usr/bin/env"), &[], WIDE, options).unwrap();
+    harness.wait_exit(TIMEOUT).unwrap();
+    let screen = harness.screen();
+    let mut names: Vec<&str> = screen
+        .rows()
+        .iter()
+        .filter_map(|row| row.split_once('=').map(|(name, _)| name))
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, ["ADDED", "HOME", "SHELL", "TZ"], "{screen}");
+}
+
+#[test]
 fn the_temporary_home_is_removed_when_the_harness_is_dropped() {
     let harness = Harness::spawn(probe(), &[], SIZE, Options::default()).unwrap();
     let home = harness.home().to_path_buf();
