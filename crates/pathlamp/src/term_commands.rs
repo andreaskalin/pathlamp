@@ -10,6 +10,7 @@
 
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use pathlamp_command::{CommandSpec, Error, Layer, NoParams, RegisterError, Registry, Stability};
 use pathlamp_config::config_file;
@@ -88,6 +89,18 @@ pub fn session() -> Session {
     );
     session.set_state_dir(pathlamp_platform::dirs::state_dir());
     session.set_cache_dir(pathlamp_platform::dirs::cache_dir());
+    session
+}
+
+/// How long a turn of the main loop waits for a search: an ordinary one is
+/// drawn in the frame of the key that began it, and a key is never held up
+/// by more than about half a frame.
+const SEARCH_WAIT: Duration = Duration::from_millis(8);
+
+/// [`session`] for a main loop: the viewer's and that of `serve`.
+pub fn loop_session() -> Session {
+    let mut session = session();
+    session.set_search_wait(Some(SEARCH_WAIT));
     session
 }
 

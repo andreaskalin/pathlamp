@@ -1,6 +1,6 @@
 //! `pathlamp serve --headless`: a session with no terminal attached.
 //!
-//! The core's main loop runs over `term_commands::session()` with the
+//! The core's main loop runs over `term_commands::loop_session()` with the
 //! virtual client as its front end, at the size given on the command
 //! line, and the control socket hands it every request line. Without
 //! `--session` the session is named after the project folder of the
@@ -54,7 +54,7 @@ pub fn run(session_name: Option<String>, size: Size) -> io::Result<i32> {
         Err(error) => return fail(&error),
     };
     let caps = detect(&|_| None, &Overrides::default()).caps;
-    let session = term_commands::session();
+    let session = term_commands::loop_session();
     let bus = session.registry().bus().clone();
     let mut event_loop = EventLoop::new(session, Client::new_virtual(caps), size);
 
