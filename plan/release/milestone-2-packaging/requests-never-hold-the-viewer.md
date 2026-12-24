@@ -19,6 +19,10 @@ so that a script cannot freeze my viewer.
   `search.document_closed` when the document is closed, and 1005 when another command
   moves the cursor; both at once, with the search still held.
 
+* Found by the review of keys-never-wait-for-a-search: `serve --headless` with a request
+  stuck in a search does not end on SIGTERM; and `pathlamp +/pattern` searches on the
+  loop before the first frame.
+
 ## Acceptance criteria
 
 - [ ] A request, a batch, `keys.feed` and the lines of a user command wait without

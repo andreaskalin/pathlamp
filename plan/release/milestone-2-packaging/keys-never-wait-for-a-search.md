@@ -154,3 +154,28 @@ so that no pattern and no file can freeze the viewer.
   and the key can be pressed again.
 * **The 8 ms** are tested on the binary (`viewer.rs`, `serve.rs`) by patterns that take
   hours, so not by a time: without the setting both hang.
+
+## Review (opus, 2026-12-24), and what was settled
+
+About 10,000 random cases (200,000 keys, 80,000 of which had to wait), 60 scripted ones
+and the binary. The worker, its locks and late answers were found right. To be mended before
+the merge, each with a red test:
+
+1. **A document that keeps growing starves the search:** every reload asked again from
+   nothing, so with a line every 50 ms on standard input a slow search never ended, and the
+   keys behind it, `q` too, never ran. Settled: a reload that only adds text at the end
+   lets the search that runs go on, and its answer counts as that of the moment the key
+   was pressed, "no match" as well; then the view follows the reload. Marks get theirs
+   with the new text. A reload that changes the text starts it again, as before.
+2. **The mouse overtook a key that waits.** A click, a drag and the wheel wait behind it,
+   in their order. While a pattern is only typed they run at once.
+3. **A move of the view by another client** (`view.cursor`, `view.goto`, `keys.feed`) wins
+   as `nav.goto` does.
+4. **One key bound to two commands that wait** lost the second and the keys behind it: the
+   key's own move was taken for another command's.
+5. **An Enter that waits belongs to its prompt:** another command that closes the prompt or
+   opens another ends the wait, as a move does.
+
+Left as limits: a `v` that waits over a reload that changes the text begins without the
+marks the reload took; a file rewritten, not added to, faster than it can be searched
+starves the search until Escape.
