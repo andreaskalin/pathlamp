@@ -118,6 +118,35 @@ fn a_step_back_and_a_command_of_the_command_prompt_wait_too() {
     assert_eq!(view.seen(), twin.seen());
 }
 
+/// `n` waits for an `x`, so the key after it resolves to `n` and itself.
+#[test]
+fn a_key_that_resolves_to_two_steps_runs_both_and_what_is_behind() {
+    let bind = |view: &mut Viewer| {
+        accepted(view);
+        for (keys, command) in [("n x", "view.redraw"), ("Q", "search.next count=2")] {
+            let params = json!({ "keys": keys, "command": command, "context": "document" });
+            view.run("keys.bind", params);
+        }
+    };
+    let mut twin = Viewer::instant(TEXT);
+    bind(&mut twin);
+    twin.keys(&["n", "Q", "j", "j"]);
+    assert_eq!(twin.line(), 8, "the fixture: to 3, to 6, and two down");
+
+    let mut view = Viewer::held(TEXT);
+    bind(&mut view);
+    // Each search takes longer than a turn waits, also once released.
+    let gate = view.gate().hook();
+    view.view.session_mut().hold_search(move || {
+        gate();
+        std::thread::sleep(3 * WAIT);
+    });
+    view.close();
+    view.keys(&["n", "Q", "j", "j"]);
+    view.release();
+    assert_eq!(view.seen(), twin.seen());
+}
+
 #[test]
 fn a_paste_waits_behind_enter() {
     let mut twin = Viewer::instant(TEXT);
