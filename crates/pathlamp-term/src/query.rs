@@ -315,10 +315,10 @@ impl Engine {
                 }
                 if report.may_be_vte && vte_version(&text).is_some_and(is_capable_vte) {
                     let (caps, sources) = (&mut report.caps, &mut report.sources);
-                    set_value(&mut caps.italic, &mut sources.italic, true);
-                    set_value(&mut caps.strikethrough, &mut sources.strikethrough, true);
-                    set_value(&mut caps.osc8, &mut sources.osc8, true);
-                    set_value(
+                    add_value(&mut caps.italic, &mut sources.italic, true);
+                    add_value(&mut caps.strikethrough, &mut sources.strikethrough, true);
+                    add_value(&mut caps.osc8, &mut sources.osc8, true);
+                    add_value(
                         &mut caps.underline,
                         &mut sources.underline,
                         UnderlineStyle::Curly,
@@ -381,6 +381,13 @@ fn set_value<T>(field: &mut T, source: &mut Source, value: T) {
     if *source != Source::Override {
         *field = value;
         *source = Source::Query;
+    }
+}
+
+/// [`set_value`], where the environment has not said `value` already.
+fn add_value<T: PartialEq>(field: &mut T, source: &mut Source, value: T) {
+    if *field != value {
+        set_value(field, source, value);
     }
 }
 
