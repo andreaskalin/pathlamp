@@ -21,6 +21,7 @@
 //! the first of them to end, and those before it are never looked at. No
 //! one waits for a worker given up, at the end of the session either.
 
+use std::io;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -185,8 +186,15 @@ struct Asked {
     stop: Arc<AtomicBool>,
 }
 
+/// Starts a worker thread; a test has it fail.
+type Spawn = fn(Box<dyn FnOnce() + Send>) -> io::Result<()>;
+
+fn spawn(work: Box<dyn FnOnce() + Send>) -> io::Result<()> {
+    thread::spawn(work);
+    Ok(())
+}
+
 /// The session's end of the search workers.
-#[derive(Default)]
 pub(crate) struct Searcher {
     /// How long a turn waits for answers; `None` for no limit.
     wait: Option<Duration>,
@@ -199,7 +207,24 @@ pub(crate) struct Searcher {
     known: Option<(Question, Answer)>,
     /// How many questions have been asked of a worker.
     numbered: u64,
+    spawn: Spawn,
     shared: Arc<Shared>,
+}
+
+impl Default for Searcher {
+    fn default() -> Self {
+        Searcher {
+            wait: None,
+            waited: Duration::ZERO,
+            hold: None,
+            waker: None,
+            asked: None,
+            known: None,
+            numbered: 0,
+            spawn,
+            shared: Arc::default(),
+        }
+    }
 }
 
 impl Searcher {
@@ -269,7 +294,7 @@ impl Searcher {
         if state.workers < MAX_WORKERS {
             state.workers += 1;
             let shared = Arc::clone(&self.shared);
-            thread::spawn(move || shared.work(task));
+            (self.spawn)(Box::new(move || shared.work(task))).expect("a thread");
         } else {
             state.next = Some(task);
         }
@@ -537,6 +562,39 @@ mod tests {
         for _ in 0..=MAX_WORKERS {
             assert!(searcher.ask(question(&text, "two"), Wait::Turn).is_some());
         }
+    }
+
+    #[test]
+    fn without_a_thread_a_question_is_answered_as_failed() {
+        let (mut searcher, go, wakes) = held();
+        searcher.set_wait(Some(Duration::from_secs(2)));
+        let starts = searcher.spawn;
+        searcher.spawn = |_| Err(io::Error::other("no thread to give"));
+        let text = text();
+        let Some(Answer::Newest(found)) = searcher.ask(question(&text, "two"), Wait::Turn) else {
+            panic!("no answer");
+        };
+        assert_eq!(found.fault.unwrap().message, "the search failed");
+        // Later there is one again.
+        searcher.spawn = starts;
+        go.send(()).unwrap();
+        let again = searcher.ask(question(&text, "two"), Wait::Turn);
+        assert_eq!(line(again), Some(2));
+
+        // While a worker runs, the question waits for that one to end.
+        searcher.set_wait(Some(WAIT));
+        searcher.new_turn();
+        assert_eq!(searcher.ask(question(&text, "three"), Wait::Turn), None);
+        searcher.spawn = |_| Err(io::Error::other("no thread to give"));
+        assert_eq!(searcher.ask(question(&text, "one"), Wait::Turn), None);
+        go.send(()).unwrap();
+        go.send(()).unwrap();
+        wakes.recv_timeout(DEADLINE).unwrap();
+        assert!(searcher.collect());
+        assert_eq!(
+            line(searcher.ask(question(&text, "one"), Wait::Turn)),
+            Some(1)
+        );
     }
 
     #[test]
