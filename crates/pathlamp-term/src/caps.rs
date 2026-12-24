@@ -513,11 +513,11 @@ fn is_plain_xterm(term: &str) -> bool {
     (term == "xterm" || term.starts_with("xterm-")) && !is_modern(term)
 }
 
-/// Whether `version`, as `VTE_VERSION` has it (major times 10000, minor
-/// times 100 and micro), is 0.52.0 or later: from there on VTE draws
-/// italics, strikethrough, curly underlines and OSC 8 links. Anything
-/// but digits is no version.
-fn is_capable_vte(version: &str) -> bool {
+/// Whether `version`, as `VTE_VERSION` and the reply to XTVERSION have
+/// it (major times 10000, minor times 100 and micro), is 0.52.0 or
+/// later: from there on VTE draws italics, strikethrough, curly
+/// underlines and OSC 8 links. Anything but digits is no version.
+pub(crate) fn is_capable_vte(version: &str) -> bool {
     version.bytes().all(|byte| byte.is_ascii_digit())
         && version.parse::<u32>().is_ok_and(|number| number >= 5200)
 }
