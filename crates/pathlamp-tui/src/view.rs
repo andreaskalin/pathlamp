@@ -2308,7 +2308,7 @@ pub fn follow(session: &mut Session) {
             } else if typed_off {
                 shown.column = Some(pos.offset);
             } else if shown.column.is_none() {
-                // It ended before, and `pos` is the start of the line.
+                // It ended before: the row is the place, `pos` is in its line.
                 held.on_character = false;
             }
             let (texts, counted) = was.unzip();

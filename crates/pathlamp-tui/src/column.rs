@@ -42,7 +42,9 @@
 //!   by `sel.yank target=selection` once the text is copied, by a jump
 //!   ([`crate::view::follow`]), and when a pane takes the focus or a
 //!   prompt but the search prompt opens ([`leave_unfocused`]). A search
-//!   within the document keeps it ([`crate::search_mode`]).
+//!   within the document keeps it ([`crate::search_mode`]). Left by
+//!   anything but a jump, it leaves the session on its character
+//!   ([`crate::view::Position::same_place`]).
 //!
 //! * **In the record view** (`view.record`) it stands on the record's
 //!   values only and is drawn on the record's cells: see
@@ -463,7 +465,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              record's lines drawn and stop at their ends; in a record with \
              no value character it cannot be turned on, and one that is on \
              is turned off when such a record is shown. One that is on \
-             already stays where it is. Turned off, a selection is cleared as by \
+             already stays where it is. Turned off, the session's cursor \
+             stays on the character it was on, and a selection is cleared as by \
              `sel.clear`. Returns `enabled`, and while it is on the source \
              `line` (from 1), the `col` on it (from 1, in characters) and \
              the `offset` (in bytes of the text) the cursor is on: a line \
