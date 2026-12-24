@@ -82,3 +82,14 @@ so that the viewer can be used there.
   key is lost on Windows. `Key` would need the control state to tell it apart.
 * A read can block, holding the pause's lock, if another program takes the records
   between the count and the read. Only one that reads the console at the same time can.
+
+## On GitHub's Windows (2026-12-24)
+
+* Red in run 51660613076 (on the tests alone: "terminal control is not supported on
+  Windows yet"), green in run 51661590405, both stories, the first time it ran: a letter,
+  å, a character of two halves, an arrow, a lone Escape, a bracketed paste, a resize,
+  also beside a document on standard input; the size; both modes back after a drop and
+  a panic. A temporary branch, `ci-windows-console`, runs these tests only, in about a
+  minute.
+* Merged together with windows-viewer: with this alone `pathlamp FILE` would open a
+  half-working viewer there.
