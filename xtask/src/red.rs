@@ -7,7 +7,8 @@
 //! worktree is removed afterwards, also when a check fails. The run
 //! writes its process id to `target/xtask-red.pid`. A hard kill leaves
 //! both behind; the next run reads the pid, clears the leftovers of a
-//! process that is gone, and refuses only while that process runs.
+//! process that is gone, and refuses only while that process runs. The
+//! steps of `ci` that build, and `stress`, do the same before they build.
 //!
 //! When a red commit's tests fail, what the run printed and any
 //! `proptest-regressions` files it wrote are copied to
@@ -160,6 +161,24 @@ fn clear_leftovers(root: &Path, path: &Path, pid_file: &Path) -> Result<(), Stri
     }
     remove_worktree(root, path);
     let _ = std::fs::remove_file(pid_file);
+    Ok(())
+}
+
+/// What a step that builds the workspace's code does first. The checkout
+/// that a killed run left holds the files its builds were made from, so
+/// cargo would take them for fresh; it is removed. `Err` while its run is
+/// still alive.
+pub fn clear_before_build(root: &Path) -> Result<(), String> {
+    let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let path = worktree_path(&root);
+    if !path.exists() {
+        return Ok(());
+    }
+    clear_leftovers(&root, &path, &pid_file_path(&root))?;
+    println!(
+        "xtask: removed {}, left by a red run that is gone",
+        path.display()
+    );
     Ok(())
 }
 

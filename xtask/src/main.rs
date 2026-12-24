@@ -288,6 +288,12 @@ fn affected_tests(root: &Path, range: &str) -> Result<Option<TestOnly>, String> 
 /// Runs one sub-task, announcing it first. `Err` carries the task name.
 fn run_named(name: &str, options: &Options) -> Result<(), String> {
     println!("xtask: {name}");
+    if matches!(
+        name,
+        "clippy" | "windows-lint" | "test" | "no-c" | "scripts" | "docs"
+    ) {
+        clear_before_build(name, options)?;
+    }
     let ok = match name {
         "fmt" => fmt(options),
         "clippy" => cargo(
@@ -309,6 +315,14 @@ fn run_named(name: &str, options: &Options) -> Result<(), String> {
         _ => scripts::run(options),
     };
     if ok { Ok(()) } else { Err(name.to_string()) }
+}
+
+/// Clears what a killed `xtask red` left before `task` builds.
+fn clear_before_build(task: &str, options: &Options) -> Result<(), String> {
+    red::clear_before_build(&options.root).map_err(|why| {
+        eprintln!("xtask: {task}: {why}");
+        task.to_string()
+    })
 }
 
 /// The feature arguments for `options`: `--no-default-features` where
