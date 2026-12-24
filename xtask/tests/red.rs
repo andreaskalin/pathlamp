@@ -378,3 +378,312 @@ fn a_commit_that_changes_no_crate_is_not_a_red_step() {
     assert!(!out.status.success(), "{}", text(&out));
     assert!(text(&out).contains("changes no crate"), "{}", text(&out));
 }
+
+// A red run that was killed (red-killed-leaves-builds). These fixtures
+// build into `target`, as the real workspace does, so that the checkout
+// and the worktree share their builds.
+
+/// The library of the pair below: one value, which a commit can change.
+fn value_is(n: u32) -> String {
+    format!("pub fn value() -> u32 {{\n    {n}\n}}\n")
+}
+
+/// The binary of the pair, without tests.
+const NO_TESTS: &str = "fn main() {}\n";
+
+/// A test that holds a red run in place: where the marker variable is
+/// set it writes its process id there and sleeps, so that the run can be
+/// killed when everything is built. The sleep is bounded.
+const WAITS: &str = r#"
+#[test]
+fn waits_to_be_killed() {
+    let _ = a::value();
+    if let Some(marker) = std::env::var_os("RED_KILLED_MARKER") {
+        let marker = std::path::PathBuf::from(marker);
+        let half = marker.with_extension("half");
+        std::fs::write(&half, std::process::id().to_string()).unwrap();
+        std::fs::rename(&half, &marker).unwrap();
+        std::thread::sleep(std::time::Duration::from_secs(60));
+    }
+}
+"#;
+
+/// The binary with one test, `name`, that the value is `n`, and the
+/// test that waits.
+fn expects(name: &str, n: u32) -> String {
+    format!(
+        "fn main() {{}}\n\n#[test]\nfn {name}() {{\n    assert_eq!(a::value(), {n});\n}}\n{WAITS}"
+    )
+}
+
+/// Ends the processes of a red run that was to be killed, whatever
+/// happens to the test.
+struct Held {
+    run: std::process::Child,
+    test: Option<String>,
+}
+
+impl Held {
+    /// SIGKILL to the run, then to the test it was running.
+    fn kill(&mut self) {
+        let _ = self.run.kill();
+        let _ = self.run.wait();
+        if let Some(pid) = self.test.take() {
+            let _ = Command::new("kill").args(["-9", &pid]).status();
+        }
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.kill();
+    }
+}
+
+impl Workspace {
+    /// Two crates: `a`, a library with `value()`, and `c`, a binary that
+    /// uses it. It has a lock file, which the test step asks for.
+    fn pair(value: u32) -> Self {
+        let tmp = tempfile::Builder::new()
+            .prefix("xtask-pair-")
+            .tempdir()
+            .unwrap();
+        let ws = Workspace(tmp);
+        ws.git(&["init", "-q"]);
+        let manifest = |name: &str| {
+            format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n")
+        };
+        ws.write(
+            "Cargo.toml",
+            "[workspace]\nmembers = [\"crates/a\", \"crates/c\"]\nresolver = \"3\"\n",
+        );
+        ws.write(".gitignore", "target\n");
+        ws.write("crates/a/Cargo.toml", &manifest("a"));
+        ws.write("crates/a/src/lib.rs", &value_is(value));
+        ws.write(
+            "crates/c/Cargo.toml",
+            &format!(
+                "{}\n[dependencies]\na = {{ path = \"../a\" }}\n",
+                manifest("c")
+            ),
+        );
+        ws.write("crates/c/src/main.rs", NO_TESTS);
+        let locked = Command::new(env!("CARGO"))
+            .args(["generate-lockfile", "--offline"])
+            .current_dir(ws.0.path())
+            .output()
+            .unwrap();
+        assert!(locked.status.success(), "{}", text(&locked));
+        ws.commit("base");
+        ws
+    }
+
+    /// An xtask command on this workspace, its temp directory inside it.
+    fn xtask(&self, args: &[&str]) -> Command {
+        let temp = self.0.path().join("target/temp-of-the-test");
+        fs::create_dir_all(&temp).unwrap();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_xtask"));
+        command
+            .args(args)
+            .arg("--root")
+            .arg(self.0.path())
+            .current_dir(self.0.path())
+            .env("CARGO_TARGET_DIR", self.0.path().join("target"))
+            .env("CARGO_INCREMENTAL", "0")
+            .env("TMPDIR", temp);
+        command
+    }
+
+    fn run_xtask(&self, args: &[&str]) -> Output {
+        self.xtask(args).output().unwrap()
+    }
+
+    /// Runs `red` on the last commit and kills it with SIGKILL once it
+    /// has built that commit and is running its tests.
+    fn kill_a_red_run(&self) {
+        let marker = self.0.path().join("target/red-killed-marker");
+        fs::create_dir_all(marker.parent().unwrap()).unwrap();
+        let log = self.0.path().join("target/red-killed-log");
+        let run = self
+            .xtask(&["red", "HEAD~1..HEAD"])
+            .env("RED_KILLED_MARKER", &marker)
+            .stdout(fs::File::create(&log).unwrap())
+            .stderr(fs::File::options().append(true).open(&log).unwrap())
+            .spawn()
+            .unwrap();
+        let mut held = Held { run, test: None };
+        let start = std::time::Instant::now();
+        while held.test.is_none() {
+            held.test = fs::read_to_string(&marker).ok();
+            assert!(
+                held.run.try_wait().unwrap().is_none() || held.test.is_some(),
+                "the red run ended before its tests waited:\n{}",
+                fs::read_to_string(&log).unwrap()
+            );
+            assert!(
+                start.elapsed() < std::time::Duration::from_secs(120),
+                "the red run did not reach its tests"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        held.kill();
+        assert!(self.0.path().join("target/xtask-red").exists());
+        assert!(self.0.path().join("target/xtask-red.pid").exists());
+    }
+
+    /// What a run that was killed leaves, made by hand, with nothing built.
+    fn leave_checkout(&self, pid: Option<u32>) {
+        self.git(&["worktree", "add", "--detach", "target/xtask-red", "HEAD"]);
+        if let Some(pid) = pid {
+            fs::write(self.0.path().join("target/xtask-red.pid"), pid.to_string()).unwrap();
+        }
+    }
+
+    /// The checkout and the pid file are gone, and git knows of no
+    /// second worktree.
+    fn assert_no_leftover(&self) {
+        assert!(!self.0.path().join("target/xtask-red").exists());
+        assert!(!self.0.path().join("target/xtask-red.pid").exists());
+        let worktrees = self.git(&["worktree", "list"]);
+        assert!(!worktrees.contains("xtask-red"), "{worktrees}");
+    }
+}
+
+/// The lines that speak of the checkout.
+fn lines_on_the_checkout(out: &Output) -> Vec<String> {
+    text(out)
+        .lines()
+        .filter(|line| line.contains("xtask-red"))
+        .map(String::from)
+        .collect()
+}
+
+fn assert_says_it_removed_the_checkout(out: &Output) {
+    let lines = lines_on_the_checkout(out);
+    assert_eq!(lines.len(), 1, "{lines:?}\n{}", text(out));
+    assert!(lines[0].to_lowercase().contains("remov"), "{lines:?}");
+}
+
+#[test]
+fn after_a_killed_red_run_the_test_step_passes_code_that_is_right_in_the_worktree() {
+    let ws = Workspace::pair(1);
+    ws.write("crates/c/src/main.rs", &expects("the_value_is_two", 2));
+    ws.commit("red: the value is two");
+    ws.kill_a_red_run();
+    ws.write("crates/a/src/lib.rs", &value_is(2));
+    ws.commit("core: two");
+
+    let out = ws.run_xtask(&["test"]);
+    assert!(
+        text(&out).contains("test the_value_is_two ... ok"),
+        "{}",
+        text(&out)
+    );
+    assert!(out.status.success(), "{}", text(&out));
+    ws.assert_no_leftover();
+}
+
+#[test]
+fn after_a_killed_red_run_the_test_step_fails_code_that_is_wrong_in_the_worktree() {
+    let ws = Workspace::pair(1);
+    ws.write("crates/c/src/main.rs", &expects("the_value_is_one", 1));
+    ws.commit("red: the value is one");
+    ws.kill_a_red_run();
+    ws.write("crates/a/src/lib.rs", &value_is(2));
+    ws.commit("core: two");
+
+    let out = ws.run_xtask(&["test"]);
+    assert!(
+        text(&out).contains("test the_value_is_one ... FAILED"),
+        "{}",
+        text(&out)
+    );
+    assert!(!out.status.success(), "{}", text(&out));
+    ws.assert_no_leftover();
+}
+
+#[test]
+fn the_test_step_removes_the_checkout_of_a_dead_run_and_says_so_in_one_line() {
+    for pid in [Some(dead_pid()), None] {
+        let ws = Workspace::pair(1);
+        ws.leave_checkout(pid);
+        let out = ws.run_xtask(&["test"]);
+        assert!(out.status.success(), "{}", text(&out));
+        assert_says_it_removed_the_checkout(&out);
+        ws.assert_no_leftover();
+    }
+}
+
+#[test]
+fn the_clippy_step_removes_the_checkout_of_a_dead_run_and_says_so() {
+    let ws = Workspace::pair(1);
+    ws.leave_checkout(Some(dead_pid()));
+    let out = ws.run_xtask(&["clippy"]);
+    assert!(out.status.success(), "{}", text(&out));
+    assert_says_it_removed_the_checkout(&out);
+    ws.assert_no_leftover();
+}
+
+#[test]
+fn ci_removes_the_checkout_of_a_dead_run_and_says_so_once() {
+    let ws = Workspace::pair(1);
+    ws.leave_checkout(Some(dead_pid()));
+    // The fixture has no licence files, so `ci` need not get to its end.
+    let out = ws.run_xtask(&["ci", "--deny-checks", "bans"]);
+    assert!(text(&out).contains("xtask: test"), "{}", text(&out));
+    assert_says_it_removed_the_checkout(&out);
+    ws.assert_no_leftover();
+}
+
+#[test]
+fn ci_stops_while_a_red_run_is_alive_and_names_its_process() {
+    let ws = Workspace::pair(1);
+    ws.leave_checkout(None);
+    let mut live = Command::new("sleep").arg("60").spawn().unwrap();
+    let pid = live.id().to_string();
+    let pid_file = ws.0.path().join("target/xtask-red.pid");
+    fs::write(&pid_file, &pid).unwrap();
+    let out = ws.run_xtask(&["ci", "--deny-checks", "bans"]);
+    let _ = live.kill();
+    let _ = live.wait();
+    assert!(!out.status.success(), "{}", text(&out));
+    assert!(
+        lines_on_the_checkout(&out)
+            .iter()
+            .any(|line| line.contains(&pid)),
+        "no line names process {pid}:\n{}",
+        text(&out)
+    );
+    assert!(!text(&out).contains("xtask: test"), "{}", text(&out));
+    assert!(ws.0.path().join("target/xtask-red").exists());
+    assert_eq!(fs::read_to_string(pid_file).unwrap(), pid);
+}
+
+const LEAVES_A_TEMP_FILE: &str = "#[test]\nfn leaves_a_file_and_fails() {\n    \
+    std::fs::write(std::path::PathBuf::from(std::env::var_os(\"TMPDIR\").unwrap()).join(\"left-by-a-test\"), \"x\").unwrap();\n    \
+    panic!(\"as a red test does\");\n}\n";
+
+#[test]
+fn red_leaves_nothing_of_its_tests_in_the_temp_directory() {
+    let ws = Workspace::pair(1);
+    ws.write(
+        "crates/c/src/main.rs",
+        &format!("{NO_TESTS}\n{LEAVES_A_TEMP_FILE}"),
+    );
+    ws.commit("red: leaves a file");
+    let temp = tempfile::Builder::new()
+        .prefix("xtask-pair-temp-")
+        .tempdir()
+        .unwrap();
+    let out = ws
+        .xtask(&["red", "HEAD~1..HEAD"])
+        .env("TMPDIR", temp.path())
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", text(&out));
+    let left: Vec<_> = fs::read_dir(temp.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert!(left.is_empty(), "left in the temp directory: {left:?}");
+}
