@@ -148,3 +148,28 @@ Tests: `typed_place_after_resize.rs` (7, all red on b21dfd69) and
 
 Right or better than `main`: other line edits, the cursor mode off, selections,
 CSV, cost.
+
+## Test writer's notes, after the review (2026-12-24)
+
+17 red tests, 4 guards (green). No existing test was changed; in
+pathlamp-nav and pathlamp-tui only the 17 fail.
+
+* Finding 1, red: `several_changes_in_line.rs` in pathlamp-nav (6, one a
+  property) and `reload_several_changes.rs` in pathlamp-tui (4). The
+  review's numbers show: top row 4 to 15 for the typed search, the session
+  and a mark at offset 11.
+* Finding 2, red: `look_alike_line.rs` in pathlamp-nav (3) and
+  `reload_look_alike.rs` in pathlamp-tui (1). Guard:
+  `look_alike_line_guards.rs` (3).
+* Finding 3, red: `reload_lost_place.rs` (3); guard:
+  `reload_lost_place_guards.rs` (1). Both in pathlamp-tui.
+* Findings 1 and 2 pull against each other. The JSON with the changed time
+  keeps about 60 % of the line, `- [ ] call Bob` and `- [ ] eat` 67 %, so a
+  higher share of the line alone cannot tell them apart. The length of the
+  common parts can (`CONTEXT` bytes or more in the JSON).
+* A place inside one single change still goes to the start of the change
+  (`part_changed_line.rs`, no headings there). With a heading, "else the
+  heading" would send it there instead: not pinned either way.
+* Not pinned: a line changed near both its ends (a time first, a count
+  last) has little in common from either end and is not taken for the same
+  line, so a place between goes to the start of the line, stage `line`.
