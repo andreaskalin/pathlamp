@@ -277,10 +277,21 @@ impl PositionMap {
     /// also one that is partly in them.
     pub fn sources(
         &self,
-        _line: usize,
-        _cols: Range<usize>,
+        line: usize,
+        cols: Range<usize>,
     ) -> impl Iterator<Item = Range<usize>> + '_ {
-        std::iter::empty()
+        let units = self.lines.get(line).map_or(&[][..], Vec::as_slice);
+        let first = units.partition_point(|u| u.col + u.width <= cols.start);
+        let shown = units[first..].iter().take_while(move |u| u.col < cols.end);
+        shown.filter_map(move |u| {
+            let source = u.source.clone()?;
+            if !u.linear {
+                return Some(source);
+            }
+            let from = cols.start.saturating_sub(u.col);
+            let to = u.width.min(cols.end - u.col);
+            Some(source.start + from..source.start + to)
+        })
     }
 
     /// The entries that decide where `offset` is shown, a linear one as
