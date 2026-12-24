@@ -520,6 +520,14 @@ impl Open {
         self.move_to(destination)
     }
 
+    /// [`jump`](Open::jump) to `destination` in a document that is open,
+    /// without a copy of it.
+    pub(crate) fn jump_in_open(&mut self, destination: Location) -> &Location {
+        self.leave_for(&destination);
+        self.bring_last(&destination.path);
+        self.move_to(destination)
+    }
+
     /// Records a jump from the current location to `destination`: in the
     /// history, and the place left as the `'` mark. Before the document of
     /// `destination` is added, which brings the history's entries within it.
@@ -782,27 +790,32 @@ impl Open {
     fn insert(&mut self, document: Document) -> String {
         let path = document.path.clone();
         self.stdin_taken |= path == STDIN;
-        match self.documents.iter().position(|d| d.path == path) {
-            Some(index) => {
-                let existing = self.documents.remove(index);
-                self.documents.push(existing);
+        if !self.bring_last(&path) {
+            // A directory listed again in the place of an open one is
+            // the same opening, one revision higher.
+            self.openings.entry(path.clone()).or_insert_with(|| {
+                self.opened += 1;
+                self.opened
+            });
+            if document.kind == DocumentKind::Directory || has_file(&path, document.kind) {
+                self.entered.push(path.clone());
             }
-            None => {
-                // A directory listed again in the place of an open one is
-                // the same opening, one revision higher.
-                self.openings.entry(path.clone()).or_insert_with(|| {
-                    self.opened += 1;
-                    self.opened
-                });
-                if document.kind == DocumentKind::Directory || has_file(&path, document.kind) {
-                    self.entered.push(path.clone());
-                }
-                self.bring_within(&document);
-                self.documents.push(document);
-                self.search_again_within(self.documents.len() - 1);
-            }
+            self.bring_within(&document);
+            self.documents.push(document);
+            self.search_again_within(self.documents.len() - 1);
         }
         path
+    }
+
+    /// Makes the document at `path` the last of the open ones; whether it
+    /// is open.
+    fn bring_last(&mut self, path: &str) -> bool {
+        let Some(index) = self.documents.iter().position(|d| d.path == path) else {
+            return false;
+        };
+        let existing = self.documents.remove(index);
+        self.documents.push(existing);
+        true
     }
 
     /// Brings the history's entries and the marks, `'` included, in

@@ -356,17 +356,18 @@ fn update(open: &mut Open, pattern: &str) -> Result<Found, Error> {
 
 fn accept(open: &mut Open) -> Result<Location, Error> {
     let live = open.set_search(None).ok_or_else(no_session)?;
-    let (Some(found), Some(document)) = (live.session.current(), open.get(&live.start.path)) else {
+    let found = live.session.current();
+    let Some(found) = found.filter(|_| open.get(&live.start.path).is_some()) else {
         open.set_search(Some(live));
         return Err(Error::nothing_to_do(
             "search.no_match",
             "the search has no current match",
         ));
     };
-    let document = document.clone();
+    let destination = Location::new(live.start.path.clone(), found.start);
     let (start, kept) = open.accepted(live);
     open.show_kept(kept, start);
-    Ok(open.jump(document, found.start).clone())
+    Ok(open.jump_in_open(destination).clone())
 }
 
 fn step_match(open: &mut Open, direction: Direction, count: usize) -> Result<Stepped, Error> {
@@ -434,9 +435,9 @@ pub fn repeat_search(
         })
     });
     let (matches, found, _) = step_from(open, from, direction, 1)?;
-    let document = open.current().expect("it has the match").clone();
+    let path = open.current().expect("it has the match").path.clone();
     open.repeated(direction, matches);
-    open.jump(document, found);
+    open.jump_in_open(Location::new(path, found));
     Ok(())
 }
 

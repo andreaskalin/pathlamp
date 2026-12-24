@@ -97,3 +97,16 @@ so that my fingers are right.
 * The orchestrator corrected one expectation in `search_empty_line.rs` after
   the implementation: from line 15 `n` goes back to `NEEDLE` on line 10, not to
   line 5, as the other tests of the file say.
+
+## Review before the merge (2026-12-24)
+
+* An opus review compared the branch with `less` 668 and vim 9.1 in tmux and
+  with `n` in some 8,200 random cases: no wrong behaviour. Corrected: Enter on
+  an empty line copied the whole document (374 ms in a file of 155 MB, `n` 15
+  ms), and so did accepting a typed search, on `main` too.
+* **Accepted:** a count before an empty line (`2/` Enter) is dropped, as before
+  a typed pattern; `less` and vim count.
+* Older, found on the way: the `/` prompt searches for plain text, where `less`
+  and vim take a pattern (the user guide said it did); after a resize of the
+  terminal the session's cursor sometimes goes from the match to the start of
+  its line.

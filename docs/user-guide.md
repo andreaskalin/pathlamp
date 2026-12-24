@@ -85,7 +85,8 @@ previous entry, also when a long one wraps over several rows. After `/`
 `n` goes down and `N` up; after `?` it is the other way round. `enter` on
 an empty `/` or `?` line repeats the last search of the document, down or
 up, and `n` then goes on that way. A search
-takes a regular expression. These are only the first keys you need. The
+looks for the text as you type it, not for a regular expression;
+`pathlamp +/PATTERN FILE` and `search.start mode=regex` take one. These are only the first keys you need. The
 whole list is in the [key sheet](keys.md), and `f1` shows it inside the
 program.
 
