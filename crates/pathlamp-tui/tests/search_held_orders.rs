@@ -141,6 +141,36 @@ fn a_paste_waits_behind_enter() {
 }
 
 #[test]
+fn closing_another_document_leaves_the_search_that_is_typed() {
+    let other = |view: &mut Viewer| {
+        let path = view.path.replace("doc.txt", "other.txt");
+        std::fs::write(&path, "other\n").unwrap();
+        std::fs::canonicalize(path).unwrap()
+    };
+    let open = |view: &mut Viewer, path: &std::path::Path| {
+        let first = view.path.clone();
+        view.run("doc.open", json!({ "path": path }));
+        view.run("doc.open", json!({ "path": first }));
+        view.key("/");
+    };
+    let mut twin = Viewer::instant(TEXT);
+    let path = other(&mut twin);
+    open(&mut twin, &path);
+    twin.type_keys("beta");
+    twin.run("doc.close", json!({ "path": path }));
+
+    let mut view = Viewer::held(TEXT);
+    let path = other(&mut view);
+    open(&mut view, &path);
+    view.close();
+    view.type_keys("beta");
+    view.run("doc.close", json!({ "path": path }));
+    view.release();
+    assert_eq!(view.at(), twin.at());
+    assert_eq!(view.cells(), twin.cells());
+}
+
+#[test]
 fn closing_the_session_does_not_wait_for_a_stuck_worker() {
     let mut view = Viewer::held(TEXT);
     view.key("/");
