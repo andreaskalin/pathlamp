@@ -265,7 +265,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
              result (`bytes`, `truncated`); the message line says how much \
              was copied. `selection`: the text `sel.get` returns, after \
              which the selection ends and the column cursor goes off \
-             (`view.column`); error 1002 (sel.none) without one. \
+             (`view.column`): it leaves the session's cursor and the view at \
+             the start of the selection, or where they are when that is the \
+             end it was extended to; error 1002 (sel.none) without one. \
              `line`: the cursor's source line without its line end (in a formatted \
              view the row the cursor is on), \
              sanitised as `doc.text` returns it, with no gutter, line \

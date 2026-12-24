@@ -254,7 +254,7 @@ for the till motions, which the less profile does not have:
 | `t` and a character, `T` and one | to just before the next, just after the previous one (vi and emacs; in less `t` goes to the definition of the name at the cursor, and `f` and a character, then `h`, is the motion) |
 | `v`, `space` | anchor a selection at the cursor; the status line says `select` |
 | `V` | select whole rows instead; the status line says `lines` |
-| `y`, `enter` | copy the selection and leave the mode |
+| `y`, `enter` | copy the selection and leave the mode, at the start of what was copied |
 | `esc`, `q` | leave the mode; nothing is copied |
 
 A count goes before a motion (`3 w`, `5 j`). In the emacs profile
@@ -426,7 +426,8 @@ do, through the same commands:
   mode, with the cursor at the end of the selection; a drag selects as
   usual and, once released, is anchored at where you pressed with the
   cursor at where you let go, so the motions extend it from there. A
-  drag that copies (`tui.copy_on_select`) leaves the mode, as `y` does.
+  drag that copies (`tui.copy_on_select`) leaves the mode, at the start
+  of the selection, as `y` does.
 * **A click while a selection is active** ends it, and does nothing
   else: nothing is copied, no link is followed and the cursor stays.
   So does letting go on the cell you pressed on.

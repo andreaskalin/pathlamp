@@ -44,7 +44,8 @@
 //!   prompt but the search prompt opens ([`leave_unfocused`]). A search
 //!   within the document keeps it ([`crate::search_mode`]). Left by
 //!   anything but a jump, it leaves the session on its character
-//!   ([`crate::view::Position::same_place`]).
+//!   ([`crate::view::Position::same_place`]), which a copy puts at the start
+//!   of the selection first ([`crate::yank`]).
 //!
 //! * **In the record view** (`view.record`) it stands on the record's
 //!   values only and is drawn on the record's cells: see
