@@ -111,13 +111,33 @@ pub struct Found {
 /// the search that of the last valid one. `keep_going` is asked as
 /// [`Matcher::first`] asks it, and before each pattern is compiled.
 pub fn newest(
-    _text: &TextStore,
-    _queries: &[Query],
-    _origin: usize,
-    _direction: Direction,
-    _keep_going: impl FnMut() -> bool,
+    text: &TextStore,
+    queries: &[Query],
+    origin: usize,
+    direction: Direction,
+    mut keep_going: impl FnMut() -> bool,
 ) -> Result<Found, Stopped> {
-    Err(Stopped)
+    let mut fault = None;
+    for (index, query) in queries.iter().enumerate() {
+        if !keep_going() {
+            return Err(Stopped);
+        }
+        match Matcher::for_text(query, text) {
+            Ok(matcher) => {
+                return Ok(Found {
+                    valid: Some(index),
+                    current: matcher.first(text, origin, direction, keep_going)?,
+                    fault,
+                });
+            }
+            Err(error) => fault = fault.or(Some(error)),
+        }
+    }
+    Ok(Found {
+        valid: None,
+        current: None,
+        fault,
+    })
 }
 
 /// The first match of `query` from the byte offset `origin`.
