@@ -11,18 +11,19 @@ file. Progress bars: `python3 plan/status.py`, never here.
 Updated 2026-12-24, before noon. Merged and pushed today: column-kept,
 search-repeats, typed-and-reloaded-place, made-with-ai (`bbc6ea02`).
 
-**0.1.0 is about to be published: no code goes to `main` until Andreas has run
-the publish loop** (work goes on in branches; plan and handoff commits are kept
-local). The candidate is `bbc6ea02`: full suite, publish dry run and trial
-install passed. CI run 51561997530 on it: all green but macOS, which got no
-machine. macOS runs on temporary branches (`ci-macos-probe`: `bbc6ea02` on four
-machine types; `ci-macos-probe-2`: the corrected test; delete both branches when
-they are read). arm64: 850 of 851 test programs passed, the one left is a race in
-a test (stdin-pipe-test-macos). Wanted before the go-ahead: one Mac all green.
+**0.1.0: Andreas has the go-ahead (2026-12-24) and runs the publish loop
+himself** (`untracked/publish-0.1.0.sh`, the loop of `docs/releasing.md`). Until he
+says that it is done, **nothing in this checkout is changed or committed**: cargo
+refuses a dirty tree. The code is `bbc6ea02`. Checked: full suite, dry run, CI on
+Linux and Windows, and on macOS in several runs (every test program, the last
+steps, a real install). Afterwards: the install test in a container, the tag at
+his word, steps 6 and 7; delete the branches `ci-macos-probe*` on GitHub. To
+file: the 64 KiB paste budget (1.5 s) and the outline's 3 s are too tight for the
+Intel Macs of CI (2.2 to 2.6 s); the tag run needs them green.
 
 **To merge after the publish**, in `../pathlamp-wt/`: `resize-keeps-match`
 (reviewed, nothing to stop it; red check and suite: see its story) and
-`stdin-pipe-test` (a test only).
+`stdin-pipe-test` (a test, and `install-smoke.sh` on macOS).
 
 Per story: test writer (sonnet), `xtask red`, implementer, diff read, opus
 review for the view or the history, `main` merged in, `xtask red` and full
@@ -69,10 +70,7 @@ release binary rebuilt.
 * **Decided 2026-12-24:** P108, `n` after `?` and Enter on an empty `/` line as
   `less` and vim do (search-repeats-as-less). Where he has not said otherwise,
   `less` and vim behaviour is what he wants.
-* **Before the first publish:** he has logged in to crates.io and made the token
-  (steps 2 and 3 of `docs/releasing.md`, 2026-12-24). It was to last a week, so
-  publish by 12-30 or he makes a new one. Left: a green CI run on the commit;
-  then he runs the loop (step 4) himself.
+* **The first publish:** he runs the loop; his token lasts to about 12-31.
 * **Decided by the orchestrator, reported to him:** a closed standard input
   opens again with all that has arrived; `-` is standard input everywhere and
   `./-` the file; an image's alt text is in its `children` (`doc.blocks`); in
