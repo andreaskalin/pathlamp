@@ -24,3 +24,55 @@ so that a longer line does not make it ever slower.
 
 * **Crates:** pathlamp-search, pathlamp-text. **Split roles** (P100).
 * **Points:** 5. **Model:** sonnet (writer), opus (implementer). Before 0.2.0.
+
+## The public shape (test writer)
+
+In `crates/pathlamp-search/src/shown.rs`, stubs now. `find` and
+`Matcher::find` stay as they are.
+
+```rust
+pub struct Stopped;
+pub struct Reached { pub range: Range, pub wrapped: bool }
+
+impl Matcher {
+    fn first(&self, text, origin, direction, keep_going)
+        -> Result<Option<Reached>, Stopped>;   // as `first_from`
+    fn step(&self, text, origin, direction, count, keep_going)
+        -> Result<Option<Reached>, Stopped>;   // as `step`
+    fn overlapping(&self, text, start, end, keep_going)
+        -> Result<Vec<Range>, Stopped>;        // as `overlapping`
+}
+// keep_going: impl FnMut() -> bool, as in `tree::search`
+```
+
+* Two reaching functions, because the list has two rules: `search.start` and
+  `search.update` count a match at the origin (`first_from`), `search.next`,
+  `search.prev` and the empty line do not (`step`).
+* No index is returned: it needs every match before. `search.matches` keeps
+  making the full list; the marks use the ranges only.
+* A match that only touches an end of the range is left out, as `overlapping`
+  does: ranges are half open, so it has no byte to draw.
+* `Result` around `Option`: stopped is not "no match".
+* `keep_going` is asked before anything is searched, then between pieces and
+  between matches (at least once in 1,000 matches and once in 64 kB where the
+  pattern stays in its line); after a false it is not asked again.
+* A count is any `usize`: take it modulo the matches.
+
+## Test writer's notes
+
+* Tests: `shown_matches` (equal to the list), `shown_cost` (near the start is
+  cheap), `search_stop`, `position_cost`, `engine_cache_cost`.
+* The last passed with `dfa_size_limit` of 3, 4 and 10 MB in a temporary edit;
+  it does not choose the value.
+* A larger cache is no cure. `(.{0,300}foo){3}`, 10 MB of generated text,
+  release build: 6 to 10 s by default; at 10 MB of cache 1.3 to 9.5 s; at 40 MB
+  from 15 ms to 9 s, by the text; a log of repeated words stays near 6 s. At 1
+  and 4 MB some texts were slower than by default. The cache is per automaton:
+  peak memory grew by about the limit to 2.5 times it. So the stop flag and the
+  worker are still needed.
+* Compiling that pattern costs 20 ms in a release build, 300 ms in a debug one.
+* Not bounded by any test: the cost of looking backward, or at rows far down.
+  The next story needs it; pieces can be taken from the end where the pattern
+  stays in its line.
+* `step` itself overflows in a debug build on a huge `count` (`search.next
+  count=18446744073709551615`); found by reading, not run.
