@@ -2256,9 +2256,9 @@ pub fn follow(session: &mut Session) {
             if let Some(moved) = &mut moved {
                 moved.origin = Some(origin);
             }
-            // The cursor mode was turned on or off since: the session is
-            // told what the view says of the place now.
-            untold |= origin.has_column() != view.active().column.is_some();
+            // The cursor mode was turned on since: the session is told its
+            // character. Turned off, it leaves the session where it is.
+            untold |= !origin.has_column() && view.active().column.is_some();
             kept = view.active().keep_for_search(moved);
         }
     }
