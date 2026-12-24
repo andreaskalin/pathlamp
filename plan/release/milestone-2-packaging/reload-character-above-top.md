@@ -27,3 +27,15 @@ so that a selection or a lookup starts where I was.
 * **Crates:** pathlamp-tui. **Split roles** (P100). After
   search-return-place.
 * **Points:** 2. **Model:** sonnet (writer), opus (implementer).
+
+## Test writer's notes
+
+Tests: `reload_above_top.rs` (5, all red on b21dfd69) and
+`reload_above_top_guards.rs` (3, green), in `crates/pathlamp-tui/tests/`.
+No existing test was changed.
+
+* The fault is still there: at 25 by 7, the cursor in `zeta`, three lines
+  above removed, the cursor is on column 41, not 16.
+* It needs joined lines, so only Markdown shows it. In text and code with
+  wrapped lines a source line begins a row whatever is above it: guards.
+* The cursor mode off has no character to keep: not tested.

@@ -29,3 +29,30 @@ so that a file that changes does not move what I read.
 
 * **Crates:** pathlamp-tui. **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet (writer), opus (implementer).
+
+## Test writer's notes
+
+Tests: `typed_place_after_resize.rs` (7, all red on b21dfd69) and
+`typed_place_after_resize_guards.rs` (8, green), in
+`crates/pathlamp-tui/tests/`. No existing test was changed.
+
+* The fault is still there. It shows after a lower screen (cursor mode on
+  and off) and after a much taller one: a reload that changes a line between
+  the search's start and its match moves the screen or the cursor, although
+  the match was on it. On the story's screen 80x20, and 80x12 and back, move
+  the column from 75 to 43. Wider, narrower and taller there do not fail.
+* The story's own numbers (line 42, top row 35) come from another thing: a
+  reload that changes line 42, then one that changes line 45. The line the
+  search began on is then changed, its start goes to the line's first
+  character, and `gamma d` is found on line 42: another match. It happens
+  without any resize, so it is not pinned.
+* Without a resize, the same reload moves the column from 75 to 43 too (the
+  line typed once more, "as built" in reload-while-typing). Not pinned
+  either way. After a resize and back the criterion asks for the screen
+  typing left.
+* The JSON case is there: view 2:1465, session 2:121, after a reload that
+  changes the one line and adds an empty one above. **It is the same with no
+  search prompt at all** (the same reload of the same viewer), so the search
+  is not the cause. The test asks for one place after Escape, as the
+  criterion does; the story may instead say why not, and then the
+  orchestrator takes that test out.
