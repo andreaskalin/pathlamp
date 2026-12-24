@@ -214,3 +214,20 @@ pathlamp-nav and pathlamp-tui only the 17 fail.
   block of 64 bytes that occurs once.
 * **Left:** unchanged text of fewer than 16 bytes between two changes is part
   of the change.
+
+## Second review (2026-12-24): to correct, red tests first
+
+1. **A long line whose records changed order stops the viewer** (serious): 202 kB
+   of one-line JSON, 2000 records sorted another way: 3.2 s for a reload in the
+   cursor mode, 14.3 s with a search typed; `main` 0.03 s. `next` in
+   `crates/pathlamp-nav/src/runs.rs` hashes up to 64 kB of the new text for a gap
+   of a few bytes in the old. The work for a line pair must have a bound that
+   grows with the length of the line only.
+2. **Escape from the `:` prompt or a finder after a reload** leaves the screen
+   where it was, though the character was found: the origin the prompt keeps
+   (`prompt/origin.rs`) still has the character's place in the old text.
+3. **A place in a change right after a moved record** goes to where that record
+   is now. It is to go to the start of the change: after the last text before it
+   that is in its order in the new line.
+4. **Many places on long lines that were all replaced** (300 places, lines of
+   16 kB: 1.4 s; `main` 0.00 s): bounded by the same work, within a budget.
