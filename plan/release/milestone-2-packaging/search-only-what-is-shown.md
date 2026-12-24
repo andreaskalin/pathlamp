@@ -15,8 +15,8 @@ so that millions of matches cost nothing.
 - [ ] The matches of the rows are kept for a query, a revision and a range.
 - [ ] `search.matches` gets `index`, false for the client: an index means counting
       each match before (a contract row; the orchestrator's).
-- [ ] `.` on 10 MB, and `name.*zzz|v` on one line of 1 MB seen from its start, take a
-      frame in a release build.
+- [ ] `.` on 10 MB takes a frame in a release build. (`name.*zzz|v` on one line of
+      1 MB takes 29 to 48 ms: moved to keys-never-wait-for-a-search.)
 
 ## Execution notes
 
