@@ -3,7 +3,7 @@
 //! 1. The capabilities come from the overrides and the environment;
 //!    the glyph set is theirs (`caps.glyphs`). They become the
 //!    process's (`term.caps`), and unless `--no-query` was given, or
-//!    `TERM` names a terminal not worth asking (`query::asks`), the
+//!    `TERM` names a terminal not worth asking (`query::asks_on`), the
 //!    query batch is armed: it goes out after the first frame, and the
 //!    replies upgrade them (`pathlamp_term::query`). The built-in theme
 //!    for the background (`caps.background`: `--background`, else the
@@ -61,7 +61,7 @@ use std::time::Duration;
 use pathlamp_command::{Bus, Error};
 use pathlamp_core::wire::encode;
 use pathlamp_core::{Handoff, Handover, Session};
-use pathlamp_platform::tty::Size as TtySize;
+use pathlamp_platform::tty::{self, Size as TtySize};
 use pathlamp_rpc::{Error as SocketError, Handle, Server};
 use pathlamp_term::ColorMode;
 use pathlamp_term::query::{self, Query};
@@ -128,13 +128,14 @@ pub fn run(
     let report = term_commands::detected();
     let caps = report.caps.clone();
     let term = std::env::var("TERM").ok();
-    match query.filter(|_| query::asks(term.as_deref().filter(|t| !t.is_empty()))) {
+    let term = term.as_deref().filter(|term| !term.is_empty());
+    match query.filter(|_| query::asks_on(term, tty::vt_console())) {
         Some(timeout) => query::arm(report, Query::standard(), timeout),
         None => query::skip(report),
     }
     let glyphs = render::layout_glyphs(caps.glyphs);
     let background = caps.background;
-    let size = pathlamp_platform::tty::size()?;
+    let size = tty::size()?;
     let mut session = term_commands::session();
     mouse::allow(caps.mouse && uses_mouse(&mut session));
     title::allow(caps.title && writes_title(&mut session));
@@ -271,7 +272,7 @@ fn print_pipe_if_it_fits(
     if wanted != json!(true) {
         return None;
     }
-    let width = usize::from(pathlamp_platform::tty::size().ok()?.cols);
+    let width = usize::from(tty::size().ok()?.cols);
     let mut caps = term_commands::detected().caps;
     let glyphs = render::layout_glyphs(caps.glyphs);
     loop {
@@ -438,7 +439,7 @@ fn remove_on_panic(socket: &Handle, main: ThreadId) {
 /// it does.
 fn show(mut event_loop: EventLoop, read: TtySize) -> io::Result<()> {
     input::spawn(event_loop.sender())?;
-    let now = pathlamp_platform::tty::size()?;
+    let now = tty::size()?;
     if now != read {
         let _ = event_loop.sender().send(Event::Resize(Size {
             width: now.cols,
@@ -468,7 +469,7 @@ fn install_handover(event_loop: &mut EventLoop) {
         }
         let entered = lifecycle::enter();
         pathlamp_term::input::resume();
-        let size = pathlamp_platform::tty::size()?;
+        let size = tty::size()?;
         // The loop is gone when sending fails: nothing to redraw.
         let _ = sender.send(Event::Resize(Size {
             width: size.cols,
