@@ -110,7 +110,7 @@ proptest! {
     ) {
         let mut ends = ends;
         ends.sort_unstable();
-        let ranges: Vec<_> = ends.chunks_exact(2).map(|two| two[0]..two[1]).collect();
+        let ranges: Vec<_> = ends.as_chunks().0.iter().map(|&[start, end]| start..end).collect();
         let text = TextStore::from_bytes(source.as_bytes());
         let shown = |m: &Range<usize>| {
             ranges.iter().any(|range| m.start < range.end && m.end > range.start)

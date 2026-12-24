@@ -44,10 +44,13 @@ fn the_source_is_cut_at_the_columns_in_plain_text() {
     let text = "a plain line of text\n";
     let laid = layout(&doc(text), 80, &LayoutOptions::default(), Glyphs::Unicode);
 
-    let sources = |cols| laid.map.sources(0, cols).collect::<Vec<_>>();
-    assert_eq!(sources(2..7), [2..7]);
-    assert_eq!(sources(18..90), [18..20]);
-    assert_eq!(sources(20..90), []);
+    let shown = |cols| {
+        let sources = laid.map.sources(0, cols);
+        sources.map(|source| &text[source]).collect::<Vec<_>>()
+    };
+    assert_eq!(shown(2..7), ["plain"]);
+    assert_eq!(shown(16..90), ["text"]);
+    assert_eq!(shown(20..90), [""; 0]);
     assert_eq!(laid.map.sources(9, 0..5).count(), 0, "no such line");
 }
 
