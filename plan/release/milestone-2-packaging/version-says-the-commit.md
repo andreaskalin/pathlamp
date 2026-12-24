@@ -20,11 +20,11 @@ so that I know which code it is about.
 
 ## Acceptance criteria
 
-- [ ] A build from a clone says the version and the short commit, with a sign for
+- [x] A build from a clone says the version and the short commit, with a sign for
       changes not committed; one at the tag, and one of the packaged crate, says
       the version alone.
-- [ ] It builds without git and outside a repository.
-- [ ] The tests, the man page and the generated documents do not depend on the
+- [x] It builds without git and outside a repository.
+- [x] The tests, the man page and the generated documents do not depend on the
       commit.
 
 ## Execution notes
@@ -95,3 +95,9 @@ Not tested:
   the commit.
 * Not handled: a repository with the `reftable` ref format, where `HEAD` and the
   branch are not files that change. A rebuild there would keep the old commit.
+
+**Verified (orchestrator, 2026-12-24):** `xtask red` passed, 3 of 3. Full `xtask ci`:
+915 groups of tests passed and one failed, a random case of the layout that this
+story does not touch (narrow-quoted-code-cell); the steps after the tests were run by
+themselves and passed. The orchestrator read the diff. A repository whose references
+are kept as a `reftable` keeps the commit of the first release build: not covered.

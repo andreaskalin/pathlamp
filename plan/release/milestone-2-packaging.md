@@ -305,7 +305,7 @@ is `pathlamp`, P94, Andreas 2026-12-13):
 * [ ] [A lower screen scrolls instead of moving the cursor](milestone-2-packaging/lower-screen-keeps-cursor.md) — 2 pts (found 2026-12-24 by resize-keeps-match; as vim; split roles)
 * [ ] [The test with a pipe on standard input does not race on macOS](milestone-2-packaging/stdin-pipe-test-macos.md) — 1 pts (found 2026-12-24 by CI on macOS; no behaviour)
 * [x] [The time limits of the tests hold on GitHub's Intel Macs](milestone-2-packaging/budgets-on-slow-macs.md) — 3 pts (found 2026-12-24 by CI on macOS)
-* [ ] [A build from the repository says its commit in `--version`](milestone-2-packaging/version-says-the-commit.md) — 2 pts (Andreas, 2026-12-24; split roles)
+* [x] [A build from the repository says its commit in `--version`](milestone-2-packaging/version-says-the-commit.md) — 2 pts (Andreas, 2026-12-24; split roles)
 * [ ] [The view and the session are on one line when the line left is blank now](milestone-2-packaging/blank-last-line-after-reload.md) — 2 pts (found 2026-12-24 by panes-keep-match; older; split roles)
 * [ ] [A test program that dies says how, and the one on macOS is explained](milestone-2-packaging/test-program-died-on-macos.md) — 3 pts (found 2026-12-24 by CI on macOS; split roles)
 * [x] [Matching and positions cost what the text does, and can be stopped](milestone-2-packaging/search-matching-linear.md) — 5 pts (split from search-does-not-freeze, 2026-12-24; before 0.2.0; split roles)
