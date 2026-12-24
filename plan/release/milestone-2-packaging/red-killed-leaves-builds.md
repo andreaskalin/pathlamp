@@ -59,3 +59,15 @@ so that a test result is always about the code in the worktree.
   `ci`.
 * The tests set `CARGO_INCREMENTAL=0`, for the `red` run and for the step
   after it; the fault was not tried with incremental builds.
+
+## Implementer's notes (2026-12-24)
+
+* `red::clear_before_build` is called by `ci` (first thing), by the steps
+  `clippy`, `windows-lint`, `test`, `no-c`, `scripts` and `docs`, and by
+  `stress`. Not by `publish-metadata` (it only reads `cargo metadata`), nor
+  by `bench`, `size`, `smoke` and `mux-smoke`, which build too.
+* Removing the checkout is enough: tried by hand on a workspace of two
+  crates, with `CARGO_INCREMENTAL` 0 and 1, with and without builds made
+  before the killed run. With 1 the fault did not show at all: `red` builds
+  without incremental compilation, and cargo kept the two apart.
+* `red` runs its tests with a `PrivateTemp` that is dropped, never checked.
