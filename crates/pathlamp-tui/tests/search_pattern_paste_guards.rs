@@ -80,3 +80,22 @@ fn n_and_an_empty_line_go_on_with_a_pasted_line_as_text() {
     key(&mut view, "enter");
     assert_eq!(line(&mut view), 2);
 }
+
+/// The rule is the prompt's: a command does what it is told, however
+/// long its pattern is.
+#[test]
+fn a_long_regex_by_command_is_a_pattern_still() {
+    let tail = "x".repeat(LIMIT + 100);
+    let pattern = format!("foo.bar{tail}");
+    let (mut view, _dir) = viewing_lines(&["first", &format!("fooXbar{tail}")]);
+
+    ok(
+        &mut view,
+        "search.start",
+        json!({ "pattern": pattern, "mode": "regex" }),
+    );
+    assert_eq!(matched(&mut view), [2]);
+
+    ok(&mut view, "search.update", json!({ "pattern": pattern }));
+    assert_eq!(matched(&mut view), [2]);
+}
