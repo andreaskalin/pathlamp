@@ -21,7 +21,9 @@
 //! the first of them to end, and those before it are never looked at. No
 //! one waits for a worker given up, at the end of the session either.
 
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::thread;
 use std::time::Duration;
 
 use pathlamp_search::{Direction, Found, Matcher, PatternError, Query, Reached, Stopped, newest};
@@ -92,6 +94,15 @@ impl PartialEq for Question {
 }
 
 impl Question {
+    /// Whether answering costs nothing: an empty pattern matches nowhere.
+    fn is_answered_at_once(&self) -> bool {
+        match &self.what {
+            What::Newest { queries, .. } => queries.first(),
+            What::Step { query, .. } | What::Shown { query, .. } => Some(query),
+        }
+        .is_none_or(|query| query.pattern.is_empty())
+    }
+
     fn answer(&self, mut keep_going: impl FnMut() -> bool) -> Result<Answer, Stopped> {
         let text = &self.text;
         Ok(match &self.what {
@@ -122,10 +133,26 @@ impl Question {
     }
 }
 
+/// The last question asked of a worker, while its answer is to come.
+struct Asked {
+    question: Question,
+    /// Tells the worker to stop.
+    stop: Arc<AtomicBool>,
+}
+
 /// The session's end of the search workers.
 #[derive(Default)]
 pub(crate) struct Searcher {
+    /// How long a turn waits for answers; `None` for no limit.
     wait: Option<Duration>,
+    hold: Option<Hold>,
+    waker: Option<Waker>,
+    asked: Option<Asked>,
+    /// The answer that came and was not asked for again yet.
+    known: Option<(Question, Answer)>,
+    /// How many questions have been asked of a worker.
+    numbered: u64,
+    shared: Arc<Shared>,
 }
 
 impl Searcher {
@@ -135,30 +162,181 @@ impl Searcher {
     }
 
     /// Sets what each worker calls before it searches.
-    pub(crate) fn hold(&mut self, _hook: impl Fn() + Send + Sync + 'static) {}
+    pub(crate) fn hold(&mut self, hook: impl Fn() + Send + Sync + 'static) {
+        self.hold = Some(Arc::new(hook));
+    }
 
     /// Sets what a worker calls whose answer nothing waits for.
-    pub(crate) fn set_waker(&mut self, _waker: Waker) {}
+    pub(crate) fn set_waker(&mut self, waker: Waker) {
+        self.waker = Some(waker);
+    }
 
     /// The answer to `question`, or `None` when it did not come within
     /// `wait`: it is asked for again once it was [collected](Self::collect).
-    pub(crate) fn ask(&mut self, question: Question, _wait: Wait) -> Option<Answer> {
-        question.answer(|| true).ok()
+    pub(crate) fn ask(&mut self, question: Question, wait: Wait) -> Option<Answer> {
+        let Some(limit) = self.wait.filter(|_| !question.is_answered_at_once()) else {
+            self.give_up();
+            return Some(question.answer(|| true).expect("it is never told to stop"));
+        };
+        if let Some((_, answer)) = self.known.take_if(|(known, _)| *known == question) {
+            return Some(answer);
+        }
+        let asked = self.asked.as_ref();
+        if asked.is_none_or(|asked| asked.question != question) {
+            self.start(question);
+        }
+        let limit = match wait {
+            Wait::Answer => None,
+            Wait::Turn => Some(limit),
+        };
+        let answer = self.shared.wait(limit)?;
+        self.asked = None;
+        Some(answer)
+    }
+
+    /// Gives `question` to a worker, in the place of the last one.
+    fn start(&mut self, question: Question) {
+        self.give_up();
+        self.numbered += 1;
+        let stop = Arc::default();
+        let task = Task {
+            question: question.clone(),
+            number: self.numbered,
+            stop: Arc::clone(&stop),
+            hold: self.hold.clone(),
+            waker: self.waker.clone(),
+        };
+        self.asked = Some(Asked { question, stop });
+        let mut state = self.shared.state();
+        state.newest = Some(self.numbered);
+        if state.workers < MAX_WORKERS {
+            state.workers += 1;
+            let shared = Arc::clone(&self.shared);
+            thread::spawn(move || shared.work(task));
+        } else {
+            state.next = Some(task);
+        }
     }
 
     /// Takes in the answer that has come, for the next [`ask`](Self::ask);
     /// whether one had.
     pub(crate) fn collect(&mut self) -> bool {
-        false
+        let Some(answer) = self.shared.state().answer.take() else {
+            return false;
+        };
+        let asked = self.asked.take();
+        self.known = asked.map(|asked| (asked.question, answer));
+        true
     }
 
     /// Whether an answer is still to come.
     pub(crate) fn is_busy(&self) -> bool {
-        false
+        self.asked.is_some()
     }
 
     /// Nobody wants the answer to the last question any more.
-    pub(crate) fn give_up(&mut self) {}
+    pub(crate) fn give_up(&mut self) {
+        self.known = None;
+        let Some(asked) = self.asked.take() else {
+            return;
+        };
+        asked.stop.store(true, Ordering::Relaxed);
+        let mut state = self.shared.state();
+        state.newest = None;
+        state.answer = None;
+        state.next = None;
+    }
+}
+
+/// A question for a worker, with what it needs to answer it.
+struct Task {
+    question: Question,
+    number: u64,
+    stop: Arc<AtomicBool>,
+    hold: Option<Hold>,
+    waker: Option<Waker>,
+}
+
+impl Task {
+    /// The answer; `None` when it was given up.
+    fn run(&self) -> Option<Answer> {
+        if let Some(hold) = &self.hold {
+            hold();
+        }
+        let wanted = || !self.stop.load(Ordering::Relaxed);
+        self.question.answer(wanted).ok()
+    }
+}
+
+/// What the loop and the workers have between them.
+#[derive(Default)]
+struct Shared {
+    state: Mutex<State>,
+    answered: Condvar,
+}
+
+#[derive(Default)]
+struct State {
+    /// The workers that run, those given up too.
+    workers: usize,
+    /// The question that waits for one of them to end.
+    next: Option<Task>,
+    /// The number of the question whose answer is wanted.
+    newest: Option<u64>,
+    /// Its answer, until the loop takes it.
+    answer: Option<Answer>,
+    /// Whether the loop waits for it now, and need not be woken.
+    awaited: bool,
+}
+
+impl Shared {
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// A worker: answers `task`, and then the question that waits, if any.
+    fn work(&self, mut task: Task) {
+        loop {
+            let answer = task.run();
+            let mut state = self.state();
+            let wanted = answer.filter(|_| state.newest == Some(task.number));
+            let wakes = wanted.is_some() && !state.awaited;
+            if wanted.is_some() {
+                state.answer = wanted;
+                self.answered.notify_all();
+            }
+            let next = state.next.take();
+            if next.is_none() {
+                state.workers -= 1;
+            }
+            drop(state);
+            if let Some(wake) = task.waker.as_ref().filter(|_| wakes) {
+                wake();
+            }
+            match next {
+                Some(next) => task = next,
+                None => return,
+            }
+        }
+    }
+
+    /// The answer to the newest question, when it comes within `limit`.
+    fn wait(&self, limit: Option<Duration>) -> Option<Answer> {
+        let mut state = self.state();
+        state.awaited = true;
+        let missing = |state: &mut State| state.answer.is_none();
+        let mut state = match limit {
+            None => self.answered.wait_while(state, missing),
+            Some(limit) => self
+                .answered
+                .wait_timeout_while(state, limit, missing)
+                .map(|(state, _)| state)
+                .map_err(|e| std::sync::PoisonError::new(e.into_inner().0)),
+        }
+        .unwrap_or_else(|e| e.into_inner());
+        state.awaited = false;
+        state.answer.take()
+    }
 }
 
 #[cfg(test)]
