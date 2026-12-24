@@ -137,3 +137,127 @@ fn large_json_closed_meanwhile() {
     formatted(&mut viewer);
     assert_eq!(viewer.shot(), left);
 }
+
+/// One line of JSON, whose rows differ in number and place with the width:
+/// every third value wraps on a narrow screen only.
+fn wrapping_json() -> Viewer {
+    let entries: Vec<String> = (0..60)
+        .map(|n| format!("{{\"id\":{n},\"t\":\"{}\"}}", words(n, n % 3 * 3)))
+        .collect();
+    let text = format!("[{}]\n", entries.join(","));
+    Viewer::files(&[("doc.json", text)], 30, HEIGHT)
+}
+
+/// The text of the cursor's row.
+fn cursor_text(viewer: &mut Viewer) -> String {
+    let shot = viewer.shot();
+    let row = usize::try_from(shot.cursor_row).unwrap();
+    shot.rows[row].trim().to_owned()
+}
+
+/// Leaves for another file, does `between`, comes back.
+fn back_after(viewer: &mut Viewer, between: impl Fn(&mut Viewer)) {
+    viewer.goto_other();
+    between(viewer);
+    viewer.ok("nav.back", json!({}));
+}
+
+#[test]
+fn a_row_of_one_line_json_is_found_by_its_text_in_another_layout() {
+    type Go = fn(&mut Viewer);
+    let to_a_match: Go = |viewer| {
+        viewer.ok("search.start", json!({"pattern": "id"}));
+        viewer.ok("search.accept", json!({}));
+        for _ in 0..40 {
+            viewer.keys("n");
+        }
+    };
+    let below_a_match: Go = |viewer| {
+        viewer.ok("search.start", json!({"pattern": "\"id\":40"}));
+        viewer.ok("search.accept", json!({}));
+        viewer.keys("k");
+    };
+    let without_a_match: Go = |viewer| viewer.step(191);
+    let wider: Go = |viewer| viewer.resize(60, HEIGHT);
+    let pane: Go = |viewer| {
+        viewer.ok("pane.toggle", json!({"name": "toc"}));
+    };
+    for (what, go) in [
+        ("at a match", to_a_match),
+        ("off a match", below_a_match),
+        ("no match", without_a_match),
+    ] {
+        for (how, between) in [("wider", wider), ("a pane", pane)] {
+            let mut viewer = wrapping_json();
+            if how == "a pane" {
+                viewer.resize(60, HEIGHT);
+            }
+            go(&mut viewer);
+            let left = cursor_text(&mut viewer);
+            back_after(&mut viewer, between);
+            let back = cursor_text(&mut viewer);
+            let same = back.contains(&left) || (how == "a pane" && back.contains(&left[..8]));
+            assert!(same, "{what}, {how}: {left:?} and {back:?}");
+        }
+    }
+}
+
+/// The file as written, and formatted when it is opened again.
+#[test]
+fn a_match_left_in_the_text_as_written_is_found_in_the_formatted() {
+    let mut viewer = wrapping_json();
+    viewer.ok("view.format", json!({"enabled": false}));
+    viewer.ok("search.start", json!({"pattern": "\"id\":40"}));
+    viewer.ok("search.accept", json!({}));
+    back_after(&mut viewer, |_| {});
+    assert!(cursor_text(&mut viewer).contains("\"id\": 40"));
+}
+
+/// The text of a later row of a wrapped line, the cursor mode off.
+#[test]
+fn a_later_row_of_a_wrapped_line_is_found_by_its_text_on_a_wider_screen() {
+    let mut viewer = Viewer::of(Kind::Text, &[2, 60, 3], WIDTH, HEIGHT);
+    viewer.step(14);
+    let left = cursor_text(&mut viewer);
+    back_after(&mut viewer, |viewer| viewer.resize(45, HEIGHT));
+    let back = cursor_text(&mut viewer);
+    assert!(back.contains(&left[..6]), "{left:?} and {back:?}");
+}
+
+/// Places told by a script, with no rows, or with those of an uncut top.
+#[test]
+fn a_top_row_of_0_is_the_same_as_none() {
+    for text in ["one\n\nthree\nfour\n", "one\n  two\nthree\nfour\n"] {
+        for col in [1, 3] {
+            if text.starts_with("one\n\n") && col > 1 {
+                continue;
+            }
+            let shown = |top_row: Option<usize>| {
+                let mut viewer = Viewer::files(&[("doc.txt", text.to_owned())], WIDTH, HEIGHT);
+                let mut told = json!({"line": 2, "col": col, "top_line": 1});
+                if let Some(top_row) = top_row {
+                    told["top_row"] = json!(top_row);
+                }
+                viewer.ok("nav.update", told);
+                back_after(&mut viewer, |_| {});
+                let back = viewer.shot();
+                viewer.ok("view.column", json!({"enabled": true}));
+                (back, viewer.shot())
+            };
+            let (back, in_the_mode) = shown(Some(0));
+            assert_eq!(back.line, 2, "{text:?}");
+            assert_eq!((back, in_the_mode), shown(None), "{text:?}, column {col}");
+        }
+    }
+}
+
+/// What a script told is not mixed with rows of where the view stands.
+#[test]
+fn a_move_by_rows_leaves_the_place_a_script_told() {
+    let mut viewer = Viewer::of(Kind::Text, &[12; 50], WIDTH, HEIGHT);
+    viewer.ok("nav.update", json!({"line": 40, "top_line": 38}));
+    let told = location(&mut viewer);
+    viewer.keys("j");
+    assert_eq!(viewer.shot().line, 1, "the premise: within the line");
+    assert_eq!(location(&mut viewer), told);
+}
