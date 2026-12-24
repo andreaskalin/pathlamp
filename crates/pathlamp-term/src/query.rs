@@ -21,7 +21,8 @@
 //! settles: DA1 listing 52 means OSC 52 works, and the DECRQM report
 //! for mode 2026 decides synchronised output. `VTE(version)` to
 //! XTVERSION says what `VTE_VERSION` says to [`crate::detect`], where
-//! that variable is missing, as over ssh. Everything else is
+//! that variable is missing, as over ssh, and counts only where the
+//! variable would. Everything else is
 //! recorded in the report's [`QueryReport`] for the detections that
 //! interpret it (colour depth); the OSC 11 reply decides the
 //! background, light or dark.
@@ -312,7 +313,7 @@ impl Engine {
                 if implies_truecolor(&text) {
                     upgrade_color(&mut report.caps.color, &mut report.sources.color);
                 }
-                if vte_version(&text).is_some_and(is_capable_vte) {
+                if report.may_be_vte && vte_version(&text).is_some_and(is_capable_vte) {
                     let (caps, sources) = (&mut report.caps, &mut report.sources);
                     set_value(&mut caps.italic, &mut sources.italic, true);
                     set_value(&mut caps.strikethrough, &mut sources.strikethrough, true);

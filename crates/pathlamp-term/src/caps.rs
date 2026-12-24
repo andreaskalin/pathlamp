@@ -279,6 +279,11 @@ pub struct CapsReport {
     pub caps: Caps,
     pub sources: Sources,
     pub query: QueryReport,
+    /// Whether the environment leaves room for a VTE terminal: a plain
+    /// xterm outside a multiplexer. Only there does the reply to
+    /// XTVERSION count as VTE's. Not part of what is reported.
+    #[serde(skip)]
+    pub(crate) may_be_vte: bool,
 }
 
 /// User overrides, one optional value per field.
@@ -365,10 +370,9 @@ pub fn detect(env: &impl Fn(&str) -> Option<String>, overrides: &Overrides) -> C
         None
     };
     let locale = ["LC_ALL", "LC_CTYPE", "LANG"].into_iter().find_map(var);
-    let vte = multiplexer.is_none()
-        && var("STY").is_none()
-        && term.is_some_and(is_plain_xterm)
-        && var("VTE_VERSION").is_some_and(|version| is_capable_vte(&version));
+    let may_be_vte =
+        multiplexer.is_none() && var("STY").is_none() && term.is_some_and(is_plain_xterm);
+    let vte = may_be_vte && var("VTE_VERSION").is_some_and(|version| is_capable_vte(&version));
     let rules = Rules::for_term(term, multiplexer == Some(Multiplexer::Tmux), vte);
 
     let (color, color_source) = pick(
@@ -467,6 +471,7 @@ pub fn detect(env: &impl Fn(&str) -> Option<String>, overrides: &Overrides) -> C
             title: title_source,
         },
         query: QueryReport::empty(QueryState::None),
+        may_be_vte,
     }
 }
 
