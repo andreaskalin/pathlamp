@@ -234,7 +234,7 @@ fn with_positions(
 
 /// The most memory each automaton of a pattern may take for its states,
 /// in bytes: twice the default of the `regex` crate. A pattern with more
-/// states than have room is slow, some of them also with far more memory.
+/// states than there is room for is slow, and some have that at any limit.
 const AUTOMATON_MEMORY: usize = 4 << 20;
 
 /// `query` compiled, and the regular expression it was compiled from.

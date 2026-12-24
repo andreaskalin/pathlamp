@@ -87,3 +87,29 @@ impl Matcher {
 * An empty pattern finds nothing and need not look at the flag.
 * A count near the largest number must not overflow in `step` either
   (`search.next count=18446744073709551615`): corrected here, red test first.
+
+## Implementer's notes
+
+* `TextStore` has two functions more: `offset_to_pos_from`, a position counted on
+  from a known one, and `line_starts`. `e` on one line of 1 MB (200,000 matches):
+  5.7 s before, 10 ms after.
+* `first` and `step` are one search from a split of the text: the matches after it
+  and then those before it, or the other way round. Backward, a piece is searched
+  forward and its last matches kept, no more of them than the count has left.
+* A piece is at most 16 kB, or one longer line. The flag is asked before every run
+  of the engine, so after every match, also an empty one.
+* In one long line, and for a pattern that names a line end, a step reads from the
+  start of the line or the text, and one that wraps can read it twice. A count
+  beyond all the matches goes round once to count them, and then once more at most.
+* Release build, a generated log of 10 MB, the full list, before and after:
+  `needle` 1.2 and 1.0 ms, `\w+` 205 and 100 ms, `.` 1,020 and 470 ms;
+  `(.{0,300}foo){3}` 4.3 and 2.6 s, on random characters 7.1 and 1.6 s.
+* The tree search has one thread, not several: one cache. Its peak memory over 100
+  files of 100 kB grew from 10 to 16 MB at most with that pattern, and not at all
+  with an ordinary one, so 4 MB is no risk there.
+* Other callers that ask for positions in order and could count on from the last:
+  `located` (`pathlamp-index`), `items_of` (`data_outline.rs`) and `symbols`
+  (`highlight.rs`) in `pathlamp-core`, which matter for JSON or minified code in one
+  line; `parse_table` (`pathlamp-source`), the links of `implicit.rs` and
+  `directory.rs` (`pathlamp-nav`), blame and diff (`pathlamp-git`), with short lines
+  as a rule. `blocks.rs` (`pathlamp-markdown`) has a count of its own.
