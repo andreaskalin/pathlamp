@@ -22,6 +22,19 @@ so that a document looks as it does in kitty.
   mouse, and shift with the mouse for the terminal's own selection. From which
   version of VTE each is there.
 
+* **Tried by Andreas, 2026-12-24,** Ptyxis on Arch Linux, pathlamp 0.1.0 from
+  crates.io: `TERM=xterm-256color`, `VTE_VERSION=8403`; `caps` says `color: rgb (env)`,
+  `mouse`, `title`, `bracketed_paste` true, and `italic`, `strikethrough`, `osc8`,
+  `osc52`, `synchronized_output` false by default, `underline: single (env)`. Written
+  by hand there, italics are italic, struck text is struck, and an OSC 8 link has a
+  dotted underline.
+* Settled by the orchestrator: `VTE_VERSION` counts when `TERM` is `xterm` or
+  `xterm-*` but not a terminal known by its own name, and no multiplexer is found. It
+  is a number, major times 100 and minor (`8403` is 0.84.3): anything else is ignored.
+  From 0.52 on (2018) italics, strikethrough, curly underline and OSC 8; an older one
+  is a plain xterm as today. The reply `VTE(…)` to XTVERSION says the same where the
+  variable is missing, as over ssh. An option set by the reader wins over both.
+
 ## Acceptance criteria
 
 - [ ] With a VTE terminal, by the environment and by the reply, `italic`,
