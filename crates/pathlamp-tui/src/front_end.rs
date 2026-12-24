@@ -370,14 +370,16 @@ fn report_view(session: &mut Session) {
     }
     view.screens.place_told();
     // Where in its line the session has the cursor (at a match, say) stays
-    // while the view moves by rows within the same lines.
-    let params = if let Some(told) = told.filter(|told| told.same_lines(position)) {
-        let line = view.session_line;
-        if !told.is_held(line, &crate::away::location(session)) {
-            return;
-        }
+    // while the view moves and leaves the cursor on it.
+    let line = view.session_line;
+    let same = told.filter(|told| told.same_place(position));
+    let held = same.is_some_and(|told| told.is_held(line, &crate::away::location(session)));
+    let params = if held {
         position.rows_params()
+    } else if same.is_some_and(|told| told.same_lines(position)) {
+        return;
     } else {
+        let view = view_of(session);
         view.session_line = view.active().told_line(position);
         position.params()
     };

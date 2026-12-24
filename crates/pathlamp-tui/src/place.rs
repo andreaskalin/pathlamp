@@ -102,6 +102,15 @@ impl Position {
         let top_line = self.rows.top_line;
         Position { rows, ..self } == other && top_line == rows.top_line
     }
+
+    /// Whether the session's place in its line, told at this position, holds
+    /// at `now` too: the lines are the same, or only those on the screen are
+    /// others and the view has no character to tell. With the cursor mode on
+    /// it has, and tells it.
+    pub(crate) fn same_place(self, now: Position) -> bool {
+        let no_character = (self.offset, now.offset) == (None, None);
+        self.same_lines(now) || (no_character && self.line == now.line)
+    }
 }
 
 /// A place that was left, and the screen it was left on: what its lines were
