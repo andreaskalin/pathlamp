@@ -840,12 +840,13 @@ At start the reader's own title is pushed on xterm's title stack
 (`CSI 22 ; 2 t`) and popped on exit, suspend, a panic and a signal
 (`CSI 23 ; 2 t`); resuming pushes it again and writes the title again.
 On a Windows console, which has no title stack, the title is read at
-start and set again. Any other terminal without a title stack keeps pathlamp's last title after it
-quits. The console (`TERM` `linux`, `ansi`, `vt100`...) and `dumb` get
-no title and no stack sequence, and nothing is assumed when `TERM` is
-unset, except on a Windows console. `view.title = false` writes none either, for a reader whose
-multiplexer or window manager uses the title for something else; it is
-read when pathlamp starts.
+start and put back on exit. Any other terminal without a title stack
+keeps pathlamp's last title after it quits. The console (`TERM` `linux`,
+`ansi`, `vt100`...) and `dumb` get no title and no stack sequence, and
+nothing is assumed when `TERM` is unset, except on a Windows console.
+`view.title = false` writes none either, for a reader whose multiplexer
+or window manager uses the title for something else; it is read when
+pathlamp starts.
 
 ## Tabs
 
