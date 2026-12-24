@@ -52,6 +52,7 @@
 //! document; a document without headings skips stage 3.
 
 use std::cell::RefCell;
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -295,11 +296,22 @@ impl<'a> ReAnchor<'a> {
         Some((place, false))
     }
 
-    /// Where `line`, which was not found by its text, is changed: on the
-    /// line with its number, when that has enough in common with it that
-    /// it does not have in common with the lines beside `line` too.
+    /// Where `line`, which was not found by its text, is changed: of the
+    /// lines [in its place](Lines::in_its_place) that are the [same
+    /// line](Self::same_line), the one with the most in common with it.
     fn changed(&self, line: usize) -> Option<usize> {
-        let there = self.lines.in_its_place(line)?;
+        let mut places = self.lines.in_its_place(line);
+        // Stable: of equally good ones the first stays first.
+        places.sort_by_key(|&there| Reverse(self.common(line, there).len()));
+        places
+            .into_iter()
+            .find(|&there| self.same_line(line, there))
+    }
+
+    /// Whether the new line `there` is `line`, changed: it has enough in
+    /// common with it that it does not have in common with the lines beside
+    /// `line` too.
+    fn same_line(&self, line: usize, there: usize) -> bool {
         let (old, new) = self.texts(line, there);
         let shorter = old.len().min(new.len());
         let common = self.common(line, there).len();
@@ -310,7 +322,7 @@ impl<'a> ReAnchor<'a> {
         // What is too little by itself is so without a part of it too: the
         // lines beside it need not be compared.
         if !enough(0) {
-            return None;
+            return false;
         }
         let beside = [line.checked_sub(1), Some(line + 1)];
         let alike = beside
@@ -319,7 +331,7 @@ impl<'a> ReAnchor<'a> {
             .filter(|&line| line < self.old.line_count())
             .map(|line| self.common(line, there).len())
             .max();
-        enough(alike.unwrap_or(0)).then_some(there)
+        enough(alike.unwrap_or(0))
     }
 
     /// The texts of the old `line` and the new one `there`, without the

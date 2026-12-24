@@ -133,15 +133,41 @@ impl<'a> Lines<'a> {
         })
     }
 
-    /// The line of the new text with the number of `line`, which was not
-    /// found, when it may be that line, changed: its text is new, not that
-    /// of another old line.
-    pub fn in_its_place(&self, line: usize) -> Option<usize> {
+    /// The lines of the new text that may be `line`, which was not found,
+    /// changed. Only lines [new](Self::is_new) in the text:
+    ///
+    /// * the one as far below the nearest kept line above as `line` was: its
+    ///   number moved by what was added or removed above that one;
+    /// * the one as far above the nearest kept line below: when lines were
+    ///   added or removed right above `line`;
+    /// * the one right below the kept line above: when all between the two
+    ///   was removed, and nothing below `line` tells;
+    /// * the one with its number.
+    pub fn in_its_place(&self, line: usize) -> Vec<usize> {
+        let above = self.kept_above(line);
+        let below = self.kept_below(line);
+        let candidates = [
+            above.map(|(kept, place)| place + line - kept),
+            below.and_then(|(kept, place)| place.checked_sub(kept - line)),
+            Some(above.map_or(0, |(_, place)| place + 1)),
+            Some(line),
+        ];
+        let mut places = Vec::with_capacity(candidates.len());
+        for there in candidates.into_iter().flatten() {
+            if !places.contains(&there) && self.is_new(there) {
+                places.push(there);
+            }
+        }
+        places
+    }
+
+    /// Whether the text of the new line `there` is that of no old line.
+    fn is_new(&self, there: usize) -> bool {
         let index = self.index();
-        let id = index.new.id(line)?;
-        let (text, _) = index.texts[id as usize];
-        let known = !index.old.places(id).is_empty() || index.outside(self.old).contains(text);
-        (!known).then_some(line)
+        index.new.id(there).is_some_and(|id| {
+            let (text, _) = index.texts[id as usize];
+            index.old.places(id).is_empty() && !index.outside(self.old).contains(text)
+        })
     }
 
     /// The place `line` has as one in common at the top or the bottom,
@@ -203,30 +229,56 @@ impl<'a> Lines<'a> {
     /// kept tells: one of those in common at the top or the bottom, or one
     /// that both texts have once.
     fn expected(&self, line: usize) -> usize {
-        let index = self.index();
         let (count, other) = (self.old.line_count(), self.new.line_count());
-        let kept = |near: usize| {
-            if near < self.top {
-                return Some(near);
-            }
-            if near >= count - self.bottom {
-                return Some(near + other - count);
-            }
-            let id = index.old.id(near)?;
-            match (index.old.places(id), index.new.places(id)) {
-                (&[_], &[place]) => Some(place as usize),
-                _ => None,
-            }
-        };
         for away in 0..WALK {
-            if let Some(place) = line.checked_sub(away).and_then(kept) {
+            if let Some(place) = line.checked_sub(away).and_then(|near| self.kept(near)) {
                 return place + away;
             }
-            if let Some(place) = Some(line + away).filter(|&l| l < count).and_then(kept) {
+            if let Some(place) = self.kept(line + away) {
                 return place.saturating_sub(away);
             }
         }
         (line + other).saturating_sub(count)
+    }
+
+    /// The place of the old line `near` when it was certainly kept.
+    fn kept(&self, near: usize) -> Option<usize> {
+        let (count, other) = (self.old.line_count(), self.new.line_count());
+        if near >= count {
+            return None;
+        }
+        if near < self.top {
+            return Some(near);
+        }
+        if near >= count - self.bottom {
+            return Some(near + other - count);
+        }
+        let index = self.index();
+        let id = index.old.id(near)?;
+        match (index.old.places(id), index.new.places(id)) {
+            (&[_], &[place]) => Some(place as usize),
+            _ => None,
+        }
+    }
+
+    /// The nearest line above `line` that was certainly kept, and its place.
+    fn kept_above(&self, line: usize) -> Option<(usize, usize)> {
+        let mut near = (line.saturating_sub(WALK)..line).rev();
+        near.find_map(|near| Some((near, self.kept(near)?)))
+    }
+
+    /// The nearest line below `line` that was certainly kept, and its place.
+    /// The end of the text counts as one.
+    fn kept_below(&self, line: usize) -> Option<(usize, usize)> {
+        let (count, other) = (self.old.line_count(), self.new.line_count());
+        (line + 1..=count.min(line + WALK)).find_map(|near| {
+            let place = if near == count {
+                Some(other)
+            } else {
+                self.kept(near)
+            };
+            Some((near, place?))
+        })
     }
 
     /// How well the neighbours of `here` in the old text and `there` in
