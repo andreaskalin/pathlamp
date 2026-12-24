@@ -218,16 +218,19 @@ impl<'a> ReAnchor<'a> {
         let itself = self.lines.find(line);
         if exact(self.old.text(), self.new.text(), offset) {
             let here = line_at(self.new, offset);
-            let beside = itself.is_none_or(|found| !found.beside || found.line == here);
             let there = itself.map(|found| found.line);
             let there = there.or_else(|| self.changed(line));
+            // The same bytes can be another line's: this one is beside its
+            // neighbour elsewhere, or changed elsewhere and an old line here.
+            let elsewhere = there.is_some_and(|there| there != here)
+                && itself.map_or_else(|| !self.lines.is_new(here), |found| found.beside);
             // The same bytes can be another part of the line, moved here by
             // a change before them.
             let moved = there == Some(here) && {
                 let (found, kept) = self.in_line(offset, line, here);
                 kept && found != offset
             };
-            if beside && !moved {
+            if !elsewhere && !moved {
                 return Again {
                     offset,
                     stage: Stage::Exact,

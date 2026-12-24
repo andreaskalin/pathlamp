@@ -169,7 +169,7 @@ impl<'a> Lines<'a> {
     }
 
     /// Whether the text of the new line `there` is that of no old line.
-    fn is_new(&self, there: usize) -> bool {
+    pub fn is_new(&self, there: usize) -> bool {
         let index = self.index();
         index.new.id(there).is_some_and(|id| {
             let (text, _) = index.texts[id as usize];
