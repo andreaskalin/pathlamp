@@ -122,8 +122,9 @@ so that I can go on with the next hit.
   `pane_close_place_cases.rs` (over the help: the screen left, not the first
   row of the line), `reload_then_move.rs` (Back and Forward together move
   nothing), `search_origin.rs` (on a lower screen the cursor is on the
-  session's line). The window property leaves the two numbers out; the oracle
-  is as it was.
+  session's line). The oracle of the window tests has the change of
+  meaning too, in rows of the whole layout (its `show_rows`), and the
+  properties compare the two numbers.
 * **Remaining, by a probe of random places** (15 of 7 120 on the same screen,
   where the branch point had about 4 of 10): the cursor mode begun again after
   the directory pane, which is no Back; a help made again for another width; a
