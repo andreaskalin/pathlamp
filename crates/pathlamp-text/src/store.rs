@@ -348,6 +348,13 @@ impl TextStore {
         })
     }
 
+    /// What [`offset_to_pos`](TextStore::offset_to_pos) gives, counted on
+    /// from `known`, a position in this text: on the same line at or after
+    /// it, that costs only the characters between the two.
+    pub fn offset_to_pos_from(&self, _known: Pos, _offset: usize) -> Result<Pos, TextError> {
+        todo!("search-matching-linear")
+    }
+
     /// Convert a position spec to a byte offset.
     pub fn pos_to_offset(&self, spec: &PosSpec) -> Result<usize, TextError> {
         self.resolve(spec).map(|p| p.offset)
@@ -451,6 +458,27 @@ mod tests {
                     assert_eq!(
                         s.along_line(from, from.col - 1),
                         Err(TextError::ColOutOfRange)
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_position_counted_on_from_any_other_is_the_one_of_its_offset() {
+        for text in [
+            "a\u{e4}b\nc\u{1f600}\r\n\r\r\nlast \u{e4}",
+            "one\n",
+            "one\r",
+            "",
+        ] {
+            let s = TextStore::from_bytes(text.as_bytes());
+            for known in (0..=text.len()).filter_map(|at| s.offset_to_pos(at).ok()) {
+                for offset in 0..=text.len() + 1 {
+                    assert_eq!(
+                        s.offset_to_pos_from(known, offset),
+                        s.offset_to_pos(offset),
+                        "{text:?} {known:?} {offset}"
                     );
                 }
             }
