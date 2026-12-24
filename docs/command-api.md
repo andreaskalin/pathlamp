@@ -58,6 +58,9 @@ them.
 
 - **JSON-RPC 2.0**, one JSON object per line (newline-delimited), UTF-8.
 - Named parameters. Batch arrays are supported.
+  Commands run from one request (a batch, the lines a user command prints,
+  the keys of `keys.feed`) behave as the same commands sent one at a time:
+  each sees what the one before it left, the view's part included.
 - Transport: a Unix stream socket. On Windows, a named pipe.
 - No TCP listener, ever, in the core.
 - **A request line is at most 1 MiB** (1 048 576 bytes, the line

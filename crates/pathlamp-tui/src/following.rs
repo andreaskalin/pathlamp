@@ -35,6 +35,12 @@ impl Following {
     }
 }
 
+/// Whether `view` has what [`refresh`] would read from the session,
+/// whose `Session::follow_state` is `state`.
+pub(crate) fn is_known(view: &ViewState, state: (bool, bool)) -> bool {
+    view.following == Following::of(state)
+}
+
 /// Reads from the session whether it follows. It runs no command: a
 /// declaration `[commands.follow]` replaces `user.follow`, and then
 /// nothing starts following.

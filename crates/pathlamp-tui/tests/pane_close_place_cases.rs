@@ -318,14 +318,26 @@ fn a_jump_to_the_line_left_wins_when_the_session_had_no_view_of_the_place() {
     assert_jumped(&agreed(&mut view, "jump"), line_of_l(false), "jump");
 }
 
+/// As in two requests: the view goes back to the place left, and the
+/// session holds the line the script told it then.
 #[test]
-fn a_location_a_script_gives_the_session_with_the_way_back_wins() {
+fn a_location_a_script_gives_with_the_way_back_is_taken_as_in_a_request_after_it() {
     for (what, there, _) in PANE_AND_HELP {
-        let (mut view, _tmp) = prepared(false, Top::Middle, false);
-        there(&mut view);
-        let told = ("nav.update", json!({ "line": 2, "top_line": 2 }));
-        at_once(&mut view, &[the_way_back(what), told]);
-        assert_eq!(agreed(&mut view, what).line, 2, "{what}");
+        let left = |together: bool| {
+            let (mut view, _tmp) = prepared(false, Top::Middle, false);
+            there(&mut view);
+            let told = ("nav.update", json!({ "line": 2, "top_line": 2 }));
+            let commands = [the_way_back(what), told];
+            if together {
+                at_once(&mut view, &commands);
+            } else {
+                for (method, params) in &commands {
+                    ok(&mut view, method, params.clone());
+                }
+            }
+            (seen(&mut view), session_line(&mut view))
+        };
+        assert_eq!(left(true), left(false), "{what}");
     }
 }
 

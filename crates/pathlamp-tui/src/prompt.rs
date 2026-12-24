@@ -730,6 +730,12 @@ struct Accepted {
 }
 
 impl PromptState {
+    /// Whether the `prompt` and the `pick` context are wanted on the key
+    /// stack ([`apply`]).
+    fn contexts(&self) -> (bool, bool) {
+        (self.open, self.open && self.kind.is_finder())
+    }
+
     /// The line, when the prompt is open; error 1002 when it is not.
     fn open_line(&self) -> Result<String, Error> {
         if self.open {
@@ -1002,9 +1008,8 @@ pub(crate) fn apply(session: &mut Session) {
     let Some(prompt) = session.state_mut::<PromptState>() else {
         return;
     };
-    let wanted = prompt.open;
-    let pick = prompt.open && prompt.kind.is_finder();
-    if wanted == prompt.applied && pick == prompt.applied_pick {
+    let (wanted, pick) = prompt.contexts();
+    if (wanted, pick) == (prompt.applied, prompt.applied_pick) {
         return;
     }
     let (had, had_pick) = (prompt.applied, prompt.applied_pick);
@@ -1023,6 +1028,13 @@ pub(crate) fn apply(session: &mut Session) {
     if pick {
         contexts.push("pick".parse().expect("`pick` is a key context"));
     }
+}
+
+/// Whether the key stack holds what [`apply`] would put there.
+pub(crate) fn is_applied(session: &mut Session) -> bool {
+    session
+        .state_mut::<PromptState>()
+        .is_none_or(|prompt| prompt.contexts() == (prompt.applied, prompt.applied_pick))
 }
 
 /// Takes the `prompt` context, and the `pick` above it, off the key

@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 5d84911cab150f799afaae88528eb10eca4362db7debda3d3c05e60fc0143650 # shrinks to commands = [(("search.start", Object {"pattern": String("para")}), false), (("view.goto", Object {"target": String("line"), "value": Number(1)}), false)]

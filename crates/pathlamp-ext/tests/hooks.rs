@@ -219,6 +219,19 @@ fn the_events_of_a_hook_s_job_are_caused_by_the_hook_until_it_has_finished() {
     );
 }
 
+/// A hook that runs during another's follow-up starts its job, and the
+/// follow-up counts it among the jobs started meanwhile.
+#[test]
+fn a_job_recorded_twice_is_caused_by_the_hooks_of_both() {
+    let mut guard = Guard::default();
+    guard.started("j3", causes(&["doc.opened", "doc.closed"]));
+    guard.started("j3", causes(&["doc.opened"]));
+    assert_eq!(
+        guard.causes("user.finished", &json!({"job": "j3"})),
+        causes(&["doc.opened", "doc.closed"])
+    );
+}
+
 proptest! {
     /// A burst of `n` events at one instant runs the hook `min(n, limit)` times.
     #[test]

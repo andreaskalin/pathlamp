@@ -28,8 +28,8 @@
 
 use std::sync::mpsc::Receiver;
 
-use pathlamp_core::Session;
 use pathlamp_core::command::Event as Published;
+use pathlamp_core::{Edition, Session};
 use serde_json::json;
 
 use crate::view::ViewState;
@@ -40,15 +40,15 @@ const COMMAND: &str = "doc.implicit_links";
 /// What the client has asked for, and its subscription.
 #[derive(Default)]
 pub(crate) struct Implicit {
-    /// The document (path) and revision `doc.links` was last asked for.
-    asked: Option<(String, u64)>,
+    /// The document (path) and edition `doc.links` was last asked for.
+    asked: Option<(String, Edition)>,
     /// The session's `doc.finished` events, once subscribed.
     events: Option<Receiver<Published>>,
     /// The session's `sym.finished` events, once subscribed.
     indexed: Option<Receiver<Published>>,
-    /// The document and revision whose links are found and not yet
+    /// The document and edition whose links are found and not yet
     /// laid out, because the hints showed.
-    due: Option<(String, u64)>,
+    due: Option<(String, Edition)>,
     /// The value of `nav.implicit_links` at the last [`refresh`].
     option: Option<bool>,
 }
@@ -79,23 +79,23 @@ pub(crate) fn refresh(session: &mut Session) {
         view_of(session).implicit.asked = None;
     }
     option_changed(session);
-    let Some((path, revision)) = shown(session) else {
+    let Some((path, edition)) = shown(session) else {
         drain(session);
         return;
     };
     let finished = drain(session)
         .iter()
-        .any(|event| ended(event, &path, revision));
-    if view_of(session).implicit.asked.as_ref() != Some(&(path.clone(), revision)) {
-        view_of(session).implicit.asked = Some((path.clone(), revision));
+        .any(|event| ended(event, &path, edition.revision));
+    if view_of(session).implicit.asked.as_ref() != Some(&(path.clone(), edition)) {
+        view_of(session).implicit.asked = Some((path.clone(), edition));
         let _ = session.dispatch("doc.links", json!({}));
     }
     if finished {
-        view_of(session).implicit.due = Some((path.clone(), revision));
+        view_of(session).implicit.due = Some((path.clone(), edition));
     }
     // A job never takes the reader out of the hints: the layout waits.
     let view = view_of(session);
-    if view.implicit.due.as_ref() == Some(&(path, revision)) && view.area().hints.is_none() {
+    if view.implicit.due.as_ref() == Some(&(path, edition)) && view.area().hints.is_none() {
         view.implicit.due = None;
         crate::view::reweave(session);
     }
@@ -125,26 +125,27 @@ fn option_changed(session: &mut Session) {
     }
 }
 
-/// The path and revision of the markdown document the area shows, if
+/// The path and edition of the markdown document the area shows, if
 /// it is the session's current one.
-fn shown(session: &mut Session) -> Option<(String, u64)> {
+fn shown(session: &mut Session) -> Option<(String, Edition)> {
+    let edition = session.current_edition()?;
     let current = session.current_plain()?;
-    let (id, path, revision) = (current.id.clone(), current.path.clone(), current.revision);
+    let (id, path) = (current.id.clone(), current.path.clone());
     let markdown = serde_json::to_value(current.kind).is_ok_and(|kind| kind == "markdown");
     let area = view_of(session).area();
-    area_shows(markdown, area.id(), area.revision(), &id, revision).then_some((path, revision))
+    area_shows(markdown, area.id(), area.edition(), &id, edition).then_some((path, edition))
 }
 
 /// Whether the area, which shows the document `area_id` as of
-/// `area_revision`, shows the markdown document `id` as of `revision`.
-fn area_shows(
+/// `area_edition`, shows the markdown document `id` in `edition`.
+fn area_shows<E: PartialEq>(
     markdown: bool,
     area_id: Option<&str>,
-    area_revision: Option<u64>,
+    area_edition: Option<E>,
     id: &str,
-    revision: u64,
+    edition: E,
 ) -> bool {
-    markdown && area_id == Some(id) && area_revision == Some(revision)
+    markdown && area_id == Some(id) && area_edition == Some(edition)
 }
 
 /// Whether an index job finished in state `done` since the last

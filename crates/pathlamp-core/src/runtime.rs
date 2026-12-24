@@ -68,16 +68,15 @@ pub trait FrontEnd {
     /// about to run. Default: nothing.
     fn unasked(&mut self, _session: &mut Session) {}
 
-    /// A key of a `keys.feed` call (`keys.feed keys='v v G $'`) is
-    /// next, and what ran before it (the command that dispatched the
-    /// call, such as the `:` prompt or a bound key, or the call's key
-    /// before it) has settled: bring the client's key contexts up to
-    /// date, so that the key is read as if typed after it. What
-    /// [`dispatched`](Self::dispatched) does for the keys, and what a
-    /// resize or a redraw among them does at once; what they owe the
-    /// client at the end of the call is left to `dispatched`. The
-    /// default changes nothing.
-    fn between_keys(_session: &mut Session) {}
+    /// Another command of the same request is next (of a batch, of the
+    /// lines a user command printed, or a key of a `keys.feed` call), and
+    /// what ran before it has settled: bring the client up to date, so
+    /// that it runs as if sent after it. What
+    /// [`dispatched`](Self::dispatched) does for the session and the
+    /// keys, and what a resize or a redraw among the commands does at
+    /// once; what they owe the client at the end of the request is left
+    /// to `dispatched`. The default changes nothing.
+    fn between_commands(_session: &mut Session) {}
 
     /// A mouse gesture arrived. Its cells are the client's: only the
     /// front end knows what it shows there, so it is the one to turn
@@ -229,7 +228,7 @@ impl<F: FrontEnd> Runtime<F> {
         F::Size: Send + 'static,
     {
         front_end.resize(&mut session, size);
-        session.set_between_keys(F::between_keys);
+        session.set_between_commands(F::between_commands);
         let (sender, events) = mpsc::channel();
         let waker = sender.clone();
         session.set_job_waker(move || {

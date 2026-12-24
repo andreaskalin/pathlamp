@@ -760,7 +760,7 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegisterError> {
             for key in keys {
                 // Each key is read in the key context the command or key
                 // before it left, as a key typed after it is.
-                crate::session::between_keys(ctx.registry_mut());
+                crate::session::between_commands(ctx.registry_mut());
                 for resolution in resolve(ctx.state_mut(), key).resolutions {
                     dispatched.push(run_in(ctx, resolution).into());
                 }

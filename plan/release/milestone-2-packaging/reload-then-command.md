@@ -32,3 +32,78 @@ so that I do not need a second request to be right.
 
 * **Crates:** pathlamp-tui, maybe pathlamp-core. **Split roles** (P100).
 * **Points:** 5. **Model:** sonnet (writer), opus (implementer).
+
+## Test writer's notes (2026-12-24)
+
+* **The rule the tests state:** N commands in one request give the same
+  answers, screen, view, session place, marks and bookmarks as the same
+  N in N requests. It covers this story and reopen-in-one-request-stale.
+* **Three paths run several commands before the view catches up:** a
+  JSON-RPC batch array (`crates/pathlamp-core/src/wire.rs`), the lines a
+  user command prints with `stdout = "commands"` (`run` in
+  `crates/pathlamp-core/src/commands/user_output.rs`; hooks bind the
+  same commands), and a command after `keys.feed` in a batch. The second
+  runs in a job's follow-up, inside the core, so a change to the batch
+  alone does not reach it.
+* **Right already** (guards): keys within one `keys.feed` call, which
+  catches up between keys; request lines queued for one turn of the
+  loop, so also `ctl --batch`; a pane opened and closed between view
+  commands.
+* **Tried against a throwaway prototype** (not committed): the hook
+  `keys.feed` uses between keys, called before each request of a batch
+  and before each printed line, turns every red test green. It is not
+  enough for the cost guard: a full catch-up costs 70-130 us a command
+  in a debug build, over the bounds. The catch-up has to be skipped, or
+  be far cheaper, when nothing has happened that it must see.
+* **Files:** `reload_then_command.rs`,
+  `several_in_one_request_property.rs`,
+  `several_in_one_request_guards.rs`, `one_request_budget.rs`,
+  `one_request_common/`, all in `crates/pathlamp-tui/tests/`.
+* **Old tests changed**, as they pinned the old behaviour:
+  * `reload_then_move.rs`,
+    `a_motion_of_the_view_and_lines_inserted_above_keep_the_text_gone_to`,
+    now `a_motion_of_the_view_after_a_reload_counts_lines_in_the_new_text`:
+    `view.goto` line 20 after `doc.reload` is line 20 of the new text,
+    not the old line 20 (now 22).
+  * `pane_close_place_cases.rs`,
+    `a_location_a_script_gives_the_session_with_the_way_back_wins`, now
+    `..._is_taken_as_in_a_request_after_it`: in two requests the view
+    goes back to the place left and only the session takes the script's
+    `nav.update`; in one request the view took it too.
+* **Cost guard:** ratios to 1 000 `config.get` on a session with no
+  view; today 1.8, 2.0, 4.1 (debug), 1.6, 1.9, 7.3 (release), bounds
+  about three times that.
+* **The property test** leaves out what jobs collected at a loop turn
+  make (highlighting, implicit links, the `toc` pane), and
+  `session.info`'s `generation` and `documents`.
+
+## Settled by the orchestrator (2026-12-24)
+
+* One rule for both stories, now in `docs/command-api.md`: commands of one
+  request behave as the same commands sent one at a time. One branch does both.
+* So a `nav.update` sent with the way back from a pane or the help moves the
+  session only, as in two requests; the old test pinned an effect of the fault.
+
+## Implementer's notes (2026-12-24)
+
+* **Where the rule lives:** `between_commands` and
+  `Session::catch_up_client` in `crates/pathlamp-core/src/session.rs`, the
+  hook `keys.feed` already ran between keys, renamed. `wire.rs` calls it
+  between the requests of a batch, `run` in `user_output.rs` before each
+  printed line. The core knows nothing of the view.
+* **Skipping it:** `is_caught_up` in `crates/pathlamp-tui/src/front_end.rs`
+  compares what a catch-up reads: events published, options set, document
+  width, the session's generation, and the key contexts, pending keys and
+  follow state. A view that only moved tells the session its place and
+  reads the heading trail. A new part of `catch_up` that reads something
+  else must be added there; `one_request_catch_up.rs` has a case for each.
+* **Hooks:** the turn now settles between the lines of a hook, so other
+  hooks run in the middle of its follow-up. Without more, a hook on
+  `doc.opened` that opens a document ran itself again without end; events
+  taken in meanwhile are now attributed to it (`acting` in `hooks.rs`).
+* **Cost** (ratio to the reference; debug, bounds 5.5, 6.0, 12.5): before
+  1.8, 2.0, 4.2; after 2.2, 2.4, 8.8; in release (5.0, 6.0, 22.0) before 1.6,
+  1.9, 7.3, after 2.3, 2.2, 12.6. A full catch-up each time gave 10.7 (debug)
+  for the first.
+* **Not covered:** what a job makes (the file finder's list, for one) comes
+  at a turn of the loop, so a later command of the request does not see it.
