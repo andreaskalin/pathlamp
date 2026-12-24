@@ -173,3 +173,15 @@ pathlamp-nav and pathlamp-tui only the 17 fail.
 * Not pinned: a line changed near both its ends (a time first, a count
   last) has little in common from either end and is not taken for the same
   line, so a place between goes to the start of the line, stage `line`.
+
+## Settled by the orchestrator after the review (2026-12-24)
+
+* A place inside a change goes to the start of that change, whether the line
+  changed in one part or in several; the heading is used only when nothing
+  unchanged before the place can be found in the line. For one-line JSON the
+  heading can be the top of the file.
+* A line changed near both its ends (a time first, a total last) is the same
+  line when the text around the place is in it: pinned.
+* Which rule tells a changed line from another one that looks alike is the
+  implementer's, within the tests; a wrong `text` for `line` costs less than a
+  place lost.
