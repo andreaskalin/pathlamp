@@ -59,7 +59,7 @@ use pathlamp_model::{Anchor, Location, View};
 use pathlamp_text::TextStore;
 
 use crate::lines::{Found, Lines, common_end, common_start, line_at, line_start, line_text};
-use crate::runs::{Run, runs};
+use crate::runs::Runs;
 
 /// How many bytes on either side of an offset stage 1 compares.
 pub const CONTEXT: usize = 64;
@@ -128,13 +128,13 @@ pub struct ReAnchor<'a> {
 
 /// What an old and a new line, without the whitespace around them, have in
 /// common: `start` bytes from their start, past those `end` bytes from
-/// their end, and `runs` between the two, counted from the start of each.
+/// their end, and `runs` between the two, counted from where that part starts.
 /// The start and the end are on character boundaries.
 #[derive(Debug)]
 struct Common {
     start: usize,
     end: usize,
-    runs: Vec<Run>,
+    runs: Runs,
 }
 
 impl Common {
@@ -145,17 +145,13 @@ impl Common {
             end -= 1;
         }
         let between = |text: &str| start..text.len() - end;
-        let mut runs = runs(&old.as_bytes()[between(old)], &new.as_bytes()[between(new)]);
-        for run in &mut runs {
-            run.old += start;
-            run.new += start;
-        }
+        let runs = Runs::of(&old.as_bytes()[between(old)], &new.as_bytes()[between(new)]);
         Common { start, end, runs }
     }
 
     /// How many bytes that is.
     fn len(&self) -> usize {
-        self.start + self.end + self.runs.iter().map(|run| run.len).sum::<usize>()
+        self.start + self.end + self.runs.len()
     }
 
     /// Where the byte at `at` of the `old` line is in the `new` one, and
@@ -168,12 +164,8 @@ impl Common {
         if at < self.start {
             return (at, true);
         }
-        let before = self.runs.partition_point(|run| run.old <= at);
-        let Some(run) = before.checked_sub(1).map(|last| self.runs[last]) else {
-            return (self.start, false);
-        };
-        let within = (at - run.old).min(run.len);
-        (floor_boundary(new, run.new + within), within < run.len)
+        let (place, kept) = self.runs.place(at - self.start);
+        (floor_boundary(new, self.start + place), kept)
     }
 }
 
