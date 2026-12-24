@@ -52,3 +52,57 @@ so that a document looks as it does in kitty.
 
 * **Crates:** pathlamp-term. **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet (writer), opus (implementer).
+
+## Test writer's notes
+
+* Tests: `crates/pathlamp-term/tests/vte.rs` (detection and the reply) and
+  `crates/pathlamp/tests/vte.rs` (`caps` and the viewer in a PTY).
+* The reply is `VTE(n)` with `n` the same number as `VTE_VERSION`, major times
+  10000, minor times 100 and micro (`8403` is 0.84.3, `5200` is 0.52.0): VTE's
+  `src/vteseq.cc` (`XTERM_VERSION`) and `firmware_version` in
+  `src/vteinternal.hh`. The 0.52.2 source has no `XTERM_VERSION` there, so the
+  oldest versions can only be told by the variable.
+* Pinned: a value is digits only; the reply's name is exactly `VTE`, at the start;
+  the reply changes the four fields only, not the colour depth.
+* Not pinned: a reply inside a multiplexer or a terminal known by its own name; the
+  source when both the variable and the reply say VTE; `+8403`, lower case `vte`, an
+  unclosed `VTE(8403`.
+* screen (`STY`) is not a multiplexer to `detect` today (only `TMUX` and `ZELLIJ`),
+  so the VTE rule has to look at `STY` itself.
+* The test helper `common::isolate` does not remove `VTE_VERSION`: once it counts, a
+  test run in a VTE terminal that keeps the outer environment and sets `TERM` to an
+  xterm sees it. Adding the variable to the list there would close that.
+
+## Settled by the orchestrator after the tests (2026-12-24)
+
+* The number is `(major * 100 + minor) * 100 + micro`: 5200 is 0.52.0.
+* The reply counts where the variable would: not in tmux, screen or zellij, and not
+  for a terminal known by its own name. Red tests for that are the implementer's.
+  screen is told by `STY`, which `detect` does not know yet: only for this rule.
+* When both say VTE the source is the environment.
+* The reply does not change the colour depth here. (Over ssh a VTE terminal has 256
+  colours unless `COLORTERM` is passed on, as today.)
+* `VTE_VERSION` is added to what `common::isolate` in `crates/pathlamp/tests` removes.
+
+## Implementer's notes
+
+* Order, for `italic`, `strikethrough`, `osc8` and the underline: the reader's
+  option; `VTE_VERSION` (source `env`); the reply `VTE(n)` (source `query`); what
+  `TERM` says, as before. Both VTE sources count only with a `TERM` of `xterm` or
+  `xterm-*` that is not in the allow-list, and with none of `TMUX`, `ZELLIJ` and
+  `STY` set. `n` is digits only, from 5200 on.
+* The query engine sees no environment, so `detect` leaves the answer to "may this be
+  VTE" in a private field of `CapsReport`. It is not serialised and not in the schema:
+  `term.caps` has the same shape as before.
+* **`pathlamp caps` never asks the terminal** (it is `detect` alone, as before), so
+  over ssh it says a plain xterm; the viewer's `term.caps` says `query`. The same
+  goes for output without a viewer (`pathlamp render`, `-F` that prints).
+* **A copy over ssh does not say that it cannot be made.** `osc52` stays `false` with
+  the source `default`, as the tests pin, and the copy is refused only for a `false`
+  from `env`; so the sequence is sent and reported as copied. The guide says so.
+* Not handled: another terminal that calls itself `xterm-256color` (WezTerm by
+  default, Konsole, xterm) started from a shell in a VTE terminal inherits
+  `VTE_VERSION` and is taken for VTE.
+* Read in VTE's source: OSC 52 ignored, shift with a drag and with the right button
+  (0.84.3), the styles of underline (0.52.0). Nothing was tried in a real terminal
+  for this.

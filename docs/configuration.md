@@ -610,7 +610,8 @@ hyperlinks either.
 
 Hyperlinks are written only when the terminal is known to take them:
 `pathlamp caps` shows this as `osc8`. Modern terminals (kitty, foot,
-WezTerm, Alacritty, Ghostty) do; `vt100`, `linux` and `dumb` do not,
+WezTerm, Alacritty, Ghostty, and from VTE 0.52 on Ptyxis and GNOME
+Terminal) do; `vt100`, `linux` and `dumb` do not,
 and inside tmux they are off because it cannot be told whether tmux
 will pass them on. Without them a link is its text and nothing more.
 `pathlamp render` writes hyperlinks only together with colour, so piped

@@ -19,7 +19,10 @@
 //!
 //! What a reply does to [`Caps`] here is only what the reply itself
 //! settles: DA1 listing 52 means OSC 52 works, and the DECRQM report
-//! for mode 2026 decides synchronised output. Everything else is
+//! for mode 2026 decides synchronised output. `VTE(version)` to
+//! XTVERSION says what `VTE_VERSION` says to [`crate::detect`], where
+//! that variable is missing, as over ssh, and counts only where the
+//! variable would. Everything else is
 //! recorded in the report's [`QueryReport`] for the detections that
 //! interpret it (colour depth); the OSC 11 reply decides the
 //! background, light or dark.
@@ -36,7 +39,8 @@ use std::time::{Duration, Instant};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{Background, Caps, CapsReport, ColorDepth, Source};
+use crate::caps::is_capable_vte;
+use crate::{Background, Caps, CapsReport, ColorDepth, Source, UnderlineStyle};
 
 /// The deadline when nothing else is configured.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_millis(1000);
@@ -309,6 +313,17 @@ impl Engine {
                 if implies_truecolor(&text) {
                     upgrade_color(&mut report.caps.color, &mut report.sources.color);
                 }
+                if report.may_be_vte && vte_version(&text).is_some_and(is_capable_vte) {
+                    let (caps, sources) = (&mut report.caps, &mut report.sources);
+                    add_value(&mut caps.italic, &mut sources.italic, true);
+                    add_value(&mut caps.strikethrough, &mut sources.strikethrough, true);
+                    add_value(&mut caps.osc8, &mut sources.osc8, true);
+                    add_value(
+                        &mut caps.underline,
+                        &mut sources.underline,
+                        UnderlineStyle::Curly,
+                    );
+                }
                 query.version = Some(text);
             }
             Reply::KittyKeyboard(flags) => query.kitty_keyboard = Some(flags),
@@ -369,6 +384,13 @@ fn set_value<T>(field: &mut T, source: &mut Source, value: T) {
     }
 }
 
+/// [`set_value`], where the environment has not said `value` already.
+fn add_value<T: PartialEq>(field: &mut T, source: &mut Source, value: T) {
+    if *field != value {
+        set_value(field, source, value);
+    }
+}
+
 /// Light or dark, from the background colour a terminal reported. The
 /// research does not fix a formula or threshold; this is the choice:
 /// the relative luminance with the Rec. 709 weights (0.2126, 0.7152,
@@ -417,6 +439,12 @@ fn implies_truecolor(version: &str) -> bool {
     ]
     .iter()
     .any(|known| name.eq_ignore_ascii_case(known))
+}
+
+/// The version in an XTVERSION answer of the form `VTE(version)`, the
+/// same number as `VTE_VERSION`.
+fn vte_version(answer: &str) -> Option<&str> {
+    answer.strip_prefix("VTE(")?.strip_suffix(')')
 }
 
 /// Whether a terminal whose `TERM` is `term` is asked at all. The whole

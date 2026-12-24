@@ -536,3 +536,67 @@ fn a_background_override_beats_any_reply() {
     assert_eq!(report.caps.background, Background::Light);
     assert_eq!(report.sources.background, Source::Override);
 }
+
+/// The report for `vars` after the terminal answered XTVERSION with
+/// `version`.
+fn after_version(vars: &[(&str, &str)], version: &str) -> CapsReport {
+    let (mut engine, start) = sent(env(vars, &Overrides::default()), Query::standard());
+    let now = after(start, 20);
+    engine.answer(Reply::Version(version.into()), now);
+    engine.report(now)
+}
+
+#[test]
+fn the_vte_reply_counts_only_where_the_variable_would() {
+    let xterm = ("TERM", "xterm-256color");
+    let cases: &[&[(&str, &str)]] = &[
+        &[xterm, ("TMUX", "/nonexistent/tmux,1,0")],
+        &[xterm, ("STY", "1.pts-0.host")],
+        &[xterm, ("ZELLIJ", "0")],
+        &[("TERM", "xterm-kitty")],
+        &[("TERM", "xterm-ghostty")],
+        &[("TERM", "foot")],
+        &[("TERM", "tmux-256color")],
+        &[("TERM", "screen-256color")],
+        &[("TERM", "rxvt-unicode-256color")],
+    ];
+    for vars in cases {
+        let before = env(vars, &Overrides::default());
+        let after = after_version(vars, "VTE(8403)");
+        assert_eq!(after.caps, before.caps, "{vars:?}");
+        assert_eq!(after.sources, before.sources, "{vars:?}");
+    }
+}
+
+#[test]
+fn when_the_variable_and_the_reply_say_vte_the_source_is_the_environment() {
+    let vars = &[("TERM", "xterm-256color"), ("VTE_VERSION", "8403")];
+    let before = env(vars, &Overrides::default());
+    assert_eq!(before.sources.italic, Source::Env);
+    let after = after_version(vars, "VTE(8403)");
+    assert_eq!(after.caps, before.caps);
+    assert_eq!(after.sources, before.sources);
+}
+
+#[test]
+fn a_malformed_vte_version_or_reply_is_ignored() {
+    let xterm = ("TERM", "xterm-256color");
+    let plain = env(&[xterm], &Overrides::default());
+    for value in ["+8403", "٨٤٠٣", "VTE(8403)"] {
+        let vars = &[xterm, ("VTE_VERSION", value)];
+        assert_eq!(env(vars, &Overrides::default()), plain, "{value:?}");
+    }
+    for version in [
+        "vte(8403)",
+        "VTE(8403",
+        "VTE(+8403)",
+        "VTE(8403))",
+        "VTE(8403) more",
+        "VTE 8403",
+        "8403",
+    ] {
+        let after = after_version(&[xterm], version);
+        assert_eq!(after.caps, plain.caps, "{version:?}");
+        assert_eq!(after.sources, plain.sources, "{version:?}");
+    }
+}
