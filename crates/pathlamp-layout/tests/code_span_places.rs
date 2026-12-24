@@ -50,3 +50,71 @@ fn quote_markers_shown_before_the_closing_backticks_have_their_own_places() {
     assert_eq!(narrow.map.to_cell(78).unwrap().line, last - 1);
     assert_eq!(narrow.map.to_cell(80).unwrap().line, last);
 }
+
+/// Each character shown in the code spans of `md`, but for spaces, with
+/// the offset it maps to, the same at widths 1 to 5 and 80 and under both
+/// kinds of glyphs.
+fn code_places(md: &str) -> Vec<(String, usize)> {
+    let doc = doc(md);
+    let at = |width, glyphs| -> Vec<(String, usize)> {
+        let layout = layout(&doc, width, &LayoutOptions::default(), glyphs);
+        let start = md.find('`').unwrap();
+        (0..layout.lines.len())
+            .flat_map(|line| places(&layout, line))
+            .filter(|&(_, offset)| offset >= start)
+            .collect()
+    };
+    let wide = at(80, Glyphs::Unicode);
+    for width in [1, 2, 3, 4, 5, 80] {
+        for glyphs in [Glyphs::Unicode, Glyphs::Ascii] {
+            assert_eq!(at(width, glyphs), wide, "{md:?} at {width}, {glyphs:?}");
+        }
+    }
+    wide
+}
+
+/// The characters of `md` at `offsets`, each with its offset.
+fn written(md: &str, offsets: &[usize]) -> Vec<(String, usize)> {
+    offsets
+        .iter()
+        .map(|&at| (md[at..].chars().next().unwrap().to_string(), at))
+        .collect()
+}
+
+#[test]
+fn a_shown_quote_marker_right_before_the_backticks_keeps_the_blank_at_the_start() {
+    // There is no blank at the end, so none is stripped.
+    for (md, offsets) in [
+        ("- x` a\n      >`\n", [5, 13]),
+        ("- [ ] x` 日\n      >`\n", [9, 19]),
+        ("> - x` a\n>       >`\n", [7, 17]),
+        ("> [!NOTE]\n> - x` a\n>       >`\n", [17, 27]),
+        ("[^1]\n\n[^1]: x` a\n        >`\n", [15, 25]),
+        ("x` a\n\t>`\n", [3, 6]),
+    ] {
+        assert_eq!(code_places(md), written(md, &offsets), "{md:?}");
+    }
+}
+
+#[test]
+fn a_code_span_that_shows_only_a_quote_marker_maps_to_it() {
+    for (md, at) in [
+        ("- x`\n      > `\n", 11),
+        ("- > x`\n      > `\n", 13),
+        ("> > x`\n>       > `\n", 15),
+        ("- x`\n      \t>`\n", 12),
+    ] {
+        assert_eq!(code_places(md), written(md, &[at]), "{md:?}");
+    }
+}
+
+#[test]
+fn a_hidden_quote_marker_before_the_backticks_is_not_the_one_shown() {
+    for (md, offsets) in [
+        ("> x` a>\n>`\n", vec![5, 6]),
+        ("> x`  a >\n> `\n", vec![6, 8]),
+        ("- > x`a\n  > `\n", vec![6]),
+    ] {
+        assert_eq!(code_places(md), written(md, &offsets), "{md:?}");
+    }
+}
