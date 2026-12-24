@@ -52,3 +52,23 @@ so that a document looks as it does in kitty.
 
 * **Crates:** pathlamp-term. **Split roles** (P100).
 * **Points:** 2. **Model:** sonnet (writer), opus (implementer).
+
+## Test writer's notes
+
+* Tests: `crates/pathlamp-term/tests/vte.rs` (detection and the reply) and
+  `crates/pathlamp/tests/vte.rs` (`caps` and the viewer in a PTY).
+* The reply is `VTE(n)` with `n` the same number as `VTE_VERSION`, major times
+  10000, minor times 100 and micro (`8403` is 0.84.3, `5200` is 0.52.0): VTE's
+  `src/vteseq.cc` (`XTERM_VERSION`) and `firmware_version` in
+  `src/vteinternal.hh`. The 0.52.2 source has no `XTERM_VERSION` there, so the
+  oldest versions can only be told by the variable.
+* Pinned: a value is digits only; the reply's name is exactly `VTE`, at the start;
+  the reply changes the four fields only, not the colour depth.
+* Not pinned: a reply inside a multiplexer or a terminal known by its own name; the
+  source when both the variable and the reply say VTE; `+8403`, lower case `vte`, an
+  unclosed `VTE(8403`.
+* screen (`STY`) is not a multiplexer to `detect` today (only `TMUX` and `ZELLIJ`),
+  so the VTE rule has to look at `STY` itself.
+* The test helper `common::isolate` does not remove `VTE_VERSION`: once it counts, a
+  test run in a VTE terminal that keeps the outer environment and sets `TERM` to an
+  xterm sees it. Adding the variable to the list there would close that.
